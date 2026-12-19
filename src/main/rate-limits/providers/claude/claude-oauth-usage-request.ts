@@ -3,7 +3,7 @@ import type {
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
-import { getMainHttpClient } from '../../../network/http-client'
+import { getMainHttpClient, type MainHttpFetchInit } from '../../../network/http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   ClaudeUsageRequestError,
@@ -77,14 +77,21 @@ type ClaudeOAuthRequestOptions = {
   onBeforeDispatch?: () => void
 }
 
+function checkBeforeSend(options: ClaudeOAuthRequestOptions, signal?: AbortSignal): void {
+  if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
+    throw new DOMException('Request aborted before send', 'AbortError')
+  }
+}
+
 function oauthRequestInit(
   token: string,
   options: ClaudeOAuthRequestOptions,
   signal: AbortSignal | undefined,
   timeoutMs: number
-): RequestInit {
+): MainHttpFetchInit {
   return {
     method: options.method ?? 'GET',
+    beforeSend: options.method === 'POST' ? undefined : () => checkBeforeSend(options, signal),
     headers: {
       Authorization: `Bearer ${token}`,
       'anthropic-beta': 'oauth-2025-04-20',
@@ -146,9 +153,7 @@ export async function requestClaudeOAuthEndpoint(
       )
     : null
   if (accountProxy?.httpProxyUrl) {
-    if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
-      throw new DOMException('Request aborted before send', 'AbortError')
-    }
+    checkBeforeSend(options, signal)
     // Fail closed: a resolved settings.json proxy must never leak tokens onto the app-wide route.
     if (!client.fetchThroughProxy) {
       throw new Error(
@@ -179,9 +184,7 @@ export async function requestClaudeOAuthEndpoint(
     }
   }
   await ensureProxyFromEnvironment(url)
-  if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
-    throw new DOMException('Request aborted before send', 'AbortError')
-  }
+  checkBeforeSend(options, signal)
   options.onBeforeDispatch?.()
   return client.fetch(
     url,

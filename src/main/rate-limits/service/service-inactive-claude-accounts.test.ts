@@ -88,12 +88,33 @@ it('holds a rejected inactive token past an hour until the token changes', async
     vi.setSystemTime(start + elapsed)
     await service.fetchInactiveClaudeAccountsOnOpen()
   }
+  await service.fetchInactiveClaudeAccountsOnOpen(false, true)
   expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(1)
   credentials.token = 'refreshed-token'
   vi.setSystemTime(start + 3_841_000)
   await service.fetchInactiveClaudeAccountsOnOpen()
   expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(2)
   expect(vi.mocked(fetchClaudeOAuthUsage).mock.calls[1]?.[0]).toBe('refreshed-token')
+})
+
+it('recovers from a proxy 403 on manual refresh with the same token', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(start)
+  const service = new RateLimitService()
+  service.setInactiveClaudeAccountsResolver(() => [{ id: 'idle' }])
+  vi.mocked(fetchClaudeOAuthUsage)
+    .mockRejectedValueOnce(new OAuthUsageError('Forbidden', 403, true))
+    .mockResolvedValueOnce({
+      provider: 'claude',
+      session: null,
+      weekly: null,
+      updatedAt: start,
+      error: null,
+      status: 'ok'
+    })
+  await service.fetchInactiveClaudeAccountsOnOpen()
+  await service.fetchInactiveClaudeAccountsOnOpen(false, true)
+  expect((await service.getState()).inactiveClaudeAccounts[0]?.rateLimits?.status).toBe('ok')
 })
 
 it.each([

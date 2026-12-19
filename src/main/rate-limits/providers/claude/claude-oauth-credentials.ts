@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { open, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { z } from 'zod'
@@ -17,6 +17,7 @@ export type ClaudeOAuthCredentialSource =
   | 'credentials-file'
   | 'none'
 export type ClaudeOAuthCredentialReadResult = {
+  fileVersion?: string
   token: string | null
   hasRefreshableCredentials: boolean
   /** True when claudeAiOauth retains subscription metadata even after tokens were cleared. */
@@ -37,6 +38,7 @@ type ClaudeOAuthCredentialReadOptions = {
   credentialsFileConfigDir?: string
   keychainConfigDir?: string
   forRenewalCheck?: boolean
+  includeFileVersion?: boolean
   /** System Default only: a managed profile never reads another login's item. */
   unsuffixedKeychainFallback?: boolean
 }
@@ -55,6 +57,14 @@ const schema = lazyZodSchema(() =>
       .optional()
   })
 )
+function expiryMs(value: unknown): number | undefined {
+  const time = typeof value === 'string' && value.trim() ? Number(value) : value
+  if (typeof time !== 'number' || !Number.isFinite(time)) {
+    return undefined
+  }
+  return time > 0 && time < 1e12 ? time * 1000 : time
+}
+
 export function parseClaudeOAuthCredentialsJson(
   raw: string,
   source: ClaudeOAuthCredentialSource
@@ -73,10 +83,8 @@ export function parseClaudeOAuthCredentialsJson(
       hasRefreshableCredentials: Boolean(oauth?.refreshToken),
       ...(hasSubscriptionRecord ? { hasSubscriptionRecord: true } : {}),
       ...(refreshTokenHash ? { refreshTokenHash } : {}),
-      ...(typeof oauth?.expiresAt === 'number' ? { accessTokenExpiresAt: oauth.expiresAt } : {}),
-      ...(typeof oauth?.refreshTokenExpiresAt === 'number'
-        ? { refreshTokenExpiresAt: oauth.refreshTokenExpiresAt }
-        : {}),
+      accessTokenExpiresAt: expiryMs(oauth?.expiresAt),
+      refreshTokenExpiresAt: expiryMs(oauth?.refreshTokenExpiresAt),
       ...(planType ? { planType } : {}),
       source
     }
@@ -141,6 +149,27 @@ async function readClaudeKeychainCredentials(
     legacy
   )
 }
+async function readCredentialFile(
+  options?: ClaudeOAuthCredentialReadOptions
+): Promise<ClaudeOAuthCredentialReadResult> {
+  const dir = options?.credentialsFileConfigDir ?? path.join(homedir(), '.claude')
+  const file = path.join(dir, '.credentials.json')
+  if (!options?.includeFileVersion) {
+    return parseClaudeOAuthCredentialsJson(await readFile(file, 'utf8'), 'credentials-file')
+  }
+  // Read the version and contents from the same inode even during an atomic replacement.
+  const handle = await open(file, 'r')
+  try {
+    const [raw, info] = await Promise.all([handle.readFile('utf8'), handle.stat()])
+    return {
+      ...parseClaudeOAuthCredentialsJson(raw, 'credentials-file'),
+      fileVersion: `${info.ino}:${info.mtimeMs}:${info.ctimeMs}:${info.size}`
+    }
+  } finally {
+    await handle.close()
+  }
+}
+
 export async function readClaudeOAuthCredentials(
   options?: ClaudeOAuthCredentialReadOptions
 ): Promise<ClaudeOAuthCredentialReadResult> {
@@ -154,16 +183,7 @@ export async function readClaudeOAuthCredentials(
     return keychain
   }
   try {
-    const file = parseClaudeOAuthCredentialsJson(
-      await readFile(
-        path.join(
-          options?.credentialsFileConfigDir ?? path.join(homedir(), '.claude'),
-          '.credentials.json'
-        ),
-        'utf8'
-      ),
-      'credentials-file'
-    )
+    const file = await readCredentialFile(options)
     let result = file
     if (keychain.token) {
       const fileFresher =

@@ -1,4 +1,3 @@
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { createHash } from 'node:crypto'
 import type {
   ProviderRateLimits,
@@ -25,8 +24,63 @@ import { resolveLoginShellEnvironment } from '../../../startup/shell-environment
 import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
 import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
 
-// Shared by all usage readers, including logins reachable through more than one home.
-const rejectedTokens = new BoundedMap<string, { revoked: boolean }>({ maxEntries: 256 })
+type LoginGeneration = {
+  digest: string
+  homes: Map<string, string | undefined>
+  pending: number
+  rejected?: { revoked: boolean }
+}
+
+// Only pending or rejected logins need tracking. Aliases share one rejection.
+const digestByHome = new Map<string, string>()
+const logins = new Map<string, LoginGeneration>()
+
+function observeLogin(
+  home: string,
+  credentials: ClaudeOAuthCredentialReadResult
+): LoginGeneration | null {
+  if (credentials.unavailable && !credentials.token) {
+    return null
+  }
+  const digest =
+    credentials.token &&
+    createHash('sha256')
+      .update(credentials.token)
+      .update(`:${credentials.accessTokenExpiresAt ?? Infinity}`)
+      .digest('hex')
+  const previous = digestByHome.get(home)
+  if (previous && previous !== digest) {
+    const login = logins.get(previous)
+    login?.homes.delete(home)
+    digestByHome.delete(home)
+    if (!login?.homes.size) {
+      logins.delete(previous)
+    }
+  }
+  if (!digest) {
+    return null
+  }
+  let login = logins.get(digest)
+  if (!login || (previous === digest && login.homes.get(home) !== credentials.fileVersion)) {
+    // A late 401 from the replaced file must not block its replacement.
+    login = { digest, homes: login?.homes ?? new Map(), pending: 0 }
+    logins.set(digest, login)
+  }
+  login.homes.set(home, credentials.fileVersion)
+  digestByHome.set(home, digest)
+  login.pending++
+  return login
+}
+
+function finishRead(login: LoginGeneration): void {
+  login.pending--
+  if (!login.pending && !login.rejected && logins.get(login.digest) === login) {
+    logins.delete(login.digest)
+    for (const home of login.homes.keys()) {
+      digestByHome.delete(home)
+    }
+  }
+}
 
 /** Usage observes the account; only a user-started Claude process may refresh its login. */
 export async function fetchActiveClaudeRateLimits(
@@ -56,9 +110,12 @@ async function readActiveClaudeRateLimits(
   if (options?.signal?.aborted) {
     return abortedClaudeRateLimitResult()
   }
-  const credentials = await readClaudeOAuthCredentials(
-    resolveClaudeOAuthCredentialReadOptions(options?.authPreparation)
-  )
+  const credentials = await readClaudeOAuthCredentials({
+    ...resolveClaudeOAuthCredentialReadOptions(options?.authPreparation),
+    includeFileVersion: true
+  })
+  const home = options?.authPreparation?.configDir ?? ''
+  const generation = observeLogin(home, credentials)
   const metadata = {
     credentialSource: credentials.source,
     authProvenance: options?.authPreparation?.provenance ?? 'system'
@@ -98,7 +155,7 @@ async function readActiveClaudeRateLimits(
       attemptedSources: []
     })
   }
-  if (!credentials.token) {
+  if (!credentials.token || !generation) {
     return makeClaudeUsageResult(
       'error',
       credentials.unavailable
@@ -111,30 +168,30 @@ async function readActiveClaudeRateLimits(
       }
     )
   }
-  if (metadata.authProvenance === 'system' && options?.authPreparation?.runtime !== 'wsl') {
-    const copiedMismatch = await findCopiedSystemDefaultMismatch(credentials, options?.signal)
-    if (options?.signal?.aborted) {
-      return abortedClaudeRateLimitResult()
-    }
-    if (copiedMismatch) {
-      return makeClaudeUsageResult(
-        'error',
-        `System default credentials match ${copiedMismatch.email}. Sign in to System default again.`,
-        {
-          ...metadata,
-          failureKind: 'missing-credentials',
-          attemptedSources: []
-        }
-      )
-    }
-  }
-  const expiresAt = credentials.accessTokenExpiresAt ?? Infinity
-  const generation = createHash('sha256')
-    .update(credentials.token)
-    .update(`:${expiresAt}`)
-    .digest('hex')
-  const isBlocked = (): boolean => expiresAt <= Date.now() || rejectedTokens.has(generation)
   try {
+    if (metadata.authProvenance === 'system' && options?.authPreparation?.runtime !== 'wsl') {
+      const copiedMismatch = await findCopiedSystemDefaultMismatch(credentials, options?.signal)
+      if (options?.signal?.aborted) {
+        return abortedClaudeRateLimitResult()
+      }
+      if (copiedMismatch) {
+        return makeClaudeUsageResult(
+          'error',
+          `System default credentials match ${copiedMismatch.email}. Sign in to System default again.`,
+          {
+            ...metadata,
+            failureKind: 'missing-credentials',
+            attemptedSources: []
+          }
+        )
+      }
+    }
+    const expiresAt = credentials.accessTokenExpiresAt ?? Infinity
+    const isBlocked = (): boolean =>
+      expiresAt <= Date.now() ||
+      generation.rejected !== undefined ||
+      !generation.homes.has(home) ||
+      logins.get(generation.digest) !== generation
     const authPreparation = options?.authPreparation
     // A WSL guest's proxy address may not resolve from the Windows host.
     const proxyAccount =
@@ -148,12 +205,7 @@ async function readActiveClaudeRateLimits(
       ? null
       : await fetchClaudeOAuthUsage(credentials.token, options?.signal, proxyAccount, isBlocked)
     if (!usage) {
-      return staleTokenResult(
-        credentials,
-        metadata,
-        rejectedTokens.get(generation)?.revoked ?? false,
-        []
-      )
+      return staleTokenResult(credentials, metadata, generation.rejected?.revoked ?? false, [])
     }
     if (usage.status !== 'ok') {
       return usage
@@ -170,7 +222,9 @@ async function readActiveClaudeRateLimits(
     const { failureKind } = classifyClaudeOAuthUsageError(error)
     if (failureKind === 'stale-token') {
       const revoked = error instanceof OAuthUsageError && /revoked/i.test(error.message)
-      rejectedTokens.set(generation, { revoked })
+      if (error instanceof OAuthUsageError && error.status === 401) {
+        generation.rejected = { revoked }
+      }
       return staleTokenResult(credentials, metadata, revoked, ['oauth'])
     }
     // Retain both the 429 polling delay and its user-visible cause.
@@ -188,6 +242,8 @@ async function readActiveClaudeRateLimits(
         ...(retryAfterMs ? { retryAtMs: Date.now() + retryAfterMs } : {})
       }
     )
+  } finally {
+    finishRead(generation)
   }
 }
 

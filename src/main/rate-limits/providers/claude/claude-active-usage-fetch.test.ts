@@ -9,13 +9,12 @@ import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 
-const credentials = vi.hoisted(() => ({ accessTokenExpiresAt: 0 }))
+const credentials = vi.hoisted(() => ({ accessTokenExpiresAt: 0, token: 'token' }))
 
 vi.mock('./claude-oauth-credentials', () => ({
   readClaudeOAuthCredentials: async () => ({
     ...credentials,
     hasRefreshableCredentials: true,
-    token: 'token',
     source: 'credentials-file'
   }),
   resolveClaudeOAuthCredentialReadOptions: () => undefined
@@ -49,6 +48,7 @@ function writeSettings(path: string, env: Record<string, string>): void {
 }
 
 beforeEach(() => {
+  credentials.token = 'token'
   credentials.accessTokenExpiresAt = Number.MAX_SAFE_INTEGER
   for (const key of PROXY_ENVIRONMENT_KEYS) {
     vi.stubEnv(key, '')
@@ -282,4 +282,63 @@ it('polls once as Orca per account and keeps live usage when access is denied', 
   } finally {
     service.stop()
   }
+})
+
+it('skips dispatch when credentials expire while the configured proxy waits for system CAs', async () => {
+  const trust = await import('../../../network/node-system-ca')
+  const transport = await import('../../../network/node-env-proxy-request')
+  const send = vi.spyOn(transport, 'sendProxiedHttpRequest').mockResolvedValue(Response.json({}))
+  const now = vi.spyOn(Date, 'now').mockReturnValue(100)
+  credentials.accessTokenExpiresAt = 101
+  const ready = vi.spyOn(trust, 'getOsTrustCa').mockImplementationOnce(async () => {
+    await Promise.resolve()
+    now.mockReturnValue(102)
+    return undefined
+  })
+  try {
+    const result = await fetchActiveClaudeRateLimits({
+      authPreparation: { configDir, envPatch: {}, provenance: 'managed' }
+    })
+    expect(result.usageMetadata).toMatchObject({ failureKind: 'stale-token', attemptedSources: [] })
+    expect(send).not.toHaveBeenCalled()
+  } finally {
+    ready.mockRestore()
+    now.mockRestore()
+    send.mockRestore()
+  }
+})
+
+it('holds 257 distinct rejected logins across passes and retires only the rotated login', async () => {
+  let requests = 0
+  setMainHttpClient({
+    fetch: async () => {
+      requests++
+      return new Response(null, { status: 401 })
+    },
+    proxySession: () => null
+  })
+  const read = async (id: number, token = `rejected-${id}`) => {
+    credentials.token = token
+    await fetchActiveClaudeRateLimits({
+      authPreparation: {
+        configDir: join(configDir, String(id)),
+        envPatch: {},
+        provenance: 'managed',
+        runtime: 'wsl'
+      }
+    })
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    for (let id = 0; id < 257; id++) {
+      await read(id)
+    }
+    expect(requests).toBe(257)
+  }
+  await read(0, 'replacement')
+  await read(1)
+  expect(requests).toBe(258)
+  await read(0)
+  expect(requests).toBe(259)
+  await read(257, 'rejected-0')
+  expect(requests).toBe(259)
 })

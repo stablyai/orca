@@ -146,6 +146,29 @@ describe('electronHttpClient cookie isolation', () => {
     ])
   })
 
+  it('blocks both routes when a login is rejected during proxy setup', async () => {
+    let rejected = false
+    const beforeSend = () => {
+      if (rejected) {
+        throw new Error('rejected login')
+      }
+    }
+    const proxy = { httpProxyUrl: 'http://127.0.0.1:8080' }
+    const url = 'https://provider.invalid/usage'
+    const ready = applyProxySettingsToSession(session.defaultSession, proxy)
+    const direct = electronHttpClient.fetch(url, { beforeSend })
+    const account = electronHttpClient.fetchThroughProxy!(proxy, url, { beforeSend })
+    rejected = true
+    await Promise.all([
+      ready,
+      expect(direct).rejects.toThrow('rejected login'),
+      expect(account).rejects.toThrow('rejected login')
+    ])
+    expect(defaultSession.calls).toEqual([])
+    expect([...partitions.values()].flatMap((partition) => partition.calls)).toEqual([])
+    expect(nativeCalls).toEqual([])
+  })
+
   it('preserves caller credentials on isolated fetchFromPartition sessions', async () => {
     await electronHttpClient.fetchFromPartition!(
       'orca-cursor-rate-limit-fetch',
