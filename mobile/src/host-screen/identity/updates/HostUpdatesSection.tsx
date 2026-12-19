@@ -22,7 +22,7 @@ import { OrcaLogo } from '../../../components/icons/OrcaLogo'
 import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
 import { hostManualUpdateSteps } from '../../../host-descriptors/host-manual-update-steps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
+import { useMobileCopyFeedback } from '../../../platform/clipboard/use-mobile-copy-feedback'
 import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -70,7 +70,7 @@ export function HostUpdatesSection(props: {
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const clipboard = useClipboardWriter()
+  const { copyText, copiedText, copyAnnouncement } = useMobileCopyFeedback()
   // The host route already read status; reusing its gates keeps the last version across a drop.
   const { desktopAppVersion, hostCapabilities, hostPlatform, hostUpdateSupport } =
     useHostProtocolGates()
@@ -180,9 +180,8 @@ export function HostUpdatesSection(props: {
   }
   const startRun = (agent: AgentCliUpdateAgent) => runUpdates([agent])
   const copy = (command: string) => {
-    void clipboard.writeText(command).then(
-      () => props.showToast(t('host.updates.commandCopied', 'Command copied')),
-      () => props.showToast(t('host.updates.commandNotCopied', 'Couldn’t copy the command'))
+    void copyText(command, () =>
+      props.showToast(t('host.updates.commandNotCopied', 'Couldn’t copy the command'))
     )
   }
   const failureRow = rows.find((row) => row.agent === failureAgent)
@@ -277,6 +276,7 @@ export function HostUpdatesSection(props: {
   }
   return (
     <>
+      {copyAnnouncement}
       <SettingsSection
         title={t('host.updates.title', 'Updates')}
         separatorInset={LIST_LEADING_INSET}
@@ -343,6 +343,7 @@ export function HostUpdatesSection(props: {
             online={online}
             onUpdate={() => startRun(row.agent)}
             onCopy={copy}
+            copiedCommand={copiedText}
             onOpenFailure={() => setFailureAgent(row.agent)}
           />
         ))}
@@ -355,6 +356,7 @@ export function HostUpdatesSection(props: {
         online={online}
         onClose={() => setFailureAgent(null)}
         onCopy={copy}
+        copiedCommand={copiedText}
         onTryAgain={(agent) => {
           setFailureAgent(null)
           startRun(agent)
