@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { FlatList, Platform } from 'react-native'
 import type { LegacyComposedGesture } from 'react-native-gesture-handler'
+import { MobileModPlacement } from '../mods/MobileModPlacedRows'
 import { MobileNativeChatPinchZoom } from './viewport/mobile-native-chat-pinch-zoom'
 import type { MobileNativeChatRowKeys } from './projection/mobile-native-chat-row-keys'
 import { MobileNativeChatPageList } from './viewport/MobileNativeChatPageList'
@@ -63,7 +64,9 @@ type Props = Pick<
 export function MobileNativeChatRowList(props: Props): ReactElement {
   return (
     <MobileNativeChatPromptCardStateContext value={props.promptCardState}>
-      <MobileNativeChatRows {...props} />
+      <MobileModPlacement messages={props.rows}>
+        <MobileNativeChatRows {...props} />
+      </MobileModPlacement>
     </MobileNativeChatPromptCardStateContext>
   )
 }

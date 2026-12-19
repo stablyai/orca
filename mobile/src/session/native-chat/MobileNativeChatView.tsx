@@ -55,6 +55,7 @@ import { MobileNativeChatPromptStrip } from './input/prompts/MobileNativeChatPro
 import { useMobileNativeChatPromptSlot } from './input/prompts/use-mobile-native-chat-prompt-slot'
 import { MobileNativeChatOfflineQueue } from './input/queued-messages/MobileNativeChatOfflineQueue'
 import { useMobileNativeChatOfflineQueue } from './composer/delivery/use-mobile-native-chat-offline-sends'
+import { MobileModBand } from './mods/MobileModBand'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 export type { MobileNativeChatInputLockReason } from './mobile-native-chat-view-props'
@@ -311,6 +312,7 @@ export function MobileNativeChatView({
   // The queue sits above a shown prompt card in a closed box, rather than tucking into the composer.
   const lowerContent = (
     <>
+      <MobileModBand hidden={promptShown || promptOwnsInput} {...{ agentWorking, keyboardInset }} />
       <MobileNativeChatPromptStrip prompt={collapsed ?? workerApproval.strip} />
       <MobileNativeChatInputLockStatus
         lockReason={offlineQueue.lockReason}
@@ -330,8 +332,7 @@ export function MobileNativeChatView({
         {...{ onCancelAsk, onCancelPrompt, onCollapseAsk }}
         requiresTerminal={askRequiresTerminal}
         {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
-        {...{ questionAttachTo, onAnswerInTerminal, notice }}
-        collapsedPrompt={collapsed}
+        {...{ questionAttachTo, onAnswerInTerminal, notice, collapsedPrompt: collapsed }}
       />
       <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
         <MobileNativeChatDraftComposer

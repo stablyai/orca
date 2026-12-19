@@ -1,10 +1,7 @@
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
 import type { ClaudeStartupOutcome } from './startup/claude-structured-startup-outcome'
-import type {
-  ClaudeCliFlagCheck,
-  ClaudeCliFlagFact
-} from '../cli-capabilities/claude-cli-flag-support'
+import type * as cliFlags from '../cli-capabilities/claude-cli-flag-support'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type {
@@ -23,6 +20,7 @@ import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-
 import type { ClaudeBackgroundTaskTracker } from '../background-tasks/claude-background-task-tracker'
 import type { ClaudeChildWorkDecoder } from '../child-work/claude-child-work-decoder'
 import type { ClaudeSlashCommandCatalog } from '../command-catalog/claude-slash-command-catalog'
+import type { ClaudeModPaneHub } from '../mod-panes/claude-mod-pane-hub'
 import type { ClaudeAtRestCommandCatalog } from '../command-catalog/claude-at-rest-commands'
 import type { ClaudeInitProof } from './startup/claude-structured-init-proof'
 import type { ClaudeLaunchExternalAuth } from './startup/claude-external-auth'
@@ -84,6 +82,8 @@ export type ClaudeStructuredSessionAdapterDeps = {
     fence: number
   }) => Promise<void>
   logger?: StructuredAgentSessionLogger
+  /** Draws chats' mod panes in Orca's panel; absent, no chat attaches as a pane surface. */
+  modPanes?: ClaudeModPaneHub
   /** Host opt-in for Claude native precompute compaction; read at startup and before fresh turns. */
   backgroundCompaction?: () => boolean
   /** Advance the durable resume point in place at a turn end; bookkeeping, never a turn failure. */
@@ -183,9 +183,9 @@ export type ClaudeSession = {
    *  next root status, a result or idle. */
   compacting?: boolean
   /** Rechecks this child's CLI support; absent where the launch had no flag support to ask. */
-  cliFlag?: ClaudeCliFlagCheck
+  cliFlag?: cliFlags.ClaudeCliFlagCheck
   /** Whether the CLI answers live effort and Fast changes; `unknown` ones are rechecked, then tried. */
-  flagSettingsControl?: ClaudeCliFlagFact
+  flagSettingsControl?: cliFlags.ClaudeCliFlagFact
   promptSuggestionPause?: ClaudePromptSuggestionPause
   /** CLI-advertised protocol capabilities from init; gates interrupt-receipt handling. */
   capabilities: readonly string[]

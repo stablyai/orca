@@ -1,5 +1,6 @@
 import { Activity, memo, useState } from 'react'
 import { useRouteShown } from '../../navigation/route-shown'
+import { MobileModsProvider } from './mods/MobileModsProvider'
 import {
   MobileNativeChatOverlayContent,
   type MobileNativeChatOverlayProps
@@ -8,7 +9,9 @@ import {
 // Freeze props while hidden so the starved lane never re-renders the hidden tree, without render-phase setState/ref mutation.
 const FrozenWhenHiddenOverlayContent = memo(
   ({ hidden: _hidden, ...props }: MobileNativeChatOverlayProps & { hidden: boolean }) => (
-    <MobileNativeChatOverlayContent {...props} />
+    <MobileModsProvider chat={props.controller} onToast={props.onToast}>
+      <MobileNativeChatOverlayContent {...props} />
+    </MobileModsProvider>
   ),
   (_prev, next) => next.hidden
 )

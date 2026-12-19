@@ -27,6 +27,7 @@ import {
 } from '../../../../../../shared/native-chat/tools/native-chat-diff'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import { NativeChatModToolResultSite } from '../../mod-panes/NativeChatModToolSite'
 import { NativeChatToolOutput } from './NativeChatToolOutput'
 
 const TARGET_CLASS =
@@ -67,7 +68,11 @@ function ToolLineDetail({
           )}
         </pre>
       ) : null}
-      {body ? <NativeChatToolOutput body={body} /> : null}
+      {body ? (
+        <NativeChatModToolResultSite block={block} result={body}>
+          <NativeChatToolOutput body={body} />
+        </NativeChatModToolResultSite>
+      ) : null}
     </div>
   )
 }
@@ -111,7 +116,7 @@ export function NativeChatToolLine({
   const commandAlone = label?.command === true && label.verb !== null && label.target.length > 0
 
   return (
-    <div>
+    <div data-native-chat-look="tool">
       <button
         type="button"
         onClick={() => hasDetail && setExpanded(!expanded)}

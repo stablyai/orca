@@ -16,6 +16,8 @@ export function useNativeChatTypedInsertion(args: {
   setActiveSuggestion: Dispatch<SetStateAction<number>>
 }): {
   insertTypedText: (text: string, options?: { dictated?: boolean }) => boolean
+  readDraft: () => { text: string; cursor: number } | null
+  writeDraft: (text: string, cursor: number) => boolean
   appendText: (text: string) => void
   acceptsText: () => boolean
   insertPastedText: (text: string) => boolean
@@ -67,6 +69,23 @@ export function useNativeChatTypedInsertion(args: {
     [showDraft, usableInput]
   )
 
+  const readDraft = useCallback(() => {
+    const input = usableInput()
+    return input && { text: input.value, cursor: input.selectionStart ?? input.value.length }
+  }, [usableInput])
+
+  const writeDraft = useCallback(
+    (text: string, cursor: number): boolean => {
+      const input = usableInput()
+      if (!input || isComposing()) {
+        return false
+      }
+      showDraft(input, text, cursor)
+      return true
+    },
+    [isComposing, showDraft, usableInput]
+  )
+
   const appendText = useCallback(
     (text: string): void => {
       const textarea = usableInput()
@@ -105,5 +124,14 @@ export function useNativeChatTypedInsertion(args: {
     [textareaRef]
   )
 
-  return { insertTypedText, appendText, acceptsText, insertPastedText, focus, contains }
+  return {
+    readDraft,
+    writeDraft,
+    insertTypedText,
+    appendText,
+    acceptsText,
+    insertPastedText,
+    focus,
+    contains
+  }
 }
