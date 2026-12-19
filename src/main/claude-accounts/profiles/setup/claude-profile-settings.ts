@@ -7,62 +7,14 @@ import {
   ClaudeProfileSurfaceError,
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
-import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
-
-// Auth settings stay per account so one login never answers for another.
-const PRIVATE_SETTINGS_KEYS = new Set([
-  'apiKeyHelper',
-  'awsAuthRefresh',
-  'awsCredentialExport',
-  'forceLoginMethod',
-  'forceLoginOrgUUID'
-])
-
-const PRIVATE_ENV_KEYS: ReadonlySet<string> = new Set(CLAUDE_AUTH_ENV_VARS)
+import {
+  isPrivateSetting,
+  privateClaudeEnv,
+  selectSharedSettings
+} from './claude-profile-private-settings'
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isPrivateEnvEntry(name: string, value: unknown): boolean {
-  const normalized = name.toUpperCase()
-  if (PRIVATE_ENV_KEYS.has(normalized)) {
-    return true
-  }
-  return (
-    normalized === 'ANTHROPIC_CUSTOM_HEADERS' &&
-    typeof value === 'string' &&
-    isAuthLikeCustomHeaders(value)
-  )
-}
-
-function selectSharedSettings(source: Record<string, unknown>): Record<string, unknown> {
-  const shared: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(source)) {
-    if (PRIVATE_SETTINGS_KEYS.has(key)) {
-      continue
-    }
-    if (key === 'env' && isPlainRecord(value)) {
-      const sharedEnv = Object.fromEntries(
-        Object.entries(value).filter(([name, entry]) => !isPrivateEnvEntry(name, entry))
-      )
-      if (Object.keys(sharedEnv).length > 0 || Object.keys(value).length === 0) {
-        shared.env = sharedEnv
-      }
-      continue
-    }
-    shared[key] = value
-  }
-  return shared
-}
-
-function selectPrivateEnv(value: unknown): Record<string, unknown> {
-  if (!isPlainRecord(value)) {
-    return {}
-  }
-  return Object.fromEntries(
-    Object.entries(value).filter(([name, entry]) => isPrivateEnvEntry(name, entry))
-  )
 }
 
 function digestValue(entry: unknown): string {
@@ -85,26 +37,13 @@ function mergeSettings(
     return { ...defaults }
   }
   const applySharedKey = (settings: Record<string, unknown>, key: string): void => {
-    if (PRIVATE_SETTINGS_KEYS.has(key)) {
+    if (isPrivateSetting(key)) {
       return
     }
     if (key === 'env') {
-      const privateEnv = selectPrivateEnv(current.value.env)
-      const hasPrivateEnv = Object.keys(privateEnv).length > 0
-      if (Object.hasOwn(defaults, 'env') && isPlainRecord(defaults.env)) {
-        if (hasPrivateEnv) {
-          const privateNames = new Set(Object.keys(privateEnv).map((name) => name.toUpperCase()))
-          const sharedEnv = Object.fromEntries(
-            Object.entries(defaults.env).filter(([name]) => !privateNames.has(name.toUpperCase()))
-          )
-          settings.env = { ...sharedEnv, ...privateEnv }
-        } else {
-          settings.env = defaults.env
-        }
-      } else if (hasPrivateEnv) {
-        settings.env = privateEnv
-      } else if (Object.hasOwn(defaults, 'env')) {
-        settings.env = defaults.env
+      const privateEnv = privateClaudeEnv(current.value.env)
+      if (isPlainRecord(defaults.env) || Object.keys(privateEnv).length > 0) {
+        settings.env = { ...(isPlainRecord(defaults.env) ? defaults.env : {}), ...privateEnv }
       } else {
         delete settings.env
       }
@@ -119,8 +58,8 @@ function mergeSettings(
   // Without a record the default home wins whole, except the account's own sign-in keys.
   if (lastSync.kind !== 'present') {
     const settings: Record<string, unknown> = { ...defaults }
-    for (const key of PRIVATE_SETTINGS_KEYS) {
-      if (Object.hasOwn(current.value, key)) {
+    for (const key of Object.keys(current.value)) {
+      if (isPrivateSetting(key)) {
         settings[key] = current.value[key]
       }
     }

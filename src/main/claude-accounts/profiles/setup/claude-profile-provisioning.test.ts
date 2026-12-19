@@ -109,3 +109,93 @@ describe('provisionClaudeProfile', () => {
     })
   })
 })
+
+it('isolates provider routing across settings, local overrides and shared state on setup and sync', async () => {
+  root = mkdtempSync(join(tmpdir(), 'orca-claude-isolation-'))
+  const userHome = join(root, 'home')
+  const defaultHome = join(userHome, '.claude')
+  const profileHome = join(root, 'profile', 'config')
+  mkdirSync(defaultHome, { recursive: true })
+  mkdirSync(profileHome, { recursive: true })
+  const files = ['settings.json', 'settings.local.json', '.claude.json']
+  const env = {
+    Anthropic_Base_Url: 'https://other.invalid',
+    anthropic_custom_headers: 'X-Route: other',
+    ANTHROPIC_API_KEY: 'other',
+    ANTHROPIC_AUTH_TOKEN: 'other',
+    Claude_Code_Use_Bedrock: '1',
+    CLAUDE_CODE_USE_VERTEX: '1',
+    CLAUDE_CODE_USE_FOUNDRY: '1',
+    ANTHROPIC_BEDROCK_BASE_URL: 'other',
+    anthropic_vertex_project_id: 'other',
+    ANTHROPIC_FOUNDRY_RESOURCE: 'other',
+    CLOUD_ML_REGION: 'other',
+    AWS_REGION: 'other',
+    GOOGLE_APPLICATION_CREDENTIALS: 'other',
+    CLAUDE_CODE_CUSTOM_OAUTH_URL: 'other'
+  }
+  const prefs = { model: 'opus', permissions: { allow: ['Read'] }, hooks: { Stop: [] } }
+  const server = { command: 'tool', env: { MODE: 'safe' } }
+  for (const theme of ['dark', 'light']) {
+    const source = JSON.stringify({
+      ...prefs,
+      theme,
+      apiKeyHelper: 'other',
+      awsAuthRefresh: 'other',
+      awsCredentialExport: 'other',
+      otelHeadersHelper: 'other',
+      env: { ...env, COLOR: theme },
+      mcpServers: { tool: { ...server, env: { ...server.env, ...env } } }
+    })
+    for (const file of files) {
+      writeFileSync(join(file === '.claude.json' ? userHome : defaultHome, file), source)
+    }
+    const report = await provisionClaudeProfile({ userHome, profileHome })
+    expect(report.warnings).toEqual([])
+    for (const file of files) {
+      expect(
+        readFileSync(join(file === '.claude.json' ? userHome : defaultHome, file), 'utf8')
+      ).toBe(source)
+      const target = join(profileHome, file)
+      const expected = {
+        ...(file === '.claude.json' ? {} : prefs),
+        theme,
+        env: { COLOR: theme, ...(theme === 'light' ? { ANTHROPIC_API_KEY: 'own' } : {}) },
+        mcpServers: { tool: server }
+      }
+      expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(expected)
+      writeFileSync(
+        target,
+        JSON.stringify({ ...expected, env: { COLOR: theme, ANTHROPIC_API_KEY: 'own' } })
+      )
+    }
+  }
+})
+
+it('skips unreadable or ambiguous configuration without falling back to a raw copy', async () => {
+  root = mkdtempSync(join(tmpdir(), 'orca-claude-invalid-'))
+  const userHome = join(root, 'home')
+  const defaultHome = join(userHome, '.claude')
+  const profileHome = join(root, 'profile', 'config')
+  mkdirSync(defaultHome, { recursive: true })
+  mkdirSync(profileHome, { recursive: true })
+  const files = ['settings.json', 'settings.local.json', '.claude.json']
+  for (const source of [
+    '{"env":',
+    '[]',
+    '{"env":["ANTHROPIC_API_KEY=other"]}',
+    '{"env":{"X":{}}}'
+  ]) {
+    for (const file of files) {
+      writeFileSync(join(file === '.claude.json' ? userHome : defaultHome, file), source)
+    }
+    const report = await provisionClaudeProfile({ userHome, profileHome })
+    for (const file of files) {
+      expect(report.surfaces[file]).toBe('failed')
+      expect(
+        readFileSync(join(file === '.claude.json' ? userHome : defaultHome, file), 'utf8')
+      ).toBe(source)
+    }
+    expect(readdirSync(profileHome)).toEqual([])
+  }
+})

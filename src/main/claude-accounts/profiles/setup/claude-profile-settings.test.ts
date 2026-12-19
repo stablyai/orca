@@ -81,7 +81,6 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
     model: 'opus',
     env: {
-      ANTHROPIC_BASE_URL: 'https://proxy.example.invalid',
       HTTP_PROXY: 'http://127.0.0.1:8080'
     }
   })
@@ -127,7 +126,7 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
     model: 'opus',
     effort: 'high',
     env: {
-      ANTHROPIC_BASE_URL: 'https://proxy-v2.example.invalid',
+      ANTHROPIC_BASE_URL: 'https://proxy.example.invalid',
       HTTP_PROXY: 'http://127.0.0.1:8080',
       anthropic_api_key: 'sk-ant-account-fake',
       CLAUDE_CODE_OAUTH_TOKEN: 'oauth-account-fake',

@@ -90,10 +90,12 @@ const CLAUDE_RUNTIME_STATE_ENTRIES = [
   'usage-data'
 ] as const
 
+const SETTINGS_FILES = ['settings.json', 'settings.local.json']
+
 // Settings and history have dedicated sharing paths; runtime state stays private.
 const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_RUNTIME_STATE_ENTRIES,
-  'settings.json',
+  ...SETTINGS_FILES,
   ...CLAUDE_PROFILE_HISTORY_DIRS
 ])
 
@@ -109,9 +111,6 @@ const DATA_COPY = new RegExp(` (- )?copy( \\d+| \\(\\d+\\))?\\.${DATA_EXT}$`)
 
 /** Lowercase names: on a case-insensitive disk `Settings.JSON` is the account's settings.json. */
 function isUnsharedFile(lower: string): boolean {
-  if (lower === 'settings.local.json') {
-    return false
-  }
   return (
     UNSHARED_ENTRIES.has(lower) ||
     SAVED_COPY_SUFFIX.test(lower) ||
@@ -126,6 +125,7 @@ function isSharedEntry(name: string): boolean {
   // Match Claude seeding exclusions for hidden state, daemon files, and per-folder memory.
   return (
     !UNSHARED_ENTRIES.has(name) &&
+    !SETTINGS_FILES.includes(name.toLowerCase()) &&
     !name.startsWith('.') &&
     !name.startsWith('daemon') &&
     !name.startsWith('agent-memory')
@@ -220,14 +220,20 @@ export async function provisionClaudeProfile(args: {
         : copyClaudeProfileFile(source, target)
     })
   }
-  await runClaudeProfileSurface(report, 'settings.json', () =>
-    syncClaudeProfileSettings(
-      join(defaultHome, 'settings.json'),
-      join(args.profileHome, 'settings.json'),
-      // Beside the setup marker, outside the folder Claude reads.
-      join(dirname(args.profileHome), 'settings-sync.json')
-    )
-  )
+  for (const name of SETTINGS_FILES) {
+    await runClaudeProfileSurface(report, name, () => {
+      const source = join(defaultHome, name)
+      if (name === 'settings.local.json' && !lstatIfPresent(source)) {
+        return 'absent'
+      }
+      // Keep separate sync records beside the setup marker, outside the folder Claude reads.
+      return syncClaudeProfileSettings(
+        source,
+        join(args.profileHome, name),
+        join(dirname(args.profileHome), name.replace('.json', '-sync.json'))
+      )
+    })
+  }
   const statePath = (configDir: string | undefined): Promise<string> =>
     resolveClaudeGlobalConfigFileAsync({
       env: { CLAUDE_CONFIG_DIR: configDir },
