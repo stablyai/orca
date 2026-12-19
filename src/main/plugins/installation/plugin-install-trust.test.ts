@@ -1,4 +1,5 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -123,7 +124,7 @@ describe('plugin install trust', () => {
     const result = await bootstrapBundledPlugins({
       root: join(process.cwd(), 'resources', 'plugins', 'launch'),
       userDataPath,
-      hostVersion: '1.4.214'
+      hostVersion: pluginHostVersion('1.4.214')
     })
 
     expect(result.installed).toContain('quibo.quibo-factory')
