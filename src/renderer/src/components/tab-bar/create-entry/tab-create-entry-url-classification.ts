@@ -5,7 +5,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { classifySchemeLessLocalDevAddress } from '../../../../../shared/browser/navigation/browser-url'
 import {
   IPV4_PATTERN,
-  isPrivateIpv4
+  isHttpDefaultLocalHostname
 } from '../../../../../shared/browser/navigation/http-default-local-host'
 import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
 
@@ -302,10 +302,8 @@ export function classifyHostUrl(
     return null
   }
   try {
-    const scheme =
-      candidate.host.toLowerCase() === 'localhost' || isPrivateIpv4(candidate.host)
-        ? 'http'
-        : 'https'
+    const host = candidate.host.toLowerCase()
+    const scheme = host === 'localhost' || isHttpDefaultLocalHostname(host) ? 'http' : 'https'
     const url = new URL(`${scheme}://${query}`)
     return url.hostname ? { kind: 'host-url', url: url.href } : invalidUrl(t)
   } catch {
