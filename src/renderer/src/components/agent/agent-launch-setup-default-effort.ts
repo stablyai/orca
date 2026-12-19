@@ -38,14 +38,34 @@ function launchEffortDefaultOffered(entry: AgentPickerEntry, draft: AgentPickerD
   )
 }
 
-/** Leads the effort levels with Default, selected once the draft delegates effort to the agent. */
+export type LaunchEffortDefaultMode = boolean | 'settling'
+
+/** Leads the effort levels with Default, selected once the draft delegates effort to the agent.
+ *  In `'settling'`, suppresses catalog default fallback until the host options read retires. */
 export function withLaunchEffortDefault(
   rows: SessionOptionDescriptor[],
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
   t: Translate,
-  offered = true
+  offered: LaunchEffortDefaultMode = true
 ): SessionOptionDescriptor[] {
+  if (offered === 'settling') {
+    if (draft.choices.options?.effort !== undefined) {
+      return rows
+    }
+    return rows.map((row) =>
+      row.id !== 'effort' ||
+      row.kind.type !== 'select' ||
+      row.kind.currentValue === undefined ||
+      row.kind.choices.some((choice) => choice.value === 'arguments')
+        ? row
+        : {
+            ...row,
+            valueSource: 'unknown',
+            kind: { ...row.kind, currentValue: undefined }
+          }
+    )
+  }
   if (!offered || !launchEffortDefaultOffered(entry, draft)) {
     return rows
   }

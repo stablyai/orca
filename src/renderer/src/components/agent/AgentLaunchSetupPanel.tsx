@@ -76,7 +76,7 @@ export type AgentLaunchSetupPanelProps = {
   searchSlot?: HTMLElement | null
   /** Select mode: a column right of the models that takes effort and speed out of the footer. */
   effortSlot?: HTMLElement | null
-  effortDefault?: boolean
+  effortDefault?: boolean | 'settling'
   /** Row and search bar density; `switcher` matches the in-chat switcher mock. */
   density?: 'model' | 'switcher'
   /** Switcher pane showing an agent other than the committed one: suppress ✓ until a model is picked. */

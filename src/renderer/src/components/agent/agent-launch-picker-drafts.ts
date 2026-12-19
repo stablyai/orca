@@ -9,7 +9,10 @@ import {
   useSyncExternalStore
 } from 'react'
 import { recomputeOn } from '@/lib/recompute-on'
-import { sameAgentPickerSetupSource as sameSource } from './agent-launch-picker-setup-source'
+import {
+  sameAgentPickerSetupSource as sameSource,
+  syncAgentPickerSetup
+} from './agent-launch-picker-setup-source'
 import {
   agentPickerDraft,
   type AgentPickerDraft,
@@ -42,12 +45,7 @@ export function invalidateAgentPickerDrafts(scope: AgentPickerDraftOwner) {
 
 export function useAgentPickerDraftScope(resetSignal?: unknown) {
   const scope = useMemo(() => ({ resetSignal }), [resetSignal])
-  useEffect(
-    () => () => {
-      sessionDrafts.delete(scope)
-    },
-    [scope]
-  )
+  useEffect(() => () => void sessionDrafts.delete(scope), [scope])
   return scope
 }
 
@@ -207,11 +205,9 @@ export function useAgentPickerSetup({
     }
     const activeRecord = acquire()
     activeRecord.active = open
-    if (open && pickedSetups.has(activeRecord)) {
-      // The form now derives its source from this record's pick, so later edits survive a close.
-      activeRecord.source = initial
-    }
-    if (activeRecord !== retained) {
+    const synced =
+      open && pickedSetups.has(activeRecord) && syncAgentPickerSetup(activeRecord, initial)
+    if (activeRecord !== retained || synced) {
       publish()
     }
     return () => {

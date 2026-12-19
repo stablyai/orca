@@ -93,6 +93,7 @@ function SessionOptionPopover(props: {
   isWorking: boolean
   /** Only the descriptor being saved holds its write controls. */
   pendingIds: ReadonlySet<string>
+  isOptionSettling?: SessionOptionsSurface['isOptionSettling']
   request: NativeChatOptionPickerRequest | null
   onSet: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
   onAction: (descriptor: SessionOptionDescriptor) => void
@@ -304,6 +305,7 @@ function SessionOptionPopover(props: {
               model={model}
               options={options}
               pendingIds={pendingIds}
+              isOptionSettling={props.isOptionSettling}
               cliUpdate={props.cliUpdate}
               onActiveCliUpdated={demandModelCatalog}
               onSetOption={set}
@@ -400,6 +402,7 @@ function NativeChatSessionOptionPickersInner({
         options={options}
         isWorking={isWorking}
         pendingIds={new Set(pending.keys())}
+        isOptionSettling={surface.isOptionSettling}
         request={pickerRequest ?? null}
         {...popover}
         onSet={(descriptor, value) =>

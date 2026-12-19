@@ -25,6 +25,7 @@ import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-l
 import type {
   SessionOptionDescriptor,
   SessionOptionsCliUpdate,
+  SessionOptionsSurface,
   SessionOptionValue
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
@@ -97,6 +98,7 @@ type NativeChatHarnessSwitcherPopoverProps = {
   model: SessionOptionDescriptor
   options: readonly SessionOptionDescriptor[]
   pendingIds: ReadonlySet<string>
+  isOptionSettling?: SessionOptionsSurface['isOptionSettling']
   cliUpdate?: SessionOptionsCliUpdate
   onActiveCliUpdated?: () => void
   onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
@@ -110,6 +112,7 @@ function HarnessSwitcherBody({
   model,
   options,
   pendingIds,
+  isOptionSettling,
   cliUpdate,
   onActiveCliUpdated,
   onSetOption,
@@ -240,9 +243,10 @@ function HarnessSwitcherBody({
     () => resolveModelCliUpdatePrompt(displayedCliUpdate, listedModelIds, searchQuery),
     [displayedCliUpdate, listedModelIds, searchQuery]
   )
+  const modelSettling = pendingIds.has(model.id) || (isOptionSettling?.(model.id) ?? false)
   const value = useMemo(
-    () => harnessSwitcherValue(pickedTargetSelection, activeAgent, live),
-    [pickedTargetSelection, activeAgent, live]
+    () => harnessSwitcherValue(pickedTargetSelection, activeAgent, live, modelSettling),
+    [pickedTargetSelection, activeAgent, live, modelSettling]
   )
   // Every pick goes on the draft the next send carries; the running agent's also applies now.
   // The surface (Enter, Use) is ignored: the composer only closes, it never opens anything.
@@ -317,7 +321,7 @@ function HarnessSwitcherBody({
       browseOnTab
       variant="switcher"
       inPopover
-      effortDefault={false}
+      effortDefault={modelSettling ? 'settling' : false}
       agentDisabledReason={agentDisabledReason}
       loadingAgents={loadingAgents}
       onPaneChange={onPaneChange}
