@@ -30,16 +30,13 @@ export type ConversationTranscriptRead = {
 function sqliteSessionAgent(
   agent: Extract<ConversationSource, { kind: 'transcript' }>['agent']
 ): SqliteSessionAgent | null {
-  switch (agent) {
-    case 'opencode':
-    case 'opencode2':
-    case 'zcode':
-    case 'hermes':
-    case 'devin':
-      return agent
-    default:
-      return null
-  }
+  return agent === 'opencode' ||
+    agent === 'opencode2' ||
+    agent === 'zcode' ||
+    agent === 'hermes' ||
+    agent === 'devin'
+    ? agent
+    : null
 }
 
 async function statOptionalWal(path: string, signal?: AbortSignal): Promise<string> {

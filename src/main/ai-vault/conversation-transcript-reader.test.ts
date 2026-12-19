@@ -476,13 +476,12 @@ describe('cross-agent source conversation reads', () => {
     if (!firstResponse.ok) {
       throw new Error(firstResponse.error)
     }
-    const firstValue = firstResponse.value as {
-      page: { messages: { text: string; continued: boolean }[]; nextCursor: string | null }
-    }
-    expect(firstValue.page.messages).toHaveLength(1)
-    expect(firstValue.page.messages[0]!.text).toBe('汉'.repeat(24 * 1024))
-    expect(firstValue.page.messages[0]!.continued).toBe(true)
-    expect(firstValue.page.nextCursor).not.toBeNull()
+    expect(firstResponse.value).toMatchObject({
+      page: {
+        messages: [{ text: '汉'.repeat(24 * 1024), continued: true }],
+        nextCursor: expect.any(String)
+      }
+    })
 
     const searchResponse = await handleOpenCodeSqliteRequest({
       id: 2,

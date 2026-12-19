@@ -3,8 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type { Store } from '../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import {
   registerBackendCoreIpcHandlers,
@@ -27,10 +25,11 @@ it('registers and routes conversation reference channels through the split backe
     applyAgentListUpdate: () => {},
     setAgentListPublication: () => {},
     ensureStructuredAgentSessionHost: async () => {}
-  } as unknown as OrcaRuntimeService
+  }
 
   try {
-    registerBackendCoreIpcHandlers({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Lazy registration and rejected group reads use only the stubbed service methods.
+    const options = {
       registrar: {
         ...host.registrar,
         handle(channel, listener) {
@@ -40,18 +39,19 @@ it('registers and routes conversation reference channels through the split backe
       },
       userDataPath,
       runtime,
-      store: { getFolderWorkspaces: () => [] } as unknown as Store,
+      store: { getFolderWorkspaces: () => [] },
       services: {
         stats: {
           getSummary: () => ({})
-        } as unknown as RegisterBackendCoreIpcOptions['services']['stats'],
-        automations: {} as never,
+        },
+        automations: {},
         getAdditionalCodexHomePaths: () => []
       },
       hasLiveDesktopRenderer: () => false,
       hostSend: () => {},
       hostTrash: async () => {}
-    })
+    } as unknown as RegisterBackendCoreIpcOptions
+    registerBackendCoreIpcHandlers(options)
 
     expect(registered.has('conversation:createReference')).toBe(true)
     expect(registered.has('conversation:read')).toBe(true)

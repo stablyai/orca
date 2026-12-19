@@ -171,42 +171,29 @@ it('shows the terminal pane notice for session-only drags dropped over a compose
   const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '')
   const composer = document.createElement('div')
   composer.setAttribute('data-conversation-reference-drop', 'true')
-  composer.getBoundingClientRect = () =>
-    ({ left: 10, right: 200, top: 10, bottom: 100, width: 190, height: 90 }) as DOMRect
+  composer.getBoundingClientRect = () => new DOMRect(10, 10, 190, 90)
   document.body.appendChild(composer)
   try {
-    const sessionOnlyTransfer = {
-      types: [AI_VAULT_SESSION_DRAG_TYPE],
-      dropEffect: 'none',
-      getData: (type: string) =>
-        type === AI_VAULT_SESSION_DRAG_TYPE
-          ? JSON.stringify({ agent: 'claude', sessionId: 'ssh-only', command: 'claude' })
-          : ''
-    } as unknown as DataTransfer
-
-    const dropEvent = new Event('drop', { bubbles: true, cancelable: true }) as DragEvent
-    Object.defineProperties(dropEvent, {
-      clientX: { value: 50 },
-      clientY: { value: 50 },
-      dataTransfer: { value: sessionOnlyTransfer }
+    const sessionOnlyTransfer = createMockDataTransfer({
+      [AI_VAULT_SESSION_DRAG_TYPE]: JSON.stringify({
+        agent: 'claude',
+        sessionId: 'ssh-only',
+        command: 'claude'
+      })
     })
+    const dropEvent = createDragEvent('drop', sessionOnlyTransfer, 50, 50)
 
     // Session-only drags are not forwarded to composer reference drops.
     expect(forwardConversationReferenceDrop(dropEvent)).toBe(false)
 
     const { container } = render(<AiVaultSessionDropLayer worktreeId="wt-1" enabled />)
-    const layer = container.querySelector(
-      '[data-ai-vault-session-drop-layer="true"]'
-    ) as HTMLElement
-    layer.getBoundingClientRect = () =>
-      ({ left: 0, right: 400, top: 0, bottom: 400, width: 400, height: 400 }) as DOMRect
+    const layer = container.querySelector('[data-ai-vault-session-drop-layer="true"]')
+    if (!(layer instanceof HTMLElement)) {
+      throw new Error('Missing session drop layer')
+    }
+    layer.getBoundingClientRect = () => new DOMRect(0, 0, 400, 400)
 
-    const dragOverEvent = new Event('dragover', { bubbles: true, cancelable: true }) as DragEvent
-    Object.defineProperties(dragOverEvent, {
-      clientX: { value: 50 },
-      clientY: { value: 50 },
-      dataTransfer: { value: sessionOnlyTransfer }
-    })
+    const dragOverEvent = createDragEvent('dragover', sessionOnlyTransfer, 50, 50)
     fireEvent(layer, dragOverEvent)
     expect(sessionOnlyTransfer.dropEffect).toBe('copy')
 
@@ -218,11 +205,11 @@ it('shows the terminal pane notice for session-only drags dropped over a compose
 })
 
 function createMockDataTransfer(entries: Record<string, string>): DataTransfer {
-  return {
-    types: Object.keys(entries),
-    dropEffect: 'none',
-    getData: (type: string) => entries[type] ?? ''
-  } as unknown as DataTransfer
+  const transfer = new DataTransfer()
+  for (const [key, value] of Object.entries(entries)) {
+    transfer.setData(key, value)
+  }
+  return transfer
 }
 
 function createDragEvent(
@@ -231,7 +218,7 @@ function createDragEvent(
   x: number,
   y: number
 ): DragEvent {
-  const event = new Event(type, { bubbles: true, cancelable: true }) as DragEvent
+  const event = new DragEvent(type, { bubbles: true, cancelable: true })
   Object.defineProperties(event, {
     clientX: { value: x },
     clientY: { value: y },
@@ -243,15 +230,14 @@ function createDragEvent(
 it('forwards a history reference drop only once when multiple AiVaultSessionDropLayer instances are enabled', () => {
   const composer = document.createElement('div')
   composer.setAttribute('data-conversation-reference-drop', 'true')
-  composer.getBoundingClientRect = () =>
-    ({ left: 10, right: 200, top: 10, bottom: 100, width: 190, height: 90 }) as DOMRect
+  composer.getBoundingClientRect = () => new DOMRect(10, 10, 190, 90)
   const composerChild = document.createElement('div')
   composer.appendChild(composerChild)
   document.body.appendChild(composer)
 
   const receivedDrops: DragEvent[] = []
   composer.addEventListener('drop', (event) => {
-    receivedDrops.push(event as DragEvent)
+    receivedDrops.push(event)
   })
 
   try {
@@ -294,8 +280,7 @@ it('forwards a history reference drop only once when multiple AiVaultSessionDrop
 it('ignores a background composer obscured by a floating terminal surface while still matching an unobstructed composer', () => {
   const composer = document.createElement('div')
   composer.setAttribute('data-conversation-reference-drop', 'true')
-  composer.getBoundingClientRect = () =>
-    ({ left: 10, right: 300, top: 10, bottom: 200, width: 290, height: 190 }) as DOMRect
+  composer.getBoundingClientRect = () => new DOMRect(10, 10, 290, 190)
   const composerInput = document.createElement('textarea')
   composer.appendChild(composerInput)
 
@@ -304,8 +289,7 @@ it('ignores a background composer obscured by a floating terminal surface while 
   const floatingPane = document.createElement('div')
   floatingPane.setAttribute('data-tab-group-body-id', 'floating-group-1')
   floatingPane.setAttribute('data-worktree-id', 'wt-floating')
-  floatingPane.getBoundingClientRect = () =>
-    ({ left: 10, right: 200, top: 10, bottom: 200, width: 190, height: 190 }) as DOMRect
+  floatingPane.getBoundingClientRect = () => new DOMRect(10, 10, 190, 190)
   floatingPanel.appendChild(floatingPane)
 
   document.body.appendChild(composer)
@@ -323,8 +307,7 @@ it('ignores a background composer obscured by a floating terminal surface while 
   const mainLayer = layers[0]!
   const floatingLayer = layers[1]!
   for (const layer of [mainLayer, floatingLayer]) {
-    layer.getBoundingClientRect = () =>
-      ({ left: 0, right: 400, top: 0, bottom: 400, width: 400, height: 400 }) as DOMRect
+    layer.getBoundingClientRect = () => new DOMRect(0, 0, 400, 400)
   }
 
   const originalElementsFromPoint = document.elementsFromPoint

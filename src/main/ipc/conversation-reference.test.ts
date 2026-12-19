@@ -1,3 +1,4 @@
+import type { IpcHandleListener } from './lazy-ipc-handle-group'
 import { describe, expect, it, vi } from 'vitest'
 import { registerConversationReferenceHandlers } from './conversation-reference'
 
@@ -21,12 +22,15 @@ vi.mock('../ai-vault/conversation-reference-routing', () => ({
   forwardConversationReference: mocks.forwardConversationReference
 }))
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Both conversation handlers ignore the Electron event.
+const ipcEvent = {} as Parameters<IpcHandleListener>[0]
+
 describe('conversation reference IPC handlers', () => {
   it('includes Antigravity IDE sessions when validating local conversation references', async () => {
-    const handlers = new Map<string, (event: unknown, input: unknown) => Promise<unknown>>()
+    const handlers = new Map<string, IpcHandleListener>()
     registerConversationReferenceHandlers({
       handle: (channel, handler) => {
-        handlers.set(channel, handler as (event: unknown, input: unknown) => Promise<unknown>)
+        handlers.set(channel, handler)
       }
     })
     mocks.listAiVaultSessions.mockResolvedValue({
@@ -47,7 +51,7 @@ describe('conversation reference IPC handlers', () => {
 
     const create = handlers.get('conversation:createReference')
     expect(create).toBeDefined()
-    await create!(null, {
+    await create!(ipcEvent, {
       source: { kind: 'transcript', agent: 'antigravity', sessionId: 'ag-ide-1' },
       title: 'Antigravity work',
       executionHostId: 'local'
@@ -60,7 +64,7 @@ describe('conversation reference IPC handlers', () => {
   })
 
   it('enforces structured session access checks on IPC create and forwards them on IPC read', async () => {
-    const handlers = new Map<string, (event: unknown, input: unknown) => Promise<unknown>>()
+    const handlers = new Map<string, IpcHandleListener>()
     const ensureHost = vi.fn(async () => {})
     const assertAccess = vi.fn((sessionId: string) => {
       if (sessionId === 'bot-group-member-removed') {
@@ -70,7 +74,7 @@ describe('conversation reference IPC handlers', () => {
     registerConversationReferenceHandlers(
       {
         handle: (channel, handler) => {
-          handlers.set(channel, handler as (event: unknown, input: unknown) => Promise<unknown>)
+          handlers.set(channel, handler)
         }
       },
       { ensureStructuredSessionOwnership: ensureHost, assertStructuredSessionAccess: assertAccess }
@@ -78,7 +82,7 @@ describe('conversation reference IPC handlers', () => {
 
     const create = handlers.get('conversation:createReference')!
     await expect(
-      create(null, {
+      create(ipcEvent, {
         source: {
           kind: 'structured',
           sessionId: 'bot-group-member-removed',
@@ -103,7 +107,7 @@ describe('conversation reference IPC handlers', () => {
     mocks.readLocalConversationReference.mockResolvedValueOnce(page)
     const read = handlers.get('conversation:read')!
     await expect(
-      read(null, {
+      read(ipcEvent, {
         reference: 'orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=local'
       })
     ).resolves.toEqual(page)
@@ -119,10 +123,10 @@ describe('conversation reference IPC handlers', () => {
 
   it('honors localOnly on IPC reads by returning local hits and rejecting local misses without forwarding', async () => {
     mocks.forwardConversationReference.mockReset()
-    const handlers = new Map<string, (event: unknown, input: unknown) => Promise<unknown>>()
+    const handlers = new Map<string, IpcHandleListener>()
     registerConversationReferenceHandlers({
       handle: (channel, handler) => {
-        handlers.set(channel, handler as (event: unknown, input: unknown) => Promise<unknown>)
+        handlers.set(channel, handler)
       }
     })
     const read = handlers.get('conversation:read')!
@@ -136,11 +140,11 @@ describe('conversation reference IPC handlers', () => {
     }
 
     mocks.readLocalConversationReference.mockResolvedValueOnce(localPage)
-    await expect(read(null, { reference: uri, localOnly: true })).resolves.toEqual(localPage)
+    await expect(read(ipcEvent, { reference: uri, localOnly: true })).resolves.toEqual(localPage)
     expect(mocks.forwardConversationReference).not.toHaveBeenCalled()
 
     mocks.readLocalConversationReference.mockResolvedValueOnce(null)
-    await expect(read(null, { reference: uri, localOnly: true })).rejects.toThrow(
+    await expect(read(ipcEvent, { reference: uri, localOnly: true })).rejects.toThrow(
       'The referenced conversation is unavailable on its source host.'
     )
     expect(mocks.forwardConversationReference).not.toHaveBeenCalled()
@@ -153,7 +157,7 @@ describe('conversation reference IPC handlers', () => {
     }
     mocks.readLocalConversationReference.mockResolvedValueOnce(null)
     mocks.forwardConversationReference.mockResolvedValueOnce(forwardedPage)
-    await expect(read(null, { reference: uri })).resolves.toEqual(forwardedPage)
+    await expect(read(ipcEvent, { reference: uri })).resolves.toEqual(forwardedPage)
     expect(mocks.forwardConversationReference).toHaveBeenCalledWith('conversation.read', {
       reference: uri
     })

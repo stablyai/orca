@@ -303,10 +303,9 @@ it('rejects incomplete Devin captures on reference-page reads instead of returni
     if (!completeResponse.ok) {
       throw new Error(completeResponse.error)
     }
-    const completeValue = completeResponse.value as {
-      page: { messages: { text: string }[] }
-    }
-    expect(completeValue.page.messages.map((message) => message.text)).toEqual(['Complete turn'])
+    expect(completeResponse.value).toMatchObject({
+      page: { messages: [{ text: 'Complete turn' }] }
+    })
   } finally {
     writer.close()
   }
