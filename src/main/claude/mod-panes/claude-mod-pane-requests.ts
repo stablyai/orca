@@ -97,7 +97,11 @@ export function claudeModPaneRequest(
         client_id,
         component: 'Pane',
         instance_id: operation.paneId,
-        props: { bodyColumns: operation.columns, placement: 'dock' },
+        props: {
+          bodyColumns: operation.columns,
+          placement: 'dock',
+          scroll: { offset: 0, bodyRows: operation.rows }
+        },
         viewport: { columns: operation.columns, rows: operation.rows, isFullscreen: true }
       }
     case 'render-site':

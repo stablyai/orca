@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatModPaneResizeHandle } from './NativeChatModPaneResizeHandle'
 import { NativeChatModPaneTree } from './NativeChatModPaneTree'
+import { MOD_CELL_HEIGHT, MOD_CELL_WIDTH, modCellStyle } from './mod-pane-tree-style'
 import { pressModHotkey } from './native-chat-mod-hotkey'
 import { ModClientHostContext } from './clients/mod-client-host-context'
 import { readModPaneTree } from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree'
@@ -21,9 +22,10 @@ const RESIZE_SETTLE_MS = 150
 
 type DrawnPane = { tree: ModPaneNode | null; hashes: Record<string, string>; failed: boolean }
 
-type Cells = { columns: number; rows: number; cellWidth: number; cellHeight: number }
+type Cells = { columns: number; rows: number; monoWidth: number; monoHeight: number }
 
-/** The panel's body in the chat's monospace cells, which the agent lays its tree out in. */
+/** The panel's body in cells, which the agent lays its tree out in, and the monospace ones
+ *  `<Box mono>` counts in. */
 function useModPaneCells(
   body: React.RefObject<HTMLDivElement | null>,
   probe: React.RefObject<HTMLSpanElement | null>
@@ -37,17 +39,22 @@ function useModPaneCells(
     }
     let timer: ReturnType<typeof setTimeout> | null = null
     const measure = (): void => {
-      const cellWidth = sample.offsetWidth / 10 || 8
-      const cellHeight = sample.offsetHeight || 16
-      const columns = Math.max(1, Math.min(1000, Math.floor(element.clientWidth / cellWidth)))
-      const rows = Math.max(1, Math.min(1000, Math.floor(element.clientHeight / cellHeight)))
+      const monoWidth = sample.getBoundingClientRect().width / 10 || MOD_CELL_WIDTH
+      const monoHeight = sample.offsetHeight || MOD_CELL_HEIGHT
+      const { paddingLeft, paddingRight, paddingTop, paddingBottom } = getComputedStyle(element)
+      const width =
+        element.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight)
+      const height =
+        element.clientHeight - Number.parseFloat(paddingTop) - Number.parseFloat(paddingBottom)
+      const columns = Math.max(1, Math.min(1000, Math.floor(width / MOD_CELL_WIDTH)))
+      const rows = Math.max(1, Math.min(1000, Math.floor(height / MOD_CELL_HEIGHT)))
       setCells((current) =>
         current?.columns === columns &&
         current.rows === rows &&
-        current.cellWidth === cellWidth &&
-        current.cellHeight === cellHeight
+        current.monoWidth === monoWidth &&
+        current.monoHeight === monoHeight
           ? current
-          : { columns, rows, cellWidth, cellHeight }
+          : { columns, rows, monoWidth, monoHeight }
       )
     }
     measure()
@@ -68,16 +75,6 @@ function useModPaneCells(
     }
   }, [body, probe])
   return cells
-}
-
-// What a Box's sizes in cells count in (NativeChatModPaneTree).
-function cellStyle(
-  cells: Cells
-): React.CSSProperties & Record<'--mod-pane-cell-width' | '--mod-pane-cell-height', string> {
-  return {
-    '--mod-pane-cell-width': `${cells.cellWidth}px`,
-    '--mod-pane-cell-height': `${cells.cellHeight}px`
-  }
 }
 
 function NativeChatModPaneBody({
@@ -136,7 +133,7 @@ function NativeChatModPaneBody({
     <div
       ref={body}
       className="scrollbar-sleek relative min-h-0 flex-1 overflow-y-auto px-3 py-2"
-      style={cells ? cellStyle(cells) : undefined}
+      style={cells ? modCellStyle({ width: cells.monoWidth, height: cells.monoHeight }) : undefined}
     >
       <span
         ref={probe}

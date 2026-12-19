@@ -113,6 +113,7 @@ const BORDER_STYLES = [
 
 export function readBoxLayout(props: Record<string, unknown>): ModPaneBoxLayout {
   const borderStyle = oneOf(props.borderStyle, BORDER_STYLES)
+  const hover = isRecord(props.hover) ? props.hover : null
   return {
     direction:
       oneOf(props.flexDirection, ['row', 'column', 'row-reverse', 'column-reverse'] as const) ??
@@ -146,6 +147,7 @@ export function readBoxLayout(props: Record<string, unknown>): ModPaneBoxLayout 
         }
       : null,
     surface: color(props.backgroundColor),
+    hover: hover && { surface: color(hover.backgroundColor), border: color(hover.borderColor) },
     place:
       props.position === 'absolute'
         ? {
@@ -177,7 +179,16 @@ export function readTextStyle(props: Record<string, unknown>): ModPaneTextStyle 
     mono: props.mono === true,
     tabular: props.tabular === true,
     truncate: wrap !== null && wrap !== 'wrap',
-    maxLines: maxLines === null ? null : Math.floor(maxLines)
+    maxLines: maxLines === null ? null : Math.floor(maxLines),
+    hover: isRecord(props.hover)
+      ? readTextStyle({
+          ...props,
+          // A colour of its own shows over a dim rest.
+          ...(props.hover.color === undefined ? {} : { dimColor: false }),
+          ...props.hover,
+          hover: undefined
+        })
+      : null
   }
 }
 

@@ -5,19 +5,18 @@ import type { AgentSessionModClientEvent } from '../../../../../../shared/agent-
 import type { ModPaneNode } from '../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 import { length } from '../mod-pane-tree-style'
 import type { ModPaneAct } from '../NativeChatModPaneFields'
-import { ModPaneUnrevealedContext, NativeChatModPaneTree } from '../NativeChatModPaneTree'
+import {
+  ModPanePlacedContext,
+  ModPaneUnrevealedContext,
+  NativeChatModPaneTree
+} from '../NativeChatModPaneTree'
 import { modClientKey, modClientPointer } from './mod-client-input'
-import { MOD_CLIENT_FRAME } from './mod-client-frame'
 import { ModClientHostContext, type ModClientHost } from './mod-client-host-context'
 import { loadModClientModule, type ModClientModule } from './mod-client-modules'
 import { useModClient } from './use-mod-client'
 import { useModClientView } from './use-mod-client-view'
 
 type ClientNode = Extract<ModPaneNode, { kind: 'client' }>
-
-// Each one is a frame and a thread.
-const MAX_RUNNING = 8
-let running = 0
 
 const CONTROLS = 'button, input, textarea, a, [role="combobox"]'
 
@@ -40,10 +39,15 @@ export function NativeChatModClient({ node }: { node: ClientNode }): React.JSX.E
 
 function ModClientNote({ reason }: { reason: string | null }): React.JSX.Element {
   const t = useTranslate()
+  const placed = useContext(ModPanePlacedContext)
   return (
     <span
       title={reason ?? undefined}
-      className="w-fit max-w-full truncate rounded-md border border-dashed border-border px-1.5 text-2xs text-chat-foreground-faint"
+      className={
+        placed
+          ? 'sr-only'
+          : 'w-fit max-w-full truncate rounded-md border border-dashed border-border px-1.5 text-2xs text-chat-foreground-faint'
+      }
     >
       {t('components.native-chat.modPanes.clientFailed', 'This mini-app could not run')}
     </span>
@@ -52,40 +56,20 @@ function ModClientNote({ reason }: { reason: string | null }): React.JSX.Element
 
 type SlotProps = { node: ClientNode; host: ModClientHost; hash: string }
 
-/** Starts a mini-app when it is first seen, so one waiting for hover takes no other's place. */
+/** Starts a mini-app when it is first seen: one waiting for hover may never be. */
 function ModClientSlot(props: SlotProps): React.JSX.Element | null {
   const unrevealed = useContext(ModPaneUnrevealedContext)
   const [seen, setSeen] = useState(!unrevealed)
   if (!unrevealed && !seen) {
     setSeen(true)
   }
-  return seen ? <ModClientAdmission {...props} /> : null
-}
-
-function ModClientAdmission(props: SlotProps): React.JSX.Element | null {
-  const [admitted, setAdmitted] = useState<boolean | null>(null)
-  useEffect(() => {
-    const admits = running < MAX_RUNNING
-    setAdmitted(admits)
-    if (!admits) {
-      return
-    }
-    running += 1
-    return () => {
-      running -= 1
-    }
-  }, [])
-  if (admitted === null) {
-    return null
-  }
-  return admitted ? <ModClientRegion {...props} /> : <ModClientNote reason={null} />
+  return seen ? <ModClientRegion {...props} /> : null
 }
 
 function ModClientRegion({ node, host, hash }: SlotProps): React.JSX.Element {
   const { plugin, module: path, key: client } = node
   const { component, instanceId, act } = host
   const region = useRef<HTMLDivElement>(null)
-  const frame = useRef<HTMLIFrameElement>(null)
   const [loaded, setLoaded] = useState<{ module: ModClientModule | null } | null>(null)
   useEffect(() => {
     let current = true
@@ -105,9 +89,10 @@ function ModClientRegion({ node, host, hash }: SlotProps): React.JSX.Element {
   const drawnProps = useStableJson(node.props)
   const props = answered !== null && answered.over === drawnProps ? answered.props : drawnProps
   const running = useModClient({
-    frame,
+    act,
     module: loaded?.module ?? null,
     plugin,
+    hash,
     props,
     view: useModClientView(region),
     onPost: (data) => {
@@ -155,6 +140,8 @@ function ModClientRegion({ node, host, hash }: SlotProps): React.JSX.Element {
       send('pointer', latest.event)
     }
   }
+  // Keys after a click would ring the part clicked, while the mod's own cursor moves on.
+  const [clicked, setClicked] = useState(false)
   const onPointer = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (!running.pointer) {
       return
@@ -173,6 +160,7 @@ function ModClientRegion({ node, host, hash }: SlotProps): React.JSX.Element {
       if (event.target instanceof Element && event.target.closest(CONTROLS)) {
         return
       }
+      setClicked(true)
       event.currentTarget.setPointerCapture(event.pointerId)
     }
     sendMove()
@@ -203,7 +191,8 @@ function ModClientRegion({ node, host, hash }: SlotProps): React.JSX.Element {
       aria-label={running.key ? client : undefined}
       tabIndex={running.key ? 0 : undefined}
       className={cn(
-        'relative flex max-w-full min-w-0 flex-col overflow-clip rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+        'relative flex max-w-full min-w-0 flex-col overflow-clip rounded-md outline-none',
+        !clicked && 'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         node.width === null && 'w-full',
         running.pointer && 'touch-none select-none'
       )}
@@ -218,21 +207,9 @@ function ModClientRegion({ node, host, hash }: SlotProps): React.JSX.Element {
       onPointerEnter={onPointer}
       onPointerLeave={onPointer}
       onKeyDown={onKeyDown}
+      onBlur={() => setClicked(false)}
     >
-      {failed ? (
-        <ModClientNote reason={running.fault} />
-      ) : (
-        <iframe
-          ref={frame}
-          // Never allow-same-origin: the mod's code must not reach Orca.
-          sandbox="allow-scripts"
-          srcDoc={MOD_CLIENT_FRAME}
-          title={client}
-          aria-hidden
-          tabIndex={-1}
-          className="hidden"
-        />
-      )}
+      {failed ? <ModClientNote reason={running.fault} /> : null}
       {running.tree ? (
         <NativeChatModPaneTree tree={running.tree} paneId={instanceId} act={actInside} />
       ) : null}

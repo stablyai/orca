@@ -2,7 +2,8 @@ import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { invalidateNativeChatDockFit } from '../pane/dock/native-chat-dock-fit'
 import { NativeChatModSitesContext } from './native-chat-mod-panes-context'
-import { MOD_SITE_CELL_WIDTH, NativeChatModSite } from './NativeChatModSite'
+import { MOD_CELL_WIDTH } from './mod-pane-tree-style'
+import { NativeChatModSite } from './NativeChatModSite'
 
 // Rows of 16px: the share of the pane `max-h-[40cqh]` leaves a usual window.
 const BAND_ROWS = 16
@@ -28,9 +29,7 @@ function ModBand({ isWorking }: { isWorking: boolean }): React.JSX.Element {
     const measure = (): void => {
       // A hidden chat measures zero; it keeps the width it had.
       if (element.clientWidth > 0) {
-        setColumns(
-          Math.min(1000, Math.max(1, Math.floor(element.clientWidth / MOD_SITE_CELL_WIDTH)))
-        )
+        setColumns(Math.min(1000, Math.max(1, Math.floor(element.clientWidth / MOD_CELL_WIDTH))))
       }
     }
     measure()

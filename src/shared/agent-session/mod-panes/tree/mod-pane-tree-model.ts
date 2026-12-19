@@ -20,6 +20,8 @@ export type ModPaneTextStyle = {
   tabular: boolean
   truncate: boolean
   maxLines: number | null
+  /** The whole style while the pointer is over the nearest keyed box. */
+  hover: ModPaneTextStyle | null
 }
 
 /** `id` is the element's place in the tree, which keeps its React identity across redraws. */
@@ -61,6 +63,8 @@ export type ModPaneBoxLayout = {
   minHeight: ModPaneLength | null
   border: { dashed: boolean; color: ModPaneColor | null } | null
   surface: ModPaneColor | null
+  /** Its colors while the pointer is over the nearest keyed box; null for those it keeps. */
+  hover: { surface: ModPaneColor | null; border: ModPaneColor | null } | null
   /** Out of the flow at these cells from its parent's edges (`position: "absolute"`). */
   place: ModPanePlace | null
   clips: boolean

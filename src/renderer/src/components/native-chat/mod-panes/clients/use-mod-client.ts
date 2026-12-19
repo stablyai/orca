@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ModPaneNode } from '../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-model'
-import { isRecord } from '../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-props'
 import { readModClientTree } from '../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree'
+import type { ModClientHost } from './mod-client-host-context'
 import type { ModClientModule } from './mod-client-modules'
+import { openModClient, type ModClient } from './mod-client-realm'
 
 export type ModClientView = { columns: number; rows: number; focused: boolean; still: boolean }
 
@@ -27,44 +28,38 @@ function parsed(text: unknown): unknown {
   }
 }
 
-function tell(frame: RefObject<HTMLIFrameElement | null>, message: Record<string, unknown>): void {
-  // '*': the frame's origin is opaque, so no other target can name it.
-  frame.current?.contentWindow?.postMessage(message, '*')
-}
-
-/** Runs one mini-app in its frame: what it draws, and how its region's input reaches it. */
+/** Runs one mini-app: what it draws, and how its region's input reaches it. */
 export function useModClient({
-  frame,
+  act,
   module,
   plugin,
+  hash,
   props,
   view,
   onPost
 }: {
-  frame: RefObject<HTMLIFrameElement | null>
+  act: ModClientHost['act']
   module: ModClientModule | null
   plugin: string
+  hash: string
   props: unknown
   /** Null until the region has been measured. */
   view: ModClientView | null
   onPost: (data: unknown) => void
 }): ModClientState & { send: (kind: 'pointer' | 'key' | 'held', payload: unknown) => void } {
   const [state, setState] = useState(EMPTY)
-  // Counts the frame's loads: a frame moved in the page starts over.
-  const [loads, setLoads] = useState(0)
-  const startedLoad = useRef(0)
+  const [client, setClient] = useState<ModClient | null>(null)
+  const started = useRef<ModClient | null>(null)
   const latest = useRef({ props, onPost })
   useEffect(() => {
     latest.current = { props, onPost }
   })
-  useLayoutEffect(() => {
-    const onMessage = ({ data, source }: MessageEvent<unknown>): void => {
-      if (source === null || source !== frame.current?.contentWindow || !isRecord(data)) {
-        return
-      }
-      if (data.type === 'ready') {
-        setLoads((count) => count + 1)
-      } else if (data.type === 'tree') {
+  useEffect(() => {
+    if (module === null) {
+      return
+    }
+    const opened = openModClient({ act, plugin, hash, module }, (data) => {
+      if (data.type === 'tree') {
         const tree = readModClientTree(parsed(data.tree), plugin)
         setState({ tree, pointer: data.pointer === true, key: data.key === true, fault: null })
       } else if (data.type === 'post') {
@@ -75,30 +70,32 @@ export function useModClient({
       } else if (data.type === 'fault') {
         setState({ ...EMPTY, fault: String(data.reason).slice(0, 500) })
       }
-    }
-    window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
-  }, [frame, plugin])
+    })
+    setState(opened === null ? { ...EMPTY, fault: 'too many mods run mini-apps' } : EMPTY)
+    setClient(opened)
+    return () => opened?.close()
+  }, [act, hash, module, plugin])
   useEffect(() => {
-    if (loads === 0 || module === null || view === null) {
+    if (client === null || module === null || view === null) {
       return
     }
-    if (startedLoad.current === loads) {
-      tell(frame, { type: 'view', view })
+    if (started.current === client) {
+      client.tell({ type: 'view', view })
       return
     }
-    startedLoad.current = loads
-    tell(frame, { type: 'start', ...module, props: latest.current.props, view })
-  }, [frame, loads, module, view])
+    started.current = client
+    const { entry, component } = module
+    client.tell({ type: 'start', entry, component, props: latest.current.props, view })
+  }, [client, module, view])
   useEffect(() => {
-    if (startedLoad.current > 0) {
-      tell(frame, { type: 'props', props })
+    if (client !== null && started.current === client) {
+      client.tell({ type: 'props', props })
     }
-  }, [frame, props])
+  }, [client, props])
   const send = useCallback(
     (kind: 'pointer' | 'key' | 'held', payload: unknown) =>
-      tell(frame, { type: 'event', kind, payload }),
-    [frame]
+      client?.tell({ type: 'event', kind, payload }),
+    [client]
   )
   return { ...state, send }
 }

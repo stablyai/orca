@@ -9,10 +9,18 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
 import type {
   ModPaneInline,
-  ModPaneNode
+  ModPaneNode,
+  ModPaneTextStyle
 } from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 import { modPaneMarkdownUrlTransform } from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-inlines'
-import { boxClasses, boxStyle, lineClamp, textClasses, textColors } from './mod-pane-tree-style'
+import {
+  boxClasses,
+  boxStyle,
+  hoveredLayout,
+  lineClamp,
+  textClasses,
+  textColors
+} from './mod-pane-tree-style'
 import { modHotkeyAttributes } from './native-chat-mod-hotkey'
 import { NativeChatModClient } from './clients/NativeChatModClient'
 import { NativeChatModSvg } from './NativeChatModSvg'
@@ -58,17 +66,22 @@ function ModPaneInlines({ inlines }: { inlines: ModPaneInline[] }): React.JSX.El
             </ModPaneLink>
           )
         }
-        return (
-          <span
-            key={inline.id}
-            className={textClasses(inline.style)}
-            style={textColors(inline.style)}
-          >
-            <ModPaneInlines inlines={inline.children} />
-          </span>
-        )
+        return <ModPaneSpan key={inline.id} inline={inline} />
       })}
     </>
+  )
+}
+
+function ModPaneSpan({
+  inline
+}: {
+  inline: Extract<ModPaneInline, { kind: 'text' }>
+}): React.JSX.Element {
+  const style = useShownStyle(inline.style)
+  return (
+    <span className={textClasses(style)} style={textColors(style)}>
+      <ModPaneInlines inlines={inline.children} />
+    </span>
   )
 }
 
@@ -93,8 +106,15 @@ function ModSiteEngine(): React.JSX.Element {
 // Whether the pointer is over the nearest keyed box, which reveals what is drawn on hover.
 const ModPaneHoverContext = createContext(false)
 
+function useShownStyle(style: ModPaneTextStyle): ModPaneTextStyle {
+  return (useContext(ModPaneHoverContext) && style.hover) || style
+}
+
 /** Inside a part hover has yet to reveal. */
 export const ModPaneUnrevealedContext = createContext(false)
+
+/** Inside a box laid over others, where a note would cover what is under it. */
+export const ModPanePlacedContext = createContext(false)
 
 // A picture's clocks start at its first paint, so what hover reveals is painted from the start:
 // see-through, as wide as it likes (no width, no paint), and too small to take room or scroll.
@@ -109,14 +129,17 @@ function ModPaneBox({
   paneId: string
   act: ModPaneAct
 }): React.JSX.Element | null {
+  const compact = useContext(ModSiteCompactContext)
   const scopeHovered = useContext(ModPaneHoverContext)
   const [hovered, setHovered] = useState(false)
-  const { layout } = node
+  const placed = useContext(ModPanePlacedContext) || node.layout.place !== null
   const unrevealed = node.onHover && !scopeHovered
   const concealed = useContext(ModPaneUnrevealedContext) || unrevealed
   const keyed = node.key !== null
+  const lit = keyed ? hovered : scopeHovered
+  const layout = lit ? hoveredLayout(node.layout) : node.layout
   return (
-    <ModPaneHoverContext value={keyed ? hovered : scopeHovered}>
+    <ModPaneHoverContext value={lit}>
       <div
         className={cn(
           'relative flex min-w-0',
@@ -126,6 +149,8 @@ function ModPaneBox({
           layout.clips && 'overflow-hidden',
           layout.scrollsX && 'scrollbar-sleek overflow-x-auto',
           layout.mono && 'font-mono',
+          // Characters as wide as the cells it counts in.
+          layout.mono && !compact && '[&_*]:text-chat-code',
           // A crowded row folds in a narrow chat rather than scrolling sideways.
           layout.wrap === null && layout.direction.startsWith('row') && '@max-sm/mod-band:flex-wrap'
         )}
@@ -136,10 +161,36 @@ function ModPaneBox({
         onPointerLeave={keyed ? () => setHovered(false) : undefined}
       >
         <ModPaneUnrevealedContext value={concealed}>
-          <ModPaneChildren nodes={node.children} paneId={paneId} act={act} />
+          <ModPanePlacedContext value={placed}>
+            <ModPaneChildren nodes={node.children} paneId={paneId} act={act} />
+          </ModPanePlacedContext>
         </ModPaneUnrevealedContext>
       </div>
     </ModPaneHoverContext>
+  )
+}
+
+function ModPaneText({
+  node
+}: {
+  node: Extract<ModPaneNode, { kind: 'text' }>
+}): React.JSX.Element {
+  const compact = useContext(ModSiteCompactContext)
+  const style = useShownStyle(node.style)
+  return (
+    <div
+      className={cn(
+        'max-w-full break-words whitespace-pre-wrap',
+        // In a tight row words wrap whole; only text that truncates gives up more.
+        style.truncate ? 'min-w-0' : 'min-w-min',
+        compact ? 'text-2xs' : 'text-sm',
+        style.color === null && 'text-chat-foreground',
+        textClasses(style)
+      )}
+      style={{ ...textColors(style), ...lineClamp(style) }}
+    >
+      <ModPaneInlines inlines={node.children} />
+    </div>
   )
 }
 
@@ -169,21 +220,7 @@ function ModPaneNodeView({
     case 'box':
       return <ModPaneBox node={node} paneId={paneId} act={act} />
     case 'text':
-      return (
-        <div
-          className={cn(
-            'max-w-full break-words whitespace-pre-wrap',
-            // In a tight row words wrap whole; only text that truncates gives up more.
-            node.style.truncate ? 'min-w-0' : 'min-w-min',
-            compact ? 'text-2xs' : 'text-sm',
-            node.style.color === null && 'text-chat-foreground',
-            textClasses(node.style)
-          )}
-          style={{ ...textColors(node.style), ...lineClamp(node.style) }}
-        >
-          <ModPaneInlines inlines={node.children} />
-        </div>
-      )
+      return <ModPaneText node={node} />
     case 'button':
       return (
         <Button

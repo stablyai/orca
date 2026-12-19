@@ -127,15 +127,18 @@ export function ModPaneField({
             onChange={(event) => change(event.target.value)}
           />
         )}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={press === null}
-          onClick={submit}
-        >
-          {node.submitLabel ?? t('components.native-chat.modPanes.submit', 'Submit')}
-        </Button>
+        {/* Enter submits a one-line field, so a bar of them keeps its room. */}
+        {node.submitLabel !== null || node.rows > 1 ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={press === null}
+            onClick={submit}
+          >
+            {node.submitLabel ?? t('components.native-chat.modPanes.submit', 'Submit')}
+          </Button>
+        ) : null}
       </div>
     </div>
   )

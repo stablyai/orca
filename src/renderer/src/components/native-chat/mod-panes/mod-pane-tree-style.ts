@@ -11,6 +11,30 @@ import type {
   ModPaneTone
 } from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 
+// A desktop surface's cell, which mods size their rows and pictures by.
+export const MOD_CELL_WIDTH = 8
+export const MOD_CELL_HEIGHT = 16
+
+type CellVar = `--mod-pane-${'' | 'mono-'}cell-${'width' | 'height'}`
+
+/** What sizes in cells count in. Characters are narrower than a desktop's cell, so a drawing made
+ *  of them (`<Box mono>`) counts in its own. */
+export function modCellStyle(
+  mono: { width: number; height: number } = { width: MOD_CELL_WIDTH, height: MOD_CELL_HEIGHT }
+): CSSProperties & Record<CellVar, string> {
+  return {
+    '--mod-pane-cell-width': `${MOD_CELL_WIDTH}px`,
+    '--mod-pane-cell-height': `${MOD_CELL_HEIGHT}px`,
+    '--mod-pane-mono-cell-width': `${mono.width}px`,
+    '--mod-pane-mono-cell-height': `${mono.height}px`
+  }
+}
+
+const MONO_CELLS: CSSProperties & Partial<Record<CellVar, string>> = {
+  '--mod-pane-cell-width': 'var(--mod-pane-mono-cell-width)',
+  '--mod-pane-cell-height': 'var(--mod-pane-mono-cell-height)'
+}
+
 const STEP_UNITS: Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', number> = {
   xs: 1,
   sm: 2,
@@ -63,6 +87,7 @@ function placed(place: ModPanePlace): CSSProperties {
 export function boxStyle(layout: ModPaneBoxLayout): CSSProperties {
   return {
     ...(layout.place && placed(layout.place)),
+    ...(layout.mono && MONO_CELLS),
     backgroundColor: cssOf(layout.surface),
     borderColor: cssOf(layout.border?.color ?? null),
     flexDirection: layout.direction,
@@ -82,6 +107,17 @@ export function boxStyle(layout: ModPaneBoxLayout): CSSProperties {
     ...sides('padding', layout.padding),
     ...sides('margin', layout.margin)
   }
+}
+
+export function hoveredLayout(layout: ModPaneBoxLayout): ModPaneBoxLayout {
+  const { hover, border } = layout
+  return hover === null
+    ? layout
+    : {
+        ...layout,
+        surface: hover.surface ?? layout.surface,
+        border: border && { ...border, color: hover.border ?? border.color }
+      }
 }
 
 const toneOf = (color: ModPaneColor | null): ModPaneTone | null =>

@@ -13,6 +13,7 @@ import type {
 import { cn } from '@/lib/class-names'
 import { ModSiteEngineContext, NativeChatModPaneTree } from './NativeChatModPaneTree'
 import { readModSiteTree } from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree'
+import { modCellStyle } from './mod-pane-tree-style'
 import { pressModHotkey } from './native-chat-mod-hotkey'
 import { NativeChatModSitesContext } from './native-chat-mod-panes-context'
 import type { ModSiteAnswer } from './mod-site-store'
@@ -21,13 +22,7 @@ import { ModClientHostContext } from './clients/mod-client-host-context'
 
 type SiteProps = Record<string, unknown>
 
-// A desktop surface's cell, which mods size their pictures by.
-export const MOD_SITE_CELL_WIDTH = 8
-const CELLS: React.CSSProperties &
-  Record<'--mod-pane-cell-width' | '--mod-pane-cell-height', string> = {
-  '--mod-pane-cell-width': `${MOD_SITE_CELL_WIDTH}px`,
-  '--mod-pane-cell-height': '16px'
-}
+const CELLS = modCellStyle()
 const DEFAULT_COLUMNS = 100
 const ROWS = 24
 const noSubscription = (): (() => void) => () => {}
