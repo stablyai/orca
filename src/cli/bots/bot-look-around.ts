@@ -55,13 +55,13 @@ export const BOT_LOOK_AROUND_HANDLERS: Record<string, CommandHandler> = {
     if ((model || effort) && (!agent || agent === 'bot')) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Use --agent claude|codex with --model or --effort; --agent bot restores the bot’s setup.'
+        'Use --agent claude|codex|antigravity|hermes|pi with --model or --effort; --agent bot restores the bot’s setup.'
       )
     }
     if (agent && agent !== 'bot' && !lookAroundSupported(agent)) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Look around needs Claude Code or Codex; use --agent claude, codex, or bot.'
+        'Look around needs Claude Code, Codex, Antigravity, Hermes, or Pi; use --agent claude, codex, antigravity, hermes, pi, or bot.'
       )
     }
     const launch =

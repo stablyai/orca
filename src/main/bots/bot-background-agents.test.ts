@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { BOT_AGENTS, type Bot } from '../../shared/bot-types'
-import { lookAroundSupported } from '../../shared/bots/bot-look-around'
+import { LOOK_AROUND_AGENTS, lookAroundSupported } from '../../shared/bots/bot-look-around'
 import {
   BotTidyUpSchema,
   BotTidyUpViewSchema,
@@ -47,10 +47,12 @@ const BASE_BOT: Bot = {
 
 describe('background runs by agent', () => {
   it.each(BOT_AGENTS)(
-    '%s runs memory upkeep; Look around only on Claude Code and Codex',
+    '%s runs memory upkeep; Look around only on supported read-only agents',
     (agent) => {
       expect(tidyNowRefusal({ agent, paused: false }, idle)).toBeNull()
-      expect(lookAroundSupported(agent)).toBe(agent === 'claude' || agent === 'codex')
+      expect(lookAroundSupported(agent)).toBe(
+        (LOOK_AROUND_AGENTS as readonly string[]).includes(agent)
+      )
     }
   )
 

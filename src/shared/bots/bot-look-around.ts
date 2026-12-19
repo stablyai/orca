@@ -5,11 +5,24 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { containsSecretLike } from '../crash-reporting/crash-report-redaction'
 import type { Bot, BotAgent } from '../bot-types'
+import {
+  agentModelRoute,
+  type AgentModelRouteSettings
+} from '../agent-launch/model-routes/agent-model-routes'
 import { BotAgentSetupSchema, botOnSetup, type BotAgentSetup } from './bot-agent-setup'
 import { startOfLocalDay } from '../automations/scheduling/automation-cron-occurrence'
 
 /** Only these agents have a place where Orca can hold a run to reads. */
-export const LOOK_AROUND_AGENTS = ['claude', 'codex'] as const satisfies readonly BotAgent[]
+export const LOOK_AROUND_AGENTS = [
+  'claude',
+  'codex',
+  'antigravity',
+  'hermes',
+  'pi'
+] as const satisfies readonly BotAgent[]
+
+/** Default reasoning effort for routed local models in Look around so thinking stays bounded. */
+export const LOOK_AROUND_ROUTED_DEFAULT_EFFORT = 'low'
 
 export function lookAroundSupported(agent: string): boolean {
   return LOOK_AROUND_AGENTS.some((entry) => entry === agent)
@@ -44,7 +57,7 @@ export const LOOK_AROUND_FOCUS_MAX_LENGTH = 500
 export const LookAroundAgentSetupSchema = lazyZodSchema(() =>
   BotAgentSetupSchema.refine(
     (setup) => lookAroundSupported(setup.agent),
-    'Look around needs Claude Code or Codex.'
+    'Look around needs Claude Code, Codex, Antigravity, Hermes, or Pi.'
   )
 )
 
@@ -97,7 +110,7 @@ export function lookAroundRuns(bot: LookAroundBot): boolean {
 }
 
 export const LOOK_AROUND_PICK_AGENT =
-  'Look around runs on Claude Code or Codex. Pick one with --agent claude or --agent codex.'
+  'Look around runs on Claude Code, Codex, Antigravity, Hermes, or Pi. Pick one with --agent claude, codex, antigravity, hermes, or pi.'
 
 export type LookAroundAgentChoice = 'bot' | (typeof LOOK_AROUND_AGENTS)[number]
 
@@ -125,10 +138,31 @@ export function lookAroundAgentPatch(
 }
 
 export function botForLookAround<B extends Pick<Bot, 'agent' | 'launch' | 'lookAround'>>(
-  bot: B
+  bot: B,
+  routeSettings?: AgentModelRouteSettings | null
 ): B {
   const setup = botLookAround(bot).agentSetup
-  return setup ? botOnSetup(bot, setup) : bot
+  const effective = setup ? botOnSetup(bot, setup) : bot
+  const model = effective.launch?.model
+  if (!routeSettings || !model || effective.launch?.options?.effort) {
+    return effective
+  }
+  const route = agentModelRoute(routeSettings, effective.agent, model)
+  if (!route) {
+    return effective
+  }
+  const effort = route.efforts?.length
+    ? route.efforts.includes(LOOK_AROUND_ROUTED_DEFAULT_EFFORT)
+      ? LOOK_AROUND_ROUTED_DEFAULT_EFFORT
+      : route.efforts[0]!
+    : LOOK_AROUND_ROUTED_DEFAULT_EFFORT
+  return {
+    ...effective,
+    launch: {
+      ...effective.launch,
+      options: { ...effective.launch?.options, effort }
+    }
+  }
 }
 
 /** Which day a look was, on the viewer's wall clock, for "Looked yesterday 4:12 PM". */

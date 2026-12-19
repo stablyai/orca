@@ -103,7 +103,7 @@ function ScheduleGroup({
         value={
           looks
             ? lookAroundValue(lookAround)
-            : t('settings.bots.lookAround.needsAgent', 'Pick Claude Code or Codex')
+            : t('settings.bots.lookAround.needsAgent', 'Pick a supported agent')
         }
         page="look-around"
         onOpen={() => open('look-around')}

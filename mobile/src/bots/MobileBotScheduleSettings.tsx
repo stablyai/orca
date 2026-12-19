@@ -90,7 +90,7 @@ export function useBotScheduleSettings(
                   t,
                   intlLocale
                 )
-              : t('bots.lookAround.needsAgent', 'Pick Claude Code or Codex')
+              : t('bots.lookAround.needsAgent', 'Pick a supported agent')
           }
           detail
           onPress={() => setPage('look-around')}
@@ -158,6 +158,8 @@ export function useBotScheduleSettings(
             <MobileLookAroundPage
               page={lookPage}
               bot={bot}
+              client={settings.client}
+              online={settings.online}
               save={saveLookAround}
               onBack={() => setLookPage(null)}
               disabled={!settings.online}
@@ -172,6 +174,8 @@ export function useBotScheduleSettings(
               {banner}
               <MobileLookAroundSection
                 bot={bot}
+                client={settings.client}
+                online={settings.online}
                 upNext={activity?.upNext}
                 disabled={locked || lookAround.busy}
                 save={saveLookAround}

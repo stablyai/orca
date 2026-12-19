@@ -1,3 +1,4 @@
+import type { AgentModelRouteSettings } from '../../shared/agent-launch/model-routes/agent-model-routes'
 import type { Bot } from '../../shared/bot-types'
 import type { BotAutomationSessions } from '../automations/bot-automation-launch'
 import type { BackgroundRunPower, BackgroundRunStop } from './bot-background-run'
@@ -28,6 +29,8 @@ export type BotLookAroundRunnerDeps = {
   closeSupersededLooks: (sessionIds: readonly string[]) => Promise<void>
   /** Turns the bot's Look around off, after too many failed looks in a row. */
   turnOff: (bot: Bot) => Promise<void>
+  /** Routed local model settings so Look around defaults routed models to bounded effort. */
+  modelRouteSettings?: () => AgentModelRouteSettings | null | undefined
   power: BackgroundRunPower
   now: () => number
   unsettled?: UnsettledBotSessions

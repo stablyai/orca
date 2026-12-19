@@ -48,6 +48,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     fullAccess: boolean
     /** False for read-only/tool-free launches that must not inherit host user overrides. */
     allowUserOverrides?: boolean
+    readOnly?: 'look-around' | 'reply-only'
     /** A tool-free run (`StructuredAgentLaunchBasis.toolFree`) and the empty folder it starts in. */
     toolFree?: { cwd: string }
     /** The bot's own tools and `spec.ownMcpServers`, opened with each session; absent: none. */

@@ -3,6 +3,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { QWEN_CODE_LAUNCH_SPEC } from '../../qwen-code/qwen-code-acp-launch-spec'
+import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
+import { HERMES_ACP_DIALECT } from '../acp-dialects/hermes-dialect'
+import { acpLookAroundPermission, acpLookAroundToolAllowed } from './acp-tool-free-run'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import {
   acquireScriptedAcpRun,
@@ -108,5 +111,111 @@ describe('a tool-free ACP run', () => {
       permissionMode: 'full-access'
     })
     expect(chat.configured).toEqual(['yolo'])
+  })
+})
+
+describe('read-only Look around ACP permission enforcement', () => {
+  const options = [
+    { optionId: 'allow', name: 'Allow', kind: 'allow_once' as const },
+    { optionId: 'deny', name: 'Deny', kind: 'reject_once' as const }
+  ]
+
+  it('allows read/search tools and read-only shell commands for Antigravity and Hermes', () => {
+    expect(
+      acpLookAroundPermission(
+        {
+          sessionId: 's-1',
+          toolCall: { toolCallId: 'c-1', kind: 'read', title: 'read_file' },
+          options
+        },
+        ANTIGRAVITY_ACP_DIALECT
+      )
+    ).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
+
+    expect(
+      acpLookAroundPermission(
+        {
+          sessionId: 's-1',
+          toolCall: {
+            toolCallId: 'c-2',
+            kind: 'execute',
+            title: 'run_command',
+            rawInput: { CommandLine: 'git status' }
+          },
+          options
+        },
+        ANTIGRAVITY_ACP_DIALECT
+      )
+    ).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
+
+    expect(
+      acpLookAroundPermission(
+        {
+          sessionId: 's-1',
+          toolCall: {
+            toolCallId: 'c-3',
+            kind: 'execute',
+            title: 'terminal',
+            content: [
+              { type: 'content', content: { type: 'text', text: '$ orca bot item list --json' } }
+            ]
+          },
+          options
+        },
+        HERMES_ACP_DIALECT
+      )
+    ).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
+  })
+
+  it('denies mutating tools, mutating shell commands, and clarify prompts', () => {
+    expect(
+      acpLookAroundPermission(
+        {
+          sessionId: 's-1',
+          toolCall: { toolCallId: 'c-4', kind: 'edit', title: 'write_file' },
+          options
+        },
+        ANTIGRAVITY_ACP_DIALECT
+      )
+    ).toEqual({ outcome: { outcome: 'selected', optionId: 'deny' } })
+
+    expect(
+      acpLookAroundPermission(
+        {
+          sessionId: 's-1',
+          toolCall: {
+            toolCallId: 'c-5',
+            kind: 'execute',
+            title: 'run_command',
+            rawInput: { CommandLine: 'git push origin main' }
+          },
+          options
+        },
+        ANTIGRAVITY_ACP_DIALECT
+      )
+    ).toEqual({ outcome: { outcome: 'selected', optionId: 'deny' } })
+
+    expect(
+      acpLookAroundToolAllowed(
+        {
+          toolCallId: 'c-6',
+          kind: 'execute',
+          title: 'terminal',
+          content: [{ type: 'content', content: { type: 'text', text: '$ rm -rf /tmp/foo' } }]
+        },
+        HERMES_ACP_DIALECT
+      )
+    ).toBe(false)
+
+    expect(
+      acpLookAroundPermission(
+        {
+          sessionId: 's-1',
+          toolCall: { toolCallId: 'clarify-1', kind: 'read', title: 'Ask owner' },
+          options
+        },
+        HERMES_ACP_DIALECT
+      )
+    ).toEqual({ outcome: { outcome: 'selected', optionId: 'deny' } })
   })
 })

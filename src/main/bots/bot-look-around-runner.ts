@@ -6,7 +6,12 @@ import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { randomUUID } from 'node:crypto'
 import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
 import type { Bot } from '../../shared/bot-types'
-import { botForLookAround, botLookAround, lookAroundRuns } from '../../shared/bots/bot-look-around'
+import {
+  botForLookAround,
+  botLookAround,
+  lookAroundAgent,
+  lookAroundRuns
+} from '../../shared/bots/bot-look-around'
 import type { BotTurnEnd } from './bot-run-turn-watch'
 import type { LookUsageLimit } from './bot-background-run-history'
 import type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'
@@ -118,7 +123,7 @@ export class BotLookAroundRunner {
           }
           continue
         }
-        const account = this.deps.selectedAccount?.(bot.agent)
+        const account = this.deps.selectedAccount?.(lookAroundAgent(bot))
         const slot = lookAroundDueAt(setting, state, now, true, account)
         const limited = state.runs.findLast((run) => run.endedAt !== undefined)
         // Only the slot the limited look took finishes in its chat; later slots are their own.
@@ -204,7 +209,7 @@ export class BotLookAroundRunner {
         state,
         this.deps.now(),
         true,
-        this.deps.selectedAccount?.(bot.agent)
+        this.deps.selectedAccount?.(lookAroundAgent(bot))
       ) === slot
     )
   }
@@ -265,7 +270,8 @@ export class BotLookAroundRunner {
           setup: () => this.deps.watchTurns(),
           start: async () => {
             await gate.beforeFirstMessage()
-            const send = await this.deps.sessions.startConversation(botForLookAround(bot), {
+            const launchBot = botForLookAround(bot, this.deps.modelRouteSettings?.())
+            const send = await this.deps.sessions.startConversation(launchBot, {
               text,
               title: 'Look around',
               sessionId,

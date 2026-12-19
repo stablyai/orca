@@ -1,5 +1,8 @@
 import { botCodedText } from '../../../../../shared/bots/bot-failure-copy'
 import { useState } from 'react'
+import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
+import { BotAgentLaunchPicker } from '@/components/bots/BotAgentLaunchPicker'
+import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
 import { useBotActivity } from '@/components/bots/use-bot-activity'
 import { lookNow } from '@/components/bots/bot-up-next-actions'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
@@ -22,17 +25,15 @@ import {
   botLookAround,
   LOOK_AROUND_EVERY_CHOICES,
   LOOK_AROUND_FOCUS_MAX_LENGTH,
-  lookAroundAgentChoice,
-  lookAroundAgentChoices,
-  lookAroundAgentPatch,
   lookAroundRuns,
+  lookAroundSupported,
   type BotLookAround,
-  type LookAroundAgentChoice,
   type LookAroundEvery,
   type UpNextState
 } from '../../../../../shared/bots/bot-look-around'
 import { lookAroundEveryLabel } from '../../../../../shared/bots/bot-look-around-every-label'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { Switch } from '@/components/ui/switch'
 import { lookAroundLine } from '@/components/bots/bot-settings-row-states'
 import {
@@ -98,13 +99,17 @@ export function BotLookAroundSection({
   useSaveOnClose(typedFocus !== setting.focus ? () => change({ focus: typedFocus }) : null)
 
   const runs = lookAroundRuns(bot)
-  const agentChoices = lookAroundAgentChoices(bot.agent)
-  const agentLabel = (choice: LookAroundAgentChoice): string =>
-    choice === 'bot'
-      ? t('settings.bots.lookAround.botAgent', 'Same as the bot ({{agent}})', {
-          agent: botAgentLabel(bot.agent)
-        })
-      : botAgentLabel(choice)
+  const effective = botForLookAround(bot)
+  const botCanLook = lookAroundSupported(bot.agent)
+  const menu = useBotAgentMenu(bot.hostId, true, runs ? effective.agent : undefined)
+  const supportedChoices = menu.choices.filter((agent) => lookAroundSupported(agent))
+  const pickerChoices =
+    runs && !supportedChoices.includes(effective.agent)
+      ? [...supportedChoices, effective.agent]
+      : supportedChoices
+  const botDetail = [botAgentLabel(bot.agent), launchModelLabel(bot.agent, bot.launch?.model)]
+    .filter(Boolean)
+    .join(' · ')
   const state = upNext?.state
   return (
     <section className="space-y-4">
@@ -127,36 +132,49 @@ export function BotLookAroundSection({
             ? undefined
             : t(
                 'settings.bots.lookAround.pickAgent',
-                'Look around runs on Claude Code or Codex. Pick one to turn it on.'
+                'Look around runs on Claude Code, Codex, Antigravity, Hermes, or Pi. Pick one to turn it on.'
               )
         }
         control={
-          <Select
-            value={lookAroundAgentChoice(bot) ?? ''}
-            onValueChange={(value) => {
-              const choice = agentChoices.find((entry) => entry === value)
-              if (choice) {
-                void update({ lookAround: { agentSetup: lookAroundAgentPatch(setting, choice) } })
+          <div className="w-64 max-w-full">
+            <BotAgentLaunchPicker
+              model={menu.model}
+              choices={pickerChoices}
+              value={{
+                agent: runs ? effective.agent : (pickerChoices[0] ?? 'claude'),
+                ...(runs && effective.launch ? { launch: effective.launch } : {})
+              }}
+              worktreeId={folderWorkspaceKey(bot.folderWorkspaceId)}
+              withPermission={false}
+              showChatDefaultHint={false}
+              inherit={
+                botCanLook
+                  ? {
+                      label: t('settings.bots.lookAround.botAgent', 'Same as the bot ({{agent}})', {
+                        agent: botAgentLabel(bot.agent)
+                      }),
+                      detail: botDetail,
+                      agent: bot.agent,
+                      chosen: !setting.agentSetup,
+                      onChoose: () => void update({ lookAround: { agentSetup: null } })
+                    }
+                  : !runs
+                    ? {
+                        label: t('settings.bots.lookAround.agentPlaceholder', 'Choose an agent'),
+                        chosen: true,
+                        onChoose: () => {}
+                      }
+                    : undefined
               }
-            }}
-          >
-            <SelectTrigger
-              size="sm"
-              className="w-64 max-w-full"
-              aria-label={t('settings.bots.lookAround.agent', 'Agent')}
-            >
-              <SelectValue
-                placeholder={t('settings.bots.lookAround.agentPlaceholder', 'Choose an agent')}
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {agentChoices.map((choice) => (
-                <SelectItem key={choice} value={choice}>
-                  {agentLabel(choice)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              onChange={({ agent, launch }) => {
+                if (lookAroundSupported(agent)) {
+                  void update({
+                    lookAround: { agentSetup: { agent, ...(launch ? { launch } : {}) } }
+                  })
+                }
+              }}
+            />
+          </div>
         }
       />
       {setting.on && runs ? null : (

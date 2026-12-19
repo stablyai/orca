@@ -6894,10 +6894,10 @@
       "backToLookAround": "Back to Look around",
       "footer": "Read-only. Each look uses your agent plan.",
       "botAgent": "Same as the bot ({{agent}})",
-      "pickAgent": "Look around runs on Claude Code or Codex. Pick one to turn it on.",
+      "pickAgent": "Look around runs on Claude Code, Codex, Antigravity, Hermes, or Pi. Pick one to turn it on.",
       "agent": "Agent",
       "agentPlaceholder": "Choose an agent",
-      "needsAgent": "Pick Claude Code or Codex"
+      "needsAgent": "Pick a supported agent"
     },
     "new": {
       "failed": "Couldn’t create the bot",
