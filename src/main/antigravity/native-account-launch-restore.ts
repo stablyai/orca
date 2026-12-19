@@ -58,7 +58,8 @@ export type AntigravityLaunchPrepareDeps = {
     current: AntigravityNativeCredential | null,
     wrote?: () => void,
     beforeWrite?: () => void,
-    onReadback?: () => () => void
+    onReadback?: () => () => void,
+    accounts?: readonly StoredAntigravityAccount[]
   ) => Promise<unknown>
   serialize: <T>(operation: () => Promise<T>, mayPrompt?: boolean) => Promise<T>
 }
@@ -269,7 +270,14 @@ async function prepareLogin(
       wrote = true
     }
     try {
-      await deps.switchNative(selected, current, markWrote, undefined, sw.onReadback)
+      await deps.switchNative(
+        selected,
+        current,
+        markWrote,
+        undefined,
+        sw.onReadback,
+        vault.accounts
+      )
       if ((await deps.store.read()).selectedAccountId !== selected.id) {
         throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
       }

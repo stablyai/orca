@@ -59,7 +59,8 @@ export function sameVerifiedLogin(
 }
 
 /** Keeps the saved copy of the account agy holds current with agy's refreshed login; true when it
- *  changed. Never overwrites a saved snapshot from an email-only match. */
+ *  changed. Accepts a unique match (including unambiguous email-only) and unnamed-to-named merges,
+ *  never an ambiguous email-only match. */
 export function refreshSavedAntigravityLogin(
   vault: AntigravityAccountVault,
   current: AntigravityNativeCredential,
@@ -69,7 +70,7 @@ export function refreshSavedAntigravityLogin(
   const resolved = resolveLogin(vault.accounts, current)
   const subject = current.identity?.subject ?? null
   const account =
-    resolved.status === 'match' && resolved.strong
+    resolved.status === 'match'
       ? resolved.account
       : resolved.status === 'ambiguous' && resolved.strong && subject !== null
         ? resolved.matches.find((entry) => entry.subject === null)

@@ -121,8 +121,7 @@ export class AntigravityAccountService {
     logins: this.logins,
     accountSwitchingEnabled: this.accountSwitchingEnabled,
     parseCredential: this.backend.parse ?? parseAntigravityNativeCredential,
-    resolveLogin: this.resolveLogin,
-    strongMatches: this.strongMatches
+    resolveLogin: this.resolveLogin
   })
 
   /** Reads agy's login even where that may raise a keychain dialog; only for an explicit request. */
@@ -242,23 +241,22 @@ export class AntigravityAccountService {
     current: AntigravityNativeCredential | null,
     wrote?: () => void,
     beforeWrite?: () => void,
-    onReadback?: () => () => void
+    onReadback?: () => () => void,
+    accounts: readonly StoredAntigravityAccount[] = [selected]
   ) =>
     commit.writeAndVerifyAntigravitySelection(
       this.backend,
       selected,
       current,
-      this.strongMatches,
+      (login) => {
+        const resolved = this.resolveLogin(accounts, login)
+        return resolved.status === 'match' && resolved.account.id === selected.id
+      },
       this.logins,
       wrote,
       beforeWrite,
       onReadback
     )
-
-  private readonly strongMatches = (
-    account: StoredAntigravityAccount,
-    current: AntigravityNativeCredential
-  ) => stateHelpers.antigravityStrongLoginMatches(account, current, this.backend.parse)
 
   private readonly resolveLogin = (
     accounts: readonly StoredAntigravityAccount[],

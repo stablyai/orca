@@ -95,35 +95,34 @@ describe('Antigravity local email matching', () => {
     })
   })
 
-  it('never overwrites a saved grant or passes switch readback verification on an email-only match', async () => {
-    const h = harness(credential('sub-a', 1, 'a@example.invalid'))
+  it('never lets two saved accounts sharing an email take each other\x27s grant across refresh, launch, or switch', async () => {
+    const credA = credential('sub-a', 1, 'shared@example.invalid')
+    const credB = credential('sub-b', 2, 'shared@example.invalid')
+    const h = harness(credA)
     const idA = (await h.service.addCurrentAccount()).activeAccountId!
+    h.setNative(credB)
+    const idB = (await h.service.addCurrentAccount()).activeAccountId!
+    await h.service.selectAccount(idA)
 
-    // Subjectless B arrives with a different refresh token and A's email: listing must not overwrite A's grant.
-    const subjectlessB = refreshedWithoutIdToken(2, 'refresh-b', 'a@example.invalid')
-    h.setNative(subjectlessB)
-    expect((await h.service.listAccounts()).activeAccountId).toBe(idA)
-    expect(h.getVault().accounts[0].credentials).toBe(credential('sub-a', 1, 'a@example.invalid'))
-
-    // When B later supplies its distinct subject on refresh-b, saving creates B while A keeps refresh-1.
-    const namedB = credential('sub-b', 2, 'a@example.invalid').replace('refresh-2', 'refresh-b')
-    h.setNative(namedB)
-    const afterSaveB = await h.service.addCurrentAccount()
-    expect(afterSaveB.accounts).toHaveLength(2)
+    // Subjectless rotated login with the shared email must not overwrite either A or B.
+    const rotated = refreshedWithoutIdToken(3, 'refresh-rotated', 'shared@example.invalid')
+    h.setNative(rotated)
+    expect((await h.service.listAccounts()).activeAccountId).toBeNull()
     expect(h.getVault().accounts).toMatchObject([
-      { id: idA, subject: 'sub-a', credentials: credential('sub-a', 1, 'a@example.invalid') },
-      { subject: 'sub-b', credentials: namedB }
+      { id: idA, subject: 'sub-a', credentials: credA },
+      { id: idB, subject: 'sub-b', credentials: credB }
     ])
 
-    // Switch readback verification must reject a different same-email grant arriving after publication.
+    // Switch readback verification must reject an ambiguous same-email grant arriving after publication.
     const origWrite = h.backend.write
     h.backend.write = vi.fn(async (_contents, expected) => {
-      await origWrite(subjectlessB, expected)
+      await origWrite(rotated, expected)
     })
-    await expect(h.service.selectAccount(idA)).rejects.toThrow('could not be verified')
-    expect(h.getVault().accounts.find((a) => a.id === idA)?.credentials).toBe(
-      credential('sub-a', 1, 'a@example.invalid')
-    )
+    await expect(h.service.selectAccount(idB)).rejects.toThrow('could not be verified')
+    expect(h.getVault().accounts).toMatchObject([
+      { id: idA, subject: 'sub-a', credentials: credA },
+      { id: idB, subject: 'sub-b', credentials: credB }
+    ])
   })
 
   it('resolves same-email ambiguity consistently across listing, launch, manual select, save, and quota reading', async () => {

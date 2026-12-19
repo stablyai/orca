@@ -485,9 +485,8 @@ describe('protected Antigravity account snapshots', () => {
     const rotated = refreshedWithoutIdToken(5, 'refresh-rotated', 'A@EXAMPLE.INVALID')
     h.setNative(rotated)
     await restarted.prepareForLaunch()
-    // Email-only match keeps the selected account launchable without overwriting its saved grant.
     expect((await store.read()).accounts).toMatchObject([
-      { id, subject: 'a', email: 'a@example.invalid', credentials: refreshedWithoutIdToken(3) }
+      { id, subject: 'a', email: 'a@example.invalid', credentials: rotated }
     ])
     expect(fetchSpy).not.toHaveBeenCalled()
 

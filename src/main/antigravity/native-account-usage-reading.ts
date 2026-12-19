@@ -10,10 +10,7 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { readingNeedsSignIn } from '../../shared/agent-usage/rate-limits/usage-sign-out'
-import type {
-  AntigravityLoginResolver,
-  AntigravityStrongLoginMatcher
-} from './native-account-state'
+import type { AntigravityLoginResolver } from './native-account-state'
 import type { AntigravityLoginReader, AntigravityQuietRead } from './native-account-login-view'
 import {
   antigravityCredentialLoginKey,
@@ -72,7 +69,6 @@ export type AntigravityUsageReadDeps = {
   accountSwitchingEnabled: () => boolean
   parseCredential: (contents: string) => AntigravityNativeCredential
   resolveLogin: AntigravityLoginResolver
-  strongMatches: AntigravityStrongLoginMatcher
 }
 
 type PromptFreeLoginResult = {
