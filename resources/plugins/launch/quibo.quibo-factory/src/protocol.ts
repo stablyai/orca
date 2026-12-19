@@ -23,11 +23,16 @@ export type Board = {
   sample?: boolean
 }
 
+export type OpenWorktreeResult =
+  | { status: 'opened' | 'none' | 'failed' }
+  | { status: 'choose'; choices: { workspaceId: string; label: string }[] }
+
 declare module 'orca' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface
   interface PluginRequests {
     tickets: { input: null; output: Board }
     'tickets-revision': { input: null; output: number }
+    'open-worktree': { input: { id: string; workspaceId?: string }; output: OpenWorktreeResult }
     'sample-data': { input: { on: boolean }; output: null }
   }
 }

@@ -9,6 +9,7 @@ import { registerSampleMode, sampleMode } from './sample-mode.mjs'
 import { startHealthStatus } from './health-status.mjs'
 import { createStatusRules, toTicketCard } from './ticket-card.mjs'
 import { registerWorkerHandlers } from './workers.mjs'
+import { registerWorktree } from './worktree.mjs'
 
 const TICKET_LIMIT = 500
 
@@ -20,6 +21,7 @@ export default async function activate(orca) {
   registerCompose(orca, projects.session)
   registerDetail(orca)
   registerSampleMode(orca)
+  registerWorktree(orca)
   const monitor = startHealthStatus(orca, projects.health)
   const ticketFeed = createPgFeed({ channel: 'tickets' })
 

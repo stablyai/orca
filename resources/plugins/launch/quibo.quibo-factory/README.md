@@ -50,6 +50,10 @@ Cards show the ticket's `id`, `title` and `flow`, plus whatever its `body` JSON 
 `assignee`, `owner`), `prs` (URL strings or `{url, repo, number}`), `tokens` and `costUsd`. Absent
 fields are left out.
 
+**Open Worktree** (`worker/worktree.mjs`) opens the workspace whose name, branch or folder carries the
+ticket ID as a whole word, using `workspace:read` and `workspace:write`. With several matches it asks
+which one; with none it says so. It does not create workspaces.
+
 Pressing a card opens its detail view in place of the board (`src/ticket-detail.tsx`, `worker/detail.mjs`): the
 spec summary (`body.spec` as text or `{summary}`, else `body.summary` or `body.description`), every PR
 with its `status`, `state` or `merged` field, the assigned agent, and the ticket's latest 200 rows
