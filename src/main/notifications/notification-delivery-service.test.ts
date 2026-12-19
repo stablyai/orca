@@ -2,7 +2,10 @@ import { expect, it, vi } from 'vitest'
 import { getDefaultNotificationSettings } from '../../shared/notifications/notification-settings-defaults'
 import type { NotificationDispatchRequest } from '../../shared/notifications/notification-settings-types'
 import { createAnnouncedNotificationRegistry } from './announced-notification-registry'
-import { createNotificationDeliveryService } from './notification-delivery-service'
+import {
+  createNotificationDeliveryService,
+  type NotificationDeliveryDependencies
+} from './notification-delivery-service'
 
 const scope = {
   executionHostId: 'local',
@@ -33,10 +36,13 @@ const view = {
 }
 
 // #55144: the user's view read already covers the prompt raised in the active workspace.
-function viewedPromptDelivery(suppressWhenFocused: boolean) {
+function viewedPromptDelivery(
+  suppressWhenFocused: boolean,
+  deliver: NotificationDeliveryDependencies['deliverNative'] = () => ({ delivered: true })
+) {
   const announced = createAnnouncedNotificationRegistry()
   announced.take('chat:s1', view)
-  const deliverNative = vi.fn(() => ({ delivered: true }) as const)
+  const deliverNative = vi.fn(deliver)
   const dispatchMobileNotification = vi.fn()
   const service = createNotificationDeliveryService({
     readNotificationSettings: () => ({ ...getDefaultNotificationSettings(), suppressWhenFocused }),
@@ -90,4 +96,25 @@ it('keeps no banner for a prompt answered before its dispatch arrived', () => {
   expect(service.dispatch(request)).toEqual({ delivered: false, reason: 'already-read' })
   expect(deliverNative).not.toHaveBeenCalled()
   expect(announced.hasAnnouncement(request)).toBe(false)
+})
+
+it('withdraws a pending banner when the viewer closes its chat before the avatar arrives', async () => {
+  const avatar = Promise.withResolvers<void>()
+  let shown = false
+  const { announced, service } = viewedPromptDelivery(
+    false,
+    async (_request, _options, _settings, canDisplay) => {
+      await avatar.promise
+      if (canDisplay()) {
+        shown = true
+        return { delivered: true }
+      }
+      return { delivered: false, reason: 'already-read' }
+    }
+  )
+  const result = service.dispatch(request)
+  announced.takeViewedPrompts('chat:s1')
+  avatar.resolve()
+  expect(await result).toEqual({ delivered: false, reason: 'already-read' })
+  expect(shown).toBe(false)
 })

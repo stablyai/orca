@@ -66,6 +66,21 @@ export function buildNotificationOptions(
   return buildAgentTaskCompleteFallbackNotificationOptions(args, translate)
 }
 
+export function buildBotNotificationOptions(
+  args: NotificationDispatchRequest,
+  botName: string,
+  taskName: string | undefined,
+  translate: NotificationTranslator = englishNotificationCopy
+): { title: string; body: string } {
+  const name = normalizeNotificationText(botName, NOTIFICATION_AGENT_LABEL_MAX_LENGTH)
+  const status = formatAgentNotificationStatusText(args, translate)
+  const task = normalizeNotificationText(taskName, NOTIFICATION_TITLE_CONTEXT_MAX_LENGTH)
+  return {
+    title: `${name} - ${task || status}`,
+    body: task ? status : ''
+  }
+}
+
 /** True only when `buildNotificationOptions` can rewrite Slack mention tokens in `agentLastAssistantMessage`. */
 export function notificationNeedsSlackReplyCheck(args: NotificationDispatchRequest): boolean {
   return (
