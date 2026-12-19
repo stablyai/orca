@@ -26,7 +26,9 @@ export default async function activate(orca) {
   registerInbox(orca)
   watchUnread(orca)
   watchNeedsOmar(orca, registerNeedsOmar(orca))
-  registerCompose(orca, projects.session)
+  // Sends what was still queued when the worker last stopped.
+  const compose = registerCompose(orca, projects.session)
+  void compose.flush().catch(() => {})
   registerDetail(orca)
   registerSampleMode(orca)
   registerPanels(orca, projects.session)
@@ -55,8 +57,11 @@ export default async function activate(orca) {
   }
 
   registerWorkerHandlers(orca, projects.selected)
-  registerDiffComment(orca, projects.session, async () =>
-    readTickets(await setting('envFile'), await sampleMode(orca))
+  registerDiffComment(
+    orca,
+    projects.session,
+    async () => readTickets(await setting('envFile'), await sampleMode(orca)),
+    compose.submit
   )
 
   orca.panels.handle('tickets-revision', async () => ticketFeed.revision())

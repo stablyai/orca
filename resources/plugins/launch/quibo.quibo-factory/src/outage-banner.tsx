@@ -27,7 +27,7 @@ export function OutageBanner() {
   const names = read(offline).map((name) => NAMES[name] ?? name)
   return names.length > 0 ? (
     <Card>
-      <Text tone="warning">{`● Offline: ${names.join(', ')}. Reconnecting automatically.`}</Text>
+      <Text tone="warning">{`● Reconnecting... ${names.join(', ')} offline.`}</Text>
     </Card>
   ) : null
 }

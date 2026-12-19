@@ -1,5 +1,5 @@
 import { findArchitect } from './architect.mjs'
-import { failure, MESSAGE_MAX_LENGTH, required, SendRefused, withMessages } from './compose.mjs'
+import { failure, MESSAGE_MAX_LENGTH, required, SendRefused } from './compose.mjs'
 import { factoryHost } from './factory-host.mjs'
 import { openReader } from './reader.mjs'
 import { parseWorkerName } from './quibo-herdr.mjs'
@@ -152,7 +152,7 @@ async function readReplies(orca, ids) {
 }
 
 /** @param {import('orca/worker').OrcaWorker} orca */
-export function registerDiffComment(orca, session, readTickets) {
+export function registerDiffComment(orca, session, readTickets, submit) {
   orca.commands.register('send-diff-comment', async (args) => {
     const none = { ticketId: null, agents: [] }
     if (args?.op === 'targets') {
@@ -178,11 +178,7 @@ export function registerDiffComment(orca, session, readTickets) {
     try {
       const to = required(args.to, 'Recipient').trim()
       const text = args.op === 'send' ? diffCommentMessage(args) : diffBundleMessage(args)
-      let sent
-      await withMessages(orca, session, async (client) => {
-        sent = await client.sendMessage({ to, text, ticket: args.ticketId.trim() })
-      })
-      return { error: null, messageId: sent?.id === undefined ? null : String(sent.id) }
+      return await submit({ kind: 'send', to, text, ticket: args.ticketId.trim() })
     } catch (error) {
       return { error: failure(error) }
     }
