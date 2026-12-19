@@ -10,6 +10,8 @@ import type {
 } from '../../hooks/installation/codex-hook-pass-worker'
 import type { CodexHookPassEffects } from '../../hooks/installation/codex-hook-install-effects'
 import type { ObservedFileContent } from '../../../filesystem/file-content-observation'
+import type { AgentHookFootprint } from '../../../agent-hooks/installation/agent-hook-footprint-file'
+import type { LocalAgentHookAccountPaths } from '../../../agent-hooks/installation/local-agent-hook-footprint'
 import type {
   CodexProjectTrustWorkerFailure,
   CodexProjectTrustWorkerRequest,
@@ -99,6 +101,18 @@ export async function runCodexHookPassOnTrustWorker(
         }
       : {})
   }
+}
+
+export async function readLocalAgentHookFootprintOffMain(
+  paths: LocalAgentHookAccountPaths
+): Promise<AgentHookFootprint> {
+  const build = (id: number): CodexProjectTrustWorkerRequest => ({
+    id,
+    kind: 'agentHookFootprint',
+    paths
+  })
+  const response = await request(build).catch(() => request(build))
+  return response.hookFootprint ?? 'unknown'
 }
 
 /** Call with every config's mutation lock held, in hook-installer order. */
