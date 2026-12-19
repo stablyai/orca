@@ -2,8 +2,50 @@ import type { z } from 'zod'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { WorkerDockAcknowledge } from '../../../../shared/orchestration/dock/worker-dock'
 import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-runner'
-import { workerDockSession } from './worker-dock-source'
+import {
+  workerDockSession,
+  workerDockSourceOfSession,
+  workerDockSourceSessions
+} from './worker-dock-source'
 import { OrchestrationError } from '../orchestration-error'
+import type { OrchestrationSessionWorker } from '../../../../shared/orchestration-session-workers'
+
+export function projectSessionWorkerFailureNotices(
+  db: OrchestrationDb,
+  session: string,
+  workers: OrchestrationSessionWorker[]
+): OrchestrationSessionWorker[] {
+  const failed = workers.filter(
+    (worker) => worker.host === 'local' && worker.state === 'failed' && worker.liveness === 'exited'
+  )
+  if (failed.length === 0) {
+    return workers
+  }
+  const rows = db.db
+    .prepare(`
+      SELECT f.dispatch_id, f.settlement, a.dispatch_id IS NOT NULL AS acknowledged
+      FROM worker_dock_facts f
+      LEFT JOIN worker_dock_acknowledgments a
+        ON a.source = f.source AND a.dispatch_id = f.dispatch_id AND a.settlement = f.settlement
+      WHERE f.dispatch_id IN (SELECT value FROM json_each(?))
+        AND f.source = ? AND f.state = 'failed' AND f.settlement IS NOT NULL
+    `)
+    .all(
+      JSON.stringify(failed.map((worker) => worker.dispatchId)),
+      workerDockSourceOfSession(session)
+    )
+  const byDispatch = new Map(
+    rows.flatMap(({ dispatch_id, settlement, acknowledged }) =>
+      typeof dispatch_id === 'string' && typeof settlement === 'string'
+        ? [[dispatch_id, { settlement, acknowledged: acknowledged === 1 }] as const]
+        : []
+    )
+  )
+  return workers.map((worker) => {
+    const failureNotice = byDispatch.get(worker.dispatchId)
+    return failureNotice ? { ...worker, failureNotice } : worker
+  })
+}
 
 export function acknowledgeWorkerDock(
   db: OrchestrationDb,
@@ -48,6 +90,9 @@ export function acknowledgeWorkerDock(
   })
   if (changed) {
     db.workerDockSources.acknowledgmentChanged(source, !request.acknowledged)
+    for (const session of workerDockSourceSessions(source)) {
+      db.sessionWorkersListener?.(session)
+    }
   }
   db.crewChanges.notify(new Set(['topology']))
 }
