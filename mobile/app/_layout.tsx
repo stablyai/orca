@@ -303,11 +303,11 @@ export default function RootLayout() {
                         contentStyle: { backgroundColor: 'transparent' }
                       }}
                     />
-                  </Stack>
-                </SideSafeArea>
-                {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
-                <BotLinkRouter />
-              </SideRailProvider>
+                    </Stack>
+                  </SideSafeArea>
+                  {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
+                  <BotLinkRouter />
+                </SideRailProvider>
               </ThemeProvider>
               {isRetiredGithubAndroidApp ? <AppMoveScreen /> : null}
             </NativeScreenErrorBoundary>
