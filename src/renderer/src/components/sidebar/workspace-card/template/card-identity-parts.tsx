@@ -193,7 +193,8 @@ function CardTitlePrSlot({
           data-worktree-title-pr-slot=""
           className={cn(
             slotClassName,
-            'rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring'
+            'rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            flushEnd && '-my-0.5 py-0.5 focus-visible:ring-inset'
           )}
         >
           <span className={cn('inline-flex items-center', reviewStale && STALE_REVIEW_SHIMMER)}>
