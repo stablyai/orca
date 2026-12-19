@@ -16,6 +16,7 @@ import type { Inbox } from './inbox-protocol'
 import { Threads } from './inbox-threads'
 import { SampleNotice } from './sample-notice'
 import { groupThreads } from './thread-grouping'
+import { OutageBanner, watchOutage } from './outage-banner'
 
 const ALL = 'all'
 
@@ -32,6 +33,7 @@ async function load(): Promise<void> {
 }
 
 export function setup(): void {
+  watchOutage(load)
   void load()
 }
 
@@ -57,6 +59,7 @@ export default function InboxPanel() {
         <Heading>Inbox</Heading>
         <Button onPress={() => void load()}>Refresh</Button>
       </Row>
+      <OutageBanner />
       <Compose onSent={load} />
       {current === null ? <Text muted>Loading messages</Text> : null}
       {current?.error ? <Text muted>{current.error}</Text> : null}

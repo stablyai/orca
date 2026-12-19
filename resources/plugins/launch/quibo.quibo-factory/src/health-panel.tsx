@@ -1,5 +1,6 @@
 import { atom, Badge, Button, Card, Heading, plugin, read, Row, set, Stack, Text } from 'orca'
 import type { Component, Health, HealthStatus } from './health-protocol'
+import { OutageBanner, watchOutage } from './outage-banner'
 
 const POLL_MS = 5000
 
@@ -29,6 +30,7 @@ async function load(): Promise<void> {
 
 // Hidden component panels are closed, which ends the polling.
 export function setup(): void {
+  watchOutage()
   void load()
   setInterval(() => void load(), POLL_MS)
 }
@@ -68,6 +70,7 @@ export default function Panel() {
         <Heading>Health</Heading>
         {components.length > 0 ? <Badge>{`${healthy}/${components.length} ok`}</Badge> : null}
       </Row>
+      <OutageBanner />
       {current?.project ? <Text muted>{current.project}</Text> : null}
       {current === null ? <Text muted>Checking health</Text> : null}
       {current?.error ? <Text tone="danger">{current.error}</Text> : null}

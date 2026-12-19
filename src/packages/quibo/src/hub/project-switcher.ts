@@ -18,7 +18,7 @@ export type ProjectSession = {
   tickets?: TicketCli
   postgres?: () => Promise<PgReader>
   mcp?: () => Promise<MessagesClient>
-  health: () => Promise<ComponentHealth[]>
+  health: (options?: { timeoutMs?: number }) => Promise<ComponentHealth[]>
 }
 
 function connection<T extends { close: () => Promise<void> }>(
@@ -62,7 +62,7 @@ function openSession(config: HubConfig, env: NodeJS.ProcessEnv | undefined) {
     tickets: engine === undefined ? undefined : createTicketCli({ engineRoot: engine, env }),
     postgres: reader?.get,
     mcp: messages?.get,
-    health: () => probeHealth({ root, mcp, postgres, heartbeats })
+    health: (probe) => probeHealth({ root, mcp, postgres, heartbeats, ...probe })
   }
   return {
     session,
