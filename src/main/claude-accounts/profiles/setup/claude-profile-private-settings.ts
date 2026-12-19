@@ -123,12 +123,17 @@ export function selectSharedSettings(
       } else {
         delete shared[key]
       }
-    } else if (key === 'mcpServers' && isRecord(value)) {
+    } else if (key === 'mcpServers') {
+      if (!isRecord(value)) {
+        throw new ClaudeProfileSurfaceError('unreadable', 'Invalid Claude MCP servers')
+      }
       shared[key] = Object.fromEntries(
-        Object.entries(value).map(([name, server]) => [
-          name,
-          isRecord(server) ? selectSharedSettings(server, true) : server
-        ])
+        Object.entries(value).map(([name, server]) => {
+          if (!isRecord(server)) {
+            throw new ClaudeProfileSurfaceError('unreadable', 'Invalid Claude MCP server')
+          }
+          return [name, selectSharedSettings(server, true)]
+        })
       )
     }
   }

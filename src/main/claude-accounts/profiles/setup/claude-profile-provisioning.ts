@@ -22,6 +22,7 @@ import {
   copyClaudeProfileFile,
   linkClaudeProfileDirectory,
   privateProfileFiles,
+  PRIVATE_FILES,
   SETTINGS_FILES
 } from './claude-profile-sharing'
 
@@ -29,10 +30,7 @@ const CLAUDE_PROFILE_MEMORY_IMPORT = '@~/.claude/CLAUDE.md\n'
 
 // Match runtime exclusions in Claude's self-hosted host-config snapshot.
 const CLAUDE_RUNTIME_STATE_ENTRIES = [
-  '.claude.json',
-  '.claude.json.backup',
-  '.credentials.json',
-  '.session_ingress_token',
+  ...PRIVATE_FILES,
   'active-time.json',
   'antproto.json',
   'api-dumps',
@@ -52,7 +50,6 @@ const CLAUDE_RUNTIME_STATE_ENTRIES = [
   'file-history',
   'file-transfers',
   'gh-pr-status-cache.json',
-  'hfi-auth.json',
   'history.jsonl',
   'ide',
   'image-cache',
@@ -214,7 +211,7 @@ export async function provisionClaudeProfile(args: {
   for (const name of names.filter(isSharedEntry)) {
     const source = join(defaultHome, name)
     const target = join(args.profileHome, name)
-    await runClaudeProfileSurface(report, name, () => {
+    await runClaudeProfileSurface(report, name, async () => {
       // Share linked entries according to their target type.
       const entry = statSync(source, { throwIfNoEntry: false })
       if (entry?.isDirectory()) {
@@ -228,7 +225,7 @@ export async function provisionClaudeProfile(args: {
       if (
         !entry?.isFile() ||
         isUnsharedFile(name.toLowerCase()) ||
-        isPrivateFile(source, 'shared')
+        (await isPrivateFile(source, 'shared'))
       ) {
         return 'absent'
       }

@@ -28,13 +28,13 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-it('keeps an account edit saved between the sync’s read and its write', () => {
+it('keeps an account edit saved between the sync’s read and its write', async () => {
   const source = join(dir, 'default-settings.json')
   const target = join(dir, 'account-settings.json')
   const record = join(dir, 'settings-sync.json')
   const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
   write(source, { model: 'opus', effort: 'low', theme: 'light' })
-  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
 
   write(target, { model: 'sonnet', effort: 'low', theme: 'custom:orca' })
   write(source, { model: 'opus', effort: 'high', theme: 'dark' })
@@ -45,7 +45,7 @@ it('keeps an account edit saved between the sync’s read and its write', () => 
       write(target, { model: 'haiku', effort: 'low', theme: 'custom:orca' })
     }
   }
-  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
 
   // A changed default theme still replaces the account's, as on main.
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
@@ -55,7 +55,7 @@ it('keeps an account edit saved between the sync’s read and its write', () => 
   })
 })
 
-it('skips sign-in keys when copying defaults and keeps the account’s own sign-in values', () => {
+it('skips sign-in keys when copying defaults and keeps the account’s own sign-in values', async () => {
   const source = join(dir, 'default-settings.json')
   const target = join(dir, 'account-settings.json')
   const record = join(dir, 'settings-sync.json')
@@ -79,7 +79,7 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
       HTTP_PROXY: 'http://127.0.0.1:8080'
     }
   })
-  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
 
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
     model: 'opus',
@@ -121,7 +121,7 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
       HTTP_PROXY: 'http://127.0.0.1:8080'
     }
   })
-  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
 
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
     apiKeyHelper: '/bin/account-key-helper',
@@ -139,7 +139,7 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
   })
 })
 
-it('migrates the previous filtered env digest without resetting profile edits', () => {
+it('migrates the previous filtered env digest without resetting profile edits', async () => {
   const source = join(dir, 'settings.json')
   const target = join(dir, 'account.json')
   const record = join(dir, 'sync.json')
@@ -148,12 +148,12 @@ it('migrates the previous filtered env digest without resetting profile edits', 
   writeFileSync(source, JSON.stringify({ env: { ANTHROPIC_API_KEY: 'other', ...previous } }))
   writeFileSync(target, JSON.stringify(account))
   writeFileSync(record, JSON.stringify({ env: digest(previous) }))
-  expect(syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(account)
   expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({ env: digest({ COLOR: 'default' }) })
 })
 
-it('migrates the raw MCP digest without replacing profile edits or profile-only servers', () => {
+it('migrates the raw MCP digest without replacing profile edits or profile-only servers', async () => {
   const source = join(dir, 'settings.json')
   const target = join(dir, 'account.json')
   const record = join(dir, 'sync.json')
@@ -168,7 +168,7 @@ it('migrates the raw MCP digest without replacing profile edits or profile-only 
   writeFileSync(source, JSON.stringify({ mcpServers: raw }))
   writeFileSync(target, JSON.stringify(account))
   writeFileSync(record, JSON.stringify({ mcpServers: digest(raw) }))
-  expect(syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(account)
   expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({
     mcpServers: digest({ tool: { url, headers: { Accept: 'text/plain' } } })

@@ -116,16 +116,16 @@ function mergeSettings(
  * Apply each top-level key the default home changed since the last sync, and keep the rest of
  * the profile copy so settings Claude saves there itself, like `/model`, survive the next launch.
  */
-export function syncClaudeProfileSettings(
+export async function syncClaudeProfileSettings(
   source: string,
   target: string,
   record: string,
   isPrivateFile = privateProfileFiles(dirname(source))
-): ClaudeProfileSurfaceOutcome {
+): Promise<ClaudeProfileSurfaceOutcome> {
   if (lstatIfPresent(target)?.isSymbolicLink()) {
     return 'user-owned'
   }
-  if (isPrivateFile(source, 'settings')) {
+  if (await isPrivateFile(source, 'settings')) {
     return 'absent'
   }
   const input = readClaudeProfileObject(source)

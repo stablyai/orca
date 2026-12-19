@@ -5,18 +5,18 @@ import fs, {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { provisionClaudeProfile } from './claude-profile-provisioning'
 
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof fs>()
-  return { ...actual, statSync: vi.fn(actual.statSync) }
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof fs.promises>()
+  return { ...actual, stat: vi.fn(actual.stat) }
 })
 
 let root: string | undefined
@@ -203,7 +203,9 @@ it('skips unreadable or ambiguous configuration without falling back to a raw co
     '{"env":',
     '[]',
     '{"env":["ANTHROPIC_API_KEY=other"]}',
-    '{"env":{"X":{}}}'
+    '{"env":{"X":{}}}',
+    '{"mcpServers":[{"env":{"ANTHROPIC_API_KEY":"private"}}]}',
+    '{"mcpServers":{"tool":[{"env":{"ANTHROPIC_API_KEY":"private"}}]}}'
   ]) {
     for (const file of files) {
       writeFileSync(join(file === '.claude.json' ? userHome : defaultHome, file), source)
@@ -372,12 +374,12 @@ it('blocks a settings hardlink when the settings identity lookup fails with EIO'
   writeFileSync(settings, '{"env":{"ANTHROPIC_API_KEY":"private"}}')
   linkSync(settings, join(fixture.defaultHome, 'alias.json'))
 
-  await vi.mocked(statSync).withImplementation(
+  await vi.mocked(stat).withImplementation(
     (path, options) => {
       if (path === settings) {
         throw Object.assign(new Error('I/O error'), { code: 'EIO' })
       }
-      return fs.statSync(path, options)
+      return fs.promises.stat(path, options)
     },
     async () => {
       const report = await provisionClaudeProfile(fixture)
@@ -386,3 +388,20 @@ it('blocks a settings hardlink when the settings identity lookup fails with EIO'
     }
   )
 })
+
+it.skipIf(process.platform === 'win32')(
+  'keeps legacy account state out of linked settings',
+  async () => {
+    const fixture = profileFixture()
+    const legacy = join(fixture.defaultHome, '.config.json')
+    writeFileSync(legacy, '{"primaryApiKey":"private"}')
+    symlinkSync('.config.json', join(fixture.defaultHome, 'settings.json'))
+    linkSync(legacy, join(fixture.defaultHome, 'settings.local.json'))
+
+    const report = await provisionClaudeProfile(fixture)
+    expect(report.surfaces['settings.json']).toBe('absent')
+    expect(report.surfaces['settings.local.json']).toBe('absent')
+    expect(readdirSync(fixture.profileHome)).toEqual(['.claude.json'])
+    expect(readFileSync(join(fixture.profileHome, '.claude.json'), 'utf8')).not.toContain('private')
+  }
+)
