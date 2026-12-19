@@ -47,6 +47,8 @@ export type FileContent = {
   terminalArtifactGrantId?: string
   /** This copy can't be saved where it was read from, such as a file larger than its grant saves. */
   readOnly?: true
+  readOnlyEncoding?: 'gb18030'
+  utf8DiskSignature?: string
   loadError?: string
   /** Machine code from a runtime RPC failure; `loadError` alone may be prose (#21041). */
   loadErrorCode?: string

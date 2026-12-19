@@ -4,6 +4,7 @@ import {
 } from '../../../shared/file-preview/file-preview-kind'
 import { localLogFileIdentity } from '../../ai-vault/transcripts/local-log-tail-reader'
 import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
+import { decodeFileViewerText } from '../../../shared/file-content/file-viewer-text'
 import { MAX_NOTEBOOK_FILE_BYTES } from '../../../shared/editor/notebooks/notebook-size-limits'
 import {
   fileTooLargeError,
@@ -18,6 +19,9 @@ export const MAX_TEXT_FILE_SIZE = 50 * 1024 * 1024
 export const MAX_PREVIEWABLE_BINARY_SIZE = 50 * 1024 * 1024
 
 export type LocalFileContent = {
+  readOnly?: true
+  readOnlyEncoding?: 'gb18030'
+  utf8DiskSignature?: string
   mediaUrl?: string
   /** Bytes behind `mediaUrl`, for viewers that no longer see the content. */
   size?: number
@@ -31,7 +35,7 @@ export type LocalFileContent = {
 /** One open, one handle: the size check, binary probe and read all see the same regular file. */
 export async function readLocalFileContent(
   filePath: string,
-  options: { imageBySignature?: boolean; notebookLimit?: boolean } = {}
+  options: { imageBySignature?: boolean; notebookLimit?: boolean; viewer?: boolean } = {}
 ): Promise<LocalFileContent> {
   const { handle, stats } = await openLocalRegularFile(filePath)
   try {
@@ -70,6 +74,9 @@ export async function readLocalFileContent(
     const buffer = await readLocalFileBounded(handle, sizeLimit, stats.size)
     if (isBinaryBuffer(buffer)) {
       return { content: '', isBinary: true }
+    }
+    if (options.viewer) {
+      return await decodeFileViewerText(buffer)
     }
     return { content: buffer.toString('utf-8'), isBinary: false }
   } finally {

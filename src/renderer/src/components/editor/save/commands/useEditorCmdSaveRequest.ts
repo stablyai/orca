@@ -38,7 +38,7 @@ export function useEditorCmdSaveRequest({
         return
       }
       const targetFile = getEditorSaveTargetFile(activeFile, openFiles)
-      if (!targetFile) {
+      if (!targetFile || fileContents[targetFile.id]?.readOnlyEncoding) {
         return
       }
       // Read-only Markdown previews still save their source record’s current draft.

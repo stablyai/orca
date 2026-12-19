@@ -19824,6 +19824,7 @@
           "4dedd55efa": "Show Whitespace"
         },
         "EditorPanelShell": {
+          "gbkReadOnly": "GBK / GB18030 · Read-only",
           "e2c4dec350": "Loading editor..."
         },
         "EditorViewToggle": {

@@ -141,6 +141,7 @@ export function registerFilesystemReadHandlers(
           return args.includeLocalLogMetadata === true
             ? readLocalLogSnapshot(filePath)
             : readLocalFileContent(filePath, {
+                viewer: args.rangePreview === true,
                 imageBySignature: args.access?.kind === 'chat-image',
                 // Why: the editor picks its view from the requested name, so a link to a
                 // notebook under another name opens as raw text and keeps the text limit.

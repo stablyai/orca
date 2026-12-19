@@ -77,8 +77,9 @@ async function reconcileAfterFlush(
     deps.retryFailedLoad(file)
     return { kind: 'reloaded' }
   }
-  // Content the decision read can't compare: reload it the way a watcher event would.
-  if (!comparable) {
+  // Content the decision read can't compare: reload it the way a watcher event would. UTF-8
+  // signatures can't tell legacy characters apart, so an explicit reload re-reads a legacy preview.
+  if (!comparable || (!deps.background && shown.readOnlyEncoding)) {
     reloadEditorFileThroughWatcherPath(file)
     return { kind: 'reloaded' }
   }
