@@ -24,6 +24,7 @@ import {
 import {
   applyResolvedRefOids,
   createWorktreeHeadIdentityCache,
+  publishedHeadIdentity,
   resolveCachedBranchRefs,
   type WorktreeHeadIdentityCache
 } from './worktree-head-identity-rebaseline'
@@ -248,7 +249,7 @@ export async function readGitCommonHeadIdentities(
   if (entryNames === null) {
     // Failed initial listing must leave the memo unset for retry.
     return {
-      identities: cache.primary ? [cache.primary] : [],
+      identities: cache.primary ? [publishedHeadIdentity(cache.primary)] : [],
       complete: false,
       headlessEntryKeys: new Set(),
       evictedEntryKeys: new Set()
@@ -317,11 +318,13 @@ export async function readGitCommonHeadIdentities(
 
   // Forget failed listings so the next scoped refresh still re-enumerates missed additions/removals.
   cache.entryNames = listingStale ? null : entryNames
-  const identities: WorktreeHeadIdentity[] = cache.primary ? [cache.primary] : []
+  const identities: WorktreeHeadIdentity[] = cache.primary
+    ? [publishedHeadIdentity(cache.primary)]
+    : []
   for (const name of entryNames) {
     const identity = cache.entries.get(name)
     if (identity) {
-      identities.push(identity)
+      identities.push(publishedHeadIdentity(identity))
     }
   }
   return {
