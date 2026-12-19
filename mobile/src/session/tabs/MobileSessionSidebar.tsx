@@ -108,7 +108,7 @@ export function MobileSessionSidebar({
   const createDisabled = createTabBusy || connState !== 'connected'
   const pillBottom = insets.bottom + spacing.md
   const reduceMotion = useReduceMotion()
-  // Opening on a long list shows the current tab: scrolled to a third of the way down, once.
+  // A late workspace name can wrap and shrink the list after its first layout.
   const scrollRef = useRef<ScrollViewInstance>(null)
   const contentRef = useRef<HostInstance>(null)
   const scrolledRef = useRef(false)
@@ -128,17 +128,21 @@ export function MobileSessionSidebar({
   )
   const frame = useRef({ height: 0, covered: 0 })
   frame.current.covered = pillBottom + PILL_HEIGHT + spacing.lg
-  const revealed = useRef(false)
+  const currentRow = useRef<HostInstance | null>(null)
+  const dragged = useRef(false)
   const revealCurrent = useCallback(
-    (row: HostInstance) => {
-      if (revealed.current) {
+    (row: HostInstance, resized = false) => {
+      if (dragged.current || (!resized && currentRow.current === row)) {
         return
       }
-      revealed.current = true
+      currentRow.current = row
+      if (frame.current.height <= 0) {
+        return
+      }
       // A frame later, so the folds above it have their heights.
       requestAnimationFrame(() => {
         const content = contentRef.current
-        if (content === null) {
+        if (content === null || dragged.current || row !== currentRow.current) {
           return
         }
         row.measureLayout(content, (_x, y, _width, height) => {
@@ -149,7 +153,7 @@ export function MobileSessionSidebar({
             viewportHeight: viewport,
             coveredBottom: covered
           })
-          if (targetY === null) {
+          if (targetY === null || dragged.current || row !== currentRow.current) {
             return
           }
           scrollRef.current?.scrollTo({ y: targetY, animated: false })
@@ -183,7 +187,16 @@ export function MobileSessionSidebar({
       <ScrollView
         ref={scrollRef}
         onLayout={(event) => {
-          frame.current.height = event.nativeEvent.layout.height
+          const height = event.nativeEvent.layout.height
+          const previous = frame.current.height
+          frame.current.height = height
+          const row = currentRow.current
+          if (row && (previous === 0 || height < previous)) {
+            revealCurrent(row, true)
+          }
+        }}
+        onScrollBeginDrag={() => {
+          dragged.current = true
         }}
         onScroll={handleScroll}
         scrollEventThrottle={16}
