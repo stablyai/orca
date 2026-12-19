@@ -133,7 +133,9 @@ export class JcodeHookService {
       }
     }
     const hasManagedEntries = managedCount > 0 || outdated.length > 0
-    const managedHooksPresent = hasManagedEntries || scriptPresent
+    // The script alone is Orca's owned artifact in ~/.orca/agent-hooks, not a live registration:
+    // counting it would block the uninstall step that deletes that dir after entries are stripped.
+    const managedHooksPresent = hasManagedEntries
     let state: AgentHookInstallState
     let detail: string | null
     if (managedCount === JCODE_HOOK_EVENTS.length && scriptPresent) {
