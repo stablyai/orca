@@ -3,6 +3,10 @@ import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-a
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  workspaceWithHeldEmptyGroups,
+  type HeldEmptyGroup
+} from '../../../../shared/workspace-layout/tab-groups/held-empty-groups'
 import type { SavedPartitionCacheOwner } from '../../terminal/surface/saved-partition-layout-cache'
 import {
   chatTabLayoutCommand,
@@ -26,6 +30,11 @@ export function createChatTabLayoutQueue(deps: {
   hostIdOf: (worktreeId: string) => WorkspaceSessionPartitionId
   /** Owning store for incremental saved-partition caching; released with the store. */
   cacheOwner?: () => SavedPartitionCacheOwner | null
+  /** Empty split groups held only in memory, keyed by the workspace the command targets. */
+  emptyGroupsOf?: (
+    hostId: WorkspaceSessionPartitionId,
+    worktreeId: string
+  ) => readonly HeldEmptyGroup[] | undefined
   apply: (
     command: ChatTabLayoutCommand,
     run?: { admit: (partitions?: readonly WorkspaceSessionState[]) => boolean }
@@ -48,7 +57,11 @@ export function createChatTabLayoutQueue(deps: {
       deps.cacheOwner?.()
     )
     return chatTabLayoutCommand(
-      loaded.layout.workspaces[worktreeId],
+      workspaceWithHeldEmptyGroups(
+        loaded.layout.workspaces[worktreeId],
+        worktreeId,
+        deps.emptyGroupsOf?.(hostId, worktreeId)
+      ),
       activeGroupId,
       worktreeId,
       change

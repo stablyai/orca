@@ -13,6 +13,7 @@ import type { WorkspaceLayout } from '../../../../shared/workspace-layout/worksp
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { workspaceMembership } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import { cachedSessionRefsForSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { workspaceWithHeldEmptyGroups } from '../../../../shared/workspace-layout/tab-groups/held-empty-groups'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import {
@@ -129,8 +130,13 @@ export function applyChatTabBatchToSession(
           ? loadWorkspaceLayoutWithoutReport(hostId, liveSession, context)
           : loadPaneCommandLayout(hostId, liveSession, step.initialIds).loaded
 
+      const held = fast ? fast.workingViews : currentViews
       const command = step.nextCommand(
-        loaded.layout.workspaces[step.worktreeId],
+        workspaceWithHeldEmptyGroups(
+          loaded.layout.workspaces[step.worktreeId],
+          step.worktreeId,
+          held?.[step.worktreeId]?.emptyGroups
+        ),
         loaded.desktopView.activeGroupIdByWorktree?.[step.worktreeId],
         liveSession
       )
