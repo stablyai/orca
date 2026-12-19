@@ -10,6 +10,13 @@
   font-style: italic;
 }
 
+.nc-md-link {
+  color: var(--chat-link);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.25em;
+}
+
 .nc-md-strike {
   text-decoration-line: line-through;
   text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);

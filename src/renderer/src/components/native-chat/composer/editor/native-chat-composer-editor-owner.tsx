@@ -18,6 +18,7 @@ import {
 } from './native-chat-composer-editor-props'
 import { createNativeChatPastedTextHistory } from './native-chat-pasted-text-history'
 import { mountedEditorView } from './native-chat-mounted-editor-view'
+import { mirrorComposerMarkdownFocus } from './markdown/native-chat-composer-format'
 import { promptTextOffset, promptTextPosition } from './native-chat-prompt-document'
 
 const MAIN_COMPOSER_SLOT_KEY = '__main__'
@@ -281,6 +282,7 @@ export function NativeChatComposerEditorView({ editor }: { editor: Editor }): nu
       // Without its stylesheet handle, unmount skips a whole-page `.tiptap` query and leaves the
       // shared stylesheet in place; removing and re-adding it would restyle the page each switch.
       Reflect.set(editor, 'css', null)
+      mirrorComposerMarkdownFocus(editor, false)
       editor.unmount()
     }
   }, [editor])
