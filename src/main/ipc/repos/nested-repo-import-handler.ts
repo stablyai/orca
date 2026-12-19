@@ -22,6 +22,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
+import { NestedRepoIconRepairs } from '../../project-groups/nested-repo-icon-repairs'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
@@ -99,6 +100,7 @@ export function registerNestedRepoImportHandler(
       const importedProjectIdsByRepoPath = new Map<string, string>()
       const importTargetResolver = createNestedRepoImportTargetResolver()
 
+      const iconRepairs = new NestedRepoIconRepairs('desktop')
       const acceptedRepos: Repo[] = []
       for (const repoPath of selection.selectedPaths) {
         try {
@@ -130,11 +132,10 @@ export function registerNestedRepoImportHandler(
           const importRepoPath = await importTargetResolver.resolveLocal(repoPath)
           const normalizedImportRepoPath = normalizeRuntimePathForComparison(importRepoPath)
           // Clone and create save Git's resolved path, so a symlinked import root matches it too.
-          const resolvedImportRepoPath = args.connectionId
-            ? null
-            : await realpath(importRepoPath)
-                .then(normalizeRuntimePathForComparison)
-                .catch(() => null)
+          const canonicalRoot = await realpath(importRepoPath).catch(() => null)
+          const resolvedImportRepoPath = canonicalRoot
+            ? normalizeRuntimePathForComparison(canonicalRoot)
+            : null
           const alreadyImportedProjectId =
             importedProjectIdsByRepoPath.get(normalizedImportRepoPath)
           if (alreadyImportedProjectId) {
@@ -160,6 +161,7 @@ export function registerNestedRepoImportHandler(
             if (group && existing.projectGroupId !== group.id) {
               store.moveProjectToGroup(existing, group.id)
             }
+            iconRepairs.consider(existing, canonicalRoot)
             importedProjectIdsByRepoPath.set(normalizedImportRepoPath, existing.id)
             results.push({ path: repoPath, projectId: existing.id, status: 'already-known' })
             continue
@@ -215,6 +217,7 @@ export function registerNestedRepoImportHandler(
       }
       invalidateAuthorizedRootsCache()
       notifyReposChanged(mainWindow)
+      iconRepairs.start(store, () => notifyReposChanged(mainWindow))
       const rootGroup = groupResolver.getRootGroup()
       return {
         ...(rootGroup && importedCount + alreadyKnownCount > 0 ? { group: rootGroup } : {}),

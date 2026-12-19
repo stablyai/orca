@@ -8,16 +8,25 @@ import {
 import { parseGitdirMarkerPayload } from '../../../shared/git/metadata/gitdir-marker-payload'
 import type { GitRuntimeOptions } from '../command-runner/git-runtime-options'
 
-const RELOCATING_GIT_ENV_KEYS = [
+const RELOCATING_GIT_INDEX_ENV_KEYS = [
   'GIT_DIR',
   'GIT_COMMON_DIR',
   'GIT_WORK_TREE',
-  'GIT_INDEX_FILE',
+  'GIT_INDEX_FILE'
+] as const
+
+const RELOCATING_GIT_ENV_KEYS = [
+  ...RELOCATING_GIT_INDEX_ENV_KEYS,
   'GIT_CEILING_DIRECTORIES',
   'GIT_OBJECT_DIRECTORY',
   'GIT_ALTERNATE_OBJECT_DIRECTORIES',
   'GIT_REPLACE_REF_BASE'
 ] as const
+
+/** A discovery ceiling still permits reading a known checkout root. */
+export function hasRelocatingGitIndexEnv(env: NodeJS.ProcessEnv = process.env): boolean {
+  return RELOCATING_GIT_INDEX_ENV_KEYS.some((key) => Boolean(env[key]))
+}
 
 /** True when Git repository-relocating environment overrides are active. */
 export function hasRelocatingGitEnv(env: NodeJS.ProcessEnv = process.env): boolean {
