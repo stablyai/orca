@@ -940,6 +940,11 @@ jobs:
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
+      - uses: ./.github/actions/desktop-rust-cache
+        continue-on-error: true
+        id: desktop-rust
+        background: true
+
       - name: Restore native components
         id: linux-native-restore
         uses: ./.github/actions/prepare-wayland-clipboard
@@ -1044,7 +1049,7 @@ jobs:
         background: true
         run: pnpm run build:web-from-renderer
 
-      - wait: [linux-native, linux-package-tools, web-client]
+      - wait: [linux-native, linux-package-tools, web-client, desktop-rust]
 
       - name: Package unpacked app
         env:
@@ -1216,6 +1221,11 @@ jobs:
 
       - uses: ./.github/actions/prepare-windows-package-rust
 
+      - uses: ./.github/actions/desktop-rust-cache
+        continue-on-error: true
+        id: desktop-rust
+        background: true
+
       - name: Build host and CLI package inputs
         env:
           ORCA_CI_MAIN_SOURCEMAPS: '0'
@@ -1233,6 +1243,8 @@ jobs:
         with:
           native-runtime: electron
           node-version: ${{ steps.deps.outputs.node-version }}
+
+      - wait: desktop-rust
 
       - name: Package unpacked app
         env:
