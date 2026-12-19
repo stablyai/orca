@@ -219,7 +219,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     </NativeChatComposerPrimaryButton>
   )
 
-  // A draft or its attachments stay put: a typed command replaces the draft, so these run only from empty.
+  // conversationActions.disabled already covers raw draft presence; hasDraft adds live attachments the snapshot cannot see.
   const conversationControls = nativeChatConversationControls({
     disabled: (conversationActions?.disabled ?? false) || hasDraft,
     clear: conversationActions?.onClearConversation

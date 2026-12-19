@@ -5,6 +5,10 @@ import type {
 } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import { buildNativeChatPickerItems } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { localizeSlashCommandDescription } from '../../composer/pickers/native-chat-slash-command-descriptions'
+import {
+  nativeChatCatalogConversationCommands,
+  nativeChatConversationButtonsDisabled
+} from '../../composer/controls/native-chat-conversation-actions'
 import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
 import { useNativeChatPickerCommandDispatch } from '../../composer/pickers/use-native-chat-picker-command-dispatch'
 import {
@@ -210,16 +214,22 @@ export function useNativeChatComposerEditSession({
       name,
       agentCommands.find((entry) => entry.name === name)?.description
     )
+  const catalogConversation = nativeChatCatalogConversationCommands(agentCommands)
+  const draftSnapshot = readNativeChatComposerDraft(draftScopeKey)
   const conversationActions = {
-    onClearConversation: agentCommands.some((entry) => entry.name === 'clear')
+    onClearConversation: catalogConversation.clear
       ? () => runConversationCommand('clear')
       : undefined,
-    onCompactConversation: agentCommands.some((entry) => entry.name === 'compact')
+    onCompactConversation: catalogConversation.compact
       ? () => runConversationCommand('compact')
       : undefined,
     clearConversationLabel: conversationLabel('clear'),
     compactConversationLabel: conversationLabel('compact'),
-    disabled
+    disabled: nativeChatConversationButtonsDisabled({
+      disabled,
+      draft: draftSnapshot.text,
+      hasAttachments: draftSnapshot.images.length > 0
+    })
   }
   const fieldOverrides = editSession
     ? {
