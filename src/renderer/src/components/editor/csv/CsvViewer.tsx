@@ -167,11 +167,13 @@ export default function CsvViewer({
           canSave={Boolean(onSave)}
           onFilter={(next) => {
             if (editor.interaction?.commit() !== false) {
+              editor.collapseSelectionToHeader()
               setFilter(next)
             }
           }}
           onSort={(next) => {
             if (editor.interaction?.commit() !== false) {
+              editor.collapseSelectionToHeader()
               setSort(next)
             }
           }}
@@ -223,6 +225,7 @@ export default function CsvViewer({
         detectedDelimiter={detectedDelimiter}
         onDelimiterChange={(next) => {
           if (editor.interaction?.commit() !== false) {
+            editor.collapseSelectionToHeader()
             setDelimiterChoice(next)
           }
         }}
