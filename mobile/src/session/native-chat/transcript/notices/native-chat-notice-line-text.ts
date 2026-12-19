@@ -129,9 +129,6 @@ export function harnessSwitchedWords(
   t: Translate,
   formatTime: { short: (at: Date) => string; dated: (at: Date) => string }
 ): {
-  /** Agent-only rows from before changes carried an origin; drawn as their sentence, as before. */
-  legacy: boolean
-  sentence: string
   from: string
   to: string
   viaCli: string | null
@@ -153,8 +150,6 @@ export function harnessSwitchedWords(
   const valid = at && !Number.isNaN(at.getTime()) ? at : null
   const changed = valid ? changedWords(t, origin?.via, formatTime.dated(valid)) : null
   return {
-    legacy,
-    sentence,
     from,
     to,
     viaCli,

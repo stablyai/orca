@@ -4,6 +4,8 @@ import { LoadingSpinner } from '../../../components/feedback/LoadingSpinner'
 import { spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
+import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { useMobileTranslation, useMobileUiLocale } from '../../../i18n/use-mobile-translation'
 import { nativeChatCompactionLabel } from './notices/native-chat-notice-copy'
 import { harnessSwitchedWords } from './notices/native-chat-notice-line-text'
@@ -114,9 +116,6 @@ export function MobileNativeChatHarnessSwitchedDivider({
     short: (at) => formatter.format(at, today.date),
     dated: (at) => formatter.formatDated(at, today.date)
   })
-  if (words.legacy) {
-    return <MobileNativeChatDivider label={words.sentence} fontScale={fontScale} />
-  }
   const label = [styles.dividerLabel, chatRowType(fontScale)]
   // Model names truncate so the CLI origin and time stay whole on a narrow phone.
   return (
@@ -128,10 +127,12 @@ export function MobileNativeChatHarnessSwitchedDivider({
     >
       <View style={styles.rule} />
       <View style={styles.switchParts}>
+        <SwitchAgentIcon agent={look.fromAgent} />
         <Text style={[label, styles.shrink]} numberOfLines={1}>
           {words.from}
         </Text>
         <Text style={[label, styles.keep]}> → </Text>
+        <SwitchAgentIcon agent={look.toAgent} />
         <Text style={[label, styles.shrink, styles.toLabel]} numberOfLines={1}>
           {words.to}
         </Text>
@@ -141,6 +142,15 @@ export function MobileNativeChatHarnessSwitchedDivider({
       <View style={styles.rule} />
     </View>
   )
+}
+
+function SwitchAgentIcon({ agent }: { agent: string }): React.JSX.Element | null {
+  const styles = useThemedStyles(mobileNativeChatDividerStylesSheet)
+  return isTuiAgent(agent) ? (
+    <View style={styles.agentIcon}>
+      <MobileAgentIcon agentId={agent} size={12} />
+    </View>
+  ) : null
 }
 
 export const mobileNativeChatDividerStylesSheet = themedStyleSheet((colors) => ({
@@ -161,6 +171,7 @@ export const mobileNativeChatDividerStylesSheet = themedStyleSheet((colors) => (
   switchParts: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   shrink: { flexShrink: 1 },
   keep: { flexShrink: 0 },
+  agentIcon: { flexShrink: 0, marginRight: spacing.xs },
   toLabel: { color: colors.textPrimary, fontWeight: '500' },
   time: { fontVariant: ['tabular-nums'] }
 }))
