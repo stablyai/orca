@@ -160,6 +160,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'coda',
+      label: translate('auto.lib.agent.catalog.coda_label', 'Coda'),
+      cmd: 'coda',
+      homepageUrl: 'https://docs.globant.ai/g-coda'
     }
   ]
 }

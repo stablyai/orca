@@ -7,6 +7,8 @@ import { readCursorProfile } from './readers/cursor-profile'
 import { readOpenCodeBinderSessions } from './readers/opencode-binder-sessions'
 import { readOpenCodePromptFailure } from './readers/opencode-prompt-failure'
 import { readOpenCodeGoStoredCredential } from './readers/opencode-go-credential'
+import { readCodaTranscriptFull, readCodaTranscriptTail } from './readers/coda-transcript'
+import { updateCodaSessionTitle } from './readers/coda-session-title-update'
 import { readCodexStateThreadInfo } from './readers/codex-state-thread-info'
 import { readCodexGoneRunRollout } from './readers/codex-gone-run-rollout'
 import { readCodexThreadGoalStatus } from './readers/codex-thread-goal-status'
@@ -32,10 +34,25 @@ export function handleForeignSqliteReaderRequest(
       case 'openCodePromptFailure':
         return { id, ok: true, value: readOpenCodePromptFailure(request) }
       case 'openCodeGoCredential':
+        return { id, ok: true, value: readOpenCodeGoStoredCredential(request.dbPath) }
+      case 'codaTranscriptFull':
+        return { id, ok: true, value: readCodaTranscriptFull(request.dbPath, request.sessionId) }
+      case 'codaTranscriptTail':
         return {
           id,
           ok: true,
-          value: readOpenCodeGoStoredCredential(request.dbPath)
+          value: readCodaTranscriptTail(
+            request.dbPath,
+            request.sessionId,
+            request.limit,
+            request.beforeOffset
+          )
+        }
+      case 'codaSessionTitleUpdate':
+        return {
+          id,
+          ok: true,
+          value: updateCodaSessionTitle(request.dbPath, request.sessionId, request.title)
         }
       case 'codexStateThreadInfo':
         return {

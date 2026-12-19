@@ -20,17 +20,11 @@ import type { CodexSubagentTranscriptState } from './providers/codex/codex-subag
 import type { CodexAsyncQuestions } from './providers/codex/codex-async-questions'
 import type { MusePaneState } from './providers/muse/muse-pane-state'
 import type { AgentHookEventPayload, AntigravityChildWork, ToolSnapshot } from './listener-event'
-import {
-  deletePaneScopedCacheEntry,
-  deletePaneScopedSetEntry,
-  movePaneScopedMapEntries,
-  movePaneScopedSetEntries
-} from './pane-scoped-cache-entries'
+import { deletePaneScopedCacheEntry, deletePaneScopedSetEntry } from './pane-scoped-cache-entries'
 import type { JcodeUserPromptEvidence } from './providers/jcode/jcode-session-files'
 import type { JcodeHelperPermissionWait } from './providers/jcode/jcode-helper-permission-wait'
 import type { HookRootAttempt } from './presence/hook-process-root-evidence'
 import {
-  moveOpenCodeSessionBindings,
   unbindOpenCodeSessionsOfPane,
   type OpenCodeSessionBinding
 } from './opencode-session-registry'
@@ -116,7 +110,11 @@ export type HookListenerState = {
   childSessionIdsByPaneKey: Map<string, Set<string>>
   /** Active DSH background children and lead status fold continuity per pane. */
   dshPaneStateByPaneKey: Map<string, DshPaneState>
+  /** Newest Coda turn per pane, so a detached PreToolUse cannot outlive its own Stop. */
+  codaActiveTurnByPaneKey: Map<string, CodaActiveTurn>
 }
+
+export type CodaActiveTurn = { sessionId?: string }
 
 export type GrokActiveTurn = { promptId?: string; sessionId?: string }
 
@@ -172,7 +170,8 @@ export function createHookListenerState(
     lastLaunchTokenByPaneKey: new Map(),
     hermesTurnByPaneKey: new Map(),
     childSessionIdsByPaneKey: new Map(),
-    dshPaneStateByPaneKey: new Map()
+    dshPaneStateByPaneKey: new Map(),
+    codaActiveTurnByPaneKey: new Map()
   }
   legacyStatusAdapterByState.set(state, adapter)
   return state
@@ -265,46 +264,7 @@ export function clearPaneStatusCacheState(state: HookListenerState, paneKey: str
   }
 }
 
-export function movePaneCacheState(
-  state: HookListenerState,
-  fromPaneKey: string,
-  toPaneKey: string
-): void {
-  if (fromPaneKey === toPaneKey) {
-    return
-  }
-  movePaneScopedMapEntries(state.lastPromptByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.lastToolByPaneKey, fromPaneKey, toPaneKey)
-  moveLegacyAgentStatuses(state, fromPaneKey, toPaneKey)
-  retireAntigravityPaneTranscripts(state, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.jcodeTurnPromptByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.jcodeHelperPermissionWaitByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedSetEntries(state.ampCompletedCacheKeys, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.claudeConsumedCompactPromptIdByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.claudePromptTurnsByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.claudeSubagentRosterByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.claudeLeadStateByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.claudeOpenToolUsesByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedSetEntries(state.claudeUnconfirmedRestoredStatusPaneKeys, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.claudeRunningNonAgentTasksByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedSetEntries(state.claudeActiveSessionCronPaneKeys, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.claudeLaunchedBackgroundTasksByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.claudeSessionOwnerByPaneKey, fromPaneKey, toPaneKey)
-  retireCodexPaneTranscripts(state, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.codexLeadStateByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.codexAsyncQuestionsByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.codexEphemeralForkSessionsByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.codexHeldEphemeralStartByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.grokActiveTurnByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.grokMainAgentStatusByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.grokBackgroundTasksByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.musePaneStateByPaneKey, fromPaneKey, toPaneKey)
-  moveOpenCodeSessionBindings(state, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.lastLaunchTokenByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.hermesTurnByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.childSessionIdsByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.dshPaneStateByPaneKey, fromPaneKey, toPaneKey)
-}
+export { movePaneCacheState } from './listener-state-pane-move'
 
 export function clearPaneTurnCacheState(state: HookListenerState, paneKey: string): void {
   state.lastPromptByPaneKey.delete(paneKey)
@@ -316,6 +276,7 @@ export function clearPaneTurnCacheState(state: HookListenerState, paneKey: strin
   state.grokActiveTurnByPaneKey.delete(paneKey)
   state.grokMainAgentStatusByPaneKey.delete(paneKey)
   state.grokBackgroundTasksByPaneKey.delete(paneKey)
+  state.codaActiveTurnByPaneKey.delete(paneKey)
 }
 
 export function clearAllListenerCaches(state: HookListenerState): void {

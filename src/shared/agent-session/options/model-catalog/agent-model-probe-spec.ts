@@ -5,6 +5,7 @@ import {
 import { GROK_MODEL_LIST_ARGS, parseGrokModelList } from './grok-model-list-probe'
 import { OMP_MODEL_LIST_ARGS, parseOmpModelList } from './omp-model-list-probe'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
+import { CODA_DEFAULT_MODEL_ID } from './coda-model-catalog-reader'
 
 /** Exclude generation inputs so discovery-only agents stay outside the commit-message registry. */
 export type AgentModelProbeSpec = Omit<
@@ -41,6 +42,17 @@ const MODEL_DISCOVERY_ONLY_SPECS: Partial<Record<TuiAgent, AgentModelProbeSpec>>
     // No OMP model is universal; use discovered first row when a default is required.
     models: [],
     defaultModelId: ''
+  },
+  // Coda has no models subcommand; its catalog lives at ~/.coda/catalog/<hash>.json.
+  // A static spec returns the seed without spawning a CLI; the renderer's catalog read
+  // supplies the disk listing through the catalog's listModels parse.
+  coda: {
+    id: 'coda',
+    label: 'Coda',
+    binary: 'coda',
+    modelSource: 'static',
+    models: [],
+    defaultModelId: CODA_DEFAULT_MODEL_ID
   }
 }
 

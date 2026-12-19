@@ -8,6 +8,7 @@ import type * as ids from '../../../../shared/agent-session/journal/agent-sessio
 import { resolveNativeChatTranscriptAgent } from '../../../../shared/native-chat/native-chat-agent-support'
 import { resolveSessionFilePath, type ResolveSessionFileOptions } from '../../session-file-resolver'
 import { readOpenCodeNativeChatTranscriptFull } from '../../transcript-history/opencode/transcript-opencode'
+import { readCodaNativeChatTranscriptFull } from '../../transcript-history/coda/transcript-coda'
 import { prepareHermesImport } from './journal-hermes-import'
 import { prepareAntigravityImport } from './journal-antigravity-import'
 import { prepareDroidImport } from './journal-droid-import'
@@ -111,9 +112,13 @@ export async function prepareLegacyTranscriptImport(input: {
   if (input.agent === 'dsh') {
     return prepareDshImport(input.sessionId, options, limits, MAX_LEGACY_IMPORT_RETAINED_BYTES)
   }
+  if (input.agent === 'coda') {
+    return prepareCodaImport(input.sessionId, options, limits)
+  }
   const transcriptAgent =
     input.agent === 'pi' ? 'omp' : resolveNativeChatTranscriptAgent(input.agent)
-  if (!transcriptAgent) {
+  if (!transcriptAgent || transcriptAgent === 'coda') {
+    // Coda reads its own store and already returned above; other nulls are unsupported.
     return { ok: false, error: `Unsupported agent for journal import: ${input.agent}` }
   }
   if (transcriptAgent === 'opencode') {
@@ -198,5 +203,37 @@ async function prepareOpenCodeImport(input: {
         recordId
       })
     )
+  }
+}
+
+// Coda's store is its only message source; the session JSONs keep title/cwd only.
+async function prepareCodaImport(
+  sessionId: string,
+  options: LegacyImportOptions,
+  limits: JournalPayloadLimits
+): Promise<PreparedLegacyImport> {
+  const read = await readCodaNativeChatTranscriptFull(sessionId, options.signal)
+  if ('error' in read) {
+    return { ok: false, error: read.error }
+  }
+  const retained = createNewestItemWindow(MAX_LEGACY_IMPORT_RETAINED_BYTES)
+  for (const message of read.messages) {
+    retained.push(
+      replacementItem(
+        message,
+        {
+          provider: 'legacy',
+          agent: 'coda',
+          sessionId,
+          recordId: message.id
+        },
+        limits
+      )
+    )
+  }
+  return {
+    ok: true,
+    items: retained.items(),
+    sourceEmpty: read.sourceEmpty === true
   }
 }

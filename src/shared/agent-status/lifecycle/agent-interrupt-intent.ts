@@ -51,10 +51,12 @@ export function isNavigationEscapeIntent(
 }
 
 // First Escape may leave work running or close OpenCode2's dock; require a second same-turn Escape on both renderer and server.
+// Coda: a single Escape only interrupts the agent turn; child processes keep running, so require a double same-turn Escape.
 const DOUBLE_ESCAPE_INTERRUPT_AGENT_TYPES: ReadonlySet<AgentType> = new Set([
   'opencode',
   'opencode2',
-  'copilot'
+  'copilot',
+  'coda'
 ])
 
 /** True when this agent only yields an interrupt on a second same-turn Escape. */

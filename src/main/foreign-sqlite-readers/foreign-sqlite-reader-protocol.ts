@@ -28,6 +28,30 @@ type OpenCodeGoCredentialRequest = {
   dbPath: string
 }
 
+type CodaTranscriptFullRequest = {
+  id: number
+  kind: 'codaTranscriptFull'
+  dbPath: string
+  sessionId: string
+}
+
+type CodaTranscriptTailRequest = {
+  id: number
+  kind: 'codaTranscriptTail'
+  dbPath: string
+  sessionId: string
+  limit: number
+  beforeOffset?: number
+}
+
+type CodaSessionTitleUpdateRequest = {
+  id: number
+  kind: 'codaSessionTitleUpdate'
+  dbPath: string
+  sessionId: string
+  title: string
+}
+
 export type CodexStateThreadDescendant = {
   id: string
   rolloutPath: string | null
@@ -178,6 +202,9 @@ export type ForeignSqliteReaderRequest =
   | OpenCodeBinderSessionsRequest
   | OpenCodePromptFailureRequest
   | OpenCodeGoCredentialRequest
+  | CodaTranscriptFullRequest
+  | CodaTranscriptTailRequest
+  | CodaSessionTitleUpdateRequest
   | CodexStateThreadInfoRequest
   | CodexThreadGoalStatusRequest
   | CodexGoneRunRolloutRequest

@@ -285,8 +285,12 @@ export function planAgentSessionLaunch(
   request: AgentSessionLaunchRequest
 ): AgentSessionLaunchPlan {
   const input = buildAgentLaunchRouteInput(store, request)
+  // Why: coda has no structured session transport; its chat is the terminal-backed chat view
+  // over the launched TUI (transcript read from coda's own store), so a chat request routes
+  // through the terminal launch, which then opens the chat view.
+  const codaTerminalBackedChat = request.agent === 'coda' && request.requestedSurface === 'chat'
   const route = request.requestedSurface
-    ? request.requestedSurface === 'chat'
+    ? request.requestedSurface === 'chat' && !codaTerminalBackedChat
       ? 'structured-native-chat'
       : 'terminal-tui'
     : resolveAgentLaunchRoute(input)

@@ -10,15 +10,14 @@ import {
   useAppStateViewActive,
   useAppStateValue
 } from '@/store/retained-views/app-state-view'
-import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { AgentMenuRowsTarget, NewTabAgentMenuModel } from './new-tab-agent-menu-model'
+import { buildAgentMenuChatAgents } from './agent-menu-chat-agents'
 
 import { useMemo } from 'react'
 import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY as AVAILABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import * as ExecutionHost from '../../../../../shared/execution-host/execution-host'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { useAgentMenuDetection } from './use-agent-menu-detection'
 import { useAgentMenuSettingsSubscription } from './use-agent-menu-settings-subscription'
 import { workspaceKindForWorktreeId } from '../../../../../shared/agent-launch/contracts/workspace-launch-kind'
@@ -30,7 +29,9 @@ import {
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { useHostStructuredAgentAvailability } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent-availability'
 import {
+  agentMenuRowSupportsChat,
   buildNewTabAgentMenuRows,
+  withTerminalBackedChatRows,
   type HostChatAnswer
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { hostChatAnswer } from '@/lib/agent-session/launch/routing/new-tab-agent-menu-rows'
@@ -139,17 +140,7 @@ export function useAgentMenuObservation(
   const hostCatalog =
     roster ??
     readHostStructuredAgents(facts.executionHostId, hostStatuses)?.map(({ agent }) => agent)
-  const chatAgents = [
-    ...new Set([
-      'claude',
-      'codex',
-      ...(localCatalog ?? []),
-      ...(hostCatalog ?? []),
-      ...Object.keys(settings?.nativeChatProviders ?? {})
-        .filter(isTuiAgent)
-        .filter((agent) => nativeChatPreferenceFor(settings, agent))
-    ])
-  ].filter(isTuiAgent)
+  const chatAgents = buildAgentMenuChatAgents(settings, localCatalog, hostCatalog)
   const inventoryFailed =
     detection.detectedIds === null && (detection.detectionFailed || detection.needsServerUpdate)
   const localAcquiring = ['unlearned', 'pending'].includes(localCapabilities.state)
@@ -218,6 +209,10 @@ export function useAgentMenuObservation(
     includeChatOnlyInstalled: options?.includeChatOnlyInstalled,
     hostPlatform: facts.hostPlatform
   }).map((row) => ({ ...row, executionHostId }))
+  const rowsWithCodaChat = withTerminalBackedChatRows(rows, {
+    local: local && !unresolvedTarget,
+    detected: detectedIds
+  })
   const { acquisitionKey, contextKey } = agentMenuContextKeys(workspace, launchCwd, facts)
   const model: NewTabAgentMenuModel = loading
     ? {
@@ -226,7 +221,7 @@ export function useAgentMenuObservation(
       }
     : {
         state: 'settled',
-        rows,
+        rows: rowsWithCodaChat,
         detection,
         defaultTuiAgent: settings?.defaultTuiAgent,
         terminalPending,
@@ -256,7 +251,9 @@ export function useAgentMenuObservation(
       preferredSurface?: 'chat'
     ) => {
       // A chat row can open through a host-run chat program; a terminal still needs the CLI.
-      const chatRow = rows.some((row) => row.kind === 'chat' && row.agent === agent)
+      const chatRow = rowsWithCodaChat.some(
+        (row) => agentMenuRowSupportsChat(row) && row.agent === agent
+      )
       const cliMissing =
         target !== null && !inventoryFailed && !!agent && !detection.detectedIds?.includes(agent)
       const selection = resolveAgentMenuSelection({

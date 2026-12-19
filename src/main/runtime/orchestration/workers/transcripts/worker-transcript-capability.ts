@@ -11,7 +11,8 @@ const DECODED_TRANSCRIPT_AGENTS: Record<NativeChatTranscriptAgent, boolean> = {
   copilot: true,
   grok: true,
   omp: true,
-  opencode: false
+  opencode: false,
+  coda: false
 }
 
 /** Whether readWorkerTranscript can read this agent's transcript at all. */
