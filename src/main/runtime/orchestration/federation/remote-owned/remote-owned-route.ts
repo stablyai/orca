@@ -41,7 +41,7 @@ import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/
 import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request'
 import { latestRunLink, repairedListError } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
-import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
+import { startRemoteOwnedWorkerIfSupported } from './remote-owned-start'
 import {
   unlinkedOnPairedComputer,
   withQuestionLink
@@ -158,23 +158,17 @@ async function routeServerCall(
   const server = await runtime.resolveOrchestrationWorkerServer(on)
   const db = runtime.getOrchestrationDb()
   if (request.method === 'orchestration.workerStart') {
-    if (
-      holdsLocalReceipt(db, ctx, request.orchestrationRequestId) ||
-      !(await serverOwnsPlacedWorkers(runtime, server))
-    ) {
-      // An older server: today's remote attachment, the one legacy branch for new work.
+    if (holdsLocalReceipt(db, ctx, request.orchestrationRequestId)) {
       return LOCAL
     }
-    refuseReplayOnly(request)
-    return {
-      handled: true,
-      result: await startRemoteOwnedWorker(
-        runtime,
-        WorkerStartParams.parse(values),
-        ctx,
-        request.orchestrationRequestId
-      )
-    }
+    return await startRemoteOwnedWorkerIfSupported(
+      runtime,
+      server,
+      WorkerStartParams.parse(values),
+      ctx,
+      request.orchestrationRequestId,
+      () => refuseReplayOnly(request)
+    )
   }
   if (request.method === 'orchestration.workerList') {
     const runId = stringField(values, 'run')

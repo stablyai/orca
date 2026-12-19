@@ -11,6 +11,7 @@ import {
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
+import { withCheckedWorkerOrigin } from '../../../rpc/methods/bots-items-worker-origin'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
 import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
 import {
@@ -98,12 +99,40 @@ function adoptedTaskId(key: string): string {
   return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
 }
 
+/** Validates item origin before checking remote-owned capability so closed/invalid items fail locally. */
+export async function startRemoteOwnedWorkerIfSupported(
+  runtime: OrcaRuntimeService,
+  server: OrchestrationWorkerServer,
+  startParams: StartParams,
+  ctx: StartContext,
+  callerRequestId: string | undefined,
+  beforeStart: () => void
+): Promise<{ handled: true; result: unknown } | { handled: false }> {
+  const db = runtime.getOrchestrationDb()
+  const itemOrigin = await resolveRemoteItemOrigin(
+    runtime,
+    db,
+    startParams,
+    ctx.orchestrationCaller,
+    attemptHereRetriedOnServer(db, startParams.retryOf)
+  )
+  if (!(await serverOwnsPlacedWorkers(runtime, server))) {
+    return { handled: false }
+  }
+  beforeStart()
+  return {
+    handled: true,
+    result: await startRemoteOwnedWorker(runtime, startParams, ctx, callerRequestId, itemOrigin)
+  }
+}
+
 /** Reserve the Task locally before launching on the server, then record the attempt on reply. */
 export async function startRemoteOwnedWorker(
   runtime: OrcaRuntimeService,
   startParams: StartParams,
   ctx: StartContext,
-  callerRequestId: string | undefined
+  callerRequestId: string | undefined,
+  precheckedItemOrigin?: Awaited<ReturnType<typeof resolveRemoteItemOrigin>>
 ): Promise<unknown> {
   if (startParams.terminal) {
     throw new OrchestrationError(
@@ -114,19 +143,12 @@ export async function startRemoteOwnedWorker(
   }
   const db = runtime.getOrchestrationDb()
   const attemptHere = attemptHereRetriedOnServer(db, startParams.retryOf)
-  const itemOrigin = await resolveRemoteItemOrigin(
-    runtime,
-    db,
-    startParams,
-    ctx.orchestrationCaller,
-    attemptHere
-  )
+  const itemOrigin =
+    precheckedItemOrigin ??
+    (await resolveRemoteItemOrigin(runtime, db, startParams, ctx.orchestrationCaller, attemptHere))
   const { checked, originRef } = itemOrigin
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
-    await prepareWorkerStart(
-      checked ? { ...startParams, origin: checked.origin } : startParams,
-      ctx
-    )
+    await prepareWorkerStart(withCheckedWorkerOrigin(startParams, checked), ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)

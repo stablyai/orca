@@ -71,6 +71,13 @@ export function reserveRemotePlacement(
       existing?.request_key === params.requestKey &&
       existing.conversation_id === link.conversation_id
     ) {
+      if ((params.originRef ?? null) !== (existing.origin_ref ?? null)) {
+        throw new OrchestrationError(
+          'invalid_argument',
+          'A retry with the same request key cannot change the linked item. No effects were applied.',
+          { effectsApplied: false }
+        )
+      }
       resendRemoteReservation(db, existing, params.creator, params)
       const sendAttempt = existing.send_attempt + 1
       db.db

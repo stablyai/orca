@@ -38,13 +38,17 @@ type ServerOwnedWorkerRow = Pick<
   server_name: string | null
 }
 
-const SERVER_OWNED_WORKERS_SQL = `WITH RECURSIVE chain(root_id, dispatch_id, depth) AS (
-    SELECT value, value, 0 FROM json_each(?)
+const SERVER_OWNED_WORKERS_SQL = `WITH RECURSIVE chain(root_id, dispatch_id, conversation_id, depth, visited) AS (
+    SELECT r0.dispatch_id, r0.dispatch_id, r0.conversation_id, 0, ',' || r0.dispatch_id || ','
+    FROM json_each(?) j
+    JOIN remote_dispatches r0 ON r0.dispatch_id = j.value
     UNION ALL
-    SELECT c.root_id, f.dispatch_id, c.depth + 1
+    SELECT c.root_id, f.dispatch_id, c.conversation_id, c.depth + 1, c.visited || f.dispatch_id || ','
     FROM chain c
-    JOIN remote_dispatches f ON f.follow_up_of_dispatch_id = c.dispatch_id
-    WHERE c.depth < 100
+    JOIN remote_dispatches f
+      ON f.follow_up_of_dispatch_id = c.dispatch_id
+     AND f.conversation_id = c.conversation_id
+    WHERE INSTR(c.visited, ',' || f.dispatch_id || ',') = 0
   ),
   latest AS (
     SELECT root_id, dispatch_id

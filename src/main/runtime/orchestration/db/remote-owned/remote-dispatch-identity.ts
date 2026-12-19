@@ -71,6 +71,11 @@ export function ensureRemoteDispatchRecord(
          SELECT ref FROM origin WHERE ref IS NOT NULL
          ORDER BY rank LIMIT 1
        ),
+       valid_parent AS (
+         SELECT dispatch_id FROM remote_dispatches
+         WHERE dispatch_id = ?9 AND conversation_id = ?2
+         LIMIT 1
+       ),
        asker AS (
          SELECT creator_handle AS handle, creator_turn_source AS turn
          FROM remote_placements WHERE task_id = ?5 AND conversation_id = ?2
@@ -82,7 +87,7 @@ export function ensureRemoteDispatchRecord(
        )
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, (SELECT session FROM chosen), (SELECT pane FROM chosen),
          (SELECT handle FROM asker), (SELECT turn FROM asker), ?7,
-         (SELECT ref FROM chosen_origin), ?9
+         (SELECT ref FROM chosen_origin), (SELECT dispatch_id FROM valid_parent)
        WHERE true
        ON CONFLICT(dispatch_id) DO UPDATE SET
          agent = COALESCE(remote_dispatches.agent, excluded.agent),
