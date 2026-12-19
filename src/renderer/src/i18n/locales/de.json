@@ -8008,7 +8008,12 @@
             "machine": "Rechner",
             "unreachable": "Nicht erreichbar",
             "show": "Anzeigen",
-            "view": "Ansicht"
+            "view": "Ansicht",
+            "order": "Reihenfolge",
+            "leastLeft": "Am wenigsten übrig",
+            "mostLeft": "Am meisten übrig",
+            "soonestReset": "Nächste Zurücksetzung",
+            "fixedOrder": "Feste Reihenfolge"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Aktiv",

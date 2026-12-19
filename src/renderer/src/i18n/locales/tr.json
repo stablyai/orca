@@ -8012,7 +8012,12 @@
             "machine": "Makine",
             "unreachable": "Ulaşılamıyor",
             "show": "Göster",
-            "view": "Görünüm"
+            "view": "Görünüm",
+            "order": "Sıralama",
+            "leastLeft": "Önce en az kalan",
+            "mostLeft": "Önce en çok kalan",
+            "soonestReset": "Önce en yakın sıfırlama",
+            "fixedOrder": "Sabit sıra"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Etkin",

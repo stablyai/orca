@@ -143,6 +143,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'usagePercentageDisplay',
   'statusBarUsageMode',
   'usageMachine',
+  'usageOrder',
   'statusBarUsageFormat',
   'dismissedUpdateVersion',
   'dismissedUnexpectedSignoutVersion',

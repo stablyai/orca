@@ -8371,7 +8371,12 @@
             "machine": "Компьютер",
             "unreachable": "Не удаётся связаться",
             "show": "Показать",
-            "view": "Вид"
+            "view": "Вид",
+            "order": "Порядок",
+            "leastLeft": "Меньше всего осталось",
+            "mostLeft": "Больше всего осталось",
+            "soonestReset": "Ближайший сброс",
+            "fixedOrder": "Фиксированный порядок"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Активный",

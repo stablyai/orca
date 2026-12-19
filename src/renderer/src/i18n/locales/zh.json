@@ -6923,7 +6923,12 @@
             "machine": "计算机",
             "unreachable": "无法连接",
             "show": "显示",
-            "view": "视图"
+            "view": "视图",
+            "order": "排序",
+            "leastLeft": "剩余最少优先",
+            "mostLeft": "剩余最多优先",
+            "soonestReset": "最快重置优先",
+            "fixedOrder": "固定顺序"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "当前",
