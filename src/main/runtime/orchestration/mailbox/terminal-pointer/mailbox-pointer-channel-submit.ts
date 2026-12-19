@@ -1,4 +1,7 @@
-import { MAILBOX_POINTER_ENTER_ATTEMPTED } from '../../db/messages/mailbox-pointer-enter-state'
+import {
+  MAILBOX_POINTER_ENTER_ATTEMPTED,
+  MAILBOX_POINTER_WRITE_ATTEMPTED
+} from '../../db/messages/mailbox-pointer-enter-state'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type {
   OrchestrationMailboxDeliveryFlight,
@@ -27,18 +30,25 @@ export function submitPointerThroughChannel(args: {
   flight: OrchestrationMailboxDeliveryFlight
   state: OrchestrationMailboxPointerState
   getDb: () => OrchestrationDb | null
-  settle: (ptyId: string, flight: OrchestrationMailboxDeliveryFlight) => void
+  settle: (
+    ptyId: string,
+    flight: OrchestrationMailboxDeliveryFlight,
+    excludedMailbox?: string | null
+  ) => void
   redrive: (mailboxHandle: string, force?: boolean) => void
 }): void {
   const { ptyId, flight, mailboxHandle, newestSequence, state } = args
   const ids = flight.stagedMessageIds
   const target = { ptyId, processIncarnation: args.processIncarnation }
-  const settleWith = (outcome: AgentPromptOutcome): void => {
+  const settleWith = (
+    outcome: AgentPromptOutcome,
+    releasePhases: readonly number[] = [MAILBOX_POINTER_ENTER_ATTEMPTED]
+  ): void => {
     if (!state.isCurrentFlight(ptyId, flight)) {
       // A retired flight left its mail attempted; a refusal proves it never arrived, so it goes again.
       if (outcome === 'refused') {
         try {
-          args.getDb()?.releaseMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED])
+          args.getDb()?.releaseMailboxPointerEnter(ids, target, releasePhases)
           args.redrive(mailboxHandle, true)
         } catch {
           // Runtime teardown can close the DB while a submission is settling.
@@ -46,6 +56,8 @@ export function submitPointerThroughChannel(args: {
       }
       return
     }
+    // Refused mail waits for its scheduled retry, not the parked delivery this settle drains.
+    let excluded: string | null = null
     try {
       const db = args.getDb()
       if (outcome === 'submitted') {
@@ -57,8 +69,9 @@ export function submitPointerThroughChannel(args: {
           args.redrive(mailboxHandle)
         }
       } else if (outcome === 'refused') {
-        db?.releaseMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED])
+        db?.releaseMailboxPointerEnter(ids, target, releasePhases)
         if (state.clearWatermark(mailboxHandle, newestSequence, ptyId, flight)) {
+          excluded = mailboxHandle
           setTimeout(() => args.redrive(mailboxHandle, true), REFUSED_PROMPT_RETRY_MS).unref?.()
         }
       } else {
@@ -68,7 +81,7 @@ export function submitPointerThroughChannel(args: {
     } catch {
       // Runtime teardown can close the DB while a submission is settling.
     } finally {
-      args.settle(ptyId, flight)
+      args.settle(ptyId, flight, excluded)
     }
   }
   try {
@@ -84,7 +97,12 @@ export function submitPointerThroughChannel(args: {
       return
     }
   } catch {
-    // Runtime teardown can close the DB; the submission's outcome still settles the flight.
+    // Unrecorded, the hand-off could never settle the reservation; nothing is sent, so release it.
+    settleWith('refused', [MAILBOX_POINTER_WRITE_ATTEMPTED, MAILBOX_POINTER_ENTER_ATTEMPTED])
+    return
   }
-  args.channel(args.text).then(settleWith, () => settleWith('unverifiable'))
+  args.channel(args.text).then(
+    (outcome) => settleWith(outcome),
+    () => settleWith('unverifiable')
+  )
 }

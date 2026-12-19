@@ -137,7 +137,10 @@ let announceAgain = false
       const sessionId = await $.session.id()
       if (sessionId === endedSessionId) return
       if (!mailIdentity || mailIdentity.sessionId !== sessionId) {
-        mailIdentity = { paneKey, sessionId, instanceId: String(await $.clock.now()) + '-' + String(Math.random()) }
+        const instanceId = String(await $.clock.now()) + '-' + String(Math.random())
+        // The session may have ended during that await; its identity must not come back.
+        if (sessionId === endedSessionId) return
+        mailIdentity = { paneKey, sessionId, instanceId }
       }
       const session = mailIdentity
       const reply = await post($, 'poll', {}, session, ${JSON.stringify(CLAUDE_TERMINAL_MAIL_PATH)})
