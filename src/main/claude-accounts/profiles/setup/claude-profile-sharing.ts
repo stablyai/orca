@@ -9,10 +9,51 @@ import {
   symlinkSync,
   unlinkSync
 } from 'node:fs'
-import { dirname } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import type { ClaudeProfileSurfaceOutcome } from '../claude-profile-report'
+
+const PRIVATE_FILES = [
+  '.credentials.json',
+  '.claude.json',
+  '.claude.json.backup',
+  '.session_ingress_token',
+  'hfi-auth.json'
+]
+export const SETTINGS_FILES = ['settings.json', 'settings.local.json']
+
+function fileIdentity(path: string): string | undefined {
+  const stat = statSync(path, { bigint: true, throwIfNoEntry: false })
+  if (!stat?.isFile()) {
+    return undefined
+  }
+  return stat.ino === 0n ? realpathSync(path) : `${stat.dev}:${stat.ino}`
+}
+
+// Linked settings and credentials can themselves point at ordinary-looking filenames.
+export function privateProfileFiles(home: string, extraPaths: string[] = []) {
+  let privateIds: Set<string | undefined> | undefined
+  let settingsIds: Set<string | undefined> | undefined
+  return (source: string, kind: 'settings' | 'shared'): boolean => {
+    const id = fileIdentity(source)
+    if (!id) {
+      return false
+    }
+    const name = basename(realpathSync(source)).toLowerCase()
+    privateIds ??= new Set(
+      [...PRIVATE_FILES.map((file) => join(home, file)), ...extraPaths].map(fileIdentity)
+    )
+    if (PRIVATE_FILES.includes(name) || privateIds.has(id)) {
+      return true
+    }
+    if (kind === 'settings') {
+      return false
+    }
+    settingsIds ??= new Set(SETTINGS_FILES.map((file) => fileIdentity(join(home, file))))
+    return SETTINGS_FILES.includes(name) || settingsIds.has(id)
+  }
+}
 
 export function linkClaudeProfileDirectory(
   source: string,

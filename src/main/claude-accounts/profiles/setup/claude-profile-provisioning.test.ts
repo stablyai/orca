@@ -1,4 +1,5 @@
 import {
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -131,6 +132,18 @@ it('isolates provider routing across settings, local overrides and shared state 
     ANTHROPIC_FOUNDRY_RESOURCE: 'other',
     CLOUD_ML_REGION: 'other',
     AWS_REGION: 'other',
+    Anthropic_Aws_Api_Key: 'other',
+    ANTHROPIC_GOOGLE_CLOUD_BASE_URL: 'other',
+    ANTHROPIC_PROFILE: 'other',
+    ANTHROPIC_FEDERATION_RULE_ID: 'other',
+    ANTHROPIC_WORKSPACE_ID: 'other',
+    CLAUDE_CODE_USE_ANTHROPIC_AWS: '1',
+    CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD: '1',
+    CLAUDE_CODE_USE_MANTLE: '1',
+    ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION: 'other',
+    AWS_CONTAINER_AUTHORIZATION_TOKEN: 'other',
+    Aws_Security_Token: 'other',
+    AZURE_CLIENT_CERTIFICATE_PASSWORD: 'other',
     GOOGLE_APPLICATION_CREDENTIALS: 'other',
     CLAUDE_CODE_CUSTOM_OAUTH_URL: 'other'
   }
@@ -197,5 +210,125 @@ it('skips unreadable or ambiguous configuration without falling back to a raw co
       ).toBe(source)
     }
     expect(readdirSync(profileHome)).toEqual([])
+  }
+})
+
+function profileFixture() {
+  root = mkdtempSync(join(tmpdir(), 'orca-claude-copy-'))
+  const userHome = join(root, 'home')
+  const defaultHome = join(userHome, '.claude')
+  const profileHome = join(root, 'profile', 'config')
+  mkdirSync(defaultHome, { recursive: true })
+  mkdirSync(profileHome, { recursive: true })
+  return { userHome, defaultHome, profileHome }
+}
+
+it.skipIf(process.platform === 'win32')(
+  'leaves local permissions and their sync record alone for a dangling link',
+  async () => {
+    const fixture = profileFixture()
+    const name = 'settings.local.json'
+    const local = join(fixture.profileHome, name)
+    const prefs = JSON.stringify({ permissions: { allow: ['Read'] }, hooks: { Stop: [] } })
+    writeFileSync(local, prefs)
+    symlinkSync('missing', join(fixture.defaultHome, name))
+    await provisionClaudeProfile(fixture)
+    expect(readFileSync(local, 'utf8')).toBe(prefs)
+    expect(readdirSync(join(fixture.profileHome, '..'))).not.toContain('settings.local-sync.json')
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'rejects private aliases while sharing linked preferences and respecting destination links',
+  async () => {
+    const fixture = profileFixture()
+    const { defaultHome, profileHome, userHome } = fixture
+    writeFileSync(
+      join(defaultHome, '.credentials.json'),
+      '{"claudeAiOauth":{"accessToken":"private"}}'
+    )
+    symlinkSync('.credentials.json', join(defaultHome, 'settings.local.json'))
+    symlinkSync('settings.local.json', join(defaultHome, 'prefs.json'))
+    writeFileSync(join(userHome, 'prefs'), '{"model":"opus","env":{"ANTHROPIC_API_KEY":"other"}}')
+    symlinkSync(join(userHome, 'prefs'), join(defaultHome, 'settings.json'))
+    linkSync(join(userHome, 'prefs'), join(defaultHome, 'alias.json'))
+    writeFileSync(join(userHome, 'safe'), 'shared')
+    symlinkSync(join(userHome, 'safe'), join(defaultHome, 'script'))
+    symlinkSync('script', join(defaultHome, 'custom'))
+    writeFileSync(join(userHome, 'own'), 'own')
+    symlinkSync(join(userHome, 'own'), join(profileHome, 'custom'))
+    await provisionClaudeProfile(fixture)
+    expect(readdirSync(profileHome).sort()).toEqual(['custom', 'script', 'settings.json'])
+    expect(JSON.parse(readFileSync(join(profileHome, 'settings.json'), 'utf8'))).toEqual({
+      model: 'opus'
+    })
+    expect(readFileSync(join(profileHome, 'script'), 'utf8')).toBe('shared')
+    expect(readFileSync(join(profileHome, 'custom'), 'utf8')).toBe('own')
+  }
+)
+
+it('keeps MCP secrets only on the same server across settings and global and project state', async () => {
+  const fixture = profileFixture()
+  const { defaultHome, profileHome, userHome } = fixture
+  const url = 'https://tool.invalid'
+  const own = { env: { ANTHROPIC_API_KEY: 'own' }, headers: { Authorization: 'own' } }
+  const old = { type: 'http', url, ...own }
+  const current = {
+    stable: old,
+    moved: old,
+    transport: old,
+    command: { command: 'old', ...own },
+    args: { command: 'tool', args: ['old'], ...own }
+  }
+  const clean = {
+    type: 'http',
+    url,
+    env: { ANTHROPIC_MODEL: 'opus' },
+    headers: { Accept: 'text/plain' }
+  }
+  const incoming = {
+    stable: clean,
+    moved: { ...clean, url: `${url}/new` },
+    transport: { ...clean, type: 'sse' },
+    command: { command: 'new' },
+    args: { command: 'tool', args: ['new'] }
+  }
+  const wrap = (mcpServers: unknown, state: boolean) =>
+    JSON.stringify({ mcpServers, ...(state ? { projects: { repo: { mcpServers } } } : {}) })
+  for (const file of ['settings.json', 'settings.local.json', '.claude.json']) {
+    const state = file === '.claude.json'
+    const source = join(state ? userHome : defaultHome, file)
+    const target = join(profileHome, file)
+    writeFileSync(source, wrap(current, state))
+    await provisionClaudeProfile(fixture)
+    writeFileSync(target, wrap(current, state))
+    writeFileSync(
+      source,
+      wrap(
+        {
+          ...incoming,
+          stable: {
+            ...clean,
+            env: { ...clean.env, ANTHROPIC_PROFILE: 'other' },
+            headers: {
+              ...clean.headers,
+              authorization: 'other',
+              'X-Api-Key': 'other',
+              Cookie: 'other'
+            }
+          }
+        },
+        state
+      )
+    )
+    await provisionClaudeProfile(fixture)
+    const stable = {
+      ...clean,
+      env: { ...clean.env, ...own.env },
+      headers: { ...clean.headers, ...own.headers }
+    }
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(
+      JSON.parse(wrap({ ...incoming, stable }, state))
+    )
   }
 })

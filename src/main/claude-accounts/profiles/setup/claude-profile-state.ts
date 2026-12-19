@@ -1,4 +1,8 @@
-import { privateClaudeEnv, selectSharedSettings } from './claude-profile-private-settings'
+import {
+  mergeSharedServers,
+  privateClaudeEnv,
+  selectSharedSettings
+} from './claude-profile-private-settings'
 
 // Unknown state belongs to the profile; only deliberate user configuration is shared.
 const SHARED_CONFIG_KEYS = [
@@ -123,6 +127,9 @@ function mergeProjects(current: unknown, source: Record<string, unknown>): unkno
       projects[path] = {
         ...own,
         ...entry,
+        ...(isPlainRecord(entry.mcpServers)
+          ? { mcpServers: mergeSharedServers(own?.mcpServers, entry.mcpServers) }
+          : {}),
         ...(own?.hasTrustDialogAccepted === true ? { hasTrustDialogAccepted: true } : {})
       }
     }
@@ -166,7 +173,7 @@ export function mergeClaudeProfileState(
     } else if (key === 'env' && isPlainRecord(value)) {
       config.env = { ...value, ...privateClaudeEnv(current.env) }
     } else if (key === 'mcpServers' && isPlainRecord(current[key]) && isPlainRecord(value)) {
-      config[key] = { ...current[key], ...value }
+      config[key] = { ...current[key], ...mergeSharedServers(current[key], value) }
     } else {
       config[key] = value
     }

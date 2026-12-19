@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
+import { basename, dirname } from 'node:path'
+import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
+import { privateProfileFiles } from './claude-profile-sharing'
 import { lstatIfPresent } from './claude-profile-prompt-history'
 import {
   ClaudeProfileSurfaceError,
@@ -9,6 +12,7 @@ import {
 } from '../claude-profile-report'
 import {
   isPrivateSetting,
+  mergeSharedServers,
   privateClaudeEnv,
   selectSharedSettings
 } from './claude-profile-private-settings'
@@ -26,12 +30,33 @@ function digestSettings(value: Record<string, unknown>): Record<string, string> 
   return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, digestValue(entry)]))
 }
 
+// Earlier records hashed either the entire environment or only removed sign-in values.
+function legacyEnvDigests(env: unknown): string[] {
+  if (!isPlainRecord(env)) {
+    return []
+  }
+  const authKeys: readonly string[] = CLAUDE_AUTH_ENV_VARS
+  const filtered = Object.entries(env).filter(([name, value]) => {
+    const key = name.toUpperCase()
+    return (
+      !authKeys.includes(key) &&
+      !(
+        key === 'ANTHROPIC_CUSTOM_HEADERS' &&
+        typeof value === 'string' &&
+        isAuthLikeCustomHeaders(value)
+      )
+    )
+  })
+  const raw = digestValue(env)
+  return filtered.length ? [raw, digestValue(Object.fromEntries(filtered))] : [raw]
+}
+
 function mergeSettings(
   defaults: Record<string, unknown>,
   digests: Record<string, string>,
   current: ClaudeProfileRead<Record<string, unknown>>,
   lastSync: ClaudeProfileRead<Record<string, unknown>>,
-  legacyEnvDigest?: string
+  previousEnv: string[]
 ): Record<string, unknown> {
   if (current.kind !== 'present') {
     return { ...defaults }
@@ -49,7 +74,9 @@ function mergeSettings(
       }
       return
     }
-    if (Object.hasOwn(defaults, key)) {
+    if (key === 'mcpServers' && isPlainRecord(defaults.mcpServers)) {
+      settings.mcpServers = mergeSharedServers(current.value.mcpServers, defaults.mcpServers)
+    } else if (Object.hasOwn(defaults, key)) {
       settings[key] = defaults[key]
     } else {
       delete settings[key]
@@ -63,8 +90,10 @@ function mergeSettings(
         settings[key] = current.value[key]
       }
     }
-    if (Object.hasOwn(current.value, 'env')) {
-      applySharedKey(settings, 'env')
+    for (const key of ['env', 'mcpServers']) {
+      if (Object.hasOwn(current.value, key)) {
+        applySharedKey(settings, key)
+      }
     }
     return settings
   }
@@ -73,7 +102,7 @@ function mergeSettings(
   for (const key of new Set([...Object.keys(digests), ...Object.keys(last)])) {
     if (
       last[key] === digests[key] ||
-      (key === 'env' && legacyEnvDigest !== undefined && last[key] === legacyEnvDigest)
+      (key === 'env' && typeof last[key] === 'string' && previousEnv.includes(last[key]))
     ) {
       continue
     }
@@ -89,20 +118,24 @@ function mergeSettings(
 export function syncClaudeProfileSettings(
   source: string,
   target: string,
-  record: string
+  record: string,
+  isPrivateFile = privateProfileFiles(dirname(source))
 ): ClaudeProfileSurfaceOutcome {
   if (lstatIfPresent(target)?.isSymbolicLink()) {
     return 'user-owned'
+  }
+  if (isPrivateFile(source, 'settings')) {
+    return 'absent'
   }
   const input = readClaudeProfileObject(source)
   if (input.kind === 'unavailable') {
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
   }
+  if (input.kind === 'absent' && basename(source) === 'settings.local.json') {
+    return 'absent'
+  }
   const defaults = input.kind === 'present' ? selectSharedSettings(input.value) : {}
-  const legacyEnvDigest =
-    input.kind === 'present' && Object.hasOwn(input.value, 'env')
-      ? digestValue(input.value.env)
-      : undefined
+  const previousEnv = input.kind === 'present' ? legacyEnvDigests(input.value.env) : []
   const lastSync = readClaudeProfileObject(record)
   const digests = digestSettings(defaults)
   let outcome: ClaudeProfileSurfaceOutcome | undefined
@@ -127,7 +160,7 @@ export function syncClaudeProfileSettings(
       outcome = 'synced'
       continue
     }
-    const settings = mergeSettings(defaults, digests, current, lastSync, legacyEnvDigest)
+    const settings = mergeSettings(defaults, digests, current, lastSync, previousEnv)
     const unchanged =
       current.kind === 'present'
         ? JSON.stringify(settings) === read

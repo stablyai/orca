@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -134,4 +135,20 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
       ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer account-fake'
     }
   })
+})
+
+it('migrates the previous filtered env digest without resetting profile edits', () => {
+  const source = join(dir, 'settings.json')
+  const target = join(dir, 'account.json')
+  const record = join(dir, 'sync.json')
+  const digest = (value: unknown) =>
+    createHash('sha256').update(JSON.stringify(value)).digest('hex')
+  const previous = { ANTHROPIC_BASE_URL: 'other', COLOR: 'default' }
+  const account = { env: { COLOR: 'custom', EXTRA: 'profile' } }
+  writeFileSync(source, JSON.stringify({ env: { ANTHROPIC_API_KEY: 'other', ...previous } }))
+  writeFileSync(target, JSON.stringify(account))
+  writeFileSync(record, JSON.stringify({ env: digest(previous) }))
+  expect(syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(account)
+  expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({ env: digest({ COLOR: 'default' }) })
 })

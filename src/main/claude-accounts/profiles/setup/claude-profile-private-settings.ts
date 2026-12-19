@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { CLAUDE_AUTH_ENV_VARS } from '../../runtime-auth/environment'
 import { ClaudeProfileSurfaceError } from '../claude-profile-report'
 
@@ -21,23 +22,21 @@ const PRIVATE_ENV_KEYS: ReadonlySet<string> = new Set([
   'CLAUDE_CODE_API_KEY_HELPER_TTL_MS',
   'CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST',
   'CLAUDE_CODE_CUSTOM_OAUTH_URL',
+  'ANTHROPIC_PROFILE',
+  'ANTHROPIC_CONFIG_DIR',
+  'ANTHROPIC_FEDERATION_RULE_ID',
+  'ANTHROPIC_ORGANIZATION_ID',
+  'ANTHROPIC_WORKSPACE_ID',
+  'CLAUDE_CODE_USE_ANTHROPIC_AWS',
+  'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD',
   'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX',
   'CLAUDE_CODE_USE_FOUNDRY',
+  'CLAUDE_CODE_USE_MANTLE',
+  'CLAUDE_CODE_USE_VERTEX',
+  'ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION',
   'CLAUDE_CODE_SKIP_BEDROCK_AUTH',
   'CLAUDE_CODE_SKIP_VERTEX_AUTH',
   'CLAUDE_CODE_SKIP_FOUNDRY_AUTH',
-  'AWS_ACCESS_KEY_ID',
-  'AWS_SECRET_ACCESS_KEY',
-  'AWS_SESSION_TOKEN',
-  'AWS_PROFILE',
-  'AWS_DEFAULT_PROFILE',
-  'AWS_DEFAULT_REGION',
-  'AWS_REGION',
-  'AWS_CONFIG_FILE',
-  'AWS_SHARED_CREDENTIALS_FILE',
-  'AWS_ROLE_ARN',
-  'AWS_WEB_IDENTITY_TOKEN_FILE',
   'CLAUDE_CODE_CLIENT_CERT',
   'CLAUDE_CODE_CLIENT_KEY',
   'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE',
@@ -49,11 +48,7 @@ const PRIVATE_ENV_KEYS: ReadonlySet<string> = new Set([
   'GOOGLE_CLOUD_PROJECT',
   'GOOGLE_CLOUD_REGION',
   'GOOGLE_CLOUD_LOCATION',
-  'GOOGLE_CLOUD_QUOTA_PROJECT',
-  'AZURE_CLIENT_ID',
-  'AZURE_CLIENT_SECRET',
-  'AZURE_TENANT_ID',
-  'AZURE_FEDERATED_TOKEN_FILE'
+  'GOOGLE_CLOUD_QUOTA_PROJECT'
 ])
 
 const PRIVATE_ENV_PREFIXES = [
@@ -61,7 +56,10 @@ const PRIVATE_ENV_PREFIXES = [
   'ANTHROPIC_BEDROCK_',
   'ANTHROPIC_VERTEX_',
   'ANTHROPIC_FOUNDRY_',
-  'AWS_ENDPOINT_URL',
+  'ANTHROPIC_AWS_',
+  'ANTHROPIC_GOOGLE_CLOUD_',
+  'AWS_',
+  'AZURE_',
   'VERTEX_REGION_'
 ]
 
@@ -74,6 +72,10 @@ export function isPrivateSetting(key: string): boolean {
   return PRIVATE_SETTINGS_KEYS.has(key.toLowerCase()) || isPrivateEnvEntry(key)
 }
 
+function isPrivateHeader(name: string): boolean {
+  return /authorization|api[-_]?key|auth[-_]?key|token|cookie|secret|password|bearer/i.test(name)
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -84,21 +86,28 @@ export function privateClaudeEnv(value: unknown): Record<string, unknown> {
     : {}
 }
 
-export function selectSharedSettings(source: Record<string, unknown>): Record<string, unknown> {
+export function selectSharedSettings(
+  source: Record<string, unknown>,
+  serverSettings = false
+): Record<string, unknown> {
   const shared = { ...source }
   for (const [key, value] of Object.entries(source)) {
     if (isPrivateSetting(key)) {
       delete shared[key]
-    } else if (key.toLowerCase() === 'env') {
+    } else if (key.toLowerCase() === 'env' || (serverSettings && key === 'headers')) {
+      const isPrivate = key === 'headers' ? isPrivateHeader : isPrivateEnvEntry
       if (
         !isRecord(value) ||
         Object.entries(value).some(
           ([name, entry]) => !name || /[=\0]/.test(name) || typeof entry !== 'string'
         )
       ) {
-        throw new ClaudeProfileSurfaceError('unreadable', 'Invalid Claude settings environment')
+        throw new ClaudeProfileSurfaceError(
+          'unreadable',
+          'Invalid Claude settings environment or headers'
+        )
       }
-      const entries = Object.entries(value).filter(([name]) => !isPrivateEnvEntry(name))
+      const entries = Object.entries(value).filter(([name]) => !isPrivate(name))
       if (entries.length || !Object.keys(value).length) {
         shared[key] = Object.fromEntries(entries)
       } else {
@@ -108,10 +117,51 @@ export function selectSharedSettings(source: Record<string, unknown>): Record<st
       shared[key] = Object.fromEntries(
         Object.entries(value).map(([name, server]) => [
           name,
-          isRecord(server) ? selectSharedSettings(server) : server
+          isRecord(server) ? selectSharedSettings(server, true) : server
         ])
       )
     }
   }
   return shared
+}
+
+export function mergeSharedServers(
+  current: unknown,
+  shared: Record<string, unknown>
+): Record<string, unknown> {
+  if (!isRecord(current)) {
+    return shared
+  }
+  const servers = { ...shared }
+  for (const [name, server] of Object.entries(shared)) {
+    const own = current[name]
+    if (!isRecord(own) || !isRecord(server)) {
+      continue
+    }
+    if (typeof server.command !== 'string' && typeof server.url !== 'string') {
+      continue
+    }
+    if (
+      !['command', 'args', 'url', 'type'].every((key) => isDeepStrictEqual(own[key], server[key]))
+    ) {
+      continue
+    }
+    const merged = { ...server }
+    for (const key of ['env', 'headers'] as const) {
+      const values = own[key]
+      if (!isRecord(values)) {
+        continue
+      }
+      const isPrivate = key === 'headers' ? isPrivateHeader : isPrivateEnvEntry
+      const entries = Object.entries(values).filter(([name]) => isPrivate(name))
+      if (entries.length) {
+        merged[key] = {
+          ...(isRecord(server[key]) ? server[key] : {}),
+          ...Object.fromEntries(entries)
+        }
+      }
+    }
+    servers[name] = merged
+  }
+  return servers
 }

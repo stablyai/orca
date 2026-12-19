@@ -18,7 +18,12 @@ import {
 } from '../claude-profile-report'
 import { syncClaudeProfileSettings } from './claude-profile-settings'
 import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
-import { copyClaudeProfileFile, linkClaudeProfileDirectory } from './claude-profile-sharing'
+import {
+  copyClaudeProfileFile,
+  linkClaudeProfileDirectory,
+  privateProfileFiles,
+  SETTINGS_FILES
+} from './claude-profile-sharing'
 
 const CLAUDE_PROFILE_MEMORY_IMPORT = '@~/.claude/CLAUDE.md\n'
 
@@ -89,8 +94,6 @@ const CLAUDE_RUNTIME_STATE_ENTRIES = [
   'uploads',
   'usage-data'
 ] as const
-
-const SETTINGS_FILES = ['settings.json', 'settings.local.json']
 
 // Settings and history have dedicated sharing paths; runtime state stays private.
 const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
@@ -192,13 +195,23 @@ export async function provisionClaudeProfile(args: {
   const imported = resolve(defaultHome) === resolve(args.userHome, '.claude')
   let names: string[] = []
   try {
-    names = readdirSync(defaultHome).filter(isSharedEntry)
+    names = readdirSync(defaultHome)
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       warnClaudeProfile(report, 'profile', error)
     }
   }
-  for (const name of names) {
+  const privatePaths = names
+    .filter((name) => {
+      const lower = name.toLowerCase()
+      return !SETTINGS_FILES.includes(lower) && isUnsharedFile(lower)
+    })
+    .map((name) => join(defaultHome, name))
+  const isPrivateFile = privateProfileFiles(defaultHome, [
+    join(args.userHome, '.claude.json'),
+    ...privatePaths
+  ])
+  for (const name of names.filter(isSharedEntry)) {
     const source = join(defaultHome, name)
     const target = join(args.profileHome, name)
     await runClaudeProfileSurface(report, name, () => {
@@ -212,7 +225,11 @@ export async function provisionClaudeProfile(args: {
           : outcome
       }
       // Directories, even linked ones, stay shared whatever their name.
-      if (!entry?.isFile() || isUnsharedFile(name.toLowerCase())) {
+      if (
+        !entry?.isFile() ||
+        isUnsharedFile(name.toLowerCase()) ||
+        isPrivateFile(source, 'shared')
+      ) {
         return 'absent'
       }
       return name === 'CLAUDE.md' && imported
@@ -223,14 +240,12 @@ export async function provisionClaudeProfile(args: {
   for (const name of SETTINGS_FILES) {
     await runClaudeProfileSurface(report, name, () => {
       const source = join(defaultHome, name)
-      if (name === 'settings.local.json' && !lstatIfPresent(source)) {
-        return 'absent'
-      }
       // Keep separate sync records beside the setup marker, outside the folder Claude reads.
       return syncClaudeProfileSettings(
         source,
         join(args.profileHome, name),
-        join(dirname(args.profileHome), name.replace('.json', '-sync.json'))
+        join(dirname(args.profileHome), name.replace('.json', '-sync.json')),
+        isPrivateFile
       )
     })
   }
