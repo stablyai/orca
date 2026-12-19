@@ -25,13 +25,16 @@ import {
   launchHostProvesAgentInFront,
   nameLocalTypedLineShell
 } from '../../terminal/launch/agent-launch-typed-line-shell'
-import { detectAgentsOnHost } from '../../../preflight/workspace-agent-detection'
 import { agentCommandOverrideDetectionOptions } from '../../../preflight/installed-agent-detection'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
 
 export type WorktreeStartupDraftPaste = { agent: TuiAgent; content: string }
-export type WorktreeStartupFollowup = { agent: TuiAgent; prompt: string }
+export type WorktreeStartupFollowup = {
+  agent: TuiAgent
+  prompt: string
+  beforePaste?: (ptyId: string) => Promise<string | undefined>
+}
 
 /** Require agent_started attribution on every host-built fresh launch. */
 type AttributedWorktreeStartupLaunch = WorktreeStartupLaunch & {
@@ -73,6 +76,7 @@ export async function resolveWorktreeStartupDraftAgent(
   try {
     // Sparse launch environments may lack host detection dependencies.
     // Disabled agents cannot be picked here, so background detection never probes them (#34635).
+    const { detectAgentsOnHost } = await import('../../../preflight/workspace-agent-detection')
     detected = await detectAgentsOnHost(
       sshConnectionId ? { kind: 'ssh', connectionId: sshConnectionId } : { kind: 'local' },
       {
@@ -142,6 +146,7 @@ export async function buildWorktreeStartupForDraft(
           ? { startupCommandDelivery: draftPlan.startupCommandDelivery }
           : {}),
         ...(draftPlan.env ? { env: draftPlan.env } : {}),
+        ...(draftPlan.sessionOptions ? { sessionOptions: draftPlan.sessionOptions } : {}),
         telemetry
       },
       launchRuntime
@@ -164,6 +169,7 @@ export async function buildWorktreeStartupForDraft(
         ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
         : {}),
       ...(startupPlan.env ? { env: startupPlan.env } : {}),
+      ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
       telemetry
     },
     draftPaste: { agent, content },
@@ -250,6 +256,7 @@ export async function buildWorktreeStartupForAgent(
         ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
         : {}),
       ...(startupPlan.env ? { env: startupPlan.env } : {}),
+      ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
       telemetry: agentStartedTelemetry(agent, environment.launchSource)
     },
     launchRuntime,

@@ -8,13 +8,17 @@ import {
   isNonTransplantableCookieDomain
 } from '../policy/cookie-import-exclusions'
 import { normalizeCookieImportDomain } from '../policy/cookie-domain'
+import { cookieImportSiteFilter } from '../policy/cookie-import-site-filter'
+import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { acquireCookieMutationLock } from '../mutation/cookie-mutation-lock'
 import {
   emptyImportWritePhase,
+  isExpiredImportRow,
   planImportWrites,
   writeImportedCookies,
   type ImportWritePhase
 } from '../browser-cookie-import-write'
+import type { ProtectedCookieSlot } from '../browser-cookie-coordinate'
 import { diag } from '../browser-cookie-import-diagnostics'
 import {
   chromiumRejectsCookiePair,
@@ -23,12 +27,19 @@ import {
 import type { CookieImportTarget, CookieImportOptions } from './cookie-import-contracts'
 
 export async function importValidatedCookies(
-  cookies: ValidatedCookie[],
-  totalInput: number,
+  sourceCookies: ValidatedCookie[],
+  sourceTotal: number,
   target: CookieImportTarget,
   options: CookieImportOptions = {}
 ): Promise<BrowserCookieImportResult> {
   const targetPartition = target.partition
+  const inSites = cookieImportSiteFilter(options.sites)
+  const cookies = inSites ? sourceCookies.filter((cookie) => inSites(cookie.domain)) : sourceCookies
+  // Out-of-scope cookies are neither imported nor skipped.
+  const totalInput = sourceTotal - (sourceCookies.length - cookies.length)
+  if (options.sites && cookies.length === 0) {
+    return browserCookieImportFailure('noCookiesForSites', { sites: options.sites.join(', ') })
+  }
   const importDomainCache = new Map<string, boolean>()
   const validDomainCookies = cookies.filter((cookie) => {
     let valid = importDomainCache.get(cookie.domain)
@@ -67,9 +78,22 @@ export async function importValidatedCookies(
   const partitionSkipped = plan.skips.length
   let skipped = totalInput - importableCookies.length + partitionSkipped
   // Rewriting a value would import a different cookie; refuse what Chromium itself refuses.
-  const writable = plan.writes.filter(
-    (cookie) => !chromiumRejectsCookiePair(cookie.name, cookie.value)
-  )
+  const writable: ValidatedCookie[] = []
+  const protectedSlots: ProtectedCookieSlot[] = []
+  for (const cookie of plan.writes) {
+    if (chromiumRejectsCookiePair(cookie.name, cookie.value)) {
+      if (!isExpiredImportRow(cookie)) {
+        protectedSlots.push({
+          name: cookie.name,
+          domain: cookie.domain,
+          path: cookie.path,
+          partition: cookie.partition
+        })
+      }
+      continue
+    }
+    writable.push(cookie)
+  }
   const invalidPairRejected = plan.writes.length - writable.length
   skipped += invalidPairRejected
   let phase: ImportWritePhase = emptyImportWritePhase()
@@ -78,8 +102,14 @@ export async function importValidatedCookies(
   if (cookieClearStore) {
     const releaseMutationLock = await acquireCookieMutationLock(target.mutationLockOwner)
     try {
-      phase = await writeImportedCookies(cookieClearStore, writable, { log: diag })
-      skipped += phase.writeRejected + phase.expired
+      if (options.shouldWrite && !options.shouldWrite()) {
+        return browserCookieImportFailure('noRefreshSource')
+      }
+      phase = await writeImportedCookies(cookieClearStore, writable, {
+        log: diag,
+        protectedSlots
+      })
+      skipped += phase.writeRejected + phase.expired + phase.slotCollisions
     } finally {
       try {
         cookieClearStore.dispose()

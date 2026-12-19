@@ -2,6 +2,7 @@ import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPubl
 import { OrcaRuntimeWithFailedStartPanes } from './failed-start-pane'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalCreateOptions } from './terminal-create-options'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -60,7 +61,7 @@ export type OwnedMobileTerminalCreateOptions = {
   env?: Record<string, string>
   envToDelete?: string[]
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
-  startupFollowup?: { agent: TuiAgent; prompt: string; onSettled?: (accepted: boolean) => void }
+  startupFollowup?: TerminalCreateOptions['startupFollowup']
   identity?: { tabId: string; leafId: string; sessionId?: string }
   createMutation?: { clientIdentity: string; id: string }
   launchAgent?: TuiAgent
@@ -72,6 +73,7 @@ export type OwnedMobileTerminalCreateOptions = {
   surfaceOwner?: false
   supportsSplitGroupPlacement?: boolean
   launchConfig?: SleepingAgentLaunchConfig
+  appliedSessionOptions?: TerminalCreateOptions['appliedSessionOptions']
   /** A mail wake's attempt id, so main can tell the process it started. */
   launchToken?: string
   resumeProviderSession?: AgentProviderSessionMetadata

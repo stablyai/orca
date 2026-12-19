@@ -53,6 +53,12 @@ export function sameVerifiedLogin(
   )
 }
 
+export type AntigravityLoginMatcher = (
+  account: StoredAntigravityAccount,
+  current: AntigravityNativeCredential,
+  accounts?: readonly StoredAntigravityAccount[]
+) => boolean
+
 function antigravityStrongLoginMatches(
   account: StoredAntigravityAccount,
   current: AntigravityNativeCredential,

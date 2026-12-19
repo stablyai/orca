@@ -21,7 +21,8 @@ async function drifted() {
   }
   vi.mocked(h.backend.read).mockClear()
   const service = new AntigravityAccountService(h.store, backend, Date.now, {
-    signInHoldsLogin: () => false
+    signInHoldsLogin: () => false,
+    mayHaveDrifted: () => true
   })
   return { h, service }
 }

@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useId } from 'react'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
@@ -14,6 +14,8 @@ import {
   UPDATE_DELAY_DAY_OPTIONS
 } from '../../../../../shared/updater/update-delay'
 import { getUpdateDelayDescription, getUpdateDelayTitle } from './update-delay-copy'
+import { getUpdateDelaySearchEntry } from './updates-search'
+import { appStoreActions } from '@/store/actions'
 
 // Intl formatter caches key on option identity, so this must be a module constant.
 const DAY_UNIT_FORMAT: Intl.NumberFormatOptions = {
@@ -46,12 +48,16 @@ export function UpdateDelaySetting({
 }: { forceVisible?: boolean } = {}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const delayDays = useAppStore((s) => normalizeUpdateDelayDays(s.settings?.updateDelayDays))
-  const teamDelayDays = useAppStore(
-    (s) => getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy?.updateDelayDays
+  const delayDays = useAppStoreKey('settings', (settings) =>
+    normalizeUpdateDelayDays(settings?.updateDelayDays)
   )
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const updateStatus = useAppStore((s) => s.updateStatus)
+  const teamDelayDays = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) =>
+      getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy?.updateDelayDays
+  )
+  const updateSettings = appStoreActions.updateSettings
+  const updateStatus = useAppStoreKey('updateStatus')
   const labelId = useId()
   const descriptionId = useId()
   const title = getUpdateDelayTitle(t)
@@ -76,22 +82,14 @@ export function UpdateDelaySetting({
     <SearchableSetting
       title={title}
       description={description}
-      keywords={[
-        'update',
-        'delay',
-        'cooldown',
-        'defer',
-        'wait',
-        'stable',
-        'security',
-        'supply chain'
-      ]}
+      keywords={getUpdateDelaySearchEntry().keywords}
       forceVisible={forceVisible}
     >
       <SettingsRow
         label={title}
         labelId={labelId}
-        className={teamDelayDays === undefined ? 'flex-nowrap' : undefined}
+        description={description}
+        descriptionId={descriptionId}
         control={
           teamDelayDays === undefined ? (
             <Select
@@ -118,9 +116,6 @@ export function UpdateDelaySetting({
           )
         }
       />
-      <span id={descriptionId} className="sr-only">
-        {description}
-      </span>
     </SearchableSetting>
   )
 }

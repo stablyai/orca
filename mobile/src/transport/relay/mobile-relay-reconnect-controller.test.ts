@@ -47,10 +47,11 @@ describe('RelayReconnectController offline backoff', () => {
   function waitBeforeRetry(
     reconnect: Reconnect,
     onRetry: ReturnType<typeof vi.fn>,
-    failure: Error = hostOffline()
+    failure: Error = hostOffline(),
+    dial: Parameters<Reconnect['registerFailure']>[2] = {}
   ): number {
     const before = onRetry.mock.calls.length
-    reconnect.registerFailure(failure)
+    reconnect.registerFailure(failure, true, dial)
     let waited = 0
     while (onRetry.mock.calls.length === before && waited < 10 * 60_000) {
       vi.advanceTimersByTime(100)
@@ -165,6 +166,103 @@ describe('RelayReconnectController offline backoff', () => {
       // The live session's own first failure still takes the first transport step and its 1001 allowance.
       expect(waitBeforeRetry(reconnect, onRetry, new RelayOuterError(1001))).toBe(2_000)
     })
+  })
+
+  describe('director 401', () => {
+    const refused = () => new RelayDirectorHttpError(401, null)
+    const live = { getFailure: () => null, notifyForeground: vi.fn() }
+
+    function reporting() {
+      const made = controller()
+      const reachability: string[] = []
+      made.reconnect.reportRecoveryTo({
+        setRecoveryAttempt: () => {},
+        setPairingRejected: () => {},
+        setRelayHostReachability: (next) => reachability.push(next)
+      })
+      return { ...made, reachability }
+    }
+
+    // Two refusals 90 s apart; the second books the first slow wait.
+    function refusedFor90s(made = reporting()) {
+      waitBeforeRetry(made.reconnect, made.onRetry, refused())
+      vi.advanceTimersByTime(90_000)
+      return { ...made, slowWait: waitBeforeRetry(made.reconnect, made.onRetry, refused()) }
+    }
+
+    it('keeps the normal backoff while refusals are only seconds old', () => {
+      const { reconnect, onRetry } = reporting()
+      const waits = [refused(), refused(), refused()].map((failure) =>
+        waitBeforeRetry(reconnect, onRetry, failure)
+      )
+      expect(waits).toEqual([500, 1_000, 2_000])
+    })
+
+    it('reprobes slowly once refusals have lasted 90 s, as the screen shows it refused', () => {
+      const { reconnect, onRetry, slowWait, reachability } = refusedFor90s()
+      expect(slowWait).toBe(75_000)
+      expect(reachability.at(-1)).toBe('credential-refused')
+      expect(waitBeforeRetry(reconnect, onRetry, refused())).toBe(150_000)
+    })
+
+    it('starts a new streak when the last refusal is long past its wait', () => {
+      const { reconnect, onRetry } = reporting()
+      waitBeforeRetry(reconnect, onRetry, refused())
+      vi.advanceTimersByTime(60 * 60_000)
+      expect(waitBeforeRetry(reconnect, onRetry, refused())).toBe(1_000)
+    })
+
+    // With a pending credential an attempt can end on pending's verdict-less cell answer after the 401.
+    it('paces a pending attempt by its director refusal and publishes refused only with the slow wait', () => {
+      const { reconnect, onRetry, reachability } = reporting()
+      const pendingAttempt = () =>
+        waitBeforeRetry(reconnect, onRetry, new RelayOuterError(4409), {
+          directorRefusal: refused()
+        })
+      expect(pendingAttempt()).toBe(500)
+      vi.advanceTimersByTime(90_000)
+      expect(reachability).not.toContain('credential-refused')
+      expect(pendingAttempt()).toBe(75_000)
+      expect(reachability.at(-1)).toBe('credential-refused')
+    })
+
+    it('starts the slow cadence at its shortest wait after a long run of other failures', () => {
+      const made = reporting()
+      for (let i = 0; i < 7; i++) {
+        waitBeforeRetry(made.reconnect, made.onRetry, new RelayOuterError(1006))
+      }
+      expect(refusedFor90s(made).slowWait).toBe(75_000)
+    })
+
+    it('another failure restarts the streak on the normal backoff', () => {
+      const { reconnect, onRetry } = refusedFor90s()
+      expect(waitBeforeRetry(reconnect, onRetry, new RelayOuterError(1006))).toBe(2_000)
+      expect(waitBeforeRetry(reconnect, onRetry, refused())).toBe(4_000)
+    })
+
+    it('an authenticated relay restarts the streak', () => {
+      const { reconnect, onRetry } = refusedFor90s()
+      reconnect.setActiveSession(live)
+      expect(waitBeforeRetry(reconnect, onRetry, refused())).toBe(2_000)
+    })
+
+    it('a direct connection restarts the streak', () => {
+      const { reconnect, onRetry } = refusedFor90s()
+      expect(reconnect.resetForDirectConnection()).toBe(false)
+      expect(waitBeforeRetry(reconnect, onRetry, refused())).toBe(500)
+    })
+
+    for (const [name, trigger] of Object.entries(RESET_TRIGGERS)) {
+      it(`${name} dials at once, and a repeat refusal takes the shortest slow wait`, () => {
+        const { reconnect, onRetry } = refusedFor90s()
+        waitBeforeRetry(reconnect, onRetry, refused())
+        const before = onRetry.mock.calls.length
+        trigger(reconnect)
+        expect(onRetry.mock.calls.length).toBe(before + 1)
+        expect(reconnect.deferral()).toBeNull()
+        expect(waitBeforeRetry(reconnect, onRetry, refused())).toBe(75_000)
+      })
+    }
   })
 
   it('a failed spare dial still lets a credential refusal gate recovery', () => {

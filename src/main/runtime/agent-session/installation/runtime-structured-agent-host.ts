@@ -33,6 +33,7 @@ import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
+import { createHostAccountRecovery } from './account-recovery-turn-feed'
 import {
   usageLimitAccountSources,
   usageLimitAutoContinueSwitchDeps,
@@ -43,11 +44,9 @@ import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings
 import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
+import { createSupersededRunCheck } from '../../../native-chat/agent-session-wire/recovery/superseded-scheduled-automation-sessions'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
-import {
-  AutomaticPaneMover,
-  type AutomaticPaneMoveDeps
-} from '../../session-lifecycle/projection/automatic-pane-move'
+import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import {
   isCodexPaneAccountsWarm,
   peekCodexPaneAccount,
@@ -132,7 +131,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       .modelCatalog
   }
 
-  protected getAutomaticSwitchRuntime() {
+  getAutomaticSwitchRuntime() {
     return (this.cachedAutomaticSwitch ??= this.buildAutomaticSwitchRuntime())
   }
 
@@ -158,24 +157,27 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       claudeLaunchEnv: (value) => this.structuredAgentLaunchEnv('claude', value)
     })
     const accountSources = withSavedAccounts(sources, () => settings().antigravityChatAuth)
-    const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') => {
-      const activeCooldowns = Object.entries(settings().accountCooldowns?.[provider] ?? {})
-        .filter(([, until]) => Number.isFinite(until) && until > now)
-        .map(([key]) => key)
-        .sort()
-        .join(',')
-      return `${accountSources.accountWitness(provider)}:${activeCooldowns}${extra}`
-    }
-    const paneMove: AutomaticPaneMoveDeps = {
+    const recovery = createHostAccountRecovery(
+      settings,
+      (provider) => this.structuredAgentLaunchEnv(provider, settings()),
+      this.accounts
+    )
+    const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') =>
+      `${accountSources.accountWitness(provider)}:${recovery.activeCooldownKeys(provider, now).join(',')}${extra}`
+    const paneMover = new AutomaticPaneMover({
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
-      beforeIdleMove: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
       phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
       restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
       restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
-    }
-    const paneMover = new AutomaticPaneMover(paneMove)
+    })
     this.requireStore().onSettingsChanged?.((updates) => {
+      if (
+        'activeClaudeManagedAccountId' in updates ||
+        'activeClaudeManagedAccountIdsByRuntime' in updates
+      ) {
+        this.claudeSelectionEpoch += 1
+      }
       if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
         paneMover.clearHolderSnapshots()
       }
@@ -188,6 +190,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       launchAccountId: accountSources.launchAccountId,
       hostAccountSelection: (provider) => this.accounts.hostAccountSelection(provider),
       usageRateLimits: () => this.accounts.usageRateLimits(),
+      hasRecoveredAfter: recovery.hasRecoveredAfter,
       structuredAgentLaunchEnv: (provider, value) => this.structuredAgentLaunchEnv(provider, value),
       launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
       hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
@@ -195,11 +198,6 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
       requireStore: () => this.requireStore(),
       onAntigravityAccountSwitched: (change) => this.onAntigravityAccountSwitched(change),
-      onAutomaticClaudeAccountSelected: () => {
-        this.claudeSelectionEpoch += 1
-      },
-      paneMover,
-      paneMove,
       terminalRuntime: {
         ptysById: this.ptysById,
         ptyController: () => this.ptyController,
@@ -218,6 +216,21 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         snapshotAgyHostPtys: () => this.snapshotAgyHostPtys(),
         claudePaneOf: (pty) => this.claudePaneOf(pty),
         codexPaneAccount: (ptyId) => peekCodexPaneAccount(ptyId),
+        codexLaunchHome: () => {
+          try {
+            const codex = this.accounts.hostAccountSelection('codex')
+            return codex && 'runtimeHomeService' in codex
+              ? codex.runtimeHomeService.resolveHostCodexHomePathForLaunchReadOnly()
+              : undefined
+          } catch {
+            return undefined
+          }
+        },
+        readLiveTerminalScreenLines: (ptyId) =>
+          this.readHeadlessVisibleTerminalState(ptyId).then(
+            (state) => state?.lines ?? null,
+            () => null
+          ),
         isCodexPaneAccountsWarm,
         warmCodexPaneAccounts,
         sleepingAgentSessionForPane: (worktreeId, paneKey) =>
@@ -236,18 +249,20 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       adapters,
       paneMover,
       accountSources,
-      readCooldowns: (provider: AutomaticSwitchProvider) => settings().accountCooldowns?.[provider]
+      recovery,
+      readCooldowns: (p: AutomaticSwitchProvider) => recovery.readCooldowns(p)
     }
   }
 
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
-    const { adapters: automaticSwitchAdapters, accountSources } = this.getAutomaticSwitchRuntime()
+    const rt = this.getAutomaticSwitchRuntime()
     return {
       ...usageLimitAutoContinueSwitchDeps(
         () => this.requireStore().getSettings(),
         () => this.accounts.usageRateLimits(),
-        (patch) => this.requireStore().updateSettings?.(patch)
+        (patch) => this.requireStore().updateSettings?.(patch),
+        rt.recovery.options
       ),
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
@@ -255,8 +270,9 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         hostId === undefined
           ? this.isWorktreeTerminalSleepHeld(workspaceId)
           : this.terminalSleepStateByHostWorktree.has(hostSleepKey(hostId, workspaceId)),
-      automaticSwitchAdapters,
-      ...accountSources
+      isSupersededRun: createSupersededRunCheck(() => this.store?.getAutomationRunsSnapshot?.()),
+      automaticSwitchAdapters: rt.adapters,
+      ...rt.accountSources
     }
   }
 
@@ -297,6 +313,9 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   abstract prepareStructuredAgentLaunchAccountHome(
     ...args: Parameters<CreateSupport['prepareStructuredAgentLaunchAccountHome']>
   ): ReturnType<CreateSupport['prepareStructuredAgentLaunchAccountHome']>
+  abstract prepareSelectedCodexHomeForChat(
+    ...args: Parameters<CreateSupport['prepareSelectedCodexHomeForChat']>
+  ): ReturnType<CreateSupport['prepareSelectedCodexHomeForChat']>
   abstract codexSystemDefaultHomeSelected(): boolean
   protected abstract assertStructuredChatAcquireAdmissible(
     record: AgentSessionRecord

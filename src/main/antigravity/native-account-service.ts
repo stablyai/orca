@@ -13,14 +13,11 @@ import type {
 } from './native-account-store'
 import * as loginView from './native-account-login-view'
 import * as stateHelpers from './native-account-state'
-import {
-  prepareAntigravityLoginForLaunch,
-  type AntigravityLaunchRestore
-} from './native-account-launch-restore'
+import * as launch from './native-account-launch-restore'
 import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
 import * as commit from './native-account-selection-commit'
 
-export type { AntigravityLaunchRestore }
+export type { AntigravityLaunchRestore } from './native-account-launch-restore'
 export type AntigravityCredentialBackend = commit.AntigravityCredentialBackend
 
 export class AntigravityAccountService {
@@ -41,7 +38,7 @@ export class AntigravityAccountService {
     private readonly backend: AntigravityCredentialBackend,
     private readonly now: () => number = Date.now,
     // Only the host's service restores at launch; absent, launches still refuse a moved login.
-    private readonly launchRestore?: AntigravityLaunchRestore,
+    private readonly launchRestore?: launch.AntigravityLaunchRestore,
     private readonly accountSwitchingEnabled = () => false
   ) {
     this.logins = new loginView.AntigravityLoginReader(
@@ -60,13 +57,12 @@ export class AntigravityAccountService {
   // A second quota read can make an automatic selection appear busy before it commits.
   readonly serializeAutomaticSwitch = createVaultMutationLock()
 
-  readonly automaticSelectionIdle = () =>
-    Boolean(this.backend.automaticSelection) && !this.logins.briefAccessFailed && this.pending === 0
-
-  readonly automaticSelectionReady = async () =>
-    this.automaticSelectionIdle() &&
-    (await this.backend.automaticSelection?.()) === true &&
-    this.automaticSelectionIdle()
+  private readonly automaticSelection = commit.antigravityAutomaticSelectionGate(() => ({
+    backend: this.backend,
+    briefAccessFailed: this.logins.briefAccessFailed,
+    pending: this.pending
+  }))
+  readonly automaticSelectionBlock = this.automaticSelection.check
 
   /** Never reads a login whose read could raise a keychain dialog: such a login is named from
    *  the last read while its keychain item is unchanged, else listed as signed in but unread. */
@@ -133,13 +129,14 @@ export class AntigravityAccountService {
     this.serialize(async () => this.state(await this.reconcile()))
 
   addCurrentAccount(options?: saved.AntigravityLoginSaveOptions): Promise<AntigravityAccountState> {
-    return this.serialize(async () => {
+    const add = async () => {
       const { vault, current } = await this.reconcile()
       if (!current) {
         throw new Error('Sign in with agy on this execution host, then save the current account.')
       }
       return this.state(await this.saveCurrentLogin(vault, current, options))
-    })
+    }
+    return this.serialize(() => launch.withSwitchWindow(this.launchRestore, null, add))
   }
 
   private saveCurrentLogin(
@@ -164,8 +161,9 @@ export class AntigravityAccountService {
     switched?: commit.AntigravityAccountSwitchedCallback,
     guard?: commit.AntigravitySelectionGuard
   ): Promise<AntigravityAccountState> {
-    if (guard && !this.automaticSelectionIdle()) {
-      return Promise.reject(new commit.AntigravitySelectionSuperseded())
+    const block = guard && this.automaticSelection.now()
+    if (block) {
+      return this.automaticSelection.rejection(block)
     }
     const runCommit = async () => {
       const login = guard
@@ -174,10 +172,11 @@ export class AntigravityAccountService {
       return this.state(
         await commit.commitAntigravityAccountSelection(id, login, switched, guard, {
           ...this.usageReadDeps(),
-          now: this.now,
+          withVaultWrite: this.withVaultWrite,
           stillIdle: () => this.pending === 1,
           switchNative: this.switchNative,
-          updateSnapshot: this.updateSnapshot
+          updateSnapshot: this.updateSnapshot,
+          launchRestore: this.launchRestore
         })
       )
     }
@@ -204,11 +203,16 @@ export class AntigravityAccountService {
     })
   }
 
+  /** Persists the host's drifting-account set without prompting or blocking account operations. */
+  readonly syncDriftingAccounts = () =>
+    launch.syncAntigravityDriftingAccounts(this.store, this.withVaultWrite, this.launchRestore)
+
   /** `mayPrompt: false` (a chat start) never waits on a keychain dialog: it skips the restore while
    *  other account work runs, reads agy's login only briefly, and not again once that failed.
-   *  Returns the selected account ('' when none) agy's login holds; null when `quiet` left it unread. */
+   *  Returns the selected account ('' when none) agy's login holds; null when `quiet` left it
+   *  unread or skipped an external saved account. */
   prepareForLaunch(options: { mayPrompt?: boolean; quiet?: boolean } = {}): Promise<string | null> {
-    return prepareAntigravityLoginForLaunch(
+    return launch.prepareAntigravityLoginForLaunch(
       {
         store: this.store,
         readWithoutPrompt: this.backend.readWithoutPrompt?.bind(this.backend),
@@ -221,8 +225,7 @@ export class AntigravityAccountService {
         persistVerifiedLogin: () => this.logins.persistLastRead(),
         saveCurrentLogin: (vault, current, replacing) =>
           this.saveCurrentLogin(vault, current, { replacing }),
-        switchNative: (selected, current, accounts) =>
-          this.switchNative(selected, current, undefined, undefined, accounts),
+        switchNative: this.switchNative,
         serialize: this.serialize
       },
       options
@@ -234,6 +237,7 @@ export class AntigravityAccountService {
     current: AntigravityNativeCredential | null,
     wrote?: () => void,
     beforeWrite?: () => void,
+    onReadback?: () => () => void,
     accounts?: readonly StoredAntigravityAccount[]
   ) =>
     commit.writeAndVerifyAntigravitySelection(
@@ -244,6 +248,7 @@ export class AntigravityAccountService {
       this.logins,
       wrote,
       beforeWrite,
+      onReadback,
       accounts
     )
 
@@ -305,7 +310,7 @@ export class AntigravityAccountService {
     stateHelpers.antigravityAccountState(
       orderedAntigravityVault(vault, this.accountSwitchingEnabled()),
       login,
-      Boolean(this.launchRestore),
+      launch.restoresAtLaunch(this.launchRestore, vault, login),
       this.now()
     )
 

@@ -28,6 +28,9 @@ export async function dispatchOrcadInternalMainChild(
     case 'utility-worker-host-entry':
       await import('../../../../src/main/utility-worker-host/utility-worker-host-entry')
       break
+    case 'plugin-host-entry':
+      await import('../../../../src/main/plugins/workers/plugin-host-entry')
+      break
     case 'run-script': {
       const scriptPath = remainingArgs[0]
       if (!scriptPath) {
@@ -52,6 +55,11 @@ export async function dispatchOrcadInternalMainChild(
     case 'owner-admission': {
       const { runOrcadInternalOwnerAdmission } = await import('./orcad-internal-remote-probes')
       runOrcadInternalOwnerAdmission(remainingArgs[0])
+      break
+    }
+    case 'cross-ns-socket-probe': {
+      const { runOrcadInternalCrossNsSocketProbe } = await import('./orcad-internal-cross-ns-probe')
+      runOrcadInternalCrossNsSocketProbe(remainingArgs[0], remainingArgs[1], remainingArgs[2])
       break
     }
   }

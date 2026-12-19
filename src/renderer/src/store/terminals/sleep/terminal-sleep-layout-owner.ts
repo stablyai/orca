@@ -1,8 +1,10 @@
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { isWorkspaceSleepRecord } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { recordLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import type { AppState } from '../../types'
 
 type SleepingRecords = Readonly<Record<string, SleepingAgentSessionRecord>>
@@ -19,6 +21,14 @@ function byTab<T>(entries: readonly T[], paneKeyOf: (entry: T) => string): Map<s
   return byTabId
 }
 
+function isPureClientPairedWorkspace(
+  state: WorktreeRuntimeOwnerState,
+  worktreeId: string
+): boolean {
+  const envId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
+  return envId !== null && isRemoteClientLayoutWorkspace(envId, worktreeId)
+}
+
 /** Record stopped panes’ resume plans in main, one command per tab; recordOnly retains plans for still-running panes. */
 export function recordPaneSleepThroughLayoutOwner(
   state: WorktreeRuntimeOwnerState,
@@ -26,6 +36,10 @@ export function recordPaneSleepThroughLayoutOwner(
   records: SleepingRecords,
   recordOnly?: true
 ): void {
+  // Server owns live/quit resume records; desktop pane-level hibernation (non-recordOnly) sends sleep to the server so the pane marks sleeping and resumes on wake (S2).
+  if (recordOnly && isPureClientPairedWorkspace(state, worktreeId)) {
+    return
+  }
   for (const [tabId, tabRecords] of byTab(Object.values(records), (record) => record.paneKey)) {
     recordLayoutApply(state, worktreeId, {
       type: 'sleep',
@@ -67,6 +81,9 @@ export function recordSleepingRecordChangesThroughLayoutOwner(
 ): void {
   const { recorded, dropped } = changedSleepingRecords(state, previous, next)
   for (const [worktreeId, records] of Map.groupBy(recorded, (record) => record.worktreeId)) {
+    if (isPureClientPairedWorkspace(state, worktreeId)) {
+      continue
+    }
     recordPaneSleepThroughLayoutOwner(
       state,
       worktreeId,
@@ -75,7 +92,11 @@ export function recordSleepingRecordChangesThroughLayoutOwner(
     )
   }
   for (const [tabId, entries] of byTab(dropped, ([paneKey]) => paneKey)) {
-    recordLayoutApply(state, entries[0]![1].worktreeId, {
+    const worktreeId = entries[0]![1].worktreeId
+    if (isPureClientPairedWorkspace(state, worktreeId)) {
+      continue
+    }
+    recordLayoutApply(state, worktreeId, {
       type: 'wake',
       tabId,
       paneKeys: entries.map(([paneKey]) => paneKey),
@@ -90,6 +111,9 @@ export function recordPaneWakeThroughLayoutOwner(
   worktreeId: string,
   paneKey: string
 ): void {
+  if (isPureClientPairedWorkspace(state, worktreeId)) {
+    return
+  }
   const tabId = parsePaneKey(paneKey)?.tabId
   if (tabId) {
     recordLayoutApply(state, worktreeId, {

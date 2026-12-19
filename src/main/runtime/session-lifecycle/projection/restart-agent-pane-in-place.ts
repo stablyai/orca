@@ -36,6 +36,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       agent: TuiAgent
       providerSession: AgentProviderSessionMetadata | null
       followupPrompt?: string
+      followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
+      assertBeforeCreate?: () => void
+      assertBeforeFollowup?: () => void
       alreadyAtRest?: boolean
       useSelectedAccount?: true
       claudeResumeFolder?: ClaudeResumeFolder
@@ -111,11 +114,11 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         this.mobileSessionTabsByWorktree
           .get(pty.worktreeId)
           ?.tabs.some(
-            (tab) =>
-              tab.type === 'terminal' &&
-              tab.parentTabId === tabId &&
-              tab.leafId === pane.leafId &&
-              tab.isActive
+            (t) =>
+              t.type === 'terminal' &&
+              t.parentTabId === tabId &&
+              t.leafId === pane.leafId &&
+              t.isActive
           ) === true
       // Before stillCurrent (the last awaited check) and the stop, whose exit clears the hook rows:
       // a failed replacement still resumes from it.
@@ -126,7 +129,6 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       if (seedCapture.busy) {
         return refuse('busy')
       }
-      const { historySeed } = seedCapture
       if (
         !(await Promise.resolve()
           .then(stillCurrent)
@@ -150,14 +152,11 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         return this.restartRefusalBeforeStop(current) ?? (beforeStop(current) ? null : 'busy')
       }
       let stopped = false
+      const paneRef = { worktreeId: pty.worktreeId, tabId, leafId: pane.leafId }
       // Left as a slept pane is: its next view starts it afresh and resumes the conversation.
       const failedStart = async (): Promise<AgentPaneRestartResult> => {
         // A closed tab or a successor terminal owns the pane now: its saved state stays theirs.
-        const bound = this.storedPaneBinding({
-          worktreeId: pty.worktreeId,
-          tabId,
-          leafId: pane.leafId
-        })
+        const bound = this.storedPaneBinding(paneRef)
         if (bound === null || (bound !== undefined && bound !== ptyId)) {
           return { ok: false, reason: 'create_failed' }
         }
@@ -194,13 +193,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         // The saved binding still names the stopped terminal, which the create would try to reattach.
         const released = await retireReplacedPaneBinding(this.store, {
           ptyId,
-          pane: {
-            worktreeId: pty.worktreeId,
-            tabId,
-            leafId: pane.leafId,
-            // A teammate's pane is saved in their lists' partition.
-            hostId: personWorkspacePartition(pty.worktreeId) ?? undefined
-          }
+          pane: { ...paneRef, hostId: personWorkspacePartition(pty.worktreeId) ?? undefined }
         })
         if (!released) {
           // Another terminal or a close took the pane meanwhile: nothing is left to resume.
@@ -218,7 +211,13 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             startupCommandDelivery: resume.startupCommandDelivery,
             ...(prompt &&
               followup && {
-                startupFollowup: { agent: session.agent, prompt, onSettled: followup.resolve }
+                startupFollowup: {
+                  agent: session.agent,
+                  prompt,
+                  beforePaste: session.followupBeforePaste,
+                  assertBeforePromptWrite: session.assertBeforeFollowup,
+                  onSettled: followup.resolve
+                }
               }),
             launchConfig: resume.launchConfig,
             launchAgent: resume.launchAgent,
@@ -227,9 +226,10 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             spawnIntent: 'user-resume',
             presentation: 'background',
             identity: { tabId, leafId: pane.leafId },
-            ...(historySeed ? { historySeed } : {}),
+            ...(seedCapture.historySeed ? { historySeed: seedCapture.historySeed } : {}),
             reopensPane: true,
             onPtySpawnDispatched: () => {
+              session.assertBeforeCreate?.()
               dispatched = true
             },
             onPtyCreated: claim.bind

@@ -85,7 +85,8 @@ export function parseClaudeModels(stdout: string): CommitMessageModel[] {
         ...(model.supportsAutoMode !== undefined
           ? { supportsAutoMode: model.supportsAutoMode }
           : {}),
-        ...(model.resolvedModel ? { resolvedModel: model.resolvedModel } : {})
+        ...(model.resolvedModel ? { resolvedModel: model.resolvedModel } : {}),
+        ...(model.isDefault ? { isDefault: true } : {})
       }
     })
   )

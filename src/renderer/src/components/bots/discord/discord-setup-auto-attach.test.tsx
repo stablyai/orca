@@ -13,6 +13,10 @@ import {
   stopAwaitingDiscord
 } from '@/lib/bot-discord-state'
 import { useAppStore } from '@/store'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { BotSchema, type Bot, type BotDiscordServer } from '../../../../../shared/bot-types'
 import type {
@@ -23,6 +27,17 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { DiscordSetupMount, useOwnedDiscordSetup } from './DiscordSetupMount'
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 
 const CALLBACK_URL = 'https://connector.example/discord/connect/callback'
 const INVITE_URL = `https://discord.com/oauth2/authorize?client_id=99001&permissions=2048&scope=bot&redirect_uri=${encodeURIComponent(CALLBACK_URL)}&state=tok_test`
@@ -240,6 +255,7 @@ async function flush(rounds = 6) {
 }
 
 let savedApi: unknown
+let mainLayout: TabsDrawnFromMain | null = null
 
 beforeAll(async () => {
   await Promise.all([
@@ -248,9 +264,7 @@ beforeAll(async () => {
   ])
 })
 
-beforeEach(() => {
-  vi.useFakeTimers()
-  vi.setSystemTime(new Date('2026-12-09T12:00:00Z'))
+beforeEach(async () => {
   savedApi = window.api
   useAppStore.setState(
     {
@@ -266,10 +280,15 @@ beforeEach(() => {
   })
   stopAwaitingDiscord(LOCAL_EXECUTION_HOST_ID)
   clearPendingDiscordInstall(LOCAL_EXECUTION_HOST_ID)
+  mainLayout = await drawTabsFromMain(useAppStore)
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-09T12:00:00Z'))
 })
 
 afterEach(() => {
   cleanup()
+  mainLayout?.close()
+  mainLayout = null
   stopAwaitingDiscord(LOCAL_EXECUTION_HOST_ID)
   clearPendingDiscordInstall(LOCAL_EXECUTION_HOST_ID)
   Reflect.set(window, 'api', savedApi)

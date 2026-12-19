@@ -6,8 +6,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type {
   MobileRelayHostsListResult,
-  MobileRelayHostWorktreesResult,
-  MobileRelayServerWorktreeRow
+  MobileRelayHostWorktreesResult
 } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { getPairedDeviceIdsByEnvironment } from '../../../shared/workspace-view/workspace-creator-visibility'
 import { relayRowStamper } from './mobile-relay-row-stamping'
@@ -15,7 +14,12 @@ import { coarsenRelayedWorktreePsRows } from '../rpc/workspace-client-views/work
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
-import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
+import {
+  announceRowChanges,
+  refreshRelayedRows,
+  type ServerRowsMode,
+  type ServerWorktreeRows
+} from './mobile-relay-host-rows-reads'
 import { normalizePairedServerRow } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
 import type {
   MobileDesktopRelayHosts,
@@ -28,11 +32,7 @@ import {
   toMobileRelayHost,
   type DescribedRelayHost
 } from './mobile-relay-host-descriptions'
-import {
-  RelayHostRowsAnnouncer,
-  relayHostRowsSources,
-  type RelayPhoneReader
-} from './mobile-relay-host-rows-announcer'
+import type { RelayHostRowsAnnouncer, RelayPhoneReader } from './mobile-relay-host-rows-announcer'
 import {
   RelayHostListAnnouncer,
   type RelayHostListAnnouncerSources
@@ -52,30 +52,7 @@ export type MobileRelayRecipeEnvironmentLookup = (
   hostId: string
 ) => ReadonlyMap<string, RecipeEnvironmentDescription>
 
-/** Exact rows as the server lists them, or its coarse snapshot rows read as row deltas. */
-export type ServerRowsMode = 'exact' | 'coarse'
-
-/** Sidebar live rows or per-phone-request fetches, always read as the desktop. Mode defaults to exact. */
-export type ServerWorktreeRows = {
-  sync: (listing?: MobileDesktopRelayListing) => void | Promise<void>
-  /** Fetch now or join the in-flight fetch; may return the post-fetch host listing it verified. */
-  refresh: (
-    environmentId: string,
-    host?: DescribedRelayHost,
-    mode?: ServerRowsMode,
-    retryTooLarge?: boolean
-  ) => Promise<MobileDesktopRelayListing | void>
-  /** The server's rows did not fit one reply in this listing's epoch of it. */
-  tooLarge?: (environmentId: string, listing: MobileDesktopRelayListing) => boolean
-  /** Last-fetched rows under this pairing; null before a successful fetch. */
-  rows: (
-    environmentId: string,
-    fence: string,
-    mode?: ServerRowsMode
-  ) => readonly MobileRelayServerWorktreeRow[] | null
-  /** When the fetch behind rows() was sent (performance.now()); null when rows() is. */
-  sentAt: (environmentId: string, fence: string, mode?: ServerRowsMode) => number | null
-}
+export type { ServerRowsMode, ServerWorktreeRows } from './mobile-relay-host-rows-reads'
 
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
 export type PairedWorkspaceContext = {
@@ -85,8 +62,8 @@ export type PairedWorkspaceContext = {
   displayName: string
 }
 
-/** The phones' own floor between row reads, so reused rows are never older than a poll's would be. */
-export const RELAYED_ROWS_REUSE_MS = 3_000
+/** Reuse quiet rows briefly after receipt (spans a phone's 3 s signal floor + RTT); watched changes still invalidate via sentAt > quietSince. */
+export const RELAYED_ROWS_REUSE_MS = 6_000
 
 /** Below a plugin's 2 s readContext poll; a miss answers null instead of holding the call. */
 export const PAIRED_WORKSPACE_CONTEXT_FETCH_TIMEOUT_MS = 1_500
@@ -146,11 +123,11 @@ export class MobileRelayHostCatalog {
       this.contextMissFetchedAt.clear()
     }
     this.contextMissFetchedAt.set(missKey, now)
-    const refreshedListing = await withinFetchBound(
+    const refreshed = await withinFetchBound(
       this.options.serverRows.refresh(environmentId, host).catch(() => undefined),
       PAIRED_WORKSPACE_CONTEXT_FETCH_TIMEOUT_MS
     )
-    const postListing = refreshedListing ?? (await this.options.hosts.list())
+    const postListing = refreshed?.listing ?? (await this.options.hosts.list())
     const fetched =
       this.cachedWorkspaceContext(postListing, hostId, environmentId, worktreeId) ?? null
     if (fetched) {
@@ -237,9 +214,9 @@ export class MobileRelayHostCatalog {
 
   /** Calls `changed` when a server a connected phone read has new agent rows, so phones need not poll them. */
   publishRowChanges(changed: (hostId: `runtime:${string}`) => void): () => void {
-    const announcer = new RelayHostRowsAnnouncer(relayHostRowsSources(this.options.hosts), changed)
+    const { announcer, dispose } = announceRowChanges(this.options, changed)
     this.rowsAnnouncer = announcer
-    return () => announcer.dispose()
+    return dispose
   }
 
   /** Releases all server row watches held by a phone connection that navigated away from row views. */
@@ -273,11 +250,14 @@ export class MobileRelayHostCatalog {
     const quietSince = this.rowsAnnouncer?.quietSince(host) ?? null
     const fence = relayHostFence(host.identity)
     const sentAt = this.options.serverRows.sentAt(host.environmentId, fence, mode)
+    const receivedAt =
+      this.options.serverRows.receivedAt?.(host.environmentId, fence, mode) ?? sentAt
     return (
       quietSince !== null &&
       sentAt !== null &&
+      receivedAt !== null &&
       sentAt > quietSince &&
-      performance.now() - sentAt < RELAYED_ROWS_REUSE_MS
+      performance.now() - receivedAt < RELAYED_ROWS_REUSE_MS
     )
   }
 
@@ -311,11 +291,13 @@ export class MobileRelayHostCatalog {
     const mode: ServerRowsMode =
       snapshotPoll && host.rowChanges === true && !exactBeside ? 'coarse' : 'exact'
     if (host.health === 'available' && !this.rowsStillCurrent(host, mode)) {
-      const refreshedListing = await withinFetchBound(
-        this.options.serverRows.refresh(host.environmentId, host, mode, options?.retryTooLarge),
-        SERVER_FETCH_TIMEOUT_MS
+      const refreshedListing = await refreshRelayedRows(
+        this.options,
+        this.rowsAnnouncer,
+        host,
+        mode,
+        options?.retryTooLarge
       )
-      this.rowsAnnouncer?.refreshed(host.environmentId)
       postListing = refreshedListing ?? (await this.options.hosts.list())
     }
     const { environments, statusByEnvironmentId } = postListing

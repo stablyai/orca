@@ -1,13 +1,16 @@
 // Lazy host coordinator for Telegram: owns bots.enc, state.json, pollers, router, and bridge.
 import type { Bot } from '../../shared/bot-types'
-import type { ConnectorTelegramBotStatus } from '../../shared/connector-bot-telegram-contract'
+import {
+  BOT_TELEGRAM_OFF,
+  type ConnectorTelegramBotStatus
+} from '../../shared/connector-bot-telegram-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
-import { displayNameOf } from './telegram-addressing'
+import { displayNameOf, resolveTelegramOwnerPlace } from './telegram-addressing'
+import type { TelegramRouteDecision } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
 import { TelegramClaimCodes } from './telegram-claim-codes'
@@ -16,8 +19,9 @@ import {
   TelegramCredentialStore,
   type TelegramBotCredential
 } from './telegram-credential-store'
-import { TelegramPollerManager, type TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
-import { telegramOwnerEdit } from './telegram-link-record'
+import { applyTelegramDefaultSettings } from './telegram-group-privacy'
+import { TelegramPollerManager } from './telegram-poller'
+import { telegramOwnerEdit, toTelegramBotStatus } from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
 import type { UpdateBotFn } from './telegram-setup-service'
@@ -52,14 +56,17 @@ export class TelegramHostService {
   private readonly isEnabled: () => boolean
   private readonly botsCache = new Map<string, TelegramBotCredential>()
   private readonly clients = new Map<string, TelegramBotApiClient>()
+  private readonly retries = new Map<string, { id: number; d: TelegramRouteDecision }>()
   private started = false
 
   constructor(private readonly deps: TelegramHostServiceDeps) {
     this.isEnabled = deps.isEnabled ?? telegramConnectorOn
     this.claimCodes = new TelegramClaimCodes(deps.now)
     this.credentialStore =
-      deps.credentialStore ?? new TelegramCredentialStore(defaultTelegramCredentialStorePath())
-    this.stateStore = deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath())
+      deps.credentialStore ??
+      new TelegramCredentialStore(defaultTelegramCredentialStorePath(deps.userDataPath))
+    this.stateStore =
+      deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath(deps.userDataPath))
     const findBot = (botId: string) => deps.getBots().find((b) => b.id === botId) ?? null
     this.bridge = new TelegramBridge({
       seam: deps.seam,
@@ -70,13 +77,6 @@ export class TelegramHostService {
       getBotForTelegramId: (id) => {
         const cred = this.botsCache.get(id)
         return cred ? findBot(cred.botId) : null
-      },
-      saveFile: async (name, bytes) => {
-        const attachments = getAgentSessionAttachmentStore()
-        if (!attachments) {
-          throw new Error('no attachment store')
-        }
-        return await attachments.storeFile(name, bytes)
       },
       replyJournal:
         deps.replyJournal ??
@@ -95,28 +95,37 @@ export class TelegramHostService {
       fetchFn: deps.fetchFn,
       allowWhenSwitchOff: Boolean(deps.isEnabled && deps.isEnabled !== telegramConnectorOn),
       onStateChange: () => deps.onStateChanged?.(),
-      onUpdate: async (target, update) => {
+      onUpdate: async (target, update, signal) => {
         const cred = this.botsCache.get(target.telegramBotId)
         if (!cred) {
           return
         }
+        let d: TelegramRouteDecision | undefined
         try {
-          const d = await this.router.routeUpdate(cred, update)
+          const cached = this.retries.get(cred.telegramBotId)
+          d =
+            cached?.id === update.update_id ? cached.d : await this.router.routeUpdate(cred, update)
+          this.retries.delete(cred.telegramBotId)
           if (d.kind === 'message') {
-            await this.bridge.dispatchInbound(d)
+            await this.bridge.dispatchInbound(d, signal)
           } else if (d.kind === 'callback') {
             await this.bridge.handleCallback(d)
           } else if (d.kind === 'notice') {
-            await this.clients
-              .get(cred.telegramBotId)
-              ?.sendMessage(d)
-              .catch(() => undefined)
+            const client = this.clients.get(cred.telegramBotId)
+            if (!(await client?.sendMessage(d).catch(() => null))) {
+              d.unsent?.()
+            }
+          }
+          if (d.kind !== 'ignore' && signal.aborted) {
+            await this.router.release(cred.telegramBotId, update).catch(() => undefined)
           }
         } catch (error) {
-          const msg = redactTelegramTokenFromText(
-            error instanceof Error ? error.message : String(error)
-          )
-          console.warn('[telegram-host] update handling failed:', msg)
+          if (!signal.aborted) {
+            if (d && d.kind !== 'ignore') {
+              this.retries.set(cred.telegramBotId, { id: update.update_id, d })
+            }
+            this.warnUpdateError(error)
+          }
           // Released and rethrown so the poller's bounded retry sees the update again.
           await this.router.release(cred.telegramBotId, update).catch(() => undefined)
           throw error
@@ -131,10 +140,7 @@ export class TelegramHostService {
     }
     this.started = true
     await this.stateStore.load()
-    if (!this.started) {
-      return
-    }
-    const saved = await this.credentialStore.listBots()
+    const saved = this.started ? await this.credentialStore.listBots() : []
     if (!this.started) {
       return
     }
@@ -143,6 +149,9 @@ export class TelegramHostService {
       // Token file is machine-wide: an unknown record may be another profile's, so skip it.
       if (known.has(cred.botId)) {
         this.activateCredential(cred)
+        if (cred.canReadAllGroupMessages !== true) {
+          this.applyDefaultSettings(cred.telegramBotId, false)
+        }
       }
     }
     if (!this.started) {
@@ -155,22 +164,42 @@ export class TelegramHostService {
   stop(): void {
     this.started = false
     this.bridge.stopWatching()
-    this.poller.stopAll()
+    void this.poller.stopAll().finally(() => void this.stateStore.flush().catch(() => undefined))
     this.clients.clear()
+    this.retries.clear()
     for (const id of this.botsCache.keys()) {
       this.recentContext.clearBot(id)
+      this.router.clearTeammateContext(id)
     }
   }
 
-  private startPoller(c: TelegramBotCredential): boolean {
-    return this.poller.startBot({
-      telegramBotId: c.telegramBotId,
-      botId: c.botId,
-      botToken: c.botToken,
-      botUsername: c.botUsername,
-      apiBaseUrl: this.deps.apiBaseUrl
+  applyDefaultSettings(telegramBotId: string, includePrivateTopics = false): void {
+    const client = this.clients.get(telegramBotId)
+    if (!client || !this.started) {
+      return
+    }
+    const isActive = () =>
+      this.started &&
+      this.clients.get(telegramBotId) === client &&
+      this.botsCache.has(telegramBotId)
+    applyTelegramDefaultSettings({
+      client,
+      includePrivateTopics,
+      isActive,
+      getCurrent: () => this.botsCache.get(telegramBotId),
+      updateMetadata: (patch) => this.updateBotMetadata(telegramBotId, patch),
+      recordError: (err) => this.poller.recordApiError(telegramBotId, err)
     })
   }
+
+  private warnUpdateError = (e: unknown): void =>
+    console.warn(
+      '[telegram-host] update handling failed:',
+      redactTelegramTokenFromText(String(e instanceof Error ? e.message : e))
+    )
+
+  private startPoller = (c: TelegramBotCredential): boolean =>
+    this.poller.startBot({ ...c, apiBaseUrl: this.deps.apiBaseUrl })
 
   private activateCredential(c: TelegramBotCredential): void {
     this.botsCache.set(c.telegramBotId, c)
@@ -187,9 +216,24 @@ export class TelegramHostService {
     }
   }
 
+  private isLive = (): boolean => this.started && this.isEnabled()
+
   async attachBot(cred: TelegramBotCredential): Promise<ConnectorTelegramBotStatus> {
+    if (!this.isLive()) {
+      throw new Error(BOT_TELEGRAM_OFF)
+    }
     await this.stateStore.load()
+    if (!this.isLive()) {
+      throw new Error(BOT_TELEGRAM_OFF)
+    }
+    const existed = this.botsCache.has(cred.telegramBotId)
     await this.credentialStore.saveBot(cred)
+    if (!this.isLive()) {
+      if (!existed) {
+        await this.credentialStore.deleteBot(cred.telegramBotId).catch(() => undefined)
+      }
+      throw new Error(BOT_TELEGRAM_OFF)
+    }
     this.activateCredential(cred)
     this.bridge.startWatching()
     this.deps.onStateChanged?.()
@@ -239,8 +283,10 @@ export class TelegramHostService {
     this.claimCodes.clear(telegramBotId)
     this.bridge.clearBot(telegramBotId)
     this.clients.delete(telegramBotId)
+    this.retries.delete(telegramBotId)
     this.botsCache.delete(telegramBotId)
     this.recentContext.clearBot(telegramBotId)
+    this.router.clearTeammateContext(telegramBotId)
     await this.poller.stopBot(telegramBotId) // else a running handler rewrites purged state
     await this.credentialStore.deleteBot(telegramBotId)
     await this.stateStore.purgeBot(telegramBotId).catch(() => {})
@@ -256,40 +302,22 @@ export class TelegramHostService {
 
   retryPoller(telegramBotId: string): boolean {
     const cred = this.botsCache.get(telegramBotId)
-    if (!cred || !this.isEnabled()) {
+    if (!cred || !this.isLive()) {
       return false
     }
-    this.poller.stopBot(telegramBotId)
+    void this.poller.stopBot(telegramBotId)
     return this.startPoller(cred)
   }
 
-  getClient = (id: string): TelegramBotApiClient | null => this.clients.get(id) ?? null
-  getCredential = (id: string): TelegramBotCredential | null => this.botsCache.get(id) ?? null
-  getPollerDiagnostics = (id: string): TelegramPollerDiagnosticsSnapshot | null =>
-    this.poller.getDiagnostics(id)
-  listBotStatuses = (): ConnectorTelegramBotStatus[] =>
-    [...this.botsCache.values()].map((c) => this.toStatus(c))
-  repliesFilled = (): void => {
-    void this.bridge.drainReplies()
-  }
-  deliverScheduledReply = (id: string, md: string): Promise<boolean> =>
-    this.bridge.deliverScheduledReply(id, md)
-
-  toStatus(c: TelegramBotCredential): ConnectorTelegramBotStatus {
-    const d = this.poller.getDiagnostics(c.telegramBotId)
-    return {
-      telegramBotId: c.telegramBotId,
-      botId: c.botId,
-      botUsername: c.botUsername,
-      botName: c.botName,
-      ownerTelegramUserId: c.ownerUserId,
-      ownerName: c.ownerName,
-      ownerUsername: c.ownerUsername,
-      canReadAllGroupMessages: c.canReadAllGroupMessages,
-      canJoinGroups: c.canJoinGroups,
-      hasTopicsEnabled: c.hasTopicsEnabled,
-      pollState: d?.pollState ?? 'disconnected',
-      lastError: d?.lastError
-    }
-  }
+  getClient = (id: string) => this.clients.get(id) ?? null
+  getCredential = (id: string) => this.botsCache.get(id) ?? null
+  getPollerDiagnostics = (id: string) => this.poller.getDiagnostics(id)
+  listBotStatuses = () => [...this.botsCache.values()].map((c) => this.toStatus(c))
+  repliesFilled = (): void => void this.bridge.drainReplies()
+  ownerPlace = (botId: string) =>
+    this.isEnabled()
+      ? resolveTelegramOwnerPlace(this.botsCache, this.credentialStore, this.stateStore, botId)
+      : Promise.resolve(null)
+  toStatus = (c: TelegramBotCredential) =>
+    toTelegramBotStatus(c, this.poller.getDiagnostics(c.telegramBotId))
 }

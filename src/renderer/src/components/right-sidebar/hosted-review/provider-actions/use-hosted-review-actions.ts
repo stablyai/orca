@@ -20,6 +20,7 @@ import { getHostedReviewStateChangeCopy } from './hosted-review-state-change-cop
 import { buildGitHubPRStackMergeConfirmation } from './github-pr-stack-confirmation'
 import { useReadyHostedReviewAction } from './use-ready-hosted-review-action'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type HostedReviewActionInfo = Pick<
   HostedReviewInfo,
@@ -127,7 +128,7 @@ export function useHostedReviewActions({
           setActionError(codeHostErrorText(result))
         }
       } catch (err) {
-        setActionError(err instanceof Error ? err.message : 'Merge failed')
+        setActionError(readIpcErrorDetail(err) ?? 'Merge failed')
       } finally {
         setMerging(false)
         await onRefreshReview().catch(() => {})
@@ -168,7 +169,7 @@ export function useHostedReviewActions({
         setActionError(codeHostErrorText(result))
       }
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Auto-merge update failed')
+      setActionError(readIpcErrorDetail(err) ?? 'Auto-merge update failed')
     } finally {
       setMerging(false)
       await onRefreshReview().catch(() => {})
@@ -249,7 +250,7 @@ export function useHostedReviewActions({
           )
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : copy.failure
+        const message = readIpcErrorDetail(err) ?? copy.failure
         setActionError(message)
         toast.error(message)
       } finally {

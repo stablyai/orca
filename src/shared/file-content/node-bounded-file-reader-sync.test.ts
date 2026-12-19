@@ -26,6 +26,14 @@ afterEach(() => {
   }
 })
 
+describe('NodeFileReadTooLargeError', () => {
+  it('prints a size past 1 GiB in GB instead of 1024.0MB', () => {
+    expect(new NodeFileReadTooLargeError(1024 ** 3, 50 * 1024 ** 2).message).toBe(
+      'File too large: 1.0 GB exceeds 50.0 MB limit'
+    )
+  })
+})
+
 describe('readNodeFileSyncWithinLimit', () => {
   it('rejects an oversized sparse file before allocating its declared size', () => {
     const path = createTempFile('')

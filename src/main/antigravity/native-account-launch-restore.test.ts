@@ -32,7 +32,8 @@ describe('prepareForLaunch unsaved native login handling', () => {
     // Accounts screen shows B active+saved+selected and A still saved; restart keeps B cached without prompting.
     vi.mocked(h.backend.read).mockClear()
     const restarted = new AntigravityAccountService(h.store, h.backend, Date.now, {
-      signInHoldsLogin: () => false
+      signInHoldsLogin: () => false,
+      mayHaveDrifted: () => false
     })
     expect(await restarted.listAccounts()).toMatchObject({
       activeAccountId: launchedB,
@@ -64,7 +65,8 @@ describe('prepareForLaunch unsaved native login handling', () => {
     expect(await h.service.prepareForLaunch()).toBe(launchedB)
     expect(warn).not.toHaveBeenCalled()
 
-    // 3. Matching saved holder (exactly one): existing restore of selected account still applies.
+    // 3. Matching saved holder (exactly one) with a drifting old process: restores selected account.
+    h.setDriftingAccounts([a])
     h.setNative(refreshedWithoutIdToken(3, 'refresh-1'))
     expect(await h.service.prepareForLaunch()).toBe(launchedB)
     expect(h.getNative()).toBe(nativeB)
@@ -264,5 +266,42 @@ describe('prepareForLaunch unsaved native login handling', () => {
     expect(launchedC).toBeTruthy()
     expect(launchedC).not.toBe(launchedB)
     expect(h.backend.read).toHaveBeenCalledTimes(1)
+  })
+
+  it('adopts external saved switches, skips quiet restores, and preserves state on failure or lookup change', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const credB = credential('b', 2)
+    const addAB = async (opts?: { keychain?: boolean }) => {
+      const h = harness(credential('a', 1), opts)
+      const a = (await h.service.addCurrentAccount()).activeAccountId!
+      h.setNative(credB)
+      const b = (await h.service.addCurrentAccount()).activeAccountId!
+      await h.service.selectAccount(a)
+      vi.mocked(h.backend.write).mockClear()
+      h.setNative(credB)
+      return [h, a, b] as const
+    }
+    const snap = (x: ReturnType<typeof harness>) => [
+      vi.mocked(x.backend.write).mock.calls.length,
+      x.getNative(),
+      x.getVault().selectedAccountId
+    ]
+    const [h, a, b] = await addAB({ keychain: true })
+    expect((await h.service.listAccounts()).restoresSelectionAtLaunch).toBe(true)
+    expect((await h.service.readCurrentAccount()).restoresSelectionAtLaunch).toBeUndefined()
+    expect(await h.service.prepareForLaunch({ mayPrompt: false })).toBe(b)
+    expect(snap(h)).toEqual([0, credB, b])
+    vi.mocked(h.backend.read).mockClear()
+    const lr = { signInHoldsLogin: () => false, mayHaveDrifted: () => false }
+    const again = new AntigravityAccountService(h.store, h.backend, Date.now, lr)
+    expect(await again.prepareForLaunch({ mayPrompt: false })).toBe(b)
+    expect(h.backend.read).not.toHaveBeenCalled()
+    await h.service.selectAccount(a)
+    expect(h.getNative()).toBe(credential('a', 1))
+    const [f, fa] = await addAB()
+    expect(await f.service.prepareForLaunch({ mayPrompt: false, quiet: true })).toBeNull()
+    vi.mocked(f.store.write).mockRejectedValueOnce(new Error('save-fail'))
+    await expect(f.service.prepareForLaunch()).rejects.toThrow('save-fail')
+    expect(snap(f)).toEqual([0, credB, fa])
   })
 })

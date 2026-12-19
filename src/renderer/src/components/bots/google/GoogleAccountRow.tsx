@@ -16,10 +16,7 @@ import type {
   GoogleAccountView,
   GoogleStatusView
 } from '../../../../../shared/google/google-connect-types'
-import {
-  GOOGLE_SERVICE_INFO,
-  type GoogleServiceChoice
-} from '../../../../../shared/google/google-scopes'
+import type { GoogleServiceChoice } from '../../../../../shared/google/google-scopes'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { joinSentences } from '../../../../../shared/text/sentence-joining'
 import { STATUS_DOT_CLASSES } from '../bot-connector-row-parts'
@@ -37,7 +34,8 @@ import {
   googleFixLabel,
   googleProblems,
   googleReadinessFace,
-  googleRowProblem
+  googleRowProblem,
+  googleServiceLabel
 } from './google-copy'
 
 function errorText(error: unknown): string {
@@ -103,7 +101,7 @@ export function GoogleAccountRow({
   const servicesLine = new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
     (['gmail', 'calendar', 'drive'] as const)
       .filter((service) => ready.has(service))
-      .map((service) => GOOGLE_SERVICE_INFO[service].label)
+      .map((service) => googleServiceLabel(service))
   )
 
   const disconnect = async (revoke: boolean): Promise<void> => {

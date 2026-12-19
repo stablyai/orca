@@ -10,6 +10,7 @@ import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runti
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { getManagedOrcadApi } from '@/runtime/hosts/installation/managed-orcad-api-availability'
 import { managedServerOutcomeLabel } from './managed-server-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type ManagedServerCatalog = {
   /** Absent in the web client, which can't reach SSH hosts. */
@@ -76,7 +77,7 @@ export function useManagedServerCatalog(
       onChanged()
       await reload()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
     } finally {
       if (mountedRef.current) {
         setResumingId(null)

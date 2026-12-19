@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { editor } from 'monaco-editor'
 import { monaco } from '@/lib/editor/monaco/monaco-setup'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getRuntimeGitBlame } from '@/runtime/source-control/git/runtime-git-blame-client'
 import type { GitBlameResult } from '../../../../../shared/git/blame/git-blame-types'
 import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
@@ -13,7 +14,8 @@ import {
   type LineBlame
 } from './git-blame-line-store'
 import { blameHoverMarkdown, formatLineBlameSummary } from './git-blame-presentation'
-import { openFileById, resolveGitBlameTarget, type GitBlameTarget } from './git-blame-target'
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { resolveGitBlameTarget, type GitBlameTarget } from './git-blame-target'
 
 type ReadyBlame = Extract<GitBlameResult, { kind: 'ready' }>
 type LoadedBlame = { blame: ReadyBlame; headLines: string[]; target: GitBlameTarget }
@@ -51,11 +53,12 @@ export function useMonacoGitBlame(params: {
   inlineEnabled: boolean
 }): void {
   const { mountedEditor, fileId, passiveMirror, inlineEnabled } = params
-  const eligible = useAppStore((state) => {
-    const file = openFileById(state.openFiles, fileId)
+  const eligible = useAppStoreKey('openFiles', (openFiles) => {
+    const file = openFileIndex(openFiles).get(fileId)
     return !!file && canUseChangesModeForFile(file)
   })
-  const statusBarEnabled = useAppStore(
+  const statusBarEnabled = useAppStoreFields(
+    ['statusBarVisible', 'statusBarItems'],
     (state) => state.statusBarVisible && state.statusBarItems.includes('git-blame')
   )
   const enabled = eligible && !passiveMirror && (inlineEnabled || statusBarEnabled)
@@ -179,7 +182,7 @@ export function useMonacoGitBlame(params: {
       loads.generation += 1
       const generation = loads.generation
       const state = useAppStore.getState()
-      const file = openFileById(state.openFiles, fileId)
+      const file = openFileIndex(state.openFiles).get(fileId)
       const target = file ? resolveGitBlameTarget(state, file) : null
       headKey = target?.git.worktreeId ?? null
       if (!target) {

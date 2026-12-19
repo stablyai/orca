@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import { mailNoticeMessageIds } from '../../../../../../src/shared/bots/bot-request-card-view'
 
-const folded = new Set<string>()
+let folded = new Set<string>()
 const listeners = new Set<() => void>()
 
 export function foldMobileBotRequestMail(ids: readonly string[]): void {
@@ -12,6 +12,7 @@ export function foldMobileBotRequestMail(ids: readonly string[]): void {
   if (fresh.length === 0) {
     return
   }
+  folded = new Set(folded)
   for (const id of fresh) {
     folded.add(id)
   }
@@ -19,6 +20,9 @@ export function foldMobileBotRequestMail(ids: readonly string[]): void {
     listener()
   }
 }
+
+const NOOP_UNSUBSCRIBE = () => {}
+const subscribeNone = (): (() => void) => NOOP_UNSUBSCRIBE
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
@@ -28,10 +32,16 @@ function subscribe(listener: () => void): () => void {
 /** Whether every message a mail card points at is shown on a request card. */
 export function useMobileFoldedIntoBotRequest(from: AgentMessageSource | undefined): boolean {
   const mail = mailNoticeMessageIds(from)
+  const canFold = mail.length > 0
   // The row's own answer is the snapshot, so a fold elsewhere re-renders no other row.
   return useSyncExternalStore(
-    subscribe,
-    () => mail.length > 0 && mail.every((messageId) => folded.has(messageId)),
+    canFold ? subscribe : subscribeNone,
+    () => canFold && mail.every((messageId) => folded.has(messageId)),
     () => false
   )
+}
+
+export function useMobileFoldedRequestMail(enabled: boolean): ReadonlySet<string> | undefined {
+  const read = () => (enabled ? folded : undefined)
+  return useSyncExternalStore(enabled ? subscribe : subscribeNone, read, read)
 }

@@ -18,7 +18,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   card: {
     flexShrink: 1,
     minHeight: 0,
-    marginHorizontal: spacing.md,
+    marginHorizontal: spacing.lg,
     marginBottom: spacing.xsm,
     backgroundColor: colors.composerSurface,
     borderRadius: radii.floating,
@@ -69,6 +69,12 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     minHeight: 32,
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.xsm
+  },
+  titleRowFlush: {
+    minHeight: 24,
+    gap: spacing.sm,
+    paddingHorizontal: 0,
+    paddingVertical: 0
   },
   titleMark: {
     width: PROMPT_CARD_MARK_SLOT,
@@ -131,8 +137,11 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.separator
   },
   // Off a sheet, a field takes the translucent grey that reads on any surface (composer-input's filledFill).
+  // Keep it borderless with the group's radius even when actions sit below, avoiding an extra hairline inside the card.
   other: {
     marginTop: spacing.sm,
+    borderWidth: 0,
+    borderRadius: radii.surface,
     backgroundColor: colors.translucentFill
   },
   footer: {

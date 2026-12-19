@@ -16,6 +16,7 @@ import { RateLimitServiceFetchControl } from './service-fetch-control'
 import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
 import {
   API_SPEND_PROVIDERS,
+  API_SPEND_SLOTS,
   isSameApiSpend,
   readApiSpend,
   type ApiSpendProvider
@@ -113,21 +114,34 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
 
   // Why here: every active-slot write passes through, so inactive-account readings never start a read.
   protected override updateState(next: InternalRateLimitState): void {
-    super.updateState(this.applyingApiSpend ? next : this.withApiSpendSlots(next))
+    if (this.applyingApiSpend) {
+      super.updateState(next)
+      return
+    }
+    const refresh: ApiSpendProvider[] = []
+    super.updateState(this.withApiSpendSlots(next, refresh))
+    for (const provider of refresh) {
+      void this.refreshApiSpend(provider)
+    }
   }
 
   /** API-key slots keep today's last spend while a fresh read runs; every other reading drops it. */
-  private withApiSpendSlots(next: InternalRateLimitState): InternalRateLimitState {
+  private withApiSpendSlots(
+    next: InternalRateLimitState,
+    refresh: ApiSpendProvider[]
+  ): InternalRateLimitState {
     let result = next
     for (const provider of API_SPEND_PROVIDERS) {
-      const slot = next[provider]
-      if (!slot || slot === this.state[provider]) {
+      const key = API_SPEND_SLOTS[provider]
+      const slot = next[key]
+      if (!slot || slot === this.state[key]) {
         continue
       }
       let settled: ProviderRateLimits
       if (this.isApiSpendReading(provider, slot)) {
-        void this.refreshApiSpend(provider)
-        const prior = this.state[provider]?.apiSpend
+        refresh.push(provider)
+        // A restored reading brings its own saved spend; the slot it replaces has none.
+        const prior = this.state[key]?.apiSpend ?? slot.apiSpend
         settled = { ...slot, apiSpend: prior?.day === formatLocalDay(new Date()) ? prior : null }
       } else if (slot.apiSpend !== undefined) {
         const { apiSpend: _dropped, ...rest } = slot
@@ -135,7 +149,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       } else {
         continue
       }
-      result = { ...result, [provider]: settled }
+      result = { ...result, [key]: settled }
     }
     return result
   }
@@ -152,8 +166,13 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
   }
 
   private async refreshApiSpend(provider: ApiSpendProvider): Promise<void> {
+    const key = API_SPEND_SLOTS[provider]
+    const before = this.state[key]
+    if (!before || !this.isApiSpendReading(provider, before)) {
+      return
+    }
     const read = await readApiSpend(provider)
-    const current = this.state[provider]
+    const current = this.state[key]
     // An unknown read keeps the last spend, unless that spend is from an earlier day.
     const apiSpend =
       read === undefined && current?.apiSpend && current.apiSpend.day !== formatLocalDay(new Date())
@@ -170,7 +189,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     }
     this.applyingApiSpend = true
     try {
-      this.updateState({ ...this.state, [provider]: { ...current, apiSpend } })
+      this.updateState({ ...this.state, [key]: { ...current, apiSpend } })
     } finally {
       this.applyingApiSpend = false
     }

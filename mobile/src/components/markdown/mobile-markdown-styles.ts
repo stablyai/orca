@@ -9,6 +9,13 @@ export const MOBILE_MARKDOWN_DOCUMENT_SCALE = 14 / 13
 const BLOCK_GAP: number = spacing.lg
 const LIST_GAP: number = spacing.sm
 
+// Typed as numbers, not the spacing tokens' literals, so the chat ramp can pad its cells more and still
+// share this sheet's type.
+const tableCellPadding: { paddingHorizontal: number; paddingVertical: number } = {
+  paddingHorizontal: spacing.sm,
+  paddingVertical: spacing.xs
+}
+
 export const stylesSheet = themedStyleSheet((colors) => ({
   root: { gap: BLOCK_GAP },
   paragraph: {
@@ -67,9 +74,10 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.translucentFill,
     borderRadius: radii.mark
   },
+  // The code face of a link without its fill: the underline marks it.
   inlineCodeLink: {
-    textDecorationLine: 'underline',
-    textDecorationColor: colors.textMuted
+    backgroundColor: 'transparent',
+    paddingHorizontal: 0
   },
   callout: {
     borderLeftWidth: 2,
@@ -124,6 +132,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     paddingTop: spacing.xxs,
     paddingBottom: spacing.md
   },
+  // Wrapped mode drops line numbers; column flow avoids web flex-row min-width:auto overflow on Text.
+  codeBodyWrapped: { flexDirection: 'column' },
   codeLineNumbers: {
     paddingHorizontal: spacing.sm,
     color: colors.textMuted,
@@ -132,10 +142,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   codeLines: {
     paddingRight: spacing.md
   },
-  codeLinesWrapped: {
-    flex: 1,
-    paddingLeft: spacing.md
-  },
+  codeLinesWrapped: { minWidth: 0, paddingLeft: spacing.md },
   // 32 pt boxes 12 apart, so their 44 pt targets meet without overlapping.
   codeActions: {
     flexDirection: 'row',
@@ -206,8 +213,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     borderRightWidth: 1,
     borderBottomWidth: 1,
     borderColor: colors.borderSubtle,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
+    ...tableCellPadding,
     fontSize: 12,
     lineHeight: 17,
     color: colors.textPrimary,

@@ -9,7 +9,8 @@ const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
 const WORKTREE_ID = 'repo::/tmp/wt'
 const APPROVAL_TITLE = 'Claude Code - action required'
 
-function createHarness(title: string, row: AgentStatusIpcPayload | null) {
+function createHarness(initialTitle: string | null, row: AgentStatusIpcPayload | null) {
+  let currentTitle = initialTitle
   const dispatched: MobileNotificationDispatchEvent[] = []
   const timers: (() => void)[] = []
   let emit: (event: RuntimeClientEvent) => void = () => {}
@@ -25,7 +26,7 @@ function createHarness(title: string, row: AgentStatusIpcPayload | null) {
     readWorkspaceLabels: () => ({ repoLabel: 'repo', worktreeLabel: 'wt' }),
     isWorkspaceMuted: () => false,
     readOrchestration: () => undefined,
-    readTerminalTitle: () => title,
+    readTerminalTitle: () => currentTitle,
     readHookRow: () => row,
     dispatch: (event) => dispatched.push(event),
     onClientEvent: (listener) => {
@@ -61,12 +62,27 @@ function createHarness(title: string, row: AgentStatusIpcPayload | null) {
         seq: 1,
         worktreeId: WORKTREE_ID,
         paneKey: PANE_KEY,
-        facts: [{ kind: 'agent-idle', title }]
+        facts: [{ kind: 'agent-idle', title: currentTitle ?? '' }]
       }
     })
     flushTimers()
   }
-  return { dispatched, finishTurn, idleTitle }
+  const emitBell = (): void => {
+    emit({
+      type: 'terminalSideEffects',
+      batch: {
+        ptyId: 'pty-1',
+        seq: 2,
+        worktreeId: WORKTREE_ID,
+        paneKey: PANE_KEY,
+        facts: [{ kind: 'bell' }]
+      }
+    })
+  }
+  const setTitle = (next: string | null): void => {
+    currentTitle = next
+  }
+  return { dispatched, finishTurn, idleTitle, emitBell, flushTimers, setTitle }
 }
 
 const doneRow = (): AgentStatusIpcPayload => ({
@@ -115,5 +131,23 @@ describe('TerminalAgentPhonePush approval titles', () => {
       desktopAllowed: false,
       title: 'repo / wt - Claude stopped'
     })
+  })
+
+  it('resolves the live display title when a deferred bell fires and falls back to captured title if cleared', () => {
+    const updated = createHarness('Initial title', null)
+    updated.emitBell()
+    updated.setTitle('Updated title')
+    updated.flushTimers()
+
+    expect(updated.dispatched).toHaveLength(1)
+    expect(updated.dispatched[0].body).toBe('repo · Updated title')
+
+    const fallback = createHarness('Captured title', null)
+    fallback.emitBell()
+    fallback.setTitle(null)
+    fallback.flushTimers()
+
+    expect(fallback.dispatched).toHaveLength(1)
+    expect(fallback.dispatched[0].body).toBe('repo · Captured title')
   })
 })

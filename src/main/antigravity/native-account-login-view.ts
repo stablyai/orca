@@ -189,7 +189,7 @@ export class AntigravityLoginReader {
   ): Promise<void> {
     if (!syncCache || (!vault.accounts.length && !vault.verifiedLogin)) {
       if (snapshotChanged) {
-        await this.store.write(vault)
+        await this.withVaultWrite(() => this.store.write(vault))
       }
       return
     }

@@ -5,6 +5,7 @@ import {
   type RuntimeEnvironmentStatus
 } from '../../remote-runtime/host-status/runtime-host-status'
 import type { WorkspaceKey } from '../../workspace/identity/workspace-scope'
+import { isRelayedThroughAny } from '../../remote-runtime/relay/relayed-wsl-host-id'
 import { isCrossStoreWorkspaceLineage, validCrossStoreLineage } from './cross-store-lineage-records'
 import { lineageInstanceIdOfRow, workspaceKeyOfRow } from './lineage-row-identity'
 import type { Worktree } from '../types'
@@ -47,7 +48,12 @@ export function buildCrossStoreLineageView(args: {
 }): CrossStoreLineageView {
   const view = new Map<string, LineageStoreView>([[OWN_LINEAGE_STORE_KEY, args.own]])
   for (const [environmentId, entry] of args.statusByEnvironmentId) {
-    if (args.removedEnvironmentIds.has(environmentId) || isRuntimeHostContactRevoked(entry)) {
+    // A removed machine's relayed WSL host goes with it.
+    if (
+      args.removedEnvironmentIds.has(environmentId) ||
+      isRelayedThroughAny(environmentId, args.removedEnvironmentIds) ||
+      isRuntimeHostContactRevoked(entry)
+    ) {
       continue
     }
     view.set(environmentId, {

@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'
 import { DEFAULT_SEARCH_ENGINE } from '../../../../../../shared/browser/navigation/browser-url'
 import type { SearchEngine } from '../../../../../../shared/browser/navigation/browser-url'
@@ -80,12 +80,12 @@ export default function BrowserAddressBar({
   const prePreviewValueRef = useRef<string | null>(null)
   // Match suggestions against the typed query while the input previews a full URL.
   const autocompleteQuery = prePreviewValueRef.current ?? value
-  const browserUrlHistory = useAppStore((s) => s.browserUrlHistory)
-  const workspaceDocHistory = useAppStore((s) => s.workspaceDocHistory)
-  const browserDefaultSearchEngine = useAppStore((s) => s.browserDefaultSearchEngine)
-  const browserKagiSessionLink = useAppStore((s) => s.browserKagiSessionLink)
-  const pageAddress = useAppStore((s) =>
-    toDisplayUrl(findPage(s.browserPagesByWorkspace, pageId)?.url ?? '')
+  const browserUrlHistory = useAppStoreKey('browserUrlHistory')
+  const workspaceDocHistory = useAppStoreKey('workspaceDocHistory')
+  const browserDefaultSearchEngine = useAppStoreKey('browserDefaultSearchEngine')
+  const browserKagiSessionLink = useAppStoreKey('browserKagiSessionLink')
+  const pageAddress = useAppStoreKey('browserPagesByWorkspace', (browserPagesByWorkspace) =>
+    toDisplayUrl(findPage(browserPagesByWorkspace, pageId)?.url ?? '')
   )
   const closingRef = useRef(false)
   const addressBarClickSelect = useBrowserAddressBarClickSelect()

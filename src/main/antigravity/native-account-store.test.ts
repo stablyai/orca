@@ -496,102 +496,14 @@ describe('protected Antigravity account snapshots', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('never falls back to unverified id_token_email when a subject-bearing login or saved account has no verified email', async () => {
-    const unverifiedJwt = (sub: string, email: string) =>
-      JSON.stringify({
-        auth_method: 'consumer',
-        id_token: `e30.${Buffer.from(
-          JSON.stringify({
-            iss: 'https://accounts.google.com',
-            sub,
-            email,
-            email_verified: false
-          })
-        ).toString('base64url')}.synthetic`,
-        id_token_email: email,
-        token: {
-          access_token: `synthetic-${sub}`,
-          refresh_token: `refresh-${sub}`,
-          expiry: '2030-01-01T00:00:01Z'
-        }
-      })
-
-    // 1. Saved row has subject !== null and email: null; refreshed login with matching id_token_email must not match it.
-    const h1 = harness(unverifiedJwt('sub-a', 'victim@example.invalid'))
-    const savedA = (await h1.service.addCurrentAccount()).activeAccountId!
-    expect(h1.getVault().accounts[0]).toMatchObject({ id: savedA, subject: 'sub-a', email: null })
-    h1.setNative(refreshedWithoutIdToken(2, 'refresh-other', 'victim@example.invalid'))
-    expect((await h1.service.listAccounts()).activeAccountId).toBeNull()
-
-    // 2. Saved row has subject: null and email from id_token_email; login with unverified JWT email must not claim it.
-    const h2 = harness(refreshedWithoutIdToken(1, 'refresh-v', 'victim@example.invalid'))
-    const savedV = (await h2.service.addCurrentAccount()).activeAccountId!
-    expect(h2.getVault().accounts[0]).toMatchObject({
-      id: savedV,
-      subject: null,
-      email: 'victim@example.invalid'
-    })
-    h2.setNative(unverifiedJwt('sub-other', 'victim@example.invalid'))
-    expect((await h2.service.listAccounts()).activeAccountId).toBeNull()
-    expect(h2.getVault().accounts[0]).toMatchObject({ id: savedV, subject: null })
-  })
-
-  it('prefers a strong refresh-token match over an earlier row sharing the same email, and reads case-insensitive ID_TOKEN_EMAIL', async () => {
-    const h = harness(credential('sub-a', 1, 'shared@example.invalid'))
-    const idA = (await h.service.addCurrentAccount()).activeAccountId!
-    h.setNative(credential('sub-b', 2, 'shared@example.invalid'))
-    const idB = (await h.service.addCurrentAccount()).activeAccountId!
-    await h.service.selectAccount(idA)
-
-    // B refreshes without an id_token; strong refresh-token match must select B, not earlier row A.
-    const refreshedB = refreshedWithoutIdToken(3, 'refresh-2', 'shared@example.invalid')
-    h.setNative(refreshedB)
-    expect((await h.service.listAccounts()).activeAccountId).toBe(idB)
-    expect(h.getVault().accounts).toMatchObject([
-      { id: idA, subject: 'sub-a', credentials: credential('sub-a', 1, 'shared@example.invalid') },
-      { id: idB, subject: 'sub-b', credentials: refreshedB }
-    ])
-    // Launch restore must restore selected A rather than mistaking B's login for A.
-    expect(await h.service.prepareForLaunch()).toBe(idA)
-    expect(h.getNative()).toBe(credential('sub-a', 1, 'shared@example.invalid'))
-
-    // When neither row strongly matches (rotated refresh token) and both share the email,
-    // reconciliation must not overwrite A or B, and launch must block as ambiguous.
-    const rotatedShared = refreshedWithoutIdToken(4, 'refresh-rotated-b', 'shared@example.invalid')
-    h.setNative(rotatedShared)
-    expect((await h.service.listAccounts()).activeAccountId).toBeNull()
-    expect(h.getVault().accounts).toMatchObject([
-      { id: idA, subject: 'sub-a', credentials: credential('sub-a', 1, 'shared@example.invalid') },
-      { id: idB, subject: 'sub-b', credentials: refreshedB }
-    ])
-    await expect(h.service.prepareForLaunch()).rejects.toThrow('native Antigravity account changed')
-    expect(h.getNative()).toBe(rotatedShared)
-
-    // Windows case-insensitive ID_TOKEN_EMAIL is accepted when saving without an id_token.
-    const upperEmailCred = JSON.stringify({
-      auth_method: 'consumer',
-      ID_TOKEN_EMAIL: 'win-upper@example.invalid',
-      token: {
-        access_token: 'synthetic-win',
-        refresh_token: 'refresh-win',
-        expiry: '2030-01-01T00:00:05Z'
-      }
-    })
-    h.setNative(upperEmailCred)
-    const savedWin = await h.service.addCurrentAccount()
-    expect(savedWin.accounts.find((a) => a.id === savedWin.activeAccountId)).toMatchObject({
-      email: 'win-upper@example.invalid',
-      subject: null
-    })
-  })
-
   it('restores the selected account at launch after another running agy refreshes a saved login over it', async () => {
     const h = harness()
     const selected = (await h.service.addCurrentAccount()).activeAccountId!
     h.setNative(credential('b', 2))
-    await h.service.addCurrentAccount()
+    const b = (await h.service.addCurrentAccount()).activeAccountId!
     await h.service.selectAccount(selected)
     // An agy still running on b refreshes its token and writes b's login back.
+    h.setDriftingAccounts([b])
     const refreshedB = refreshedWithoutIdToken(3, 'refresh-2', 'b@example.invalid')
     h.setNative(refreshedB)
     // Orca's own sign-in may be about to put an unsaved login there: never restore over it.
@@ -610,7 +522,7 @@ describe('protected Antigravity account snapshots', () => {
   it('names a keychain login only from a read made while its item is unchanged, and never reads it to list', async () => {
     const h = harness(credential('a'), { keychain: true })
     const store = createEncryptedAntigravityAccountStore(join(dir, 'vault'))
-    const launchRestore = { signInHoldsLogin: () => false }
+    const launchRestore = { signInHoldsLogin: () => false, mayHaveDrifted: () => false }
     const service = new AntigravityAccountService(store, h.backend, Date.now, launchRestore)
     const unread = {
       activeAccountId: null,
@@ -659,9 +571,11 @@ describe('protected Antigravity account snapshots', () => {
     let brief = false
     vi.mocked(h.backend.read).mockImplementationOnce(async () => {
       brief = keychainAccessIsBrief()
-      throw new AntigravityKeychainAccessError('no answer')
+      throw new AntigravityKeychainAccessError('antigravityKeychainUnanswered')
     })
-    await expect(restarted.prepareForLaunch({ mayPrompt: false })).rejects.toThrow('no answer')
+    await expect(restarted.prepareForLaunch({ mayPrompt: false })).rejects.toThrow(
+      "The keychain didn't answer."
+    )
     expect(brief).toBe(true)
     vi.mocked(h.backend.read).mockRejectedValueOnce(new Error('denied'))
     await expect(restarted.prepareForLaunch()).rejects.toThrow('denied')
@@ -677,8 +591,9 @@ describe('protected Antigravity account snapshots', () => {
     const h = harness(credential('a'), { keychain: true })
     const selected = (await h.service.addCurrentAccount()).activeAccountId!
     h.setNative(credential('b', 2))
-    await h.service.addCurrentAccount()
+    const b = (await h.service.addCurrentAccount()).activeAccountId!
     await h.service.selectAccount(selected)
+    h.setDriftingAccounts([b])
     h.setNative(refreshedWithoutIdToken(3, 'refresh-2', 'b@example.invalid'))
     h.setSignInHeld(true)
     await expect(h.service.prepareForLaunch({ mayPrompt: false })).rejects.toThrow(
@@ -827,4 +742,72 @@ it("reports a switch as soon as agy's login is written, even when the check afte
   const switched = vi.fn()
   await expect(h.service.selectAccount(b, switched)).rejects.toThrow()
   expect(switched).toHaveBeenCalledTimes(1)
+})
+
+it('uses the Darwin async protection adapter without sync safeStorage calls and bounds stalled crypto', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  const syncSpy = vi.fn(() => {
+    throw new Error('sync safeStorage must not run on Darwin async path')
+  })
+  let asyncProtected = true
+  let stallSeal: Promise<Buffer> | null = null
+  let stallUnseal: Promise<string> | null = null
+  setSecretStore({
+    isEncryptionAvailable: syncSpy,
+    describeProtectionGap: () => null,
+    describeSealing: syncSpy,
+    encryptString: syncSpy,
+    decryptString: syncSpy,
+    asyncProtection: {
+      isProtectedAsync: async () => asyncProtected,
+      sealAsync: async (plainText) =>
+        stallSeal ?? Buffer.from(`async:${Buffer.from(plainText).toString('base64')}`),
+      unsealAsync: async (cipher) => {
+        if (stallUnseal) {
+          return stallUnseal
+        }
+        if (!cipher.toString().startsWith('async:')) {
+          throw new Error('bad cipher')
+        }
+        return Buffer.from(cipher.toString().slice(6), 'base64').toString()
+      }
+    }
+  })
+
+  const path = join(dir, 'darwin-async-vault')
+  const store = createEncryptedAntigravityAccountStore(path, undefined, 40)
+  const h = harness(credential('alpha', 1))
+  const service = new AntigravityAccountService(store, h.backend)
+  const added = await service.addCurrentAccount()
+  expect(added.accounts).toHaveLength(1)
+  expect((await store.read()).accounts[0]?.id).toBe(added.accounts[0]?.id)
+  expect(syncSpy).not.toHaveBeenCalled()
+
+  // Withheld/unavailable async protection fails closed without falling back to sync.
+  asyncProtected = false
+  await expect(store.read()).rejects.toThrow('Protected secret storage is unavailable')
+  expect(syncSpy).not.toHaveBeenCalled()
+  asyncProtected = true
+
+  // Stalled sealAsync rejects before write and preserves the existing vault even after late completion.
+  const beforeBytes = readFileSync(path)
+  const lateSeal = Promise.withResolvers<Buffer>()
+  stallSeal = lateSeal.promise
+  await expect(store.write({ accounts: [], selectedAccountId: null })).rejects.toThrow(
+    'could not be saved'
+  )
+  lateSeal.resolve(Buffer.from('async:e30='))
+  await lateSeal.promise
+  const afterBytes = readFileSync(path)
+  expect(afterBytes.length).toBe(beforeBytes.length)
+  expect(afterBytes.equals(beforeBytes)).toBe(true)
+  stallSeal = null
+
+  // Stalled unsealAsync rejects without publishing late plaintext.
+  const lateUnseal = Promise.withResolvers<string>()
+  stallUnseal = lateUnseal.promise
+  await expect(store.read()).rejects.toThrow('failed stage: decryption')
+  lateUnseal.resolve('{}')
+  stallUnseal = null
+  expect((await store.read()).accounts).toHaveLength(1)
 })

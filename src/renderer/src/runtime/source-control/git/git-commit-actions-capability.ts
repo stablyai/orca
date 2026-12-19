@@ -6,7 +6,7 @@ import {
   readLocalRuntimeCapabilitiesOrUnknown
 } from '../../hosts/capabilities/local-runtime-capabilities'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 
 export async function gitCommitActionsSupported(target: RuntimeClientTarget): Promise<boolean> {
@@ -20,10 +20,9 @@ export async function gitCommitActionsSupported(target: RuntimeClientTarget): Pr
 export function useGitCommitActionsSupport(target: RuntimeClientTarget | null, hostName?: string) {
   const t = useTranslate()
   const state = useStructuredAgentSessionHostCapabilityState(target, GIT_COMMIT_ACTIONS_CAPABILITY)
-  const environmentName = useAppStore((store) =>
+  const environmentName = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
     target?.kind === 'environment'
-      ? store.runtimeEnvironments.find((environment) => environment.id === target.environmentId)
-          ?.name
+      ? runtimeEnvironments.find((environment) => environment.id === target.environmentId)?.name
       : undefined
   )
   return {

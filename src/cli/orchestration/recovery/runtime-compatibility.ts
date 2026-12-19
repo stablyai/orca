@@ -67,3 +67,43 @@ export function resolveInvokedCliCommand(): string {
   }
   return process.env.ELECTRON_RUN_AS_NODE === '1' ? 'orca-ide' : 'orca'
 }
+
+// Command lines only: leaves `name:orca`, paths, `orca://`, `orca-ide` and quoted `orca` names intact.
+const CLI_COMMAND_WORD = /(^|[\s`(])orca(?=\s|$)/gm
+// Skip whole quoted flag values (e.g. `--environment 'run orca dev'`) so no alternative rewrites inside them.
+const NEXT_STEP_CLI_COMMAND_SEGMENT =
+  /((?:^|[\s(`])--?[a-zA-Z0-9][-\w]*[=\s](?:'(?:[^']|'\\'')*'|"(?:[^"\\]|\\.)*"))|(^|[`$']\s*|\b(?:Run|run)\s+)orca(?=\s|$)/gm
+
+export function withInvokedCliCommand(text: string): string {
+  const command = resolveInvokedCliCommand()
+  return command === 'orca'
+    ? text
+    : text.replace(CLI_COMMAND_WORD, (_match, prefix: string) => `${prefix}${command}`)
+}
+
+export function withInvokedCliCommandInNextStep(text: string): string {
+  const command = resolveInvokedCliCommand()
+  return command === 'orca'
+    ? text
+    : text.replace(
+        NEXT_STEP_CLI_COMMAND_SEGMENT,
+        (match, flagValue: string | undefined, prefix: string | undefined) =>
+          flagValue !== undefined ? match : `${prefix ?? ''}${command}`
+      )
+}
+
+export function withInvokedCliCommandInErrorData(data: unknown): unknown {
+  if (!data || typeof data !== 'object' || !('nextSteps' in data)) {
+    return data
+  }
+  const rawSteps = (data as { nextSteps?: unknown }).nextSteps
+  if (!Array.isArray(rawSteps)) {
+    return data
+  }
+  return {
+    ...data,
+    nextSteps: rawSteps.map((step) =>
+      typeof step === 'string' ? withInvokedCliCommandInNextStep(step) : step
+    )
+  }
+}

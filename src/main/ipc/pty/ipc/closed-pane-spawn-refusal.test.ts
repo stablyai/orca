@@ -1,10 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
 import { fenceExitClosedPane } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
 import {
   isClosedPaneRefusal,
   unboundSpawnOutcome
 } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
+
+beforeEach(() => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 const TAB = 'tab_c'
 const LEAF = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'

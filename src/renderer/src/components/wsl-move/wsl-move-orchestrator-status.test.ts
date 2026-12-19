@@ -4,13 +4,25 @@ import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-
 
 const mocks = vi.hoisted(() => ({ toast: vi.fn(), success: vi.fn() }))
 vi.mock('sonner', () => ({ toast: Object.assign(mocks.toast, { success: mocks.success }) }))
+type RepoRow = { id: string; displayName: string }
 const catalogs = vi.hoisted(() => ({
+  repos: new Array<RepoRow>(),
   fetchReposForAllHosts: vi.fn(async () => {}),
   fetchFolderWorkspacesForAllHosts: vi.fn(async () => {}),
   fetchProjectGroupsForAllHosts: vi.fn(async () => {}),
   fetchWslMovedProjects: vi.fn(async () => {})
 }))
-vi.mock('@/store', () => ({ useAppStore: { getState: () => catalogs } }))
+type AppListener = (state: typeof catalogs, previous: typeof catalogs) => void
+const appListeners = vi.hoisted(() => new Set<AppListener>())
+vi.mock('@/store', () => ({
+  useAppStore: {
+    getState: () => catalogs,
+    subscribe: (listener: AppListener) => {
+      appListeners.add(listener)
+      return () => appListeners.delete(listener)
+    }
+  }
+}))
 
 import {
   followWslMoveOrchestratorStatus,
@@ -105,5 +117,142 @@ describe('followWslMoveOrchestratorStatus', () => {
     push(at({ kind: 'distro-replaced', failed: 'folders-unreadable' }))
     expect(catalogs.fetchReposForAllHosts).toHaveBeenCalledTimes(2)
     stop()
+  })
+
+  it('names the skipped projects once the repo lists load after the notice', async () => {
+    let push: (list: WslMoveOrchestratorRecord[]) => void = () => {}
+    vi.stubGlobal('api', {
+      wslMove: {
+        listOrchestrator: async () => null,
+        onOrchestratorStatus: (listener: (list: WslMoveOrchestratorRecord[]) => void) => {
+          push = listener
+          return () => {}
+        }
+      }
+    })
+    mocks.toast.mockReset()
+    catalogs.repos = []
+    const stop = followWslMoveOrchestratorStatus()
+    push([
+      {
+        distro: 'Ubuntu',
+        state: { kind: 'done', migrationId: 'm1' },
+        attempts: 0,
+        appVersion: '1.0.0',
+        updatedAt: 1,
+        notice: {
+          kind: 'moved',
+          migrationId: 'm1',
+          skipped: [{ id: 'app', reason: 'host-path-conflict' }]
+        }
+      }
+    ])
+    const description = (): string => mocks.toast.mock.calls.at(-1)?.[1].description
+    expect(description()).not.toContain('app')
+    const previous = { ...catalogs }
+    catalogs.repos = [{ id: 'app', displayName: 'my-app' }]
+    for (const listener of appListeners) {
+      listener(catalogs, previous)
+    }
+    expect(description()).toContain('on the WSL host: my-app.')
+    // Every name known: later list changes redraw nothing.
+    const drawn = mocks.toast.mock.calls.length
+    for (const listener of appListeners) {
+      listener({ ...catalogs, repos: [...catalogs.repos] }, catalogs)
+    }
+    expect(mocks.toast).toHaveBeenCalledTimes(drawn)
+    stop()
+  })
+
+  it('stops asking for a name the loaded repo lists no longer have', async () => {
+    let push: (list: WslMoveOrchestratorRecord[]) => void = () => {}
+    vi.stubGlobal('api', {
+      wslMove: {
+        listOrchestrator: async () => null,
+        onOrchestratorStatus: (listener: (list: WslMoveOrchestratorRecord[]) => void) => {
+          push = listener
+          return () => {}
+        }
+      }
+    })
+    mocks.toast.mockReset()
+    catalogs.repos = []
+    const stop = followWslMoveOrchestratorStatus()
+    push([
+      {
+        distro: 'Ubuntu',
+        state: { kind: 'done', migrationId: 'm1' },
+        attempts: 0,
+        appVersion: '1.0.0',
+        updatedAt: 1,
+        notice: {
+          kind: 'moved',
+          migrationId: 'm1',
+          skipped: [{ id: 'removed', reason: 'host-path-conflict' }]
+        }
+      }
+    ])
+    // The lists load without the repo (removed since): nothing to redraw, however they change.
+    const change = (repos: typeof catalogs.repos): void => {
+      const previous = { ...catalogs }
+      catalogs.repos = repos
+      for (const listener of appListeners) {
+        listener(catalogs, previous)
+      }
+    }
+    const drawn = mocks.toast.mock.calls.length
+    change([{ id: 'other', displayName: 'other' }])
+    change([
+      { id: 'other', displayName: 'other' },
+      { id: 'more', displayName: 'more' }
+    ])
+    expect(mocks.toast).toHaveBeenCalledTimes(drawn)
+    stop()
+  })
+
+  it('names a local repo whose list loads after the host’s rows', async () => {
+    let push: (list: WslMoveOrchestratorRecord[]) => void = () => {}
+    vi.stubGlobal('api', {
+      wslMove: {
+        listOrchestrator: async () => null,
+        onOrchestratorStatus: (listener: (list: WslMoveOrchestratorRecord[]) => void) => {
+          push = listener
+          return () => {}
+        }
+      }
+    })
+    mocks.toast.mockReset()
+    catalogs.repos = []
+    const stop = followWslMoveOrchestratorStatus()
+    push([
+      {
+        distro: 'Ubuntu',
+        state: { kind: 'done', migrationId: 'm1' },
+        attempts: 0,
+        appVersion: '1.0.0',
+        updatedAt: 1,
+        notice: {
+          kind: 'moved',
+          migrationId: 'm1',
+          skipped: [{ id: 'app', reason: 'host-path-conflict' }]
+        }
+      }
+    ])
+    const change = (repos: typeof catalogs.repos): void => {
+      const previous = { ...catalogs }
+      catalogs.repos = repos
+      for (const listener of appListeners) {
+        listener(catalogs, previous)
+      }
+    }
+    // Startup seeds the host's saved rows first, then the local list.
+    change([{ id: 'host-row', displayName: 'host-row' }])
+    change([
+      { id: 'host-row', displayName: 'host-row' },
+      { id: 'app', displayName: 'my-app' }
+    ])
+    expect(mocks.toast.mock.calls.at(-1)?.[1].description).toContain('on the WSL host: my-app.')
+    stop()
+    expect(appListeners.size).toBe(0)
   })
 })

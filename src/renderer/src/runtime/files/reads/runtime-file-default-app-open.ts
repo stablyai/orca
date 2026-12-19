@@ -1,18 +1,10 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { openWslHostFileInPlace, wslHostDefaultAppOwner } from './runtime-file-wsl-host-open'
 import { basename } from '@/lib/path'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeFileDownloadResult, RuntimeFileReadArgs } from '../runtime-file-client-types'
-import {
-  hostStreamsGrantedFiles,
-  isRenewableGrantError,
-  renewRestoredHostFileGrant,
-  type TerminalArtifactGrantTarget
-} from '../grants/runtime-terminal-artifact-grant'
-import {
-  rangeReadTarget,
-  statRemoteRuntimeFile,
-  type RuntimeRemoteFileAddress
-} from './runtime-file-range-client'
+import { hostStreamsGrantedFiles } from '../grants/runtime-terminal-artifact-grant'
+import { rangeReadTarget, type RuntimeRemoteFileAddress } from './runtime-file-range-client'
+import { liveGrantId } from './runtime-file-live-grant'
 import {
   downloadGrantedRuntimeFile,
   downloadRemoteRuntimeFile
@@ -23,6 +15,13 @@ export function isClientLocalRuntimeFile(
   source: Pick<RuntimeFileReadArgs, 'target' | 'connectionId'>
 ): boolean {
   return source.target.kind === 'local' && !source.connectionId
+}
+
+/** True when this client's default app opens the file without downloading a copy first. */
+export function opensRuntimeFileInPlace(
+  source: Pick<RuntimeFileReadArgs, 'target' | 'connectionId'>
+): boolean {
+  return isClientLocalRuntimeFile(source) || wslHostDefaultAppOwner(source) !== null
 }
 
 /** Saves an SSH or paired-host file to a path the user picks; null for a file already on this client. */
@@ -39,13 +38,18 @@ export async function downloadRuntimeFileToClient(
 
 /**
  * Opens a file with this client's default app, on the route it was read from. The OS can only
- * launch a local file, so an SSH or paired-host file is downloaded to a path the user picks first.
+ * launch a local file, so an SSH or paired-host file is downloaded to a path the user picks first;
+ * a WSL host's file on this Windows desktop opens in place.
  * False when no app opened it; a cancelled save dialog counts as handled.
  */
 export async function openRuntimeFileWithDefaultApp(
   source: RuntimeFileReadArgs,
   { isCurrent = () => true }: { isCurrent?: () => boolean } = {}
 ): Promise<boolean> {
+  const openedInPlace = await openWslHostFileInPlace(source)
+  if (openedInPlace !== null) {
+    return openedInPlace
+  }
   const download = await downloadRuntimeFileToClient(source)
   if (!isCurrent()) {
     return true
@@ -79,27 +83,4 @@ async function downloadPairedHostFile(
   const grant = { target, worktreeId, absolutePath: remote.absolutePath }
   const grantId = await liveGrantId(remote, grant)
   return downloadGrantedRuntimeFile({ ...grant, grantId }, name)
-}
-
-/** The tab keeps the grant its read used, which the host expires; a lapsed one is renewed before the save dialog. */
-async function liveGrantId(
-  remote: RuntimeRemoteFileAddress & { grantId: string },
-  grant: TerminalArtifactGrantTarget
-): Promise<string> {
-  try {
-    await statRemoteRuntimeFile(remote)
-    return remote.grantId
-  } catch (error) {
-    // Why: hosts that stream granted chunks but predate their stat can't say; the download will.
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-      return remote.grantId
-    }
-    if (!isRenewableGrantError(error)) {
-      throw error
-    }
-    return renewRestoredHostFileGrant({
-      ...grant,
-      expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
-    })
-  }
 }

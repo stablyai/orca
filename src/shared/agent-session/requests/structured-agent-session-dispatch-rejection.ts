@@ -73,6 +73,7 @@ const KIND_CATEGORY = {
   claudeBackgroundSessionOwned: 'startFailed',
   startFailed: 'startFailed',
   notSignedIn: 'startFailed',
+  antigravityAuthUnreachable: 'startFailed',
   cliMissing: 'startFailed',
   historyTooLarge: 'startFailed',
   managedAccountEnvOverride: 'startFailed',
@@ -123,6 +124,7 @@ const KIND_VERDICT = {
   claudeBackgroundSessionOwned: 'failure',
   startFailed: 'failure',
   notSignedIn: 'failure',
+  antigravityAuthUnreachable: 'failure',
   cliMissing: 'failure',
   historyTooLarge: 'failure',
   managedAccountEnvOverride: 'failure',
@@ -212,8 +214,10 @@ const RETRYABLE_START_REJECTION_KINDS: ReadonlySet<SubmissionRejectionKind> = ne
   'hostStopped',
   'providerStartFailed',
   'startFailed',
+  'antigravityAuthUnreachable',
   'accountSwitchInProgress',
   'launchPreparationFailed',
+  'conversationOpenElsewhere',
   'restartFailed',
   'agentSwitchFailed',
   'queueFull',
@@ -236,6 +240,17 @@ export function wireRefusalIsTransientStartFailure(refusal: {
   return RETRYABLE_WIRE_REFUSAL_CODES.has(refusal.code)
 }
 
+/** A start refusal whose typed reason names a start that cannot succeed until something changes. */
+export function startRefusalIsFinal(refusal: { code: string; details?: object }): boolean {
+  const reason = refusal.details && 'reason' in refusal.details ? refusal.details.reason : undefined
+  return (
+    refusal.code === 'agent_session_operation_invalid' &&
+    isSubmissionRejectionKind(reason) &&
+    KIND_CATEGORY[reason] === 'startFailed' &&
+    !RETRYABLE_START_REJECTION_KINDS.has(reason)
+  )
+}
+
 /** Whether a typed refusal fact represents a transient start/transport failure (not withdrawn, content, or permanent config). */
 export function refusalIsTransientStartFailure(rejection: unknown): boolean {
   const kind = readAgentSessionFailureFact(rejection)?.kind
@@ -244,13 +259,55 @@ export function refusalIsTransientStartFailure(rejection: unknown): boolean {
 
 /** Proven non-delivery caused by a transient start/transport failure that may succeed once the chat recovers. */
 export function dispatchRejectedByTransientStartFailure(
-  submission: Pick<AgentJournalSubmission, 'dispatchState' | 'reason' | 'rejection'> | undefined
+  submission:
+    | Pick<AgentJournalSubmission, 'dispatchState' | 'reason' | 'rejection' | 'handedOverAt'>
+    | undefined
 ): boolean {
   if (submission?.dispatchState !== 'rejected') {
     return false
   }
   const { kind } = classifyDispatchRejection(submission)
-  return kind !== undefined && RETRYABLE_START_REJECTION_KINDS.has(kind)
+  if (kind === undefined || !RETRYABLE_START_REJECTION_KINDS.has(kind)) {
+    return false
+  }
+  return kind !== 'conversationOpenElsewhere' || submission.handedOverAt === undefined
+}
+
+/** Generic start kinds whose own retry the agent's final answer, bad arguments or install overrule. */
+const GENERIC_START_REJECTION_KINDS: ReadonlySet<SubmissionRejectionKind> = new Set([
+  'providerStartFailed',
+  'startFailed',
+  'restartFailed',
+  'agentSwitchFailed',
+  'launchPreparationFailed'
+])
+
+/** Mail's reading of a rejected send: `true` a later send may land, `false` the chat's agent cannot
+ *  start until something changes, absent for anything else (content, withdrawal). Typed facts only. */
+export function mailRejectionRetry(
+  submission: Pick<
+    AgentJournalSubmission,
+    'dispatchState' | 'reason' | 'rejection' | 'handedOverAt'
+  >
+): { retryable?: boolean } {
+  if (submission.dispatchState !== 'rejected') {
+    return {}
+  }
+  const { category, kind } = classifyDispatchRejection(submission)
+  const fact = readAgentSessionFailureFact(submission.rejection)
+  const final =
+    kind !== undefined &&
+    GENERIC_START_REJECTION_KINDS.has(kind) &&
+    (fact?.startFinal === true ||
+      fact?.argumentProblem !== undefined ||
+      'agentInstallation' in (fact?.refusal?.details ?? {}))
+  if (!final && dispatchRejectedByTransientStartFailure(submission)) {
+    return { retryable: true }
+  }
+  // A writer conflict after handover is not the chat's start failing: later mail still goes.
+  return category === 'startFailed' && kind !== 'conversationOpenElsewhere'
+    ? { retryable: false }
+    : {}
 }
 
 /** Read write failure even on legacy journals that kept this marker under dispatchState unknown. */

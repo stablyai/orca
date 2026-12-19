@@ -85,7 +85,9 @@ export function MentionTextarea({
           className="absolute right-0 bottom-[calc(100%+6px)] left-0 z-50 max-h-64 overflow-y-auto rounded-md border border-border/70 bg-popover p-1 text-popover-foreground shadow-lg scrollbar-sleek"
         >
           {mentionError && (
-            <div className="px-2 py-1.5 text-[12px] text-destructive">{mentionError}</div>
+            <div className="px-2 py-1.5 text-[12px] text-destructive wrap-anywhere">
+              {mentionError}
+            </div>
           )}
           {suggestions.map((option, index) => (
             <button

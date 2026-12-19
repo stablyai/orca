@@ -1,13 +1,10 @@
-import {
-  selectWorktreesByRepo,
-  selectFolderWorkspaces
-} from '@/store/workspaces/catalog/workspace-record-fields'
 import { useEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
 import { useAppStore } from '@/store/index'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { agentPickerDraftTargetAlive } from './agent-picker-draft-liveness'
 import { Input } from '@/components/ui/input'
 import { Terminal } from 'lucide-react'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
+import { useOpeningFocusRing } from '@/lib/keyboard/use-opening-focus-ring'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { AgentPickerResultsScroller } from './AgentPickerResultsScroller'
 import { AgentPickerMenuRow, type AgentPickerMenuLaunch } from './AgentLaunchPickerMenuRow'
@@ -43,40 +40,10 @@ export function useRetiredAgentPickerDrafts(
     if (setupDisabled) {
       return
     }
-    const state = useAppStore.getState()
-    // Built only for drafts that name a workspace or repo; a new bot's picker names neither.
-    let workspaces: Set<string> | undefined
-    let repos: Set<string> | undefined
-    const hasWorkspace = (id: string) => {
-      if (workspaces == null) {
-        workspaces = new Set([
-          ...Object.values(selectWorktreesByRepo(state) ?? {})
-            .flat()
-            .map((row) => row.id),
-          ...(selectFolderWorkspaces(state) ?? []).map((row) => `folder:${row.id}`)
-        ])
-      }
-      return workspaces.has(id)
-    }
-    const hasRepo = (id: string) => {
-      if (repos == null) {
-        repos = new Set((state.repos ?? []).map((repo) => repo.id))
-      }
-      return repos.has(id)
-    }
     retireAgentPickerDrafts(
       entries,
       draftScope,
-      (target) => {
-        const host = parseExecutionHostId(target.executionHostId)
-        return (
-          !(
-            host?.kind === 'runtime' && state.removedRuntimeEnvironmentIds?.has(host.environmentId)
-          ) &&
-          (!target.worktreeId || hasWorkspace(target.worktreeId)) &&
-          (!target.repoId || hasRepo(target.repoId))
-        )
-      },
+      agentPickerDraftTargetAlive(useAppStore.getState()),
       mode
     )
   }, [entries, draftScope, mode, setupDisabled])
@@ -93,6 +60,7 @@ export function AgentLaunchPickerMenu({
   draftForEntry,
   runLaunch,
   entries,
+  agent,
   hideSearch,
   initialQuery = '',
   searchInputRef,
@@ -112,6 +80,8 @@ export function AgentLaunchPickerMenu({
   draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
   runLaunch: AgentPickerMenuLaunch
   entries: AgentPickerEntry[]
+  /** The form's current agent, kept visible even when not installed on the host. */
+  agent?: AgentPickerEntry['agent'] | null
   hideSearch?: boolean
   /** Seeds the search field; read once when the menu mounts. */
   initialQuery?: string
@@ -129,6 +99,8 @@ export function AgentLaunchPickerMenu({
   const terminalBlocked = mode !== 'select' && model?.state === 'settled' && model.terminalPending
   const [query, setQuery] = useState(initialQuery)
   const [searchFocused, setSearchFocused] = useState(false)
+  // The search always opens focused, by autoFocus or by the owning popup.
+  const focusRing = useOpeningFocusRing(true)
   const [activeSetup, setActiveSetup] = useState<{
     id: string
     agent: AgentPickerEntry['agent']
@@ -139,7 +111,7 @@ export function AgentLaunchPickerMenu({
   const root = useRef<HTMLDivElement>(null)
   const setups = setupDisabled ? [] : searchAgentPickerSetups(entries, query)
   const zeroReady = !query.trim() && isAgentMenuZeroReady(model)
-  const visible = zeroReady ? [] : listAgentPickerEntries(entries, query, value?.agent)
+  const visible = zeroReady ? [] : listAgentPickerEntries(entries, query, [value?.agent, agent])
   // Filtering changes presentation; an active owner survives its result row disappearing.
   if (activeSetup) {
     const entry = entries.find((entry) => entry.agent === activeSetup.agent)
@@ -182,6 +154,7 @@ export function AgentLaunchPickerMenu({
   const shownChoices = (choices ?? []).filter(
     (choice) => !query.trim() || choiceMatches(choice, query)
   )
+  const searchAgentsLabel = t('agentPicker.searchAgents', 'Search agents…')
   return (
     <div ref={root} data-agent-launch-picker="true">
       {!hideSearch ? (
@@ -190,23 +163,33 @@ export function AgentLaunchPickerMenu({
             ref={searchInputRef}
             value={query}
             autoFocus={!searchInputRef}
-            onBlur={() => setSearchFocused(false)}
+            focusFeedback={focusRing.focusFeedback}
+            onPointerDown={focusRing.onPointerDown}
+            onBlur={() => {
+              focusRing.onBlur()
+              setSearchFocused(false)
+            }}
             onFocus={(event) => {
+              focusRing.onFocus()
               setSearchFocused(true)
               // Why: a seeded query must keep the caret after the typed key.
               const end = event.currentTarget.value.length
               event.currentTarget.setSelectionRange(end, end)
             }}
             placeholder={
+              setupDisabled ? searchAgentsLabel : t('agentPicker.search', 'Search, e.g. Opus 5.5…')
+            }
+            aria-label={
               setupDisabled
-                ? t('agentPicker.searchAgents', 'Search agents…')
-                : t('agentPicker.search', 'Search, e.g. Opus 5.5…')
+                ? searchAgentsLabel
+                : t('agentPicker.searchAllModelsAndAgents', 'Search all models and agents')
             }
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Escape') {
                 return
               }
+              focusRing.onKeyDown()
               event.stopPropagation()
               if (event.key === 'Enter' || event.key === 'ArrowDown') {
                 event.preventDefault()

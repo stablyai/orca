@@ -25,10 +25,12 @@ import { connectedClientRosters } from '../../orchestration/federation/client-as
 import { clientAskCallerBotId } from '../../orchestration/federation/client-asks/client-ask-root-session'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
+import { BOT_LIST_METHOD } from './bots-list'
 import { BOT_CREATE_METHOD } from './bots-create'
 import { updateBot } from './bots-update'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
 import { BOT_CHATS_METHODS, botChatsSummary, readBotChatsNow } from './bots-chats'
+import { BOT_ASKS_METHOD } from './bots-asks'
 import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
 import { BOT_MEMORY_METHODS } from './bots-memory'
 import { BOT_KICKOFF_METHODS } from './bots-kickoff'
@@ -40,10 +42,7 @@ import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
-import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
-import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
@@ -61,65 +60,13 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
     rootOf: createChatOrcaSessionIdResolver()
   })
   // Its old Home's queued messages move over; requests it never read are dropped.
-  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of)
+  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of, caller)
   return { sessionId }
 }
 
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
 export const BOT_METHODS = [
-  defineMethod({
-    name: 'bots.list',
-    permission: 'workspace',
-    share: SHARE_SCOPED,
-    params: null,
-    // webhooks: whether this host's Orca Cloud takes them, so a bot can be offered webhook.call;
-    // threadReplies: whether it binds an event's run to its thread, for --results-to thread.
-    // githubEvents2: whether it sends GitHub's newer events and label=, for trigger-options.
-    // githubWorkflows: whether it sends github.workflow_finished, for trigger-options.
-    // githubCiFinished: whether it sends github.ci_finished, for trigger-options and watch-pr.
-    // waits: each bot's active waits; needsYou: its visible Needs you items for this caller.
-    // connectorNeedsSignIn: Orca Cloud refused this host's sign-in, so nothing reaches its bots.
-    // connectorStatus: signed out, needs sign-in (the app is signed in but the connector refuses it),
-    // can't reach Orca Cloud, refused (connectorMessage says why), or ok; absent without Orca Cloud.
-    // signInServer: this host's name when it is a headless server, whose signed-out copy names it;
-    // null with a window (an older host omits it, so the CLI can't tell which).
-    handler: async (_params, context) => {
-      const { runtime } = context
-      const listing = runtime.bots.listing()
-      const share = botShareScopedView(context)
-      const scope = botShareScopeOf(context)
-      const legacy = needsLegacyBotCounts(context)
-      if (share && scope) {
-        // None of this host's own state; the teammate's own Needs you count.
-        return {
-          bots: share['bots.list'](listing.bots),
-          botsEnabled: listing.botsEnabled,
-          ...(await listedNeedsYouFacts(runtime, { legacy, teammate: scope }))
-        }
-      }
-      const webhooks = runtime.getWebhooks()
-      const signInServer = orcaSignInServer(runtime)
-      return {
-        ...listing,
-        // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
-        bots: listing.bots.map((bot) => ({
-          ...bot,
-          itemActivityMarks: bot.itemActivityMarks ?? {}
-        })),
-        // The host's Bot options, so a phone lists its bots as this sidebar does.
-        botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
-        ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
-        ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
-        ...(runtime.getConnectorCloud()?.botListFacts() ?? {
-          threadReplies: false,
-          githubEvents2: false,
-          githubWorkflows: false,
-          githubCiFinished: false
-        }),
-        signInServer
-      }
-    }
-  }),
+  BOT_LIST_METHOD,
   defineMethod({
     name: 'bots.roster',
     permission: 'workspace',
@@ -177,6 +124,7 @@ export const BOT_METHODS = [
   BOT_CREATE_METHOD,
   BOT_AGENT_CHOICES_METHOD,
   ...BOT_CHATS_METHODS,
+  BOT_ASKS_METHOD,
   ...BOT_CHAT_TREE_METHODS,
   ...BOT_MEMORY_METHODS,
   defineMethod({
@@ -219,10 +167,17 @@ export const BOT_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_BOT,
     params: BotAvatarRead,
-    handler: async (params, { runtime }) =>
-      params.catalogRevision === undefined
-        ? { png: (await runtime.bots.readAvatarImage(params.botId))?.toString('base64') ?? null }
-        : runtime.bots.generationRevision(params.botId, params.catalogRevision, params.catalogEpoch)
+    handler: async (params, { runtime }) => {
+      if (params.catalogRevision !== undefined) {
+        return runtime.bots.generationRevision(
+          params.botId,
+          params.catalogRevision,
+          params.catalogEpoch
+        )
+      }
+      const { png, avatar } = await runtime.bots.readAvatarUpload(params.botId)
+      return { png: png ? png.toString('base64') : null, avatar }
+    }
   }),
   defineMethod({
     name: 'bots.avatar.slackIcon.wanted',

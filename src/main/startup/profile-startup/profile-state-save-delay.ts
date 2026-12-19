@@ -1,4 +1,4 @@
-import { sendToTrustedUIRenderer } from '../../ipc/ui'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
 
 let saveDelayed = false
 
@@ -12,7 +12,7 @@ export function reportProfileStateSaveDelay(delayed: boolean): void {
   }
   saveDelayed = delayed
   try {
-    sendToTrustedUIRenderer('app:profileStateSaveDelayChanged', delayed)
+    sendToAllFullWindows('app:profileStateSaveDelayChanged', delayed)
   } catch (error) {
     // The snapshot remains available when the renderer reopens.
     console.warn('[persistence] Could not publish delayed saving:', error)
