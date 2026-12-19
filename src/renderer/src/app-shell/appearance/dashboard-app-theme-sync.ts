@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { DashboardAppTheme } from '../../../../shared/plugins/appearance/dashboard-app-theme'
 import type { PluginThemeRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
 
@@ -26,7 +26,10 @@ export function useDashboardAppThemeSync(
   anchorId: string | null,
   themeId: string | null
 ): DashboardAppTheme | null {
-  const enabled = useAppStore((state) => state.settings?.experimentalAgentDashboardPopout === true)
+  const enabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardPopout === true
+  )
   const [selection, setSelection] = useState<DashboardAppTheme | null>(null)
 
   useEffect(() => {

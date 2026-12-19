@@ -1,7 +1,8 @@
 import { useBotForChatTab, useBotForWorkspace } from '@/components/bots/bot-workspace'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { useAppStore } from '@/store'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { PluginThemeRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
 import type { PluginAppThemeContext } from '../../../../shared/plugins/appearance/plugin-app-theme-rules'
 
@@ -46,15 +47,14 @@ export function useContextualAppTheme(
   themes: readonly PluginThemeRegistration[]
 ): PluginThemeRegistration | null {
   const enabled = Boolean(anchor?.contextRules)
-  const workspace = useAppStore((state) =>
+  const workspace = useAppStoreFields(['activeView', 'activeWorktreeId'], (state) =>
     enabled && state.activeView === 'terminal' ? state.activeWorktreeId : null
   )
-  const chat = useAppStore((state) =>
-    enabled && state.activeView === 'terminal'
-      ? selectFocusedChatTab(state, state.activeWorktreeId)
-      : null
+  const chat = useAppStoreFields(
+    ['groupsByWorktree', 'activeGroupIdByWorktree', 'unifiedTabsByWorktree'],
+    (state) => selectFocusedChatTab(state, workspace)
   )
-  const host = useAppStore((state) =>
+  const host = useAppStoreFields(workspaceOwnerKeys, (state) =>
     chat
       ? structuredAgentSessionOwnerForTab(state, chat)
       : workspace
