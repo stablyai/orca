@@ -36,6 +36,8 @@ export function renderWorktreeCardIndicators(
   if (!hasDetails && !hasPorts) {
     return null
   }
+  const portsHover =
+    newCardStyle && !card.titleRenaming && !card.detailsHoverControl.contextMenuOpen
   const attachments = getReadonlyWorkspaceAttachments(worktree)
   let detailItemCount = 0
   let reviewCount = 0
@@ -71,7 +73,15 @@ export function renderWorktreeCardIndicators(
   }
   return (
     <div className="flex shrink-0 items-center gap-1">
-      {hasPorts && <WorktreeCardPortsTrigger ports={card.workspacePorts} />}
+      {hasPorts && (
+        <WorktreeCardPortsTrigger
+          ports={card.workspacePorts}
+          ownHover={portsHover}
+          onPreview={
+            portsHover && hasHoverDetails ? card.detailsHoverControl.closeHover : undefined
+          }
+        />
+      )}
       {hasDetails && (
         <WorktreeCardMetaBadges
           linkedItemCount={detailItemCount}
