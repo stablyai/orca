@@ -34383,8 +34383,6 @@
       "removeAccess": "Erişimi kaldır…",
       "noMatch": "Eşleşen kimse yok.",
       "newSinceLooked": "Son baktığınızdan beri yeni",
-      "emptyNote": "Ekip arkadaşlarınız, bilgisayarınızda çalışan {{name}} ile kendilerine ait bir çalışma alanı edinir. Çalışmaları size görünür kalır.",
-      "shareButton": "Paylaş",
       "viewing": "{{name}} adlı kişinin çalışma alanı görüntüleniyor",
       "back": "Geri",
       "backTip": "Geri (Esc)",

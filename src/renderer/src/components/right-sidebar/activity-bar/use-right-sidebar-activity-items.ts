@@ -116,7 +116,10 @@ export function useRightSidebarActivityItems({
   const groupNeedsYou = usePublishedBotsNeedsYou(groupMembers)
   const needsYou = isGroupHome ? groupNeedsYou : botBadges.needsYou
   const showsHomeTab = isBot || isGroupHome
-  const showsPeopleTab = useCanViewTeammates(bot)
+  const canViewTeammates = useCanViewTeammates(bot)
+  // A teammate's copy has no share list: `shareViewer` is what says it is shared.
+  const isShared = bot?.shareViewer !== undefined || (bot?.shares?.length ?? 0) > 0
+  const showsPeopleTab = canViewTeammates && isShared
   const connectorsNeedingOwner = botBadges.connectorsNeedingOwner
   // Creation shows neither the prior chat's workers nor polls for them.
   const hasChatWorkers =

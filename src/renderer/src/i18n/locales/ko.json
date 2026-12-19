@@ -34580,8 +34580,6 @@
       "removeAccess": "액세스 제거…",
       "noMatch": "일치하는 사람이 없습니다.",
       "newSinceLooked": "마지막 확인 이후 새 항목",
-      "emptyNote": "팀원은 내 컴퓨터에서 실행되는 {{name}} 전용 워크스페이스를 사용하게 되며, 그 작업 내용은 나에게 계속 표시됩니다.",
-      "shareButton": "공유",
       "viewing": "{{name}}의 워크스페이스 보는 중",
       "back": "뒤로",
       "backTip": "뒤로 (Esc)",
