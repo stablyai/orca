@@ -53,10 +53,10 @@ async function assertDirectoryUnchanged(
 
 /** Opens and pins `segments` under `home` without traversing symlinks. On Linux each step walks
  *  through `/proc/self/fd/<fd>` so concurrent symlink swaps cannot redirect writes or unlinks. */
-async function openPinnedSubdirectory(
+export async function openPinnedSubdirectory(
   home: string,
   segments: readonly string[],
-  options: { create: boolean; unlinkLeadingSymlink?: boolean }
+  options: { create: boolean; unlinkLeadingSymlink?: boolean; rejectLinks?: boolean }
 ): Promise<{
   dirPath: string
   assertStillContained: () => Promise<void>
@@ -76,7 +76,7 @@ async function openPinnedSubdirectory(
           const isSymlink =
             code === 'ELOOP' ||
             (code === 'ENOTDIR' && (await lstat(stepPath).catch(() => null))?.isSymbolicLink())
-          if (isSymlink) {
+          if (isSymlink && !options.rejectLinks) {
             if (!options.create && !options.unlinkLeadingSymlink) {
               await currentHandle.close().catch(() => undefined)
               return null
@@ -134,7 +134,7 @@ async function openPinnedSubdirectory(
         return null
       }
       await mkdir(stepPath, { mode: 0o700 })
-    } else if (entry.isSymbolicLink()) {
+    } else if (entry.isSymbolicLink() && !options.rejectLinks) {
       if (!options.create && !options.unlinkLeadingSymlink) {
         return null
       }

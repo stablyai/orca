@@ -1,33 +1,31 @@
 import { randomUUID } from 'node:crypto'
 import { rename, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import type { AntigravityAccountSummary } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { profileCredential, publishProfileCredential } from './antigravity-profile-credential'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import { scrubAgyOrcaHomeEnvironment } from '../antigravity-agy-orca-home-environment'
 import { antigravityUserHome } from '../antigravity-chat-user-skills'
-import { readBoundedUserFile } from '../antigravity-orca-home-config-sync'
 import type { AgyLoginFailureInfo } from '../antigravity-sign-in-failure'
 import {
-  parseAntigravityNativeCredential,
-  resolveAntigravityLoginEmail
+  resolveAntigravityLoginEmail,
+  type AntigravityCredentialIdentity
 } from '../native-credential-codec'
-import {
-  ANTIGRAVITY_UNIFIED_SESSION_FILE,
-  antigravityTokenFileForSlot
-} from '../native-credential-slot'
 import { probeAgyIsolationCapability } from './agy-isolation-capability'
 import {
-  antigravityProfileAppDataDir,
+  withAntigravityProfileLock,
   antigravityProfileDir,
-  ensureAntigravityProfileDir,
   requireAntigravityProfile,
   reserveAntigravityProfile
 } from './antigravity-profile-paths'
 import { seedAntigravityProfile } from './antigravity-profile-setup'
 
 type Identity = Pick<AntigravityAccountSummary, 'id' | 'displayName' | 'email' | 'subject'>
-export type ManagedAntigravityAccount = Identity & { profileDir: string; needsReauth: boolean }
+export type ManagedAntigravityAccount = Identity & {
+  profileDir: string
+  needsReauth: boolean
+  updatedAt?: number
+}
 
 export function disconnectedAntigravityAccount(
   userDataDir: string,
@@ -46,53 +44,15 @@ export function disconnectedAntigravityAccount(
 export type ProfileLogin = {
   userDataDir: string
   account?: ManagedAntigravityAccount
-  save: (account: ManagedAntigravityAccount) => Promise<void>
-}
-
-const queues = new Map<string, Promise<void>>()
-
-async function privateFile(path: string) {
-  const file = await lstatIfPresent(path)
-  if (
-    file &&
-    (!file.isFile() ||
-      file.nlink !== 1n ||
-      (process.platform !== 'win32' && Number(file.uid) !== process.getuid?.()))
-  ) {
-    throw new Error('Unsafe Antigravity login file')
-  }
-  return file
-}
-
-async function unifiedSlot(dir: string) {
-  return Boolean(
-    await privateFile(join(antigravityProfileAppDataDir(dir), ANTIGRAVITY_UNIFIED_SESSION_FILE))
-  )
-}
-
-async function verifyLogin(appDataDir: string, unified: boolean, account?: Identity) {
-  const name = antigravityTokenFileForSlot(unified ? 'unified' : 'legacy')
-  const path = join(appDataDir, name)
-  const entry = await privateFile(path)
-  const bytes = entry && (await readBoundedUserFile(path, entry))
-  if (!bytes) {
-    throw new Error('Antigravity did not save a private login.')
-  }
-  const login = parseAntigravityNativeCredential(bytes.toString())
-  const subject = login.identity?.subject ?? null
-  const email = resolveAntigravityLoginEmail(login)
-  if (login.unified !== unified || (!subject && !email)) {
-    throw new Error('Could not identify the Antigravity login.')
-  }
-  if (
-    account &&
-    ((!account.subject && !account.email) ||
-      (account.subject && account.subject !== subject) ||
-      (account.email && account.email.toLowerCase() !== email?.toLowerCase()))
-  ) {
-    throw new Error('Sign in with the original Antigravity account.')
-  }
-  return { name, path, subject, email }
+  read: (id: string) => Promise<ManagedAntigravityAccount | undefined>
+  verifyIdentity: (
+    accessToken: string,
+    signal: AbortSignal
+  ) => Promise<AntigravityCredentialIdentity | null>
+  save: (
+    account: ManagedAntigravityAccount,
+    expected: ManagedAntigravityAccount | undefined
+  ) => Promise<void>
 }
 
 type Launch = { command: string; prefixArgs?: readonly string[]; env: Record<string, string> }
@@ -103,15 +63,17 @@ type Login = (
 ) => Promise<AgyLoginFailureInfo | null>
 
 export function runProfileLogin(
-  { userDataDir, account, save }: ProfileLogin,
+  profile: ProfileLogin,
   launch: Launch,
   signal: AbortSignal,
   login: Login,
   beginCommit: () => void
 ) {
+  const { userDataDir, read, save } = profile
+  const account = profile.account && { ...profile.account }
   const id = account?.id ?? randomUUID()
   const target = antigravityProfileDir(userDataDir, id)
-  return runKeyedSerializedOperation(queues, target, async () => {
+  return withAntigravityProfileLock(target, async () => {
     const env = { ...launch.env }
     scrubAgyOrcaHomeEnvironment(env, {})
     for (const key of Object.keys(env)) {
@@ -123,6 +85,7 @@ export function runProfileLogin(
     const capability = await probeAgyIsolationCapability({
       command: launch.command,
       pathEnv: env.PATH,
+      userHome,
       signal
     })
     if (capability.status !== 'supported' || launch.prefixArgs?.length) {
@@ -132,13 +95,22 @@ export function runProfileLogin(
       account && !account.needsReauth
         ? await requireAntigravityProfile(userDataDir, id, userHome)
         : undefined
-    const stageId = prior ? randomUUID() : id
-    const { dir, assertReserved } = await reserveAntigravityProfile(userDataDir, stageId, userHome)
-    let retain = false
+    const checkTarget = async (promoted = false) => {
+      if (
+        (account && account.profileDir !== target) ||
+        !isDeepStrictEqual(await read(id), account) ||
+        (!promoted && !prior && (await lstatIfPresent(target)))
+      ) {
+        throw new Error('Antigravity account changed.')
+      }
+    }
+    await checkTarget()
+    const live = prior ? await profileCredential(prior) : undefined
+    const wasUnified = live?.login.unified
+    const { dir, assertReserved } = await reserveAntigravityProfile(userDataDir, userHome)
+    let cleanup: string | undefined = dir
     try {
-      const { appDataDir } = await ensureAntigravityProfileDir(userDataDir, stageId, { userHome })
-      await seedAntigravityProfile(dir, userHome, signal, prior)
-      const wasUnified = prior && (await unifiedSlot(prior))
+      await seedAntigravityProfile(dir, userHome, signal, assertReserved, prior)
       if (wasUnified && !capability.supportsUnified) {
         throw new Error('Update agy to sign in again.')
       }
@@ -148,41 +120,99 @@ export function runProfileLogin(
       if (!capability.supportsUnified || wasUnified === false) {
         env.AGY_UNIFIED_LOGIN = 'false'
       }
+      await assertReserved()
       signal.throwIfAborted()
       const failure = await login(capability.binaryPath, env, dir)
       if (failure) {
         return failure
       }
       await assertReserved()
-      await requireAntigravityProfile(userDataDir, stageId, userHome)
-      const unified = await unifiedSlot(dir)
-      if ((unified && !capability.supportsUnified) || (prior && unified !== wasUnified)) {
+      const staged = await profileCredential(dir)
+      const { login: grant } = staged
+      if (
+        (grant.unified && !capability.supportsUnified) ||
+        (prior && grant.unified !== wasUnified)
+      ) {
         throw new Error('Unexpected Antigravity login slot.')
       }
-      const { name, path, subject, email } = await verifyLogin(appDataDir, unified, account)
-      if (prior) {
-        await requireAntigravityProfile(userDataDir, id, userHome)
-        const destination = join(antigravityProfileAppDataDir(prior), name)
-        await privateFile(destination)
-        beginCommit()
-        await rename(path, destination)
-      } else {
-        beginCommit()
-        await save({
-          id,
-          displayName: account?.displayName,
-          email,
-          subject,
-          profileDir: dir,
-          needsReauth: false
-        })
-        retain = true
+      const subject = grant.identity?.subject ?? null
+      const email = resolveAntigravityLoginEmail(grant)
+      if (!subject && !email) {
+        throw new Error('Could not identify the Antigravity login.')
+      }
+      if (account) {
+        const verified = await profile.verifyIdentity(grant.accessToken, signal).catch(() => null)
+        const active = live?.login.identity?.subject
+        if (
+          !verified ||
+          !subject ||
+          verified.subject !== subject ||
+          (active && active !== subject) ||
+          (!account.subject && !account.email) ||
+          (account.subject && account.subject !== subject) ||
+          (account.email && account.email.toLowerCase() !== email?.toLowerCase()) ||
+          email?.toLowerCase() !== verified.email?.toLowerCase()
+        ) {
+          throw new Error('Sign in with the original Antigravity account.')
+        }
+      }
+      const next = {
+        id,
+        displayName: account?.displayName,
+        email,
+        subject,
+        profileDir: target,
+        needsReauth: false
+      }
+      await checkTarget()
+      await assertReserved()
+      beginCommit()
+      await publishProfileCredential(staged, live)
+      if (!live) {
+        await assertReserved()
+        await checkTarget()
+        await rename(dir, target)
+        cleanup = target
+        await assertReserved(target)
+        if ((await profileCredential(target)).login.contents !== grant.contents) {
+          throw new Error('Antigravity login changed.')
+        }
+      }
+      if (!live || account?.subject !== subject) {
+        try {
+          await checkTarget(true)
+          await save(next, account)
+        } catch (error) {
+          const persisted = await read(id).catch(() => null)
+          if (!live && (persisted === null || persisted?.needsReauth === false)) {
+            cleanup = undefined
+          }
+          if (
+            !persisted ||
+            !isDeepStrictEqual(
+              { ...persisted, updatedAt: undefined },
+              { ...next, updatedAt: undefined }
+            )
+          ) {
+            throw error
+          }
+        }
+      }
+      if (!live) {
+        cleanup = undefined
       }
       return null
     } finally {
-      if (!retain) {
-        await assertReserved()
-        await rm(dir, { recursive: true, force: true, maxRetries: 3 })
+      if (cleanup) {
+        try {
+          await assertReserved(cleanup)
+          const retired = `${dir}.discard-${randomUUID()}`
+          await rename(cleanup, retired)
+          await assertReserved(retired)
+          await rm(retired, { recursive: true, force: true, maxRetries: 3 })
+        } catch {
+          console.warn('[antigravity] Could not remove private sign-in staging directory.')
+        }
       }
     }
   })

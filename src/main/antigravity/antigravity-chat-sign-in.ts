@@ -3,6 +3,7 @@
 // that client pastes; both speak that one-line protocol. One flow per host. Its login is agy's own
 // Google login, the one terminal agy and Antigravity chats on agy's login use.
 
+import { waitForAgyLoginExit } from './agy-login-exit'
 import { randomUUID } from 'node:crypto'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
@@ -31,6 +32,7 @@ const NOT_ACTIVE = 'This sign-in is no longer active in this client.'
 type Phase = accountTypes.AntigravityChatSignInState['phase']
 type Flow = {
   committing?: boolean
+  target: string
   id: string
   owner: string
   intent: accountTypes.AntigravityChatSignInIntent
@@ -98,9 +100,13 @@ export function startAntigravityChatSignIn(
   if (automaticWrite) {
     throw new Error('Antigravity is switching accounts. Try signing in again in a moment.')
   }
+  const target = JSON.stringify([intent, host.profile?.userDataDir, host.profile?.account?.id])
   if (active) {
     if (active.owner !== owner) {
       throw new Error('Antigravity sign-in is already in progress in another client.')
+    }
+    if (active.target !== target) {
+      throw new Error('Another Antigravity sign-in is in progress.')
     }
     if (!running(active)) {
       throw new Error('The last Antigravity sign-in is still stopping. Try again in a moment.')
@@ -109,6 +115,7 @@ export function startAntigravityChatSignIn(
   }
   const current: Flow = {
     id: randomUUID(),
+    target,
     owner,
     intent,
     ended: new AbortController(),
@@ -230,31 +237,20 @@ async function runAgyLogin(
   agy.stdout.on('data', read)
   agy.stderr.on('data', read)
   agy.stdin.on('error', () => {})
-  const stop = (): void => void agy.kill()
-  signal.addEventListener('abort', stop, { once: true })
-  try {
-    const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
-      (resolve, reject) => {
-        agy.once('error', reject)
-        agy.once('close', (code, exitSignal) => resolve({ code, signal: exitSignal }))
-      }
-    )
-    if (exit.code === 0 && !signal.aborted) {
-      return null
-    }
-    const beforeLink = !current.link
-    if (!signal.aborted) {
-      const exitLabel =
-        exit.code !== null ? `code ${exit.code}` : `signal ${exit.signal ?? 'unknown'}`
-      const summary = signInFailure.agyLoginLogSummary(tail, { truncated: tailTruncated })
-      console.warn(
-        `[antigravity] agy ${args.join(' ')} exited ${beforeLink ? 'before' : 'after'} sign-in link (${exitLabel})${summary ? `: ${summary}` : ''}`
-      )
-    }
-    return { tail, truncated: tailTruncated, beforeLink, exited: exit.code !== null }
-  } finally {
-    signal.removeEventListener('abort', stop)
+  const exit = await waitForAgyLoginExit(agy, signal)
+  if (exit.code === 0 && !signal.aborted) {
+    return null
   }
+  const beforeLink = !current.link
+  if (!signal.aborted) {
+    const exitLabel =
+      exit.code !== null ? `code ${exit.code}` : `signal ${exit.signal ?? 'unknown'}`
+    const summary = signInFailure.agyLoginLogSummary(tail, { truncated: tailTruncated })
+    console.warn(
+      `[antigravity] agy ${args.join(' ')} exited ${beforeLink ? 'before' : 'after'} sign-in link (${exitLabel})${summary ? `: ${summary}` : ''}`
+    )
+  }
+  return { tail, truncated: tailTruncated, beforeLink, exited: exit.code !== null }
 }
 
 function receiveLine(current: Flow, line: string): void {

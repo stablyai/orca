@@ -1,9 +1,9 @@
-import { mkdir, opendir, writeFile } from 'node:fs/promises'
-import { dirname, join, sep } from 'node:path'
+import { open, opendir } from 'node:fs/promises'
+import { basename, dirname, join, sep } from 'node:path'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import { AGY_HOME_SKILL_FOLDERS } from '../antigravity-chat-user-skills'
-import { readBoundedUserFile } from '../antigravity-orca-home-config-sync'
+import { openPinnedSubdirectory, readBoundedUserFile } from '../antigravity-orca-home-config-sync'
 import { getAntigravityManagedCommand, getAntigravityManagedScriptPath } from '../hook-command'
 import { refreshAntigravityHookEntries } from '../hook-entry-refresh'
 import { getAntigravityDefaultTimeoutSeconds } from '../hook-timeout-policy'
@@ -11,24 +11,29 @@ import { ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME as CLI } from './antigravity-prof
 
 const configFiles = ['skills.json', 'mcp_config.json', 'config.json', 'hooks.json']
 const selectors =
-  /^(auth|authentication|modelProvider|gateway|selectedAuthType|authType|authMethod|idToken|apiKey|accessToken|refreshToken|credentials)$/i
+  /^(auth|authentication|modelProvider|gateway|selectedAuthType|authType|authMethod|apiKey|credentials|authorization|env)$|(?:headers|token|secret|password|privatekey)$/i
 
 function settings(bytes: Buffer) {
-  const parsed: unknown = parseJsonWithoutByteOrderMark(bytes.toString())
+  let parsed: unknown
+  try {
+    parsed = parseJsonWithoutByteOrderMark(bytes.toString())
+  } catch {
+    throw new Error('Invalid Antigravity configuration')
+  }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Invalid Antigravity configuration')
   }
   return Buffer.from(
     JSON.stringify(parsed, (key, value) =>
-      selectors.test(key.replaceAll('_', '')) ? undefined : value
+      selectors.test(key.replace(/[-_]/g, '')) ? undefined : value
     )
   )
 }
 
 async function sourceEntry(root: string, path: string) {
   let entry
-  let current = root
-  for (const segment of path.split(sep)) {
+  let current = dirname(root)
+  for (const segment of [basename(root), ...path.split(sep)]) {
     current = join(current, segment)
     entry = await lstatIfPresent(current)
     if (!entry) {
@@ -49,12 +54,10 @@ export async function seedAntigravityProfile(
   profileDir: string,
   userHome: string,
   signal: AbortSignal,
+  assertReserved: () => Promise<void>,
   prior?: string
 ) {
   const external = join(userHome, '.gemini')
-  if ((await lstatIfPresent(external))?.isSymbolicLink()) {
-    throw new Error('Linked Gemini home')
-  }
   let remaining = 4 * 1024 * 1024
   const copy = async (path: string, root = external) => {
     signal.throwIfAborted()
@@ -76,7 +79,10 @@ export async function seedAntigravityProfile(
     ) {
       return
     }
-    if (path === join(CLI, 'settings.json') || path === join('config', 'config.json')) {
+    if (
+      path === join(CLI, 'settings.json') ||
+      configFiles.some((name) => path === join('config', name))
+    ) {
       bytes = settings(bytes)
     }
     if (path === join('config', 'hooks.json')) {
@@ -88,10 +94,30 @@ export async function seedAntigravityProfile(
         )
       )
     }
-    const destination = join(profileDir, path)
-    await sourceEntry(profileDir, path)
-    await mkdir(dirname(destination), { recursive: true, mode: 0o700 })
-    await writeFile(destination, bytes, { flag: 'wx', mode: 0o600 })
+    const segments = [basename(profileDir), ...path.split(sep)]
+    const file = segments.pop()!
+    await assertReserved()
+    const pinned = await openPinnedSubdirectory(dirname(profileDir), segments, {
+      create: true,
+      rejectLinks: true
+    })
+    if (!pinned) {
+      throw new Error('Unsafe profile directory')
+    }
+    try {
+      await pinned.assertStillContained()
+      await assertReserved()
+      const handle = await open(join(pinned.dirPath, file), 'wx', 0o600)
+      try {
+        await assertReserved()
+        await pinned.assertStillContained()
+        await handle.writeFile(bytes)
+      } finally {
+        await handle.close()
+      }
+    } finally {
+      await pinned.close()
+    }
   }
   await copy(join(CLI, 'installation_id'), prior ?? external)
   for (const path of [
@@ -117,6 +143,13 @@ export async function seedAntigravityProfile(
       signal.throwIfAborted()
       if (++entries > 512) {
         throw new Error('Too many Antigravity profile inputs')
+      }
+      if (
+        /^\.|secret|credential|password|token|id_rsa|id_ed25519|\.(pem|key|p12|pfx)$/i.test(
+          entry.name
+        )
+      ) {
+        continue
       }
       const path = join(folder, entry.name)
       if (entry.isDirectory() && path.split(sep).length <= 6) {

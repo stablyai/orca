@@ -104,7 +104,7 @@ export async function publishPosixCredentialFile(
   expected: string | null,
   readRaw: (file: string) => Promise<string | null>,
   parseCredential: (raw: string) => AntigravityNativeCredential,
-  beforeWrite?: () => void
+  beforeWrite?: () => void | Promise<void>
 ): Promise<void> {
   const paths = credentialStagePaths(path)
   await ensurePrivateStageDir(paths.stageDir)
@@ -133,7 +133,7 @@ export async function publishPosixCredentialFile(
         throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
       }
       if (expected === null && !isPrivateEmptyFile(await lstatBigIntOrNull(path))) {
-        beforeWrite?.()
+        await beforeWrite?.()
         if (!(await linkFileWithoutOverwrite(temp, path))) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
@@ -236,7 +236,7 @@ export async function publishPosixCredentialFile(
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
         if (beforeWrite || expected === null) {
-          beforeWrite?.()
+          await beforeWrite?.()
           if (!(await linkFileWithoutOverwrite(temp, path))) {
             throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
           }
