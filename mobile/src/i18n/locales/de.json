@@ -428,7 +428,6 @@
     },
     "composer": {
       "addToMessage": "Zur Nachricht hinzufügen",
-      "attachImage": "Bild anhängen",
       "askAnything": "Frag, was du möchtest",
       "cancelEditing": "Bearbeitung abbrechen",
       "saveEditedMessage": "Bearbeitete Nachricht speichern",
@@ -438,6 +437,7 @@
       "sendSteerQueued": "Wartende steuern",
       "sendQueueHint": "Läuft nach dem aktuellen Durchgang",
       "sendSteerHint": "Fließt in das ein, was der Agent gerade tut",
+      "attachImage": "Bild anhängen",
       "promptSuggestionHint": "Nach rechts wischen, um Vorschlag anzunehmen",
       "acceptPromptSuggestion": "Vorschlag annehmen"
     },
@@ -972,7 +972,8 @@
       "imageCountLimit": "Pro Nachricht sind bis zu {{max}} Bilder möglich. Entferne andere Bilder oder teile den Screenshot auf.",
       "disconnected": "Anhängen fehlgeschlagen (nicht verbunden)",
       "imageTooLarge": "Bild zum Anhängen zu groß",
-      "permissionDenied": "Zugriff auf Fotos verweigert"
+      "permissionDenied": "Zugriff auf Fotos verweigert",
+      "cameraPermissionDenied": "Zugriff auf Kamera verweigert"
     },
     "textAttachmentPreview": {
       "unreadableReply": "Die Antwort zum Anhang ist nicht lesbar. Erneut versuchen.",
@@ -4279,10 +4280,11 @@
       "commands": "Befehle",
       "plan": "Zuerst planen",
       "goal": "Ziel festlegen",
-      "files": "Dateien",
-      "photos": "Fotos",
       "skills": "Skills",
-      "workspaceFile": "Datei im Arbeitsbereich"
+      "workspaceFile": "Datei im Arbeitsbereich",
+      "takePhoto": "Foto aufnehmen",
+      "files": "Dateien",
+      "photos": "Fotos"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Im Terminal fortsetzen"
@@ -4566,7 +4568,8 @@
       "attachFailed": "Anhängen fehlgeschlagen",
       "disconnected": "Anhängen fehlgeschlagen (Verbindung getrennt)",
       "imageTooLarge": "Bild zu groß zum Anhängen",
-      "permissionDenied": "Zugriff auf Fotos verweigert"
+      "permissionDenied": "Zugriff auf Fotos verweigert",
+      "cameraPermissionDenied": "Zugriff auf Kamera verweigert"
     },
     "useMarkdownActions": {
       "copyFailed": "Kopieren fehlgeschlagen",
@@ -4792,6 +4795,12 @@
       "worktreeDeleted": "Der Worktree wurde gelöscht.",
       "projectRemoved": "Das Projekt wurde aus Orca entfernt.",
       "folderWorkspaceRemoved": "Der Ordner-Arbeitsbereich wurde entfernt."
+    },
+    "nativeChatAddContext": {
+      "attachSelected": "Anhängen ({{count}})",
+      "choosePhotos": "Fotos auswählen",
+      "recentPhoto": "Aktuelles Foto",
+      "recentPhotos": "Neueste Fotos"
     },
     "nativeChatView": {
       "loading": "Unterhaltung wird geladen…",

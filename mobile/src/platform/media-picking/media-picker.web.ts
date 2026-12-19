@@ -15,6 +15,7 @@ import {
   type NativeVerbs
 } from '../../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
 import {
+  CameraPermissionError,
   ImageLibraryPermissionError,
   MobileFileTooLargeError,
   MobilePickedFileGoneError,
@@ -70,7 +71,11 @@ async function pickImageItems(
   try {
     return await verbs.pickMedia(source, multiple)
   } catch (error) {
-    throw mapImageMediaVerbError(error)
+    const deniedCamera =
+      source === 'camera' &&
+      error instanceof NativeVerbError &&
+      error.reason === 'native_media_permission_denied'
+    throw deniedCamera ? new CameraPermissionError() : mapImageMediaVerbError(error)
   }
 }
 
@@ -176,6 +181,25 @@ async function* readPickedFiles(
   }
 }
 
+function recentPhotosPicker(verbs: NativeVerbs): MediaPicker['pickRecentPhotos'] {
+  if (!verbs.canPickMedia || !verbs.canPickRecentPhotos) {
+    return null
+  }
+  return async () => {
+    const { items } = await verbs.pickRecentPhotos()
+    if (items.length === 0) {
+      return null
+    }
+    return {
+      recentPhotos: {
+        [Symbol.asyncIterator]: () => readPicked(verbs, items, 'library')
+      },
+      // Releasing a handle the reader already released is a normal false.
+      release: () => void releaseAllStagedMedia(verbs, items)
+    }
+  }
+}
+
 function goneWhenUnknown(error: unknown): never {
   throw error instanceof NativeVerbError && error.reason === 'native_media_handle_unknown'
     ? new MobilePickedFileGoneError()
@@ -244,6 +268,9 @@ export function useMediaPicker(): MediaPicker {
           throwCapturedSkippedFileError(skipped)
         }
       }),
+      recentPhotos: null,
+      pickRecentPhotos: recentPhotosPicker(verbs),
+      canTakePhoto: verbs.canPickMedia && verbs.canTakePhoto,
       ...(verbs.canPickMedia ? { pickStagedFiles: () => stagedFiles(verbs) } : {})
     }),
     [verbs]

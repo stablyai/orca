@@ -164,12 +164,8 @@ export function MobileQueuedMessageComposer({
         }}
         attachments={[...inputs.images]}
         onRemoveAttachment={editor.imagesCapable ? editor.removeImage : undefined}
-        onAttachImage={
-          editor.imagesCapable && canUpload
-            ? () => {
-                void images.attachImage('library')
-              }
-            : undefined
+        onAttachImages={
+          editor.imagesCapable && canUpload ? (pick) => void images.attachImage(pick) : undefined
         }
         onPasteImages={
           editor.imagesCapable && canUpload ? (paste) => void images.attachImage(paste) : undefined
