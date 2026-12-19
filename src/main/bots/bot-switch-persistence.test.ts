@@ -1,6 +1,6 @@
 import { beginBotSwitch, openBotSwitchJournal } from './bot-switch-journal'
 import { reconcileSwitchHome } from '../runtime/agent-session/installation/bot-switch-recovery'
-import { botSwitchLaunch } from './bot-provider-coordination'
+import { chatSelection, botSwitchLaunch } from './bot-provider-coordination'
 import { BotChatTargets } from '../../shared/rpc-contract/bots-params'
 import { link, mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -14,6 +14,20 @@ import {
   UncertainBotSwitchError,
   type BotStore
 } from './bot-controller-store'
+
+it('retains staged model and permissions when changing only effort', () => {
+  const previous = {
+    agent: 'claude',
+    permissionMode: 'ask',
+    options: { model: 'example', effort: 'medium' }
+  }
+  expect(
+    chatSelection('codex', { agent: 'claude', effort: 'low' }, previous).targetSelection
+  ).toEqual({ ...previous, options: { model: 'example', effort: 'low' } })
+  expect(chatSelection('codex', { agent: 'gemini' }, previous).targetSelection).toEqual({
+    agent: 'gemini'
+  })
+})
 
 it('rejects a newly paused bot and distinguishes a failed rollback from a durable one', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-switch-'))
@@ -45,18 +59,27 @@ it('rejects a newly paused bot and distinguishes a failed rollback from a durabl
         }
       }
     }
-    const save = (filesystem = localBotHomeFilesystem) =>
+    const save = (filesystem = localBotHomeFilesystem, switchSignal?: AbortSignal) =>
       saveBotHomeChange(
         { filesystem, botsRoot: () => root },
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the store read, save and flush ports participate in a Home write.
         store as unknown as BotStore,
         initial.id,
         'owner',
-        { sessionId: 'home', agent: 'claude', expectedSetup: initial, switchCommit: commit },
+        {
+          sessionId: 'home',
+          agent: 'claude',
+          expectedSetup: initial,
+          switchCommit: commit,
+          switchSignal
+        },
         { agent: 'claude', launch: null }
       )
     await expect(save()).rejects.toBeInstanceOf(StaleBotSetupError)
     current.paused = false
+    await expect(save(localBotHomeFilesystem, AbortSignal.abort())).rejects.toBeInstanceOf(
+      StaleBotSetupError
+    )
     const metadata = join(root, initial.id, 'bot.json')
     const original = await readFile(metadata, 'utf8')
     await expect(save({ ...localBotHomeFilesystem, readText: async () => null })).rejects.toThrow(
@@ -109,6 +132,7 @@ it('repairs the Home provider on restart before retiring the interrupted switch'
     const initial = makeTestBot({ id: 'test', folder: 'test', agent: 'codex' })
     const store = {
       getRecord: () => null,
+      flushBotSwitch: async () => {},
       updateRecord: async () => {
         throw new Error('unexpected update')
       }

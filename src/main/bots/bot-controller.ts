@@ -6,6 +6,7 @@ import {
   type BotHomeAgentUpdate,
   type BotStore,
   findBotDeleteWorkspace,
+  checkedDeleteHome,
   persistBotStore,
   requireBotStore,
   type BotHomeFollowChanges,
@@ -31,7 +32,6 @@ import {
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from './bot-offer-creation'
 import {
-  assertBotOwnsHome,
   type BotHomeFilesystem,
   botHomeFolder,
   serializeBotHomeWrite,
@@ -324,19 +324,18 @@ export class BotController {
     })
   }
 
-  delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {
+  async delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {
     const { botId, deleteFolder } = params
+    const check = () => checkedDeleteHome(this.deps, botId, includePending, deleteFolder)
+    const original = await this.serialize(check)
+    await this.deps.deleteBotAutomations(botId)
+    // Group history can wait for recovery on the same Home queue.
+    await this.deps.leaveBotGroups?.(botId)
     return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
-      const bot = requireStoredBot(store, botId, includePending)
-      const folderPath = botHomeFolder(bot, this.deps.botsRoot())
-      if (deleteFolder) {
-        await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)
+      const { store, bot, folderPath } = await check()
+      if (folderPath !== original.folderPath) {
+        throw new Error('Bot folder changed during deletion')
       }
-      // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
-      await this.deps.deleteBotAutomations(botId)
-      // Before its workspace goes, so its group turns freeze and a room it anchored moves.
-      await this.deps.leaveBotGroups?.(botId)
       // Missing after a by-hand removal or an earlier failed delete; either way, go on.
       const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
       if (workspace) {

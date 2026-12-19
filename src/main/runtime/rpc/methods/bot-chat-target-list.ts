@@ -103,7 +103,7 @@ export function targets(
   const candidates = roomId
     ? []
     : bots.flatMap((bot) =>
-        readBotChatsNow(runtime, bot, null, false, only).flatMap((chat) =>
+        readBotChatsNow(runtime, bot, null, true, only).flatMap((chat) =>
           chat.homeOf && chat.homeOf !== 'owner'
             ? []
             : row(bot, chat.id, chat.home ? 'home' : 'side')

@@ -193,7 +193,7 @@ async function switchBot(ctx: RpcContext, change: Change) {
       return result('unsupported')
     }
     const saved = await batch.save(() =>
-      coordination.saveBotDefault(ctx.runtime.bots, bot, homeId, owner, agent, launch)
+      coordination.saveBotDefault(ctx.runtime.bots, bot, homeId, owner, agent, launch, ctx.signal)
     )
     committed = saved.providerSwitchCommit === owner
     if (!committed || saved.agent !== agent || saved.chatSessionId !== bot.chatSessionId) {
@@ -247,9 +247,11 @@ async function stageOne(
   }
   const host = sessions.requireStructuredSessionHost(ctx, sessionId)
   sessions.requireStructuredAgentAudience(ctx, agent)
-  const options = { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
-  const targetSelection =
-    agent === before.active ? null : { agent, ...(model || effort ? { options } : {}) }
+  const { options, targetSelection } = coordination.chatSelection(
+    before.active,
+    change,
+    host.deps.store.getRecord(sessionId)?.stagedTargetSelection
+  )
   const accepted = targetSelection
     ? filterSupportedSwitchOptions(host.deps.agents, agent, options)
     : readAgentSessionRecordStore()?.getRecord(sessionId)?.options

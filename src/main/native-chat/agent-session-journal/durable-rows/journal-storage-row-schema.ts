@@ -37,7 +37,14 @@ const createEnvelope = () => ({
 const provenance = { ownerFence: value, executionOwner: value, echoOf: value }
 const legacyOptions = lazyZodSchema(() => z.record(z.string(), z.unknown()).optional())
 const targetSelection = lazyZodSchema(() =>
-  z.object({ agent: value, options: legacyOptions, permissionMode: value, botChatOnly: value })
+  z.object({
+    agent: value,
+    options: legacyOptions,
+    permissionMode: value,
+    botChatOnly: value,
+    modelLabel: value,
+    changedBy: value
+  })
 )
 
 const createItemMutation = () => ({

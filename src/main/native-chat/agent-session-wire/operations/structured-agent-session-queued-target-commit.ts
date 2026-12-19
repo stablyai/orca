@@ -272,12 +272,11 @@ export function createHostSwitchHandoverHooks(
         : match && (derived ? stExt : !stExt)
           ? st.changedBy
           : undefined
-      const source =
-        derived || admittedExternal
+      const source = target.botChatOnly
+        ? ('bot-chat-only' as const)
+        : derived || admittedExternal
           ? ('default-follow' as const)
-          : target.botChatOnly
-            ? ('bot-chat-only' as const)
-            : undefined
+          : undefined
       await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
         provider: target.agent,
         accountHome: existing.accountHome,

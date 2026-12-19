@@ -1,3 +1,4 @@
+import { AgentSessionChangeOriginSchema } from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
 import type { JournalKeyedMap, JournalKeyedSet } from '../journal-keyed-storage'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
@@ -81,7 +82,9 @@ const card = lazyZodSchema(() =>
         agent: z.string(),
         options: z.record(z.string(), z.string()).optional(),
         permissionMode: z.string().optional(),
-        botChatOnly: z.literal(true).optional()
+        botChatOnly: z.literal(true).optional(),
+        modelLabel: z.string().optional(),
+        changedBy: AgentSessionChangeOriginSchema.optional()
       })
       .optional()
   })

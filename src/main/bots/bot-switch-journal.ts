@@ -21,7 +21,7 @@ export type ConfirmBotSwitch = (request: {
   signal?: AbortSignal
 }) => Promise<boolean>
 
-type Store = Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>
+type Store = Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord' | 'flushBotSwitch'>
 type Publish = (sessionId: string) => void | Promise<void>
 type Slot = {
   blocked?: (session: string) => boolean
@@ -31,11 +31,11 @@ type Slot = {
   cleanup?: boolean
   active: Map<string, number>
 }
-const slots = new WeakMap<Store, Slot>()
+const slots = new WeakMap<object, Slot>()
 const openings = new WeakMap<Store, Promise<void>>()
 
 // Reserve synchronously through the last asynchronous write. A batch cannot snapshot an in-flight pick.
-export function enterBotChat(store: Store, session: string, owner?: string) {
+export function enterBotChat(store: object, session: string, owner?: string) {
   const slot = slots.get(store)
   if (!slot) {
     return () => {}
@@ -280,6 +280,9 @@ function ownBatch(store: Store, slot: Slot, batch: Batch, repair?: Repair) {
   const complete = async (committed: boolean, publish: Publish) => {
     if (!committed) {
       await restore(store, batch)
+      if (batch.rows.length) {
+        await store.flushBotSwitch(batch.rows[0].session)
+      }
     }
     await repair?.(batch.bot)
     await publishSwitchSeats(pending, committed, publish)

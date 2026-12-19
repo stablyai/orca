@@ -22208,7 +22208,7 @@
         "shrinkQueue": "대기 중인 메시지를 삭제하거나 전달될 때까지 기다린 후 다시 시도하세요.",
         "messageTooLarge": "메시지 하나의 한도인 256KB를 초과합니다.",
         "shortenMessage": "줄이거나 나눈 다음 다시 보내세요.",
-        "botSwitchPending": "봇의 제공업체 변경이 끝나면 다시 시도하세요.",
+        "botSwitchPending": "봇의 제공업체 변경이 끝나면 다시 시도하세요. 문제가 지속되면 호스트 소유자에게 복구 상태 확인 및 Orca 재시작을 요청하세요.",
         "optionRejected": "에이전트가 이 설정을 받아들이지 않았습니다.",
         "goalsUnsupported": "이 에이전트는 목표를 지원하지 않습니다.",
         "goalsDisabled": "이 에이전트의 설정에서 목표 기능이 꺼져 있어 목표가 변경되지 않았습니다.",

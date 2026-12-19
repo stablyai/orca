@@ -23279,7 +23279,7 @@
         "shrinkQueue": "請刪除一則排隊的訊息，或等待其送達，然後重試。",
         "messageTooLarge": "已超過每則訊息 256 KB 的上限。",
         "shortenMessage": "請縮短或分割內容後再重新傳送。",
-        "botSwitchPending": "請等待機器人完成供應商切換，然後再試一次。",
+        "botSwitchPending": "請等待機器人完成供應商切換，然後再試一次。 如果問題持續，請主機擁有者檢查復原狀況並重新啟動 Orca。",
         "optionRejected": "代理程式未接受此設定。",
         "goalsUnsupported": "此代理程式不支援目標。",
         "goalsDisabled": "此代理程式的設定已停用目標功能，因此未變更目標。",

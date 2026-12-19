@@ -14,7 +14,7 @@ import {
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { readBotHomePicture } from './bot-avatar-revision'
-import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
@@ -87,13 +87,21 @@ export async function saveBotHomeChange(
   store: BotStore,
   botId: string,
   of: BotHomeOf,
-  { followedMode, onlyIfSameHomeRoot, expectedSetup, switchCommit, ...pointer }: BotHomeSave,
+  {
+    followedMode,
+    onlyIfSameHomeRoot,
+    expectedSetup,
+    switchCommit,
+    switchSignal,
+    ...pointer
+  }: BotHomeSave,
   agentUpdate?: BotHomeAgentUpdate
 ): Promise<{ previous: Bot; next: Bot }> {
   const agent = typeof agentUpdate === 'string' ? agentUpdate : agentUpdate?.agent
   const launch = typeof agentUpdate === 'object' ? agentUpdate.launch : undefined
   const bot = requireStoredBot(store, botId)
   if (
+    switchSignal?.aborted ||
     (switchCommit && bot.paused) ||
     (expectedSetup &&
       (expectedSetup.agent !== bot.agent ||
@@ -133,6 +141,7 @@ export async function saveBotHomeChange(
   }
   const now = Date.now()
   const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer, now) }
+  switchSignal?.throwIfAborted()
   const next: Bot = {
     ...placed,
     ...(switchCommit ? { providerSwitchCommit: switchCommit } : {}),
@@ -202,6 +211,7 @@ export class StaleBotSetupError extends Error {}
 export type BotHomeSave = BotHomePointer & {
   followedMode?: BotHomeFollowEntry
   switchCommit?: string
+  switchSignal?: AbortSignal
   expectedSetup?: Pick<Bot, 'agent' | 'launch'>
   onlyIfSameHomeRoot?: (sessionId: string) => string
 }
@@ -285,4 +295,23 @@ export function findBotDeleteWorkspace(
       ? workspaces.find((entry) => !entry.connectionId && entry.folderPath === folderPath)
       : undefined)
   )
+}
+
+export async function checkedDeleteHome(
+  deps: {
+    getStore: () => RuntimeStore | null
+    botsRoot: () => string
+    filesystem: BotHomeFilesystem
+  },
+  botId: string,
+  includePending: boolean,
+  deleteFolder = false
+) {
+  const store = requireBotStore(deps.getStore())
+  const bot = requireStoredBot(store, botId, includePending)
+  const folderPath = botHomeFolder(bot, deps.botsRoot())
+  if (deleteFolder) {
+    await assertBotOwnsHome(deps.filesystem, folderPath, botId)
+  }
+  return { store, bot, folderPath }
 }

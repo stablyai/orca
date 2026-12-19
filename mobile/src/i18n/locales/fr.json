@@ -4825,7 +4825,7 @@
       "notDoneStopTask": "La tâche en arrière-plan n'a pas été arrêtée.",
       "notDoneStopTasks": "Les tâches en arrière-plan n'ont pas été arrêtées.",
       "openCurrentConversation": "Ouvrez la conversation actuelle pour continuer.",
-      "botSwitchPending": "Attendez que le bot ait fini de changer de fournisseur, puis réessayez.",
+      "botSwitchPending": "Attendez que le bot ait fini de changer de fournisseur, puis réessayez. Si le problème persiste, demandez au propriétaire de vérifier la récupération et de redémarrer Orca.",
       "optionRejected": "L'agent n'a pas accepté ce réglage.",
       "outcomeUnknown": "Orca n'a pas pu confirmer ce qui s'est passé. Vérifiez le chat.",
       "ownerUnproven": "L'agent précédent de ce chat est peut-être encore en cours d'exécution.",

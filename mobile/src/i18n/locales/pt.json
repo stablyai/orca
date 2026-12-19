@@ -4825,7 +4825,7 @@
       "notDoneStopTask": "A tarefa em segundo plano não foi interrompida.",
       "notDoneStopTasks": "As tarefas em segundo plano não foram interrompidas.",
       "openCurrentConversation": "Abra a conversa atual para continuar.",
-      "botSwitchPending": "Aguarde o bot concluir a troca de provedor e tente novamente.",
+      "botSwitchPending": "Aguarde o bot concluir a troca de provedor e tente novamente. Se persistir, peça ao responsável pelo computador que verifique a recuperação e reinicie o Orca.",
       "optionRejected": "O agente não aceitou esta configuração.",
       "outcomeUnknown": "O Orca não conseguiu confirmar o que aconteceu. Verifique o chat.",
       "ownerUnproven": "O agente anterior deste chat pode ainda estar em execução.",

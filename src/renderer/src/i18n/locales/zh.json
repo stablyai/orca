@@ -22080,7 +22080,7 @@
         "shrinkQueue": "请删除一条排队的消息，或等待其送达，然后重试",
         "messageTooLarge": "超过了单条消息 256 KB 的上限",
         "shortenMessage": "请缩短或拆分后再发送",
-        "botSwitchPending": "请等待机器人完成提供商切换，然后重试。",
+        "botSwitchPending": "请等待机器人完成提供商切换，然后重试。 如果问题持续，请让主机所有者检查恢复情况并重启 Orca。",
         "optionRejected": "智能体未接受此设置",
         "goalsUnsupported": "此智能体不支持目标",
         "goalsDisabled": "此智能体的配置中已关闭目标功能，因此未更改目标",

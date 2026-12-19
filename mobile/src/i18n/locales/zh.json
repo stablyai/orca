@@ -4693,7 +4693,7 @@
       "notDoneStopTask": "后台任务未停止",
       "notDoneStopTasks": "后台任务未停止",
       "openCurrentConversation": "请打开当前对话以继续",
-      "botSwitchPending": "请等待机器人完成提供商切换，然后重试。",
+      "botSwitchPending": "请等待机器人完成提供商切换，然后重试。 如果问题持续，请让主机所有者检查恢复情况并重启 Orca。",
       "optionRejected": "智能体未接受此设置",
       "outcomeUnknown": "Orca 无法确认发生了什么。请查看聊天",
       "ownerUnproven": "此聊天之前的智能体可能仍在运行",

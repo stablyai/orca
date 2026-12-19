@@ -4693,7 +4693,7 @@
       "notDoneStopTask": "背景任務未停止。",
       "notDoneStopTasks": "背景任務未停止。",
       "openCurrentConversation": "請開啟目前對話以繼續。",
-      "botSwitchPending": "請等待機器人完成供應商切換，然後再試一次。",
+      "botSwitchPending": "請等待機器人完成供應商切換，然後再試一次。 如果問題持續，請主機擁有者檢查復原狀況並重新啟動 Orca。",
       "optionRejected": "代理程式未接受此設定。",
       "outcomeUnknown": "Orca 無法確認發生了什麼。請檢視聊天。",
       "ownerUnproven": "此聊天之前的代理程式可能仍在執行。",

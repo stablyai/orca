@@ -209,8 +209,8 @@ export function listPendingBotGroupTurns(
       ? this.db.prepare('SELECT operation_id FROM bot_group_pending').all()
       : this.db
           .prepare(`SELECT p.operation_id FROM bot_group_pending p
-        JOIN bot_group_operations o ON o.operation_id = p.operation_id
-        JOIN bot_group_messages m ON m.id = o.message_id
+        CROSS JOIN bot_group_operations o ON o.operation_id = p.operation_id
+        CROSS JOIN bot_group_messages m ON m.id = o.message_id
         WHERE EXISTS (SELECT 1 FROM json_each(m.record, '$.turns') t
           WHERE t.value ->> '$.sessionId' = ? AND t.value ->> '$.operationId' = p.operation_id)`)
           .all(sessionId)

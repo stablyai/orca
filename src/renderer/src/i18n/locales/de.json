@@ -23284,7 +23284,7 @@
         "shrinkQueue": "Eine Nachricht aus der Warteschlange löschen oder warten, bis eine Nachricht übermittelt wurde, und anschließend erneut versuchen.",
         "messageTooLarge": "Sie überschreitet das Limit von 256 KB pro Nachricht.",
         "shortenMessage": "Die Nachricht kürzen oder aufteilen und anschließend erneut senden.",
-        "botSwitchPending": "Warte, bis der Bot den Anbieter gewechselt hat, und versuche es erneut.",
+        "botSwitchPending": "Warte, bis der Bot den Anbieter gewechselt hat, und versuche es erneut. Falls das Problem anhält, bitte den Hostbesitzer, die Wiederherstellung zu prüfen und Orca neu zu starten.",
         "optionRejected": "Der Agent hat diese Einstellung nicht angenommen.",
         "goalsUnsupported": "Dieser Agent unterstützt keine Ziele.",
         "goalsDisabled": "Ziele sind in der Konfiguration dieses Agenten deaktiviert. Das Ziel wurde nicht geändert.",

@@ -109,7 +109,8 @@ export function saveBotDefault(
   homeId: string,
   owner: string,
   agent: Bot['agent'],
-  launch: ReturnType<typeof botSwitchLaunch>
+  launch: ReturnType<typeof botSwitchLaunch>,
+  switchSignal?: AbortSignal
 ) {
   return bots.setHome(
     bot.id,
@@ -119,8 +120,31 @@ export function saveBotDefault(
       agent,
       onlyIfSameHomeRoot: (id) => id,
       switchCommit: owner,
+      switchSignal,
       expectedSetup: { agent: bot.agent, launch: bot.launch }
     },
     { agent, launch }
   )
+}
+
+export function chatSelection(
+  active: string,
+  { agent, model, effort }: { agent: string; model?: string; effort?: string },
+  prior?: Picked
+) {
+  const retained = prior?.agent === agent ? prior : undefined
+  const options = {
+    ...retained?.options,
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {})
+  }
+  const targetSelection =
+    agent === active
+      ? null
+      : {
+          agent,
+          ...(retained?.permissionMode && { permissionMode: retained.permissionMode }),
+          ...(Object.keys(options).length ? { options } : {})
+        }
+  return { options, targetSelection }
 }

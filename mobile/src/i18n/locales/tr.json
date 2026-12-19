@@ -4699,7 +4699,7 @@
       "notDoneStopTask": "Arka plan görevi durdurulamadı.",
       "notDoneStopTasks": "Arka plan görevleri durdurulamadı.",
       "openCurrentConversation": "Devam etmek için mevcut konuşmayı açın.",
-      "botSwitchPending": "Botun sağlayıcı değiştirmesini bekleyip tekrar deneyin.",
+      "botSwitchPending": "Botun sağlayıcı değiştirmesini bekleyip tekrar deneyin. Sorun sürerse bilgisayar sahibinden kurtarma durumunu kontrol edip Orca’yı yeniden başlatmasını isteyin.",
       "optionRejected": "Ajan bu ayarı kabul etmedi.",
       "outcomeUnknown": "Orca ne olduğunu doğrulayamadı. Sohbeti kontrol edin.",
       "ownerUnproven": "Bu sohbetteki önceki ajan hâlâ çalışıyor olabilir.",

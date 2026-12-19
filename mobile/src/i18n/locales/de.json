@@ -4697,7 +4697,7 @@
       "notDoneStopTask": "Die Hintergrundaufgabe wurde nicht gestoppt.",
       "notDoneStopTasks": "Die Hintergrundaufgaben wurden nicht gestoppt.",
       "openCurrentConversation": "Zum Fortfahren die aktuelle Unterhaltung öffnen.",
-      "botSwitchPending": "Warte, bis der Bot den Anbieter gewechselt hat, und versuche es erneut.",
+      "botSwitchPending": "Warte, bis der Bot den Anbieter gewechselt hat, und versuche es erneut. Falls das Problem anhält, bitte den Hostbesitzer, die Wiederherstellung zu prüfen und Orca neu zu starten.",
       "optionRejected": "Der Agent hat diese Einstellung nicht angenommen.",
       "outcomeUnknown": "Orca konnte das Ergebnis nicht bestätigen. Den Chat prüfen.",
       "ownerUnproven": "Der vorherige Agent in diesem Chat läuft möglicherweise noch.",

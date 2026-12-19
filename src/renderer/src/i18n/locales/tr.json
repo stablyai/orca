@@ -23290,7 +23290,7 @@
         "shrinkQueue": "Kuyruktaki bir mesajı silin veya birinin gönderilmesini bekleyin, ardından yeniden deneyin.",
         "messageTooLarge": "Tek mesaj için 256 KB sınırını aşıyor.",
         "shortenMessage": "Kısaltın veya bölün, ardından yeniden gönderin.",
-        "botSwitchPending": "Botun sağlayıcı değiştirmesini bekleyip tekrar deneyin.",
+        "botSwitchPending": "Botun sağlayıcı değiştirmesini bekleyip tekrar deneyin. Sorun sürerse bilgisayar sahibinden kurtarma durumunu kontrol edip Orca’yı yeniden başlatmasını isteyin.",
         "optionRejected": "Ajan bu ayarı kabul etmedi.",
         "goalsUnsupported": "Bu ajan hedefleri desteklemiyor.",
         "goalsDisabled": "Bu ajanın yapılandırmasında hedefler devre dışı olduğu için hedef değiştirilmedi.",

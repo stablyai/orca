@@ -25289,7 +25289,7 @@
         "shrinkQueue": "Exclua uma mensagem da fila ou aguarde o envio de uma delas e tente novamente.",
         "messageTooLarge": "Ela ultrapassa o limite de 256 KB por mensagem.",
         "shortenMessage": "Encurte ou divida a mensagem e envie novamente.",
-        "botSwitchPending": "Aguarde o bot concluir a troca de provedor e tente novamente.",
+        "botSwitchPending": "Aguarde o bot concluir a troca de provedor e tente novamente. Se persistir, peça ao responsável pelo computador que verifique a recuperação e reinicie o Orca.",
         "optionRejected": "O agente não aceitou esta configuração.",
         "goalsUnsupported": "Este agente não aceita objetivos.",
         "goalsDisabled": "Os objetivos estão desativados na configuração deste agente, por isso o objetivo não foi alterado.",

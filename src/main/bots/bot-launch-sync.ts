@@ -1,4 +1,5 @@
 // Propagate updated bot launch settings to the bot's existing home-workspace chats.
+import { sameBotAgentSetup } from '../../shared/bots/bot-agent-setup'
 import type { Bot } from '../../shared/bot-types'
 import {
   isExternalStagedTarget,
@@ -6,7 +7,7 @@ import {
 } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomes } from '../../shared/bots/bot-home-of'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { withBotDefaults } from './bot-provider-coordination'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { LaunchOptionsStageTarget } from '../runtime/agent-session/records/agent-session-record-options'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -15,8 +16,6 @@ import { botHomeRootOf } from './bot-home-chat-name'
 import { botDefaultTarget } from './bot-provider-switch-sync'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import { requireStructuredHost } from './bot-structured-host'
-
-const launchSyncQueues = new Map<string, Promise<void>>()
 
 function excludedNonHomeRoots(
   runtime: OrcaRuntimeService,
@@ -56,11 +55,11 @@ export function syncBotLaunchOptions(
   previousSetup?: Pick<Bot, 'agent' | 'launch'>,
   changedBy?: AgentSessionChangeOrigin
 ): Promise<void> {
-  return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
+  return withBotDefaults(runtime.bots, [botId], async () => {
     try {
       const host = await requireStructuredHost(runtime).catch(() => null)
       const bot = host ? runtime.bots.list().find((entry) => entry.id === botId) : null
-      if (!host || !bot || bot.agent !== committed.agent) {
+      if (!host || !bot || !sameBotAgentSetup(bot, committed)) {
         return
       }
       const settings = runtime.requireStore().getSettings()

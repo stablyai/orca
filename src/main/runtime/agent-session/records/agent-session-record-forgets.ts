@@ -25,6 +25,12 @@ export async function readDeletedChats(
 }
 
 export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
+  async flushBotSwitch(sessionId: string): Promise<void> {
+    await this.journalDatabase.serialize(sessionId, (writer) =>
+      writer.maintain({ kind: 'bot-switch-barrier' })
+    )
+  }
+
   /** Deleted chats: their ids are never reused, their conversations never listed or adopted. */
   readonly deletedChats: DeletedChats
   private readonly loadedLocalFolderWorkspaceIds: Set<string>

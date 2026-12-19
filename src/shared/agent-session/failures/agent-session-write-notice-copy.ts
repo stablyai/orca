@@ -89,7 +89,8 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   shrinkQueue: 'Delete a queued message, or wait for one to go through, then try again.',
   messageTooLarge: 'It is over the 256 KB limit for one message.',
   shortenMessage: 'Shorten or split it, then send it again.',
-  botSwitchPending: 'Wait for the bot to finish switching providers, then try again.',
+  botSwitchPending:
+    'Wait for the bot to finish switching providers, then try again. If this persists, ask the host owner to check switch recovery and restart Orca.',
   optionRejected: "The agent didn't accept this setting.",
   pickDropsApprovals:
     "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent.",

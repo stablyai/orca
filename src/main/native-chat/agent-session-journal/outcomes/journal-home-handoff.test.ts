@@ -9,7 +9,13 @@ it('replays a dispatched Home pick from retained history without a live queue', 
   if (typeof card === 'string' || typeof submission === 'string') {
     throw new Error('Expected a dispatched card and its submission')
   }
-  const targetSelection = { agent: 'codex', options: { model: 'model-a' }, botChatOnly: true }
+  const targetSelection = {
+    agent: 'codex',
+    options: { model: 'model-a' },
+    botChatOnly: true,
+    modelLabel: 'Model A',
+    changedBy: { via: 'cli', at: 1002 }
+  }
   const row = {
     v: 4,
     kind: 'submission',

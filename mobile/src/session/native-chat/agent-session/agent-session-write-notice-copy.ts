@@ -234,7 +234,7 @@ function baseWriteNoticeSentences(
     botSwitchPending: () =>
       t(
         'session.writeNotice.botSwitchPending',
-        'Wait for the bot to finish switching providers, then try again.'
+        'Wait for the bot to finish switching providers, then try again. If this persists, ask the host owner to check switch recovery and restart Orca.'
       ),
     optionRejected: () =>
       t('session.writeNotice.optionRejected', "The agent didn't accept this setting."),
