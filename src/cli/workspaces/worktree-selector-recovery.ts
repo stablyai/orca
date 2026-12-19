@@ -1,4 +1,5 @@
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { RemoteServerSelection } from '../hosts/remote-server-selection'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { attachCliErrorData } from './worktree-setup-decision-recovery'
 
@@ -44,9 +45,21 @@ function suggestForms(selector: string): string[] {
     : [`id:${selector}::<absolute-path>`, `name:${selector}`, `branch:${selector}`]
 }
 
+function listNextStep(server?: RemoteServerSelection): string {
+  const command = `orca worktree ps${server?.flag ? ` ${server.flag}` : ''} --json`
+  if (server?.flag) {
+    return `List the exact values, folder workspaces included, with \`${command}\`; a bare repository id is not a worktree id.`
+  }
+  if (server) {
+    return `List the exact values, folder workspaces included, with \`${command}\` on the paired server selected by ${server.label}; a bare repository id is not a worktree id.`
+  }
+  return `List the exact values, folder workspaces included, with \`${command}\` (add \`--environment <id>\` for a workspace in another environment); a bare repository id is not a worktree id.`
+}
+
 export function worktreeSelectorRecovery(
   selector: string,
-  errorData?: unknown
+  errorData?: unknown,
+  server?: RemoteServerSelection
 ): WorktreeSelectorRecovery | undefined {
   // Creation modes name no workspace, so selector forms would not help.
   if (selector === 'new-child' || selector === 'new-top-level') {
@@ -70,7 +83,7 @@ export function worktreeSelectorRecovery(
       `No Orca workspace matched the worktree selector "${selector}".`,
       ...(suggestions.length > 0 ? [`Did you mean: ${suggestions.join(', ')}`] : []),
       `Valid selector forms: ${WORKTREE_SELECTOR_FORMS.join(', ')}.`,
-      'List the exact values, folder workspaces included, with `orca worktree ps --json` (add `--environment <id>` for a workspace in another environment); a bare repository id is not a worktree id.'
+      listNextStep(server)
     ]
   }
 }
