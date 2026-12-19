@@ -85,8 +85,13 @@ export function useNativeChatModelPickerShortcut(args: {
         return
       }
       const composerScope = trigger.closest<HTMLElement>('[data-native-chat-composer-scope]')
-      const inComposer = Boolean(composerScope?.contains(e.target))
       const targetEl = e.target instanceof Element ? e.target : e.target.parentElement
+      const targetScope =
+        targetEl?.closest<HTMLElement>('[data-native-chat-composer-scope]') ?? null
+      if (targetScope && targetScope !== composerScope) {
+        return
+      }
+      const inComposer = Boolean(composerScope && targetScope === composerScope)
       if (
         !inComposer &&
         targetEl?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')

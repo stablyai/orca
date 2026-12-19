@@ -46,14 +46,17 @@ const opt = (
   kind
 })
 
-function buildSnapshot(settable = true): SessionOptionDescriptor[] {
+function buildSnapshot(
+  settable = true,
+  modelChoices: readonly [string, ...string[]] = ['Sonnet 5.5', 'Opus 5.5']
+): SessionOptionDescriptor[] {
   return [
     opt(
       'model',
       {
         type: 'select',
-        currentValue: 'Sonnet 5.5',
-        choices: ['Sonnet 5.5', 'Opus 5.5'].map((value) => ({ value, label: value }))
+        currentValue: modelChoices[0],
+        choices: modelChoices.map((value) => ({ value, label: value }))
       },
       'model',
       settable
@@ -69,6 +72,15 @@ function buildSnapshot(settable = true): SessionOptionDescriptor[] {
       settable
     )
   ]
+}
+
+function createStaticSurface(initialSnapshot: SessionOptionDescriptor[]): SessionOptionsSurface {
+  return {
+    getSnapshot: () => initialSnapshot,
+    subscribe: () => () => {},
+    setOption: async () => ({ ok: true, snapshot: initialSnapshot }),
+    invokeAction: async () => ({ ok: true, snapshot: initialSnapshot })
+  }
 }
 
 function buildHarnessSwitch(): NativeChatHarnessSwitchControl {
@@ -376,5 +388,92 @@ describe('useNativeChatModelPickerShortcut', () => {
     expect(fireOpenModelPickerShortcut(composer()).defaultPrevented).toBe(false)
     expect(document.querySelector('[cmdk-input]')).toBeNull()
     sheet.unmount()
+  })
+
+  it('ignores shortcuts originating in another composer scope and lets that scope open its own picker', async () => {
+    useAppStore.setState({ keybindings: { 'chat.openModelPicker': ['Mod+/'] } })
+
+    function CrossComposerScopeHarness({
+      withInlinePicker = false
+    }: {
+      withInlinePicker?: boolean
+    }) {
+      const [mainSnapshot] = useState(() => buildSnapshot(true, ['Main Sonnet', 'Main Opus']))
+      const [inlineSnapshot] = useState(() => buildSnapshot(true, ['Inline Haiku', 'Inline Opus']))
+      const [mainSurface] = useState(() => createStaticSurface(mainSnapshot))
+      const [inlineSurface] = useState(() => createStaticSurface(inlineSnapshot))
+
+      return (
+        <TooltipProvider>
+          <div data-native-chat-root="true">
+            <div data-native-chat-composer-scope="main">
+              <textarea aria-label="Main composer" data-testid="main-composer" defaultValue="" />
+              <NativeChatSessionOptionPickers
+                surface={mainSurface}
+                snapshot={mainSnapshot}
+                isWorking={false}
+              />
+            </div>
+            <div data-native-chat-composer-scope="inline-edit">
+              <button type="button" data-testid="inline-action">
+                Inline action
+              </button>
+              {withInlinePicker ? (
+                <NativeChatSessionOptionPickers
+                  surface={inlineSurface}
+                  snapshot={inlineSnapshot}
+                  isWorking={false}
+                />
+              ) : null}
+            </div>
+          </div>
+        </TooltipProvider>
+      )
+    }
+
+    // 1. Without a second picker mounted, chord on non-editable button in inline-edit does not open main picker.
+    const singlePicker = render(<CrossComposerScopeHarness />)
+    const inlineButton = screen.getByRole('button', { name: 'Inline action' })
+    act(() => inlineButton.focus())
+
+    const ignoredEvent = fireOpenModelPickerShortcut(inlineButton)
+    expect(ignoredEvent.defaultPrevented).toBe(false)
+    expect(document.querySelector('[cmdk-input]')).toBeNull()
+    expect(screen.getByRole('button', { name: /Main Sonnet/i }).getAttribute('aria-expanded')).toBe(
+      'false'
+    )
+
+    // Pressing the chord inside main still opens the main picker.
+    const mainComposer = screen.getByTestId('main-composer')
+    act(() => mainComposer.focus())
+    const mainEvent = fireOpenModelPickerShortcut(mainComposer)
+    expect(mainEvent.defaultPrevented).toBe(true)
+    await waitFor(() => {
+      expect(document.querySelector('[cmdk-input]')).not.toBeNull()
+    })
+    expect(screen.getByRole('button', { name: /Main Sonnet/i }).getAttribute('aria-expanded')).toBe(
+      'true'
+    )
+    expect(screen.getByText('Main Opus')).toBeTruthy()
+    singlePicker.unmount()
+
+    // 2. With a second picker mounted inside inline-edit, chord on inline-action opens the inline picker.
+    render(<CrossComposerScopeHarness withInlinePicker />)
+    const inlineButtonTwo = screen.getByRole('button', { name: 'Inline action' })
+    act(() => inlineButtonTwo.focus())
+
+    const inlineEvent = fireOpenModelPickerShortcut(inlineButtonTwo)
+    expect(inlineEvent.defaultPrevented).toBe(true)
+    await waitFor(() => {
+      expect(document.querySelector('[cmdk-input]')).not.toBeNull()
+    })
+    expect(
+      screen.getByRole('button', { name: /Inline Haiku/i }).getAttribute('aria-expanded')
+    ).toBe('true')
+    expect(screen.getByRole('button', { name: /Main Sonnet/i }).getAttribute('aria-expanded')).toBe(
+      'false'
+    )
+    expect(screen.getByText('Inline Opus')).toBeTruthy()
+    expect(screen.queryByText('Main Opus')).toBeNull()
   })
 })
