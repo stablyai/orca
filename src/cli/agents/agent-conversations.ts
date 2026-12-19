@@ -29,6 +29,8 @@ import {
   isUnattachedAgentSessionReadRefusal
 } from '../../shared/agent-session/failures/structured-agent-session-read-refusal'
 
+import type { AgentIdentityResult } from '../../shared/agent-conversations/agent-identity-contracts'
+
 export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
   'agent list': async ({ flags, client, cwd, json }) => {
     const state = getOptionalStringFlag(flags, 'state')
@@ -60,6 +62,12 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
       id: normalizeAgentReference(getRequiredStringFlag(flags, 'id'))
     })
     printResult(result, json, formatAgentShow)
+  },
+  'agent identity': async ({ flags, client, json }) => {
+    const result = await callAgentMethod<AgentIdentityResult>(client, 'agent.identity', {
+      id: normalizeAgentReference(getRequiredStringFlag(flags, 'id'))
+    })
+    printResult(result, json, (identity) => JSON.stringify(identity, null, 2))
   },
   'agent read': async ({ flags, client, json }) => {
     const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')

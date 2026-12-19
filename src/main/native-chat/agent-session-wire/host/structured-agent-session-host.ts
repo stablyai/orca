@@ -277,6 +277,8 @@ export class StructuredAgentSessionHost {
   approveAutoReviewDenial = this.mutations.approveAutoReviewDenial
   setOption = this.mutations.setOption
   changeThreadGoal = this.mutations.changeThreadGoal
+  readExecutionIdentity = this.reads.readExecutionIdentity
+
   readOptions = this.mutations.readOptions
 
   rewind = this.mutations.rewind
