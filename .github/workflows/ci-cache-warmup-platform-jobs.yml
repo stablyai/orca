@@ -123,6 +123,11 @@ jobs:
           node config/scripts/native-build/build-orca-terminal-host.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - uses: ./.github/actions/desktop-rust-cache
+        if: matrix.os == 'windows-2022'
+        with:
+          warm: 'true'
+
       - name: Warm the Windows ARM server launcher
         if: runner.arch == 'ARM64'
         uses: ./.github/actions/prepare-windows-cli-launcher
