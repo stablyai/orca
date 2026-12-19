@@ -1,4 +1,8 @@
 import {
+  AiVaultResumeOtherWorktreeMenu,
+  type AiVaultOtherWorktreeResume
+} from './AiVaultResumeOtherWorktreeMenu'
+import {
   Copy,
   FileJson,
   FolderOpen,
@@ -21,6 +25,7 @@ export function SessionActionMenuItems({
   resumeLabel,
   resumeHidden = false,
   onResume,
+  resumeOtherWorktree,
   onContinueInNewSession,
   onResumeInNewChat,
   onResumeInNewCli,
@@ -43,6 +48,7 @@ export function SessionActionMenuItems({
   resumeLabel: string
   resumeHidden?: boolean
   onResume: () => void
+  resumeOtherWorktree?: AiVaultOtherWorktreeResume
   onContinueInNewSession?: () => void
   onResumeInNewChat?: () => void
   // Offered only on rows native chat owns, where it forks: see ai-vault-session-cli-fork.
@@ -74,6 +80,7 @@ export function SessionActionMenuItems({
     !resumeHidden ||
     onResumeInNewChat ||
     onResumeInNewCli ||
+    resumeOtherWorktree ||
     onCopyResume
   )
   const deleteLabel = t('auto.components.right.sidebar.AiVaultSessionRow.delete', 'Delete')
@@ -107,6 +114,9 @@ export function SessionActionMenuItems({
           <Play className="size-3.5" />
           {resumeLabel}
         </Item>
+      ) : null}
+      {resumeOtherWorktree ? (
+        <AiVaultResumeOtherWorktreeMenu resume={resumeOtherWorktree} menuKind={menuKind} />
       ) : null}
       <AiVaultSessionSurfaceSwitchMenuItems
         action="resume"
