@@ -43,18 +43,15 @@ export async function observeAntigravityTokenFile(
   return raw === null ? null : parseAntigravityNativeCredential(raw)
 }
 
-/** Observes the authoritative Linux file slot first; inspects the app-data unified slot only on
- *  genuine absence when a non-bypassed host fell back from Secret Service (#72761). */
+/** Observes the app-data unified slot first on non-bypassed Linux hosts whenever the app-data
+ *  unified marker is present and the unified token exists (#72761), falling back to the
+ *  authoritative slot only when no unified marker is present or the unified token is absent. */
 export async function observeLinuxFallbackCredential(
   location: AntigravitySlotLocation,
   authoritativeSlot: AntigravityCredentialSlot,
   env: NodeJS.ProcessEnv
 ): Promise<{ slot: AntigravityCredentialSlot; credential: AntigravityNativeCredential | null }> {
   const appDataDir = location.appDataDir ?? join(location.userHome, '.gemini', 'antigravity-cli')
-  const primary = await observeAntigravityTokenFile(appDataDir, authoritativeSlot)
-  if (primary) {
-    return { slot: authoritativeSlot, credential: primary }
-  }
   if (!location.keyringBypassed && authoritativeSlot === 'legacy') {
     const appFlag = await probeLinuxAppDataUnifiedFlag({
       userHome: location.userHome,
@@ -72,7 +69,8 @@ export async function observeLinuxFallbackCredential(
       }
     }
   }
-  return { slot: authoritativeSlot, credential: null }
+  const primary = await observeAntigravityTokenFile(appDataDir, authoritativeSlot)
+  return { slot: authoritativeSlot, credential: primary }
 }
 
 // agy keeps to its token file this long after a keyring timeout, then removes the marker and retries.
@@ -147,12 +145,6 @@ export async function observeLinuxFallbackPresence(
   env: NodeJS.ProcessEnv
 ): Promise<{ slot: AntigravityCredentialSlot; status: 'present' | 'absent' | 'locked' }> {
   const appDataDir = join(homePath, '.gemini', 'antigravity-cli')
-  const primary = await probeFilePresence(
-    join(appDataDir, antigravityTokenFileForSlot(authoritativeSlot))
-  )
-  if (primary !== 'absent') {
-    return { slot: authoritativeSlot, status: primary === 'present' ? 'present' : 'locked' }
-  }
   if (!keyringBypassed && authoritativeSlot === 'legacy') {
     const appFlag = await probeLinuxAppDataUnifiedFlag({
       userHome: homePath,
@@ -172,11 +164,17 @@ export async function observeLinuxFallbackPresence(
       }
     }
   }
-  return { slot: authoritativeSlot, status: 'absent' }
+  const primary = await probeFilePresence(
+    join(appDataDir, antigravityTokenFileForSlot(authoritativeSlot))
+  )
+  return {
+    slot: authoritativeSlot,
+    status: primary === 'present' ? 'present' : primary === 'absent' ? 'absent' : 'locked'
+  }
 }
 
 /** Resolves the slot accessor and flag path for host writes, matching Linux app-data unified
- *  fallback reads when D-Bus is present, the legacy keyring/file are absent, and the app-data
+ *  fallback reads when D-Bus is present, the legacy keyring is absent, and the app-data
  *  unified marker + token file are active. */
 export async function resolveHostWriteSlotAccess(
   location: AntigravitySlotLocation,
@@ -224,11 +222,6 @@ export async function resolveAgyCopySlot(input: {
     return { slot: base, needsFlag: base === 'unified' && keyringBypassed }
   }
   const appDataDir = join(userHome, '.gemini', 'antigravity-cli')
-  if (
-    (await probeFilePresence(join(appDataDir, antigravityTokenFileForSlot('legacy')))) !== 'absent'
-  ) {
-    return { slot: 'legacy', needsFlag: false }
-  }
   const appFlag = await probeLinuxAppDataUnifiedFlag({ userHome, appDataDir, env, platform })
   if (appFlag === 'unreadable') {
     return { slot: 'unreadable', needsFlag: false }

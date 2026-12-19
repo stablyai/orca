@@ -354,3 +354,66 @@ it.skipIf(process.platform === 'win32')(
     expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified-session'))).toBe(false)
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'stays on unified B for reads and chat copy when a unified B -> legacy A switch fails before removing the app unified marker (#72761)',
+  async () => {
+    const unified = (subject: string) =>
+      JSON.stringify({ ...JSON.parse(credential(subject)), unified: true })
+    const root = path.join(home, '.gemini', 'antigravity-cli')
+    const chatHome = path.join(home, 'orca-chat-cancelled')
+    const chatApp = path.join(chatHome, 'antigravity-acp')
+    const legacyFile = path.join(root, 'antigravity-oauth-token')
+    const unifiedFile = path.join(root, 'antigravity-oauth-token-unified')
+    const appFlag = path.join(root, 'antigravity-oauth-token-unified-session')
+    await mkdir(root, { recursive: true })
+    await mkdir(chatApp, { recursive: true })
+    const tokenB = unified('unified-b')
+    const legacyA = credential('legacy-a')
+    await writeFile(unifiedFile, tokenB, { mode: 0o600 })
+    await writeFile(appFlag, '', { mode: 0o600 })
+
+    vi.spyOn(nativeLinuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
+    const backend = createAntigravityHostCredentialBackend(home)
+
+    // 1) Cancellation in beforeWrite (after legacy A is staged, before app unified marker removal).
+    const cancelError = await backend
+      .write(legacyA, tokenB, () => {
+        throw new Error('switch cancelled before marker removal')
+      })
+      .catch((caught: unknown) => caught)
+    expect(cancelError).toBeInstanceOf(Error)
+    expect(cancelError).not.toMatchObject({ published: true })
+    expect(readFileSync(legacyFile, 'utf8')).toBe(legacyA)
+    expect(existsSync(appFlag)).toBe(true)
+    expect((await backend.read())?.contents).toBe(tokenB)
+    expect(await copyAgyLoginIntoOrcaHome(chatHome, home, true)).toBe(true)
+    expect(readFileSync(path.join(chatApp, 'antigravity-oauth-token-unified'), 'utf8')).toBe(tokenB)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified-session'))).toBe(true)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token'))).toBe(false)
+
+    // 2) Flag removal failure at removeUnifiedSessionFlag (EISDIR on directory marker) also stays on B.
+    await rm(appFlag)
+    await mkdir(appFlag)
+    const rmError = await backend.write(legacyA, tokenB).catch((caught: unknown) => caught)
+    expect(rmError).toBeInstanceOf(Error)
+    expect(rmError).not.toMatchObject({ published: true })
+    expect(existsSync(appFlag)).toBe(true)
+    expect((await backend.read())?.contents).toBe(tokenB)
+    expect(await copyAgyLoginIntoOrcaHome(chatHome, home, true)).toBe(true)
+    expect(readFileSync(path.join(chatApp, 'antigravity-oauth-token-unified'), 'utf8')).toBe(tokenB)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified-session'))).toBe(true)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token'))).toBe(false)
+
+    // 3) Once the marker is removable, retrying the switch removes it and switches read + copy to legacy A.
+    await rm(appFlag, { recursive: true })
+    await writeFile(appFlag, '', { mode: 0o600 })
+    await backend.write(legacyA, tokenB)
+    expect(existsSync(appFlag)).toBe(false)
+    expect((await backend.read())?.contents).toBe(legacyA)
+    expect(await copyAgyLoginIntoOrcaHome(chatHome, home, true)).toBe(true)
+    expect(readFileSync(path.join(chatApp, 'antigravity-oauth-token'), 'utf8')).toBe(legacyA)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified'))).toBe(false)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified-session'))).toBe(false)
+  }
+)

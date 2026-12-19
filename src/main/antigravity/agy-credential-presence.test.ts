@@ -324,21 +324,34 @@ describe('antigravity keyring fallback window', () => {
       vi.spyOn(fileCredentials, 'antigravityUsesFileStoreAsync').mockResolvedValue(false)
       vi.spyOn(linuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
 
-      // 1) Unreadable primary legacy token (ELOOP) reports locked instead of falling back to unified.
-      await symlink(legacyPath, legacyPath)
+      // 1) Active app unified marker + unified token stays authoritative even if a pre-cleanup legacy file exists.
+      await writeFile(legacyPath, credential('staged-legacy'), { mode: 0o600 })
+      const slotsUnified: string[] = []
       expect(
-        await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
-      ).toBe('locked')
-      await rm(legacyPath)
+        await agyCredentialPresence(userHome, {
+          env: {},
+          requireConfirmedCredentials: true,
+          onSlot: (s) => slotsUnified.push(s)
+        })
+      ).toBe('present')
+      expect(slotsUnified).toEqual(['unified'])
 
-      // 2) Unreadable unified fallback token (ELOOP) reports locked instead of absent.
+      // 2) Unreadable unified fallback token (ELOOP) reports locked instead of falling back to legacy.
       await rm(unifiedPath)
       await symlink(unifiedPath, unifiedPath)
       expect(
         await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
       ).toBe('locked')
 
-      // 3) ENOTDIR (non-directory app-data path) still counts as definitive absence.
+      // 3) Without the unified marker, an unreadable legacy token (ELOOP) reports locked instead of absent.
+      await rm(appFlagPath)
+      await rm(legacyPath)
+      await symlink(legacyPath, legacyPath)
+      expect(
+        await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
+      ).toBe('locked')
+
+      // 4) ENOTDIR (non-directory app-data path) still counts as definitive absence.
       await rm(canonical, { recursive: true, force: true })
       await writeFile(canonical, 'not-a-dir', { mode: 0o600 })
       expect(
