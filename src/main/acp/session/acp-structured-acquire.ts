@@ -25,6 +25,7 @@ import { notifyAcpAuthObserved } from '../launch/acp-launch-invocation'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
 import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
+import { AcpPermissionReview } from '../requests/acp-permission-review'
 import { acpToolFreeRun, stopAtToolWork } from './acp-tool-free-run'
 import {
   reportAcpReadySessionUpdate,
@@ -82,9 +83,11 @@ export async function acquireAcpStructuredSession(input: {
   const slot = new AcpSessionLaneSlot()
   const options = new AcpStructuredOptions(spec.dialect)
   const titleTracker = new AcpSessionTitleTracker()
+  const reviewer = !launch.toolFree && spec.agent === 'dsh' ? deps.reviewDshDelivery : undefined
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
-    () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
+    () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true,
+    reviewer ? new AcpPermissionReview(sessionId, reviewer) : undefined
   )
   const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
   const {
@@ -123,6 +126,7 @@ export async function acquireAcpStructuredSession(input: {
         if (slot.reattaching) {
           slot.history?.keep('session/update', update)
         }
+        prompts.review?.observeEvent(event, session, slot.reattaching)
         steeringChanged = routeAcpSessionEvent(
           { lane: slot.lane, options, turns: session?.turns },
           event,

@@ -2,7 +2,11 @@ import { RequestPermissionResponseSchema } from '../generated/acp-protocol.gener
 import type { AcpPermissionHandler } from '../protocol/acp-permission-requests'
 import { acpAnswersRequests } from '../launch/acp-launch-permission-modes'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { acpLatestPermissionPick, acpRunningPermission } from '../options/acp-live-permission-mode'
+import {
+  acpLatestPermissionPick,
+  acpPermissionPickVersion,
+  acpRunningPermission
+} from '../options/acp-live-permission-mode'
 import * as childState from '../session/children/acp-structured-child'
 import {
   hasWindowsCwdShadowingLauncher,
@@ -11,8 +15,7 @@ import {
 import { isAcpEditInsideScratchFolder } from './acp-scratch-edit-approval'
 import type { AcpStructuredPrompts } from './acp-structured-prompts'
 
-/** A chat's permission answers: none while nobody can answer, Orca's own in full access (and narrow
- *  agent-mode exceptions: scratch edits in accept-edits, Antigravity worker orchestration commands in auto), else the person's. */
+/** Full access and narrow provider exceptions may answer before the usual interactive prompt. */
 export function acpStructuredPermissionHandler(
   session: () => childState.AcpStructuredChild | null,
   _spec: AcpLaunchSpec,
@@ -152,6 +155,59 @@ export function acpStructuredPermissionHandler(
           hasActiveWorkerDispatch(current)
         ) {
           return { outcome: { outcome: 'selected', optionId: allow.optionId } }
+        }
+      }
+    }
+    if (
+      prompts.review &&
+      child.spec.agent === 'dsh' &&
+      !isDialectRequest() &&
+      child.permission === 'ask' &&
+      running === 'ask' &&
+      !child.launchArgsGrantFullAccess &&
+      !child.resumed &&
+      !child.historyCatchUp &&
+      modeValue !== 'plan'
+    ) {
+      const turn = child.lane.openTurnId
+      const generation = prompts.withdrawalGeneration
+      const epoch = child.turns.withdrawalEpoch
+      const version = acpPermissionPickVersion(child)
+      const live = (): boolean =>
+        !context.signal.aborted &&
+        session() === child &&
+        !child.ended &&
+        !child.closeRequested &&
+        child.journalClosed === null &&
+        !child.connection.closed &&
+        !child.connection.exited &&
+        child.turns.acceptsRequests &&
+        child.turns.running &&
+        child.turns.withdrawalEpoch === epoch &&
+        prompts.withdrawalGeneration === generation &&
+        child.lane.openTurnId === turn &&
+        request.sessionId === child.lane.translator.providerSessionId
+      const current = (): boolean =>
+        live() &&
+        !child.resumed &&
+        acpPermissionPickVersion(child) === version &&
+        child.permission === 'ask' &&
+        acpRunningPermission(child) === 'ask' &&
+        (acpLatestPermissionPick(child) ?? 'ask') === 'ask' &&
+        !child.historyCatchUp &&
+        child.options.configOptions.find((opt) => opt.id === child.options.modeConfigId())
+          ?.currentValue === modeValue
+      if (!live()) {
+        return { outcome: { outcome: 'cancelled' } }
+      }
+      if (turn && current()) {
+        const settle = await prompts.review.evaluate(request, turn, context.signal)
+        if (!live()) {
+          return { outcome: { outcome: 'cancelled' } }
+        }
+        const optionId = current() ? settle?.() : undefined
+        if (optionId && current()) {
+          return { outcome: { outcome: 'selected', optionId } }
         }
       }
     }

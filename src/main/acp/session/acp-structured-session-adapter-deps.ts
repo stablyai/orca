@@ -1,3 +1,4 @@
+import type { DshDeliveryReviewer } from '../requests/acp-permission-review'
 import type {
   AcpLaunchInvocationDeps,
   AcpStructuredLaunch
@@ -22,6 +23,7 @@ export const ACP_OPTION_WRITE_TIMEOUT_MS = 30_000
 
 export type AcpStructuredSessionAdapterDeps = {
   spec: AcpLaunchSpec
+  reviewDshDelivery?: DshDeliveryReviewer
   textTaskLaunch?: AcpLaunchInvocationDeps
   atRestCommands?: StructuredAgentSessionAtRestCommands
   /** Sealed with the reservation's spawn token. */
