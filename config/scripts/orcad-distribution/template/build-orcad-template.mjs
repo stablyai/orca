@@ -36,6 +36,8 @@ import {
   ORCAD_TEMPLATE_TARGETS,
   pinnedNodeRuntimeAsset
 } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
+import { buildOrcadNode } from '../prebuilds/build-orcad-node.mjs'
+import { buildOrcadNodeJavaScript } from '../server-bundle/orcad-node-javascript.mjs'
 import { ORCAD_PREBUILDS_DIR } from '../prebuilds/build-orcad-prebuilds.mjs'
 import {
   COMPAT_SLOT_ADDONS,
@@ -80,7 +82,7 @@ function prebuiltSlotsDir() {
 }
 
 /** One full package per target; Node mode needs out/orcad-prebuilds, standalone Bun mode compiles via Bun or reuses prebuilt slots. */
-async function buildTargetPackage(target) {
+async function buildTargetPackage(target, sharedJavaScript) {
   const prebuiltRoot = prebuiltSlotsDir()
   if (isStandaloneBunMode && prebuiltRoot) {
     const prebuiltSlot = join(prebuiltRoot, target)
@@ -89,9 +91,19 @@ async function buildTargetPackage(target) {
     }
   }
   const packageDir = join(buildDir, target, 'orcad')
-  const scriptPath = isStandaloneBunMode
-    ? join(root, 'config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs')
-    : join(root, 'config/scripts/orcad-distribution/prebuilds/build-orcad-node.mjs')
+  // A checkout can keep drivers for local Chromium serve. Desktop uses the app's copy.
+  const env = {
+    ...process.env,
+    ORCAD_OMIT_AGENT_BROWSER: process.env.ORCAD_OMIT_AGENT_BROWSER ?? '1'
+  }
+  if (!isStandaloneBunMode) {
+    await buildOrcadNode({ target, outputDir: packageDir, sharedJavaScript, env })
+    return packageDir
+  }
+  const scriptPath = join(
+    root,
+    'config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs'
+  )
   const result = await runProcess({
     program: process.execPath,
     args: [
@@ -103,9 +115,7 @@ async function buildTargetPackage(target) {
       packageDir
     ],
     cwd: root,
-    // Desktop template omits optional ~10MB browsers per target; packaging references the app's own copy instead.
-    // A checkout has no app copy, so ORCAD_OMIT_AGENT_BROWSER=0 keeps drivers for local Chromium serve.
-    env: { ...process.env, ORCAD_OMIT_AGENT_BROWSER: process.env.ORCAD_OMIT_AGENT_BROWSER ?? '1' },
+    env,
     stdio: 'inherit',
     timeoutMs: null
   })
@@ -116,6 +126,11 @@ async function buildTargetPackage(target) {
 }
 
 async function buildTargetPackagesInParallel(targets, concurrency = 4) {
+  // Node ships the same JavaScript on every target. Native files and runtime smokes stay per target.
+  const sharedJavaScript = isStandaloneBunMode ? undefined : join(buildDir, 'javascript')
+  if (sharedJavaScript) {
+    await buildOrcadNodeJavaScript(sharedJavaScript)
+  }
   const packages = {}
   const queue = [...targets]
   let failure = null
@@ -124,7 +139,7 @@ async function buildTargetPackagesInParallel(targets, concurrency = 4) {
     while (queue.length > 0 && !failure) {
       const target = queue.shift()
       try {
-        packages[target] = await buildTargetPackage(target)
+        packages[target] = await buildTargetPackage(target, sharedJavaScript)
       } catch (error) {
         failure ??= error
       }
