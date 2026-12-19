@@ -123,11 +123,6 @@ jobs:
           node config/scripts/native-build/build-orca-terminal-host.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - uses: ./.github/actions/desktop-rust-cache
-        if: matrix.os == 'windows-2022'
-        with:
-          warm: 'true'
-
       - name: Warm the Windows ARM server launcher
         if: runner.arch == 'ARM64'
         uses: ./.github/actions/prepare-windows-cli-launcher
@@ -165,6 +160,13 @@ jobs:
         with:
           path: ${{ steps.orcad-prebuild.outputs.cache-path }}
           key: ${{ steps.orcad-prebuild.outputs.cache-key }}
+
+      # Keep existing post-job cache saves eligible if the optional helper build fails on main.
+      - uses: ./.github/actions/desktop-rust-cache
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
+        if: matrix.os == 'windows-2022'
+        with:
+          warm: 'true'
 
   # Windows packaging and E2E restore these; PRs no longer save their own copies.
   warm-windows-electron:

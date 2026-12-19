@@ -108,7 +108,9 @@ jobs:
         with:
           save-cache: 'true'
 
+      # Keep existing post-job cache saves eligible if the optional helper build fails on main.
       - uses: ./.github/actions/desktop-rust-cache
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
         with:
           warm: 'true'
 
