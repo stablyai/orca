@@ -2,6 +2,8 @@ import type { AgentSessionStatusSummary } from '../../../../../shared/agent-sess
 import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
+import { clearFollowUpMail } from '../../db/dispatch-context/worker-follow-up-lineage'
+import { WORKER_CHAT_QUEUED_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import {
   readMaxMessageSequence,
@@ -300,7 +302,19 @@ export function observeChatWorkerWorking(sessionId: string, deps: WorkerTurnStop
     for (const { dispatch } of chatWorkerDispatches(sessionId, db)) {
       // Working again, it owes no usage-limit stall.
       deps.usageLimitStall?.release(dispatch.id)
+      const queuedMail =
+        dispatch.follow_up_mail_at &&
+        dispatch.status === 'pending' &&
+        db.getWorkerDispatch(dispatch.id)?.stage === WORKER_CHAT_QUEUED_STAGE
       observeWorker(db, { kind: 'local', dispatch }, { presence: 'working', newTurn: true }, deps)
+      // A pending Dispatch cannot receive mail. Wake it on confirmation, not on the next idle edge.
+      if (queuedMail && db.getWorkerDispatch(dispatch.id)?.state === 'ready') {
+        const mailbox = `dispatch:${dispatch.id}`
+        for (const type of db.getUnreadDirectMessageTypes(mailbox)) {
+          deps.notify(mailbox, type)
+        }
+        clearFollowUpMail(db, dispatch.id)
+      }
     }
   } catch (error) {
     console.warn('[orchestration] chat worker presence failed', error)
