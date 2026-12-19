@@ -1,4 +1,4 @@
-import { TUI_AGENT_CONFIG, type TuiAgentConfig } from '../../agent-launch/catalog/tui-agent-config'
+import { TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import type { TerminalAgent } from '../identity/terminal-agent'
 
@@ -7,7 +7,7 @@ import type { TerminalAgent } from '../identity/terminal-agent'
 // `openzoo` runs its payment proxy. Derived from the config so a wrapper cannot be registered
 // without its guard; kiro/hermes/command-code keep their flags because their binary IS the agent.
 const WRAPPER_SUBCOMMAND_BY_AGENT = new Map<string, string>()
-for (const [agent, config] of Object.entries(TUI_AGENT_CONFIG) as [TuiAgent, TuiAgentConfig][]) {
+for (const [agent, config] of Object.entries(TUI_AGENT_CONFIG)) {
   const tokens = config.launchCmd.trim().split(/\s+/)
   const [binary, subcommand] = tokens
   // Only a bare `<wrapper> <subcommand>` line qualifies: a bare one-token real binary

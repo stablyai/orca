@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { getWrapperSubcommand, lacksWrapperSubcommand } from './agent-wrapper-subcommand'
-import { TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+import { isTuiAgent, TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-agent-config'
 
 describe('agent wrapper subcommands', () => {
   it('derives exactly the wrapper binaries from the launch config', () => {
@@ -9,7 +8,8 @@ describe('agent wrapper subcommands', () => {
     // wrapper (space-separated flags with a mismatched expectedProcess) and would then never
     // be recognized from its bare command line.
     const wrappers = Object.fromEntries(
-      (Object.keys(TUI_AGENT_CONFIG) as TuiAgent[])
+      Object.keys(TUI_AGENT_CONFIG)
+        .filter(isTuiAgent)
         .map((agent) => [agent, getWrapperSubcommand(agent)] as const)
         .filter(([, subcommand]) => subcommand !== null)
     )
