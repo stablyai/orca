@@ -44,9 +44,11 @@ The Kanban reloads every 10 seconds, and within a second when the database sends
 triggers, so without a sender on the engine's side only the 10-second poll applies.
 
 **Sample data** (setting `sampleData`, or **Show sample data** on a panel that cannot load) makes Kanban, the
-ticket view and Inbox show invented rows from `worker/sample-data.mjs` without opening any database, and marks
+ticket view and Inbox show invented rows (`src/bridge/fixtures.ts` in `@quibo/core`) without opening any database, and marks
 them as sample data. Send and reply are refused before the MCP hub is read. The Workers panel is unaffected.
-Without sample data, set **Database env file**; on macOS only, an empty setting falls back to the Keychain
+Starting Quibo with `QUIBO_FIXTURE_MODE=1` forces sample data on (the setting cannot turn it off) and also gives
+the Workers panel invented agents. No database, hub, MCP server, terminal host or session transcript is read.
+Without either, set **Database env file**; on macOS only, an empty setting falls back to the Keychain
 entry `quibo-factory-dsn`.
 
 After editing any file here, update this plugin's `contentHash` in `../bundled-plugins.json`.
@@ -54,6 +56,10 @@ After editing any file here, update this plugin's `contentHash` in `../bundled-p
 Cards show the ticket's `id`, `title` and `flow`, plus whatever its `body` JSON carries: `worker` (or
 `assignee`, `owner`), `prs` (URL strings or `{url, repo, number}`), `tokens` and `costUsd`. Absent
 fields are left out.
+
+**Open Worktree** (`worker/worktree.mjs`) opens the workspace whose name, branch or folder carries the
+ticket ID as a whole word, using `workspace:read` and `workspace:write`. With several matches it asks
+which one; with none it says so. It does not create workspaces.
 
 Pressing a card opens its detail view in place of the board (`src/ticket-detail.tsx`, `worker/detail.mjs`): the
 spec summary (`body.spec` as text or `{summary}`, else `body.summary` or `body.description`), every PR
@@ -64,3 +70,6 @@ queried.
 The panel searches ID, title, workflow and owner, and filters by workflow, owner and status. Active
 excludes the done column. A ticket needs a human when `body.humanGates` is not empty or
 `body.waitsOn` names one of the configured waiters. The canary filter appears once an ID pattern is set.
+
+Set **Auto-close workflows** to the workflows the engine closes by itself (`AUTO_CLOSE`): their
+tickets show **Auto close** and tickets on any other workflow show **Manual close**. No badge while empty.

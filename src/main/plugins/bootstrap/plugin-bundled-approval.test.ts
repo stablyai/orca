@@ -59,7 +59,7 @@ describe('unreviewed approval of shipped code plugins', () => {
     ).resolves.toEqual([])
     await expect(approvedKeys(codePlugin(FACTORY, { isDev: true }))).resolves.toEqual([])
     await expect(
-      approvedKeys(codePlugin(FACTORY, { capabilities: ['storage:own', 'workspace:read'] }))
+      approvedKeys(codePlugin(FACTORY, { capabilities: ['storage:own', 'workspace:create'] }))
     ).resolves.toEqual([])
     await expect(approvedKeys(codePlugin(FACTORY), [FACTORY])).resolves.toEqual([])
   })

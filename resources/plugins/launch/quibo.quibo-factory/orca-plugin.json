@@ -112,6 +112,13 @@
         "default": ""
       },
       {
+        "key": "autoCloseWorkflows",
+        "title": "Auto-close workflows",
+        "description": "Comma-separated workflows the engine closes by itself (AUTO_CLOSE); tickets on other workflows show Manual close. Empty hides the badge.",
+        "type": "string",
+        "default": ""
+      },
+      {
         "key": "herdrSession",
         "title": "herdr session",
         "description": "Session whose agents the Workers panel lists. Empty uses the default session.",
@@ -126,6 +133,8 @@
     },
     {
       "kind": "settings:own"
-    }
+    },
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" }
   ]
 }

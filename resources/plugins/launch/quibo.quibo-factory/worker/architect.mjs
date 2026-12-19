@@ -1,4 +1,4 @@
-import { PgReaderError } from './quibo-core.mjs'
+import { isFixtureMode, PgReaderError } from './quibo-core.mjs'
 import { MissingDsnError, openReader } from './reader.mjs'
 
 const ROLE = 'architect'
@@ -21,7 +21,7 @@ export function createArchitectInbox(orca, selectedProject) {
     let next
     reading = true
     try {
-      const reader = await openReader(envFile)
+      const reader = await openReader(envFile, isFixtureMode())
       try {
         const rows = await reader.messages({ recipient: ROLE, limit: 1000 })
         const reads = rows.map((row) => Date.parse(row.read_at) || 0)

@@ -44,11 +44,14 @@ function waitsFor(body, waiters) {
 }
 
 /** Reads the status filter settings; the ID pattern is literal apart from `*`. */
-export function createStatusRules({ waiters, canaryPattern }) {
+export function createStatusRules({ waiters, canaryPattern, autoCloseWorkflows = '' }) {
   const names = waiters.split(',').map((name) => name.trim().toLowerCase())
   const escaped = canaryPattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*')
   return {
     waiters: new Set(names.filter(Boolean)),
+    autoClose: new Set(
+      autoCloseWorkflows.split(',').map((name) => name.trim().toLowerCase()).filter(Boolean)
+    ),
     canary: canaryPattern ? new RegExp(`^${escaped}$`, 'i') : null
   }
 }
@@ -61,6 +64,11 @@ export function toTicketCard(row, rules) {
     title: row.title ?? '',
     phase: row.phase ?? '',
     workflow: text(row.flow),
+    // Unconfigured means unknown, so no close rule is claimed.
+    autoClose:
+      rules.autoClose.size && text(row.flow)
+        ? rules.autoClose.has(text(row.flow).toLowerCase())
+        : null,
     worker: text(body.worker) || text(body.assignee) || text(body.owner),
     pr: prs[0] ?? null,
     morePrs: Math.max(0, prs.length - 1),
