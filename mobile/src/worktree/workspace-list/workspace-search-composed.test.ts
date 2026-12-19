@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { NO_HIDDEN_PROJECTS } from '../../../../src/shared/project/catalog/hidden-projects'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import type { Repo } from '../../../../src/shared/repository/repo-types'
 import { buildMobileProjectSectionCatalog } from '../../../../src/shared/sidebar-list/catalog/mobile-project-sections-contract'
@@ -9,8 +10,13 @@ import { toComposedSearchQuery } from '../../../../src/shared/quick-open/quick-o
 import { agentListEntryMatches } from '../../agents/agent-list-row-text'
 import { matches as botLineMatches } from '../../bots/host-bot-entries-shared'
 import type { HomeAgentEntry } from '../catalog/home-worktree-info'
-import { buildProjectSectionCatalog } from '../project-sections/project-section-catalog'
+import {
+  buildProjectSectionCatalog,
+  hasReadableProjectGroupMembership
+} from '../project-sections/project-section-catalog'
+import { buildPreFeedSections } from '../../host-screen/sidebar-feed/host-sidebar-feed-sections'
 import { narrowFeedSections } from '../../host-screen/sidebar-feed/narrow-feed-sections'
+import { INITIAL_MOBILE_VIEW } from './workspace-view-settings'
 import { filterWorktrees } from './workspace-row-filtering'
 import { buildSections } from './workspace-list-sections'
 import { buildProjectGroupSearchScope } from './workspace-list-search'
@@ -163,5 +169,189 @@ describe('phone search over decomposed host names', () => {
     ).map((section) => section.repo?.id ?? section.key)
 
     expect(headers).toEqual(['cafe'])
+  })
+
+  it('hides unrelated folder workspaces under a mobile project filter and restores them when cleared', () => {
+    const groupA: ProjectGroup = {
+      id: 'pg-a',
+      name: 'Group A',
+      parentPath: '/groups/a',
+      parentGroupId: null,
+      createdFrom: 'folder-scan',
+      tabOrder: 0,
+      isCollapsed: false,
+      color: null,
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const groupB: ProjectGroup = { ...groupA, id: 'pg-b', name: 'Group B', parentPath: '/groups/b' }
+    const catalog = buildProjectSectionCatalog(
+      ProjectSectionCatalogSchema.parse(
+        buildMobileProjectSectionCatalog(
+          [repo('repo-a', { projectGroupId: 'pg-a' }), repo('repo-b', { projectGroupId: 'pg-b' })],
+          { projects: [], setups: [] },
+          'manual'
+        )
+      ),
+      [],
+      [groupA, groupB],
+      null,
+      null
+    )
+    const rows = [
+      row('wt-a', { repoId: 'repo-a' }),
+      row('folder:fw-a', {
+        repoId: 'folder-workspace:pg-a',
+        workspaceKind: 'folder-workspace'
+      }),
+      row('folder:fw-b', {
+        repoId: 'folder-workspace:pg-b',
+        workspaceKind: 'folder-workspace'
+      })
+    ]
+    const listIds = (filterRepoIds: string[]) =>
+      buildSections(
+        (_key, fallback) => fallback,
+        rows,
+        'manual',
+        { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds },
+        '',
+        'repo',
+        new Set(),
+        catalog
+      ).flatMap((section) => section.data.map((item) => item.row.worktreeId))
+
+    expect(listIds(['repo-a'])).toEqual(['folder:fw-a', 'wt-a'])
+    expect(listIds([])).toEqual(['folder:fw-a', 'wt-a', 'folder:fw-b'])
+  })
+
+  it('preserves Home-style folder workspaces and hidden-only SSH selections in mobile lists', () => {
+    const homeRepoA = JSON.stringify(['host-1', 'repo-a'])
+    const homeFolderRepo = JSON.stringify(['host-1', 'folder-workspace:pg-a'])
+    const homeCatalog = buildProjectSectionCatalog(
+      null,
+      [{ id: homeRepoA, displayName: 'Repo A', path: '/repos/a' }],
+      [],
+      null,
+      'manual'
+    )
+    const homeIds = buildSections(
+      (_key, fallback) => fallback,
+      [
+        row('wt-a', { repoId: homeRepoA }),
+        row('folder:fw-home', { repoId: homeFolderRepo, workspaceKind: 'folder-workspace' })
+      ],
+      'manual',
+      { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds: [homeRepoA] },
+      '',
+      'none',
+      new Set(),
+      homeCatalog
+    ).flatMap((section) => section.data.map((item) => item.row.worktreeId))
+    expect(homeIds).toEqual(['wt-a', 'folder:fw-home'])
+
+    const localGroup: ProjectGroup = {
+      id: 'pg-local',
+      name: 'Local',
+      parentPath: '/groups/local',
+      parentGroupId: null,
+      createdFrom: 'folder-scan',
+      tabOrder: 0,
+      isCollapsed: false,
+      color: null,
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const served = ProjectSectionCatalogSchema.parse(
+      buildMobileProjectSectionCatalog(
+        [
+          repo('repo-local', { projectGroupId: 'pg-local' }),
+          repo('repo-ssh-hidden', { connectionId: 'ssh-box', hiddenAt: 1 })
+        ],
+        { projects: [], setups: [] },
+        'manual'
+      )
+    )
+    const hostFilteredCatalog = buildProjectSectionCatalog(
+      served,
+      [],
+      [localGroup],
+      ['local'],
+      'manual'
+    )
+    const visibleIds = buildSections(
+      (_key, fallback) => fallback,
+      [
+        row('folder:fw-local', {
+          repoId: 'folder-workspace:pg-local',
+          workspaceKind: 'folder-workspace'
+        })
+      ],
+      'manual',
+      { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds: ['repo-ssh-hidden'] },
+      '',
+      'repo',
+      new Set(),
+      hostFilteredCatalog
+    ).flatMap((section) => section.data.map((item) => item.row.worktreeId))
+    expect(visibleIds).toEqual(['folder:fw-local'])
+  })
+
+  it('requires readable group membership before filtering folders in pre-feed fallback', () => {
+    const groupA: ProjectGroup = {
+      id: 'pg-a',
+      name: 'Group A',
+      parentPath: '/groups/a',
+      parentGroupId: null,
+      createdFrom: 'folder-scan',
+      tabOrder: 0,
+      isCollapsed: false,
+      color: null,
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const groupB: ProjectGroup = { ...groupA, id: 'pg-b', name: 'Group B', parentPath: '/groups/b' }
+    const rows = [
+      row('wt-a', { repoId: 'repo-a' }),
+      row('folder:fw-a', { repoId: 'folder-workspace:pg-a', workspaceKind: 'folder-workspace' }),
+      row('folder:fw-b', { repoId: 'folder-workspace:pg-b', workspaceKind: 'folder-workspace' })
+    ]
+    const view = {
+      ...INITIAL_MOBILE_VIEW,
+      filters: { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds: ['repo-a'] }
+    }
+    const listPreFeedIds = (folderProjectCatalog?: {
+      repos: readonly Repo[]
+      projectGroups: readonly ProjectGroup[]
+    }) =>
+      buildPreFeedSections({
+        rows,
+        hostContextOf: () => ({}),
+        view,
+        search: '',
+        repoHostIdByRepoId: new Map(),
+        lastVisited: null,
+        hiddenProjects: NO_HIDDEN_PROJECTS,
+        folderProjectCatalog
+      }).flatMap((section) => section.data.map((item) => item.row.worktreeId))
+
+    const legacyServed = ProjectSectionCatalogSchema.parse(
+      buildMobileProjectSectionCatalog([repo('repo-a')], { projects: [], setups: [] }, 'manual')
+    )
+    expect(hasReadableProjectGroupMembership(legacyServed)).toBe(false)
+    expect(listPreFeedIds()).toEqual(['wt-a', 'folder:fw-a', 'folder:fw-b'])
+
+    const readableRepos = [
+      repo('repo-a', { projectGroupId: 'pg-a' }),
+      repo('repo-b', { projectGroupId: 'pg-b' })
+    ]
+    const readableServed = ProjectSectionCatalogSchema.parse(
+      buildMobileProjectSectionCatalog(readableRepos, { projects: [], setups: [] }, 'manual')
+    )
+    expect(hasReadableProjectGroupMembership(readableServed)).toBe(true)
+    expect(listPreFeedIds({ repos: readableRepos, projectGroups: [groupA, groupB] })).toEqual([
+      'wt-a',
+      'folder:fw-a'
+    ])
   })
 })

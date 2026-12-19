@@ -1,4 +1,10 @@
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
+import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
+import {
+  getAllowedFolderProjectGroupIds,
+  type FolderProjectFilterRepo
+} from '../../../../src/shared/sidebar-list/folders/folder-workspace-project-filter'
 import {
   createFolderParentListing,
   NO_HIDDEN_PROJECTS,
@@ -116,6 +122,25 @@ function phoneRowFacts(
   }
 }
 
+export type MobileFolderProjectCatalog = {
+  readonly repos: readonly FolderProjectFilterRepo[]
+  readonly projectGroups: readonly Pick<ProjectGroup, 'id' | 'parentGroupId'>[]
+}
+
+export function groupWorktreesByKey(
+  items: readonly Worktree[],
+  keyOf: (w: Worktree) => string
+): Map<string, Worktree[]> {
+  const grouped = new Map<string, Worktree[]>()
+  for (const item of items) {
+    const key = keyOf(item)
+    const list = grouped.get(key) ?? []
+    list.push(item)
+    grouped.set(key, list)
+  }
+  return grouped
+}
+
 export function filterWorktrees(
   worktrees: Worktree[],
   filters: FilterState,
@@ -124,13 +149,31 @@ export function filterWorktrees(
   hiddenProjects: HiddenProjects = NO_HIDDEN_PROJECTS,
   /** The list's nesting; a hidden project's row under a folder workspace stays listed. */
   childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>,
-  extraSearchMatch?: (worktree: Worktree) => boolean
+  extraSearchMatch?: (worktree: Worktree) => boolean,
+  projectCatalog?: MobileFolderProjectCatalog
 ): Worktree[] {
-  const result = filterWorkspaceRows(
+  const rawResult = filterWorkspaceRows(
     worktrees,
     filters,
     phoneRowFacts(worktrees, repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
   )
+  const allowedFolderGroupIds = projectCatalog
+    ? getAllowedFolderProjectGroupIds({
+        filterRepoIds: filters.filterRepoIds,
+        repos: projectCatalog.repos,
+        projectGroups: projectCatalog.projectGroups,
+        hiddenProjects
+      })
+    : null
+  const result = allowedFolderGroupIds
+    ? rawResult.filter((w) => {
+        if (w.workspaceKind !== 'folder-workspace') {
+          return true
+        }
+        const groupId = projectGroupIdFromRepoId(w.repoId)
+        return groupId !== null && allowedFolderGroupIds.has(groupId)
+      })
+    : rawResult
   const q = toComposedSearchQuery(search.trim())
   if (!q.lower) {
     return result

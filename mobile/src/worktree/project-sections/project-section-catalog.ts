@@ -14,6 +14,13 @@ import {
 } from '../workspace-list/workspace-list-sections'
 import type { SectionRepo } from '../workspace-list/workspace-list-types'
 
+/** True when a served catalog carries repo-to-group membership (desktops >= #31102). */
+export function hasReadableProjectGroupMembership(served: ServedProjectSections | null): boolean {
+  return Boolean(
+    served && (served.projectGroups || served.repos.some((repo) => repo.projectGroupId))
+  )
+}
+
 // Use served all-host project grouping; older desktops fall back to repo grouping.
 // Only visible hosts’ repos open empty sections, and only their project groups list.
 // Groups nest only a served catalog's repos, the only ones that name their group.
@@ -33,6 +40,7 @@ export function buildProjectSectionCatalog(
     return {
       ...NO_PROJECT_SECTION_CATALOG,
       repos: shown(desktopRepos),
+      allRepos: desktopRepos,
       projectOrderBy: projectOrderBy ?? NO_PROJECT_SECTION_CATALOG.projectOrderBy
     }
   }
@@ -45,14 +53,17 @@ export function buildProjectSectionCatalog(
     return icon ? { ...repo, repoIcon: icon } : repo
   })
   // Why: desktops older than #31102 serve no group membership, so their groups would list empty.
-  const groupsReadable = served.projectGroups || served.repos.some((repo) => repo.projectGroupId)
+  const groupsReadable = hasReadableProjectGroupMembership(served)
+  const allProjectGroups = (groupsReadable && (served.projectGroups ?? hostProjectGroups)) || []
   const projectGroups = filterProjectGroupsForVisibleHosts(
-    (groupsReadable && (served.projectGroups ?? hostProjectGroups)) || [],
+    allProjectGroups,
     visibleHostIds ? new Set(visibleHostIds) : null,
     LOCAL_EXECUTION_HOST_ID
   )
   return {
     repos: shown(repos),
+    allRepos: repos,
+    ...(groupsReadable ? { folderProjectCatalog: { repos, projectGroups: allProjectGroups } } : {}),
     grouping: { projects: served.projects, projectHostSetups: served.setups },
     projectGroups,
     // Why: served repos come in the sidebar's header order, cross-host manual order included.
