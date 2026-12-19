@@ -454,7 +454,13 @@ async function runScenarios(worker) {
 }
 
 try {
-  await Promise.all(Array.from({ length: concurrency }, (_, index) => runScenarios(index)))
+  const results = await Promise.allSettled(
+    Array.from({ length: concurrency }, (_, index) => runScenarios(index))
+  )
+  const failed = results.find((result) => result.status === 'rejected')
+  if (failed) {
+    throw failed.reason
+  }
   const totalSec = ((Date.now() - suiteStartedAt) / 1000).toFixed(1)
   console.log(
     `[check-mobile-web-session] OK — ${scenariosToRun.length} scenario(s) passed in ${totalSec}s`
