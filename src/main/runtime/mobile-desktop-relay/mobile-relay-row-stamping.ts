@@ -8,10 +8,7 @@ import {
   isWorkspaceOwnedBySomeoneElse
 } from '../../../shared/workspace-view/workspace-creator-visibility'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
-import {
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
 import {
@@ -122,7 +119,7 @@ export async function finalizeRelayedWorktreesResult(
   },
   args: {
     environment: MobileDesktopRelayHostListing
-    hostId: string
+    hostId: ExecutionHostId
     cached: readonly MobileRelayServerWorktreeRow[] | null
     tooLarge: boolean
     availableCheckedAt: number | null
@@ -130,49 +127,40 @@ export async function finalizeRelayedWorktreesResult(
     statusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
   }
 ): Promise<MobileRelayHostWorktreesResult> {
+  const { environment, hostId, cached, tooLarge, availableCheckedAt } = args
   const asleepRuntimes =
     (await Promise.resolve()
-      .then(() => deps.asleepRuntimesFor?.(args.environment))
+      .then(() => deps.asleepRuntimesFor?.(environment))
       .catch(() => [])) ?? []
-  const resolved = resolveRelayedWorktreesForPhone(
-    args.cached,
-    args.environment.id,
-    asleepRuntimes,
-    {
-      tooLarge: args.tooLarge,
-      availableCheckedAt: args.availableCheckedAt,
-      repoNameFor: deps.repoNameFor
-    }
-  )
+  const resolved = resolveRelayedWorktreesForPhone(cached, environment.id, asleepRuntimes, {
+    tooLarge,
+    availableCheckedAt,
+    repoNameFor: deps.repoNameFor
+  })
   if (!resolved.worktrees?.length) {
     return resolved.tooLarge
       ? { worktrees: null, tooLarge: true }
       : { worktrees: resolved.worktrees ? [] : null }
   }
   const recipeEnvironments = await Promise.resolve()
-    .then(() => deps.recipeEnvironmentsFor?.(args.hostId))
+    .then(() => deps.recipeEnvironmentsFor?.(hostId))
     .catch(() => undefined)
   // Skip session tab stamps while asleep so a kept tab cannot re-mark sleeping rows active.
   const sessionActivity = resolved.asleep
     ? new Set<string>()
     : new Set(
-        [
-          ...getWorkspaceSessionTabActivityIds(
-            deps.getWorkspaceSession(toRuntimeExecutionHostId(args.environment.id))
-          )
-        ].map(worktreeIdentityKey)
+        [...getWorkspaceSessionTabActivityIds(deps.getWorkspaceSession(hostId))].map(
+          worktreeIdentityKey
+        )
       )
   const pending = deps.pendingVmCheckouts?.()
   const listed = resolved.worktrees.filter(
     (row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row))
   )
-  const desktopDeviceIds = getPairedDeviceIdsByEnvironment(
-    [args.environment],
-    args.statusByEnvironmentId
-  )
+  const deviceIds = getPairedDeviceIdsByEnvironment([environment], args.statusByEnvironmentId)
   return {
     worktrees: (args.coarseActivity ? coarsenRelayedWorktreePsRows(listed) : listed).map(
-      relayRowStamper(args.environment.id, desktopDeviceIds, sessionActivity, recipeEnvironments)
+      relayRowStamper(environment.id, deviceIds, sessionActivity, recipeEnvironments)
     ),
     ...(resolved.tooLarge ? { tooLarge: true as const } : {})
   }

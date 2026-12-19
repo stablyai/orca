@@ -20,48 +20,39 @@ import {
   type EphemeralVmRuntimeRecord
 } from './ephemeral-vm-runtimes'
 
-const readOptionalParsed = <T>(
-  path: string,
-  maxBytes: number,
-  parse: (text: string) => T,
-  fallback: T
-) =>
-  readNodeFileWithinLimit(path, maxBytes)
-    .then((r) => parse(r.buffer.toString('utf8')))
-    .catch(() => fallback)
+const readUtf8 = (p: string, max: number) =>
+  readNodeFileWithinLimit(p, max).then((r) => r.buffer.toString('utf8'))
 
 /** Non-blocking read of the ephemeral VM runtime store, matching `listEphemeralVmRuntimes`. */
 export async function listEphemeralVmRuntimesAsync(
   userDataPath: string
 ): Promise<EphemeralVmRuntimeRecord[]> {
   const [mainText, writeAhead] = await Promise.all([
-    readNodeFileWithinLimit(
+    readUtf8(
       getEphemeralVmRuntimeStorePath(userDataPath),
       MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES
-    )
-      .then((r) => r.buffer.toString('utf8'))
-      .catch((error: unknown) => {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-          return null
-        }
-        throw error
-      }),
-    readOptionalParsed(
+    ).catch((e: unknown) => {
+      if (e instanceof Error && 'code' in e && e.code === 'ENOENT') {
+        return null
+      }
+      throw e
+    }),
+    readUtf8(
       getEphemeralVmWriteAheadRuntimeStorePath(userDataPath),
-      MAX_WRITE_AHEAD_STORE_FILE_BYTES,
-      parseWriteAheadRuntimesJson,
-      []
+      MAX_WRITE_AHEAD_STORE_FILE_BYTES
     )
+      .then(parseWriteAheadRuntimesJson)
+      .catch((): EphemeralVmRuntimeRecord[] => [])
   ])
   let main: EphemeralVmRuntimeRecord[] =
     mainText !== null ? EphemeralVmRuntimeStoreSchema.parse(JSON.parse(mainText)).runtimes : []
   if (main.length > 0) {
-    const features = await readOptionalParsed(
+    const features = await readUtf8(
       getEphemeralVmRuntimeFeatureStorePath(userDataPath),
-      MAX_EPHEMERAL_VM_RUNTIME_FEATURE_STORE_FILE_BYTES,
-      parseEphemeralVmRuntimeFeatureStoreJson,
-      []
+      MAX_EPHEMERAL_VM_RUNTIME_FEATURE_STORE_FILE_BYTES
     )
+      .then(parseEphemeralVmRuntimeFeatureStoreJson)
+      .catch(() => [])
     if (features.length > 0) {
       main = restoreRuntimeFeatureList(main, features)
     }
@@ -86,17 +77,15 @@ export async function listEphemeralVmRuntimesCachedAsync(
   for (;;) {
     const version = ephemeralVmRuntimesVersion()
     const existing = cachedByPath.get(userDataPath)
-    if (existing?.version === version) {
-      if (existing.runtimes) {
-        return existing.runtimes
+    if (existing?.version === version && existing.runtimes) {
+      return existing.runtimes
+    }
+    if (existing?.version === version && existing.pending) {
+      const runtimes = await existing.pending
+      if (ephemeralVmRuntimesVersion() === version) {
+        return runtimes
       }
-      if (existing.pending) {
-        const runtimes = await existing.pending
-        if (ephemeralVmRuntimesVersion() === version) {
-          return runtimes
-        }
-        continue
-      }
+      continue
     }
     if (cachedByPath.size >= 8) {
       cachedByPath.clear()

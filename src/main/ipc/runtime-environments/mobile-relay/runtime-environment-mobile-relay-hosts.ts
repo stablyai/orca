@@ -1,6 +1,8 @@
 import { describePairedServerHosts } from '../../../../shared/remote-runtime/host-catalog/paired-server-hosts'
-import { onEphemeralVmRuntimesChanged } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
-import { ephemeralVmHostLifecyclesFor } from '../../../ephemeral-vm/recipe-vm-asleep'
+import {
+  ephemeralVmHostLifecyclesFor,
+  onRecipeVmHostStateChanged
+} from '../../../ephemeral-vm/recipe-vm-asleep'
 import {
   pairedRuntimeBrowserClientHostId,
   pairedRuntimeBrowserClientHostsPage
@@ -278,7 +280,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         stopWsl()
       }
     },
-    onVmStateChanged: (listener) => onEphemeralVmRuntimesChanged(listener),
+    onVmStateChanged: onRecipeVmHostStateChanged,
     // Its own watch: serve has no window, so the renderer catalog broadcast never runs there.
     onCatalogChanged: (listener) =>
       watchRuntimeEnvironmentRegistry(userDataPath, listener, 'Phone server list', {

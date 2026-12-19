@@ -88,16 +88,13 @@ function markRelayedWorktreesAsleep(
   if (existing) {
     return existing
   }
-  const mapped = rows.map((row) => {
-    const { sidebarStatus: _s, workingMode: _w, ...rest } = row
-    return {
-      ...rest,
-      ...ASLEEP_ACTIVITY,
-      hostId: row.hostId,
-      linkedPR: 'linkedPR' in row ? row.linkedPR : null,
-      agents: []
-    }
-  })
+  const mapped = rows.map(({ sidebarStatus: _s, workingMode: _w, ...rest }) => ({
+    ...rest,
+    ...ASLEEP_ACTIVITY,
+    hostId: rest.hostId,
+    linkedPR: 'linkedPR' in rest ? rest.linkedPR : null,
+    agents: []
+  }))
   asleepCachedRows.set(rows, mapped)
   return mapped
 }
