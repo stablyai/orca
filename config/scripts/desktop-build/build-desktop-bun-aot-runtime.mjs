@@ -335,6 +335,13 @@ try {
       })
       const backendMs = (performance.now() - backendStart).toFixed(1)
       const utilityStart = performance.now()
+      const smokeJournalDb = join(isolatedCwd, 'smoke-journal.db')
+      const smokeDb = new DatabaseSync(smokeJournalDb)
+      try {
+        smokeDb.exec('PRAGMA journal_mode = WAL')
+      } finally {
+        smokeDb.close()
+      }
       await new Promise((resolveUtility, rejectUtility) => {
         const child = spawn(buildBinPath, ['--orca-internal-child', 'utility-worker-host-entry'], {
           cwd: isolatedCwd,
@@ -369,17 +376,13 @@ try {
         child.stderr.on('data', (chunk) => {
           stderr += chunk.toString('utf8')
         })
-        const expectedUtilityWorkers = 2
-        let loadedUtilityWorkers = 0
+        const loadedPorts = new Set()
+        let lastWorkerMessage = ''
         child.on('message', (raw) => {
           if (settled || !raw || typeof raw !== 'object') {
             return
           }
           if (raw.__orcaBackendIpc === 'child' && raw.data?.type === 'ready') {
-            const smokeJournalDb = join(isolatedCwd, 'smoke-journal.db')
-            const smokeDb = new DatabaseSync(smokeJournalDb)
-            smokeDb.exec('PRAGMA journal_mode = WAL')
-            smokeDb.close()
             child.send({
               __orcaBackendIpc: 'parent',
               portIds: [1],
@@ -405,9 +408,23 @@ try {
               }
             })
           } else if (raw.__orcaBackendIpc === 'port-msg' && raw.data?.type === 'loaded') {
-            loadedUtilityWorkers += 1
-            if (loadedUtilityWorkers >= expectedUtilityWorkers) {
+            loadedPorts.add(raw.portId)
+            if (loadedPorts.has(1) && loadedPorts.has(2)) {
               settle('SIGTERM')
+            }
+          } else if (
+            raw.__orcaBackendIpc === 'port-msg' &&
+            raw.data?.type === 'json-message' &&
+            typeof raw.data.json === 'string'
+          ) {
+            lastWorkerMessage = raw.data.json
+            if (raw.data.json.includes('"type":"failed"')) {
+              settle(
+                'SIGKILL',
+                new Error(
+                  `utility-worker-host-entry worker (portId=${raw.portId}) reported failure: ${raw.data.json} stderr=${stderr}`
+                )
+              )
             }
           } else if (
             raw.__orcaBackendIpc === 'port-msg' &&
@@ -416,7 +433,7 @@ try {
             settle(
               'SIGKILL',
               new Error(
-                `utility-worker-host-entry worker failed before load: ${JSON.stringify(raw.data)} stderr=${stderr}`
+                `utility-worker-host-entry worker (portId=${raw.portId}) failed: ${JSON.stringify(raw.data)} lastMessage=${lastWorkerMessage} stderr=${stderr}`
               )
             )
           }
@@ -552,6 +569,14 @@ try {
           join(orderOutDir, 'relay.order'),
           join(orderOutDir, 'cli.order')
         ]
+        const missingOrders = orderInputs.filter(
+          (file) => !existsSync(file) || statSync(file).size === 0
+        )
+        if (missingOrders.length > 0) {
+          throw new Error(
+            `--record-order expected all smoke probes to emit non-empty order files; missing/empty: ${missingOrders.join(', ')}`
+          )
+        }
         const summary = mergePortableAotOrderFiles(orderInputs, orderFilePath)
         console.log(
           `[build-desktop-bun-aot] Recorded portable AOT order profile ${orderFilePath} (${summary.lineCount} lines, ${summary.moduleCount} modules, ${summary.functionCount} functions)`
