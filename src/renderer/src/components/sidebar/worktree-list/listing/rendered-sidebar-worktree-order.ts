@@ -32,6 +32,7 @@ import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts
 import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { renderSidebarFeedRows } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
 import { orderHostSectionOptions } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
+import { resolveSidebarHostSectionLayout } from '../../../../../../shared/sidebar-list/hosts/host-section-layout'
 import { buildSidebarHostOptions } from '../controls/sidebar-host-options'
 import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
 import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
@@ -210,34 +211,51 @@ export function computeRenderedSidebarRows(
     hiddenProjects
   })
 
-  // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
+  // Build the host registry only when sections may affect order; the default view stays project-first.
   const hostScoped = visibleHostIdSet !== null
+  if (!hostScoped) {
+    return plan.render(effectiveCollapsedGroups)
+  }
+  const view = {
+    workspaceHostScope: state.workspaceHostScope,
+    visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
+    defaultHostId,
+    localHostLabel: getLocalExecutionHostLabel()
+  }
+  return renderHostSectionedRows({ plan, state, statuses, view, effectiveCollapsedGroups })
+}
+
+function renderHostSectionedRows(args: {
+  plan: ReturnType<typeof planSidebarRows>
+  state: AppState
+  statuses: RuntimeStatuses
+  view: Parameters<typeof renderSidebarFeedRows>[1]
+  effectiveCollapsedGroups: ReadonlySet<string>
+}): HostSectionRow[] {
+  const orderedHostOptions = orderHostSectionOptions(
+    buildSidebarHostOptions({
+      repos: args.state.repos,
+      sshTargetLabels: args.state.sshTargetLabels,
+      sshConnectionStates: args.state.sshConnectionStates,
+      settings: args.state.settings,
+      runtimeEnvironments: args.state.runtimeEnvironments,
+      runtimeStatusByEnvironmentId: args.statuses,
+      hostLabelOverrides: getHostDisplayLabelOverrides(args.state.settings)
+    }),
+    args.state.workspaceHostOrder
+  )
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
-  return hostScoped
-    ? renderSidebarFeedRows(
-        {
-          plan,
-          hostScoped,
-          orderedHostOptions: orderHostSectionOptions(
-            buildSidebarHostOptions({
-              repos: state.repos,
-              sshTargetLabels: state.sshTargetLabels,
-              sshConnectionStates: state.sshConnectionStates,
-              settings: state.settings,
-              runtimeEnvironments: state.runtimeEnvironments,
-              runtimeStatusByEnvironmentId: statuses,
-              hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
-            }),
-            state.workspaceHostOrder
-          )
-        },
-        {
-          workspaceHostScope: state.workspaceHostScope,
-          visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
-          defaultHostId,
-          localHostLabel: getLocalExecutionHostLabel()
-        },
-        effectiveCollapsedGroups
-      ).sectionRows
-    : plan.render(effectiveCollapsedGroups)
+  return renderSidebarFeedRows(
+    {
+      plan: args.plan,
+      orderedHostOptions,
+      hostLayout: resolveSidebarHostSectionLayout({
+        workspaceHostScope: args.view.workspaceHostScope,
+        visibleWorkspaceHostIds: args.view.visibleWorkspaceHostIds,
+        hostOptions: orderedHostOptions
+      })
+    },
+    args.view,
+    args.effectiveCollapsedGroups
+  ).sectionRows
 }

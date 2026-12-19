@@ -5,15 +5,15 @@ import type { ExecutionHostId } from '../../execution-host/execution-host'
 import { getWorkspaceStatusFromGroupKey } from '../../workspace/status/workspace-statuses'
 import type { PRGroupKey } from '../../workspace-view/workspace-pr-groups'
 import type { NoticeHostContext } from '../hosts/host-labels'
-import {
-  getHostWorktreeIds,
-  getLaneHostWorktreeScope,
-  getMixedHostContextLabels,
-  getProjectHeaderHostRepos
-} from '../hosts/host-labels'
-import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
+import { getLaneHostWorktreeScope, getMixedHostContextLabels } from '../hosts/host-labels'
+import type { OrderedGroupEntry } from './worktree-group-entry'
 import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
 import type { ProjectGroupingIndex } from './project-section-grouping'
+import {
+  getProjectNodeHostRepos,
+  getProjectNodeHostWorktreeScope,
+  type SidebarProjectNode
+} from './sidebar-project-node'
 import {
   appendWorktreeRows,
   buildImportedWorktreesCardRow,
@@ -47,49 +47,23 @@ export type SectionAppendContext = {
   mixedWorktreeHostContextLabels: Map<string, string> | undefined
   noticeHostContextLabelByRepoId: Map<string, NoticeHostContext> | undefined
   occurrencePlan: WorktreeOccurrencePlan<Worktree>
+  projectNodes: ReadonlyMap<string, SidebarProjectNode>
   folderPairByIdentity?: ReadonlyMap<string, RenderableFolderWorkspace>
 }
 
-const EMPTY_REPOS: readonly Repo[] = []
-
 function getProjectHeaderHostScope(
   ctx: SectionAppendContext,
-  group: WorktreeGroupEntry
+  key: string
 ): Pick<GroupHeaderRow, 'hostRepos' | 'hostWorktreeCounts' | 'hostWorktreeIds'> | undefined {
-  const hasNoticeRepos =
-    ctx.importedWorktreesByRepo.size > 0 || ctx.newExternalWorktreesInboxByRepo.size > 0
-  const hostRepos = getProjectHeaderHostRepos({
-    group,
-    repoMap: ctx.repoMap,
-    repoOf: ctx.repoOf,
-    noticeRepoOf: hasNoticeRepos
-      ? (repoId) => {
-          const imported = ctx.importedWorktreesByRepo.get(repoId)?.repo
-          const inbox = ctx.newExternalWorktreesInboxByRepo.get(repoId)?.repo
-          if (imported && inbox) {
-            return [imported, inbox]
-          }
-          if (imported) {
-            return [imported]
-          }
-          return inbox ? [inbox] : EMPTY_REPOS
-        }
-      : () => EMPTY_REPOS,
-    hasPendingCreation:
-      ctx.pendingByRepo.size > 0 ? (repoId) => ctx.pendingByRepo.has(repoId) : () => false,
-    defaultHostId: ctx.defaultHostId
-  })
+  const node = ctx.projectNodes.get(key)
+  if (!node) {
+    return undefined
+  }
+  const hostRepos = getProjectNodeHostRepos(node)
   if (!hostRepos) {
     return undefined
   }
-  const hostWorktreeIds = getHostWorktreeIds(group.items, ctx.repoOf, ctx.defaultHostId)
-  let hostWorktreeCounts: Map<ExecutionHostId, number> | undefined
-  if (hostWorktreeIds) {
-    hostWorktreeCounts = new Map()
-    for (const [hostId, ids] of hostWorktreeIds) {
-      hostWorktreeCounts.set(hostId, ids.length)
-    }
-  }
+  const { hostWorktreeCounts, hostWorktreeIds } = getProjectNodeHostWorktreeScope(node)
   return {
     hostRepos,
     hostWorktreeCounts,
@@ -128,7 +102,7 @@ export function appendOrderedGroups(
     const folderPairs = group.folderWorkspaces ?? []
     let header: GroupHeaderRow
     if (groupBy === 'repo') {
-      const hostScope = getProjectHeaderHostScope(ctx, group)
+      const hostScope = getProjectHeaderHostScope(ctx, key)
       header = {
         type: 'header',
         key,

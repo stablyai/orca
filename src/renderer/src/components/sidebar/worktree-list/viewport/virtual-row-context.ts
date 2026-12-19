@@ -19,7 +19,10 @@ import type { VirtualizedWorktreeViewportProps } from './viewport-props'
 import type { WorktreeVirtualRowContext } from '../rows/virtual-row-dispatch'
 import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actions'
 
-import type { ProjectHeaderHostContext } from '../rows/project-header-host-context'
+import type {
+  ProjectHeaderHostContext,
+  ProjectHeaderHostSummary
+} from '../rows/project-header-host-context'
 
 type BuildArgs = {
   props: VirtualizedWorktreeViewportProps
@@ -44,6 +47,7 @@ type BuildArgs = {
   statusDrag: ReturnType<typeof useWorkspaceStatusRowDrag>
   nativeDrag: ReturnType<typeof useWorktreeNativeDrag>
   projectHeaderHostContexts: ReadonlyMap<string, ProjectHeaderHostContext>
+  projectHeaderHostSummaries: ReadonlyMap<string, ProjectHeaderHostSummary>
   headerDrag: WorktreeSidebarHeaderDrag
   getCachedFolderWorkspacePathStatus: ReturnType<typeof useFolderWorkspacePathStatusRows>
   getLineageToggleHandler: (groupKey: string) => LineageToggleHandler
@@ -94,6 +98,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       pinDragOver: runtime.pinDragOver,
       headerDrag,
       projectHeaderHostContexts: args.projectHeaderHostContexts,
+      projectHeaderHostSummaries: args.projectHeaderHostSummaries,
       getCachedFolderWorkspacePathStatus: args.getCachedFolderWorkspacePathStatus,
       toggleGroupWithScrollAnchor: args.toggleGroupWithScrollAnchor,
       toggleAllProjects: props.onToggleAllProjects,
