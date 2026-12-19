@@ -131,6 +131,18 @@ function inferHomePathFromCwd(cwd: string): string | null {
     }
   }
 
+  if (normalizedCwd.rootKind === 'unc' && isWslUncPath(normalizedCwd.normalized)) {
+    const [server, distro, rootParent, userSegment] = segments
+    if (server && distro) {
+      if (rootParent === 'home' && userSegment) {
+        return `//${server}/${distro}/home/${userSegment}`
+      }
+      if (rootParent === 'root') {
+        return `//${server}/${distro}/root`
+      }
+    }
+  }
+
   return null
 }
 
