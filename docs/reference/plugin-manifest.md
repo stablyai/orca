@@ -47,8 +47,8 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 | `contributes.settings` | [SettingContribution](#settingcontribution)[] | no | 1.4.246 | Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`). At most 64. |
 | `contributes.statusBarItems` | [StatusBarItemContribution](#statusbaritemcontribution)[] | no | 1.4.248 | Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8. |
 | `contributes.mcpServers` | [McpServerContribution](#mcpservercontribution)[] | no | 1.4.276 | MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16. |
+| `contributes.skills` | [SkillContribution](#skillcontribution)[] | no | 1.4.313 | Agent skills Orca installs in the global skill folders of the agents it finds on this host (so agents started outside Orca get them too) while the plugin is enabled, and removes when it is disabled or uninstalled. At most 16. |
 | `contributes.agentHarnesses` | any[] | no | 1.4.245 | Reserved for coding-agent harness definitions; must be empty until their format is defined. |
-| `contributes.skills` | any[] | no | 1.4.245 | Reserved for agent skills; must be empty until their format is defined. |
 | `contributes.taskSources` | any[] | no | 1.4.245 | Reserved for task sources; must be empty until their format is defined. |
 | `contributes.connections` | any[] | no | 1.4.245 | Reserved for account connections; must be empty until their format is defined. |
 | `contributes.sidebarCards` | any[] | no | 1.4.245 | Reserved for sidebar cards; must be empty until their format is defined. |
@@ -245,6 +245,15 @@ An MCP server Orca offers to the agents it launches, beside the user’s own.
 | `args` | string[] | no | 1.4.276 | Arguments for `command`. Example: `["-y","@acme/mcp-server"]` |
 | `env` | object | no | 1.4.276 | Environment variables for `command`; nothing secret. |
 
+## SkillContribution
+
+Agent skills Orca installs, under their own names, in the global skill folders of the agents it finds on this host (so agents started outside Orca get them too) while the plugin is enabled.
+
+| Field | Type | Required | Since | Description |
+| --- | --- | --- | --- | --- |
+| `path` | string | yes | 1.4.313 | A skill folder holding `SKILL.md`, or a folder whose subfolders each hold one. Each `SKILL.md` needs `name` (the folder name) and `description` frontmatter. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"skills"` |
+| `providers` | (`"agent-skills"` \| `"codex"` \| `"claude"` \| `"cursor"` \| `"gemini"` \| `"droid"` \| `"continue"` \| `"trae"` \| `"grok"` \| `"aug"` \| `"muse"` \| `"zcode"` \| `"codebuddy"` \| `"kiro"` \| `"antigravity"` \| `"openclaude"` \| `"autohand"` \| `"goose"` \| `"crush"` \| `"command-code"` \| `"mistral-vibe"` \| `"qwen-code"` \| `"rovo"` \| `"openclaw"` \| `"devin"` \| `"opencode"` \| `"pi"` \| `"amp"` \| `"kilo"` \| `"cline"` \| `"kimi"` \| `"copilot"` \| `"opencode2"` \| `"mimo-code"` \| `"minimax-code"` \| `"omp"` \| `"prime-agent"` \| `"qoder"` \| `"qoder-cn"` \| `"codebuff"` \| `"freebuff"` \| `"ante"` \| `"jcode"` \| `"dsh"` \| `"reasonix"`)[] | no | 1.4.313 | Agents whose own skill folders also get these skills, when Orca finds them installed; `agent-skills` is the shared `.agents/skills` folder, which always gets them. Leave it out for every agent Orca finds. Example: `["agent-skills","claude","codex"]` |
+
 ## Capability
 
 A host API the plugin may call once the user consents.
@@ -272,7 +281,7 @@ One screenshot of the plugin in use.
 - **`terminal:send` needs `trusted-worker`.** Panels get no host method that types into a terminal, so Orca refuses the capability on any other profile instead of asking the user to grant something the plugin can never use.
 - **New fields, contribution points and values are additive.** They arrive with a `Since` version; nothing else changes. `manifestVersion` rises only if an existing field changes meaning.
 - **Deprecation.** A field to be removed is marked deprecated here and keeps working for at least one release; it is removed only together with a higher `engines.orca` requirement, and its name is never reused.
-- **Reserved contribution points.** `contributes.agentHarnesses`, `skills`, `taskSources`, `connections` and `sidebarCards` are held for planned features and must stay empty until their format is defined. Each will arrive as an additive point with its own `Since`, without a new manifest format. `skills` keeps the meaning agent-plugin formats such as Claude Code's give it; `agents` stays unclaimed because those formats use it for subagent files.
+- **Reserved contribution points.** `contributes.agentHarnesses`, `taskSources`, `connections` and `sidebarCards` are held for planned features and must stay empty until their format is defined. Each will arrive as an additive point with its own `Since`, without a new manifest format. `agents` stays unclaimed because agent-plugin formats such as Claude Code's use it for subagent files.
 
 ## Planned contribution points
 
@@ -282,7 +291,6 @@ Each reserved point is planned as declared data that Orca renders and enforces, 
 - `connections`: Account providers with a host-run sign-in, so a plugin never handles credentials itself.
 - `agentHarnesses`: New coding-agent harnesses described as data: how to launch them and read their status.
 - `sidebarCards`: Declarative left-sidebar cards with fixed layouts whose values a worker updates.
-- `skills`: Agent skills shipped as files that Orca installs for the agents it launches.
 
 ## Legacy format 1
 

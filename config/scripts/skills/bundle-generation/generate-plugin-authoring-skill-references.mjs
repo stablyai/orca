@@ -332,7 +332,7 @@ function renderEvents({ events, eventContribution, typeText }, { services, frame
   )
 }
 
-function typeLabel(schema) {
+export function typeLabel(schema) {
   if (schema.$ref) {
     return schema.$ref.replace('#/$defs/', '')
   }
@@ -345,7 +345,12 @@ function typeLabel(schema) {
       : schema.enum.map((value) => JSON.stringify(value)).join(' | ')
   }
   if (schema.type === 'array' && schema.items && !Array.isArray(schema.items)) {
-    return `${typeLabel(schema.items)}[]`
+    const item = typeLabel(schema.items)
+    // Why not `[]` on every label: after a comma list or a union it reads as part of the last value.
+    if (item.startsWith('one of ')) {
+      return `array, each ${item}`
+    }
+    return item.includes(' | ') ? `(${item})[]` : `${item}[]`
   }
   if (schema.anyOf) {
     return [...new Set(schema.anyOf.map(typeLabel))].join(' | ')

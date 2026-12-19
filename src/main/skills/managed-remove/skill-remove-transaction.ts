@@ -36,6 +36,10 @@ export type LocalSkillRemovalInput = {
   canonicalPath: string
   stateDirectory: string
   allowedProviderRoots: readonly string[]
+  /** Removes only a skill whose receipt names this package, checked under the lock. */
+  expectedReceiptPackageId?: string
+  /** Removes only a skill whose receipt records this installer (`installedBy`), checked under the lock. */
+  expectedReceiptInstalledBy?: string
   conflictResolution?: 'replace-and-discard-local' | 'cancel'
   filesystem?: SkillInstallFilesystem
 }
@@ -102,6 +106,14 @@ export async function removeLocalSharedSkill(
     const state = await inspectCanonicalRemoval(input, receipt)
     if (!receipt) {
       return conflictResult(input, null, 'unowned')
+    }
+    if (
+      (input.expectedReceiptPackageId !== undefined &&
+        receipt.packageId !== input.expectedReceiptPackageId) ||
+      (input.expectedReceiptInstalledBy !== undefined &&
+        receipt.installedBy !== input.expectedReceiptInstalledBy)
+    ) {
+      return conflictResult(input, receipt, 'unowned')
     }
     if (state === 'unowned' || state === 'external-link' || state === 'name-collision') {
       return conflictResult(input, receipt, state)

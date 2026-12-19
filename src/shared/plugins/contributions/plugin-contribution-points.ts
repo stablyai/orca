@@ -51,6 +51,11 @@ import {
   pluginMcpServerContributionSchema
 } from './plugin-mcp-server-contribution'
 import {
+  PLUGIN_SKILL_LIMIT,
+  PLUGIN_SKILLS_SINCE,
+  pluginSkillContributionSchema
+} from './plugin-skill-contribution'
+import {
   PLUGIN_STATUS_BAR_ITEM_LIMIT,
   PLUGIN_STATUS_BAR_SINCE,
   pluginStatusBarItemContributionSchema
@@ -78,18 +83,18 @@ export const PLUGIN_CONTRIBUTION_POINTS = [
   'newFiles',
   'settings',
   'statusBarItems',
-  'mcpServers'
+  'mcpServers',
+  'skills'
 ] as const
 
 export type PluginContributionPoint = (typeof PLUGIN_CONTRIBUTION_POINTS)[number]
 
 /** `contributes` keys held for planned points, so each can ship later as an additive minor
  *  instead of a new manifest format. Each must stay empty until its format is defined.
- *  `skills` keeps the meaning agent-plugin formats such as Claude Code's give it; `agents` is left
- *  unclaimed because those formats use it for subagent files. */
+ *  `agents` is left unclaimed because agent-plugin formats such as Claude Code's use it for
+ *  subagent files. */
 export const PLUGIN_RESERVED_CONTRIBUTION_POINTS = {
   agentHarnesses: 'coding-agent harness definitions',
-  skills: 'agent skills',
   taskSources: 'task sources',
   connections: 'account connections',
   sidebarCards: 'sidebar cards'
@@ -107,8 +112,7 @@ export const PLUGIN_PLANNED_CONTRIBUTION_POINTS: Readonly<
     'Account providers with a host-run sign-in, so a plugin never handles credentials itself.',
   agentHarnesses:
     'New coding-agent harnesses described as data: how to launch them and read their status.',
-  sidebarCards: 'Declarative left-sidebar cards with fixed layouts whose values a worker updates.',
-  skills: 'Agent skills shipped as files that Orca installs for the agents it launches.'
+  sidebarCards: 'Declarative left-sidebar cards with fixed layouts whose values a worker updates.'
 }
 
 function reservedList(purpose: string) {
@@ -244,12 +248,17 @@ export const pluginContributesFields = {
     PLUGIN_MCP_SERVER_LIMIT,
     'MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers.',
     PLUGIN_MCP_SERVERS_SINCE
+  ),
+  skills: contributionList(
+    pluginSkillContributionSchema,
+    PLUGIN_SKILL_LIMIT,
+    'Agent skills Orca installs in the global skill folders of the agents it finds on this host (so agents started outside Orca get them too) while the plugin is enabled, and removes when it is disabled or uninstalled.',
+    PLUGIN_SKILLS_SINCE
   )
 } satisfies Record<PluginContributionPoint, z.ZodType>
 
 export const pluginReservedContributesFields = {
   agentHarnesses: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.agentHarnesses),
-  skills: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.skills),
   taskSources: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.taskSources),
   connections: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.connections),
   sidebarCards: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.sidebarCards)
@@ -295,5 +304,7 @@ export const PLUGIN_CONTRIBUTION_POINT_POLICY: Record<
   // Why declarative: a static item only names its own command; updating it needs a worker.
   statusBarItems: { execution: 'declarative', catalogType: null, bindsContent: false },
   // Why bound: a command server runs on the host for every agent session, so approval names it.
-  mcpServers: { execution: 'declarative', catalogType: 'instructions', bindsContent: true }
+  mcpServers: { execution: 'declarative', catalogType: 'instructions', bindsContent: true },
+  // Why bound: agents follow a skill's text later, so approval names its exact bytes.
+  skills: { execution: 'declarative', catalogType: 'instructions', bindsContent: true }
 }

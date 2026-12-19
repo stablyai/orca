@@ -96,6 +96,17 @@ describe('declared plugin artifacts', () => {
 })
 
 describe('hash-addressed plugin content', () => {
+  it('reports the filesystem code of a read that failed', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-plugin-hash-code-'))
+    try {
+      const file = join(dir, 'not-a-folder')
+      await writeFile(file, 'x')
+      expect(await hashPluginTree(file)).toMatchObject({ ok: false, code: 'ENOTDIR' })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it('uses unambiguous framing for paths and file contents', async () => {
     const first = await tempRoot()
     const second = await tempRoot()
