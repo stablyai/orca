@@ -24,6 +24,7 @@ import { SourceControlTextActionAgentPicker } from '../source-control/text-actio
 import { replayGlobalTextModelEdits } from '../source-control/text-actions/source-control-text-action-model-replay'
 import { VoiceCleanupConsentDialog } from './VoiceCleanupConsentDialog'
 import { VoiceCleanupInstructionsSetting } from './VoiceCleanupInstructionsSetting'
+import { planVoiceCleanupAgentChange } from './voice-cleanup-agent-change'
 
 const DEFAULT_AGENT_VALUE = '__default_agent__'
 
@@ -83,22 +84,24 @@ export function VoiceCleanupSettings({
       })
     }))
 
+  const showNoAgent = (): void => {
+    toast.error(
+      t('components.settings.voice.cleanup.noAgent', 'No agent can run AI cleanup. Pick one below.')
+    )
+  }
+
   const pickAgent = (value: string): void => {
     const selection = value === DEFAULT_AGENT_VALUE ? null : value
-    const next = resolveDictationCleanupAgent({
-      ...settings,
-      sourceControlAi: {
-        ...config,
-        actions: setSourceControlActionDefault(config.actions, 'dictationCleanup', {
-          agentId: selection === null || isTuiAgent(selection) ? selection : CUSTOM_AGENT_ID
-        })
-      }
-    })
-    if (on && next && next !== voiceSettings.aiCleanupConsentAgent) {
-      setPending({ agentId: next, selection })
+    const plan = planVoiceCleanupAgentChange({ settings, voiceSettings, selection })
+    if (plan.kind === 'confirm') {
+      setPending({ agentId: plan.agentId, selection: plan.selection })
       return
     }
-    void writeAgent(selection).catch(saveFailed)
+    if (plan.kind === 'unavailable') {
+      showNoAgent()
+      return
+    }
+    void writeAgent(plan.selection).catch(saveFailed)
   }
 
   const toggle = (): void => {
@@ -109,12 +112,7 @@ export function VoiceCleanupSettings({
     } else if (agentId) {
       setPending({ agentId, selection: selectedAgent })
     } else {
-      toast.error(
-        t(
-          'components.settings.voice.cleanup.noAgent',
-          'No agent can run AI cleanup. Pick one below.'
-        )
-      )
+      showNoAgent()
     }
   }
 
