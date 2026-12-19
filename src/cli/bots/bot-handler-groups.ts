@@ -5,6 +5,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     name: 'bot',
     keys: [
       'bot list',
+      'bot rename',
       'bot chats',
       'bot asks',
       'bot chats open',
