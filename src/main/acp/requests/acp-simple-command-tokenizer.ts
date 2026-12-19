@@ -7,15 +7,16 @@ const PLAIN_WORD_WIN32_LAUNCHER = /^[A-Za-z0-9._/\\:=@+-]+$/
 const LONG_FLAG_ASSIGNMENT = /^(--[a-z0-9-]+)=([\s\S]*)$/
 // PowerShell treats Unicode dashes and curly quotes (U+2013..U+201E) as dashes and quotes.
 const WINDOWS_CURLY_QUOTE_OR_DASH = /[\u2013-\u201E]/
-// oxlint-disable-next-line no-control-regex -- reject NUL, CR, LF, and invisible control bytes
-const CONTROL_OR_INVISIBLE = /[\0-\x08\x0A-\x1F\x7F\x85\u2028\u2029\uFEFF]/
+// oxlint-disable-next-line no-control-regex -- LF is checked inside each token, including quoted strings
+const CONTROL_OR_INVISIBLE = /[\0-\x08\x0B-\x1F\x7F\x85\u2028\u2029\uFEFF]/
 const WINDOWS_UNSAFE_DOUBLE_QUOTE = /[$`%!&|<>^]/
 const POSIX_UNSAFE_DOUBLE_QUOTE = /[$`]/
 
 function parseSingleQuoted(
   command: string,
   start: number,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  allowParagraphs: boolean
 ): { text: string; nextIndex: number } | null {
   // cmd.exe does not treat single quotes as quoting, so `'a --to b'` would split into flags.
   if (platform === 'win32') {
@@ -27,7 +28,7 @@ function parseSingleQuoted(
   }
   const text = command.slice(start + 1, close)
   // Fish treats `\'` as an escape inside single quotes; reject backslashes here to stay shell-agnostic.
-  if (text.includes('\\')) {
+  if (text.includes('\\') || (!allowParagraphs && text.includes('\n'))) {
     return null
   }
   return { text, nextIndex: close + 1 }
@@ -41,6 +42,9 @@ function parseDoubleQuoted(
   let out = ''
   for (let index = start + 1; index < command.length; index += 1) {
     const ch = command[index]!
+    if (ch === '\n') {
+      return null
+    }
     if (ch === '"') {
       if (platform === 'win32' && out.endsWith('\\')) {
         return null
@@ -102,7 +106,7 @@ export function tokenizeSimpleCommand(command: string, platform: NodeJS.Platform
     if (ch === "'" || ch === '"') {
       const parsed =
         ch === "'"
-          ? parseSingleQuoted(command, index, platform)
+          ? parseSingleQuoted(command, index, platform, tokens.at(-1) === '--body')
           : parseDoubleQuoted(command, index, platform)
       if (!parsed || !isTokenBoundary(command, parsed.nextIndex)) {
         return null
@@ -130,7 +134,7 @@ export function tokenizeSimpleCommand(command: string, platform: NodeJS.Platform
       }
       const parsed =
         command[end] === "'"
-          ? parseSingleQuoted(command, end, platform)
+          ? parseSingleQuoted(command, end, platform, assignment[1] === '--body')
           : parseDoubleQuoted(command, end, platform)
       if (!parsed || !isTokenBoundary(command, parsed.nextIndex)) {
         return null

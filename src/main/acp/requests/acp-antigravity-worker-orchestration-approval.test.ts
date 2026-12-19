@@ -136,6 +136,31 @@ describe('isAllowedAntigravityWorkerOrchestrationCommand', () => {
     }
   })
 
+  it('keeps literal POSIX report paragraphs inside one body argument only', async () => {
+    const prefix = 'orca orchestration send --type worker_done --subject "Review complete"'
+    const report = "'First paragraph.\n\nSecond paragraph.'"
+    const command = `${prefix} --body ${report} --outcome succeeded`
+    for (const platform of ['darwin', 'linux'] as const) {
+      const target = { platform, orcaCliCommand: '/usr/local/bin/orca' }
+      expect(await check(command, target)).toBe(true)
+      expect(await check(`${prefix} --body=${report}`, target)).toBe(true)
+      for (const invalid of [
+        `${command}\necho extra`,
+        `${prefix}\n--body ${report}`,
+        `${prefix} --body 'one'\n'next'`,
+        `${prefix} --body 'one\r\ntwo'`,
+        `${prefix} --body "one\ntwo"`,
+        `${prefix} --phase ${report}`,
+        `${prefix} --body ${report} --to bot:other`
+      ]) {
+        expect(await check(invalid, target), invalid).toBe(false)
+      }
+    }
+    expect(await check(command, { platform: 'win32', orcaCliCommand: 'C:\\Orca\\orca.exe' })).toBe(
+      false
+    )
+  })
+
   it('rejects shell injection, forbidden flags, non-worker commands, spoofed binaries, and non-default_fallback triggers', async () => {
     const posixDenied = [
       ...[' && rm -rf /', '; echo pwn', ' | cat', ' > /tmp/out', '\nrm -rf /'].map(
