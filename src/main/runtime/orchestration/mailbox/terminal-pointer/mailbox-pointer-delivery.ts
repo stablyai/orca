@@ -183,7 +183,6 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
 
   observeAgentWorking(ptyId: string): void {
     try {
-      // Staged pointer text is already queued in the composer; working is queue-safe.
       if (this.state.hasFlight(ptyId)) {
         this.state.deferFlightIfColdParked(ptyId)
         return
@@ -212,9 +211,9 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     this.state.takeDeferredEnter(ptyId)?.({ deferred: true })
   }
 
-  markPtyColdParked(ptyId: string): void {
-    this.state.markPtyColdParked(ptyId)
-  }
+  retireAgentTake = (ptyId: string): void => this.state.markTakeRetired(ptyId)
+
+  markPtyColdParked = (ptyId: string): void => this.state.markPtyColdParked(ptyId)
 
   clearPtyColdParked(ptyId: string): void {
     this.state.clearPtyColdParked(ptyId)

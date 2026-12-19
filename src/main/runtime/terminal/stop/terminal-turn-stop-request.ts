@@ -325,6 +325,8 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
       lease.release(agent === 'antigravity')
       return
     }
+    // A pointer queued in this turn comes back as a draft once Stop lands; if Stop is ignored, the deadline types the mail.
+    this.orchestrationMailboxNotifications.retireTakenPointers(target.ptyId)
     let settlement: WriteSettlement
     try {
       settlement = await writeOrchestrationPointerWithSettlement({

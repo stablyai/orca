@@ -4,22 +4,18 @@ export type OrchestrationMailboxDeliveryFlight = {
   submitEnter: ((options?: { deferred?: boolean }) => void) | null
   deferredUntilIdle: boolean
   idleObservedWhileDeferred: boolean
-  /** The incarnation that staged this flight, so retirement can name the rows it owns. */
   processIncarnation?: string
   /** Mailbox handle this flight staged a pointer for. */
   mailboxHandle?: string
   /** Typed driving input revision sampled right before this flight wrote its pointer. */
   typedInputRevisionAtWrite?: number
+  retireTake?: boolean
 }
 
-/** A mailbox waiting behind a terminal's in-flight pointer, with the types its waiters reserve. */
 type ParkedOrchestrationMailboxDeliveries = Map<string, ReadonlySet<string> | undefined>
 
-/** Per-mailbox reserved message types carried across delayed PTY delivery retries. */
 export type DeferredReservedTypesByMailbox = ReadonlyMap<string, ReadonlySet<string> | undefined>
 
-/** Deferred deliveries of one mailbox keep the union of their reserved types when every one
- *  reserves some; an unreserved delivery lifts the reservation, as it may type everything. */
 export function mergeDeferredReservedTypes(
   hasPrior: boolean,
   prior: ReadonlySet<string> | undefined,
@@ -32,7 +28,6 @@ export function mergeDeferredReservedTypes(
   return prior && current ? new Set([...prior, ...current]) : undefined
 }
 
-/** Merge per-mailbox deferred reservations without letting one mailbox's types affect another. */
 export function mergeDeferredReservedTypesByMailbox(
   prior: DeferredReservedTypesByMailbox | undefined,
   incoming: DeferredReservedTypesByMailbox | undefined
@@ -72,10 +67,10 @@ export class OrchestrationMailboxPointerState {
   hasFlight(ptyId: string): boolean {
     return this.flightsByPtyId.has(ptyId)
   }
-
-  isDeferred(ptyId: string): boolean {
-    return this.flightsByPtyId.get(ptyId)?.deferredUntilIdle === true
+  markTakeRetired = (id: string): void => {
+    Object.assign(this.flightsByPtyId.get(id) ?? {}, { retireTake: true })
   }
+  isDeferred = (id: string): boolean => this.flightsByPtyId.get(id)?.deferredUntilIdle === true
 
   deferredMailboxHandle(ptyId: string): string | null {
     const flight = this.flightsByPtyId.get(ptyId)

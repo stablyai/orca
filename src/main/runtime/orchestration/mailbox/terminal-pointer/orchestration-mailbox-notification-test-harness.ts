@@ -129,6 +129,7 @@ export type MailboxNotificationHarness = {
   runtime: MailboxRuntime
   write: ReturnType<typeof vi.fn>
   requestRepaint: ReturnType<typeof vi.fn>
+  notifyAgentStatusRowChanged: (paneKey: string) => void
 }
 
 export async function createRuntime(
@@ -150,11 +151,16 @@ export async function createRuntime(
   } = {}
 ): Promise<MailboxNotificationHarness> {
   const restartedStore: RuntimeStore | null = options.restartOf?.['store'] ?? null
+  const agentStatusRowListeners = new Set<(paneKey: string) => void>()
   const runtime = new MailboxRuntime(restartedStore ?? mailboxLayoutStore(), undefined, {
     getAgentStatusSnapshot: options.getAgentStatusSnapshot,
     getAgentStatusSnapshotForPane: options.getAgentStatusSnapshotForPane,
     getPublicAgentStatusSnapshotForPane: options.getPublicAgentStatusSnapshotForPane,
     checkHookAgentPresence: options.checkHookAgentPresence,
+    subscribeAgentStatusRowChanges: (listener) => {
+      agentStatusRowListeners.add(listener)
+      return () => agentStatusRowListeners.delete(listener)
+    },
     attestAgentHookCompatibilityAuthority: ({ paneKey }) =>
       paneKey === PANE_KEY || paneKey.startsWith(`${SECOND_TAB_ID}:`)
         ? { paneKey, source: 'current_hook' }
@@ -162,6 +168,11 @@ export async function createRuntime(
   })
   const write = vi.fn(() => true)
   const requestRepaint = vi.fn(async (_ptyId: string) => true)
+  const notifyAgentStatusRowChanged = (paneKey: string): void => {
+    for (const listener of agentStatusRowListeners) {
+      listener(paneKey)
+    }
+  }
   const size = options.size
   const foregroundProcess = options.foregroundProcess
   runtime.setOrchestrationDb(db)
@@ -178,7 +189,7 @@ export async function createRuntime(
   })
   if (options.restartOf) {
     publishHeadlessRuntimeGraph(runtime)
-    return { runtime, write, requestRepaint }
+    return { runtime, write, requestRepaint, notifyAgentStatusRowChanged }
   }
   bindPaneFirst(runtime, { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID, ptyId: PTY_ID })
   runtime.registerPty(
@@ -203,7 +214,7 @@ export async function createRuntime(
   runtime.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
   if (options.headless) {
     publishHeadlessRuntimeGraph(runtime)
-    return { runtime, write, requestRepaint }
+    return { runtime, write, requestRepaint, notifyAgentStatusRowChanged }
   }
   runtime.attachWindow(1)
   await runtime.syncWindowGraph(1, {
@@ -228,7 +239,7 @@ export async function createRuntime(
     // mountedLeaves tells main this pane is live rather than cold-parked.
     mountedLeaves: [{ tabId: TAB_ID, leafId: LEAF_ID, paneRuntimeId: 1 }]
   })
-  return { runtime, write, requestRepaint }
+  return { runtime, write, requestRepaint, notifyAgentStatusRowChanged }
 }
 
 export async function registerSecondPane(

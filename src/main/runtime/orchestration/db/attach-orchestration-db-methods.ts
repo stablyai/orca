@@ -34,6 +34,7 @@ import { attachLegacyWorkerCompletion } from './legacy/legacy-worker-completion'
 import { attachDirectMailboxRouting } from './messages/direct-mailbox-routing'
 import { attachForeignDirectMailboxRouting } from './messages/foreign-direct-mailbox-routing'
 import { attachMailboxPointerEnterState } from './messages/mailbox-pointer-enter-state'
+import { attachMailboxPointerTakes } from './messages/mailbox-pointer-takes'
 import { attachMessageInbox } from './messages/message-inbox'
 import { attachMessageInsert } from './messages/message-insert'
 import { attachRoleMailboxDelivery } from './messages/role-mailbox-delivery'
@@ -108,6 +109,7 @@ export function attachOrchestrationDbMethods(ctor: { prototype: object }): void 
   attachStructuredMailSendStore(ctor)
   attachMessageInbox(ctor)
   attachMailboxPointerEnterState(ctor)
+  attachMailboxPointerTakes(ctor)
   attachDirectMailboxRouting(ctor)
   attachForeignDirectMailboxRouting(ctor)
   attachQuestionThreads(ctor)

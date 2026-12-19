@@ -46,6 +46,8 @@ export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWait
 /** How delivery writes a pointer into its PTY and times the Enter after it. */
 export type OrchestrationPointerPty = {
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
+  /** The running agent turn whose queued pointer may cover later mail; null while it rests or no turn start is known. */
+  getWorkingStartedAtEpochMs: (ptyId: string) => number | null
   /** Enter's delay after `pointer` when the PTY's host is Windows; null keeps the default. */
   getWindowsPointerEnterDelayMs: (ptyId: string, pointer: string) => number | null
   /** Bounded catch-up of the PTY's screen model immediately before deciding whether Enter is safe. */

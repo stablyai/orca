@@ -1,6 +1,7 @@
 import type { WorkerMailboxCheckInput } from './check-worker-mailbox-input'
 import type { MessageRow, MessageType } from '../../../../orchestration/db/orchestration-records'
 import type { MailboxDeliveryBatch } from '../../../../orchestration/db/messages/role-mailbox-delivery'
+import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../../../orchestration/db/messages/mailbox-routing-page'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
 import {
@@ -204,7 +205,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
       }
     }
     try {
-      return await args.reconciliation.takeRole({
+      const batch = await args.reconciliation.takeRole({
         mailbox: {
           runId: deliveryRunId,
           mailboxHandle: address,
@@ -217,6 +218,13 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
         record: args.recordMutationReceipt,
         wake
       })
+      if (
+        batch?.messages.length === ORCHESTRATION_DELIVERY_BATCH_LIMIT &&
+        db.getLatestUnreadMessageSequence(address) !== undefined
+      ) {
+        runtime.notifyMessageArrived(address)
+      }
+      return batch
     } catch (error) {
       throw asDispatchFence(error)
     }

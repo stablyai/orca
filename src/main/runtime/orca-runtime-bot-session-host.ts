@@ -29,6 +29,7 @@ import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
   protected abstract scrubBotToolSecrets(bot: WiredBot, agent?: BotAgent): Promise<void>
+  protected handleAgentStatusRowChanged(_paneKey: string): void {}
 
   protected abstract readonly restoredMailRedrive: RestoredMailRedrive
 
