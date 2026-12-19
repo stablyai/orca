@@ -31680,7 +31680,6 @@
         "signedOut": "{{agent}} no ha iniciado sesión. Inicia sesión en él y vuelve a intentarlo.",
         "signIn": "Iniciar sesión",
         "signInAgent": "Iniciar sesión en {{agent}}",
-        "signInToGenerate": "Inicia sesión para generar…",
         "usageLimit": "{{agent}} alcanzó su límite de uso. Vuelve a intentarlo más tarde.",
         "noImage": "{{agent}} no creó ninguna imagen. Prueba a reformular tu descripción.",
         "timedOut": "{{agent}} tardó demasiado. Vuelve a intentarlo.",
@@ -33047,7 +33046,6 @@
         "chat": "Chat",
         "description": "descripción",
         "doneMeans": "Criterio de finalización",
-        "doneMeansLower": "criterio de finalización",
         "title": "título",
         "assignee": "Asignado"
       },
@@ -33187,7 +33185,6 @@
       },
       "readMoreClosedFailed": "No se pudieron leer más elementos cerrados",
       "wait": {
-        "titleOne": "¿A qué está esperando {{title}}?",
         "titleMany": "¿A qué están esperando {{count}} elementos?",
         "placeholder": "En espera de",
         "keep": "Cancelar",
@@ -34580,8 +34577,6 @@
     },
     "settingsView": {
       "project": "Proyecto",
-      "boundProject": "Proyecto vinculado",
-      "boundProjectDetail": "Opcional. Déjalo sin asignar para mantener este bot como un bot de carpeta independiente.",
       "standaloneBot": "Ninguno (independiente)",
       "secretGrantDetail": "Permitir que este bot use este secreto del proyecto en ejecuciones aprobadas por el propietario del bot.",
       "pathCopied": "Ruta copiada",
@@ -34614,12 +34609,10 @@
       "accountChecking": "Comprobando…",
       "noHome": "No se puede abrir aquí el alma y la memoria de {{name}}. Permanecen en su carpeta en {{path}}.",
       "unreadOffline": "{{file}} se abrirá cuando {{host}} vuelva.",
-      "items": "Elementos",
       "itemsStale": {
         "days": "{{days}} días",
         "never": "Nunca",
-        "title": "Marcar elementos como inactivos después de",
-        "shortTitle": "Inactivos tras"
+        "title": "Marcar elementos como inactivos después de"
       },
       "memoryFiles_one": "{{count}} archivo",
       "memoryFiles_other": "{{count}} archivos",

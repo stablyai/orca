@@ -31508,7 +31508,6 @@
         "signedOut": "{{agent}} isn't signed in. Sign in to it, then try again.",
         "signIn": "Sign in",
         "signInAgent": "Sign in to {{agent}}",
-        "signInToGenerate": "Sign in to generate…",
         "usageLimit": "{{agent}} hit its usage limit. Try again later.",
         "noImage": "{{agent}} didn't make an image. Try rewording your description.",
         "timedOut": "{{agent}} took too long. Try again.",
@@ -33877,12 +33876,10 @@
       "accountChecking": "Checking…",
       "noHome": "Can’t open {{name}}’s soul and memory here. They stay in its folder at {{path}}.",
       "unreadOffline": "{{file}} opens once {{host}} is back.",
-      "items": "Items",
       "itemsStale": {
         "days": "{{days}} days",
         "never": "Never",
-        "title": "Mark items stale after",
-        "shortTitle": "Stale after"
+        "title": "Mark items stale after"
       },
       "memoryFiles_one": "{{count}} file",
       "memoryFiles_other": "{{count}} files",
@@ -33901,8 +33898,6 @@
       "shareAction": "Share",
       "sharingOn": "On",
       "project": "Project",
-      "boundProject": "Bound project",
-      "boundProjectDetail": "Optional. Leave unset to keep this bot as a standalone folder bot.",
       "standaloneBot": "None (standalone)",
       "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
     },
@@ -34022,7 +34017,6 @@
         "chat": "Chat",
         "description": "description",
         "doneMeans": "Done means",
-        "doneMeansLower": "done means",
         "title": "title",
         "assignee": "Assignee"
       },
@@ -34181,7 +34175,6 @@
       },
       "readMoreClosedFailed": "Reading more Closed items failed",
       "wait": {
-        "titleOne": "What is {{title}} waiting on?",
         "titleMany": "What are {{count}} items waiting on?",
         "placeholder": "Waiting on",
         "keep": "Cancel",

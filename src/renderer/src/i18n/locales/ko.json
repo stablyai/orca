@@ -31102,7 +31102,6 @@
         "signedOut": "{{agent}}에 로그인되어 있지 않습니다. 로그인한 다음 다시 시도하세요.",
         "signIn": "로그인",
         "signInAgent": "{{agent}}에 로그인",
-        "signInToGenerate": "생성하려면 로그인하세요…",
         "usageLimit": "{{agent}}이(가) 사용 한도에 도달했습니다. 나중에 다시 시도하세요.",
         "noImage": "{{agent}}이(가) 이미지를 만들지 않았습니다. 설명을 다르게 바꿔 보세요.",
         "timedOut": "{{agent}}이(가) 너무 오래 걸렸습니다. 다시 시도하세요.",
@@ -32458,7 +32457,6 @@
         "chat": "채팅",
         "description": "설명",
         "doneMeans": "완료 기준",
-        "doneMeansLower": "완료 기준",
         "title": "제목",
         "assignee": "담당자"
       },
@@ -32595,7 +32593,6 @@
       },
       "readMoreClosedFailed": "닫힌 항목을 더 읽지 못했습니다",
       "wait": {
-        "titleOne": "{{title}}은(는) 무엇을 기다리고 있나요?",
         "titleMany": "항목 {{count}}개는 무엇을 기다리고 있나요?",
         "placeholder": "기다리는 대상",
         "keep": "취소",
@@ -34002,12 +33999,10 @@
       "accountChecking": "확인 중…",
       "noHome": "여기서는 {{name}}의 소울과 메모리를 열 수 없습니다. 소울과 메모리는 {{path}}의 봇 폴더에 그대로 있습니다.",
       "unreadOffline": "{{host}}이(가) 다시 연결되면 {{file}}이(가) 열립니다.",
-      "items": "항목",
       "itemsStale": {
         "days": "{{days}}일",
         "never": "안 함",
-        "title": "항목을 오래됨으로 표시하는 기간",
-        "shortTitle": "오래됨으로 표시하는 기간"
+        "title": "항목을 오래됨으로 표시하는 기간"
       },
       "memoryFiles_one": "파일 {{count}}개",
       "memoryFiles_other": "파일 {{count}}개",
@@ -34022,8 +34017,6 @@
       "shareAction": "공유",
       "sharingOn": "켜짐",
       "project": "프로젝트",
-      "boundProject": "연결된 프로젝트",
-      "boundProjectDetail": "선택 사항입니다. 연결하지 않으면 프로젝트 없이 자체 폴더로 동작합니다.",
       "standaloneBot": "연결 안 함",
       "secretGrantDetail": "봇 소유자가 승인한 실행에서 이 봇이 이 프로젝트 시크릿을 사용할 수 있게 합니다.",
       "tidyUpShort": {

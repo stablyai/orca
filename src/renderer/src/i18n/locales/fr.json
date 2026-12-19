@@ -32813,7 +32813,6 @@
         "chat": "Chat",
         "description": "description",
         "doneMeans": "Critère de fin",
-        "doneMeansLower": "critère de fin",
         "title": "titre",
         "assignee": "Responsable"
       },
@@ -32953,7 +32952,6 @@
         "waiting": "En attente"
       },
       "wait": {
-        "titleOne": "Qu’attend {{title}} ?",
         "titleMany": "Qu’attendent ces {{count}} éléments ?",
         "placeholder": "Motif de l’attente",
         "keep": "Annuler",
@@ -33991,8 +33989,6 @@
     },
     "settingsView": {
       "project": "Projet",
-      "boundProject": "Projet associé",
-      "boundProjectDetail": "Facultatif. Laissez vide pour conserver ce bot en tant que bot de dossier autonome.",
       "standaloneBot": "Aucun (autonome)",
       "secretGrantDetail": "Autoriser ce bot à utiliser ce secret du projet lors des exécutions approuvées par le propriétaire du bot.",
       "pathCopied": "Chemin copié",
@@ -34025,12 +34021,10 @@
       "accountChecking": "Vérification…",
       "noHome": "Impossible d’ouvrir ici l’âme et la mémoire de {{name}}. Elles restent dans son dossier à l’emplacement {{path}}.",
       "unreadOffline": "{{file}} s’ouvrira dès que {{host}} sera de retour.",
-      "items": "Éléments",
       "itemsStale": {
         "days": "{{days}} jours",
         "never": "Jamais",
-        "title": "Marquer les éléments comme inactifs après",
-        "shortTitle": "Inactifs après"
+        "title": "Marquer les éléments comme inactifs après"
       },
       "memoryFiles_one": "{{count}} fichier",
       "memoryFiles_other": "{{count}} fichiers",
@@ -34420,7 +34414,6 @@
         "signedOut": "{{agent}} n’est pas connecté. Connectez-vous, puis réessayez.",
         "signIn": "Se connecter",
         "signInAgent": "Se connecter à {{agent}}",
-        "signInToGenerate": "Connectez-vous pour générer…",
         "usageLimit": "{{agent}} a atteint sa limite d’utilisation. Réessayez plus tard.",
         "noImage": "{{agent}} n’a pas créé d’image. Essayez de reformuler votre description.",
         "timedOut": "{{agent}} a mis trop de temps. Réessayez.",

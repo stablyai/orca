@@ -238,7 +238,8 @@ export function BotProjectPicker({
         <PopoverContent
           align="start"
           tone="panel"
-          className="w-72 max-w-(--radix-popover-content-available-width) max-h-(--radix-popover-content-available-height) scrollbar-sleek overflow-y-auto"
+          scrollable
+          className="w-72 max-w-(--radix-popover-content-available-width)"
         >
           {availableProjects.length === 0 ? (
             <div className="p-3 space-y-1 text-xs wrap-anywhere">

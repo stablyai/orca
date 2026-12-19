@@ -31141,7 +31141,6 @@
         "signedOut": "{{agent}} にサインインしていません。サインインしてから、もう一度お試しください。",
         "signIn": "サインイン",
         "signInAgent": "{{agent}} にサインイン",
-        "signInToGenerate": "生成するにはサインイン…",
         "usageLimit": "{{agent}} が使用上限に達しました。後でもう一度お試しください。",
         "noImage": "{{agent}} が画像を作成しませんでした。説明を言い換えてみてください。",
         "timedOut": "{{agent}} の処理に時間がかかりすぎました。もう一度お試しください。",
@@ -32497,7 +32496,6 @@
         "chat": "チャット",
         "description": "説明",
         "doneMeans": "完了の条件",
-        "doneMeansLower": "完了の条件",
         "title": "タイトル",
         "assignee": "担当者"
       },
@@ -32634,7 +32632,6 @@
       },
       "readMoreClosedFailed": "クローズ済みの項目をさらに読み込めませんでした",
       "wait": {
-        "titleOne": "{{title}} は何を待っていますか？",
         "titleMany": "{{count}} 個の項目は何を待っていますか？",
         "placeholder": "待機対象",
         "keep": "キャンセル",
@@ -34012,8 +34009,6 @@
     },
     "settingsView": {
       "project": "プロジェクト",
-      "boundProject": "連携プロジェクト",
-      "boundProjectDetail": "任意。未設定にすると、この bot はスタンドアロンのフォルダー bot として動作します。",
       "standaloneBot": "なし（スタンドアロン）",
       "secretGrantDetail": "bot のオーナーが承認した実行で、この bot がこのプロジェクトシークレットを使用できるようにします。",
       "pathCopied": "パスをコピーしました",
@@ -34046,12 +34041,10 @@
       "accountChecking": "確認中…",
       "noHome": "{{name}} のソウルとメモリーはここでは開けません。{{path}} のフォルダーに保存されています。",
       "unreadOffline": "{{host}} がオンラインに戻ると {{file}} が開きます。",
-      "items": "項目",
       "itemsStale": {
         "days": "{{days}} 日",
         "never": "なし",
-        "title": "項目を停滞とみなすまでの期間",
-        "shortTitle": "停滞とみなすまで"
+        "title": "項目を停滞とみなすまでの期間"
       },
       "memoryFiles_one": "{{count}} ファイル",
       "memoryFiles_other": "{{count}} ファイル",

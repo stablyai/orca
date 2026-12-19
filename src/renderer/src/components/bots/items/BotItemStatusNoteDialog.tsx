@@ -102,7 +102,7 @@ function BotItemStatusNoteDialog({
       <DialogContent
         size="confirm"
         scrollable
-        className="max-w-[min(420px,calc(100%-2rem))] scroll-py-3 [@media(max-height:350px)]:gap-2 [@media(max-height:350px)]:p-4"
+        className="max-w-[min(420px,calc(100%-2rem))] scroll-py-3"
         {...(item ? {} : { 'aria-describedby': undefined })}
       >
         <DialogHeader>
@@ -112,7 +112,7 @@ function BotItemStatusNoteDialog({
               : t('bots.items.wait.titleMany', 'What are {{count}} items waiting on?', { count })}
           </DialogTitle>
           {item ? (
-            <DialogDescription className="text-balance [overflow-wrap:anywhere]">
+            <DialogDescription className="[overflow-wrap:anywhere]">
               {formatBotItemNumber(item.number)} {item.title}
             </DialogDescription>
           ) : null}

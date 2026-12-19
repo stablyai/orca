@@ -31540,7 +31540,6 @@
         "signedOut": "{{agent}} não está conectado. Entre nele e tente de novo.",
         "signIn": "Entrar",
         "signInAgent": "Entrar em {{agent}}",
-        "signInToGenerate": "Entre para gerar…",
         "usageLimit": "{{agent}} atingiu o limite de uso. Tente mais tarde.",
         "noImage": "{{agent}} não gerou uma imagem. Tente reformular a descrição.",
         "timedOut": "{{agent}} demorou demais. Tente de novo.",
@@ -32845,7 +32844,6 @@
       "tab": "Início",
       "readMoreClosedFailed": "Não foi possível ler mais itens fechados",
       "wait": {
-        "titleOne": "O que {{title}} está aguardando?",
         "titleMany": "O que {{count}} itens estão aguardando?",
         "placeholder": "Aguardando",
         "keep": "Cancelar",
@@ -32871,7 +32869,6 @@
         "chat": "Chat",
         "description": "descrição",
         "doneMeans": "Concluído significa",
-        "doneMeansLower": "concluído significa",
         "title": "título",
         "assignee": "Responsável"
       },
@@ -33763,13 +33760,10 @@
     },
     "settingsView": {
       "project": "Projeto",
-      "boundProject": "Projeto vinculado",
-      "boundProjectDetail": "Opcional. Deixe sem definir para manter este bot como um bot de pasta autônomo.",
       "standaloneBot": "Nenhum (autônomo)",
       "secretGrantDetail": "Permitir que este bot use este segredo do projeto em execuções aprovadas pelo proprietário do bot.",
       "backToItems": "Voltar para Início",
       "itemsStale": {
-        "shortTitle": "Parados após",
         "days": "{{days}} dias",
         "never": "Nunca",
         "title": "Marcar itens como parados após"
@@ -33817,7 +33811,6 @@
       "accountChecking": "Verificando…",
       "noHome": "Não é possível abrir a alma e a memória de {{name}} aqui. Elas ficam na pasta dele, em {{path}}.",
       "unreadOffline": "{{file}} abre quando {{host}} voltar.",
-      "items": "Itens",
       "tidyUpShort": {
         "day": "Todos os dias",
         "sevenDays": "A cada 7 dias"

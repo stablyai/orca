@@ -58,7 +58,11 @@ export function BotProjectBindingGroup({
             value={boundProject ? boundProject.id : STANDALONE_VALUE}
             onValueChange={handleProjectChange}
           >
-            <SelectTrigger size="xs" className="max-w-40">
+            <SelectTrigger
+              aria-label={t('bots.settingsView.project', 'Project')}
+              size="xs"
+              className="max-w-40"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

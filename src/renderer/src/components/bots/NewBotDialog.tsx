@@ -1,4 +1,3 @@
-import { BotNameSuggestion } from './NewBotDialogFooter'
 // @protected-copy scope=file
 // Its copy is fixed: a bot from someone else's link is made here, on the security surface.
 import React, { useImperativeHandle, useRef, useState } from 'react'
@@ -21,7 +20,7 @@ import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../shared/bot-types'
 import { botCreateErrorMessage } from './bot-presentation'
 import { useBotNameError } from './use-bot-name-error'
 import { BotRunsOnPicker } from './BotRunsOnPicker'
-import { NewBotDialogFooter, NewBotTopBand } from './NewBotDialogFooter'
+import { BotNameSuggestion, NewBotDialogFooter, NewBotTopBand } from './NewBotDialogFooter'
 import { BotImportNudge } from './BotImportNudge'
 import { openCreatedBot } from './bot-create-open'
 import { NewBotPictureButton } from './NewBotPictureButton'

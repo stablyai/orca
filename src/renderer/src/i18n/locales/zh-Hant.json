@@ -31013,7 +31013,6 @@
         "signedOut": "{{agent}} 尚未登入。請先登入，然後再試一次。",
         "signIn": "登入",
         "signInAgent": "登入 {{agent}}",
-        "signInToGenerate": "登入以產生…",
         "usageLimit": "{{agent}} 已達使用上限。請稍後再試。",
         "noImage": "{{agent}} 沒有產生圖片。請試著換個方式描述。",
         "timedOut": "{{agent}} 耗時過久。請再試一次。",
@@ -32264,7 +32263,6 @@
         "chat": "聊天",
         "description": "說明",
         "doneMeans": "完成的定義",
-        "doneMeansLower": "完成的定義",
         "title": "標題",
         "assignee": "負責人"
       },
@@ -32401,7 +32399,6 @@
       },
       "readMoreClosedFailed": "無法讀取更多已關閉的項目",
       "wait": {
-        "titleOne": "{{title}} 在等待什麼？",
         "titleMany": "這 {{count}} 個項目在等待什麼？",
         "placeholder": "等待的事項",
         "keep": "取消",
@@ -33866,12 +33863,10 @@
       "accountChecking": "檢查中…",
       "noHome": "無法在這裡開啟 {{name}} 的靈魂與記憶。它們保存在其資料夾 {{path}} 中。",
       "unreadOffline": "{{host}} 恢復連線後即可開啟 {{file}}。",
-      "items": "項目",
       "itemsStale": {
         "days": "{{days}} 天",
         "never": "永不",
-        "title": "項目無活動多久後標為停滯",
-        "shortTitle": "多久後標記為停滯"
+        "title": "項目無活動多久後標為停滯"
       },
       "memoryFiles_one": "{{count}} 個檔案",
       "memoryFiles_other": "{{count}} 個檔案",
@@ -33894,8 +33889,6 @@
       "openAsFile": "以檔案開啟",
       "backToSettings": "返回設定",
       "project": "專案",
-      "boundProject": "繫結的專案",
-      "boundProjectDetail": "選填。若不設定，此機器人將維持為獨立的資料夾機器人。",
       "standaloneBot": "無（獨立）",
       "secretGrantDetail": "允許此機器人在擁有者核准的執行期間使用此專案機密。",
       "tidyUpShort": {

@@ -32109,7 +32109,6 @@
         "chat": "聊天",
         "description": "描述",
         "doneMeans": "完成标准",
-        "doneMeansLower": "完成标准",
         "title": "标题",
         "assignee": "负责人"
       },
@@ -32250,7 +32249,6 @@
         "keep": "取消",
         "placeholder": "在等待…",
         "titleMany": "{{count}} 个事项在等待什么？",
-        "titleOne": "{{title}} 在等待什么？",
         "title": "此事项在等待什么？"
       },
       "chatDeletedFallback": "原聊天已删除。将打开主聊天。",
@@ -33103,8 +33101,6 @@
     },
     "settingsView": {
       "project": "项目",
-      "boundProject": "绑定项目",
-      "boundProjectDetail": "可选。留空则将此 bot 保留为独立的文件夹 bot。",
       "standaloneBot": "无（独立）",
       "secretGrantDetail": "允许此 bot 在所有者批准的运行中使用此项目密钥。",
       "pathCopied": "路径已复制",
@@ -33137,12 +33133,10 @@
       "accountChecking": "检查中…",
       "noHome": "无法在此打开 {{name}} 的灵魂与记忆。它们保存在其文件夹 {{path}} 中",
       "unreadOffline": "{{host}} 恢复连接后即可打开 {{file}}",
-      "items": "事项",
       "itemsStale": {
         "days": "{{days}} 天",
         "never": "从不",
-        "title": "多久后将事项标记为长期无活动",
-        "shortTitle": "多久算长期无活动"
+        "title": "多久后将事项标记为长期无活动"
       },
       "memoryFiles_other": "{{count}} 个文件",
       "lookAroundShort": {
@@ -33687,7 +33681,6 @@
         "signedOut": "{{agent}} 未登录。请先登录，然后重试",
         "signIn": "登录",
         "signInAgent": "登录 {{agent}}",
-        "signInToGenerate": "登录以生成…",
         "usageLimit": "{{agent}} 已达到使用上限。请稍后重试",
         "noImage": "{{agent}} 未生成图片。请尝试换一种描述方式",
         "timedOut": "{{agent}} 耗时过长。请重试",

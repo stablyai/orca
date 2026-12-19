@@ -63,10 +63,9 @@ export function NativeChatBotChatChooser({
   const options = shown ? nativeChatMentionChatOptions(shown, query) : []
   // A plain pill names the Home Chat, even when the filter hides it.
   const checkedId = chatId || chats.find((chat) => chat.plain)?.id || null
-  const activeIndex = Math.max(
-    0,
-    options.findIndex((chat) => chat.id === (moved ?? checkedId))
-  )
+  const targetId = moved ?? checkedId
+  const selectedIndex = options.findIndex((chat) => chat.id === targetId)
+  const activeIndex = selectedIndex === -1 ? 0 : selectedIndex
   const activeChat = options[activeIndex]
   const activeId = activeChat ? `${listboxId}-option-${activeIndex}` : undefined
   const reset = (): void => {

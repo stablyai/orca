@@ -237,7 +237,7 @@ export function BotBatchContextMenuContent({
 
   return (
     <ContextMenuContent className="w-60">
-      <ContextMenuLabel className="py-1.5 text-xs">
+      <ContextMenuLabel>
         {t('bots.items.selected', '{{count}} selected', { count: entries.length })}
       </ContextMenuLabel>
       <ContextMenuSeparator />
