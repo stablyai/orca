@@ -30,6 +30,7 @@ export type { NativeChatComposerFieldProps } from '../../native-chat-composer-fi
 
 export function NativeChatComposerField({
   editSession,
+  annotations,
   draftScopeKey,
   positionTarget,
   textareaRef,
@@ -279,6 +280,7 @@ export function NativeChatComposerField({
               glowing && 'native-chat-composer-glow'
             )}
           >
+            {annotations}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
             {imageAttachments.length > 0 ? (
               <div

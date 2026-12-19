@@ -1,4 +1,8 @@
 import {
+  readNativeChatAnnotationAnchor,
+  type NativeChatAnnotationAnchor
+} from '../../annotations/native-chat-annotation-anchor'
+import {
   useCallback,
   useRef,
   useState,
@@ -7,11 +11,8 @@ import {
   type RefObject
 } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import {
-  formatNativeChatQuote,
-  nativeChatSelectionText,
-  shadowTreeSelection
-} from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { formatNativeChatQuote } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { getNativeChatSelectedText, menuPointMissesSelection } from './native-chat-menu-selection'
 import { readNativeChatTranscriptSelection } from '../../selection-quotes/native-chat-transcript-selection'
 import { Clipboard, Copy, Image as ImageIcon, SquareTerminal } from 'lucide-react'
 import {
@@ -57,6 +58,7 @@ import { useNativeChatStandaloneMenu } from './use-native-chat-standalone-menu'
 import type { NativeChatSessionMenuSource } from './use-native-chat-session-context-actions'
 
 type NativeChatContextMenuState = {
+  annotation?: { scope?: string; anchor: NativeChatAnnotationAnchor }
   open: boolean
   point: { x: number; y: number }
   selectedText: string
@@ -67,6 +69,8 @@ type NativeChatContextMenuState = {
 }
 
 export type UseNativeChatContextMenuArgs = {
+  onAnnotate?: (anchor: NativeChatAnnotationAnchor) => void
+  annotationScopeKey?: string
   rootRef: RefObject<HTMLElement | null>
   composerRef: RefObject<NativeChatComposerHandle | null>
   enabled?: boolean
@@ -140,6 +144,8 @@ export const emptyNativeChatContextMenuActions: Omit<NativeChatContextMenuAction
 }
 
 export function useNativeChatContextMenu({
+  annotationScopeKey,
+  onAnnotate,
   rootRef,
   composerRef,
   enabled = true,
@@ -213,7 +219,10 @@ export function useNativeChatContextMenu({
       if (missesSelection && root && readNativeChatTranscriptSelection(root)) {
         window.getSelection()?.removeAllRanges()
       }
+      const anchor =
+        onAnnotate && root && !missesSelection ? readNativeChatAnnotationAnchor(root) : null
       setState({
+        annotation: anchor ? { scope: annotationScopeKey, anchor } : undefined,
         open: true,
         point: { x: event.clientX, y: event.clientY },
         selectedText: missesSelection ? '' : selectedText,
@@ -228,7 +237,7 @@ export function useNativeChatContextMenu({
         })
       })
     },
-    [composerRef, enabled, fileLinkContext, messageListRef, rootRef]
+    [annotationScopeKey, onAnnotate, composerRef, enabled, fileLinkContext, messageListRef, rootRef]
   )
 
   const setOpen = useCallback((open: boolean) => {
@@ -250,6 +259,8 @@ export function useNativeChatContextMenu({
       <DropdownMenu open={enabled && state.open && hasItems} onOpenChange={setOpen} modal={false}>
         {/* Mounted here as the menu root adds no DOM; it steps aside while the menu is open. */}
         <NativeChatSelectionQuote
+          key={annotationScopeKey}
+          onAnnotate={onAnnotate}
           rootRef={rootRef}
           composerRef={composerRef}
           enabled={enabled && !(state.open && hasItems)}
@@ -303,6 +314,15 @@ export function useNativeChatContextMenu({
           ) : null}
           <NativeChatContextMenuTargetItems
             target={target}
+            onAnnotate={
+              state.annotation && state.annotation.scope === annotationScopeKey && onAnnotate
+                ? () => {
+                    if (state.annotation) {
+                      onAnnotate(state.annotation.anchor)
+                    }
+                  }
+                : undefined
+            }
             onQuote={(text) => {
               flushSync(() => setState((prev) => ({ ...prev, open: false })))
               composerRef.current?.appendText(formatNativeChatQuote(text))
@@ -377,51 +397,7 @@ function keepSelectionThroughMenuPress(event: React.PointerEvent<HTMLElement>): 
   }
 }
 
-// Native menus act on what was pressed, so a selection the press missed is not offered.
-function menuPointMissesSelection(x: number, y: number): boolean {
-  const selection = window.getSelection()
-  const shadow = selection ? shadowTreeSelection(selection) : null
-  // Without the shadow root named, the caret resolves to the diff card's host, outside its rows.
-  const caret = document.caretPositionFromPoint?.(
-    x,
-    y,
-    shadow?.host.shadowRoot ? { shadowRoots: [shadow.host.shadowRoot] } : undefined
-  )
-  const node = caret?.offsetNode
-  // A text control's caret offset counts its value, not DOM children, so it maps to no DOM point.
-  if (
-    !caret ||
-    !selection?.rangeCount ||
-    node instanceof HTMLInputElement ||
-    node instanceof HTMLTextAreaElement
-  ) {
-    return false
-  }
-  return !(shadow?.range ?? selection.getRangeAt(0)).isPointInRange(caret.offsetNode, caret.offset)
-}
-
 // Why: only Chromium's own menu for a typing target carries the OS spellchecker's suggestions.
 function opensNativeEditableMenu(target: EventTarget | null): boolean {
   return findEditablePrimarySelectionPasteTarget(target) !== null
-}
-
-function getNativeChatSelectedText(root: HTMLElement | null): string {
-  const selection = window.getSelection()
-  const shadow = selection ? shadowTreeSelection(selection) : null
-  if (root && shadow) {
-    return root.contains(shadow.host) ? selection!.toString() : ''
-  }
-  if (!root || !selection || selection.isCollapsed) {
-    return ''
-  }
-  const anchor = selection.anchorNode
-  const focus = selection.focusNode
-  if (!nodeBelongsToRoot(anchor, root) || !nodeBelongsToRoot(focus, root)) {
-    return ''
-  }
-  return nativeChatSelectionText(selection, root)
-}
-
-function nodeBelongsToRoot(node: Node | null, root: HTMLElement): boolean {
-  return node !== null && root.contains(node)
 }

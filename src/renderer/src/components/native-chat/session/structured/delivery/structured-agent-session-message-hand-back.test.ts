@@ -4,7 +4,14 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { FILE_REFERENCE_NODE } from '../../../composer/editor/native-chat-prompt-document-text'
 import { readNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-store'
 import { clearNativeChatComposerDraftsForTests } from '../../../drafts/native-chat-draft-reset'
-import { returnMessageToComposer } from './structured-agent-session-message-hand-back'
+import {
+  getNativeChatAnnotationsStore,
+  prepareNativeChatAnnotatedMessage
+} from '../../../annotations/native-chat-annotations-store'
+import {
+  handBackStructuredAgentSessionMessage,
+  returnMessageToComposer
+} from './structured-agent-session-message-hand-back'
 
 function collectFileChips(node: JSONContent | undefined): { path?: string; token?: string }[] {
   if (!node) {
@@ -82,4 +89,33 @@ describe('returnMessageToComposer file chip restoration', () => {
       { type: FILE_REFERENCE_NODE, attrs: { token: '@/tmp/inline.pdf', path: '/tmp/inline.pdf' } }
     ])
   })
+})
+
+it('restores only the draft belonging to the returned annotation receipt', () => {
+  const sessionId = 'annotated-session'
+  const scope = JSON.stringify(['structured', { kind: 'local' }, sessionId])
+  const store = getNativeChatAnnotationsStore(scope)
+  const note = store.add(
+    { messageId: 'reply', quote: 'Greeting.', startOffset: 0 },
+    'Explain this.'
+  )
+  const prepared = prepareNativeChatAnnotatedMessage(scope, 'Original text.')
+  expect(prepared.reserve('annotated-send')).toBe(true)
+  expect(
+    handBackStructuredAgentSessionMessage(
+      sessionId,
+      'annotated-send',
+      {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: prepared.text }]
+      },
+      undefined,
+      undefined,
+      undefined,
+      scope
+    )
+  ).toBe(true)
+  expect(readNativeChatComposerDraft('agent-session:annotated-session').text).toBe('Original text.')
+  expect(store.getSnapshot().notes).toEqual([note])
 })

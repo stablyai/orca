@@ -34,6 +34,7 @@ export type NativeChatComposerSendState = {
 export function nativeChatComposerSendState(
   input: {
     agent: AgentType
+    hasAnnotations?: boolean
     draft: string
     messageDelivery: boolean
     imageAttachments: readonly NativeChatComposerImageAttachment[]
@@ -99,7 +100,8 @@ export function nativeChatComposerSendState(
       ) &&
       !structuredAgentSessionCommandChangesConversation(input.draft, input.agent))
   const draftHeld = localHold || (hostHold && !runsWhileHostHolds)
-  const hasDraft = input.draft.trim() !== '' || input.imageAttachments.length > 0
+  const hasDraft =
+    !!input.hasAnnotations || input.draft.trim() !== '' || input.imageAttachments.length > 0
   // Like Enter, a typed draft sends while the agent works; only an empty one offers Stop.
   const sendButtonDisabled = input.editSession
     ? sendHeld || !input.editSession.canSave
@@ -149,6 +151,7 @@ export function nativeChatComposerSendState(
       (alternateSend !== undefined || !input.isWorking),
     steerInterrupts: transport?.steerInterrupts === true,
     promptSuggestion:
+      !input.hasAnnotations &&
       input.draft === '' &&
       input.imageAttachments.length === 0 &&
       !input.isWorking &&

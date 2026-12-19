@@ -50,6 +50,9 @@ export type NativeChatComposerRoom = {
 }
 
 export type NativeChatComposerProps = {
+  hasAnnotations?: boolean
+  annotationScopeKey?: string
+  annotations?: React.ReactNode
   room?: NativeChatComposerRoom
   /** Tab hosting the agent; used to resolve the live ptyId + runtime settings. */
   terminalTabId: string
@@ -115,7 +118,7 @@ export type NativeChatComposerProps = {
 }
 
 export type NativeChatComposerHandle = {
-  resend?: (text: string, imagePaths?: string[]) => boolean
+  resend?: (text: string, imagePaths?: string[], pendingId?: string) => boolean
   insertAgentReferences: (references: OrchestrationAgentReference[]) => boolean
   isComposing?: () => boolean
   /** `caretAtEnd` puts the caret after text already in the box; `glow` flashes the box once. */

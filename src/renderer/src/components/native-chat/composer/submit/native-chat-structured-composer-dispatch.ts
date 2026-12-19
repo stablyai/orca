@@ -1,4 +1,10 @@
 import {
+  hasNativeChatStagedFiles,
+  hasRestoredNativeChatDraftPaths,
+  captureNativeChatStagedInput
+} from '../../drafts/native-chat-draft-attachment-staging'
+import type { prepareNativeChatAnnotatedMessage } from '../../annotations/native-chat-annotation-delivery'
+import {
   agentSessionInteractionCommand,
   parseAgentSessionInteractionCommand,
   type AgentSessionInteractionCommand
@@ -18,6 +24,7 @@ import {
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
   SkillRefLimitError,
+  agentSessionSendBodyFingerprint,
   structuredAgentSessionSendBody,
   structuredAgentSessionStoredText
 } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -102,12 +109,18 @@ export async function dispatchNativeChatStructuredComposerText(
   skills: readonly AgentJournalSkillRef[] = [],
   intent: Pick<
     StructuredAgentSessionSendRequest,
-    'alternate' | 'prepareAttachments' | 'onSettled' | 'replyCustody' | 'targetSelection'
-  > & { interactionModeCommand?: string } = {},
+    | 'alternate'
+    | 'onCreated'
+    | 'onIssued'
+    | 'prepareAttachments'
+    | 'onSettled'
+    | 'replyCustody'
+    | 'targetSelection'
+  > & { interactionModeCommand?: string; admissionError?: () => string | undefined } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)
-  const { interactionModeCommand, ...sendIntent } = intent
+  const { interactionModeCommand, admissionError, ...sendIntent } = intent
   if (!interactionModeCommand) {
     const pickedModeSkill =
       agentSessionInteractionCommand('codex', prompt) !== null &&
@@ -156,13 +169,17 @@ export async function dispatchNativeChatStructuredComposerText(
     onPending?.()
   }
   const requiresSession =
-    attachments.length > 0 || sendIntent.prepareAttachments !== undefined || skills.length > 0
+    attachments.length > 0 ||
+    sendIntent.onCreated !== undefined ||
+    sendIntent.prepareAttachments !== undefined ||
+    skills.length > 0
   const accepted = await admission
   return {
     accepted: accepted !== false,
     error:
       accepted === false
-        ? (transport.sendBlockedReason ??
+        ? (admissionError?.() ??
+          transport.sendBlockedReason ??
           (requiresSession ? transport.sessionPendingNotice : undefined) ??
           translate(
             'components.native-chat.composer.sendTemporarilyBlocked',
@@ -171,4 +188,70 @@ export async function dispatchNativeChatStructuredComposerText(
         : null,
     revealsTranscript: accepted === true
   }
+}
+
+export function structuredDeliveryCallbacks(
+  annotated: ReturnType<typeof prepareNativeChatAnnotatedMessage> | null,
+  staged: ReturnType<typeof captureNativeChatStagedInput> | undefined,
+  transport: NativeChatStructuredComposerTransport
+): Pick<
+  StructuredAgentSessionSendRequest,
+  'onCreated' | 'onIssued' | 'onSettled' | 'prepareAttachments'
+> & { admissionError?: () => string | undefined } {
+  if (!staged && !annotated?.hasAnnotations) {
+    return {}
+  }
+  let messageId: string | undefined
+  let reservationError: string | undefined
+  const fingerprintOf = (body: Parameters<typeof agentSessionSendBodyFingerprint>[1] | undefined) =>
+    body && transport.sessionId
+      ? agentSessionSendBodyFingerprint(transport.sessionId, body)
+      : undefined
+  return {
+    ...(staged && {
+      prepareAttachments: (input, _, controls) => staged.prepare(input, transport, controls)
+    }),
+    ...(annotated?.hasAnnotations && {
+      onCreated: (id, body) => {
+        if (!annotated.reserve(id, { payloadFingerprint: fingerprintOf(body), unissued: true })) {
+          reservationError = annotated.persistenceError() ?? 'Annotations could not be saved.'
+          return false
+        }
+        messageId = id
+        return true
+      },
+      onIssued: (body) => {
+        if (messageId) {
+          return annotated.markIssued(messageId, fingerprintOf(body))
+        }
+        return true
+      },
+      admissionError: () => reservationError
+    }),
+    onSettled: (outcome) => {
+      staged?.release()
+      if (!messageId) {
+        return
+      }
+      if (outcome === 'recorded') {
+        annotated?.markAdmitted(messageId)
+      } else if (outcome === 'returned' || outcome === 'dropped') {
+        annotated?.release(messageId)
+      }
+    }
+  }
+}
+
+export function captureStructuredStagedInput(
+  draftScopeKey: string,
+  structuredTransport: NativeChatStructuredComposerTransport,
+  text: string,
+  attachments: readonly NativeChatComposerImageAttachment[]
+) {
+  return !structuredTransport.attachmentStagingScope &&
+    (hasNativeChatStagedFiles(draftScopeKey) ||
+      (structuredTransport.runtimeEnvironmentId !== null &&
+        hasRestoredNativeChatDraftPaths(draftScopeKey)))
+    ? captureNativeChatStagedInput(draftScopeKey, { text, attachments })
+    : undefined
 }

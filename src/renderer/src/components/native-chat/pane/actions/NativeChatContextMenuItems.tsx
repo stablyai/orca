@@ -1,9 +1,11 @@
+import { nativeChatAnnotationCopy } from '../../annotations/native-chat-annotation-copy'
 import {
   Copy,
   ExternalLink,
   FileText,
   Globe,
   History,
+  MessageSquarePlus,
   Quote,
   Reply,
   Search,
@@ -31,10 +33,12 @@ function copyText(text: string): void {
 /** The rows for what was right-clicked: each reuses the action its hover or click surface runs. */
 export function NativeChatContextMenuTargetItems({
   target,
+  onAnnotate,
   onQuote,
   rewind
 }: {
   target: NativeChatContextMenuTarget
+  onAnnotate?: () => void
   onQuote: (text: string) => void
   rewind: NativeChatRewindSurface | undefined
 }): React.JSX.Element {
@@ -45,6 +49,12 @@ export function NativeChatContextMenuTargetItems({
   const linkRows = link ? [link.primary, link.alternate, ...(link.secondaryActions ?? [])] : []
   return (
     <>
+      {onAnnotate ? (
+        <DropdownMenuItem onSelect={onAnnotate}>
+          <MessageSquarePlus />
+          {nativeChatAnnotationCopy(t).add}
+        </DropdownMenuItem>
+      ) : null}
       {quoteText ? (
         <DropdownMenuItem onSelect={() => onQuote(quoteText)}>
           <Quote />

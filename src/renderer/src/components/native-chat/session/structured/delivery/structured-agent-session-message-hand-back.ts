@@ -1,3 +1,4 @@
+import { restoreNativeChatAnnotationMessage } from '../../../annotations/native-chat-annotation-delivery'
 import type { JSONContent } from '@tiptap/react'
 import {
   nativeChatReplyTargetFromSentText,
@@ -107,7 +108,8 @@ export function returnMessageToComposer(
    *  (a message from an earlier session), where the strip returns unless the box holds another reply. */
   replyCustody?: number | null,
   /** For a chat whose tab may be gone, so its workspace's removal still finds the draft. */
-  owner?: NativeChatComposerDraftOwner
+  owner?: NativeChatComposerDraftOwner,
+  annotation?: { scope: string; id: string }
 ): boolean {
   // Its `[Image #k]` markers become chips for its k-th image, by the ids its images get below.
   const imageIds = blocks.flatMap((block, index) =>
@@ -138,7 +140,10 @@ export function returnMessageToComposer(
     replyCustody !== null &&
     restoreNativeChatReplyTarget(composerScopeKey, reply, replyCustody)
   const sentText = reply && !restored ? sent : rest
-  const text = promptMarkersToImageReferences(sentText, imageIds)
+  const original = annotation
+    ? restoreNativeChatAnnotationMessage(annotation.scope, annotation.id, sentText)
+    : sentText
+  const text = promptMarkersToImageReferences(original, imageIds)
   if (text === '' && images.length === 0) {
     return true
   }
@@ -174,7 +179,8 @@ export function handBackStructuredAgentSessionMessage(
   body: AgentJournalMessageItem,
   imageConnectionIds?: readonly (string | null)[],
   expiredUploadIds?: ReadonlySet<string>,
-  replyCustody?: number | null
+  replyCustody?: number | null,
+  annotationScopeKey?: string
 ): boolean {
   return returnMessageToComposer(
     structuredAgentSessionDraftScopeKey(sessionId),
@@ -183,6 +189,8 @@ export function handBackStructuredAgentSessionMessage(
     imageConnectionIds,
     expiredUploadIds,
     body.skills,
-    replyCustody
+    replyCustody,
+    undefined,
+    annotationScopeKey ? { scope: annotationScopeKey, id: clientMessageId } : undefined
   )
 }

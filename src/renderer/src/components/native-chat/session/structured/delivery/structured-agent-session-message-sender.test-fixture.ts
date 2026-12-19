@@ -7,12 +7,14 @@ type MessageSenderFixtureMocks = {
   call: Mock
   compatible: Mock<() => Promise<void>>
   handBack: Mock<(...args: unknown[]) => boolean>
+  hostSupports: Mock<() => Promise<boolean>>
 }
 
 const mocks: MessageSenderFixtureMocks = vi.hoisted(() => ({
   call: vi.fn(),
   compatible: vi.fn(async (): Promise<void> => undefined),
-  handBack: vi.fn((): boolean => true)
+  handBack: vi.fn((): boolean => true),
+  hostSupports: vi.fn(async (): Promise<boolean> => true)
 }))
 
 vi.mock('../../../../../runtime/native-chat/requests/structured-agent-session-call', () => ({
@@ -22,7 +24,7 @@ vi.mock('../../../../../runtime/native-chat/requests/structured-agent-session-ca
 vi.mock(
   '../../../../../runtime/native-chat/host-capabilities/structured-agent-session-host-support',
   () => ({
-    structuredAgentSessionHostSupports: vi.fn(async () => true)
+    structuredAgentSessionHostSupports: mocks.hostSupports
   })
 )
 vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
