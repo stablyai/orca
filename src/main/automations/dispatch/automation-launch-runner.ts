@@ -39,7 +39,7 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
     applied: boolean
     run: Promise<AutomationRun>
   }
-  runPrecheck: () => Promise<AutomationPrecheckResult | null>
+  runPrecheck: (signal: AbortSignal) => Promise<AutomationPrecheckResult | null>
   markDispatchResult: (result: AutomationDispatchResult) => Promise<AutomationRun>
   watchRun: (run: AutomationRun) => void
   /** The run still waits on this launch; read synchronously. */
@@ -85,7 +85,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       ? precheckStep(automation.precheck.timeoutSeconds)
       : null
   try {
-    precheckResult = precheck ? await withinStep(ctx.runPrecheck(), precheck) : null
+    precheckResult = precheck ? await withinStep(ctx.runPrecheck(gate.signal), precheck) : null
   } catch (error) {
     if (!(error instanceof AwakeDeadlineError) || !precheck) {
       throw error

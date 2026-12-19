@@ -4,6 +4,7 @@ import type {
 } from '../repositories/runtime-remote-fetch-controller'
 import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-refs/base-ref-drift-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import type { MobileDiffReviewMutation } from '../../../shared/file-review/diff-comment-types'
 import type { GitPushTarget, WorkspaceBotOwner } from '../../../shared/worktree/types'
 import {
   persistRuntimeManagedWorktreeSortOrder,
@@ -106,7 +107,7 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
         crossStoreParentIsBotHome?: true
         noParent?: boolean
       }
-    },
+    } & MobileDiffReviewMutation,
     writer: RpcCallerScope | undefined
   ) {
     if (!this.store) {

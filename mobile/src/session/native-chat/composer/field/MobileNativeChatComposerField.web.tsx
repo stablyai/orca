@@ -1,5 +1,5 @@
 import { Editor } from '@tiptap/core'
-import { TextSelection } from '@tiptap/pm/state'
+import { TextSelection, type EditorState } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal, flushSync } from 'react-dom'
@@ -19,7 +19,14 @@ import { DictationCopy, FIELD_TEXT_STYLE } from './MobileNativeChatComposerDicta
 import * as promptDoc from './mobile-bot-prompt-document.web'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { mobileNativeChatComposerFieldKeyAction } from './mobile-native-chat-composer-field-key'
-import { flushDomObserver, revealCaret } from './mobile-native-chat-composer-field-dom'
+import {
+  bindCaretRevealOnResize,
+  bindLateCompositionRestore,
+  flushDomObserver,
+  readNativeChatComposerSelection,
+  refocusWithNewKeyboardSession,
+  revealCaret
+} from './mobile-native-chat-composer-field-dom'
 import { useChatHardwareEnterToSend } from '../../preferences/mobile-chat-keyboard-settings'
 import {
   bindHardwareEnterField,
@@ -44,7 +51,7 @@ const asTextInput = (node: HTMLElement) => node as unknown as TextInputInstance
 export function MobileNativeChatComposerField(props: MobileNativeChatComposerFieldProps) {
   const { value, skillToken, dictationPreview, placeholder, ref, mentionBots, draftScopeKey } =
     props
-  const { selection, editable, minHeight, maxHeight, placeholderTextColor } = props
+  const { selection, editable, minHeight, maxHeight, placeholderTextColor: hintTextColor } = props
   const colors = useMobileColors()
   const allocation = useMobileNativeChatComposerAllocation()
   const enterToSend = useChatHardwareEnterToSend()
@@ -55,6 +62,8 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   const [editor, setEditor] = useState<Editor | null>(null)
   const composingText = useRef('')
   const resettingComposition = useRef(false)
+  const compositionOpen = useRef(false)
+  const stateBeforeLateCommit = useRef<EditorState | null>(null)
   const draftScope = useRef(draftScopeKey)
   const initialValue = useRef(value)
 
@@ -72,7 +81,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       }
       flushDomObserver(view)
       if (wasFocused) {
-        view.focus()
+        refocusWithNewKeyboardSession(view)
       }
     } finally {
       view.dom.removeAttribute('data-native-chat-composition-reset')
@@ -80,19 +89,15 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
   }
 
-  const reportSelection = useEffectEvent((view: EditorView) => {
-    const { doc, selection: sel } = view.state
-    const start = promptDoc.promptTextOffset(doc, sel.from)
-    const end = promptDoc.promptTextOffset(doc, sel.to)
-    props.onSelectionChange?.({
-      nativeEvent: { selection: { start, end }, text: promptDoc.promptText(doc) }
-    })
-  })
+  const reportSelection = useEffectEvent((view: EditorView) =>
+    props.onSelectionChange?.(readNativeChatComposerSelection(view.state))
+  )
   const transacted = useEffectEvent((view: EditorView, tr: EditorView['state']['tr']): void => {
     if (
       (!tr.docChanged && !tr.selectionSet) ||
       tr.getMeta(promptDoc.DRAFT_SYNC) === true ||
-      resettingComposition.current
+      resettingComposition.current ||
+      stateBeforeLateCommit.current
     ) {
       return
     }
@@ -197,8 +202,9 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (!element) {
       return
     }
-    const setComp = (text: string) => {
+    const setComp = (text: string, open: boolean) => {
       composingText.current = text
+      compositionOpen.current = open
       return false
     }
     const instance = new Editor({
@@ -220,9 +226,15 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
         handleDOMEvents: {
           paste: (view, event) => paste(view, event),
           beforeinput: (view, event) => beforeInput(view, event),
-          compositionstart: () => setComp(''),
-          compositionupdate: (_view, event) => setComp(event.data),
-          compositionend: () => setComp(''),
+          compositionstart: () => setComp('', true),
+          compositionupdate: (view, event) => {
+            // After a reset, iOS commits the old candidate over the new draft without a compositionstart.
+            if (!compositionOpen.current) {
+              stateBeforeLateCommit.current = view.state
+            }
+            return setComp(event.data, true)
+          },
+          compositionend: () => setComp('', false),
           focus: (view) => handleFocus(view, true),
           blur: (view) => handleFocus(view, false)
         }
@@ -234,28 +246,19 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       void (!event.defaultPrevented && keyDown(instance.view, event))
     dom.addEventListener('keydown', onKeyDown, true)
     const unbindReturn = bindHardwareEnterField(dom, () => hardwareReturn(instance.view))
-    let size = ''
-    const resize =
-      typeof ResizeObserver === 'function'
-        ? new ResizeObserver(() => {
-            const next = `${dom.clientWidth},${dom.clientHeight}`
-            if (size && next !== size && document.activeElement === dom) {
-              revealCaret(instance.view)
-            }
-            size = next
-          })
-        : null
-    resize?.observe(dom)
+    const unbindLateCommit = bindLateCompositionRestore(instance.view, stateBeforeLateCommit)
+    const unbindCaretResize = bindCaretRevealOnResize(instance.view)
     if (document.activeElement === dom) {
       TextInput.State?.focusTextInput?.(asTextInput(dom))
     }
     instance.on('transaction', ({ transaction }) => transacted(instance.view, transaction))
     setEditor(instance)
     return () => {
-      resize?.disconnect()
+      unbindCaretResize()
       unbindReturn()
       writeHardwareEnterEnabled(dom, false)
       dom.removeEventListener('keydown', onKeyDown, true)
+      unbindLateCommit()
       if (document.activeElement === dom) {
         TextInput.State?.blurTextInput?.(asTextInput(dom))
       }
@@ -365,8 +368,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   })
 
   const offersSuggestion = props.onAcceptSuggestion !== undefined
-  const hintColor =
-    typeof placeholderTextColor === 'string' ? placeholderTextColor : colors.textMuted
+  const hintColor = typeof hintTextColor === 'string' ? hintTextColor : colors.textMuted
   return (
     <div
       style={{
