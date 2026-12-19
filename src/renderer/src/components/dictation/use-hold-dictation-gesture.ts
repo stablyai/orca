@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { DICTATION_MODIFIER_PRESS, dispatchDictationControl } from './dictation-control-events'
+import {
+  modifierFromKeyEvent,
+  modifierReleaseMatcher
+} from '../../../../shared/keybindings/modifier-double-tap-detector'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import { normalizeTerminalShortcutPolicy } from '../../../../shared/keybindings/effective'
 import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
@@ -23,7 +28,8 @@ type HoldDictationGestureOptions = {
 type HoldDictationReleaseMatcher = (event: KeyboardEvent) => boolean
 
 type ActiveHold = {
-  matchesRelease: HoldDictationReleaseMatcher
+  matchesRelease: HoldDictationReleaseMatcher | null
+  modifierOnly: boolean
   pressedAt: number
   /** Latest keydown for this press, key repeat included. */
   lastDownAt: number
@@ -150,22 +156,85 @@ export function useHoldDictationGesture({
     }
   })
 
-  // Hold and Auto own DOM press/release events; main before-input-event suppresses keyup after preventDefault.
   useEffect(() => {
     if (mode === 'toggle' || !enabled) {
       return
     }
 
-    // Losing the release (blur, hidden, mode change) ends the press; without a release time, key repeat times it.
+    // Modifier-only shortcuts have no hidden letter keyup, so even blur can time the hold.
     const endHold = (releasedAt: number | null = null): void => {
       const hold = activeHoldRef.current
       if (!hold) {
         return
       }
       activeHoldRef.current = null
-      const held = (releasedAt ?? hold.lastDownAt) - hold.pressedAt >= AUTO_HOLD_THRESHOLD_MS
+      const endedAt = releasedAt ?? (hold.modifierOnly ? performance.now() : hold.lastDownAt)
+      const held = endedAt - hold.pressedAt >= AUTO_HOLD_THRESHOLD_MS
       if (mode === 'hold' || (hold.startedDictation && held)) {
         stop()
+      }
+    }
+
+    const startIfReady = (): void => {
+      const hold = activeHoldRef.current
+      if (!hold) {
+        return
+      }
+      hold.lastDownAt = performance.now()
+      if (!hold.startedDictation && canStart()) {
+        hold.startedDictation = true
+        start()
+      }
+    }
+
+    const beginHold = (
+      matchesRelease: HoldDictationReleaseMatcher | null,
+      modifierOnly: boolean,
+      pressedAt = performance.now()
+    ): void => {
+      if (mode === 'auto' && isUnderway()) {
+        activeHoldRef.current = null
+        stop()
+        return
+      }
+      activeHoldRef.current = {
+        matchesRelease,
+        modifierOnly,
+        pressedAt,
+        lastDownAt: pressedAt,
+        startedDictation: false
+      }
+      startIfReady()
+    }
+
+    // A busy renderer can receive both edges together. Time each press where it was observed.
+    const unsubscribe = window.api.ui.onDictationHold((event) => {
+      if (event.type === 'release') {
+        const hold = activeHoldRef.current
+        if (hold?.matchesRelease === null) {
+          endHold(hold.pressedAt + event.heldMs)
+        }
+        return
+      }
+      const active = document.activeElement
+      if (active?.closest('[data-shortcut-recorder-active]')) {
+        return
+      }
+      if (active instanceof HTMLIFrameElement && active.hasAttribute('sandbox')) {
+        if (mode === 'auto') {
+          dispatchDictationControl('toggle')
+        }
+        return
+      }
+      beginHold(null, true)
+    })
+    const handleModifierPress = (event: Event): void => {
+      if (event instanceof CustomEvent && event.detail instanceof KeyboardEvent) {
+        const { code, key } = event.detail
+        const modifier = modifierFromKeyEvent(code, key)
+        if (modifier) {
+          beginHold(modifierReleaseMatcher(modifier, code), true, event.detail.timeStamp)
+        }
       }
     }
 
@@ -182,34 +251,19 @@ export function useHoldDictationGesture({
         if (getKeybindingContext(e.target) === 'terminal') {
           notifyTerminalCapture()
         }
-        if (mode === 'auto' && isUnderway()) {
-          // A tap started this dictation; the next press ends it.
-          activeHoldRef.current = null
-          stop()
-          return
-        }
-        const now = performance.now()
-        activeHoldRef.current = {
-          matchesRelease: createHoldDictationReleaseMatcher(e),
-          pressedAt: now,
-          lastDownAt: now,
-          startedDictation: false
-        }
-      }
-      const hold = activeHoldRef.current
-      if (hold) {
-        hold.lastDownAt = performance.now()
-      }
-      // One dictation per press: key repeat after an automatic stop must not start another.
-      if (hold && !hold.startedDictation && canStart()) {
-        hold.startedDictation = true
-        start()
+        beginHold(createHoldDictationReleaseMatcher(e), false)
+      } else {
+        startIfReady()
       }
     }
 
     const handleKeyUp = (e: KeyboardEvent): void => {
       const hold = activeHoldRef.current
-      if (hold && (matchesShortcut(e) || hold.matchesRelease(e))) {
+      if (hold && (hold.matchesRelease?.(e) || (!hold.modifierOnly && matchesShortcut(e)))) {
+        if (hold.modifierOnly) {
+          endHold(e.timeStamp)
+          return
+        }
         // macOS drops the key's keyup while Cmd is held, so no keyup under Cmd times the key.
         const cmdHidesKeyUp =
           getShortcutPlatform() === 'darwin' && (e.metaKey || getReleasedModifier(e) === 'meta')
@@ -224,12 +278,15 @@ export function useHoldDictationGesture({
     }
     const handleBlur = (): void => endHold()
 
+    document.addEventListener(DICTATION_MODIFIER_PRESS, handleModifierPress)
     addAppKeyListener('keydown', handleKeyDown)
     addAppKeyListener('keyup', handleKeyUp)
     window.addEventListener('blur', handleBlur)
     document.addEventListener('visibilitychange', handleVisibilityChange)
     return () => {
       endHold()
+      unsubscribe()
+      document.removeEventListener(DICTATION_MODIFIER_PRESS, handleModifierPress)
       removeAppKeyListener('keydown', handleKeyDown)
       removeAppKeyListener('keyup', handleKeyUp)
       window.removeEventListener('blur', handleBlur)

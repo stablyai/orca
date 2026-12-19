@@ -1,7 +1,7 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import { admitCloseActiveTabPayload } from '../../renderer/window-commands/close-active-tab-payload-admission'
-import type { CloseActiveTabPayload } from './ui-command-event-api'
+import type { CloseActiveTabPayload, DictationHoldEvent } from './ui-command-event-api'
 import type {
   BrowserHistoryNavigateCommand,
   BrowserPageCommandTarget,
@@ -180,6 +180,8 @@ export const uiTabAndBrowserCommandsApi = {
       callback({ plainTextOnly: data?.plainTextOnly === true })
     return subscribeToIpc('ui:editableContextPaste', listener)
   },
+  onDictationHold: (callback: (event: DictationHoldEvent) => void): (() => void) =>
+    subscribeToIpc('ui:dictationHold', (_event, hold: DictationHoldEvent) => callback(hold)),
   onDictationKeyDown: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:dictationKeyDown', listener)

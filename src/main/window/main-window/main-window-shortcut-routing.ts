@@ -2,6 +2,7 @@ import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
 import {
   ModifierDoubleTapDetector,
+  modifierReleaseMatcher,
   toModifierDoubleTapEvent
 } from '../../../shared/keybindings/modifier-double-tap-detector'
 import { normalizeTerminalShortcutPolicy } from '../../../shared/keybindings/effective'
@@ -36,6 +37,20 @@ export function installMainWindowShortcutRouting(args: {
 }): void {
   const { focus, mainWindow, opts, nativeSettings } = args
   const doubleTapDetector = new ModifierDoubleTapDetector()
+  const renderer = mainWindow.webContents
+  let dictationPress: { releasedBy: ReturnType<typeof modifierReleaseMatcher>; at: number } | null =
+    null
+
+  const releaseDictation = (): void => {
+    if (!dictationPress) {
+      return
+    }
+    const heldMs = performance.now() - dictationPress.at
+    dictationPress = null
+    if (!renderer.isDestroyed()) {
+      renderer.send('ui:dictationHold', { type: 'release', heldMs })
+    }
+  }
 
   const dispatchResolvedWindowShortcutAction = (
     event: Electron.Event,
@@ -50,6 +65,7 @@ export function installMainWindowShortcutRouting(args: {
     const { focusedShortcutContext, isAutoRepeat } = options
     const dispatch = resolveWindowShortcutDispatch(action, {
       input: options.input,
+      tracksModifierRelease: true,
       isAutoRepeat,
       floatingTerminalInputFocused: focus.isFloatingTerminalInputFocused(),
       floatingPanelFocused: focus.isFloatingPanelFocused(),
@@ -57,6 +73,16 @@ export function installMainWindowShortcutRouting(args: {
     })
     if (dispatch === 'pass') {
       return false
+    }
+    if (dispatch === 'hold' && options.input.doubleTapModifier) {
+      if (!dictationPress) {
+        dictationPress = {
+          releasedBy: modifierReleaseMatcher(options.input.doubleTapModifier, options.input.code),
+          at: performance.now()
+        }
+        renderer.send('ui:dictationHold', { type: 'press' })
+      }
+      return true
     }
     event.preventDefault()
     if (dispatch === 'consume') {
@@ -88,15 +114,20 @@ export function installMainWindowShortcutRouting(args: {
   }
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyUp' && dictationPress?.releasedBy(input)) {
+      releaseDictation()
+    }
     if (event.defaultPrevented) {
       doubleTapDetector.reset()
       return
     }
     if (focus.isShortcutRecorderFocused()) {
+      doubleTapDetector.reset()
       return
     }
 
     if (input.type === 'keyDown' && !app.isPackaged && input.code === 'F12') {
+      doubleTapDetector.reset()
       event.preventDefault()
       if (mainWindow.webContents.isDevToolsOpened()) {
         mainWindow.webContents.closeDevTools()
@@ -107,6 +138,7 @@ export function installMainWindowShortcutRouting(args: {
     }
 
     if (isMacAppPasteInput(input)) {
+      doubleTapDetector.reset()
       // Chat/terminal panes are not native editable controls; route Cmd+V through Orca paste ownership.
       event.preventDefault()
       sendAppMenuPasteRequest(mainWindow.webContents)
@@ -215,7 +247,10 @@ export function installMainWindowShortcutRouting(args: {
   })
 
   // Reset on focus loss or the next modifier could complete a phantom double tap.
-  mainWindow.on('blur', () => doubleTapDetector.reset())
+  mainWindow.on('blur', () => {
+    doubleTapDetector.reset()
+    releaseDictation()
+  })
 
   mainWindow.webContents.on('zoom-changed', (event, zoomDirection) => {
     // Some layouts emit only Electron zoom commands; honor them only while bound.

@@ -56,6 +56,17 @@ export function modifierFromKeyEvent(
   return key ? (MODIFIER_BY_KEY[key] ?? null) : null
 }
 
+/** Release the physical key that supplied the second press, even with both sides held. */
+export function modifierReleaseMatcher(
+  modifier: PhysicalModifierToken,
+  code: string | undefined
+): (event: Pick<ModifierKeyEventLike, 'code' | 'key'>) => boolean {
+  return (event) =>
+    code && event.code && MODIFIER_BY_CODE[code] && MODIFIER_BY_CODE[event.code]
+      ? code === event.code
+      : modifierFromKeyEvent(event.code, event.key) === modifier
+}
+
 function otherModifierHeld(event: ModifierKeyEventLike, modifier: PhysicalModifierToken): boolean {
   if (modifier !== 'Shift' && event.shift) {
     return true

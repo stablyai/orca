@@ -77,6 +77,8 @@ import type { OpenInMainWindowRequest } from '../../../shared/window-ownership/m
 
 export type CloseActiveTabPayload = { sourceId: string }
 
+export type DictationHoldEvent = { type: 'press' } | { type: 'release'; heldMs: number }
+
 export type UiCommandEventApi = {
   getJiraQuickFilters?: () => Promise<JiraQuickFilterState>
   setJiraQuickFilters?: (state: JiraQuickFilterState) => Promise<JiraQuickFilterState>
@@ -186,6 +188,7 @@ export type UiCommandEventApi = {
   onCtrlTabKeyUp: (callback: () => void) => () => void
   onToggleStatusBar: (callback: () => void) => () => void
   onMoveActiveTabToNewWindow: (callback: () => void) => () => void
+  onDictationHold: (callback: (event: DictationHoldEvent) => void) => () => void
   onDictationKeyDown: (callback: () => void) => () => void
   onExportPdfRequested: (callback: () => void) => () => void
   onAppMenuPaste: (callback: () => void) => () => void

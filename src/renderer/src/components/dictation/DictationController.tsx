@@ -374,7 +374,7 @@ export function DictationController() {
 
   const { isHolding } = useHoldDictationGesture({
     canStartDictation: () => canStartDictation(sessionRef.current.phase),
-    isDictationUnderway: () => isDictationUnderway(sessionRef.current.phase),
+    isDictationUnderway: () => hasPendingStart() || isDictationUnderway(sessionRef.current.phase),
     keybindings,
     voice,
     terminalShortcutPolicy,

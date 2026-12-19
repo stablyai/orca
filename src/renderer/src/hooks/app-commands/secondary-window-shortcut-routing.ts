@@ -3,7 +3,10 @@ import {
   isEventTargetInsideFloatingWorkspacePanel,
   isFloatingWorkspaceKeyTarget
 } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
-import { dispatchDictationControl } from '@/components/dictation/dictation-control-events'
+import {
+  DICTATION_MODIFIER_PRESS,
+  dispatchDictationControl
+} from '@/components/dictation/dictation-control-events'
 import {
   getKeybindingContext,
   type AppShortcutState
@@ -156,6 +159,7 @@ export function createSecondaryWindowShortcutRouter(
     const decision = resolveWindowShortcutDispatch(action, {
       input,
       isAutoRepeat: event.repeat,
+      tracksModifierRelease: true,
       floatingTerminalInputFocused:
         context === 'terminal' && isEventTargetInsideFloatingWorkspacePanel(event.target),
       floatingPanelFocused: isFloatingWorkspaceKeyTarget(event.target),
@@ -163,6 +167,11 @@ export function createSecondaryWindowShortcutRouter(
     })
     if (decision === 'pass') {
       return false
+    }
+    if (decision === 'hold') {
+      event.stopImmediatePropagation()
+      document.dispatchEvent(new CustomEvent(DICTATION_MODIFIER_PRESS, { detail: event }))
+      return true
     }
     event.preventDefault()
     event.stopImmediatePropagation()
