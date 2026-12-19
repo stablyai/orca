@@ -50,6 +50,8 @@ describe('terminal file-link line suffix', () => {
     ['/home/u/app/Main.F90:4.12-15:', 12, '/home/u/app/Main.F90', 4, 13],
     ['./src/legacy.f:3.4-9:', 3, './src/legacy.f', 3, 5],
     ['foo.f90:4.12:', 2, 'foo.f90', 4, 13],
+    ['foo.f90:12.0:', 2, 'foo.f90', 12, 1],
+    ['src/main.f90:4.0-5:', 5, 'src/main.f90', 4, 1],
     ['main.F90:4.12-15:', 2, 'main.F90', 4, 13]
   ])(
     'reads the column gfortran before 5.0 prints after the line in %s',

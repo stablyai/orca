@@ -278,9 +278,15 @@ const STYLESHEET_COLUMN_SUFFIX_REGEX = / \d+:(\d+)(?=  +\S)/y
 const FORTRAN_PATH_REGEX = /\.(?:f|for|f90|f95|f03|f08|fpp|ftn)$/i
 const FORTRAN_COLUMN_SUFFIX_REGEX = /\.(\d+)(?:-\d+)?:/y
 
-function readColumnSuffix(regex: RegExp, lineText: string, index: number): number | null {
+function readColumnSuffix(
+  regex: RegExp,
+  lineText: string,
+  index: number,
+  { zeroBased = false }: { zeroBased?: boolean } = {}
+): number | null {
   regex.lastIndex = index
-  const column = Number(regex.exec(lineText)?.[1])
+  const raw = Number(regex.exec(lineText)?.[1])
+  const column = zeroBased ? raw + 1 : raw
   return isPositiveSafeInteger(column) ? column : null
 }
 
@@ -292,8 +298,7 @@ export function readFortranColumnSuffix(
   if (!FORTRAN_PATH_REGEX.test(pathText)) {
     return null
   }
-  const zeroBasedColumn = readColumnSuffix(FORTRAN_COLUMN_SUFFIX_REGEX, lineText, index)
-  return zeroBasedColumn === null ? null : zeroBasedColumn + 1
+  return readColumnSuffix(FORTRAN_COLUMN_SUFFIX_REGEX, lineText, index, { zeroBased: true })
 }
 
 function readPathColumnSuffix(pathText: string, lineText: string, index: number): number | null {
