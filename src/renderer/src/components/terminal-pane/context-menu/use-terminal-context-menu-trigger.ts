@@ -126,7 +126,9 @@ export function useTerminalContextMenuTrigger({
     const container = clickedPane?.container
     const terminal = clickedPane?.terminal
     const position =
-      inlineImageAllowed && terminal?.element?.contains(event.target as Node)
+      inlineImageAllowed &&
+      event.target instanceof Node &&
+      terminal?.element?.contains(event.target)
         ? getTerminalBufferPositionForMouseEvent(terminal, event.nativeEvent)
         : null
     const image =
