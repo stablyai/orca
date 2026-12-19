@@ -94,6 +94,62 @@ it('keeps a 401 for surviving aliases and releases it when the last home is remo
   }
 })
 
+it.each(['earlier', 'newer'])(
+  're-reads live credentials when only the newer caller cancels and the %s read finishes first',
+  async (first) => {
+    const configDir = join(tmpdir(), `orca-cancel-${first}`)
+    const read = (signal: AbortSignal) =>
+      fetchActiveClaudeRateLimits({
+        signal,
+        authPreparation: {
+          configDir,
+          envPatch: { CLAUDE_CONFIG_DIR: configDir },
+          provenance: 'managed'
+        }
+      })
+    const snapshot = {
+      token: 'old',
+      source: 'credentials-file',
+      hasRefreshableCredentials: false
+    } as const
+    const earlier = Promise.withResolvers<oauth.ClaudeOAuthCredentialReadResult>()
+    const newer = Promise.withResolvers<oauth.ClaudeOAuthCredentialReadResult>()
+    const spy = vi
+      .spyOn(oauth, 'readClaudeOAuthCredentials')
+      .mockReturnValueOnce(earlier.promise)
+      .mockReturnValueOnce(newer.promise)
+      .mockResolvedValue({ ...snapshot, token: 'fresh' })
+    const sent: (string | null)[] = []
+    setMainHttpClient({
+      proxySession: () => null,
+      async fetch(_url, init) {
+        sent.push(new Headers(init?.headers).get('authorization'))
+        return Response.json({ five_hour: { utilization: 37 } })
+      }
+    })
+    try {
+      const controller = new AbortController()
+      const live = read(new AbortController().signal)
+      const cancelled = read(controller.signal)
+      controller.abort()
+      if (first === 'earlier') {
+        earlier.resolve(snapshot)
+        await live
+        newer.resolve(snapshot)
+      } else {
+        newer.resolve(snapshot)
+        await cancelled
+        earlier.resolve(snapshot)
+      }
+      expect((await cancelled).error).toBe('Rate-limit fetch aborted')
+      expect((await live).session?.usedPercent).toBe(37)
+      expect(sent).toEqual(['Bearer fresh'])
+    } finally {
+      spy.mockRestore()
+    }
+  }
+)
+
 it.each(['before dispatch', 'after 401'])(
   'discards an old file read that completes %s of the replacement',
   async (order) => {
