@@ -3,6 +3,9 @@
 import type { AppState } from '@/store/types'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '../../../../../shared/bot-types'
+import { botSidebarHostShown } from '../../../../../shared/bots/bot-sidebar-host-filter'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
 import {
   readBotHostIds,
@@ -16,7 +19,11 @@ import {
 } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
-import { readBotItemsSeen, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
+import {
+  readBotItemsSeen,
+  resendBotItemsCleared,
+  subscribeBotItemsSeen
+} from '@/lib/bot-items-seen'
 import {
   freshActivityLiveAgentState,
   isHistoricalActivityState
@@ -126,16 +133,27 @@ type AgentAttentionSource = Pick<
 export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
-  isBotWorkspace: ((worktreeId: string) => boolean) | null = null
+  isBotWorkspace: ((worktreeId: string) => boolean) | null = null,
+  isWorktreeVisible:
+    | ((
+        worktreeId: string,
+        paneKey: string,
+        entry?: AgentStatusEntry,
+        ptyId?: string | null
+      ) => boolean)
+    | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
   const runtimeOrchestration = source.runtimeAgentOrchestrationByPaneKey
   for (const unsupported of Object.values(source.migrationUnsupportedByPtyId)) {
     // Only a pane with a workspace row has an Activity row to show it; child workers are never listed.
     const paneKey = migrationUnsupportedToAgentStatusEntry(unsupported)?.paneKey
+    const worktreeId = paneKey ? projection.rowWorktree(paneKey) : null
     if (
       paneKey &&
-      projection.rowWorktree(paneKey) &&
+      worktreeId &&
+      (!isWorktreeVisible ||
+        isWorktreeVisible(worktreeId, paneKey, undefined, unsupported.ptyId)) &&
       !isChildWorkerEntry(source.agentStatusByPaneKey.get(paneKey)) &&
       runtimeOrchestration?.[paneKey] === undefined
     ) {
@@ -153,11 +171,12 @@ export function hasActivityInboxAgentAttention(
       source.activityClearedAtByPaneKey?.[paneKey] ?? 0
     )
     const kind = paneAttention(entry, mutedAt, now)
-    // The bot check runs only for a pane that would otherwise light the dot, so it costs nothing per heartbeat.
+    // The bot and host checks run only for a pane that would otherwise light the dot, so they cost nothing per heartbeat.
     if (
-      kind === 'ask' ||
-      kind === 'failed' ||
-      (kind === 'outcome' && !isBotWorkspace?.(worktreeId))
+      (kind === 'ask' ||
+        kind === 'failed' ||
+        (kind === 'outcome' && !isBotWorkspace?.(worktreeId))) &&
+      (!isWorktreeVisible || isWorktreeVisible(worktreeId, paneKey, entry))
     ) {
       return true
     }
@@ -186,12 +205,19 @@ function botNeedsYou(bot: Bot): number {
 }
 
 /** Bots with tasks needing you, from counts the bot list already holds (no fetch). */
-export function readActivityInboxBots(botsEnabled: boolean): ActivityInboxBot[] {
+export function readActivityInboxBots(
+  botsEnabled: boolean,
+  visibleHostIds: readonly ExecutionHostId[] | null = null,
+  isShared: (hostId: ExecutionHostId) => boolean = isSharedBotHost
+): ActivityInboxBot[] {
   const result: ActivityInboxBot[] = []
   if (!botsEnabled) {
     return result
   }
   for (const bot of readBots()) {
+    if (!botSidebarHostShown(bot.hostId, visibleHostIds, isShared)) {
+      continue
+    }
     const count = botNeedsYou(bot)
     if (count > 0) {
       result.push({ bot, count })
@@ -201,10 +227,23 @@ export function readActivityInboxBots(botsEnabled: boolean): ActivityInboxBot[] 
 }
 
 /** The counted bots' `botRefKey`s as one primitive, so a store selector can key on it. */
-export function readActivityInboxBotKeys(botsEnabled: boolean): string {
-  return readActivityInboxBots(botsEnabled)
+export function readActivityInboxBotKeys(
+  botsEnabled: boolean,
+  visibleHostIds: readonly ExecutionHostId[] | null = null,
+  isShared: (hostId: ExecutionHostId) => boolean = isSharedBotHost
+): string {
+  return readActivityInboxBots(botsEnabled, visibleHostIds, isShared)
     .map(({ bot }) => botRefKey(bot))
     .join('\u0001')
+}
+
+/** Retries undelivered clear cursors across all live bots, even on hosts hidden by Bots → Hosts. */
+export function resendPendingBotClears(bots: readonly Bot[]): void {
+  for (const bot of bots) {
+    if (readBotHostState(bot.hostId) === 'live') {
+      resendBotItemsCleared(bot)
+    }
+  }
 }
 
 /**
@@ -235,8 +274,17 @@ export function botHasNewNeedingYou(bot: Bot): boolean {
 }
 
 /** Whether some bot's Needs you holds something new to you. */
-export function hasActivityInboxBotAttention(botsEnabled: boolean): boolean {
-  return botsEnabled && readBots().some(botHasNewNeedingYou)
+export function hasActivityInboxBotAttention(
+  botsEnabled: boolean,
+  visibleHostIds: readonly ExecutionHostId[] | null = null,
+  isShared: (hostId: ExecutionHostId) => boolean = isSharedBotHost
+): boolean {
+  return (
+    botsEnabled &&
+    readBots().some(
+      (bot) => botSidebarHostShown(bot.hostId, visibleHostIds, isShared) && botHasNewNeedingYou(bot)
+    )
+  )
 }
 
 /**
@@ -244,8 +292,14 @@ export function hasActivityInboxBotAttention(botsEnabled: boolean): boolean {
  * window lists (as the request toast requires), and it hasn't expired. A request is a to-do, not news: it stays
  * listed, and lights the dot, until it is decided or expires.
  */
-export function isLiveAccessRequest(request: HostAccessRequest, now: number = Date.now()): boolean {
+export function isLiveAccessRequest(
+  request: HostAccessRequest,
+  now: number = Date.now(),
+  visibleHostIds: readonly ExecutionHostId[] | null = null,
+  isShared: (hostId: ExecutionHostId) => boolean = isSharedBotHost
+): boolean {
   return (
+    botSidebarHostShown(request.hostId, visibleHostIds, isShared) &&
     readBotHostState(request.hostId) === 'live' &&
     request.expiresAt > now &&
     readBots().some((bot) => bot.id === request.botId && bot.hostId === request.hostId)

@@ -23,7 +23,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useTranslate } from '@/i18n/use-translate'
-import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { readBots, readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import { readBotItemsSeenVersion, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
@@ -31,11 +31,8 @@ import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspac
 import type { ThreadReadFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { useAllAgentPaneThreads } from '../threads/use-agent-pane-threads'
 import { useActivityThreadActionBindings } from '../thread-list/use-activity-thread-action-bindings'
-import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botOfWorkspace } from './activity-inbox-bot-workspace'
-import { withOpenedEntry } from './activity-inbox-opened'
-import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
+import type { AgentEntryCache } from './activity-inbox-agent-entries'
 import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
 import { ActivityInboxEmpty } from './ActivityInboxEmpty'
@@ -43,14 +40,15 @@ import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
 import { filterActivityInboxEntries } from './activity-inbox-filters'
+import { useHostFilteredActivityInboxEntries } from './activity-inbox-host-filter'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
   advanceBotItemCursors,
-  buildBotItemEntries,
   pruneBotItemMarks,
   type ItemEntry
 } from './activity-inbox-bot-item-reads'
+import { resendPendingBotClears } from './activity-inbox'
 import { holdActivityInboxOpen } from './activity-inbox-open'
 import { isActivityInboxEntryNews } from './activity-inbox-entry-state'
 import {
@@ -92,6 +90,7 @@ export default function ActivityInbox({
   const t = useTranslate()
   const { storeData, allThreads } = useAllAgentPaneThreads({ inbox: true })
   const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
+  const liveBotHosts = useSyncExternalStore(subscribeToBotChanges, readLiveBotHostIds)
   const botsEnabled = useAppStore(selectBotsEnabled)
   const bots = botsEnabled ? allBots : NO_BOTS
   const sources = useActivityInboxBotSources()
@@ -132,59 +131,31 @@ export default function ActivityInbox({
     () => recomputeOn([bots, lineage, folders, worktreeRows, detectedRows], () => new WeakMap()),
     [bots, lineage, folders, worktreeRows, detectedRows]
   )
-  const { entries: agentEntries, hiddenUnread } = useMemo(
-    () => agentEntriesOf(allThreads, bots, agentEntryCache),
-    [allThreads, bots, agentEntryCache]
-  )
-  // Item rows only for bots the dot counts (live, unpaused, with items needing you).
-  const countedBotsByKey = useMemo(
-    () => new Map(sources.bots.map(({ bot }) => [botRefKey(bot), bot])),
-    [sources.bots]
-  )
-  const entries = useMemo(
-    () =>
-      recomputeOn([seenVersion], () => {
-        const all: ActivityInboxEntry[] = [
-          ...agentEntries,
-          ...buildBotItemEntries(itemsByBot, countedBotsByKey, itemMarks, openedKey)
-        ]
-        // A request is a to-do: listed until it is decided or expires, opened or not.
-        for (const request of sources.requests) {
-          all.push({
-            kind: 'access',
-            key: `access:${request.hostId}:${request.requestId}`,
-            at: request.createdAt,
-            request,
-            bot:
-              bots.find((bot) => bot.id === request.botId && bot.hostId === request.hostId) ?? null
-          })
-        }
-        const botOfThread = (thread: AgentPaneThread): Bot | null =>
-          botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-        return withOpenedEntry(all, opened, allThreads, botOfThread)
-      }),
-    [
-      agentEntries,
+  const { agentEntries, hiddenUnread, countedBotsByKey, entries } =
+    useHostFilteredActivityInboxEntries({
+      allThreads,
+      bots,
+      agentEntryCache,
+      sources,
       itemsByBot,
-      countedBotsByKey,
       itemMarks,
       seenVersion,
-      sources.requests,
-      bots,
       opened,
-      openedKey,
-      allThreads
-    ]
-  )
+      openedKey
+    })
 
   // Keep the host cursor and the marks in step with what the bots' lists hold now.
   useEffect(() => {
-    // allBots: deleting an uncounted bot leaves the counted set unchanged.
-    recomputeOn([seenVersion, allBots], () => {
+    // allBots & liveBotHosts: deleting an uncounted bot leaves the counted set unchanged, and a
+    // reconnecting hidden host still retries any pending clear cursor without mounting an item reader.
+    recomputeOn([seenVersion, allBots, liveBotHosts], () => {
+      if (botsEnabled) {
+        resendPendingBotClears(allBots)
+      }
       advanceBotItemCursors(itemsByBot, countedBotsByKey.values(), itemMarks)
       pruneBotItemMarks(itemsByBot, countedBotsByKey, itemMarks, botsEnabled)
     })
-  }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots])
+  }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots, liveBotHosts])
 
   const unreadsOnly = readFilter === 'unread'
   // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
