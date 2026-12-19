@@ -1,8 +1,11 @@
+import { createPgFeed } from './quibo-core.mjs'
 import { openReader } from './reader.mjs'
 import { sampleMode } from './sample-mode.mjs'
 import { createStatusRules } from './ticket-card.mjs'
 
-const POLL_MS = 60_000
+const POLL_MS = 5_000
+const REVISION_MS = 500
+export const messageFeed = createPgFeed({ channel: 'messages' })
 // Sample rows are invented, so their acks live only in this process.
 const ackedSamples = new Set()
 
@@ -22,6 +25,14 @@ export async function humanNames(orca) {
 
 export function isFor(row, names) {
   return names.has(String(row.recipient ?? '').trim().toLowerCase())
+}
+
+export function followMessages(reader) {
+  if (reader.connection) {
+    void messageFeed.follow(reader.connection)
+  } else {
+    messageFeed.stop()
+  }
 }
 
 /** @param {import('orca/worker').OrcaWorker} orca */
@@ -49,6 +60,7 @@ export function watchUnread(orca) {
       const envFile = String((await orca.settings.get('envFile')) ?? '').trim()
       const reader = await openReader(envFile, await sampleMode(orca))
       try {
+        followMessages(reader)
         const [rows, names] = await Promise.all([reader.messages({ limit: 100 }), humanNames(orca)])
         await showUnread(orca, rows.filter((row) => isUnread(row) && isFor(row, names)).length)
       } finally {
@@ -59,6 +71,24 @@ export function watchUnread(orca) {
       await showUnread(orca, 0)
     }
   }
-  void poll()
-  setInterval(poll, POLL_MS).unref?.()
+  let seen = messageFeed.revision()
+  let waited = 0
+  let busy = false
+  const run = async () => {
+    busy = true
+    waited = 0
+    seen = messageFeed.revision()
+    try {
+      await poll()
+    } finally {
+      busy = false
+    }
+  }
+  void run()
+  setInterval(() => {
+    waited += REVISION_MS
+    if (!busy && (messageFeed.revision() !== seen || waited >= POLL_MS)) {
+      void run()
+    }
+  }, REVISION_MS).unref?.()
 }
