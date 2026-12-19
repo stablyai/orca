@@ -16,7 +16,11 @@ export function DisclosureChevron({
   children: ReactNode
 }) {
   const reducedMotion = useReduceMotion()
-  const turn = useRef(new Animated.Value(expanded ? 1 : 0)).current
+  const turnRef = useRef<Animated.Value | null>(null)
+  if (turnRef.current === null) {
+    turnRef.current = new Animated.Value(expanded ? 1 : 0)
+  }
+  const turn = turnRef.current
   // Where the chevron rests (NaN once a turn is cut short), so a mount or an unchanged prop runs no frames.
   const restingAt = useRef(expanded ? 1 : 0)
   useEffect(() => {
