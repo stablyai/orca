@@ -59,7 +59,7 @@ export function wslMoveTakenRowIdentity(
 }
 
 export function wslMoveScopeRefs(
-  cutover: Pick<WslMoveCutover, 'manifest' | 'released'>
+  cutover: Pick<WslMoveCutover, 'manifest' | 'released' | 'phase'>
 ): WslMoveRowRef[] {
   const { repoIds, folderWorkspaceIds } = wslMoveCutoverScope(cutover)
   return [

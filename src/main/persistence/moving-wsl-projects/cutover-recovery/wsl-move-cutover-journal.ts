@@ -114,6 +114,9 @@ export function writeWslMoveCutover(userDataPath: string, cutover: WslMoveCutove
   if (!existing && parsed.terminalRestoreHints !== undefined) {
     throw new Error('wsl_move_restore_hints_changed')
   }
+  if (!existing && parsed.released !== undefined) {
+    throw new Error('wsl_move_ledger_changed')
+  }
   if (!existing) {
     // New moves only: a record already on disk must stay resumable whatever its size.
     assertWslMoveManifestFits(parsed.manifest)

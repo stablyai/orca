@@ -192,7 +192,7 @@ export async function releaseWslMovesForNewHost(
         folder: present.has(path) ? ('present' as const) : ('missing' as const)
       }))
   }
-  let released = 0
+  let changed = 0
   const automations: string[] = []
   let failure: string | null = null
   // Held from here, so no dialog move or preview claims the distro mid-release.
@@ -200,30 +200,28 @@ export async function releaseWslMovesForNewHost(
   try {
     for (const move of committed().toReversed()) {
       const refs = retakable(move)
-      if (refs.length === 0) {
-        continue
-      }
       // Re-read: only the newest move goes whole, and one may have finished since the host connect.
+      // A move an earlier Move emptied goes too, once it is the newest.
       if (
         refs.length === wslMoveScopeRefs(move).length &&
         newest()?.migrationId === move.migrationId
       ) {
         removeCommittedWslMoveCutover(userDataPath, move.migrationId)
         automations.push(...turnedOffFor(move, refs, true))
-      } else if (isWslMoveCutoverFinished(move)) {
+      } else if (refs.length > 0 && isWslMoveCutoverFinished(move)) {
         releaseWslMoveCutoverProjects(userDataPath, move.migrationId, refs)
         automations.push(...turnedOffFor(move, refs, false))
       } else {
         continue
       }
-      released += refs.length
+      changed++
     }
   } catch (error) {
     failure = error instanceof Error ? error.message : 'release_failed'
   } finally {
     endRun()
   }
-  if (released === 0) {
+  if (changed === 0) {
     return failure
       ? { kind: 'failed', detail: failure }
       : { kind: 'held', distroGuid, left: left() }

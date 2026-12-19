@@ -190,7 +190,10 @@ export type WslMoveNewDistroProject = {
   name: string
   /** The Linux path the move journaled. */
   path: string
-  /** 'missing': no folder in the new distro. 'present': there, but not re-taken (no row here). */
+  /**
+   * 'missing': no folder in the new distro. 'present': there, but not re-taken: no row here, or
+   * its move had not finished.
+   */
   folder: 'missing' | 'present'
   /** The user removed it from Orca's lists; a later Move to host keeps that. */
   removed?: true

@@ -177,14 +177,20 @@ export function parseWslMoveCutover(value: unknown): WslMoveCutover {
   return { ...record, manifest: { ...manifest, source } }
 }
 
-/** The projects a move still holds: its manifest's scope less any it released to a new host. */
-export function wslMoveCutoverScope(cutover: Pick<WslMoveCutover, 'manifest' | 'released'>): {
+/**
+ * The projects a move still holds: its manifest's scope less any it released to a new host. Only a
+ * finished move releases, so `released` on any other phase never un-fences a project in flight.
+ */
+export function wslMoveCutoverScope(
+  cutover: Pick<WslMoveCutover, 'manifest' | 'released' | 'phase'>
+): {
   repoIds: string[]
   folderWorkspaceIds: string[]
 } {
   const { scopeRepoIds, scopeFolderWorkspaceIds } = cutover.manifest.source
-  const repos = new Set(cutover.released?.repoIds)
-  const folders = new Set(cutover.released?.folderWorkspaceIds)
+  const released = isWslMoveCutoverFinished(cutover) ? cutover.released : undefined
+  const repos = new Set(released?.repoIds)
+  const folders = new Set(released?.folderWorkspaceIds)
   return {
     repoIds: scopeRepoIds.filter((id) => !repos.has(id)),
     folderWorkspaceIds: scopeFolderWorkspaceIds.filter((id) => !folders.has(id))
