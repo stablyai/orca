@@ -13,6 +13,14 @@ export function stateOf(terminal: TerminalRow | undefined): SessionState {
   return terminal.connected ? 'live' : 'cannot-tell'
 }
 
+export function ticketSlug(ticket: { id: string; number: number }): string {
+  return `ticket-${ticket.number}-${ticket.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 8)}`
+}
+
+export function ticketBranch(ticket: { id: string; number: number }): string {
+  return `quibo/${ticketSlug(ticket)}`
+}
+
 export function toSession(record: SessionRecord): RunSession {
   return { id: record.id, ticketId: record.ticketId, workspacePath: record.workspacePath }
 }

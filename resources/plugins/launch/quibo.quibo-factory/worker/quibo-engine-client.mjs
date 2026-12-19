@@ -3922,7 +3922,8 @@ var METHODS = {
   approvals: { list: true, request: true, decide: true, allowMachineOnce: true },
   budget: { list: true, set: true, record: true, spend: true, mayClaim: true },
   dispatcher: { launch: true },
-  recovery: { cancel: true, remove: true }
+  recovery: { cancel: true, remove: true },
+  reconciler: { run: true }
 };
 function subscribe(listeners, listener) {
   listeners.add(listener);

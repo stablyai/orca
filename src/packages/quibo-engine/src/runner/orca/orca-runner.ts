@@ -11,7 +11,8 @@ import { isFullyPushed, pushBranch } from './git-workspace'
 import { createOrcaCli, defaultOrcaCli, type Exec } from './orca-cli'
 import { orcaRunnerOptions } from './runner-options'
 import { createSessionRecords, type SessionRecord } from './session-records'
-import { promptFor, stateOf, toSession } from './session-view'
+import { inspect } from './session-inspection'
+import { promptFor, stateOf, ticketBranch, ticketSlug, toSession } from './session-view'
 
 export function createOrcaRunnerWith(
   context: Pick<EngineContext, 'config'>,
@@ -85,7 +86,6 @@ export function createOrcaRunnerWith(
     const earlier = await releaseEarlier(ticket.id)
     await cli.addRepo(location, project.repo ? 'git' : 'folder')
     const prompt = promptFor(request)
-    const slug = `ticket-${ticket.number}-${ticket.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 8)}`
 
     async function launchIn(workspace: {
       selector: string
@@ -110,7 +110,7 @@ export function createOrcaRunnerWith(
       return launchIn({ selector: `path:${location}`, path: location, branch: null })
     }
     const listed = await cli.worktrees(location)
-    const branch = earlier?.branch ?? `quibo/${slug}`
+    const branch = earlier?.branch ?? ticketBranch(ticket)
     const existing = listed.worktrees.find(
       (entry) => entry.branch.replace(/^refs\/heads\//, '') === branch
     )
@@ -130,7 +130,7 @@ export function createOrcaRunnerWith(
     }
     const created = await cli.createWorktree({
       repoPath: location,
-      name: `quibo-${slug}`,
+      name: `quibo-${ticketSlug(ticket)}`,
       branch,
       baseBranch: options.baseBranch,
       agent: options.agent,
@@ -270,6 +270,11 @@ export function createOrcaRunnerWith(
     async state(session) {
       const record = await setup().records.read(session.id)
       return record ? probe(record) : 'cannot-tell'
+    },
+
+    async inspect(session) {
+      const record = await setup().records.read(session.id)
+      return record ? inspect(setup().cli, record) : { workspace: 'unknown', lastProgressAt: null }
     },
 
     async sessions() {

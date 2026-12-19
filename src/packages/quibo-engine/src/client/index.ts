@@ -48,7 +48,8 @@ const METHODS: { [G in keyof EngineOperations]: Record<keyof EngineOperations[G]
   approvals: { list: true, request: true, decide: true, allowMachineOnce: true },
   budget: { list: true, set: true, record: true, spend: true, mayClaim: true },
   dispatcher: { launch: true },
-  recovery: { cancel: true, remove: true }
+  recovery: { cancel: true, remove: true },
+  reconciler: { run: true }
 }
 
 function subscribe<T>(listeners: Set<(value: T) => void>, listener: (value: T) => void) {

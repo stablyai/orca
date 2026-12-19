@@ -1,0 +1,36 @@
+import type { Actor, Id } from './records'
+
+export type FindingKind =
+  | 'pr-merged'
+  | 'pr-closed'
+  | 'worktree-missing'
+  | 'agent-stuck'
+  | 'lease-offline'
+
+export type Finding = {
+  ticketId: Id
+  kind: FindingKind
+  /** 'fixed' was applied automatically; 'unclear' went to "Needs Omar". */
+  action: 'fixed' | 'unclear'
+  /** Identifies one occurrence, so it is acted on once. */
+  key: string
+  detail: string
+  sessionId: Id | null
+}
+
+/** Hook for the read-only doctor agent (Q-164). It is told once per case and cannot fail a pass. */
+export type UnclearCaseHook = {
+  onUnclearCase: (finding: Finding) => void | Promise<void>
+}
+
+export type PullRequest = { number: number; state: 'open' | 'merged' | 'closed' }
+
+export type PullRequestLookup = {
+  /** Null when GitHub cannot be asked, which is never read as "no pull request". */
+  find: (repo: string, branch: string) => Promise<PullRequest[] | null>
+}
+
+/** A scripted comparison of engine state with reality. It never runs a model or an agent. */
+export type Reconciler = {
+  run: (actor: Actor) => Promise<Finding[]>
+}
