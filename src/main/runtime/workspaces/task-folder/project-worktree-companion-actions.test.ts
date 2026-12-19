@@ -12,8 +12,15 @@ import {
 import type * as TaskFolderGit from './task-folder-git'
 import { companionStore, git } from './project-worktree-companion.test-fixture'
 
+const detectForge = vi.hoisted(() => vi.fn(async (): Promise<string> => 'unsupported'))
+
+vi.mock('../../../source-control/forge-provider-detection', () => ({
+  detectHostedReviewProvider: detectForge
+}))
+
 const forgeRemote = vi.hoisted(() => {
-  const state: { url: string | null } = { url: null }
+  // `fetchUrl` stands for origin's fetch URL when it differs from the push URL.
+  const state: { url: string | null; fetchUrl?: string } = { url: null }
   return state
 })
 
@@ -24,7 +31,9 @@ vi.mock('./task-folder-git', async (importOriginal) => {
     ...actual,
     runTaskFolderGit: (cwd: string, args: readonly string[]) =>
       forgeRemote.url !== null && args[0] === 'remote' && args[1] === 'get-url'
-        ? Promise.resolve(`${forgeRemote.url}\n`)
+        ? Promise.resolve(
+            `${args.includes('--push') ? forgeRemote.url : (forgeRemote.fetchUrl ?? forgeRemote.url)}\n`
+          )
         : actual.runTaskFolderGit(cwd, args)
   }
 })
@@ -33,6 +42,9 @@ const tempDirs: string[] = []
 
 afterEach(async () => {
   forgeRemote.url = null
+  delete forgeRemote.fetchUrl
+  detectForge.mockReset()
+  detectForge.mockResolvedValue('unsupported')
   for (const dir of tempDirs.splice(0)) {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined)
   }
@@ -240,4 +252,111 @@ it.each([
   })
 
   expect(result.compareUrl).toBe(expected)
+})
+
+async function pushReportingRemote(remoteUrl: string): Promise<string | null> {
+  const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-push-')))
+  tempDirs.push(parent)
+  const remote = path.join(parent, 'remote.git')
+  const root = path.join(parent, 'web')
+  git(parent, 'init', '-q', '--bare', remote)
+  git(parent, 'init', '-q', '-b', 'feature/login', root)
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'init')
+  git(root, 'remote', 'add', 'origin', remote)
+  forgeRemote.url = remoteUrl
+  const result = await pushCompanionMember({
+    expectedStatus: await readStatusToken(root),
+    store: companionStore(root),
+    worktreeId: 'task-ws',
+    memberRootPath: root
+  })
+  return result.compareUrl
+}
+
+// A self-hosted GitLab whose host name lacks "gitlab" got GitHub's compare page.
+it('opens the merge-request page of a GitLab the app detects on any host', async () => {
+  detectForge.mockResolvedValue('gitlab')
+
+  await expect(pushReportingRemote('git@git.company.com:team/app.git')).resolves.toBe(
+    'https://git.company.com/team/app/-/merge_requests/new?merge_request[source_branch]=feature%2Flogin'
+  )
+  expect(detectForge).toHaveBeenCalledWith(
+    expect.objectContaining({ repoPath: expect.stringMatching(/web$/) })
+  )
+})
+
+it.each([
+  {
+    detected: 'github',
+    remoteUrl: 'git@github.com:team/app.git',
+    expected: 'https://github.com/team/app/compare/feature%2Flogin?expand=1'
+  },
+  {
+    detected: 'unsupported',
+    remoteUrl: 'git@git.company.com:team/app.git',
+    expected: 'https://git.company.com/team/app/compare/feature%2Flogin?expand=1'
+  },
+  {
+    detected: new Error('glab failed'),
+    remoteUrl: 'git@gitlab.com:team/app.git',
+    expected:
+      'https://gitlab.com/team/app/-/merge_requests/new?merge_request[source_branch]=feature%2Flogin'
+  }
+])(
+  'keeps github.com, and the host-name guess when detection gives $detected',
+  async ({ detected, remoteUrl, expected }) => {
+    if (detected instanceof Error) {
+      detectForge.mockRejectedValue(detected)
+    } else {
+      detectForge.mockResolvedValue(detected)
+    }
+
+    await expect(pushReportingRemote(remoteUrl)).resolves.toBe(expected)
+  }
+)
+
+it('keeps the host-name guess when origin fetches and pushes on different HTTPS ports', async () => {
+  detectForge.mockResolvedValue('gitlab')
+  forgeRemote.fetchUrl = 'https://forge.example:8443/team/app.git'
+
+  await expect(pushReportingRemote('https://forge.example:9443/team/app.git')).resolves.toBe(
+    'https://forge.example:9443/team/app/compare/feature%2Flogin?expand=1'
+  )
+})
+
+it('keeps the host-name guess when origin fetches over HTTP and pushes over HTTPS', async () => {
+  detectForge.mockResolvedValue('gitlab')
+  forgeRemote.fetchUrl = 'http://forge.example/team/app.git'
+
+  await expect(pushReportingRemote('https://forge.example/team/app.git')).resolves.toBe(
+    'https://forge.example/team/app/compare/feature%2Flogin?expand=1'
+  )
+})
+
+it('detects the forge when origin fetches and pushes on the default HTTPS port, written or not', async () => {
+  detectForge.mockResolvedValue('gitlab')
+  forgeRemote.fetchUrl = 'https://forge.example:443/team/app.git'
+
+  await expect(pushReportingRemote('https://forge.example/team/app.git')).resolves.toBe(
+    'https://forge.example/team/app/-/merge_requests/new?merge_request[source_branch]=feature%2Flogin'
+  )
+})
+
+it('detects the forge when origin fetches over HTTPS on a port and pushes over SSH', async () => {
+  detectForge.mockResolvedValue('gitlab')
+  forgeRemote.fetchUrl = 'https://forge.example:8443/team/app.git'
+
+  await expect(pushReportingRemote('git@forge.example:team/app.git')).resolves.toBe(
+    'https://forge.example/team/app/-/merge_requests/new?merge_request[source_branch]=feature%2Flogin'
+  )
+})
+
+// Detection reads origin's fetch URL; a GitHub fetch must not name the forge of a GitLab push host.
+it('keeps the host-name guess when origin pushes to another host than it fetches from', async () => {
+  detectForge.mockResolvedValue('github')
+  forgeRemote.fetchUrl = 'git@github.com:team/app.git'
+
+  await expect(pushReportingRemote('git@gitlab.company.com:team/app.git')).resolves.toBe(
+    'https://gitlab.company.com/team/app/-/merge_requests/new?merge_request[source_branch]=feature%2Flogin'
+  )
 })

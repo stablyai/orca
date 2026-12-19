@@ -9,7 +9,7 @@ import { gitReportedPath, literalPathspec } from '../../../git/source-control/gi
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
-import { buildComparePrUrl } from './companion-compare-url'
+import { buildCompanionCompareUrl } from './companion-compare-url'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
@@ -182,20 +182,24 @@ export async function pushCompanionMember(args: {
       effectiveRemote
     ]).catch(() => '')
   ).trim()
-  const remoteUrl =
-    pushUrl ||
-    (
-      await runTaskFolderGit(member.checkoutPath, [
-        'remote',
-        'get-url',
-        '--',
-        effectiveRemote
-      ]).catch(() => '')
-    ).trim()
+  const fetchUrl = (
+    await runTaskFolderGit(member.checkoutPath, ['remote', 'get-url', '--', effectiveRemote]).catch(
+      () => ''
+    )
+  ).trim()
+  const remoteUrl = pushUrl || fetchUrl
   return {
     branch: destinationBranch,
     remote: effectiveRemote,
-    compareUrl: remoteUrl ? buildComparePrUrl(remoteUrl, destinationBranch) : null
+    compareUrl: remoteUrl
+      ? await buildCompanionCompareUrl(
+          member.checkoutPath,
+          effectiveRemote,
+          remoteUrl,
+          destinationBranch,
+          fetchUrl
+        )
+      : null
   }
 }
 
