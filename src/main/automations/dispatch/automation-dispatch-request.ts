@@ -255,7 +255,8 @@ export async function runAutomationRequestPrecheck(
   store: Store,
   automationId: string,
   runId: string,
-  resolveTarget: (automation: Automation) => AutomationRunTargetResult
+  resolveTarget: (automation: Automation) => AutomationRunTargetResult,
+  signal: AbortSignal
 ): Promise<AutomationPrecheckResult | null> {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   if (!automation) {
@@ -274,6 +275,7 @@ export async function runAutomationRequestPrecheck(
   }
   return await runAutomationPrecheck({
     precheck: automation.precheck,
+    signal,
     target:
       automation.executionTargetType === 'ssh'
         ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }
