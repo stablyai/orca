@@ -185,7 +185,7 @@ export async function hasSuccessfulMcpAppResult(
   }
 }
 
-// A preview may already run server scripts. Only a successful call releases its arguments.
+// Only a successful call releases its arguments, even to older readers.
 export async function readMcpAppSnapshot(
   app: AgentJournalMcpApp,
   includeHtml = true,

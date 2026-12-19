@@ -142,7 +142,13 @@ class McpAppModelContext {
 
   /** `delivered` clears what was read, not what an app set since. */
   async reserve(sessionId: string, owns: CurrentView): Promise<McpAppModelContextSend | null> {
-    const host = getStructuredAgentSessionHost()
+    const contexts = hostContexts()
+    const currentChat = () => {
+      if (contexts !== hostContexts()) {
+        rejectPartialContext()
+      }
+      return contexts.get(sessionId) === this
+    }
     const read = new Map(this.latest)
     const current = await Promise.all(
       [...read.values()].map(async (entry) => {
@@ -163,7 +169,7 @@ class McpAppModelContext {
     for (const entry of read.values()) {
       entry.owner.pins--
     }
-    if (hostContexts().get(sessionId) !== this) {
+    if (!currentChat()) {
       return null
     }
     let failed = false
@@ -190,14 +196,8 @@ class McpAppModelContext {
     if (read.size === 0) {
       return null
     }
-    return reserveContextEntries(
-      read,
-      this.latest,
-      () =>
-        host === getStructuredAgentSessionHost() &&
-        hostContexts().get(sessionId) === this &&
-        !replacingMcpAppEpoch(sessionId)
-    )
+    const canSend = () => currentChat() && !replacingMcpAppEpoch(sessionId)
+    return reserveContextEntries(read, this.latest, canSend)
   }
 }
 

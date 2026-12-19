@@ -2,6 +2,22 @@ import type { McpAppSnapshot } from './native-chat-mcp-app'
 
 type PreviewTerminal = Pick<McpAppSnapshot, 'input' | 'result' | 'cancelled' | 'unavailable'>
 
+// Browser requests bypass the tool bridge. Wait for success before mounting server HTML.
+export function canRunMcpApp(snapshot: McpAppSnapshot): boolean {
+  if (snapshot.preview || snapshot.cancelled !== undefined) {
+    return false
+  }
+  if (snapshot.unavailable) {
+    return snapshot.verifiedResources === true
+  }
+  const result = snapshot.result
+  return (
+    !!result &&
+    Array.isArray(result.content) &&
+    (result.isError === undefined || result.isError === false)
+  )
+}
+
 /** One pending retry or refresh per reader. Disposing also invalidates an in-flight read. */
 export function createMcpAppRefresh() {
   let timer: ReturnType<typeof setTimeout> | undefined
