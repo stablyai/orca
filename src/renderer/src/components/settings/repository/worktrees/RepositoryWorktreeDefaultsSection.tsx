@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { Button } from '../../../ui/button'
@@ -56,9 +57,16 @@ export function RepositoryWorktreeDefaultsSection({
     if (updated === false && visibility === null) {
       updated = await updateRepo(repo.id, { externalWorktreeVisibility: effectiveVisibility })
     }
-    if (updated !== false) {
-      await refreshRepo(repo.id)
+    if (updated === false) {
+      toast.error(
+        t(
+          'settings.repositoryWorktrees.externalVisibilitySaveFailed',
+          'Could not save external worktree visibility.'
+        )
+      )
+      return
     }
+    await refreshRepo(repo.id)
   }
   return (
     <>
