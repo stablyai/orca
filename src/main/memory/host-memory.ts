@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
-import { readFile } from 'node:fs/promises'
+import { readFile, statfs } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
@@ -26,6 +26,7 @@ export async function collectHostMemory(): Promise<HostMemory> {
   const preferred = await readAvailableMemory(os.platform(), total)
   const available = Math.min(total, Math.max(free, preferred?.bytes ?? free))
   const used = Math.max(0, total - available)
+  const disk = await readHomeDisk()
 
   return {
     totalMemory: total,
@@ -35,7 +36,17 @@ export async function collectHostMemory(): Promise<HostMemory> {
     usedMemory: used,
     memoryUsagePercent: total > 0 ? (used / total) * 100 : 0,
     cpuCoreCount: Math.max(1, os.cpus().length),
-    loadAverage1m: nonNegativeNumber(os.loadavg()[0])
+    loadAverage1m: nonNegativeNumber(os.loadavg()[0]),
+    ...(disk ? { disk } : {})
+  }
+}
+
+async function readHomeDisk(): Promise<HostMemory['disk']> {
+  try {
+    const stats = await statfs(os.homedir())
+    return { freeBytes: stats.bavail * stats.bsize, totalBytes: stats.blocks * stats.bsize }
+  } catch {
+    return undefined
   }
 }
 

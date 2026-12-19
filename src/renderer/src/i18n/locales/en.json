@@ -8021,6 +8021,20 @@
             "localActive": "Local · Active",
             "localBadge": "Local",
             "noMachines": "No matching machines"
+          },
+          "runnerHealth": {
+            "unavailable": "Unavailable",
+            "title": "Runner health",
+            "noServer": "Unavailable (no managed server)",
+            "checking": "Checking...",
+            "update": "Unavailable (server update required)",
+            "cpu": "CPU load",
+            "ram": "RAM",
+            "disk": "Disk free",
+            "workers": "Active workers",
+            "daemon": "Daemon",
+            "running": "Running",
+            "attention": "needs attention"
           }
         }
       },

@@ -87,6 +87,8 @@ export type HostMemory = {
   memoryUsagePercent: number
   cpuCoreCount: number
   loadAverage1m: number
+  /** Volume holding the host's home directory; absent when unreadable or on older servers. */
+  disk?: { freeBytes: number; totalBytes: number }
 }
 
 export type MemorySnapshot = {

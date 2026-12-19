@@ -54,9 +54,7 @@ Reconnect:
 ## Gaps
 
 - No runner profile: an SSH target has no role, capacity or tag fields.
-- Factory dispatch cannot pick a machine. `HostStartRequest` has no host field, the hub config has no
-  runner list, and the `orca` adapter never passes `--host`. The adapter kinds in
-  `host-contract.ts` (herdr, orca, ...) are terminal multiplexers, not machines.
+- Dispatch placement is an API only: the `orca` adapter takes `host` (`local` or `ssh:<target-id>`) on `spawn` and `start`, and `hosts()` lists the choices. A runner needs a worktree on it (a seat); herdr refuses `ssh:` hosts. This repo has no `factory host start` command or new-worker screen, and the Workers panel shows herdr agents only.
 - The CLI can list and remove SSH targets but not add them.
 - Not verified: no SSH connection was made and the app was not launched. This page comes from reading
   the source.
@@ -64,5 +62,4 @@ Reconnect:
 ## Follow-ups
 
 - Q-096 (done): the Add SSH host form lists Tailscale peers with OS, status and SSH-port latency; picking one fills host and label.
-- Q-098: key the health card by SSH target id.
-- Q-099: add a host selector (`ssh:<target-id>`) to `HostStartRequest` and the `orca` adapter.
+- Q-098: the SSH status menu shows runner health (CPU load, RAM against a 16 GB ceiling, disk free, workers, daemon) keyed by SSH target id. It needs Orca's managed server on the host; plain relay SSH shows it as unavailable.
