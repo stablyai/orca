@@ -35,12 +35,7 @@ function active(provider: SwitchProvider, s: Settings) {
   return provider === 'antigravity' ? AGY_HOST_SELECTION.target() : hostSelectionId(provider, s)
 }
 
-async function stoppedTerminals(
-  runtime: Runtime,
-  provider: SwitchProvider,
-  switchedAt: number,
-  changed?: Set<string | null>
-) {
+async function stoppedTerminals(runtime: Runtime, provider: SwitchProvider, switchedAt: number) {
   const { adapters, paneMover, readCooldowns } = runtime.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)
   const terminal = adapter?.terminal
@@ -55,9 +50,6 @@ async function stoppedTerminals(
     terminal,
     terminal.hostAccount()
   )
-  if (changed) {
-    snapshot.changedPtys = changed
-  }
   return panes.flatMap((pane) => {
     const { paneKey, pty, session } = pane
     const row = readHookRow(paneKey)
@@ -179,11 +171,11 @@ export async function usageLimitedAgents(
   if (!current()) {
     return result
   }
-  const db = auto ? null : runtime.getExistingOrchestrationDb()
   const worker = (key: string) => {
     if (auto) {
       return false
     }
+    const db = runtime.getExistingOrchestrationDb()
     const task = runtime.agentTransitions.latestRow(key)?.orchestration
     const session = chatPaneKeySessionId(key)
     return (
@@ -217,9 +209,13 @@ export async function usageLimitedAgents(
     return result
   }
   const changed = choice ? new Set<string | null>() : undefined
+  const { changedPtys } = runtime.getAutomaticSwitchRuntime().paneMover.holders
   const off = changed && runtime.watchPtyChanges((id) => changed.add(id))
   try {
-    const panes = await stoppedTerminals(runtime, provider, switchedAt, changed)
+    if (changed) {
+      changedPtys.set(provider, changed)
+    }
+    const panes = await stoppedTerminals(runtime, provider, switchedAt)
     if (!current()) {
       return result
     }
@@ -272,6 +268,9 @@ export async function usageLimitedAgents(
     return result
   } finally {
     off?.()
+    if (changed && changedPtys.get(provider) === changed) {
+      changedPtys.delete(provider)
+    }
     changed?.add(null)
   }
 }

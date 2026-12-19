@@ -162,6 +162,7 @@ export function noteHolderSnapshotPtyExited(
 }
 
 export class AutomaticPaneHolderStore {
+  readonly changedPtys = new Map<AutomaticSwitchProvider, Set<string | null>>()
   private readonly byProvider = new Map<AutomaticSwitchProvider, AutomaticPaneHolderSnapshot>()
   private readonly inFlightScanByProvider = new Map<
     AutomaticSwitchProvider,
@@ -216,6 +217,11 @@ export class AutomaticPaneHolderStore {
     if (existing?.target === target) {
       return existing.promise
     }
+    const changed = this.changedPtys.get(provider)
+    if (changed) {
+      this.byProvider.delete(provider)
+      changed.clear()
+    }
     this.activeScans += 1
     const promise = scanAutomaticPaneHolders(terminal, target)
       .then((result) => {
@@ -224,6 +230,7 @@ export class AutomaticPaneHolderStore {
             noteHolderSnapshotPtyExited(result.snapshot, ptyId)
           }
           if (result.snapshot.ptyIds.size > 0) {
+            result.snapshot.changedPtys = this.changedPtys.get(provider)
             this.byProvider.set(provider, result.snapshot)
           } else {
             this.byProvider.delete(provider)

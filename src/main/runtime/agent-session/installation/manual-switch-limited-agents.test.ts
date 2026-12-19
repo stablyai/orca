@@ -30,6 +30,7 @@ import { indexAccountUsageObservations } from '../../../../shared/agent-usage/ra
 import { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { makePty, makeRow } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
@@ -153,6 +154,35 @@ it('resumes only a checked conversation and leaves the manual floor in place for
   settings.automaticAccountSwitchFloors.codex = 300
   await choose()
   expect(sent).toHaveLength(1)
+})
+
+it('skips a restored worker when the database opens between selected restarts', async () => {
+  const { runtime, sent, onMove } = setup(false)
+  const query = { provider: 'codex' as const, accountId: 'b' }
+  const offer = await usageLimitedAgents(runtime, query)
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const run = db.createRun({
+      objective: 'restore',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    db.createDispatchContext({
+      taskId: db.createTask({ runId: run.id, spec: 'worker' }).id,
+      assigneeHandle: 'worker',
+      assigneePaneKey: 'two',
+      creator: { kind: 'system' },
+      maxDepth: 1
+    })
+    onMove(() => vi.mocked(runtime.getExistingOrchestrationDb).mockReturnValue(db))
+    await usageLimitedAgents(runtime, query, {
+      switchedAt: offer.switchedAt,
+      cutIds: offer.agents.map((agent) => agent.cutId)
+    })
+    expect(sent).toEqual(['one/one/Continue'])
+  } finally {
+    db.close()
+  }
 })
 
 it('excludes dispatched chat and terminal workers from offers and supports direct chat continuation', async () => {
@@ -338,11 +368,16 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
 )
 
 it.each([100, 1000])(
-  'indexes %i accounts and live PTYs once and bounds pending cold restarts',
+  'bounds scans and pending cold restarts when a session becomes shared among %i live PTYs',
   async (n) => {
     const { runtime, settings, panes, terminal, usage, sent, onMove } = setup(true)
     vi.spyOn(runtime, 'watchPtyChanges').mockImplementation((listener) => {
       onMove((id) => {
+        if (id === '0') {
+          byId.set('extra', { ...byId.get('1')!, paneKey: 'extra', pty: makePty('extra') })
+          listener('extra')
+        }
+        byId.set(id, { ...byId.get(id)!, pty: makePty(`${id}-new`) })
         listener(id)
         listener(`${id}-new`)
       })
@@ -360,9 +395,9 @@ it.each([100, 1000])(
     terminal.paneForKey = (id) => byId.get(id) ?? null
     let visits = 0
     terminal.ptyIds = function* () {
-      for (const id of ids) {
+      for (const pane of byId.values()) {
         visits++
-        yield id
+        yield pane.pty.ptyId
       }
     }
     settings.codexManagedAccounts = ids.map((id) => ({
@@ -385,7 +420,8 @@ it.each([100, 1000])(
       scan.mock.calls.length,
       visits,
       vi.mocked(usage.cachedAccountUsage).mock.calls.length
-    ]).toEqual([n, 1, n, 1])
+    ]).toEqual([n - 1, 2, 2 * n + 1, 1])
+    expect(sent).not.toContain('1/1/Continue')
 
     const active = new Set<string>()
     const record = (id: string) => ({
