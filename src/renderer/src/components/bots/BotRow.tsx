@@ -88,7 +88,18 @@ export function BotRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const details = useBotRowDetails(bot, home, { skipHostReads: isMarker })
-  const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
+  const {
+    workspaceId,
+    status,
+    hostLabel,
+    down,
+    offline,
+    description,
+    line,
+    limit,
+    now,
+    attention
+  } = details
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
   const age = isMarker || offline ? null : botRowLineAge(line, now, intlLocale)
@@ -142,6 +153,7 @@ export function BotRow({
             ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale)
             : null
         }
+        attention={!offline && attention}
         isUnread={isUnread}
         isActive={isMarker ? false : isActive || opening}
         expanded={fold ? !fold.folded : undefined}

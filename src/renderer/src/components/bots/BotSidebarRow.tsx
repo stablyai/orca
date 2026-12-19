@@ -43,6 +43,8 @@ export type BotSidebarRowProps = {
   status: WorktreeStatus | null
   /** Its chat, worker or run stopped on a usage limit while the row is quiet: the corner's tooltip. */
   stopTip?: UsageLimitStopBadgeTip | null
+  /** Asks or items wait on the owner outside its home: the folded bar's question badge on the picture. */
+  attention?: boolean
   isUnread: boolean
   isActive: boolean
   dimmed?: boolean
@@ -118,6 +120,7 @@ export function BotSidebarRow({
   hostId,
   status,
   stopTip = null,
+  attention = false,
   isUnread,
   isActive,
   expanded,
@@ -155,7 +158,8 @@ export function BotSidebarRow({
   const badge = {
     status: badgeStatus,
     sleeping: useBotAvatarBadgeSleeping(workspaceId, badgeStatus, hostId, windowMarkerKey),
-    stopTip
+    stopTip,
+    attention
   }
   return (
     <ContextMenu
