@@ -17,7 +17,8 @@ import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
 export type LivePermissionSession = Pick<
   AcpStructuredSession,
   'spec' | 'connection' | 'options' | 'permissionModes' | 'permission' | 'launchArgsGrantFullAccess'
->
+> &
+  Pick<AcpStructuredSession, 'confirmedPermission'>
 
 export type AcpDeferredPermissionHooks = {
   timeoutMs: number
@@ -44,6 +45,7 @@ export function nextAcpPermissionPickVersion(
 ): number {
   const next = (pickVersions.get(session) ?? 0) + 1
   pickVersions.set(session, next)
+  session.confirmedPermission = undefined
   if (mode !== undefined) {
     latestPicks.set(session, mode)
     if (mode !== 'full-access' && session.permission === 'full-access') {
@@ -96,6 +98,7 @@ export type AcpHandshakePermissionResult = {
 export async function applyAcpHandshakePermissionMode(input: {
   child: Pick<LivePermissionSession, 'spec' | 'permissionModes' | 'permission' | 'options'> & {
     autoUnavailableByPolicy?: boolean
+    confirmedPermission?: AgentChatPermissionChoice
   }
   connection: Pick<LivePermissionSession['connection'], 'kept' | 'setConfigOption'>
   options: LivePermissionSession['options']
@@ -156,6 +159,7 @@ export async function applyAcpHandshakePermissionMode(input: {
     mode.reopenReportsEnforcedMode === true &&
     current(options.configOptions) === requested
   ) {
+    child.confirmedPermission = wanted
     return outcome()
   }
   try {
@@ -165,6 +169,7 @@ export async function applyAcpHandshakePermissionMode(input: {
         throw new Error('Permission mode could not be confirmed')
       }
       options.adoptConfigOptions(configOptions)
+      child.confirmedPermission = wanted
     })
   } catch (error) {
     assertStarting()
@@ -274,6 +279,7 @@ function applyConfirmedCommandPermission(
     return
   }
   session.permission = confirmed
+  session.confirmedPermission = confirmed
 }
 
 async function writeAcpSessionMode(

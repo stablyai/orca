@@ -32,6 +32,8 @@ export type AcpStructuredSession = {
   permissionModes: Readonly<Partial<Record<AgentChatPermissionMode, string>>> | undefined
   /** The chat's permission choice this agent applies now; a pick moves it once applied. */
   permission: AgentChatPermissionChoice
+  /** The mode the agent itself last confirmed; a new pick clears it until the agent confirms that. */
+  confirmedPermission?: AgentChatPermissionChoice
   /** Full access came from launch arguments, so only a restart can take it away. */
   launchArgsGrantFullAccess: boolean
   /** A kept agent that had ended when its acquisition finished: it only replays its output. */
