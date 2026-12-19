@@ -20,10 +20,12 @@ import {
 import { COLUMNS } from './columns'
 import { createMatcher, NO_FILTERS, options, STATUSES, type Filters } from './filters'
 import type { Board, TicketCard } from './protocol'
+import { startLiveReload } from './live-reload'
 import { SampleNotice } from './sample-notice'
 import { openTicket, openTicketId, TicketDrawer } from './ticket-detail'
 import { OutageBanner, watchOutage } from './outage-banner'
 
+const POLL_MS = 10_000
 // Keeps the rendered tree small; a column says how many it left out.
 const VISIBLE_CARDS = 25
 
@@ -45,6 +47,7 @@ async function load(): Promise<void> {
 export function setup(): void {
   watchOutage(load)
   void load()
+  startLiveReload(load, () => plugin.request('tickets-revision', null), POLL_MS)
 }
 
 function Card({ card, showPhase }: { card: TicketCard; showPhase?: boolean }) {
