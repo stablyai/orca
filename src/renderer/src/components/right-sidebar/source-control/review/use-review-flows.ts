@@ -69,6 +69,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     linkedGitHubPR,
     linkedGitLabMR,
     linkedGiteaPR,
+    operationStore,
     refreshActiveGitStatusAfterMutation,
     setRightSidebarOpen,
     setRightSidebarTab,

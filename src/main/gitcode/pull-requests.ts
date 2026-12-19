@@ -68,7 +68,7 @@ function pipelineStatus(status: string | null | undefined): HostedReviewInfo['st
   }
 }
 
-export function gitCodeReviewByUrl(url: string, context: GitCodeRequestContext) {
+export function parseGitCodeReviewUrl(url: string): { slug: string; number: number } {
   const reference = parseWorkspaceReferenceUrl(url, 'gitcode')
   const slug = gitCodeSlug(
     reference.url!.replace(/^http:/, 'https:').replace(/\/merge_requests\/\d+$/, '')
@@ -76,7 +76,12 @@ export function gitCodeReviewByUrl(url: string, context: GitCodeRequestContext) 
   if (!slug) {
     throw new Error('Expected a GitCode repository URL.')
   }
-  return gitCodeReviewByNumber(slug, reference.number, context)
+  return { slug, number: reference.number }
+}
+
+export function gitCodeReviewByUrl(url: string, context: GitCodeRequestContext) {
+  const { slug, number } = parseGitCodeReviewUrl(url)
+  return gitCodeReviewByNumber(slug, number, context)
 }
 
 export async function gitCodeReviewByNumber(

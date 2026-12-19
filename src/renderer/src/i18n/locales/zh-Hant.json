@@ -35753,5 +35753,8 @@
     "clean": "無合併衝突",
     "conflictUnknown": "衝突狀態未知",
     "integration": "GitCode 整合"
+  },
+  "hostedReview": {
+    "createdLinkSaveFailed": "{{titleLabel}} #{{number}} 已建立（{{url}}），但 Orca 無法儲存工作區關聯。請直接關聯該連結，不要重複建立{{reviewLabel}}。"
   }
 }

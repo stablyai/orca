@@ -4,10 +4,14 @@ import {
 } from './source-control-preflight-card-status'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
 import type { PreflightStatusHost } from '@/store/slices/preflight/preflight'
-import { useState, useEffect } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { GitPullRequestArrow } from 'lucide-react'
 import type { GitCodeConnectionStatus } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import {
+  getRuntimeEnvironmentRevision,
+  onRuntimeEnvironmentRevisionsPublished
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { IntegrationCardShell } from '../presentation/integration-card-shell'
@@ -29,6 +33,14 @@ export function GitCodeIntegrationCard({
   const preflight = usePreflightCardStatuses('gitcode', pickedPreflight)
   const host = hostScope?.available === false || preflight.unavailable ? null : preflight.host
   const environmentId = host?.target.kind === 'environment' ? host.target.environmentId : null
+  const readPairingRevision = (): number | undefined =>
+    environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
+  // Track pairing revision so a same-id re-pair drops stale account state and re-probes.
+  const pairingRevision = useSyncExternalStore(
+    onRuntimeEnvironmentRevisionsPublished,
+    readPairingRevision,
+    readPairingRevision
+  )
   const repo = useAppStoreFields(
     ['repos', 'activeRepoId', 'activeWorkspaceExecutionHostId'],
     (state) => selectRepoByIdForActiveWorkspace(state, state.activeRepoId)
@@ -42,8 +54,9 @@ export function GitCodeIntegrationCard({
       : undefined
   return (
     <ConnectionCard
-      key={JSON.stringify([host?.target.kind, environmentId, repoId])}
+      key={JSON.stringify([host?.target.kind, environmentId, pairingRevision, repoId])}
       environmentId={environmentId}
+      pairingRevision={pairingRevision}
       repoId={repoId}
       hostScope={hostScope}
       host={host}
@@ -54,6 +67,7 @@ export function GitCodeIntegrationCard({
 
 function ConnectionCard({
   environmentId,
+  pairingRevision,
   repoId,
   hostScope,
   host,
@@ -62,6 +76,7 @@ function ConnectionCard({
   hostScope?: SettingsHostScope
   repoId?: string
   environmentId: string | null
+  pairingRevision: number | undefined
   preflight: ReturnType<typeof usePreflightCardStatuses>
   host: PreflightStatusHost | null
 }): React.JSX.Element {
@@ -94,7 +109,7 @@ function ConnectionCard({
     return () => {
       active = false
     }
-  }, [environmentId, repoId, revision, ready])
+  }, [environmentId, pairingRevision, repoId, revision, ready])
   const connected = Boolean(result?.account)
   const status = connected
     ? 'connected'

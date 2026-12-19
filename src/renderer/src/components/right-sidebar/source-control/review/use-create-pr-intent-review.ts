@@ -234,14 +234,12 @@ export function useSourceControlCreatePrIntentReview({
               useTemplate: currentDefaults.useTemplate
             })
 
-            if (result.ok) {
+            if (result.ok || (result.existingReview?.number && result.existingReview.url)) {
+              const number = result.ok ? result.number : result.existingReview!.number!
+              const url = result.ok ? result.url : result.existingReview!.url
               const openChecks = createPrIntentIsForeground()
-              await handlePullRequestCreated(
-                {
-                  provider: eligibility.provider,
-                  number: result.number,
-                  url: result.url
-                },
+              const linked = await handlePullRequestCreated(
+                { provider: eligibility.provider, number, url },
                 {
                   repoPath: activeRepo.path,
                   repoId: activeRepo.id,
@@ -250,29 +248,12 @@ export function useSourceControlCreatePrIntentReview({
                   openChecks
                 }
               )
-              if (openChecks && currentDefaults.openAfterCreate) {
-                openAppHttpLink(result.url, { worktreeId: token.worktreeId })
+              if (result.ok && openChecks && currentDefaults.openAfterCreate) {
+                openAppHttpLink(url, { worktreeId: token.worktreeId })
               }
-              setCreatePrIntentNotice(operationStore, null)
-              return true
-            }
-
-            if (result.existingReview?.number && result.existingReview.url) {
-              const openChecks = createPrIntentIsForeground()
-              await handlePullRequestCreated(
-                {
-                  provider: eligibility.provider,
-                  number: result.existingReview.number,
-                  url: result.existingReview.url
-                },
-                {
-                  repoPath: activeRepo.path,
-                  repoId: activeRepo.id,
-                  branch: token.branch,
-                  worktreeId: token.worktreeId,
-                  openChecks
-                }
-              )
+              if (!linked.ok) {
+                return false
+              }
               setCreatePrIntentNotice(operationStore, null)
               return true
             }

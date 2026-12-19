@@ -192,10 +192,13 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
         const panelShowsReview = model.mountedRef.current && isCurrentCreateRequest()
         if (result.ok) {
           const foreground = createdReviewIsForeground(activeWorktreeId, panelShowsReview)
-          await handlePullRequestCreated(
+          const linked = await handlePullRequestCreated(
             { provider: hostedReviewCreateProvider, number: result.number, url: result.url },
             panelShowsReview
           )
+          if (!linked.ok) {
+            showCreateError(linked.error)
+          }
           if (prCreationDefaults.openAfterCreate && foreground) {
             openAppHttpLink(result.url, { worktreeId: activeWorktreeId })
           }
@@ -234,10 +237,13 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
             }
           )
           if (number) {
-            await handlePullRequestCreated(
+            const linked = await handlePullRequestCreated(
               { provider: hostedReviewCreateProvider, number, url: result.existingReview.url },
               panelShowsReview
             )
+            if (!linked.ok) {
+              showCreateError(linked.error)
+            }
             if (activePullRequestGenerationKey) {
               updatePullRequestGenerationRecord(
                 activePullRequestGenerationKey,

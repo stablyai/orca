@@ -11,6 +11,7 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
 import { IntegrationsPane } from '../../settings/integrations/IntegrationsPane'
 import { BitbucketIntegrationCard } from './bitbucket-integration-card'
+import { GitCodeIntegrationCard } from './GitCodeIntegrationCard'
 import { getPreflightIntegrationStatuses } from './integrations-pane-status'
 import {
   usePickedPreflightCardStatuses,
@@ -508,4 +509,30 @@ it('reads and writes the picked server instead of the local default host across 
   expect(localBitbucketConnect).not.toHaveBeenCalled()
   expect(localBitbucketDisconnect).not.toHaveBeenCalled()
   expect(localUpdateSettings).not.toHaveBeenCalled()
+})
+
+it('invalidates the GitCode connection result when a paired host re-pairs with the same id', async () => {
+  seedStore(true)
+  let account = 'first-pairing-user'
+  call.mockImplementation(async (_, method) => {
+    if (method === 'gitcode.testConnection') {
+      return { account, access: 'ok' }
+    }
+    throw new Error(method)
+  })
+  const publish = (pairingRevision: number) =>
+    replaceRuntimeEnvironmentRevisions([{ id: environmentId, createdAt: 1, pairingRevision }])
+  publish(1)
+
+  render(
+    <TooltipProvider>
+      <GitCodeIntegrationCard hostScope={scope} />
+    </TooltipProvider>
+  )
+  await screen.findByText(/first-pairing-user/)
+
+  account = 'second-pairing-user'
+  act(() => publish(2))
+  await screen.findByText(/second-pairing-user/)
+  expect(screen.queryByText(/first-pairing-user/)).toBeNull()
 })

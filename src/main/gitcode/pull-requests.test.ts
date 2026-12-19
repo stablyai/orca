@@ -214,3 +214,96 @@ it('discovers an origin-only fork PR in its parent and keeps same-repo matches',
     probe.mockRestore()
   }
 })
+
+it('binds linkedReviewUrl lookups to the workspace repository relationship', async () => {
+  const remotes = await import('../git/remotes/remote-url-probe')
+  let upstreamRemote: string | null = null
+  const probe = vi.spyOn(remotes, 'readRemoteUrl').mockImplementation(async (_, name) => {
+    if (name === 'origin') {
+      return 'git@gitcode.com:fork-user/scoped-repo.git'
+    }
+    if (name === 'upstream' && upstreamRemote) {
+      return upstreamRemote
+    }
+    throw new Error('No such remote')
+  })
+  const makePr = (number: number, repo: string) => ({
+    number,
+    state: 'open',
+    title: `PR #${number}`,
+    updated_at: '2026-12-15',
+    pipeline_status: 'passed',
+    head: { ref: 'feature', sha: 'abc', repo: { full_path: repo } }
+  })
+  const requestedPaths: string[] = []
+  vi.mocked(gitCodeRequest).mockImplementation(async (path) => {
+    requestedPaths.push(path)
+    if (path === 'repos/fork-user/scoped-repo') {
+      return { parent: { full_name: 'parent-org/scoped-repo' } }
+    }
+    if (path === 'repos/fork-user/scoped-repo/pulls/1') {
+      return makePr(1, 'fork-user/scoped-repo')
+    }
+    if (path === 'repos/parent-org/scoped-repo/pulls/2') {
+      return makePr(2, 'fork-user/scoped-repo')
+    }
+    if (path === 'repos/upstream-org/scoped-repo/pulls/3') {
+      return makePr(3, 'fork-user/scoped-repo')
+    }
+    throw new Error(`Unexpected API request: ${path}`)
+  })
+  try {
+    const { gitCodeForgeProvider } = await import('./provider')
+    const baseInput = {
+      executionHostId: 'local' as const,
+      repoPath: '/scoped-fork',
+      branch: ''
+    }
+
+    // Allows origin without querying fork parent.
+    expect(
+      await gitCodeForgeProvider.getReviewForBranch({
+        ...baseInput,
+        linkedReviewUrl: 'https://gitcode.com/fork-user/scoped-repo/merge_requests/1'
+      })
+    ).toMatchObject({ url: 'https://gitcode.com/fork-user/scoped-repo/merge_requests/1' })
+
+    // Allows origin-only fork parent.
+    expect(
+      await gitCodeForgeProvider.getReviewForBranch({
+        ...baseInput,
+        linkedReviewUrl: 'https://gitcode.com/parent-org/scoped-repo/merge_requests/2'
+      })
+    ).toMatchObject({ url: 'https://gitcode.com/parent-org/scoped-repo/merge_requests/2' })
+
+    // Rejects an unrelated repository without issuing a PR API call for it.
+    requestedPaths.length = 0
+    await expect(
+      gitCodeForgeProvider.getReviewForBranch({
+        ...baseInput,
+        linkedReviewUrl: 'https://gitcode.com/victim-org/private-repo/merge_requests/9'
+      })
+    ).rejects.toThrow('does not belong to this repository')
+    expect(requestedPaths).not.toContain('repos/victim-org/private-repo/pulls/9')
+
+    // Allows configured upstream remote and rejects unrelated repos without calling fork-parent API.
+    upstreamRemote = 'https://gitcode.com/upstream-org/scoped-repo.git'
+    expect(
+      await gitCodeForgeProvider.getReviewForBranch({
+        ...baseInput,
+        linkedReviewUrl: 'https://gitcode.com/upstream-org/scoped-repo/merge_requests/3'
+      })
+    ).toMatchObject({ url: 'https://gitcode.com/upstream-org/scoped-repo/merge_requests/3' })
+
+    requestedPaths.length = 0
+    await expect(
+      gitCodeForgeProvider.getReviewForBranch({
+        ...baseInput,
+        linkedReviewUrl: 'https://gitcode.com/victim-org/private-repo/merge_requests/9'
+      })
+    ).rejects.toThrow('does not belong to this repository')
+    expect(requestedPaths).toEqual([])
+  } finally {
+    probe.mockRestore()
+  }
+})

@@ -80,9 +80,22 @@ export const gitCodeForgeProvider = {
   supportsReviewCreation: true,
   resolveRepository: resolveGitCodeRepository,
   async getReviewForBranch(input) {
-    const { gitCodeBranchReview, gitCodeReviewByUrl } = await import('./pull-requests')
+    const { gitCodeBranchReview, gitCodeForkParent, gitCodeReviewByNumber, parseGitCodeReviewUrl } =
+      await import('./pull-requests')
     if (input.linkedReviewUrl) {
-      return gitCodeReviewByUrl(input.linkedReviewUrl, input)
+      const target = parseGitCodeReviewUrl(input.linkedReviewUrl)
+      const pair = await resolveRepositoryPair(input)
+      // Keep workspace-scoped lookups bound to origin, upstream, or an origin-only fork's parent.
+      const allowed =
+        target.slug === pair.source ||
+        target.slug === pair.target ||
+        (pair.missingUpstream && target.slug === (await gitCodeForkParent(pair.source, input)))
+      if (!allowed) {
+        throw new Error(
+          'Access denied: linked GitCode pull request does not belong to this repository.'
+        )
+      }
+      return gitCodeReviewByNumber(target.slug, target.number, input)
     }
     const pair = await resolveRepositoryPair(input)
     const { source: slug, target: upstream } = pair
@@ -101,7 +114,6 @@ export const gitCodeForgeProvider = {
     if (!pair.missingUpstream || local?.state === 'open' || local?.state === 'draft') {
       return local
     }
-    const { gitCodeForkParent } = await import('./pull-requests')
     let remote
     try {
       const parent = await gitCodeForkParent(slug, input)

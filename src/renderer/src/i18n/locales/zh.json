@@ -35705,5 +35705,8 @@
     "clean": "无合并冲突",
     "conflictUnknown": "冲突状态未知",
     "integration": "GitCode 集成"
+  },
+  "hostedReview": {
+    "createdLinkSaveFailed": "{{titleLabel}} #{{number}} 已创建（{{url}}），但 Orca 无法保存工作区关联。请直接关联该链接，不要重复创建{{reviewLabel}}。"
   }
 }

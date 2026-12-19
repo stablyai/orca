@@ -35753,5 +35753,8 @@
     "installCli": "Install the GitCode CLI (gc) on this host.",
     "loginCli": "Run gc auth login on this host.",
     "cliKeyword": "gc auth login"
+  },
+  "hostedReview": {
+    "createdLinkSaveFailed": "{{titleLabel}} #{{number}} was created ({{url}}), but Orca could not save the workspace link. Link it directly instead of creating another {{reviewLabel}}."
   }
 }

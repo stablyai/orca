@@ -6,11 +6,17 @@ import {
   resolveSupportedHostedReviewCopyProvider
 } from '@/i18n/hosted-review-localized-copy'
 import { translate } from '@/i18n/i18n'
-import { resolveCreatedHostedReviewLink } from './source-control-created-review-link'
+import {
+  reportCreatedHostedReviewLinkSaveFailure,
+  resolveCreatedHostedReviewLink,
+  type CreatedHostedReviewLinkOutcome
+} from './source-control-created-review-link'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
 import type { SourceControlLinkedReviews } from './use-linked-reviews'
+import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
+import { setCreatePrIntentNotice } from '../panel/worktree-operation-store'
 import type {
   CreatedHostedReview,
   HostedReviewCreatedContext
@@ -29,6 +35,7 @@ export function useSourceControlHostedReviewCreated({
   linkedGitHubPR,
   linkedGitLabMR,
   linkedGiteaPR,
+  operationStore,
   refreshActiveGitStatusAfterMutation,
   setRightSidebarOpen,
   setRightSidebarTab,
@@ -45,6 +52,7 @@ export function useSourceControlHostedReviewCreated({
   linkedGitHubPR: SourceControlLinkedReviews['linkedGitHubPR']
   linkedGitLabMR: SourceControlLinkedReviews['linkedGitLabMR']
   linkedGiteaPR: SourceControlLinkedReviews['linkedGiteaPR']
+  operationStore?: SourceControlWorktreeOperationState['operationStore']
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   setRightSidebarOpen: SourceControlStoreActions['setRightSidebarOpen']
   setRightSidebarTab: SourceControlStoreActions['setRightSidebarTab']
@@ -53,22 +61,21 @@ export function useSourceControlHostedReviewCreated({
   const scope = useSourceControlScope()
   const checksTab = scope ? 'pr-checks' : 'checks'
   const handlePullRequestCreated = useCallback(
-    async (result: CreatedHostedReview, context?: HostedReviewCreatedContext): Promise<void> => {
+    async (
+      result: CreatedHostedReview,
+      context?: HostedReviewCreatedContext
+    ): Promise<CreatedHostedReviewLinkOutcome> => {
       const repoPath = context?.repoPath ?? activeRepo?.path
       const repoId = context?.repoId ?? activeRepo?.id
       const branch = context?.branch ?? branchName
       const worktreeId = context?.worktreeId ?? activeWorktreeId ?? null
       const openChecks = context?.openChecks ?? true
       if (!repoPath || !repoId || !branch) {
-        return
+        return { ok: true }
       }
       const copy = localizedHostedReviewCopy(
         resolveSupportedHostedReviewCopyProvider(result.provider)
       )
-      if (openChecks) {
-        setRightSidebarOpen(true)
-        setRightSidebarTab(checksTab)
-      }
       try {
         const createdLink = resolveCreatedHostedReviewLink(
           result.provider,
@@ -77,7 +84,27 @@ export function useSourceControlHostedReviewCreated({
           repoId
         )
         if (worktreeId && result.provider !== 'unsupported') {
-          await updateWorktreeMeta(worktreeId, createdLink.worktree)
+          const saved = await updateWorktreeMeta(worktreeId, createdLink.worktree)
+          if (!saved.ok) {
+            const failure = reportCreatedHostedReviewLinkSaveFailure({
+              provider: result.provider,
+              number: result.number,
+              url: result.url,
+              worktreeId,
+              saveError: saved.error
+            })
+            if (operationStore) {
+              setCreatePrIntentNotice(operationStore, {
+                tone: 'destructive',
+                message: failure.error
+              })
+            }
+            return failure
+          }
+        }
+        if (openChecks) {
+          setRightSidebarOpen(true)
+          setRightSidebarTab(checksTab)
         }
         const linkedReviewNumbers = {
           linkedGitHubPR,
@@ -94,7 +121,7 @@ export function useSourceControlHostedReviewCreated({
             repoId,
             ...linkedReviewNumbers
           })
-          return
+          return { ok: true }
         }
         if (result.provider !== 'github') {
           await fetchHostedReviewForBranch(repoPath, branch, {
@@ -102,7 +129,7 @@ export function useSourceControlHostedReviewCreated({
             repoId,
             ...linkedReviewNumbers
           })
-          return
+          return { ok: true }
         }
         await Promise.all([
           fetchHostedReviewForBranch(repoPath, branch, {
@@ -137,6 +164,7 @@ export function useSourceControlHostedReviewCreated({
           }
         )
       }
+      return { ok: true }
     },
     [
       checksTab,
@@ -151,6 +179,7 @@ export function useSourceControlHostedReviewCreated({
       linkedGiteaPR,
       linkedGitHubPR,
       linkedGitLabMR,
+      operationStore,
       setRightSidebarOpen,
       setRightSidebarTab,
       updateWorktreeMeta

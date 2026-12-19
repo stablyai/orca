@@ -1,6 +1,10 @@
 import { useCallback } from 'react'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
-import { resolveCreatedHostedReviewLink } from '../../source-control/review/source-control-created-review-link'
+import {
+  reportCreatedHostedReviewLinkSaveFailure,
+  resolveCreatedHostedReviewLink,
+  type CreatedHostedReviewLinkOutcome
+} from '../../source-control/review/source-control-created-review-link'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
@@ -61,13 +65,9 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       },
       // Late creation still links its worktree but must not update a panel that switched context.
       panelShowsReview: boolean
-    ): Promise<void> => {
+    ): Promise<CreatedHostedReviewLinkOutcome> => {
       if (!repo || !branch) {
-        return
-      }
-      if (createdReviewIsForeground(activeWorktreeId, panelShowsReview)) {
-        setRightSidebarOpen(true)
-        setRightSidebarTab('checks')
+        return { ok: true }
       }
       try {
         const createdLink = resolveCreatedHostedReviewLink(
@@ -77,7 +77,20 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
           repo.id
         )
         if (activeWorktreeId && result.provider !== 'unsupported') {
-          await updateWorktreeMeta(activeWorktreeId, createdLink.worktree)
+          const saved = await updateWorktreeMeta(activeWorktreeId, createdLink.worktree)
+          if (!saved.ok) {
+            return reportCreatedHostedReviewLinkSaveFailure({
+              provider: result.provider,
+              number: result.number,
+              url: result.url,
+              worktreeId: activeWorktreeId,
+              saveError: saved.error
+            })
+          }
+        }
+        if (createdReviewIsForeground(activeWorktreeId, panelShowsReview)) {
+          setRightSidebarOpen(true)
+          setRightSidebarTab('checks')
         }
         const linkedReviewNumbers = {
           linkedGitHubPR: linkedPR,
@@ -97,7 +110,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
             ...linkedReviewNumbers
           })
           if (!panelShowsReview) {
-            return
+            return { ok: true }
           }
           const refreshedGitLabReview =
             refreshedReview?.provider === 'gitlab' ? refreshedReview : null
@@ -107,7 +120,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
             projectRefOverride: refreshedGitLabReview?.gitlabProject,
             commitAsCurrent: true
           })
-          return
+          return { ok: true }
         }
         if (result.provider !== 'github') {
           await refreshHostedReviewCard(fetchHostedReviewForBranch, {
@@ -117,12 +130,13 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
             currentHeadOid,
             ...linkedReviewNumbers
           })
-          return
+          return { ok: true }
         }
         await refreshLinkedGitHubPullRequest(result.number)
       } catch {
         // The success toast keeps the hosted URL available; Checks can be refreshed manually.
       }
+      return { ok: true }
     },
     [
       currentHeadOid,
