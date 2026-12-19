@@ -9,6 +9,7 @@ import {
   activateAndRevealWorktreeWithOutcome
 } from '@/lib/workspace/activation/worktree-activation'
 import { resumeEphemeralVmWorkspace } from '@/lib/workspace/activation/sidebar-worktree-activation'
+import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 
 export function canShowWorkspaceNewTabQuickAction(args: {
@@ -53,18 +54,22 @@ export function activateWorktreeForSidebarNewTab(args: {
   const { worktree, repo, activationRowKey, onWorktreeCardClick, onImmediateActivate, onActivate } =
     args
   const state = useAppStore.getState()
+  const executionHostId = worktree.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)
   const alreadyActive =
     state.activeView === 'terminal' &&
-    isActiveSidebarWorkspace(worktree, {
-      worktreeId: state.activeWorktreeId,
-      hostId: state.activeWorkspaceExecutionHostId
-    })
+    (executionHostId
+      ? // Why: a null active host is not a wildcard here; the tab must land on this card's host.
+        state.activeWorktreeId === worktree.id &&
+        state.activeWorkspaceExecutionHostId === executionHostId
+      : isActiveSidebarWorkspace(worktree, {
+          worktreeId: state.activeWorktreeId,
+          hostId: state.activeWorkspaceExecutionHostId
+        }))
   onWorktreeCardClick?.()
   if (alreadyActive) {
     return true
   }
 
-  const executionHostId = worktree.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)
   recordRendererCrashBreadcrumb('sidebar_worktree_activate', {
     worktreeId: worktree.id,
     repoId: worktree.repoId,
@@ -90,6 +95,9 @@ export function activateWorktreeForSidebarNewTab(args: {
     return true
   }
 
+  const pendingCreation = Boolean(
+    findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktree.id)
+  )
   const outcome = activateAndRevealWorktreeWithOutcome(worktree.id, {
     navigationIntent: 'user-open',
     providesInitialSurface: true,
@@ -98,6 +106,11 @@ export function activateWorktreeForSidebarNewTab(args: {
     ...(executionHostId ? { executionHostId } : {})
   })
   if ('refused' in outcome) {
+    return false
+  }
+  // Why: a pending checkout only shows its setup progress; the previous workspace stays active,
+  // so creating now would put the file or tab there instead of in the clicked card.
+  if (pendingCreation && useAppStore.getState().activeWorktreeId !== worktree.id) {
     return false
   }
   void resumeEphemeralVmWorkspace(worktree.id)

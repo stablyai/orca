@@ -44,13 +44,10 @@ export function WorktreeCardNewTabQuickAction({
   } = createMenu
   const hasOpened = useLatchedOpen(newTabMenuOpen)
 
-  const handleOpenChange = useCallback(
-    (nextOpen: boolean) => {
-      setCreateMenuOpen(nextOpen)
-      reportNewTabMenuOpen(nextOpen)
-    },
-    [reportNewTabMenuOpen, setCreateMenuOpen]
-  )
+  // Why: the shell also closes the menu itself (window blur, item picks), bypassing onOpenChange.
+  useEffect(() => {
+    reportNewTabMenuOpen(newTabMenuOpen)
+  }, [newTabMenuOpen, reportNewTabMenuOpen])
 
   useEffect(
     () => () => {
@@ -122,7 +119,7 @@ export function WorktreeCardNewTabQuickAction({
   )
 
   return (
-    <DropdownMenu open={newTabMenuOpen} onOpenChange={handleOpenChange} modal={false}>
+    <DropdownMenu open={newTabMenuOpen} onOpenChange={setCreateMenuOpen} modal={false}>
       {newTabMenuOpen ? (
         trigger
       ) : (
