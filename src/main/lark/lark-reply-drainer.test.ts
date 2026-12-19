@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { connectorReplyTurnOutcome } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
-import { larkReplyAccount, LarkReplyDrainer, type LarkReplyDrainerDeps } from './lark-reply-drainer'
+import { larkReplyAccount } from './lark-message-text'
+import { LarkReplyDrainer, type LarkReplyDrainerDeps } from './lark-reply-drainer'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
+import { acquireStatusCardUpdate, deletePendingStatusCard } from './lark-status-card-patch'
 
 const APP = 'cli_a1b2c3d4e5f60001'
 const OTHER_APP = 'cli_a1b2c3d4e5f60002'
@@ -413,4 +417,339 @@ describe('LarkReplyDrainer', () => {
       await server.close()
     }
   })
+
+  it('journals replies and delivers other chats without waiting for stalled reaction deletes, and caps deleteReaction retries and timeout', async () => {
+    const order: string[] = []
+    const deleteGate = Promise.withResolvers<void>()
+    let deleteMode: 'hold' | '429' | 'hang' = 'hold'
+    let deleteAttempts = 0
+    const sleeps: number[] = []
+    const jsonResp = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json', ...headers }
+      })
+
+    const client = new LarkRestClient({
+      appId: APP,
+      appSecret: 'sec_test_1',
+      region: 'lark',
+      fetchImpl: async (input, init) => {
+        const url = new URL(String(input))
+        const method = init?.method ?? 'GET'
+        if (url.pathname.includes('/tenant_access_token/')) {
+          return jsonResp({ code: 0, tenant_access_token: 'tok-1', expire: 7200 })
+        }
+        if (method === 'DELETE' && url.pathname.includes('/reactions/')) {
+          deleteAttempts += 1
+          const msgId = url.pathname.split('/')[5] ?? ''
+          order.push(`delete:${msgId}:start`)
+          if (deleteMode === 'hold') {
+            await deleteGate.promise
+            order.push(`delete:${msgId}:end`)
+            return jsonResp({ code: 0, data: {} })
+          }
+          if (deleteMode === '429') {
+            return jsonResp({ code: 99991400, msg: 'rate limited' }, 429, {
+              'x-ogw-ratelimit-reset': '1'
+            })
+          }
+          return await new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              'abort',
+              () => reject(new DOMException('aborted', 'AbortError')),
+              { once: true }
+            )
+          })
+        }
+        if (method === 'POST' && url.pathname.includes('/open-apis/im/v1/messages')) {
+          const parsed: unknown = init?.body ? JSON.parse(String(init.body)) : null
+          const receiveId =
+            typeof parsed === 'object' &&
+            parsed !== null &&
+            'receive_id' in parsed &&
+            typeof parsed.receive_id === 'string'
+              ? parsed.receive_id
+              : ''
+          order.push(`send:${receiveId}`)
+          return jsonResp({ code: 0, data: { message_id: `om_out_${order.length}` } })
+        }
+        return jsonResp({ code: 0, data: {} })
+      },
+      sleep: async (ms) => {
+        sleeps.push(ms)
+      }
+    })
+
+    const row = (id: string, chatId: string, prose: string): JournalConnectorReplyRow => ({
+      account: larkReplyAccount(APP),
+      deliveryId: id,
+      conversation: { source: 'lark', externalId: `${APP}:${chatId}` },
+      sessionId: `s-${chatId}`,
+      epoch: 'e1',
+      messageId: id,
+      queued: false,
+      fill: { outcome: 'answered', prose, answerDeliveryId: id, filledAt: 1 }
+    })
+    const owed = [row('om_a', 'oc_a', 'Answer A'), row('om_b', 'oc_b', 'Answer B')]
+    const sent = new Set<string>()
+    const journal: ConnectorReplyJournal = {
+      read: async () => [],
+      readOwed: async (account, after, limit) =>
+        owed
+          .filter((r) => r.account === account && !sent.has(r.deliveryId))
+          .filter((r) => after === null || r.deliveryId > after)
+          .slice(0, limit),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        for (const key of keys) {
+          sent.add(key.deliveryId)
+          order.push(`sent:${key.deliveryId}`)
+        }
+      }
+    }
+    const store = new LarkStateStore(':memory:')
+    const drainer = new LarkReplyDrainer({
+      stateStore: store,
+      getClient: () => client,
+      listConnectedAppIds: () => [APP],
+      getBotNameForApp: () => 'Scout',
+      replyJournal: () => journal,
+      replyInThreadDisabled: new Set(),
+      recallStatusCard: async () => {},
+      clearAckReactions: async (_appId, messageIds) => {
+        for (const id of messageIds) {
+          await client.deleteReaction(id, `rx_${id}`)
+        }
+      }
+    })
+
+    try {
+      // 1. Stalled DELETE on chat A must not block journal.sent(om_a) or chat B's reply.
+      await drainer.drain(APP)
+      await vi.waitFor(() => expect(order).toContain('delete:om_a:start'))
+      expect(order.indexOf('sent:om_a')).toBeGreaterThan(-1)
+      expect(order.indexOf('sent:om_a')).toBeLessThan(order.indexOf('delete:om_a:start'))
+      expect(order).toContain('send:oc_b')
+      expect(order).toContain('sent:om_b')
+      expect(order).not.toContain('delete:om_a:end')
+
+      deleteGate.resolve()
+      await vi.waitFor(() => expect(order).toContain('delete:om_a:end'))
+
+      // 2. deleteReaction must not retry 429s (maxRateLimitRetries: 0).
+      deleteMode = '429'
+      deleteAttempts = 0
+      await expect(client.deleteReaction('om_429', 'rx_429')).rejects.toThrow(/rate limited/)
+      expect(deleteAttempts).toBe(1)
+      expect(sleeps).toEqual([])
+
+      // 3. deleteReaction must abort at 5 s instead of the default 15 s transport timeout.
+      deleteMode = 'hang'
+      vi.useFakeTimers()
+      try {
+        const pending = client.deleteReaction('om_hang', 'rx_hang')
+        const rejection = expect(pending).rejects.toThrow(/aborted/)
+        await vi.advanceTimersByTimeAsync(5_000)
+        await rejection
+      } finally {
+        vi.useRealTimers()
+      }
+    } finally {
+      drainer.stop()
+      store.close()
+    }
+  })
+
+  it.each([
+    ['success', 'Final answer text.', 'Done · 7s', 'Final answer text.', false],
+    ['success', '', null, null, false],
+    [null, '', null, null, false],
+    [
+      'failure',
+      'Partial leaked text.',
+      'Failed after 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      false
+    ],
+    [
+      'interruption',
+      'Partial leaked text.',
+      'Failed after 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      false
+    ],
+    [
+      'superseded',
+      'Partial leaked text.',
+      'Failed after 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      false
+    ],
+    [
+      'unconfirmed',
+      'Partial leaked text.',
+      'Failed after 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      false
+    ],
+    ['cancellation', 'Partial leaked text.', 'Stopped after 7s', 'Stopped on Orca. · Scout', false],
+    [null, 'Final answer text.', 'Done · 7s', 'Final answer text.', false],
+    ['cancellation', 'Partial leaked text.', 'Stopped after 7s', 'Stopped on Orca. · Scout', true],
+    [
+      'superseded',
+      'Partial leaked text.',
+      'Failed after 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      true
+    ]
+  ] as const)(
+    'produces identical card outcomes on journalled and direct paths for stopReason=%s prose=%j (patchFails=%s)',
+    async (stopReason: AgentTurnOutcome | null, prose, expectedFold, expectedText, patchFails) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const externalId = `${APP}:oc_dm_parity`
+      const startedAt = 1_700_000_000_000
+      const nowMs = 1_700_000_007_000
+
+      const runPath = async (mode: 'journal' | 'direct') => {
+        const patched: unknown[] = []
+        const sent: unknown[] = []
+        const deleted: string[] = []
+        const client = new LarkRestClient({ appId: APP, appSecret: 'sec_test_1', region: 'lark' })
+        vi.spyOn(client, 'patchCardMessage').mockImplementation(async (_id, card) => {
+          if (patchFails) {
+            throw new Error('patch failed')
+          }
+          patched.push(card)
+        })
+        vi.spyOn(client, 'sendMessage').mockImplementation(async (input) => {
+          sent.push(input.content)
+          return { messageId: `om_out_${sent.length}` }
+        })
+        vi.spyOn(client, 'deleteMessage').mockImplementation(async (id) => {
+          deleted.push(id)
+        })
+        const store = new LarkStateStore(':memory:')
+        const cardId = 'om_status_1'
+        store.upsertPendingStatusCard({
+          appId: APP,
+          externalId,
+          messageId: cardId,
+          deliveryIds: ['d_1'],
+          createdAt: startedAt
+        })
+        const resolved = connectorReplyTurnOutcome({
+          outcome: stopReason ?? 'success',
+          prose,
+          bot: true
+        })
+        const journalOutcome = resolved.outcome === 'no_answer' ? 'quiet' : resolved.outcome
+        const rows: JournalConnectorReplyRow[] =
+          mode === 'journal'
+            ? [
+                {
+                  account: larkReplyAccount(APP),
+                  deliveryId: 'd_1',
+                  conversation: { source: 'lark', externalId },
+                  sessionId: 's1',
+                  epoch: 'e1',
+                  messageId: 'm1',
+                  queued: false,
+                  fill: {
+                    outcome: journalOutcome,
+                    answerDeliveryId: 'd_1',
+                    ...(resolved.prose ? { prose: resolved.prose } : {}),
+                    ...(journalOutcome === 'answered' ? { tookMs: nowMs - startedAt } : {}),
+                    filledAt: nowMs
+                  }
+                }
+              ]
+            : []
+        const journal: ConnectorReplyJournal = {
+          read: async () => rows,
+          readOwed: async () => rows,
+          fillOutcomes: async () => true,
+          sent: async () => {
+            rows.length = 0
+          }
+        }
+        const drainer = new LarkReplyDrainer({
+          stateStore: store,
+          getClient: () => client,
+          listConnectedAppIds: () => [APP],
+          getBotNameForApp: () => 'Scout',
+          replyJournal: () => (mode === 'journal' ? journal : null),
+          replyInThreadDisabled: new Set(),
+          claimStatusCard: async () => ({
+            messageId: cardId,
+            alreadyPatched: false,
+            createdAt: startedAt,
+            release: acquireStatusCardUpdate(store, APP, cardId)
+          }),
+          recallStatusCard: async (c) => {
+            await deletePendingStatusCard(c, store, APP, cardId)
+          }
+        })
+        try {
+          await (mode === 'journal'
+            ? drainer.drain(APP)
+            : drainer.handleTurnEnded(
+                APP,
+                {
+                  kind: 'turn-ended',
+                  conversation: { source: 'lark', externalId },
+                  worktreeId: 'ws-1',
+                  paneKey: 'pane:1',
+                  turnId: 1,
+                  stopReason,
+                  origin: 'delivery',
+                  ...(prose ? { lastAssistantMessage: prose } : {}),
+                  at: nowMs
+                },
+                {
+                  appId: APP,
+                  botName: 'Scout',
+                  chatId: 'oc_dm_parity',
+                  isGroup: false,
+                  deliveryIds: ['d_1'],
+                  statusMessageId: cardId,
+                  lastPatchedAt: startedAt,
+                  startedAt
+                },
+                nowMs
+              ))
+          return { patched, sent, deleted }
+        } finally {
+          drainer.stop()
+          store.close()
+        }
+      }
+
+      const journalled = await runPath('journal')
+      const direct = await runPath('direct')
+      expect(direct).toEqual(journalled)
+
+      if (expectedFold === null) {
+        expect(direct).toEqual({ patched: [], sent: [], deleted: ['om_status_1'] })
+      } else if (patchFails) {
+        expect(direct.patched).toEqual([])
+        expect(direct.deleted).toEqual(['om_status_1'])
+        expect(direct.sent).toHaveLength(1)
+        expect(JSON.stringify(direct.sent[0])).toContain(expectedText)
+        expect(JSON.stringify(direct.sent[0])).not.toContain('Partial leaked text.')
+      } else {
+        expect(direct.deleted).toEqual([])
+        expect(direct.patched).toHaveLength(1)
+        expect(JSON.stringify(direct.patched[0])).toContain(expectedFold)
+        if (stopReason === 'cancellation') {
+          expect(direct.sent).toEqual([])
+          expect(JSON.stringify(direct.patched[0])).toContain(expectedText)
+        } else {
+          expect(direct.sent).toHaveLength(1)
+          expect(JSON.stringify(direct.sent[0])).toContain(expectedText)
+          expect(JSON.stringify(direct.sent[0])).not.toContain('Partial leaked text.')
+        }
+      }
+    }
+  )
 })

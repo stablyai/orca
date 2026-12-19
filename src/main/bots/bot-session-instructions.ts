@@ -1,7 +1,7 @@
 // A bot session's launch instructions, recorded in its turn context as what its agent was given.
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '../../shared/bot-types'
-import { botRulesBlock, botSessionPreamble } from './bot-preamble'
+import { botSessionPreamble, type BotRulesOwner } from './bot-preamble'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import type { BotTurnContext } from './bot-turn-context'
 
@@ -38,7 +38,8 @@ type BotSessionLaunch = Pick<
 /** A bot session's preamble, read from the folder it runs in, recorded as what its agent has. */
 export async function botSessionInstructions(
   context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
-  bots: readonly (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
+  bots: readonly (BotRulesOwner &
+    Pick<Bot, 'id' | 'agent' | 'folderWorkspaceId'> &
     Partial<Pick<Bot, 'skillProjects'>>)[],
   record: BotSessionLaunch,
   launchDirectory: string,
@@ -56,7 +57,7 @@ export async function botSessionInstructions(
       provider: record.provider
     },
     fs,
-    (bot, files, agent) => {
+    (bot, files, agent, block) => {
       // Unlinking leaves an empty list, so a bot without one never had linked skills to replace.
       neverLinked = bot.skillProjects === undefined
       context.launched(
@@ -66,7 +67,8 @@ export async function botSessionInstructions(
         files,
         startsFresh(record),
         {
-          block: botRulesBlock(agent),
+          block,
+          agent,
           name: bot.name,
           delivered: rulesDelivered(record),
           recorded: record.instructionsKey ?? null,

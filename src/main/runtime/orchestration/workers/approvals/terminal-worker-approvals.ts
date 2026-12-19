@@ -7,7 +7,7 @@ import type {
 } from '../../../../agent-hooks/server/claude-permission-hook-hold'
 import type { AgentHookEventPayload } from '../../../../../shared/agent-hook-listener/listener-event'
 import type {
-  WorkerApprovalDecision,
+  WorkerApprovalAnswerDecision,
   WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import type { RuntimeTerminalRowMetadata } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -178,7 +178,7 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
   answer(input: {
     dispatchId: string
     approvalId: string
-    decision: WorkerApprovalDecision
+    decision: WorkerApprovalAnswerDecision
     message: string
   }): Promise<TerminalWorkerApprovalAnswer> {
     return this.antigravity.isHeld(input.approvalId)

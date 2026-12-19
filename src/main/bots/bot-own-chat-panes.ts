@@ -16,6 +16,7 @@ import {
 import type { BotChatTreeHost } from './bot-chat-tree-host'
 import type { BotChatTreeDispatch } from '../../shared/bots/bot-chat-tree-model'
 import { isBotOwnChat } from './bot-own-chat'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { readSessionParties } from '../runtime/orchestration/addressing/session-party-reader'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -121,7 +122,8 @@ async function ownSideChats(
   const threads = new Set(inputs.links.map((link) => build.rootOf(link.sessionId)))
   const sides = [...build.chats.values()].flatMap((chat) => {
     const record = store.getRecord(build.sessionOfChat.get(chat.chatId) ?? chat.chatId)
-    return chat.origin === 'side' &&
+    // A room seat stays the bot's own even after an automation ran there.
+    return (chat.origin === 'side' || isBotGroupMemberSession(chat.chatId)) &&
       !(chat.whoseHome && sameBotHome(chat.whoseHome, reader)) &&
       !chat.closed &&
       !threads.has(chat.chatId) &&

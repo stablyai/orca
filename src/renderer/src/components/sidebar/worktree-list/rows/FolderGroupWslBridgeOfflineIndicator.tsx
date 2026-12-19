@@ -38,11 +38,10 @@ export function FolderGroupWslBridgeOfflineIndicator({
               '{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move these folder workspaces to its host, or remove them from Orca.',
               { distro, command: wslSetVersion2Command(distro) }
             )
-          : step === 'turn-on'
+          : step === 'restart'
             ? t(
-                'wslMove.offline.folderTurnOnWhy',
-                'Orca no longer opens WSL folders from Windows. Turn on WSL hosts, then move these folder workspaces to the {{distro}} host to keep using them, or remove them from Orca. Your files stay where they are.',
-                { distro }
+                'wslMove.offline.folderRestartWhy',
+                'WSL hosts are off. Restart Orca to open these folder workspaces from Windows again, or remove them from Orca. Your files stay where they are.'
               )
             : step === 'none'
               ? t(
