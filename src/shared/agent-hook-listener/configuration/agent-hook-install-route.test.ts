@@ -4,7 +4,8 @@ import {
   isAgentHookInstallAllowed,
   parseAgentHookConsent,
   parseAgentHookRoute,
-  type AgentHookConsentGlobalSettings
+  type AgentHookConsentGlobalSettings,
+  type AgentHookConsentTarget
 } from './agent-hook-consent'
 
 const born = { version: 2, state: 'new' } as const
@@ -56,7 +57,13 @@ it('installs for a new profile only after Install or Install for all', () => {
 it('applies grant, decline, all, never and separate OpenCode versions to the five plugin agents', () => {
   const allowed = (answer: AgentHookConsentGlobalSettings, agent: string) =>
     isAgentHookInstallAllowed({ ...answer, agentHookAdmission: born }, agent, true)
-  const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp', 'prime-agent'] as const
+  const pluginAgents: readonly AgentHookConsentTarget[] = [
+    'opencode',
+    'opencode2',
+    'pi',
+    'omp',
+    'prime-agent'
+  ]
   for (const agent of pluginAgents) {
     expect(allowed({}, agent)).toBe(false)
     expect(allowed({ agentHookPrompt: 'never' }, agent)).toBe(false)

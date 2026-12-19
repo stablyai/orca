@@ -1,3 +1,4 @@
+import type { AgentHookInstallPermission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
 import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
@@ -18,15 +19,17 @@ export function applyPiManagedExtensionEnv(
     preexistingPiAgentDir: string | undefined
     preexistingOmpAgentDir: string | undefined
     preexistingPrimeAgentDir: string | undefined
+    isAgentHookAllowed?: AgentHookInstallPermission
   }
 ): void {
+  const isAllowed = (agent: PiAgentKind): boolean => params.isAgentHookAllowed?.(agent) ?? true
   // Preserve the user's Pi config/session root; install only Orca-owned extension files.
   if (opts.agentStatusHooksEnabled) {
     clearPiAgentShadowEnv(baseEnv, 'pi')
     clearPiAgentShadowEnv(baseEnv, 'omp')
     clearPiAgentShadowEnv(baseEnv, 'prime-agent')
     // Bare shells must not create agent homes; use existing Pi/OMP directories or userData for OMP status (#10196).
-    if (params.shouldInstallPiExtensions && params.piAgentKind === 'pi') {
+    if (params.shouldInstallPiExtensions && params.piAgentKind === 'pi' && isAllowed('pi')) {
       const piEnv = piTitlebarExtensionService.buildPtyEnv(id, params.preexistingPiAgentDir, 'pi', {
         materializeDefaultHome: params.explicitPiAgentKind === 'pi',
         cliOnPath: opts.agentsOnPath?.has('pi') === true
@@ -35,7 +38,7 @@ export function applyPiManagedExtensionEnv(
       exposePiManagedExtensionEnv(baseEnv, 'pi', piEnv)
     }
 
-    if (params.shouldInstallOmpExtensions && params.shouldPrepareOmpShadow) {
+    if (params.shouldInstallOmpExtensions && params.shouldPrepareOmpShadow && isAllowed('omp')) {
       const ompEnv = piTitlebarExtensionService.buildPtyEnv(
         id,
         params.preexistingOmpAgentDir,
@@ -62,7 +65,8 @@ export function applyPiManagedExtensionEnv(
     if (
       params.shouldInstallPrimeAgentExtensions &&
       params.piAgentKind === 'prime-agent' &&
-      !opts.isWsl
+      !opts.isWsl &&
+      isAllowed('prime-agent')
     ) {
       const primeEnv = piTitlebarExtensionService.buildPtyEnv(
         id,

@@ -65,6 +65,18 @@ export function readAgentHookPrompt(settings: ConsentSettings): AgentHookPrompt 
   return prompt === 'never' || prompt === 'all' ? prompt : null
 }
 
+export type AgentHookInstallPermission = (agent: string) => boolean
+
+/** Reads current settings on each check when consent is active; undefined when off so callers avoid extra reads. */
+export function agentHookInstallPermission(
+  getSettings: (() => ConsentSettings) | undefined,
+  active = AGENT_HOOK_CONSENT_ACTIVE
+): AgentHookInstallPermission | undefined {
+  return active && getSettings
+    ? (agent) => isAgentHookInstallAllowed(getSettings(), agent, active)
+    : undefined
+}
+
 /** Outside a consent profile every agent installs by default; inside one, only after Install or Install for all. */
 export function isAgentHookInstallAllowed(
   settings: ConsentSettings,

@@ -9,6 +9,7 @@ import { readEnvironmentVariable } from '../../../../shared/shell/launch/environ
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { agentHookInstallPermission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
@@ -230,7 +231,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         deferGitConfigGuardToDaemon:
           args.provider.supportsGitCredentialGuardHost?.(sessionId) === true
       },
-      ptySettings
+      agentHookInstallPermission(deps.getSettings ? () => deps.getSettings?.() : undefined)
     )
     stampWslOrchestrationCompatibilityHost(
       env,

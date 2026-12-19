@@ -135,7 +135,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     env,
     shell,
     connectionId,
-    settings
+    getSettings: input.getSettings
   })
   const pluginDir = !connectionId ? env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR : undefined
   const viewedCommand =

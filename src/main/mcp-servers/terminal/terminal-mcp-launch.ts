@@ -62,8 +62,8 @@ export type TerminalMcpLaunchInput = {
   /** Set for a launch in a WSL distro. */
   wsl?: { distro: string | null }
   codexHome: string | null
-  /** False skips writing Orca's persistent extension into the Pi agent folder and uses a launch file instead. */
-  allowPiExtensionInstall?: boolean
+  /** Reads live permission before writing Orca's persistent Pi extension; false uses a launch file instead. */
+  isPiExtensionInstallAllowed?: () => boolean
 }
 
 type Deps = {
@@ -262,7 +262,9 @@ export async function withTerminalMcpServers(
         envToDelete: input.envToDelete,
         cwd: resolvedCwd.cwd,
         ...(wslDelivery ? { wsl: wslDelivery } : {}),
-        ...(input.allowPiExtensionInstall === false ? { allowPiExtensionInstall: false } : {})
+        ...(input.isPiExtensionInstallAllowed
+          ? { isPiExtensionInstallAllowed: input.isPiExtensionInstallAllowed }
+          : {})
       },
       executable
     )

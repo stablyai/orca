@@ -7,29 +7,100 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { AGENT_HOOK_BIRTH_ADMISSION } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { refreshInstalledOpenCodeStatusPlugins } from '../../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import {
-  pi as piTerminalMcpAdapter,
-  PI_TERMINAL_MCP_SERVERS_ENV
-} from '../../../mcp-servers/terminal/terminal-mcp-pi-adapter'
+  AGENT_HOOK_BIRTH_ADMISSION,
+  agentHookInstallPermission,
+  type AgentHookConsentGlobalSettings
+} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { resolveOpenCodeConfigDirectory } from '../../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
+import { changeBotToolEntries } from '../../../bots/bot-tools-file'
+import { mcpHostListFolder } from '../../../mcp-servers/mcp-host-list-folder'
+import { PI_TERMINAL_MCP_SERVERS_ENV } from '../../../mcp-servers/terminal/terminal-mcp-pi-adapter'
+import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
+import { refreshInstalledOpenCodeStatusPlugins } from '../../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
+import { getDefaultPiAgentDir } from '../../../pi/managed-extensions/titlebar-extension-service'
+import { __resetShellStartupEnvCache } from '../../../pty/shell-startup/shell-startup-env'
 import { buildPtyHostEnv } from './assembly'
 import type { BuildPtyHostEnvOptions } from './types'
 
+const ISOLATED_ENV_KEYS: readonly string[] = [
+  'HOME',
+  'USERPROFILE',
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'SHELL',
+  'XDG_CONFIG_HOME',
+  'CODEX_HOME',
+  'CLAUDE_CONFIG_DIR',
+  'OPENCODE_CONFIG_DIR',
+  'ORCA_OPENCODE_CONFIG_DIR',
+  'ORCA_OPENCODE_SOURCE_CONFIG_DIR',
+  'PI_CODING_AGENT_DIR',
+  'ORCA_PI_SOURCE_AGENT_DIR',
+  'ORCA_PI_CODING_AGENT_DIR',
+  'ORCA_OMP_SOURCE_AGENT_DIR',
+  'ORCA_OMP_CODING_AGENT_DIR',
+  'ORCA_OMP_STATUS_EXTENSION',
+  'PRIME_AGENT_CODING_AGENT_DIR',
+  'ORCA_PRIME_AGENT_SOURCE_AGENT_DIR',
+  'ORCA_PRIME_AGENT_STATUS_EXTENSION',
+  'PI_CONFIG_DIR'
+]
+
 describe('plugin agent hook consent enforcement', () => {
   let root = ''
+  let tempHome = ''
   let userData = ''
-  let prevXdgConfigHome: string | undefined
+  let xdgConfigHome = ''
+  let piDir = ''
+  let ompDir = ''
+  let primeDir = ''
+  const prevEnv = new Map<string, string | undefined>()
+
+  function assertInsideRoot(targetPath: string | undefined): string {
+    expect(targetPath).toBeTruthy()
+    const resolvedRoot = resolve(root)
+    const resolvedTarget = resolve(targetPath ?? '')
+    expect(
+      resolvedTarget === resolvedRoot || resolvedTarget.startsWith(`${resolvedRoot}${sep}`)
+    ).toBe(true)
+    return resolvedTarget
+  }
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'orca-plugin-consent-'))
+    tempHome = join(root, 'home')
     userData = join(root, 'userData')
+    xdgConfigHome = join(root, 'xdg-config')
+    piDir = join(root, 'pi-agent')
+    ompDir = join(root, 'omp-agent')
+    primeDir = join(root, 'prime-agent')
+    mkdirSync(tempHome, { recursive: true })
     mkdirSync(userData, { recursive: true })
-    prevXdgConfigHome = process.env.XDG_CONFIG_HOME
+
+    prevEnv.clear()
+    for (const key of ISOLATED_ENV_KEYS) {
+      prevEnv.set(key, process.env[key])
+      delete process.env[key]
+    }
+    process.env.HOME = tempHome
+    process.env.USERPROFILE = tempHome
+    process.env.SHELL = '/bin/sh'
+    process.env.XDG_CONFIG_HOME = xdgConfigHome
+    process.env.CODEX_HOME = join(root, 'codex-home')
+    process.env.CLAUDE_CONFIG_DIR = join(root, 'claude-config')
+    process.env.PI_CODING_AGENT_DIR = piDir
+    process.env.ORCA_PI_SOURCE_AGENT_DIR = piDir
+    process.env.ORCA_OMP_SOURCE_AGENT_DIR = ompDir
+    process.env.PRIME_AGENT_CODING_AGENT_DIR = primeDir
+    process.env.ORCA_PRIME_AGENT_SOURCE_AGENT_DIR = primeDir
+    __resetShellStartupEnvCache()
+
     setAppEnvironment({
       getPath: () => userData,
       getAppPath: () => userData,
@@ -40,14 +111,23 @@ describe('plugin agent hook consent enforcement', () => {
       exit: () => {},
       getAppMetrics: () => []
     })
+
+    assertInsideRoot(resolveOpenCodeConfigDirectory())
+    assertInsideRoot(getDefaultPiAgentDir('pi', undefined))
+    assertInsideRoot(getDefaultPiAgentDir('omp', undefined))
+    assertInsideRoot(getDefaultPiAgentDir('prime-agent', undefined))
   })
 
   afterEach(() => {
-    if (prevXdgConfigHome === undefined) {
-      delete process.env.XDG_CONFIG_HOME
-    } else {
-      process.env.XDG_CONFIG_HOME = prevXdgConfigHome
+    for (const [key, value] of prevEnv) {
+      if (value === undefined) {
+        delete process.env[key]
+      } else {
+        process.env[key] = value
+      }
     }
+    prevEnv.clear()
+    __resetShellStartupEnvCache()
     const resolvedTmp = resolve(tmpdir())
     const resolvedRoot = resolve(root)
     if (root && resolvedRoot.startsWith(`${resolvedTmp}${sep}`)) {
@@ -66,147 +146,273 @@ describe('plugin agent hook consent enforcement', () => {
     }
   }
 
-  it('skips OpenCode config-dir writes on PTY launch and startup refresh until granted per version', () => {
-    const xdgConfigHome = join(root, 'xdg-config')
-    process.env.XDG_CONFIG_HOME = xdgConfigHome
-    const deniedSettings = { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION }
+  it('enforces live consent for OpenCode, Pi, OMP, Prime, preserves userData overlays, and rechecks Pi MCP after probe', async () => {
+    let currentSettings: AgentHookConsentGlobalSettings = {
+      agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+      agentHookConsent: {
+        opencode: 'granted',
+        pi: 'granted',
+        omp: 'granted',
+        'prime-agent': 'granted'
+      }
+    }
+    const readPermission = agentHookInstallPermission(() => currentSettings, true)
 
-    const deniedEnv: Record<string, string> = { XDG_CONFIG_HOME: xdgConfigHome }
+    // Revoking before synchronous assembly must take effect immediately (no stale snapshot).
+    currentSettings = { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION }
+
+    // Denied OpenCode canonical launch writes nothing into XDG opencode config.
+    const deniedOcEnv: Record<string, string> = { HOME: tempHome, XDG_CONFIG_HOME: xdgConfigHome }
     buildPtyHostEnv(
       'pty-opencode-denied',
-      deniedEnv,
+      deniedOcEnv,
       baseOpts({ launchAgent: 'opencode', launchCommand: 'opencode' }),
-      deniedSettings,
-      true
+      readPermission
     )
     expect(existsSync(join(xdgConfigHome, 'opencode'))).toBe(false)
-    expect(deniedEnv.ORCA_OPENCODE_AGENT).toBeUndefined()
+    expect(deniedOcEnv.ORCA_OPENCODE_AGENT).toBeUndefined()
 
-    // Startup refresh must not rewrite or remove an existing plugin while denied.
-    const pluginsDir = join(xdgConfigHome, 'opencode', 'plugins')
-    const pluginPath = join(pluginsDir, 'orca-opencode-status.js')
-    const sentinel = '// sentinel-existing-plugin\n'
-    mkdirSync(pluginsDir, { recursive: true })
-    writeFileSync(pluginPath, sentinel, 'utf8')
-    refreshInstalledOpenCodeStatusPlugins(deniedSettings, true)
-    expect(readFileSync(pluginPath, 'utf8')).toBe(sentinel)
-
-    // Granting opencode allows opencode writes while opencode2 stays denied.
-    const opencodeOnly = {
-      agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
-      agentHookConsent: { opencode: 'granted' as const }
+    // Denied OpenCode with a custom OPENCODE_CONFIG_DIR still uses Orca's userData overlay.
+    const customOcDir = join(root, 'custom-opencode')
+    mkdirSync(customOcDir, { recursive: true })
+    const customOcEnv: Record<string, string> = {
+      HOME: tempHome,
+      XDG_CONFIG_HOME: xdgConfigHome,
+      OPENCODE_CONFIG_DIR: customOcDir
     }
-    const allowedEnv: Record<string, string> = { XDG_CONFIG_HOME: xdgConfigHome }
+    buildPtyHostEnv(
+      'pty-opencode-custom-overlay',
+      customOcEnv,
+      baseOpts({ launchAgent: 'opencode', launchCommand: 'opencode' }),
+      readPermission
+    )
+    expect(customOcEnv.ORCA_OPENCODE_AGENT).toBe('opencode')
+    const createdOverlayDir = assertInsideRoot(customOcEnv.OPENCODE_CONFIG_DIR)
+    expect(createdOverlayDir.startsWith(`${resolve(userData)}${sep}`)).toBe(true)
+    expect(existsSync(join(createdOverlayDir, 'plugins', 'orca-opencode-status.js'))).toBe(true)
+    expect(existsSync(join(customOcDir, 'plugins'))).toBe(false)
+    expect(existsSync(join(xdgConfigHome, 'opencode'))).toBe(false)
+
+    // Denied startup refresh leaves canonical plugin intact while refreshing legacy shared & userData overlays.
+    const canonicalPluginsDir = join(xdgConfigHome, 'opencode', 'plugins')
+    const canonicalPluginPath = join(canonicalPluginsDir, 'orca-opencode-status.js')
+    const legacyPluginPath = join(
+      userData,
+      'opencode-hooks',
+      'shared',
+      'plugins',
+      'orca-opencode-status.js'
+    )
+    const overlayPluginPath = join(createdOverlayDir, 'plugins', 'orca-opencode-status.js')
+    const sentinel = '// sentinel-stale-plugin\n'
+    mkdirSync(canonicalPluginsDir, { recursive: true })
+    mkdirSync(join(userData, 'opencode-hooks', 'shared', 'plugins'), { recursive: true })
+    writeFileSync(canonicalPluginPath, sentinel, 'utf8')
+    writeFileSync(legacyPluginPath, sentinel, 'utf8')
+    writeFileSync(overlayPluginPath, sentinel, 'utf8')
+    refreshInstalledOpenCodeStatusPlugins(currentSettings, true)
+    expect(readFileSync(canonicalPluginPath, 'utf8')).toBe(sentinel)
+    expect(readFileSync(legacyPluginPath, 'utf8')).not.toBe(sentinel)
+    expect(readFileSync(overlayPluginPath, 'utf8')).not.toBe(sentinel)
+
+    // Granting opencode updates canonical opencode while opencode2 stays denied.
+    currentSettings = {
+      agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+      agentHookConsent: { opencode: 'granted' }
+    }
+    const grantedOcEnv: Record<string, string> = { HOME: tempHome, XDG_CONFIG_HOME: xdgConfigHome }
     buildPtyHostEnv(
       'pty-opencode-granted',
-      allowedEnv,
+      grantedOcEnv,
       baseOpts({ launchAgent: 'opencode', launchCommand: 'opencode' }),
-      opencodeOnly,
-      true
+      readPermission
     )
-    expect(allowedEnv.ORCA_OPENCODE_AGENT).toBe('opencode')
-    expect(readFileSync(pluginPath, 'utf8')).not.toBe(sentinel)
+    expect(grantedOcEnv.ORCA_OPENCODE_AGENT).toBe('opencode')
+    expect(readFileSync(canonicalPluginPath, 'utf8')).not.toBe(sentinel)
 
-    const oc2Env: Record<string, string> = { XDG_CONFIG_HOME: xdgConfigHome }
+    const deniedOc2Env: Record<string, string> = { HOME: tempHome, XDG_CONFIG_HOME: xdgConfigHome }
     buildPtyHostEnv(
       'pty-opencode2-denied',
-      oc2Env,
+      deniedOc2Env,
       baseOpts({ launchAgent: 'opencode2', launchCommand: 'opencode2' }),
-      opencodeOnly,
-      true
+      readPermission
     )
-    expect(oc2Env.ORCA_OPENCODE_AGENT).toBeUndefined()
-    expect(existsSync(join(pluginsDir, 'orca-opencode2-status.js'))).toBe(false)
-  })
+    expect(deniedOc2Env.ORCA_OPENCODE_AGENT).toBeUndefined()
+    expect(existsSync(join(canonicalPluginsDir, 'orca-opencode2-status.js'))).toBe(false)
 
-  it('skips Pi, OMP and Prime extension writes when denied (including WSL host side) and uses Pi MCP launch file', async () => {
-    const piDir = join(root, 'pi-agent')
-    const ompDir = join(root, 'omp-agent')
-    const primeDir = join(root, 'prime-agent')
-    const deniedSettings = { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION }
-
-    const piNativeEnv: Record<string, string> = { PI_CODING_AGENT_DIR: piDir }
+    // Denied Pi (native + WSL host side), OMP (keeps fresh config), and Prime write nothing into agent folders.
     buildPtyHostEnv(
       'pty-pi-denied',
-      piNativeEnv,
+      { HOME: tempHome, PI_CODING_AGENT_DIR: piDir, ORCA_PI_SOURCE_AGENT_DIR: piDir },
       baseOpts({ launchAgent: 'pi', launchCommand: 'pi' }),
-      deniedSettings,
-      true
+      readPermission
     )
-    expect(existsSync(join(piDir, 'extensions'))).toBe(false)
-
-    const piWslEnv: Record<string, string> = { PI_CODING_AGENT_DIR: piDir }
     buildPtyHostEnv(
       'pty-pi-wsl-denied',
-      piWslEnv,
+      { HOME: tempHome, PI_CODING_AGENT_DIR: piDir, ORCA_PI_SOURCE_AGENT_DIR: piDir },
       baseOpts({ launchAgent: 'pi', launchCommand: 'pi', isWsl: true }),
-      deniedSettings,
-      true
+      readPermission
     )
     expect(existsSync(join(piDir, 'extensions'))).toBe(false)
 
-    const ompEnv: Record<string, string> = { PI_CODING_AGENT_DIR: ompDir }
+    const ompDeniedEnv: Record<string, string> = {
+      HOME: tempHome,
+      PI_CODING_AGENT_DIR: ompDir,
+      ORCA_OMP_SOURCE_AGENT_DIR: ompDir
+    }
     buildPtyHostEnv(
       'pty-omp-denied',
-      ompEnv,
+      ompDeniedEnv,
       baseOpts({ launchAgent: 'omp', launchCommand: 'omp' }),
-      deniedSettings,
-      true
+      readPermission
     )
     expect(existsSync(join(ompDir, 'extensions'))).toBe(false)
-    expect(ompEnv.ORCA_OMP_FRESH_CONFIG).toBeTruthy()
+    expect(
+      assertInsideRoot(ompDeniedEnv.ORCA_OMP_FRESH_CONFIG).startsWith(`${resolve(userData)}${sep}`)
+    ).toBe(true)
 
-    const primeEnv: Record<string, string> = { PRIME_AGENT_CODING_AGENT_DIR: primeDir }
     buildPtyHostEnv(
       'pty-prime-denied',
-      primeEnv,
+      {
+        HOME: tempHome,
+        PRIME_AGENT_CODING_AGENT_DIR: primeDir,
+        ORCA_PRIME_AGENT_SOURCE_AGENT_DIR: primeDir
+      },
       baseOpts({ launchAgent: 'prime-agent', launchCommand: 'prime-agent' }),
-      deniedSettings,
-      true
+      readPermission
     )
     expect(existsSync(join(primeDir, 'extensions'))).toBe(false)
 
-    // Denied Pi terminal MCP delivers via a userData launch file instead of writing into the Pi agent folder.
-    const binDir = join(root, 'bin')
-    mkdirSync(binDir, { recursive: true })
-    const fakePi = join(binDir, process.platform === 'win32' ? 'pi.cmd' : 'pi')
-    writeFileSync(
-      fakePi,
-      process.platform === 'win32' ? '@echo 1.0.0\r\n' : '#!/bin/sh\necho 1.0.0\n',
-      'utf8'
-    )
-    if (process.platform !== 'win32') {
-      chmodSync(fakePi, 0o755)
+    // Granting Pi, OMP, and Prime writes managed extensions under each isolated agent directory.
+    currentSettings = {
+      agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+      agentHookConsent: { pi: 'granted', omp: 'granted', 'prime-agent': 'granted' }
     }
-    const delivery = await piTerminalMcpAdapter.deliver(
-      {
-        servers: [{ name: 'plain', url: 'https://plain.example.test/mcp' }],
-        token: null,
-        command: 'pi',
-        shell: 'posix',
-        env: { PATH: binDir, PI_CODING_AGENT_DIR: piDir },
-        cwd: root,
-        allowPiExtensionInstall: false
-      },
-      'pi'
-    )
-    expect(delivery.delivered).toBe(true)
-    if (delivery.delivered) {
-      expect(delivery.command).toContain('--extension')
-      expect(delivery.command).toContain(join(userData, 'mcp-terminal-launch'))
-      expect(delivery.env?.[PI_TERMINAL_MCP_SERVERS_ENV]).toContain('plain')
+    const piGrantedEnv: Record<string, string> = {
+      HOME: tempHome,
+      PI_CODING_AGENT_DIR: piDir,
+      ORCA_PI_SOURCE_AGENT_DIR: piDir
     }
-    expect(existsSync(join(piDir, 'extensions'))).toBe(false)
-
-    // Granting pi allows PTY managed extension installation.
-    const piGrantedEnv: Record<string, string> = { PI_CODING_AGENT_DIR: piDir }
     buildPtyHostEnv(
       'pty-pi-granted',
       piGrantedEnv,
       baseOpts({ launchAgent: 'pi', launchCommand: 'pi' }),
-      { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION, agentHookConsent: { pi: 'granted' } },
-      true
+      readPermission
     )
+    assertInsideRoot(piGrantedEnv.ORCA_PI_SOURCE_AGENT_DIR)
     expect(existsSync(join(piDir, 'extensions', 'orca-agent-status.ts'))).toBe(true)
+
+    const ompGrantedEnv: Record<string, string> = {
+      HOME: tempHome,
+      PI_CODING_AGENT_DIR: ompDir,
+      ORCA_OMP_SOURCE_AGENT_DIR: ompDir
+    }
+    buildPtyHostEnv(
+      'pty-omp-granted',
+      ompGrantedEnv,
+      baseOpts({ launchAgent: 'omp', launchCommand: 'omp' }),
+      readPermission
+    )
+    assertInsideRoot(ompGrantedEnv.ORCA_OMP_SOURCE_AGENT_DIR)
+    expect(existsSync(join(ompDir, 'extensions', 'orca-agent-status.ts'))).toBe(true)
+
+    const primeGrantedEnv: Record<string, string> = {
+      HOME: tempHome,
+      PRIME_AGENT_CODING_AGENT_DIR: primeDir,
+      ORCA_PRIME_AGENT_SOURCE_AGENT_DIR: primeDir
+    }
+    buildPtyHostEnv(
+      'pty-prime-granted',
+      primeGrantedEnv,
+      baseOpts({ launchAgent: 'prime-agent', launchCommand: 'prime-agent' }),
+      readPermission
+    )
+    assertInsideRoot(primeGrantedEnv.ORCA_PRIME_AGENT_SOURCE_AGENT_DIR)
+    expect(existsSync(join(primeDir, 'extensions', 'orca-agent-status.ts'))).toBe(true)
+
+    // Pi terminal MCP: start granted, decline while the CLI version probe is in flight; must use launch file.
+    const piMcpDir = join(root, 'pi-mcp-agent')
+    await changeBotToolEntries(mcpHostListFolder(), () => [
+      {
+        server: { name: 'plain', url: 'https://plain.example.test/mcp' },
+        extras: { id: 'id-plain-001' }
+      }
+    ])
+    const binDir = join(root, 'bin')
+    mkdirSync(binDir, { recursive: true })
+    let probeRevokedInFlight = false
+    const probeGate = createServer((socket) => {
+      probeRevokedInFlight = true
+      currentSettings = {
+        agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+        agentHookConsent: { pi: 'declined' }
+      }
+      socket.end()
+    })
+    let probePort = 0
+    await new Promise<void>((resolveListen) => {
+      probeGate.listen(0, '127.0.0.1', () => {
+        const addr = probeGate.address()
+        probePort = typeof addr === 'object' && addr ? addr.port : 0
+        resolveListen()
+      })
+    })
+    try {
+      const probeScript = join(root, 'fake-pi.cjs')
+      writeFileSync(
+        probeScript,
+        `const net=require('node:net');const s=net.connect(${probePort},'127.0.0.1');s.on('end',()=>{console.log('1.0.0');process.exit(0)});\n`,
+        'utf8'
+      )
+      const fakePi = join(binDir, process.platform === 'win32' ? 'pi.cmd' : 'pi')
+      writeFileSync(
+        fakePi,
+        process.platform === 'win32'
+          ? `@"${process.execPath}" "${probeScript}"\r\n`
+          : `#!/bin/sh\nexec "${process.execPath}" "${probeScript}"\n`,
+        'utf8'
+      )
+      if (process.platform !== 'win32') {
+        chmodSync(fakePi, 0o755)
+      }
+      currentSettings = {
+        agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+        agentHookConsent: { pi: 'granted' }
+      }
+      const mcpEnv: Record<string, string> = {
+        HOME: tempHome,
+        PATH: binDir,
+        PI_CODING_AGENT_DIR: piMcpDir,
+        ORCA_PI_SOURCE_AGENT_DIR: piMcpDir
+      }
+      const mcpResult = await withSpawnTerminalMcpServers(
+        {
+          args: {},
+          envToDelete: [],
+          cwd: root,
+          preAdoptedStablePane: false,
+          launchCommand: 'pi',
+          codexRuntime: 'host',
+          expectedWslDistro: null,
+          selectedCodexHomePath: null
+        },
+        {
+          launchAgent: 'pi',
+          command: 'pi',
+          env: mcpEnv,
+          shell: process.platform === 'win32' ? 'cmd' : 'posix',
+          connectionId: undefined,
+          getSettings: () => currentSettings,
+          consentActive: true
+        }
+      )
+      expect(probeRevokedInFlight).toBe(true)
+      expect(mcpResult.command).toContain('--extension')
+      expect(mcpResult.command).toContain(assertInsideRoot(join(userData, 'mcp-terminal-launch')))
+      expect(mcpEnv[PI_TERMINAL_MCP_SERVERS_ENV]).toContain('plain')
+      expect(existsSync(join(assertInsideRoot(piMcpDir), 'extensions'))).toBe(false)
+    } finally {
+      probeGate.close()
+    }
   })
 })

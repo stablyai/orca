@@ -11,16 +11,18 @@ export function refreshInstalledOpenCodeStatusPlugins(
   settings: ManagedHookDetectionSettings & AgentHookConsentGlobalSettings,
   consentActive?: boolean
 ): void {
-  if (
-    isAgentStatusHooksEnabledForAgent(settings, 'opencode') &&
-    isAgentHookInstallAllowed(settings, 'opencode', consentActive)
-  ) {
-    openCodeHookService.refreshInstalledPlugins()
+  if (isAgentStatusHooksEnabledForAgent(settings, 'opencode')) {
+    openCodeHookService.refreshInstalledPlugins(
+      isAgentHookInstallAllowed(settings, 'opencode', consentActive)
+        ? undefined
+        : { allowCanonicalConfigWrite: false }
+    )
   }
-  if (
-    isAgentStatusHooksEnabledForAgent(settings, 'opencode2') &&
-    isAgentHookInstallAllowed(settings, 'opencode2', consentActive)
-  ) {
-    openCode2HookService.refreshInstalledPlugins()
+  if (isAgentStatusHooksEnabledForAgent(settings, 'opencode2')) {
+    openCode2HookService.refreshInstalledPlugins(
+      isAgentHookInstallAllowed(settings, 'opencode2', consentActive)
+        ? undefined
+        : { allowCanonicalConfigWrite: false }
+    )
   }
 }

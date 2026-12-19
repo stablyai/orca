@@ -12,10 +12,7 @@ import { selectOpenCodeHookAgent } from '../../../../shared/agent-launch/startup
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { resolveOpenCodeConfigDirectory } from '../../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { readSessionShellStartupEnvVar } from '../../../pty/shell-startup/shell-startup-env'
-import {
-  isAgentHookInstallAllowed,
-  type AgentHookConsentGlobalSettings
-} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentHookInstallPermission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { BuildPtyHostEnvOptions } from './types'
 
 type OpenCodeSourceConfig = {
@@ -59,17 +56,16 @@ export function applyOpenCodeStatusPluginEnv(
     | 'agentsOnPath'
   >,
   command: string | undefined,
-  consentSettings?: AgentHookConsentGlobalSettings,
-  consentActive?: boolean
+  isAgentHookAllowed?: AgentHookInstallPermission
 ): 'opencode' | 'opencode2' | null {
+  const usesCanonicalConfigDir = !options.isWsl && !config.directory
   const agent = selectOpenCodeHookAgent(
     options.launchAgent,
     command,
     (candidate) =>
       options.agentStatusHooksEnabled &&
       isTuiAgentEnabled(candidate, options.disabledTuiAgents) &&
-      (options.isWsl === true ||
-        isAgentHookInstallAllowed(consentSettings, candidate, consentActive)),
+      (!usesCanonicalConfigDir || (isAgentHookAllowed?.(candidate) ?? true)),
     (candidate) => options.agentsOnPath?.has(candidate) === true
   )
   restoreOrStripOverlayEnv(

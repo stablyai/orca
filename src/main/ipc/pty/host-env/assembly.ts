@@ -25,10 +25,7 @@ import { resolveCodexShellLaunchPreflightCommand } from '../../../pty/shell-star
 import { scheduleCodexHookReconcile } from '../../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import {
-  isAgentHookInstallAllowed,
-  type AgentHookConsentGlobalSettings
-} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentHookInstallPermission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { BuildPtyHostEnvOptions } from './types'
 import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
 import {
@@ -50,11 +47,8 @@ export function buildPtyHostEnv(
   id: string,
   baseEnv: Record<string, string>,
   opts: BuildPtyHostEnvOptions,
-  consentSettings?: AgentHookConsentGlobalSettings,
-  consentActive?: boolean
+  isAgentHookAllowed?: AgentHookInstallPermission
 ): Record<string, string> {
-  const isAllowed = (agent: string): boolean =>
-    isAgentHookInstallAllowed(consentSettings, agent, consentActive)
   mergePersistedWindowsPath(baseEnv)
   Object.assign(baseEnv, buildConfiguredProxyEnv(opts.networkProxySettings))
 
@@ -80,17 +74,11 @@ export function buildPtyHostEnv(
 
   const shouldPrepareOmpShadow = piAgentKind === 'omp' || !hasLaunchCommand
   const shouldInstallPiExtensions =
-    opts.agentStatusHooksEnabled &&
-    isTuiAgentEnabled('pi', opts.disabledTuiAgents) &&
-    isAllowed('pi')
+    opts.agentStatusHooksEnabled && isTuiAgentEnabled('pi', opts.disabledTuiAgents)
   const shouldInstallOmpExtensions =
-    opts.agentStatusHooksEnabled &&
-    isTuiAgentEnabled('omp', opts.disabledTuiAgents) &&
-    isAllowed('omp')
+    opts.agentStatusHooksEnabled && isTuiAgentEnabled('omp', opts.disabledTuiAgents)
   const shouldInstallPrimeAgentExtensions =
-    opts.agentStatusHooksEnabled &&
-    isTuiAgentEnabled('prime-agent', opts.disabledTuiAgents) &&
-    isAllowed('prime-agent')
+    opts.agentStatusHooksEnabled && isTuiAgentEnabled('prime-agent', opts.disabledTuiAgents)
   // Pi/OMP source shadows are agent-scoped to avoid cross-agent extension state.
   const preexistingPiAgentDir = resolvePiAgentSourceDir(baseEnv, 'pi')
   const preexistingOmpAgentDir =
@@ -108,8 +96,7 @@ export function buildPtyHostEnv(
     openCodeConfig,
     opts,
     launchCommandHint,
-    consentSettings,
-    consentActive
+    isAgentHookAllowed
   )
   // Older builds redirected MIMOCODE_HOME; a nested pane must not inherit that overlay.
   restoreOrStripOverlayEnv(baseEnv, {
@@ -143,7 +130,7 @@ export function buildPtyHostEnv(
   }
   if (opts.agentStatusHooksEnabled) {
     Object.assign(baseEnv, agentHookServer.buildPtyEnv())
-    if (isAllowed('claude')) {
+    if (isAgentHookAllowed?.('claude') ?? true) {
       applyClaudeHookPluginEnv(baseEnv, opts)
     }
     const wslHookRelay =
@@ -187,7 +174,8 @@ export function buildPtyHostEnv(
     shouldInstallPrimeAgentExtensions,
     preexistingPiAgentDir,
     preexistingOmpAgentDir,
-    preexistingPrimeAgentDir
+    preexistingPrimeAgentDir,
+    isAgentHookAllowed
   })
 
   const wslHookRelay =
