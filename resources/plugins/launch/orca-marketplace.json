@@ -10,7 +10,25 @@
         "ref": "v1.0.0"
       },
       "description": "A reviewed starter lifecycle for disposable Multipass workspaces.",
-      "categories": ["vm-recipes", "official"]
+      "categories": [
+        "vm-recipes",
+        "official"
+      ]
+    },
+    {
+      "id": "thedotmack.claude-mem",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/thedotmack/claude-mem.git",
+        "ref": "main",
+        "path": "integrations/orca-plugin"
+      },
+      "description": "Persistent cross-worktree memory for Orca agents via Claude-Mem (opt-in local SQLite MCP server, shared process across worktrees).",
+      "categories": [
+        "memory",
+        "mcp",
+        "productivity"
+      ]
     }
   ]
 }
