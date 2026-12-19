@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import {
+  automationRunFinishedPayloadSchema,
   shortPluginBranchName,
   workspaceChangedPayloadSchema
 } from '../../../../shared/plugins/events/plugin-events'
@@ -113,12 +114,27 @@ export function pluginFrameWorkspaceContext(
   return pathFree
 }
 
-/** An event payload as frames get it: `workspace.changed` without a raw workspace id. */
+/** An event payload as frames get it: never exposes raw path-bearing workspace ids. */
 export function pluginFrameEventPayload(event: PluginEventName, payload: unknown): unknown {
-  const changed = event === 'workspace.changed' && workspaceChangedPayloadSchema.safeParse(payload)
-  return changed && changed.success
-    ? { context: pluginFrameWorkspaceContext(changed.data.context) }
-    : payload
+  if (event === 'workspace.changed') {
+    const changed = workspaceChangedPayloadSchema.safeParse(payload)
+    return changed.success
+      ? { context: pluginFrameWorkspaceContext(changed.data.context) }
+      : payload
+  }
+  if (event === 'automation.run.finished') {
+    const finished = automationRunFinishedPayloadSchema.safeParse(payload)
+    if (!finished.success) {
+      return payload
+    }
+    const id = finished.data.workspaceId
+    if (!id || id.startsWith('identity:') || parseWorkspaceKey(id)?.type === 'folder') {
+      return finished.data
+    }
+    const { workspaceId: _rawId, ...pathFree } = finished.data
+    return pathFree
+  }
+  return payload
 }
 
 /** Only these public fields reach plugins; the id is the one `workspace.list` gives. */

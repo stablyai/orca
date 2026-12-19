@@ -16,6 +16,8 @@ List each in `contributes.events` (`{ "on": "<event>" }`), with `main`, the `tru
   `{ context: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }`
 - `editor.typography.changed` (no capability; since 1.4.257): What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability.
   `{ fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean }`
+- `automation.run.finished` (capability `automation:read`; since 1.4.315): An automation run reached a final status; requires `automation:read`, carries no prompt text, and includes optional `workspaceId` and `sessionId` when the run had a workspace or agent session.
+  `{ automationId: string; runId: string; trigger: "scheduled" | "manual" | "event"; status: "completed" | "skipped_precheck" | "skipped_missed" | "skipped_unavailable" | "skipped_needs_interactive_auth" | "dispatch_failed"; scheduledFor: number | null; startedAt: number | null; finishedAt: number; workspaceId?: string; sessionId?: string }`
 
 ## Frame events (`orca.on(event, handler)` in HTML panels and custom editors)
 

@@ -9,7 +9,10 @@ import {
   pluginWorkspaceContextSchema
 } from '../workers/plugin-host-api'
 import { pluginEditorTypographySchema } from '../workers/plugin-host-api-editor-typography'
-import { pluginWorkspaceIdSchema } from '../workers/plugin-host-api-workspace-methods'
+import {
+  PLUGIN_HOST_ID_MAX_LENGTH,
+  pluginWorkspaceIdSchema
+} from '../workers/plugin-host-api-workspace-methods'
 import { pluginAgentSessionIdSchema } from '../workers/plugin-host-api-panel-methods'
 
 /**
@@ -96,12 +99,38 @@ export const workspaceChangedPayloadSchema = lazyZodSchema(() =>
   })
 )
 
+export const PLUGIN_AUTOMATION_RUN_FINISHED_STATUSES = [
+  'completed',
+  'skipped_precheck',
+  'skipped_missed',
+  'skipped_unavailable',
+  'skipped_needs_interactive_auth',
+  'dispatch_failed'
+] as const
+
+export const PLUGIN_AUTOMATION_RUN_TRIGGERS = ['scheduled', 'manual', 'event'] as const
+
+export const automationRunFinishedPayloadSchema = lazyZodSchema(() =>
+  z.object({
+    automationId: z.string().min(1).max(PLUGIN_HOST_ID_MAX_LENGTH),
+    runId: z.string().min(1).max(PLUGIN_HOST_ID_MAX_LENGTH),
+    trigger: z.enum(PLUGIN_AUTOMATION_RUN_TRIGGERS),
+    status: z.enum(PLUGIN_AUTOMATION_RUN_FINISHED_STATUSES),
+    scheduledFor: z.number().finite().nullable(),
+    startedAt: z.number().finite().nullable(),
+    finishedAt: z.number().finite().positive(),
+    workspaceId: pluginWorkspaceIdSchema.optional(),
+    sessionId: pluginAgentSessionIdSchema.optional()
+  })
+)
+
 export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
   'workspace.created': workspaceCreatedPayloadSchema,
   'workspace.removed': workspaceRemovedPayloadSchema,
   'agent.status.changed': agentStatusChangedPayloadSchema,
   'workspace.changed': workspaceChangedPayloadSchema,
-  'editor.typography.changed': pluginEditorTypographySchema
+  'editor.typography.changed': pluginEditorTypographySchema,
+  'automation.run.finished': automationRunFinishedPayloadSchema
 } satisfies Record<PluginEventName, z.ZodType>
 
 /** One line per event for the generated reference and author typings. */
@@ -115,7 +144,9 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
   'workspace.changed':
     'The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context.',
   'editor.typography.changed':
-    "What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability."
+    "What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability.",
+  'automation.run.finished':
+    'An automation run reached a final status; requires `automation:read`, carries no prompt text, and includes optional `workspaceId` and `sessionId` when the run had a workspace or agent session.'
 }
 
 export type PluginEventPayload<E extends PluginEventName> = z.infer<
@@ -123,3 +154,4 @@ export type PluginEventPayload<E extends PluginEventName> = z.infer<
 >
 
 export type PluginAgentStatusChangedPayload = z.infer<typeof agentStatusChangedPayloadSchema>
+export type PluginAutomationRunFinishedPayload = z.infer<typeof automationRunFinishedPayloadSchema>

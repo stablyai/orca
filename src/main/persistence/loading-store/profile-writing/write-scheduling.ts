@@ -104,6 +104,7 @@ type WriteSchedulingOperationsRuntime = Pick<
   | 'profileMaintenancePending'
   | 'quitFlushStarted'
   | 'writeGeneration'
+  | 'lastDurableWriteGeneration'
   | 'lastNonLayoutSessionWriteGeneration'
   | 'writeTimer'
   | 'writeTimerKind'
@@ -111,6 +112,7 @@ type WriteSchedulingOperationsRuntime = Pick<
   | 'workspaceSessionWriteListeners'
   | 'workspaceSessionOperationListeners'
   | 'stateWriteListeners'
+  | 'durableWriteListeners'
   | 'worktreeMetaWriteListeners'
   | 'workspaceMetadataCursor'
   | 'ptyBindingGenerations'
@@ -179,6 +181,22 @@ export class WriteSchedulingOperations {
     return () => {
       runtime.stateWriteListeners.delete(listener)
     }
+  }
+
+  onDurableWrite(listener: (generation: number) => void): () => void {
+    const { runtime } = this[writeSchedulingOperationsContext]
+    runtime.durableWriteListeners.add(listener)
+    return () => {
+      runtime.durableWriteListeners.delete(listener)
+    }
+  }
+
+  getWriteGeneration(): number {
+    return this[writeSchedulingOperationsContext].runtime.writeGeneration
+  }
+
+  getDurableWriteGeneration(): number {
+    return this[writeSchedulingOperationsContext].runtime.lastDurableWriteGeneration
   }
 
   /** The workspaceMetadata position a listing records when it reads metadata. */

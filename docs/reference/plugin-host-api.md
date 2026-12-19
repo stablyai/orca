@@ -196,7 +196,7 @@ The agents in the focused workspace, or in the one `workspaceId` names (rejected
 Delivers a workspace, agent or editor event to this panel as `orca.on(event)`; needs the event's read capability, when it has one. The frame APIs call it for you.
 
 ```ts
-(params: { event: "workspace.created" | "workspace.removed" | "agent.status.changed" | "workspace.changed" | "editor.typography.changed" }) => { ok: true }
+(params: { event: "workspace.created" | "workspace.removed" | "agent.status.changed" | "workspace.changed" | "editor.typography.changed" | "automation.run.finished" }) => { ok: true }
 ```
 
 ### `statusBar.update`
@@ -402,6 +402,7 @@ A worker receives the events its manifest lists in `contributes.events` through 
 | `agent.status.changed` | `{ workspaceId: string \| null; workspaceListId?: string; paneKey: string; terminalId?: string; title?: string; state: "working" \| "blocked" \| "waiting" \| "done"; receivedAt: number; mainAgent?: { state: "working" \| "blocked" \| "waiting" \| "done"; outcome?: "success" \| "failure" \| "cancellation" \| "superseded" \| "interruption" \| "unconfirmed"; stateStartedAt: number }; sessionId?: string }` | An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. |
 | `workspace.changed` | `{ context: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } \| null }` | The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context. |
 | `editor.typography.changed` | `{ fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" \| "off"; minimap: boolean }` | What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability. |
+| `automation.run.finished` | `{ automationId: string; runId: string; trigger: "scheduled" \| "manual" \| "event"; status: "completed" \| "skipped_precheck" \| "skipped_missed" \| "skipped_unavailable" \| "skipped_needs_interactive_auth" \| "dispatch_failed"; scheduledFor: number \| null; startedAt: number \| null; finishedAt: number; workspaceId?: string; sessionId?: string }` | An automation run reached a final status; requires `automation:read`, carries no prompt text, and includes optional `workspaceId` and `sessionId` when the run had a workspace or agent session. |
 
 ## Hooks
 

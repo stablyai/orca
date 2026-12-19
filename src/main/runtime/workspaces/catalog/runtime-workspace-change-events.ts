@@ -9,6 +9,7 @@ import { runWorktreeChangeInvalidators } from '../../../ipc/worktrees/listing/wo
 import type { WorktreeSortOrderUpdate } from '../../../../shared/worktree/metadata/sort-order-update'
 import type { WorkspaceMetadataSet } from '../../../../shared/worktree/metadata/workspace-metadata-set'
 import { NativeChatLaunchDraftOwner } from '../../agent-session/launch/native-chat-launch-draft-owner'
+import type { AutomationRunFinishedNotice } from '../../../automations/run-history/run-writer'
 
 type CatalogDesktopSink = Pick<
   RuntimeNotifier,
@@ -16,6 +17,10 @@ type CatalogDesktopSink = Pick<
 >
 
 export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraftOwner {
+  private readonly automationRunFinishedListeners = new Set<
+    (event: AutomationRunFinishedNotice) => void
+  >()
+
   protected abstract pruneUnregisteredWorktreeScans(): void
 
   notifyWorktreesChanged(
@@ -86,6 +91,23 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
     this.notifier?.automationsChanged?.(payload)
     this.emitClientEvent({ type: 'automationsChanged', ...payload })
     this.botChangeNotices.changed({ kinds: ['automations'] })
+  }
+
+  onAutomationRunFinished(listener: (event: AutomationRunFinishedNotice) => void): () => void {
+    this.automationRunFinishedListeners.add(listener)
+    return () => {
+      this.automationRunFinishedListeners.delete(listener)
+    }
+  }
+
+  notifyAutomationRunFinished(event: AutomationRunFinishedNotice): void {
+    for (const listener of Array.from(this.automationRunFinishedListeners)) {
+      try {
+        listener(event)
+      } catch (error) {
+        console.warn('[runtime] automation run finished listener failed:', error)
+      }
+    }
   }
 
   /** The cleanup runner finished a run on this host; clients may toast. */
