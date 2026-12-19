@@ -3551,9 +3551,6 @@
   "auto.components.stats.share.card.utils.7080aeaebb": {
     "ko": "추론"
   },
-  "auto.components.stats.stats.search.26bb901fcd": {
-    "ko": "Orca 통계와 Claude, Codex, OpenCode, Muse 토큰 분석 및 Grok 구독 사용량."
-  },
   "auto.components.stats.usage.overview.sections.1dd166c920": {
     "ko": "적음"
   },
