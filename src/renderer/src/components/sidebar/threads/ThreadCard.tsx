@@ -87,6 +87,7 @@ export const ThreadCard = memo(function ThreadCard({
       : threadAgentStateLabel(thread, t)
   const state = activityThreadStatusId(thread)
   const agent = formatAgentTypeLabel(thread.agentType)
+  const showState = !pending && state !== 'idle'
   return (
     <div
       className={cn(
@@ -110,15 +111,31 @@ export const ThreadCard = memo(function ThreadCard({
         <TooltipContent
           side="right"
           align="start"
-          sideOffset={6}
+          sideOffset={14}
           variant="tab-preview"
           showArrow={false}
         >
-          <div className="space-y-1 wrap-anywhere">
-            <div className="font-medium">{taskTitle}</div>
-            {location && <div className="text-muted-foreground">{location}</div>}
-            <div className="text-muted-foreground">
-              {[agent, status].filter(Boolean).join(' · ')}
+          <div className="space-y-2.5 wrap-anywhere">
+            <div className="space-y-1">
+              <div className="text-[13px] font-semibold leading-5">{taskTitle}</div>
+              {location && (
+                <div className="flex items-center gap-1.5 text-muted-foreground">
+                  {thread.repo && <RepoMark repo={thread.repo} />}
+                  <span>{location}</span>
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
+              <span className="inline-flex items-center gap-1.5">
+                <AgentTypeIcon agentType={thread.agentType} size={14} />
+                {agent}
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                {showState && !thread.saved && (
+                  <AgentStateDot state={state} title={null} unread={thread.unread} />
+                )}
+                {status}
+              </span>
             </div>
           </div>
         </TooltipContent>
@@ -160,9 +177,7 @@ export const ThreadCard = memo(function ThreadCard({
             {/* The empty slot keeps times aligned. */}
             {display.status && (
               <span aria-hidden className="flex size-2.5 shrink-0">
-                {!pending && state !== 'idle' && (
-                  <AgentStateDot state={state} title={null} unread={thread.unread} />
-                )}
+                {showState && <AgentStateDot state={state} title={null} unread={thread.unread} />}
               </span>
             )}
           </span>

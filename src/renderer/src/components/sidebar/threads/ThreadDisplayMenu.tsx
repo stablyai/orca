@@ -42,7 +42,7 @@ export function ThreadDisplayMenu() {
         </TooltipTrigger>
         <TooltipContent>{label}</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent side="right" align="start" sideOffset={14}>
         <DropdownMenuLabel>{label}</DropdownMenuLabel>
         {options.map(([key, name]) => (
           <DropdownMenuCheckboxItem
