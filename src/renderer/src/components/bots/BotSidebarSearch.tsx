@@ -11,7 +11,6 @@ import { holdSidebarBotsHeightForSearch } from '@/components/sidebar/SidebarBots
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { createBotSidebarSearchIndex } from '../../../../shared/bots/bot-sidebar-search'
-import { buildByIdIndex } from '../../../../shared/collections/first-row-by-id-index'
 import { getBotPurpose, useBotPurposeReader } from './bot-purpose-cache'
 import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
 import {
@@ -92,7 +91,6 @@ export function BotSidebarSearchHost({
 }): React.JSX.Element {
   const { open, showingResults, setHasQuery, regionRef, select, supersede, cancel } = search
   const { menuActions, shareDialog } = useBotSearchMenuActions(panel)
-  const botsById = useMemo(() => buildByIdIndex(panel.bots), [panel.bots])
   // Cmd+K leaves the list alone while it is hidden behind results.
   useEffect(() => {
     setBotSidebarSearchHasQuery(showingResults)
@@ -141,7 +139,7 @@ export function BotSidebarSearchHost({
         <BotSidebarSearchPanel
           entries={panel.entries}
           allEntries={panel.allEntries}
-          botsById={botsById}
+          bots={panel.bots}
           onSelect={select}
           onSupersede={supersede}
           menuActions={menuActions}
@@ -164,13 +162,13 @@ export function BotSidebarSearchHost({
 function BotSidebarSearchPanel({
   entries,
   allEntries,
-  botsById,
+  bots,
   onSelect,
   onSupersede,
   menuActions,
   onHasQueryChange
 }: Pick<SearchPanelProps, 'entries' | 'allEntries'> & {
-  botsById: ReadonlyMap<string, Bot>
+  bots: readonly Bot[]
   onSelect: BotSidebarSearchState['select']
   onSupersede: BotSidebarSearchState['supersede']
   menuActions: BotSearchResultMenuActions
@@ -320,7 +318,7 @@ function BotSidebarSearchPanel({
               match={match}
               // A name match still shows what the bot is for, as its row does.
               purposeLine={match.purpose ? null : readPurpose(match.entry)}
-              botsById={botsById}
+              bots={bots}
               onSelect={onSelect}
               menuActions={menuActions}
             />
