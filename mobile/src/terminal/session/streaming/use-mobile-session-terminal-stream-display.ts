@@ -1,6 +1,9 @@
 import { useRef, useCallback } from 'react'
 import { terminalDisplayModeSet } from '../mobile-session-terminal-operations'
-import { saveTerminalDisplayModeChoice } from '../../../storage/terminal-display-mode-preferences'
+import {
+  saveTerminalDisplayModeChoice,
+  useSyncShellTerminalDisplayModes
+} from '../../../storage/terminal-display-mode-preferences'
 import { terminalTabIdForHandle } from './terminal-display-mode-restore'
 import { useMobileNativeChatTerminalStream } from '../../../session/native-chat/conversation/use-mobile-native-chat-terminal-stream'
 import type { MobileSessionTerminalSubscriptionModel } from './use-mobile-session-terminal-subscription'
@@ -9,6 +12,8 @@ export function useMobileSessionTerminalStreamDisplay(
   scope: MobileSessionTerminalSubscriptionModel
 ) {
   const {
+    hostId,
+    worktreeId,
     client,
     activeHandle,
     coveredStreamRevision,
@@ -20,12 +25,14 @@ export function useMobileSessionTerminalStreamDisplay(
     subscribingHandlesRef,
     leaseOnlyHandlesRef,
     webReadyHandlesRef,
+    sessionTabsRef,
     activeSessionTab,
     nativeChatInputLeaseReady,
     showNativeChat,
     unsubscribeTerminal,
     subscribeToTerminal
   } = scope
+  useSyncShellTerminalDisplayModes()
   const nativeChatStream = useMobileNativeChatTerminalStream({
     showNativeChat,
     activeHandle,
@@ -54,6 +61,7 @@ export function useMobileSessionTerminalStreamDisplay(
       const next: 'auto' | 'desktop' =
         current === 'auto' || current === 'phone' ? 'desktop' : 'auto'
       const viewport = getTerminalPaneViewport?.(handle).viewportRef.current ?? viewportRef.current
+      const tabId = terminalTabIdForHandle(sessionTabsRef?.current, handle, activeSessionTab)
       toggleInFlightRef.current.add(handle)
       try {
         const response = await terminalDisplayModeSet.request(client, {
@@ -69,19 +77,24 @@ export function useMobileSessionTerminalStreamDisplay(
         if (!terminalDisplayModeSet.interpret(response).accepted) {
           return
         }
-        const tabId = terminalTabIdForHandle(
-          scope.sessionTabsRef?.current,
-          handle,
-          activeSessionTab
-        )
-        void saveTerminalDisplayModeChoice(scope.hostId, scope.worktreeId, tabId, next)
+        void saveTerminalDisplayModeChoice(hostId, worktreeId, tabId, next)
       } catch {
         // Mode change failed — server state unchanged, UI stays in sync.
       } finally {
         toggleInFlightRef.current.delete(handle)
       }
     },
-    [client, terminalModes]
+    [
+      activeSessionTab,
+      client,
+      deviceTokenRef,
+      getTerminalPaneViewport,
+      hostId,
+      sessionTabsRef,
+      terminalModes,
+      viewportRef,
+      worktreeId
+    ]
   )
   return {
     nativeChatStream,

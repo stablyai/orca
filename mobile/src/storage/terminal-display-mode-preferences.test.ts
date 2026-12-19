@@ -1,9 +1,14 @@
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createInMemoryAsyncStorage } from '../test-support/in-memory-async-storage'
 
 const memory = vi.hoisted(
   (): { current: ReturnType<typeof createInMemoryAsyncStorage> | null } => ({ current: null })
 )
+const shellStorageRef = vi.hoisted((): { current: Readonly<Record<string, string>> | null } => ({
+  current: null
+}))
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
   const { createInMemoryAsyncStorage: create } =
@@ -11,18 +16,26 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
   memory.current = create()
   return { default: memory.current }
 })
+vi.mock('../platform/shell-storage/shell-storage', () => ({
+  useShellStorage: () => shellStorageRef.current
+}))
 
 import {
   TERMINAL_DISPLAY_MODES_STORAGE_KEY,
   clearTerminalDisplayModePreferences,
   ensureTerminalDisplayModesLoaded,
   isTerminalDesktopWidthSaved,
-  saveTerminalDisplayModeChoice
+  mergeTerminalDisplayModesForHostArea,
+  mergeTerminalDisplayModesForWorkspace,
+  parseStoredTerminalDesktopWidthKeys,
+  saveTerminalDisplayModeChoice,
+  useSyncShellTerminalDisplayModes
 } from './terminal-display-mode-preferences'
 import { restoreSavedTerminalDesktopWidth } from '../terminal/session/streaming/terminal-display-mode-restore'
 
 describe('terminal display mode preferences', () => {
   beforeEach(async () => {
+    shellStorageRef.current = null
     clearTerminalDisplayModePreferences()
     await memory.current!.removeItem(TERMINAL_DISPLAY_MODES_STORAGE_KEY)
   })
@@ -57,8 +70,8 @@ describe('terminal display mode preferences', () => {
       saveTerminalDisplayModeChoice('h1', 'wt1', 'tab-c', 'desktop')
     ])
 
-    const stored = JSON.parse(
-      (await memory.current!.getItem(TERMINAL_DISPLAY_MODES_STORAGE_KEY)) ?? '[]'
+    const stored = parseStoredTerminalDesktopWidthKeys(
+      await memory.current!.getItem(TERMINAL_DISPLAY_MODES_STORAGE_KEY)
     )
     expect(stored).toEqual(['h1\0wt1\0tab-a', 'h1\0wt1\0tab-b', 'h1\0wt1\0tab-c'])
   })
@@ -123,5 +136,100 @@ describe('terminal display mode preferences', () => {
       mode: 'desktop',
       client: { id: 'dev-1', type: 'mobile' }
     })
+  })
+
+  it('adopts cross-WebView shell storage refreshes on already-hydrated pages without reverting local toggles', async () => {
+    let tree: ReactTestRenderer | null = null
+    function Harness() {
+      useSyncShellTerminalDisplayModes()
+      return null
+    }
+    const initialSnapshot = JSON.stringify(['h1\0wt1\0tab1'])
+    shellStorageRef.current = { [TERMINAL_DISPLAY_MODES_STORAGE_KEY]: initialSnapshot }
+    act(() => {
+      tree = create(createElement(Harness))
+    })
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab1')).toBe(true)
+
+    // Another WebView updates shell storage after this page is already hydrated.
+    const refreshedSnapshot = JSON.stringify(['h1\0wt1\0tab2'])
+    shellStorageRef.current = { [TERMINAL_DISPLAY_MODES_STORAGE_KEY]: refreshedSnapshot }
+    act(() => {
+      tree?.update(createElement(Harness))
+    })
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab1')).toBe(false)
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab2')).toBe(true)
+
+    // Re-delivering the same shell snapshot after a local toggle must not revert it.
+    await saveTerminalDisplayModeChoice('h1', 'wt1', 'tab2', 'auto')
+    shellStorageRef.current = { [TERMINAL_DISPLAY_MODES_STORAGE_KEY]: refreshedSnapshot }
+    act(() => {
+      tree?.update(createElement(Harness))
+    })
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab2')).toBe(false)
+
+    act(() => tree?.unmount())
+  })
+
+  it('merges workspace display-mode writes against the native mirror without clobbering or resurrecting other workspaces', () => {
+    // Page B already pinned h1/wt-b/tab-b and unpinned h1/wt-b/tab-old in the native mirror.
+    const existing = JSON.stringify(['h1\0wt-a\0tab-a1', 'h1\0wt-b\0tab-b'])
+    // Stale Page A saves a new pin on wt-a while still carrying old wt-b state.
+    const incomingAdd = JSON.stringify([
+      'h1\0wt-a\0tab-a1',
+      'h1\0wt-a\0tab-a2',
+      'h1\0wt-b\0tab-old'
+    ])
+    expect(
+      JSON.parse(mergeTerminalDisplayModesForWorkspace(existing, incomingAdd, 'h1', 'wt-a') ?? '[]')
+    ).toEqual(['h1\0wt-b\0tab-b', 'h1\0wt-a\0tab-a1', 'h1\0wt-a\0tab-a2'])
+
+    // Unpinning all wt-a tabs removes only wt-a entries and preserves wt-b.
+    const incomingRemove = JSON.stringify(['h1\0wt-b\0tab-old'])
+    expect(
+      JSON.parse(
+        mergeTerminalDisplayModesForWorkspace(existing, incomingRemove, 'h1', 'wt-a') ?? '[]'
+      )
+    ).toEqual(['h1\0wt-b\0tab-b'])
+
+    expect(mergeTerminalDisplayModesForWorkspace(null, null, 'h1', 'wt-a')).toBeNull()
+  })
+
+  it('merges host-area writes using validated scopes without overwriting sibling workspaces or other hosts', async () => {
+    const existing = JSON.stringify(['h1\0wt-a\0tab-a1', 'h1\0wt-b\0tab-b1', 'h2\0wt-x\0tab-x1'])
+    await memory.current!.setItem(
+      TERMINAL_DISPLAY_MODES_STORAGE_KEY,
+      JSON.stringify(['h1\0wt-a\0tab-a1'])
+    )
+    await saveTerminalDisplayModeChoice('h1', 'wt-a', 'tab-a2', 'desktop')
+    const addPayload = await memory.current!.getItem(TERMINAL_DISPLAY_MODES_STORAGE_KEY)
+    expect(
+      JSON.parse(mergeTerminalDisplayModesForHostArea(existing, addPayload, 'h1') ?? '[]')
+    ).toEqual(['h1\0wt-b\0tab-b1', 'h2\0wt-x\0tab-x1', 'h1\0wt-a\0tab-a1', 'h1\0wt-a\0tab-a2'])
+
+    // Clearing Auto on wt-a removes only wt-a entries and leaves wt-b and h2 intact.
+    clearTerminalDisplayModePreferences()
+    await memory.current!.setItem(
+      TERMINAL_DISPLAY_MODES_STORAGE_KEY,
+      JSON.stringify(['h1\0wt-a\0tab-a1'])
+    )
+    await saveTerminalDisplayModeChoice('h1', 'wt-a', 'tab-a1', 'auto')
+    const removePayload = await memory.current!.getItem(TERMINAL_DISPLAY_MODES_STORAGE_KEY)
+    expect(
+      JSON.parse(mergeTerminalDisplayModesForHostArea(existing, removePayload, 'h1') ?? '[]')
+    ).toEqual(['h1\0wt-b\0tab-b1', 'h2\0wt-x\0tab-x1'])
+
+    // Cross-host scoped payloads are refused.
+    const crossHostPayload = JSON.stringify({
+      scopes: [{ hostId: 'h2', worktreeId: 'wt-x' }],
+      keys: []
+    })
+    expect(mergeTerminalDisplayModesForHostArea(existing, crossHostPayload, 'h1')).toBe(existing)
+
+    // Legacy plain-array payloads update only the current host and preserve other hosts.
+    const legacyPayload = JSON.stringify(['h1\0wt-c\0tab-c1'])
+    expect(
+      JSON.parse(mergeTerminalDisplayModesForHostArea(existing, legacyPayload, 'h1') ?? '[]')
+    ).toEqual(['h2\0wt-x\0tab-x1', 'h1\0wt-c\0tab-c1'])
   })
 })

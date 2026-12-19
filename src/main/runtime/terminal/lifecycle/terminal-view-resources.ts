@@ -311,9 +311,12 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     }
   }
 
-  protected forgetPinnedDesktopDisplayModes(paneKeys: Iterable<string | null>): void {
+  protected forgetPinnedDesktopDisplayModes(
+    paneKeys: Iterable<string | null>,
+    shouldKeep?: (paneKey: string) => boolean
+  ): void {
     for (const paneKey of paneKeys) {
-      if (paneKey) {
+      if (paneKey && !shouldKeep?.(paneKey)) {
         this.pinnedDesktopDisplayModePaneKeys.delete(paneKey)
       }
     }

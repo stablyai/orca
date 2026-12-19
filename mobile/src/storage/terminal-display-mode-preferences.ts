@@ -1,9 +1,21 @@
+import { useEffect } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
+import { useShellStorage } from '../platform/shell-storage/shell-storage'
 import { persistMirrored, subscribeMirroredKey } from './mirrored-storage-keys'
+import {
+  parseStoredTerminalDesktopWidthKeys,
+  serializeScopedTerminalDisplayModes,
+  trimOldestKeys,
+  type DisplayModeWriteScope
+} from './terminal-display-mode-codec'
+
+export {
+  mergeTerminalDisplayModesForHostArea,
+  mergeTerminalDisplayModesForWorkspace,
+  parseStoredTerminalDesktopWidthKeys
+} from './terminal-display-mode-codec'
 
 export const TERMINAL_DISPLAY_MODES_STORAGE_KEY = 'orca:terminalDisplayModes'
-const MAX_TERMINAL_DISPLAY_MODE_ENTRIES = 100
 
 const pinnedKeys = new Set<string>()
 // Explicit toggles made before cold-start hydration finishes; merged on top of stored entries.
@@ -21,49 +33,6 @@ function makeTerminalDisplayModeKey(
   tabId: string | null | undefined
 ): string | null {
   return hostId && worktreeId && tabId ? `${hostId}\0${worktreeId}\0${tabId}` : null
-}
-
-function trimOldestKeys(keys: Set<string>): void {
-  while (keys.size > MAX_TERMINAL_DISPLAY_MODE_ENTRIES) {
-    const oldest = keys.values().next().value
-    if (oldest === undefined) {
-      break
-    }
-    keys.delete(oldest)
-  }
-  let serialized = JSON.stringify([...keys])
-  while (keys.size > 1 && serialized.length > PAGE_STORAGE_MAX_VALUE_CHARS) {
-    const oldest = keys.values().next().value
-    if (oldest === undefined) {
-      break
-    }
-    keys.delete(oldest)
-    serialized = JSON.stringify([...keys])
-  }
-}
-
-export function parseStoredTerminalDesktopWidthKeys(raw: string | null): string[] {
-  if (raw === null) {
-    return []
-  }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return []
-  }
-  if (!Array.isArray(parsed)) {
-    return []
-  }
-  const keys = new Set<string>()
-  for (const item of parsed) {
-    if (typeof item === 'string' && item.length > 0) {
-      keys.delete(item)
-      keys.add(item)
-    }
-  }
-  trimOldestKeys(keys)
-  return [...keys]
 }
 
 function adoptStoredKeys(
@@ -120,6 +89,17 @@ export function adoptShellTerminalDisplayModesSnapshot(shellRaw: string | null):
   }
   adoptStoredKeys(shellRaw, overlay.size > 0 ? overlay : null)
   hydrated = true
+}
+
+/** Subscribes to web-shell storage refreshes so cross-WebView display-mode updates reach already-hydrated pages. */
+export function useSyncShellTerminalDisplayModes(): void {
+  const shellStorage = useShellStorage()
+  const shellRaw = shellStorage?.[TERMINAL_DISPLAY_MODES_STORAGE_KEY] ?? null
+  useEffect(() => {
+    if (shellStorage !== null) {
+      adoptShellTerminalDisplayModesSnapshot(shellRaw)
+    }
+  }, [shellRaw, shellStorage])
 }
 
 /** Lazy-loads persisted per-terminal Desktop width pins once from AsyncStorage. */
@@ -194,7 +174,20 @@ export function saveTerminalDisplayModeChoice(
       const snapshot = new Map(pendingLocalChoices)
       adoptStoredKeys(latestRaw, snapshot)
       hydrated = true
-      await persistMirrored(TERMINAL_DISPLAY_MODES_STORAGE_KEY, JSON.stringify([...pinnedKeys]))
+      const scopeMap = new Map<string, DisplayModeWriteScope>()
+      for (const writtenKey of snapshot.keys()) {
+        const [scopeHostId, scopeWorktreeId] = writtenKey.split('\0')
+        if (scopeHostId && scopeWorktreeId) {
+          scopeMap.set(`${scopeHostId}\0${scopeWorktreeId}`, {
+            hostId: scopeHostId,
+            worktreeId: scopeWorktreeId
+          })
+        }
+      }
+      await persistMirrored(
+        TERMINAL_DISPLAY_MODES_STORAGE_KEY,
+        serializeScopedTerminalDisplayModes(pinnedKeys, [...scopeMap.values()])
+      )
       for (const [writtenKey, writtenMode] of snapshot) {
         if (pendingLocalChoices.get(writtenKey) === writtenMode) {
           pendingLocalChoices.delete(writtenKey)

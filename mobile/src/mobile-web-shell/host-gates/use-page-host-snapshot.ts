@@ -11,10 +11,16 @@ import {
 import {
   isHostWorkspaceStorageKey,
   isPageStorageKeyForRoute,
+  pageRouteWorkspace,
   pageStorageEntriesForInit,
   pageStorageKeysForRoute,
   type PageStorageForInit
 } from '../page-storage/page-storage-keys'
+import {
+  TERMINAL_DISPLAY_MODES_STORAGE_KEY,
+  mergeTerminalDisplayModesForHostArea,
+  mergeTerminalDisplayModesForWorkspace
+} from '../../storage/terminal-display-mode-preferences'
 
 export type PageHostSnapshot = {
   host: BridgeInitHost
@@ -112,6 +118,24 @@ export function usePageHostSnapshot(
     (key: string, value: string | null): void => {
       // Recheck the allowlist so the mirror cannot temporarily expose values its next refresh drops.
       if (!isPageStorageKeyForRoute(key, hostId, routePathname, hostArea)) {
+        return
+      }
+      if (key === TERMINAL_DISPLAY_MODES_STORAGE_KEY) {
+        const workspace = pageRouteWorkspace(routePathname)
+        const existing = readMirroredStorage([key])[key] ?? null
+        if (workspace && workspace.hostId === hostId) {
+          writeMirroredStorage(
+            key,
+            mergeTerminalDisplayModesForWorkspace(
+              existing,
+              value,
+              workspace.hostId,
+              workspace.worktreeId
+            )
+          )
+        } else if (hostArea) {
+          writeMirroredStorage(key, mergeTerminalDisplayModesForHostArea(existing, value, hostId))
+        }
         return
       }
       writeMirroredStorage(key, value)

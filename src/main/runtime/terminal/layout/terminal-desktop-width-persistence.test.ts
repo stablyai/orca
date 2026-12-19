@@ -188,4 +188,84 @@ describe('per-terminal Desktop width persistence', () => {
       vi.useRealTimers()
     }
   })
+
+  it('keeps the pane Desktop width pin when a predecessor PTY exits after a successor took the pane', async () => {
+    vi.useFakeTimers()
+    const tabId = 'tab-1'
+    const leafId = '11111111-1111-4111-8111-111111111111'
+    const binding = { tabId, leafId }
+    let session: WorkspaceSessionState = {
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: {
+        'wt-1': [
+          {
+            id: tabId,
+            ptyId: 'pty-old',
+            worktreeId: 'wt-1',
+            title: 'Shell',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+      },
+      terminalLayoutsByTabId: {
+        [tabId]: {
+          root: { type: 'leaf', leafId },
+          activeLeafId: leafId,
+          expandedLeafId: null,
+          ptyIdsByLeafId: { [leafId]: 'pty-old' }
+        }
+      }
+    }
+    const rt = new OrcaRuntimeService(
+      partialRuntimeStore({
+        getSettings: () => ({ mobileAutoRestoreFitMs: null }),
+        getWorkspaceSession: () => session,
+        getWorkspaceSessionHostIds: () => ['local'],
+        getAllWorkspaceSessionPartitionIds: () => ['local']
+      })
+    )
+    const sizes = new Map<string, { cols: number; rows: number }>()
+    rt.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => 'bash',
+      resize: (id, cols, rows) => {
+        sizes.set(id, { cols, rows })
+        return true
+      },
+      getSize: (id) => sizes.get(id) ?? DESKTOP
+    })
+    const bindAndRegister = (ptyId: string) => {
+      const tab = session.tabsByWorktree['wt-1']![0]!
+      const layout = session.terminalLayoutsByTabId[tabId]!
+      session = {
+        ...session,
+        tabsByWorktree: { 'wt-1': [{ ...tab, ptyId }] },
+        terminalLayoutsByTabId: {
+          [tabId]: { ...layout, ptyIdsByLeafId: { [leafId]: ptyId } }
+        }
+      }
+      sizes.set(ptyId, DESKTOP)
+      rt.registerPty(ptyId, 'wt-1', null, binding)
+      rt.recordRendererGeometry(ptyId, DESKTOP.cols, DESKTOP.rows)
+    }
+    bindAndRegister('pty-old')
+    try {
+      rt.setMobileDisplayMode('pty-old', 'desktop')
+      bindAndRegister('pty-new')
+      // Permanent exit of the predecessor must not clear the successor's pane pin.
+      await rt.onPtyExit('pty-old', 0)
+      expect(rt.getMobileDisplayMode('pty-new')).toBe('desktop')
+
+      await rt.onPtyExit('pty-new', 0, undefined, { paneRespawning: true })
+      bindAndRegister('pty-respawned')
+      expect(rt.getMobileDisplayMode('pty-respawned')).toBe('desktop')
+    } finally {
+      await rt.onPtyExit('pty-respawned', 0)
+      vi.useRealTimers()
+    }
+  })
 })
