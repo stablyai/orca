@@ -90,7 +90,7 @@ export class UsageLimitAccountHolds {
     const record = host.store.getRecord(id)
     const hit = usageLimitCutLaunch(
       record,
-      signedOutCutFence(record?.launchedAccount?.fence, limited),
+      signedOutCutFence(record, limited),
       limited.signedOut ? undefined : limited.launchAccount
     )
     const auto = host.usageLimitAutoContinue
