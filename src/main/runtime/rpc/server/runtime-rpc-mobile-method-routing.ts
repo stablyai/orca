@@ -41,6 +41,8 @@ const taskFileMethods = [
 export const MOBILE_TASK_FILE_METHODS: ReadonlySet<string> = new Set(taskFileMethods)
 
 export const EXECUTION_HOST_METHODS = [
+  // Explicit server quota reads only. Untargeted reads and all account administration stay local.
+  'accounts.list',
   ...MOBILE_ORCA_ACCOUNT_RPC_METHODS,
   // A relayed phone asks the server itself for its own pairing; the server refuses any other caller.
   'pairing.delegatedMobileDevice.createOffer',
