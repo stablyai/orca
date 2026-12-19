@@ -1,4 +1,5 @@
 import { createPhaseMapper, COLUMN_IDS } from './phase-columns.mjs'
+import { registerCompose } from './compose.mjs'
 import { registerDetail } from './detail.mjs'
 import { registerInbox } from './inbox.mjs'
 import { PgReaderError } from './quibo-core.mjs'
@@ -11,6 +12,7 @@ const TICKET_LIMIT = 500
 /** @type {import('orca/worker').Activate} */
 export default async function activate(orca) {
   registerInbox(orca)
+  registerCompose(orca)
   registerDetail(orca)
 
   async function readTickets(envFile) {

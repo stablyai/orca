@@ -37,6 +37,13 @@
         "default": ""
       },
       {
+        "key": "hubFolder",
+        "title": "MCP hub folder",
+        "description": "Folder whose workspace.json mcp entry starts or points to the factory MCP server, used to send messages. Empty disables sending.",
+        "type": "string",
+        "default": ""
+      },
+      {
         "key": "phaseColumns",
         "title": "Phase columns",
         "description": "One phase=column per line. Columns: queued, spec, in-progress, review, done.",
