@@ -1661,7 +1661,7 @@
     "artifacts": {
       "teamDisabled": "アーティファクトの共有はチームによってオフにされています。",
       "hostReadFailed": "{{host}} からアーティファクトの公開設定を読み込めませんでした。",
-      "hostUnsupported": "{{host}} ではアーティファクトを公開できません。"
+      "hostUnsupported": "{{host}} でアーティファクトを公開するには、新しい Orca が必要です。{{host}} の Orca を更新してください。"
     },
     "navigation": {
       "browse": "設定を一覧表示",
@@ -1993,7 +1993,7 @@
     },
     "shareSkills": {
       "hostReadFailed": "{{host}} からスキル公開設定を読み込めませんでした。",
-      "hostUnsupported": "{{host}} ではスキル公開を利用できません。"
+      "hostUnsupported": "{{host}} でスキルを共有するには、新しい Orca が必要です。{{host}} の Orca を更新してください。"
     },
     "linkedAccounts": {
       "unlink": "連携を解除",
@@ -2282,19 +2282,17 @@
       "bunAotRuntime": {
         "title": "Bun AOT ランタイム",
         "description": "ネイティブランタイムをダウンロードし、起動を高速化してメモリ使用量を減らします。",
-        "copy": "バックグラウンドヘルパーをネイティブの Bun AOT ランタイムで実行し、起動の高速化とメモリ使用量の削減を行います。オフにすると Electron に戻ります。この実験的スイッチは再起動後に非表示になります。",
+        "copy": "Bun AOT（約 88 MB）をダウンロードし、バックグラウンドヘルパーの起動を高速化してメモリ使用量を減らします。再起動後に適用します。オフにすると Electron に戻ります。",
         "active": "このセッションで有効です。",
         "toggleLabel": "Bun AOT ランタイムを切り替え",
         "restartBanner": "ランタイムの変更を適用するには Orca を再起動してください。",
-        "restartDisableBanner": "Electron に戻すには Orca を再起動してください。この実験的スイッチは再起動後に非表示になります。",
-        "hiddenOnCloseBanner": "この実験的機能は新規オプトインが一時停止されており、設定を閉じるとこのスイッチは非表示になります。",
         "restarting": "再起動中…",
         "restartNow": "今すぐ再起動",
         "dialog": {
           "disableTitle": "再起動して標準ランタイムに戻す",
           "readyTitle": "Bun AOT ランタイムの準備完了",
           "downloadTitle": "Bun AOT ランタイムをダウンロード中",
-          "disableDesc": "再起動後、標準の Electron ヘルパーランタイムに戻ります。この実験的機能は新規オプトインが一時停止されており、再起動後にこのスイッチは非表示になります。",
+          "disableDesc": "再起動後、標準の Electron ヘルパーランタイムに戻ります。",
           "readyDesc": "Orca を再起動すると、コンパイル済みの Bun AOT ランタイムでバックグラウンドヘルパーが起動します。",
           "downloadDesc": "このマシン用のネイティブ Bun AOT ヘルパーバイナリを取得しています。いつでもキャンセルして標準ランタイムのまま利用できます。"
         },
@@ -2354,6 +2352,10 @@
         "readFailed": "設定を読み取れませんでした: {{message}}",
         "readFileFallback": "設定ファイルを読み取れませんでした"
       }
+    },
+    "openIn": {
+      "labelRequired": "このアプリを保存するには、メニューのラベルを入力してください。",
+      "commandRequired": "このアプリを保存するには、ターミナルコマンドを入力してください。"
     }
   },
   "menu": {
@@ -3238,20 +3240,20 @@
             "toast": {
               "undecryptableAppBound": "Orca は、このブラウザの Cookie の {{value0}} を復号化できません。アプリバインド暗号化が使用されているためです。 「ファイルから…」を使用して、ファイルから Cookie をインポートできます。",
               "undecryptableAppBoundMixed": "Orca は、このブラウザの Cookie の {{value0}} を解読できません。このブラウザの Cookie はアプリバインドの暗号化を使用しているためです。 {{value1}} 件以上は別の理由で復号化できませんでした。 「ファイルから…」を使用して、ファイルから Cookie をインポートできます。",
-              "undecryptableKeyring_one": "システムキーリングが利用できないため、{{value0}} Cookie を復号化できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
-              "undecryptableKeyring_other": "システムキーリングが利用できないため、{{value0}} Cookie を復号化できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
-              "undecryptableKeyringMixed_one": "システムキーリングが利用できないため、{{value0}} Cookie を復号化できませんでした。 {{value1}} 件以上は別の理由で復号化できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
-              "undecryptableKeyringMixed_other": "システムキーリングが利用できないため、{{value0}} Cookie を復号化できませんでした。 {{value1}} 件以上は別の理由で復号化できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
-              "undecryptableUnknown_one": "{{value0}} Cookie を復号化できなかったため、スキップされました。ソースブラウザを完全に閉じて、インポートを再試行してください。",
-              "undecryptableUnknown_other": "{{value0}} Cookie を復号化できなかったため、スキップされました。ソースブラウザを完全に閉じて、インポートを再試行してください。",
+              "undecryptableKeyring_one": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
+              "undecryptableKeyring_other": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
+              "undecryptableKeyringMixed_one": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ほかに {{value1}} 件の Cookie を別の理由で復号できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
+              "undecryptableKeyringMixed_other": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ほかに {{value1}} 件の Cookie を別の理由で復号できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
+              "undecryptableUnknown_one": "{{value0}} 件の Cookie を復号化できなかったため、スキップされました。ソースブラウザを完全に閉じて、インポートを再試行してください。",
+              "undecryptableUnknown_other": "{{value0}} 件の Cookie を復号化できなかったため、スキップされました。ソースブラウザを完全に閉じて、インポートを再試行してください。",
               "unrecognizedWarning": "Cookie のインポートは、このバージョンの Orca が認識しない警告とともに終了しました。 Orca を更新して詳細を確認し、Cookie に依存する前にこのプロファイルを確認してください。",
-              "undecryptableUnrecognizedReason_one": "{{value0}} Cookie は復号化できず、このバージョンの Orca が認識しない理由でスキップされました。 Orca を更新して詳細を確認し、インポートを再試行してください。",
-              "undecryptableUnrecognizedReason_other": "{{value0}} Cookie は復号化できず、このバージョンの Orca が認識しない理由でスキップされました。 Orca を更新して詳細を確認し、インポートを再試行してください。",
+              "undecryptableUnrecognizedReason_one": "{{value0}} 件の Cookie は復号化できず、このバージョンの Orca が認識しない理由でスキップされました。 Orca を更新して詳細を確認し、インポートを再試行してください。",
+              "undecryptableUnrecognizedReason_other": "{{value0}} 件の Cookie は復号化できず、このバージョンの Orca が認識しない理由でスキップされました。 Orca を更新して詳細を確認し、インポートを再試行してください。",
               "cookiesSkipped_one": "{{value0}} 件の Cookie をスキップしました。",
               "cookiesSkipped_other": "{{value0}} 件の Cookie をスキップしました。",
               "partitionSkippedCounts": "サイト パーティションを読み取れない Cookie: {{value0}}。同時にスキップされた関連 Cookie: {{value1}}。再度ログインする前に、このプロファイルでこれらのサイトを確認してください。",
-              "partitionSkipped_one": "{{value0}} Cookie は、サイトパーティションを読み取れなかったため、インポートされませんでした。 Orca でこれらのサイトに再度サインインします。",
-              "partitionSkipped_other": "{{value0}} Cookie は、サイトパーティションを読み取れなかったため、インポートされませんでした。 Orca でこれらのサイトに再度サインインします。",
+              "partitionSkipped_one": "{{value0}} 件の Cookie は、サイトパーティションを読み取れなかったため、インポートされませんでした。 Orca でこれらのサイトに再度サインインします。",
+              "partitionSkipped_other": "{{value0}} 件の Cookie は、サイトパーティションを読み取れなかったため、インポートされませんでした。 Orca でこれらのサイトに再度サインインします。",
               "locationClientHosted": "{{value0}} 用にこのデバイスに保存しました。",
               "locationRemoteHost": "{{value0}} で読み取り、保存しました。",
               "googleCookiesSkippedLocal": "Google Cookie はインポートされませんでした。このプロファイルを使用して Orca でブラウザを開き、Google にサインインします。",
@@ -5594,8 +5596,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "追加を切り替え Enter",
               "c936c2d6d2": "テキストを挿入するだけでなく、すぐに送信してください。",
-              "5fa607d807": "追加 Enter",
-              "767e4be3e3": "Enter を追加 — すぐに実行"
+              "5fa607d807": "追加 Enter"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "詳細設定",
@@ -5620,7 +5621,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "保存",
-              "8dff838dea": "保存 ({{value0}})",
               "28370f16b9": "キャンセル"
             },
             "TerminalQuickCommandLabelField": {
@@ -5949,7 +5949,6 @@
             "liveCapDetail": "このホストではすでに十分な数の Agent が実行されています。セッションは保存されています。",
             "pressureDetail": "ホストに高い負荷がかかっています。セッションは保存されています。",
             "deadlineDetail": "ホストが他のターミナルの復元で忙しかったためです。セッションは保存されています。",
-            "title": "スリープ中 — クリックして再開",
             "resume": "再開",
             "resumeAutomaticRestores": "自動復元を再開"
           },
@@ -9475,11 +9474,9 @@
           "62ab430f94": "ブラウザの DevTools → Network → __Host-console_session を含む任意の opencode.ai リクエストから完全な Cookie ヘッダーを貼り付けます (例:",
           "37b4b4a3f7": "認証=…; __ホストコンソール_セッション=…",
           "0335bd31d5": "レート制限を取得するために、__Host-console_session を含む完全な opencode.ai Cookie ヘッダーを貼り付けます。",
-          "codexLoginLinkPending": "Codex opened this sign-in link in your browser.これをコピーして、プライベートウィンドウや別のプロファイルなど、別の場所でサインインを完了します。",
-          "codexLoginLinkCopied": "コピーしました",
+          "codexLoginLinkPending": "Codex へのサインインに使用するブラウザーまたはプロファイルでこのリンクを開いてください。",
           "codexLoginLinkCopy": "リンクをコピー",
           "codexLoginLinkOpen": "オープン",
-          "codexLoginLinkCopyFailed": "リンクをコピーできませんでした。",
           "7c5d8a4e1b": "MiniMax API キーが保存されませんでした。",
           "4d2c7b9e83": "MiniMax API キーが保存されました。",
           "f8a4b9d210": "MiniMax エンドポイント",
@@ -18610,7 +18607,6 @@
           "skippedConflictsExcluded_other": "未解決の競合 {{count}} 件がこの差分ビューから除外されました。",
           "820ec01f24": "競合したファイルは個別にレビューされます",
           "fd8892b120": "表示に変更はありません",
-          "eb5f40e49c": "通常の双方向 diff パイプラインは競合に対して安全ではないため、この diff ビューでは未解決の競合が除外されます。",
           "ec5053c7f5": "サイドバイサイド",
           "f786fd54e1": "インライン",
           "ea08dae15b": "すべて折りたたむ",
@@ -21181,7 +21177,7 @@
           "2fc727c831": "成果物を更新しました",
           "fbb5018602": "このファイルは空です。",
           "6112db5a1c": "この成果物は大きすぎるため共有できません。",
-          "e2ed5acd8c": "Orca はこのファイルを読み取れませんでした。ワークスペースから開いて再試行してください。",
+          "e2ed5acd8c": "Orca はこのファイルを読み取れませんでした。ファイルがまだ存在し、開けることを確認してから再試行してください。",
           "visualUnreadable": "共有するためにこのビジュアルを読み取れませんでした。",
           "6d475e9b25": "成果物として共有できるのはローカルの HTML ファイルと Markdown ファイルのみです。",
           "29a406be09": "成果物にはテキストが含まれている必要があります。"
@@ -22472,7 +22468,13 @@
           "triedSearchWeb": "ウェブ検索を試行",
           "task": "タスク",
           "scheduling": "スケジュール中",
-          "scheduled": "スケジュール済み"
+          "scheduled": "スケジュール済み",
+          "checkingSubagents": "サブ Agent を確認中",
+          "checkedSubagents": "サブ Agent を確認しました",
+          "stoppingSubagent": "サブ Agent を停止中",
+          "stoppedSubagent": "サブ Agent を停止しました",
+          "stoppingSubagents": "すべてのサブ Agent を停止中",
+          "stoppedSubagents": "すべてのサブ Agent を停止しました"
         },
         "runBrowserOne": "ブラウザを使用しました",
         "runPlanOne": "計画を更新しました",
@@ -22810,6 +22812,9 @@
         "compactionTokensAfter": "現在 {{after}} トークン",
         "idleCompaction": "アイドル中にコンテキストを圧縮しました",
         "harnessSwitched": "{{from}} から {{to}} に切り替えました",
+        "changedFromCli": "コマンドラインから変更 · {{when}}",
+        "changedInChat": "このチャットで変更 · {{when}}",
+        "changedAt": "変更 · {{when}}",
         "automaticSwitchMoved": "{{account}} に切り替えました",
         "automaticSwitchOnwardMoved": "{{from}} にサインインしていません。{{to}} に切り替えました",
         "permissionNextMessage": "{{mode}} は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
@@ -24289,6 +24294,7 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "次のメッセージから {{agent}} に切り替わります",
+        "viaCli": "CLI 経由",
         "queuedMessageSwitchesTo": "キュー内のメッセージで {{agent}} に切り替わります",
         "thisServer": "このサーバー",
         "updateHostToSwitchAgents": "切り替えるには {{host}} を新しいバージョンに更新する必要があります",
@@ -26436,8 +26442,11 @@
       },
       "cookieWarning": {
         "undecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザーを閉じるか、Cookie ファイルをインポートしてください。",
+        "undecryptable_other": "{{count}} 件の Cookie を復号できませんでした。ブラウザーを閉じるか、Cookie ファイルをインポートしてください。",
         "partitionSkipped": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
-        "writeRejected": "{{count}} 件の Cookie をセッションに書き込めませんでした。"
+        "partitionSkipped_other": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
+        "writeRejected": "{{count}} 件の Cookie をセッションに書き込めませんでした。",
+        "writeRejected_other": "{{count}} 件の Cookie をセッションに書き込めませんでした。"
       },
       "actionShort": "インポート",
       "completeSubtitle": "{{browser}} のインポート概要",
@@ -26469,9 +26478,13 @@
       "canceled": "インポートがキャンセルされました。",
       "closeBrowserFirst": "{{browser}} が完全に終了していることを確認してください",
       "cookiesAppBound": "{{count}} 件の Cookie はアプリバインド暗号化を使用しているため復号できませんでした。",
+      "cookiesAppBound_other": "{{count}} 件の Cookie はアプリバインド暗号化を使用しているため復号できませんでした。",
       "cookiesKeyringUnavailable": "システムのキーリングが利用できないため、{{count}} 件の Cookie を復号できませんでした。",
+      "cookiesKeyringUnavailable_other": "システムのキーリングが利用できないため、{{count}} 件の Cookie を復号できませんでした。",
       "cookiesPartitionSkipped": "{{count}} 件の Cookie はサイトパーティションを読み取れなかったためスキップされました。",
+      "cookiesPartitionSkipped_other": "{{count}} 件の Cookie はサイトパーティションを読み取れなかったためスキップされました。",
       "cookiesUndecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザが完全に終了していることを確認してください。",
+      "cookiesUndecryptable_other": "{{count}} 件の Cookie を復号できませんでした。ブラウザが完全に終了していることを確認してください。",
       "extensions": {
         "cantImportFromBrowser": "{{browser}} から拡張機能をインポートできません。",
         "couldNotReadList": "{{browser}} の拡張機能一覧を読み取れませんでした。",
@@ -26489,6 +26502,7 @@
       "passwordsFailed": "パスワードをインポートできませんでした。",
       "passwordsFailedShort": "パスワードをインポートできませんでした",
       "passwordsUndecryptableCsvHint": "{{count}} 件の保存済みパスワードを復号できませんでした。{{browser}} から CSV をエクスポートしてインポートしてください。",
+      "passwordsUndecryptableCsvHint_other": "{{count}} 件の保存済みパスワードを復号できませんでした。{{browser}} から CSV をエクスポートしてインポートしてください。",
       "passwordsUnsupportedBrowser": "{{browser}} からパスワードを直接インポートすることはできません。"
     },
     "passkey": {
@@ -27968,7 +27982,6 @@
       "chatCopySignInLink": "サインインリンクをコピー",
       "chatFinishInBrowser": "ブラウザで完了してから、コードを貼り付けてください。",
       "chatOtherWindow": "別のウィンドウでサインインが進行中です。",
-      "chatPageDidntOpen": "ページが開きませんでしたか？",
       "chatPasteCode": "コードを貼り付け",
       "chatPasteCodeLabel": "サインイン後に Google が表示するコード、またはそのページのアドレス",
       "apiKeyGet": "APIキーを取得する",
@@ -28123,13 +28136,11 @@
       "signInAgain": "再サインイン"
     },
     "hostSignIn": {
-      "copied": "コピーしました",
       "continue": "続行",
       "copyLink": "リンクをコピー",
       "open": "オープン",
       "copyCode": "コードをコピーする",
       "cancel": "キャンセル",
-      "copyFailed": "コピーできませんでした",
       "pasteCodeHelp": "サインインすると、ページにコードが表示されます。ここに貼り付けてください。",
       "enterCode": "そのページに次のコードを入力してください：",
       "verifying": "{{host}} でサインインを完了しています…",
@@ -28205,7 +28216,6 @@
       "oldAgy": "このアカウントの使用量を読み取るには agy を更新してください",
       "notReadInactive": "このアカウントがアクティブなときに更新されます"
     },
-    "remoteScopeAccountsAddHere": "アカウントは {{value0}} に保存されます。このデバイスのブラウザでログインを完了してください。",
     "directory": {
       "active": "アクティブ",
       "addProvider": "{{provider}} アカウントを追加",
@@ -28237,7 +28247,10 @@
       "signInClaude": "Claude でサインイン",
       "signInCodex": "Codex でサインイン",
       "switch": "切り替え",
-      "usageOnly": "使用量のみ"
+      "usageOnly": "使用量のみ",
+      "openBrowser": "ブラウザを開く",
+      "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。",
+      "googleCode": "Google のコードを入力"
     }
   },
   "osDocumentOpen": {
@@ -28403,7 +28416,26 @@
       "body": "タブおよび通知アラートは引き続き動作します。",
       "gotIt": "了解"
     },
-    "inputAriaLabel": "ターミナル入力"
+    "inputAriaLabel": "ターミナル入力",
+    "close": {
+      "queuedTitle": "これらのタブでの作業を停止しますか？",
+      "queuedWarning": "確認をオフにすると、保留中のすべての終了リクエストに適用されます。",
+      "stopAll": "全 {{total}} タブを停止",
+      "chat": "チャット"
+    },
+    "find": {
+      "tooLong": "検索語を短く",
+      "invalidRegex": "無効な正規表現"
+    },
+    "sleep": {
+      "title": "ターミナルはスリープ中です",
+      "resumeThis": "このターミナルを再開"
+    },
+    "quick": {
+      "runHere": "現在のターミナルですぐに実行します。",
+      "insertHere": "現在のターミナルに挿入し、Enter キーが押されるまで待ちます。",
+      "newTabRun": "タブバーからは必ず新しいターミナルでこのコマンドを実行します。"
+    }
   },
   "fileSearch": {
     "failed": "検索失敗。もう一度お試しください",
@@ -28475,7 +28507,9 @@
       "copyTooLarge": "選択したセルが大きすぎるため、安全にコピーできません。",
       "pasteExceedsTable": "貼り付け範囲がテーブルを超えています。先に行または列を追加してください。",
       "pasteTooManyCells": "一度に貼り付けるセルの数を減らしてください。"
-    }
+    },
+    "sortedAscending": "{{column}} の昇順",
+    "sortedDescending": "{{column}} の降順"
   },
   "worktree": {
     "setupTrust": {
@@ -30449,6 +30483,13 @@
     "externalManagers": {
       "onThisComputer": "このコンピュータの {{providerLabel}}",
       "cliNotOnPath": "{{providerLabel}} のジョブが見つかりましたが、{{provider}} CLI が PATH 上にありません。"
+    },
+    "editor": {
+      "replaceTitle": "この下書きを置き換えますか？",
+      "discardTitle": "保存されていない変更を破棄しますか？",
+      "replaceDetails": "オートメーションの名前、プロンプト、スケジュール、実行漏れの猶予時間が置き換わります。",
+      "discardNamed": "「{{name}}」への変更は失われます。",
+      "discardDetails": "エディターを閉じると、この下書きは削除されます。"
     }
   },
   "codeHost": {
@@ -31103,7 +31144,7 @@
         "failed": "{{agent}} が画像を作成できませんでした。もう一度お試しください。",
         "face": "画像を生成",
         "agent": "{{agent}} で生成",
-        "needsAgent": "Codex または Grok へのサインインが必要です。"
+        "setupAgents": "画像を生成するには、Codex、Grok、Antigravity のいずれかを設定してください。"
       }
     },
     "linear": {
@@ -31965,10 +32006,8 @@
       "wslSettingUp": "セットアップ中…",
       "wslSetup": {
         "waiting": "{{distro}} を待っています…",
-        "starting": "{{distro}} を起動中",
         "installing": "Orca のサーバーを ~/.orca-remote にインストール中",
         "connecting": "接続中",
-        "findingAgents": "{{distro}} で Agent を探しています",
         "installingHint": "初回は Linux 用の Node ランタイムもダウンロードします。",
         "failedTitle": "{{distro}} をセットアップできませんでした",
         "details": "詳細",
@@ -31977,7 +32016,9 @@
         "title": "{{distro}} をホストとしてセットアップ中",
         "subtitle": "初回は 1 分ほどかかります。Windows のファイルや他のディストリビューションには影響しません。",
         "cancel": "キャンセル",
-        "failedGeneric": "ディストリビューションで Orca のサーバーが起動しませんでした。停止した原因は詳細に表示されます。"
+        "failedGeneric": "ディストリビューションで Orca のサーバーが起動しませんでした。停止した原因は詳細に表示されます。",
+        "startingDistro": "ディストリビューションを起動中",
+        "checkingAgents": "Agent を検索中"
       },
       "wslNoAgent": {
         "field": "{{distro}} に Agent がありません",
@@ -32439,7 +32480,8 @@
         "needsYou": "対応が必要な項目はありません。",
         "title": "項目はまだありません",
         "short": "項目はまだありません。{{bot}} が何かを引き受けると、ここに表示されます。",
-        "person": "{{name}} の項目はありません。"
+        "person": "{{name}} の項目はありません。",
+        "openHome": "ホームチャットを開く"
       },
       "field": {
         "chat": "チャット",
@@ -32603,7 +32645,6 @@
       "noMatches": "一致なし",
       "pausedMatches_other": "検索に一致した一時停止中のボット {{count}} 件",
       "showPaused": "一時停止中のボットを表示",
-      "show": "表示",
       "matchCount_other": "{{count}} 件一致",
       "announcement": "{{matches}}。{{paused}}",
       "pausedMatches_one": "一時停止中の一致 {{count}} 件",
@@ -32661,7 +32702,6 @@
       "onHost": "{{host}} 上",
       "title": "チャット",
       "search": "チャットとワーカーを検索",
-      "empty": "サイドチャット、Slack と Linear のスレッド、オートメーションの実行がここに表示されます。それぞれが開始したワーカーも一緒に表示されます。",
       "searchRetry": "再試行",
       "showMoreWorkers_other": "さらに {{count}} 件のワーカーを表示",
       "runningCount": "実行中 {{count}} 件",
@@ -32690,7 +32730,8 @@
       },
       "kindConnector": "{{source}} チャット",
       "moreMatches_one": "他 {{count}} 件が一致しました。絞り込むには名前の続きを入力してください。",
-      "showMoreWorkers_one": "さらに {{count}} 個のワーカーを表示"
+      "showMoreWorkers_one": "さらに {{count}} 個のワーカーを表示",
+      "emptyHint": "新しいチャットやオートメーションの実行と、それぞれのワーカーがここに表示されます。"
     },
     "needs": {
       "access": "{{person}} がアクセスをリクエストしました",
@@ -32766,7 +32807,6 @@
       "scrollRight": "右にスクロール · 非表示 {{amount}} 件",
       "title": "Bots",
       "newBot": "新規ボット",
-      "startFromScratch": "最初から作成",
       "emptyCardTitle": "あなたの AI チームメイト",
       "emptySkip": "スキップ",
       "expand": "Botsを展開",
@@ -32774,7 +32814,9 @@
       "summary": "{{action}}、ボット {{total}} 件、対応が必要 {{attention}} 件、未読 {{unread}} 件、作業中 {{working}} 件",
       "new": "新規ボットまたはグループ",
       "expandAll": "すべてのボットを展開",
-      "collapseAll": "すべてのボットを折りたたむ"
+      "collapseAll": "すべてのボットを折りたたむ",
+      "emptyCardDetail": "タスクの割り当てや作業の予約ができます。",
+      "skipHint": "このコンピュータでボットをオフにする"
     },
     "errors": {
       "nameTaken": "その名前はすでに別のボットが使っています。",
@@ -33467,7 +33509,7 @@
       "startAConversationWithThisGroupMentionBots": "このグループとの会話を始めましょう。@名前 または @everyone でボットをメンションできます。",
       "repliesValue": "返信: {{value0}}",
       "repliesPrefix": "返信:",
-      "whoAnswers": "メッセージに応答するボット",
+      "whoAnswers": "既定で返信するボット",
       "peerAsked": "{{from}} が {{to}} に質問しました",
       "peerTold": "{{from}} が {{to}} に伝えました",
       "peerFollowedUp": "{{bot}} がフォローアップしました",
@@ -33544,7 +33586,8 @@
       "continuedInNextMessage": "次のメッセージで続行しました",
       "renameThreadNeedsHostUpdate": "スレッド名を変更するには、{{host}} の Orca を更新してください。",
       "claimWindowFailed": "このグループをこのウィンドウに追加できませんでした。",
-      "attachmentsHostUnreachable": "{{host}} に接続できません。オンラインで接続されていることを確認してから、もう一度お試しください。"
+      "attachmentsHostUnreachable": "{{host}} に接続できません。オンラインで接続されていることを確認してから、もう一度お試しください。",
+      "needsTwo": "グループを作成するには、ボットを 2 つ以上作成してください。"
     },
     "import": {
       "nudgeOne": "{{app}} にボットが見つかりました。",
@@ -33574,7 +33617,6 @@
       "removePath": "{{name}} の選択を解除",
       "sendStep": "古いボットにこのメッセージを送ってください",
       "copied": "コピーしました",
-      "seeMessage": "メッセージを見る",
       "addStep": "作成したフォルダーを追加",
       "replyLabel": "その返信",
       "rowDetail": "{{app}} {{kind}}",
@@ -33583,7 +33625,8 @@
       "importing": "インポート中…",
       "fromExport": "エクスポートから",
       "back": "戻る",
-      "chooseExport": "フォルダーを選択するか、エクスポートしたファイルをここにドロップしてください。"
+      "chooseExport": "フォルダーを選択するか、エクスポートしたファイルをここにドロップしてください。",
+      "preview": "プレビュー"
     },
     "composio": {
       "connectedAs": "{{label}} として接続済み",

@@ -69,12 +69,28 @@ async function runCodexLoginProcess(
     hostCodexCommand = await resolveCodexCommandAsync()
   }
   // Reauthentication requires changed credential bytes; avoid pre-spawn UNC reads for WSL.
-  const initialAuthSnapshot = wslInfo
-    ? null
-    : readLoginAuthSnapshot(join(managedHomePath, 'auth.json'))
-  const hasAuthBaseline = !wslInfo
+  const authJsonPath = join(managedHomePath, 'auth.json')
+  const initialAuthSnapshot = wslInfo ? null : readLoginAuthSnapshot(authJsonPath)
+  const authenticated = () =>
+    !wslInfo && loginAuthChanged(initialAuthSnapshot, readLoginAuthSnapshot(authJsonPath))
   if (cancellation.isCancelled()) {
     throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
+  }
+
+  if (dependencies.copyLink && !deviceAuth) {
+    const { copyCodexLoginLink } = await import('./codex-copy-login')
+    if (cancellation.isCancelled()) {
+      throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
+    }
+    return copyCodexLoginLink({
+      command: wslInfo ? dependencies.wslCommand : (hostCodexCommand ?? 'codex'),
+      home: managedHomePath,
+      wsl: wslInfo,
+      timeoutMs: loginTimeoutMs,
+      cancellation,
+      authenticated,
+      onAuthUrl: dependencies.onAuthUrl
+    })
   }
 
   // Stock WSL distros may lack a browser opener.
@@ -85,7 +101,7 @@ async function runCodexLoginProcess(
       ? {
           command: dependencies.wslCommand,
           args: buildWslCodexLoginArgs(wslInfo.distro, wslInfo.linuxPath, {
-            orcaOpensSignInLink: dependencies.copyLink || openAuthUrl !== null
+            orcaOpensSignInLink: openAuthUrl !== null
           }),
           env: process.env,
           codexCommand: 'codex',
@@ -95,10 +111,7 @@ async function runCodexLoginProcess(
     const child = dependencies.spawn({
       command: spawnConfig.command,
       args: spawnConfig.args,
-      env:
-        dependencies.copyLink && !wslInfo
-          ? { ...spawnConfig.env, BROWSER: 'true' }
-          : spawnConfig.env,
+      env: spawnConfig.env,
       stdio: spawnConfig.interactiveLogin
         ? spawnConfig.interactiveLogin.stdio
         : ['ignore', 'pipe', 'pipe']
@@ -146,7 +159,6 @@ async function runCodexLoginProcess(
     let postAuthExitTimeout: ReturnType<typeof setTimeout> | null = null
     let postAuthKillStarted = false
     let pendingPostAuthKill: Promise<void> | null = null
-    const authJsonPath = join(managedHomePath, 'auth.json')
     const detachTimersAndListeners = (): void => {
       if (timeout) {
         clearTimeout(timeout)
@@ -197,10 +209,7 @@ async function runCodexLoginProcess(
     cancellation.setSpawnedCancel(() => {
       // Rejecting after credential changes would roll back an authenticated home.
       // Without a baseline, an existing WSL credential cannot justify refusing cancellation.
-      const alreadyAuthenticated =
-        hasAuthBaseline &&
-        loginAuthChanged(initialAuthSnapshot, readLoginAuthSnapshot(authJsonPath))
-      if (settled || alreadyAuthenticated) {
+      if (settled || authenticated()) {
         return false
       }
       settle(() => rejectPromise(new Error(CODEX_LOGIN_CANCELLED_MESSAGE)), true)
@@ -215,7 +224,7 @@ async function runCodexLoginProcess(
     // After credentials change, stop lingering Windows login processes that hold home files open.
     if (process.platform === 'win32' && !wslInfo) {
       authWatchInterval = setInterval(() => {
-        if (!loginAuthChanged(initialAuthSnapshot, readLoginAuthSnapshot(authJsonPath))) {
+        if (!authenticated()) {
           return
         }
         if (authWatchInterval) {

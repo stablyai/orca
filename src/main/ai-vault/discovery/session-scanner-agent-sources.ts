@@ -19,6 +19,7 @@ import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devi
 import { devinSessionsDbDependencyPath } from '../scanners/devin/session-scanner-devin-db'
 import { droidSettingsPathForTranscript } from '../scanners/droid/session-scanner-droid-settings'
 import { droidFactoryDir } from '../../droid/droid-factory-dir'
+import { qoderUserConfigDir } from '../../qoder/qoder-config-dir'
 import type { SessionContentDependencies } from './session-file-observation'
 import {
   kimiSessionRevision,
@@ -104,7 +105,8 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   qoder: {
     rootDirs: (options, wslHomeDirs) =>
       sessionRootDirs(
-        options.qoderProjectsDir ?? join(homedir(), '.qoder', 'projects'),
+        options.qoderProjectsDir ??
+          join(qoderUserConfigDir(process.env, homedir(), '.qoder'), 'projects'),
         wslHomeDirs,
         ['.qoder', 'projects']
       ),

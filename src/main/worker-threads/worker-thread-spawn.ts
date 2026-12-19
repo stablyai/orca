@@ -1,6 +1,7 @@
 import { basename, dirname, join } from 'node:path'
 import { Worker, type WorkerOptions } from 'node:worker_threads'
 import {
+  isBunAotExecutable,
   isBunCompiledExecutable,
   isBunVirtualPath
 } from '../../shared/runtime/bun-compiled-executable'
@@ -94,15 +95,17 @@ export function spawnWorkerThread(
     isBunCompiledExecutable()
       ? join(dirname(process.execPath), basename(filename))
       : filename
-  const worker = new Worker(resolvedFilename, {
+  const workerOptions: WorkerOptions & { smol?: boolean } = {
     ...options,
+    ...(isBunAotExecutable() ? { smol: true } : {}),
     resourceLimits: {
       codeRangeSizeMb: WORKER_CODE_RANGE_MB,
       maxYoungGenerationSizeMb: WORKER_MAX_YOUNG_GENERATION_MB,
       ...defaultHeapLimit(options.name),
       ...options.resourceLimits
     }
-  })
+  }
+  const worker = new Worker(resolvedFilename, workerOptions)
   spawned.set(worker, worker.threadId)
   try {
     observer?.spawned(worker, options.name)
