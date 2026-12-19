@@ -1,6 +1,9 @@
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type {
   Project,
   ProjectHostSetup,
+  ProjectHostSetupCloneArgs,
+  ProjectHostSetupResult,
   ProjectHostSetupExistingFolderArgs
 } from '../../../../shared/project/project-types'
 import type { DeferredCatalogIcons } from '../../../../shared/repository/appearance/deferred-catalog-icons'
@@ -34,6 +37,27 @@ export function getProjectSetupRuntimeTarget(
   return parsedHost?.kind === 'runtime'
     ? { kind: 'environment', environmentId: parsedHost.environmentId }
     : { kind: 'local' }
+}
+
+export async function cloneProjectOnHost(
+  target: RuntimeClientTarget,
+  args: ProjectHostSetupCloneArgs
+): Promise<{ repo: Repo } | { result: ProjectHostSetupResult }> {
+  // The user initiated this clone, so it may wake an idle-stopped WSL host.
+  const options = { timeoutMs: 10 * 60_000, wake: true }
+  if (args.projectAzureTransport) {
+    // Only the operation that registers the checkout can link its alternate Git transport.
+    return callRuntimeRpc<{ result: ProjectHostSetupResult }>(
+      target,
+      'projectHostSetup.clone',
+      args,
+      options
+    )
+  }
+  const cloneArgs = { url: args.url, destination: args.destination, folderName: args.folderName }
+  return target.kind === 'local'
+    ? { repo: await window.api.repos.clone(cloneArgs) }
+    : callRuntimeRpc<{ repo: Repo }>(target, 'repo.clone', cloneArgs, options)
 }
 
 /** Null for SSH hosts: setup refuses them before a folder check could matter. */

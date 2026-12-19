@@ -97,12 +97,18 @@ export class RuntimeRepositoryCloneController {
   }
 
   async clone(
+    ...args: Parameters<RuntimeRepositoryCloneController['cloneWithRegistration']>
+  ): Promise<Repo> {
+    return (await this.cloneWithRegistration(...args)).repo
+  }
+
+  async cloneWithRegistration(
     url: string,
     destination: string,
     executionHostId?: ExecutionHostId | null,
     folderName?: string,
     cancellation?: CloneCancellation
-  ): Promise<Repo> {
+  ): Promise<{ repo: Repo; created: boolean }> {
     if (!this.deps.getStore()) {
       throw new Error('runtime_unavailable')
     }
@@ -147,7 +153,7 @@ export class RuntimeRepositoryCloneController {
     typedClonePath: string,
     executionHostId?: ExecutionHostId | null,
     cancellation?: CloneCancellation
-  ): Promise<Repo> {
+  ): Promise<{ repo: Repo; created: boolean }> {
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
@@ -184,7 +190,7 @@ export class RuntimeRepositoryCloneController {
     cancellation?.signal.throwIfAborted()
     if (reused) {
       cancellation?.seal()
-      return reused
+      return { repo: reused, created: false }
     }
 
     await ensureCloneDestination(trimmedDestination)
@@ -250,27 +256,24 @@ export class RuntimeRepositoryCloneController {
     }
 
     savedPathKeys = await getSavedProjectPathKeys(typedClonePath)
-    const existing = findSaved()
-    if (existing) {
+    const finishExisting = async (existing: Repo) => {
       const conversion = await resolveClonedFolderConversion(store, existing)
       const current = findSaved()
-      if (
-        current &&
+      if (!current || current.id !== existing.id || current.path !== existing.path) {
+        return undefined
+      }
+      const convert =
         conversion &&
-        findExtraFolderWorkspaceIds(current, store.getAllWorktreeMeta()).length === 0 &&
-        current.path === existing.path &&
         isFolderRepo(current) &&
-        runtimeRepoIsRegistrationCandidate(current, executionHostId)
-      ) {
-        const updated = store.updateRepo(current, { kind: 'git', ...conversion })
-        if (updated) {
-          return this.finalizeRegisteredRepo(store, updated)
-        }
-      }
-      // Recloning replaced the project root; invalidate cached worktree/authorized-root answers from before it returned.
-      if (current) {
-        return this.finalizeRegisteredRepo(store, current)
-      }
+        findExtraFolderWorkspaceIds(current, store.getAllWorktreeMeta()).length === 0
+      const updated = convert ? store.updateRepo(current, { kind: 'git', ...conversion }) : null
+      // Recloning invalidates cached worktree and authorized-root answers.
+      return this.finalizeRegisteredRepo(store, updated ?? current)
+    }
+    const existing = findSaved()
+    const restored = existing && (await finishExisting(existing))
+    if (restored) {
+      return restored
     }
     // cloneRepo validated and cloned locally; runtime row stamps do not change where files live.
     // Register Git's checkout path so the clone stays its own selected checkout.
@@ -280,6 +283,13 @@ export class RuntimeRepositoryCloneController {
       kind: 'git',
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
+    // A registration can be replaced while folder conversion yields. Never await after the last empty lookup.
+    for (let concurrent = findSaved(); concurrent; concurrent = findSaved()) {
+      const registered = await finishExisting(concurrent)
+      if (registered) {
+        return registered
+      }
+    }
     const repo: Repo = {
       id: randomUUID(),
       path: repoPath,
@@ -292,16 +302,19 @@ export class RuntimeRepositoryCloneController {
       externalWorktreeVisibilityLegacy: false
     }
     store.addRepo(repo)
-    await this.finalizeRegisteredRepo(store, repo)
-    return store.getRepo(repo.id) ?? repo
+    return this.finalizeRegisteredRepo(store, repo, true)
   }
 
-  private async finalizeRegisteredRepo(store: RuntimeStore, repo: Repo): Promise<Repo> {
+  private async finalizeRegisteredRepo(
+    store: RuntimeStore,
+    repo: Repo,
+    created = false
+  ): Promise<{ repo: Repo; created: boolean }> {
     await prepareLocalWorktreeRootForRepo(store, repo)
     invalidateAuthorizedRootsCache()
     this.deps.invalidateResolvedWorktrees()
     this.deps.invalidateWorktreeScan(repo.id)
     this.deps.notifyReposChanged()
-    return repo
+    return { repo: created ? (store.getRepo(repo.id) ?? repo) : repo, created }
   }
 }

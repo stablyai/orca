@@ -1,5 +1,15 @@
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import {
+  azureSetupTransport,
+  isAzureSetupKey
+} from '../../shared/project/host-setup/azure-setup-remote'
+import { GIT_REMOTE_PROJECT_ID_PREFIX } from '../../shared/project/host-setup/project-host-setup-projection'
 import { normalizeExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
+import type {
+  Project,
+  ProjectHostSetup,
+  ProjectHostSetupExistingFolderArgs
+} from '../../shared/project/project-types'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -42,19 +52,57 @@ export async function resolveProjectIdSelector(
   client: RuntimeClient,
   projectSelector: string
 ): Promise<string> {
+  return (await resolveSelectedProject(client, projectSelector))?.id ?? projectSelector
+}
+
+async function resolveSelectedProject(
+  client: RuntimeClient,
+  projectSelector: string
+): Promise<Project | undefined> {
   let projects: Project[]
   try {
     projects = (await client.call<{ projects: Project[] }>('project.list')).result.projects
   } catch {
     // Failed name lookup must not prevent a valid id from reaching the server.
-    return projectSelector
+    return undefined
   }
-  if (projects.some((project) => project.id === projectSelector)) {
-    return projectSelector
+  const exact = projects.find((project) => project.id === projectSelector)
+  if (exact) {
+    return exact
   }
   const named = projects.filter((project) => matchesName(project.displayName, projectSelector))
   assertProjectNameUnambiguous(named, projectSelector)
-  return named[0]?.id ?? projectSelector
+  return named[0]
+}
+
+/** A fresh paired server has no source remote. Verify an explicit Azure ID against the caller's desktop. */
+export async function resolveSetupProjectSelector(
+  client: RuntimeClient,
+  selector: string
+): Promise<Pick<ProjectHostSetupExistingFolderArgs, 'projectId' | 'projectAzureTransport'>> {
+  const selected = await resolveSelectedProject(client, selector)
+  if (selected || !client.isRemote || !selector.startsWith(GIT_REMOTE_PROJECT_ID_PREFIX)) {
+    return { projectId: selected?.id ?? selector }
+  }
+  const key = selector.slice(GIT_REMOTE_PROJECT_ID_PREFIX.length)
+  if (!isAzureSetupKey(key)) {
+    return { projectId: selector }
+  }
+  const timeoutMs = 1000
+  const verifySource = async () => {
+    const { RuntimeClient } = await import('../runtime/client.js')
+    const desktop = new RuntimeClient(client.userDataPath, timeoutMs, null, null)
+    const { result } = await desktop.call<{ projects: Project[] }>(
+      'project.list',
+      { deferInlineIcons: true },
+      { timeoutMs, skipRestartWait: true }
+    )
+    const source = result.projects.find((project) => project.id === selector)
+    return azureSetupTransport(source?.gitRemoteIdentity, key)
+  }
+  // A restarting desktop should not stall exact matches on the target.
+  const transport = await withTimeout(verifySource(), timeoutMs, undefined)
+  return { projectId: selector, ...(transport ? { projectAzureTransport: transport } : {}) }
 }
 
 function assertProjectNameUnambiguous(named: readonly Project[], projectSelector: string): void {

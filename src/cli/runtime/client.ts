@@ -204,7 +204,7 @@ export class RuntimeClient {
     const { metadata, response } = await sendLocalRuntimeRequest<TResult>({
       userDataPath: this.userDataPath,
       fence: this.runtimeSourceFence,
-      restartWait: this.restartWait,
+      restartWait: this.restartWait.forRequest(options?.skipRestartWait),
       method,
       params,
       timeoutMs: effectiveTimeoutMs,

@@ -11,6 +11,8 @@ export type OrchestrationContractProbe = {
 }
 
 export type RuntimeCallOptions = {
+  /** A best-effort local read must not keep the CLI alive through a desktop restart. */
+  skipRestartWait?: true
   timeoutMs?: number
   signal?: AbortSignal
   legacyTerminalPrompt?: true

@@ -92,7 +92,7 @@ export async function detectGitRemoteIdentity(
 }
 
 export async function readCurrentGitRemoteIdentity(
-  repo: Pick<Repo, 'path' | 'kind' | 'gitRemoteIdentity'>
+  repo: Pick<Repo, 'path' | 'kind' | 'gitRemoteIdentity' | 'linkedAzureRemoteKey'>
 ): Promise<Pick<Repo, 'gitRemoteIdentity'>> {
   if (repo.kind === 'folder') {
     return { gitRemoteIdentity: null }
@@ -102,5 +102,8 @@ export async function readCurrentGitRemoteIdentity(
   if (probe.status === 'resolved') {
     return { gitRemoteIdentity: probe.identity }
   }
-  return { gitRemoteIdentity: probe.status === 'no-remote' ? null : repo.gitRemoteIdentity }
+  return {
+    gitRemoteIdentity:
+      probe.status === 'no-remote' || repo.linkedAzureRemoteKey ? null : repo.gitRemoteIdentity
+  }
 }
