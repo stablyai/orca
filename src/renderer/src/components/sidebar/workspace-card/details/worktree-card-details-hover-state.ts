@@ -6,6 +6,8 @@ export function useWorktreeCardDetailsHoverControl() {
   const [open, setOpen] = useState(false)
   const [contextMenuOpen, setContextMenuOpenState] = useState(false)
   const contextMenuOpenRef = useRef(false)
+  const [newTabMenuOpen, setNewTabMenuOpenState] = useState(false)
+  const newTabMenuOpenRef = useRef(false)
   const [openMenu, setOpenMenuState] = useState<WorktreeCardDetailMenu | null>(null)
   const openMenuRef = useRef<WorktreeCardDetailMenu | null>(null)
   const pendingHoverCloseRef = useRef(false)
@@ -24,7 +26,7 @@ export function useWorktreeCardDetailsHoverControl() {
   }, [setOpenMenu])
 
   const handleHoverOpenChange = useCallback((next: boolean) => {
-    if (next && contextMenuOpenRef.current) {
+    if (next && (contextMenuOpenRef.current || newTabMenuOpenRef.current)) {
       return
     }
     // Why: portaled detail menus sit outside HoverCardContent — keep the card
@@ -49,6 +51,17 @@ export function useWorktreeCardDetailsHoverControl() {
     (next: boolean) => {
       contextMenuOpenRef.current = next
       setContextMenuOpenState(next)
+      if (next) {
+        closeHover()
+      }
+    },
+    [closeHover]
+  )
+
+  const setNewTabMenuOpen = useCallback(
+    (next: boolean) => {
+      newTabMenuOpenRef.current = next
+      setNewTabMenuOpenState(next)
       if (next) {
         closeHover()
       }
@@ -97,6 +110,8 @@ export function useWorktreeCardDetailsHoverControl() {
     hoverOpen: open || Boolean(openMenu),
     contextMenuOpen,
     setContextMenuOpen,
+    newTabMenuOpen,
+    setNewTabMenuOpen,
     reviewMenuOpen: openMenu === 'review',
     handleHoverOpenChange,
     handleIssueMenuOpenChange: (next: boolean) => setDetailMenuOpen('issue', next),

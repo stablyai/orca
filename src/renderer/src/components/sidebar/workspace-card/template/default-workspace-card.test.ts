@@ -325,4 +325,74 @@ describe('default workspace card', () => {
     expect(drawn).toContain('Title')
     expect(drawn).not.toContain('Row')
   })
+
+  it('draws NewTabQuickAction with the trailing cover marker and yields to DeleteQuickAction', () => {
+    for (const style of ['v2', 'new', 'classic', 'compact']) {
+      const expectedMarker =
+        style === 'v2' || style === 'new' ? 'delete-covers-status' : 'delete-covers-end'
+      const withNewTab = flatten(
+        compiled.render(
+          {
+            ws: {
+              kind: 'git',
+              title: 'feat-a',
+              name: 'feat-a',
+              branch: 'feat/a',
+              identity: 'feat/a'
+            },
+            options: { style, show: allShown, detailsRow: true },
+            links: { count: 0 },
+            ports: { count: 0 },
+            place: { deleteQuickAction: false, newTabQuickAction: true },
+            host: { kind: 'local' }
+          },
+          null
+        ).content
+      )
+      expect(
+        withNewTab.some(({ node }) => node.el === 'NewTabQuickAction'),
+        style
+      ).toBe(true)
+      expect(
+        withNewTab.some(({ node }) => node.el === 'DeleteQuickAction'),
+        style
+      ).toBe(false)
+      expect(
+        withNewTab.some(({ node }) => node.props.marker === expectedMarker),
+        style
+      ).toBe(true)
+
+      const withDelete = flatten(
+        compiled.render(
+          {
+            ws: {
+              kind: 'git',
+              title: 'feat-a',
+              name: 'feat-a',
+              branch: 'feat/a',
+              identity: 'feat/a'
+            },
+            options: { style, show: allShown, detailsRow: true },
+            links: { count: 0 },
+            ports: { count: 0 },
+            place: { deleteQuickAction: true, newTabQuickAction: false },
+            host: { kind: 'local' }
+          },
+          null
+        ).content
+      )
+      expect(
+        withDelete.some(({ node }) => node.el === 'NewTabQuickAction'),
+        style
+      ).toBe(false)
+      expect(
+        withDelete.some(({ node }) => node.el === 'DeleteQuickAction'),
+        style
+      ).toBe(true)
+      expect(
+        withDelete.some(({ node }) => node.props.marker === expectedMarker),
+        style
+      ).toBe(true)
+    }
+  })
 })

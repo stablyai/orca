@@ -15,6 +15,7 @@ import {
   WorktreeCardSparseBadge
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
+import { WorktreeCardNewTabQuickAction } from '../identity/WorktreeCardNewTabQuickAction'
 import { Badge } from '@/components/ui/badge'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -337,6 +338,9 @@ export const CARD_IDENTITY_PARTS = {
       onPointerDown={card.stopQuickActionPointerPropagation}
       onClick={card.handleWorkspaceQuickAction}
     />
+  )),
+  NewTabQuickAction: part([], (_props, _children, card) => (
+    <WorktreeCardNewTabQuickAction card={card} />
   )),
   MetaRepoBadge: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (
