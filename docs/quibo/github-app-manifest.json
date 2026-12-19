@@ -1,0 +1,25 @@
+{
+  "name": "Quibo Factory",
+  "url": "https://github.com/omarjesusperezortiz/quibo",
+  "description": "Reads pull request, check and issue status for the Quibo factory panels.",
+  "public": false,
+  "hook_attributes": {
+    "url": "https://example.invalid/github/webhook",
+    "active": false
+  },
+  "default_permissions": {
+    "metadata": "read",
+    "pull_requests": "read",
+    "checks": "read",
+    "statuses": "read",
+    "issues": "read"
+  },
+  "default_events": [
+    "pull_request",
+    "pull_request_review",
+    "check_run",
+    "check_suite",
+    "status",
+    "issues"
+  ]
+}
