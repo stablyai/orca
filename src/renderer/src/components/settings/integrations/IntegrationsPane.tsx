@@ -1,3 +1,4 @@
+import { GitCodeIntegrationCard } from '../../integrations/source-control/GitCodeIntegrationCard'
 import { useState } from 'react'
 import { Collapsible } from '../../ui/collapsible'
 import { IntegrationRowOpen } from '../../integrations/presentation/integration-card-shell'
@@ -121,6 +122,9 @@ export function IntegrationsPane({
           </ProviderRow>
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.azuredevops}>
             <AzureDevOpsIntegrationCard {...reviewCardProps} />
+          </ProviderRow>
+          <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.gitcode}>
+            <GitCodeIntegrationCard {...reviewCardProps} />
           </ProviderRow>
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.gitea}>
             <GiteaIntegrationCard {...reviewCardProps} />

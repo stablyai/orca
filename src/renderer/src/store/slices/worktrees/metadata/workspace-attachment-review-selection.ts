@@ -18,11 +18,19 @@ export function hasExplicitWorkspaceReviewSelection(updates: Partial<WorktreeMet
   )
 }
 
+export function getGitCodeReviewUrls(items: WorktreeMeta['linkedItems']): string[] {
+  return (items ?? []).flatMap((item) =>
+    item.provider === 'gitcode' && item.type === 'pr' && item.url ? [item.url] : []
+  )
+}
+
 export function getWorkspaceReviewRefreshHints(
   updates: Partial<WorktreeMeta>,
   workspace: Worktree | undefined
 ) {
+  const [linkedGitCodePRUrl] = getGitCodeReviewUrls(updates.linkedItems ?? workspace?.linkedItems)
   return {
+    ...(linkedGitCodePRUrl ? { linkedGitCodePRUrl } : {}),
     linkedGitHubPR: getHostedReviewLinkForMetaRefresh(updates, workspace, 'linkedPR'),
     linkedGitLabMR: getHostedReviewLinkForMetaRefresh(updates, workspace, 'linkedGitLabMR'),
     linkedBitbucketPR: getHostedReviewLinkForMetaRefresh(updates, workspace, 'linkedBitbucketPR'),

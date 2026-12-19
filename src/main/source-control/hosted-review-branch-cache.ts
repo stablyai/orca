@@ -8,7 +8,10 @@ import type {
   HostedReviewForBranchOutcome,
   HostedReviewInfo
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
-import { cachedHostedReviewOutcome } from '../../shared/source-control/hosted-review/hosted-review-contracts'
+import {
+  cachedHostedReviewOutcome,
+  isTerminalGitCodeReview
+} from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { isActiveBranch, noteActiveClaim } from './hosted-review-active-branch-claims'
 import {
   lookupCapacityRefusal,
@@ -62,6 +65,7 @@ export function hostedReviewBranchCacheKey(identity: HostedReviewBranchCacheIden
     identity.branch,
     // Each linked id selects a different lookup, so it belongs in the identity.
     identity.linkedGitHubPR ?? '',
+    identity.linkedGitCodePRUrl ?? '',
     identity.fallbackGitHubPR ?? '',
     identity.linkedGitLabMR ?? '',
     identity.linkedBitbucketPR ?? '',
@@ -283,7 +287,8 @@ export async function readHostedReviewBranchCache(
 
   // Stale reviews still block duplicates; stale absence cannot authorize creation.
   const canServeStale = (entry: CacheEntry): boolean =>
-    !(options.requireFreshAbsence === true && entry.review === null)
+    !options.requireFreshAbsence ||
+    (entry.review !== null && !isTerminalGitCodeReview(entry.review))
   const settleForCaller = async (promise: Promise<HostedReviewForBranchOutcome>) => {
     try {
       return await promise

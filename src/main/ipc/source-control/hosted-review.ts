@@ -137,6 +137,7 @@ export function registerHostedReviewHandlers(
           }
         : undefined
     const input = {
+      repositoryRoute: args.repositoryRoute,
       provider: args.provider,
       base: args.base,
       head: args.head,

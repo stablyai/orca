@@ -14,6 +14,7 @@ export type HostedReviewProvider =
   | 'gitlab'
   | 'bitbucket'
   | 'azure-devops'
+  | 'gitcode'
   | 'gitea'
   | 'unsupported'
 
@@ -49,11 +50,16 @@ export type HostedReviewInfo = {
   githubRepository?: GitHubRepositoryIdentity
   /** GitLab project the merge request was read from; absent on older runtimes and other providers. */
   gitlabProject?: GitLabProjectRef
+  gitCodeParentLookupFailure?: GitCodeConnectionStatus['access']
   // Mirror PRInfo containment proof so merged-review cache checks retain confirmed worktree heads.
   confirmedContainedHeadOid?: string
   /** Target branch name for review-created worktree compare-base repair. */
   baseRefName?: string
   conflictSummary?: PRConflictSummary
+}
+
+export function isTerminalGitCodeReview(review: HostedReviewInfo | null): boolean {
+  return review?.provider === 'gitcode' && (review.state === 'closed' || review.state === 'merged')
 }
 
 export type HostedReviewForBranchArgs = {
@@ -67,6 +73,7 @@ export type HostedReviewForBranchArgs = {
   /** Desktop IPC-only owner guard; runtime RPC callers omit this field. */
   repoOwnerExecutionHostId?: string
   branch: string
+  linkedGitCodePRUrl?: string
   linkedGitHubPR?: number | null
   fallbackGitHubPR?: number | null
   linkedGitLabMR?: number | null
@@ -117,7 +124,10 @@ export type HostedReviewSummary = {
   url: string
 }
 
+export type HostedReviewRepositoryRoute = { source: string; target: string }
+
 export type CreateHostedReviewInput = {
+  repositoryRoute?: HostedReviewRepositoryRoute
   provider: HostedReviewProvider
   base: string
   head?: string
@@ -231,9 +241,25 @@ export type HostedReviewCreationNextAction =
 /** Only accepted provider lookups yield found/not_found. Unavailable marks skipped/swallowed lookups and cannot prove no review exists. */
 export type HostedReviewLookupOutcome = 'found' | 'not_found' | 'unavailable'
 
+export type GitCodeConnectionStatus = {
+  host: string
+  account: string | null
+  repository: string | null
+  access:
+    | 'not-installed'
+    | 'no-repository'
+    | 'readable'
+    | 'unauthorized'
+    | 'forbidden'
+    | 'not-found'
+    | 'unavailable'
+}
+
 export type HostedReviewCreationEligibility = {
+  repositoryRoute?: HostedReviewRepositoryRoute
+  gitCodeAccessFailure?: GitCodeConnectionStatus['access']
   provider: HostedReviewProvider
-  review: HostedReviewSummary | null
+  review: (HostedReviewSummary & { checks?: Pick<HostedReviewInfo, 'status' | 'mergeable'> }) | null
   canCreate: boolean
   blockedReason: HostedReviewCreationBlockedReason
   nextAction: HostedReviewCreationNextAction

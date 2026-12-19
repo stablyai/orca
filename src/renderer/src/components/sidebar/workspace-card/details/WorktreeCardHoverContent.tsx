@@ -1,3 +1,5 @@
+import { matchWorkspaceReferenceReview } from '../review/workspace-reference-details'
+import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import React from 'react'
 import { Pencil, StickyNote } from 'lucide-react'
 import { HoverCardContent } from '@/components/ui/hover-card'
@@ -102,6 +104,9 @@ export function WorktreeCardHoverContent({
     onOpenLinearIssueInOrca
   })
 
+  const storedReview = getReadonlyWorkspaceAttachments(workspace).find((item) =>
+    matchWorkspaceReferenceReview(item, review)
+  )
   return (
     <>
       <span className="contents" onClick={(event) => event.stopPropagation()}>
@@ -145,7 +150,13 @@ export function WorktreeCardHoverContent({
                 onReviewMenuOpenChange={handleReviewMenuOpenChange}
                 onOpenReviewInOrca={onOpenReviewInOrca}
                 onOpenLink={onOpenLink}
-                onUnlinkReview={onUnlinkReview}
+                onUnlinkReview={
+                  storedReview && onUnlinkReview
+                    ? () => onUnlinkReview(storedReview)
+                    : review?.provider === 'gitcode'
+                      ? undefined
+                      : onUnlinkReview
+                }
                 closeHover={closeHover}
               />
 

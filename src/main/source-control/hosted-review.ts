@@ -22,7 +22,11 @@ import {
 function reviewLinkForProvider(
   input: Parameters<typeof readHostedReviewForBranch>[0],
   provider: ForgeProviderId
-): { linkedReviewNumber?: number | null; fallbackReviewNumber?: number | null } {
+): {
+  linkedReviewNumber?: number | null
+  fallbackReviewNumber?: number | null
+  linkedReviewUrl?: string
+} {
   switch (provider) {
     case 'github':
       return {
@@ -35,6 +39,8 @@ function reviewLinkForProvider(
       return { linkedReviewNumber: input.linkedBitbucketPR ?? null }
     case 'azure-devops':
       return { linkedReviewNumber: input.linkedAzureDevOpsPR ?? null }
+    case 'gitcode':
+      return input.linkedGitCodePRUrl ? { linkedReviewUrl: input.linkedGitCodePRUrl } : {}
     case 'gitea':
       return { linkedReviewNumber: input.linkedGiteaPR ?? null }
   }
@@ -52,6 +58,7 @@ export async function readHostedReviewForBranch(
     executionHostId: ExecutionHostId
     branch: string
     creationBaseBranch?: string
+    linkedGitCodePRUrl?: string
     linkedGitHubPR?: number | null
     fallbackGitHubPR?: number | null
     linkedGitLabMR?: number | null
@@ -66,10 +73,11 @@ export async function readHostedReviewForBranch(
     requireFreshAbsence?: boolean
   } & HostedReviewExecutionOptions
 ): Promise<HostedReviewForBranchOutcome> {
-  const branchName = input.branch.replace(/^refs\/heads\//, '')
+  const branchName = input.branch.replace(/^refs\/heads\//, '').trim()
   // Detached HEAD skips branch lookup but still permits exact provider ids.
   if (
     !branchName &&
+    !input.linkedGitCodePRUrl &&
     input.linkedGitHubPR == null &&
     input.fallbackGitHubPR == null &&
     input.linkedGitLabMR == null &&
@@ -129,6 +137,15 @@ export async function readHostedReviewForBranch(
           })
           return null
         }
+        const link = reviewLinkForProvider(input, provider.id)
+        if (
+          !branchName &&
+          !link.linkedReviewUrl &&
+          link.linkedReviewNumber == null &&
+          link.fallbackReviewNumber == null
+        ) {
+          return null
+        }
         const providerOptions = provider.id === 'github' ? resolvedInput : input
         if (input.userRefresh === true && provider.id === 'gitea') {
           await forgetGiteaPullRequestReads({
@@ -147,7 +164,7 @@ export async function readHostedReviewForBranch(
             : {}),
           currentHeadOid: headOid,
           ...(input.userRefresh === true ? { userRefresh: true } : {}),
-          ...reviewLinkForProvider(input, provider.id)
+          ...link
         })
       }
     )

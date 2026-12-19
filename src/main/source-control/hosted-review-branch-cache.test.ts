@@ -37,3 +37,23 @@ describe('hosted review branch cache head sensitivity', () => {
     await expect(lookupsAcrossHeadMove('github', '/repo/github-closed')).resolves.toBe(1)
   })
 })
+
+it('propagates a failed creation lookup after a terminal GitCode review', async () => {
+  const identity = {
+    repoPath: '/repo/gitcode-closed',
+    executionHostId: 'local' as const,
+    branch: 'main'
+  }
+  await readHostedReviewBranchCache(identity, { headOid: 'abc' }, async () =>
+    closedReview('gitcode')
+  )
+  await expect(
+    readHostedReviewBranchCache(
+      identity,
+      { headOid: 'abc', force: true, requireFreshAbsence: true },
+      async () => {
+        throw new Error('refresh unavailable')
+      }
+    )
+  ).rejects.toThrow('refresh unavailable')
+})

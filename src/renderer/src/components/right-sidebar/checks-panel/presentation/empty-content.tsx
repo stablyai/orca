@@ -1,3 +1,4 @@
+import { ChecksPanelReviewDescription } from './checks-panel-review-description'
 import { githubCreationImageUploadAddress } from '@/components/github/github-creation-image-upload-address'
 import React from 'react'
 import { Button } from '@/components/ui/button'
@@ -273,14 +274,12 @@ export function ChecksPanelEmptyContent({
             <DetachedHeadBadge display={detachedHeadDisplay} side="bottom" />
           </div>
         )}
-        <div className="text-sm font-medium text-foreground">{emptyStateCopy.title}</div>
-        <div className="mt-1 text-xs text-muted-foreground">{emptyStateCopy.description}</div>
-        {!refreshFailure && reviewState.detail ? (
-          <div className="mt-1 text-xs text-muted-foreground">{reviewState.detail}</div>
-        ) : null}
-        {!refreshFailure && reviewStateAutoRetryText ? (
-          <div className="mt-1 text-xs text-muted-foreground">{reviewStateAutoRetryText}</div>
-        ) : null}
+        <ChecksPanelReviewDescription
+          emptyStateCopy={emptyStateCopy}
+          hostedReviewCreation={hostedReviewCreation}
+          detail={refreshFailure ? null : reviewState.detail}
+          retryText={refreshFailure ? null : reviewStateAutoRetryText}
+        />
         {!operationInProgress && createComposerOpen ? (
           <div className="mt-4 border-t border-border pt-3">
             <CreateHostedReviewComposer
@@ -304,6 +303,7 @@ export function ChecksPanelEmptyContent({
               setBody={setPrBody}
               draft={prDraft}
               setDraft={setPrDraft}
+              repositoryRoute={model.repositoryRoute}
               stackedCreationSupported={prStackedCreationSupported}
               stackParentReview={stackParentReview}
               baseQuery={prBaseQuery}

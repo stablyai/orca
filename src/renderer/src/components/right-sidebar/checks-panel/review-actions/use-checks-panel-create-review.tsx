@@ -133,7 +133,8 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
               value0: hostedReviewCreateCopy.reviewLabel
             }
           )
-        : !baseBranch || hostedReviewBaseMatchesHead(base, branch)
+        : !baseBranch ||
+            hostedReviewBaseMatchesHead(base, branch, hostedReviewCreation?.repositoryRoute)
           ? translate(
               'auto.components.right.sidebar.SourceControl.ae743199cd',
               'Choose a different base branch before creating a {{value0}}.',
@@ -171,6 +172,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
         }
         const createInput = {
           repoId: repo.id,
+          repositoryRoute: hostedReviewCreation?.repositoryRoute,
           provider: hostedReviewCreateProvider,
           base,
           head: normalizeHostedReviewHeadRef(branch),
@@ -190,10 +192,13 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
         const panelShowsReview = model.mountedRef.current && isCurrentCreateRequest()
         if (result.ok) {
           const foreground = createdReviewIsForeground(activeWorktreeId, panelShowsReview)
-          await handlePullRequestCreated(
+          const linked = await handlePullRequestCreated(
             { provider: hostedReviewCreateProvider, number: result.number, url: result.url },
             panelShowsReview
           )
+          if (!linked.ok) {
+            showCreateError(linked.error)
+          }
           if (prCreationDefaults.openAfterCreate && foreground) {
             openAppHttpLink(result.url, { worktreeId: activeWorktreeId })
           }
@@ -232,10 +237,13 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
             }
           )
           if (number) {
-            await handlePullRequestCreated(
+            const linked = await handlePullRequestCreated(
               { provider: hostedReviewCreateProvider, number, url: result.existingReview.url },
               panelShowsReview
             )
+            if (!linked.ok) {
+              showCreateError(linked.error)
+            }
             if (activePullRequestGenerationKey) {
               updatePullRequestGenerationRecord(
                 activePullRequestGenerationKey,
@@ -289,6 +297,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
       hostedReviewCreateCopy.titleLabel,
       hostedReviewCreateProvider,
       hostedReviewCreation?.blockedReason,
+      hostedReviewCreation?.repositoryRoute,
       model.mountedRef,
       panelContextKey,
       prBase,

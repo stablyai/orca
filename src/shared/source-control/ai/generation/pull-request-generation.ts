@@ -42,6 +42,7 @@ const PROVIDER_LABELS: Record<HostedReviewProvider, string> = {
   gitlab: 'GitLab',
   bitbucket: 'Bitbucket',
   'azure-devops': 'Azure DevOps',
+  gitcode: 'GitCode',
   gitea: 'Gitea',
   unsupported: 'hosted-review'
 }

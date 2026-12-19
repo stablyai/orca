@@ -935,6 +935,7 @@
     "folderWorkspace.getPathStatus",
     "folderWorkspace.show",
     "folderWorkspace.update",
+    "gitcode.testConnection",
     "github.project.clearItemField",
     "github.project.listAccessible",
     "github.project.listViews",

@@ -13,6 +13,7 @@ import {
   getWorkspaceAttachmentKey,
   getWorkspaceAttachmentUrlScope
 } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import { parseWorkspaceReferenceUrl } from '../../../../../../shared/workspace-attachments/workspace-reference-identity'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
 import { parseGitLabIssueOrMRLink } from '../../../../../../shared/new-workspace/gitlab-links'
 import { parseLinearIssueInput } from '../../../../../../shared/linear/links'
@@ -62,6 +63,7 @@ export function workspaceAttachmentProviderLabel(item: WorkspaceAttachment): str
     jira: 'Jira',
     bitbucket: 'Bitbucket',
     'azure-devops': 'Azure DevOps',
+    gitcode: 'GitCode',
     gitea: 'Gitea'
   }
   return labels[item.provider]
@@ -88,6 +90,13 @@ export function parseWorkspaceAttachmentInput(
   const jira = parseJiraIssueUrl(value)
   const linear = parseLinearIssueInput(value)
   if (/^https?:\/\//i.test(value)) {
+    if (/^https?:\/\/(?:www\.)?gitcode\.com(?:[:/?#]|$)/i.test(value)) {
+      try {
+        return parseWorkspaceReferenceUrl(value, 'gitcode')
+      } catch {
+        return null
+      }
+    }
     if (github) {
       return { provider: 'github', type: github.type, number: github.number, url: value }
     }

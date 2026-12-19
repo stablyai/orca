@@ -1,3 +1,4 @@
+import type { HostedReviewRepositoryRoute } from './hosted-review-contracts'
 import type { BaseRefSearchResult } from '../../repository/repo-types'
 
 // Match one namespace so the branch name's own prefixes survive.
@@ -27,8 +28,17 @@ export function hostedReviewBaseLabel(ref: string): string {
   return hostedReviewBaseNeedsRemoteNames(ref) ? ref.trim() : normalizeHostedReviewBaseRef(ref)
 }
 
-export function hostedReviewBaseMatchesHead(base: string, head: string): boolean {
+export function isCrossRepositoryReview(route?: HostedReviewRepositoryRoute): boolean {
+  return route !== undefined && route.source !== route.target
+}
+
+export function hostedReviewBaseMatchesHead(
+  base: string,
+  head: string,
+  route?: HostedReviewRepositoryRoute
+): boolean {
   return (
+    !isCrossRepositoryReview(route) &&
     !hostedReviewBaseNeedsRemoteNames(base) &&
     normalizeHostedReviewBaseRef(base) === normalizeHostedReviewHeadRef(head)
   )

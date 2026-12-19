@@ -25,7 +25,8 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import {
   hostedReviewProviderSupportsDraft,
-  type HostedReviewProvider
+  type HostedReviewProvider,
+  type HostedReviewRepositoryRoute
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
   hostedReviewBaseLabel,
@@ -67,6 +68,7 @@ export type CreateHostedReviewComposerProps = {
   setBody: (value: string) => void
   draft: boolean
   setDraft: (value: boolean) => void
+  repositoryRoute?: HostedReviewRepositoryRoute
   stackedCreationSupported: boolean
   stackParentReview: HostedReviewStackParent | null
   baseQuery: string
@@ -106,6 +108,7 @@ export function CreateHostedReviewComposer({
   setBody,
   draft,
   setDraft,
+  repositoryRoute,
   stackedCreationSupported,
   stackParentReview,
   baseQuery,
@@ -150,7 +153,7 @@ export function CreateHostedReviewComposer({
     setStackSelection({ key: stackSelectionKey ?? '', enabled })
   }
   const strippedBranch = normalizeHostedReviewHeadRef(branch)
-  const baseSameAsBranch = hostedReviewBaseMatchesHead(base, branch)
+  const baseSameAsBranch = hostedReviewBaseMatchesHead(base, branch, repositoryRoute)
   const createDisabled =
     imageUploadPending ||
     primaryAction.disabled ||
@@ -263,6 +266,11 @@ export function CreateHostedReviewComposer({
           ) : null}
         </div>
 
+        {repositoryRoute && (
+          <p className="break-all text-xs text-muted-foreground">
+            {repositoryRoute.source}:{branch} → {repositoryRoute.target}:{normalizedBase}
+          </p>
+        )}
         <CreateHostedReviewComposerFields
           imageUpload={imageUpload}
           copy={copy}
