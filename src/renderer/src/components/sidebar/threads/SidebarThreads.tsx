@@ -19,6 +19,11 @@ import { ThreadDoneButton, DoneHeader, ThreadCard } from './ThreadCard'
 import { ThreadDestinationPicker } from './ThreadDestinationPicker'
 import type { ThreadDestination } from './start-thread'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import {
+  captureWorkspaceSelection,
+  isWorkspaceSelected
+} from '@/lib/workspace/ownership/active-workspace-host'
 import { appStoreActions } from '@/store/actions'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
@@ -189,6 +194,7 @@ export default function SidebarThreads({
       if (saved) {
         cancelPendingBotThreadOpen()
         const intent = watchChatOpenIntent()
+        const selection = captureWorkspaceSelection(useAppStore.getState())
         const stale = createThreadOwnerChangeCheck(saved.host)
         const cancelled = () => token !== request.current || stale()
         void loadReopener()
@@ -197,7 +203,7 @@ export default function SidebarThreads({
           )
           .finally(intent.stop)
           .catch((error) => {
-            if (cancelled()) {
+            if (cancelled() || !isWorkspaceSelected(useAppStore.getState(), selection)) {
               return
             }
             toast.error(
