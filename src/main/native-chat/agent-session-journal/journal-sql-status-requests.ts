@@ -24,6 +24,7 @@ import { codexBrowserCompletionTitle } from '../../../shared/agent-session/journ
 import { antigravityUserDisplayText } from '../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
+import { notificationQuestion } from '../../../shared/notifications/agent-notification-preview'
 import { resolveQuietSqlAssistant } from './journal-sql-quiet-answer'
 
 export type JournalRequestStatus = {
@@ -31,6 +32,7 @@ export type JournalRequestStatus = {
   latestPrompt: string
   latestRequest: StructuredAgentSessionLatestRequest | null
   lastAssistantMessage?: string
+  desktopQuestion?: string
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
 }
@@ -180,15 +182,18 @@ export function readJournalSqlRequestStatus(
         latestTurnOrdinal
       })
     : { assistant, quietAnswer: false }
-  const lastAssistantMessage = normalizeOptionalField(
-    botSession ? stripQuietBotMarker(resolved.assistant) : resolved.assistant,
-    AGENT_STATUS_MAX_FIELD_LENGTH
-  )
+  const reply = botSession ? stripQuietBotMarker(resolved.assistant) : resolved.assistant
+  const lastAssistantMessage = normalizeOptionalField(reply, AGENT_STATUS_MAX_FIELD_LENGTH)
+  const desktopQuestion =
+    latestRequest?.turnState === 'completed' && !resolved.quietAnswer
+      ? notificationQuestion(reply)
+      : undefined
   return {
     hasRequest: true,
     latestPrompt: normalizePromptField(prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''),
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
+    ...(desktopQuestion ? { desktopQuestion } : {}),
     ...(resolved.quietAnswer ? { quietAnswer: true as const } : {})
   }
 }

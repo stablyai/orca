@@ -32,6 +32,46 @@ describe('buildNotificationOptions', () => {
     expect(longPlain.startsWith('Done: word ') && longPlain.endsWith('…')).toBe(true)
   })
 
+  it('reserves the localized verdict for a named desktop tab without adding its name to phone text', () => {
+    const request = {
+      source: 'agent-task-complete',
+      agentState: 'blocked',
+      worktreeLabel: 'long workspace '.repeat(8),
+      desktopTabLabel: 'Release notes'
+    } as const
+    const desktop = buildNotificationOptions(
+      request,
+      (key, fallback) => (key.endsWith('.needsInput') ? 'awaiting review' : fallback),
+      'desktop'
+    )
+    expect(desktop.title).toContain(request.desktopTabLabel)
+    expect(desktop.title).toMatch(/awaiting review$/)
+    expect(desktop.title.length).toBeLessThanOrEqual(44)
+    expect(buildNotificationOptions(request).title).not.toContain(request.desktopTabLabel)
+  })
+
+  it('drops the dangling link when a host has clipped a Markdown reply inside its destination', () => {
+    const result = buildNotificationOptions(
+      {
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: '**Build passed.** [Details](https://example.com/rep…'
+      },
+      undefined,
+      'desktop'
+    )
+    expect(result.body).toBe('Build passed.')
+  })
+
+  it('keeps the complete decision when clipping would drop the question after a long preamble', () => {
+    const question = `${'The report is ready. '.repeat(12)}Should I [publish](https://example.com) it?`
+    const result = buildNotificationOptions(
+      { source: 'agent-task-complete', agentState: 'blocked', agentPendingPrompt: { question } },
+      undefined,
+      'desktop'
+    )
+    expect(result.body).toBe('Should I publish it?')
+  })
+
   it('resolves Slack mentions safely and strips Markdown on replies and pending prompts', () => {
     const slack = build({
       agentRepliesInSlack: true,

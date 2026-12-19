@@ -244,6 +244,7 @@ function dispatchStructuredAttention(
           ...getNotificationWorkspaceLabels(state, request.workspaceId, tabLabel),
           notificationSourceId: notificationSourceForOwner(owner, state),
           terminalTitle: tabLabel,
+          desktopTabLabel: tabLabel,
           isActiveWorktree: request.workspaceIsActive,
           ...(row?.agentType ? { agentType: row.agentType } : {}),
           agentState: news.agentState,

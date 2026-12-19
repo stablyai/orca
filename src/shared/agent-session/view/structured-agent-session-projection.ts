@@ -22,6 +22,7 @@ import {
 } from '../journal/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionAwaitedQuestion, AgentSessionStatusSummary } from '../agent-session-wire'
+import { notificationQuestion } from '../../notifications/agent-notification-preview'
 import { structuredAgentSessionAwaitedPrompt } from './structured-agent-session-awaited-prompt'
 import { agentJournalLinkageFields } from '../journal/agent-session-journal-producer'
 import { itemBlocks } from './structured-agent-session-item-blocks'
@@ -213,6 +214,8 @@ export function projectStructuredAgentSessionStatusState(
   owesWork: boolean
   /** Item ids of the approvals and questions waiting on the user: what makes the status `attention`. */
   pendingPromptIds: string[]
+  /** Local delivery only. Never include in the published status summary. */
+  desktopQuestion?: string
 } {
   const latestPrompt = latestStructuredAgentSessionPrompt(items)
   if (!hasStructuredAgentSessionRequest(items, submissions, currentFence)) {
@@ -236,10 +239,14 @@ export function projectStructuredAgentSessionStatusState(
       )
     : undefined
   const workingSends = status === 'working' ? submissions : []
-  const lastAssistantMessage = normalizeOptionalField(
-    currentStructuredAgentSessionAnswer(items, workingSends, bodyOf, botSession, currentFence),
-    AGENT_STATUS_MAX_FIELD_LENGTH
+  const reply = currentStructuredAgentSessionAnswer(
+    items,
+    workingSends,
+    bodyOf,
+    botSession,
+    currentFence
   )
+  const lastAssistantMessage = normalizeOptionalField(reply, AGENT_STATUS_MAX_FIELD_LENGTH)
   const latestRequest = latestStructuredAgentSessionRequest(items, submissions, bodyOf)
   // Only idle sessions report a finished-request verdict.
   const request = status === 'idle' ? latestRequest : null
@@ -253,7 +260,15 @@ export function projectStructuredAgentSessionStatusState(
   )
   const pending =
     status === 'attention' ? items.filter(pendingStructuredAgentSessionPrompt(scope)) : []
+  const first = pending[0]?.body
+  const desktopQuestion =
+    status === 'idle'
+      ? notificationQuestion(reply)
+      : first?.kind === 'question'
+        ? notificationQuestion(first.question)
+        : undefined
   return {
+    ...(desktopQuestion ? { desktopQuestion } : {}),
     latestRequest,
     owesWork:
       status !== 'idle' && owesStructuredAgentSessionWork(items, submissions, currentFence, scope),

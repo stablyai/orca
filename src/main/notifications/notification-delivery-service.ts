@@ -11,6 +11,7 @@ import {
   notificationNeedsSlackReplyCheck
 } from '../ipc/notifications/notification-options'
 import { translateMain } from '../i18n/main-i18n'
+import { takeDesktopQuestion } from './desktop-notification-question'
 import { reserveNotificationCooldown } from '../../shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
@@ -146,9 +147,11 @@ export function createNotificationDeliveryService(
         request.agentState
       )
 
-      let notificationOptions: ReturnType<typeof buildNotificationOptions> | undefined
-      const readNotificationOptions = (): ReturnType<typeof buildNotificationOptions> => {
-        if (!notificationOptions) {
+      let notificationArgs: NotificationDispatchRequest | undefined
+      const readNotificationOptions = (
+        target: 'shared' | 'desktop' = 'shared'
+      ): ReturnType<typeof buildNotificationOptions> => {
+        if (!notificationArgs) {
           const sessionId = request.structuredOrigin?.sessionId
           const agentRepliesInSlack =
             sessionId &&
@@ -156,18 +159,18 @@ export function createNotificationDeliveryService(
             deps.repliesInSlack?.(sessionId)
               ? true
               : undefined
-          notificationOptions = buildNotificationOptions(
+          notificationArgs =
             agentRepliesInSlack || (isBotSession && !request.agentBotSession)
               ? {
                   ...request,
                   ...(agentRepliesInSlack ? { agentRepliesInSlack: true as const } : {}),
                   ...(isBotSession ? { agentBotSession: true as const } : {})
                 }
-              : request,
-            translateMain
-          )
+              : request
         }
-        return notificationOptions
+        const question = target === 'desktop' && takeDesktopQuestion(notificationArgs)
+        const options = buildNotificationOptions(notificationArgs, translateMain, target)
+        return question ? { ...options, body: question } : options
       }
 
       // Desktop focus need not silence phones; execution hosts retire their own delivered alerts.
@@ -269,7 +272,7 @@ export function createNotificationDeliveryService(
 
       const reservation = deps.reserveNative?.(request)
       const deliverNative = () =>
-        deliverNativeAndRecord(request, readNotificationOptions(), settings, reservation)
+        deliverNativeAndRecord(request, readNotificationOptions('desktop'), settings, reservation)
       try {
         // macOS swallows denied/undecided notifications; allow the renderer fallback instead.
         const result =

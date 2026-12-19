@@ -66,6 +66,14 @@ function statusAfter(...texts: string[]) {
 
 const MARKER = '::browser-complete{title="Checked the browser settings"}'
 
+it('keeps a late decision for the desktop without replacing the shared status preview', () => {
+  const intro = 'The comparison is complete. '.repeat(9)
+  const status = statusAfter(`${intro}**Should I publish the report?**`)
+  expect(status.lastAssistantMessage).toMatch(/^The comparison is complete\./)
+  expect(status.lastAssistantMessage).not.toContain('publish')
+  expect(status.desktopQuestion).toBe('Should I publish the report?')
+})
+
 it('previews the reply before a Codex browser completion marker', () => {
   expect(statusAfter('All set.', MARKER).lastAssistantMessage).toBe('All set.')
 })

@@ -30,7 +30,7 @@ import {
 } from '@/attention/bot-spawned-agent'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { canonicalOrchestrationForRow } from '../../../runtime/agent-orchestration/visible-agent-orchestration'
-import { readNotificationPaneTitle } from './read-notification-pane-title'
+import { readNotificationPaneTitle, readNotificationTabLabel } from './read-notification-pane-title'
 import { isSupersededAgentCompletionSnapshot } from '../agent-completion/agent-completion-snapshot-staleness'
 import { isAutoApprovedAntigravityPermission } from './antigravity-auto-approved-permission'
 import type {
@@ -260,6 +260,9 @@ export function dispatchTerminalNotification(
         notificationSourceId: notificationSourceForOwner(owner, state),
         terminalTitle: terminalTitle ?? undefined,
         isActiveWorktree: request.workspaceIsActive,
+        ...(event.source === 'agent-task-complete'
+          ? { desktopTabLabel: readNotificationTabLabel(state, worktreeId, event.paneKey) }
+          : {}),
         ...agentSnapshot
       },
       sound,

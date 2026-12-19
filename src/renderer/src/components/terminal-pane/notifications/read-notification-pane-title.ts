@@ -9,7 +9,10 @@ import {
   resolveRuntimePaneTitleLeafId,
   resolveRuntimePaneTitleLeafIdFromSparseSlots
 } from '../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
-import { resolveTerminalTabTitle } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import {
+  resolveTabNameSource,
+  resolveTerminalTabTitle
+} from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { AppState } from '../../../store/types'
 import { readLiveRuntimePaneTitles } from '../../../store/keyed-subscriptions/live-tab-title-store'
 import { getFirstTerminalTab } from '../../../store/terminals/ownership/terminal-tab-owner-index'
@@ -70,6 +73,30 @@ function resolvePaneTitleForLeaf(
     return entries[0][1] || null
   }
   return null
+}
+
+export function readNotificationTabLabel(
+  state: AppState,
+  worktreeId: string,
+  paneKey: string | undefined
+): string | undefined {
+  const pane = paneKey && parsePaneKey(paneKey)
+  const tab = pane && getFirstTerminalTab(state.tabsByWorktree, pane.tabId)
+  if (!tab || tab.worktreeId !== worktreeId) {
+    return undefined
+  }
+  // Exclude the live OSC title and first-prompt stand-ins from lock-screen text.
+  return (
+    resolveTabNameSource(
+      {
+        customTitle: tab.customTitle,
+        quickCommandLabel: tab.quickCommandLabel,
+        sessionTitle: tab.aiVaultTitle?.kind === 'named' ? tab.aiVaultTitle : null,
+        liveTitle: ''
+      },
+      false
+    ) || undefined
+  )
 }
 
 /** The pane's live title, as the sidebar names it: a single-pane tab falls back to its tab title. */

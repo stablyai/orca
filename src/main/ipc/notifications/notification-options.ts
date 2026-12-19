@@ -8,6 +8,12 @@ import { markdownPlainText } from '../../../shared/markdown/markdown-plain-text'
 import { quietBotResultText } from '../../../shared/bot-quiet-result'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
+  desktopAgentTitle,
+  notificationQuestion,
+  NOTIFICATION_BODY_PREVIEW_MAX_LENGTH,
+  NOTIFICATION_MARKDOWN_SCAN_LIMIT
+} from '../../../shared/notifications/agent-notification-preview'
+import {
   buildAgentFailureNotificationText,
   type NotificationTranslator
 } from './agent-failure-notification-body'
@@ -16,13 +22,11 @@ const englishNotificationCopy: NotificationTranslator = (_key, fallback) => fall
 
 const NOTIFICATION_AGENT_LABEL_MAX_LENGTH = 40
 const NOTIFICATION_TITLE_CONTEXT_MAX_LENGTH = 80
-const NOTIFICATION_BODY_PREVIEW_MAX_LENGTH = 180
-// Bound Markdown stripping on huge replies while leaving ample headroom before the 180-char cut.
-const NOTIFICATION_MARKDOWN_SCAN_LIMIT = 4_096
 
 export function buildNotificationOptions(
   args: NotificationDispatchRequest,
-  translate: NotificationTranslator = englishNotificationCopy
+  translate: NotificationTranslator = englishNotificationCopy,
+  target: 'shared' | 'desktop' = 'shared'
 ): { title: string; body: string; silent?: boolean } {
   if (args.source === 'terminal-bell') {
     const attention = translate('notifications.bell.attentionRequested', 'Attention requested')
@@ -58,7 +62,11 @@ export function buildNotificationOptions(
     }
   }
 
-  const richOptions = buildAgentTaskCompleteNotificationOptions(args, translate)
+  const richOptions = buildAgentTaskCompleteNotificationOptions(
+    args,
+    translate,
+    target === 'desktop'
+  )
   if (richOptions) {
     return richOptions
   }
@@ -95,7 +103,8 @@ function fillNotificationPlaceholders(
 
 function buildAgentTaskCompleteNotificationOptions(
   args: NotificationDispatchRequest,
-  translate: NotificationTranslator
+  translate: NotificationTranslator,
+  desktop: boolean
 ): { title: string; body: string } | null {
   if (!hasAgentNotificationSnapshot(args)) {
     return null
@@ -108,10 +117,12 @@ function buildAgentTaskCompleteNotificationOptions(
   const worktreeContext = formatNotificationWorktreeContext(args, translate)
   const statusText = formatAgentNotificationStatusText(args, translate)
 
+  const status = `${agentLabel} ${statusText}`
+  const title = `${worktreeContext} - ${status}`
   return {
-    title: `${worktreeContext} - ${agentLabel} ${statusText}`,
+    title: desktop ? desktopAgentTitle(args, title, status) : title,
     body:
-      buildAgentTaskCompleteRichBody(args, translate) ??
+      buildAgentTaskCompleteRichBody(args, translate, desktop) ??
       fillNotificationPlaceholders(
         translate('notifications.agentTaskComplete.fallbackBody', '{{agentLabel}} {{statusText}}.'),
         { agentLabel, statusText }
@@ -181,13 +192,14 @@ function hasAgentNotificationSnapshot(args: NotificationDispatchRequest): boolea
 
 function buildAgentTaskCompleteRichBody(
   args: NotificationDispatchRequest,
-  translate: NotificationTranslator
+  translate: NotificationTranslator,
+  desktop: boolean
 ): string | null {
   const failure = agentFailureSentence(args, translate)
   if (failure) {
     return failure
   }
-  const pending = buildAgentPendingBody(args, translate)
+  const pending = buildAgentPendingBody(args, translate, desktop)
   if (pending !== undefined) {
     return pending
   }
@@ -201,6 +213,24 @@ function buildAgentTaskCompleteRichBody(
     const plain = args.agentRepliesInSlack
       ? transformWithPlainSlackMentions(bounded, markdownPlainText)
       : markdownPlainText(bounded)
+    if (desktop) {
+      const question = notificationQuestion(reply)
+      if (question) {
+        return question
+      }
+      // A host preview can end inside a Markdown link before the Markdown parser sees it.
+      const preview = plain.slice(0, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH)
+      if (
+        plain.length > preview.length ||
+        bounded.lastIndexOf('[') > bounded.lastIndexOf(']') ||
+        bounded.lastIndexOf('](') > bounded.lastIndexOf(')')
+      ) {
+        const whole = preview.match(/^(.+\p{Sentence_Terminal})(?=\s|$)/u)?.[1]
+        if (whole) {
+          return whole
+        }
+      }
+    }
     // Markup-only replies (e.g. a horizontal rule) fall back to the status line, not an older tool call.
     return normalizeNotificationText(plain, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH) || null
   }
@@ -209,7 +239,8 @@ function buildAgentTaskCompleteRichBody(
 
 function buildAgentPendingBody(
   args: NotificationDispatchRequest,
-  translate: NotificationTranslator
+  translate: NotificationTranslator,
+  desktop: boolean
 ): string | null | undefined {
   const pending = args.agentPendingPrompt
   if (!pending) {
@@ -217,6 +248,10 @@ function buildAgentPendingBody(
   }
   if ('question' in pending) {
     const raw = pending.question?.trim()
+    const question = desktop && notificationQuestion(raw)
+    if (question) {
+      return question
+    }
     return raw
       ? normalizeNotificationText(
           markdownPlainText(sliceAtCodeUnitLimit(raw, NOTIFICATION_MARKDOWN_SCAN_LIMIT)),

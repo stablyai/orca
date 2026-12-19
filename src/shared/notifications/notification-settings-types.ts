@@ -112,6 +112,8 @@ export type NotificationDispatchRequest = {
   /** Legacy senders may still provide this; project labels are now always shown. */
   hasMultipleActiveRepos?: boolean
   terminalTitle?: string
+  /** Stable tab name for desktop banners. A live terminal title may contain a command. */
+  desktopTabLabel?: string
   isActiveWorktree?: boolean
   agentType?: AgentType
   agentState?: AgentStatusState

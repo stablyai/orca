@@ -22,6 +22,7 @@ import {
   readJournalSqlTurnFailure
 } from './journal-sql-status-requests'
 import { readJournalSqlOpenAsyncQuestion } from './journal-sql-status-async-questions'
+import { notificationQuestion } from '../../../shared/notifications/agent-notification-preview'
 import { structuredAgentSessionAwaitedPrompt } from '../../../shared/agent-session/view/structured-agent-session-awaited-prompt'
 
 export type { JournalStatusState } from './journal-status-state'
@@ -114,7 +115,15 @@ export function readJournalSqlStatusState(
     turnOutcome === 'failure' ? readJournalSqlTurnFailure(state, floor, request) : undefined
   const openAsyncQuestion = readJournalSqlOpenAsyncQuestion(state, floor)
   const awaited = status === 'attention' ? structuredAgentSessionAwaitedPrompt(actionable) : {}
+  const first = actionable[0]?.body
+  const desktopQuestion =
+    status === 'attention' && first?.kind === 'question'
+      ? notificationQuestion(first.question)
+      : status === 'idle'
+        ? requests.desktopQuestion
+        : undefined
   return {
+    ...(desktopQuestion ? { desktopQuestion } : {}),
     latestRequest: requests.latestRequest,
     ...(turnFailure ? { turnFailure } : {}),
     ...(requests.quietAnswer ? { quietAnswer: true as const } : {}),

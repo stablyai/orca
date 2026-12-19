@@ -1,6 +1,7 @@
 // Derive attention edges on the host so background chats work without a renderer reader.
 // Completion and prompt events are live-only; late subscribers receive no replay.
 
+import { rememberDesktopQuestion } from '../../../notifications/desktop-notification-question'
 import { chatAwaitsPerson, chatTurnRunning } from './chat-turn-running'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
@@ -214,6 +215,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     baseline.asksOnlyQuestions = asksOnlyQuestions
     baseline.latestState = state
     const settled = this.settledCompletion(sessionId, session, state, baseline, usageLimitCut)
+    rememberDesktopQuestion(sessionId, session.params.location, cursor, state, raised, settled)
     if (settled) {
       const { completion, held, heard } = settled
       completion.journalCursor = cursor
