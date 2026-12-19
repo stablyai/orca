@@ -17,12 +17,15 @@ export const LOGO_TILES: {
   readonly filled: Readonly<Record<string, string>>
 } = {
   brand: {
+    discord: '#5865f2',
     linear: DARK_TILE,
     vercel: DARK_TILE,
     sentry: '#362d59',
     context7: '#007a55',
     neon: '#000000',
-    supabase: '#1c1c1c'
+    supabase: '#1c1c1c',
+    granola: '#b2c248',
+    intercom: DARK_TILE
   },
   composio: {
     composio: '#000000',

@@ -1,32 +1,72 @@
 import { signalProcessTree } from '@orca/process-host/process-tree-termination'
 import {
   JournalLegacyRetentionError,
-  JournalLegacyIneligibleError
+  JournalLegacyIneligibleError,
+  JournalLegacyFileLockError
 } from './journal-legacy-retention-error'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import { spawnProcess } from '@orca/process-host'
-import { createRequire } from 'node:module'
 import { access, constants } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
-import { currentWorkerEntryLayout } from '../../worker-threads/worker-thread-entry-path'
+import { dirname, join } from 'node:path'
+import type { z } from 'zod'
+import { legacyJournalDeleteFailureSchema } from '../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
+import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import {
+  installSiblingDir,
+  installSiblingRequire
+} from '../../../shared/runtime/install-sibling-require'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot
+} from '../../worker-threads/worker-thread-entry-path'
 
 export async function journalLegacyFileLockPath(): Promise<string> {
   const name = process.platform === 'win32' ? 'journal-file-lock.exe' : 'journal-file-lock'
+  const siblingCandidate = join(installSiblingDir(__dirname), 'bin', name)
+  if (isBunStandaloneRuntime()) {
+    try {
+      await access(siblingCandidate)
+      return siblingCandidate
+    } catch {
+      return join(dirname(process.execPath), 'bin', name)
+    }
+  }
   const layout = currentWorkerEntryLayout(__dirname)
   if (layout.isPackaged && layout.resourcesPath) {
     return join(layout.resourcesPath, 'bin', name)
   }
-  const require = createRequire(__filename)
+  try {
+    await access(siblingCandidate)
+    return siblingCandidate
+  } catch {
+    // Fall through to node-pty build output or dev checkout.
+  }
+  const require = installSiblingRequire(__filename)
   const staged = join(dirname(require.resolve('node-pty/package.json')), 'build', 'Release', name)
   try {
     await access(staged)
     return staged
   } catch {
-    return resolve('native/journal-file-lock/.build', name)
+    // Never resolve relative to process.cwd(): a cloned repo could plant native/journal-file-lock/.build there.
+    const checkoutRoot = resolveDevCheckoutRoot(layout)
+    return checkoutRoot ? join(checkoutRoot, 'native/journal-file-lock/.build', name) : staged
   }
 }
 
 const RETIRE_GRACE_MS = 60_000
+
+type DeleteFailure = z.infer<typeof legacyJournalDeleteFailureSchema>
+
+function helperFailure(output: string): DeleteFailure | undefined {
+  const match = /^(?:locked\n(?:retired\n)?)?failed ([a-z]+) ([A-Za-z]+)\n$/.exec(
+    output.replace(/\r\n/g, '\n')
+  )
+  const parsed = legacyJournalDeleteFailureSchema.safeParse({
+    delete_step: match?.[1],
+    delete_errno: match?.[2]
+  })
+  return parsed.success ? parsed.data : undefined
+}
 
 /** Lock mode waits for exit before source access; metadata failures can settle immediately. */
 async function startLegacyHelper(
@@ -58,6 +98,7 @@ async function startLegacyHelper(
   child.stderr.on('error', () => {})
   child.stderr.resume()
   let exited = false
+  let output = ''
   let closing: Promise<void> | undefined
   let forceTimer: ReturnType<typeof setTimeout> | undefined
   const ready = Promise.withResolvers<void>()
@@ -83,7 +124,7 @@ async function startLegacyHelper(
             ? new JournalLegacyIneligibleError('legacy storage or file identity is unsupported')
             : code === 7
               ? new JournalLegacyRetentionError('legacy companions still hold data')
-              : new Error('legacy journal lock is unavailable')
+              : new JournalLegacyFileLockError(helperFailure(output))
         ready.reject(error)
         reject(error)
       }
@@ -128,10 +169,10 @@ async function startLegacyHelper(
   if (signal.aborted) {
     abort()
   }
-  let output = ''
   let retired = false
   child.stdout.on('data', (chunk: Buffer) => {
-    output += chunk.toString()
+    // Keep one extra byte to distinguish an oversized reply from a complete one.
+    output = (output + chunk.subarray(0, 65 - output.length).toString()).slice(0, 65)
     const lines = output.replace(/\r\n/g, '\n')
     if (lines === (check ? 'eligible\n' : 'locked\n')) {
       ready.resolve()

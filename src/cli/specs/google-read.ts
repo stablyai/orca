@@ -33,8 +33,9 @@ export const GOOGLE_READ_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['ref'],
     notes: [
       AS_OWNER,
+      "A Gmail link with /u/N/ (the browser's account slot) needs --account when more than one Google account is connected.",
       'A long thread comes in pages of about 16,000 characters; the last line gives the --offset for the next.',
-      'Each message lists its attachments as gmail:att:… refs; --download saves one (up to 2.9 MB) to --out, or under its own name here.',
+      'Each message lists its attachments as gmail:att:… refs; --download saves one (up to 2.9 MB) to --out, or under its own name here (numbered when taken); open the path it prints.',
       CONTENT
     ],
     examples: [
@@ -48,9 +49,10 @@ export const GOOGLE_READ_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca calendar list [--from <day|time>] [--to <day|time>] [--calendar <id|name>] [--page <token>] [--account <email>] [--json]  |  orca calendar list --calendars',
     allowedFlags: [...GLOBAL_FLAGS, 'from', 'to', 'calendar', 'calendars', 'page', 'account'],
+    booleanFlags: ['calendars'],
     notes: [
       AS_OWNER,
-      'Starts with "Now:" in the calendar’s own time zone. Days are YYYY-MM-DD in that zone, and --to includes its day; a time needs its offset (2026-11-03T09:00:00-05:00).',
+      'Starts with "Now:" in the calendar’s own time zone. Days are YYYY-MM-DD in that zone, and --to includes its day; a time is in that zone too (2026-11-03T09:00) unless it carries an offset.',
       'Repeating events show as single occurrences. Each line: ref, time, title, replies, place and Meet link.',
       '--calendars lists the calendars this account sees; --calendar picks one by id or name.',
       CONTENT

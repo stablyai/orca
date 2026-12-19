@@ -10,7 +10,13 @@ import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/app-version'
+import { parseCodexCliVersion } from '../../../../shared/agent-launch/startup/codex-cli-installation'
+import type { CodexLaunchAccountBinding } from '../codex-app-server-connection-types'
 import type { CodexAppServerLaunch } from '../codex-app-server-connection'
+import { parseTomlKeyPath } from '../../configuration/toml/config-toml-key-path'
+
+const THREAD_UNLOAD_DELAY = 'thread_unload_delay_secs'
 
 /** Per-chat keys: each thread gets them through shell_environment_policy.set, never the shared env. */
 const PER_CHAT_ENV_KEYS = [
@@ -21,11 +27,31 @@ const PER_CHAT_ENV_KEYS = [
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
 ] as const
 
+export type CodexSharedServerFreshStartCheck = (
+  chatLaunch: CodexAppServerLaunch,
+  serverLaunch: CodexAppServerLaunch
+) => Promise<(() => Error | null) | null>
+
+export type CodexSharedServerOpenOptions = {
+  sessionId: string
+  /** Its run may outlive this app; false for a chat whose tools end with it (a bot's). */
+  keepable?: boolean
+  /** skills/extraRoots/set replaces the whole process's list, so the roots are part of the key. */
+  skillRoots: readonly string[]
+  /** What the launch's `codex --version` reported; part of the drain generation. */
+  codexVersion?: string | null
+  start?: { startedFor: string | undefined; passive: boolean; current: () => boolean } | undefined
+  freshStart?: CodexSharedServerFreshStartCheck
+  launchAccount?: CodexLaunchAccountBinding
+}
+
 export type CodexSharedServerSpec = {
   key: string
+  codexVersion?: string | null
   launch: CodexAppServerLaunch
   /** This chat's own identity values, set on each of its threads' commands instead. */
   chatEnv: Readonly<Record<string, string>>
+  launchAccount?: CodexLaunchAccountBinding
 }
 
 /** Drain generation: the version this launch's `codex --version` reported, plus the mtimes of the
@@ -53,13 +79,24 @@ async function launchGeneration(
 export async function codexSharedServerSpec(
   launch: CodexAppServerLaunch,
   skillRoots: readonly string[],
-  codexVersion: string | null = null
+  codexVersion: string | null = null,
+  launchAccount?: CodexLaunchAccountBinding
 ): Promise<CodexSharedServerSpec> {
   const generation = await launchGeneration(launch, codexVersion)
+  const configs = configValues(launch.args)
+  const version = parseCodexCliVersion(codexVersion)
+  // Codex otherwise keeps an idle unsubscribed writer beyond the resume retry budget.
+  const args =
+    version &&
+    compareAppVersions(version, '0.154.0') >= 0 &&
+    launch.args.at(-1) === 'app-server' &&
+    !configs.some((value) => parseTomlKeyPath(value)?.segments[0] === THREAD_UNLOAD_DELAY)
+      ? [...launch.args.slice(0, -1), '-c', `${THREAD_UNLOAD_DELAY}=0`, 'app-server']
+      : launch.args
   // A --config value may be a path Codex resolves from its folder, so such a launch keeps its own.
-  const cwd = configValues(launch.args).some((value) => !isOrcaHooksState(value))
+  const cwd = configs.some((value) => !isOrcaHooksState(value))
     ? launch.cwd
-    : homedir()
+    : sharedServerFolder(launch)
   const env = { ...launch.env }
   const chatEnv: Record<string, string> = {}
   for (const key of PER_CHAT_ENV_KEYS) {
@@ -75,7 +112,7 @@ export async function codexSharedServerSpec(
       JSON.stringify({
         command: launch.command,
         generation,
-        args: launch.args,
+        args,
         env: Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
         envToDelete,
         skillRoots,
@@ -85,11 +122,22 @@ export async function codexSharedServerSpec(
     .digest('hex')
   return {
     key,
+    codexVersion: version,
     // Otherwise the stock CLI runs the same from any folder, and a worktree cwd would pin that
     // folder (Windows can't delete it) for every chat on the server.
-    launch: { command: launch.command, args: launch.args, cwd, env, envToDelete },
-    chatEnv
+    launch: { command: launch.command, args, cwd, env, envToDelete },
+    chatEnv,
+    ...(launchAccount ? { launchAccount } : {})
   }
+}
+
+/** Codex reads `<folder>/.codex/config.toml` as project config unless that folder is CODEX_HOME,
+ *  so a server started in home under another CODEX_HOME would load the user's ~/.codex twice. */
+function sharedServerFolder(launch: CodexAppServerLaunch): string {
+  const codexHome = launch.env?.CODEX_HOME
+  return codexHome && isAbsolute(codexHome) && !launch.envToDelete?.includes('CODEX_HOME')
+    ? codexHome
+    : homedir()
 }
 
 function configValues(args: readonly string[]): string[] {

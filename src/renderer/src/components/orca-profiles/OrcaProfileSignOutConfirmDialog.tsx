@@ -9,22 +9,42 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 
 export function OrcaProfileSignOutConfirmDialog({
   open,
   onOpenChange,
   onConfirm,
-  signingOut
+  signingOut,
+  returnFocusTo
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onConfirm: () => void
   signingOut: boolean
+  /**
+   * Where focus goes when the dialog closes, for a dialog opened from a menu row rather than its own trigger. Resolved
+   * at close time, so the caller can fall back when its own button has gone.
+   */
+  returnFocusTo?: () => HTMLElement | null
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[420px]">
+      <DialogContent
+        className="sm:max-w-[420px]"
+        onCloseAutoFocus={
+          returnFocusTo
+            ? (event) =>
+                restoreFocusOnClose(event, () => {
+                  const active = document.activeElement
+                  if (!active?.isConnected || active === document.body) {
+                    returnFocusTo()?.focus({ preventScroll: true })
+                  }
+                })
+            : undefined
+        }
+      >
         <DialogHeader>
           <DialogTitle>
             {t('auto.components.orca.profiles.signout.confirm.title', 'Sign out of Orca?')}

@@ -1,19 +1,37 @@
 // One item as its view shows it, read by uid (so any item opens, however old): the item, its newest
 // Activity page with older pages on demand, and each change after appended, never re-read whole.
 // It paints at once from the list's row or the last read of it, then reads what changed since.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { mergeBotItemEvents } from '../../../../../shared/bots/bot-item-merge'
+import {
+  addBotItemViewReread,
+  rereadBotItemViews
+} from '../../../../../shared/bots/bot-item-view-rereads'
 import { showBotItem } from './use-bot-items'
+
+export type OwnerCheckResult = 'present' | 'deleted' | 'failed'
+// A bot-scoped not_found can mean the item moved to another group member.
+export const BotItemOwnerCheck = createContext<(() => Promise<OwnerCheckResult>) | null>(null)
 
 export type BotItemViewRead = {
   item: BotItem | null
   events: BotItemEvent[]
   /** False while the item shows from its list row and its Activity is still being read. */
   eventsRead: boolean
+  /** True once this view's own read has landed; a reopened item paints first from an older read. */
+  refreshed: boolean
   /** Older events wait behind Show earlier. */
   hasEarlier: boolean
   failed: boolean
@@ -46,8 +64,14 @@ function keepShown(key: string, loaded: Loaded | null): void {
   }
 }
 
+/** Re-reads what changed on the item in each of its open views, as a host's change notice does. */
+export function rereadBotItemView({ hostId, id }: BotRef, uid: string): void {
+  rereadBotItemViews(`${hostId}\0${id}\0${uid}`)
+}
+
 /** `listed`: the item's list row, shown until the first read of its Activity lands. */
 export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotItemViewRead {
+  const checkOwner = useContext(BotItemOwnerCheck)
   const { hostId, id } = bot
   const key = `${hostId}\0${id}\0${uid}`
   const [loaded, setLoaded] = useState<Loaded | null>(
@@ -56,13 +80,34 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
       (listed ? { item: listed, events: [], earlierCursor: null, eventsRead: false } : null)
   )
   const [failed, setFailed] = useState(false)
+  const [earlierFailed, setEarlierFailed] = useState(false)
   const [deleted, setDeleted] = useState(false)
+  const [refreshed, setRefreshed] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const current = useRef<Loaded | null>(null)
+  // The activity and its cursors belong to the UID. Only the owner-specific read starts over.
+  const [ownerId, setOwnerId] = useState(id)
+  if (ownerId !== id) {
+    setOwnerId(id)
+    setFailed(false)
+    setEarlierFailed(false)
+    setDeleted(false)
+    setRefreshed(false)
+    if (loaded) {
+      const { description, doneMeans, closeNote } = loaded.item
+      const item = listed
+        ? { ...loaded.item, ...listed, description, doneMeans, closeNote }
+        : { ...loaded.item, owner: { botId: id, name: null } }
+      setLoaded({ ...loaded, item })
+    }
+  }
+  const current = useRef({ hostId, id, uid, loaded })
   useLayoutEffect(() => {
-    current.current = loaded
+    current.current = { hostId, id, uid, loaded }
     keepShown(key, deleted ? null : loaded)
-  }, [key, loaded, deleted])
+    return () => {
+      current.current.loaded = null
+    }
+  }, [hostId, id, uid, key, loaded, deleted])
 
   useEffect(() => {
     let live = true
@@ -77,7 +122,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
       }
       running = true
       try {
-        const known = current.current
+        const known = current.current.loaded
         if (!known?.eventsRead) {
           const page = await showBotItem(ref, uid, { newest: true })
           if (live) {
@@ -108,10 +153,18 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         }
         if (live) {
           setFailed(false)
+          // Why: a change during this read is read next; until then this read may be stale.
+          if (!again) {
+            setRefreshed(true)
+          }
         }
       } catch (error) {
         if (live && isItemGone(error)) {
-          setDeleted(true)
+          const result = checkOwner ? await checkOwner() : 'deleted'
+          if (live) {
+            setDeleted(result === 'deleted')
+            setFailed(result === 'failed')
+          }
         } else {
           console.warn('[bots] items: reading an item failed', error)
           if (live) {
@@ -127,25 +180,46 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
       }
     }
     void read()
+    // Automations too: a linked wait that ends or is cancelled leaves the header.
     const stop = onBotsChanged(() => void read(), hostId, {
       botId: id,
-      kinds: ['items', 'workers']
+      kinds: ['items', 'workers', 'automations']
     })
+    const stopReread = addBotItemViewReread(`${hostId}\0${id}\0${uid}`, () => void read())
     return () => {
       live = false
       stop()
+      stopReread()
     }
-  }, [hostId, id, uid, attempt])
+  }, [hostId, id, uid, attempt, checkOwner])
+
+  const retryAfterMove = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    const retry = retryAfterMove.current
+    retryAfterMove.current = null
+    retry?.()
+  }, [hostId, id, uid])
 
   const loadEarlier = useCallback(() => {
-    const before = current.current?.earlierCursor
+    const before = current.current.loaded?.earlierCursor
     if (!before) {
       return
     }
-    void showBotItem({ hostId, id }, uid, { newest: true, before })
-      .then((page) =>
+    retryAfterMove.current = null
+    const stillCurrent = () => {
+      const view = current.current
+      return view.hostId === hostId && view.uid === uid && view.loaded?.earlierCursor === before
+    }
+    const read = async (owner: string): Promise<void> => {
+      try {
+        const page = await showBotItem({ hostId, id: owner }, uid, { newest: true, before })
+        if (!stillCurrent()) {
+          return
+        }
+        retryAfterMove.current = null
+        setEarlierFailed(false)
         setLoaded((prev) =>
-          prev
+          prev?.earlierCursor === before
             ? {
                 ...prev,
                 events: mergeBotItemEvents(page.events, prev.events),
@@ -153,22 +227,39 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
               }
             : prev
         )
-      )
-      .catch((error: unknown) => {
+      } catch (error) {
+        if (!stillCurrent()) {
+          return
+        }
+        if (owner === id) {
+          if (current.current.id !== id) {
+            void read(current.current.id)
+            return
+          }
+          // The old owner can reject before the new owner commits.
+          retryAfterMove.current = () => {
+            if (stillCurrent() && current.current.id !== id) {
+              void read(current.current.id)
+            }
+          }
+        }
         console.warn('[bots] items: reading earlier activity failed', error)
-        setFailed(true)
-      })
+        setEarlierFailed(true)
+      }
+    }
+    void read(id)
   }, [hostId, id, uid])
 
   return {
     item: loaded?.item ?? null,
     events: loaded?.events ?? [],
     eventsRead: loaded?.eventsRead ?? false,
+    refreshed,
     hasEarlier: Boolean(loaded?.earlierCursor),
-    failed: failed && !deleted,
+    failed: (failed || earlierFailed) && !deleted,
     deleted,
     loadEarlier,
-    retry: () => setAttempt((value) => value + 1)
+    retry: earlierFailed ? loadEarlier : () => setAttempt((value) => value + 1)
   }
 }
 

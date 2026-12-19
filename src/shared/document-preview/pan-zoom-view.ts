@@ -4,6 +4,8 @@ export const PAN_ZOOM_SURFACE_PADDING = 16
 
 export type PanZoomSize = { width: number; height: number }
 export type PanZoomPoint = { x: number; y: number }
+/** Viewport pixels along each edge covered by chrome; contained content can still pan clear of them. */
+export type PanZoomInsets = { top: number; right: number; bottom: number; left: number }
 
 /** `center` is the content point, in natural units, shown at the middle of the viewport. */
 export type PanZoomView = { zoom: number; center: PanZoomPoint }
@@ -12,10 +14,16 @@ export function getPanZoomFitScale(
   content: PanZoomSize,
   viewport: PanZoomSize,
   padding = PAN_ZOOM_SURFACE_PADDING,
-  upscale = false
+  upscale = false,
+  insets: PanZoomInsets = NO_INSETS
 ): number {
-  const availableWidth = viewport.width - padding * 2
-  const availableHeight = viewport.height - padding * 2
+  const innerWidth = viewport.width - insets.left - insets.right
+  const innerHeight = viewport.height - insets.top - insets.bottom
+  const basisWidth = innerWidth > 0 ? innerWidth : viewport.width
+  const basisHeight = innerHeight > 0 ? innerHeight : viewport.height
+  // Shrink padding continuously below 4x padding so fitted scale stays monotonic on short stages.
+  const availableWidth = basisWidth - Math.min(padding, basisWidth / 4) * 2
+  const availableHeight = basisHeight - Math.min(padding, basisHeight / 4) * 2
   if (content.width <= 0 || content.height <= 0 || availableWidth <= 0 || availableHeight <= 0) {
     return 1
   }
@@ -41,27 +49,48 @@ export function clampPanZoom(zoom: number, fitScale: number): number {
   return Math.min(getMaxPanZoom(fitScale), Math.max(getMinPanZoom(fitScale), zoom))
 }
 
-/** With `visible`, content stops at the viewport edges and stays centered while it fits. */
-function clampAxis(center: number, content: number, visible: number | null): number {
+const NO_INSETS: PanZoomInsets = { top: 0, right: 0, bottom: 0, left: 0 }
+
+/** With `visible`, content stops at the viewport edges past the insets and stays centered between them while it fits. */
+function clampAxis(
+  center: number,
+  content: number,
+  visible: number | null,
+  before: number,
+  after: number
+): number {
   if (visible === null) {
     // Keeping the center on the content means it can never be dragged out of reach.
     return Math.min(content, Math.max(0, center))
   }
-  if (content <= visible) {
-    return content / 2
+  if (content <= visible - before - after) {
+    return (content + after - before) / 2
   }
-  return Math.min(content - visible / 2, Math.max(visible / 2, center))
+  return Math.min(content - visible / 2 + after, Math.max(visible / 2 - before, center))
 }
 
 function clampPanZoomCenter(
   center: PanZoomPoint,
   content: PanZoomSize,
   containIn: PanZoomSize | null,
-  scale: number
+  scale: number,
+  insets: PanZoomInsets = NO_INSETS
 ): PanZoomPoint {
   return {
-    x: clampAxis(center.x, content.width, containIn && containIn.width / scale),
-    y: clampAxis(center.y, content.height, containIn && containIn.height / scale)
+    x: clampAxis(
+      center.x,
+      content.width,
+      containIn && containIn.width / scale,
+      insets.left / scale,
+      insets.right / scale
+    ),
+    y: clampAxis(
+      center.y,
+      content.height,
+      containIn && containIn.height / scale,
+      insets.top / scale,
+      insets.bottom / scale
+    )
   }
 }
 
@@ -72,7 +101,8 @@ export function panView(
   scale: number,
   content: PanZoomSize,
   /** The viewport to keep the content's edges inside, or null to only keep it reachable. */
-  containIn: PanZoomSize | null = null
+  containIn: PanZoomSize | null = null,
+  insets?: PanZoomInsets
 ): PanZoomView {
   return {
     zoom: view.zoom,
@@ -83,7 +113,8 @@ export function panView(
       },
       content,
       containIn,
-      scale
+      scale,
+      insets
     )
   }
 }
@@ -97,7 +128,8 @@ export function zoomViewAt({
   viewport,
   fitScale,
   content,
-  contain = false
+  contain = false,
+  insets
 }: {
   view: PanZoomView
   nextZoom: number
@@ -108,6 +140,7 @@ export function zoomViewAt({
   fitScale: number
   content: PanZoomSize
   contain?: boolean
+  insets?: PanZoomInsets
 }): PanZoomView {
   const zoom = clampPanZoom(nextZoom, fitScale)
   const from = { x: anchor.x - viewport.width / 2, y: anchor.y - viewport.height / 2 }
@@ -123,7 +156,8 @@ export function zoomViewAt({
       },
       content,
       contain ? viewport : null,
-      nextScale
+      nextScale,
+      insets
     )
   }
 }
@@ -131,10 +165,18 @@ export function zoomViewAt({
 /** Re-applies edge containment after the viewport or fit changed, e.g. on rotation or a pane resize. */
 export function containPanZoomView(
   view: PanZoomView,
-  { content, viewport, fitScale }: { content: PanZoomSize; viewport: PanZoomSize; fitScale: number }
+  {
+    content,
+    viewport,
+    fitScale,
+    insets
+  }: { content: PanZoomSize; viewport: PanZoomSize; fitScale: number; insets?: PanZoomInsets }
 ): PanZoomView {
   const scale = fitScale * view.zoom
-  return { zoom: view.zoom, center: clampPanZoomCenter(view.center, content, viewport, scale) }
+  return {
+    zoom: view.zoom,
+    center: clampPanZoomCenter(view.center, content, viewport, scale, insets)
+  }
 }
 
 export function getPanZoomViewOffset(

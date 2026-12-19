@@ -5,18 +5,22 @@ import {
 } from '@orca/process-host/native-executable-resolution'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { spawnProcess } from '@orca/process-host'
+import { boundWorkerChildOutputAfterExit } from './worker-thread-bounded-output-drain'
+import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
 import type {
   WorkerThreadChildErrorPayload,
-  WorkerThreadChildEvent,
+  WorkerThreadServerEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
+import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
+import { discoveryQueue } from './worker-thread-child-process-protocol'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
 const OUTPUT_HIGH_WATER_BYTES = 256 * 1024
 
 export type WorkerThreadChildPort = {
   on(event: 'message', listener: (request: WorkerThreadChildRequest) => void): unknown
-  postMessage(event: WorkerThreadChildEvent, transferList?: ArrayBuffer[]): void
+  postMessage(event: WorkerThreadServerEvent, transferList?: ArrayBuffer[]): void
 }
 
 function toErrorPayload(error: unknown): WorkerThreadChildErrorPayload {
@@ -34,6 +38,8 @@ function toErrorPayload(error: unknown): WorkerThreadChildErrorPayload {
 }
 
 export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): void {
+  const identity =
+    process.platform === 'win32' ? import('../windows/windows-process-table.js') : undefined
   const children = new Map<
     number,
     {
@@ -43,31 +49,66 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       stopping: boolean
       closed: boolean
       groupTerminated: boolean
+      stopUnverified: boolean
       discarding?: { stdout?: boolean; stderr?: boolean }
     }
   >()
 
   const spawnChild = (
     { id, spec }: Extract<WorkerThreadChildRequest, { type: 'spawn' }>,
-    selection: NativeExecutableSelection | undefined
+    selection: NativeExecutableSelection | undefined,
+    table: Awaited<typeof identity>
   ): void => {
     let child: ChildProcessWithoutNullStreams
     try {
-      child = spawnProcess({ ...spec, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
+      const target = spec.treeRoot
+      if (target) {
+        const { id: owner, pid, creationTimeMs, createdBefore } = target
+        const root = owner === undefined ? undefined : children.get(owner)?.child
+        const born = table?.readWindowsProcessCreationTime(pid)
+        if (
+          (owner !== undefined &&
+            (!root || root.pid !== pid || root.exitCode !== null || root.signalCode !== null)) ||
+          (createdBefore !== undefined
+            ? born == null || born >= createdBefore
+            : creationTimeMs == null
+              ? !root
+              : born !== creationTimeMs)
+        ) {
+          throw new Error('Tree root identity changed')
+        }
+      }
+      const env =
+        spec.env !== undefined
+          ? spec.env
+          : spec.gitEnvRecipe
+            ? applyWorkerGitEnvRecipe(spec.gitEnvRecipe)
+            : undefined
+      child = spawnProcess({ ...spec, env, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
     } catch (error) {
       port.postMessage({ type: 'spawn-error', id, error: toErrorPayload(error) })
       return
     }
     // A failed creation has no pid and reports through 'error'; Node's own 'spawn' event would come a turn later.
     if (child.pid !== undefined) {
-      port.postMessage({ type: 'spawn', id, pid: child.pid })
+      // Read Windows creation time synchronously before the event loop can reap the child handle and release its PID.
+      const creationTimeMs = table?.isWindowsProcessStartTimeAvailable()
+        ? table.readWindowsProcessCreationTime(child.pid)
+        : undefined
+      port.postMessage({
+        type: 'spawn',
+        id,
+        pid: child.pid,
+        ...(creationTimeMs !== undefined ? { creationTimeMs } : {})
+      })
     }
     const state: NonNullable<ReturnType<typeof children.get>> = {
       child,
       pendingOutputBytes: 0,
       stopping: false,
       closed: false,
-      groupTerminated: false
+      groupTerminated: false,
+      stopUnverified: false
     }
     if (spec.terminationBarrier && process.platform !== 'win32') {
       state.group = createPosixGroupTermination(child, () => {
@@ -108,16 +149,19 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     child.stdin?.on('error', postError)
     child.on('error', postError)
     child.on('exit', (code, signal) => port.postMessage({ type: 'exit', id, code, signal }))
+    if (spec.boundOutputAfterExit) {
+      boundWorkerChildOutputAfterExit(child)
+    }
     child.on('close', (code, signal) => {
       state.closed = true
-      const retained = Boolean(state.group) && !state.groupTerminated
+      if (state.stopping) {
+        state.group?.close()
+      }
+      const retained = Boolean(state.group) && !state.groupTerminated && !state.stopUnverified
       if (!retained) {
         children.delete(id)
       }
       port.postMessage({ type: 'close', id, code, signal, ...(retained ? { retained: true } : {}) })
-      if (state.stopping) {
-        state.group?.close()
-      }
     })
   }
 
@@ -131,7 +175,8 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
   // Launches whose PATH lookup settled, in that order; a withdrawn one is skipped when reached.
   const startable: QueuedLaunch[] = []
   let launching = false
-  const launchNext = (): void => {
+  const launchNext = async (): Promise<void> => {
+    const table = await identity
     let entry = startable.shift()
     while (entry && queued.get(entry.request.id) !== entry) {
       entry = startable.shift()
@@ -141,21 +186,30 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       return
     }
     queued.delete(entry.request.id)
-    spawnChild(entry.request, entry.selection)
+    spawnChild(entry.request, entry.selection, table)
     for (const request of entry.early) {
       handle(request)
     }
-    setImmediate(launchNext)
+    setImmediate(() => void launchNext())
   }
   const makeStartable = (entry: QueuedLaunch): void => {
     startable.push(entry)
     if (!launching) {
       launching = true
-      setImmediate(launchNext)
+      setImmediate(() => void launchNext())
     }
   }
 
+  const enqueue = discoveryQueue(port)
   const handle = (request: WorkerThreadChildRequest): void => {
+    if (request.type === 'discover' || request.type === 'cancel-discover') {
+      enqueue(request)
+      return
+    }
+    if (request.type === 'spawn-provider-owner') {
+      void spawnWorkerThreadProviderOwner(port, request.id, request.spec)
+      return
+    }
     if (request.type === 'spawn') {
       const entry: QueuedLaunch = { request, early: [] }
       queued.set(request.id, entry)
@@ -210,7 +264,15 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       if (request.type === 'stop-owned-group') {
         if (state.group) {
           state.stopping = true
-          void state.group.stop()
+          void state.group.stop().then((verified) => {
+            if (!verified) {
+              state.stopUnverified = true
+              if (state.closed) {
+                children.delete(request.id)
+              }
+              port.postMessage({ type: 'group-stop-unverified', id: request.id })
+            }
+          })
           if (state.closed) {
             state.group.close()
           }

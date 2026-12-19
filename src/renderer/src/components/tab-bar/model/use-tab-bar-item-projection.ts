@@ -1,22 +1,34 @@
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { useMemo, useState } from 'react'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import {
+  disambiguatePlainShellTabTitles,
+  type PlainShellDisambiguatedLabel
+} from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { TabBarProps } from '../tab-bar-props'
 import {
   buildOrderedTabItems,
   buildTabDropIndicators,
-  buildTabStripLayoutKey,
   findActiveVisibleTabId,
   type TabBarItem
 } from './tab-bar-item-model'
+import { buildTabStripLayoutKey, resolveRoomTabNames, sameStringMap } from './tab-bar-item-label'
 import type { DropIndicator } from '../strip/drop-indicator'
+import type { HoveredTabInsertion } from '../../tab-group/drag/tab-insertion'
 import { sameStringArray } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-core'
+import { useBotGroups } from '@/lib/bot-group-list'
+
+const EMPTY_TERMINAL_TABS: readonly TerminalTab[] = []
 
 export type TabBarItemProjection = {
   orderedItems: TabBarItem[]
   sortableIds: string[]
   dropIndicatorByVisibleId: Map<string, DropIndicator>
+  disambiguatedTerminalTitles: Map<string, PlainShellDisambiguatedLabel>
+  hoveredInsertion: HoveredTabInsertion | null
   activeVisibleTabId: string | null
   /** The active item's unified tab id; resolved here so strip re-renders don't search every tab. */
   activeUnifiedTabId: string | null
@@ -159,7 +171,39 @@ export function useTabBarItemProjection({
     () => orderedItems.find((item) => item.id === activeVisibleTabId)?.unifiedTabId ?? null,
     [activeVisibleTabId, orderedItems]
   )
+  // Collide across the whole worktree (matching getNextTerminalOrdinal and mobile projections) so labels stay stable across groups.
+  const worktreeTerminalTabs = useAppStoreEntry(
+    'tabsByWorktree',
+    props.worktreeId,
+    (value) => value ?? EMPTY_TERMINAL_TABS
+  )
+  const disambiguatedTerminalTitles = useMemo(
+    () =>
+      disambiguatePlainShellTabTitles(
+        worktreeTerminalTabs.length > 0
+          ? worktreeTerminalTabs
+          : orderedItems.flatMap((item) => (item.type === 'terminal' ? [item.data] : [])),
+        generatedTabTitlesEnabled
+      ),
+    [worktreeTerminalTabs, orderedItems, generatedTabTitlesEnabled]
+  )
   const chatNames = useStructuredChatTabNames()
+  const botGroups = useBotGroups(roomTabIds.length > 0)
+  const resolvedRoomNames = useMemo(
+    () =>
+      roomTabIds.length === 0 || botGroups.length === 0
+        ? undefined
+        : resolveRoomTabNames(orderedItems, botGroups),
+    [roomTabIds.length, botGroups, orderedItems]
+  )
+  const [roomNames, setRoomNames] = useState(resolvedRoomNames)
+  const [comparedRoomNames, setComparedRoomNames] = useState(resolvedRoomNames)
+  if (comparedRoomNames !== resolvedRoomNames) {
+    setComparedRoomNames(resolvedRoomNames)
+    if (!sameStringMap(roomNames, resolvedRoomNames)) {
+      setRoomNames(resolvedRoomNames)
+    }
+  }
   const tabStripLayoutKey = useMemo(
     () =>
       buildTabStripLayoutKey(
@@ -167,15 +211,28 @@ export function useTabBarItemProjection({
         generatedTabTitlesEnabled,
         expandedPaneByTabId,
         statusByRelativePath,
-        chatNames
+        chatNames,
+        undefined,
+        disambiguatedTerminalTitles,
+        roomNames
       ),
-    [expandedPaneByTabId, generatedTabTitlesEnabled, orderedItems, statusByRelativePath, chatNames]
+    [
+      expandedPaneByTabId,
+      generatedTabTitlesEnabled,
+      orderedItems,
+      statusByRelativePath,
+      chatNames,
+      disambiguatedTerminalTitles,
+      roomNames
+    ]
   )
 
   return {
     orderedItems,
     sortableIds,
     dropIndicatorByVisibleId,
+    disambiguatedTerminalTitles,
+    hoveredInsertion: activeIndicator,
     activeVisibleTabId,
     activeUnifiedTabId,
     tabStripLayoutKey

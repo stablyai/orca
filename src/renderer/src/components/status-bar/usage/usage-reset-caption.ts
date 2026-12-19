@@ -1,8 +1,12 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { UsageSection } from './usage-headline-sections'
+import type { RateLimitWindow } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
-import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import {
+  formatResetDuration,
+  validResetAt
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 
 const RESET_UNIT_FORMATS: Record<'minute' | 'hour' | 'day', Intl.NumberFormatOptions> = {
   minute: { style: 'unit', unit: 'minute', unitDisplay: 'short' },
@@ -10,9 +14,7 @@ const RESET_UNIT_FORMATS: Record<'minute' | 'hour' | 'day', Intl.NumberFormatOpt
   day: { style: 'unit', unit: 'day', unitDisplay: 'short' }
 }
 
-export function validResetAt(resetsAt: number | null | undefined): number | null {
-  return resetsAt != null && Number.isFinite(new Date(resetsAt).getTime()) ? resetsAt : null
-}
+export { validResetAt }
 
 /** Locale-aware "3h 35m"; null when the reset is unknown or already passed. */
 export function formatLocalizedResetDuration(
@@ -50,14 +52,17 @@ export function formatResetsInCaption(
       })
 }
 
-/** "Resets in 3h 12m" for the provider's next reset; Detailed rows show it beside the name. */
+/** "Resets in 3h 12m" for the provider's next reset; Detailed rows show it beside the name.
+ *  A window blocked by a spent one frees nothing at its own reset, so it is skipped. */
 export function soonestResetLabel(
   sections: UsageSection[],
   now: number,
   intlLocale: string,
-  t: Translate
+  t: Translate,
+  blocked?: ReadonlyMap<RateLimitWindow, RateLimitWindow> | null
 ): string | null {
   const resets = sections
+    .filter((section) => !blocked?.has(section.window))
     .map((section) => validResetAt(section.window.resetsAt))
     .filter((resetAt): resetAt is number => resetAt !== null)
   if (resets.length === 0) {

@@ -9,19 +9,23 @@ import {
   type ConnectorFailure
 } from '../../shared/connectors/connector-cloud-contract'
 import type {
+  JournalConnectorFilledReply,
   JournalConnectorReplyCut,
   JournalConnectorReplyCutRows,
   JournalConnectorReplyFill,
   JournalConnectorReplyKey,
-  JournalConnectorReplyOutcome,
+  JournalConnectorReplyRetryRows,
   JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
 import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorResult } from './connector-cloud-request'
 import { capAnswer } from './connector-snapshot'
+import { outcomeSentence } from './connector-reply-outcome-sentence'
 import type { ConnectorReplyBody } from './connector-replies'
 
 export type ConnectorReplyJournal = {
+  /** True when the underlying journal database is opened read-only and cannot accept writes. */
+  readonly readOnly?: boolean
   read(sessionId?: string): Promise<JournalConnectorReplyRow[]>
   /** One page of an account's filled, unsent rows after a delivery id, in delivery id order. */
   readOwed(
@@ -30,6 +34,7 @@ export type ConnectorReplyJournal = {
     limit: number
   ): Promise<JournalConnectorReplyRow[]>
   fillOutcomes(fills: readonly JournalConnectorReplyFill[]): Promise<boolean>
+  enqueueFilled?(row: JournalConnectorFilledReply): Promise<boolean>
   sent(keys: readonly JournalConnectorReplyKey[]): Promise<void>
 }
 
@@ -42,6 +47,7 @@ export type ConnectorReplyCutJournal = ConnectorReplyJournal & {
     failure?: ConnectorFailure
   ): Promise<boolean>
   releaseClaim(claimMessageId: string): Promise<boolean>
+  holdForRetry(rows: JournalConnectorReplyRetryRows): Promise<boolean>
 }
 
 export type ConnectorReplyEvent = Extract<ConnectorEvent, { kind: 'reply' }>
@@ -77,28 +83,6 @@ export function drainReplyId(deliveryId: string): string {
   return `outcome-${createHash('sha256').update(deliveryId).digest('base64url')}`
 }
 
-/** What the thread reads for an outcome with no prose (design §5). */
-export function outcomeSentence(outcome: JournalConnectorReplyOutcome, hostName: string): string {
-  switch (outcome) {
-    case 'answered':
-    case 'quiet':
-    case 'no_answer':
-      return `Done on ${hostName}, without a written answer.`
-    case 'interrupted':
-    case 'failed':
-      return `The agent on ${hostName} stopped before it answered. Send again to retry.`
-    case 'cancelled':
-    case 'withdrawn':
-      return `Stopped on ${hostName}.`
-    case 'cleared':
-      return 'The chat was cleared in Orca before this was answered. Ask again.'
-    case 'not_found':
-      return `Orca on ${hostName} no longer has this request. Ask again.`
-    case 'unattributed':
-      return `Done on ${hostName}, answered together with the earlier messages.`
-  }
-}
-
 type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 
 // A prose an older build kept whole is cut to the cap, with the note a cut answer carries, so one
@@ -119,7 +103,8 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
       row.conversation,
       row.fill.answerDeliveryId,
       row.fill.outcome,
-      row.fill.turnStartedAt
+      row.fill.turnStartedAt,
+      row.fill.toolsRan
     ])
     groups.set(key, [...(groups.get(key) ?? []), row])
   }
@@ -130,7 +115,8 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
     if (!first || !conversation) {
       continue
     }
-    const { answerDeliveryId, outcome, prose, failure, links, tookMs, turnStartedAt } = first.fill
+    const { answerDeliveryId, outcome, prose, failure, links, tookMs, turnStartedAt, toolsRan } =
+      first.fill
     // Each event names the answer's own delivery among its ids.
     const others = group.map((row) => row.deliveryId).filter((id) => id !== answerDeliveryId)
     const room = CONNECTOR_CLIENT_LIMITS.maxReplyDeliveryIds - 1
@@ -145,7 +131,8 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
         ...(failure ? { failure } : {}),
         ...(links?.length ? { links } : {}),
         ...(outcome === 'answered' && tookMs ? { tookMs } : {}),
-        ...(turnStartedAt === undefined ? {} : { turnId: turnStartedAt })
+        ...(turnStartedAt === undefined ? {} : { turnId: turnStartedAt }),
+        ...(outcome === 'no_answer' && toolsRan ? { toolsRan } : {})
       })
     }
   }
@@ -296,9 +283,16 @@ export class ConnectorReplyOutbox {
   ): Promise<number | null> {
     let left = owed.length
     for (const row of owed) {
-      const { outcome, prose, answerDeliveryId, filledAt } = row.fill
+      const { outcome, prose, answerDeliveryId, filledAt, turnStartedAt, toolsRan } = row.fill
       const conversation = cloudConversation(row.conversation)
-      if (outcome !== 'quiet' && conversation) {
+      // A deliberate silence, answered together with another turn, or told by the turn its Stop
+      // stopped: the cloud posts none of them.
+      if (
+        outcome !== 'quiet' &&
+        outcome !== 'unattributed' &&
+        outcome !== 'stop_covered' &&
+        conversation
+      ) {
         // Checked just before the wire: still this account, still the kill switch's hello.
         const { client, outbox } = this.hooks.route()
         if (this.retired || !client || outbox !== false) {
@@ -308,9 +302,11 @@ export class ConnectorReplyOutbox {
         const posted = await client.post({
           replyId: drainReplyId(row.deliveryId),
           conversation,
-          turnId: filledAt,
+          turnId: turnStartedAt ?? filledAt,
           text:
-            outcome === 'answered' && prose ? prose : outcomeSentence(outcome, client.hostName()),
+            outcome === 'answered' && prose
+              ? prose
+              : outcomeSentence(outcome, client.hostName(), toolsRan),
           answerDeliveryId
         })
         if (this.retired) {

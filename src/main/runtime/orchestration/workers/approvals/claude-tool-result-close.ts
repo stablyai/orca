@@ -2,8 +2,10 @@
  *  (probes 2026-11-10/11/15, Claude 2.1.322): the hook decision it took, written with the
  *  tool_result, so an allowed command's only once it finishes, and that tool_result: a hook's deny
  *  message verbatim, the user's No, the 2:00 safety-check block, or the command's own output, which
- *  is an error when an allowed command fails. Hook events do not say this: a deny or a No fires no PostToolUse or PostToolUseFailure. */
-import { open, stat, type FileHandle } from 'node:fs/promises'
+ *  is an error when an allowed command fails. Hook events do not say this: a deny or a No fires no PostToolUse or PostToolUseFailure.
+ *  A call a Code Mode script makes (2.1.332) records no hook decision, and its deny message reads
+ *  `Permission denied for <tool>: <message>`. */
+import { readClaudeTranscriptTailText } from '../../../../claude/transcripts/claude-transcript-tail-text'
 import type { WorkerApprovalOutcome } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 
 export type ClaudeToolResult = { isError: boolean; text: string }
@@ -17,7 +19,10 @@ export type ClaudeToolClose = 'hook-denied' | 'user-denied' | 'auto-denied' | 'r
 // Why a tail: the newest tool call's result is at the end of a transcript that can be many MB.
 const TAIL_BYTES = 512 * 1024
 const USER_DENIED = "The user doesn't want to proceed with this tool use"
+const USER_STOPPED = 'STOP what you are doing'
+const USER_FEEDBACK = 'the user said:'
 const AUTO_DENIED = 'denied by a built-in Claude Code safety check'
+const SCRIPT_CALL_DENIED = /^Permission denied for \S+: +/
 
 /** Null until the transcript holds either for this call, or unless the path is a regular file: a FIFO
  *  or device would never finish a read. */
@@ -25,33 +30,17 @@ export async function readClaudeToolRecord(
   transcriptPath: string,
   toolUseId: string
 ): Promise<ClaudeToolRecord | null> {
-  let file: FileHandle | null = null
-  try {
-    // Why stat before open: opening a FIFO waits for a writer.
-    const stats = await stat(transcriptPath)
-    if (!stats.isFile()) {
-      return null
-    }
-    file = await open(transcriptPath, 'r')
-    const length = Math.min(stats.size, TAIL_BYTES)
-    const { buffer, bytesRead } = await file.read(
-      Buffer.alloc(length),
-      0,
-      length,
-      stats.size - length
-    )
-    const record: ClaudeToolRecord = { hookDecision: null, result: null }
-    for (const line of buffer.subarray(0, bytesRead).toString('utf8').split('\n')) {
-      const entry = line.includes(toolUseId) ? parseLine(line) : null
-      record.hookDecision ??= hookDecisionIn(entry, toolUseId)
-      record.result ??= toolResultIn(entry, toolUseId)
-    }
-    return record.hookDecision || record.result ? record : null
-  } catch {
+  const text = await readClaudeTranscriptTailText(transcriptPath, TAIL_BYTES)
+  if (text === null) {
     return null
-  } finally {
-    await file?.close().catch(() => {})
   }
+  const record: ClaudeToolRecord = { hookDecision: null, result: null }
+  for (const line of text.split('\n')) {
+    const entry = line.includes(toolUseId) ? parseLine(line) : null
+    record.hookDecision ??= hookDecisionIn(entry, toolUseId)
+    record.result ??= toolResultIn(entry, toolUseId)
+  }
+  return record.hookDecision || record.result ? record : null
 }
 
 function parseLine(line: string): unknown {
@@ -103,12 +92,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-/** `ourDeny`: the message Orca's hook sent, so only that exact text is credited to Orca. */
+/** `ourDeny`: the message Orca's hook sent, so only that text, bare or behind Code Mode's prefix, is
+ *  credited to Orca. */
 export function claudeToolClose(result: ClaudeToolResult, ourDeny: string | null): ClaudeToolClose {
   if (!result.isError) {
     return 'ran'
   }
-  if (ourDeny !== null && result.text.trim() === ourDeny.trim()) {
+  const text = result.text.trim()
+  if (ourDeny !== null && [text, text.replace(SCRIPT_CALL_DENIED, '')].includes(ourDeny.trim())) {
     return 'hook-denied'
   }
   if (result.text.startsWith(USER_DENIED)) {
@@ -117,8 +108,18 @@ export function claudeToolClose(result: ClaudeToolResult, ourDeny: string | null
   return result.text.includes(AUTO_DENIED) ? 'auto-denied' : 'other'
 }
 
+/** A person's plain No or Esc, which tells Claude to stop and wait; a No with feedback ("the user
+ *  said:") keeps the turn going (Claude 2.1.352). */
+export function claudeUserStoppedTurn(result: ClaudeToolResult): boolean {
+  return (
+    claudeToolClose(result, null) === 'user-denied' &&
+    result.text.includes(USER_STOPPED) &&
+    !result.text.includes(USER_FEEDBACK)
+  )
+}
+
 /** Whether Claude took Orca's hook answer for this call. Its record of the hook decision says so
- *  outright; without one (an older Claude), only a result that answer
+ *  outright; without one (an older Claude, or a Code Mode script's call), only a result that answer
  *  alone gives: our deny text, or, after an allow, anything but a person's No or the auto-block,
  *  since an allowed command that fails records an error result too. */
 export function claudeTookHookAnswer(

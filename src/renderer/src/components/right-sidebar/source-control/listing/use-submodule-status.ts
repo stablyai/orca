@@ -9,6 +9,7 @@ import {
   useSourceControlSectionActive
 } from '../panel/worktree-scope'
 import { getRuntimeGitSubmoduleStatus } from '@/runtime/source-control/git/runtime-git-status-client'
+import { readGitCommandFailureMessage } from '../commit/git-command-failure-message'
 import {
   getSubmoduleExpansionKey,
   isExpandableSubmoduleEntry,
@@ -114,7 +115,7 @@ export function useSourceControlSubmoduleStatus(
                   ...prev.byKey,
                   [expansionKey]: {
                     status: 'error',
-                    error: error instanceof Error ? error.message : String(error)
+                    error: readGitCommandFailureMessage(error) ?? String(error)
                   }
                 }
               }

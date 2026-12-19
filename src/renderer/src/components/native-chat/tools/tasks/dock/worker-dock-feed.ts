@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -21,11 +21,15 @@ type State = {
   snapshot: WorkerDockSnapshot | null
   available: boolean
   rows: ReadonlyMap<string, WorkerDockEntry>
+  /** Counts every publication that lost the feed. It is read live, so a loss and a recovery
+   *  published before React renders still show as a change. */
+  losses: number
 }
-const EMPTY: State = { snapshot: null, available: true, rows: new Map() }
+const EMPTY: State = { snapshot: null, available: true, rows: new Map(), losses: 0 }
 
 class WorkerDockFeed {
   state = EMPTY
+  live = false
   private listeners = new Set<() => void>()
   private details = new Set<() => void>()
   private detailed = false
@@ -37,7 +41,7 @@ class WorkerDockFeed {
   get unused(): boolean {
     return this.listeners.size === 0
   }
-  private loading = new Set<string>()
+  private loading = new Map<string, Promise<void>>()
   constructor(
     readonly target: RuntimeClientTarget,
     readonly party: string
@@ -90,7 +94,13 @@ class WorkerDockFeed {
         }
       }
     }
-    this.state = { snapshot: snapshot ?? this.state.snapshot, available, rows }
+    this.live = this.active
+    this.state = {
+      snapshot: snapshot ?? this.state.snapshot,
+      available,
+      rows,
+      losses: this.state.losses + (available ? 0 : 1)
+    }
     for (const listener of this.listeners) {
       listener()
     }
@@ -102,6 +112,7 @@ class WorkerDockFeed {
     clearTimeout(this.retry)
     this.retry = undefined
     this.active = true
+    this.live = false
     const generation = ++this.generation
     const live = () => generation === this.generation && this.listeners.size > 0
     const lose = (error?: unknown) => {
@@ -110,6 +121,7 @@ class WorkerDockFeed {
       }
       ++this.generation
       this.active = false
+      this.live = false
       this.stop?.()
       this.stop = undefined
       this.publish(null, false)
@@ -169,6 +181,7 @@ class WorkerDockFeed {
         if (!this.listeners.size) {
           ++this.generation
           this.active = false
+          this.live = false
           clearTimeout(this.retry)
           clearTimeout(this.aging)
           this.stop?.()
@@ -180,11 +193,23 @@ class WorkerDockFeed {
     }
   }
   read = (): State => this.state
-  window = async (anchor: string): Promise<void> => {
-    if (!this.listeners.size || this.loading.has(anchor)) {
-      return
+  /** One read per anchor at a time: a second ask while it runs waits on the same read, so a caller
+   *  counting its tries counts real requests. */
+  window = (anchor: string): Promise<void> => {
+    if (!this.listeners.size) {
+      return Promise.resolve()
     }
-    this.loading.add(anchor)
+    const running = this.loading.get(anchor)
+    if (running) {
+      return running
+    }
+    const read = this.readWindow(anchor).finally(() => {
+      this.loading.delete(anchor)
+    })
+    this.loading.set(anchor, read)
+    return read
+  }
+  private async readWindow(anchor: string): Promise<void> {
     const generation = this.generation
     const revision = this.state.snapshot?.revision
     try {
@@ -201,25 +226,17 @@ class WorkerDockFeed {
       if (generation === this.generation && this.state.snapshot?.revision === revision) {
         this.publish(null, false)
       }
-    } finally {
-      this.loading.delete(anchor)
     }
   }
 }
 const feeds = new Map<string, WorkerDockFeed>()
 const noopSubscribe = () => () => {}
-export function useWorkerDockFeed(
+
+export function getOrCreateWorkerDockFeed(
   target: RuntimeClientTarget,
   sessionId: string,
-  visible: boolean,
-  presence?: WorkerDockPresence,
-  detailed = true
-) {
-  const windowVisible = useSyncExternalStore(
-    subscribeWindowParkVisibility,
-    getWindowParkVisible,
-    getWindowParkVisible
-  )
+  presence?: WorkerDockPresence
+): WorkerDockFeed | undefined {
   const key = `${target.kind === 'local' ? 'local' : target.environmentId}\0${sessionId}\0${presence?.revision.split(':')[0] ?? ''}`
   let feed = feeds.get(key)
   if (!feed && presence && isOrcaSessionId(sessionId)) {
@@ -236,6 +253,22 @@ export function useWorkerDockFeed(
       }
     }
   }
+  return feed
+}
+
+export function useWorkerDockFeed(
+  target: RuntimeClientTarget,
+  sessionId: string,
+  visible: boolean,
+  presence?: WorkerDockPresence,
+  detailed = true
+) {
+  const windowVisible = useSyncExternalStore(
+    subscribeWindowParkVisibility,
+    getWindowParkVisible,
+    getWindowParkVisible
+  )
+  const feed = getOrCreateWorkerDockFeed(target, sessionId, presence)
   const subscribe = useCallback(
     (listener: () => void) =>
       visible && windowVisible && presence && feed
@@ -245,49 +278,9 @@ export function useWorkerDockFeed(
   )
   const read = useCallback(() => feed?.read() ?? EMPTY, [feed])
   const value = useSyncExternalStore(subscribe, read)
-  return { ...value, party: feed?.party ?? null, loadWindow: feed?.window }
+  // The live loss count, not the rendered one: a press compares it from start to activation.
+  const readLosses = useCallback(() => feed?.read().losses ?? 0, [feed])
+  return { ...value, party: feed?.party ?? null, loadWindow: feed?.window, readLosses }
 }
 
-const seededSources = new Set<string>()
-const seedingSources = new Set<string>()
-/** One visible cold read per source that succeeded; a failed one runs again when the window or pane
- *  shows again. Steady empty sources allocate no feed or watcher. */
-export function useWorkerDockColdSeed(
-  target: RuntimeClientTarget,
-  sessionId: string,
-  visible: boolean,
-  presence?: WorkerDockPresence
-) {
-  const key = `${target.kind === 'local' ? 'local' : target.environmentId}\0${sessionId}`
-  useEffect(() => {
-    if (!visible || presence || !isOrcaSessionId(sessionId) || seededSources.has(key)) {
-      return
-    }
-    let stop: (() => void) | undefined
-    const unsubscribe = () => {
-      stop?.()
-      stop = undefined
-    }
-    const seed = () => {
-      if (!getWindowParkVisible() || seededSources.has(key) || seedingSources.has(key)) {
-        return
-      }
-      seedingSources.add(key)
-      void callRuntimeRpc(target, 'orchestration.workerDockRead', {
-        party: formatOrcaSessionAddress(sessionId),
-        seed: true,
-        includeRows: false,
-        currentOnly: true
-      })
-        .then(() => {
-          seededSources.add(key)
-          unsubscribe()
-        })
-        .catch(() => {})
-        .finally(() => seedingSources.delete(key))
-    }
-    stop = subscribeWindowParkVisibility(seed)
-    seed()
-    return unsubscribe
-  }, [target, sessionId, visible, presence, key])
-}
+export { useWorkerDockColdSeed } from './use-worker-dock-cold-seed'

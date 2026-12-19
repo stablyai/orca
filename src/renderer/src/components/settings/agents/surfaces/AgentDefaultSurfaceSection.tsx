@@ -1,4 +1,4 @@
-import { cancelSettingsListReveal } from '../../section-layout/settings-list-scroll'
+import { revealInstalledAgentChoice } from './installed-agent-choice-reveal'
 import { useEffect, useId, type JSX, type ReactNode } from 'react'
 import { Check, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
@@ -8,16 +8,14 @@ import { normalizeAgentDefaultSurface } from '../../../../../../shared/native-ch
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useImmediateMutation } from '@/hooks/useImmediateMutation'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
 import { trackAgentDefaultSurfaceChanged } from '../../../feature-tips/feature-tip-telemetry'
 import {
   ChatSurfacePreview,
   TerminalSurfacePreview
 } from '../../../agent/launch-settings/AgentDefaultSurfacePreviews'
-import { AGENT_DEFAULT_SURFACE_SECTION_ID, AGENTS_INSTALLED_SECTION_ID } from '../agents-search'
+import { AGENT_DEFAULT_SURFACE_SECTION_ID } from '../agents-search'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { Button } from '../../../ui/button'
@@ -35,6 +33,7 @@ import {
   showKeptSurfaceNotice,
   type KeptSurfaceWriter
 } from './kept-surface-notice'
+import { appStoreActions } from '@/store/actions'
 
 /** Settings-owned notice: only while mounted, and dismissed when Settings unmounts. */
 function useKeptSurfaceNotice(): (surface: AgentDefaultSurface, writer: KeptSurfaceWriter) => void {
@@ -133,7 +132,7 @@ export function AgentDefaultSurfaceSection({
   const t = useTranslate()
   const name = useId()
   const notify = useKeptSurfaceNotice()
-  const updateSettings = useAppStore((s) => s.updateSettingsOrThrow)
+  const updateSettings = appStoreActions.updateSettingsOrThrow
   const mutation = useImmediateMutation()
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const hostSurface = useHostSetting({
@@ -171,19 +170,6 @@ export function AgentDefaultSurfaceSection({
       onError: agentSettingsSaveFailed
     })
   }
-  const showInstalledList = (): void => {
-    cancelSettingsListReveal()
-    const list = document.getElementById(AGENTS_INSTALLED_SECTION_ID)
-    list?.scrollIntoView({ behavior: motionSafeScrollBehavior(), block: 'start' })
-    const row = list
-      ?.querySelector('[data-settings-group-body]')
-      ?.querySelector<HTMLElement>('[data-agent-opens-as]')
-    row?.scrollIntoView({ behavior: motionSafeScrollBehavior(), block: 'nearest' })
-    const choice =
-      row?.querySelector<HTMLElement>('[role="radiogroup"] [aria-checked="true"]') ??
-      row?.querySelector<HTMLElement>('[role="radiogroup"] [role="radio"]')
-    ;(choice ?? list)?.focus({ preventScroll: true })
-  }
   if (presentation === 'switch') {
     return (
       <SettingsGroup>
@@ -197,14 +183,8 @@ export function AgentDefaultSurfaceSection({
           }
           description={
             surface === 'chat'
-              ? t(
-                  'settings.chat.launch.chatDescription',
-                  'New agents will launch in chat mode by default.'
-                )
-              : t(
-                  'settings.chat.launch.cliDescription',
-                  'New agents will launch as CLI by default.'
-                )
+              ? t('settings.chat.launch.chatDescription', 'New agents open in chat by default.')
+              : t('settings.chat.launch.cliDescription', 'New agents open in the CLI by default.')
           }
           control={
             <Button
@@ -235,7 +215,7 @@ export function AgentDefaultSurfaceSection({
               ? getHostSettingUnsupportedNote(hostLabel, t)
               : t(
                   'settings.agents.defaultSurfaceServerDescription',
-                  "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice.",
+                  'Agents started by {{host}} use this default, including CLI and orchestration workers. Agents you open from this computer use this computer’s setting.',
                   { host: hostLabel }
                 )
         }
@@ -278,7 +258,7 @@ export function AgentDefaultSurfaceSection({
           <div className="mt-3 flex justify-end">
             <button
               type="button"
-              onClick={showInstalledList}
+              onClick={revealInstalledAgentChoice}
               className="inline-flex items-center gap-0.5 rounded-sm text-[13px] font-medium underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               {t('settings.agents.defaultSurfacePerAgent', 'Choose per agent')}

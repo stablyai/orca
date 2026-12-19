@@ -1,5 +1,5 @@
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
-import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
+import { loadedBotGroups } from '../../../../bots/bot-group-runtime-registry'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type {
   AgentJournalAgentHandoffItem,
@@ -8,12 +8,14 @@ import type {
 import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { OrchestrationError } from '../../orchestration-error'
 import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../addressing/orchestration-caller-identity'
-import { botWorkHostOf, prepareBotWorkerStart } from '../../../../bots/bot-work-runtime'
+import { botWorkHostOf } from '../../../../bots/bot-work-runtime'
+import { prepareBotWorkerStart } from '../../../../bots/bot-work-start'
 
 export type AgentCreationCard = AgentJournalAgentStartItem | AgentJournalAgentHandoffItem
 
@@ -63,6 +65,7 @@ type WorkerStarted = {
   /** False for a start whose outcome is unknown: it may yet turn out ready, so a bot still records
    *  it, but the chat shows no card for it. */
   ready: boolean
+  reusedTerminal?: boolean
   dispatchId: string
   taskId: string
   workerAddress: string
@@ -84,20 +87,23 @@ export function dispatchWorkerStarted(
 }
 
 /** A started worker's card in its caller's chat, and a bot caller's work record. */
-export function prepareWorkerStartCard(
+export async function prepareWorkerStartCard(
   runtime: OrcaRuntimeService,
   caller: OrchestrationEntryCaller | undefined
-): (args: WorkerStarted) => void {
+): Promise<(args: WorkerStarted) => void> {
   // A paired Orca has no chat here to show the card in, and is no bot here.
   const callerSession = sessionCallerOf(caller)
-  const publish = prepareAgentCreationCard(callerSession?.sessionId)
-  const groupWork =
-    callerSession && isBotGroupMemberSession(callerSession.sessionId)
-      ? {
-          groups: runtimeBotGroups(runtime),
-          operation: runtimeBotGroups(runtime).captureWorkerOperation(callerSession.sessionId)
-        }
-      : null
+  const sessionId = callerSession?.sessionId
+  const member = isBotGroupMemberSession(sessionId)
+  const groups = member ? loadedBotGroups(runtime, sessionId) : null
+  if (member && !groups) {
+    throw new OrchestrationError(
+      'runtime_unavailable',
+      'Could not verify the group room. Retry the worker start when the room is available.',
+      { effectsApplied: false, retryable: true }
+    )
+  }
+  const publish = prepareAgentCreationCard(sessionId)
   const botWork = prepareBotWorkerStart(
     {
       bots: runtime.bots,
@@ -106,8 +112,21 @@ export function prepareWorkerStartCard(
     },
     callerSession
   )
+  let operationId: string | null = null
+  if (groups && sessionId) {
+    try {
+      operationId = await groups.captureLiveOperation(sessionId)
+    } catch (error) {
+      console.warn('[bot-groups] could not identify the turn starting a worker', error)
+      throw new OrchestrationError(
+        'runtime_unavailable',
+        'Could not verify the current group turn. Retry the worker start.',
+        { effectsApplied: false, retryable: true }
+      )
+    }
+  }
   return (args) => {
-    if (args.ready && publish) {
+    if (args.ready && !args.reusedTerminal && publish) {
       publish(() => ({
         kind: 'agent-start',
         dispatchId: args.dispatchId,
@@ -121,12 +140,12 @@ export function prepareWorkerStartCard(
         ...(args.followUp ? { followUp: args.followUp } : {})
       }))
     }
-    if (groupWork) {
-      void groupWork.groups
-        .recordWorker(groupWork.operation, args.dispatchId)
-        .catch(logStartCardFailure)
+    if (groups) {
+      void groups.recordWorker(operationId, args.dispatchId).catch(logStartCardFailure)
     }
-    botWork(args)
+    if (!args.reusedTerminal) {
+      void botWork(args)
+    }
   }
 }
 
@@ -140,7 +159,8 @@ function logStartCardFailure(error: unknown): void {
 
 /** An unknown outcome with an agent launched may yet be a running worker: a bot records it, with no
  *  card. One that failed before any agent (a lost worktree reply) is no worker at all; one still
- *  starting is recorded when its wait settles. A reused terminal is never a new worker. */
+ *  starting is recorded when its wait settles. A reused terminal is no new worker, so it gets no card
+ *  or bot record, but its Dispatch still joins the caller's group work. */
 export function recordWorkerStartOutcome(
   record: (started: WorkerStarted) => void,
   outcome: unknown,
@@ -151,14 +171,10 @@ export function recordWorkerStartOutcome(
 ): void {
   const state = outcome && typeof outcome === 'object' && 'state' in outcome ? outcome.state : null
   const stage = outcome && typeof outcome === 'object' && 'stage' in outcome ? outcome.stage : null
-  const { reusedTerminal, workerAddress, ...card } = started
+  const { workerAddress, ...card } = started
   // A structured worker holding its brief for a still-starting agent is a worker already.
   const holdsBrief = state === 'starting' && stage === WORKER_AGENT_STARTING_STAGE
-  if (
-    !reusedTerminal &&
-    workerAddress &&
-    (state === 'ready' || state === 'outcome_unknown' || holdsBrief)
-  ) {
+  if (workerAddress && (state === 'ready' || state === 'outcome_unknown' || holdsBrief)) {
     record({ ...card, workerAddress, ready: state === 'ready' })
   }
 }

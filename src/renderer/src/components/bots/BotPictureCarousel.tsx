@@ -1,6 +1,6 @@
 // The picture carousel: the current face large, its wrapped neighbours dimmed beside it.
 import React, { useLayoutEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -8,11 +8,12 @@ import { cn } from '@/lib/class-names'
 import type { BotMascotId } from '../../../../shared/bot-avatar'
 import { BotAvatarTile } from './BotAvatar'
 import type { BotOutfitArt } from './bot-mascot-look'
+import type { BotOutfitSprite } from './bot-outfit-art'
 import { BotMascotBitmapTile } from './BotMascotBitmapTile'
 import { BotPictureVeil } from './BotPictureIntakeLine'
 
 const FACE_CLASS =
-  'absolute top-1/2 left-1/2 rounded-xl transition-[transform,opacity] duration-300 ease-out outline-none motion-reduce:transition-none data-[position=current]:z-20 data-[position=current]:cursor-default data-[position=current]:group-focus-visible:ring-[3px] data-[position=current]:group-focus-visible:ring-ring/50 data-[position=hidden]:pointer-events-none data-[position=hidden]:opacity-0 data-[position=neighbour]:z-10 data-[position=neighbour]:opacity-40 data-[position=neighbour]:data-dropping:opacity-20'
+  'absolute top-1/2 left-1/2 rounded-xl transition-[transform,opacity] duration-300 ease-out outline-none motion-reduce:transition-none data-[position=current]:z-20 data-[position=current]:cursor-default data-[position=current]:data-pickable:cursor-pointer data-[position=current]:group-focus-visible:ring-[3px] data-[position=current]:group-focus-visible:ring-ring/50 data-[position=hidden]:pointer-events-none data-[position=hidden]:opacity-0 data-[position=neighbour]:z-10 data-[position=neighbour]:opacity-40 data-[position=neighbour]:data-dropping:opacity-20'
 
 /** A picture, or a face that draws itself (Generate): interactive when current, a thumbnail beside it. */
 export type BotPictureFace =
@@ -22,14 +23,15 @@ export type BotPictureFace =
       outfit?: BotOutfitArt | null
       fallback: string
       /** A mascot, drawn from its bitmap instead of `src`. */
-      mascot?: { id: BotMascotId; color: string | null; face?: string | null }
+      mascot?: { id: BotMascotId; color: string | null; face?: BotOutfitSprite | null }
       render?: undefined
     }
   | { key: string; render: (current: boolean) => React.ReactNode; label: string }
 
-// Neighbours sit this far from the center tile (112 px), drawn at 72 px.
-const NEIGHBOUR_OFFSET_PX = 110
-const NEIGHBOUR_SCALE = 72 / 112
+// Keep the size unitless so the transform also works without CSS typed division.
+const NEIGHBOUR_SIZE = 'var(--picture-neighbour-size, 48)'
+const NEIGHBOUR_OFFSET = `calc((112 + ${NEIGHBOUR_SIZE}) * 0.5px + 8px)`
+const NEIGHBOUR_SCALE = `calc(${NEIGHBOUR_SIZE} / 112)`
 
 /** Signed distance from the current face, the short way round the wrapped list. */
 function faceOffset(index: number, current: number, count: number): number {
@@ -49,15 +51,7 @@ function ArrowButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={label}
-          data-side={side}
-          onClick={onClick}
-          className="absolute top-1/2 z-30 -translate-y-1/2 data-[side=left]:left-2 data-[side=right]:right-2"
-        >
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={label} onClick={onClick}>
           {side === 'left' ? <ChevronLeft /> : <ChevronRight />}
         </Button>
       </TooltipTrigger>
@@ -68,13 +62,16 @@ function ArrowButton({
   )
 }
 
-/** The current picture large with its wrapped neighbours dimmed beside it; arrows, clicks or ←/→ move. */
+/** The current picture large with its wrapped neighbours dimmed beside it; arrows, clicks or ←/→ move,
+ *  and a click, Enter or Space on the current picture picks it. */
 export function BotPictureCarousel({
   faces,
   index,
   description,
   dropping,
-  onIndexChange
+  badge,
+  onIndexChange,
+  onPick
 }: {
   faces: readonly BotPictureFace[]
   index: number
@@ -82,7 +79,11 @@ export function BotPictureCarousel({
   dropping: boolean
   /** Announced when the picture changes, e.g. "Mascot 3 of 20". */
   description: string
+  /** Pinned to the current face's bottom-right corner, as the dialog's pencil is to its picture. */
+  badge?: React.ReactNode
   onIndexChange: (index: number) => void
+  /** The current picture is chosen; not offered for a face that draws itself. */
+  onPick?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const count = faces.length
@@ -125,18 +126,30 @@ export function BotPictureCarousel({
     }
     onIndexChange(target)
   }
-  const faceClass = cn(FACE_CLASS, sliding ? 'will-change-[transform,opacity]' : 'transition-none')
+  const pick = onPick && !faces[index]?.render ? onPick : undefined
+  const faceClass = cn(
+    FACE_CLASS,
+    '@min-[240px]:[--picture-neighbour-size:56]',
+    sliding ? 'will-change-[transform,opacity]' : 'transition-none'
+  )
   return (
     <div
       role="group"
       aria-roledescription="carousel"
       aria-label={t('bots.new.picture', 'Picture')}
       tabIndex={0}
-      className="group relative h-30 outline-none"
+      className="group relative grid h-30 grid-cols-[2rem_minmax(0,1fr)_2rem] items-center gap-1 outline-none"
       onKeyDown={(event) => {
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           event.preventDefault()
           go(index + (event.key === 'ArrowLeft' ? -1 : 1))
+        } else if (
+          pick &&
+          (event.key === 'Enter' || event.key === ' ') &&
+          event.target === event.currentTarget
+        ) {
+          event.preventDefault()
+          pick()
         }
       }}
     >
@@ -145,66 +158,81 @@ export function BotPictureCarousel({
         side="left"
         onClick={() => go(index - 1)}
       />
-      {faces.map((face, i) => {
-        const offset = faceOffset(i, index, count)
-        const distance = Math.abs(offset)
-        // Faces past the neighbours wait further out, so they slide in rather than appear.
-        const x = Math.sign(offset) * NEIGHBOUR_OFFSET_PX * (distance > 1 ? 1.4 : 1)
-        const position = distance === 0 ? 'current' : distance === 1 ? 'neighbour' : 'hidden'
-        // Hidden faces wear nothing, so only the faces in view read and decode outfit art.
-        const shown = position !== 'hidden' || (sliding && dressed.has(face.key))
-        const style = {
-          transform: `translate(calc(-50% + ${x}px), -50%) scale(${distance === 0 ? 1 : NEIGHBOUR_SCALE})`
-        }
-        // A face that draws itself holds its own controls when current, so it isn't a button then.
-        if (face.render && distance === 0) {
+      <div className="@container relative h-full min-w-0 overflow-hidden">
+        {faces.map((face, i) => {
+          const offset = faceOffset(i, index, count)
+          const distance = Math.abs(offset)
+          // Faces past the neighbours wait further out, so they slide in rather than appear.
+          const x = `calc(${Math.sign(offset) * (distance > 1 ? 1.4 : 1)} * ${NEIGHBOUR_OFFSET})`
+          const position = distance === 0 ? 'current' : distance === 1 ? 'neighbour' : 'hidden'
+          // Hidden faces wear nothing, so only the faces in view read and decode outfit art.
+          const shown = position !== 'hidden' || (sliding && dressed.has(face.key))
+          const style = {
+            transform: `translate(calc(-50% + ${x}), -50%) scale(${distance === 0 ? 1 : NEIGHBOUR_SCALE})`
+          }
+          // A face that draws itself holds its own controls when current, so it isn't a button then.
+          if (face.render && distance === 0) {
+            return (
+              <div
+                key={face.key}
+                data-face={face.key}
+                data-position={position}
+                style={style}
+                className={faceClass}
+              >
+                {face.render(true)}
+              </div>
+            )
+          }
           return (
-            <div
+            <button
               key={face.key}
               data-face={face.key}
+              type="button"
+              tabIndex={-1}
+              aria-hidden
               data-position={position}
+              data-dropping={dropping || undefined}
+              data-pickable={(distance === 0 && pick !== undefined) || undefined}
+              onClick={() => (distance === 0 && pick ? pick() : go(i))}
               style={style}
-              className={faceClass}
+              className={cn(faceClass, 'group/face')}
             >
-              {face.render(true)}
-            </div>
+              {face.render ? (
+                face.render(false)
+              ) : face.mascot ? (
+                <BotMascotBitmapTile
+                  id={face.mascot.id}
+                  color={face.mascot.color}
+                  face={shown ? face.mascot.face : null}
+                  outfit={shown ? face.outfit : null}
+                  className="size-28 rounded-xl"
+                />
+              ) : (
+                <BotAvatarTile
+                  src={face.src}
+                  outfit={shown ? face.outfit : null}
+                  fallback={face.fallback}
+                  className="size-28 rounded-xl text-4xl"
+                />
+              )}
+              {distance === 0 && dropping ? <BotPictureVeil /> : null}
+              {distance === 0 && pick && !dropping ? (
+                <span className="pointer-events-none absolute inset-0 hidden items-center justify-center rounded-xl bg-black/[0.03] group-hover/face:flex group-focus-visible:flex">
+                  <span className="flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-xs font-medium text-white">
+                    <Check className="size-3.5" />
+                    {t('bots.new.usePicture', 'Use')}
+                  </span>
+                </span>
+              ) : null}
+            </button>
           )
-        }
-        return (
-          <button
-            key={face.key}
-            data-face={face.key}
-            type="button"
-            tabIndex={-1}
-            aria-hidden
-            data-position={position}
-            data-dropping={dropping || undefined}
-            onClick={() => go(i)}
-            style={style}
-            className={faceClass}
-          >
-            {face.render ? (
-              face.render(false)
-            ) : face.mascot ? (
-              <BotMascotBitmapTile
-                id={face.mascot.id}
-                color={face.mascot.color}
-                face={shown ? face.mascot.face : null}
-                outfit={shown ? face.outfit : null}
-                className="size-28 rounded-xl"
-              />
-            ) : (
-              <BotAvatarTile
-                src={face.src}
-                outfit={shown ? face.outfit : null}
-                fallback={face.fallback}
-                className="size-28 rounded-xl text-4xl"
-              />
-            )}
-            {distance === 0 && dropping ? <BotPictureVeil /> : null}
-          </button>
-        )
-      })}
+        })}
+      </div>
+      {badge ? (
+        // Outside the clipped strip so it can overhang the face by 4 px, within the carousel's height.
+        <div className="absolute top-[calc(50%+36px)] left-[calc(50%+36px)] z-30">{badge}</div>
+      ) : null}
       <ArrowButton
         label={t('bots.new.nextPicture', 'Next picture')}
         side="right"

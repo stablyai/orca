@@ -25,13 +25,15 @@ import {
   type BotShareReview
 } from '../../../shared/bots/bot-share-received'
 import {
+  classifyBotShareReviewFailure,
   fetchSharedBot,
+  reviewFailureLogDetail,
+  unpackFetchedSharedBot,
   type BotShareDownloadPolicy,
+  type BotShareFetchStep,
   type FetchedSharedBot
 } from './bot-share-receive'
-import { buildBotPackageContent } from './bot-package-content'
-import { archiveRawFiles } from './bot-package-content-files'
-import { prepareRecipientContent, reviewOf, type BotRecipientContent } from './bot-share-recipient'
+import { reviewOf, type BotRecipientContent } from './bot-share-recipient'
 import { BotShareReviews } from './bot-share-reviews'
 import { listedShareOwner } from './bot-share-stop'
 import { botSharePartFiles } from './bot-share-part-view'
@@ -71,22 +73,25 @@ export class BotShareService {
     selection: BotShareSelection,
     options: { setupNote?: string; last?: boolean; localOnly?: boolean } & BotShareSkillsRead = {}
   ): Promise<BotSharePrepared> {
-    // Before any await, so the dialog's builds replace each other in the order they were asked for.
-    const skills = this.skillReads.forBuild(bot.id, options)
-    const saved = options.last ? ((await this.deps.picks?.get(bot.id)) ?? undefined) : undefined
-    const found = options.localOnly
-      ? null
-      : await this.deps.client.findPackageId(botPackageName(bot.id))
-    const shareable = await this.deps.readShareable(bot, skills)
-    const last = saved && restoredPicks(saved, shareable)
-    const candidate = await this.deps.candidates.prepare({
-      bot,
-      shareable,
-      selection: last?.selection ?? selection,
-      setupNote: last?.setupNote ?? options.setupNote,
-      packageId: (found?.status === 'ok' && found.value) || randomUUID()
+    // Placed before any await, so the dialog's builds replace each other in the order they were asked
+    // for, and an older build's candidate never replaces a newer one's.
+    return this.skillReads.placed(bot.id, options, async (skills) => {
+      const saved = options.last ? ((await this.deps.picks?.get(bot.id)) ?? undefined) : undefined
+      const found = options.localOnly
+        ? null
+        : await this.deps.client.findPackageId(botPackageName(bot.id))
+      const shareable = await this.deps.readShareable(bot, skills)
+      const last = saved && restoredPicks(saved, shareable)
+      const candidate = await this.deps.candidates.prepare({
+        bot,
+        shareable,
+        selection: last?.selection ?? selection,
+        setupNote: last?.setupNote ?? options.setupNote,
+        packageId: (found?.status === 'ok' && found.value) || randomUUID(),
+        place: skills.build
+      })
+      return last ? { candidate, last } : { candidate }
     })
-    return last ? { candidate, last } : { candidate }
   }
 
   /** The exact text of one part of the bot, as the candidate was built from it. */
@@ -99,44 +104,34 @@ export class BotShareService {
   }
 
   /** A link's version, unpacked: the one it serves now, or `versionId` exactly. */
-  fetch(shareId: string, versionId?: string): Promise<FetchedSharedBot | BotShareMoved | null> {
+  fetch(
+    shareId: string,
+    versionId?: string,
+    onStep?: (step: BotShareFetchStep) => void
+  ): Promise<FetchedSharedBot | BotShareMoved | null> {
     if (!this.deps.download) {
       throw new Error('Receiving a bot needs the Orca desktop app.')
     }
-    return fetchSharedBot(this.deps.client, this.deps.download, shareId, versionId)
+    return fetchSharedBot(this.deps.client, this.deps.download, shareId, versionId, onStep)
   }
 
   /** What a link shares now, or exactly `versionId` (a copy's original), as Create would write it,
    *  kept here under the review's id. Null when the link was stopped or has moved past `versionId`. */
   async review(shareId: string, versionId?: string): Promise<BotShareReview | null> {
-    const fetched = await this.fetch(shareId, versionId)
-    if (!fetched || 'moved' in fetched) {
-      return null
-    }
-    let recipient: BotRecipientContent
+    let step: BotShareFetchStep = 'resolve'
     try {
-      const { read, version } = fetched
-      const content = buildBotPackageContent({
-        bot: read.bot,
-        files: await archiveRawFiles(fetched.directory, read.transport)
+      const fetched = await this.fetch(shareId, versionId, (next) => {
+        step = next
       })
-      recipient = prepareRecipientContent(
-        content,
-        {
-          shareId,
-          packageId: version.packageId,
-          versionId: version.versionId,
-          archiveSha256: read.archiveSha256,
-          packageDigest: read.transport.botDigest,
-          publisher: version.publisher.displayName,
-          publishedAt: version.publishedAt
-        },
-        read.droppedKeys
-      )
-    } finally {
-      await fetched.cleanup()
+      if (!fetched || 'moved' in fetched) {
+        return null
+      }
+      const recipient = await unpackFetchedSharedBot(shareId, fetched)
+      return reviewOf(recipient, this.reviews.put(recipient))
+    } catch (error) {
+      console.warn(`[bot-share] review failed (${reviewFailureLogDetail(step, error)})`)
+      throw classifyBotShareReviewFailure(error)
     }
-    return reviewOf(recipient, this.reviews.put(recipient))
   }
 
   /** A review's content for Create, once the link is checked to still serve its version. */

@@ -5,16 +5,15 @@ import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { ownPullRequest } from './bot-work-pr-match'
 import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
-import type {
-  BotWorkAddress,
-  BotWorkCloseReason,
-  BotWorkHost,
-  BotWorkRef,
-  BotWorkRow,
-  BotWorkStore
-} from './bot-work-store'
+import type { BotWorkAddress, BotWorkHost, BotWorkRow } from './bot-work-store'
 import { botWorkTurnNote, cleanBotWorkText } from './bot-work-turn-note'
-import { readBotWorkRows } from './bot-work-row-read'
+import {
+  groupBotWorkRowsByHost,
+  readBotWorkHostRows,
+  streamBotWorkRowBatches,
+  type BotWorkCloseEntry,
+  type BotWorkReadMode
+} from './bot-work-row-read'
 import type { BotTurnAddress, BotWorkCheck, BotWorkRecordDeps } from './bot-work-types'
 
 export type {
@@ -54,7 +53,7 @@ export class BotWorkRecord {
     this.turns.delete(sessionId)
   }
 
-  /** A worker a bot's turn started becomes its conversation's current row: the newest work wins the
+  /** A worker a bot's turn started becomes its conversation's (or chat's) current row: the newest work wins the
    *  thread's follow-ups, and the row it replaces stays live for its PR. A follow-up of any of the
    *  conversation's workers records nothing. */
   async started(
@@ -63,7 +62,7 @@ export class BotWorkRecord {
   ): Promise<void> {
     const bind = { ...turn, ...start }
     const store = this.deps.store()
-    const rows = store.addressRows(turn.botId, turn.address)
+    const rows = await store.addressRows(turn.botId, turn.address)
     if (rows.some((row) => row.dispatchId === start.dispatchId)) {
       return
     }
@@ -74,17 +73,8 @@ export class BotWorkRecord {
     if (rows.some((row) => workers?.get(row.dispatchId)?.dispatchId === start.dispatchId)) {
       return
     }
-    // Another start, or a close, may land during the reads; storage then refuses this write, and
-    // one more try against what is there now makes this, the newest, current.
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const current = store.live(turn.botId, turn.address)
-      if (current?.dispatchId === start.dispatchId) {
-        return
-      }
-      if (current ? store.replace(current, bind) : store.bind(bind)) {
-        return
-      }
-    }
+    // One transaction in the worker: starts and closes landing meanwhile are each seen in turn.
+    await store.makeCurrent(bind)
   }
 
   /** Validates a live row, closing it on proof; null once it is closed, by this or anyone. */
@@ -95,17 +85,35 @@ export class BotWorkRecord {
     return null
   }
 
-  /** Validates live rows with one worker read per host, closing each on proof; yields those still live. */
+  private async closeBatchBestEffort(entries: readonly BotWorkCloseEntry[]): Promise<void> {
+    if (entries.length === 0) {
+      return
+    }
+    // A failed close leaves the rows live for the next read; the other rows still count.
+    await this.deps
+      .store()
+      .closeBatch(entries)
+      .catch(() => {})
+  }
+
+  /** Validates live rows with one worker read per host and batched store checks, closing each on
+   *  proof; yields surviving rows incrementally as workspaces resolve so slow reads never block PRs. */
   async *checkAll(rows: readonly BotWorkRow[]): AsyncGenerator<BotWorkCheck> {
-    for await (const read of readBotWorkRows(this.deps, rows)) {
-      if ('closeReason' in read) {
-        // A failed close leaves the row live for the next read; the other rows still count.
-        try {
-          this.deps.store().close(read.row, read.closeReason)
-        } catch {}
-      } else if (this.isLive(read.row)) {
-        // The reads await, and a close may have landed meanwhile.
-        yield read
+    if (rows.length === 0) {
+      return
+    }
+    const workspace = this.deps.workspaces()
+    const readDeps = {
+      workers: this.deps.workers,
+      closeBatch: (entries: readonly BotWorkCloseEntry[]) => this.closeBatchBestEffort(entries)
+    }
+    for await (const batch of streamBotWorkRowBatches(readDeps, rows, workspace, 'all')) {
+      // The reads await, and a close may have landed meanwhile.
+      const open = await this.deps.store().isOpenBatch(batch.map((entry) => entry.row))
+      for (let i = 0; i < batch.length; i += 1) {
+        if (open[i]) {
+          yield batch[i]!
+        }
       }
     }
   }
@@ -117,18 +125,59 @@ export class BotWorkRecord {
   ): Promise<string | null> {
     this.handedOver(sessionId, message)
     const turn = await this.turnOf(sessionId)
-    const live = turn && this.deps.store().live(turn.botId, turn.address)
-    const checked = live && (await withTimeout(this.check(live), BOT_WORK_NOTE_TIMEOUT_MS, null))
+    const read = async () => {
+      const live = turn && (await this.deps.store().live(turn.botId, turn.address))
+      return live ? this.check(live) : null
+    }
+    // The store's read is within the wait too: a stalled worker never holds the turn back.
+    const checked = turn && (await withTimeout(read(), BOT_WORK_NOTE_TIMEOUT_MS, null))
     return checked ? botWorkTurnNote(checked) : null
   }
 
-  /** The work a bot started that is still its conversations', newest first. */
-  async list(botId: string): Promise<BotWorkerSummary[]> {
+  private async listRows(botId: string, mode: BotWorkReadMode): Promise<BotWorkerSummary[]> {
+    const rows = await this.deps.store().liveRows(botId)
+    if (rows.length === 0) {
+      return []
+    }
+    const workspace = this.deps.workspaces()
+    const readDeps = {
+      workers: this.deps.workers,
+      closeBatch: (entries: readonly BotWorkCloseEntry[]) => this.closeBatchBestEffort(entries)
+    }
+    const hostResults = await Promise.all(
+      [...groupBotWorkRowsByHost(rows).values()].map((hostRows) =>
+        readBotWorkHostRows(readDeps, hostRows, workspace, mode)
+      )
+    )
+    const byRow = new Map<BotWorkRow, BotWorkCheck>()
+    for (const hostLive of hostResults) {
+      for (const entry of hostLive) {
+        byRow.set(entry.row, entry)
+      }
+    }
+    const ordered: BotWorkCheck[] = []
+    for (const row of rows) {
+      const check = byRow.get(row)
+      if (check) {
+        ordered.push(check)
+      }
+    }
+    if (ordered.length === 0) {
+      return []
+    }
+    // One batched open-check across every surviving row after async worker/workspace reads.
+    const open = await this.deps.store().isOpenBatch(ordered.map((entry) => entry.row))
     const items: BotWorkerSummary[] = []
-    for await (const { row, worker, workspace } of this.checkAll(
-      this.deps.store().liveRows(botId)
-    )) {
-      const linked = row.askedInApp ? null : this.deps.conversationTitle(row.address)
+    for (let i = 0; i < ordered.length; i += 1) {
+      if (!open[i]) {
+        continue
+      }
+      const { row, worker, workspace: found } = ordered[i]
+      // A chat's own name; a connector conversation's only when its connector asked.
+      const linked =
+        row.askedInApp && row.address.source !== 'chat'
+          ? null
+          : this.deps.conversationTitle(row.address)
       const title = linked ? cleanBotWorkText(linked) : null
       items.push({
         id: row.rowId,
@@ -136,15 +185,35 @@ export class BotWorkRecord {
         agent: worker?.agent ?? null,
         state: worker?.state ?? null,
         ...(worker?.idle ? { idle: true } : {}),
+        ...(worker?.state === 'working' && worker.progressNote
+          ? {
+              progressNote: cleanBotWorkText(worker.progressNote),
+              progressUpdatedAt: worker.progressUpdatedAt ?? null
+            }
+          : {}),
         dispatchId: worker?.dispatchId ?? row.dispatchId,
-        workspace: workspace ? cleanBotWorkText(workspace.name) : null,
+        workspace: found ? cleanBotWorkText(found.name) : null,
         server: worker?.hostName ? cleanBotWorkText(worker.hostName) : null,
-        pr: workspace ? ownPullRequest(workspace) : null,
+        pr: found ? ownPullRequest(found) : null,
         startedAt: worker?.startedAt ?? null,
-        source: { source: row.askedInApp ? 'app' : row.address.source, title }
+        source: {
+          source: row.askedInApp || row.address.source === 'chat' ? 'app' : row.address.source,
+          title
+        }
       })
     }
     return items
+  }
+
+  /** The work a bot started that is still its conversations', newest first. */
+  list(botId: string): Promise<BotWorkerSummary[]> {
+    return this.listRows(botId, 'all')
+  }
+
+  /** Only the live workers and completed workers with an open/draft PR needed for turn context,
+   *  skipping remote workspace RPCs and workspaces of rows active-work never shows. */
+  listActive(botId: string): Promise<BotWorkerSummary[]> {
+    return this.listRows(botId, 'active')
   }
 
   /** The pull requests a conversation's live work opened, as its workspaces' rows show them; read
@@ -157,7 +226,7 @@ export class BotWorkRecord {
     const found: BotWorkPullRequest[] = []
     const read = async () => {
       for await (const { workspace } of this.checkAll(
-        this.deps.store().addressRows(botId, address)
+        await this.deps.store().addressRows(botId, address)
       )) {
         const pr = workspace && ownPullRequest(workspace)
         if (pr && found.length < max) {
@@ -174,28 +243,21 @@ export class BotWorkRecord {
   async forget(sessionId: string): Promise<boolean> {
     const turn = await this.turnOf(sessionId)
     const store = this.deps.store()
-    const rows = turn ? store.addressRows(turn.botId, turn.address) : []
-    return rows.filter((row) => store.close(row, 'owner_reset')).length > 0
+    const rows = turn ? await store.addressRows(turn.botId, turn.address) : []
+    return (await store.closeBatch(rows.map((row) => ({ ref: row, reason: 'owner_reset' })))) > 0
   }
 
-  close(ref: BotWorkRef, reason: BotWorkCloseReason): boolean {
-    return this.deps.store().close(ref, reason)
-  }
-
-  /** This profile's store; read only by the inert PR waker connector-cloud-install.ts still builds. */
-  store(): BotWorkStore {
-    return this.deps.store()
-  }
-
-  /** A deleted bot's rows. */
-  forgetBot(botId: string): void {
-    const store = this.deps.store()
-    for (const row of store.liveRows(botId)) {
-      store.close(row, 'bot_gone')
+  /** A deleted bot's rows; never rejects, so its caller needn't wait. Rows a failure leaves open
+   *  name a bot no lookup lists, so nothing reads them. */
+  async forgetBot(botId: string): Promise<void> {
+    try {
+      const store = this.deps.store()
+      const rows = await store.liveRows(botId)
+      if (rows.length > 0) {
+        await store.closeBatch(rows.map((row) => ({ ref: row, reason: 'bot_gone' })))
+      }
+    } catch (error) {
+      console.warn('[bots] closing a deleted bot work failed', error)
     }
-  }
-
-  private isLive(row: BotWorkRow): boolean {
-    return this.deps.store().isOpen(row)
   }
 }

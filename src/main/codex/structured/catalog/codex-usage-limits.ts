@@ -2,12 +2,11 @@ import {
   agentSessionFailureFact,
   providerDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import {
-  usageLimitResetsAt,
-  type AgentSessionUsageLimit,
-  type AgentSessionUsageLimitWindow
-} from '../../../../shared/agent-session/failures/agent-session-usage-limit'
-import type { CodexRateLimitWindowsSnapshot } from '../../../rate-limits/providers/codex/codex-rate-limit-window-classification'
+  codexUsageLimitFromSnapshot,
+  type CodexRolloutRateLimitsSnapshot
+} from '../../../../shared/agent-hook-listener/providers/codex/codex-turn-transcript'
 import {
   readCodexErrorAdditionalDetails,
   readCodexErrorInfo,
@@ -15,17 +14,19 @@ import {
 } from '../../app-server/codex-structured-thread-facts'
 
 const RATE_LIMITS_UPDATED = 'notification:account/rateLimits/updated'
-const USAGE_LIMIT_ERRORS = ['usageLimitExceeded', 'rateLimitExceeded']
-/** The last report can trail a rejection by the request that went over, so a window this full counts as the spent one. */
-const NEARLY_SPENT_PERCENT = 90
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const DAY_MS = 24 * 60 * 60 * 1000
 /** Codex's error text: "try again at 3:05 PM." today, else "try again at Jan 2nd, 2027 3:05 PM.",
  *  in its own local time and to the minute. */
 const TRY_AGAIN_AT =
   /\btry again at (?:([a-z]{3}) (\d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}):(\d{2}) ([ap]m)\./i
 
 /** The reset Codex's error text names; undefined unless it reads exactly as a time still to come. */
-export function codexUsageLimitResetFromText(text: string, now: number): number | undefined {
+export function codexUsageLimitResetFromText(
+  text: string,
+  now: number,
+  failureAt = now
+): number | undefined {
   const match = TRY_AGAIN_AT.exec(text)
   if (!match) {
     return undefined
@@ -36,28 +37,38 @@ export function codexUsageLimitResetFromText(text: string, now: number): number 
   if (hour < 1 || hour > 12 || minute > 59) {
     return undefined
   }
-  const today = new Date(now)
-  const month = monthName ? MONTHS.indexOf(monthName.toLowerCase()) : today.getMonth()
-  const day = dayText ? Number(dayText) : today.getDate()
-  const year = yearText ? Number(yearText) : today.getFullYear()
-  const at = new Date(
-    year,
-    month,
-    day,
-    (hour % 12) + (meridiem.toLowerCase() === 'pm' ? 12 : 0),
-    minute
-  )
-  if (month < 0 || at.getMonth() !== month || at.getDate() !== day) {
+  const failureDate = new Date(failureAt)
+  const month = monthName ? MONTHS.indexOf(monthName.toLowerCase()) : failureDate.getMonth()
+  const day = dayText ? Number(dayText) : failureDate.getDate()
+  const year = yearText ? Number(yearText) : failureDate.getFullYear()
+  if (month < 0) {
     return undefined
   }
-  // The text drops seconds; the end of its minute is never before the real reset.
-  const reset = at.getTime() + 60_000
+  const localHour = (hour % 12) + (meridiem.toLowerCase() === 'pm' ? 12 : 0)
+  const wall = Date.UTC(year, month, day, localHour, minute)
+  const offsets = new Set([
+    new Date(wall - DAY_MS).getTimezoneOffset(),
+    new Date(wall + DAY_MS).getTimezoneOffset()
+  ])
+  let reset = Infinity
+  for (const offset of offsets) {
+    const at = new Date(wall + offset * 60_000)
+    if (
+      at.getFullYear() !== year ||
+      at.getMonth() !== month ||
+      at.getDate() !== day ||
+      at.getHours() !== localHour ||
+      at.getMinutes() !== minute
+    ) {
+      continue
+    }
+    // The text drops seconds. Resolve the minute at failure time so replay cannot choose a later fold.
+    const minuteEnd = at.getTime() + 60_000
+    if (minuteEnd > failureAt) {
+      reset = Math.min(reset, minuteEnd)
+    }
+  }
   return reset > now ? usageLimitResetsAt(reset, now) : undefined
-}
-
-type CodexAccountRateLimits = CodexRateLimitWindowsSnapshot & {
-  rateLimitReachedType?: unknown
-  planType?: unknown
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -65,7 +76,7 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 
 export class CodexUsageLimits {
-  private snapshot: CodexAccountRateLimits = {}
+  private snapshot: CodexRolloutRateLimitsSnapshot = {}
 
   constructor(
     private readonly now: () => number = Date.now,
@@ -76,27 +87,40 @@ export class CodexUsageLimits {
   /** Consume usage reports without journaling them as generic frames. */
   observe(kind: string, payload: unknown): boolean {
     if (kind !== RATE_LIMITS_UPDATED) {
+      if (kind === 'notification:account/updated') {
+        this.snapshot = {}
+      }
       return false
     }
     const update = record(record(payload)?.rateLimits)
-    // Model-specific buckets do not describe the account's session or weekly limits.
-    if (update && (update.limitId == null || update.limitId === 'codex')) {
-      // Reports may omit unchanged fields.
-      this.snapshot = {
-        ...this.snapshot,
-        ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined))
+    if (!update || (update.limitId != null && update.limitId !== 'codex')) {
+      return true
+    }
+    for (const position of ['primary', 'secondary'] as const) {
+      const raw = record(update[position])
+      if (raw) {
+        this.snapshot[position] = {
+          ...this.snapshot[position],
+          ...('usedPercent' in raw && { usedPercent: raw.usedPercent }),
+          ...('resetsAt' in raw && { resetsAt: raw.resetsAt }),
+          ...('windowDurationMins' in raw && { minutes: raw.windowDurationMins })
+        }
+      } else if (update[position] === null) {
+        this.snapshot[position] = null
       }
+    }
+    if (update.planType != null) {
+      this.snapshot.planType = update.planType
+    }
+    if (update.rateLimitReachedType !== undefined) {
+      this.snapshot.reached = update.rateLimitReachedType
     }
     return true
   }
 
-  failure(payload: unknown) {
+  failure(payload: unknown, failureAt?: number) {
     const info = readCodexErrorInfo(payload)
-    if (
-      !info ||
-      (!USAGE_LIMIT_ERRORS.includes(info.error) &&
-        !(info.error === 'responseTooManyFailedAttempts' && info.status === 429))
-    ) {
+    if (info?.error !== 'usageLimitExceeded') {
       return null
     }
     const message = readCodexErrorMessage(payload)
@@ -104,69 +128,15 @@ export class CodexUsageLimits {
     const text = [message, additional && additional !== message ? additional : null]
       .filter((part): part is string => part !== null)
       .join('\n')
-    const limit = this.limit(info.error === 'usageLimitExceeded', text)
+    const now = this.now()
+    const limit = codexUsageLimitFromSnapshot(
+      this.snapshot,
+      now,
+      this.localClock ? codexUsageLimitResetFromText(text, now, failureAt) : undefined
+    )
     return agentSessionFailureFact('usageLimitReached', {
       ...(limit ? { usageLimit: limit } : {}),
       detail: providerDiagnostic(text, 'person')
     })
-  }
-
-  /** All spent windows must reset; report the latest only if every reset is known. */
-  private limit(rejected: boolean, text: string): AgentSessionUsageLimit | null {
-    const monthlyPlan = this.snapshot.planType === 'free' || this.snapshot.planType === 'go'
-    const reported = (
-      [
-        ['primary', monthlyPlan ? 43200 : 300],
-        ['secondary', 10080]
-      ] as const
-    ).flatMap(([position, fallback]) => {
-      const raw = this.snapshot[position]
-      if (!raw || typeof raw.usedPercent !== 'number' || !Number.isFinite(raw.usedPercent)) {
-        return []
-      }
-      const duration =
-        raw.windowDurationMins === undefined || raw.windowDurationMins === null
-          ? fallback
-          : raw.windowDurationMins
-      const window =
-        typeof duration === 'number' && Number.isFinite(duration) && duration > 0
-          ? duration >= 43200
-            ? undefined
-            : duration >= 10080
-              ? ('weekly' as const)
-              : ('session' as const)
-          : undefined
-      return [{ window, resetsAt: raw.resetsAt, usedPercent: raw.usedPercent }]
-    })
-    // A window that already reset cannot be the one that just rejected.
-    const live = reported.filter(
-      (entry) => typeof entry.resetsAt !== 'number' || entry.resetsAt * 1000 > this.now()
-    )
-    const fullest = Math.max(...live.map((entry) => entry.usedPercent))
-    const spent =
-      rejected &&
-      fullest >= NEARLY_SPENT_PERCENT &&
-      !reported.some((entry) => entry.usedPercent >= 100)
-        ? live.filter((entry) => entry.usedPercent >= fullest)
-        : reported.filter((entry) => entry.usedPercent >= 100)
-    const reached = this.snapshot.rateLimitReachedType
-    const credits = typeof reached === 'string' && reached.endsWith('credits_depleted')
-    const window: AgentSessionUsageLimitWindow | undefined = credits
-      ? 'credits'
-      : spent.length === 1
-        ? spent[0]?.window
-        : undefined
-    const resets = spent.flatMap((entry) =>
-      typeof entry.resetsAt === 'number' ? [entry.resetsAt * 1000] : []
-    )
-    // Without a full report, the time the error itself names; the report wins when it has one.
-    const resetsAt =
-      (resets.length > 0 && resets.length === spent.length
-        ? usageLimitResetsAt(Math.max(...resets), this.now())
-        : undefined) ??
-      (this.localClock ? codexUsageLimitResetFromText(text, this.now()) : undefined)
-    return window || resetsAt
-      ? { ...(window ? { window } : {}), ...(resetsAt ? { resetsAt } : {}) }
-      : null
   }
 }

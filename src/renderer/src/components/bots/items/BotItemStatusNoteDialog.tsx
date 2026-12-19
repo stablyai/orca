@@ -1,50 +1,63 @@
-// The moves that need a line: Cancel asks why (the reason stays on the item and goes to the bot;
-// nothing is deleted), Waiting asks what it waits on.
-import { useState } from 'react'
+// Waiting asks what it waits on; every other move, Cancel too, happens at once.
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
+import { createContext, useContext, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   BOT_ITEM_LIMITS,
   type BotItem,
   type BotItemStatus
 } from '../../../../../shared/bots/bot-items'
 
-export type BotItemNotedStatus = 'canceled' | 'waiting'
+/** A Waiting move asking what it waits on, the items it moves, and the line to start from (a wait being
+ *  edited). */
+type BotItemNoting = { items: readonly BotItem[]; text?: string }
 
-/** A move asking for its line, the items it moves, and the line to start from (a wait being edited). */
-export type BotItemNoting = { to: BotItemNotedStatus; items: readonly BotItem[]; text?: string }
+type NoteDraftState = [BotItemNoting | null, (value: BotItemNoting | null) => void]
+const NoteDraft = createContext<NoteDraftState | null>(null)
 
-/** A move to any status: Canceled and Waiting ask for their line first, in the returned dialog. */
+/** Reassignment replaces the owner-scoped read while the same item's draft stays open. */
+export function BotItemStatusNoteScope({
+  children
+}: {
+  children: React.ReactNode
+}): React.JSX.Element {
+  const draft = useState<BotItemNoting | null>(null)
+  return <NoteDraft value={draft}>{children}</NoteDraft>
+}
+
+/** A move to any status: Waiting asks what it waits on first, in the returned dialog. */
 export function useBotItemStatusNotes(
   move: (items: readonly BotItem[], to: BotItemStatus, note?: string) => void
 ): { move: (items: readonly BotItem[], to: BotItemStatus) => void; dialog: React.JSX.Element } {
-  const [noting, setNoting] = useState<BotItemNoting | null>(null)
+  const local = useState<BotItemNoting | null>(null)
+  const [noting, setNoting] = useContext(NoteDraft) ?? local
   return {
     move: (items, to) => {
-      if (to !== 'canceled' && to !== 'waiting') {
+      if (to !== 'waiting') {
         move(items, to)
         return
       }
       // Waiting again on one Waiting item edits what it waits on.
       const [only] = items
-      const text = to === 'waiting' && items.length === 1 ? only?.wait?.text : undefined
-      setNoting({ to, items, ...(text ? { text } : {}) })
+      const text = items.length === 1 ? only?.wait?.text : undefined
+      setNoting({ items, ...(text ? { text } : {}) })
     },
     dialog: (
       <BotItemStatusNoteDialog
         noting={noting}
-        onDone={({ to, items }, note) => {
+        onChange={(text) => noting && setNoting({ ...noting, text })}
+        onDone={({ items }, note) => {
           setNoting(null)
-          move(items, to, note)
+          move(items, 'waiting', note)
         }}
         onClose={() => setNoting(null)}
       />
@@ -54,42 +67,45 @@ export function useBotItemStatusNotes(
 
 function BotItemStatusNoteDialog({
   noting,
+  onChange,
   onDone,
   onClose
 }: {
   /** Null while closed. */
   noting: BotItemNoting | null
+  onChange: (text: string) => void
   onDone: (noting: BotItemNoting, note: string) => void
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [note, setNote] = useState('')
-  // Each opening starts from its own line, never what an earlier one left; closing keeps its words.
+  // Keep the last note visible while the dialog closes.
   const [shown, setShown] = useState<BotItemNoting | null>(null)
   if (noting !== null && noting !== shown) {
     setShown(noting)
-    setNote(noting.text ?? '')
   }
-  const to = shown?.to ?? 'canceled'
+  const note = shown?.text ?? ''
   const count = shown?.items.length ?? 0
-  const words = copy(to, t, count, shown?.items[0]?.title ?? '')
+  const title = shown?.items[0]?.title ?? ''
+  const [attempted, setAttempted] = useSubmitAttempt(noting !== null)
+  const noteError = useFieldError(attempted && !note.trim())
   const submit = (): void => {
+    setAttempted(true)
     if (noting && note.trim()) {
       onDone(noting, note.trim())
-      setNote('')
     }
   }
   return (
     <Dialog open={noting !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        className="sm:max-w-sm"
-        {...(words.why ? {} : { 'aria-describedby': undefined })}
-      >
+      <DialogContent className="sm:max-w-sm" aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{words.title}</DialogTitle>
-          {words.why ? <DialogDescription>{words.why}</DialogDescription> : null}
+          <DialogTitle>
+            {count === 1
+              ? t('bots.items.wait.titleOne', 'What is {{title}} waiting on?', { title })
+              : t('bots.items.wait.titleMany', 'What are {{count}} items waiting on?', { count })}
+          </DialogTitle>
         </DialogHeader>
         <form
+          className="space-y-1.5"
           onSubmit={(event) => {
             event.preventDefault()
             submit()
@@ -97,54 +113,23 @@ function BotItemStatusNoteDialog({
         >
           <Input
             autoFocus
+            {...noteError.props}
             value={note}
-            maxLength={to === 'waiting' ? BOT_ITEM_LIMITS.wait : undefined}
-            placeholder={words.placeholder}
-            onChange={(event) => setNote(event.target.value)}
+            maxLength={BOT_ITEM_LIMITS.wait}
+            placeholder={t('bots.items.wait.placeholder', 'Waiting on')}
+            onChange={(event) => onChange(event.target.value)}
           />
+          {noteError.hint}
         </form>
         <DialogFooter>
           <Button variant="ghost" size="sm" onClick={onClose}>
-            {words.keep}
+            {t('bots.items.wait.keep', 'Cancel')}
           </Button>
-          <Button size="sm" disabled={!note.trim()} onClick={submit}>
-            {words.confirm}
+          <Button size="sm" onClick={submit}>
+            {t('bots.items.wait.confirm', 'Set Waiting')}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   )
-}
-
-function copy(
-  to: BotItemNotedStatus,
-  t: Translate,
-  count: number,
-  title: string
-): { title: string; why: string | null; placeholder: string; keep: string; confirm: string } {
-  if (to === 'waiting') {
-    return {
-      title:
-        count === 1
-          ? t('bots.items.wait.titleOne', 'What is {{title}} waiting on?', { title })
-          : t('bots.items.wait.titleMany', 'What are {{count}} items waiting on?', { count }),
-      why: null,
-      placeholder: t('bots.items.wait.placeholder', 'Waiting on'),
-      keep: t('bots.items.wait.keep', 'Cancel'),
-      confirm: t('bots.items.wait.confirm', 'Set Waiting')
-    }
-  }
-  return {
-    title:
-      count === 1
-        ? t('bots.items.cancel.titleOne', 'Cancel {{title}}?', { title })
-        : t('bots.items.cancel.titleMany', 'Cancel {{count}} items?', { count }),
-    why: t('bots.items.cancel.why', 'The bot sees the reason. Nothing is deleted.'),
-    placeholder: t('bots.items.cancel.placeholder', 'Reason'),
-    keep: t('bots.items.cancel.keep', 'Keep'),
-    confirm:
-      count === 1
-        ? t('bots.items.cancel.confirmOne', 'Cancel item')
-        : t('bots.items.cancel.confirmMany', 'Cancel {{count}}', { count })
-  }
 }

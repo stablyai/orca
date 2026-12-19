@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   hashKey,
   notifyManager,
@@ -7,6 +7,7 @@ import {
   useQueries,
   useQuery,
   type QueryClient,
+  type QueryKey,
   type StaleTimeFunction,
   type UseQueryOptions,
   type UseQueryResult
@@ -23,6 +24,7 @@ import {
 } from './host-query-key'
 import { holdsRestoredHostQueryData, type HostQueryPersist } from './host-query-persistence'
 import { hostReadClient } from './host-read-client'
+import { useKeptByKey } from '../hooks/use-kept-by-key'
 
 export type HostQuery<TInput extends HostQueryParams, TData> = {
   family: string
@@ -49,7 +51,8 @@ export type HostQuerySignal = {
   events: readonly HostSignalEvent['type'][]
   floorMs?: number
   // Narrows a listed event to the queries it names; without it every query in the family is stale.
-  matches?: (event: HostSignalEvent, target: HostQueryTarget) => boolean
+  matches?: (event: HostSignalEvent, target: HostQueryTarget, key?: QueryKey) => boolean
+  catchUp?: (key: QueryKey, duplicate: boolean) => boolean
 }
 
 type HostQueryFetch<TInput extends HostQueryParams, TData> = (
@@ -63,7 +66,12 @@ type HostQueryFetch<TInput extends HostQueryParams, TData> = (
 // `live` marks an action's read (readHostQueryLive), which must not be served from a host-side cache.
 // `previousFromStore` says `previous` is an earlier launch's copy that no read in this document confirmed.
 // `hostId` names the paired host, for a fetch that shares another family's per-host single-flight.
-export type HostQueryRead = { live: boolean; previousFromStore: boolean; hostId: string }
+export type HostQueryRead = {
+  live: boolean
+  previousFromStore: boolean
+  hostId: string
+  queryKey?: QueryKey
+}
 
 export function defineHostQuery<TInput extends HostQueryParams, TData>(
   query: HostQuery<TInput, TData> & { fetch: HostQueryFetch<TInput, TData> }
@@ -77,29 +85,43 @@ export function defineHostQuery<TInput extends HostQueryParams, TData>(
   return query
 }
 
-function hostQueryOptions<TInput extends HostQueryParams, TData>(
+function buildHostQueryOptions<TInput extends HostQueryParams, TData, TSelected = TData>(
+  query: HostQuery<TInput, TData>,
+  client: RpcClient,
+  hostId: string,
+  target: HostQueryTarget,
+  input: TInput
+): UseQueryOptions<TData, Error, TSelected, HostQueryKey> & {
+  queryKey: HostQueryKey
+  initialData?: undefined
+} {
+  const { family, fetch, streamBacked, signal, persist, ...freshness } = query
+  const queryKey = hostQueryKey(hostId, family, target, input)
+  return {
+    ...freshness,
+    queryKey,
+    // No abort signal: the host has no cancel, and a screen that unmounts still wants the answer cached.
+    queryFn: fetch
+      ? ({ client: queryClient, queryKey: activeKey }) =>
+          fetch(hostReadClient(client), target, input, queryClient.getQueryData<TData>(queryKey), {
+            live: false,
+            queryKey: activeKey,
+            previousFromStore: holdsRestoredHostQueryData(queryClient, hashKey(queryKey)),
+            hostId
+          })
+      : skipToken,
+    meta: { streamBacked, signal, persist }
+  }
+}
+
+export function hostQueryOptions<TInput extends HostQueryParams, TData>(
   query: HostQuery<TInput, TData>,
   client: RpcClient,
   hostId: string,
   target: HostQueryTarget,
   input: TInput
 ) {
-  const { family, fetch, streamBacked, signal, persist, ...freshness } = query
-  const queryKey = hostQueryKey(hostId, family, target, input)
-  return queryOptions({
-    ...freshness,
-    queryKey,
-    // No abort signal: the host has no cancel, and a screen that unmounts still wants the answer cached.
-    queryFn: fetch
-      ? ({ client: queryClient }) =>
-          fetch(hostReadClient(client), target, input, queryClient.getQueryData<TData>(queryKey), {
-            live: false,
-            previousFromStore: holdsRestoredHostQueryData(queryClient, hashKey(queryKey)),
-            hostId
-          })
-      : skipToken,
-    meta: { streamBacked, signal, persist }
-  })
+  return queryOptions(buildHostQueryOptions(query, client, hostId, target, input))
 }
 
 // An action's read: no stale copy and nothing built on the cached data; resolves once observers hold the answer.
@@ -200,25 +222,26 @@ export function prefetchHostQuery<TInput extends HostQueryParams, TData>(
 
 // Without a client the observer still reads the cached entry, but never fetches.
 // Exported for a screen that reads one query per host through useQueries (native Home); it holds each host's router itself.
-export function hostObserverOptions<TInput extends HostQueryParams, TData>(
+export function hostObserverOptions<TInput extends HostQueryParams, TData, TSelected = TData>(
   query: HostQuery<TInput, TData>,
   client: RpcClient | null,
   hostId: string,
   target: HostQueryTarget,
   input: TInput
-): UseQueryOptions<TData, Error, TData, HostQueryKey> {
-  return client
-    ? hostQueryOptions(query, client, hostId, target, input)
-    : {
-        queryKey: hostQueryKey(hostId, query.family, target, input),
-        queryFn: skipToken,
-        // A family that keeps its answer longer keeps it while no client reads it, too.
-        ...(query.gcTime === undefined ? {} : { gcTime: query.gcTime }),
-        meta: { streamBacked: query.streamBacked, signal: query.signal, persist: query.persist }
-      }
+): UseQueryOptions<TData, Error, TSelected, HostQueryKey> {
+  if (!client) {
+    return {
+      queryKey: hostQueryKey(hostId, query.family, target, input),
+      queryFn: skipToken,
+      // A family that keeps its answer longer keeps it while no client reads it, too.
+      ...(query.gcTime === undefined ? {} : { gcTime: query.gcTime }),
+      meta: { streamBacked: query.streamBacked, signal: query.signal, persist: query.persist }
+    }
+  }
+  return buildHostQueryOptions<TInput, TData, TSelected>(query, client, hostId, target, input)
 }
 
-export function useHostQuery<TInput extends HostQueryParams, TData>(
+export function useHostQuery<TInput extends HostQueryParams, TData, TSelected = TData>(
   query: HostQuery<TInput, TData>,
   host: { hostId: string; client: RpcClient | null },
   target: HostQueryTarget,
@@ -230,31 +253,73 @@ export function useHostQuery<TInput extends HostQueryParams, TData>(
     refetchInterval?: number | false | ((data: TData | undefined) => number | false)
     // Replaces the family's own, e.g. once the host is known to signal every change.
     staleTime?: number
+    notifyOnChangeProps?: UseQueryOptions<
+      TData,
+      Error,
+      TSelected,
+      HostQueryKey
+    >['notifyOnChangeProps']
+    select?: (data: TData) => TSelected
   }
-): UseQueryResult<TData> {
+): UseQueryResult<TSelected> {
   const { hostId, client } = host
   const enabled = client !== null && options?.enabled !== false
-  const refetchInterval = options?.refetchInterval
+  const { refetchInterval, staleTime, subscribed, notifyOnChangeProps, select } = options ?? {}
+  const isRefetchIntervalFn = typeof refetchInterval === 'function'
+  const refetchIntervalFnRef = useRef<((data: TData | undefined) => number | false) | undefined>(
+    isRefetchIntervalFn ? refetchInterval : undefined
+  )
+  useLayoutEffect(() => {
+    refetchIntervalFnRef.current = isRefetchIntervalFn ? refetchInterval : undefined
+  }, [isRefetchIntervalFn, refetchInterval])
+  const stableRefetchInterval = useCallback(
+    (q: { state: { data: TData | undefined } }) =>
+      refetchIntervalFnRef.current ? refetchIntervalFnRef.current(q.state.data) : false,
+    []
+  )
   useHostConnectionInvalidation(hostId, enabled ? client : null)
   // A screen alone on its page has no host list to keep the router; its signalled reads hold one.
   useHostEventRouter(hostId, enabled && query.signal ? client : null)
   // Same options object while nothing changed (target and input count by value), so TanStack's per-render setOptions is a no-op.
-  const keyHash = hashKey([target, input])
-  const queryOptions = useMemo((): UseQueryOptions<TData, Error, TData, HostQueryKey> => {
-    const observer = hostObserverOptions(query, client, hostId, target, input)
+  const keyed = useKeptByKey(hashKey([target, input]), { target, input })
+  const queryOptions = useMemo((): UseQueryOptions<TData, Error, TSelected, HostQueryKey> => {
+    const observer = hostObserverOptions<TInput, TData, TSelected>(
+      query,
+      client,
+      hostId,
+      keyed.target,
+      keyed.input
+    )
     // Disable through the observer, not skipToken: observers share the query's options, so a disabled
     // screen's skipToken would leave an enabled one's key with no fetch for invalidation or intervals.
-    return enabled ? observer : { ...observer, enabled: false }
-  }, [query, client, hostId, keyHash, enabled])
-  return useQuery({
-    ...queryOptions,
-    ...(options?.staleTime === undefined ? {} : { staleTime: options.staleTime }),
-    subscribed: options?.subscribed,
-    refetchInterval:
-      typeof refetchInterval === 'function'
-        ? (query) => refetchInterval(query.state.data)
-        : refetchInterval
-  })
+    return {
+      ...observer,
+      ...(enabled ? {} : { enabled: false }),
+      ...(staleTime === undefined ? {} : { staleTime }),
+      ...(subscribed === undefined ? {} : { subscribed }),
+      ...(notifyOnChangeProps === undefined ? {} : { notifyOnChangeProps }),
+      ...(select === undefined ? {} : { select }),
+      ...(isRefetchIntervalFn
+        ? { refetchInterval: stableRefetchInterval }
+        : refetchInterval === undefined
+          ? {}
+          : { refetchInterval })
+    }
+  }, [
+    query,
+    client,
+    hostId,
+    keyed,
+    enabled,
+    staleTime,
+    subscribed,
+    notifyOnChangeProps,
+    select,
+    isRefetchIntervalFn,
+    stableRefetchInterval,
+    refetchInterval
+  ])
+  return useQuery(queryOptions)
 }
 
 // One query per input (e.g. one per open folder), combined into one value; keep `combine` stable so the value is memoized.
@@ -268,10 +333,11 @@ export function useHostQueries<TInput extends HostQueryParams, TData, TCombined>
   const { hostId, client } = host
   useHostConnectionInvalidation(hostId, client)
   useHostEventRouter(hostId, query.signal ? client : null)
-  const keyHash = hashKey([target, inputs])
+  const keyed = useKeptByKey(hashKey([target, inputs]), { target, inputs })
   const queries = useMemo(
-    () => inputs.map((input) => hostObserverOptions(query, client, hostId, target, input)),
-    [query, client, hostId, keyHash]
+    () =>
+      keyed.inputs.map((input) => hostObserverOptions(query, client, hostId, keyed.target, input)),
+    [query, client, hostId, keyed]
   )
   return useQueries({ queries, combine })
 }

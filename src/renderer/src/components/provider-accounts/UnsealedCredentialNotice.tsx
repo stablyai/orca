@@ -19,7 +19,7 @@ export function UnsealedCredentialNotice({
   return (
     <div
       role="alert"
-      className="flex items-start gap-2.5 rounded-lg border border-status-warning-border bg-status-warning-background px-3 py-2 text-status-warning"
+      className="flex items-start gap-2.5 rounded-lg border border-status-warning-border bg-status-warning-background px-3 py-2 text-status-warning-text"
     >
       <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
       <p className="min-w-0 text-xs leading-snug">

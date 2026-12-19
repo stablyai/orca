@@ -5,7 +5,10 @@ import type {
 import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
-import { isStructuredAgentSessionHostTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import {
+  isReopenedChatTabId,
+  isStructuredAgentSessionHostTabId
+} from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
   collectHeadlessParentTabOrder,
   getHeadlessMobileSessionGroupId
@@ -144,7 +147,11 @@ export function mergeMobileSessionTabGroups(
   // Publishers place chats/editors/browsers; preserve listed chat positions before their rows restore.
   const liveTabIds = new Set([
     ...tabs.flatMap(getMobileSessionTabOrderIds),
-    ...groups.flatMap((group) => group.tabOrder.filter(isStructuredAgentSessionHostTabId))
+    ...groups.flatMap((group) =>
+      group.tabOrder.filter(
+        (id) => isStructuredAgentSessionHostTabId(id) || isReopenedChatTabId(id)
+      )
+    )
   ])
   const activeParentId = activeTab?.parentTabId ?? null
   const activeGroupId =
@@ -168,13 +175,17 @@ export function mergeMobileSessionTabGroups(
     retainedOrder.get(groupId)?.push(tabId)
     placed.add(tabId)
   }
+  const selectableTabIds = new Set([
+    ...tabs.flatMap(getMobileSessionTabOrderIds),
+    ...groups.flatMap((group) => group.tabOrder.filter(isStructuredAgentSessionHostTabId))
+  ])
   return nextGroups
     .map((group) => {
       const tabOrder = retainedOrder.get(group.id) ?? []
       const keptActive =
         group.activeTabId &&
         tabOrder.includes(group.activeTabId) &&
-        liveTabIds.has(group.activeTabId)
+        selectableTabIds.has(group.activeTabId)
           ? group.activeTabId
           : null
       return {
@@ -185,7 +196,9 @@ export function mergeMobileSessionTabGroups(
             ? null
             : (keptActive ??
               (activeParentId && tabOrder.includes(activeParentId) ? activeParentId : null) ??
-              (group.activeTabId ? tabOrder[0] : null) ??
+              (group.activeTabId
+                ? (tabOrder.find((id) => selectableTabIds.has(id)) ?? tabOrder[0])
+                : null) ??
               null)
       }
     })
@@ -245,4 +258,22 @@ function chatInsertIndex(
   }
   const previous = priorOrder.slice(0, priorIndex).findLast((id) => order.includes(id))
   return previous === undefined ? 0 : order.indexOf(previous) + 1
+}
+
+/** Drops the host's unplaced-append mark from chats a client has now placed. */
+export function clearAppendToGroup(
+  tabs: RuntimeMobileSessionSnapshotTab[],
+  listPlacedTabIds: () => ReadonlySet<string>
+): RuntimeMobileSessionSnapshotTab[] {
+  if (!tabs.some((tab) => tab.type === 'agent-session' && tab.appendToGroup)) {
+    return tabs
+  }
+  const placedTabIds = listPlacedTabIds()
+  return tabs.map((tab) => {
+    if (tab.type !== 'agent-session' || !tab.appendToGroup || !placedTabIds.has(tab.id)) {
+      return tab
+    }
+    const { appendToGroup: _placed, ...placed } = tab
+    return placed
+  })
 }

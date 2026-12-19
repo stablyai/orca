@@ -3,6 +3,7 @@ import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-tr
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
+import { prepareMarkdownCodeSpans } from './rich-markdown-code-spans'
 
 const MAX_LITERAL_BLOCK_CODE_UNITS = 50_000
 const LITERAL_BLOCK_TYPES = new Set([
@@ -64,8 +65,9 @@ export function preserveLiteralMarkdownSource(
         continue
       }
       try {
+        // Parse with a trailing newline so continuation-line fences interrupt as in a full document.
         const parsed = manager.parse(
-          encodeRawMarkdownHtmlForRichEditor(candidate, codec, { htmlSuperscriptLinks })
+          encodeRawMarkdownHtmlForRichEditor(`${candidate}\n`, codec, { htmlSuperscriptLinks })
         )
         // Every mark, attribute and text position must survive reopening this block.
         if (
@@ -85,6 +87,7 @@ export function preserveLiteralMarkdownSource(
   editor.getMarkdown = () => {
     const document = getRichMarkdownSerializationDocument(editor)
     const json = document.toJSON()
+    prepareMarkdownCodeSpans(json)
     const markdown = manager.serialize(json)
     if (!/\\[_[\]~`*]/.test(markdown)) {
       return markdown

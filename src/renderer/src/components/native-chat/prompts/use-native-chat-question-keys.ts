@@ -22,11 +22,15 @@ export function useNativeChatQuestionKeys(
       (isEditableTarget(target) && !(inField && isArrow)) ||
       target?.closest('[data-native-chat-find-bar], [data-queued-message-editor]') ||
       !isInNativeChatPaneOf(card, target) ||
+      // A card under an open subagent sheet is out of reach; its digits must not answer it.
+      card?.closest('[inert]') ||
       (!isNumberKey && !card?.contains(target))
     ) {
       return
     }
-    const rows = Array.from(card?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]') ?? [])
+    const rows = Array.from(
+      card?.querySelectorAll<HTMLButtonElement>('[data-native-chat-question-option]') ?? []
+    )
     const focusedIndex = rows.findIndex((row) => row.contains(target))
     if (
       event.repeat ||

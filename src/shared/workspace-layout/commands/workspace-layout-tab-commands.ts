@@ -1,15 +1,12 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { filterRecord, omitStoredFields, withoutKey } from '../persistence/stored-record-fields'
 import { canReplacePreviewContentType, partitionPinnedTabOrder } from '../tab-groups/tab-order'
 import { getNextTerminalOrdinal } from '../terminal-topology/terminal-tab-ordinal'
 import { layoutContainsLeafId } from '../terminal-topology/terminal-pane-tree'
-import {
-  editorTabShowsFile,
-  keptAfterEditorClose
-} from '../editor-tabs/workspace-layout-editor-tab-file'
+import { keptAfterEditorClose } from '../editor-tabs/workspace-layout-editor-tab-file'
 import {
   applied,
   boundPtyIds,
+  boundStoppedPtys,
   workspaceOrEmpty,
   findTab,
   findTerminal,
@@ -23,7 +20,8 @@ import {
 import type {
   CommandOf,
   LayoutCommandResult,
-  LayoutContext
+  LayoutContext,
+  LayoutStoppedPty
 } from '../workspace-layout-command-types'
 import {
   paneKeyOf,
@@ -36,7 +34,7 @@ import {
 } from '../workspace-layout-model'
 import { admitsInitialSurface } from './workspace-layout-initial-surface'
 import { adoptedLeaf, appliedHeldAdoption } from './workspace-layout-terminal-adoption'
-import { removeTabFromWorkspace, withWorkspace } from './workspace-layout-removal'
+import { closeTabRefusal, removeTabFromWorkspace, withWorkspace } from './workspace-layout-removal'
 
 type RefusedClose = NonNullable<LayoutCommandResult['refused']>[number]
 
@@ -110,10 +108,8 @@ export function closeTab(
     next = {
       ...next,
       editorFiles: next.editorFiles.filter(
-        // Why the switch: shipped builds close through this code too.
-        ORCA_LAYOUT_OWNER_IS_MAIN
-          ? keptAfterEditorClose(workspace, next, tab.entityId)
-          : (file) => !editorTabShowsFile(tab.entityId, file, next.worktreeId)
+        // Keep dropped tabs in the closed-tab list.
+        keptAfterEditorClose(workspace, next, tab.entityId)
       )
     }
   }
@@ -136,22 +132,22 @@ export function closeTabs(
   const recorded: string[] = []
   const refused: RefusedClose[] = []
   const stopPtyIds: string[] = []
+  const stoppedPtys: LayoutStoppedPty[] = []
   for (const tabId of command.tabIds) {
-    const tab = findTab(next.workspaces[command.workspace]!, tabId)
+    const workspace = next.workspaces[command.workspace]!
+    const tab = findTab(workspace, tabId)
     if (!tab) {
       closed.push(tabId)
       recorded.push(tabId)
       continue
     }
-    if (!command.force && command.refusePinned && tab.isPinned) {
-      refused.push({ tabId, code: 'tab_pinned' })
+    const refusal = closeTabRefusal(workspace, tab, command)
+    if (refusal) {
+      refused.push({ tabId, code: refusal })
       continue
     }
-    if (!command.force && command.dirtyTabIds?.includes(tabId)) {
-      refused.push({ tabId, code: 'editor_tab_has_unsaved_draft' })
-      continue
-    }
-    stopPtyIds.push(...boundPtyIds(next.workspaces[command.workspace]!, tab))
+    stopPtyIds.push(...boundPtyIds(workspace, tab))
+    stoppedPtys.push(...boundStoppedPtys(workspace, tab))
     next = closeTab(next, command.workspace, tabId)
     closed.push(tabId)
     if (tab.kind === 'terminal') {
@@ -164,7 +160,11 @@ export function closeTabs(
       closedAt: context.now()
     })
   }
-  return applied(next, { closed, refused }, { stopPtyIds })
+  return applied(
+    next,
+    { closed, refused },
+    { stopPtyIds, ...(stoppedPtys.length ? { stoppedPtys } : {}) }
+  )
 }
 
 function recordClosedTerminalTabs(
@@ -183,14 +183,15 @@ function recordClosedTerminalTabs(
 
 export function setTabProps(
   model: WorkspaceLayoutModel,
-  command: CommandOf<'setTabProps'>
+  command: CommandOf<'setTabProps'>,
+  context?: Pick<LayoutContext, 'leadChatOf'>
 ): Applied {
   const workspace = model.workspaces[command.workspace]!
   const tab = findTab(workspace, command.tabId)
   if (!tab) {
     return refuse('tab_not_found')
   }
-  if (command.clearLaunchAgent && tab.kind !== 'terminal') {
+  if ((command.clearLaunchAgent || command.viewMode !== undefined) && tab.kind !== 'terminal') {
     return refuse('invalid_params')
   }
   const props = {
@@ -207,12 +208,19 @@ export function setTabProps(
     tabs: workspace.tabs.map((entry) => (entry.id === tab.id ? next : entry))
   }
   if (command.isPinned !== undefined && command.isPinned !== (tab.isPinned === true)) {
-    // Pinning moves the tab to the edge of the pinned run, as the tab bar does.
+    // Pinning moves the tab to the edge of the pinned run, as the tab bar does; a bot's Home stays first.
+    const leadChat = context?.leadChatOf?.(command.workspace)
+    const lead = leadChat
+      ? updated.tabs.find((entry) => entry.kind === 'agent-session' && entry.entityId === leadChat)
+      : undefined
     updated = {
       ...updated,
       groups: updated.groups.map((group) =>
         group.tabOrder.includes(tab.id)
-          ? { ...group, tabOrder: partitionPinnedTabOrder(group.tabOrder, updated.tabs, tab.id) }
+          ? {
+              ...group,
+              tabOrder: partitionPinnedTabOrder(group.tabOrder, updated.tabs, tab.id, lead?.id)
+            }
           : group
       )
     }
@@ -267,7 +275,7 @@ export function placeContentTab(
     ? workspace.tabs.find(
         (entry) =>
           entry.isPreview &&
-          (!context.visibility || context.visibility(entry)) &&
+          (!context.visibility || context.visibility.tab(entry)) &&
           group?.tabOrder.includes(entry.id) &&
           canReplacePreviewContentType(tab.kind, entry.kind)
       )
@@ -285,7 +293,9 @@ export function placeContentTab(
         index: placement.index
       },
       context,
-      preview && !placement.dirtyTabIds?.includes(preview.id) ? preview.id : undefined
+      preview && !closeTabRefusal(workspace, preview, { dirtyTabIds: placement.dirtyTabIds })
+        ? preview.id
+        : undefined
     )
   )
   if (!preview) {

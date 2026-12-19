@@ -1,5 +1,5 @@
 import React from 'react'
-import { Activity, CircleCheck, CircleDashed } from 'lucide-react'
+import { Activity, Check, CircleCheck, CircleDashed, CircleStop } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -58,7 +58,7 @@ type Props = {
   tooltipSide?: StateIndicatorTooltipSide
   /** Program-reported 0–100; live states then draw a filling ring instead of the spinner/glyph. */
   progress?: number
-  /** Unread completion is spoken in the label only; the card's status lane owns the one unread dot. */
+  /** Unread completion uses an emerald CircleCheck and announces unread; read completions settle to a neutral Check. */
   unread?: boolean
 }
 
@@ -103,14 +103,18 @@ export const AgentStateDot = React.memo(function AgentStateDot({
   const t = useTranslate()
   const box = size === 'md' ? 'h-3 w-3' : 'h-2.5 w-2.5'
   const inner = size === 'md' ? 'size-2' : 'size-1.5'
+  // The ring fills the box like the check and question glyphs; smaller it read as a blob.
+  const spinnerPx = size === 'md' ? 12 : 10
   const icon = size === 'md' ? 'size-3' : 'size-2.5'
   const ring = progressRing(state, progress)
   const announceUnread = unread && state === 'done'
+  // Pass t: React Compiler caches these on their inputs, so module translate() would keep the old language.
+  const stateLabel = agentStateLabel(state, t)
   const label = announceUnread
     ? t('workspace.activity.unreadLabel', '{{status}} · Unread', {
-        status: agentStateLabel(state)
+        status: stateLabel
       })
-    : withRingPercent(agentStateLabel(state), ring)
+    : withRingPercent(stateLabel, ring)
   const tooltipLabel = title === null ? null : (title ?? label)
 
   let indicator: React.JSX.Element
@@ -126,28 +130,46 @@ export const AgentStateDot = React.memo(function AgentStateDot({
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={agentStateLabel(state)}
+        aria-label={stateLabel}
       >
-        <AgentWorkingSpinner className={inner} />
+        <AgentWorkingSpinner size={spinnerPx} />
       </span>
     )
   } else if (state === 'monitoring') {
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={agentStateLabel(state)}
+        aria-label={stateLabel}
       >
-        <Activity className={cn('text-agent-working', icon)} aria-hidden="true" />
+        <Activity
+          className={cn('text-agent-working-text', icon)}
+          strokeWidth={2.4}
+          aria-hidden="true"
+        />
       </span>
     )
   } else if (state === 'done') {
-    // A check distinguishes reported completion from live/idle dots; sidebar StatusIndicator intentionally differs.
+    // Unread completions stand out in emerald; read completions settle quietly.
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
         aria-label={label}
       >
-        <CircleCheck className={cn('text-emerald-500', icon)} aria-hidden="true" />
+        {unread ? (
+          <CircleCheck className={cn('text-emerald-500', icon)} aria-hidden="true" />
+        ) : (
+          <Check className={cn('text-muted-foreground/75', icon)} aria-hidden="true" />
+        )}
+      </span>
+    )
+  } else if (state === 'interrupted') {
+    // User Stop is muted, not a fault or completion.
+    indicator = (
+      <span
+        className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
+        aria-label={stateLabel}
+      >
+        <CircleStop className={cn('text-muted-foreground/75', icon)} aria-hidden="true" />
       </span>
     )
   } else if (state === 'unverifiable' || state === 'unconfirmed') {
@@ -155,16 +177,17 @@ export const AgentStateDot = React.memo(function AgentStateDot({
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={agentStateLabel(state)}
+        aria-label={stateLabel}
       >
         <CircleDashed className={cn('text-amber-500', icon)} aria-hidden="true" />
       </span>
     )
-  } else if (state === 'permission' || state === 'waiting') {
+  } else if (state === 'permission' || state === 'waiting' || state === 'blocked') {
+    // Blocked waits on the user like waiting/permission, so it shares the needs-you glyph; red stays for failed.
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={agentStateLabel(state)}
+        aria-label={stateLabel}
       >
         <AgentQuestionIcon className={icon} />
       </span>
@@ -173,18 +196,15 @@ export const AgentStateDot = React.memo(function AgentStateDot({
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={agentStateLabel(state)}
+        aria-label={stateLabel}
       >
         <span
           className={cn(
             'block rounded-full',
             inner,
-            state === 'blocked' || state === 'failed'
-              ? 'bg-red-500'
-              : // User Stop is muted, not a fault or completion.
-                state === 'interrupted'
-                ? 'bg-muted-foreground'
-                : 'bg-neutral-500/40'
+            state === 'failed'
+              ? 'bg-destructive'
+              : 'border border-muted-foreground/60 bg-transparent'
           )}
         />
       </span>

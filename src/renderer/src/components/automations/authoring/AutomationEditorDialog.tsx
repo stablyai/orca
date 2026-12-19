@@ -1,3 +1,4 @@
+import { useSubmitAttempt } from '@/components/ui/field-error'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import React from 'react'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -9,9 +10,10 @@ import {
   automationLaunchWorkspace
 } from './automation-launch-surface'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { useManageProjectsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
-import { filterEnabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import type {
   AutomationLaunchPreferences,
   AutomationLaunchSetupPatch
@@ -152,6 +154,7 @@ export function AutomationEditorDialog({
   onApplyTemplate,
   onSave
 }: AutomationEditorDialogProps): React.JSX.Element {
+  const [attempted, setAttempted] = useSubmitAttempt(open)
   const [templateOpen, setTemplateOpen] = React.useState(false)
   const dialogContentRef = React.useRef<HTMLDivElement>(null)
   const isCreateMode = !isEditing
@@ -169,6 +172,7 @@ export function AutomationEditorDialog({
     editBaseline !== null &&
     (editBaseline.hostKey !== hostKey || editBaseline.draftKey !== automationDraftKey(draft))
   const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => isDirty)
+  const handleManageProjects = useManageProjectsSettingsAction(isDirty)
   const markUserEdit = (): void => {
     setEditBaseline((current) => current ?? { draftKey: automationDraftKey(draft), hostKey })
   }
@@ -193,21 +197,22 @@ export function AutomationEditorDialog({
   const chatSupported = automationChatSupport(routeState, draft, launchWorkspace)
   const surface = automationDraftSurface(draft, settings, chatSupported)
   const visibleAgents = React.useMemo(() => {
+    const catalog = getAgentCatalog()
     const enabledIds = new Set(
-      filterEnabledTuiAgents(
-        getAgentCatalog().map((agent) => agent.id),
-        settings?.disabledTuiAgents
-      )
+      listedAgentIds({
+        detected: catalog.map((agent) => agent.id),
+        disabled: settings?.disabledTuiAgents,
+        kept: draft.agentId
+      })
     )
-    return getAgentCatalog().filter(
-      (agent) => enabledIds.has(agent.id) || agent.id === draft.agentId
-    )
+    return catalog.filter((agent) => enabledIds.has(agent.id))
   }, [draft.agentId, settings?.disabledTuiAgents])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex h-[min(880px,90vh)] w-[min(1080px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1080px]"
+        surface="panel"
+        className="@container flex h-[min(880px,90vh)] w-[min(1080px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col overflow-hidden sm:max-w-[1080px]"
         aria-describedby={undefined}
         ref={dialogContentRef}
         onPointerDownOutside={guardOutsideDismiss}
@@ -245,13 +250,15 @@ export function AutomationEditorDialog({
           }}
         />
 
-        <div className="flex min-h-0 flex-1 flex-row">
+        <div className="flex min-h-0 flex-1 flex-col scrollbar-sleek @max-[35rem]:overflow-y-auto @min-[35rem]:flex-row">
           <AutomationEditorPromptSection
+            invalid={attempted && !draft.prompt.trim()}
             draft={draft}
             onDraftChange={handleDraftChange}
             onDismiss={() => onOpenChange(false)}
           />
           <AutomationEditorSettingsSidebar
+            attempted={attempted}
             launchWorkspace={launchWorkspace}
             launchAuthority={launchAuthority}
             destination={destination}
@@ -275,6 +282,7 @@ export function AutomationEditorDialog({
             bots={bots}
             isEditing={isEditing}
             onClose={() => onOpenChange(false)}
+            onManageProjects={handleManageProjects}
           />
         </div>
 
@@ -291,7 +299,12 @@ export function AutomationEditorDialog({
           canSave={canSave && (surface !== 'chat' || chatSupported === true)}
           hasProjects={repos.length > 0 || draft.bot !== null}
           onOpenChange={onOpenChange}
-          onSave={onSave}
+          onSave={() => {
+            setAttempted(true)
+            if (draft.prompt.trim()) {
+              onSave()
+            }
+          }}
         />
       </DialogContent>
     </Dialog>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -10,6 +11,7 @@ import type { StructuredAgentSessionPendingSend } from './structured-agent-sessi
 import { useStructuredAgentSessionStartFailureFacts } from '../../../messages/notices/use-structured-agent-session-start-failure-facts'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
 import type { AgentSessionFailureFact } from '../../../../../../../shared/agent-session/failures/agent-session-failure'
+import { rowsBesideStreamedText } from '../../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 /** The structured chat's delivery notices, by the message id each row renders under. */
 export function useStructuredAgentSessionDeliveryNotices(args: {
@@ -18,6 +20,8 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   journalItems: readonly AgentJournalRenderItem[]
   agentName: string
   startFailures?: readonly AgentSessionFailureFact[]
+  /** A shared agent's held messages' own lines, by the same row ids. */
+  heldNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
   const { agentName, pending, submissions } = args
   // Only rejection wording needs journal items; pending delivery comes from submissions alone.
@@ -26,11 +30,14 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   )
   const loadedFailures = useStructuredAgentSessionStartFailureFacts(
     args.journalItems,
-    hasRejected && args.startFailures === undefined
+    hasRejected && args.startFailures === undefined,
+    submissions
   )
   const startFailures = args.startFailures ?? loadedFailures
   const commandItemIds = useCommandItemIds(args.journalItems, hasRejected)
-  const notices = useMemo(
+  const held = args.heldNotices
+  const languageRevision = useUiLanguageRevision()
+  const own = useMemo(
     () =>
       structuredAgentSessionDeliveryNotices({
         pending,
@@ -39,8 +46,10 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
         startFailures,
         commandItemIds
       }),
-    [pending, submissions, agentName, startFailures, commandItemIds]
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- notice text is translated.
+    [pending, submissions, agentName, startFailures, commandItemIds, languageRevision]
   )
+  const notices = useMemo(() => (held?.size ? new Map([...held, ...own]) : own), [own, held])
   // Reuse unchanged notices/maps across submission batches to avoid rerendering rows.
   const previousRef = useRef(notices)
   const stable = sameNoticesKept(previousRef.current, notices)
@@ -57,18 +66,25 @@ function useCommandItemIds(
   items: readonly AgentJournalRenderItem[],
   enabled: boolean
 ): ReadonlySet<string> {
+  const rows = rowsBesideStreamedText(items)
   const ids = useMemo(
-    () => (enabled ? structuredAgentSessionCommandItemIds(items) : NO_COMMANDS),
-    [enabled, items]
+    () => (enabled ? structuredAgentSessionCommandItemIds(rows) : NO_COMMANDS),
+    [enabled, rows]
   )
   const previousRef = useRef(ids)
   const previous = previousRef.current
-  const stable =
-    previous.size === ids.size && [...ids].every((id) => previous.has(id)) ? previous : ids
+  const stable = sameIds(previous, ids) ? previous : ids
   useEffect(() => {
     previousRef.current = stable
   }, [stable])
   return stable
+}
+
+// The memo holds while only a reply streams, so the same set skips comparing its ids.
+function sameIds(previous: ReadonlySet<string>, ids: ReadonlySet<string>): boolean {
+  return (
+    previous === ids || (previous.size === ids.size && [...ids].every((id) => previous.has(id)))
+  )
 }
 
 /** Reuse equivalent prior notices and the whole prior map when every entry matches. */
@@ -85,10 +101,15 @@ function sameNoticesKept(
     const before = previous.get(id)
     const same =
       before !== undefined &&
+      before.sending === notice.sending &&
+      before.targetAgent === notice.targetAgent &&
       before.text === notice.text &&
       before.failureKind === notice.failureKind &&
       before.signIn?.agentName === notice.signIn?.agentName &&
       before.signIn?.account === notice.signIn?.account &&
+      before.waiting === notice.waiting &&
+      (before.onRetry === undefined) === (notice.onRetry === undefined) &&
+      (before.onSendAgain === undefined) === (notice.onSendAgain === undefined) &&
       (before.onDismiss === undefined) === (notice.onDismiss === undefined)
     allKept &&= same
     kept.set(id, same ? before : notice)

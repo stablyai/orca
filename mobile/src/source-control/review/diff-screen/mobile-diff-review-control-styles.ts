@@ -1,8 +1,8 @@
 import { StyleSheet } from 'react-native'
-import { colors, feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
+import { feedback, radii, spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
-export const mobileDiffReviewControlStyles = themedStyleSheet(() => ({
+export const mobileDiffReviewControlStylesSheet = themedStyleSheet((colors) => ({
   footer: {
     position: 'absolute',
     left: 0,
@@ -29,81 +29,17 @@ export const mobileDiffReviewControlStyles = themedStyleSheet(() => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  primaryButton: {
-    flex: 1,
-    height: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    backgroundColor: colors.textPrimary
-  },
-  primaryButtonText: {
-    color: colors.bgBase,
-    fontSize: 15,
-    fontWeight: '600'
-  },
-  secondaryButton: {
-    flex: 1,
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised
-  },
-  sheetSecondaryButton: {
-    backgroundColor: colors.sheetGroup
-  },
-  secondaryButtonText: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    fontWeight: '700'
-  },
-  destructiveText: {
-    color: colors.statusRed,
-    fontSize: typography.bodySize,
-    fontWeight: '700'
+  footerPrimary: {
+    flex: 1
   },
   buttonPressed: {
     opacity: feedback.pressedOpacity
-  },
-  buttonDisabled: {
-    opacity: feedback.disabledOpacity
-  },
-  composerHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: spacing.md,
-    marginBottom: spacing.md
-  },
-  drawerTitle: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '600'
-  },
-  drawerSubtitle: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    marginTop: 2
   },
   rangeField: {
     minHeight: 96,
     alignItems: 'flex-start'
   },
-  rangeError: {
-    marginTop: spacing.sm,
-    color: colors.statusRed,
-    fontSize: typography.metaSize
-  },
   drawerButtonRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
     marginTop: spacing.md
   }
 }))

@@ -30,7 +30,7 @@
     { "tag": "v2", "new_sqlite_classes": ["SpliceRelay"] },
     { "tag": "v3", "new_sqlite_classes": ["UserHosts"] }
   ],
-  // Local dev/tests only: Postgres on 127.0.0.1:55432 (see test/mvp.ts). Deployed environments
+  // Local dev/tests only: Postgres on 127.0.0.1:55433 (see test/mvp.ts). Deployed environments
   // bind a real Hyperdrive config instead.
   // Unauthenticated phone/data upgrades per source per colo. Local: low, so test/mvp-object.ts
   // can reach it.
@@ -51,6 +51,7 @@
     // Edge-native director endpoints (src/director-config.ts) are dark: unset in every environment.
     // Example only, for a test hostname:
     //   "DIRECTOR_HOSTNAME": "director-next.relay.example",
-    //   "DIRECTOR_EDGE_URL": "https://edge.relay.example"
+    //   "DIRECTOR_EDGE_URL": "https://edge.relay.example",
+    //   "DIRECTOR_HOSTNAME_ALIASES": "director-alias.relay.example"
   }
 }

@@ -1,11 +1,16 @@
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
+import {
+  hasNativeChatViewMemoryPrefix,
+  NativeChatViewTabContext
+} from '../../../pane/ownership/native-chat-view-memory'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { notifyStructuredAttentionView } from '@/attention/agent-subject-read-actions'
 import { structuredAttentionReadObservation } from '../../attention/structured-attention-read-observation'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { getStructuredAgentSessionReadOwner } from './structured-agent-session-read-owner'
+import { getSpeculativeStructuredAgentSessionReadOwner } from './structured-agent-session-read-owner'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { StructuredAgentSessionReadSnapshot } from './structured-agent-session-read-owner-contract'
 
@@ -13,11 +18,11 @@ function useReadOwnerSnapshot(
   sessionId: string,
   target: RuntimeClientTarget
 ): {
-  owner: ReturnType<typeof getStructuredAgentSessionReadOwner>
+  owner: ReturnType<typeof getSpeculativeStructuredAgentSessionReadOwner>
   snapshot: StructuredAgentSessionReadSnapshot
 } {
   const owner = useMemo(
-    () => getStructuredAgentSessionReadOwner(sessionId, target),
+    () => getSpeculativeStructuredAgentSessionReadOwner(sessionId, target),
     [sessionId, target]
   )
   useNativeChatPaneLifetimeEffect(useCallback(() => owner.retain(), [owner]))
@@ -30,28 +35,35 @@ export function useStructuredAgentSessionRead(args: {
   target: RuntimeClientTarget
   isVisible?: boolean
   isViewed?: boolean
+  /** Draws reply and reasoning text (a transcript), so a shown window takes live text. */
+  showsReplyText?: boolean
 }) {
-  const { sessionId, target, isVisible = true } = args
+  const { sessionId, target, isVisible = true, showsReplyText = false } = args
   const { owner, snapshot } = useReadOwnerSnapshot(sessionId, target)
+  const tab = useContext(NativeChatViewTabContext)
   const isViewed = args.isViewed ?? isVisible
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const observationKey = structuredAttentionReadObservation(snapshot.state)
   const lastView = useRef<{ owner: typeof owner; observationKey: string } | null>(null)
   // Read at start; a change re-runs the read so the host learns whether this reader shows them.
-  const showsPromptSuggestions = useAppStore((state) =>
-    nativeChatShowsPromptSuggestions(state.settings)
+  const showsPromptSuggestions = useAppStoreKey('settings', (settings) =>
+    nativeChatShowsPromptSuggestions(settings)
   )
 
   useEffect(() => {
     if (isVisible) {
       return owner.activate({
         getState: useAppStore.getState,
+        showsReplyText,
+        hasReadingPosition: tab
+          ? () => hasNativeChatViewMemoryPrefix(tab, 'reading-position:')
+          : undefined,
         subscribeRetryNow: (retry) =>
           environmentId ? subscribeRuntimeHostContactRegained(environmentId, retry) : () => {}
       })
     }
     return undefined
-  }, [isVisible, owner, environmentId, showsPromptSuggestions])
+  }, [isVisible, owner, environmentId, showsPromptSuggestions, showsReplyText, tab])
   useEffect(() => {
     const observedCursor = snapshot.state.cursor
     if (!isViewed) {

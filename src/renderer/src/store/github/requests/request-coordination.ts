@@ -40,13 +40,15 @@ export type InflightChecks = {
   wakeWslDistro?: boolean
 }
 export type InflightComments = {
-  promise: Promise<PRComment[]>
+  promise: Promise<PRComment[] | null>
   reply?: Promise<PRComment[]>
   requestId: number
   postedComments: PRComment[]
 }
 export type InflightWorkItems = {
   promise: Promise<readonly GitHubWorkItem[] | undefined>
+  controller: AbortController
+  waiters: PromiseSettlementWaiters<readonly GitHubWorkItem[] | undefined>
   requestId: number
   force: boolean
   noCache: boolean
@@ -123,4 +125,26 @@ export function clearInflightWorkItemsForRepo(eviction: RepoCacheEviction): void
       inflightWorkItemsRequests.delete(key)
     }
   }
+}
+
+/** Every caller waits as a waiter, so the request is cancelled only when the last one leaves. */
+export function waitForWorkItems(
+  inflight: InflightWorkItems,
+  signal: AbortSignal | undefined
+): Promise<readonly GitHubWorkItem[] | undefined> {
+  return inflight.waiters
+    .wait({
+      signal,
+      onAbandon: () => {
+        if (inflight.waiters.waiterCount === 0) {
+          inflight.controller.abort()
+        }
+      }
+    })
+    .catch((error: unknown) => {
+      if (signal?.aborted) {
+        return undefined
+      }
+      throw error
+    })
 }

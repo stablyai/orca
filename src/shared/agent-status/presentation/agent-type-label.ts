@@ -1,48 +1,21 @@
 import type { AgentType } from '../contracts/agent-status-types'
+import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
 
-// Share agent names across desktop and mobile.
+// Share agent names across desktop and mobile; the extra keys are status-only aliases outside the launch catalog.
 const WELL_KNOWN_LABELS: Record<string, string> = {
-  claude: 'Claude',
-  codebuddy: 'CodeBuddy',
-  openclaude: 'OpenClaude',
-  codex: 'Codex',
-  qoder: 'Qoder CLI',
+  ...TUI_AGENT_DISPLAY_NAMES,
   qodercli: 'Qoder CLI',
-  gemini: 'Gemini',
-  antigravity: 'Antigravity',
-  amp: 'Amp',
-  copilot: 'GitHub Copilot',
-  opencode: 'OpenCode',
-  opencode2: 'OpenCode 2',
-  'mimo-code': 'MiMo Code',
-  kilo: 'Kilocode',
-  cline: 'Cline',
-  cursor: 'Cursor',
-  aider: 'Aider',
-  pi: 'Pi',
-  omp: 'OMP',
-  'prime-agent': 'Prime Agent',
-  droid: 'Droid',
-  'command-code': 'Command Code',
-  grok: 'Grok',
-  hermes: 'Hermes',
-  goose: 'Goose',
-  devin: 'Devin',
-  ante: 'Ante',
-  trae: 'Trae',
-  kimi: 'Kimi',
-  muse: 'Muse',
-  zcode: 'ZCode',
-  dsh: 'DeepSeek Harness',
-  dsb: 'DeepSeek Build',
-  jcode: 'Jcode',
-  kiro: 'Kiro'
+  qoderclicn: 'Qoder CLI China',
+  dsb: 'DeepSeek Build'
 }
 
-export function formatAgentTypeLabel(agentType: AgentType | null | undefined): string {
+export function formatAgentTypeLabel(
+  agentType: AgentType | null | undefined,
+  fallbackLabel = 'Agent'
+): string {
   if (!agentType || agentType === 'unknown') {
-    return 'Agent'
+    return fallbackLabel
   }
-  // Capitalize well-known names nicely; pass through custom names as-is
-  return WELL_KNOWN_LABELS[agentType] ?? agentType
+  // Own-property check avoids Object.prototype hits like __proto__ or constructor.
+  return Object.hasOwn(WELL_KNOWN_LABELS, agentType) ? WELL_KNOWN_LABELS[agentType]! : agentType
 }

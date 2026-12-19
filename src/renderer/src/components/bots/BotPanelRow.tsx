@@ -1,22 +1,33 @@
 // A calm one-line row of a bot's right panel: its state as the leading icon, then its name. Details sit in
 // a hover card beside the panel, which keyboard focus opens too, and in the row's accessible description.
-import { Fragment, useId } from 'react'
-import { CircleAlert, CircleX, MoreHorizontal, Pause } from 'lucide-react'
-import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
-import { Button } from '@/components/ui/button'
+import { useId, useRef } from 'react'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger
+} from '@/components/ui/context-menu'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { upcomingAt, upcomingShort } from './bot-upcoming-copy'
 import { BOT_ITEM_ROW_HOVER_ACTIONS } from './items/bot-item-row-hover-actions'
 import { useBotRowCardPlacement } from './use-bot-row-card-placement'
+import {
+  BotRowStateIcon,
+  BotRowTitle,
+  type BotRowMenuItem,
+  type BotRowState
+} from './BotPanelRowControls'
+
+export {
+  BotRowIconButton,
+  BotRowMoreMenu,
+  BotRowStateIcon,
+  isBotRowTrouble,
+  type BotRowMenuItem,
+  type BotRowState
+} from './BotPanelRowControls'
 
 type BotRowHoverCardProps = {
   card: React.ReactNode
@@ -91,15 +102,20 @@ function botRowCardText({ state, facts }: BotRowCard): string {
 }
 
 export function BotPanelRow({
+  rowKey,
   icon,
   title,
   state,
   dimmed = false,
   card,
   onOpen,
+  next = null,
   actions,
-  actionsShown = false
+  actionsShown = false,
+  contextMenu
 }: {
+  /** Names the row for focus that moves to it after another leaves. */
+  rowKey?: string
   icon: React.ReactNode
   title: string
   /** The state the icon shows, read after the name ("Reshare X post, Failed"). */
@@ -114,10 +130,72 @@ export function BotPanelRow({
   actions?: React.ReactNode
   /** Keeps the actions shown, such as while one is busy. */
   actionsShown?: boolean
+  /** Its next run, said short at the row's end ("6:30 PM"), read against the panel's clock so it
+   *  rolls on with it; null when it has none to say. */
+  next?: { at: number; now: number } | null
+  /** Its right-click menu; none without. */
+  contextMenu?: readonly BotRowMenuItem[]
 }): React.JSX.Element {
+  const t = useTranslate()
   const descriptionId = useId()
-  return (
-    <div className="group/item relative flex min-w-0 items-center gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-state=open]]:bg-accent">
+  const label = [
+    title,
+    state,
+    next
+      ? t('bots.automations.nextAt', 'next {{time}}', { time: upcomingAt(next.at, next.now) })
+      : null
+  ]
+    .filter(Boolean)
+    .join(', ')
+  const keyboardTitle = useRef<HTMLButtonElement | null>(null)
+  const restoreOnEscape = useRef(false)
+  const hasContextMenu = Boolean(contextMenu?.length)
+  const canOpenContextMenu = contextMenu?.some((item) => !item.disabled)
+  const openKeyboardMenu = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
+    if (event.key !== 'F10' || !event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) {
+      return
+    }
+    event.preventDefault()
+    if (!canOpenContextMenu || event.repeat) {
+      return
+    }
+    const titleButton = event.currentTarget
+    const anchor = titleButton.closest('[data-bot-panel-row]') ?? titleButton
+    const { left, bottom } = anchor.getBoundingClientRect()
+    keyboardTitle.current = titleButton
+    // Use the existing Radix trigger so keyboard and pointer share menu ownership and positioning.
+    titleButton.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        clientX: left,
+        clientY: bottom
+      })
+    )
+  }
+  const closeContextMenu = (event: Event): void => {
+    const titleButton = keyboardTitle.current
+    const restore = restoreOnEscape.current
+    keyboardTitle.current = null
+    restoreOnEscape.current = false
+    if (!event.defaultPrevented && restore && titleButton?.isConnected) {
+      event.preventDefault()
+      const active = titleButton.ownerDocument.activeElement
+      if (!active || active === titleButton.ownerDocument.body || active === titleButton) {
+        titleButton.focus()
+      }
+    }
+  }
+  const row = (
+    <div
+      data-bot-panel-row={rowKey}
+      className={cn(
+        'group/item relative flex min-w-0 items-center gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-state=open]]:bg-accent',
+        hasContextMenu &&
+          'has-[[data-bot-row-open]:focus-visible]:ring-1 has-[[data-bot-row-open]:focus-visible]:ring-ring has-[[data-bot-row-open]:focus-visible]:ring-inset'
+      )}
+    >
       <span
         className={cn('flex h-5 w-4 shrink-0 items-center justify-center', dimmed && 'opacity-60')}
       >
@@ -126,19 +204,37 @@ export function BotPanelRow({
       <BotRowHoverCard card={card ? <BotRowCardBody card={card} /> : null}>
         <button
           type="button"
-          aria-label={state ? `${title}, ${state}` : undefined}
+          aria-label={label === title ? undefined : label}
           aria-describedby={card ? descriptionId : undefined}
           aria-disabled={onOpen ? undefined : true}
+          aria-keyshortcuts={canOpenContextMenu ? 'Shift+F10' : undefined}
+          data-bot-row-open={onOpen ? '' : undefined}
           className={cn(
-            'min-w-0 flex-1 truncate rounded-sm text-left text-[13px] leading-5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+            'min-w-0 flex-1 truncate rounded-sm text-left text-[13px] leading-5 focus-visible:outline-none',
+            !hasContextMenu && 'focus-visible:ring-1 focus-visible:ring-ring',
             onOpen ? 'cursor-pointer' : 'cursor-default',
             dimmed ? 'text-muted-foreground' : 'text-foreground'
           )}
           onClick={onOpen}
+          onKeyDown={hasContextMenu ? openKeyboardMenu : undefined}
         >
           {title}
         </button>
       </BotRowHoverCard>
+      {next ? (
+        // The actions lay over it on hover or focus; invisible, it keeps the name's cut where it was.
+        <span
+          aria-hidden
+          className={cn(
+            'shrink-0 whitespace-nowrap text-xs leading-5 tabular-nums text-muted-foreground',
+            actionsShown
+              ? 'invisible'
+              : 'group-has-[:focus-visible]/item:invisible group-hover/item:invisible group-has-[[aria-expanded=true]]/item:invisible'
+          )}
+        >
+          {upcomingShort(next.at, next.now)}
+        </span>
+      ) : null}
       {card ? (
         <span id={descriptionId} hidden>
           {botRowCardText(card)}
@@ -148,126 +244,49 @@ export function BotPanelRow({
         <span
           className={cn(
             BOT_ITEM_ROW_HOVER_ACTIONS,
-            'gap-0.5 has-[[data-state=open]]:flex',
-            actionsShown && 'flex'
+            'gap-0.5 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100',
+            actionsShown && 'pointer-events-auto opacity-100'
           )}
         >
-          {actions}
+          <BotRowTitle.Provider value={title}>{actions}</BotRowTitle.Provider>
         </span>
       ) : null}
     </div>
   )
-}
-
-/** What a row's leading icon says in place of its kind; null shows the kind. */
-export type BotRowState =
-  | { kind: 'failed'; label: string; reason?: string | null }
-  /** Won't run, needs sign-in, stopped at a usage limit. */
-  | { kind: 'alert'; label: string; reason?: string | null }
-  | { kind: 'running'; label: string }
-  | { kind: 'paused'; label: string }
-
-/** Failed and alert rows stay listed under a folded section. */
-export const isBotRowTrouble = (state: BotRowState | null): boolean =>
-  state?.kind === 'failed' || state?.kind === 'alert'
-
-const GLYPH = 'size-3.5 shrink-0'
-
-/** The state's glyph, the only color on a calm row; `kind` shows while it has none. */
-export function BotRowStateIcon({
-  state,
-  kind
-}: {
-  state: BotRowState | null
-  kind?: React.ReactNode
-}): React.JSX.Element | null {
-  if (!state) {
-    return kind ? <>{kind}</> : null
+  if (!contextMenu || contextMenu.length === 0) {
+    return row
   }
-  switch (state.kind) {
-    case 'failed':
-      return <CircleX aria-hidden className={cn(GLYPH, 'text-destructive')} />
-    case 'alert':
-      return <CircleAlert aria-hidden className={cn(GLYPH, 'text-agent-question')} />
-    case 'running':
-      return <AgentWorkingSpinner className="size-3 shrink-0" />
-    case 'paused':
-      return <Pause aria-hidden className={cn(GLYPH, 'text-muted-foreground')} />
-  }
-}
-
-/** An icon-only row action, named by its tooltip. */
-export function BotRowIconButton({
-  label,
-  disabled,
-  onClick,
-  children
-}: {
-  label: string
-  disabled?: boolean
-  onClick: () => void
-  children: React.ReactNode
-}): React.JSX.Element {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={label}
-          disabled={disabled}
-          onClick={onClick}
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={4}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
-
-export type BotRowMenuItem = {
-  icon: React.ReactNode
-  label: string
-  onSelect: () => void
-  disabled?: boolean
-}
-
-/** A row's ⋯ menu: its commands, then a separator before where it opens. */
-export function BotRowMoreMenu({
-  groups
-}: {
-  groups: readonly (readonly BotRowMenuItem[])[]
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={t('bots.items.row.more', 'More')}>
-          <MoreHorizontal className="size-3.5" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {groups
-          .filter((group) => group.length > 0)
-          .map((group, index) => (
-            <Fragment key={group[0].label}>
-              {index > 0 ? <DropdownMenuSeparator /> : null}
-              {group.map((item) => (
-                <DropdownMenuItem
-                  key={item.label}
-                  disabled={item.disabled}
-                  onSelect={item.onSelect}
-                >
-                  {item.icon}
-                  {item.label}
-                </DropdownMenuItem>
-              ))}
-            </Fragment>
-          ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <ContextMenu>
+      <ContextMenuTrigger
+        asChild
+        onContextMenu={(event) => {
+          if (event.nativeEvent.isTrusted) {
+            keyboardTitle.current = null
+          }
+        }}
+      >
+        {row}
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        className="w-52"
+        onEscapeKeyDown={() => {
+          restoreOnEscape.current = keyboardTitle.current !== null
+        }}
+        onCloseAutoFocus={closeContextMenu}
+      >
+        {contextMenu.map((item) => (
+          <ContextMenuItem
+            key={item.label}
+            variant={item.variant}
+            disabled={item.disabled}
+            onSelect={item.onSelect}
+          >
+            {item.icon}
+            {item.label}
+          </ContextMenuItem>
+        ))}
+      </ContextMenuContent>
+    </ContextMenu>
   )
 }

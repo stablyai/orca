@@ -10,7 +10,7 @@ const FILE =
 const VALUES =
   'Values are a JSON array of rows, e.g. [["Name","Total"],["Ada",42]], via --values or --values-file <path|->. Numbers and dates are understood as typed in Sheets; text starting with = + - @ stays text unless --formulas.'
 const TAB_RANGE =
-  'Name the tab with --tab and the cells with --range A1:F50 (no Sheet1! prefix; zsh mangles the !).'
+  'A sheet link selects its tab. Use --tab to choose a different one and --range A1:F50 for the cells (no Sheet1! prefix; zsh mangles the !).'
 const flags = (...names: string[]) => [...GLOBAL_FLAGS, 'account', ...names]
 
 export const GOOGLE_FILES_COMMAND_SPECS: CommandSpec[] = [
@@ -47,7 +47,7 @@ export const GOOGLE_FILES_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       AS_OWNER,
       'Docs come as Markdown, Sheets as a table per tab, Slides as text, PDFs as their text. Long files come in pages of about 20,000 characters; the last line gives the --offset for the next.',
-      '--download <file> saves it (up to 2.9 MB; Google files as .docx, .xlsx or .pptx) to --out, or under its own name here.',
+      '--download <file> saves it (up to 2.9 MB; Google files as .docx, .xlsx or .pptx) to --out, or under its own name here (numbered when taken); open the path it prints.',
       CONTENT
     ],
     examples: ['orca drive read 1AbC…xyz', 'orca drive read --download 1AbC…xyz --out report.pdf']
@@ -184,7 +184,7 @@ export const GOOGLE_FILES_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       AS_OWNER,
       TAB_RANGE,
-      'With no tab or range, lists the tabs and shows the first. Never cut silently: when rows are held back, the last line gives the --range to read next.',
+      'Lists the tabs. With no --tab, reads the tab the link names, else the first. Never cut silently: when rows are held back, the last line gives the --range to read next.',
       CONTENT
     ],
     examples: ['orca sheets read 1AbC…xyz', 'orca sheets read 1AbC…xyz --tab "Q4" --range A1:F50']
@@ -225,6 +225,7 @@ export const GOOGLE_FILES_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       AS_OWNER,
       '--key is a header from row 1 or a column letter. Rows are whole rows from column A.',
+      'Each input row must have a unique key; repeated keys are rejected before any write.',
       VALUES
     ],
     examples: [`orca sheets upsert 1AbC…xyz --key Email --values '[["Ada","ada@acme.dev",42]]'`]
