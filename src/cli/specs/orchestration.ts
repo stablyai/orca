@@ -194,6 +194,19 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     identityFlagRoles: { from: 'caller' }
   },
   {
+    path: ['orchestration', 'dispatch-rebind'],
+    summary: 'Move an active Dispatch to another live terminal',
+    usage:
+      'orca orchestration dispatch-rebind --dispatch <dispatch_id> --to <handle> [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'to', 'retry-request'],
+    notes: [
+      'The successor sends reports and heartbeats, completes the task and appears in worker-list under its own handle.',
+      'Run it from the current worker terminal while handing off, or from the Run coordinator terminal. Another terminal is refused.',
+      'Keep the old terminal open. Choose a fresh terminal in the same local worktree. It stays outside automatic release.',
+      'Once the handoff succeeds, close the old terminal. Pending Dispatch mail follows the new assignment.'
+    ]
+  },
+  {
     path: ['orchestration', 'request-show'],
     summary: 'Ask whether one orchestration mutation request already took effect',
     usage: 'orca orchestration request-show --request <request_id> [--on <server>] [--json]',

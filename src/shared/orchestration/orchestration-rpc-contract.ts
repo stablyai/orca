@@ -26,6 +26,7 @@ const ORCHESTRATION_MUTATION_METHODS = new Set([
   'orchestration.taskCreate',
   'orchestration.taskUpdate',
   'orchestration.dispatch',
+  'orchestration.dispatchRebind',
   'orchestration.workerStart',
   'orchestration.workerStop',
   'orchestration.workerDockStop',
