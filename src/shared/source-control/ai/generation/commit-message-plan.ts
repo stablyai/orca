@@ -44,6 +44,7 @@ export type CommitMessagePlanInput = {
   /** Default POSIX escapes; use literal backslashes only for known native-Windows execution, where they separate paths (#11375). */
   backslash?: CommandTemplateBackslash
   model: string
+  useConfiguredCodexModel?: boolean
   thinkingLevel?: string
   customAgentCommand?: string
   agentCommandOverride?: string
@@ -202,7 +203,7 @@ export function planCommitMessageGeneration(
   })
   const baseArgs = spec.buildArgs({
     prompt: argvPrompt,
-    model: input.model,
+    model: input.agentId === 'codex' && input.useConfiguredCodexModel ? '' : input.model,
     thinkingLevel: input.thinkingLevel,
     strictMcp: options.strictMcp,
     legacyToolPolicy: options.legacyToolPolicy,
