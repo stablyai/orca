@@ -1,0 +1,22 @@
+import type { Actor, Id, Machine } from './records'
+
+export type MachineRegistration = Pick<Machine, 'name' | 'kind'>
+
+export type MachineReport = Partial<Pick<Machine, 'version' | 'secretNames' | 'blockedReason'>>
+
+export type MachineService = {
+  list: (actor: Actor) => Promise<Machine[]>
+  get: (actor: Actor, machineId: Id) => Promise<Machine>
+  /** New machines have run agents off. */
+  register: (actor: Actor, registration: MachineRegistration) => Promise<Machine>
+  /** Plaintext is returned once; only its hash is stored. */
+  issueToken: (actor: Actor, machineId: Id) => Promise<{ token: string }>
+  revokeToken: (actor: Actor, machineId: Id) => Promise<void>
+  setRunAgents: (actor: Actor, machineId: Id, on: boolean) => Promise<Machine>
+  seen: (actor: Actor, machineId: Id, report: MachineReport) => Promise<Machine>
+}
+
+export type Authenticator = {
+  /** Null for an unknown or revoked token. */
+  authenticate: (token: string) => Promise<Actor | null>
+}

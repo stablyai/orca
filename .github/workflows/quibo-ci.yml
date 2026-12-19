@@ -17,6 +17,17 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      QUIBO_ENGINE_TEST_DSN: postgres://postgres:postgres@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v6
         with:
@@ -38,6 +49,7 @@ jobs:
           pnpm tc:web
           pnpm tc:cli
           pnpm --filter @quibo/core typecheck
+          pnpm --filter @quibo/engine typecheck
 
       - name: Lint
         run: pnpm exec oxlint
@@ -48,4 +60,5 @@ jobs:
       - name: Unit tests
         run: |
           pnpm --filter @quibo/core test
+          pnpm --filter @quibo/engine test
           pnpm exec vitest run --config config/vitest.config.ts src/main/plugins/installation/plugin-install-trust.test.ts

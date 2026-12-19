@@ -1,0 +1,43 @@
+import type { Queryable } from './platform'
+import type { Actor, Id, Member, Message, Project, Role, Ticket, TicketEvent } from './records'
+
+export type NewEvent = Pick<TicketEvent, 'ticketId' | 'author' | 'type' | 'data'>
+
+export type EventStore = {
+  /** Pass the transaction of the change so both commit together. */
+  append: (tx: Queryable, event: NewEvent) => Promise<TicketEvent>
+  since: (sequence: number, limit?: number) => Promise<TicketEvent[]>
+  subscribe: (listener: (event: TicketEvent) => void) => () => void
+}
+
+export type NewTicket = Pick<Ticket, 'projectId' | 'title'> &
+  Partial<Pick<Ticket, 'body' | 'priority' | 'workflowName'>>
+
+export type TicketChanges = Partial<
+  Pick<Ticket, 'title' | 'body' | 'status' | 'priority' | 'workflowName' | 'reason' | 'projectId'>
+>
+
+export type TicketFilter = { projectId?: Id; status?: Ticket['status'] }
+
+export type TicketService = {
+  list: (actor: Actor, filter?: TicketFilter) => Promise<Ticket[]>
+  get: (actor: Actor, ticketId: Id) => Promise<Ticket>
+  create: (actor: Actor, ticket: NewTicket) => Promise<Ticket>
+  update: (
+    actor: Actor,
+    ticketId: Id,
+    expectedVersion: number,
+    changes: TicketChanges
+  ) => Promise<Ticket>
+  comment: (actor: Actor, ticketId: Id, body: string) => Promise<Message>
+  comments: (actor: Actor, ticketId: Id) => Promise<Message[]>
+  history: (actor: Actor, ticketId: Id) => Promise<TicketEvent[]>
+}
+
+export type MemberService = {
+  list: (actor: Actor) => Promise<Member[]>
+  add: (actor: Actor, name: string, role: Role) => Promise<Member>
+  setRole: (actor: Actor, memberId: Id, role: Role) => Promise<Member>
+  projects: (actor: Actor) => Promise<Project[]>
+  addProject: (actor: Actor, project: Omit<Project, 'id'>) => Promise<Project>
+}

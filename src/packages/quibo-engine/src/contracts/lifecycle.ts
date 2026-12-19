@@ -1,0 +1,30 @@
+import type { Actor, Id } from './records'
+
+export type Dispatcher = {
+  start: () => Promise<void>
+  /** Claims nothing further; running work finishes. */
+  stop: () => Promise<void>
+  /** "Launch": run this ticket now. */
+  launch: (actor: Actor, ticketId: Id) => Promise<void>
+}
+
+export type Recovery = {
+  /** After a restart: check sessions and requeue expired leases. */
+  reconcile: () => Promise<void>
+  /** Stops the agent before the ticket leaves "stopping". */
+  cancel: (actor: Actor, ticketId: Id) => Promise<void>
+  remove: (actor: Actor, ticketId: Id) => Promise<void>
+}
+
+export type ApiServer = {
+  listen: () => Promise<{ url: string }>
+  close: () => Promise<void>
+}
+
+export type ServiceStatus = { installed: boolean; running: boolean; detail: string }
+
+export type ServiceManager = {
+  install: () => Promise<void>
+  uninstall: () => Promise<void>
+  status: () => Promise<ServiceStatus>
+}

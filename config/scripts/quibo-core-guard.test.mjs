@@ -38,6 +38,7 @@ it('reports only fork changes outside Quibo-owned paths, measured from the merge
     'src/main/core.ts': 'b',
     'src/main/añadido file.ts': 'a',
     'src/packages/quibo/src/a.ts': 'a',
+    'src/packages/quibo-engine/src/a.ts': 'a',
     'src/packages/quibo-other/a.ts': 'a',
     'resources/plugins/launch/quibo.quibo-factory/a.ts': 'a',
     'docs/quibo/A.md': 'a'

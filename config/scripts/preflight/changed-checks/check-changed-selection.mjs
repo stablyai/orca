@@ -408,6 +408,10 @@ const TYPECHECK_INPUTS = [
   {
     config: 'src/packages/quibo/tsconfig.test.json',
     inputs: ['src/packages/quibo/']
+  },
+  {
+    config: 'src/packages/quibo-engine/tsconfig.test.json',
+    inputs: ['src/packages/quibo-engine/']
   }
 ]
 const TYPECHECK_ALL_PREFIXES = ['src/packages/', 'src/types/', 'config/tsconfig', 'tsconfig.json']
