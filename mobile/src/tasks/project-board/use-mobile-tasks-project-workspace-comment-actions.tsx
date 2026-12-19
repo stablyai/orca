@@ -245,9 +245,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
               translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
           )
         }
-        if (isProjectRowOpen(row)) {
-          setProjectCommentDraft((current) => clearDraftIfUnchanged(current, body))
-        }
+        setProjectCommentDraft((current) => clearDraftIfUnchanged(current, body))
         if (result.comment) {
           patchOpenProjectRowDetail(row, (detail) => ({
             ...detail,
