@@ -18,6 +18,7 @@ export const YOLO_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
   codebuddy: '--dangerously-skip-permissions',
   'claude-agent-teams': '--dangerously-skip-permissions',
   openclaude: '--dangerously-skip-permissions',
+  openzoo: '--dangerously-skip-permissions',
   codex: '--dangerously-bypass-approvals-and-sandbox',
   qoder: '--dangerously-skip-permissions',
   'qoder-cn': '--dangerously-skip-permissions',

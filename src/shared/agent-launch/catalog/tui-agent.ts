@@ -3,6 +3,7 @@ export type TuiAgent =
   | 'claude-agent-teams' // Claude Code Agent Teams via Orca native panes
   | 'codebuddy'
   | 'openclaude'
+  | 'openzoo' // openzoo (Claude Code paid per call over x402, no API key)
   | 'codex'
   | 'autohand'
   | 'opencode'

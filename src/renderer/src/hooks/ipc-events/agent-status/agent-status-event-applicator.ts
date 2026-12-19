@@ -77,7 +77,8 @@ export function createAgentStatusEventApplicator(
       repoConnectionResolved,
       owningWorktreeId,
       titleUsesTabTitle,
-      tabTitle
+      tabTitle,
+      launchAgent
     } = resolvePaneKeyFromRoutingIndex(routingIndex, paneKey)
     const indexedPaneExists = exists
     const projectedTitles =
@@ -190,7 +191,11 @@ export function createAgentStatusEventApplicator(
         }
       })
     }
-    const resolvedPayload = resolveHookPayloadAgentType(payload, identityTitle ?? title)
+    const resolvedPayload = resolveHookPayloadAgentType(
+      payload,
+      identityTitle ?? title,
+      launchAgent
+    )
     const statusPayload = data.orchestration
       ? { ...resolvedPayload, orchestration: data.orchestration }
       : resolvedPayload

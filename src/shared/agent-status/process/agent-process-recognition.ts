@@ -9,6 +9,7 @@ import type { AgentType } from '../contracts/agent-status-types'
 import type { TerminalAgent } from '../identity/terminal-agent'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { filterHeadlessOneShotAgentCommand } from './agent-headless-command'
+import { lacksWrapperSubcommand } from './agent-wrapper-subcommand'
 import { getFirstCommandToken } from '../../shell/command-resolution/command-token-scanner'
 import {
   comparablePath,
@@ -239,8 +240,8 @@ export function recognizeAgentProcessFromCommandLine(
   if (firstNormalized === 'qoder' && tokens[1] && !tokens[1].startsWith('-')) {
     return null
   }
-  // Why: the generic Orca CLI is not an agent; only this subcommand launches its TUI mode.
-  if (direct?.agent === 'claude-agent-teams' && tokens[1]?.toLowerCase() !== 'claude-teams') {
+  // Why: a wrapper's other subcommands (Orca CLI, openzoo's proxy) are not the hosted agent.
+  if (lacksWrapperSubcommand(direct?.agent, tokens[1])) {
     direct = null
   }
   const directRecognition = keep ? direct : filterHeadlessOneShotAgentCommand(direct, tokens)
@@ -264,10 +265,7 @@ export function recognizeAgentProcessFromCommandLine(
   if (viaEntrypoint?.agent === 'zcode' && entrypointArg === '__zcode-plugin-host') {
     return null
   }
-  if (
-    viaEntrypoint?.agent === 'claude-agent-teams' &&
-    entrypointArg?.toLowerCase() !== 'claude-teams'
-  ) {
+  if (lacksWrapperSubcommand(viaEntrypoint?.agent, entrypointArg)) {
     return null
   }
   return keep

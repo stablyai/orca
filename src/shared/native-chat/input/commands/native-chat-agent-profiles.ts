@@ -62,6 +62,11 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillSourceOwner: 'claude',
     expandsSlashCommandsFromText: true
   },
+  openzoo: {
+    skillPrefix: '/',
+    skillSourceOwner: 'claude',
+    expandsSlashCommandsFromText: true
+  },
   opencode: OPENCODE_PROFILE,
   // Cursor's ACP reports skills only once a session starts, so resting chats rely on the scan.
   cursor: {

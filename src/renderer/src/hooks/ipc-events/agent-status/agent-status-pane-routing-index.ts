@@ -10,6 +10,7 @@ import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '../../../store/types'
 
 type AgentStatusPaneResolution = {
@@ -21,6 +22,7 @@ type AgentStatusPaneResolution = {
   owningWorktreeId: string | undefined
   titleUsesTabTitle: boolean
   tabTitle: string | undefined
+  launchAgent: TuiAgent | undefined
 }
 
 type AgentStatusWorktreeConnectionResolution = {
@@ -73,6 +75,7 @@ const routingIndexCache = new WeakMap<
 const NO_UNIFIED_TABS = {}
 const NO_LAYOUTS = {}
 
+/** First visible terminal label per tab id for identity fallback when the pane title is empty. */
 function createUnifiedTerminalLabelIndex(
   entries: AppState['unifiedTabsByWorktree'][string] | undefined
 ): Map<string, string | undefined> {
@@ -184,6 +187,7 @@ export function createAgentStatusPaneRoutingIndex(store: AppState): AgentStatusP
   return index
 }
 
+/** Indexed equivalent of `resolveWorktreeConnection` for batch status application. */
 export function resolveWorktreeConnectionFromRoutingIndex(
   index: AgentStatusPaneRoutingIndex,
   worktreeId: string
@@ -212,6 +216,7 @@ export function resolveWorktreeConnectionFromRoutingIndex(
   }
 }
 
+/** Indexed equivalent of `resolvePaneKey`, including the tab's `launchAgent`. */
 export function resolvePaneKeyFromRoutingIndex(
   index: AgentStatusPaneRoutingIndex,
   paneKey: string
@@ -226,7 +231,8 @@ export function resolvePaneKeyFromRoutingIndex(
       repoConnectionResolved: false,
       owningWorktreeId: undefined,
       titleUsesTabTitle: false,
-      tabTitle: undefined
+      tabTitle: undefined,
+      launchAgent: undefined
     }
   }
   const { tabId, leafId } = parsed
@@ -241,7 +247,8 @@ export function resolvePaneKeyFromRoutingIndex(
       repoConnectionResolved: false,
       owningWorktreeId: undefined,
       titleUsesTabTitle: false,
-      tabTitle: undefined
+      tabTitle: undefined,
+      launchAgent: undefined
     }
   }
   const connection = resolveWorktreeConnectionFromRoutingIndex(index, owningWorktreeId)
@@ -262,7 +269,8 @@ export function resolvePaneKeyFromRoutingIndex(
         repoConnectionResolved: connection.repoConnectionResolved,
         owningWorktreeId,
         titleUsesTabTitle: false,
-        tabTitle: undefined
+        tabTitle: undefined,
+        launchAgent: undefined
       }
     }
   }
@@ -276,6 +284,7 @@ export function resolvePaneKeyFromRoutingIndex(
     repoConnectionResolved: connection.repoConnectionResolved,
     owningWorktreeId,
     titleUsesTabTitle: paneTitle === undefined,
-    tabTitle: tab.title
+    tabTitle: tab.title,
+    launchAgent: tab.launchAgent
   }
 }

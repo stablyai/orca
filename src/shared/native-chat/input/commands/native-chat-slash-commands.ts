@@ -172,6 +172,7 @@ const COMMANDS_BY_AGENT: Partial<Record<AgentType, readonly SlashCommandSuggesti
     { name: 'resume', description: 'Resume a saved chat', opensInTerminal: true }
   ],
   openclaude: OPENCLAUDE_COMMANDS,
+  openzoo: CLAUDE_COMMANDS,
   codex: CODEX_COMMANDS,
   omp: OMP_COMMANDS,
   opencode: OPENCODE_COMMANDS,

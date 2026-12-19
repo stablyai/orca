@@ -143,6 +143,14 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://github.com/openclaw/openclaw'
     },
     {
+      id: 'openzoo',
+      label: translate('auto.lib.agent.catalog.3dc60c7687', 'OpenZoo'),
+      // Why: matches TUI_AGENT_CONFIG.openzoo.launchCmd — `openzoo claude` runs the real
+      // Claude Code CLI against openzoo's local x402 proxy; the bare binary only runs the proxy.
+      cmd: 'openzoo claude',
+      homepageUrl: 'https://github.com/staccDOTsol/openzoo'
+    },
+    {
       id: 'codebuddy',
       label: translate('auto.lib.agent.catalog.codebuddy_label', 'CodeBuddy'),
       cmd: 'codebuddy',
