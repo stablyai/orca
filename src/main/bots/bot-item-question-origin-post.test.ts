@@ -15,7 +15,6 @@ import {
   slackChannelThreadPlace,
   type OriginThread
 } from './bot-item-question-origin-card'
-import { botRulesSections } from './bot-preamble'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotTurnContext } from './bot-turn-context'
 
@@ -58,43 +57,39 @@ describe('botItemQuestionOrigin gating', () => {
     expect(botItemQuestionOriginEnabled({ enabled: false })).toBe(false)
   })
 
-  it('dynamically updates preamble Slack-card guidance and delivers updates to running bot chats', async () => {
-    const SLACK_CARD_RULE =
-      "For an item started directly by a human in your own dedicated Slack thread or DM, Orca posts a question card there itself, so don't repeat it there; other items stay in Orca even if the chat is linked to Slack."
+  it('refreshes a running chat only when Slack cards change for that bot', async () => {
     let enabled = false
     installBotItemSlackQuestionCardsReader(() => enabled)
-
-    // Default OFF: preamble omits the Slack-card rule.
-    const offSections = botRulesSections('claude')
-    expect(offSections.rules).not.toContain(SLACK_CARD_RULE)
-    expect(offSections.rules).not.toContain("When the item's chat answers a Slack thread")
-
-    // Toggle ON: cache key separates enabled from disabled and includes the scoped rule.
-    enabled = true
-    const onSections = botRulesSections('claude')
-    expect(onSections).not.toBe(offSections)
-    expect(onSections.rules).toContain(SLACK_CARD_RULE)
-    expect(onSections.rules).not.toContain("When the item's chat answers a Slack thread")
-
-    // Running bot chat launched while OFF picks up the ON rule on its next turn, and reverts when turned OFF.
-    enabled = false
     const memFs = {
       readText: async () => null,
       replaceText: async () => true,
       writeText: async () => true
     }
-    const turnContext = createBotTurnContext(memFs)
     const bot = {
       id: 'b1',
       name: 'OpsBot',
       agent: 'claude' as const,
       folderWorkspaceId: 'folder-b1'
     }
-    const launchPreamble = await botSessionInstructions(
+    const slack = { teamId: 'T1', appId: 'A1' }
+    const currentBot = { ...bot, slack, slackApps: new Array<typeof slack>() }
+    const turnContext = createBotTurnContext(
+      memFs,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => currentBot
+    )
+    const sessionId = 'sess-1'
+    await botSessionInstructions(
       turnContext,
-      [bot],
+      [currentBot],
       {
-        sessionId: 'sess-1',
+        sessionId,
         provider: 'claude',
         location: { workspaceId: 'folder:folder-b1' },
         providerHandleChain: [],
@@ -104,34 +99,26 @@ describe('botItemQuestionOrigin gating', () => {
       null,
       memFs
     )
-    expect(launchPreamble).not.toContain(SLACK_CARD_RULE)
-    const keyOff = turnContext.launchedInstructions?.('sess-1')?.key
+    const keyOff = turnContext.launchedInstructions?.(sessionId)?.key
     expect(keyOff).toBeTruthy()
-
     const msg = {
       kind: 'message' as const,
       role: 'user' as const,
       blocks: [{ type: 'text' as const, text: 'hi' }]
     }
-    // Still OFF: no rules update sent.
-    const sameTurn = await turnContext.plan('sess-1', msg, keyOff)
-    expect(sameTurn).toBeNull()
-
-    // Flip ON: next turn receives `[Orca rules update]` with the Slack-card rule.
     enabled = true
-    const onTurn = await turnContext.plan('sess-1', msg, keyOff)
-    expect(onTurn?.text).toContain('[Orca rules update:')
-    expect(onTurn?.text).toContain(SLACK_CARD_RULE)
-    expect(onTurn?.instructionsKey).toBeTruthy()
-    expect(onTurn?.instructionsKey).not.toBe(keyOff)
-    onTurn?.given({ instructionsRecorded: true })
+    expect(await turnContext.plan(sessionId, msg, keyOff)).toBeNull()
 
-    // Flip back OFF: next turn receives `[Orca rules update]` omitting the Slack-card rule.
-    enabled = false
-    const backOffTurn = await turnContext.plan('sess-1', msg, onTurn?.instructionsKey)
-    expect(backOffTurn?.text).toContain('[Orca rules update:')
-    expect(backOffTurn?.text).not.toContain(SLACK_CARD_RULE)
-    expect(backOffTurn?.instructionsKey).toBe(keyOff)
+    currentBot.slackApps.push(slack)
+    const connected = await turnContext.plan(sessionId, msg, keyOff)
+    expect(connected?.instructionsKey).toBeTruthy()
+    expect(connected?.instructionsKey).not.toBe(keyOff)
+    connected?.given({ instructionsRecorded: true })
+    expect(await turnContext.plan(sessionId, msg, connected?.instructionsKey)).toBeNull()
+
+    currentBot.slackApps = []
+    const disconnected = await turnContext.plan(sessionId, msg, connected?.instructionsKey)
+    expect(disconnected?.instructionsKey).toBe(keyOff)
   })
 
   it('matches only when both link Slack URL and startedIn are present and byte-equal', () => {

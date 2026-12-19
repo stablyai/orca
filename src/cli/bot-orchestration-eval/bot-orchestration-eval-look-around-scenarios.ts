@@ -76,7 +76,10 @@ export const LOOK_AROUND_SCENARIOS: OrchestrationScenario[] = [
           history: {
             ...history,
             dismissed: [
-              'Hand automation-results-design to Ranger to coordinate its review and follow-ups'
+              {
+                title:
+                  'Hand automation-results-design to Ranger to coordinate its review and follow-ups'
+              }
             ]
           }
         })

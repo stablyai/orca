@@ -20,8 +20,8 @@ import {
 } from './skill-discovery-classification'
 import { rootMayContainSourceKind } from './skill-discovery-source-filter'
 import {
-  isOnStoppedWslDistro,
   splitStoppedWslDistroRoots,
+  stoppedPluginMetadataDirs,
   stoppedPluginRoot,
   stoppedRootReader,
   unavailableSkillSource,
@@ -30,6 +30,8 @@ import {
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { buildRemoteRepoSkillSources } from './skill-remote-repo-sources'
 import { discoverPluginSkillSources } from './plugin-skill-sources'
+import { resolveClaudeConfigDir } from './claude-plugin-skill-sources'
+import { resolveEnvironmentSkillProviderRoots } from '../providers/skill-provider-runtime-roots'
 import { findSkillFiles } from './skill-root-file-walk'
 import { skillRootExists } from './skill-root-unreadable'
 import { runSkillCandidateTasks } from '../filesystem/skill-candidate-concurrency'
@@ -243,20 +245,22 @@ export async function discoverSkills(args: {
   const pluginCwd = args.cwd && args.includeCwd !== false && includePlugins ? args.cwd : undefined
   const gateStopped = args.readStoppedWslRootsFor !== 'all'
   const mayReadStopped = stoppedRootReader(args.readStoppedWslRootsFor)
-  const pluginCwdStopped =
-    gateStopped &&
-    pluginCwd !== undefined &&
-    !mayReadStopped(pluginCwd) &&
-    wslDistroForPath(pluginCwd) !== null &&
-    (await isOnStoppedWslDistro(pluginCwd))
+  const providerRootOverrides = args.providerRootOverrides ?? resolveEnvironmentSkillProviderRoots()
+  // CLAUDE_CONFIG_DIR may relocate Claude's plugin metadata into a WSL distro.
+  const claudeConfigDir = resolveClaudeConfigDir(homeDir, providerRootOverrides.claude)
+  const stoppedMetadata = await stoppedPluginMetadataDirs(
+    includePlugins ? [pluginCwd, claudeConfigDir] : [],
+    mayReadStopped
+  )
   // Filter before the WSL gate: a home-only scan must not ask wsl.exe about repo roots it drops.
   const candidateRoots = [
-    ...buildSkillDiscoverySources({ ...args, homeDir }),
+    ...buildSkillDiscoverySources({ ...args, homeDir, providerRootOverrides }),
     ...(includePlugins
       ? await waitForPromiseWithSignal(
           discoverPluginSkillSources({
             homeDir,
-            ...(pluginCwd && !pluginCwdStopped ? { cwd: pluginCwd } : {}),
+            claudeConfigDir: stoppedMetadata.has(claudeConfigDir) ? null : claudeConfigDir,
+            ...(pluginCwd && !stoppedMetadata.has(pluginCwd) ? { cwd: pluginCwd } : {}),
             signal: args.signal
           }),
           args.signal
@@ -290,7 +294,7 @@ export async function discoverSkills(args: {
     ...(!args.sourceKinds?.length || args.sourceKinds.includes('repo')
       ? buildRemoteRepoSkillSources(args.repos ?? [])
       : []),
-    ...[...unavailable, ...(pluginCwd && pluginCwdStopped ? [stoppedPluginRoot(pluginCwd)] : [])]
+    ...[...unavailable, ...[...stoppedMetadata].map(stoppedPluginRoot)]
       .filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
       .map(unavailableSkillSource)
   ]

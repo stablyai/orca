@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Select,
   SelectContent,
@@ -7,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useTranslate } from '@/i18n/use-translate'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useBotHostOffline } from '@/lib/bot-host-views'
@@ -23,7 +25,41 @@ import { BotChatsPersonFilter } from './BotChatsPersonFilter'
 import { useBotPeoplePick } from './BotPersonPickItems'
 import { workerHistory } from './bot-worker-history'
 
-export function BotWorkerHistory({ bot }: { bot: Bot }): React.JSX.Element {
+const HISTORY_DATE: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric'
+}
+
+export function BotChatHistoryTabs({
+  bot,
+  children
+}: {
+  bot: Bot
+  children: React.ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Tabs defaultValue="chats" className="min-h-0 flex-1 gap-0">
+      <TabsList size="segmented" className="mx-2 mt-2">
+        <TabsTrigger value="chats">{t('bots.chats.title', 'Chats')}</TabsTrigger>
+        <TabsTrigger value="history">{t('bots.history.title', 'Worker history')}</TabsTrigger>
+      </TabsList>
+      <TabsContent
+        value="chats"
+        forceMount
+        className="flex min-h-0 flex-col data-[state=inactive]:hidden"
+      >
+        {children}
+      </TabsContent>
+      <TabsContent value="history" className="min-h-0 overflow-y-auto scrollbar-sleek">
+        <BotWorkerHistory key={`${bot.hostId}:${bot.id}`} bot={bot} />
+      </TabsContent>
+    </Tabs>
+  )
+}
+
+function BotWorkerHistory({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const { id: botId, hostId } = bot
   const offline = useBotHostOffline(hostId)
@@ -150,6 +186,7 @@ export function BotWorkerHistory({ bot }: { bot: Bot }): React.JSX.Element {
             </p>
           ) : null}
           {tasks.map(({ last, attempts, at, retries, partial }) => {
+            const date = uiDateTimeFormat(HISTORY_DATE).format(at)
             const elapsed =
               partial || last.settledUndated
                 ? unknown
@@ -160,10 +197,8 @@ export function BotWorkerHistory({ bot }: { bot: Bot }): React.JSX.Element {
                   <span className="font-medium">{last.title}</span>
                   <span className="mt-1 block text-2xs text-muted-foreground">
                     {last.settledUndated
-                      ? t('bots.history.started', 'Started {{date}}', {
-                          date: new Date(at).toLocaleDateString()
-                        })
-                      : new Date(at).toLocaleDateString()}{' '}
+                      ? t('bots.history.started', 'Started {{date}}', { date })
+                      : date}{' '}
                     · {outcome[last.attempt.outcome]} · {elapsed} ·{' '}
                     {t('bots.history.retries', 'Retries {{count}}', { count: retries })}
                   </span>
