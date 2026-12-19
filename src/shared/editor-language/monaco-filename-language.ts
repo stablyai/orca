@@ -12,14 +12,23 @@ for (const language of associations) {
     extensions.set(extension.toLowerCase(), language.id)
   }
 }
-const suffixes = [...extensions.keys()].sort((a, b) => b.length - a.length)
+// Only compound suffixes need a longest-match scan.
+const compound = [...extensions.keys()]
+  .filter((ext) => ext.includes('.', 1))
+  .sort((a, b) => b.length - a.length)
 
 export function detectMonacoFilenameLanguage(filename: string): string | undefined {
-  const lowerName = filename.toLowerCase()
+  return detectLowercaseMonacoLanguage(filename.toLowerCase())
+}
+export function detectLowercaseMonacoLanguage(lowerName: string): string | undefined {
   const exact = filenames.get(lowerName)
   if (exact) {
     return exact
   }
-  const suffix = suffixes.find((extension) => lowerName.endsWith(extension))
-  return suffix ? extensions.get(suffix) : undefined
+  const dot = lowerName.lastIndexOf('.')
+  if (dot === -1) {
+    return undefined
+  }
+  const suffix = compound.find((extension) => lowerName.endsWith(extension))
+  return extensions.get(suffix ?? lowerName.slice(dot))
 }
