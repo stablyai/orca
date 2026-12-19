@@ -294,11 +294,15 @@ describe.skipIf(process.platform === 'win32')('Claude credential save during can
     await expect(stat(join(dir, 'signalled'))).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  it('reaps a surviving helper when its leader exits during the owner-loss probe', async () => {
+  it.each(['before', 'during'])('reaps a helper spawned %s the owner-loss probe', async (when) => {
     const provider = `
-      const helper = require('node:child_process').spawn('/bin/sleep', ['60'], { stdio: 'ignore' })
-      process.stdin.once('data', () => process.exit(23))
-      process.stdout.write(String(helper.pid))
+      const start = () => require('node:child_process').spawn('/bin/sleep', ['60'], { stdio: 'ignore' })
+      const helper = ${when === 'before' ? 'start()' : 'null'}
+      process.stdin.once('data', () => {
+        require('node:fs').writeSync(1, String((helper ?? start()).pid))
+        process.exit(23)
+      })
+      process.stdout.write('ready')
     `
     const program = supervisedPosixLaunch(
       { command: process.execPath, args: ['-e', provider] },
@@ -318,13 +322,15 @@ describe.skipIf(process.platform === 'win32')('Claude credential save during can
     })
     child = running
     const exited = once(running, 'exit')
-    const [pid] = await once(running.stdout, 'data')
+    await once(running.stdout, 'data')
+    const reported = once(running.stdout, 'data')
     running.stdio[3]?.destroy()
+    const [pid] = await reported
     expect(await exited).toEqual([23, null])
     expect(() => process.kill(Number(pid), 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
   })
 
-  it('refuses to signal a leaderless recycled group on exit during a refresh probe', async () => {
+  it.each(['unknown', 'post-exit'])('refuses a recycled group with %s membership', async (age) => {
     const program = supervisedPosixLaunch(
       {
         command: process.execPath,
@@ -337,6 +343,13 @@ describe.skipIf(process.platform === 'win32')('Claude credential save during can
       require('node:fs/promises').lstat = () => {
         child.stdin.write('exit')
         return new Promise(() => {})
+      }
+      if (${age === 'post-exit'}) {
+        const list = require('node:child_process')
+        const read = list.execFileSync
+        list.execFileSync = (...args) => providerExited
+          ? child.pid + ' ' + (child.pid + 1) + ' Fri Jan 1 00:00:00 2100'
+          : read(...args)
       }
       process.kill = (pid, signal) => {
         if (pid === -child.pid && signal === 0) return true

@@ -128,7 +128,7 @@ const reapProviderExit = async (code, signal) => {
   settling = true
   closeOwnerWatch()
   if (ownerShutdownTimer) clearTimeout(ownerShutdownTimer)
-  if (!(await reapOwnedProviderGroup())) return process.exit(1)
+  if (!(await reapOwnedProviderGroup(Date.now()))) return process.exit(1)
   await drainProviderOutput()
   finishWithProviderOutcome(code, signal)
 }

@@ -8,27 +8,40 @@ import {
 export function providerGroupStopScript(reapTimeoutMs: number): string {
   return `
 let refreshBudget = ${CLAUDE_REFRESH_WAIT_MS}
-// The detached child leads a new session. Match a member across the probe by PID and start time.
+// The detached child leads a new session. Record the start of each process in its group.
 const groupMembers = () => {
+  const members = new Map()
   try {
     const select = process.platform === 'linux' ? ['-s', String(child.pid)] : ['-ax']
     const rows = require('node:child_process').execFileSync('/bin/ps', [...select, '-o', 'pgid=,pid=,lstart='], {
       encoding: 'utf8', timeout: 250, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'ignore'],
       env: { LC_ALL: 'C', TZ: 'UTC0' }
     })
-    return rows.trim().split('\\n').map(row => row.trim().replace(/\\s+/g, ' '))
-      .filter(row => {
-        const [group, pid, started] = row.split(' ')
-        return Number(group) === child.pid && Number(pid) !== child.pid && started
-      })
-  } catch { return [] }
+    for (const row of rows.trim().split('\\n')) {
+      const [group, pid, ...date] = row.trim().split(/\\s+/)
+      if (Number(group) !== child.pid || !(Number(pid) > 0) || date.length !== 5) continue
+      const started = Date.parse(date.join(' ') + ' UTC')
+      if (started > 0) members.set(Number(pid), started)
+    }
+  } catch {}
+  return members
+}
+const ownsSurvivingHelper = (exitedAt) => {
+  const leaderStart = refreshMembers.get(child.pid)
+  const survivors = groupMembers()
+  if (survivors.has(child.pid)) return false
+  for (const [pid, started] of survivors) {
+    if (refreshMembers.get(pid) === started) return true
+    if (leaderStart && started >= leaderStart && started <= exitedAt) return true
+  }
+  return false
 }
 let refreshPending, cancelRefresh, refreshMembers
 const waitForRefresh = () => {
   if (refreshPending) return refreshPending
   if (providerExited || refreshBudget <= 0) return
   const beforeSnapshot = performance.now()
-  refreshMembers = new Set(groupMembers())
+  refreshMembers = groupMembers()
   refreshBudget -= performance.now() - beforeSnapshot
   if (refreshBudget <= 0) return
   const start = performance.now()
@@ -70,7 +83,7 @@ const waitForProviderGroupExit = async (timeoutMs, stopWaiting = () => false) =>
   }
   return true
 }
-const reapOwnedProviderGroup = async () => {
+const reapOwnedProviderGroup = async (exitedAt) => {
   if (!child.pid) return false
   const interrupted = providerExited && Boolean(cancelRefresh)
   if (interrupted) cancelRefresh()
@@ -80,7 +93,7 @@ const reapOwnedProviderGroup = async () => {
   }
   if (providerExited) {
     if (!providerGroupExists()) return true
-    if (interrupted && !groupMembers().some(row => refreshMembers.has(row))) return false
+    if (interrupted && !ownsSurvivingHelper(exitedAt)) return false
     // A surviving helper keeps its leader's PGID reserved, but cannot occupy the leader's PID.
     try { process.kill(child.pid, 0); return false } catch (error) { if (error.code !== 'ESRCH') return false }
   }
