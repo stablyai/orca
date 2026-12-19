@@ -97,6 +97,17 @@ describe('RemoteDesktopSessionController', () => {
     expect(states.at(-1)).toEqual({ phase: 'connecting' })
   })
 
+  it('answers with the one-time password from Topo’s own agent without prompting', async () => {
+    const { controller, posted, states, emit } = setup({ username: 'admin', password: 'saved' })
+    emit({ type: 'ready', subscriptionId: 'sub-1', credential: { password: 'Agent123' } })
+    controller.handleDocumentEvent({ type: 'credentialsRequired', needsUsername: false })
+    await vi.waitFor(() =>
+      expect(posted).toContainEqual({ type: 'credentials', username: '', password: 'Agent123' })
+    )
+    expect(posted).not.toContainEqual(expect.objectContaining({ password: 'saved' }))
+    expect(states.some((state) => state.phase === 'credentials')).toBe(false)
+  })
+
   it('restarts the viewer when a reconnect replays the stream as a new session', () => {
     const { posted, emit } = setup()
     emit({ type: 'ready', subscriptionId: 'sub-1' })

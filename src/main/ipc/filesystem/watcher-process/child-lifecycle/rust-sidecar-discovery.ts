@@ -1,13 +1,11 @@
 import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
 import { isBunStandaloneRuntime } from '../../../../../shared/runtime/bun-compiled-executable'
 import {
   currentWorkerEntryLayout,
-  resolveDevCheckoutRoot,
-  resolveEntryScriptDir,
   type WorkerEntryLayout
 } from '../../../../worker-threads/worker-thread-entry-path'
+import { rustHelperBinaryCandidates } from '../../../../native-binaries/rust-helper-binary-candidates'
 
 let probedRustSidecarPath: string | null = null
 let rustSidecarProbePromise: Promise<string | null> | null = null
@@ -40,30 +38,7 @@ export function isRustSidecarEnabled(): boolean {
 export function rustSidecarCandidates(
   layout: WorkerEntryLayout = currentWorkerEntryLayout(__dirname)
 ): string[] {
-  const binName = process.platform === 'win32' ? 'topo-sidecar.exe' : 'topo-sidecar'
-  const execDir = dirname(process.execPath)
-  // Electron's argv[1] is a user argument, not a script: only plain-Node hosts (topod) get a script dir.
-  const scriptDir = resolveEntryScriptDir()
-  // Never resolve relative to process.cwd(): a cloned repo could plant native/topo-sidecar/... and run at startup.
-  const checkoutRoot = resolveDevCheckoutRoot(layout)
-  const devCandidates = checkoutRoot
-    ? [
-        join(
-          checkoutRoot,
-          'native/topo-sidecar/.build',
-          `${process.platform}-${process.arch}`,
-          binName
-        ),
-        join(checkoutRoot, 'native/topo-sidecar/target/release', binName)
-      ]
-    : []
-  return [
-    ...(layout.resourcesPath ? [join(layout.resourcesPath, 'bin', binName)] : []),
-    ...(scriptDir ? [join(scriptDir, 'bin', binName), join(scriptDir, binName)] : []),
-    join(execDir, 'bin', binName),
-    join(execDir, binName),
-    ...devCandidates
-  ]
+  return rustHelperBinaryCandidates('topo-sidecar', layout)
 }
 
 function startRustSidecarProbe(): Promise<string | null> {

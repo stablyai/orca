@@ -14134,8 +14134,21 @@
               "approvalKeyword": "approval",
               "approveKeyword": "approve",
               "deviceKeyword": "device",
-              "securityKeyword": "security"
+              "securityKeyword": "security",
+              "secureScreens": "Lock screen and admin prompts",
+              "secureScreensHelp": "Let paired devices see and control the Windows lock screen and UAC prompts during remote desktop.",
+              "remoteDesktopKeyword": "remote desktop",
+              "vncKeyword": "vnc",
+              "uacKeyword": "uac",
+              "lockScreenKeyword": "lock screen"
             }
+          },
+          "RemoteDesktopSecureScreensSetting": {
+            "failed": "Could not change lock screen access.",
+            "description": "Lets your paired phone and Topo clients unlock this PC and answer administrator (UAC) prompts during remote desktop. Windows asks for administrator approval once to install a background service.",
+            "outdated": "The installed service is from an older Topo version.",
+            "stopped": "The service is installed but not running.",
+            "repair": "Update service"
           }
         },
         "notifications": {

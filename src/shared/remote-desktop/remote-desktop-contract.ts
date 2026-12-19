@@ -31,6 +31,11 @@ export type RemoteDesktopSessionClosed = { sessionId: string; error?: RemoteDesk
 
 export type RemoteDesktopSessionData = { sessionId: string; bytes: ArrayBuffer }
 
+/** Windows only: whether Topo's SYSTEM service is installed so the lock screen and UAC prompts can be shared. */
+export type RemoteDesktopAgentServiceState =
+  | { kind: 'unsupported' }
+  | { kind: 'available'; installed: boolean; running: boolean; outdated: boolean }
+
 export type RemoteDesktopApi = {
   openWindow: (hostId: RemoteDesktopHostId, title: string) => Promise<void>
   getCredentialStatus: (hostId: RemoteDesktopHostId) => Promise<RemoteDesktopCredentialStatus>
@@ -46,6 +51,9 @@ export type RemoteDesktopApi = {
   closeSession: (sessionId: string) => Promise<void>
   onData: (callback: (data: RemoteDesktopSessionData) => void) => () => void
   onSessionClosed: (callback: (data: RemoteDesktopSessionClosed) => void) => () => void
+  getAgentService: () => Promise<RemoteDesktopAgentServiceState>
+  /** Installs or removes the service behind one UAC prompt; rejects with `cancelled` if declined. */
+  setAgentServiceEnabled: (enabled: boolean) => Promise<RemoteDesktopAgentServiceState>
 }
 
 export function isRemoteDesktopHostId(value: unknown): value is RemoteDesktopHostId {

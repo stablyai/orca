@@ -240,6 +240,7 @@ const worktreeCowCloneExtraResource = {
   to: 'bin',
   filter: ['topo-worktree-cow-clone']
 }
+const topoDesktopAgentBuildDir = 'native/topo-desktop-agent/.build'
 function createPlatformRustHelperResources(platform) {
   const exe = platform === 'win32' ? '.exe' : ''
   return [
@@ -252,6 +253,11 @@ function createPlatformRustHelperResources(platform) {
       from: `${topoTerminalHostBuildDir}/${platform}-\${arch}`,
       to: 'bin',
       filter: [`topo-terminal-host${exe}`]
+    },
+    {
+      from: `${topoDesktopAgentBuildDir}/${platform}-\${arch}`,
+      to: 'bin',
+      filter: [`topo-desktop-agent${exe}`]
     }
   ]
 }
@@ -588,6 +594,30 @@ module.exports = {
           }
         )
       }),
+      import('./scripts/native-build/build-topo-desktop-agent.mjs').then(
+        ({ buildTopoDesktopAgent }) => {
+          const binName =
+            context.electronPlatformName === 'win32'
+              ? 'topo-desktop-agent.exe'
+              : 'topo-desktop-agent'
+          const arch = normalizeElectronArchitecture(context.arch)
+          // Optional: without it remote desktop falls back to a system VNC server.
+          buildTopoDesktopAgent(
+            join(
+              __dirname,
+              '..',
+              topoDesktopAgentBuildDir,
+              `${context.electronPlatformName}-${arch}`,
+              binName
+            ),
+            arch,
+            {
+              platform: context.electronPlatformName,
+              optional: true
+            }
+          )
+        }
+      ),
       import('./scripts/native-build/build-topo-terminal-host.mjs').then(
         ({ buildTopoTerminalHost }) => {
           const binName =
@@ -825,6 +855,10 @@ module.exports = {
       const topoSidecarBin = join(resourcesDir, 'bin', 'topo-sidecar')
       if (existsSync(topoSidecarBin)) {
         await signMacStandaloneHelper(topoSidecarBin, 'topo sidecar', context.packager)
+      }
+      const topoDesktopAgentBin = join(resourcesDir, 'bin', 'topo-desktop-agent')
+      if (existsSync(topoDesktopAgentBin)) {
+        await signMacStandaloneHelper(topoDesktopAgentBin, 'topo desktop agent', context.packager)
       }
       await signMacStandaloneHelper(packagedTerminalHostBin, 'topo terminal host', context.packager)
       // Strip unreachable foreign CPU slices from host-macOS fat binaries before signing.

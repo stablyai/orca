@@ -8,6 +8,11 @@ import {
   type RemoteDesktopStreamEvent
 } from '../../../../../shared/rpc-contract/remote-desktop-params'
 import { defineMethod, defineStreamingMethod } from '../../core'
+import {
+  findDesktopAgentBinary,
+  openDesktopAgent,
+  type DesktopAgentLease
+} from '../../../../remote-desktop/desktop-agent/desktop-agent-process'
 
 const CONNECT_TIMEOUT_MS = 10_000
 const LOOPBACK = '127.0.0.1'
@@ -16,12 +21,22 @@ type StreamSession = { socket: Socket; connectionId: string | undefined }
 
 export type RemoteDesktopStreamDependencies = {
   connect: (host: string, port: number) => Socket
+  /** Topo's bundled VNC server; null when this build or platform has none. */
+  openLocalAgent: (signal: AbortSignal | undefined) => Promise<DesktopAgentLease | null>
+}
+
+async function openBundledAgent(
+  signal: AbortSignal | undefined
+): Promise<DesktopAgentLease | null> {
+  const binary = await findDesktopAgentBinary()
+  return binary ? openDesktopAgent(binary, signal) : null
 }
 
 /** Streams this host's own VNC server to a paired client; bytes ride the client's encrypted RPC channel. */
 export function createRemoteDesktopStreamMethods(
   dependencies: RemoteDesktopStreamDependencies = {
-    connect: (host, port) => connectTcp({ host, port })
+    connect: (host, port) => connectTcp({ host, port }),
+    openLocalAgent: openBundledAgent
   }
 ) {
   const sessions = new Map<string, StreamSession>()
@@ -39,17 +54,30 @@ export function createRemoteDesktopStreamMethods(
           send(closed)
           emit({ type: 'end' })
         }
-        const port = params?.port ?? REMOTE_DESKTOP_DEFAULT_VNC_PORT
+        // An explicit port targets a system VNC server; otherwise Topo shares the screen itself.
+        let lease: DesktopAgentLease | null = null
+        let agentError: string | null = null
+        if (params?.port === undefined) {
+          try {
+            lease = await dependencies.openLocalAgent(signal)
+          } catch (error) {
+            agentError = describe(error)
+          }
+        }
+        const port = lease?.port ?? params?.port ?? REMOTE_DESKTOP_DEFAULT_VNC_PORT
         let socket: Socket
         try {
           socket = await connectSocket(dependencies.connect, LOOPBACK, port, signal)
         } catch (error) {
+          lease?.close()
           if (!signal?.aborted) {
             end({
               type: 'closed',
               error: {
                 code: 'vnc_unreachable',
-                message: `Could not reach the screen sharing service on port ${port} (${describe(error)}). On a Mac, turn on Screen Sharing in System Settings > General > Sharing.`
+                message: agentError
+                  ? `Topo could not share this screen (${agentError}).`
+                  : `Could not reach the screen sharing service on port ${port} (${describe(error)}). On a Mac, turn on Screen Sharing in System Settings > General > Sharing.`
               }
             })
           }
@@ -66,6 +94,7 @@ export function createRemoteDesktopStreamMethods(
             sessions.delete(subscriptionId)
             signal?.removeEventListener('abort', onAbort)
             socket.destroy()
+            lease?.close()
             end(error ?? { type: 'closed' })
             resolve()
           }
@@ -87,7 +116,12 @@ export function createRemoteDesktopStreamMethods(
             })
             runtime.cleanupSubscription(subscriptionId)
           })
-          send({ type: 'ready', subscriptionId })
+          send({
+            type: 'ready',
+            subscriptionId,
+            // The agent's one-time password rides the paired client's encrypted channel.
+            ...(lease ? { credential: { password: lease.password }, agentMode: lease.mode } : {})
+          })
           if (signal?.aborted) {
             onAbort()
           }

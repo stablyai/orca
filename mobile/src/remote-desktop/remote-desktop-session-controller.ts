@@ -30,6 +30,7 @@ export class RemoteDesktopSessionController {
   private writing = false
   private disposed = false
   private triedSaved = false
+  private agentPassword: string | null = null
   private awaitingCredentials = false
   private needsUsername = false
   private state: RemoteDesktopViewState = { phase: 'connecting' }
@@ -110,6 +111,7 @@ export class RemoteDesktopSessionController {
           this.dependencies.post({ type: 'start' })
         }
         this.subscriptionId = event.subscriptionId
+        this.agentPassword = event.credential?.password ?? null
         void this.pumpWrites()
         return
       case 'data':
@@ -150,6 +152,13 @@ export class RemoteDesktopSessionController {
   }
 
   private async provideCredentials(): Promise<void> {
+    if (this.agentPassword) {
+      // One try only: a rejection falls through to saved credentials and the prompt.
+      const password = this.agentPassword
+      this.agentPassword = null
+      this.dependencies.post({ type: 'credentials', username: '', password })
+      return
+    }
     const saved = this.triedSaved ? null : await this.dependencies.loadCredential()
     if (this.disposed) {
       return

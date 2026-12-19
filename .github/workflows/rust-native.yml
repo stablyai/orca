@@ -10,6 +10,7 @@ on:
       - 'config/scripts/native-build/rust-clippy.mjs'
       - 'config/scripts/native-build/build-topo-sidecar.mjs'
       - 'config/scripts/native-build/build-topo-terminal-host.mjs'
+      - 'config/scripts/native-build/build-topo-desktop-agent.mjs'
       - 'config/scripts/native-build/rust-binary-build.mjs'
       - 'config/scripts/native-build/rustup-target.mjs'
       - 'src/main/pty/rust-pty-host/**'
@@ -24,6 +25,7 @@ on:
       - 'config/scripts/native-build/rust-clippy.mjs'
       - 'config/scripts/native-build/build-topo-sidecar.mjs'
       - 'config/scripts/native-build/build-topo-terminal-host.mjs'
+      - 'config/scripts/native-build/build-topo-desktop-agent.mjs'
       - 'config/scripts/native-build/rust-binary-build.mjs'
       - 'config/scripts/native-build/rustup-target.mjs'
       - 'src/main/pty/rust-pty-host/**'
@@ -76,6 +78,7 @@ jobs:
             ~/.cargo/git/db
             native/topo-sidecar/target
             native/topo-terminal-host/target
+            native/topo-desktop-agent/target
             native/windows-cli-launcher/target
             native/windows-agent-hook/target
           key: rust-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/**/Cargo.lock') }}
@@ -87,3 +90,5 @@ jobs:
         run: node config/scripts/native-build/build-topo-sidecar.mjs
       - name: Build release topo-terminal-host binary
         run: node config/scripts/native-build/build-topo-terminal-host.mjs
+      - name: Build release topo-desktop-agent binary
+        run: node config/scripts/native-build/build-topo-desktop-agent.mjs

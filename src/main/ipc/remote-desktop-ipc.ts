@@ -21,7 +21,12 @@ import {
   RemoteDesktopSecretStoreUnavailableError
 } from '../remote-desktop/remote-desktop-credential-store'
 import { resolveRemoteDesktopRoute } from '../remote-desktop/remote-desktop-route'
+import {
+  getDesktopAgentServiceState,
+  setDesktopAgentServiceEnabled
+} from '../remote-desktop/desktop-agent/desktop-agent-service'
 import { RemoteDesktopSessionService } from '../remote-desktop/remote-desktop-session-service'
+import { openRemoteDesktopRuntimeStream } from '../remote-desktop/remote-desktop-runtime-stream'
 import {
   closeAllRemoteDesktopWindows,
   createOrFocusRemoteDesktopWindow,
@@ -49,6 +54,7 @@ const sessions = new RemoteDesktopSessionService({
   },
   getSshConnection: (targetId) => getSshConnectionManager()?.getConnection(targetId),
   loadCredential: (hostId) => credentials.load(hostId),
+  openRuntimeStream: openRemoteDesktopRuntimeStream,
   forwards: new SshPortForwardManager({}, [
     new Ssh2PortForwardProvider(),
     new SystemSshPortForwardProvider()
@@ -190,6 +196,20 @@ export function registerRemoteDesktopHandlers(): void {
     if (sessionId && args.bytes instanceof ArrayBuffer) {
       sessions.write(sessionId, new Uint8Array(args.bytes))
     }
+  })
+
+  ipcMain.handle('remoteDesktop:getAgentService', (event) => {
+    if (!isFullTrustUIRenderer(event.sender)) {
+      throw new Error('Remote desktop request did not come from Topo.')
+    }
+    return getDesktopAgentServiceState()
+  })
+
+  ipcMain.handle('remoteDesktop:setAgentServiceEnabled', (event, args: { enabled?: unknown }) => {
+    if (!isFullTrustUIRenderer(event.sender) || typeof args?.enabled !== 'boolean') {
+      throw new Error('Remote desktop request did not come from Topo.')
+    }
+    return setDesktopAgentServiceEnabled(args.enabled)
   })
 
   ipcMain.handle('remoteDesktop:closeSession', async (event, args: { sessionId?: unknown }) => {

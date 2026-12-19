@@ -36,6 +36,12 @@ export const RemoteDesktopCloseParams = lazyZodSchema(() =>
 
 /** Frames `remoteDesktop.stream` emits; `data` carries base64 RFB bytes. */
 export type RemoteDesktopStreamEvent =
-  | { type: 'ready'; subscriptionId: string }
+  | {
+      type: 'ready'
+      subscriptionId: string
+      /** Present when Topo's own agent serves the screen; hosts with a system VNC server omit it. */
+      credential?: { password: string }
+      agentMode?: 'user' | 'system'
+    }
   | { type: 'data'; data: string }
   | { type: 'closed'; error?: { code: 'vnc_unreachable' | 'session_lost'; message: string } }

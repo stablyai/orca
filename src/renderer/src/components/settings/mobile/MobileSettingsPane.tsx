@@ -21,6 +21,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { DeviceApprovalsSection } from '../runtime-environments/pairing/device-approvals-section'
 import { TOPO_RELEASES_URL } from '../../../../../shared/topo-project-links'
 import { appStoreActions } from '@/store/actions'
+import { RemoteDesktopSecureScreensSetting } from './RemoteDesktopSecureScreensSetting'
 
 const TOPO_IOS_APP_STORE_URL = 'https://apps.apple.com/app/topo-ide/id6766130217'
 const TOPO_ANDROID_APK_URL = TOPO_RELEASES_URL
@@ -136,6 +137,8 @@ export function MobileSettingsPane({
           <DeviceApprovalsSection />
         </SearchableSetting>
       </SettingsGroup>
+
+      {remoteEnvironmentId === null ? <RemoteDesktopSecureScreensSetting /> : null}
     </div>
   )
 }

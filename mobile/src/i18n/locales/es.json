@@ -10208,7 +10208,9 @@
       "left": "Flecha izquierda",
       "up": "Flecha arriba",
       "down": "Flecha abajo",
-      "right": "Flecha derecha"
+      "right": "Flecha derecha",
+      "ctrlAltDel": "Ctrl+Alt+Supr",
+      "ctrlAltDelLabel": "Enviar Control Alt Suprimir"
     }
   },
   "pairing": {

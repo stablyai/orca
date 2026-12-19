@@ -10309,7 +10309,9 @@
       "left": "Left arrow",
       "up": "Up arrow",
       "down": "Down arrow",
-      "right": "Right arrow"
+      "right": "Right arrow",
+      "ctrlAltDel": "Ctrl+Alt+Del",
+      "ctrlAltDelLabel": "Send Control Alt Delete"
     }
   },
   "pairing": {

@@ -28,5 +28,8 @@ export const remoteDesktopApi = {
       callback(data)
     ipcRenderer.on('remoteDesktop:sessionClosed', listener)
     return () => ipcRenderer.removeListener('remoteDesktop:sessionClosed', listener)
-  }
+  },
+  getAgentService: () => ipcRenderer.invoke('remoteDesktop:getAgentService'),
+  setAgentServiceEnabled: (enabled) =>
+    ipcRenderer.invoke('remoteDesktop:setAgentServiceEnabled', { enabled })
 } satisfies PreloadApi['remoteDesktop']

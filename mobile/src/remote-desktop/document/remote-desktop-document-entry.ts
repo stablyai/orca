@@ -13,6 +13,8 @@ const XK = {
   Tab: 0xff09,
   Return: 0xff0d,
   Escape: 0xff1b,
+  ControlL: 0xffe3,
+  AltL: 0xffe9,
   Left: 0xff51,
   Up: 0xff52,
   Right: 0xff53,
@@ -245,6 +247,15 @@ function sendSpecialKey(key: RemoteDesktopSpecialKey): void {
       return
     case 'down':
       tapKey(XK.Down)
+      return
+    case 'ctrlAltDel':
+      // Windows hosts with Topo's service turn this chord into a real Secure Attention Sequence.
+      for (const keysym of [XK.ControlL, XK.AltL, XK.Delete]) {
+        live?.rfb.sendKey(keysym, null, true)
+      }
+      for (const keysym of [XK.Delete, XK.AltL, XK.ControlL]) {
+        live?.rfb.sendKey(keysym, null, false)
+      }
   }
 }
 

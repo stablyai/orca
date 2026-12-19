@@ -10,7 +10,15 @@ export type RemoteDesktopDocumentCommand =
   | { type: 'key'; key: RemoteDesktopSpecialKey }
   | { type: 'stop' }
 
-export const REMOTE_DESKTOP_SPECIAL_KEYS = ['escape', 'tab', 'left', 'up', 'down', 'right'] as const
+export const REMOTE_DESKTOP_SPECIAL_KEYS = [
+  'escape',
+  'tab',
+  'left',
+  'up',
+  'down',
+  'right',
+  'ctrlAltDel'
+] as const
 export type RemoteDesktopSpecialKey = (typeof REMOTE_DESKTOP_SPECIAL_KEYS)[number]
 
 /** Document → native. */
@@ -35,7 +43,13 @@ export function parseRemoteDesktopDocumentEvent(raw: string): RemoteDesktopDocum
 
 /** Frames `remoteDesktop.stream` emits; mirrors RemoteDesktopStreamEvent on the host. */
 export const RemoteDesktopStreamEventSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('ready'), subscriptionId: z.string().min(1) }),
+  z.object({
+    type: z.literal('ready'),
+    subscriptionId: z.string().min(1),
+    // Sent when Topo's own agent shares the screen: a one-time password, so no prompt is needed.
+    credential: z.object({ password: z.string() }).optional(),
+    agentMode: z.enum(['user', 'system']).optional()
+  }),
   z.object({ type: z.literal('data'), data: z.string() }),
   z.object({
     type: z.literal('closed'),

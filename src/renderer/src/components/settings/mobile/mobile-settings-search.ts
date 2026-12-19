@@ -113,11 +113,43 @@ export const getDeviceApprovalSearchEntry = createLocalizedCatalog((): SettingsS
   ]
 }))
 
+export const getRemoteDesktopSecureScreensSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    title: translate(
+      'auto.components.settings.mobile.settings.search.secureScreens',
+      'Lock screen and admin prompts'
+    ),
+    description: translate(
+      'auto.components.settings.mobile.settings.search.secureScreensHelp',
+      'Let paired devices see and control the Windows lock screen and UAC prompts during remote desktop.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.mobile.settings.search.remoteDesktopKeyword',
+        'remote desktop'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.mobile.settings.search.vncKeyword',
+        'vnc'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.mobile.settings.search.uacKeyword',
+        'uac'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.mobile.settings.search.lockScreenKeyword',
+        'lock screen'
+      )
+    ]
+  })
+)
+
 export const getMobileSettingsPaneSearchEntries = createLocalizedCatalog(
   (): SettingsSearchEntry[] => [
     getMobileOverviewSearchEntry(),
     getMobileSidebarShortcutSearchEntry(),
     getDeviceApprovalSearchEntry(),
+    getRemoteDesktopSecureScreensSearchEntry(),
     ...getMobilePaneSearchEntries()
   ]
 )

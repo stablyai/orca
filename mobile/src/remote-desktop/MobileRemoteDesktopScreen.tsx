@@ -42,7 +42,8 @@ const SPECIAL_KEYS: readonly RemoteDesktopSpecialKey[] = [
   'left',
   'up',
   'down',
-  'right'
+  'right',
+  'ctrlAltDel'
 ]
 
 function specialKeyLabels(
@@ -56,7 +57,11 @@ function specialKeyLabels(
     left: { label: '←', accessibilityLabel: t('remoteDesktop.keys.left', 'Left arrow') },
     up: { label: '↑', accessibilityLabel: t('remoteDesktop.keys.up', 'Up arrow') },
     down: { label: '↓', accessibilityLabel: t('remoteDesktop.keys.down', 'Down arrow') },
-    right: { label: '→', accessibilityLabel: t('remoteDesktop.keys.right', 'Right arrow') }
+    right: { label: '→', accessibilityLabel: t('remoteDesktop.keys.right', 'Right arrow') },
+    ctrlAltDel: {
+      label: t('remoteDesktop.keys.ctrlAltDel', 'Ctrl+Alt+Del'),
+      accessibilityLabel: t('remoteDesktop.keys.ctrlAltDelLabel', 'Send Control Alt Delete')
+    }
   }
 }
 

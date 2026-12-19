@@ -3,6 +3,7 @@ import type { Socket } from 'node:net'
 import { describe, expect, it, vi } from 'vitest'
 import type { RpcContext } from '../../core'
 import { createRemoteDesktopStreamMethods } from './remote-desktop-stream'
+import type { DesktopAgentLease } from '../../../../remote-desktop/desktop-agent/desktop-agent-process'
 
 class FakeSocket extends EventEmitter {
   destroyed = false
@@ -43,7 +44,9 @@ function fakeRuntime() {
   }
 }
 
-function setup(connectOutcome: 'connect' | 'refuse' = 'connect') {
+type AgentOutcome = { lease: DesktopAgentLease } | { error: string } | null
+
+function setup(connectOutcome: 'connect' | 'refuse' = 'connect', agent: AgentOutcome = null) {
   const socket = new FakeSocket()
   const connect = vi.fn(() => {
     queueMicrotask(() =>
@@ -54,7 +57,13 @@ function setup(connectOutcome: 'connect' | 'refuse' = 'connect') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service touches only the Socket members FakeSocket implements.
     return socket as unknown as Socket
   })
-  const [stream, write, close] = createRemoteDesktopStreamMethods({ connect })
+  const openLocalAgent = vi.fn(async () => {
+    if (agent && 'error' in agent) {
+      throw new Error(agent.error)
+    }
+    return agent?.lease ?? null
+  })
+  const [stream, write, close] = createRemoteDesktopStreamMethods({ connect, openLocalAgent })
   const runtime = fakeRuntime()
   const events: unknown[] = []
   const ctx = (connectionId: string): RpcContext =>
@@ -63,7 +72,7 @@ function setup(connectOutcome: 'connect' | 'refuse' = 'connect') {
   const done = stream.handler({}, ctx('conn-a'), (event) => {
     events.push(event)
   })
-  return { socket, connect, write, close, runtime, events, ctx, done }
+  return { socket, connect, openLocalAgent, write, close, runtime, events, ctx, done }
 }
 
 async function readySubscription(events: unknown[]): Promise<string> {
@@ -140,5 +149,52 @@ describe('remoteDesktop.stream', () => {
     await done
     expect(events[0]).toMatchObject({ type: 'closed', error: { code: 'vnc_unreachable' } })
     expect(events[1]).toEqual({ type: 'end' })
+  })
+
+  it('serves the screen through Topo’s agent and hands the client its one-time password', async () => {
+    const lease = { port: 61234, password: 'Pw8chars', mode: 'system' as const, close: vi.fn() }
+    const { socket, connect, events } = setup('connect', { lease })
+    await readySubscription(events)
+    expect(connect).toHaveBeenCalledWith('127.0.0.1', 61234)
+    expect(events[0]).toMatchObject({ credential: { password: 'Pw8chars' }, agentMode: 'system' })
+
+    socket.destroy()
+    expect(lease.close).toHaveBeenCalled()
+  })
+
+  it('uses an explicit port without starting the agent', async () => {
+    const lease = { port: 61234, password: 'Pw8chars', mode: 'user' as const, close: vi.fn() }
+    const socket = new FakeSocket()
+    const connect = vi.fn(() => {
+      queueMicrotask(() => socket.emit('connect'))
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service touches only the Socket members FakeSocket implements.
+      return socket as unknown as Socket
+    })
+    const openLocalAgent = vi.fn(async () => lease)
+    const [stream] = createRemoteDesktopStreamMethods({ connect, openLocalAgent })
+    const events: unknown[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the subscription members fakeRuntime provides.
+    const ctx = { runtime: fakeRuntime(), connectionId: 'conn-a' } as unknown as RpcContext
+    void stream.handler({ port: 5901 }, ctx, (event) => {
+      events.push(event)
+    })
+    await readySubscription(events)
+    expect(openLocalAgent).not.toHaveBeenCalled()
+    expect(connect).toHaveBeenCalledWith('127.0.0.1', 5901)
+  })
+
+  it('falls back to a system VNC server, then reports the agent failure if none answers', async () => {
+    const { connect, events, done } = setup('refuse', {
+      error: 'Wayland sessions are not supported yet'
+    })
+    await done
+    expect(connect).toHaveBeenCalledWith('127.0.0.1', 5900)
+    expect(events[0]).toMatchObject({
+      type: 'closed',
+      error: {
+        code: 'vnc_unreachable',
+        message: 'Topo could not share this screen (Wayland sessions are not supported yet).'
+      }
+    })
   })
 })

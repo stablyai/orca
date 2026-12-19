@@ -8,6 +8,12 @@ import {
   type RemoteDesktopOpenResult
 } from '../../shared/remote-desktop/remote-desktop-contract'
 import type { RemoteDesktopRouteResult } from './remote-desktop-route'
+import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
+import {
+  connectRemoteDesktopRuntime,
+  type OpenRemoteDesktopRuntimeStream,
+  type RemoteDesktopTransport
+} from './remote-desktop-runtime-connection'
 
 const CONNECT_TIMEOUT_MS = 10_000
 const FORWARD_LABEL = 'remote-desktop'
@@ -43,15 +49,19 @@ export type RemoteDesktopSessionServiceDependencies<Conn extends RemoteDesktopCo
   /** Kept apart from user forwards so remote desktop tunnels are never persisted or listed in Ports. */
   forwards: RemoteDesktopForwards<Conn>
   connect?: (host: string, port: number) => Socket
+  /** Paired Topo hosts share their screen over the runtime's encrypted channel, from Topo's own agent. */
+  openRuntimeStream?: OpenRemoteDesktopRuntimeStream
 }
 
 type Session = {
   id: string
   hostId: RemoteDesktopHostId
   sink: RemoteDesktopSessionSink
-  socket: Socket
+  transport: RemoteDesktopTransport
   targetId: string | null
   forwardId: string | null
+  /** One-time password from the host's agent; it replaces the saved credential for this session. */
+  agentPassword: string | null
   closed: boolean
 }
 
@@ -66,6 +76,29 @@ export class RemoteDesktopSessionService<Conn extends RemoteDesktopConnection> {
   }
 
   async open(
+    hostId: RemoteDesktopHostId,
+    sink: RemoteDesktopSessionSink
+  ): Promise<RemoteDesktopOpenResult> {
+    const parsed = parseExecutionHostId(hostId)
+    const openRuntimeStream = this.dependencies.openRuntimeStream
+    if (parsed?.kind === 'runtime' && openRuntimeStream) {
+      const viaRuntime = await this.openOverRuntime(
+        openRuntimeStream,
+        parsed.environmentId,
+        hostId,
+        sink
+      )
+      if (viaRuntime.ok) {
+        return viaRuntime
+      }
+      // Older hosts, or ones without the agent, may still run a VNC server Topo reaches directly.
+      const direct = await this.openDirect(hostId, sink)
+      return direct.ok ? direct : viaRuntime
+    }
+    return this.openDirect(hostId, sink)
+  }
+
+  private async openDirect(
     hostId: RemoteDesktopHostId,
     sink: RemoteDesktopSessionSink
   ): Promise<RemoteDesktopOpenResult> {
@@ -122,9 +155,10 @@ export class RemoteDesktopSessionService<Conn extends RemoteDesktopConnection> {
       id: randomUUID(),
       hostId,
       sink,
-      socket,
+      transport: { write: (bytes) => socket.write(bytes), close: () => socket.destroy() },
       targetId,
       forwardId,
+      agentPassword: null,
       closed: false
     }
     this.sessions.set(session.id, session)
@@ -147,12 +181,15 @@ export class RemoteDesktopSessionService<Conn extends RemoteDesktopConnection> {
   write(sessionId: string, bytes: Uint8Array): void {
     const session = this.sessions.get(sessionId)
     if (session && !session.closed) {
-      session.socket.write(bytes)
+      session.transport.write(bytes)
     }
   }
 
   async credentialFor(sessionId: string): Promise<RemoteDesktopCredentialInput | null> {
     const session = this.sessions.get(sessionId)
+    if (session?.agentPassword) {
+      return { username: null, password: session.agentPassword }
+    }
     return session ? await this.dependencies.loadCredential(session.hostId) : null
   }
 
@@ -188,11 +225,44 @@ export class RemoteDesktopSessionService<Conn extends RemoteDesktopConnection> {
     }
     session.closed = true
     this.sessions.delete(session.id)
-    session.socket.destroy()
+    session.transport.close()
     session.sink.closed(error)
     if (session.forwardId) {
       await this.forwards.removeForwardAndWait(session.forwardId).catch(() => undefined)
     }
+  }
+
+  private async openOverRuntime(
+    openRuntimeStream: OpenRemoteDesktopRuntimeStream,
+    environmentId: string,
+    hostId: RemoteDesktopHostId,
+    sink: RemoteDesktopSessionSink
+  ): Promise<RemoteDesktopOpenResult> {
+    const result = await connectRemoteDesktopRuntime(openRuntimeStream, environmentId)
+    if (!result.ok) {
+      return result
+    }
+    const { connection } = result
+    const session: Session = {
+      id: randomUUID(),
+      hostId,
+      sink,
+      transport: connection.transport,
+      targetId: null,
+      forwardId: null,
+      agentPassword: connection.password,
+      closed: false
+    }
+    this.sessions.set(session.id, session)
+    connection.attach({
+      data: (bytes) => {
+        if (!session.closed) {
+          sink.data(bytes)
+        }
+      },
+      ended: (error) => void this.finish(session, error)
+    })
+    return { ok: true, sessionId: session.id }
   }
 
   private connectSocket(host: string, port: number): Promise<Socket> {

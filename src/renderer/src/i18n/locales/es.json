@@ -12858,8 +12858,21 @@
               "6cf5f54ce1": "botón",
               "648eeada79": "esconder",
               "ac79fe4a04": "espectáculo",
-              "b305668a18": "Mostrar botón de Topo Mobile"
+              "b305668a18": "Mostrar botón de Topo Mobile",
+              "secureScreens": "Pantalla de bloqueo y avisos de administrador",
+              "secureScreensHelp": "Permite que los dispositivos emparejados vean y controlen la pantalla de bloqueo de Windows y los avisos de UAC durante el escritorio remoto.",
+              "remoteDesktopKeyword": "escritorio remoto",
+              "vncKeyword": "vnc",
+              "uacKeyword": "uac",
+              "lockScreenKeyword": "pantalla de bloqueo"
             }
+          },
+          "RemoteDesktopSecureScreensSetting": {
+            "failed": "No se pudo cambiar el acceso a la pantalla de bloqueo.",
+            "description": "Permite que tu teléfono y tus clientes de Topo emparejados desbloqueen este PC y respondan a los avisos de administrador (UAC) durante el escritorio remoto. Windows pide aprobación de administrador una sola vez para instalar un servicio en segundo plano.",
+            "outdated": "El servicio instalado es de una versión anterior de Topo.",
+            "stopped": "El servicio está instalado pero no se está ejecutando.",
+            "repair": "Actualizar servicio"
           }
         },
         "notifications": {
