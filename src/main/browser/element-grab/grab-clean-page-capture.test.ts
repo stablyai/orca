@@ -48,7 +48,7 @@ it('abandons a stalled readback at its deadline, and starts no second readback u
   await expect(next).resolves.toEqual(captured)
 })
 
-it('keeps the guest paintable while an abandoned readback is still pending past the old cap', async () => {
+it('keeps the guest paintable after its deadline until an abandoned readback settles', async () => {
   vi.useFakeTimers()
   const readbacks: (() => void)[] = []
   const guest = {
