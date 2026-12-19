@@ -1,4 +1,8 @@
 import type {
+  BundledSkillObserved,
+  BundledSkillPlan
+} from '../../../../shared/skills/bundled/bundled-skill-plan'
+import type {
   DiscoveredSkill,
   SkillDiscoverySource
 } from '../../../../shared/skills/discovery/skills'
@@ -65,4 +69,55 @@ export function getOrchestrationSkillAgentStatuses(
     label: getAgentLabel(agent),
     installed: agentHasOrchestrationSkill(agent, skills, sources)
   }))
+}
+
+export type OrchestrationSkillPlanAgentStatus = OrchestrationSkillAgentStatus & {
+  needsAttention?: boolean
+}
+
+function skillReadFailed(observed: BundledSkillObserved | undefined): boolean {
+  return (
+    observed?.kind === 'unreadable' ||
+    (observed?.kind === 'folder' &&
+      observed.entries.includes('SKILL.md:file') &&
+      observed.skillDigest === null)
+  )
+}
+
+/** Per planned agent, whether the orchestration skill is already readable there. */
+export function getOrchestrationSkillPlanAgentStatuses(
+  plan: BundledSkillPlan,
+  skills: readonly DiscoveredSkill[],
+  sources: readonly SkillDiscoverySource[]
+): OrchestrationSkillPlanAgentStatus[] {
+  const ops = plan.skills.find((skill) => skill.name === ORCHESTRATION_SKILL_NAME)?.ops ?? []
+  const plannedAgents = sortOrchestrationAgents([...new Set(ops.flatMap((op) => op.agents))])
+  const shared = ops.find((op) => op.role === 'shared')?.observed
+  const readableShared = shared?.kind === 'folder' && shared.skillDigest !== null
+  return plannedAgents.map((agent) => {
+    const agentOps = ops.filter((op) => op.agents.some((provider) => provider === agent))
+    // The plan maps Codex only to the shared root; a copy it already reads ($CODEX_HOME/skills) counts.
+    const installed =
+      agentHasOrchestrationSkill(agent, skills, sources) ||
+      agentOps.some(
+        (op) =>
+          (op.kind === 'keep' && (op.observed.kind !== 'link' || readableShared)) ||
+          (op.observed.kind === 'folder' && op.observed.skillDigest !== null) ||
+          (op.observed.kind === 'link' && op.reason === 'shared-not-current' && readableShared)
+      )
+    return {
+      agent,
+      label: getAgentLabel(agent),
+      installed,
+      needsAttention:
+        !installed &&
+        agentOps.some(
+          (op) =>
+            skillReadFailed(op.observed) ||
+            (op.observed.kind === 'link' &&
+              op.reason === 'shared-not-current' &&
+              skillReadFailed(shared))
+        )
+    }
+  })
 }
