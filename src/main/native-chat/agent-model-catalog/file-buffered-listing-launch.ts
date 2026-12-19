@@ -2,7 +2,8 @@ import type { ProviderProcessLaunch } from '../../provider-process/provider-proc
 
 // Why: Bun CLIs (OpenCode 1.x and forks) process.exit() with stdout still queued behind a full pipe,
 // so any reader stall cut the listing. A file never pushes back; it is unlinked once open, so even
-// SIGKILL leaves nothing behind, and a watchdog stops the group once it outgrows the runner's cap.
+// SIGKILL leaves nothing behind, and a watchdog stops the group once it outgrows the runner's cap
+// (`head` reads, so fd 5 advances; GNU `wc -c` on the fd would only fstat and recount).
 const FILE_BUFFERED_STDOUT_SCRIPT = [
   'limit=$1',
   'shift',
@@ -10,7 +11,7 @@ const FILE_BUFFERED_STDOUT_SCRIPT = [
   'out=$(tools mktemp) || exit 70',
   'exec 3>"$out" 4<"$out" 5<"$out"',
   'tools rm -f "$out"',
-  '(size=0; while tools sleep 1; do size=$((size + $(tools wc -c <&5))); [ "$size" -le "$limit" ] || kill -TERM 0; done) >/dev/null 2>&1 3>&- 4<&- &',
+  '(size=0; while tools sleep 1; do size=$((size + $(tools head -c $((limit - size + 1)) <&5 | tools wc -c))); [ "$size" -le "$limit" ] || kill -TERM 0; done) >/dev/null 2>&1 3>&- 4<&- &',
   'watchdog=$!',
   'exec 5<&-',
   '"$@" >&3 3>&- 4<&-',
