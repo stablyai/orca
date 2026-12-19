@@ -1,16 +1,16 @@
 import * as fs from 'node:fs/promises'
-import { dirname, join, relative, resolve } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { join, resolve } from 'node:path'
 import * as bridge from './antigravity-profile-bridge'
 import * as mirror from './antigravity-profile-mirror'
 import * as paths from './antigravity-profile-paths'
+import * as guard from './antigravity-profile-setup-guard'
+import * as rollback from './antigravity-profile-setup-rollback'
 
 export { isExcludedAntigravityProfileName } from './antigravity-profile-bridge'
 export * from './antigravity-profile-credentials'
 
 const { ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME: APP, ensureAntigravityProfileDir: ensureDir } = paths
-const HOOKS_REL = 'config/hooks.json'
-const INST_ID_REL = `${APP}/installation_id`
+const [HOOKS_REL, INST_ID_REL] = ['config/hooks.json', `${APP}/installation_id`]
 const ABSENT: bridge.ValidatedExternalSource = { status: 'absent' }
 const profileSetupLocks = new Map<string, Promise<unknown>>()
 
@@ -32,6 +32,7 @@ export const ANTIGRAVITY_BRIDGED_FILES = [
 ] as const
 export const ANTIGRAVITY_HISTORY_DIRS = [`${APP}/conversations`, `${APP}/brain`] as const
 export type PreparedExternalBridge = {
+  userHome: string
   userGemini: string
   geminiRoot: bridge.ExternalGeminiRoot
   platform: NodeJS.Platform
@@ -43,28 +44,6 @@ export type PreparedExternalBridge = {
 }
 const isCopiedFile = (rel: string, platform: NodeJS.Platform) =>
   platform === 'win32' || rel === HOOKS_REL
-const isCaseFolded = (p: NodeJS.Platform) =>
-  p === 'win32' || p === 'darwin' || process.platform === 'win32' || process.platform === 'darwin'
-
-async function canonicalLockPath(targetPath: string): Promise<string> {
-  const absolute = resolve(targetPath)
-  let cursor = absolute
-  while (true) {
-    try {
-      const real = await fs.realpath(cursor)
-      return cursor === absolute ? real : join(real, relative(cursor, absolute))
-    } catch (error) {
-      if (!isDefinitiveAbsence(error)) {
-        return absolute
-      }
-    }
-    const parent = dirname(cursor)
-    if (parent === cursor) {
-      return absolute
-    }
-    cursor = parent
-  }
-}
 
 async function withCanonicalProfileLock<T>(
   userDataDir: string,
@@ -72,8 +51,7 @@ async function withCanonicalProfileLock<T>(
   platform: NodeJS.Platform,
   fn: () => Promise<T>
 ): Promise<T> {
-  const canonical = await canonicalLockPath(paths.antigravityProfileDir(userDataDir, accountId))
-  const key = isCaseFolded(platform) ? canonical.toLowerCase() : canonical
+  const key = await guard.resolveProfileQueueKey(userDataDir, accountId, platform)
   const next = (profileSetupLocks.get(key) ?? Promise.resolve()).catch(() => undefined).then(fn)
   profileSetupLocks.set(key, next)
   const release = () => {
@@ -91,13 +69,16 @@ export async function scanExternalAntigravityBridgeSources(
   platform: NodeJS.Platform = process.platform,
   limits?: mirror.MirrorLimits
 ): Promise<PreparedExternalBridge> {
-  const userGemini = join(userHome, '.gemini')
+  const resolvedHome = resolve(userHome)
+  const userGemini = join(resolvedHome, '.gemini')
   const geminiRoot = await bridge.resolveExternalGeminiRoot(userGemini)
   const warnings = geminiRoot.status === 'error' ? [bridge.errorMessage(geminiRoot.error)] : []
   const mirrorBudget = { files: 0, bytes: 0, visitedDirs: 0, visitedEntries: 0, exhausted: false }
-  const links = new Map<string, bridge.ValidatedExternalSource>()
-  const mirrors = new Map<string, mirror.ScannedMirrorDir>()
-  const copies = new Map<string, bridge.BoundedReadOutcome>()
+  const [links, mirrors, copies] = [
+    new Map<string, bridge.ValidatedExternalSource>(),
+    new Map<string, mirror.ScannedMirrorDir>(),
+    new Map<string, bridge.BoundedReadOutcome>()
+  ]
   const srcOf = (rel: string) => bridge.joinRel(userGemini, rel)
   const record = <T extends bridge.ValidatedExternalSource | bridge.BoundedReadOutcome>(
     map: Map<string, T>,
@@ -132,7 +113,17 @@ export async function scanExternalAntigravityBridgeSources(
   for (const rel of ANTIGRAVITY_HISTORY_DIRS) {
     record(links, rel, await bridge.validateExternalSource(geminiRoot, srcOf(rel), 'dir'))
   }
-  return { userGemini, geminiRoot, platform, warnings, links, mirrors, copies, mirrorBudget }
+  return {
+    userHome: resolvedHome,
+    userGemini,
+    geminiRoot,
+    platform,
+    warnings,
+    links,
+    mirrors,
+    copies,
+    mirrorBudget
+  }
 }
 
 /** Prepares an isolated Antigravity profile serialized in-process per canonical path without mutating `~/.gemini`. */
@@ -145,7 +136,10 @@ export async function prepareAntigravityProfile(input: {
   mirrorLimits?: mirror.MirrorLimits
 }) {
   const { userDataDir, accountId, userHome } = input
-  const platform = input.platform ?? input.externalBridge?.platform ?? process.platform
+  const platform = input.platform ?? process.platform
+  if (input.externalBridge) {
+    guard.assertExternalBridgeMatches(input.externalBridge, userHome, platform)
+  }
 
   return withCanonicalProfileLock(userDataDir, accountId, platform, async () => {
     const scan =
@@ -153,18 +147,16 @@ export async function prepareAntigravityProfile(input: {
       (await scanExternalAntigravityBridgeSources(userHome, platform, input.mirrorLimits))
     const warnings = [...scan.warnings]
     const warn = (e: unknown) => void warnings.push(bridge.errorMessage(e))
-    let fatalError: paths.AntigravityProfilePathError | null = null
+    let fatalError: unknown = null
+    const recordFatal = (e: unknown) => {
+      fatalError ??= e
+      warn(e)
+    }
     const failPathOrWarn = (e: unknown) => {
       if (e instanceof paths.AntigravityProfilePathError) {
         fatalError ??= e
       }
       warn(e)
-    }
-    const { profileDir: dir, appDataDir } = await ensureDir(userDataDir, accountId, { userHome })
-    const loaded = await mirror.loadBridgeManifest(dir)
-    if (!loaded.writable) {
-      warnings.push(loaded.reason)
-      return { profileDir: dir, appDataDir, warnings, mirrorBudget: scan.mirrorBudget }
     }
     const geminiRoot: bridge.ExternalGeminiRoot =
       input.externalBridge && scan.geminiRoot.status === 'ok'
@@ -173,89 +165,77 @@ export async function prepareAntigravityProfile(input: {
             excludedInodes: await bridge.collectExcludedCredentialInodes(scan.geminiRoot.realPath)
           }
         : scan.geminiRoot
+
+    const pre = await guard.precheckExistingProfile(userDataDir, accountId, userHome)
+    let { profileDir: dir, appDataDir, loaded } = pre
+    if (!loaded) {
+      const ensured = await ensureDir(userDataDir, accountId, { userHome })
+      ;[dir, appDataDir, loaded] = [
+        ensured.profileDir,
+        ensured.appDataDir,
+        await mirror.loadBridgeManifest(ensured.profileDir)
+      ]
+    }
+    if (!loaded.writable) {
+      await guard.assertLockoutProfileSafe(dir, platform, geminiRoot, scan.mirrors, {
+        copies: [
+          ...ANTIGRAVITY_BRIDGED_FILES.filter((rel) => isCopiedFile(rel, platform)),
+          INST_ID_REL
+        ],
+        dirs: ANTIGRAVITY_BRIDGED_DIRS,
+        history: ANTIGRAVITY_HISTORY_DIRS
+      })
+      warnings.push(loaded.reason)
+      return { profileDir: dir, appDataDir, warnings, mirrorBudget: scan.mirrorBudget }
+    }
+    if (pre.loaded) {
+      await ensureDir(userDataDir, accountId, { userHome })
+    }
+
     const extCtx = { userGemini: scan.userGemini, geminiRoot, platform }
-    const srcOf = (rel: string) => bridge.joinRel(scan.userGemini, rel)
-    const dstOf = (rel: string) => bridge.joinRel(dir, rel)
+    const [srcOf, dstOf] = [
+      (rel: string) => bridge.joinRel(scan.userGemini, rel),
+      (rel: string) => bridge.joinRel(dir, rel)
+    ]
     const { manifest } = loaded
-    const before = JSON.stringify(manifest)
-    const persistManifest = async () => {
-      if (JSON.stringify(manifest) !== before) {
-        await mirror.saveBridgeManifest(dir, manifest)
-      }
+    const [initialManifest, beforeJson] = [{ ...manifest }, JSON.stringify(manifest)]
+    const writtenCopies: rollback.WrittenCopyRecord[] = []
+    const copyCtx: rollback.CopyPassContext = {
+      dir,
+      manifest,
+      initialManifest,
+      extCtx,
+      copyOpts: { extCtx, budget: mirror.createManifestSizeBudget(manifest) },
+      warnings,
+      writtenCopies,
+      warn,
+      recordFatal,
+      failPathOrWarn
     }
-    const syncLink = async (
+    const syncLink = (
       rel: string,
+      isHistory: boolean,
       fn: (expected?: bridge.HistoryLinkOptions) => Promise<bridge.LinkSyncOutcome>
-    ) => {
-      const scannedLink = scan.links.get(rel) ?? ABSENT
-      if (scannedLink.status === 'error') {
-        return
-      }
-      if (scannedLink.status === 'rejected') {
-        await (async () => {
-          const { target, existing } = await mirror.inspectTarget(dir, rel)
-          if (existing?.isSymbolicLink()) {
-            await mirror.detachExternalLink(target, extCtx, rel, false)
-          }
-        })().catch(failPathOrWarn)
-        return
-      }
-      const expected =
-        scannedLink.status === 'ok'
-          ? {
-              expectedRealPath: scannedLink.realPath,
-              expectedIdentity: { dev: scannedLink.info.dev, ino: scannedLink.info.ino }
-            }
-          : undefined
-      const res = await fn(expected).catch((e: unknown) => (failPathOrWarn(e), null))
-      if (res?.status === 'rejected') {
-        warnings.push(res.reason)
-      } else if (res?.status === 'error') {
-        warn(res.error)
-      }
-    }
+    ) => guard.syncBridgeLink(copyCtx, rel, scan.links.get(rel) ?? ABSENT, isHistory, fn)
 
     try {
       for (const rel of ANTIGRAVITY_BRIDGED_DIRS) {
         const scanned = scan.mirrors.get(rel)
-        if (scanned) {
-          await (
-            platform === 'win32'
-              ? mirror.applyScannedMirrorDir(dir, rel, scanned, manifest, extCtx, warnings)
-              : mirror.applyScannedPosixLinkDir(dir, rel, scanned, manifest, extCtx, warnings)
-          ).catch(failPathOrWarn)
+        if (!scanned) {
+          continue
         }
-      }
-      const copyOpts = { extCtx, budget: mirror.createManifestSizeBudget(manifest) }
-      const isExcludedInode = (read: Extract<bridge.BoundedReadOutcome, { status: 'ok' }>) => {
-        const id = geminiRoot.status === 'ok' ? mirror.fileIdentity(read) : null
-        return id !== null && geminiRoot.status === 'ok' && geminiRoot.excludedInodes.inodes.has(id)
-      }
-      const applyCopy = async (
-        rel: string,
-        read: bridge.BoundedReadOutcome | undefined,
-        mode: number,
-        removeIfAbsent: boolean
-      ) => {
-        if (read?.status === 'ok' && isExcludedInode(read)) {
-          warnings.push(`Excluded credential inode: ${read.realPath}`)
-          await mirror.sanitizeCopyDestination(dir, rel, manifest, copyOpts).catch(failPathOrWarn)
-          return
-        }
-        const op =
-          read?.status === 'ok'
-            ? mirror.writeManagedCopy(dir, rel, read.bytes, mode, manifest, copyOpts)
-            : removeIfAbsent && read?.status === 'absent'
-              ? mirror.removeOwnedCopyIfUnmodified(dir, rel, manifest, copyOpts)
-              : mirror.sanitizeCopyDestination(dir, rel, manifest, copyOpts)
-        await op.catch(failPathOrWarn)
+        await (platform === 'win32'
+          ? rollback.applyWindowsMirrorDir(copyCtx, rel, scanned, Boolean(input.externalBridge))
+          : mirror
+              .applyScannedPosixLinkDir(dir, rel, scanned, manifest, extCtx, warnings)
+              .catch(failPathOrWarn))
       }
       for (const rel of ANTIGRAVITY_BRIDGED_FILES) {
         if (isCopiedFile(rel, platform)) {
           const mode = rel === HOOKS_REL ? (platform === 'win32' ? 0o444 : 0o400) : 0o600
-          await applyCopy(rel, scan.copies.get(rel), mode, true)
+          await rollback.applyManagedCopyFile(copyCtx, rel, scan.copies.get(rel), mode, true)
         } else {
-          await syncLink(rel, (expected) =>
+          await syncLink(rel, false, (expected) =>
             bridge.ensurePosixFileLink({
               profileDir: dir,
               targetPath: dstOf(rel),
@@ -267,28 +247,27 @@ export async function prepareAntigravityProfile(input: {
           )
         }
       }
-      const instMode = platform === 'win32' ? 0o600 : 0o400
-      await applyCopy(INST_ID_REL, scan.copies.get(INST_ID_REL), instMode, false)
-
-      const histCtx = {
-        dir,
-        realProfile: await fs.realpath(dir),
-        platform,
-        geminiRoot
-      }
+      await rollback.applyManagedCopyFile(
+        copyCtx,
+        INST_ID_REL,
+        scan.copies.get(INST_ID_REL),
+        platform === 'win32' ? 0o600 : 0o400,
+        false
+      )
+      const histCtx = { dir, realProfile: await fs.realpath(dir), platform, geminiRoot }
       for (const rel of ANTIGRAVITY_HISTORY_DIRS) {
-        await syncLink(rel, (expected) =>
+        await syncLink(rel, true, (expected) =>
           bridge.ensureHistoryDirLink(histCtx, dstOf(rel), srcOf(rel), expected)
         )
       }
-      if (fatalError) {
+      if (fatalError !== null) {
         throw fatalError
       }
     } catch (e) {
-      await persistManifest().catch(() => undefined)
+      await rollback.saveManifestOrRollback(dir, manifest, beforeJson, writtenCopies, e)
       throw e
     }
-    await persistManifest()
+    await rollback.saveManifestOrRollback(dir, manifest, beforeJson, writtenCopies)
     return { profileDir: dir, appDataDir, warnings, mirrorBudget: scan.mirrorBudget }
   })
 }

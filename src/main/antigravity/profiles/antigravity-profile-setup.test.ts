@@ -6,6 +6,7 @@ import { credential } from '../native-account-test-fixtures'
 import * as bridge from './antigravity-profile-bridge'
 import * as mirror from './antigravity-profile-mirror'
 import * as paths from './antigravity-profile-paths'
+import * as guard from './antigravity-profile-setup-guard'
 import {
   completeManagedProfileUnifiedFlag,
   isExcludedAntigravityProfileName,
@@ -272,12 +273,12 @@ describe('antigravity-profile-setup', () => {
   })
 
   it('enforces pre-publish manifest capacity and rejects when saving updated manifest fails', async () => {
-    const { extGemini, extApp, prep } = await makeEnv()
+    const { userDataDir, extGemini, extApp, prep } = await makeEnv()
     await fs.mkdir(join(extGemini, 'config'), { recursive: true })
     await fs.mkdir(extApp, { recursive: true })
     await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"v":1}')
 
-    // Save failure must reject instead of returning success with unrecorded ownership
+    // Save failure rolls back fresh copy so retrying with v2 tracks ownership cleanly
     const origWrite = paths.writeDurableFile
     vi.spyOn(paths, 'writeDurableFile').mockImplementation(async (target, data, mode) => {
       if (target.endsWith(bridge.BRIDGE_MANIFEST_FILE)) {
@@ -287,6 +288,47 @@ describe('antigravity-profile-setup', () => {
     })
     await expect(prep('acct-save-fail', 'win32')).rejects.toThrow('No space left on device')
     vi.restoreAllMocks()
+    await expectAbsent(
+      join(paths.antigravityProfileDir(userDataDir, 'acct-save-fail'), 'config', 'hooks.json')
+    )
+    await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"v":2}')
+    const afterFreshRetry = await prep('acct-save-fail', 'win32')
+    expect(afterFreshRetry.warnings).toEqual([])
+    const saveHooks = join(afterFreshRetry.profileDir, 'config', 'hooks.json')
+    expect(await fs.readFile(saveHooks, 'utf8')).toBe('{"v":2}')
+
+    // Save failure during update v2 -> v3 restores v2 so retrying with v3 updates and deletion cleans up
+    await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"v":3}')
+    vi.spyOn(paths, 'writeDurableFile').mockImplementation(async (target, data, mode) => {
+      if (target.endsWith(bridge.BRIDGE_MANIFEST_FILE)) {
+        throw makeErrno('ENOSPC', 'No space left on device')
+      }
+      return origWrite(target, data, mode)
+    })
+    await expect(prep('acct-save-fail', 'win32')).rejects.toThrow('No space left on device')
+    vi.restoreAllMocks()
+    expect(await fs.readFile(saveHooks, 'utf8')).toBe('{"v":2}')
+    await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"v":4}')
+    const afterUpdateRetry = await prep('acct-save-fail', 'win32')
+    expect(afterUpdateRetry.warnings).toEqual([])
+    expect(await fs.readFile(saveHooks, 'utf8')).toBe('{"v":4}')
+    await fs.rm(join(extGemini, 'config', 'hooks.json'))
+    expect((await prep('acct-save-fail', 'win32')).warnings).toEqual([])
+    await expectAbsent(saveHooks)
+    // Concurrent private edit between copy write and manifest ENOSPC is preserved by conditional rollback
+    await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"v":5}')
+    vi.spyOn(paths, 'writeDurableFile').mockImplementation(async (target, data, mode) => {
+      if (target.endsWith(bridge.BRIDGE_MANIFEST_FILE)) {
+        await fs.chmod(saveHooks, 0o600)
+        await fs.writeFile(saveHooks, '{"private":true}')
+        throw makeErrno('ENOSPC', 'No space left on device')
+      }
+      return origWrite(target, data, mode)
+    })
+    await expect(prep('acct-save-fail', 'win32')).rejects.toThrow('No space left on device')
+    vi.restoreAllMocks()
+    expect(await fs.readFile(saveHooks, 'utf8')).toBe('{"private":true}')
+    await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"v":1}')
 
     // Near-full manifest with retained incomplete-walk keys blocks publishing over-cap entries
     const base = await prep('acct-cap', 'win32')
@@ -402,7 +444,21 @@ describe('antigravity-profile-setup', () => {
         externalBridge: scanA
       })
       await enteredPromise
-      // Profile dir now exists on disk; call 2 enters through the symlinked alias AND real alias
+      // Deterministic barrier: wait until both p2 and p3 finish canonical queue-key resolution
+      const origKey = guard.resolveProfileQueueKey
+      let resolvedContenders = 0
+      let bothQueued: (() => void) | undefined
+      const queuedPromise = new Promise<void>((r) => {
+        bothQueued = r
+      })
+      vi.spyOn(guard, 'resolveProfileQueueKey').mockImplementation(async (...args) => {
+        const key = await origKey(...args)
+        resolvedContenders += 1
+        if (resolvedContenders === 2) {
+          bothQueued?.()
+        }
+        return key
+      })
       const p2 = prepareAntigravityProfile({
         userDataDir: userDataViaLink,
         accountId: 'acct-first',
@@ -417,10 +473,13 @@ describe('antigravity-profile-setup', () => {
         platform: 'darwin',
         externalBridge: scanB
       })
-      await new Promise((r) => setTimeout(r, 25))
+      await queuedPromise
+      await Promise.resolve()
+      expect(calls).toBe(1)
       releaseFirst?.()
 
       const [r1, r2, r3] = await Promise.all([p1, p2, p3])
+      expect(calls).toBe(3)
       expect(maxConcurrent).toBe(1)
       expect(r1.warnings).toEqual([])
       expect(r2.warnings).toEqual([])
@@ -429,6 +488,202 @@ describe('antigravity-profile-setup', () => {
       expect(loaded.status).toBe('ok')
       expect(loaded.manifest['config/hooks.json']).toBeDefined()
       expect(loaded.manifest['antigravity-cli/installation_id']).toBeDefined()
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'fails closed during manifest lockout on unsafe copy or history symlinks without mutating permissions',
+    async () => {
+      const { root, userDataDir, extGemini, prep } = await makeEnv()
+      await fs.mkdir(join(extGemini, 'config'), { recursive: true })
+      await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"v":1}')
+      const profileDir = paths.antigravityProfileDir(userDataDir, 'acct-lockout-unsafe')
+      await fs.mkdir(join(profileDir, 'config'), { recursive: true })
+      await fs.chmod(profileDir, 0o755)
+      await fs.writeFile(join(profileDir, bridge.BRIDGE_MANIFEST_FILE), '{corrupt')
+
+      // Safe lockout profile leaves permissions untouched and skips creating antigravity-cli
+      const safeRes = await prep('acct-lockout-unsafe', 'linux')
+      expect(safeRes.warnings.length).toBeGreaterThan(0)
+      expect((await fs.lstat(profileDir)).mode & 0o777).toBe(0o755)
+      await expectAbsent(paths.antigravityProfileAppDataDir(profileDir))
+
+      // Pre-existing hooks symlink fails closed without detaching it
+      const hooksLink = join(profileDir, 'config', 'hooks.json')
+      await fs.symlink(join(extGemini, 'config', 'hooks.json'), hooksLink)
+      await expect(prep('acct-lockout-unsafe', 'linux')).rejects.toThrow(
+        paths.AntigravityProfilePathError
+      )
+      expect((await fs.lstat(hooksLink)).isSymbolicLink()).toBe(true)
+
+      // Escaping history symlink fails closed during manifest lockout
+      await fs.rm(hooksLink)
+      const outside = join(root, 'outside-brain')
+      await fs.mkdir(outside, { recursive: true })
+      const appDir = paths.antigravityProfileAppDataDir(profileDir)
+      await fs.mkdir(appDir, { recursive: true })
+      await fs.symlink(outside, join(appDir, 'brain'), 'dir')
+      await expect(prep('acct-lockout-unsafe', 'linux')).rejects.toThrow(
+        paths.AntigravityProfilePathError
+      )
+      expect((await fs.lstat(join(appDir, 'brain'))).isSymbolicLink()).toBe(true)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'filters reused Windows directory copies on refreshed exclusions and incomplete coverage without mutating scan',
+    async () => {
+      const { root, userHome, extGemini, extApp, prep } = await makeEnv()
+      await fs.mkdir(join(extGemini, 'skills'), { recursive: true })
+      await fs.mkdir(extApp, { recursive: true })
+      const demoSrc = join(extGemini, 'skills', 'demo.md')
+      const keepSrc = join(extGemini, 'skills', 'keep.md')
+      const instSrc = join(extApp, 'installation_id')
+      await fs.writeFile(demoSrc, '# demo')
+      await fs.writeFile(keepSrc, '# keep')
+      await fs.writeFile(instSrc, 'inst-reuse')
+
+      const scan = await scanExternalAntigravityBridgeSources(userHome, 'win32')
+      const origCount = scan.mirrors.get('skills')?.files.length ?? 0
+      expect(origCount).toBe(2)
+
+      // Hard-linking demo.md to an oauth token excludes it on reuse without mutating shared scan
+      await fs.link(demoSrc, join(extApp, 'antigravity-oauth-token-unified'))
+      const res1 = await prep('acct-win-excl', 'win32', { externalBridge: scan })
+      expect(res1.warnings.some((w) => w.includes('Excluded credential inode'))).toBe(true)
+      await expectAbsent(join(res1.profileDir, 'skills', 'demo.md'))
+      expect(await fs.readFile(join(res1.profileDir, 'skills', 'keep.md'), 'utf8')).toBe('# keep')
+      expect(scan.mirrors.get('skills')?.files.length).toBe(origCount)
+
+      // Incomplete .orca-credential-switch coverage rejects multiply-linked cached copies
+      await fs.rm(join(extApp, 'antigravity-oauth-token-unified'))
+      const stageTarget = join(root, 'stage-target')
+      await fs.mkdir(stageTarget, { recursive: true })
+      await fs.link(demoSrc, join(stageTarget, 'linked-demo'))
+      await fs.link(instSrc, join(stageTarget, 'linked-inst'))
+      await fs.symlink(stageTarget, join(extApp, '.orca-credential-switch'), 'dir')
+
+      const res2 = await prep('acct-win-incomp', 'win32', { externalBridge: scan })
+      expect(res2.warnings.some((w) => w.includes('Excluded credential inode'))).toBe(true)
+      await expectAbsent(join(res2.profileDir, 'skills', 'demo.md'))
+      await expectAbsent(join(res2.appDataDir, 'installation_id'))
+      expect(await fs.readFile(join(res2.profileDir, 'skills', 'keep.md'), 'utf8')).toBe('# keep')
+      expect(scan.mirrors.get('skills')?.files.length).toBe(origCount)
+    }
+  )
+
+  it('rejects reused external bridge scans with mismatched userHome or platform', async () => {
+    const { root, userDataDir, userHome, extGemini } = await makeEnv()
+    await fs.mkdir(extGemini, { recursive: true })
+    const scan = await scanExternalAntigravityBridgeSources(userHome, 'win32')
+    await expect(
+      prepareAntigravityProfile({
+        userDataDir,
+        accountId: 'acct-mismatch-home',
+        userHome: join(root, 'other-home'),
+        platform: 'win32',
+        externalBridge: scan
+      })
+    ).rejects.toThrow(paths.AntigravityProfilePathError)
+    await expect(
+      prepareAntigravityProfile({
+        userDataDir,
+        accountId: 'acct-mismatch-plat',
+        userHome,
+        platform: 'linux',
+        externalBridge: scan
+      })
+    ).rejects.toThrow(paths.AntigravityProfilePathError)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'fails closed on unlink EIO (rmdir ENOTDIR), rejected history detach EACCES, post-write chmod EPERM, and realpath EIO',
+    async () => {
+      const { root, userDataDir, userHome, extGemini, extApp, prep } = await makeEnv()
+      await fs.mkdir(join(extGemini, 'config'), { recursive: true })
+      await fs.mkdir(join(extApp, 'brain'), { recursive: true })
+      await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"v":1}')
+
+      // 1. One-shot EIO on unlink of managed installation_id symlink (rmdir returns ENOTDIR) must reject
+      const instProfile = paths.antigravityProfileDir(userDataDir, 'acct-unlink-eio')
+      const instApp = paths.antigravityProfileAppDataDir(instProfile)
+      await fs.mkdir(instApp, { recursive: true })
+      const instLink = join(instApp, 'installation_id')
+      await fs.symlink(join(extApp, 'installation_id'), instLink)
+      const origUnlink = fs.unlink
+      vi.spyOn(fs, 'unlink').mockImplementationOnce(async (p) => {
+        if (String(p) === instLink) {
+          throw makeErrno('EIO', 'transient unlink io error')
+        }
+        return origUnlink(p)
+      })
+      await expect(prep('acct-unlink-eio', 'linux')).rejects.toThrow(
+        paths.AntigravityProfilePathError
+      )
+      expect((await fs.lstat(instLink)).isSymbolicLink()).toBe(true)
+      vi.restoreAllMocks()
+
+      // 2. Rejected history link whose unlink & rmdir fail with EACCES must reject
+      const histRes = await prep('acct-hist-eacces', 'linux')
+      const brainLink = join(histRes.appDataDir, 'brain')
+      expect((await fs.lstat(brainLink)).isSymbolicLink()).toBe(true)
+      const outside = join(root, 'escaped-brain')
+      await fs.mkdir(outside, { recursive: true })
+      await fs.rm(join(extApp, 'brain'), { recursive: true, force: true })
+      await fs.symlink(outside, join(extApp, 'brain'), 'dir')
+      const origRmdir = fs.rmdir
+      vi.spyOn(fs, 'unlink').mockImplementation(async (p) => {
+        if (String(p) === brainLink) {
+          throw makeErrno('EACCES', 'cannot unlink history link')
+        }
+        return origUnlink(p)
+      })
+      vi.spyOn(fs, 'rmdir').mockImplementation(async (p, ...rest) => {
+        if (String(p) === brainLink) {
+          throw makeErrno('EACCES', 'cannot rmdir history link')
+        }
+        return origRmdir(p, ...rest)
+      })
+      await expect(prep('acct-hist-eacces', 'linux')).rejects.toThrow(
+        paths.AntigravityProfilePathError
+      )
+      expect((await fs.lstat(brainLink)).isSymbolicLink()).toBe(true)
+      vi.restoreAllMocks()
+      await fs.rm(join(extApp, 'brain'))
+
+      // 3. Post-write chmod EPERM on new Windows hooks copy rejects, persists ownership, and recovers on retry
+      const origChmod = fs.chmod
+      const chmodTarget = join(
+        paths.antigravityProfileDir(userDataDir, 'acct-chmod-eperm'),
+        'config',
+        'hooks.json'
+      )
+      vi.spyOn(fs, 'chmod').mockImplementation(async (p, mode) => {
+        if (String(p) === chmodTarget && (Number(mode) & 0o222) === 0) {
+          throw makeErrno('EPERM', 'read-only chmod failed')
+        }
+        return origChmod(p, mode)
+      })
+      await expect(prep('acct-chmod-eperm', 'win32')).rejects.toThrow('read-only chmod failed')
+      vi.restoreAllMocks()
+      const recovered = await prep('acct-chmod-eperm', 'win32')
+      expect(recovered.warnings).toEqual([])
+      expect((await fs.lstat(chmodTarget)).mode & 0o222).toBe(0)
+
+      // 4. One-shot EIO on realpath through symlinked parent fails closed instead of splitting queue
+      const realParent = join(root, 'eio-real')
+      const linkParent = join(root, 'eio-link')
+      await fs.mkdir(realParent, { recursive: true })
+      await fs.symlink(realParent, linkParent, 'dir')
+      vi.spyOn(fs, 'realpath').mockRejectedValueOnce(makeErrno('EIO', 'realpath io failure'))
+      await expect(
+        prepareAntigravityProfile({
+          userDataDir: join(linkParent, 'ud'),
+          accountId: 'acct-eio-lock',
+          userHome,
+          platform: 'linux'
+        })
+      ).rejects.toThrow(paths.AntigravityProfilePathError)
     }
   )
 })
