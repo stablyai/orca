@@ -141,6 +141,7 @@ export const CLIENT_UI_METHODS = [
       }
       if (
         (params.automaticAccountSwitching !== undefined ||
+          params.automaticAccountSwitchStrategy !== undefined ||
           params.experimentalAccountSwitching !== undefined ||
           params.pausedAccounts !== undefined) &&
         (clientKind === 'mobile' || plugin || isAgentRpcCaller(caller))

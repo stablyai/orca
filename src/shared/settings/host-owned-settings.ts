@@ -25,6 +25,8 @@ import {
 export type SettingScope = 'host' | 'this-computer'
 
 export type AutomaticAccountSwitching = boolean
+const SwitchStrategySchema = lazyZodSchema(() => z.enum(['rotation', 'fixed']))
+export type AutomaticAccountSwitchStrategy = z.output<typeof SwitchStrategySchema>
 export { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS }
 export type AutomaticAccountSwitchProvider = (typeof AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS)[number]
 export type AccountCooldowns = Partial<
@@ -36,6 +38,7 @@ export type AutomaticAccountSwitchHandledCuts = Partial<
 export type AutomaticAccountSwitchFloors = Partial<Record<AutomaticAccountSwitchProvider, number>>
 export type AutomaticAccountSwitchSettings = {
   automaticAccountSwitching?: AutomaticAccountSwitching
+  automaticAccountSwitchStrategy?: AutomaticAccountSwitchStrategy
   accountCooldowns?: AccountCooldowns
   // The cooldowns Orca guessed because the limit named no reset, each as the value it wrote.
   accountFallbackCooldowns?: AccountCooldowns
@@ -145,6 +148,7 @@ const HostOwnedSettingsSchema = z.object({
   codexShareHistoryAcrossAccounts: z.boolean(),
   providerAccountOrder: ProviderAccountOrderSchema,
   automaticAccountSwitching: z.boolean(),
+  automaticAccountSwitchStrategy: SwitchStrategySchema,
   pausedAccounts: PausedAccountsSchema,
   deleteChatHistoryWithWorkspace: z.boolean(),
   deleteOrcaChatsWithWorkspace: z.boolean(),
@@ -192,6 +196,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   codexShareHistoryAcrossAccounts: true,
   providerAccountOrder: {},
   automaticAccountSwitching: false,
+  automaticAccountSwitchStrategy: 'rotation',
   pausedAccounts: {},
   deleteChatHistoryWithWorkspace: false,
   deleteOrcaChatsWithWorkspace: false,

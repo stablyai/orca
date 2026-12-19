@@ -40,6 +40,7 @@ export type AccountCandidateSettings = Partial<
     | 'claudeManagedAccounts'
     | 'codexManagedAccounts'
     | 'providerAccountOrder'
+    | 'automaticAccountSwitchStrategy'
     | 'pausedAccounts'
     | 'managedAccountDisplayNames'
     | 'accountFallbackCooldowns'
@@ -111,11 +112,11 @@ export type NextHostAccountResolution =
   | { candidate: AccountCandidate }
   | {
       reason: AutomaticAccountSwitchSkipReason
-      /** Why each later account was passed over, for the log. */
+      /** Why each candidate was passed over, for the log. */
       skipped?: SkippedAccountCandidate[]
     }
 
-/** First later saved signed-in account in order that can open history and is not cooling down.
+/** First eligible saved signed-in account in order that can open history and is not cooling down.
  *  Accounts whose fresh reading shows room go first; unknown ones only when none has room. A spent
  *  window vetoes while fresh, or at any age until its known reset. A signed-out one vetoes until
  *  the account signs in again. */
@@ -135,7 +136,11 @@ export async function resolveNextHostAccount(input: {
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
-  const candidates = order.accountsAfterInOrder(ordered, activeAccount.id)
+  const candidates = order.accountSwitchCandidates(
+    ordered,
+    activeAccount.id,
+    settings.automaticAccountSwitchStrategy
+  )
   if (!candidates.length) {
     return { reason: 'no-other-account' }
   }

@@ -1,7 +1,8 @@
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
-  dismissAutomaticAccountSwitchCuts
+  dismissAutomaticAccountSwitchCuts,
+  readHostOwnedSetting
 } from '../../../shared/settings/host-owned-settings'
 import {
   pruneProviderCooldownMarks,
@@ -24,6 +25,12 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
   updates: Partial<GlobalSettings>
 ): void {
   delete updates.automaticAccountSwitchHistory
+  if (
+    'automaticAccountSwitchStrategy' in updates &&
+    readHostOwnedSetting(updates, 'automaticAccountSwitchStrategy') === undefined
+  ) {
+    delete updates.automaticAccountSwitchStrategy
+  }
   const hasPausedWrite = 'pausedAccounts' in updates
   const hasRosterWrite =
     updates.claudeManagedAccounts !== undefined || updates.codexManagedAccounts !== undefined

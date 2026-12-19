@@ -104,7 +104,8 @@ export async function switchAntigravityAfterLimit(
           await store.read(),
           parseCredential,
           readPausedAccountIds(settings, 'antigravity'),
-          now
+          now,
+          settings.automaticAccountSwitchStrategy
         )
       )
     )

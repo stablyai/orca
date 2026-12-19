@@ -1,3 +1,4 @@
+import { accountSwitchCandidates } from '../../shared/agent-accounts/next-account-in-order'
 import type {
   ManagedDataAccountProvider,
   ManagedDataAccountSummary
@@ -163,8 +164,11 @@ export function createManagedDataSwitchAdapter(
           }
           return !verdict
         })
-      const start = state.accounts.indexOf(active)
-      const rotation = [...state.accounts.slice(start + 1), ...state.accounts.slice(0, start)]
+      const candidates = accountSwitchCandidates(
+        state.accounts,
+        active.id,
+        settings.automaticAccountSwitchStrategy
+      )
       // The first limited chat that another profile can take picks the next profile.
       let trigger: AutomaticAccountSwitchCut | undefined
       let next: ManagedDataAccountSummary | undefined
@@ -176,7 +180,7 @@ export function createManagedDataSwitchAdapter(
           continue
         }
         next = firstUsable(
-          rotation.filter((account) => !integration || account.integrations.includes(integration))
+          candidates.filter((account) => !integration || account.integrations.includes(integration))
         )
         if (next) {
           trigger = cut
@@ -258,9 +262,8 @@ export function createManagedDataSwitchAdapter(
       }
       const service = deps.service()
       const state = service.list(provider)
-      const index = state.accounts.findIndex((account) => account.id === from.to)
       if (
-        index === -1 ||
+        !state.accounts.some((account) => account.id === from.to) ||
         state.activeAccountId !== from.to ||
         from.hops >= Math.min(3, state.accounts.length - 1)
       ) {
@@ -269,7 +272,11 @@ export function createManagedDataSwitchAdapter(
       const cooldowns = settings.accountCooldowns?.[provider] ?? {}
       const paused = readPausedAccountIds(settings, provider)
       const now = deps.now()
-      const next = [...state.accounts.slice(index + 1), ...state.accounts.slice(0, index)].find(
+      const next = accountSwitchCandidates(
+        state.accounts,
+        from.to,
+        settings.automaticAccountSwitchStrategy
+      ).find(
         (account) =>
           !paused.has(account.id) &&
           account.signedOutAt === undefined &&

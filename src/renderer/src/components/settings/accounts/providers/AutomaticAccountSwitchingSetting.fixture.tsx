@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import type { AutomaticAccountSwitchStrategy } from '../../../../../../shared/settings/host-owned-settings'
+import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type {
@@ -41,7 +43,14 @@ const SEEDED_CLAUDE_ACCOUNTS: ClaudeRateLimitAccountsState['accounts'] = [
   }
 ]
 
-function AccountsSwitchFixture({ initialEnabled }: { initialEnabled: boolean }): React.JSX.Element {
+function AccountsSwitchFixture({
+  initialEnabled,
+  initialStrategy = 'rotation'
+}: {
+  initialEnabled: boolean
+  initialStrategy?: AutomaticAccountSwitchStrategy
+}): React.JSX.Element {
+  const [strategy, setStrategy] = useState(initialStrategy)
   const [enabled, setEnabled] = useState(initialEnabled)
   const [activeId, setActiveId] = useState<string | null>('a1')
   const [order, setOrder] = useState<ProviderAccountOrder>({ claude: ['a1', 'a2'] })
@@ -134,7 +143,7 @@ function AccountsSwitchFixture({ initialEnabled }: { initialEnabled: boolean }):
 
   return (
     <div className="settings-view-shell bg-background p-8 text-foreground">
-      <div className="mx-auto max-w-[720px]">
+      <div className="@container/providers mx-auto max-w-[720px]">
         <SettingsSection
           id="accounts"
           title="AI provider accounts"
@@ -143,16 +152,19 @@ function AccountsSwitchFixture({ initialEnabled }: { initialEnabled: boolean }):
         >
           <SettingsSectionStack
             sections={[
-              <AutomaticAccountSwitchingSetting
-                key="automatic-switch"
-                label="Switch accounts automatically"
-                switching={{
-                  enabled,
-                  save: async (on) => {
-                    setEnabled(on)
-                  }
-                }}
-              />,
+              <SettingsGroup key="automatic-switch">
+                <AutomaticAccountSwitchingSetting
+                  label="Switch accounts automatically"
+                  switching={{
+                    enabled,
+                    strategy,
+                    saveStrategy: async (value) => setStrategy(value),
+                    save: async (on) => {
+                      setEnabled(on)
+                    }
+                  }}
+                />
+              </SettingsGroup>,
               renderClaudeAccountsSection(model)
             ]}
           />
@@ -180,4 +192,9 @@ export const switchOff1024 = defineFixture({
 export const switchOn1024 = defineFixture({
   width: 1024,
   render: () => <AccountsSwitchFixture initialEnabled={true} />
+})
+
+export const fixedPriority = defineFixture({
+  width: 420,
+  render: () => <AccountsSwitchFixture initialEnabled initialStrategy="fixed" />
 })
