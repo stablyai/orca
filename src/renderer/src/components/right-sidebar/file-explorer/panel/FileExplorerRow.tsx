@@ -11,6 +11,7 @@ import {
 } from '@/lib/files/drop/workspace-file-drag'
 import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
 import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
+import { fileExplorerIndent } from '../tree/file-explorer-indent'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { useFileExplorerRowDrag } from '../mutations/useFileExplorerRowDrag'
 import { useTranslate } from '@/i18n/use-translate'
@@ -23,6 +24,8 @@ import { FileExplorerRowContextMenu } from './file-explorer-row-context-menu'
 export type FileExplorerRowProps = {
   node: TreeNode
   displayDepthOffset?: number
+  compactSegment?: { first: boolean; last: boolean; tail: TreeNode; expanded: boolean }
+  isDropTarget?: boolean
   isExpanded: boolean
   isLoading: boolean
   /** Distinguish failed reads from empty folders. */
@@ -43,7 +46,6 @@ export type FileExplorerRowProps = {
   runtimeDownloadContext?: RuntimeFileOperationArgs | null
   canOpenInOrcaBrowser: boolean
   canCollapseFolderSubtree: boolean
-  isDropTarget?: boolean
   targetDir: string
   targetDepth: number
   selectionSize: number
@@ -73,6 +75,8 @@ export type FileExplorerRowProps = {
 export function FileExplorerRow({
   node,
   displayDepthOffset = 0,
+  compactSegment,
+  isDropTarget,
   isExpanded,
   isLoading,
   loadError = null,
@@ -89,7 +93,6 @@ export function FileExplorerRow({
   runtimeDownloadContext,
   canOpenInOrcaBrowser,
   canCollapseFolderSubtree,
-  isDropTarget = false,
   targetDir,
   targetDepth,
   selectionSize,
@@ -147,21 +150,33 @@ export function FileExplorerRow({
       <ContextMenuTrigger asChild>
         <button
           data-file-explorer-row=""
+          data-compact-path={compactSegment ? node.path : undefined}
+          data-compact-tail={compactSegment?.last || undefined}
+          title={compactSegment ? node.relativePath : undefined}
           data-selected={isSelected ? 'true' : undefined}
           data-drop-target={isDropTarget ? 'true' : undefined}
           data-flashing={isFlashing ? 'true' : undefined}
           className={cn(
-            'relative isolate flex h-[26px] w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs transition-colors before:pointer-events-none before:absolute before:inset-y-0 before:left-1.5 before:right-1.5 before:-z-10 before:rounded-sm before:content-[""] before:transition-colors',
+            'relative isolate flex h-[26px] items-center gap-1 rounded-sm py-1 text-left text-xs transition-colors before:pointer-events-none before:absolute before:inset-y-0 before:-z-10 before:rounded-sm before:content-[""] before:transition-colors',
+            compactSegment
+              ? 'min-w-0 hover:underline before:inset-x-0'
+              : 'w-full px-2 before:inset-x-1.5',
+            compactSegment && !compactSegment.first && 'gap-0.5 pl-0.5',
+            compactSegment?.last && 'grow',
             !isSelected && 'hover:before:bg-accent hover:text-foreground',
             isSelected && 'text-accent-foreground',
             isDropTarget &&
               node.isDirectory &&
               'before:outline-1 before:-outline-offset-1 before:outline-ring'
           )}
-          style={{
-            paddingLeft: `${(node.depth - displayDepthOffset) * 16 + 8}px`,
-            paddingRight: 'calc(var(--card-gutter) + 0.5rem)'
-          }}
+          style={
+            compactSegment
+              ? undefined
+              : {
+                  paddingLeft: fileExplorerIndent(node.depth - displayDepthOffset),
+                  paddingRight: 'calc(var(--card-gutter) + 0.5rem)'
+                }
+          }
           ref={setRowDragNode}
           // The OS-drop owner reads the target folder here at drop time.
           data-file-explorer-drop-dir={rowDropDir}
@@ -208,12 +223,16 @@ export function FileExplorerRow({
             }
           }}
         >
-          {node.isDirectory ? (
-            <>
+          {compactSegment && !compactSegment.first ? (
+            <span aria-hidden="true" className="text-muted-foreground">
+              /
+            </span>
+          ) : node.isDirectory ? (
+            <span data-folder-toggle="" className="flex shrink-0 items-center gap-1">
               <ChevronRight
                 className={cn(
                   'size-3 shrink-0 text-muted-foreground transition-transform',
-                  isExpanded && 'rotate-90'
+                  (compactSegment?.expanded ?? isExpanded) && 'rotate-90'
                 )}
               />
               {isLoading ? (
@@ -222,12 +241,12 @@ export function FileExplorerRow({
                 <CircleAlert className="size-3 shrink-0 text-destructive" />
               ) : (
                 <FolderIcon
-                  folderPath={node.name}
-                  open={isExpanded}
+                  folderPath={compactSegment?.tail.name ?? node.name}
+                  open={compactSegment?.expanded ?? isExpanded}
                   className="size-3 shrink-0 text-muted-foreground"
                 />
               )}
-            </>
+            </span>
           ) : (
             <>
               <span className="size-3 shrink-0" />
@@ -263,7 +282,7 @@ export function FileExplorerRow({
               {loadError}
             </span>
           ) : null}
-          {nodeStatus ? (
+          {compactSegment && !compactSegment.last ? null : nodeStatus ? (
             <span
               className="ml-auto shrink-0 text-[10px] font-semibold tracking-wide"
               style={{ color: statusColor ?? undefined }}

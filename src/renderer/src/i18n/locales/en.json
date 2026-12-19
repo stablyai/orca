@@ -17022,6 +17022,7 @@
           },
           "FileExplorerToolbar": {
             "d238264654": "Show Git Ignored Files",
+            "compactFolders": "Compact Folders",
             "78f133232c": "Show Dotfiles",
             "31b4c3195d": "More Explorer Actions",
             "d95e30fe28": "Refresh Explorer",

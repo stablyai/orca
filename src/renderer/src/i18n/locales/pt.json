@@ -14773,6 +14773,7 @@
           },
           "FileExplorerToolbar": {
             "d238264654": "Mostrar Arquivos Ignorados pelo Git",
+            "compactFolders": "Exibição compacta de pastas",
             "78f133232c": "Mostrar Dotfiles",
             "31b4c3195d": "Mais Ações do Explorador",
             "d95e30fe28": "Atualizar Explorador",

@@ -1,7 +1,9 @@
 import React from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { dirname } from '@/lib/path'
+import { cn } from '@/lib/class-names'
 import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
+import { fileExplorerIndent } from '../tree/file-explorer-indent'
 import { FileExplorerRow } from './FileExplorerRow'
 import { InlineInputRow, type InlineInput } from '../mutations/file-explorer-inline-input-row'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
@@ -183,7 +185,11 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               style={{ height: vItem.size, transform: `translateY(${vItem.start}px)` }}
             >
               <InlineInputRow
-                depth={inlineDepth - displayDepthOffset}
+                depth={
+                  inlineDepth -
+                  displayDepthOffset -
+                  rowProjection.getCompactedLevels(inlineInput!.parentPath)
+                }
                 inlineInput={inlineInput!}
                 onSubmit={handleInlineSubmit}
                 onCancel={dismissInlineInput}
@@ -192,34 +198,40 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
           )
         }
 
-        const n = node!
-        // Paths are already normalized at construction; avoid two redundant regexes per row render.
-        const normalizedRelativePath = n.relativePath
-        const nodeStatus = n.isDirectory
-          ? getPathDecoration(folderStatusByRelativePath, normalizedRelativePath)
-          : getPathDecoration(statusByRelativePath, normalizedRelativePath)
-        const isIgnored = shouldShowIgnoredDecoration(
-          nodeStatus,
-          ignoredByRelativePath,
-          normalizedRelativePath
-        )
+        const row = node!
+        const segments = row.segments
+        const rowDir = row.isDirectory ? row.path : dirname(row.path)
+        const offset = displayDepthOffset + rowProjection.getCompactedLevels(rowDir)
+        const renderRow = (n: TreeNode, index: number): React.JSX.Element => {
+          const last = n.path === row.path
+          // Paths are already normalized at construction; avoid two redundant regexes per row render.
+          const normalizedRelativePath = n.relativePath
+          const nodeStatus = n.isDirectory
+            ? getPathDecoration(folderStatusByRelativePath, normalizedRelativePath)
+            : getPathDecoration(statusByRelativePath, normalizedRelativePath)
+          const isIgnored = shouldShowIgnoredDecoration(
+            nodeStatus,
+            ignoredByRelativePath,
+            normalizedRelativePath
+          )
 
-        const rowParentDir = n.isDirectory ? n.path : dirname(n.path)
-        const sourceParentDir = dragSourcePath ? dirname(dragSourcePath) : null
-        const isInDropTarget =
-          (dropTargetDir != null &&
-            dropTargetDir === rowParentDir &&
-            dropTargetDir !== sourceParentDir) ||
-          (nativeDropTargetDir != null && nativeDropTargetDir === rowParentDir)
-        return (
-          <div
-            key={vItem.key}
-            data-index={vItem.index}
-            className="absolute left-0 right-0"
-            style={{ height: vItem.size, transform: `translateY(${vItem.start}px)` }}
-          >
+          const rowParentDir = n.isDirectory ? n.path : rowDir
+          const sourceParentDir = dragSourcePath ? dirname(dragSourcePath) : null
+          const isInDropTarget =
+            (dropTargetDir != null &&
+              dropTargetDir === rowParentDir &&
+              dropTargetDir !== sourceParentDir) ||
+            (nativeDropTargetDir != null && nativeDropTargetDir === rowParentDir)
+          return (
             <FileExplorerRow
-              displayDepthOffset={displayDepthOffset}
+              key={n.path}
+              displayDepthOffset={offset}
+              compactSegment={
+                segments
+                  ? { first: index === 0, last, tail: row, expanded: expanded.has(row.path) }
+                  : undefined
+              }
+              isDropTarget={isInDropTarget}
               node={n}
               isExpanded={expanded.has(n.path)}
               isLoading={n.isDirectory && loadingDirPaths.has(n.path)}
@@ -237,11 +249,23 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               runtimeDownloadContext={runtimeDownloadContext}
               canOpenInOrcaBrowser={canOpenInOrcaBrowser(n.path)}
               canCollapseFolderSubtree={canCollapseFolderSubtree}
-              isDropTarget={isInDropTarget}
-              targetDir={n.isDirectory ? n.path : dirname(n.path)}
+              targetDir={rowParentDir}
               targetDepth={n.isDirectory ? n.depth + 1 : n.depth}
               selectionSize={selectedPaths.has(n.path) ? visibleSelectionCount : 1}
-              onClick={(event) => onClick(n, event)}
+              onClick={(event) => {
+                if (
+                  segments &&
+                  event.target instanceof Element &&
+                  event.target.closest('[data-folder-toggle]')
+                ) {
+                  event.currentTarget.parentElement
+                    ?.querySelector<HTMLButtonElement>('[data-compact-tail]')
+                    ?.focus({ preventScroll: true })
+                  onClick(row, event)
+                } else {
+                  onClick(n, event)
+                }
+              }}
               onDoubleClick={() => onDoubleClick(n)}
               onViewFile={() => onViewFile(n)}
               onContextMenuSelect={() => onContextMenuSelect(n)}
@@ -262,6 +286,23 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               onNativeDragTargetChange={onNativeDragTargetChange}
               onNativeDragExpandDir={onNativeDragExpandDir}
             />
+          )
+        }
+        return (
+          <div
+            key={vItem.key}
+            data-index={vItem.index}
+            className={cn(
+              'absolute left-0 right-0',
+              segments && 'flex items-center overflow-hidden pr-2'
+            )}
+            style={{
+              height: vItem.size,
+              transform: `translateY(${vItem.start}px)`,
+              paddingLeft: segments ? fileExplorerIndent(row.depth - offset) : undefined
+            }}
+          >
+            {segments ? segments.map(renderRow) : renderRow(row, 0)}
           </div>
         )
       })}
