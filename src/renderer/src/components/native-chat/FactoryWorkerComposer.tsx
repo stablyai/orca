@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 /** Sends through core's checked worker channel; never writes bytes into the pane's PTY. */
 export function FactoryWorkerComposer({
@@ -11,6 +11,7 @@ export function FactoryWorkerComposer({
   ptyId: string
   onSubmitted: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -22,22 +23,18 @@ export function FactoryWorkerComposer({
       return
     }
     setSending(true)
-    try {
-      const result = await send({ ptyId, text })
-      setRefusal(result.ok ? null : result.reason)
-      if (result.ok) {
-        setText('')
-        onSubmitted()
-      }
-    } catch {
-      setRefusal(
-        translate(
-          'components.native-chat.FactoryWorkerComposer.failed',
-          'The message could not be sent. Check the Raw Terminal.'
-        )
+    const result = await send({ ptyId, text }).catch(() => ({
+      ok: false as const,
+      reason: t(
+        'components.native-chat.FactoryWorkerComposer.failed',
+        'The message could not be sent. Check the Raw Terminal.'
       )
-    } finally {
-      setSending(false)
+    }))
+    setSending(false)
+    setRefusal(result.ok ? null : result.reason)
+    if (result.ok) {
+      setText('')
+      onSubmitted()
     }
   }
 
@@ -65,17 +62,14 @@ export function FactoryWorkerComposer({
             }
           }}
           rows={2}
-          aria-label={translate(
-            'components.native-chat.FactoryWorkerComposer.label',
-            'Message to worker'
-          )}
-          placeholder={translate(
+          aria-label={t('components.native-chat.FactoryWorkerComposer.label', 'Message to worker')}
+          placeholder={t(
             'components.native-chat.FactoryWorkerComposer.placeholder',
             'Message this worker'
           )}
         />
         <Button type="submit" size="sm" disabled={!canSend}>
-          {translate('components.native-chat.FactoryWorkerComposer.send', 'Send')}
+          {t('components.native-chat.FactoryWorkerComposer.send', 'Send')}
         </Button>
       </div>
     </form>

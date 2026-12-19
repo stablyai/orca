@@ -19,10 +19,16 @@ export function registerFactoryWorkerChatHandlers(
   ipc.handle(
     FACTORY_WORKER_CHAT_CHANNELS.send,
     async (_event, args: unknown): Promise<FactoryWorkerSendResult> => {
-      const { ptyId, text } = (args ?? {}) as { ptyId?: unknown; text?: unknown }
-      if (typeof ptyId !== 'string' || typeof text !== 'string') {
+      if (
+        typeof args !== 'object' ||
+        args === null ||
+        !('ptyId' in args && 'text' in args) ||
+        typeof args.ptyId !== 'string' ||
+        typeof args.text !== 'string'
+      ) {
         return { ok: false, reason: 'Invalid message.' }
       }
+      const { ptyId, text } = args
       await pluginService.whenReady()
       // Why: read the grant on every send so revoking it takes effect at once.
       const pluginKey = factoryWorkerChatSessions.pluginKeyFor(ptyId)

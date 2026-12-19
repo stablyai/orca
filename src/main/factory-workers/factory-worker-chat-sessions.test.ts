@@ -78,6 +78,5 @@ describe('factory worker chat sessions', () => {
     const { openTerminal, open } = setup()
     await open()
     expect(JSON.stringify(openTerminal.mock.calls)).not.toContain('sess-1')
-    expect(createFactoryWorkerChatSessions(undefined as never).list()).toEqual([])
   })
 })

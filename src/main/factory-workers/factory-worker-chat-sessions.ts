@@ -87,8 +87,9 @@ export function createFactoryWorkerChatSessions(deps: FactoryWorkerChatDeps) {
         herdrSession
       }
       panes.set(ptyId, attached)
-      if (panes.size > MAX_PANES) {
-        panes.delete(panes.keys().next().value as string)
+      const oldest = panes.keys().next()
+      if (panes.size > MAX_PANES && !oldest.done) {
+        panes.delete(oldest.value)
       }
       return publicPane(attached)
     },
