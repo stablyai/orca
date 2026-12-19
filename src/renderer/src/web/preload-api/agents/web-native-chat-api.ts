@@ -26,6 +26,7 @@ export function createWebNativeChatApi(): NativeChatApi {
           limit,
           transcriptPath,
           beforeOffset: options?.beforeOffset,
+          beforeSource: options?.beforeSource,
           capabilities: { transcriptSourceOrder: 1 }
         })
       ),

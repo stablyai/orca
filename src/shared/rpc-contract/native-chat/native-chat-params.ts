@@ -34,6 +34,7 @@ export const NativeChatSession = lazyZodSchema(() =>
       })
       .optional(),
     beforeOffset: z.number().int().nonnegative().optional(),
+    beforeSource: z.string().min(1).max(64).optional(),
     // The newest row the client holds; a value this host can't read means no resume, not a failed subscribe.
     resumeAfter: z
       .object({

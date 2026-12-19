@@ -4,7 +4,10 @@ import type {
 } from '../../../shared/native-chat/native-chat-types'
 import { transcriptFallbackId } from '../transcript-streaming/transcript-fallback-id'
 import { extendTranscriptBoundary } from './transcript-file-version'
-import { inTranscriptFileOrder } from '../transcript-streaming/transcript-file-order'
+import {
+  inTranscriptFileOrder,
+  transcriptSourceToken
+} from '../transcript-streaming/transcript-file-order'
 import {
   MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES,
   type NativeChatLineDecoder
@@ -63,6 +66,7 @@ export async function readIncrementalTranscriptMessages(
     return []
   }
   const messages: NativeChatMessage[] = []
+  const transcriptSource = sourceOrder ? transcriptSourceToken(filePath, decode) : undefined
   const stream = openTranscriptReadStream(
     filePath,
     { start: state.offset, end: end - 1 },
@@ -140,7 +144,8 @@ export async function readIncrementalTranscriptMessages(
     const ordered = inTranscriptFileOrder(
       message,
       state.latestTimestamp,
-      sourceOrder ? state.pendingStart : undefined
+      sourceOrder ? state.pendingStart : undefined,
+      transcriptSource
     )
     state.latestTimestamp = ordered.latest
     messages.push(ordered.message)

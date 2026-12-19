@@ -7,7 +7,8 @@ import type {
 } from '../../shared/native-chat/native-chat-types'
 import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat/native-chat-agent-support'
 import { errorMessage } from '../../shared/errors/error-message'
-import { resolveSessionFilePath, type ResolveSessionFileOptions } from './session-file-resolver'
+import type { ResolveSessionFileOptions } from './session-file-resolver'
+import { chatTranscriptOptions, resolveSessionFilePath } from './session-file-resolver'
 import { openTranscriptReadStream } from './transcript-filesystem/wsl-transcript-fs-access'
 import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
 import { nativeChatLineDecoderForAgent } from './transcript-decoding/transcript-line-decoder-for-agent'
@@ -50,7 +51,7 @@ export async function readNativeChatTranscript(
   }
   let filePath: string | null
   try {
-    const opts = { ...options, includeCompressedCodex: options.includeCompressedCodex ?? true }
+    const opts = chatTranscriptOptions(options)
     filePath = options.filePath ?? (await resolveSessionFilePath(agent, sessionId, opts))
   } catch (err) {
     // Gate refusal is unavailable, never evidence that the transcript is missing.

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,7 +20,8 @@ beforeEach(() => {
   const worker = inProcessWorker<ForeignSqliteReaderRequest>(handleForeignSqliteReaderRequest)
   // A WSL read stuck on a saturated 9P never answers.
   worker.controls.hangsOn = (request) =>
-    request.kind === 'codexStateDbBackfill' && request.codexHomePath === WSL_HOME
+    (request.kind === 'codexStateDbBackfill' || request.kind === 'codexGoneRunRollout') &&
+    request.codexHomePath === WSL_HOME
   client = new ForeignSqliteReaderClient({ workerFactory: worker.factory, log: () => {} })
 })
 afterEach(() => {
@@ -35,6 +36,19 @@ const request = (codexHomePath: string) => ({
 })
 
 describe('Codex state DB reader lanes', () => {
+  it('keeps gone-run recovery available while transcript discovery stalls', async () => {
+    const query = { sqliteHomeEnv: null, threadId: '019b1234-5678-7abc-def0-123456789abc' }
+    const hung = client.readCodexGoneRunRollout({ ...query, codexHomePath: WSL_HOME }, 'discovery')
+    await expect(
+      client.readCodexGoneRunRollout({
+        ...query,
+        codexHomePath: join(realpathSync(hostHome), 'missing')
+      })
+    ).resolves.toEqual({ status: 'absent' })
+    client.dispose()
+    await expect(hung).resolves.toEqual({ status: 'unavailable' })
+  })
+
   it('answers a host home while a WSL read hangs', async () => {
     const hung = client.readCodexStateDbBackfill(request(WSL_HOME), 0)
     await expect(client.readCodexStateDbBackfill(request(hostHome), 0)).resolves.toMatchObject({

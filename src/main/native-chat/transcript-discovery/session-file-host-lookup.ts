@@ -1,4 +1,13 @@
 import { readdir } from 'node:fs/promises'
+import { basename, dirname } from 'node:path'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import {
+  canonicalCodexGoneRunThreadId,
+  resolveLocalCodexRolloutFile
+} from '../../codex/structured/threads/codex-gone-run-rollout'
+import { readCodexRolloutSessionMetaId } from '../../codex/history/rollouts/codex-rollout-session-meta'
+import { readCodexGoneRunRolloutFromWorker } from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
+import { codexPhysicalRolloutId } from '../transcript-history/codex/codex-rollout-history-source'
 import { forEachSessionFile } from '../../ai-vault/discovery/session-scanner-discovery'
 import {
   COMPRESSED_ROLLOUT_SUFFIX,
@@ -20,6 +29,7 @@ export type HostSessionLookupOptions = {
   strictErrors?: boolean
   assertCurrent?: () => void
   includeCompressed?: boolean
+  followCodexContinuation?: boolean
 }
 
 export async function findHostSessionFile(
@@ -97,4 +107,41 @@ export async function findHostSessionFile(
   }
   signal?.throwIfAborted()
   return hit && (compressed ? preferPlainRolloutTwin(hit) : hit)
+}
+
+// After pagination the original file still matches the thread id, but only the indexed segment receives turns.
+export async function indexedCodexContinuation(
+  root: string,
+  sessionId: string,
+  signal?: AbortSignal
+) {
+  signal?.throwIfAborted()
+  const id = canonicalCodexGoneRunThreadId(sessionId)
+  if (!id || basename(root) !== 'sessions') {
+    return null
+  }
+  try {
+    const result = await waitForPromiseWithSignal(
+      readCodexGoneRunRolloutFromWorker(
+        dirname(root),
+        process.env.CODEX_SQLITE_HOME?.trim() || null,
+        id,
+        'discovery'
+      ),
+      signal
+    )
+    if (result.status !== 'found') {
+      return null
+    }
+    const physicalId = codexPhysicalRolloutId(result.suffix)
+    if (!physicalId || physicalId === id) {
+      return null
+    }
+    const file = await resolveLocalCodexRolloutFile(dirname(root), result.suffix, signal)
+    const metaId = await readCodexRolloutSessionMetaId(file, signal)
+    return metaId?.toLowerCase() === id ? file : null
+  } catch {
+    signal?.throwIfAborted()
+    return null
+  }
 }

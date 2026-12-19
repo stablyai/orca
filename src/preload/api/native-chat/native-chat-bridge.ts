@@ -40,7 +40,8 @@ export const nativeChatApi = {
       limit,
       transcriptPath,
       wakeWslDistro: options?.wakeWslDistro,
-      beforeOffset: options?.beforeOffset
+      beforeOffset: options?.beforeOffset,
+      beforeSource: options?.beforeSource
     }),
   resolveGrokTranscriptPath: (lookup: GrokTranscriptLookup): Promise<string | null> =>
     ipcRenderer.invoke('nativeChat:resolveGrokTranscriptPath', lookup),

@@ -2,7 +2,8 @@ import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as foreignReads from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { resolveSessionFilePath } from '../session-file-resolver'
 import { nativeChatLineDecoderForAgent } from '../transcript-decoding/transcript-line-decoder-for-agent'
 import { readZstdNativeChatTranscriptTailFile } from '../transcript-streaming/transcript-zstd-tail-reader'
@@ -29,6 +30,117 @@ const turn = (i: number, tag = 'a', t = 1_796_558_401_000 + i * 2_000) =>
 const rollout = (n: number, tag = 'a') => Array.from({ length: n }, (_, i) => turn(i, tag)).join('')
 const csv = (msgs: { blocks: { type: string; text?: string }[] }[]) =>
   msgs.map((m) => (m.blocks[0]?.type === 'text' ? (m.blocks[0].text ?? '') : '')).join(',')
+
+it('validates the thread ID past 64 KiB in an indexed Codex continuation', async () => {
+  const root = join(fs.realpathSync(mkDir()), 'sessions')
+  const stem = `2026/12/06/rollout-2026-12-06T12-00-00-${ID}`
+  const suffix = `${stem}_019b1234-5678-7abc-def0-123456789abd.jsonl`
+  const original = join(root, `${stem}.jsonl`)
+  const continuation = join(root, suffix)
+  fs.mkdirSync(join(root, '2026/12/06'), { recursive: true })
+  const meta = (id: string) => `${JSON.stringify({ type: 'session_meta', payload: { id } })}\n`
+  write(original, meta(ID) + turn(0))
+  const largeMeta = (id: string) =>
+    `${JSON.stringify({ type: 'session_meta', payload: { base_instructions: { text: 'x'.repeat(70_000) }, id } })}\n`
+  write(continuation, largeMeta(ID) + turn(1))
+  const index = vi
+    .spyOn(foreignReads, 'readCodexGoneRunRolloutFromWorker')
+    .mockResolvedValue({ status: 'found', suffix })
+  const lookup = () =>
+    resolveSessionFilePath('codex', ID, {
+      codexSessionsDirs: [root],
+      includeCompressedCodex: true,
+      followCodexContinuation: true
+    })
+  try {
+    expect(await lookup()).toBe(continuation)
+    expect(index).toHaveBeenCalledWith(
+      expect.any(String),
+      process.env.CODEX_SQLITE_HOME?.trim() || null,
+      ID,
+      'discovery'
+    )
+    // A single-file account transfer cannot reconstruct a continuation without its prefix.
+    expect(
+      await resolveSessionFilePath('codex', ID, {
+        codexSessionsDirs: [root],
+        includeCompressedCodex: true
+      })
+    ).toBe(original)
+    expect(await resolveSessionFilePath('codex', ID, { codexSessionsDirs: [root] })).toBe(original)
+    write(continuation, largeMeta('another-thread') + turn(1))
+    expect(await lookup()).toBe(original)
+    write(continuation, largeMeta(ID), '2026-12-05T00:00:00Z')
+    write(`${continuation}.zst`, z(largeMeta(ID)), '2026-12-06T00:00:00Z')
+    const secondary = join(mkDir(), 'sessions')
+    fs.mkdirSync(join(secondary, '2026/12/06'), { recursive: true })
+    write(join(secondary, `${stem}.jsonl`), meta(ID))
+    expect(
+      await resolveSessionFilePath('codex', ID, {
+        codexSessionsDirs: [root, secondary],
+        includeCompressedCodex: true,
+        followCodexContinuation: true
+      })
+    ).toBe(original)
+  } finally {
+    index.mockRestore()
+  }
+})
+
+it('keeps older pages on the file that issued the cursor after a continuation is indexed', async () => {
+  const root = join(fs.realpathSync(mkDir()), 'sessions')
+  const stem = `2026/12/06/rollout-2026-12-06T12-00-00-${ID}`
+  const suffix = `${stem}_019b1234-5678-7abc-def0-123456789abd.jsonl`
+  fs.mkdirSync(join(root, '2026/12/06'), { recursive: true })
+  const meta = `${JSON.stringify({ type: 'session_meta', payload: { id: ID } })}\n`
+  write(join(root, `${stem}.jsonl`), meta + rollout(3, 'a'))
+  const index = vi
+    .spyOn(foreignReads, 'readCodexGoneRunRolloutFromWorker')
+    .mockResolvedValue({ status: 'absent' })
+  const tail = async (
+    limit: number,
+    cursor: { beforeOffset?: number; beforeSource?: string } = {}
+  ) => {
+    const page = await readNativeChatTranscriptTail({
+      agent: 'codex',
+      sessionId: ID,
+      codexSessionsDirs: [root],
+      sourceOrder: true,
+      limit,
+      ...cursor
+    })
+    if ('error' in page) {
+      throw new Error(page.error)
+    }
+    return page
+  }
+  try {
+    const first = await tail(2)
+    expect(csv(first.messages)).toBe('q-2,a-2')
+
+    write(join(root, suffix), meta + rollout(3, 'b'))
+    index.mockResolvedValue({ status: 'found', suffix })
+    const older = await tail(4, {
+      beforeOffset: first.beforeOffset,
+      beforeSource: first.messages[0].transcriptSource
+    })
+    expect(csv(older.messages)).toBe('q-0,a-0,q-1,a-1')
+
+    const fresh = await tail(2)
+    expect(csv(fresh.messages)).toBe('q-2,b-2')
+    // Equal offsets prove the cursor alone cannot tell the two files apart.
+    expect(fresh.beforeOffset).toBe(first.beforeOffset)
+    index.mockResolvedValue({ status: 'absent' })
+    await expect(
+      tail(4, {
+        beforeOffset: fresh.beforeOffset,
+        beforeSource: fresh.messages[0].transcriptSource
+      })
+    ).rejects.toThrow()
+  } finally {
+    index.mockRestore()
+  }
+})
 
 describe('Codex compressed rollout reads and resolution', () => {
   it('decodes .jsonl.zst tail paging, invalidates cache on inode change, and caps size', async () => {
