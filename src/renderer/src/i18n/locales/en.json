@@ -14470,11 +14470,6 @@
           }
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "Client default",
-          "2b3c4d5e6f": "Apply to",
-          "3c4d5e6f7a": "Overrides client default",
-          "4d5e6f7a8b": "Inherits the client default",
-          "5e6f7a8b9c": "Reset",
           "6f7a8b9cad": "Use a relative path like .orca/worktrees per project or an absolute path for a shared folder."
         },
         "agent-awake-copy": {
@@ -14620,8 +14615,6 @@
           "projectOnThisHost": "Project on this host",
           "repositorySourceControlAi": "This project inherits Source Control AI defaults from this device until you override them.",
           "agentLaunchDefaults": "The selected host saves agent defaults, commands, arguments and launch variables.",
-          "hostOverride": "Host override",
-          "workspaceDirectory": "The client default is inherited until a host needs its own worktree directory.",
           "providerHost": "Provider host",
           "providerAccounts": "The host that manages each integration stores its credentials and checks its accounts.",
           "hostCollectionProjectScopes": "Command scope",

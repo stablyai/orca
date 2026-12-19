@@ -11196,8 +11196,6 @@
           "projectOnThisHost": "Projeto neste host",
           "repositorySourceControlAi": "Este projeto herda os padrões de IA do Controle de Versão deste dispositivo até você personalizá-los.",
           "agentLaunchDefaults": "O host selecionado salva os padrões de agentes, comandos, argumentos e variáveis de inicialização.",
-          "hostOverride": "Substituição do host",
-          "workspaceDirectory": "O padrão do cliente é herdado até que um host precise de seu próprio diretório de worktree.",
           "providerHost": "Host do provedor",
           "providerAccounts": "O host que gerencia cada integração armazena suas credenciais e verifica suas contas.",
           "hostCollectionProjectScopes": "Escopo do comando",
@@ -11784,11 +11782,6 @@
           "removing": "Removendo"
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "Padrão do cliente",
-          "2b3c4d5e6f": "Aplicar a",
-          "3c4d5e6f7a": "Substitui o padrão do cliente",
-          "4d5e6f7a8b": "Herda o padrão do cliente",
-          "5e6f7a8b9c": "Redefinir",
           "6f7a8b9cad": "Use um caminho relativo como .orca/worktrees por projeto ou um caminho absoluto para uma pasta compartilhada."
         },
         "agent-awake-copy": {

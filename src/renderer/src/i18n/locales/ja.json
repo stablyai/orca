@@ -13501,11 +13501,6 @@
           "permissionsTitle": "ローカルアプリを使用するには、セットアップを完了してください。"
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "クライアントのデフォルト",
-          "2b3c4d5e6f": "適用先",
-          "3c4d5e6f7a": "クライアントのデフォルトを上書き",
-          "4d5e6f7a8b": "クライアントのデフォルトを継承",
-          "5e6f7a8b9c": "リセット",
           "6f7a8b9cad": "プロジェクトごとの場所には .orca/worktrees のような相対パス、共有フォルダーには絶対パスを使います。"
         },
         "ProviderHostScopeControl": {
@@ -13523,8 +13518,6 @@
           "projectOnThisHost": "このホスト上のプロジェクト",
           "repositorySourceControlAi": "このプロジェクトは、上書きするまで、このデバイスのソース管理 AI の既定値を継承します。",
           "agentLaunchDefaults": "選択したホストに、Agent の既定値、コマンド、引数、起動時の変数を保存します。",
-          "hostOverride": "ホストごとの上書き",
-          "workspaceDirectory": "ホストが独自のワークツリーディレクトリを必要とするまでは、クライアントの既定値を継承します。",
           "providerHost": "プロバイダーのホスト",
           "providerAccounts": "各連携を管理するホストが、認証情報を保存しアカウントを確認します。",
           "hostCollectionProjectScopes": "コマンドの適用範囲",

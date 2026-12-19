@@ -13501,11 +13501,6 @@
           "permissionsTitle": "完成设置以使用本地应用"
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "客户端默认值",
-          "2b3c4d5e6f": "应用于",
-          "3c4d5e6f7a": "覆盖客户端默认值",
-          "4d5e6f7a8b": "继承客户端默认值",
-          "5e6f7a8b9c": "重置",
           "6f7a8b9cad": "使用 .orca/worktrees 等相对路径为各项目设置位置，或使用绝对路径指定共享文件夹。"
         },
         "ProviderHostScopeControl": {
@@ -13523,8 +13518,6 @@
           "projectOnThisHost": "此主机上的项目",
           "repositorySourceControlAi": "在单独设置前，此项目继承此设备的源代码管理 AI 默认值。",
           "agentLaunchDefaults": "所选主机保存智能体默认值、命令、参数和启动变量。",
-          "hostOverride": "主机覆盖",
-          "workspaceDirectory": "在主机需要自己的工作树目录之前，继承客户端默认值",
           "providerHost": "提供商主机",
           "providerAccounts": "管理各项集成的主机保存其凭据并检查其账户。",
           "hostCollectionProjectScopes": "命令范围",

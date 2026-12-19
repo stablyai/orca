@@ -14230,11 +14230,6 @@
           }
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "Valeur par défaut du client",
-          "2b3c4d5e6f": "Appliquer à",
-          "3c4d5e6f7a": "Remplace la valeur par défaut du client",
-          "4d5e6f7a8b": "Hérite de la valeur par défaut du client",
-          "5e6f7a8b9c": "Réinitialiser",
           "6f7a8b9cad": "Utilisez un chemin relatif comme .orca/worktrees pour chaque projet, ou un chemin absolu pour un dossier partagé."
         },
         "agent-awake-copy": {
@@ -14381,8 +14376,6 @@
           "projectOnThisHost": "Projet sur cette machine",
           "repositorySourceControlAi": "Ce projet hérite des réglages IA par défaut du contrôle de code source de cet appareil, sauf personnalisation.",
           "agentLaunchDefaults": "L’hôte sélectionné enregistre les réglages par défaut des agents, commandes, arguments et variables de lancement.",
-          "hostOverride": "Substitution par hôte",
-          "workspaceDirectory": "La valeur par défaut du client est héritée tant qu'un hôte n'a pas besoin de son propre répertoire de worktrees.",
           "providerHost": "Hôte du fournisseur",
           "providerAccounts": "L’hôte qui gère chaque intégration conserve ses identifiants et vérifie ses comptes.",
           "hostCollectionProjectScopes": "Portée des commandes",

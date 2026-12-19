@@ -13501,11 +13501,6 @@
           "permissionsTitle": "로컬 앱을 사용하려면 설정을 완료하세요."
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "클라이언트 기본값",
-          "2b3c4d5e6f": "적용 대상",
-          "3c4d5e6f7a": "클라이언트 기본값 재정의",
-          "4d5e6f7a8b": "클라이언트 기본값 상속",
-          "5e6f7a8b9c": "재설정",
           "6f7a8b9cad": "프로젝트별로는 .orca/worktrees 같은 상대 경로를, 공유 폴더에는 절대 경로를 사용하세요."
         },
         "ProviderHostScopeControl": {
@@ -13523,8 +13518,6 @@
           "projectOnThisHost": "이 호스트의 프로젝트",
           "repositorySourceControlAi": "이 프로젝트는 변경할 때까지 이 기기의 소스 제어 AI 기본값을 상속합니다.",
           "agentLaunchDefaults": "선택한 호스트가 에이전트 기본값, 명령, 인수 및 실행 변수를 저장합니다.",
-          "hostOverride": "호스트 재정의",
-          "workspaceDirectory": "호스트에 자체 워크트리 디렉터리가 필요하기 전까지 클라이언트 기본값을 상속합니다.",
           "providerHost": "공급자 호스트",
           "providerAccounts": "각 통합을 관리하는 호스트가 자격 증명을 저장하고 계정을 확인합니다.",
           "hostCollectionProjectScopes": "명령 범위",
