@@ -60,7 +60,7 @@ async function readCloneOrigin(
     `^(remote\\.origin\\.url|${escapedKey}\\.(remote|merge))$`
   ])
   const values = new Map<string, string>()
-  for (const line of config.trim().split('\n')) {
+  for (const line of config.trim().split(/\r?\n/)) {
     const separator = line.indexOf(' ')
     if (separator === -1) {
       return null

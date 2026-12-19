@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import * as repoGitRemoteIdentity from '../../../workspaces/catalog/repo-git-remote-identity'
 import { reuseSavedCloneTarget } from './saved-clone-target'
 
 const url = 'https://github.com/stablyai/orca.git'
@@ -168,5 +169,39 @@ describe('reuseSavedCloneTarget', () => {
     const nested = join(checkout(url), 'orca')
     mkdirSync(nested)
     await expect(decide(saved(nested))).rejects.toThrow('already an Orca project')
+  })
+
+  it('reuses a finished unborn clone when git config output uses CRLF line endings', async () => {
+    const project = saved(join(tmpdir(), 'orca-saved-clone-target-crlf'))
+    const spy = vi
+      .spyOn(repoGitRemoteIdentity, 'runGitProbeOnHost')
+      .mockImplementation(async (args) => {
+        if (args[0] === 'rev-parse' && args.includes('--verify')) {
+          throw Object.assign(new Error('Needed a single revision'), { code: 1 })
+        }
+        if (args[0] === 'rev-parse') {
+          return { stdout: '\r\n', stderr: '' }
+        }
+        if (args[0] === 'symbolic-ref') {
+          return { stdout: 'refs/heads/main\r\n', stderr: '' }
+        }
+        if (args[0] === 'config') {
+          return {
+            stdout: [
+              `remote.origin.url ${url}`,
+              'branch.main.remote origin',
+              'branch.main.merge refs/heads/main',
+              ''
+            ].join('\r\n'),
+            stderr: ''
+          }
+        }
+        throw new Error(`Unexpected git probe: ${args.join(' ')}`)
+      })
+    try {
+      await expect(decide(project)).resolves.toBe(project)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
