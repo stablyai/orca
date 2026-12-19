@@ -159,6 +159,16 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'fileExplorer.open',
+    title: 'Open file',
+    group: 'File Explorer',
+    scope: 'fileExplorer',
+    searchKeywords: ['shortcut', 'file explorer', 'open', 'enter', 'activate'],
+    // Why: Space stays hardwired (text keys can't be bare defaults); users can add Enter to open, not rename.
+    defaultBindings: platformBindings([]),
+    allowBareKeybindings: true
+  },
+  {
     id: 'fileExplorer.undo',
     title: 'Undo file operation',
     group: 'File Explorer',
@@ -289,21 +299,5 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     scope: 'terminal',
     searchKeywords: ['shortcut', 'terminal', 'search', 'find'],
     defaultBindings: platformBindings(['Mod+F'])
-  },
-  {
-    id: 'terminal.clear',
-    title: 'Clear active pane',
-    group: 'Terminal Panes',
-    scope: 'terminal',
-    searchKeywords: ['shortcut', 'pane', 'clear'],
-    defaultBindings: platformBindings([])
-  },
-  {
-    id: 'terminal.focusNextPane',
-    title: 'Focus next pane',
-    group: 'Terminal Panes',
-    scope: 'terminal',
-    searchKeywords: ['shortcut', 'pane', 'focus', 'next'],
-    defaultBindings: platformBindings(['Mod+BracketRight'])
   }
 ]

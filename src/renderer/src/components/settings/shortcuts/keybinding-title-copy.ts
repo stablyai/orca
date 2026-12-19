@@ -123,6 +123,7 @@ const STATIC_TITLE_COPY = {
   'editor.addReviewNote': () => translate('keybindings.title.9cb1023d40', 'Add review note'),
   'sourceControl.sendReviewNotes': () =>
     translate('keybindings.title.e9da9f872a', 'Send review notes to agent'),
+  'fileExplorer.open': () => translate('keybindings.title.fileExplorerOpen', 'Open file'),
   'fileExplorer.undo': () => translate('keybindings.title.fileExplorerUndo', 'Undo file operation'),
   'fileExplorer.redo': () => translate('keybindings.title.fileExplorerRedo', 'Redo file operation'),
   'fileExplorer.copyPath': () =>

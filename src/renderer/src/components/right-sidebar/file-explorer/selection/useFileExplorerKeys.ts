@@ -201,7 +201,25 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
+      const inToolbar =
+        document.activeElement instanceof Element &&
+        document.activeElement.closest('[data-explorer-toolbar]') !== null
+      const focused = findFocusedIndex()
+      const node =
+        (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
+        selectedNodeRef.current
+      // A key bound to Open file outranks the tree's navigation and search keys when a row can open.
+      const opensRow =
+        !inToolbar &&
+        node !== null &&
+        keybindingMatchesAction('fileExplorer.open', e, platform, keybindings)
+      if (opensRow && e.repeat) {
+        // Holding the key would toggle a folder on every repeat, or fall through to rename.
+        e.preventDefault()
+        return
+      }
       if (
+        !opensRow &&
         applyFileExplorerNavigation(
           {
             rowProjection: rowProjectionRef.current,
@@ -223,18 +241,11 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
-      if (tryHandleFileExplorerSearchShortcut(e, onOpenSearchRef.current)) {
+      if (!opensRow && tryHandleFileExplorerSearchShortcut(e, onOpenSearchRef.current)) {
         return
       }
 
-      const inToolbar =
-        document.activeElement instanceof Element &&
-        document.activeElement.closest('[data-explorer-toolbar]') !== null
-      const focused = findFocusedIndex()
-      const node =
-        (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
-        selectedNodeRef.current
-      if (!inToolbar && e.key === ' ' && !e.shiftKey && node) {
+      if (!inToolbar && node && ((e.key === ' ' && !e.shiftKey) || opensRow)) {
         e.preventDefault()
         activateNodeRef.current(node)
         return
