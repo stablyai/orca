@@ -216,9 +216,9 @@ class AgentPickerAcquisition {
       const priorities = [...this.observers].map((o) => o.selected())
       const index =
         usable.find((index) =>
-          priorities.includes(
-            this.entries[kind !== 'support' ? this.jobs[index].index : index].agent
-          )
+          kind === 'support'
+            ? priorities.includes(this.entries[index].agent)
+            : this.jobs[index].indices.some((i) => priorities.includes(this.entries[i].agent))
         ) ?? usable[0]
       if (index === undefined) {
         break
