@@ -1,3 +1,4 @@
+import type { ClaudeAccountWorkers } from '@/lib/agent-session/accounts/claude/claude-account-workers'
 import type { ObservedAccountUsage } from '@/lib/provider-accounts/observed-account-plans'
 import type { Dispatch, SetStateAction } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -117,6 +118,8 @@ export type AccountsPaneSectionModel = {
   settings: GlobalSettings
   accountOrder?: AccountsPaneOrder
   pausedAccounts?: AccountsPanePaused
+  /** Live local Claude sessions by account id; null is System default. */
+  claudeAccountWorkers?: ReadonlyMap<string | null, ClaudeAccountWorkers>
   /** Host whose accounts the pane lists and mutates. */
   accountOwner: RuntimeClientTarget
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void

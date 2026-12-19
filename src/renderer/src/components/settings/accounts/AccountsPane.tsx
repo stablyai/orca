@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react
 import { withManagedAccountDisplayNames } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { useObservedAccountUsage } from './use-observed-account-usage'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useClaudeAccountWorkers } from './claude/use-claude-account-workers'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -235,6 +236,7 @@ export function AccountsPane({
       save: automaticSwitching?.enabled ? accountOrder.save : undefined
     },
     pausedAccounts: automaticSwitching?.pausedAccounts,
+    claudeAccountWorkers: useClaudeAccountWorkers(accountOwner, accountRuntime, claudeAccounts),
     accountOwner,
     updateSettings,
     updateSettingsOrThrow,
