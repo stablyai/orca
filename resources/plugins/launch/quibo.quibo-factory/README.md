@@ -1,9 +1,10 @@
 # Quibo Factory
 
-Bundled plugin for the factory UI. It contributes the Kanban and Workers panels (declarative components). The Workers panel lists herdr
-agents named `<role>[-<ticket>[-<suffix>]]`; `herdr` must be on `PATH`. The worker reads
-tickets through `worker/quibo-core.mjs`, a generated copy of `@quibo/core`'s read-only reader:
-`worker/quibo-herdr.mjs` is generated the same way from the herdr adapter:
+Bundled plugin for the factory UI. It contributes the Kanban panel (`src/panel.tsx`), the read-only Inbox
+panel (`src/inbox-panel.tsx`) and the Workers panel (`src/workers-panel.tsx`), all declarative components.
+The Workers panel lists herdr agents named `<role>[-<ticket>[-<suffix>]]`; `herdr` must be on `PATH`.
+The worker reads tickets and messages through `worker/quibo-core.mjs`, a generated copy of `@quibo/core`'s
+read-only reader. `worker/quibo-herdr.mjs` is generated the same way from the herdr adapter:
 run `pnpm generate:quibo-factory-core` after changing either, then update the `contentHash` in
 `../bundled-plugins.json`.
 

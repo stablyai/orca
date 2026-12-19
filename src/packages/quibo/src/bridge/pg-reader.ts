@@ -21,7 +21,8 @@ const MessageRow = z.object({
   id: Id,
   sender: z.string(),
   recipient: z.string(),
-  ticket: z.string(),
+  // send_message takes ticket as optional.
+  ticket: z.string().nullable(),
   text: z.string(),
   urgent: z.boolean(),
   created_at: Timestamp,

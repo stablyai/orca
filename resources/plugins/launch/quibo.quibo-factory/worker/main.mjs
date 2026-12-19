@@ -1,38 +1,18 @@
 import { createPhaseMapper, COLUMN_IDS } from './phase-columns.mjs'
+import { registerInbox } from './inbox.mjs'
+import { PgReaderError } from './quibo-core.mjs'
+import { MissingDsnError, openReader } from './reader.mjs'
 import { createStatusRules, toTicketCard } from './ticket-card.mjs'
-import { createPgReader, PgReaderError } from './quibo-core.mjs'
 import { registerWorkerHandlers } from './workers.mjs'
 
 const TICKET_LIMIT = 500
 
-class MissingDsnError extends Error {}
-
 /** @type {import('orca/worker').Activate} */
 export default async function activate(orca) {
-  /** @param {string} envFile */
-  function dsnRefs(envFile) {
-    return envFile
-      ? ['DATABASE_URL', 'LH_FACTORY_DB'].map((key) => ({ envFile, key }))
-      : [{ keychain: { service: 'quibo-factory-dsn' } }]
-  }
-
-  async function openReader(envFile) {
-    let missing
-    for (const dsn of dsnRefs(envFile)) {
-      try {
-        return await createPgReader({ dsn })
-      } catch (error) {
-        // A missing DSN names only its source, never a value.
-        if (!String(error?.message).startsWith('No Postgres DSN')) {
-          throw error
-        }
-        missing = new MissingDsnError(error.message)
-      }
-    }
-    throw missing
-  }
+  registerInbox(orca)
 
   async function readTickets(envFile) {
+    // One reader per load: loads are user-driven, and a changed DSN applies at once.
     const reader = await openReader(envFile)
     try {
       return await reader.tickets(TICKET_LIMIT)

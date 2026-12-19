@@ -19,6 +19,7 @@
         "entry": "src/panel.tsx",
         "ui": "components"
       },
+      { "id": "inbox", "title": "Inbox", "icon": "bell", "entry": "src/inbox-panel.tsx", "ui": "components" },
       {
         "id": "workers",
         "title": "Workers",

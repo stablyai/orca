@@ -26877,7 +26877,8 @@ var MessageRow = external_exports.object({
   id: Id,
   sender: external_exports.string(),
   recipient: external_exports.string(),
-  ticket: external_exports.string(),
+  // send_message takes ticket as optional.
+  ticket: external_exports.string().nullable(),
   text: external_exports.string(),
   urgent: external_exports.boolean(),
   created_at: Timestamp,
