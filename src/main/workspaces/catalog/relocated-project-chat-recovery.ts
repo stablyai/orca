@@ -21,6 +21,7 @@ import {
   peekActiveAgentSessionRecordStore
 } from '../../runtime/session-tabs/chat/migrated-folder-workspace-rekey'
 import { getLocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
+import { withProjectPathMutation } from './project-path-mutation'
 import { assertGitDestinationMatchesRepo } from './validate-relocated-project-git-root'
 
 export type RelocateProjectPathStore = Pick<RuntimeStore, 'getRepos'> &
@@ -114,27 +115,6 @@ async function rekeyRelocatedProjectChats(
 
 export type NotifyRename = (repoId: string, oldId: string, newId: string) => void
 
-const relocationByStore = new WeakMap<RelocateProjectPathStore, Set<string>>()
-
-export async function withProjectRelocation<T>(
-  store: RelocateProjectPathStore,
-  repo: Repo,
-  work: () => Promise<T>
-): Promise<T> {
-  const key = repo.id
-  const pending = relocationByStore.get(store) ?? new Set<string>()
-  if (pending.has(key)) {
-    throw new Error('This project is already being relocated. Try again after it finishes.')
-  }
-  relocationByStore.set(store, pending)
-  pending.add(key)
-  try {
-    return await work()
-  } finally {
-    pending.delete(key)
-  }
-}
-
 export async function finishProjectChatRelocation(
   store: RelocateProjectPathStore,
   repo: Repo,
@@ -177,7 +157,7 @@ export async function reconcilePendingProjectChatRelocations(
       continue
     }
     try {
-      await withProjectRelocation(store, repo, async () => {
+      await withProjectPathMutation(store, repo, async () => {
         const destination = await getResolvedFolderWorkspacePathStatus(
           { folderPath: pending.toRoot },
           LOCAL_EXECUTION_HOST_ID

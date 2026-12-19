@@ -11,6 +11,7 @@ import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects
 import { teardownStops } from '../workspaces/removal/owned-session-teardown-policy'
 import { assertNoProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
 import { releaseWorktreeCreatePreparationsForRepo } from '../../workspaces/creation/preparation/worktree-create-preparation-project-removal'
+import { withProjectPathMutation } from '../../workspaces/catalog/project-path-mutation'
 import { beginProjectRemoval } from './removed-project-ledger'
 
 const PROJECT_TERMINAL_STOP_BUDGET_MS = 10_000
@@ -192,41 +193,57 @@ export class RuntimeRepositorySettingsController {
   /** `repo.rm` names a selector; this desktop's own removal names the exact host row. */
   async remove(target: string | Repo): Promise<{ removed: true }> {
     const store = this.deps.getStore()
-    if (!store?.removeProjectForHost) {
+    const removeProjectForHost = store?.removeProjectForHost?.bind(store)
+    if (!store || !removeProjectForHost) {
       throw new Error('runtime_unavailable')
     }
-    const repo = typeof target === 'string' ? await this.deps.resolveRepo(target) : target
-    assertWslMoveRepoWritable(store, repo)
-    assertNoProjectWorktreeCreate(repo)
-    // Host owns all shells; clients may stop only loaded workspaces or none. Bound teardown inside repo.rm timeout.
-    const deadline = Date.now() + PROJECT_TERMINAL_STOP_BUDGET_MS
-    const stopProjectTerminals = async (closeStructuredSessions: boolean): Promise<void> => {
-      await this.deps
-        .stopProjectTerminals?.(repo, { deadline, closeStructuredSessions })
-        .catch((error: unknown) => {
-          console.warn('[runtime] failed to stop project terminals on removal', error)
-        })
-    }
-    await stopProjectTerminals(false)
-    // Recheck both fences after stop awaits.
-    assertWslMoveRepoWritable(store, repo)
-    assertNoProjectWorktreeCreate(repo)
-    releaseWorktreeCreatePreparationsForRepo(store, repo)
-    // A re-add of this project during the teardown below waits for it before taking its chats.
-    const removalSettled = beginProjectRemoval(repo)
-    try {
-      store.removeProjectForHost(repo)
-      // Sweep again for terminals spawned during stop. Retire chats only after the final WSL fence because that step is irreversible.
-      await stopProjectTerminals(teardownStops('project-removal', 'structured-chat'))
-    } finally {
-      removalSettled()
-    }
-    this.deps.forgetTerminalTopology(repo.id)
-    this.deps.invalidateResolvedWorktrees()
-    this.deps.invalidateWorktreeScan(repo.id)
-    invalidateAuthorizedRootsCache()
-    this.deps.notifyReposChanged()
-    return { removed: true }
+    const selected = typeof target === 'string' ? await this.deps.resolveRepo(target) : target
+    return withProjectPathMutation(store, selected, async () => {
+      const repo = store
+        .getRepos()
+        .find(
+          (row) =>
+            row.id === selected.id &&
+            getRepoExecutionHostId(row) === getRepoExecutionHostId(selected)
+        )
+      if (!repo) {
+        throw new Error('repo_not_found')
+      }
+      if (repo.pendingChatRelocation) {
+        throw new Error('Finish native chat migration before removing this project.')
+      }
+      assertWslMoveRepoWritable(store, repo)
+      assertNoProjectWorktreeCreate(repo)
+      // Host owns all shells; clients may stop only loaded workspaces or none. Bound teardown inside repo.rm timeout.
+      const deadline = Date.now() + PROJECT_TERMINAL_STOP_BUDGET_MS
+      const stopProjectTerminals = async (closeStructuredSessions: boolean): Promise<void> => {
+        await this.deps
+          .stopProjectTerminals?.(repo, { deadline, closeStructuredSessions })
+          .catch((error: unknown) => {
+            console.warn('[runtime] failed to stop project terminals on removal', error)
+          })
+      }
+      await stopProjectTerminals(false)
+      // Recheck both fences after stop awaits.
+      assertWslMoveRepoWritable(store, repo)
+      assertNoProjectWorktreeCreate(repo)
+      releaseWorktreeCreatePreparationsForRepo(store, repo)
+      // A re-add of this project during the teardown below waits for it before taking its chats.
+      const removalSettled = beginProjectRemoval(repo)
+      try {
+        removeProjectForHost(repo)
+        // Sweep again for terminals spawned during stop. Retire chats only after the final WSL fence because that step is irreversible.
+        await stopProjectTerminals(teardownStops('project-removal', 'structured-chat'))
+      } finally {
+        removalSettled()
+      }
+      this.deps.forgetTerminalTopology(repo.id)
+      this.deps.invalidateResolvedWorktrees()
+      this.deps.invalidateWorktreeScan(repo.id)
+      invalidateAuthorizedRootsCache()
+      this.deps.notifyReposChanged()
+      return { removed: true as const }
+    })
   }
 
   reorder(orderedIds: string[]): { status: 'applied' | 'rejected' } {

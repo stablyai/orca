@@ -18,11 +18,11 @@ import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { resolveLocalWorkspaceRuntime } from '../execution-host/local-project-runtime-resolution'
 import { getWorktreeRouteInputsRevision } from './local-worktree-scan-generation'
 import { findProjectAtSameRealPath } from './project-realpath-identity'
+import { withProjectPathMutation } from './project-path-mutation'
 import { assertGitDestinationMatchesRepo } from './validate-relocated-project-git-root'
 
 import {
   finishProjectChatRelocation,
-  withProjectRelocation,
   type NotifyRename,
   type RelocateProjectPathStore
 } from './relocated-project-chat-recovery'
@@ -36,7 +36,7 @@ export function relocateProjectPath(
   notifyWorktreeFolderRenamed: NotifyRename,
   prepareChats?: () => Promise<void>
 ): Promise<ProjectHostSetupUpdateResult | null> {
-  return withProjectRelocation(store, repo, () =>
+  return withProjectPathMutation(store, repo, () =>
     relocateUnlocked(store, repo, args, notifyWorktreeFolderRenamed, prepareChats)
   )
 }

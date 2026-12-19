@@ -18,6 +18,7 @@ import {
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
 import { rebaseFolderWorkspaceSessionLaunchDirectories } from '../../runtime/session-tabs/chat/migrated-folder-workspace-rekey'
 import { updateProjectHostSetupWithProvenKind } from './folder-repo-git-conversion'
+import { RuntimeRepositorySettingsController } from '../../runtime/repositories/runtime-repository-settings-controller'
 import { reconcilePendingProjectChatRelocations } from './relocated-project-chat-recovery'
 
 const execFileAsync = promisify(execFile)
@@ -469,6 +470,22 @@ describe('relocateProjectPath', () => {
     store = createSqliteTestStore(Store, { dataFile })
     expect(store.getRepo(repo.id)?.pendingChatRelocation?.fromRoot).toBe(oldDir)
     expect(() => store.removeProjectForHost(repo)).toThrow(/Finish native chat migration/)
+    let shellsStopped = 0
+    const noop = () => undefined
+    const settings = new RuntimeRepositorySettingsController({
+      getStore: () => store,
+      resolveRepo: async () => repo,
+      forgetTerminalTopology: noop,
+      stopProjectTerminals: async () => {
+        shellsStopped += 1
+      },
+      invalidateResolvedWorktrees: noop,
+      invalidateWorktreeScan: noop,
+      notifyReposChanged: noop,
+      notifyWorktreesChanged: noop
+    })
+    await expect(settings.remove(repo)).rejects.toThrow(/Finish native chat migration/)
+    expect(shellsStopped).toBe(0)
     const reopenedChats = await openTestAgentSessionRecordStore(chatsPath, { hostId: 'local' })
     activeChats = reopenedChats
 
