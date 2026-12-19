@@ -41,6 +41,7 @@ export function useDerivedComposerState(input: DerivedComposerStateInput) {
     linkDebouncedQuery,
     linkDirectItem,
     linkItems,
+    linkedGitLabMR,
     linkedIssue,
     linkedPR,
     linkedWorkItem,
@@ -189,9 +190,10 @@ export function useDerivedComposerState(input: DerivedComposerStateInput) {
         prompt: agentPrompt,
         linkedIssueNumber: parsedLinkedIssueNumber,
         linkedPR,
+        linkedGitLabMR,
         fallbackName: fallbackCreatureName
       }),
-    [agentPrompt, fallbackCreatureName, linkedPR, name, parsedLinkedIssueNumber]
+    [agentPrompt, fallbackCreatureName, linkedGitLabMR, linkedPR, name, parsedLinkedIssueNumber]
   )
 
   // Why: Jira/Linear use sentinel numbers that are invalid in legacy {{issue}} templates.

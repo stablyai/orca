@@ -72,6 +72,7 @@ export function useComposerExternalSync(target: ComposerTargetState): ComposerEx
   })
   const githubSubmitResolution = useGitHubSubmitResolution({
     branchAutoNameRef: target.asyncComposerState.branchAutoNameRef,
+    branchNameOverride: target.workspaceIdentityState.branchNameOverride,
     folderSourceRepos: target.runtimeTargetSelection.folderSourceRepos,
     isProjectGroupTarget: target.runtimeTargetSelection.isProjectGroupTarget,
     lastAutoNameRef: target.asyncComposerState.lastAutoNameRef,

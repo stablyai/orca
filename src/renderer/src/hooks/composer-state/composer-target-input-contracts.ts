@@ -35,6 +35,7 @@ export type DerivedComposerStateInput = Pick<
   | 'linkDebouncedQuery'
   | 'linkDirectItem'
   | 'linkItems'
+  | 'linkedGitLabMR'
   | 'linkedIssue'
   | 'linkedPR'
   | 'linkedWorkItem'

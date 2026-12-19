@@ -28,6 +28,7 @@ type QuickSubmitActionInput = Pick<
   | 'fallbackCreatureName'
   | 'isProjectGroupTarget'
   | 'isSubmissionCancelled'
+  | 'linkedGitLabMR'
   | 'linkedPR'
   | 'linkedWorkItem'
   | 'name'
@@ -59,6 +60,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
     fallbackCreatureName,
     isProjectGroupTarget,
     isSubmissionCancelled,
+    linkedGitLabMR,
     linkedPR,
     linkedWorkItem,
     name,
@@ -95,6 +97,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
         prompt: '',
         linkedIssueNumber: parsedLinkedIssueNumber,
         linkedPR,
+        linkedGitLabMR,
         fallbackName: fallbackCreatureName
       })
 
@@ -257,6 +260,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       fallbackCreatureName,
       isProjectGroupTarget,
       isSubmissionCancelled,
+      linkedGitLabMR,
       linkedPR,
       linkedWorkItem,
       name,
