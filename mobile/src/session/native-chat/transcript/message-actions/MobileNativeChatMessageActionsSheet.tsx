@@ -23,6 +23,7 @@ import {
   formatNativeChatQuote,
   NATIVE_CHAT_QUOTE_SOURCE_DATASET
 } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
+import { stripHiddenCharactersFromEdit } from '../../../../../../src/shared/text/prompt-hidden-characters'
 import { useMobileNativeChatSelectionQuote } from '../../composer/quotes/use-mobile-native-chat-selection-quote'
 import {
   ActionSheetContent,
@@ -241,7 +242,14 @@ export function MobileNativeChatMessageActionsSheet({
           onQuote={
             editDraft && message.role === 'assistant'
               ? (quote) =>
-                  editDraft((draft) => appendNativeChatQuote(draft, formatNativeChatQuote(quote)))
+                  editDraft(
+                    (draft) =>
+                      // The same strip as the composer's Quote tab, so no hidden instructions ride in.
+                      stripHiddenCharactersFromEdit(
+                        draft,
+                        appendNativeChatQuote(draft, formatNativeChatQuote(quote))
+                      ).text
+                  )
               : undefined
           }
           onClose={onClose}
