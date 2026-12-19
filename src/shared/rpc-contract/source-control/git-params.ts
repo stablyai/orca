@@ -125,12 +125,19 @@ export const GitBulkStage = lazyZodSchema(() =>
   })
 )
 
+export const GitBulkDiscard = lazyZodSchema(() =>
+  GitBulkPaths.extend({
+    stagedPaths: z.array(z.string().min(1, 'Missing file path')).optional()
+  })
+)
+
 export const GitPushTargetParam = lazyZodSchema(() =>
   z.object({
     remoteName: z.string(),
     branchName: z.string(),
     remoteUrl: z.string().optional(),
-    remoteCreated: z.boolean().optional()
+    remoteCreated: z.boolean().optional(),
+    localBranchName: z.string().optional()
   })
 )
 
@@ -144,7 +151,19 @@ export const GitPush = lazyZodSchema(() =>
 
 export const GitTargetedRemote = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    afterFetch: z.boolean().optional(),
+    forSync: z.boolean().optional(),
     pushTarget: GitPushTargetParam.optional()
+  })
+)
+
+export const GitUpstreamStatusParams = lazyZodSchema(() =>
+  GitTargetedRemote.extend({
+    // Optional and tolerant so older hosts strip it and unknown values degrade safely to exact verification.
+    divergedProbeMode: z
+      .unknown()
+      .transform((value) => (value === 'fast' ? 'fast' : value === 'exact' ? 'exact' : undefined))
+      .optional()
   })
 )
 

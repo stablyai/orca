@@ -21,10 +21,16 @@ const RELAY_HOSTS_BACKSTOP_POLL_MS = 60_000
 export type RelayHostsFeed = {
   /** `pushed`: the desktop publishes relayHostsChanged, so the feed may wait for it instead of polling. */
   subscribe: (listener: () => void, pushed: boolean) => () => void
+  /** Hears published snapshots without driving polling or changing push-event mode. */
+  observe: (listener: () => void) => () => void
   /** Without servers this phone pairs with directly: lists show those under that pairing alone. */
   getSnapshot: () => readonly MobileRelayHost[] | null
   /** Every relayed server, so a workspace already open under one keeps its route. */
   getAllSnapshot: () => readonly MobileRelayHost[] | null
+  /** `getAllSnapshot`, but kept while the paired computer is away, until a new list is read. */
+  getLastReadSnapshot: () => readonly MobileRelayHost[] | null
+  /** How often, and when last, a server turned ready since an earlier list. */
+  getServerReturns: (hostId: string) => { count: number; at: number } | undefined
   /** Answers from the snapshot while the desktop's notices keep it current; reads otherwise. */
   read: () => Promise<readonly MobileRelayHost[] | null>
   /** `read`, with servers this phone also pairs with directly, for rows an open route resolves. */
@@ -38,6 +44,8 @@ function createFeed(client: RpcClient): RelayHostsFeed {
   // Installations this phone pairs with directly; `listed` is `snapshot` without them.
   let direct: ReadonlySet<string> = new Set()
   let listed: readonly MobileRelayHost[] | null = null
+  let lastRead: readonly MobileRelayHost[] | null = null
+  const returns = new Map<string, { count: number; at: number }>()
   let inFlight: Promise<readonly MobileRelayHost[] | null> | null = null
   let lastReadAt = Number.NEGATIVE_INFINITY
   // Bumped on every drop, so a read from an earlier connection never lands.
@@ -45,6 +53,7 @@ function createFeed(client: RpcClient): RelayHostsFeed {
   let timer: ReturnType<typeof setTimeout> | null = null
   // Each listener with whether its desktop publishes relayHostsChanged.
   const listeners = new Map<() => void, boolean>()
+  const observers = new Set<() => void>()
   let stopEvents: (() => void) | null = null
   let streamLive = false
   // The last read failed, or a notice came during it, so its answer may already be old.
@@ -71,6 +80,14 @@ function createFeed(client: RpcClient): RelayHostsFeed {
     if (sameDirect && JSON.stringify(next) === JSON.stringify(snapshot)) {
       return
     }
+    for (const host of lastRead ? (next ?? []) : []) {
+      const before = lastRead?.find((entry) => entry.hostId === host.hostId)
+      if (host.relay === 'ready' && before?.relay !== 'ready') {
+        const count = (returns.get(host.hostId)?.count ?? 0) + 1
+        returns.set(host.hostId, { count, at: Date.now() })
+      }
+    }
+    lastRead = next ?? lastRead
     snapshot = next
     direct = nextDirect
     listed =
@@ -79,6 +96,11 @@ function createFeed(client: RpcClient): RelayHostsFeed {
       ) ?? null
     for (const listener of listeners.keys()) {
       listener()
+    }
+    for (const observer of Array.from(observers)) {
+      if (observers.has(observer)) {
+        observer()
+      }
     }
   }
   const stopTimer = (): void => {
@@ -214,8 +236,16 @@ function createFeed(client: RpcClient): RelayHostsFeed {
         }
       }
     },
+    observe: (listener) => {
+      observers.add(listener)
+      return () => {
+        observers.delete(listener)
+      }
+    },
     getSnapshot: () => listed,
     getAllSnapshot: () => snapshot,
+    getLastReadSnapshot: () => lastRead,
+    getServerReturns: (hostId) => returns.get(hostId),
     read,
     // A failed read answers null, never the previous list.
     readAll: () => read().then((hosts) => (hosts === null ? null : snapshot))

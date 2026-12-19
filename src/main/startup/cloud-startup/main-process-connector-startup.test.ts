@@ -90,7 +90,7 @@ vi.mock('../main-process-state', () => ({
   }
 }))
 
-vi.mock('../../connector-cloud/connector-host-install', async () => {
+vi.mock('../../bots/bot-subsystems', async () => {
   const { ConnectorCloud } = await import('../../connector-cloud/connector-cloud')
   return {
     installConnectorHost: ({ isFenced, userDataPath }: ConnectorHostOptions) => {
@@ -213,6 +213,7 @@ let seam: ReturnType<typeof fakeSeam>
 beforeEach(() => {
   vi.resetModules()
   fixture.userDataPath = mkdtempSync(join(tmpdir(), 'orca-cloud-quit-'))
+  fixture.connector = null
   fixture.account = 'ada'
   fixture.pollSignal = null
   fixture.sharesStopped = false
@@ -236,8 +237,8 @@ afterEach(() => {
 })
 
 async function install() {
-  const { installMainProcessConnectorCloud, fenceMainProcessCloudOnQuit } =
-    await import('./main-process-connector-startup')
+  const { installMainProcessConnectorCloud } = await import('./main-process-connector-startup')
+  const { fenceMainProcessCloudOnQuit } = await import('./cloud-lifecycle')
   const { startMainProcessRelayService } = await import('./main-process-relay-startup')
   const { mainProcessState: state } = await import('../main-process-state')
   const { installMainProcessQuitHandlers } = await import('../quit/main-process-quit')
@@ -265,6 +266,7 @@ async function install() {
     }
   }).dispose
   installMainProcessQuitHandlers()
+  await (await import('../../runtime/construction/bot-subsystems-slot')).loadBotSubsystems()
   installMainProcessConnectorCloud(false)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relay fixture reads only its install predicate.
   startMainProcessRelayService({} as never)
@@ -281,6 +283,28 @@ async function install() {
     probe: () => connector.call('/quit-control', undefined, z.object({ live: z.literal(true) }))
   }
 }
+
+it('connects a connector deferred until the bot subsystems load, and installs none once quit fenced', async () => {
+  const { installMainProcessConnectorCloud, connectMainProcessConnectorCloud } =
+    await import('./main-process-connector-startup')
+  const { loadBotSubsystems } = await import('../../runtime/construction/bot-subsystems-slot')
+  installMainProcessConnectorCloud(false)
+  connectMainProcessConnectorCloud()
+  expect(fixture.connector).toBeNull()
+  await loadBotSubsystems()
+  await vi.waitFor(() => expect(wire.requestsTo(CONNECTOR_PATHS.poll)).toHaveLength(1))
+
+  vi.resetModules()
+  fixture.connector = null
+  const startup = await import('./main-process-connector-startup')
+  const { fenceMainProcessCloudOnQuit } = await import('./cloud-lifecycle')
+  const slot = await import('../../runtime/construction/bot-subsystems-slot')
+  startup.installMainProcessConnectorCloud(false)
+  startup.connectMainProcessConnectorCloud()
+  fenceMainProcessCloudOnQuit()
+  await slot.loadBotSubsystems()
+  expect(fixture.connector).toBeNull()
+})
 
 it('keeps cloud and agent services through a quit veto and saves after a stop throws on update quit', async () => {
   const { window, webContents, disposeClose, connector, probe } = await install()

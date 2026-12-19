@@ -1,32 +1,33 @@
 // Main's surfaces kept per workspace across writes must equal surfaces projected afresh, or a pane main moved goes unpublished.
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import {
+  addTerminal,
   fleet,
   key,
   leaf
 } from '../../../persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture'
 import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
-import { WorkspaceSurfaceCache } from './terminal-surface-workspaces'
+import { surfaceDeltaBetween } from './terminal-surface-splice'
+import { projectWholePartitionSurfaces } from './terminal-surface-whole-projection'
+import { assembleWorkspaceSurfaces, WorkspaceSurfaceCache } from './terminal-surface-workspaces'
 import {
   loadWholePartition,
   reloadWorkspaces,
   type PartitionLoad
 } from './workspace-layout-partition-reload'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 const WRITES: LayoutCommand[] = [
   { type: 'renameTab', workspace: key(3), tabId: 't3', kind: 'custom', title: 'renamed' },
@@ -99,10 +100,47 @@ describe('main surfaces kept per workspace', () => {
     )!.load
     expect(kept.surfaces()).toBe(before)
   })
+
+  it('tracks consecutive incremental surface deltas', () => {
+    let session = fleet()
+    let load = loadWholePartition(LOCAL_EXECUTION_HOST_ID, session, nameBasedLoadContext())
+    const kept = indexOver(() => load)
+    const s0 = kept.surfaces()
+
+    const step1 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, WRITES[0]!)
+    session = step1.session!
+    load = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      load,
+      session,
+      new Set(step1.workspaces ?? []),
+      nameBasedLoadContext()
+    )!.load
+    const s1 = kept.surfaces()
+
+    const step2 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, WRITES[1]!)
+    session = step2.session!
+    load = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      load,
+      session,
+      new Set(step2.workspaces ?? []),
+      nameBasedLoadContext()
+    )!.load
+    const s2 = kept.surfaces()
+
+    const delta01 = surfaceDeltaBetween(s0, s1)
+    const delta12 = surfaceDeltaBetween(s1, s2)
+    expect(delta01).not.toBeNull()
+    expect(delta12).not.toBeNull()
+    expect(surfaceDeltaBetween(s0, s2)).toBeNull()
+    expect(delta01?.changedWorktreeId).toBe(key(3))
+    expect(delta12?.changedWorktreeId).toBe(key(4))
+  })
 })
 
-describe('main surfaces when only the whole projection is exact', () => {
-  it('drop the shares kept per workspace, so none outlives its workspace', () => {
+describe('main surfaces with spilled runtime tabs and duplicate tab IDs', () => {
+  it('keeps spilled runtime tabs incremental and drops cached shares only on duplicate owned tab IDs', () => {
     const load = loadWholePartition(LOCAL_EXECUTION_HOST_ID, fleet(), nameBasedLoadContext()).loaded
     const server = toRuntimeExecutionHostId('env-1')
     const hostIds: ExecutionHostId[] = [LOCAL_EXECUTION_HOST_ID, server]
@@ -113,9 +151,34 @@ describe('main surfaces when only the whole projection is exact', () => {
     const first = cache.shares(hostIds, [load, null], routes, false)!
     expect(cache.shares(hostIds, [load, null], routes, false)![0]).toBe(first[0])
 
-    // The server's partition lists local workspaces: only the whole projection is exact.
-    expect(cache.shares(hostIds, [load, load], routes, false)).toBeNull()
-    expect(cache.shares(hostIds, [load, null], routes, false)![0]).not.toBe(first[0])
+    // Identical redundant copies already held locally do not spill, so cached shares stay exact.
+    expect(cache.shares(hostIds, [load, load], routes, false)![0]).toBe(first[0])
+
+    // Spilled local tabs in a runtime:* partition stay incremental and match projectWholePartitionSurfaces.
+    const spilledShares = cache.shares(hostIds, [null, load], routes, false)
+    expect(spilledShares).not.toBeNull()
+    const assembledSpilled = assembleWorkspaceSurfaces(spilledShares!)
+    const wholeSpilled = projectWholePartitionSurfaces(hostIds, [null, load], routes, false)
+    expect(assembledSpilled.tabs).toEqual(wholeSpilled.tabs)
+    expect(assembledSpilled.leaves).toEqual(wholeSpilled.leaves)
+    expect([...assembledSpilled.paneFacts]).toEqual([...wholeSpilled.paneFacts])
+    expect([...assembledSpilled.worktreeIds]).toEqual([...wholeSpilled.worktreeIds])
+    // Spill shares are cached across unchanged reads.
+    expect(cache.shares(hostIds, [null, load], routes, false)![0]).toBe(spilledShares![0])
+
+    // Duplicate tab id across two owned partitions still forces whole projection and clears cached shares.
+    const sshHost: ExecutionHostId = 'ssh:dup-1'
+    const dupSession = emptyMultiHostSession()
+    const dupWs = key(99)
+    addTerminal(dupSession, dupWs, 't3', [leaf(991)])
+    const dupLoad = loadWholePartition(sshHost, dupSession, nameBasedLoadContext()).loaded
+    const dupRoutes = new Map(routes)
+    dupRoutes.set(dupWs, sshHost)
+    const beforeDup = cache.shares(hostIds, [load, null], routes, false)![0]
+    expect(
+      cache.shares([LOCAL_EXECUTION_HOST_ID, sshHost], [load, dupLoad], dupRoutes, false)
+    ).toBeNull()
+    expect(cache.shares(hostIds, [load, null], routes, false)![0]).not.toBe(beforeDup)
   })
 
   it('falls back to whole projection when two replaced workspaces gain the same new tab id in one batch', () => {
@@ -171,3 +234,15 @@ describe('main surfaces when only the whole projection is exact', () => {
     expect(surfaces.tabs.filter((tab) => tab.tabId === sharedTabId)).toHaveLength(1)
   })
 })
+
+function emptyMultiHostSession(): WorkspaceSessionState {
+  return {
+    ...getDefaultWorkspaceSession(),
+    unifiedTabs: {},
+    tabGroups: {},
+    tabGroupLayouts: {},
+    activeTabIdByWorktree: {},
+    activeGroupIdByWorktree: {},
+    activeTabTypeByWorktree: {}
+  }
+}

@@ -1,4 +1,4 @@
-import type { BotPictureRevision } from '../../../shared/bot-avatar'
+import { type BotPictureRevision, uploadAvatar } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { pairedHostAvatarPng } from '@/components/bots/bot-avatar-upload'
@@ -50,10 +50,31 @@ export async function readBotGenerationRevision(
   return token
 }
 
+export type BotAvatarUploadRead = { png: string | null; verified: boolean }
+
 /** The uploaded picture as base64 PNG, or null when the bot has none. */
 export async function readBotAvatarPng(bot: BotRef): Promise<string | null> {
   const { png } = await callBotRpc<{ png: string | null }>(bot, 'bots.avatar.read', {
     botId: bot.id
   })
   return png
+}
+
+/** The uploaded picture verified against the host's stored avatar label when available. */
+export async function readBotAvatarUpload(
+  bot: BotRef,
+  expectedVersion: string
+): Promise<BotAvatarUploadRead> {
+  const { png, avatar } = await callBotRpc<{ png: string | null; avatar?: string | null }>(
+    bot,
+    'bots.avatar.read',
+    { botId: bot.id }
+  )
+  if (avatar !== undefined) {
+    if (png !== null && avatar !== uploadAvatar(expectedVersion)) {
+      throw new Error('bot_avatar_changed')
+    }
+    return { png, verified: true }
+  }
+  return { png, verified: false }
 }

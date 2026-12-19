@@ -33,7 +33,7 @@ export function spawnSystemSsh(
   target: SshTarget,
   options?: SystemSshBuildArgsOptions
 ): SystemSshProcess {
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error(
       'No system ssh binary found. Install OpenSSH to use FIDO2 keys or ControlMaster.'
@@ -43,7 +43,8 @@ export function spawnSystemSsh(
   const args = buildSshArgs(target, options)
   const proc = spawn(sshPath, args, {
     stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true
+    windowsHide: true,
+    ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
   })
 
   return wrapChildProcess(proc)
@@ -54,7 +55,7 @@ export function spawnSystemSshCommand(
   command: string,
   options?: SystemSshCommandOptions
 ): SystemSshCommandChannel {
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error(
       'No system ssh binary found. Install OpenSSH to use ProxyUseFdpass, FIDO2 keys, or ControlMaster.'
@@ -67,7 +68,8 @@ export function spawnSystemSshCommand(
       : wrapRemoteCommandForPosixShell(command, { compress: options?.compressCommand === true })
   const proc = spawn(sshPath, [...buildSshArgs(target, options), remoteCommand], {
     stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true
+    windowsHide: true,
+    ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
   })
   const channel = wrapCommandProcess(proc)
   if (options?.closeStdin) {

@@ -286,6 +286,8 @@ export function createReportContinuationRig() {
     journalDb: backing.journalDb,
     admitMessage,
     buildRealWorkerDoneBody: backing.buildRealWorkerDoneBody,
+    seam: () => seam,
+    chatHost: host.chat,
     startTurn,
     endTurn,
     simulateRestartAfterCut,

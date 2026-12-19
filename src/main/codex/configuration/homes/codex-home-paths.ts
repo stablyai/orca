@@ -84,9 +84,10 @@ export function getOrcaUserDataPath(): string {
     return join(homedir(), 'Library', 'Application Support', 'orca')
   }
   if (process.platform === 'win32') {
-    return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'orca')
+    return join(process.env.APPDATA?.trim() || join(homedir(), 'AppData', 'Roaming'), 'orca')
   }
-  return join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'orca')
+  const xdgConfigHome = process.env.XDG_CONFIG_HOME
+  return join(xdgConfigHome?.trim() ? xdgConfigHome : join(homedir(), '.config'), 'orca')
 }
 
 export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string): void {

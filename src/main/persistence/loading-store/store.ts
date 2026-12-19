@@ -14,22 +14,28 @@ import {
   type StoreDomains,
   type StoreDomainOperations
 } from './store-domain-composition'
+import type { ReadonlyAutomationRun } from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
-import { trackIndexedWorktreeMetaRecord } from './worktree-metadata/worktree-meta-structure-index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { trackIndexedWorktreeMetaState } from './worktree-metadata/worktree-meta-structure-index'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
+import { enqueuePrimaryStateOperation } from './profile-writing/primary-state-writes'
+import { isMissingWorkerBundleError } from '../profile-state/writer/profile-state-writer-errors'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
-import { initializeLoadedDurableSessionDomains } from './profile-writing/primary-state-write-runtime'
+import {
+  initializeLoadedDurableSessionDomains,
+  retireWorkerAuthorityForMissingBundle
+} from './profile-writing/primary-state-write-runtime'
 import {
   migrateLegacyOpenCodeGoApiKey,
   type OpenCodeGoApiKeyTarget
 } from './profile-loading/legacy-opencode-go-api-key-migration'
 import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/profile-state-database-quarantine'
-import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace-state'
 import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
 import {
   beginProfileStateMaintenance,
@@ -45,7 +51,7 @@ import type {
 } from './profile-writing/profile-state-authority'
 
 export type StoreOptions = StoreRuntimeOptions & {
-  initializeHomeWorkspace?: boolean
+  initialHomeProject?: Repo
   assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
   serializedState?: string
   collectUnboundPaneAlias?: (entry: ProfileStateStartupPaneAlias) => void
@@ -95,7 +101,7 @@ export class Store {
     this.domains = createStoreDomains(this.runtime)
     installStoreDomainContexts(this, this.domains)
     this.runtime.flushOrThrow = () => this.flushOrThrow()
-    this.runtime.runDurableMutation = (mutate) => this.runDurableMutation(mutate)
+    this.runtime.runDurableMutation = (mutate, options) => this.runDurableMutation(mutate, options)
     let loaded: PersistedState
     let profileDocumentExisted = true
     if (options.profileStateAuthority !== undefined) {
@@ -129,8 +135,8 @@ export class Store {
     const movedReadMarks = moveChatReadMarksAtLoad(normalized.state)
     let initialState = movedReadMarks
     // Only a missing desktop profile document receives initial data; empty saved profiles stay empty.
-    if (options.initializeHomeWorkspace && !profileDocumentExisted) {
-      initialState = createInitialHomeWorkspaceState(initialState)
+    if (options.initialHomeProject && !profileDocumentExisted) {
+      initialState = createInitialHomeWorkspaceState(initialState, options.initialHomeProject)
       this.runtime.loadNeedsSave = true
     }
     this.state = initialState
@@ -144,7 +150,7 @@ export class Store {
     // Removal paths require registration; load must sweep residue whose owning repo is already gone.
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
     // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && !options.skipLayoutOwnerLoadRepairs) {
+    if (!options.skipLayoutOwnerLoadRepairs) {
       dropInvalidWorkspaceLayoutsAtLoad(this, this.state)
       this.state = repairPersistedTabTerminalPanes(this.state)
       this.runtime.state = this.state
@@ -179,7 +185,7 @@ export class Store {
         profileDocumentExisted
       )
     }
-    trackIndexedWorktreeMetaRecord(this.state.worktreeMeta)
+    trackIndexedWorktreeMetaState(this.state)
   }
 
   /** Retain the legacy settings key until migration to the main-owned store succeeds. */
@@ -209,6 +215,28 @@ export class Store {
     }
   }
 
+  verifyPersistedRevision(): Promise<void> {
+    return enqueuePrimaryStateOperation(this, async () => {
+      const authority = this.runtime.profileStateAuthority
+      if (!authority?.assertCurrentRevision || this.runtime.writesFrozen) {
+        throw new Error('Profile revision unavailable')
+      }
+      try {
+        await authority.assertCurrentRevision()
+      } catch (error) {
+        if (
+          authority.asynchronous &&
+          isMissingWorkerBundleError(error) &&
+          (await retireWorkerAuthorityForMissingBundle(this.runtime, authority))
+        ) {
+          // initializeFromRevision() already verified the on-disk revision during retirement.
+          return
+        }
+        throw error
+      }
+    })
+  }
+
   peekWorktreeMetaForHost(
     worktreeId: string,
     executionHostId: ExecutionHostId
@@ -229,6 +257,11 @@ export class Store {
       throw new Error('SQLite profile-state quarantine is unavailable')
     }
     return authority.quarantineDatabase(quarantineRoot, reason)
+  }
+
+  /** Unsorted internal view. Run writes replace the array, so identity tracks history changes. */
+  getAutomationRunsSnapshot(): readonly ReadonlyAutomationRun[] {
+    return this.runtime.state.automationRuns
   }
 
   isAutomationStorageUnverified(): boolean {

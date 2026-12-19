@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { join, resolve as resolvePath } from 'node:path'
 import {
   getSystemCodexHomePath,
@@ -29,12 +30,18 @@ import {
   readCodexModelsCacheStat,
   type CodexAccountReadKind
 } from './codex-models-cache-freshness'
-import { codexProjectConfigIsolationArgs } from './codex-project-config-isolation'
+import {
+  codexProjectConfigIsolationArgs,
+  isolatedCatalogConfigDigest
+} from './codex-project-config-isolation'
 import { applyCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
+import { readCodexTopLevelString } from '../../configuration/toml/config-toml-top-level-string'
+import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 import {
   resolveCodexStructuredInvocation,
   type CodexStructuredInvocationDeps
 } from '../launch/codex-structured-launch-resolution'
+import { observeCodexCatalogCliVersion } from '../launch/codex-launched-cli-freshness'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type {
   AgentModelCatalogProgress,
@@ -126,6 +133,14 @@ export function createCodexModelCatalogProbe(
         cwd: listIn ?? process.cwd(),
         env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
         configFiles: [join(sourceHome, 'config.toml')],
+        ...(cwd && listIn === cwd ? { configDigest: isolatedCatalogConfigDigest } : {}),
+        // Codex resolves the catalog file against config.toml's folder and reads it at launch.
+        // Its `~` is $HOME on POSIX but the profile folder on Windows, where HOME is ignored.
+        referencedFileFor: (bytes) => {
+          const path = readCodexTopLevelString(bytes.toString('utf8'), 'model_catalog_json')
+          const home = process.platform === 'win32' ? homedir() : (environment?.HOME ?? homedir())
+          return path ? resolvePath(sourceHome, expandLeadingHomePath(path, home)) : undefined
+        },
         credentialFiles: [...new Set([sourceHome, accountHomePath])].map((home) =>
           join(home, 'auth.json')
         )
@@ -152,7 +167,10 @@ export function createCodexModelCatalogProbe(
               ? listing.models
               : applyCodexConfiguredLaunchDefaults(listing.models, {
                   model: listing.configured?.model ?? null,
-                  effort: listing.configured?.effort ?? null
+                  effort: listing.configured?.effort ?? null,
+                  ...(listing.configured?.serviceTier
+                    ? { serviceTier: listing.configured.serviceTier }
+                    : {})
                 }),
             complete: listing.complete !== false,
             ...(listing.canPersistVerification === false ? { canPersistVerification: false } : {}),
@@ -175,6 +193,10 @@ export function createCodexModelCatalogProbe(
             ...(signal ? { signal } : {})
           },
           async (rpc) => {
+            observeCodexCatalogCliVersion(
+              { command, prefixArgs, cwd: listIn ?? launchDirectory ?? process.cwd() },
+              rpc.initializeResult
+            )
             let latest: Awaited<ReturnType<typeof fetchCodexModelCatalogListing>> | undefined
             let accountKnown = false
             let accountRead: CodexAccountReadKind = 'unknown'

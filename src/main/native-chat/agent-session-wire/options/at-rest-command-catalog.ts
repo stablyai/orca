@@ -215,6 +215,17 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
     entry.attempt = attempt
     const owns = (): boolean => !this.disposed && this.entries.get(entry.key) === entry
     const isCurrent = (): boolean => owns() && !attempt.signal.aborted
+    let staleWhileScanning = false
+    const stale = (): void => {
+      if (!owns() || entry.demand !== demand) {
+        return
+      }
+      if (entry.scanning) {
+        staleWhileScanning = true
+      } else {
+        this.scanInto(entry, record, false)
+      }
+    }
     const timer = setTimeout(
       () => attempt.abort(new Error('Command discovery timed out')),
       this.source.scanTimeoutMs ?? AT_REST_COMMANDS_TTL_MS
@@ -249,7 +260,16 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       }
       const stamped = await wait(stampBeforeScan(this.source.stamp, chat, cwd, attempt.signal))
       const answer = await wait(
-        this.source.scan(chat, cwd, isCurrent, entry.generation, attempt.signal, admitted, demand)
+        this.source.scan(
+          chat,
+          cwd,
+          isCurrent,
+          entry.generation,
+          attempt.signal,
+          admitted,
+          demand,
+          stale
+        )
       )
       attempt.signal.throwIfAborted()
       return { ...answer, stamped }
@@ -291,6 +311,9 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
         entry.attempt = undefined
         entry.scanning = false
         entry.settled.forEach((done) => done())
+        if (staleWhileScanning) {
+          stale()
+        }
       })
   }
 

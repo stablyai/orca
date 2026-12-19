@@ -18,6 +18,7 @@ import type {
   StagedRuntimeUploadSource as StagedExternalImportSource,
   RuntimeUploadFileStreamRequest
 } from '../../../shared/file-import/runtime-upload-staging-contract'
+import type { FileWatchApi } from '../../../shared/file-watch/file-watch-types'
 import type {
   LocalLogTailChangedPayload,
   LocalLogTailReadArgs,
@@ -56,7 +57,7 @@ export type ExportApi = {
 }
 
 export type FilesystemApi = {
-  fs: {
+  fs: FileWatchApi & {
     getPathForFile?: (file: File) => string
     prepareDroppedPaths: (args: PrepareDroppedPathsRequest) => Promise<PreparedDroppedPaths>
     readFileChunk: (args: {
@@ -195,7 +196,8 @@ export type FilesystemApi = {
       connectionId?: string
       access?: LocalFileAccess
       wakeWslDistro?: boolean
-    }) => Promise<PathStat>
+      includeFileIdentity?: boolean
+    }) => Promise<PathStat & { fileIdentity?: string }>
     /** Saves a JPEG converted from an attached HEIC/HEIF/TIFF where its chat keeps attachments. */
     saveConvertedImage: (args: {
       name: string
@@ -210,6 +212,11 @@ export type FilesystemApi = {
       path: string
       which: 'first' | 'deepest'
     }) => Promise<string | null>
+    /** Local only, per file: where a symlinked file below `rootPath` points when its target is inside the root, in the root's spelling; else null. */
+    resolveSymlinkedFiles: (args: {
+      rootPath: string
+      filePaths: string[]
+    }) => Promise<(string | null)[]>
     pathsExist?: (args: {
       filePaths: string[]
       connectionId?: string

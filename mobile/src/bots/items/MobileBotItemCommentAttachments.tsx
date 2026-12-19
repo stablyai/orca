@@ -24,7 +24,7 @@ import { MobileImageViewerActions } from '../../session/native-chat/visual/Mobil
 import type { MobileNativeChatImageSource } from '../../session/native-chat/visual/mobile-native-chat-image-preview'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
   useBotItemCommentHostImages,
@@ -266,9 +266,11 @@ export function MobileBotItemCommentAttachments({
   data,
   client,
   onOpenFile,
+  fontScale = 1,
   children
 }: MobileBotItemAttachmentSource & {
   data: Record<string, unknown>
+  fontScale?: number
   children?: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -277,6 +279,13 @@ export function MobileBotItemCommentAttachments({
   const { files } = botItemCommentFiles(typeof data.text === 'string' ? data.text : '')
   // Store paths read from the attachment store, which needs no workspace.
   const imageSource = useMemo(() => (client ? { client, worktreeId: '' } : null), [client])
+  const scaledFileName =
+    fontScale !== 1
+      ? {
+          fontSize: type.body.fontSize * fontScale,
+          lineHeight: type.body.lineHeight * fontScale
+        }
+      : null
   if (images.length === 0 && files.length === 0) {
     return children
   }
@@ -297,7 +306,7 @@ export function MobileBotItemCommentAttachments({
                 onPress={onOpenFile ? () => onOpenFile(path) : undefined}
                 accessibilityRole="link"
                 accessibilityLabel={name}
-                style={styles.fileName}
+                style={scaledFileName ? [styles.fileName, scaledFileName] : styles.fileName}
                 numberOfLines={1}
               >
                 {name}
@@ -323,18 +332,19 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   placeholder: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xs },
   image: { width: '100%', height: '100%' },
-  caption: { marginTop: 2, fontSize: typography.metaSize, color: colors.textMuted },
-  more: { fontSize: typography.metaSize, color: colors.textMuted },
+  caption: { ...type.meta, marginTop: 2, color: colors.textMuted },
+  more: { ...type.footnote, fontWeight: '500', color: colors.textMuted },
   files: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     columnGap: spacing.md,
-    rowGap: 4,
-    marginTop: spacing.xs
+    rowGap: spacing.sm,
+    marginTop: spacing.sm
   },
   fileName: {
+    ...type.body,
     flexShrink: 1,
-    fontSize: 13,
+    maxWidth: '100%',
     color: colors.accentBlue,
     textDecorationLine: 'underline'
   }

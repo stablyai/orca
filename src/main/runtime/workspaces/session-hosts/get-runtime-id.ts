@@ -13,6 +13,7 @@ import type { SleepingAgentSessionRecord } from '../../../../shared/agent-sessio
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { TerminalListHostScope } from '../../terminal/query/terminal-list-host-scope'
 import type { RuntimeWorkspaceSelectors } from '../workspace-selectors'
+import { twinRepoRouteListingToken } from './twin-repo-session-host'
 
 export abstract class OrcaRuntimeWithGetRuntimeId extends TerminalListHostScope {
   protected abstract buildResolvedWorktreeForHost(
@@ -31,6 +32,10 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends TerminalListHostScope 
     worktreeId: string
   ): WorkspaceSessionPartitionId | null {
     return this.workspaceSessions.tryGetHostId(worktreeId)
+  }
+
+  protected getTwinRepoRouteListingToken(): unknown {
+    return twinRepoRouteListingToken(this.store, this.resolvedWorktrees.peek()?.worktrees)
   }
 
   /** The machine a workspace's terminals run on, which a session partition is not always. */

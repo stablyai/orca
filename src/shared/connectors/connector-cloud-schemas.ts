@@ -8,6 +8,7 @@ import {
 import { WebhookNotice } from '../connector-webhook-contract'
 import { PrEvent } from '../connector-pr-event-contract'
 import { SHARE_DELIVERIES } from '../connector-share-contract'
+import { ItemAnswerDelivery } from '../connector-item-ask-contract'
 import { ConnectorAsker } from '../connector-asker-contract'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
@@ -69,15 +70,15 @@ const OptionalTurnAutomations = lazyZodSchema(() =>
 const OptionalAskedAt = lazyZodSchema(() => z.number().int().positive().optional().catch(undefined))
 
 // A choice button pressed on a bot's reply: its postId and 0-based choice index; absent from an older cloud.
-const OptionalChoiceRef = lazyZodSchema(() =>
-  z
-    .object({
-      postId: z.string().min(1).max(128),
-      index: z.number().int().nonnegative()
-    })
-    .optional()
-    .catch(undefined)
+export const ConnectorChoiceRef = lazyZodSchema(() =>
+  z.object({
+    postId: z.string().min(1).max(128),
+    index: z.number().int().nonnegative()
+  })
 )
+export type ConnectorChoiceRef = z.infer<typeof ConnectorChoiceRef>
+
+const OptionalChoiceRef = lazyZodSchema(() => ConnectorChoiceRef.optional().catch(undefined))
 
 const createDeliveryBase = () => ({
   deliveryId: z.string().min(1),
@@ -158,7 +159,9 @@ export const ConnectorDelivery = lazyZodSchema(() => {
       event: PrEvent
     }),
     // A shared bot's people (connector-share-contract.ts), on the share's own conversation.
-    ...SHARE_DELIVERIES
+    ...SHARE_DELIVERIES,
+    // A typed item-ask answer (connector-item-ask-contract.ts), on an isolated Slack delivery key.
+    ItemAnswerDelivery
   ])
 })
 export type ConnectorDelivery = z.infer<typeof ConnectorDelivery>

@@ -151,6 +151,26 @@ describe('workspace cleanup terminal recheck at removal', () => {
     expect(inspections).toBe(1)
   })
 
+  it('keeps an idle worker checkout when its dispatch opens before terminal teardown', async () => {
+    const result = await runCleanupScenario({
+      branch: 'bot/late-dispatch',
+      pr: makePR({ state: 'merged' }),
+      beforeRemove: ({ worktreeId, runtime }) => {
+        runtime
+          .getExistingOrchestrationDb()!
+          .db.prepare(`INSERT INTO worker_dispatches (dispatch_id, state, worktree_id)
+                    VALUES ('late-dispatch', 'ready', ?)`)
+          .run(worktreeId)
+      },
+      terminals: [{ paneKey: PANE_KEY, inspect: () => CLAUDE, agents: () => agentRow('done') }]
+    })
+    expect(result).toMatchObject({
+      outcome: { outcome: 'kept', keepCause: 'bot-work-active', keptOnRecheck: true },
+      ptysStopped: false
+    })
+    expect(existsSync(result.worktreePath)).toBe(true)
+  })
+
   it('still removes a checkout whose agent stays at its prompt', async () => {
     const result = await runWithTerminalChange(
       'bot/agent-idle',

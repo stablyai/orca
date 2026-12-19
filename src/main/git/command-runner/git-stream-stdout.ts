@@ -32,6 +32,7 @@ import {
   GitCommandTimeoutError,
   gitCommandTimeoutMs
 } from '../../../shared/git/commands/git-command-timeout'
+import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
@@ -61,9 +62,11 @@ function streamInSpan(
     if (checkoutRoutingReady) {
       await checkoutRoutingReady
     }
+    const disableOptionalLocks =
+      options.optionalLocksDisabled ?? classifyGitCommand(args) === 'read'
     // WSL command resolution forwards GIT_OPTIONAL_LOCKS from gitOptions.env into the guest command.
     const initialEnv =
-      options.optionalLocksDisabled && (options.wslDistro || isWslUncPath(options.cwd))
+      disableOptionalLocks && (options.wslDistro || isWslUncPath(options.cwd))
         ? gitOptionalLocksDisabledEnv(options.env)
         : options.env
     const gitOptions: GitExecOptions = {
@@ -109,16 +112,17 @@ function streamInSpan(
           gitOptions.env === undefined
             ? {
                 nonInteractive: true,
-                ...(options.optionalLocksDisabled ? { optionalLocksDisabled: true } : {})
+                ...(disableOptionalLocks ? { optionalLocksDisabled: true } : {})
               }
             : undefined
         const env =
           gitOptions.env === undefined
             ? undefined
-            : options.optionalLocksDisabled
+            : disableOptionalLocks
               ? gitOptionalLocksDisabledEnv(nonInteractiveGitEnv(gitOptions.env))
               : nonInteractiveGitEnv(gitOptions.env)
         const spawnOptions = {
+          ...(gitOptions.admissionTier ? { admissionTier: gitOptions.admissionTier } : {}),
           cwd: options.cwd,
           ...(env !== undefined ? { env } : {}),
           ...(gitEnvRecipe ? { gitEnvRecipe } : {}),

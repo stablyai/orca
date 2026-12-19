@@ -27,11 +27,12 @@ import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
 import * as ui from './claude-structured-plugin-ui-recovery'
 import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
+import { claudeBypassRefused } from '../permissions/claude-full-access-refusal'
 import {
   acceptsClaudeAcquisitionMessage,
   withoutKeptClaudeUsage,
   withClaudeAcquisitionUsage
-} from './claude-structured-acquisition-message'
+} from './claude-structured-acquisition-frames'
 
 export async function acquireClaudeSession({
   input,
@@ -181,7 +182,9 @@ export async function acquireClaudeSession({
       attempt
     })
     launched = withClaudeAcquisitionUsage(input, deps.bindAccountRateLimits, launch)
-    const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch)
+    const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch, () =>
+      liveSession ? claudeBypassRefused(liveSession) : false
+    )
     naming?.launch(launch)
     attempt.launch = launch
     observedLeafUuid = launch.resumeLeafUuid

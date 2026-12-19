@@ -2,7 +2,7 @@ import {
   appendDiagnosticBundleLines,
   type CrashReportDiagnosticBundle
 } from './crash-reporting-diagnostic-bundle'
-import { appendMinidumpSignatureLines } from './crash-report-signature-lines'
+import { appendCrashReportSignatureLines } from './crash-report-signature-lines'
 import { formatCrashReportExitCode } from './crash-report-exit-code'
 import { appendBoundaryAttributionLines } from './crash-report-attribution-lines'
 import type { CrashReportAttribution } from './react-update-depth-attribution'
@@ -162,7 +162,7 @@ function appendUserNotesLines(lines: string[], notes: string | undefined): void 
     return
   }
   const inputWasClamped = notes.length > MAX_USER_NOTES_SANITIZE_LENGTH
-  const boundedNotes = notes.slice(0, MAX_USER_NOTES_SANITIZE_LENGTH).trim()
+  const boundedNotes = sliceAtCodeUnitLimit(notes, MAX_USER_NOTES_SANITIZE_LENGTH).trim()
   if (!boundedNotes) {
     return
   }
@@ -206,7 +206,7 @@ export function formatCrashReportText(
   ]
 
   appendUserNotesLines(lines, notes)
-  appendMinidumpSignatureLines(lines, report.details)
+  appendCrashReportSignatureLines(lines, report)
   appendBoundaryAttributionLines(lines, report.details)
   appendDiagnosticBundleLines(lines, diagnosticBundle, sanitizeCrashReportString)
 

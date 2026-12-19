@@ -9,6 +9,7 @@ import { beginEdit, isTrackedEdit } from './gh-edit-task-record'
 import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page/github/mutations/task-page-github-dialog-state-authority'
 import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import { setGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
 import { parseGitHubItemRepository } from '../../../../../shared/github/work-items/work-item-target'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -17,6 +18,7 @@ import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-
 export type GHEditProjectRowPatch = {
   state?: GitHubWorkItem['state']
   labels?: string[]
+  labelColors?: Record<string, string>
   assignees?: string[]
 }
 
@@ -62,7 +64,10 @@ export function runGHEditStateChange({
   }
   // The record publishes Tasks copies; the dialog patches only its own state and Project origin row.
   const before = { ...item, state: localState }
-  const change = { state: newState }
+  const change = {
+    state: newState,
+    stateReason: newState === 'closed' ? (closeAction?.stateReason ?? null) : null
+  }
   // Set only for an edit a record owns from the start; it settles through that owner.
   let owner: ((success: boolean) => GitHubWorkItem) | undefined
   void run('state', {
@@ -121,6 +126,7 @@ export { closeGHEditAsDuplicate } from './gh-edit-close-as-duplicate'
 export function runGHEditLabelToggle({
   item,
   label,
+  labelColor,
   localLabels,
   itemNumber,
   itemRepoId,
@@ -134,6 +140,7 @@ export function runGHEditLabelToggle({
   onMutated
 }: GHEditMutationBase & {
   label: string
+  labelColor?: string
   localLabels: string[]
   onLabelsChange: (labels: string[]) => void
 }): void {
@@ -141,6 +148,11 @@ export function runGHEditLabelToggle({
   let settle: (success: boolean) => GitHubWorkItem = () => item
   const prevLabels = localLabels
   const newLabels = isAdding ? [...prevLabels, label] : prevLabels.filter((l) => l !== label)
+  let labelColorsPatch: Record<string, string> | undefined
+  if (isAdding && labelColor) {
+    labelColorsPatch = {}
+    setGitHubLabelColor(labelColorsPatch, label, labelColor)
+  }
 
   void run('labels', {
     mutate: () =>
@@ -155,10 +167,14 @@ export function runGHEditLabelToggle({
       }),
     onOptimistic: () => {
       settle = beginEdit({ ...item, labels: localLabels }, sourceContext, {
-        labels: { [label]: isAdding }
+        labels: { [label]: isAdding },
+        ...(labelColorsPatch ? { labelColors: labelColorsPatch } : {})
       })
       onLabelsChange(newLabels)
-      patchProjectRowIfNeeded({ labels: newLabels })
+      patchProjectRowIfNeeded({
+        labels: newLabels,
+        ...(labelColorsPatch ? { labelColors: labelColorsPatch } : {})
+      })
     },
     onRevert: () => {
       const current = settle(false)

@@ -1,8 +1,21 @@
 import { readActingSessionWorkspaceKey } from '../../rpc/orchestration/callers/orchestration-session-caller'
+import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import {
+  clearedInto,
+  readAgentSessionRecordStore
+} from '../../orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  chatPaneKey,
+  chatPaneKeySessionId
+} from '../../../../shared/agent-session/view/chat-pane-address'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import { readHostBotWorkspacePlace } from '../../../bots/bot-workspace-place'
-import { loadedBotGroupHomeFolderIds, groupHomeMemberBot } from '../../../bots/bot-group-runtime'
+import {
+  loadedBotGroupHomeFolderIds,
+  groupHomeMemberBot
+} from '../../../bots/bot-group-runtime-registry'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   botCreatedLineage,
@@ -24,6 +37,132 @@ type BotLineageDeps = LineageDeps & {
     workspaceKey: string,
     sessionId?: string
   ) => { botId: string; folderWorkspaceId: string } | undefined
+  resolveOriginChatSessionId?: (sessionId: string) => string | undefined
+}
+
+const MAX_ORIGIN_CHAT_HOPS = 8
+
+function chatClearChainSessionIds(rootId: string, extraSessionId?: string): string[] {
+  const store = readAgentSessionRecordStore()
+  const ids = new Set<string>([rootId])
+  if (extraSessionId) {
+    ids.add(extraSessionId)
+  }
+  if (!store) {
+    return [...ids]
+  }
+  let cursor: string | null = rootId
+  while (cursor) {
+    const record = store.getRecord(cursor)
+    const next = record ? clearedInto(record) : null
+    if (!next || ids.has(next)) {
+      break
+    }
+    ids.add(next)
+    cursor = next
+  }
+  return [...ids]
+}
+
+/** Resolves a bot-home session to its initiating visible chat root, walking past hidden dispatched worker chats. */
+function resolveVisibleOriginChatSessionId(
+  sessionId: string,
+  getDb: LineageDeps['getDb']
+): string | undefined {
+  const rootOf = createChatOrcaSessionIdResolver()
+  let current = rootOf(sessionId)
+  const db = getDb()
+  if (!db) {
+    return current
+  }
+  const isChatDeleted = (id: string): boolean =>
+    getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(id) ?? false
+  const isStarter = (sessions: readonly string[], panes: readonly string[]): boolean => {
+    const rows = db.db
+      .prepare(
+        `SELECT assignee_orca_session_id FROM dispatch_contexts
+         WHERE creator_orca_session_id IN (SELECT value FROM json_each(?1))
+            OR creator_pane_key IN (SELECT value FROM json_each(?2))
+         UNION ALL
+         SELECT NULL AS assignee_orca_session_id FROM remote_dispatches
+         WHERE creator_orca_session_id IN (SELECT value FROM json_each(?1))
+            OR creator_pane_key IN (SELECT value FROM json_each(?2))`
+      )
+      .all(JSON.stringify(sessions), JSON.stringify(panes))
+    return rows.some(
+      (row) =>
+        typeof row === 'object' &&
+        row !== null &&
+        (!('assignee_orca_session_id' in row) ||
+          typeof row.assignee_orca_session_id !== 'string' ||
+          !isChatDeleted(row.assignee_orca_session_id))
+    )
+  }
+  const seen = new Set<string>([current])
+  let pendingPaneKey: string | null = null
+  for (let hop = 0; hop < MAX_ORIGIN_CHAT_HOPS; hop += 1) {
+    let row: unknown
+    if (pendingPaneKey === null) {
+      const sessions = chatClearChainSessionIds(current, hop === 0 ? sessionId : undefined)
+      const panes = sessions.map(chatPaneKey)
+      // `partitionWorkerChats` keeps a worker chat visible once it starts a non-deleted dispatch.
+      if (isStarter(sessions, panes)) {
+        return current
+      }
+      row = db.db
+        .prepare(
+          `SELECT creator_orca_session_id, creator_pane_key FROM dispatch_contexts
+           WHERE assignee_orca_session_id IN (SELECT value FROM json_each(?1))
+              OR assignee_pane_key IN (SELECT value FROM json_each(?2))
+           ORDER BY rowid DESC LIMIT 1`
+        )
+        .get(JSON.stringify(sessions), JSON.stringify(panes))
+      if (!row || typeof row !== 'object') {
+        return current
+      }
+    } else {
+      row = db.db
+        .prepare(
+          `SELECT creator_orca_session_id, creator_pane_key FROM dispatch_contexts
+           WHERE assignee_pane_key = ?
+           ORDER BY rowid DESC LIMIT 1`
+        )
+        .get(pendingPaneKey)
+      if (!row || typeof row !== 'object') {
+        return undefined
+      }
+    }
+    const creatorSession =
+      'creator_orca_session_id' in row &&
+      typeof row.creator_orca_session_id === 'string' &&
+      row.creator_orca_session_id.length > 0
+        ? row.creator_orca_session_id
+        : null
+    const creatorPane =
+      'creator_pane_key' in row &&
+      typeof row.creator_pane_key === 'string' &&
+      row.creator_pane_key.length > 0
+        ? row.creator_pane_key
+        : null
+    const resolvedCreator =
+      creatorSession ?? (creatorPane ? chatPaneKeySessionId(creatorPane) : null)
+    if (resolvedCreator) {
+      const next = rootOf(resolvedCreator)
+      if (seen.has(next)) {
+        return undefined
+      }
+      seen.add(next)
+      current = next
+      pendingPaneKey = null
+      continue
+    }
+    if (!creatorPane || seen.has(`pane:${creatorPane}`)) {
+      return undefined
+    }
+    seen.add(`pane:${creatorPane}`)
+    pendingPaneKey = creatorPane
+  }
+  return undefined
 }
 
 /** Lineage + durable `botOwner` stamping from the actor issuing a create. */
@@ -45,7 +184,9 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
       getSessionWorkspaceKey: (id) => readActingSessionWorkspaceKey(runtime, id, 'worktree.create'),
       groupHomeMemberBot: (key, sessionId) =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forRuntime is called only on OrcaRuntimeService.
-        groupHomeMemberBot(runtime as unknown as OrcaRuntimeService, key, sessionId)
+        groupHomeMemberBot(runtime as unknown as OrcaRuntimeService, key, sessionId),
+      resolveOriginChatSessionId: (sessionId) =>
+        resolveVisibleOriginChatSessionId(sessionId, deps.getDb)
     })
   }
 
@@ -61,7 +202,8 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
     const actor = await resolveBotOwnerForActorWorkspace(workspaceId, callerAgentSessionId, {
       getStore: () => this.botDeps.getStore(),
       readStoreInstallationId: () => this.readStoreInstallationId(),
-      groupHomeMemberBot: this.botDeps.groupHomeMemberBot
+      groupHomeMemberBot: this.botDeps.groupHomeMemberBot,
+      resolveOriginChatSessionId: this.botDeps.resolveOriginChatSessionId
     })
     return actor?.botOwner
   }
@@ -75,7 +217,8 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
         getStore: () => this.botDeps.getStore(),
         getSessionWorkspaceKey: (id) => this.botDeps.getSessionWorkspaceKey(id),
         readStoreInstallationId: () => this.readStoreInstallationId(),
-        groupHomeMemberBot: this.botDeps.groupHomeMemberBot
+        groupHomeMemberBot: this.botDeps.groupHomeMemberBot,
+        resolveOriginChatSessionId: this.botDeps.resolveOriginChatSessionId
       },
       resolveParent: (selector) => this.resolveParent(selector),
       showCallerTerminal: (handle) => this.botDeps.showTerminal(handle)
@@ -93,6 +236,19 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
           childHostId
         )
       : resolution
-    return botCaller.botOwner ? { ...placed, botOwner: botCaller.botOwner } : placed
+    const botOwner = botCaller.botOwner
+      ? input.noParent === true
+        ? (({ originChatSessionId: _origin, ...rest }) => ({
+            ...rest,
+            placement: 'top-level' as const
+          }))(botCaller.botOwner)
+        : botCaller.botOwner
+      : undefined
+    const provenance = resolution.orchestrationProvenance
+    return {
+      ...placed,
+      ...(botOwner ? { botOwner } : {}),
+      ...(provenance ? { orchestrationProvenance: provenance } : {})
+    }
   }
 }

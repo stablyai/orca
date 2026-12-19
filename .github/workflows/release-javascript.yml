@@ -118,7 +118,10 @@ jobs:
           fi
           node "$RELEASE_JAVASCRIPT_ARTIFACT" pack
 
+      # The session reads out/mobile-web while the upload reads the completed archive.
       - uses: actions/upload-artifact@v7
+        id: upload-javascript
+        background: true
         if: steps.source.outputs.supported == 'true'
         with:
           name: release-javascript
@@ -129,8 +132,15 @@ jobs:
 
       - wait: webkit-install
 
+      - uses: ./.github/actions/check-windows-titlebar
+        id: windows-titlebar
+        background: true
+        if: steps.source.outputs.supported == 'true' && !inputs.dev_build && hashFiles('.github/actions/check-windows-titlebar/action.yml') != ''
+
       # Every release package waits for this job; older release refs lack the check.
       - uses: ./.github/actions/check-mobile-web-session
         if: steps.source.outputs.supported == 'true' && !inputs.dev_build && hashFiles('.github/actions/check-mobile-web-session/action.yml') != ''
         env:
           ORCA_SKIP_WEBKIT_INSTALL: '1'
+
+      - wait: [upload-javascript, windows-titlebar]

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_START_GRACE_MS, judgeIdleAgentTurn } from './agent-turn-idle-verdict'
+import {
+  AGENT_START_GRACE_MS,
+  isTurnDoneSince,
+  judgeIdleAgentTurn
+} from './agent-turn-idle-verdict'
 
 const SENT_AT = 1_000_000
 
@@ -39,6 +43,124 @@ describe('an idle pane whose agent never reported status', () => {
         '$'
       ])
     ).toEqual({ kind: 'completed', interrupted: false })
+  })
+})
+
+describe('a pane whose localized POSIX shell refused the agent command', () => {
+  it.each([
+    'bash: claude: Kommando nicht gefunden.',
+    'bash: claude: Kommando nicht gefunden',
+    // bash 5.2 fr puts a no-break space before the colon; zh_TW uses a fullwidth colon.
+    'bash: claude : commande introuvable',
+    'bash: claude：指令找不到',
+    'bash: claude: comando non trovato',
+    'bash: claude: nie znaleziono polecenia',
+    '-bash: claude: 未找到命令',
+    'ksh: claude: not found'
+  ])('fails on %s', (refusal) => {
+    expect(judgeStatusFreePane(['$ claude "fix the build"', refusal, '$'])).toEqual({
+      kind: 'failed',
+      missingCommandLine: refusal
+    })
+  })
+
+  it.each([
+    'bash: rg: Kommando nicht gefunden',
+    'bash: /home/u/.claude/env: Datei oder Verzeichnis nicht gefunden',
+    'bash: cd: claude: Datei oder Verzeichnis nicht gefunden',
+    'bash: line 1: claude: Kommando nicht gefunden',
+    '│ bash: claude: Kommando nicht gefunden │',
+    "bash: syntax error near unexpected token `)'"
+  ])('still completes on %s', (line) => {
+    expect(judgeStatusFreePane([line, '$'])).toEqual({ kind: 'completed', interrupted: false })
+  })
+
+  it('fails when a two-line prompt follows the refusal', () => {
+    const refusal = 'bash: claude: Kommando nicht gefunden'
+    expect(judgeStatusFreePane(['$ claude "fix the build"', refusal, 'repo on main', '❯'])).toEqual(
+      { kind: 'failed', missingCommandLine: refusal }
+    )
+  })
+
+  it('still completes when the agent quoted a refusal above its own output', () => {
+    expect(
+      judgeStatusFreePane([
+        'The CI runner printed:',
+        'bash: claude: Kommando nicht gefunden',
+        'so claude is not on that PATH.',
+        '────────────────────',
+        '>',
+        '────────────────────'
+      ])
+    ).toEqual({ kind: 'completed', interrupted: false })
+  })
+
+  it('lets a fresh done report win over a refusal-shaped tail line', () => {
+    expect(
+      judgeIdleAgentTurn(
+        {
+          rows: [{ state: 'done', stateStartedAt: SENT_AT + 1 }],
+          sentAt: SENT_AT,
+          tail: ['bash: claude: Kommando nicht gefunden', '$'],
+          readAgentCommands: () => ['claude']
+        },
+        SENT_AT + 1
+      )
+    ).toEqual({ kind: 'completed', interrupted: false })
+  })
+})
+
+describe('a pane whose localized fish refused the agent command', () => {
+  it.each([
+    // Default handler: zh_CN 4.1 (ASCII colon), zh_CN 4.2+, zh_TW 4.2+, ja 4.6+.
+    'fish: 未知的命令:claude',
+    'fish: 未知的命令：claude',
+    'fish：未知命令：claude',
+    'fish: 不明なコマンド: claude',
+    // No-handler form; stock de and pt_BR print the English handler line.
+    'fish: Befehl nicht gefunden: claude',
+    'fish: Comando desconhecido: claude'
+  ])('fails on %s', (refusal) => {
+    expect(judgeStatusFreePane(['$ claude "fix the build"', refusal, '$'])).toEqual({
+      kind: 'failed',
+      missingCommandLine: refusal
+    })
+  })
+
+  it('fails when fish printed a backtrace for a staged launch', () => {
+    const refusal = 'fish：未知命令：claude'
+    expect(
+      judgeStatusFreePane([
+        "eval (string collect < '/tmp/orca-launch-0123456789abcdef.sh')",
+        refusal,
+        'fish：',
+        "claude 'fix the build",
+        '^~~~~^',
+        'repo on main',
+        '❯'
+      ])
+    ).toEqual({ kind: 'failed', missingCommandLine: refusal })
+  })
+
+  it.each(['fish: 未知的命令：rg', 'fish: 未知的命令：claude-work', 'fish: x: foo claude'])(
+    'still completes on %s',
+    (line) => {
+      expect(judgeStatusFreePane([line, '$'])).toEqual({ kind: 'completed', interrupted: false })
+    }
+  )
+
+  it.each([
+    [
+      'The CI runner printed:',
+      'fish: 未知的命令：claude',
+      'so claude is not on that PATH.',
+      '──',
+      '>',
+      '──'
+    ],
+    ['fish: 未知的命令：claude', 'fish:', 'claude example', 'Fixed the PATH.', 'Tests pass.', '$']
+  ])('still completes when the agent quoted a refusal above its own output', (...tail) => {
+    expect(judgeStatusFreePane(tail)).toEqual({ kind: 'completed', interrupted: false })
   })
 })
 
@@ -149,11 +271,23 @@ describe('a turn whose agent left background shells running', () => {
     })
   })
 
-  it('waits while a wake-up is owed or the hold is an earlier turn', () => {
+  it('waits while a wake-up is owed, mainAgent is absent, or the hold is an earlier turn', () => {
     expect(judge({ ...held, claudeTaskWakeupPending: 'notification' })).toEqual({ kind: 'wait' })
+    expect(judge({ ...held, mainAgent: undefined })).toEqual({ kind: 'wait' })
     expect(judge({ ...held, mainAgent: { ...lead, stateStartedAt: SENT_AT - 1 } })).toEqual({
       kind: 'wait'
     })
     expect(judge({ ...held, workingMode: undefined })).toEqual({ kind: 'wait' })
+    // A prior turn's background shell exiting after sentAt advances row.stateStartedAt but not mainAgent.
+    expect(
+      isTurnDoneSince(
+        {
+          state: 'done',
+          stateStartedAt: SENT_AT + 5,
+          mainAgent: { state: 'done', stateStartedAt: SENT_AT - 1 }
+        },
+        SENT_AT
+      )
+    ).toBe(false)
   })
 })

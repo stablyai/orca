@@ -8,6 +8,7 @@ import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useTeamStates,
   useTeamLabels,
@@ -28,7 +29,7 @@ export function useLinearIssueEditController({
 }: LinearIssueEditSectionProps) {
   const [labelPopoverOpen, setLabelPopoverOpen] = useState(false)
   const [estimatePopoverOpen, setEstimatePopoverOpen] = useState(false)
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const { isPending, run } = useImmediateMutation()
 
@@ -238,6 +239,7 @@ export function useLinearIssueEditController({
 
   return {
     layout,
+    dueDate: issue.dueDate,
     labelPopoverOpen,
     setLabelPopoverOpen,
     estimatePopoverOpen,

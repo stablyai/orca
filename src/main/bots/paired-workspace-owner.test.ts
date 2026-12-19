@@ -13,6 +13,7 @@ import {
   federatedAttachParent,
   resolveFederatedChildParent
 } from '../runtime/orchestration/legacy-remote-home/federated-worker-child-parent'
+import { launchFederatedWorkerAgent } from '../runtime/orchestration/legacy-remote/federated-worker-agent-launch'
 import { BotWorktreeLineageController } from '../runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller'
 import * as hostDescriptor from '../runtime/hosts/platform-probe/host-descriptor'
 import * as botChatSession from './bot-chat-session'
@@ -104,7 +105,7 @@ function makeMeta(id: string, overrides: Partial<WorktreeMeta> = {}): WorktreeMe
 }
 
 describe('paired-server durable workspace botOwner forwarding', () => {
-  it('enforces paired-only botOwner on worktree.create and normalizes how=created', () => {
+  it('enforces paired-only botOwner on worktree.create, normalizes how=created, and carries top-level placement', () => {
     const parsedCreate = WorktreeCreate.parse({
       repo: 'repo-demo',
       botOwner: { installationId: INST_BETA, botId: BOT_NOVA_ID, how: 'handed-over' }
@@ -117,6 +118,26 @@ describe('paired-server durable workspace botOwner forwarding', () => {
       botId: BOT_NOVA_ID,
       how: 'created'
     })
+
+    const parsedTopLevelCreate = WorktreeCreate.parse({
+      repo: 'repo-demo',
+      noParent: true,
+      botOwner: {
+        installationId: INST_BETA,
+        botId: BOT_NOVA_ID,
+        how: 'created',
+        placement: 'top-level'
+      }
+    })
+    expect(
+      buildManagedWorktreeCreateArgs(parsedTopLevelCreate, {}, { pairedDeviceId: 'dev-peer' })
+        .botOwner
+    ).toEqual({
+      installationId: INST_BETA,
+      botId: BOT_NOVA_ID,
+      how: 'created',
+      placement: 'top-level'
+    })
   })
 
   it('forwards botOwner on paired worker-start (new-child and new-top-level), blocks non-peer spoofing, and inherits on headless servers', async () => {
@@ -125,6 +146,7 @@ describe('paired-server durable workspace botOwner forwarding', () => {
       botId: BOT_NOVA_ID,
       how: 'created'
     }
+    const topLevelStamp: WorkspaceBotOwner = { ...stamp, placement: 'top-level' }
     const crossStoreParent = {
       installationId: INST_ALPHA,
       workspaceKey: folderWorkspaceKey(HOME_NOVA),
@@ -193,7 +215,7 @@ describe('paired-server durable workspace botOwner forwarding', () => {
         callerWorktreeId: 'peer',
         botOwner: { ...stamp, how: 'handed-over' }
       })
-    ).toEqual({ repoSelector: 'repo-demo', botOwner: stamp })
+    ).toEqual({ repoSelector: 'repo-demo', botOwner: topLevelStamp })
 
     expect(
       await resolveWorkerWorktreeCreationTarget({
@@ -233,7 +255,7 @@ describe('paired-server durable workspace botOwner forwarding', () => {
       callerTerminalHandle: 'term-remote-worker'
     })
     expect(subWorkerRes.kind).toBe('none')
-    expect(subWorkerRes.botOwner).toEqual(stamp)
+    expect(subWorkerRes.botOwner).toEqual(topLevelStamp)
   })
 
   it('stamps handed-over on paired servers via worktree.set and enforces paired-only handed-over', async () => {
@@ -324,12 +346,13 @@ describe('paired-server durable workspace botOwner forwarding', () => {
     })
   })
 
-  it('forwards botOwner in legacy federation for new-top-level from a worker workspace and stays compatible with older servers', async () => {
+  it('forwards botOwner with placement in legacy federation for new-top-level (worker and home) and stays compatible with older servers', async () => {
     const stamp: WorkspaceBotOwner = {
       installationId: INST_ALPHA,
       botId: BOT_NOVA_ID,
       how: 'created'
     }
+    const topLevelStamp: WorkspaceBotOwner = { ...stamp, placement: 'top-level' }
     const crossStoreParent = {
       installationId: INST_ALPHA,
       workspaceKey: folderWorkspaceKey(HOME_NOVA),
@@ -337,8 +360,9 @@ describe('paired-server durable workspace botOwner forwarding', () => {
       botOwned: true as const
     }
 
-    // Legacy federation new-top-level started from a bot's worker workspace (not its home) still forwards botOwner.
+    // Legacy federation new-top-level started from a bot's worker workspace or home forwards top-level botOwner without nesting.
     const workerWorktreeId = 'repo-demo::/work/wt-worker-caller'
+    const resolveCallerParentForAnotherStore = vi.fn()
     const resolvedFromWorker = await resolveFederatedChildParent({
       runtime: stub({
         bots: {
@@ -347,7 +371,7 @@ describe('paired-server durable workspace botOwner forwarding', () => {
         showTerminal: async () => ({ worktreeId: workerWorktreeId }),
         getOrchestrationDispatchAuthority: () => ({}),
         showManagedWorktree: async () => makeWorktreeRow(workerWorktreeId),
-        resolveCallerParentForAnotherStore: vi.fn(),
+        resolveCallerParentForAnotherStore,
         resolveActorBotOwner: vi.fn(async (id: string) =>
           id === workerWorktreeId ? stamp : undefined
         ),
@@ -359,8 +383,31 @@ describe('paired-server durable workspace botOwner forwarding', () => {
       serverCapabilities: ['worktree.lineage.crossMachine'],
       serverName: 'box-b'
     })
-    expect(resolvedFromWorker).toEqual({ botOwner: stamp })
-    expect(federatedAttachParent(resolvedFromWorker)).toEqual({ botOwner: stamp })
+    expect(resolvedFromWorker).toEqual({ botOwner: topLevelStamp })
+    expect(federatedAttachParent(resolvedFromWorker)).toEqual({ botOwner: topLevelStamp })
+
+    const resolvedFromHome = await resolveFederatedChildParent({
+      runtime: stub({
+        bots: {
+          list: () => [makeTestBot({ id: BOT_NOVA_ID, name: 'Nova', folderWorkspaceId: HOME_NOVA })]
+        },
+        showTerminal: async () => ({ worktreeId: `folder:${HOME_NOVA}` }),
+        getOrchestrationDispatchAuthority: () => ({
+          resolveSessionWorkspaceKey: () => `folder:${HOME_NOVA}`
+        }),
+        showManagedWorktree: vi.fn(),
+        resolveCallerParentForAnotherStore,
+        resolveActorBotOwner: vi.fn(async () => stamp),
+        getRuntimeId: () => 'rt-alpha'
+      }),
+      worktree: 'new-top-level',
+      from: 'orca_session_id:sess-nova',
+      callerSession: undefined,
+      serverCapabilities: ['worktree.lineage.crossMachine'],
+      serverName: 'box-b'
+    })
+    expect(resolvedFromHome).toEqual({ botOwner: topLevelStamp })
+    expect(resolveCallerParentForAnotherStore).not.toHaveBeenCalled()
 
     const parsedTopLevelAttach = FederationAttachStartParams.parse({
       runId: 'run-1',
@@ -373,7 +420,7 @@ describe('paired-server durable workspace botOwner forwarding', () => {
       repo: 'repo-demo',
       ...federatedAttachParent(resolvedFromWorker)
     })
-    expect(parsedTopLevelAttach.botOwner).toEqual(stamp)
+    expect(parsedTopLevelAttach.botOwner).toEqual(topLevelStamp)
 
     const attach = federatedAttachParent({
       crossStoreParent,
@@ -397,6 +444,14 @@ describe('paired-server durable workspace botOwner forwarding', () => {
       ...attach
     })
     expect(parsedAttach.botOwner).toEqual(stamp)
+
+    // Older servers without placement strip the new field while keeping installationId/botId/how.
+    const oldBotOwnerSchema = z.object({
+      installationId: z.string().min(1),
+      botId: z.string().min(1),
+      how: z.enum(['created', 'handed-over'])
+    })
+    expect(oldBotOwnerSchema.parse(topLevelStamp)).toEqual(stamp)
 
     // Older servers strip unknown botOwner while preserving crossStoreParent.botOwned.
     const oldServerSchema = z.object({
@@ -434,5 +489,35 @@ describe('paired-server durable workspace botOwner forwarding', () => {
     if (!('reason' in resolved)) {
       expect(resolved.botOwner).toEqual(stamp)
     }
+
+    // Paired federated worker launch stamps orchestrationProvenance and preserves top-level botOwner on create.
+    const createManagedWorktree = vi.fn(async (args: Record<string, unknown>) => ({
+      worktree: makeWorktreeRow('repo-demo::/work/wt-fed-top'),
+      startupTerminal: { handle: 'term-fed-1', id: 'term-fed-1' },
+      received: args
+    }))
+    await launchFederatedWorkerAgent({
+      runtime: stub({
+        showRepo: async () => ({ id: 'repo-demo', displayName: 'Demo', path: '/repos/demo' }),
+        createManagedWorktree,
+        listTerminals: async () => ({ terminals: [] }),
+        getStore: () => null
+      }),
+      db: stub({ recordRemoteAttachmentStage: vi.fn() }),
+      params: { ...parsedTopLevelAttach, name: 'fed-top-ws' },
+      agent: 'codex',
+      launchPreferences: undefined,
+      setupSource: 'federation',
+      effects: [],
+      onSetup: vi.fn(),
+      onStage: vi.fn()
+    })
+    expect(createManagedWorktree).toHaveBeenCalledWith(
+      expect.objectContaining({
+        botOwner: topLevelStamp,
+        orchestrationProvenance: { taskId: 'task-1', orchestrationRunId: 'run-1' },
+        lineage: { noParent: true }
+      })
+    )
   })
 })

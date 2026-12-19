@@ -7,10 +7,12 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { buildWorkspaceFileContextForFile } from '@/runtime/files/workspace-file-host-routing'
 import { searchRuntimeFiles } from '@/runtime/files/search/runtime-file-search-client'
 import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
 import type { DefinitionSearchHost } from './symbol-definition-resolver'
 import type { ResolvedEditorNavContext } from './monaco-navigation-providers'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
+import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
 
 export type NavigationModelContext = {
   worktreeId: string
@@ -75,10 +77,13 @@ export function registerNavigationModelContext(
 export function buildNavigationTargetUri(
   monaco: typeof Monaco,
   filePath: string,
+  worktreePath: string,
   worktreeId: string,
   runtimeEnvironmentId: string | null
 ): Monaco.Uri {
-  const normalizedPath = filePath.replace(/\\/g, '/')
+  const normalizedPath = isWindowsAbsolutePathLike(worktreePath)
+    ? filePath.replace(/\\/g, '/')
+    : filePath
   const leadingPath = normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`
   const scopeQuery = `wt=${encodeURIComponent(worktreeId)}&env=${encodeURIComponent(runtimeEnvironmentId ?? 'local')}`
   return monaco.Uri.from({
@@ -173,6 +178,10 @@ export function resolveModelNavContext(
     pathsExist: async (paths) => {
       const rows = await runtimePathsExist(fileContext, paths)
       return rows.map((row) => 'exists' in row && row.exists === true)
+    },
+    listDir: async (dirPath) => {
+      const entries = await readRuntimeDirectory(fileContext, dirPath)
+      return entries.map((entry) => ({ name: entry.name, isDirectory: entry.isDirectory }))
     }
   }
   return {

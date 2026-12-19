@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useEditablePluginCommands,
   usePluginCommands,
@@ -35,7 +35,7 @@ export function boardAwareInactiveActionIds(
 }
 
 export function useWorkspaceBoardAvailable(): boolean {
-  return useAppStore((state) => isWorkspaceBoardAvailable(state.settings))
+  return useAppStoreKey('settings', (settings) => isWorkspaceBoardAvailable(settings))
 }
 
 function useWithoutBoardAliases(commands: ActivePluginCommand[]): ActivePluginCommand[] {

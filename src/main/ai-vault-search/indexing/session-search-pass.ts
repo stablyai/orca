@@ -105,6 +105,11 @@ export async function runSessionSearchPass(
     const candidates = cohortAntigravityCandidatesByRoot(swept.candidates)
     const rows = new Map(store.files().map((row) => [row.path, row]))
     const overdue = args.readDeadline?.()
+    const recentPassCodexRoots = args.full
+      ? undefined
+      : swept.discoveries.flatMap((discovery) =>
+          discovery.agent === 'codex' && !discovery.orcaJournal ? [discovery.rootDir] : []
+        )
     let activeCandidateIndex = 0
     const createAdmittedPrefetchWindow = () => {
       const prefetchState = createAdmittedAntigravityPrefetchState()
@@ -139,6 +144,7 @@ export async function runSessionSearchPass(
             runSessionSearchIndexPass(store, candidates, {
               signal,
               rows,
+              recentPassCodexRoots,
               overdue,
               onCandidateIndex: (index) => {
                 activeCandidateIndex = index

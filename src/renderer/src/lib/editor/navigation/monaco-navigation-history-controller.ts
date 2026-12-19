@@ -1,8 +1,10 @@
 import type * as Monaco from 'monaco-editor'
 import { useAppStore } from '@/store/index'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { areSameFilePaths } from './definition-candidate-ranking'
+import { getNavigationModelContext } from './monaco-navigation-context'
 import { editorNavigationHistory, type EditorNavigationLocation } from './navigation-history'
 
 export type HistoryEditorContext = {
@@ -32,7 +34,10 @@ const IGNORED_CURSOR_SOURCES = new Set([
 let pendingRestoreTimer: number | null = null
 let pendingRestoreScope: { worktreeId: string; filePath: string } | null = null
 
-export function clearPendingNavigationRestore(): void {
+export function clearPendingNavigationRestore(scope?: typeof pendingRestoreScope): void {
+  if (scope !== undefined && pendingRestoreScope !== scope) {
+    return
+  }
   pendingRestoreScope = null
   if (pendingRestoreTimer !== null) {
     window.clearTimeout(pendingRestoreTimer)
@@ -40,13 +45,12 @@ export function clearPendingNavigationRestore(): void {
   }
 }
 
-function beginCrossFileRestore(worktreeId: string, filePath: string): void {
+function beginCrossFileRestore(worktreeId: string, filePath: string) {
   clearPendingNavigationRestore()
-  pendingRestoreScope = { worktreeId, filePath }
+  const scope = (pendingRestoreScope = { worktreeId, filePath })
   // Safety expiry in case the target editor was already mounted and no reveal callback fired.
-  pendingRestoreTimer = window.setTimeout(() => {
-    clearPendingNavigationRestore()
-  }, 500)
+  pendingRestoreTimer = window.setTimeout(() => clearPendingNavigationRestore(scope), 500)
+  return scope
 }
 
 function isPendingRestoreFor(worktreeId: string, filePath: string): boolean {
@@ -64,11 +68,87 @@ function resolveRuntimeEnvironmentId(worktreeId: string): string | null {
 function isProgrammaticJumpSource(source: string): boolean {
   return (
     source === 'quickOpen' ||
-    source === 'code.jump' ||
     source === 'editor.action.gotoLine' ||
     source.startsWith('code.') ||
     source.includes('Definition')
   )
+}
+
+/** Extracts 1-based line, column, and highlight span from a Monaco range or position. */
+export function extractTargetCoords(
+  selectionOrPosition: Monaco.IRange | Monaco.IPosition | undefined,
+  fallback: { line: number; column: number; matchLength: number }
+): { line: number; column: number; matchLength: number } {
+  const line =
+    selectionOrPosition && 'startLineNumber' in selectionOrPosition
+      ? selectionOrPosition.startLineNumber
+      : (selectionOrPosition?.lineNumber ?? fallback.line)
+  const column =
+    selectionOrPosition && 'startColumn' in selectionOrPosition
+      ? selectionOrPosition.startColumn
+      : (selectionOrPosition?.column ?? fallback.column)
+  const selectedSpan =
+    selectionOrPosition &&
+    'startLineNumber' in selectionOrPosition &&
+    selectionOrPosition.startLineNumber === selectionOrPosition.endLineNumber
+      ? selectionOrPosition.endColumn - selectionOrPosition.startColumn
+      : 0
+  return { line, column, matchLength: selectedSpan > 0 ? selectedSpan : fallback.matchLength }
+}
+
+/** Captures the active Monaco editor's cursor location for Back/Forward history origin tracking. */
+export function buildEditorOriginLocation(
+  source: Monaco.editor.ICodeEditor
+): EditorNavigationLocation | null {
+  const sourceModel = source.getModel()
+  const sourceContext = sourceModel ? getNavigationModelContext(sourceModel.uri.toString()) : null
+  const sourcePos = source.getPosition()
+  if (!sourceContext || !sourcePos) {
+    return null
+  }
+  return {
+    worktreeId: sourceContext.worktreeId,
+    filePath: sourceContext.filePath,
+    relativePath: sourceContext.relativePath,
+    runtimeEnvironmentId: resolveRuntimeEnvironmentId(sourceContext.worktreeId),
+    line: sourcePos.lineNumber,
+    column: sourcePos.column,
+    mode: sourceContext.mode ?? 'edit',
+    diffSide: sourceContext.diffSide
+  }
+}
+
+/** Handles same-file definition/Peek jumps while skipping duplicate history entries on unused declarations. */
+export function openSameFileNavigationJump(
+  source: Monaco.editor.ICodeEditor,
+  selectionOrPosition?: Monaco.IRange | Monaco.IPosition
+): boolean {
+  const origin = buildEditorOriginLocation(source)
+  if (!origin || !selectionOrPosition) {
+    return false
+  }
+  const { line, column } = extractTargetCoords(selectionOrPosition, {
+    line: origin.line,
+    column: origin.column,
+    matchLength: 0
+  })
+  const word = source
+    .getModel()
+    ?.getWordAtPosition({ lineNumber: origin.line, column: origin.column })
+  const sameWord =
+    origin.line === line &&
+    (origin.column === column ||
+      (Boolean(word) && column >= word!.startColumn && column <= word!.endColumn))
+  if (!sameWord) {
+    recordNavigationHistoryJump(origin, { ...origin, line, column })
+  }
+  editorNavigationHistory.runRestoring(() => {
+    const pos = { lineNumber: line, column }
+    source.setPosition(pos)
+    source.revealPositionInCenterIfOutsideViewport(pos)
+    source.focus()
+  })
+  return true
 }
 
 /** Records an explicit jump (e.g. Go to Definition / Peek navigation) from origin to destination. */
@@ -220,33 +300,35 @@ export function navigateEditorHistory(
     }
   }
 
-  beginCrossFileRestore(target.worktreeId, target.filePath)
-  const language = detectLanguage(target.relativePath)
-  const fileId = state.openFile(
-    {
-      filePath: target.filePath,
-      relativePath: target.relativePath,
-      worktreeId: target.worktreeId,
-      runtimeEnvironmentId: target.runtimeEnvironmentId,
-      language,
-      mode: 'edit'
-    },
+  const { filePath, relativePath, worktreeId, runtimeEnvironmentId, line, column } = target
+  const restoreScope = beginCrossFileRestore(worktreeId, filePath)
+  const language = detectLanguage(relativePath)
+  const opened = state.openFile(
+    { filePath, relativePath, worktreeId, runtimeEnvironmentId, language, mode: 'edit' },
     {
       focusEditor: true,
-      suppressActiveRuntimeFallback: target.runtimeEnvironmentId === null
+      suppressActiveRuntimeFallback: runtimeEnvironmentId === null,
+      requireSelectionForResult: true
     }
   )
-  if (language === 'markdown') {
-    state.setMarkdownViewMode(fileId, 'source')
+  const clearRestore = () => clearPendingNavigationRestore(restoreScope)
+  const reveal = (fileId: string | undefined): void => {
+    if (!fileId) {
+      return clearRestore()
+    }
+    if (lineRevealNeedsSourceView(filePath, language)) {
+      state.setMarkdownViewMode(fileId, 'source')
+    }
+    state.setPendingEditorReveal({
+      fileId,
+      filePath,
+      line,
+      column,
+      matchLength: 0,
+      lfPosition: true,
+      onApplied: clearRestore
+    })
   }
-  state.setPendingEditorReveal({
-    fileId,
-    filePath: target.filePath,
-    line: target.line,
-    column: target.column,
-    matchLength: 0,
-    lfPosition: true,
-    onApplied: clearPendingNavigationRestore
-  })
+  void (typeof opened === 'string' ? reveal(opened) : opened.then(reveal))
   return true
 }

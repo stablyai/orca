@@ -437,7 +437,7 @@ describe('orchestration send --for <question>', () => {
     expect(replies[0]?.body).toBe('Both repos look good.')
   })
 
-  it('still bounces when follow-ups omit --for and reminds with the real send --for option', async () => {
+  it('leaves workers unlinked and bounces once when follow-ups omit --for', async () => {
     const w1 = setupWorker(SESSION_Y, 'finished')
     const w2 = setupWorker(SESSION_W2, 'finished')
     const questionId = admitAndTakeQuestion('jinjing-unlinked')
@@ -456,14 +456,7 @@ describe('orchestration send --for <question>', () => {
     const d2 = String(followUp2.dispatchId)
     expect(h.db.getDispatchContextById(d1)?.for_message_id).toBeNull()
     expect(h.db.getDispatchContextById(d2)?.for_message_id).toBeNull()
-    expect(followUp1.openQuestion).toContain(
-      `orchestration send --to dispatch:${d1} --for ${questionId} --subject "<summary>"`
-    )
-    expect(followUp2.openQuestion).toContain(
-      `orchestration send --to dispatch:${d2} --for ${questionId} --subject "<summary>"`
-    )
 
-    // Worker-start's own reminder stays unchanged.
     const nativeSession = testOrcaSessionId('3d4e5f6a-7b8c-4d9e-0f1a-2b3c4d5e6f7a')
     h.records.set(nativeSession, sessionRecord(nativeSession))
     visible.add(nativeSession)
@@ -481,9 +474,7 @@ describe('orchestration send --for <question>', () => {
         )
       )
     )
-    expect(started.openQuestion).toBe(
-      `You have an open question from Ranger (${questionId}). If this worker is for it, add --for ${questionId}.`
-    )
+    expect(h.db.getDispatchContextById(String(started.dispatchId))?.for_message_id).toBeNull()
 
     // Nothing was auto-attached, so ending the bot's turn bounces immediately as unanswered.
     runningChats.delete(SESSION_X)
@@ -493,7 +484,6 @@ describe('orchestration send --for <question>', () => {
     expect(h.db.getBotRequestOutcome(questionId)).toBe('unanswered')
     const notices = askerMail(questionId)
     expect(notices).toHaveLength(1)
-    expect(notices[0]?.body).toContain('ended its turn without answering your question')
   })
 
   it('links a running worker on steer with --for, holds while busy, and tells once after it stops', async () => {

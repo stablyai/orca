@@ -7,15 +7,16 @@ import { localOrchestrationCliCommand } from '../../../../orchestration/workers/
 /** Warns, without blocking, when the sender wrote again after the message being answered and the
  *  replier has not answered that newer mail yet. Newer mail counts on the same thread, or anywhere
  *  between a worker and its coordinator on one Dispatch, since all of that pair's mail is one task;
- *  other pairs, such as two bots, carry unrelated topics and stay thread-scoped. */
+ *  other pairs, such as two bots or a worker asking a bot, carry unrelated topics and stay thread-scoped. */
 export function supersededReplyWarning(
   db: OrchestrationDb,
   original: Pick<MessageRow, 'id' | 'from_handle' | 'to_handle' | 'sequence' | 'thread_id'>
 ): SendRecipientWarning | undefined {
   const toWorkerMailbox = original.to_handle.startsWith('dispatch:')
-  const workerDispatchId = toWorkerMailbox
-    ? null
-    : (readMessageSenderDispatch(db, original.id)?.dispatchId ?? null)
+  const workerDispatchId =
+    toWorkerMailbox || db.getBotRequest(original.id)
+      ? null
+      : (readMessageSenderDispatch(db, original.id)?.dispatchId ?? null)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects these columns.
   const newer = db.db
     .prepare(

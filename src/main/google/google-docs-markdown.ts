@@ -1,6 +1,8 @@
 // Markdown to Docs edits, for `orca docs append` (the Docs API takes no Markdown): headings, bullet
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
+import { createMarkdownFenceTracker } from '../../shared/markdown/markdown-fence-scanner'
+import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 import { codeSpanEnds, matchLinkDestination } from './google-docs-markdown-scan'
 
 type Span = { start: number; end: number; bold?: true; italic?: true; code?: true; link?: string }
@@ -16,18 +18,15 @@ const LINK_LABEL = String.raw`\[((?:\\.|[^[\]\\])+)\]\(`
 const emphasisPattern = ({
   opener = '',
   closer = '',
-  boldStop = '',
-  italicStarGuard = ''
-}: { opener?: string; closer?: string; boldStop?: string; italicStarGuard?: string } = {}) =>
-  String.raw`\*\*${opener}((?:${boldStop}(?:\\.|[^\\]))+?)${closer}\*\*|(?<![\p{L}\p{M}\p{N}_])__${opener}((?:\\.|(?!__)[^\\])+?)${closer}__(?!_*[\p{L}\p{M}\p{N}])|${italicStarGuard}\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)${closer}\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)${closer}_(?!_*[\p{L}\p{M}\p{N}])`
+  boldStop = ''
+}: { opener?: string; closer?: string; boldStop?: string } = {}) =>
+  String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*${opener}((?:${boldStop}(?:\\.|[^\\]))+?)${closer}(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*|(?<![\p{L}\p{M}\p{N}_])__${opener}((?:\\.|(?!__)[^\\])+?)${closer}__(?!_*[\p{L}\p{M}\p{N}])|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)(?<!\s)(?!${GLOB_DOUBLE_STAR_PATTERN})\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)${closer}_(?!_*[\p{L}\p{M}\p{N}])`
 const INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern()}|${LINK_LABEL}`, 'gu')
-// Why: labels add CommonMark's flanking guards so `[*.ts and *.js](url)` stays literal as before.
 const LABEL_INLINE = new RegExp(
   `${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern({
     opener: String.raw`(?!\s)`,
     closer: String.raw`(?<!\s)`,
-    boldStop: String.raw`(?!\\?\s\*\*\S)`,
-    italicStarGuard: String.raw`(?<!\*)`
+    boldStop: String.raw`(?!\\?\s\*\*\S)`
   })}`,
   'gu'
 )
@@ -122,7 +121,7 @@ export function markdownToDocText(markdown: string): MarkdownText {
   const spans: Span[] = []
   const out: string[] = []
   let length = 0
-  let inCode = false
+  const fence = createMarkdownFenceTracker()
   // A soft-wrapped line continues the paragraph above it.
   let open = false
   const push = (line: string, style: Omit<Paragraph, 'start' | 'end'> = {}, raw = false) => {
@@ -137,8 +136,13 @@ export function markdownToDocText(markdown: string): MarkdownText {
     }
   }
   for (const line of lines) {
-    if (/^\s*```/.test(line)) {
-      inCode = !inCode
+    const trimmed = line.trim()
+    const inCode = fence.insideFence
+    if (!inCode || /^\s*(?:`{3,}|~{3,})[ \t]*$/.test(line)) {
+      // Docs accepts backticks at any indentation. Tildes follow the shared scanner.
+      fence.consume(trimmed.startsWith('```') ? trimmed : line.trimEnd())
+    }
+    if (inCode !== fence.insideFence) {
       open = false
       continue
     }
@@ -146,7 +150,6 @@ export function markdownToDocText(markdown: string): MarkdownText {
       push(line, {}, true)
       continue
     }
-    const trimmed = line.trim()
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
     if (

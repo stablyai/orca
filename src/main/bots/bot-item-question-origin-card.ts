@@ -1,132 +1,124 @@
-// Pure formatting and gating for an item's Needs-you Slack origin card: post id, 2-line card text,
-// button eligibility, settled text, and origin Slack channel thread matching.
+// Pure gating, legacy choice postId parsing, and exact Slack origin-thread matching for item asks.
 import { createHash } from 'node:crypto'
-import { BOT_ITEM_ASK_LIMITS, botItemQuestionLine } from '../../shared/bots/bot-item-ask'
-import { formatBotItemNumber, type BotItem } from '../../shared/bots/bot-items'
-import {
-  CONNECTOR_REPLY_CHOICE_MAX_CHARS,
-  CONNECTOR_REPLY_MAX_CHOICES
-} from '../../shared/connector-action-contract'
+import type { ConnectorChoiceRef } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
-import { slackPlaceOf, slackThreadRefOfLink } from '../../shared/connectors/slack-mirror-state'
+import {
+  slackPlaceOfConversation,
+  slackThreadUrl,
+  type SlackPlace
+} from '../../shared/connectors/slack-mirror-state'
 
-const MAX_QUESTION_LINE_CHARS = 140
-const MAX_BUTTON_CHOICES = Math.min(BOT_ITEM_ASK_LIMITS.options, CONNECTOR_REPLY_MAX_CHOICES)
+// Default off until the host opts in via Settings -> Experimental (`experimentalSlackQuestionCards`).
+export const BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED = false
+
+let readHostSlackQuestionCards: () => boolean = () => BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+
+/** Binds the live host setting reader (`experimentalSlackQuestionCards`); defaults to off. */
+export function installBotItemSlackQuestionCardsReader(read: () => boolean): void {
+  readHostSlackQuestionCards = read
+}
+
+export function botItemSlackQuestionCardsEnabled(): boolean {
+  return readHostSlackQuestionCards()
+}
+
+export function botItemQuestionOriginEnabled(deps: {
+  enabled?: boolean | (() => boolean)
+}): boolean {
+  return typeof deps.enabled === 'function'
+    ? deps.enabled()
+    : (deps.enabled ?? botItemSlackQuestionCardsEnabled())
+}
+
 // `post-${postId}` must fit connector ref messageId's 128-char cap.
 const MAX_POST_ID_CHARS = 123
 
-export type SlackChannelThreadPlace = NonNullable<ReturnType<typeof slackPlaceOf>> & {
-  threadTs: string
-}
+export type SlackChannelThreadPlace = SlackPlace
 
 export type OriginThread = Pick<
   ExternalConversationLink,
-  'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot' | 'muted'
+  'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot' | 'muted' | 'slackPlace'
 >
 
-export type AskedItem = Pick<BotItem, 'number' | 'title' | 'question'>
+const ITEM_ASK_POST_ID_PREFIX = 'item-ask:'
+const ITEM_ASK_HASHED_POST_ID_PREFIX = 'item-ask-'
+const POSITIVE_INT = /^[1-9]\d*$/
 
-export type BotItemQuestionOriginResolution = 'answered' | 'done' | 'canceled' | 'moved_on'
-
-const singleLine = (text: string): string => text.trim().replace(/\s*\r?\n\s*/g, ' ')
-
-function cutChars(text: string, max: number): string {
-  const chars = Array.from(text)
-  if (chars.length <= max) {
-    return text
-  }
-  return `${chars
-    .slice(0, max - 1)
-    .join('')
-    .trimEnd()}…`
+/** True for any legacy item-ask card postId (valid, malformed, or hashed) so it never falls through to chat. */
+export function isBotItemAskChoicePostId(choice: ConnectorChoiceRef | undefined): boolean {
+  return Boolean(
+    choice &&
+    (choice.postId.startsWith(ITEM_ASK_POST_ID_PREFIX) ||
+      choice.postId.startsWith(ITEM_ASK_HASHED_POST_ID_PREFIX))
+  )
 }
 
-/** One post id per item and ask (`item-ask:<uid>:<askEventId>`), carrying the target for presses and edits. */
+export type ParsedBotItemAskChoice = {
+  uid: string
+  askEventId: number
+  index: number
+}
+
+/** One post id per item and ask (`item-ask:<uid>:<askEventId>`), carrying the target for legacy presses. */
 export function botItemQuestionPostId(itemUid: string, askEventId: number): string {
-  const id = `item-ask:${itemUid}:${askEventId}`
+  const id = `${ITEM_ASK_POST_ID_PREFIX}${itemUid}:${askEventId}`
   if (id.length <= MAX_POST_ID_CHARS) {
     return id
   }
   return `item-ask-${createHash('sha256').update(id).digest('base64url')}`
 }
 
-/** Button labels for a single-pick decision with 1–8 unique labels within Slack's 75-char cap. */
-export function botItemQuestionChoices(item: Pick<AskedItem, 'question'>): string[] | undefined {
-  const decisions = item.question?.decisions ?? []
-  if (decisions.length !== 1) {
-    return undefined
-  }
-  const decision = decisions[0]!
+/** Parses `choice` when it targets an item's Needs-you Slack card (`item-ask:<uid>:<askEventId>`). */
+export function parseBotItemAskChoice(
+  choice: ConnectorChoiceRef | undefined
+): ParsedBotItemAskChoice | null {
   if (
-    decision.multi ||
-    decision.replies.length === 0 ||
-    decision.replies.length > MAX_BUTTON_CHOICES
+    !choice ||
+    !Number.isSafeInteger(choice.index) ||
+    choice.index < 0 ||
+    !choice.postId.startsWith(ITEM_ASK_POST_ID_PREFIX)
   ) {
-    return undefined
+    return null
   }
-  const labels = decision.replies.map((reply) => redactLocalPaths(reply.label).trim())
-  if (
-    labels.some((label) => label.length === 0 || label.length > CONNECTOR_REPLY_CHOICE_MAX_CHARS)
-  ) {
-    return undefined
+  const rest = choice.postId.slice(ITEM_ASK_POST_ID_PREFIX.length)
+  const sep = rest.lastIndexOf(':')
+  if (sep <= 0) {
+    return null
   }
-  if (new Set(labels).size !== labels.length) {
-    return undefined
+  const uid = rest.slice(0, sep)
+  const rawEventId = rest.slice(sep + 1)
+  if (!POSITIVE_INT.test(rawEventId)) {
+    return null
   }
-  return labels
-}
-
-/** The 2-line Slack card body plus Open in Orca link; `--comment` context and option details stay in Orca. */
-export function botItemQuestionCardText(item: AskedItem): string {
-  const head = `❓ ${formatBotItemNumber(item.number)} ${singleLine(item.title)}`
-  const decisions = item.question?.decisions ?? []
-  const firstQuestion = decisions.length > 0 ? botItemQuestionLine(decisions[0]!.question) : ''
-  const questionLine = firstQuestion
-    ? `${cutChars(firstQuestion, MAX_QUESTION_LINE_CHARS)}${decisions.length > 1 ? ` (+${decisions.length - 1} more)` : ''}`
-    : ''
-  const link = `[Open in Orca](item:${item.number})`
-  return questionLine ? `${head}\n${questionLine}\n${link}` : `${head}\n${link}`
-}
-
-/** Replacement line when an open ask is settled in Orca before a Slack button press. */
-export function botItemQuestionSettledText(
-  item: Pick<BotItem, 'number' | 'title'>,
-  resolution: BotItemQuestionOriginResolution
-): string {
-  const head = `❓ ${formatBotItemNumber(item.number)} ${singleLine(item.title)}`
-  switch (resolution) {
-    case 'answered':
-      return `${head} · ✓ Answered in Orca`
-    case 'done':
-      return `${head} · ✓ Done`
-    case 'canceled':
-      return `${head} · Canceled`
-    case 'moved_on':
-      return `${head} · Moved on`
+  const askEventId = Number(rawEventId)
+  if (!Number.isSafeInteger(askEventId) || askEventId <= 0) {
+    return null
   }
+  if (botItemQuestionPostId(uid, askEventId) !== choice.postId) {
+    return null
+  }
+  return { uid, askEventId, index: choice.index }
 }
 
 export function slackActionRef(place: SlackChannelThreadPlace, messageId?: string): string {
-  const parts = [place.teamId, place.channelId, place.threadTs]
+  const parts = [place.teamId, place.channelId]
   if (messageId !== undefined) {
-    parts.push(messageId)
+    parts.push(place.threadTs ?? '', messageId)
+  } else if (place.threadTs !== null) {
+    parts.push(place.threadTs)
   }
   return ['slack', ...parts.map((part) => encodeURIComponent(part))].join(':')
 }
 
-/** The Slack channel thread place a link answers; null for a DM or another source. */
+/** The Slack channel thread or DM place a link answers; null for a bare channel or another source. */
 export function slackChannelThreadPlace(
-  link: Pick<ExternalConversationLink, 'source' | 'externalId'>
+  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'slackPlace'>
 ): SlackChannelThreadPlace | null {
-  const place = link.source === 'slack' ? slackPlaceOf(link.externalId) : null
-  return place?.threadTs && !place.channelId.startsWith('D')
-    ? { ...place, threadTs: place.threadTs }
-    : null
+  return slackPlaceOfConversation(link)
 }
 
-/** The Slack thread the item's own chat answers for the item's bot; null posts nothing. A
- *  `startedIn` naming any other place (another thread, an issue, a DM) wins: nothing is posted. */
+/** The Slack thread or DM the item's own chat answers for the item's bot; requires both the link's
+ *  Slack URL and `startedIn` to be present and byte-equal. */
 export function botItemQuestionThread(
   link: OriginThread | null,
   ownerBotId: string,
@@ -135,15 +127,9 @@ export function botItemQuestionThread(
   if (!link || link.muted || link.bot?.kind !== 'bot' || link.bot.botId !== ownerBotId) {
     return null
   }
-  const place = slackChannelThreadPlace(link)
-  if (!place) {
+  if (!slackChannelThreadPlace(link)) {
     return null
   }
-  const ref = `slack:${place.teamId}:${place.channelId}:${place.threadTs}`
-  const started = startedIn ? slackThreadRefOfLink(startedIn) : null
-  return !startedIn || started === ref ? link : null
-}
-
-export function botItemStatusResolution(status: string): BotItemQuestionOriginResolution {
-  return status === 'done' ? 'done' : status === 'canceled' ? 'canceled' : 'moved_on'
+  const url = slackThreadUrl(link)
+  return startedIn && url && startedIn === url ? link : null
 }
