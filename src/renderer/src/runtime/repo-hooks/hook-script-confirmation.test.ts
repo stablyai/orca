@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { confirmWorkspaceSetupDecision } from '../../lib/workspace/creation/setup/workspace-setup-trust'
 import type { AppState } from '@/store/types'
 import { confirmScriptContent, isDesktopHookRepoTrusted } from './hook-script-confirmation'
 
@@ -46,4 +47,17 @@ describe('desktop setup trust', () => {
       approvedContentHashes: ['h', hash]
     })
   })
+})
+
+it('leaves failed local inspection to committed host trust without forwarding renderer approvals', async () => {
+  vi.stubGlobal('window', { api: { hooks: { check: async () => ({ status: 'error' }) } } })
+  try {
+    const inspect = (state: AppState) =>
+      confirmWorkspaceSetupDecision(state, 'r1', 'run', 'local', () => false)
+    expect(await inspect(stateWith('git', setupApproved))).toEqual({ setupDecision: 'run' })
+    const unrelated = { r1: { archive: setupApproved.r1.setup } }
+    expect(await inspect(stateWith('folder', unrelated))).toEqual({ setupDecision: 'skip' })
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
