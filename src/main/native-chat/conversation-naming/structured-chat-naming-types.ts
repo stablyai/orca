@@ -11,10 +11,13 @@ export type StructuredChatNameGeneration =
   | null
 
 export type StructuredChatNamingDeps = {
-  getStore: () => Pick<
-    AgentSessionRecordStore,
-    'getRecord' | 'compareAndSetConversationName' | 'setUserConversationName'
-  > | null
+  getStore: () =>
+    | (Pick<
+        AgentSessionRecordStore,
+        'getRecord' | 'compareAndSetConversationName' | 'setUserConversationName'
+      > &
+        Partial<Pick<AgentSessionRecordStore, 'userNameRevision'>>)
+    | null
   getSettings: () => Pick<
     GlobalSettings,
     'nativeChatAutoName' | 'sourceControlAi' | 'antigravityChatNaming'

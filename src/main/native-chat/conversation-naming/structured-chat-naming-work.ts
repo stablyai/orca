@@ -1,6 +1,11 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 
-export type NamingRequest = { record: AgentSessionRecord; automatic: boolean; firstPrompt?: string }
+export type NamingRequest = {
+  record: AgentSessionRecord
+  automatic: boolean
+  firstPrompt?: string
+  userNameRevision?: number
+}
 type NamingJob = {
   desired?: NamingRequest
   executing?: NamingRequest
@@ -14,6 +19,7 @@ const contextId = (record: Pick<AgentSessionRecord, 'providerContextBoundary'>) 
 
 export function createStructuredChatNamingWork(deps: {
   applicable: (request: NamingRequest) => boolean
+  resolve?: (request: NamingRequest) => NamingRequest | null
   prepare: (
     request: NamingRequest,
     desiredRequest: () => NamingRequest | undefined
@@ -60,16 +66,21 @@ export function createStructuredChatNamingWork(deps: {
     if (!job.executing && !job.settling && request?.firstPrompt !== undefined) {
       const firstPrompt = request.firstPrompt
       job.desired = undefined
-      job.executing = request
-      void deps
-        .execute(request, firstPrompt)
-        .catch((error: unknown) => deps.warn(sessionId, error))
-        .finally(() => {
-          job.executing = undefined
-          drain(sessionId, job, true)
-          deps.changed(request.record)
-        })
-      return
+      const live = deps.resolve ? deps.resolve(request) : request
+      if (live) {
+        job.lastRecord = live.record
+        job.executing = live
+        deps.changed(live.record)
+        void deps
+          .execute(live, firstPrompt)
+          .catch((error: unknown) => deps.warn(sessionId, error))
+          .finally(() => {
+            job.executing = undefined
+            drain(sessionId, job, true)
+            deps.changed(live.record)
+          })
+        return
+      }
     }
     if (!job.preparing && !job.executing && !job.desired && !job.settling) {
       if (allowSettle && deps.settled) {
@@ -113,22 +124,28 @@ export function createStructuredChatNamingWork(deps: {
     }
   }
   return {
-    run(record: AgentSessionRecord, automatic: boolean) {
+    run(record: AgentSessionRecord, automatic: boolean, userNameRevision?: number) {
       const { sessionId } = record
       const job: NamingJob = jobs.get(sessionId) ?? { preparing: false, lastRecord: record }
       const pending = job.desired ?? job.executing
+      const sameContext = pending !== undefined && contextId(pending.record) === contextId(record)
       const explicitRequestSupersedesPendingAutomatic =
         !automatic && pending?.automatic === true && pending.firstPrompt === undefined
+      // Person-asked naming replaces an automatic run in the same context, never a newer /clear context.
+      if (automatic && pending && !pending.automatic && sameContext) {
+        return
+      }
       if (
+        automatic &&
         pending &&
         deps.applicable(pending) &&
-        contextId(pending.record) === contextId(record) &&
+        sameContext &&
         !explicitRequestSupersedesPendingAutomatic
       ) {
         return
       }
       job.lastRecord = record
-      job.desired = { record, automatic }
+      job.desired = { record, automatic, userNameRevision }
       jobs.set(sessionId, job)
       if (!job.preparing && !job.settling) {
         startPrepare(sessionId, job)
