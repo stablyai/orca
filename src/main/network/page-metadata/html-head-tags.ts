@@ -4,16 +4,47 @@ import { htmlStartTagEnd } from '../../../shared/text/html-start-tag-end'
 // Tag scans only move forward: rescanning from every unclosed opener is quadratic on
 // a malformed page, and this parse blocks the main or runtime event loop.
 
-/** Attributes of each `<tagName ...>` in document order; stops at the first unclosed tag. */
-export function* htmlTagAttributes(html: string, tagName: string): Generator<Map<string, string>> {
-  const open = new RegExp(`<${tagName}\\b`, 'gi')
-  while (open.test(html)) {
-    const end = htmlStartTagEnd(html, open.lastIndex)
+// Elements whose text is never markup, so a "<!--" or tag inside them is not one.
+const RAW_TEXT = new Set(['script', 'style', 'title'])
+
+/** Walks every start tag, so a comment opener inside an attribute is not taken for a comment. */
+function* htmlStartTags(html: string, tagName: string): Generator<{ start: number; end: number }> {
+  const markup = /<!--|<([a-z][^\s/>]*)/gi
+  for (let match = markup.exec(html); match; match = markup.exec(html)) {
+    const name = match[1]?.toLowerCase()
+    if (!name) {
+      // "<!-->" is a whole comment, so its closer may overlap the opener.
+      const close = html.indexOf('-->', markup.lastIndex - 2)
+      if (close === -1) {
+        return
+      }
+      markup.lastIndex = close + 3
+      continue
+    }
+    const start = markup.lastIndex
+    const end = htmlStartTagEnd(html, start)
     if (end === -1) {
       return
     }
-    const tag = html.slice(open.lastIndex, end)
-    open.lastIndex = end + 1
+    if (name === tagName) {
+      yield { start, end }
+    }
+    markup.lastIndex = end + 1
+    if (RAW_TEXT.has(name)) {
+      const close = new RegExp(`</${name}(?=[\\s/>])`, 'gi')
+      close.lastIndex = end + 1
+      if (!close.test(html)) {
+        return
+      }
+      markup.lastIndex = close.lastIndex
+    }
+  }
+}
+
+/** Attributes of each `<tagName ...>` in document order; stops at the first unclosed tag. */
+export function* htmlTagAttributes(html: string, tagName: string): Generator<Map<string, string>> {
+  for (const { start, end } of htmlStartTags(html, tagName)) {
+    const tag = html.slice(start, end)
     const attributes = new Map<string, string>()
     // Names start after whitespace so a long unquoted run cannot backtrack from every offset.
     for (const [, name, double, single, bare] of tag.matchAll(
@@ -26,21 +57,17 @@ export function* htmlTagAttributes(html: string, tagName: string): Generator<Map
 }
 
 export function extractHtmlTitle(html: string): string | null {
-  const open = /<title\b/gi
-  if (!open.test(html)) {
-    return null
-  }
-  const tagEnd = html.indexOf('>', open.lastIndex)
-  if (tagEnd === -1) {
+  const [title] = htmlStartTags(html, 'title')
+  if (!title) {
     return null
   }
   const close = /<\/title>/gi
-  close.lastIndex = tagEnd + 1
+  close.lastIndex = title.end + 1
   const end = close.exec(html)
   if (!end) {
     return null
   }
-  return normalizeHtmlText(html.slice(tagEnd + 1, end.index)) || null
+  return normalizeHtmlText(html.slice(title.end + 1, end.index)) || null
 }
 
 export function findIconHref(html: string): string | null {
