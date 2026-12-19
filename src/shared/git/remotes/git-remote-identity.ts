@@ -47,7 +47,7 @@ type GitRemoteEntry = {
 }
 
 function stripGitSuffix(path: string): string {
-  return path.endsWith('.git') ? path.slice(0, -4) : path
+  return path.replace(/\.git$/i, '')
 }
 
 function normalizeRemotePath(path: string): string {

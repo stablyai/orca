@@ -35,4 +35,12 @@ describe('normalizeGitRemoteUrl', () => {
       gitRemoteIdentity: httpsFolder.gitRemoteIdentity
     })
   })
+
+  it('strips .git suffixes regardless of letter case', () => {
+    expect(normalizeGitRemoteUrl('https://github.com/org/repo.GIT')).toBe('github.com/org/repo')
+    expect(normalizeGitRemoteUrl('git@github.com:org/repo.Git')).toBe('github.com/org/repo')
+    expect(normalizeGitRemoteUrl('https://github.com/org/repo.gitx')).toBe(
+      'github.com/org/repo.gitx'
+    )
+  })
 })
