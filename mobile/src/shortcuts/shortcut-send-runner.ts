@@ -20,8 +20,7 @@ const LAST_RETRY_MS = 60_000
 const SETTLED: ReadonlySet<ShortcutSendOutcome['kind']> = new Set([
   'delivered',
   'withdrawn',
-  'rejected',
-  'in-earlier-chat'
+  'rejected'
 ])
 
 type ShortcutSendRunnerApp = ShortcutSendApp & {

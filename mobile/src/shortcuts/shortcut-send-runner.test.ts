@@ -2,13 +2,19 @@ import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as z from 'zod'
 
-const saved = vi.hoisted((): { sends: Record<string, unknown>[] } => ({ sends: [] }))
+const saved = vi.hoisted((): { sends: Record<string, unknown>[]; locked: boolean } => ({
+  sends: [],
+  locked: false
+}))
 const storage = vi.hoisted(() => new Map<string, string>())
 
 vi.mock('../../modules/orca-shortcuts/src/index', () => ({
   OrcaShortcuts: {
     pendingSends: () => JSON.stringify(saved.sends),
     noteTry: (id: string, sessionId: string | null, queued: boolean | null) => {
+      if (saved.locked) {
+        throw new Error('locked')
+      }
       const tried = { triedSessionId: sessionId ?? undefined, triedQueued: queued ?? undefined }
       saved.sends = saved.sends.map((send) => (send.id === id ? { ...send, ...tried } : send))
     },
@@ -42,6 +48,7 @@ import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import { markRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
 import { refreshShortcutSends } from './pending-shortcut-sends'
+import { createShortcutHomeOpens } from './shortcut-home-opens'
 import { startShortcutSendRunner } from './shortcut-send-runner'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -54,7 +61,6 @@ const sendParams = z.object({
   envelope: z.object({ clientOperationId: z.string(), payloadFingerprint: z.string() }),
   body: z.object({ blocks: z.tuple([z.object({ text: z.string() })]) })
 })
-const recordedParams = z.object({ sessionId: z.string(), clientMessageId: z.string() })
 type Heard =
   | 'taken'
   | 'lost'
@@ -89,19 +95,14 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
   const client = createFakeRpcClient()
   const received: Received[] = []
   const capabilities: string[] = []
-  // The sends its earlier chats have, as `chat message`.
-  const recorded: string[] = []
   const homeOf = (botId: string) => `home-${botId}`
   const host = {
     client,
     received,
     answer,
     capabilities,
-    recorded,
     homeOf,
     conflict: 'operationIdReused',
-    /** Whether a lookup of an earlier send goes unanswered. */
-    deaf: false,
     opened: 0
   }
   const ok = (result: unknown): RpcResponse => ({
@@ -112,13 +113,6 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
   })
   client.sendRequest = async (method: string, params?: unknown, options?: SendRequestOptions) => {
     options?.beforeSend?.()
-    if (method === 'agentSession.sendRecorded') {
-      if (host.deaf) {
-        throw new Error('timed out')
-      }
-      const { sessionId, clientMessageId } = recordedParams.parse(params)
-      return ok({ recorded: host.recorded.includes(`${sessionId} ${clientMessageId}`) })
-    }
     if (method === 'status.get') {
       return ok({ capabilities: host.capabilities })
     }
@@ -164,16 +158,21 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
 
 let stop = () => {}
 
-function run(host: ReturnType<typeof computer>) {
+function run(host: ReturnType<typeof computer>, homesOpened: string[] = []) {
   const finished: string[] = []
-  stop = startShortcutSendRunner({
-    openHome: () => {
-      host.opened += 1
+  const homes = createShortcutHomeOpens({
+    open: (send, _current, opened) => {
+      homesOpened.push(send.text)
+      opened(true)
     },
+    onScreen: () => null
+  })
+  stop = startShortcutSendRunner({
+    openHome: homes.open,
     client: () => host.client,
     isConnected: () => true,
     subscribeHost: () => () => {},
-    waiting: () => {},
+    waiting: homes.waiting,
     finished: (send, outcome) => {
       finished.push(`${send.text.slice(0, 20)}: ${outcome.kind}`)
     }
@@ -415,18 +414,6 @@ it('should say it may have been sent when the computer could not confirm it', as
   expect(finished).toEqual(['hello: maybe-sent'])
 })
 
-it('should find a lost message in the earlier chat when the Home Chat changed', async () => {
-  const host = computer(() => 'lost')
-  const finished = run(host)
-  queue('ada', 'hello')
-  await vi.advanceTimersByTimeAsync(0)
-  host.recorded.push(`home-ada ${host.received[0].operation}`)
-  host.homeOf = () => 'new-home'
-  await vi.advanceTimersByTimeAsync(60_000)
-  expect(host.received).toHaveLength(1)
-  expect(finished).toEqual(['hello: in-earlier-chat'])
-})
-
 it('should not send when the computer is unpaired just before the message goes', async () => {
   const host = computer()
   const connection = Promise.withResolvers<void>()
@@ -446,22 +433,6 @@ it('should not send when the computer is unpaired just before the message goes',
   await vi.advanceTimersByTimeAsync(0)
   expect(host.received).toEqual([])
   expect(finished).toEqual(['hello: unpaired'])
-})
-
-it('should keep looking for a lost message when the computer does not answer the lookup', async () => {
-  const host = computer(() => 'lost')
-  const finished = run(host)
-  queue('ada', 'hello')
-  await vi.advanceTimersByTimeAsync(0)
-  host.recorded.push(`home-ada ${host.received[0].operation}`)
-  host.homeOf = () => 'new-home'
-  host.deaf = true
-  await vi.advanceTimersByTimeAsync(60_000)
-  expect(finished).toEqual([])
-  host.deaf = false
-  await vi.advanceTimersByTimeAsync(60_000)
-  expect(finished).toEqual(['hello: in-earlier-chat'])
-  expect(host.received).toHaveLength(1)
 })
 
 it('should still send a message to a new Home Chat when its first try never went', async () => {
@@ -507,13 +478,15 @@ it('should not send a message from before its computer was removed when it is pa
 it('should not open a Home Chat on a computer removed while its bots were being read', async () => {
   await mutateStoredHosts(() => [{ ...paired, id: 'unread' }])
   const host = computer()
-  const finished = run(host)
+  const homesOpened: string[] = []
+  const finished = run(host, homesOpened)
   queue('ada', 'hello', 'unread')
   await vi.advanceTimersByTimeAsync(0)
   await mutateStoredHosts(() => [])
   listBots('unread')
   await vi.advanceTimersByTimeAsync(0)
   expect(host.opened).toBe(0)
+  expect(homesOpened).toEqual([])
   expect(finished).toEqual(['hello: unpaired'])
 })
 
@@ -531,4 +504,45 @@ it('should keep a newer try’s record when an older run hears its own was refus
   await vi.advanceTimersByTimeAsync(0)
   expect(host.received).toHaveLength(2)
   expect(saved.sends).toMatchObject([{ triedSessionId: 'home-ada' }])
+})
+
+it.each([['queued while the first is unanswered'], ['saved at the next launch']])(
+  'should not open Home for a second message when it was %s and goes out later',
+  async (when) => {
+    const first = Promise.withResolvers<Heard>()
+    const host = computer(() => (host.received.length > 1 ? 'taken' : first.promise))
+    let homesOpened: string[] = []
+    let finished = run(host, homesOpened)
+    queue('ada', 'first')
+    await vi.advanceTimersByTimeAsync(1_000)
+    queue('ada', 'second')
+    if (when === 'saved at the next launch') {
+      stop()
+      homesOpened = []
+      host.received.length = 0
+      finished = run(host, homesOpened)
+      refreshShortcutSends()
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    first.resolve('lost')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(finished).toEqual([])
+    expect(homesOpened).toEqual(['first'])
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(finished).toEqual(['first: delivered', 'second: delivered'])
+    expect(homesOpened).toEqual(['first'])
+  }
+)
+
+it('should not let a message go when its try cannot be saved first', async () => {
+  const host = computer()
+  const finished = run(host)
+  saved.locked = true
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.received).toEqual([])
+  saved.locked = false
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(host.received).toHaveLength(1)
+  expect(finished).toEqual(['hello: delivered'])
 })

@@ -51,7 +51,6 @@ function notSentLine(send: ShortcutSend, outcome: ShortcutSendOutcome): string |
       )
     case 'delivered':
     case 'waiting':
-    case 'in-earlier-chat':
     case 'maybe-sent':
       return null
   }
@@ -63,19 +62,8 @@ function tellFinished(send: ShortcutSend, outcome: ShortcutSendOutcome): void {
       translate('shortcuts.send.maybeSentTitle', 'Message may have been sent'),
       translate(
         'shortcuts.send.maybeSent',
-        'Orca didn’t hear back from {{computer}} about your message to {{bot}}. Check the chat before you send it again.',
-        { computer: send.bot.computerName, bot: send.bot.name }
-      )
-    )
-    return
-  }
-  if (outcome.kind === 'in-earlier-chat') {
-    Alert.alert(
-      translate('shortcuts.send.earlierChatTitle', 'Check the earlier chat'),
-      translate(
-        'shortcuts.send.earlierChat',
-        '{{computer}} got your message, but {{bot}} has a new Home chat since, so Orca can’t tell if the bot took it. Look in the earlier chat before you send it again.',
-        { computer: send.bot.computerName, bot: send.bot.name }
+        'Orca can’t tell if {{bot}} got your message. Check its Home chat, and any earlier one, before you send it again.',
+        { bot: send.bot.name }
       )
     )
     return
@@ -149,9 +137,6 @@ export function ShortcutSendRouter() {
     if (!OrcaShortcuts) {
       return
     }
-    // Once per send each launch, so a retry doesn't repeat the alert.
-    const told = new Set<string>()
-    const toldKey = (send: ShortcutSend) => `${send.id} ${send.triedSessionId ? 'tried' : ''}`
     const homes = createShortcutHomeOpens({
       open: (send, current, opened) => {
         const place = botPlaceOf(send)
@@ -189,12 +174,9 @@ export function ShortcutSendRouter() {
       isConnected,
       subscribeHost: (hostId, listener) => app.current.clients.subscribeHostState(hostId, listener),
       waiting: (sends, reason) => {
-        const untold = sends.filter((send) => !told.has(toldKey(send)))
-        const latest = untold.find((send) => send.triedSessionId) ?? untold.at(-1)
-        if (latest) {
-          sends.forEach((send) => told.add(toldKey(send)))
-          homes.open(latest)
-          tellWaiting(latest, isConnected(latest.bot.pairedHostId), reason)
+        const send = homes.waiting(sends)
+        if (send) {
+          tellWaiting(send, isConnected(send.bot.pairedHostId), reason)
         }
       },
       finished: (send, outcome) => {

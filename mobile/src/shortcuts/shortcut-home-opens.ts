@@ -24,6 +24,9 @@ const LOOK_IN_CHAT: ReadonlySet<ShortcutSendOutcome['kind']> = new Set([
  */
 export function createShortcutHomeOpens(app: ShortcutHomeApp) {
   const asked = new Set<string>()
+  // Once per send each launch, so a retry doesn't repeat the alert.
+  const told = new Set<string>()
+  const toldKey = (send: ShortcutSend) => `${send.id} ${send.triedSessionId ? 'tried' : ''}`
   // With sends to two bots, the later one's Home stays on screen.
   let home: { send: ShortcutSend; noChat: boolean; shown: boolean; finished: boolean } | null = null
 
@@ -59,25 +62,42 @@ export function createShortcutHomeOpens(app: ShortcutHomeApp) {
     }
   }
 
+  const open = (send: ShortcutSend): void => {
+    if (asked.has(send.id)) {
+      return
+    }
+    asked.add(send.id)
+    if (home && home.send.createdAt > send.createdAt) {
+      return
+    }
+    const opening = { send, noChat: false, shown: false, finished: false }
+    home = opening
+    app.open(
+      send,
+      () => home === opening,
+      (chat) => {
+        opening.noChat = !chat
+        openAgainIfDue()
+      }
+    )
+  }
+
   return {
-    open(send: ShortcutSend): void {
-      if (asked.has(send.id)) {
-        return
+    open,
+    /** One bot's sends are waiting: opens its Home and gives the one to tell the user about, if any. */
+    waiting(sends: readonly ShortcutSend[]): ShortcutSend | null {
+      const untold = sends.filter((send) => !told.has(toldKey(send)))
+      const latest = untold.find((send) => send.triedSessionId) ?? untold.at(-1)
+      if (!latest) {
+        return null
       }
-      asked.add(send.id)
-      if (home && home.send.createdAt > send.createdAt) {
-        return
+      open(latest)
+      for (const send of sends) {
+        told.add(toldKey(send))
+        // They share a Home, so a later try mustn't bring the user back to it.
+        asked.add(send.id)
       }
-      const opening = { send, noChat: false, shown: false, finished: false }
-      home = opening
-      app.open(
-        send,
-        () => home === opening,
-        (chat) => {
-          opening.noChat = !chat
-          openAgainIfDue()
-        }
-      )
+      return latest
     },
     finished(send: ShortcutSend, outcome: ShortcutSendOutcome['kind']): void {
       if (home?.send.id === send.id && LOOK_IN_CHAT.has(outcome)) {

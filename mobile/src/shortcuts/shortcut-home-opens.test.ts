@@ -101,6 +101,15 @@ it('should leave another chat on the same computer alone when the message is del
   expect(opens).toHaveLength(1)
 })
 
+it('should leave the same workspace on another server alone when the message is delivered', () => {
+  const { homes, opens, screen } = phone()
+  homes.open(FIRST)
+  opens[0].answer(false)
+  screen.workspace = { ...ADA_HOME, executionHost: 'runtime:server' }
+  homes.finished(FIRST, 'delivered')
+  expect(opens).toHaveLength(1)
+})
+
 it('should not bring the user back when they left while the second open was answered', () => {
   const { homes, opens, screen } = phone()
   screen.workspace = null
@@ -116,13 +125,16 @@ it('should not bring the user back when they left while the second open was answ
   expect(opens[1].current()).toBe(false)
 })
 
-it('should open Home once more when the bot’s chat says why it turned the message down', () => {
-  const { homes, opens } = phone()
-  homes.open(FIRST)
-  opens[0].answer(false)
-  homes.finished(FIRST, 'rejected')
-  expect(opens).toHaveLength(2)
-})
+it.each([['rejected'], ['maybe-sent']] as const)(
+  'should open Home once more when the chat shows what became of a %s message',
+  (outcome) => {
+    const { homes, opens } = phone()
+    homes.open(FIRST)
+    opens[0].answer(false)
+    homes.finished(FIRST, outcome)
+    expect(opens).toHaveLength(2)
+  }
+)
 
 it('should read the workspace a computer’s page shows when the route names only the computer', () => {
   const host = { hostId: 'mac' }

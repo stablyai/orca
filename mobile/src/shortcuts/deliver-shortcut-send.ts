@@ -26,7 +26,6 @@ import {
   type StructuredAgentSessionMutationCallResult
 } from '../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import { mobileStructuredSendDelivery } from '../session/native-chat/composer/delivery/mobile-structured-send-delivery'
-import { askMobileStructuredSendRecorded } from '../session/native-chat/composer/delivery/mobile-structured-send-recorded-read'
 import { readProbedHostCapabilities } from '../transport/connection/host-status-probe-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { noteShortcutSendTried, type ShortcutSend } from './pending-shortcut-sends'
@@ -44,8 +43,6 @@ export type ShortcutDelivery =
   | { kind: 'withdrawn' }
   /** The computer had it but the bot never took it; its chat says why. */
   | { kind: 'rejected' }
-  /** An earlier try reached the chat that was the bot's Home then. */
-  | { kind: 'in-earlier-chat' }
   /** It may already be in the chat, and trying again wouldn't tell. */
   | { kind: 'maybe-sent' }
 
@@ -138,13 +135,8 @@ export async function deliverShortcutSend(
     // One id for every try, so a computer that has the message answers without taking it twice.
     const clientOperationId = createStructuredAgentSessionOperationId(() => send.id, send.createdAt)
     if (send.triedSessionId && send.triedSessionId !== sessionId) {
-      // Only asks: sending to either chat now could deliver it twice.
-      const recorded = await askMobileStructuredSendRecorded(
-        client,
-        send.triedSessionId,
-        clientOperationId
-      )
-      return { kind: recorded ? 'in-earlier-chat' : 'maybe-sent' }
+      // Either chat may have it, as a new Home takes over queued messages; sending could repeat it.
+      return { kind: 'maybe-sent' }
     }
     const capabilities = readProbedHostCapabilities(await readHostStatusReply(client, options))
     // Again, as the computer may have been unpaired while it answered.
