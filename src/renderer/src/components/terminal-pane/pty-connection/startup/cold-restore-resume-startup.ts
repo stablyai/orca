@@ -1,5 +1,8 @@
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { mailWakeLaunchToken } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
+import {
+  mailWakeLaunchToken,
+  recordTabWasClosed
+} from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import {
   getConnectionIdForWorktreeCopy,
   getConnectionIdFromState
@@ -43,6 +46,13 @@ export function findColdRestoreResumeSource(session: ConnectPanePtySession, stat
   const liveEntry = entry && entry.state !== 'done' ? entry : null
   const agent = liveEntry ? liveEntry.agentType : sleepingRecord?.agent
   if (!agent || !isResumableTuiAgent(agent)) {
+    return null
+  }
+  // A tab the user closed never returns; only its process exit may resume (same fence as the resume sweep).
+  if (
+    sleepingRecord &&
+    recordTabWasClosed(sleepingRecord, state.closedTerminalTabTombstonesByTabId)
+  ) {
     return null
   }
   const providerSession = normalizeAgentProviderSession(
