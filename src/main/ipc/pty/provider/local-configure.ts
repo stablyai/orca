@@ -6,8 +6,7 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
-import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
+import { readClaudePaneSideload } from '../host-env/claude-agent-view'
 import { findWindowsPwshAsync } from '../../../providers/shell-launch/windows/powershell-launch-async'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { ptyWorktreeId } from '../../../providers/local-pty/local-pty-provider-state'
@@ -100,20 +99,18 @@ export function configureLocalPtyProvider(args: {
     })
     const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
     const claudeEnabled = isTuiAgentEnabled('claude', ptySettings?.disabledTuiAgents)
-    const [agentsOnPath, wslHookRelay, claudeSideloadRefused] = await Promise.all([
+    const [agentsOnPath, wslHookRelay, claudeSideload] = await Promise.all([
       agentStatusHooksEnabled
         ? detectBareShellPluginAgentsOnPath(ptySettings)
         : Promise.resolve(undefined),
       ctx?.isWsl === true && agentStatusHooksEnabled
         ? loadWslHookRelayManager()
         : Promise.resolve(null),
-      agentStatusHooksEnabled && claudeEnabled
-        ? isClaudeSideloadingRefused({
-            configDir: readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform),
-            env: { ...process.env, ...baseEnv },
-            machineOnly: ctx?.isWsl === true
-          })
-        : Promise.resolve(false)
+      readClaudePaneSideload(baseEnv, {
+        enabled: agentStatusHooksEnabled && claudeEnabled,
+        isWsl: ctx?.isWsl === true,
+        userDataPath: getAppEnvironment().getPath('userData')
+      })
     ])
     await readPersistedWindowsPathSegmentsAsync()
     const env = buildPtyHostEnv(id, baseEnv, {
@@ -137,7 +134,7 @@ export function configureLocalPtyProvider(args: {
       agentStatusHooksEnabled,
       agentsOnPath,
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
-      claudeSideloadRefused,
+      ...claudeSideload,
       disabledTuiAgents: ptySettings?.disabledTuiAgents,
       networkProxySettings: ptySettings,
       routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()
