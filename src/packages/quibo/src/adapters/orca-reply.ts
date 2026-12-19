@@ -30,6 +30,8 @@ export const worktreeListSchema = z.looseObject({
     z.looseObject({
       worktreeId: z.string(),
       displayName: z.string(),
+      hostId: z.string().nullish(),
+      identity: z.looseObject({ executionHostId: z.string(), key: z.string() }).nullish(),
       liveTerminalCount: z.number(),
       isActive: z.boolean().catch(false),
       agents: z
@@ -45,6 +47,18 @@ export const worktreeListSchema = z.looseObject({
     })
   )
 })
+
+export const hostListSchema = z.looseObject({
+  hosts: z.array(z.looseObject({ kind: z.string(), id: z.string(), name: z.string() }))
+})
+
+/** `identity` wins over `hostId`, as it tells same-id worktrees on two hosts apart. */
+export function worktreeHost(worktree: {
+  hostId?: string | null
+  identity?: { executionHostId: string } | null
+}): string | undefined {
+  return worktree.identity?.executionHostId ?? worktree.hostId ?? undefined
+}
 
 const envelopeSchema = z.union([
   z.looseObject({ ok: z.literal(true), result: z.unknown() }),

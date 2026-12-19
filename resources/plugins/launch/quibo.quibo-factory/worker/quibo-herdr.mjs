@@ -21626,8 +21626,11 @@ function createHerdrAdapter(options = {}) {
     },
     agents,
     seats,
-    start: async ({ paneId: paneId2, name, args }) => {
+    start: async ({ paneId: paneId2, name, args, host }) => {
       requireArgument("pane id", paneId2);
+      if (host && host !== "local") {
+        throw new HerdrError("invalid-argument", `herdr cannot place a worker on ${host}`);
+      }
       if (!AGENT_NAME.test(name)) {
         throw new HerdrError("invalid-argument", `not an agent name: ${JSON.stringify(name)}`);
       }
@@ -21832,6 +21835,8 @@ var worktreeListSchema = external_exports.looseObject({
     external_exports.looseObject({
       worktreeId: external_exports.string(),
       displayName: external_exports.string(),
+      hostId: external_exports.string().nullish(),
+      identity: external_exports.looseObject({ executionHostId: external_exports.string(), key: external_exports.string() }).nullish(),
       liveTerminalCount: external_exports.number(),
       isActive: external_exports.boolean().catch(false),
       agents: external_exports.array(
@@ -21845,6 +21850,12 @@ var worktreeListSchema = external_exports.looseObject({
     })
   )
 });
+var hostListSchema = external_exports.looseObject({
+  hosts: external_exports.array(external_exports.looseObject({ kind: external_exports.string(), id: external_exports.string(), name: external_exports.string() }))
+});
+function worktreeHost(worktree) {
+  return worktree.identity?.executionHostId ?? worktree.hostId ?? void 0;
+}
 var envelopeSchema = external_exports.union([
   external_exports.looseObject({ ok: external_exports.literal(true), result: external_exports.unknown() }),
   external_exports.looseObject({
@@ -21968,14 +21979,45 @@ function createOrcaAdapter(options = {}) {
     const names = new Map((registry2?.list() ?? []).map((entry) => [entry.sessionId, entry.name]));
     return parseOrcaAgents(terminals, worktrees, names);
   };
-  const seats = async () => parseOrcaResult("orca worktree ps", await listWorktrees(), worktreeListSchema).worktrees.map(
-    (worktree) => ({
-      id: worktree.worktreeId,
-      label: worktree.displayName,
-      paneCount: worktree.liveTerminalCount,
-      focused: worktree.isActive
-    })
-  );
+  const worktreeRows = async () => parseOrcaResult("orca worktree ps", await listWorktrees(), worktreeListSchema).worktrees;
+  const seats = async () => (await worktreeRows()).map((worktree) => ({
+    id: worktree.worktreeId,
+    label: worktree.displayName,
+    paneCount: worktree.liveTerminalCount,
+    focused: worktree.isActive,
+    host: worktreeHost(worktree)
+  }));
+  const hosts = async () => parseOrcaResult(
+    "orca host list",
+    await run(["host", "list"]),
+    hostListSchema
+  ).hosts.flatMap(({ kind, id, name }) => {
+    if (kind === "local") {
+      return [{ id: "local", label: name }];
+    }
+    return kind === "ssh" ? [{ id: `ssh:${encodeURIComponent(id)}`, label: name }] : [];
+  });
+  async function seatSelector(seatId, host) {
+    const match = (await worktreeRows()).find(
+      (worktree) => worktree.worktreeId === seatId && worktreeHost(worktree) === host
+    );
+    if (!match) {
+      throw new OrcaError("invalid-argument", `seat ${seatId} is not on ${host}`);
+    }
+    return match.identity ? `identity:${match.identity.key}` : `id:${seatId}`;
+  }
+  async function requirePaneHost(paneId2, host) {
+    const { terminals } = parseOrcaResult(
+      "orca terminal list",
+      await listTerminals(),
+      terminalListSchema
+    );
+    const seatId = terminals.find((terminal) => terminal.handle === paneId2)?.worktreeId;
+    const rows = (await worktreeRows()).filter((worktree) => worktree.worktreeId === seatId);
+    if (rows.length === 0 || rows.some((worktree) => worktreeHost(worktree) !== host)) {
+      throw new OrcaError("invalid-argument", `pane ${paneId2} is not known to be on ${host}`);
+    }
+  }
   async function handle(target) {
     if (isOrcaPaneId(target)) {
       return target;
@@ -22030,15 +22072,17 @@ function createOrcaAdapter(options = {}) {
     }),
     agents,
     seats,
-    spawn: async ({ name, seatId, args = [] }) => {
+    hosts,
+    spawn: async ({ name, seatId, args = [], host }) => {
       requireName(name);
       if (!seatId) {
         throw new OrcaError("invalid-argument", "a seat is required to open a pane");
       }
+      const seat = host ? await seatSelector(seatId, host) : `id:${seatId}`;
       const stdout = await run([
         "terminal",
         "create",
-        `--worktree=id:${seatId}`,
+        `--worktree=${seat}`,
         `--title=${name}`,
         `--command=${commandLine(args)}`
       ]);
@@ -22046,9 +22090,12 @@ function createOrcaAdapter(options = {}) {
       await register(terminal.handle, name);
       return terminal.handle;
     },
-    start: async ({ paneId: paneId2, name, args }) => {
+    start: async ({ paneId: paneId2, name, args, host }) => {
       requireName(name);
       const line = commandLine(args);
+      if (host) {
+        await requirePaneHost(await handle(paneId2), host);
+      }
       await send(paneId2, [`--text=${line}`, "--enter"]);
       await register(paneId2, name);
       return "awaiting-input";
