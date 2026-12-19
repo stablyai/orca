@@ -110,6 +110,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       preview: readTerminalTailPreview(pty),
       ...(pty.lastExitCause ? { exitCause: pty.lastExitCause } : {}),
       ...this.terminalExecutionHostField(pty.ptyId, physicalWorkspaceOf(pty.worktreeId)),
+      ...this.terminalSizeField(pty.ptyId),
       ...this.resolvePaneAgentIdentityField(
         pty.launchAgent ?? pty.launchCommandAgent,
         pty.foregroundAgent,
