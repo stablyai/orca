@@ -143,12 +143,12 @@ async function request<T>(
 
 const pendingAcks = new WeakMap<McpAppRow, Promise<unknown>>()
 
-/** `confirm` asks the person about a call the agent would run unasked; a refusal declines it. */
+/** Ask before dispatch or clearing a receipt. Refusing either leaves the tool unsent. */
 export async function callMcpAppTool(
   row: McpAppRow,
   name: string,
   args: Record<string, unknown>,
-  confirm: (tool: string, checkOutcome?: 'unknown' | 'not-dispatched') => Promise<boolean>,
+  confirmTool: (tool: string, checkOutcome?: 'unknown' | 'not-dispatched') => Promise<boolean>,
   afterDelivery: AfterMcpAppDelivery,
   signal: AbortSignal
 ): Promise<McpAppToolResult> {
@@ -173,7 +173,7 @@ export async function callMcpAppTool(
   requirePairing(row)
   signal.throwIfAborted()
   if (!answer.ok && 'confirm' in answer) {
-    if (!(await confirm(answer.confirm.tool))) {
+    if (!(await confirmTool(answer.confirm.tool))) {
       throw new Error('Declined by the user.')
     }
     answer = await call(true)
@@ -181,9 +181,8 @@ export async function callMcpAppTool(
     signal.throwIfAborted()
   }
   if (!answer.ok && 'unknownOutcome' in answer && answer.receipt) {
-    if (
-      await confirm(answer.previousTool ?? '', answer.notDispatched ? 'not-dispatched' : 'unknown')
-    ) {
+    const outcome = answer.notDispatched ? 'not-dispatched' : 'unknown'
+    if (await confirmTool(answer.previousTool ?? '', outcome)) {
       signal.throwIfAborted()
       await request(row, 'agentSession.mcpAppCallTool', { acknowledge: answer.receipt }, signal)
       if (answer.notDispatched) {
