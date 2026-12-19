@@ -17,6 +17,7 @@ import {
 } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { WslMoveOrchestratorRecord } from '../../shared/wsl-move/wsl-move-orchestrator-types'
 import { countWslBridgeProjects } from './wsl-usage-bridge-projects'
+import type { WslUsageMoveState } from './wsl-usage-move-state'
 import type { WslMoveAutoMoveState } from './wsl-move-auto-move-state'
 import type { WslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
 import {
@@ -66,6 +67,7 @@ export type WslUsageSnapshotInput = {
   moveRecords?: readonly WslMoveOrchestratorRecord[] | null
   autoMoveState?: WslMoveAutoMoveState
   bridgeOfflineState?: WslBridgeOfflineState
+  moveState?: WslUsageMoveState
 }
 
 /** `2.4.13.0` → `2.4`; anything else is dropped rather than sent. */
@@ -170,6 +172,7 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
       projects.flatMap((project) => (project.bridge && project.distro ? [project] : [])),
       new Map(userDistros.flatMap((d) => (d.distro ? [[d.distro.toLowerCase(), d.version]] : []))),
       input.moveRecords ?? null
-    )
+    ),
+    ...input.moveState
   }
 }

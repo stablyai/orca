@@ -33,6 +33,7 @@ import {
   type WslUsageSnapshotInput
 } from './wsl-usage-snapshot'
 import { collectWslProjects, type WslUsageStore } from './wsl-usage-projects'
+import { gatherWslUsageMoveState } from './wsl-usage-move-state'
 
 export const WSL_USAGE_SNAPSHOT_INTERVAL_MS = 24 * 60 * 60 * 1000
 // Hourly ticks compare time only; gathering stays at most daily.
@@ -164,7 +165,12 @@ export async function gatherWslUsageSnapshotInput(
     wslHostsMovedProjects: wslHostsAppliedMovedProjects(),
     moveRecords: orchestrator?.choicesLoaded ? orchestrator.list() : null,
     autoMoveState: wslMoveAutoMoveState(store.getSettings().telemetry?.installId),
-    bridgeOfflineState: wslBridgeOfflineState()
+    bridgeOfflineState: wslBridgeOfflineState(),
+    moveState: await gatherWslUsageMoveState(
+      store,
+      userDataPath,
+      orchestrator?.choicesLoaded ? orchestrator.list() : []
+    )
   }
 }
 
