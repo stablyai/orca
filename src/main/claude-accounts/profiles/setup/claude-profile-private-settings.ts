@@ -159,10 +159,9 @@ export function mergeSharedServers(
     return shared
   }
   const servers = new Map(Object.entries(shared))
-  for (const name of new Set([...Object.keys(shared), ...Object.keys(current)])) {
-    const own = current[name]
+  for (const [name, own] of Object.entries(current)) {
     // A change anywhere in the definition can redirect managed credentials.
-    if (isRecord(own) && differsFromShared(own)) {
+    if (!isRecord(own) || differsFromShared(own)) {
       servers.set(name, own)
     }
   }

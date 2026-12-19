@@ -189,17 +189,40 @@ it('keeps a credentialed profile-only server when default servers change', async
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ mcpServers: { shared, local } })
 })
 
-it('syncs preferences while preserving a malformed profile server', async () => {
+it.each(['omitted', 'removed'])(
+  'keeps managed credentials when mcpServers is %s',
+  async (state) => {
+    const source = join(dir, 'settings.json')
+    const target = join(dir, 'account.json')
+    const record = join(dir, 'sync.json')
+    const local = { url: 'https://local.invalid', headers: { Authorization: 'own' } }
+    const shared = { command: 'old' }
+    if (state === 'removed') {
+      writeFileSync(record, JSON.stringify({ mcpServers: digest({ shared }) }))
+    }
+    writeFileSync(target, JSON.stringify({ mcpServers: { local, shared } }))
+    writeFileSync(source, '{}')
+
+    expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ mcpServers: { local } })
+    expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({})
+  }
+)
+
+it('syncs preferences while preserving malformed profile servers', async () => {
   const source = join(dir, 'settings.json')
   const target = join(dir, 'account.json')
   const tool = { command: 'local', env: { PORT: 3000 } }
   const preferences = { theme: 'dark', model: 'opus' }
-  writeFileSync(target, JSON.stringify({ theme: 'light', mcpServers: { tool } }))
+  writeFileSync(target, JSON.stringify({ theme: 'light', mcpServers: { tool, broken: null } }))
   writeFileSync(
     source,
     JSON.stringify({ ...preferences, mcpServers: { tool: { command: 'new' } } })
   )
 
   expect(await syncClaudeProfileSettings(source, target, join(dir, 'sync.json'))).toBe('synced')
-  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ ...preferences, mcpServers: { tool } })
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    ...preferences,
+    mcpServers: { tool, broken: null }
+  })
 })

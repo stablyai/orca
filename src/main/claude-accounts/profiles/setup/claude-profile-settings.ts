@@ -74,8 +74,14 @@ function mergeSettings(
       }
       return
     }
-    if (key === 'mcpServers' && isPlainRecord(defaults.mcpServers)) {
-      settings.mcpServers = mergeSharedServers(current.value.mcpServers, defaults.mcpServers)
+    if (key === 'mcpServers') {
+      const shared = isPlainRecord(defaults.mcpServers) ? defaults.mcpServers : undefined
+      const servers = mergeSharedServers(current.value.mcpServers, shared ?? {})
+      if (shared || Object.keys(servers).length > 0) {
+        settings.mcpServers = servers
+      } else {
+        delete settings.mcpServers
+      }
     } else if (Object.hasOwn(defaults, key)) {
       settings[key] = defaults[key]
     } else {
