@@ -1,3 +1,7 @@
+import { EventEmitter } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent, Session } from 'electron'
 import { PROXY_ENV_KEYS } from '../../../shared/network/network-proxy'
@@ -74,6 +78,10 @@ function createFakeProxySession(): FakeProxySession {
       return deferred.promise
     }),
     closeAllConnections: vi.fn(async () => {}),
+    setPermissionRequestHandler: vi.fn(),
+    setPermissionCheckHandler: vi.fn(),
+    clearStorageData: vi.fn(async () => {}),
+    clearCache: vi.fn(async () => {}),
     webRequest: {
       onBeforeRequest: vi.fn(
         (
@@ -164,6 +172,9 @@ describe('settings:set proxy transition barrier', () => {
   let defaultSession: FakeProxySession
   let browserSession: FakeProxySession
   let updaterSession: FakeProxySession
+  let exportSession: FakeProxySession | null
+  let exportTempDir: string | null
+  let onExportLoadFile: (() => Promise<void>) | null
   let partitions: Map<string, FakeProxySession>
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal IpcMainInvokeEvent test double providing event.sender.id
@@ -178,11 +189,68 @@ describe('settings:set proxy transition barrier', () => {
     defaultSession = createFakeProxySession()
     browserSession = createFakeProxySession()
     updaterSession = createFakeProxySession()
+    exportSession = null
+    exportTempDir = null
+    onExportLoadFile = null
     partitions = new Map([['persist:browser-profile-1', browserSession]])
 
+    class MockBrowserWindow {
+      static getAllWindows = () => []
+      private destroyed = false
+      private readonly emitter = new EventEmitter()
+      readonly webContents: {
+        isDestroyed: () => boolean
+        session: FakeProxySession
+        setWindowOpenHandler: ReturnType<typeof vi.fn>
+        on: (event: string, listener: (...args: unknown[]) => void) => void
+        once: (event: string, listener: (...args: unknown[]) => void) => void
+        off: (event: string, listener: (...args: unknown[]) => void) => void
+        removeListener: (event: string, listener: (...args: unknown[]) => void) => void
+        mainFrame: { executeJavaScript: () => Promise<void> }
+        printToPDF: () => Promise<Buffer>
+      }
+
+      constructor(options?: { webPreferences?: { partition?: string } }) {
+        const partition = options?.webPreferences?.partition
+        const winSession = partition ? createFakeProxySession() : defaultSession
+        if (partition?.startsWith('orca-export-')) {
+          exportSession = winSession
+        }
+        this.webContents = {
+          isDestroyed: () => this.destroyed,
+          session: winSession,
+          setWindowOpenHandler: vi.fn(),
+          on: (event, listener) => {
+            this.emitter.on(event, listener)
+          },
+          once: (event, listener) => {
+            this.emitter.once(event, listener)
+          },
+          off: (event, listener) => {
+            this.emitter.off(event, listener)
+          },
+          removeListener: (event, listener) => {
+            this.emitter.removeListener(event, listener)
+          },
+          mainFrame: { executeJavaScript: async () => undefined },
+          printToPDF: async () => Buffer.from('%PDF-1.4')
+        }
+      }
+
+      loadFile = async (): Promise<void> => {
+        await onExportLoadFile?.()
+        this.emitter.emit('did-finish-load')
+      }
+
+      isDestroyed = (): boolean => this.destroyed
+      destroy = (): void => {
+        this.destroyed = true
+      }
+    }
+
     vi.doMock('electron', () => ({
-      app: { isPackaged: false },
-      BrowserWindow: { getAllWindows: () => [] },
+      app: { isPackaged: false, getPath: () => exportTempDir ?? tmpdir() },
+      BrowserWindow: MockBrowserWindow,
       nativeTheme: { themeSource: 'system' },
       ipcMain: {
         handle: (
@@ -229,10 +297,14 @@ describe('settings:set proxy transition barrier', () => {
     }))
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.doUnmock('./settings-set-handler')
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
+    if (exportTempDir) {
+      await rm(exportTempDir, { recursive: true, force: true })
+      exportTempDir = null
+    }
   })
 
   async function setupRuntime(storeHarness: FakeStoreHarness, { activeUpdater = true } = {}) {
@@ -478,5 +550,71 @@ describe('settings:set proxy transition barrier', () => {
       'http://proxy-1.example:8080',
       'http://proxy-2.example:8080'
     ])
+  })
+
+  it('activates the request barrier on an active PDF export session during settings:set', async () => {
+    exportTempDir = await mkdtemp(join(tmpdir(), 'orca-export-barrier-test-'))
+    const storeHarness = createFakeStore()
+    const { isProxySessionApplicationReady, invokeSettingsSet } = await setupRuntime(storeHarness)
+    const { setNetworkProxySettingsSource } =
+      await import('../../browser/network/execution-routes/browser-network-proxy-settings-source')
+    const { htmlToPdf } = await import('../../lib/html-to-pdf')
+    setNetworkProxySettingsSource(() => storeHarness.store.getSettings())
+
+    const loadEntered = createDeferred()
+    const finishExport = createDeferred()
+    onExportLoadFile = async () => {
+      loadEntered.resolve()
+      await finishExport.promise
+    }
+
+    const exportPromise = htmlToPdf('<h1>PDF export</h1>')
+    await loadEntered.promise
+    const liveExportSession = exportSession
+    expect(liveExportSession).not.toBeNull()
+    if (!liveExportSession) {
+      throw new Error('Expected live PDF export session')
+    }
+
+    const proxyUrl = 'http://proxy-export.example:8080'
+    const snapshotReady = createDeferred<{
+      exportReady: boolean
+      exportProbe: { settled: boolean; response: Electron.CallbackResponse | null }
+    }>()
+    storeHarness.onUpdateSettings = () => {
+      queueMicrotask(() => {
+        snapshotReady.resolve({
+          exportReady: isProxySessionApplicationReady(liveExportSession),
+          exportProbe: liveExportSession.probeRequest()
+        })
+      })
+    }
+
+    const setPromise = invokeSettingsSet({ httpProxyUrl: proxyUrl })
+    const snapshot = await snapshotReady.promise
+    expect(snapshot.exportReady).toBe(false)
+    expect(snapshot.exportProbe.settled).toBe(false)
+
+    await vi.waitFor(() => {
+      expect(defaultSession.pendingSetProxy).toHaveLength(1)
+      expect(browserSession.pendingSetProxy).toHaveLength(1)
+      expect(updaterSession.pendingSetProxy).toHaveLength(1)
+      expect(liveExportSession.pendingSetProxy).toHaveLength(1)
+    })
+    defaultSession.pendingSetProxy.shift()!.resolve()
+    browserSession.pendingSetProxy.shift()!.resolve()
+    updaterSession.pendingSetProxy.shift()!.resolve()
+    liveExportSession.pendingSetProxy.shift()!.resolve()
+    await setPromise
+    await flushMicrotasks()
+
+    expect(snapshot.exportProbe).toEqual({ settled: true, response: {} })
+    expect(liveExportSession.appliedConfigs.at(-1)?.proxyRules).toBe(proxyUrl)
+
+    finishExport.resolve()
+    await vi.waitFor(() => expect(liveExportSession.pendingSetProxy).toHaveLength(1))
+    liveExportSession.pendingSetProxy.shift()!.resolve()
+    await exportPromise
+    setNetworkProxySettingsSource(null)
   })
 })

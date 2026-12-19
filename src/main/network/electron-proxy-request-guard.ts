@@ -4,10 +4,18 @@ import { getProxySessionApplicationReadiness } from './proxy-settings'
 // Only these can leave through a proxy; the app's own page and local schemes never wait on policy.
 const PROXIED_SCHEME = /^(?:https?|wss?):/i
 
+function isNonProxiedUrl(url: string): boolean {
+  return !PROXIED_SCHEME.test(url)
+}
+
 /** Hold requests until the session's newest proxy policy settles. */
-export function installElectronProxyRequestGuard(proxySession: Session): void {
+export function installElectronProxyRequestGuard(
+  proxySession: Session,
+  options?: { shouldBypass?: (url: string) => boolean }
+): void {
+  const shouldBypass = options?.shouldBypass ?? isNonProxiedUrl
   proxySession.webRequest.onBeforeRequest((details, callback) => {
-    if (!PROXIED_SCHEME.test(details.url)) {
+    if (shouldBypass(details.url)) {
       callback({})
       return
     }
