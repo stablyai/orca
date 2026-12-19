@@ -61,6 +61,12 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
     readCooldowns: (provider) => this.getAutomaticSwitchRuntime().readCooldowns(provider),
     readClaudeUsage: () => this.accounts.usageRateLimits()?.cachedAccountUsage('claude', true),
+    readClaudeAccount: (accountId) =>
+      accountId === null
+        ? undefined
+        : this.store
+            ?.getSettings()
+            ?.claudeManagedAccounts?.find((account) => account.id === accountId),
     readSettings: () => this.store?.getSettings(),
     now: Date.now
   })

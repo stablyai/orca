@@ -35,7 +35,7 @@ export type LimitUsage = Pick<
   | 'onUsageChange'
 >
 type Reading = ReturnType<typeof latestAccountReading>
-type Auth = { lastAuthenticatedAt: number; signedOutAt?: number }
+export type Auth = { lastAuthenticatedAt: number; signedOutAt?: number }
 type Primitive = string | number | boolean | null | undefined
 
 export const scopeProvider = (scope: LimitScope) =>

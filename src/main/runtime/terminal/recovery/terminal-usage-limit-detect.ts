@@ -24,6 +24,7 @@ import { isHostAccountCoolingDown } from '../../../../shared/agent-accounts/next
 import type { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import type { Auth } from './terminal-limit-eligibility'
 
 export type TerminalLimitSwitchOutcome =
   | { outcome: 'moved'; continued: boolean }
@@ -40,6 +41,7 @@ export type TerminalUsageLimitDeps = {
   readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
   readSettings?: () => Parameters<typeof readPausedAccountIds>[0] | undefined
   readClaudeUsage?: () => ReturnType<RateLimitService['cachedAccountUsage']> | undefined
+  readClaudeAccount?: (id: string | null) => Auth | undefined
   readPausedAccountIds?: (provider: AutomaticSwitchProvider) => ReadonlySet<string> | undefined
   attemptTimeoutMs?: number
   now: () => number

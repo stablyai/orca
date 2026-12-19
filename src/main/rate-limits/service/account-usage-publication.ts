@@ -51,14 +51,38 @@ export class AccountUsagePublication {
   }
 
   discardCoveredBySnapshot(revision: number): void {
-    for (const queue of [this.updates, this.legacy]) {
-      for (const [key, entry] of queue) {
-        if (entry.revision <= revision) {
-          queue.delete(key)
-        }
+    const covered: AccountUsageUpdate[] = []
+    const coveredLegacy: AccountUsageUpdate[] = []
+    for (const [key, entry] of this.updates) {
+      if (entry.revision <= revision) {
+        covered.push(entry.update)
+        this.updates.delete(key)
+      }
+    }
+    for (const [key, entry] of this.legacy) {
+      if (entry.revision <= revision) {
+        coveredLegacy.push(entry.update)
+        this.legacy.delete(key)
       }
     }
     this.clearDesktop()
+    // Usage listeners still see each update the snapshot covers: the
+    // renderer and the desktop queue are what the snapshot replaces.
+    this.deliver(covered, coveredLegacy, revision)
+  }
+
+  private deliver(
+    updates: AccountUsageUpdate[],
+    legacy: AccountUsageUpdate[],
+    revision: number
+  ): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(updates, legacy, revision)
+      } catch {
+        // One failing listener must not interrupt delivery.
+      }
+    }
   }
 
   clearDesktop(): void {
@@ -71,13 +95,7 @@ export class AccountUsagePublication {
     const legacy = Array.from(this.legacy.values(), ({ update }) => update)
     this.updates.clear()
     this.legacy.clear()
-    for (const listener of this.listeners) {
-      try {
-        listener(updates, legacy, revision)
-      } catch {
-        // One failing listener must not interrupt delivery.
-      }
-    }
+    this.deliver(updates, legacy, revision)
     if (window && !window.isDestroyed()) {
       for (const update of updates) {
         setAccountUsageUpdate(this.desktop, update)

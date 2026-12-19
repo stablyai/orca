@@ -85,6 +85,9 @@ function makeHarness(options?: {
   pausedIds?: Set<string>
   targetHold?: () => number | null | undefined
   beforeStopHook?: () => void
+  claudeAccount?: (
+    accountId: string | null
+  ) => { lastAuthenticatedAt: number; signedOutAt?: number } | undefined
 }) {
   let hostAccount = options?.hostAccount !== undefined ? options.hostAccount : 'acc-b'
   let paneAccount = options && 'paneAccount' in options ? options.paneAccount : 'acc-a'
@@ -175,6 +178,7 @@ function makeHarness(options?: {
     phaseOf: () => phase,
     readCooldowns: () => options?.cooldowns,
     readClaudeUsage: () => observations,
+    readClaudeAccount: (accountId) => options?.claudeAccount?.(accountId),
     readPausedAccountIds: () => options?.pausedIds,
     now: () => NOW
   })
@@ -301,6 +305,22 @@ describe('TerminalUsageLimit.observeUsage (Claude weekly exhaustion)', () => {
     signedOut.handler.observeUsage([claudeUpdate('acc-a', makeClaudeReading())])
     await flush()
     expect(signedOut.restarted).toEqual([])
+
+    const persistedSignedOut = makeHarness({
+      claudeAccount: (id) =>
+        id === 'acc-b' ? { lastAuthenticatedAt: NOW - 1_000, signedOutAt: NOW } : undefined
+    })
+    persistedSignedOut.handler.observeUsage([claudeUpdate('acc-a', makeClaudeReading())])
+    await flush()
+    expect(persistedSignedOut.restarted).toEqual([])
+
+    const reauthenticated = makeHarness({
+      claudeAccount: (id) =>
+        id === 'acc-b' ? { lastAuthenticatedAt: NOW, signedOutAt: NOW - 1_000 } : undefined
+    })
+    reauthenticated.handler.observeUsage([claudeUpdate('acc-a', makeClaudeReading())])
+    await flush()
+    expect(reauthenticated.restarted).toHaveLength(1)
 
     const disabled = makeHarness({ switchingEnabled: false })
     disabled.handler.observeUsage([claudeUpdate('acc-a', makeClaudeReading())])

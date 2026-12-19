@@ -40,12 +40,18 @@ export function isFreshExhaustedClaudeReading(
 export function canSelectedClaudeAccountTakeWork(
   adapter: AutomaticSwitchAdapter,
   observations: ClaudeUsageObservations | undefined,
+  account: { lastAuthenticatedAt: number; signedOutAt?: number } | undefined,
   target: string | null,
   cooldowns: Readonly<Record<string, number>> | undefined,
   pausedIds: ReadonlySet<string> | undefined,
   now: number
 ): boolean {
   if (target !== null && pausedIds?.has(target)) {
+    return false
+  }
+  // The same persisted sign-out rule as managedBackup: a reading may be gone
+  // after selecting the account, so the saved state decides.
+  if (account !== undefined && (account.signedOutAt ?? -Infinity) >= account.lastAuthenticatedAt) {
     return false
   }
   if (
@@ -90,6 +96,7 @@ export async function reconsiderIdleClaudePanesFromUsage(
     !canSelectedClaudeAccountTakeWork(
       adapter,
       observations,
+      deps.readClaudeAccount?.(target),
       target,
       deps.readCooldowns('claude'),
       deps.readPausedAccountIds?.('claude') ??
@@ -123,6 +130,7 @@ export async function reconsiderIdleClaudePanesFromUsage(
       !canSelectedClaudeAccountTakeWork(
         adapter,
         currentObservations,
+        deps.readClaudeAccount?.(target),
         target,
         deps.readCooldowns('claude'),
         deps.readPausedAccountIds?.('claude') ??
@@ -149,6 +157,7 @@ export async function reconsiderIdleClaudePanesFromUsage(
           canSelectedClaudeAccountTakeWork(
             adapter,
             latestObservations,
+            deps.readClaudeAccount?.(target),
             target,
             deps.readCooldowns('claude'),
             deps.readPausedAccountIds?.('claude') ??
