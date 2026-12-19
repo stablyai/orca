@@ -1,16 +1,17 @@
 /**
  * R38 Move to a replaced distro's host, step one. The host first takes the distro's new registry
- * GUID, so what it holds is accepted under it and the re-take journals it. Then finished moves are
- * dropped newest-first while the newest one only carries projects the new host lacks, that still
- * have a row here, and whose folder the new distro has: those plan as new again. A project the
- * host holds stays fenced (no duplicate row), one with no row stays journaled (its moved chats
- * keep their record). Every project left journaled that the host lacks is named to the user: one
- * whose folder is gone, and one whose folder is there but whose move could not be released.
- * Nothing is stopped or reopened here, and no automation turns back on: there is no bridge
- * bring-back.
+ * GUID, so what it holds is accepted under it and the re-take journals it. Then each finished move
+ * gives back, newest first, the projects the new host lacks, that still have a row here, and whose
+ * folder the new distro has: those plan as new again. A move all of whose projects go is dropped
+ * once it is the newest. A project the host holds stays fenced (no duplicate row), one with no row
+ * stays journaled (its moved chats keep their record) and is named with Add on host, never added
+ * silently. Every project left journaled that the host lacks is named to the user. Nothing is
+ * stopped or reopened here, and no automation turns back on: there is no bridge bring-back.
  */
+import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
 import {
   WSL_MOVE_CUTOVER_PHASES,
+  isWslMoveCutoverFinished,
   wslMoveJournalKey,
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
@@ -19,6 +20,7 @@ import type { WslDistroRegistration } from '../../../wsl/discovery/wsl-distro-re
 import type { WslMoveHostHolding } from '../manifest-scope/wsl-move-delta-plan'
 import { beginWslMoveUndoRun, isWslMoveRunning } from '../orchestration/wsl-move-running-moves'
 import { listWslMoveCutoverChain, removeCommittedWslMoveCutover } from './wsl-move-cutover-journal'
+import { releaseWslMoveCutoverProjects } from './wsl-move-released-projects'
 import { wslMoveRowKey, wslMoveScopeRefs, type WslMoveRowRef } from './wsl-move-retained-source'
 
 export type WslMoveNewHostRelease =
@@ -28,7 +30,7 @@ export type WslMoveNewHostRelease =
    */
   | { kind: 'held'; distroGuid: string; left: WslMoveNewDistroProject[] }
   /**
-   * The newest moves are dropped and the window reloaded: their projects can move again.
+   * Projects were given back (whole moves dropped) and the window reloaded: they can move again.
    * `remaining`: the newest move still journaled, which the new GUID now stands for.
    */
   | {
@@ -37,8 +39,8 @@ export type WslMoveNewHostRelease =
       remaining: string | null
       left: WslMoveNewDistroProject[]
       /**
-       * The dropped moves turned these off here. They stay off until the re-take really starts,
-       * so a re-take that never starts leaves nothing running here.
+       * The moves turned these off here for the projects given back. They stay off until the
+       * re-take really starts, so a re-take that never starts leaves nothing running here.
        */
       automations: string[]
     }
@@ -103,6 +105,27 @@ function lackedProjects(
   return lacked
 }
 
+/**
+ * What the move turned off here for the projects it gives back: all of it for a whole move, less
+ * those of repos an earlier Move gave back; otherwise only the given repos' own.
+ */
+function turnedOffFor(move: WslMoveCutover, refs: readonly WslMoveRowRef[], whole: boolean) {
+  const repoIds = new Set(refs.flatMap((ref) => (ref.kind === 'repo' ? [ref.id] : [])))
+  const earlier = new Set(move.released?.repoIds)
+  const repoOf = new Map(
+    (move.manifest.payload.dormantState?.automations ?? []).map((row) => [
+      row.id,
+      getAutomationRunRepoId(row)
+    ])
+  )
+  return (move.automationsToReenable ?? []).filter((id) => {
+    const repoId = repoOf.get(id)
+    return whole
+      ? repoId === undefined || !earlier.has(repoId)
+      : repoId !== undefined && repoIds.has(repoId)
+  })
+}
+
 export async function releaseWslMovesForNewHost(
   userDataPath: string,
   distro: string,
@@ -148,14 +171,14 @@ export async function releaseWslMovesForNewHost(
   await ports.adoptDistroGuid(host.environmentId, distroGuid)
   const rows = ports.localRowKeys()
   // Only a project whose folder the new distro has may plan as new: anything else is a dead row.
-  const retakable = (move: WslMoveCutover): boolean =>
-    wslMoveScopeRefs(move).every((ref) => {
+  const retakable = (move: WslMoveCutover): WslMoveRowRef[] =>
+    wslMoveScopeRefs(move).filter((ref) => {
       const key = wslMoveRowKey(ref)
       const project = lacked.get(key)
       return !held.has(key) && rows.has(key) && project !== undefined && present.has(project.path)
     })
   const newest = (): WslMoveCutover | undefined => committed().at(-1)
-  // Named from the moves still journaled, so a released move's projects are never named.
+  // Named from the moves still journaled, so a released project is never named.
   const left = (): WslMoveNewDistroProject[] => {
     const journaled = new Set(
       committed().flatMap((move) => wslMoveScopeRefs(move).map(wslMoveRowKey))
@@ -169,21 +192,31 @@ export async function releaseWslMovesForNewHost(
         folder: present.has(path) ? ('present' as const) : ('missing' as const)
       }))
   }
-  const first = newest()
-  if (!first || !retakable(first)) {
-    return { kind: 'held', distroGuid, left: left() }
-  }
   let released = 0
   const automations: string[] = []
   let failure: string | null = null
   // Held from here, so no dialog move or preview claims the distro mid-release.
   const endRun = beginWslMoveUndoRun(distro)
   try {
-    // Re-read each time: a move may have finished since the host connect.
-    for (let move = newest(); move && retakable(move); move = newest()) {
-      removeCommittedWslMoveCutover(userDataPath, move.migrationId)
-      automations.push(...(move.automationsToReenable ?? []))
-      released++
+    for (const move of committed().toReversed()) {
+      const refs = retakable(move)
+      if (refs.length === 0) {
+        continue
+      }
+      // Re-read: only the newest move goes whole, and one may have finished since the host connect.
+      if (
+        refs.length === wslMoveScopeRefs(move).length &&
+        newest()?.migrationId === move.migrationId
+      ) {
+        removeCommittedWslMoveCutover(userDataPath, move.migrationId)
+        automations.push(...turnedOffFor(move, refs, true))
+      } else if (isWslMoveCutoverFinished(move)) {
+        releaseWslMoveCutoverProjects(userDataPath, move.migrationId, refs)
+        automations.push(...turnedOffFor(move, refs, false))
+      } else {
+        continue
+      }
+      released += refs.length
     }
   } catch (error) {
     failure = error instanceof Error ? error.message : 'release_failed'
@@ -191,7 +224,9 @@ export async function releaseWslMovesForNewHost(
     endRun()
   }
   if (released === 0) {
-    return { kind: 'failed', detail: failure ?? 'release_failed' }
+    return failure
+      ? { kind: 'failed', detail: failure }
+      : { kind: 'held', distroGuid, left: left() }
   }
   await ports.reloadWindow()
   return {

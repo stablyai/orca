@@ -9,6 +9,7 @@ import type { OrcadRetainedMarker } from '../../../../shared/remote-runtime/orca
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   WSL_MOVE_CUTOVER_PHASES,
+  wslMoveCutoverScope,
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
@@ -57,11 +58,13 @@ export function wslMoveTakenRowIdentity(
   return row ? identity(row, (path) => path) : null
 }
 
-export function wslMoveScopeRefs(cutover: Pick<WslMoveCutover, 'manifest'>): WslMoveRowRef[] {
-  const { scopeRepoIds, scopeFolderWorkspaceIds } = cutover.manifest.source
+export function wslMoveScopeRefs(
+  cutover: Pick<WslMoveCutover, 'manifest' | 'released'>
+): WslMoveRowRef[] {
+  const { repoIds, folderWorkspaceIds } = wslMoveCutoverScope(cutover)
   return [
-    ...scopeRepoIds.map((id) => ({ kind: 'repo' as const, id })),
-    ...scopeFolderWorkspaceIds.map((id) => ({ kind: 'folder' as const, id }))
+    ...repoIds.map((id) => ({ kind: 'repo' as const, id })),
+    ...folderWorkspaceIds.map((id) => ({ kind: 'folder' as const, id }))
   ]
 }
 
