@@ -146,7 +146,8 @@ describe('buildUsageChartModel', () => {
     const model = buildUsageChartModel(weekly(20), samples, NOW, 'remaining')
     expect(model?.runs.flat().map((point) => point.value)).toEqual([98, 80, 80])
     expect(model?.extrapolated).toEqual([
-      { from: { at: NOW - 2 * DAY, value: 100 }, to: { at: NOW - 2 * DAY + HOUR, value: 98 } }
+      { from: { at: NOW - 2 * DAY, value: 100 }, to: { at: NOW - 2 * DAY + HOUR, value: 98 } },
+      { from: { at: NOW - 2 * DAY + HOUR, value: 98 }, to: { at: NOW - HOUR, value: 80 } }
     ])
     expect(model?.pace).toEqual({ from: 100, to: 0 })
 

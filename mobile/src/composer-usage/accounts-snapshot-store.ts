@@ -29,20 +29,36 @@ function startStream(client: RpcClient, entry: Entry): () => void {
   let stopped = false
   // A retained snapshot must not block a later list. Only a snapshot from this call's stream is newer.
   let sawStream = false
+  let retryTimer: ReturnType<typeof setTimeout> | null = null
+  let unsubscribe = (): void => {}
   const accept = (snapshot: AccountsSnapshot): void => {
     entry.snapshot = snapshot
     for (const listener of entry.listeners) {
       listener()
     }
   }
-  const unsubscribe = subscribeAccountsSnapshots(client, {
-    onSnapshot: (snapshot) => {
-      sawStream = true
-      accept(snapshot)
-    },
-    onInvalidSnapshot: () => undefined,
-    onStreamError: () => undefined
-  })
+  const connect = (): void => {
+    if (stopped) {
+      return
+    }
+    unsubscribe = subscribeAccountsSnapshots(client, {
+      onSnapshot: (snapshot) => {
+        sawStream = true
+        accept(snapshot)
+      },
+      onInvalidSnapshot: () => undefined,
+      onStreamError: () => {
+        if (stopped || retryTimer !== null) {
+          return
+        }
+        retryTimer = setTimeout(() => {
+          retryTimer = null
+          connect()
+        }, 5_000)
+      }
+    })
+  }
+  connect()
   // Hosts without the stream still answer the one-shot list; a streamed snapshot is never older.
   void client.sendRequest('accounts.list').then(
     (res) => {
@@ -59,6 +75,10 @@ function startStream(client: RpcClient, entry: Entry): () => void {
   )
   return () => {
     stopped = true
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer)
+      retryTimer = null
+    }
     unsubscribe()
   }
 }

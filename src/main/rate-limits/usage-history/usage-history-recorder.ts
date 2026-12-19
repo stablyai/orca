@@ -139,16 +139,23 @@ export class UsageHistoryRecorder {
   }
 
   /** Writes now instead of after the save delay; used when the service stops.
-   *  Waits for the file so a reading that arrived while it was loading is kept with the saved samples. */
+   *  Waits for the file, any active writer, and any dirty follow-up write to complete. */
   async flush(): Promise<void> {
     await this.loaded
     if (this.saveTimer) {
       clearTimeout(this.saveTimer)
       this.saveTimer = null
-      await this.save()
-      return
+      this.dirty = true
     }
-    await this.saving
+    while (this.saving || this.dirty) {
+      if (this.saving) {
+        await this.saving
+      }
+      if (this.dirty) {
+        this.dirty = false
+        await this.save()
+      }
+    }
   }
 
   /** A version 1 file kept no accounts: its series belong to whichever login is read first. */

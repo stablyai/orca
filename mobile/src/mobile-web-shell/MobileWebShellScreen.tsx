@@ -326,7 +326,7 @@ export function MobileWebShellScreen({
 
   // paneKey changes keep the session mounted; the host deduplicates routes and preserves in-flight frames.
   useShellPageStorageRefresh(refreshStorage, bridge.publishStorage)
-  useShellSideRelease(overlay, routeGrants, bridge.publishStorage)
+  useShellSideRelease(overlay, routeGrants, bridge.publishStorage, state.kind === 'ready')
   useEffect(() => bridge.publishRoute(pageRoute), [bridge.publishRoute, pageRoute])
 
   usePublishedSafeAreaInsets(bridge.publishSafeAreaInsets, pageInsets)

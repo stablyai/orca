@@ -295,23 +295,18 @@ export abstract class RateLimitServiceState {
     this.usageHistory?.record(next)
     this.pushToRenderer()
   }
+  protected recordLiveUsagePersistence(next: InternalRateLimitState): void {
+    this.usageHistory?.record(next)
+  }
 
   protected pruneInactiveMap(
     ids: readonly { id: string }[] | undefined,
     cache: Map<string, ProviderRateLimits>,
     fetching: Set<string>
   ): void {
-    const currentIds = new Set((ids ?? []).map((account) => account.id))
-    for (const accountId of cache.keys()) {
-      if (!currentIds.has(accountId)) {
-        cache.delete(accountId)
-      }
-    }
-    for (const accountId of fetching) {
-      if (!currentIds.has(accountId)) {
-        fetching.delete(accountId)
-      }
-    }
+    const current = new Set((ids ?? []).map((a) => a.id))
+    cache.forEach((_, id) => !current.has(id) && cache.delete(id))
+    fetching.forEach((id) => !current.has(id) && fetching.delete(id))
   }
 
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {

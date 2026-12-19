@@ -54,14 +54,21 @@ export function usageProviderForAgent(agent: string | null | undefined): string 
 }
 
 function listUsageWindows(limits: ProviderRateLimits): UsageWindowEntry[] {
+  const rawBuckets = limits.buckets ?? []
   return getUsageWindowSections(limits).flatMap((section, index): UsageWindowEntry[] => {
     if (!section.window) {
       return []
     }
     if (section.kind === 'bucket') {
+      const rawIdx = rawBuckets.findIndex(
+        (b) =>
+          b === section.window ||
+          (b.name === section.name && b.windowMinutes === section.window?.windowMinutes)
+      )
+      const bucketIdx = rawIdx !== -1 ? rawIdx : index
       return [
         {
-          id: `bucket:${index}:${section.name}`,
+          id: `bucket:${bucketIdx}:${section.name}`,
           kind: 'bucket',
           name: section.name,
           window: section.window

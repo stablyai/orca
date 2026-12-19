@@ -65,7 +65,7 @@ export function createComposerUsageChoiceStore<T extends string>(
 
   const read = (): T => current
 
-  // Native rail and chats live outside the page. A page write is noted here as `page`.
+  // Native rail and chats live outside the page. Page writes must update local state too.
   subscribeMirroredKey(key, (raw, source) => {
     if (source !== 'page') {
       return

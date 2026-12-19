@@ -9,10 +9,11 @@ import { useDuoChatWidthPublish } from './use-duo-chat-width-publish'
 export function useShellSideRelease(
   overlay: boolean,
   routeGrants: readonly string[],
-  publishStorage: () => void
+  publishStorage: () => void,
+  ready = true
 ): void {
   useDuoChatWidthPublish(publishStorage)
-  const eligible = !overlay && routeGrants.includes(BRIDGE_TERMINAL_KEY_RAIL_GRANT)
+  const eligible = ready && !overlay && routeGrants.includes(BRIDGE_TERMINAL_KEY_RAIL_GRANT)
   const [focused, setFocused] = useState(false)
   useFocusEffect(
     useCallback(() => {

@@ -11,8 +11,18 @@ let settledRevision = 0
 // The latest toggle, until the shell echoes that value. persistMirrored resolves after the local
 // write, so an older shell reply can still be in flight.
 let pendingEcho: boolean | null = null
+let pendingEchoTimer: ReturnType<typeof setTimeout> | null = null
 let writeChain: Promise<void> = Promise.resolve()
+const PENDING_ECHO_TIMEOUT_MS = 2_000
 const listeners = new Set<() => void>()
+
+function clearPendingEcho(): void {
+  pendingEcho = null
+  if (pendingEchoTimer !== null) {
+    clearTimeout(pendingEchoTimer)
+    pendingEchoTimer = null
+  }
+}
 
 function emit(): void {
   for (const listener of listeners) {
@@ -44,7 +54,7 @@ async function reload(): Promise<void> {
   } catch {
     return
   }
-  if (revision !== loadRevision) {
+  if (revision !== loadRevision || pendingEcho !== null) {
     return
   }
   settledRevision = loadRevision
@@ -54,15 +64,22 @@ async function reload(): Promise<void> {
 export function toggleDuoChatExpanded(): void {
   revision += 1
   publish(!expanded)
+  clearPendingEcho()
   pendingEcho = expanded
   const value = String(expanded)
   const written = revision
+  pendingEchoTimer = setTimeout(() => {
+    if (revision === written && pendingEcho !== null) {
+      clearPendingEcho()
+      settledRevision = written
+    }
+  }, PENDING_ECHO_TIMEOUT_MS)
   writeChain = writeChain
     .then(() => persistMirrored(DUO_CHAT_EXPANDED_KEY, value))
     .catch((error: unknown) => {
       console.warn('Duo chat width could not be saved', error)
       if (revision === written) {
-        pendingEcho = null
+        clearPendingEcho()
         settledRevision = written
       }
     })
@@ -75,7 +92,7 @@ export function applyStoredDuoChatExpanded(raw: string | null): void {
     if (next !== pendingEcho) {
       return
     }
-    pendingEcho = null
+    clearPendingEcho()
     settledRevision = revision
     return
   }

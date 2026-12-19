@@ -121,10 +121,14 @@ const STORED_POINTS_PER_WINDOW = 168
 
 /** Longest spacing still drawn as one line: past it the desktop was not reading usage. */
 export function usageChartGapMs(windowMs: number, points: readonly UsageChartPoint[]): number {
+  const baseline = Math.max(MIN_GAP_MS, (2.5 * windowMs) / STORED_POINTS_PER_WINDOW)
+  if (points.length < 4) {
+    return baseline
+  }
   const steps = points.slice(1).map((point, index) => point.at - (points[index]?.at ?? point.at))
   steps.sort((a, b) => a - b)
   const typical = steps[Math.floor(steps.length / 2)] ?? 0
-  return Math.max(MIN_GAP_MS, (2.5 * windowMs) / STORED_POINTS_PER_WINDOW, 2.5 * typical)
+  return Math.max(baseline, 2.5 * typical)
 }
 
 /** The chart's domain, observed runs, and extrapolated bridges across missing data; null only without a valid window. */

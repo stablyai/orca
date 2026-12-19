@@ -47,20 +47,31 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
   private usageLastGood: UsageLastGoodStore | null = null
+  private readonly touchedBeforeRestore = new Set<(typeof USAGE_PROVIDER_KEYS)[number]>()
 
-  /** Shows each provider's persisted last windows until a poll replaces them. Loads well inside
-   *  the deferred startup poll; a provider already read by then keeps its own reading. */
   setUsageLastGoodStore(store: UsageLastGoodStore): Promise<void> {
     this.usageLastGood = store
     return store.loaded.then((restored) => {
       const seeded = { ...this.state }
-      USAGE_PROVIDER_KEYS.forEach((key) => (seeded[key] ??= restored[key] ?? null))
+      for (const k of USAGE_PROVIDER_KEYS) {
+        seeded[k] = this.touchedBeforeRestore.has(k)
+          ? seeded[k]
+          : (seeded[k] ?? restored[k] ?? null)
+      }
       this.updateState(seeded)
     })
   }
 
   protected override updateState(next: InternalRateLimitState): void {
+    USAGE_PROVIDER_KEYS.forEach(
+      (k) => next[k] !== this.state[k] && this.touchedBeforeRestore.add(k)
+    )
     super.updateState(next)
+    this.usageLastGood?.record(next)
+  }
+  protected override recordLiveUsagePersistence(next: InternalRateLimitState): void {
+    USAGE_PROVIDER_KEYS.forEach((k) => next[k] !== undefined && this.touchedBeforeRestore.add(k))
+    super.recordLiveUsagePersistence(next)
     this.usageLastGood?.record(next)
   }
 
@@ -219,9 +230,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   /** Counts a paired client's usage stream so polls run without a focused window; returns its release. */
   addUsageViewer(): () => void {
-    const hadViewer = this.usageViewers > 0
-    this.usageViewers += 1
-    if (!hadViewer) {
+    if (++this.usageViewers === 1) {
       // Queue a follow-up cycle only if connecting this viewer actually re-enabled a provider.
       const { sharedReEnabled } = this.reconcileProviderUsageInternal({ triggerRefresh: false })
       const now = Date.now()
@@ -269,7 +278,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.syncPollTimer()
   }
 
-  stop(): void {
+  stop(): Promise<void> {
     // prettier-ignore
     void ((this.publicationStopped = true), (this.cursorRefresh = undefined), this.usagePublication.clear())
     this.abortActiveFetchCycle()
@@ -278,10 +287,11 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     void (this.inactiveClaudeFetching.clear(), this.inactiveCodexFetching.clear(), this.resolveAndClearFetchIdleWaiters(), this.stopTimer())
     this.clearDeferredStartupRefresh()
     this.detachWindowListeners?.()
-    this.detachWindowListeners = null
-    this.mainWindow = null
-    void this.usageHistory?.flush()
+    this.detachWindowListeners = this.mainWindow = null
     this.readingsStore?.stop()
+    return Promise.all([this.usageHistory?.flush(), this.usageLastGood?.whenSaved()]).then(
+      () => undefined
+    )
   }
 
   async getState(): Promise<RateLimitState> {
