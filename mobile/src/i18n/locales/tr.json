@@ -3111,7 +3111,15 @@
       "filterPausedLabel": "Duraklatılmış botları göster",
       "clearSearchAndFilters": "Aramayı ve filtreleri temizle",
       "newGroupOn": "Yeni grubun bilgisayarı",
-      "new": "Yeni bot veya grup"
+      "new": "Yeni bot veya grup",
+      "loading": "Botlar yükleniyor…",
+      "unavailable": "Botlar kullanılamıyor",
+      "checkComputers": "Akış sekmesinden bilgisayar bağlantılarınızı kontrol edin.",
+      "openFeed": "Akışı aç",
+      "pairTitle": "Telefonunuzda botlar",
+      "firstBody": "Bir şablon seçin veya botunuzun ne yapmasını istediğinizi açıklayın.",
+      "discoveryFailed": "{{host}} üzerindeki sunucular yüklenemedi.",
+      "readFailed": "{{host}} üzerindeki botlar yüklenemedi."
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"
@@ -8494,7 +8502,8 @@
             "action": "Hazırlık notu"
           }
         }
-      }
+      },
+      "exampleReply": "Örnek yanıt"
     },
     "tidyUp": {
       "title": "Bellek bakımı",
@@ -9060,7 +9069,8 @@
       "title": "Ad ve resim",
       "mascot": "Maskot",
       "choosePhoto": "Fotoğraflar'dan seç",
-      "slackToo": "Botunuzun Slack'teki resmini de değiştirir."
+      "slackToo": "Botunuzun Slack'teki resmini de değiştirir.",
+      "profile": "Bot profili"
     },
     "agentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
@@ -9268,13 +9278,11 @@
       "showFewer": "Daha az göster",
       "title": "Sohbetler",
       "search": "Sohbetlerde ve çalışanlarda ara",
-      "noMatch": "Eşleşen sohbet veya çalışan yok.",
       "empty": "Yan sohbetler, Slack ve Linear yazışmaları ve otomasyon çalıştırmaları burada listelenir. Her birinin altında başlattığı çalışanları görebilirsiniz.",
       "newTag": "Yeni",
       "olderStep": "8 tane daha göster · {{count}} eski kayıt",
       "older": "{{count}} eski kaydı göster",
       "terminalRunDesktopOnly": "Terminal çalıştırması · bilgisayarda Otomasyonlar bölümünden açın",
-      "searchFailed": "Bu botun sohbetlerinde arama yapılamadı.",
       "searchRetry": "Yeniden deneyin",
       "handedOverInline": "devredildi",
       "fromClosedChatInline": "kapalı sohbetten",
@@ -9294,7 +9302,15 @@
       "open": "Aç",
       "delete": "Sohbeti sil",
       "noMessages": "Henüz mesaj yok",
-      "kindConnector": "{{source}} sohbeti"
+      "kindConnector": "{{source}} sohbeti",
+      "noResults": "Farklı bir sohbet veya çalışan adı deneyin.",
+      "searchFailedTitle": "Sohbetlerde arama yapılamadı",
+      "searching": "Sohbetler ve çalışanlar aranıyor…",
+      "loading": "Sohbetler yükleniyor…",
+      "none": "Henüz sohbet yok",
+      "noneBody": "{{bot}} ile yaptığınız sohbetler burada görünür.",
+      "refreshFailed": "Sohbetler yenilenemedi",
+      "lastRead": "Son yüklenen sohbetler gösteriliyor."
     },
     "panel": {
       "backTo": "{{name}} ekranına dön",
@@ -9542,7 +9558,6 @@
         "originAnonymous": "Paylaşılan bağlantıdan",
         "back": "Geri",
         "continue": "Devam et",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…",
         "link": "Bağlantı",
         "paste": "Yapıştır",
         "have": "Bu bot zaten sizde var",
@@ -9550,7 +9565,8 @@
         "open": "Aç",
         "stopped": "Bu bağlantı artık çalışmıyor",
         "stoppedDetail": "Paylaşan kişiden yeni bir bağlantı isteyin.",
-        "sharedBot": "Paylaşılan bot"
+        "sharedBot": "Paylaşılan bot",
+        "invalidLink": "Geçerli bir bot bağlantısı yapıştırın."
       },
       "binaryFile": "İçerik metin olmadığı için gösterilmiyor.",
       "linkCopied": "Bağlantı kopyalandı",
@@ -9691,10 +9707,7 @@
       "yesterdayAt": "dün, {{time}}"
     },
     "activity": {
-      "loading": "Etkinlikler yükleniyor…",
-      "unavailable": "Bu ana bilgisayarda etkinlik bilgisi kullanılamıyor.",
-      "readFailedTitle": "Etkinlikler yüklenemedi",
-      "unavailableTitle": "Etkinlik bilgisi kullanılamıyor"
+      "loading": "Etkinlikler yükleniyor…"
     },
     "sheet": {
       "automations": "Otomasyonlar",
@@ -9782,7 +9795,11 @@
       "checking": "Kontrol ediliyor…",
       "longerPurposeNeedsNewerOrca": "Ne için olduğu 200 karakteri aşıyor. Kısaltın ya da daha uzunları için güncelleyin.",
       "agentAsked": "{{bot}}, {{agent}} ajanını istedi.",
-      "agentAskedUnavailableOn": "{{bot}}, {{agent}} ajanını istedi ancak {{computer}} bu ajanı çalıştıramıyor."
+      "agentAskedUnavailableOn": "{{bot}}, {{agent}} ajanını istedi ancak {{computer}} bu ajanı çalıştıramıyor.",
+      "unreachable": "{{host}} ile bağlantı kurulamadı.",
+      "template": "Şablon",
+      "removeTemplate": "Şablonu kaldır",
+      "changeTemplate": "“{{name}}” şablonunu değiştir"
     },
     "usageLimit": {
       "continuesAt": "{{time}} saatinde devam eder",

@@ -3183,7 +3183,15 @@
       "filterPausedLabel": "Mostrar bots pausados",
       "clearSearchAndFilters": "Limpar busca e filtros",
       "newGroupOn": "Novo grupo em",
-      "new": "Novo bot ou grupo"
+      "new": "Novo bot ou grupo",
+      "loading": "Carregando bots…",
+      "unavailable": "Bots indisponíveis",
+      "checkComputers": "Verifique a conexão dos computadores em Atividade.",
+      "openFeed": "Abrir Atividade",
+      "pairTitle": "Bots no celular",
+      "firstBody": "Escolha um modelo ou descreva o que você quer que o bot faça.",
+      "discoveryFailed": "Não foi possível carregar os servidores de {{host}}.",
+      "readFailed": "Não foi possível carregar os bots de {{host}}."
     },
     "bottomBar": {
       "newWorkspace": "Novo espaço de trabalho"
@@ -7510,10 +7518,7 @@
       "itemMissing": "Esse item não está neste computador."
     },
     "activity": {
-      "loading": "Carregando atividade…",
-      "unavailable": "A atividade não está disponível neste host.",
-      "readFailedTitle": "Não foi possível carregar a atividade",
-      "unavailableTitle": "Atividade indisponível"
+      "loading": "Carregando atividade…"
     },
     "settings": {
       "remove": "Remover",
@@ -8169,7 +8174,8 @@
         "planning": "Planejamento e docs",
         "ops": "Operações",
         "personal": "Assistente pessoal"
-      }
+      },
+      "exampleReply": "Exemplo de resposta"
     },
     "tidyUp": {
       "nowRunning": "A arrumação já está em andamento.",
@@ -8830,7 +8836,8 @@
       "title": "Nome e imagem",
       "mascot": "Mascote",
       "choosePhoto": "Escolher em Fotos",
-      "slackToo": "Também altera a imagem do seu bot no Slack."
+      "slackToo": "Também altera a imagem do seu bot no Slack.",
+      "profile": "Perfil do bot"
     },
     "agentSwitch": {
       "title": "Mudar {{name}} para {{agent}}?",
@@ -9083,13 +9090,11 @@
       "showFewer": "Mostrar menos",
       "title": "Chats",
       "search": "Buscar chats e workers",
-      "noMatch": "Nenhum chat ou worker corresponde.",
       "empty": "Chats paralelos, threads do Slack e Linear e execuções de automação aparecem aqui, cada um com os workers que inicia.",
       "newTag": "Novo",
       "olderStep": "Mostrar mais 8 · {{count}} mais antigos",
       "older": "Mostrar mais antigos ({{count}})",
       "terminalRunDesktopOnly": "Execução no terminal · abra em Automações no computador",
-      "searchFailed": "Não foi possível buscar os chats deste bot.",
       "searchRetry": "Tentar novamente",
       "handedOverInline": "transferido",
       "fromClosedChatInline": "de chat fechado",
@@ -9112,7 +9117,15 @@
       "open": "Abrir",
       "delete": "Excluir chat",
       "noMessages": "Ainda não há mensagens",
-      "kindConnector": "Chat do {{source}}"
+      "kindConnector": "Chat do {{source}}",
+      "noResults": "Tente outro nome de chat ou de worker.",
+      "searchFailedTitle": "Não foi possível buscar nos chats",
+      "searching": "Buscando chats e workers…",
+      "loading": "Carregando chats…",
+      "none": "Nenhum chat ainda",
+      "noneBody": "Suas conversas com {{bot}} aparecerão aqui.",
+      "refreshFailed": "Não foi possível atualizar os chats",
+      "lastRead": "Exibindo os últimos chats disponíveis."
     },
     "panel": {
       "needYou_many": "{{count}} precisam de você",
@@ -9344,7 +9357,6 @@
         "originAnonymous": "De um link compartilhado",
         "back": "Voltar",
         "continue": "Continuar",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…",
         "link": "Link",
         "paste": "Colar",
         "have": "Você já tem este bot",
@@ -9352,7 +9364,8 @@
         "open": "Abrir",
         "stopped": "Este link não funciona mais",
         "stoppedDetail": "Peça um novo a quem compartilhou.",
-        "sharedBot": "Bot compartilhado"
+        "sharedBot": "Bot compartilhado",
+        "invalidLink": "Cole um link de bot válido."
       },
       "binaryFile": "Não é texto, então não é mostrado.",
       "linkCopied": "Link copiado",
@@ -9559,7 +9572,11 @@
       "checking": "Verificando…",
       "longerPurposeNeedsNewerOrca": "Para que serve passa de 200 caracteres. Encurte ou atualize para textos mais longos.",
       "agentAsked": "{{bot}} pediu {{agent}}.",
-      "agentAskedUnavailableOn": "{{bot}} pediu {{agent}}, que {{computer}} não consegue executar."
+      "agentAskedUnavailableOn": "{{bot}} pediu {{agent}}, que {{computer}} não consegue executar.",
+      "unreachable": "Não foi possível conectar a {{host}}.",
+      "template": "Modelo",
+      "removeTemplate": "Remover modelo",
+      "changeTemplate": "Alterar o modelo “{{name}}”"
     },
     "chat": {
       "nothingToReport": "Nada a relatar",

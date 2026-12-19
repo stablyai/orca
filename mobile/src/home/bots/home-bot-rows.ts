@@ -11,9 +11,11 @@ import type { HomeBotOwnWork } from './home-bot-own-work-query'
 import {
   bestHomeRoutes,
   foldComputerRead,
+  homeComputerProblem,
   keptComputerEntries,
   placeholderComputerEntry,
-  type HomeComputerEntry
+  type HomeComputerEntry,
+  type HomeComputerProblem
 } from './home-computer-record'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
@@ -87,7 +89,7 @@ export function compareHomeBotRows(a: HomeBotRow, b: HomeBotRow): number {
 export type HomeBotsUnavailable = {
   key: string
   label: string
-  reason: 'update' | 'off' | 'unreachable'
+  reason: HomeComputerProblem
   /** A server's paired computer, whose Settings hold its Bots switch. */
   desktopLabel?: string
 }
@@ -104,6 +106,7 @@ const isOwnEntry = (entry: HomeComputerEntry): boolean =>
 export function homeBotRows(input: HomeBotRowsInput): HomeBots {
   const names = new Map(input.hosts.map((host) => [host.id, host.name]))
   const unavailable: HomeBotsUnavailable[] = []
+  const discoveryFailed = new Set<string>()
   let awaiting = false
   const all: HomeComputerEntry[] = []
   const placeholders = new Set<HomeComputerEntry>()
@@ -122,6 +125,9 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     const start = all.length
     if (input.hostStates[host.id] === 'connected' && read && input.freshHosts.has(host.id)) {
       const folded = foldComputerRead(host.id, last, read)
+      if (hydrated && folded.inventoryFailed) {
+        discoveryFailed.add(host.id)
+      }
       // Until the device copy is in, a failed answer may yet have a kept one: show only good ones, and wait.
       all.push(...(hydrated ? folded.entries : folded.entries.filter(succeeded)))
       Object.entries(folded.groupsByKey).forEach(([key, groups]) => groupsOf.set(key, groups))
@@ -196,26 +202,16 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       }
       continue
     }
-    const why = (reason: HomeBotsUnavailable['reason']) =>
+    const reason = homeComputerProblem(entry, discoveryFailed.has(pairedHostId))
+    if (reason) {
       unavailable.push({
         key: entry.key,
         label: hostLabel,
         reason,
         ...(own ? {} : { desktopLabel: names.get(pairedHostId) ?? '' })
       })
-    if (answer.kind === 'no-capability') {
-      why('update')
-      continue
     }
-    if (answer.kind === 'unreachable') {
-      why('unreachable')
-      continue
-    }
-    if (answer.kind !== 'bots') {
-      continue
-    }
-    if (!answer.enabled) {
-      why('off')
+    if (answer.kind !== 'bots' || !answer.enabled) {
       continue
     }
     listable = true
@@ -316,10 +312,9 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
   }
 }
 
-/** Runs on from Home: every computer Home knows. One without a live answer stays listed, "Checking…"
- *  while it may answer and "Offline" while it is down, and takes no bot until it answers. */
+/** A stale answer can still show rows, but never authorizes creation. */
 export function homeNewBotComputers(bots: HomeBots, t: Translate): NewBotComputer[] {
-  const asAnswered = bots.computers.map((computer): BotComputerAnswer =>
+  const asAnswered = bots.computers.map((computer): BotComputerAnswer & { readFailed?: true } =>
     computer.mode === 'live'
       ? computer
       : {

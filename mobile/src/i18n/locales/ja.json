@@ -3107,7 +3107,15 @@
       "filterPausedLabel": "一時停止中のボットを表示",
       "clearSearchAndFilters": "検索とフィルターをクリア",
       "newGroupOn": "新しいグループの作成先",
-      "new": "新規ボットまたはグループ"
+      "new": "新規ボットまたはグループ",
+      "loading": "ボットを読み込み中…",
+      "unavailable": "ボットを利用できません",
+      "checkComputers": "フィードでコンピュータの接続を確認してください。",
+      "openFeed": "フィードを開く",
+      "pairTitle": "スマートフォンでボットを使う",
+      "firstBody": "テンプレートを選ぶか、ボットにしてほしいことを入力してください。",
+      "discoveryFailed": "{{host}} のサーバーを読み込めませんでした。",
+      "readFailed": "{{host}} のボットを読み込めませんでした。"
     },
     "computers": {
       "pairComputer": "コンピュータをペアリング"
@@ -7326,10 +7334,7 @@
       "itemNotOwner": "この作業はオーナーの Orca で管理されています。Agent のオーナーのみが開けます。"
     },
     "activity": {
-      "loading": "アクティビティを読み込み中…",
-      "unavailable": "このホストではアクティビティを利用できません。",
-      "readFailedTitle": "アクティビティを読み込めませんでした",
-      "unavailableTitle": "アクティビティを利用できません"
+      "loading": "アクティビティを読み込み中…"
     },
     "settings": {
       "remove": "削除",
@@ -7976,7 +7981,8 @@
         "planning": "計画とドキュメント",
         "ops": "運用",
         "personal": "パーソナルアシスタント"
-      }
+      },
+      "exampleReply": "返信例"
     },
     "tidyUp": {
       "nowRunning": "すでに整理中です。",
@@ -8627,7 +8633,8 @@
       "title": "名前と画像",
       "mascot": "マスコット",
       "choosePhoto": "写真から選択",
-      "slackToo": "Slack 上のボットの画像も変更されます。"
+      "slackToo": "Slack 上のボットの画像も変更されます。",
+      "profile": "ボットの情報"
     },
     "agentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
@@ -8879,13 +8886,11 @@
       "showFewer": "表示数を減らす",
       "title": "チャット",
       "search": "チャットとワーカーを検索",
-      "noMatch": "一致するチャットやワーカーはありません。",
       "empty": "サイドチャット、Slack と Linear のスレッド、オートメーションの実行がここに表示されます。それぞれが開始したワーカーも一緒に表示されます。",
       "newTag": "新規",
       "olderStep": "さらに 8 件を表示 · 以前の {{count}} 件",
       "older": "以前の {{count}} 件を表示",
       "terminalRunDesktopOnly": "ターミナルでの実行 · コンピュータの「自動化」で開いてください",
-      "searchFailed": "このボットのチャットを検索できませんでした。",
       "searchRetry": "再試行",
       "handedOverInline": "引き渡し済み",
       "fromClosedChatInline": "閉じたチャットから",
@@ -8906,7 +8911,15 @@
       "noMessages": "まだメッセージはありません",
       "kindConnector": "{{source}} チャット",
       "showMoreWorkers_one": "さらに {{count}} 個のワーカーを表示",
-      "moreMatches_one": "他 {{count}} 件が一致しました。絞り込むには名前の続きを入力してください。"
+      "moreMatches_one": "他 {{count}} 件が一致しました。絞り込むには名前の続きを入力してください。",
+      "noResults": "別のチャット名またはワーカー名で検索してください。",
+      "searchFailedTitle": "チャットを検索できませんでした",
+      "searching": "チャットとワーカーを検索中…",
+      "loading": "チャットを読み込み中…",
+      "none": "チャットはまだありません",
+      "noneBody": "{{bot}} との会話がここに表示されます。",
+      "refreshFailed": "チャットを更新できませんでした",
+      "lastRead": "最後に取得したチャットを表示しています。"
     },
     "panel": {
       "needYou_other": "{{count}} 件が対応待ち",
@@ -9137,7 +9150,6 @@
         "originAnonymous": "共有リンクから",
         "back": "戻る",
         "continue": "続行",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…",
         "link": "リンク",
         "paste": "貼り付け",
         "have": "このボットはすでにあります",
@@ -9145,7 +9157,8 @@
         "open": "開く",
         "stopped": "このリンクは使えなくなりました",
         "stoppedDetail": "共有した人に新規リンクを依頼してください。",
-        "sharedBot": "共有されたボット"
+        "sharedBot": "共有されたボット",
+        "invalidLink": "有効なボットのリンクを貼り付けてください。"
       },
       "binaryFile": "テキストではないため表示されません。",
       "linkCopied": "リンクをコピーしました",
@@ -9351,7 +9364,11 @@
       "checking": "確認中…",
       "longerPurposeNeedsNewerOrca": "用途が 200 文字を超えています。短くするか、更新して長い用途を使えるようにしてください。",
       "agentAsked": "{{bot}} が {{agent}} を要求しました。",
-      "agentAskedUnavailableOn": "{{bot}} が {{agent}} を要求しましたが、{{computer}} では実行できません。"
+      "agentAskedUnavailableOn": "{{bot}} が {{agent}} を要求しましたが、{{computer}} では実行できません。",
+      "unreachable": "{{host}} に接続できません。",
+      "template": "テンプレート",
+      "removeTemplate": "テンプレートを外す",
+      "changeTemplate": "テンプレート「{{name}}」を変更"
     },
     "chat": {
       "nothingToReport": "報告することはありません",
