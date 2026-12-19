@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as nativeFileCredentials from './native-file-credentials'
 import * as nativeLinuxCredentials from './native-linux-credentials'
 import { createAntigravityHostCredentialBackend } from './native-credential-backend'
+import { copyAgyLoginIntoOrcaHome } from './agy-login-copy'
 import { credential } from './native-account-test-fixtures'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 
@@ -292,5 +293,64 @@ it.skipIf(process.platform === 'win32')(
       nativeLinuxCredentials.AntigravityKeyringToolMissingError
     )
     expect(readFileSync(heldPath, 'utf8')).toBe(stagedPayload)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'keeps read, switch, and chat copy coherent on Linux D-Bus + null keyring + app unified marker + unified token B only (#72761)',
+  async () => {
+    const unified = (subject: string) =>
+      JSON.stringify({ ...JSON.parse(credential(subject)), unified: true })
+    const root = path.join(home, '.gemini', 'antigravity-cli')
+    const chatHome = path.join(home, 'orca-chat')
+    const chatApp = path.join(chatHome, 'antigravity-acp')
+    await mkdir(root, { recursive: true })
+    await mkdir(chatApp, { recursive: true })
+    const tokenB = unified('unified-b')
+    const tokenC = unified('unified-c')
+    const legacyA = credential('legacy-a')
+    await writeFile(path.join(root, 'antigravity-oauth-token-unified'), tokenB, { mode: 0o600 })
+    await writeFile(path.join(root, 'antigravity-oauth-token-unified-session'), '', { mode: 0o600 })
+
+    const linuxSpy = vi
+      .spyOn(nativeLinuxCredentials, 'readAntigravityLinuxCredential')
+      .mockResolvedValue(null)
+    const backend = createAntigravityHostCredentialBackend(home)
+
+    // 1) Read + chat copy resolve unified token B and write the chat unified session flag.
+    expect((await backend.read())?.contents).toBe(tokenB)
+    expect(await copyAgyLoginIntoOrcaHome(chatHome, home, true)).toBe(true)
+    expect(readFileSync(path.join(chatApp, 'antigravity-oauth-token-unified'), 'utf8')).toBe(tokenB)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified-session'))).toBe(true)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token'))).toBe(false)
+
+    // 2) Stale expected conflicts without mutating token B.
+    await expect(backend.write(tokenC, credential('stale'))).rejects.toThrow(/changed during/)
+    expect(readFileSync(path.join(root, 'antigravity-oauth-token-unified'), 'utf8')).toBe(tokenB)
+
+    // 3) Same-slot switch (unified B -> unified C) verifies against B and updates chat copy.
+    await backend.write(tokenC, tokenB)
+    expect((await backend.read())?.contents).toBe(tokenC)
+    expect(existsSync(path.join(home, '.gemini', 'antigravity-unified-session'))).toBe(false)
+    expect(await copyAgyLoginIntoOrcaHome(chatHome, home, true)).toBe(true)
+    expect(readFileSync(path.join(chatApp, 'antigravity-oauth-token-unified'), 'utf8')).toBe(tokenC)
+
+    // 4) Locked keyring must not fall back to copying the unified file into chat home.
+    linuxSpy.mockRejectedValueOnce(new Error('Your Linux keyring is locked'))
+    const lockedChat = path.join(home, 'orca-chat-locked')
+    await mkdir(path.join(lockedChat, 'antigravity-acp'), { recursive: true })
+    expect(await copyAgyLoginIntoOrcaHome(lockedChat, home, true)).toBe(true)
+    expect(
+      existsSync(path.join(lockedChat, 'antigravity-acp', 'antigravity-oauth-token-unified'))
+    ).toBe(false)
+
+    // 5) Cross-slot switch (unified C -> legacy A) removes app unified flag and updates chat copy.
+    await backend.write(legacyA, tokenC)
+    expect((await backend.read())?.contents).toBe(legacyA)
+    expect(existsSync(path.join(root, 'antigravity-oauth-token-unified-session'))).toBe(false)
+    expect(await copyAgyLoginIntoOrcaHome(chatHome, home, true)).toBe(true)
+    expect(readFileSync(path.join(chatApp, 'antigravity-oauth-token'), 'utf8')).toBe(legacyA)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified'))).toBe(false)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified-session'))).toBe(false)
   }
 )

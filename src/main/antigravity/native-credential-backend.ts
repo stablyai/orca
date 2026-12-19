@@ -1,4 +1,3 @@
-import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   macosCredentialTargetForSlot,
@@ -37,8 +36,10 @@ import {
 import {
   antigravityKeyringFallbackMarker,
   observeAntigravityTokenFile,
+  probeFilePresence,
   readAntigravityKeyringFallback,
-  readHostCredentialWithFallback
+  readHostCredentialWithFallback,
+  resolveHostWriteSlotAccess
 } from './native-linux-file-fallback'
 export {
   KEYRING_FALLBACK_FUTURE_SKEW_MS,
@@ -52,11 +53,8 @@ export {
   isAntigravityFileStorageHost
 } from './native-file-credentials'
 
-const markerPresent = (path: string): Promise<boolean> =>
-  stat(path).then(
-    () => true,
-    () => false
-  )
+const markerPresent = async (path: string): Promise<boolean> =>
+  (await probeFilePresence(path)) !== 'absent'
 
 const CONFLICT =
   'The native Antigravity credential changed during selection; refresh before retrying.'
@@ -153,7 +151,6 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   async function readSlot(slot: AntigravityCredentialSlot) {
     return ((await fileStoreOnly()) ? null : await keyrings[slot].read()) ?? files[slot].read()
   }
-  const readActive = async () => readSlot(await readableSlot())
   const read = async () => {
     const slot = await readableSlot()
     return readHostCredentialWithFallback({
@@ -265,12 +262,14 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
           throw new Error(CONFLICT)
         }
       }
+      const writeAccess = await resolveHostWriteSlotAccess(location, slotted, keyrings.legacy.read)
       await writeSlottedAntigravityCredential({
         ...slotted,
+        ...writeAccess,
         contents,
         expected,
         beforeWrite,
-        readActive,
+        readActive: async () => readSlot(await readableSlot(writeAccess.activeSlot)),
         writeSameSlot,
         prepareCrossSlot: async (source) => {
           sourceSlot = source

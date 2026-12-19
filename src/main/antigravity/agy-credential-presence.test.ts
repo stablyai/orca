@@ -307,4 +307,43 @@ describe('antigravity keyring fallback window', () => {
       expect(await readFile(heldPath, 'utf8')).toBe(stagedBody)
     }
   )
+
+  it.skipIf(process.platform === 'win32')(
+    'reports Linux fallback token stat errors as locked instead of absent, while keeping ENOTDIR absent (#72761)',
+    async () => {
+      const { userHome, canonical } = await makeRoot('orca-agy-72761-stat-')
+      await mkdir(canonical, { recursive: true, mode: 0o700 })
+      const legacyPath = join(canonical, 'antigravity-oauth-token')
+      const unifiedPath = join(canonical, 'antigravity-oauth-token-unified')
+      const appFlagPath = join(canonical, 'antigravity-oauth-token-unified-session')
+      const unifiedToken = JSON.stringify({ ...JSON.parse(credential('u-stat')), unified: true })
+      await writeFile(unifiedPath, unifiedToken, { mode: 0o600 })
+      await writeFile(appFlagPath, '', { mode: 0o600 })
+
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+      vi.spyOn(fileCredentials, 'antigravityUsesFileStoreAsync').mockResolvedValue(false)
+      vi.spyOn(linuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
+
+      // 1) Unreadable primary legacy token (ELOOP) reports locked instead of falling back to unified.
+      await symlink(legacyPath, legacyPath)
+      expect(
+        await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
+      ).toBe('locked')
+      await rm(legacyPath)
+
+      // 2) Unreadable unified fallback token (ELOOP) reports locked instead of absent.
+      await rm(unifiedPath)
+      await symlink(unifiedPath, unifiedPath)
+      expect(
+        await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
+      ).toBe('locked')
+
+      // 3) ENOTDIR (non-directory app-data path) still counts as definitive absence.
+      await rm(canonical, { recursive: true, force: true })
+      await writeFile(canonical, 'not-a-dir', { mode: 0o600 })
+      expect(
+        await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
+      ).toBe('absent')
+    }
+  )
 })
