@@ -15941,6 +15941,7 @@
           "catalogClaim": "Editor indicado por {{catalog}}. La autoría no está verificada.",
           "unnamedCatalogClaim": "Editor indicado por el catálogo. La autoría no está verificada.",
           "gitClaim": "Editor deducido por Quibo de la URL del repositorio. La autoría no está verificada.",
+          "bundledClaim": "Incluido con Quibo.",
           "unknownClaim": "Se desconoce la fuente del editor. La autoría no está verificada.",
           "manifestClaim": "Editor declarado por el complemento. La autoría no está verificada.",
           "shownPluginCount_one": "{{count}} complemento coincidente mostrado, incluido este",

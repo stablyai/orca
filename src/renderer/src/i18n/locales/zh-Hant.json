@@ -16775,6 +16775,7 @@
           "catalogClaim": "發行者由 {{catalog}} 列出。作者身分未經驗證。",
           "unnamedCatalogClaim": "發行者由目錄列出。作者身分未經驗證。",
           "gitClaim": "發行者由 Quibo 根據存放庫 URL 推斷。作者身分未經驗證。",
+          "bundledClaim": "隨 Quibo 一併提供。",
           "unknownClaim": "發行者來源不明。作者身分未經驗證。",
           "manifestClaim": "發行者由外掛宣告。作者身分未經驗證。",
           "shownPluginCount_one": "顯示 {{count}} 個符合的外掛，包括此外掛",

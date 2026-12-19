@@ -16772,6 +16772,7 @@
           "catalogClaim": "Herausgeber von {{catalog}} aufgeführt. Die Urheberschaft ist nicht verifiziert.",
           "unnamedCatalogClaim": "Herausgeber im Katalog aufgeführt. Die Urheberschaft ist nicht verifiziert.",
           "gitClaim": "Herausgeber von Quibo aus der Repository-URL abgeleitet. Die Urheberschaft ist nicht verifiziert.",
+          "bundledClaim": "Mit Quibo gebündelt.",
           "unknownClaim": "Die Quelle des Herausgebers ist unbekannt. Die Urheberschaft ist nicht verifiziert.",
           "manifestClaim": "Herausgeber vom Plugin angegeben. Die Urheberschaft ist nicht verifiziert.",
           "shownPluginCount_one": "{{count}} passendes Plugin angezeigt, einschließlich dieses Plugins",

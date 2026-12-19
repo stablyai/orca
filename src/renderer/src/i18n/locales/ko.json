@@ -15705,6 +15705,7 @@
           "catalogClaim": "{{catalog}}에 등록된 게시자입니다. 작성자는 확인되지 않았습니다.",
           "unnamedCatalogClaim": "카탈로그에 등록된 게시자입니다. 작성자는 확인되지 않았습니다.",
           "gitClaim": "Quibo가 저장소 URL에서 추정한 게시자입니다. 작성자는 확인되지 않았습니다.",
+          "bundledClaim": "Quibo에 포함되어 있습니다.",
           "unknownClaim": "게시자 출처를 알 수 없습니다. 작성자는 확인되지 않았습니다.",
           "manifestClaim": "플러그인이 선언한 게시자입니다. 작성자는 확인되지 않았습니다.",
           "shownPluginCount_one": "이 플러그인을 포함해 일치하는 플러그인 {{count}}개 표시 중",

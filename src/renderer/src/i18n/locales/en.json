@@ -16455,6 +16455,7 @@
           "catalogClaim": "Publisher listed by {{catalog}}. Authorship is not verified.",
           "unnamedCatalogClaim": "Publisher listed by the catalog. Authorship is not verified.",
           "gitClaim": "Publisher derived by Quibo from the repository URL. Authorship is not verified.",
+          "bundledClaim": "Bundled with Quibo.",
           "unknownClaim": "Publisher source is unknown. Authorship is not verified.",
           "manifestClaim": "Publisher declared by the plugin. Authorship is not verified.",
           "shownPluginCount_one": "{{count}} matching plugin shown, including this one",

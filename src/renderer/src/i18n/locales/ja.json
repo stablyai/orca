@@ -15705,6 +15705,7 @@
           "catalogClaim": "{{catalog}} に掲載された公開元です。作成者は検証されていません。",
           "unnamedCatalogClaim": "カタログに掲載された公開元です。作成者は検証されていません。",
           "gitClaim": "Quibo がリポジトリ URL から判断した公開元です。作成者は検証されていません。",
+          "bundledClaim": "Quibo に同梱されています。",
           "unknownClaim": "公開元の情報源は不明です。作成者は検証されていません。",
           "manifestClaim": "プラグインが申告した公開元です。作成者は検証されていません。",
           "shownPluginCount_one": "これを含む {{count}} 件の一致するプラグインを表示",

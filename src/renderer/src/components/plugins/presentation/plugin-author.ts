@@ -8,7 +8,7 @@ import { sanitizePluginDisplayText } from '../../../../../shared/plugins/manifes
 export type PluginAuthor = {
   publisher: string
   catalog: string | null
-  provenance: 'catalog' | 'git' | 'manifest' | 'unknown'
+  provenance: 'bundled' | 'catalog' | 'git' | 'manifest' | 'unknown'
 }
 
 function managingTeamNames(teams: string[]): string {
@@ -48,8 +48,10 @@ export function pluginAuthor(
     : (entry.listing?.marketplaceName ?? null)
   const installed = entry.installed
   const sourceKind = installed?.source?.kind
-  const provenance: PluginAuthor['provenance'] =
-    installed?.isDev || sourceKind === 'local-path'
+  // `bundled` is set by the main process only after the lockfile and content hash match.
+  const provenance: PluginAuthor['provenance'] = installed?.bundled
+    ? 'bundled'
+    : installed?.isDev || sourceKind === 'local-path'
       ? 'manifest'
       : sourceKind === 'git'
         ? 'git'

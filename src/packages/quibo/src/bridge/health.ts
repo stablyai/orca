@@ -9,7 +9,8 @@ export type HealthStatus = 'ok' | 'degraded' | 'down'
 export type ComponentHealth = {
   component: string
   status: HealthStatus
-  latencyMs: number
+  /** Only for probes that completed a round trip. */
+  latencyMs?: number
   detail?: string
 }
 
@@ -85,7 +86,8 @@ async function probeMcp(endpoint: McpEndpoint, cwd: string): Promise<Verdict> {
 async function measure(
   component: string,
   timeoutMs: number,
-  probe: () => Promise<Verdict>
+  probe: () => Promise<Verdict>,
+  roundTrip = true
 ): Promise<ComponentHealth> {
   const started = performance.now()
   let timer: NodeJS.Timeout | undefined
@@ -99,6 +101,9 @@ async function measure(
   })
   const verdict = await Promise.race([guarded, deadline])
   clearTimeout(timer)
+  if (!roundTrip || verdict.status === 'down') {
+    return { ...verdict, component }
+  }
   const latencyMs = Math.round(performance.now() - started)
   const status = verdict.status === 'ok' && latencyMs > SLOW_MS ? 'degraded' : verdict.status
   return { ...verdict, component, status, latencyMs }
@@ -115,7 +120,7 @@ export async function probeHealth(options: HealthOptions): Promise<ComponentHeal
     probes.push(measure('mcp', timeoutMs, () => probeMcp(mcp, root)))
   }
   for (const beat of heartbeats) {
-    probes.push(measure(beat.name, timeoutMs, () => probeBeat(root, beat)))
+    probes.push(measure(beat.name, timeoutMs, () => probeBeat(root, beat), false))
   }
   return Promise.all(probes)
 }

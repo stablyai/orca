@@ -13163,6 +13163,7 @@
           "catalogClaim": "Publicador listado por {{catalog}}. A autoria não foi verificada.",
           "unnamedCatalogClaim": "Publicador listado pelo catálogo. A autoria não foi verificada.",
           "gitClaim": "Publicador obtido pelo Quibo a partir da URL do repositório. A autoria não foi verificada.",
+          "bundledClaim": "Incluído no Quibo.",
           "unknownClaim": "A origem do publicador é desconhecida. A autoria não foi verificada.",
           "manifestClaim": "Publicador declarado pelo plugin. A autoria não foi verificada.",
           "publisher": "Publicador",

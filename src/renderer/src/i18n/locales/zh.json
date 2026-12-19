@@ -15597,6 +15597,7 @@
           "catalogClaim": "发布者由 {{catalog}} 列出。作者身份未经验证",
           "unnamedCatalogClaim": "发布者由目录列出。作者身份未经验证",
           "gitClaim": "发布者由 Quibo 根据仓库 URL 推断。作者身份未经验证",
+          "bundledClaim": "随 Quibo 一起提供。",
           "unknownClaim": "发布者来源未知。作者身份未经验证",
           "manifestClaim": "发布者由插件声明。作者身份未经验证",
           "shownPluginCount_one": "显示 {{count}} 个匹配的插件，包括此插件",
