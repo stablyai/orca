@@ -9,7 +9,8 @@ import { workItemsCacheKey } from '../cache/cache-identity'
 import {
   acquireProviderRequestSlot as acquireWorkItemSlot,
   inflightWorkItemsRequests,
-  releaseProviderRequestSlot as releaseWorkItemSlot
+  releaseProviderRequestSlot as releaseWorkItemSlot,
+  waitForWorkItems
 } from '../requests/request-coordination'
 import {
   countGitHubWorkItemsForRepo,
@@ -70,7 +71,14 @@ export const createWorkItemCountActions = (
           requestContext.target,
           attempt
         )
-        const discovery = () => inflightWorkItemsRequests.get(inflightKey)?.promise
+        const discovery = () => inflightWorkItemsRequests.get(inflightKey)
+        // The matching list page carries this count; waiting for it turns the count read into a cache hit.
+        // A forced read queued behind a weaker one registers only once that one settles, so look twice:
+        // first through fetchWorkItems' waiters so it registers before the second look, then passively
+        // so the count cannot keep a read alive that only a cancelled caller wanted.
+        for (let waits = 0, list = discovery(); list && waits < 2; waits++, list = discovery()) {
+          await (waits ? list.promise : waitForWorkItems(list, undefined)).catch(() => undefined)
+        }
         let count: number
         await acquireWorkItemSlot()
         try {
@@ -86,7 +94,7 @@ export const createWorkItemCountActions = (
         } finally {
           releaseWorkItemSlot()
         }
-        await discovery()?.catch(() => undefined)
+        await discovery()?.promise.catch(() => undefined)
         const evidence = owner.verified(attempt, query)
         if (!owner.current(attempt) || (attempt.binding && !evidence)) {
           return undefined
