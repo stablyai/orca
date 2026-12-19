@@ -96,6 +96,8 @@ export default function AiVaultPanel({
   // Why: scope depends on current workspace/project availability, so only stable view options persist.
   const {
     agents,
+    showSelectedAgentsOnly,
+    setShowSelectedAgentsOnly,
     sort,
     searchSort,
     group,
@@ -289,6 +291,8 @@ export default function AiVaultPanel({
         executionHostScope={executionHostScope}
         hostScopeOptions={hostScopeOptions}
         agents={agents}
+        showSelectedAgentsOnly={showSelectedAgentsOnly}
+        onShowSelectedAgentsOnlyChange={setShowSelectedAgentsOnly}
         group={group}
         hideEmptySessions={hideEmptySessions}
         sessionLimit={sessionLimit}
