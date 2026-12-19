@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
 import { createRestartSession } from '../desktop/electron-fixtures/orca-restart'
@@ -334,7 +334,9 @@ test('stacked right panel: each window keeps its own split and gets it back afte
       await session.dispose(app)
     } finally {
       // publishPath: false keeps this repo out of the global cleanup, so remove it and its worktree here.
-      cleanupTestRepository(repoPath)
+      if (existsSync(repoPath)) {
+        cleanupTestRepository(repoPath)
+      }
     }
   }
 })
