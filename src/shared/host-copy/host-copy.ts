@@ -46,7 +46,7 @@ export type GitHostCopyCode = Extract<
 >
 
 /** A commit or merge result: `error` stays English for older readers and logs. */
-export type GitCommitOutcome = { success: boolean; error?: string; errorCode?: string }
+export type GitCommitOutcome = { success: boolean; error?: string; errorCode?: string; sha?: string }
 
 /** Orca's fixed status-row sentences, matched only on the rows that carry them. */
 export type HostCopyStatusRowCode = Extract<

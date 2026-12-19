@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { resolveGitMetadataPath, resolveWorktreeHostPath } from './git-metadata-path'
 
 describe('resolveGitMetadataPath', () => {
+  it('strips a long terminator run but keeps a pathname that ends in spaces', () => {
+    const value = `metadata  ${'\r\n'.repeat(20_000)}`
+
+    expect(resolveGitMetadataPath('/repo', value, { platform: 'linux' })).toBe('/repo/metadata  ')
+  })
+
   it('maps a drvfs pointer to its drive spelling on a Windows host with no distro context', () => {
     expect(
       resolveGitMetadataPath(
@@ -85,4 +91,18 @@ describe('resolveWorktreeHostPath', () => {
       expect(resolveWorktreeHostPath(worktreePath, { platform: 'win32' })).toBe(worktreePath)
     }
   )
+})
+
+describe('resolveGitMetadataPath pointer text', () => {
+  it('strips the line terminator but keeps pathname spaces', () => {
+    expect(resolveGitMetadataPath('/', '/tmp/metadata  \n', { platform: 'linux' })).toBe(
+      '/tmp/metadata  '
+    )
+  })
+
+  it('keeps a relative pointer as a path from the base', () => {
+    expect(resolveGitMetadataPath('/repo', '../shared.git\r\n', { platform: 'linux' })).toBe(
+      '/shared.git'
+    )
+  })
 })

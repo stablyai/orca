@@ -771,6 +771,9 @@
             "workspaceCreate": "Create workspaces (new Git branches and worktrees) in your projects, local and SSH; a project's setup script runs as its settings say"
           }
         },
+        "PluginContributionActionEvents": {
+          "workspaceGitChanged": "When a workspace’s Git state changes (this Orca's own workspaces; not a paired server's)"
+        },
         "PluginDevelopmentSection": {
           "title": "Development"
         },
