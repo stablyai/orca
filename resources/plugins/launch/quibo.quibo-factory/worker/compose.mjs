@@ -27,13 +27,16 @@ function messageText(value) {
 }
 
 /** @param {import('orca/worker').OrcaWorker} orca */
-async function withMessages(orca, deliver) {
+async function withMessages(orca, session, deliver) {
   // Before any hub config is read, so sample mode cannot reach an MCP server.
   if (await sendBlocked(orca)) {
     throw new SendRefused('Sample data: nothing is sent. Turn it off and refresh the Inbox.')
   }
-  const folder = String((await orca.settings.get('hubFolder')) ?? '').trim()
-  // No discovery: it could find another project's hub and send there.
+  // Send where the Inbox reads: the selected project, else the configured folder only.
+  const project = await session()
+  const folder = project
+    ? project.config.root
+    : String((await orca.settings.get('hubFolder')) ?? '').trim()
   if (!folder) {
     throw new SendRefused('Set the MCP hub folder setting to send messages')
   }
@@ -65,14 +68,17 @@ function failure(error) {
   return shown ? error.message : 'The MCP server did not answer. Check the mcp entry.'
 }
 
-/** @param {import('orca/worker').OrcaWorker} orca */
-export function registerCompose(orca) {
+/**
+ * @param {import('orca/worker').OrcaWorker} orca
+ * @param {() => Promise<{ config: { root: string } } | null>} session The selected project.
+ */
+export function registerCompose(orca, session) {
   orca.panels.handle('send', async (input) => {
     try {
       const to = required(input?.to, 'Recipient').trim()
       const text = messageText(input?.text)
       const ticket = typeof input?.ticket === 'string' ? input.ticket.trim() : ''
-      await withMessages(orca, (client) =>
+      await withMessages(orca, session, (client) =>
         client.sendMessage({ to, text, ...(ticket ? { ticket } : {}) })
       )
       return { error: null }
@@ -88,7 +94,7 @@ export function registerCompose(orca) {
       if (Number(id) < 0) {
         throw new SendRefused('This is a sample message. Refresh the Inbox.')
       }
-      await withMessages(orca, (client) => client.reply(id, text))
+      await withMessages(orca, session, (client) => client.reply(id, text))
       return { error: null }
     } catch (error) {
       return { error: failure(error) }

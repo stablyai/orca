@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Bundles @quibo/core's Postgres reader, MCP client and herdr worker list into the plugin: installed plugins cannot reach app node_modules.
+// Bundles @quibo/core's Postgres reader, MCP client, project switcher and herdr worker list into the plugin: installed plugins cannot reach app node_modules.
 // `--check` fails when a checked-in file is stale instead of rewriting it.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
