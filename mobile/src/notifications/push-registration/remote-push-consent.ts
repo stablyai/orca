@@ -10,6 +10,17 @@ export async function loadRemotePushAllowed(): Promise<boolean> {
   )
 }
 
+// Disabling needs no delivery mode; null when enabling with an unreadable one, so reconcile decides later.
+export async function loadRemotePushIntent(enabled: boolean): Promise<boolean | null> {
+  if (!enabled) {
+    return false
+  }
+  return readNotificationDeliveryPreferences().then(
+    (delivery) => !delivery.localOnly,
+    () => null
+  )
+}
+
 // Queue unregisters for every registered host, including offline ones, so a later connection retires them.
 export function applyRemotePushIntent(
   records: { readonly registered: Set<string>; readonly pending: Set<string> },

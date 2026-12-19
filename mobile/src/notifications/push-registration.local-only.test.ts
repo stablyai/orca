@@ -261,6 +261,65 @@ it('enables notifications when the delivery mode cannot be read, without registe
   expect(rpc.sendRegister).not.toHaveBeenCalled()
 })
 
+async function failStorageRead(key: string): Promise<() => void> {
+  const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default
+  const getItem = AsyncStorage.getItem
+  const spy = vi.spyOn(AsyncStorage, 'getItem').mockImplementation(async (k) => {
+    if (k === key) {
+      throw new Error('storage unavailable')
+    }
+    return getItem(k)
+  })
+  return () => spy.mockRestore()
+}
+
+it('saves the master switch even when the registration records cannot be read', async () => {
+  const restore = await failStorageRead('orca:remotePushHostRegistrations')
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    await expect(registration.setRemotePushEnabled(true)).resolves.toBeUndefined()
+  } finally {
+    restore()
+    warn.mockRestore()
+  }
+  expect(await storage.loadPushNotificationsEnabled()).toBe(true)
+})
+
+it('still answers the push-support probe while the registration records cannot be read', async () => {
+  await registration.setRemotePushEnabled(true)
+  vi.resetModules()
+  registration = await import('./push-registration')
+  const restore = await failStorageRead('orca:remotePushHostRegistrations')
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    registration.attachPushRegistration('host-1', fakeClient())
+    await vi.waitFor(() => expect(registration.getHostPushSupported('host-1')).toBe(true))
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+    expect(rpc.sendRegister).not.toHaveBeenCalled()
+  } finally {
+    restore()
+    warn.mockRestore()
+  }
+})
+
+it('queues offline hosts for unregister when turning push off with an unreadable delivery mode', async () => {
+  await registration.setRemotePushEnabled(true)
+  const detach = registration.attachPushRegistration('host-1', fakeClient())
+  await vi.waitFor(async () =>
+    expect((await storage.loadRemotePushHostRegistrations()).registeredHostIds).toEqual(['host-1'])
+  )
+  detach()
+  const restore = await failStorageRead('orca:notificationDeliveryPreferences')
+  try {
+    await registration.setRemotePushEnabled(false)
+  } finally {
+    restore()
+  }
+  expect((await storage.loadRemotePushHostRegistrations()).pendingUnregisterHostIds).toEqual([
+    'host-1'
+  ])
+})
+
 it('reads stored delivery preferences from before local-only as push delivery', async () => {
   const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default
   await AsyncStorage.setItem(
