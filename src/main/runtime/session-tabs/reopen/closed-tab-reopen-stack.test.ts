@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { ClosedTabReopenStack, type ClosedTabRecord } from './closed-tab-reopen-stack'
+import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import {
+  closedTabRecordOf,
+  ClosedTabReopenStack,
+  type ClosedTabRecord
+} from './closed-tab-reopen-stack'
 
 const terminal = (id: string, startupCwd: string): ClosedTabRecord => ({
   closedTabId: id,
@@ -15,6 +20,36 @@ const ownBrowser = (id: string, clientView: string): ClosedTabRecord => ({
 })
 
 describe('ClosedTabReopenStack', () => {
+  it('preserves server placement only for a saved browser tab with no client host', () => {
+    const workspace: WorkspaceLayout = {
+      worktreeId: 'wt',
+      groups: [],
+      tabs: [
+        {
+          id: 'tab',
+          entityId: 'page',
+          kind: 'browser',
+          createdAt: 1,
+          customTitle: null,
+          color: null
+        }
+      ]
+    }
+    const page = { url: 'https://example.test/', profileId: 'team' }
+    const tab = { id: 'page', createdAt: 1 }
+    const clientHost = { browserHostClientId: 'desktop', savedAt: 1 }
+    expect(closedTabRecordOf(workspace, 'tab', page)).not.toHaveProperty('serverHosted')
+    workspace.browserTabs = [{ ...tab, clientHost }]
+    expect(closedTabRecordOf(workspace, 'tab', page)).not.toHaveProperty('serverHosted')
+    workspace.browserTabs = [tab]
+    const clientPage = { ...page, clientHosted: true }
+    expect(closedTabRecordOf(workspace, 'tab', clientPage)).not.toHaveProperty('serverHosted')
+    expect(closedTabRecordOf(workspace, 'tab', page)).toMatchObject({
+      serverHosted: true,
+      profileId: 'team'
+    })
+  })
+
   it('gives a desktop’s own tab only to that desktop, keeps newest-first, and follows renames and removal', () => {
     const stack = new ClosedTabReopenStack()
     stack.push('wt-a', terminal('t1', '/repo/a/src'))

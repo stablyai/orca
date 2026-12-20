@@ -235,6 +235,30 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
     expect(askedRequestIds).toHaveLength(1)
     expect(fellBack.browserPageId).toBe('sidecar-3')
     unregisterVolunteer()
+
+    // An owner without a paired device can recover a streamed profile, but never as a hidden tab.
+    sharedWorkspace = true
+    const selector = `id:${WORKSPACE.id}`
+    const closed = await runtime.closeMobileSessionTab(selector, createdProfile.browserPageId, {
+      person: 'owner',
+      reason: 'user'
+    })
+    expect(closed.retirementConfirmed).toBe(true)
+    await runtime.serveBrowserTabs.closesSettled()
+    expect(layout.savedBrowserPageIds(WORKSPACE.id)).not.toContain(createdProfile.browserPageId)
+    const streaming = processHandle['sidecarCapabilities']
+    processHandle['sidecarCapabilities'] = ['browser.headless.v1']
+    await expect(runtime.reopenClosedSessionTab(selector)).rejects.toThrow('--headless')
+    processHandle['sidecarCapabilities'] = streaming
+    const reopened = await runtime.reopenClosedSessionTab(selector)
+    const recovered = processHandle
+      .sessionTabsForWorktree(WORKSPACE.id)
+      .find((tab) => tab.browserProfileId === 'isolated-team')
+    expect(recovered?.url).toBe('http://localhost:3000/admin')
+    expect(recovered?.browserPageId).not.toBe(createdProfile.browserPageId)
+    expect(layout.savedBrowserPageIds(WORKSPACE.id)).toContain(recovered?.browserPageId)
+    expect(reopened).toEqual({ reopened: true, tabId: recovered?.browserPageId })
+    await expect(runtime.reopenClosedSessionTab(selector)).resolves.toEqual({ reopened: false })
   })
 })
 
