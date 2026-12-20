@@ -17,7 +17,9 @@ const SplitRatioIntents = lazyZodSchema(() =>
             first: z.string().min(1),
             second: z.string().min(1)
           })
-          .optional()
+          .optional(),
+        // Older receivers strip these guards while retaining the translated path and split.
+        drawn: z.object({ first: z.string().min(1), second: z.string().min(1) }).optional()
       })
     )
     .min(1)

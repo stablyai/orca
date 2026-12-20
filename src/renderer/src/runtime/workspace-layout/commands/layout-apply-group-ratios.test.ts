@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { SetGroupRatiosCommand } from '../../../../../shared/rpc-contract/workspace-layout/workspace-layout-ratio-params'
+import { visibleGroupTree } from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import {
   build,
   testContext,
@@ -58,7 +60,8 @@ it.each(['outer', 'leading'] as const)(
             direction: 'horizontal',
             first: placement === 'outer' ? 'g1' : 'hidden',
             second: 'g2'
-          }
+          },
+          ...(placement === 'leading' ? { drawn: { first: 'g1', second: 'g2' } } : {})
         }
       ]
     })
@@ -113,3 +116,77 @@ it.each(['outer', 'leading'] as const)(
     })
   }
 )
+
+it('refuses a resize when the original visible anchor closes before owner commit', () => {
+  const ctx = testContext()
+  const { model } = build(ctx, [
+    {
+      type: 'openBrowserTab',
+      workspace: WS,
+      groupId: 'H',
+      pageId: 'h',
+      clientHost: { browserHostClientId: 'other', desktopOnly: true, savedAt: 1 }
+    },
+    {
+      type: 'createEmptyGroup',
+      workspace: WS,
+      groupId: 'A',
+      split: { besideGroupId: 'H', direction: 'right' }
+    },
+    {
+      type: 'openBrowserTab',
+      workspace: WS,
+      groupId: 'B',
+      pageId: 'b',
+      split: { besideGroupId: 'H', besideLastGroupId: 'A', direction: 'right' }
+    },
+    {
+      type: 'openEditorTab',
+      workspace: WS,
+      groupId: 'PR',
+      fileId: 'pr-view',
+      contentType: 'pull-request',
+      split: { besideGroupId: 'H', direction: 'left' }
+    }
+  ])
+  const published = publishWorkspaceLayout(model.workspaces[WS]!, LOCAL_EXECUTION_HOST_ID)
+  const groups = published.groups.filter((group) => group.id !== 'PR')
+  const received = {
+    ...published,
+    groups,
+    groupLayout: visibleGroupTree(published.groupLayout, new Set(groups.map((group) => group.id)))
+  }
+  const drawn = withoutOtherDesktopsOwnTabs(received, 'own')
+  const command = translateDrawnGroupRatios(
+    {
+      type: 'setGroupRatios',
+      ratios: [splitRatioIntentAt(drawn.groupLayout!, '', 0.3)!]
+    },
+    received,
+    drawn.groups
+  )
+  const wire = SetGroupRatiosCommand.parse({ ...command, workspace: WS })
+  expect(wire.ratios?.[0]?.drawn).toEqual({ first: 'A', second: 'B' })
+  const owner = {
+    ...ctx,
+    visibility: { tab: (tab: { kind: string }) => tab.kind !== 'pull-request' }
+  }
+  const live = applyLayoutCommand(model, wire, owner)
+  expect(live.ok).toBe(true)
+  if (!live.ok) {
+    throw new Error(live.code)
+  }
+  expect(live.model.workspaces[WS]!.groupLayout).toMatchObject({ type: 'split', ratio: 0.3 })
+  const closed = applyLayoutCommand(
+    model,
+    { type: 'closeEmptyGroup', workspace: WS, groupId: 'A' },
+    ctx
+  )
+  if (!closed.ok) {
+    throw new Error(closed.code)
+  }
+  expect(applyLayoutCommand(closed.model, wire, owner)).toEqual({
+    ok: false,
+    code: 'group_set_changed'
+  })
+})

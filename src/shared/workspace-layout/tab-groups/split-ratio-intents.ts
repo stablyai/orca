@@ -7,7 +7,13 @@ import { SPLIT_RATIO_TOLERANCE } from '../terminal-topology/terminal-pane-tree'
 /** A split by its direction and the first pane (or group) on each side. */
 export type SplitIdentity = { direction: string; first: string; second: string }
 
-export type SplitRatioIntent = { path: string; ratio: number; split?: SplitIdentity }
+export type SplitRatioIntent = {
+  path: string
+  ratio: number
+  split?: SplitIdentity
+  /** Visible anchors before projection; they must still belong to their original sides. */
+  drawn?: Pick<SplitIdentity, 'first' | 'second'>
+}
 
 type SplitTree =
   | { type: 'leaf'; leafId?: string; groupId?: string }
@@ -29,17 +35,29 @@ function identityOf(split: Extract<SplitTree, { type: 'split' }>): SplitIdentity
   }
 }
 
+function containsId(node: SplitTree, id: string): boolean {
+  return node.type === 'leaf'
+    ? leadingId(node) === id
+    : containsId(node.first, id) || containsId(node.second, id)
+}
+
 /** An older window's intent names no split; it is taken at its path. */
-function isSplitMeant(node: Extract<SplitTree, { type: 'split' }>, meant?: SplitIdentity): boolean {
-  if (!meant) {
-    return true
+function isSplitMeant(
+  node: Extract<SplitTree, { type: 'split' }>,
+  meant?: SplitIdentity,
+  drawn?: SplitRatioIntent['drawn']
+): boolean {
+  if (meant) {
+    const actual = identityOf(node)
+    if (
+      actual.direction !== meant.direction ||
+      actual.first !== meant.first ||
+      actual.second !== meant.second
+    ) {
+      return false
+    }
   }
-  const actual = identityOf(node)
-  return (
-    actual.direction === meant.direction &&
-    actual.first === meant.first &&
-    actual.second === meant.second
-  )
+  return !drawn || (containsId(node.first, drawn.first) && containsId(node.second, drawn.second))
 }
 
 /** Compare ratios of trees with the same shape. */
@@ -99,7 +117,7 @@ function withPaneRatio(
   }
   const [segment, ...rest] = segments
   if (segment === undefined) {
-    if (!isSplitMeant(node, intent.split)) {
+    if (!isSplitMeant(node, intent.split, intent.drawn)) {
       return null
     }
     const { ratio: _previous, ...split } = node
@@ -122,7 +140,7 @@ function withGroupRatio(
   }
   const [segment, ...rest] = segments
   if (segment === undefined) {
-    return isSplitMeant(node, intent.split) ? { ...node, ratio: intent.ratio } : null
+    return isSplitMeant(node, intent.split, intent.drawn) ? { ...node, ratio: intent.ratio } : null
   }
   if (segment !== 'first' && segment !== 'second') {
     return null

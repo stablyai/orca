@@ -130,10 +130,18 @@ function mapRatioIntents(
   if (!withGroupSplitRatios(visible, intents)) {
     return null
   }
-  const translated = intents.flatMap(({ path, ratio }) => {
+  const translated = intents.flatMap(({ path, ratio, split, drawn }) => {
     const full = paths.get(path)
     const intent = full === undefined ? null : splitRatioIntentAt(canonical, full, ratio)
-    return intent ? [intent] : []
+    if (!intent) {
+      return []
+    }
+    const anchors =
+      drawn ??
+      (split && (split.first !== intent.split?.first || split.second !== intent.split?.second)
+        ? { first: split.first, second: split.second }
+        : undefined)
+    return [{ ...intent, ...(anchors ? { drawn: anchors } : {}) }]
   })
   return translated.length === intents.length ? translated : null
 }
