@@ -20,7 +20,7 @@ import { searchKeywords } from '../../search/settings-search-keywords'
 
 type RepositoryForkSyncSectionProps = {
   repo: Repo
-  updateRepo: (repoId: string, updates: Pick<Repo, 'forkSyncMode'>) => void
+  updateRepo: (repoId: string, updates: Pick<Repo, 'forkSyncMode'>) => void | Promise<boolean>
   forceVisible?: boolean
 }
 
@@ -107,17 +107,25 @@ export function RepositoryForkSyncSection({
   const t = useTranslate()
   const upstream = repo.upstream
   const [syncing, setSyncing] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
   const syncInFlightRef = useRef(false)
   if (!upstream) {
     return null
   }
 
   const mode = repo.forkSyncMode ?? 'ask'
-  const updateMode = (nextMode: ForkSyncMode) => {
+  const updateMode = async (nextMode: ForkSyncMode): Promise<void> => {
     if (syncing || nextMode === mode) {
       return
     }
-    updateRepo(repo.id, { forkSyncMode: nextMode })
+    setSaveFailed(false)
+    const saved = await Promise.resolve(updateRepo(repo.id, { forkSyncMode: nextMode })).catch(
+      () => false
+    )
+    setSaveFailed(saved === false)
+    if (saved === false) {
+      return
+    }
     if (nextMode === 'safe-auto') {
       // Report safe-fast-forward eligibility immediately when automation enables rather than waiting for reload.
       void syncNow()
@@ -263,6 +271,11 @@ export function RepositoryForkSyncSection({
           }
         ]}
       />
+      {saveFailed ? (
+        <p role="alert" className="text-xs text-destructive">
+          {t('sessionHistory.settings.saveError', 'Could not save. Try again.')}
+        </p>
+      ) : null}
     </SearchableSetting>
   )
 }

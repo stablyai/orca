@@ -21,7 +21,7 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 type WorktreeSymlinksSectionProps = {
   repo: Repo
-  updateRepo: (repoId: string, updates: Partial<Repo>) => void
+  updateRepo: (repoId: string, updates: Partial<Repo>) => void | Promise<boolean>
 }
 
 type DirectorySuggestionState = {
@@ -39,6 +39,7 @@ export function WorktreeSymlinksSection({
   const [sharedPathsSearch] = getRepositoryGitWorktreeSearchMetadata(repo, t).sharedPaths
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [saveFailed, setSaveFailed] = useState(false)
 
   const paths = repo.symlinkPaths ?? EMPTY_WORKTREE_SYMLINK_PATHS
   // Only local selected repos may inspect this filesystem; focused host is not ownership evidence.
@@ -87,19 +88,29 @@ export function WorktreeSymlinksSection({
     })
   }, [query, paths, directorySuggestionKey, directorySuggestions, useLocalDirectorySuggestions])
 
+  const savePaths = async (nextPaths: string[]): Promise<boolean> => {
+    const saved = await Promise.resolve(updateRepo(repo.id, { symlinkPaths: nextPaths })).catch(
+      () => false
+    )
+    setSaveFailed(saved === false)
+    return saved !== false
+  }
   const commit = (rawName: string): void => {
     const trimmed = rawName.trim().replace(/^\/+/, '')
     if (!trimmed || paths.includes(trimmed)) {
       setQuery('')
       return
     }
-    updateRepo(repo.id, { symlinkPaths: [...paths, trimmed] })
-    setQuery('')
-    setOpen(false)
+    void savePaths([...paths, trimmed]).then((saved) => {
+      if (saved) {
+        setQuery('')
+        setOpen(false)
+      }
+    })
   }
 
   const handleRemove = (path: string): void => {
-    updateRepo(repo.id, { symlinkPaths: paths.filter((p) => p !== path) })
+    void savePaths(paths.filter((p) => p !== path))
   }
 
   return (
@@ -263,6 +274,11 @@ export function WorktreeSymlinksSection({
             </div>
           </div>
         )}
+        {saveFailed ? (
+          <p role="alert" className="px-4 pb-3 text-xs text-destructive">
+            {t('sessionHistory.settings.saveError', 'Could not save. Try again.')}
+          </p>
+        ) : null}
       </SettingsGroup>
     </SearchableSetting>
   )
