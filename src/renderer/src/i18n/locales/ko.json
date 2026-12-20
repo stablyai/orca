@@ -6030,7 +6030,7 @@
             "openSupportedWorkspace": "세션을 재개하기 전에 워크스페이스를 여세요.",
             "sessionHostMismatchUnsupported": "이 세션은 다른 호스트에 속합니다. 같은 호스트의 워크스페이스에 놓으세요.",
             "oldPayload": "이 세션은 이전 버전의 Orca 창에서 끌어왔습니다. 대신 세션 기록에서 재개하세요.",
-            "legacyDragCannotRetarget": "이 세션은 이전 버전의 Orca 창에서 드래그되어 선택한 Codex 계정으로 전환할 수 없습니다. 세션 기록 패널에서 재개하세요.",
+            "legacyDragCannotRetarget": "이 세션은 이전 버전의 Orca 창에서 드래그되어 선택한 Codex 계정으로 대상을 변경할 수 없습니다. 대신 세션 기록 패널에서 재개하세요.",
             "legacyDragPrepareFailed": "Orca에서 이 이전 형식의 Codex 세션을 준비하지 못했습니다. 재개를 다시 시도하세요."
           },
           "TabGroupDropOverlay": {
@@ -6049,7 +6049,7 @@
             "c5aaee8c39": "고정 해제"
           },
           "EditorFileTab": {
-            "3da7445c84": "파일 이름 바꾸기 {{value0}}"
+            "3da7445c84": "{{value0}} 파일 이름 바꾸기"
           },
           "EditorFileTabContextMenu": {
             "52ce4f4605": "상대 경로 복사",
@@ -6082,7 +6082,7 @@
             "terminalListFailed": "이 워크스페이스의 터미널 에이전트를 나열할 수 없습니다",
             "terminalListWslStopped": "이 WSL 배포판이 중지되었습니다. 터미널을 열어 시작하면 에이전트를 나열할 수 있습니다.",
             "agentListWslStopped": "이 WSL 배포판이 중지되었습니다. 실행되면 에이전트가 표시됩니다.",
-            "chatNotOnWindows": "Windows에서는 아직 채팅 불가",
+            "chatNotOnWindows": "Windows에서는 아직 채팅을 사용할 수 없음",
             "chatUpdateRequired": "채팅하려면 CLI 업데이트"
           },
           "RecentTabSwitcher": {
@@ -6090,8 +6090,8 @@
             "07ad4cd0b7": "탭 전환"
           },
           "SortableTab": {
-            "ab19f603eb": "탭 이름 바꾸기 {{value0}}",
-            "6df69d9388": "탭 닫기 {{value0}}",
+            "ab19f603eb": "{{value0}} 탭 이름 바꾸기",
+            "6df69d9388": "{{value0}} 탭 닫기",
             "fdb2691425": "창 축소",
             "95db5f2f7d": "탭 닫기"
           },
@@ -6107,7 +6107,7 @@
             "a47629b3cf": "주황색",
             "620aec6729": "빨간색",
             "03cf6dab1a": "분홍색",
-            "c2d8b0991f": "보라",
+            "c2d8b0991f": "보라색",
             "cb3eadefd2": "파란색",
             "20baa43c05": "없음",
             "60f958ec75": "탭 고정",
@@ -6225,7 +6225,7 @@
             "splitTerminal": "터미널 분할"
           },
           "TerminalTabLeadingIcon": {
-            "7ab2964bea": "읽지 않은 에이전트 완료"
+            "7ab2964bea": "읽지 않은 에이전트 작업 완료"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "호스트를 사용할 수 없음",
@@ -10257,7 +10257,7 @@
           "6436e56546": "모바일 페어링을 위한 QR 코드",
           "1b1b70279a": "아직 페어링된 기기가 없습니다.",
           "1592afcc7a": "아직 페어링된 기기가 없습니다. Orca 모바일 앱으로 QR 코드를 스캔하세요.",
-          "pairingQrError": "이 페어링 코드를 QR 코드로 표시할 수 없습니다. 대신 Orca Mobile에 복사하세요.",
+          "pairingQrError": "이 페어링 코드를 QR 코드로 표시할 수 없습니다. 대신 코드를 복사해 Orca Mobile에 붙여넣으세요.",
           "pairingCodeReady": "페어링 코드 준비됨",
           "copyPairingCode": "페어링 코드 복사",
           "diagnosticsCopyFailed": "진단을 복사하지 못했습니다.",
@@ -15924,8 +15924,8 @@
             "9845a71e17": "추가 작업",
             "2bfaf4379c": "추가 {{value0}} 작업",
             "377269db6f": "{{value0}}이 다시 열렸습니다.",
-            "78f5ff294c": "그러면 {{value0}}이 다시 열립니다.",
-            "a3d572a4de": "그러면 {{value0}}이 닫힙니다.",
+            "78f5ff294c": "계속하면 {{value0}}이 다시 열립니다.",
+            "a3d572a4de": "계속하면 {{value0}}이 닫힙니다.",
             "e4aca40024": "워크스페이스 삭제",
             "eefd50457e": "삭제 중...",
             "3ce211ece6": "{{value0}} 다시 열기",
@@ -16684,8 +16684,8 @@
             }
           },
           "index": {
-            "70893f017b": "옆",
-            "7b415c39e9": "맨 위",
+            "70893f017b": "측면",
+            "7b415c39e9": "상단",
             "864111caa2": "활동 표시줄 위치",
             "e8e2e4ce74": "오른쪽 사이드바 표시/숨기기",
             "441733b630": "포트",
@@ -17275,7 +17275,7 @@
                   "queueConfirm_one": "PR {{count}}개 대기열에 추가",
                   "queueConfirm_other": "PR {{count}}개를 대기열에 추가",
                   "mergeDescription_one": "{{included}}GitHub이(가) {{method}}(으)로 PR {{count}}개를 한꺼번에 병합합니다. 병합할 수 없으면 아무것도 병합되지 않습니다.",
-                  "mergeDescription_other": "{{included}}GitHub는 {{method}}를 사용하여 PR {{count}}개를 원자적으로 병합합니다. 하나라도 병합할 수 없으면 아무것도 병합되지 않습니다.",
+                  "mergeDescription_other": "{{included}}GitHub에서 {{method}}(으)로 PR {{count}}개를 한꺼번에 병합합니다. 하나라도 병합할 수 없으면 아무것도 병합되지 않습니다.",
                   "mergeConfirm_one": "PR {{count}}개 병합",
                   "mergeConfirm_other": "PR {{count}}개 병합"
                 },
@@ -17284,7 +17284,7 @@
                   "640fb50d9c": "#{{pr}}이(가) 닫혔습니다.",
                   "46ffcbda75": "#{{pr}}에 병합 충돌이 있습니다.",
                   "6dabefd63e": "#{{pr}}에 변경 요청이 있습니다.",
-                  "2bb21fc326": "#{{pr}}에는 아직 검토 승인이 필요합니다.",
+                  "2bb21fc326": "#{{pr}}에는 아직 리뷰 승인이 필요합니다.",
                   "c23faf74df": "#{{pr}}을(를) 업데이트해야 합니다.",
                   "f561e80968": "#{{pr}}이(가) 차단되었습니다.",
                   "mergeThroughLabel_one": "#{{pr}}까지 병합 · PR {{count}}개",
@@ -17782,13 +17782,13 @@
           "e59a252eca": "코드 재생성",
           "d0b52871ce": "휴대폰이 페어링되었습니다.",
           "051978a785": "휴대폰이 페어링되었습니다.",
-          "pairingQrError": "이 페어링 코드를 QR 코드로 표시할 수 없습니다. 대신 Orca Mobile에 복사하세요.",
+          "pairingQrError": "이 페어링 코드를 QR 코드로 표시할 수 없습니다. 대신 코드를 복사해 Orca Mobile에 붙여넣으세요.",
           "directAddressDisclosure": "로컬 연결",
           "directAddressHint": "Wi-Fi 또는 Tailscale을 통해 더 빠른 근거리 연결을 선택하세요. 멀리 있을 때도 Relay를 사용할 수 있습니다.",
           "noRelayCode": "사용 가능한 페어링 코드가 없습니다.",
           "noPairingCode": "사용 가능한 페어링 코드가 없습니다.",
           "qrSignInRequired": "Relay 페어링 코드를 생성하려면 로그인하세요.",
-          "qrRenderFailed": "QR을 렌더링할 수 없습니다. 아래 코드를 복사하세요.",
+          "qrRenderFailed": "QR 코드를 표시할 수 없습니다. 아래 코드를 복사하세요.",
           "qrGeneratePrompt": "계속하려면 페어링 코드를 생성하세요.",
           "pairingCodeReady": "페어링 코드 준비됨",
           "pairThisMac": "이 Mac을 페어링하세요.",
@@ -17834,8 +17834,8 @@
         "slides": {
           "HomeSlide": {
             "a4c3f7b7aa": "작업",
-            "cf3f98fa3f": "연결이 끊김",
-            "19c212e25e": "맥북 프로",
+            "cf3f98fa3f": "연결 끊김",
+            "19c212e25e": "MacBook Pro",
             "2f1a1d10c4": "데스크톱",
             "af761a0c0d": "설정",
             "5d94e8ddcc": "Orca",
@@ -17869,7 +17869,7 @@
             "22971156df": "저장소",
             "17f9e0d226": "최근",
             "0e3e809a4b": "필터",
-            "b4271864bd": "맥북 프로",
+            "b4271864bd": "MacBook Pro",
             "cefd048225": "뒤로",
             "previewAwaitingPermission": "권한 대기 중 · sudo apt install",
             "previewInvestigatingQueue": "claude · macOS 알림 대기열 조사 중…",
@@ -17919,13 +17919,13 @@
           "body": "다시 시도하거나 LAN을 사용하여 Tailscale 또는 동일한 Wi-Fi를 통해 페어링하세요.",
           "useLan": "LAN 사용",
           "retrying": "다시 시도 중…",
-          "retry": "릴레이 다시 시도",
+          "retry": "Relay 다시 시도",
           "copyDiagnostics": "진단 복사",
           "reconnectTitle": "Orca 계정 세션이 만료되었습니다.",
           "reconnectBody": "Orca Relay를 사용하려면 다시 로그인하거나 LAN을 사용하여 Tailscale 또는 동일한 Wi-Fi를 통해 페어링하세요.",
           "notEntitledTitle": "이 Orca 계정에는 Orca Relay가 포함되어 있지 않습니다.",
           "certificateBody": "Orca에서 서버 인증서를 확인할 수 없습니다. 다른 네트워크를 사용하거나 LAN을 선택해 Tailscale 또는 동일한 Wi-Fi를 통해 페어링하세요.",
-          "rateLimitedBody": "Orca Relay가 사용 중입니다. 1분 정도 기다렸다가 다시 시도하거나, LAN을 사용해 Tailscale 또는 동일한 Wi‑Fi로 페어링하세요.",
+          "rateLimitedBody": "Orca Relay가 혼잡합니다. 1분 정도 기다렸다가 다시 시도하거나, LAN을 사용해 Tailscale 또는 동일한 Wi‑Fi로 페어링하세요.",
           "signInTitle": "Orca Relay를 사용하려면 Orca 계정이 필요합니다.",
           "signInBody": "Orca Relay를 사용하려면 설정 > Orca 계정에서 로그인하거나, Tailscale 또는 같은 Wi‑Fi에서 LAN으로 페어링하세요."
         },
@@ -18698,7 +18698,7 @@
           "269ce4842b": "상대 경로 복사",
           "7c08a1f990": "경로 복사",
           "84cdc0794b": "이름 바꾸기",
-          "1bb1e226ec": "파일 이름 바꾸기 {{value0}}",
+          "1bb1e226ec": "{{value0}} 파일 이름 바꾸기",
           "5447c4f68f": "목차",
           "146cb5473c": "목차는 리치 모드 또는 미리보기 모드에서 사용할 수 있습니다.",
           "e836faacfa": "나란히 보기 Diff로 전환",
@@ -20702,7 +20702,7 @@
           "filtersSection": "필터",
           "viewSection": "보기",
           "threadListOptionsActiveFilters_one": "스레드 목록 옵션 (필터 {{count}}개 적용 중)",
-          "threadListOptionsActiveFilters_other": "스레드 목록 옵션(필터 {{count}}개 활성)",
+          "threadListOptionsActiveFilters_other": "스레드 목록 옵션(필터 {{count}}개 적용 중)",
           "activityOptionsFilterCount_one": "활동 옵션 (필터 {{count}}개)",
           "activityOptionsFilterCount_other": "활동 옵션(필터 {{count}}개)"
         },
@@ -30994,8 +30994,8 @@
     "alreadyApplied": "이미 적용되어 체리픽할 내용이 없습니다",
     "nothingToRevert": "되돌릴 내용이 없습니다. 변경 사항이 이미 취소되었습니다.",
     "actionRefused": "작업이 완료되지 않았습니다.",
-    "actionUnavailable": "이 워크스페이스에서는 더 이상 작업할 수 없습니다. Git 그래프를 다시 열고 재시도하세요.",
-    "ownerChanged": "워크스페이스 호스트가 변경되었습니다. Git 그래프를 다시 열고 재시도하세요.",
+    "actionUnavailable": "이 워크스페이스에서는 더 이상 해당 작업을 실행할 수 없습니다. Git 그래프를 다시 열고 다시 시도하세요.",
+    "ownerChanged": "워크스페이스 호스트가 변경되었습니다. Git 그래프를 다시 열고 다시 시도하세요.",
     "showAllBranches": "모든 브랜치 표시",
     "actionDirty": "변경 사항을 커밋하거나 스태시한 후 다시 시도하세요.",
     "actionFailed": "Git이 커밋을 만들지 못했습니다. 작업 트리를 확인한 후 다시 시도하세요.",
