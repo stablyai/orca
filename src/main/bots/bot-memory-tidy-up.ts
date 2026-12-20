@@ -294,17 +294,18 @@ export function ownerChatLines(
 function chatsText(chats: readonly TidyUpChat[]): string {
   let left: number = TIDY_UP_CHATS.total
   const parts: string[] = []
-  for (const chat of chats.slice(0, TIDY_UP_CHATS.max)) {
-    // slice(-0) below would keep the whole chat once the budget is spent.
-    if (left <= 0) {
-      break
+  for (let n = 0; n < chats.length && n < TIDY_UP_CHATS.max && left > 0; n++) {
+    const chat = chats[n]
+    // Work backwards so we only format lines that can reach the prompt.
+    const limit = Math.min(TIDY_UP_CHATS.chars, left)
+    let text = ''
+    for (let i = chat.lines.length - 1; i >= 0 && text.length < limit; i--) {
+      const { by, text: message } = chat.lines[i]
+      const line = `${by === 'owner' ? 'Owner' : 'You'}: ${message.replace(/\s+/g, ' ').trim()}`
+      text = text ? `${line}\n${text}` : line
     }
-    const lines = chat.lines.map(
-      ({ by, text }) => `${by === 'owner' ? 'Owner' : 'You'}: ${text.replace(/\s+/g, ' ').trim()}`
-    )
-    const text = lines.join('\n').slice(-Math.min(TIDY_UP_CHATS.chars, left))
-    left -= text.length
-    parts.push(`## Chat${chat.title ? ` "${chat.title}"` : ''}\n${text}`)
+    parts.push(`## Chat${chat.title ? ` "${chat.title}"` : ''}\n${text.slice(-limit)}`)
+    left -= Math.min(text.length, limit)
   }
   return parts.join('\n\n')
 }
