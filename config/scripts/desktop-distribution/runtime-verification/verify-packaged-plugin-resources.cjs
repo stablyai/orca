@@ -4,6 +4,7 @@ const { isAbsolute, join, relative, resolve, sep } = require('node:path')
 
 const MAX_PLUGIN_FILES = 2_000
 const MAX_PLUGIN_TOTAL_BYTES = 50 * 1024 * 1024
+const OS_JUNK_FILE_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini'])
 const sourcePluginsDir = resolve(__dirname, '../../../..', 'resources', 'plugins')
 
 function hashLength(hash, length) {
@@ -12,7 +13,8 @@ function hashLength(hash, length) {
   hash.update(framedLength)
 }
 
-function hashPackagedPluginTree(root) {
+// ignoreOsJunk is for the generator only: verification stays strict, like the app's install hash.
+function hashPackagedPluginTree(root, { ignoreOsJunk = false } = {}) {
   const files = []
   let entriesVisited = 0
   let totalBytes = 0
@@ -36,6 +38,9 @@ function hashPackagedPluginTree(root) {
       if (metadata.isDirectory()) {
         visit(entryPath)
       } else if (metadata.isFile()) {
+        if (ignoreOsJunk && OS_JUNK_FILE_NAMES.has(entry.name)) {
+          continue
+        }
         totalBytes += metadata.size
         if (totalBytes > MAX_PLUGIN_TOTAL_BYTES) {
           throw new Error(`plugin exceeds the ${MAX_PLUGIN_TOTAL_BYTES}-byte limit`)
