@@ -1,3 +1,4 @@
+import { posix, win32 } from 'node:path'
 import { EngineError, type Actor } from '../contracts'
 import { createEngine } from '../engine'
 import { text, type Command } from './command'
@@ -13,7 +14,10 @@ async function createFirstOwner(dsn: string, name: string, computer: string): Pr
     await engine.db.migrate()
     const system: Actor = { kind: 'engine', memberId: null, machineId: null, role: 'owner' }
     if ((await engine.members.list(system)).length) {
-      throw new EngineError('forbidden', 'This database already has members')
+      throw new EngineError(
+        'forbidden',
+        'This database already has members: use the token in the engine settings file'
+      )
     }
     const owner = await engine.members.add(system, name, 'owner')
     const actor: Actor = { ...system, memberId: owner.id }
@@ -50,10 +54,15 @@ export const setupCommands: Command[] = [
     usage: 'project add <name>',
     options: { repo: { type: 'string' }, folder: { type: 'string' } },
     async run([name], flags) {
+      const folder = text(flags, 'folder')
+      // Not resolved here: the folder is on the machine that runs the agents, not this one.
+      if (folder !== undefined && !posix.isAbsolute(folder) && !win32.isAbsolute(folder)) {
+        throw new EngineError('invalid', `--folder must be an absolute path, not ${folder}`)
+      }
       const project = await connectFromEnvironment().call('members', 'addProject', {
         name,
         repo: text(flags, 'repo') ?? null,
-        folder: text(flags, 'folder') ?? null
+        folder: folder ?? null
       })
       print(project.name, project.id)
     }

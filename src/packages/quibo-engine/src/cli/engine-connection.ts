@@ -20,13 +20,28 @@ export type EngineConnection = {
   actor: () => Promise<Actor>
 }
 
+function readTokenFile(file: string | undefined): string | undefined {
+  if (!file) {
+    return undefined
+  }
+  try {
+    return readFileSync(file, 'utf8').trim()
+  } catch {
+    throw new EngineError('invalid', `Cannot read ${TOKEN_FILE_ENV}: ${file}`)
+  }
+}
+
 /** The token is never taken from argv, where other users of the machine could read it. */
 export function connectFromEnvironment(env: NodeJS.ProcessEnv = process.env): EngineConnection {
   const url = env[URL_ENV]
-  const file = env[TOKEN_FILE_ENV]
-  const token = env[TOKEN_ENV] ?? (file ? readFileSync(file, 'utf8').trim() : undefined)
+  const token = env[TOKEN_ENV] || readTokenFile(env[TOKEN_FILE_ENV])
   if (!url || !token) {
     throw new EngineError('invalid', `Set ${URL_ENV} and ${TOKEN_ENV} (or ${TOKEN_FILE_ENV})`)
+  }
+
+  // `localhost:7741` parses as a URL whose scheme is `localhost`.
+  if (!/^https?:\/\//i.test(url) || !URL.canParse(url)) {
+    throw new EngineError('invalid', `${URL_ENV} must be like http://127.0.0.1:7741, not ${url}`)
   }
 
   // Replies are taken at the engine's word: both ends are built from the same contracts.

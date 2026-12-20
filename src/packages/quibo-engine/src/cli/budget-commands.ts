@@ -20,8 +20,11 @@ function amounts(flags: Flags): { limit: number; tiers: number[] } {
     throw new EngineError('invalid', 'Pass --limit <amount>')
   }
   const tiers = text(flags, 'tiers')
-  // Anything that is not a number becomes NaN, which the service refuses.
-  return { limit: Number(limit), tiers: tiers ? tiers.split(',').map(Number) : [] }
+  const wanted = { limit: Number(limit), tiers: tiers ? tiers.split(',').map(Number) : [] }
+  if (![wanted.limit, ...wanted.tiers].every(Number.isFinite)) {
+    throw new EngineError('invalid', '--limit and --tiers take numbers, such as 10 and 5,8')
+  }
+  return wanted
 }
 
 function setCommand(

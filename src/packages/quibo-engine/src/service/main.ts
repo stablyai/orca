@@ -10,9 +10,17 @@ const STOP_GRACE_MS = 10_000
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
-    options: { 'env-file': { type: 'string' }, 'log-file': { type: 'string' } },
+    options: {
+      'env-file': { type: 'string' },
+      'log-file': { type: 'string' },
+      help: { type: 'boolean', short: 'h' }
+    },
     allowPositionals: true
   })
+  if (values.help || positionals[0] === 'help') {
+    console.log(USAGE)
+    return
+  }
   const command = positionals[0] ?? 'run'
   // DSNs come from the environment, so they never show in the process list.
   const manager = createServiceManager({
