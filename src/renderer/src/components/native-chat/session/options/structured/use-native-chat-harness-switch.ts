@@ -190,9 +190,7 @@ export function useNativeChatHarnessSwitch(args: {
       if (!setNativeChatComposerTargetSelection(scopeKey, nextDraft)) {
         return false
       }
-      // The running agent's own picks apply at once when nothing is staged or being staged.
-      const staging = nextDraft || previousPicked || activeOptimistic?.pending
-      if (!stagedTargetSupported || (!staging && latestHostStagedRef.current === null)) {
+      if (!stagedTargetSupported) {
         return true
       }
       const seq = ++requestSeqRef.current
@@ -236,7 +234,6 @@ export function useNativeChatHarnessSwitch(args: {
     },
     [
       activeAgent,
-      activeOptimistic,
       fence,
       scopeKey,
       sessionId,
