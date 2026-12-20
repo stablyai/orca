@@ -248,7 +248,12 @@ export function markdownToHtml(
         pushBlock(
           blockStart,
           index,
-          renderListItems(scope, list.items, (content) => markdownToHtml(scope, content, true))
+          renderListItems(
+            scope,
+            list.items,
+            (content) => markdownToHtml(scope, content, true),
+            insideListItem || parents.length ? undefined : blockStart
+          )
         )
         continue
       }
