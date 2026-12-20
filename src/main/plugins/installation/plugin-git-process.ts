@@ -123,7 +123,10 @@ function prepareLibcurlBypassEnv(
   return { resolverBaseEnv, bypassCheckEnv, originalRules, libcurlRules }
 }
 
-function parseConfiguredSocks4ProxyUrl(rawProxyUrl: string | null | undefined): string | null {
+// Why socks -> socks5: Chromium/Electron and Orca treat bare socks:// as SOCKS5 (rewritten to socks5h:// below).
+function parseConfiguredLibcurlSocksProxyUrl(
+  rawProxyUrl: string | null | undefined
+): string | null {
   const trimmed = rawProxyUrl?.trim()
   if (!trimmed) {
     return null
@@ -131,9 +134,14 @@ function parseConfiguredSocks4ProxyUrl(rawProxyUrl: string | null | undefined): 
   const configured = normalizeProxyUrl(
     /^socks4a:\/\//i.test(trimmed) ? trimmed.replace(/^socks4a:/i, 'socks4:') : trimmed
   )
-  return configured.ok && configured.value && new URL(configured.value).protocol === 'socks4:'
-    ? configured.value
-    : null
+  if (!configured.ok || !configured.value) {
+    return null
+  }
+  const protocol = new URL(configured.value).protocol
+  if (protocol === 'socks4:') {
+    return configured.value
+  }
+  return protocol === 'socks:' ? configured.value.replace(/^socks:/i, 'socks5:') : null
 }
 
 /** Overrides any user `protocol.<helper>.allow`, so an insteadOf rewrite cannot reach a custom
@@ -177,8 +185,8 @@ export async function resolvePluginGitProxyAttempts(
   )
   const settings =
     options.settings !== undefined ? options.settings : (readNetworkProxySettings() ?? undefined)
-  const socks4ProxyUrl = parseConfiguredSocks4ProxyUrl(settings?.httpProxyUrl)
-  if (socks4ProxyUrl) {
+  const socksProxyUrl = parseConfiguredLibcurlSocksProxyUrl(settings?.httpProxyUrl)
+  if (socksProxyUrl) {
     const unbypassed = excludeTargetsBypassedByNoProxy(libcurlRules, [remoteUrl])
     if (unbypassed.allBypassed) {
       return [baseEnv]
@@ -187,7 +195,7 @@ export async function resolvePluginGitProxyAttempts(
     if (bypass.allBypassed) {
       return [baseEnv]
     }
-    const next = applyProxyEnvToChild(resolverBaseEnv, socks4ProxyUrl, bypass.rules, {
+    const next = applyProxyEnvToChild(resolverBaseEnv, socksProxyUrl, bypass.rules, {
       preserveExistingSchemeKeys: true,
       platform
     })

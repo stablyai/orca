@@ -312,6 +312,69 @@ describe('plugin Git Settings proxy and SOCKS5h rewriting', () => {
     expect(posixBypassed[0]?.HTTPS_PROXY).toBeUndefined()
     expect(resolveProxy).not.toHaveBeenCalled()
   })
+
+  it('forwards Settings bare socks:// proxies as socks5h while honoring bypasses and allowed protocols', async () => {
+    const resolveProxy = vi.fn(async () => 'PROXY 127.0.0.1:7890')
+    const session = createProxySession(resolveProxy)
+    setDefaultProxySessionResolver(() => session)
+
+    for (const [httpProxyUrl, expectedProxy] of [
+      ['socks://127.0.0.1:1080', 'socks5h://127.0.0.1:1080'],
+      ['SOCKS://user:pass@127.0.0.1:1080', 'socks5h://user:pass@127.0.0.1:1080']
+    ] as const) {
+      setProxyEnv({ HTTP_PROXY: 'socks5://shell:1080', NO_PROXY: 'github.com:443,.corp.internal' })
+      setNetworkProxySettingsSource(() => ({
+        httpProxyUrl,
+        httpProxyBypassRules: 'localhost'
+      }))
+      vi.mocked(gitExecFileAsync).mockResolvedValueOnce({ stdout: `${COMMIT}\tHEAD\n`, stderr: '' })
+
+      await runPluginGit(['ls-remote', CATALOG_URL, 'HEAD'], tmpdir(), undefined, undefined, {
+        remoteUrl: CATALOG_URL
+      })
+
+      const env = vi.mocked(gitExecFileAsync).mock.calls.at(-1)?.[1].env
+      expect(env?.HTTP_PROXY).toBe('socks5://shell:1080')
+      expect(env?.HTTPS_PROXY).toBe(expectedProxy)
+      expect(env?.https_proxy).toBe(expectedProxy)
+      expect(env?.ALL_PROXY).toBe(expectedProxy)
+      expect(env?.all_proxy).toBe(expectedProxy)
+      expect(env?.NO_PROXY).toBe('github.com:443,.corp.internal,localhost')
+      expect(env?.no_proxy).toBe('github.com:443,.corp.internal,localhost')
+    }
+
+    clearProxyEnvs()
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: 'socks://127.0.0.1:1080',
+      httpProxyBypassRules: '*.github.com;github.com'
+    }))
+    vi.mocked(gitExecFileAsync).mockResolvedValueOnce({ stdout: `${COMMIT}\tHEAD\n`, stderr: '' })
+
+    await runPluginGit(['ls-remote', CATALOG_URL, 'HEAD'], tmpdir(), undefined, undefined, {
+      remoteUrl: CATALOG_URL
+    })
+    expect(vi.mocked(gitExecFileAsync).mock.calls.at(-1)?.[1].env?.HTTPS_PROXY).toBeUndefined()
+
+    const posixBypassed = await resolvePluginGitProxyAttempts(
+      { NO_PROXY: '.upper.internal', no_proxy: '.corp.internal' },
+      CORP_URL,
+      {
+        settings: { httpProxyUrl: 'socks://127.0.0.1:1080', httpProxyBypassRules: '' },
+        proxySession: session,
+        platform: 'linux'
+      }
+    )
+    expect(posixBypassed[0]?.HTTPS_PROXY).toBeUndefined()
+
+    const disallowedHttpEnv: NodeJS.ProcessEnv = { GIT_ALLOW_PROTOCOL: 'https:ssh' }
+    expect(
+      await resolvePluginGitProxyAttempts(disallowedHttpEnv, 'http://example.test/org/repo', {
+        settings: { httpProxyUrl: 'socks://127.0.0.1:1080', httpProxyBypassRules: '' },
+        proxySession: session
+      })
+    ).toEqual([disallowedHttpEnv])
+    expect(resolveProxy).not.toHaveBeenCalled()
+  })
 })
 
 describe('plugin Git OS system proxy and PAC failover', () => {
