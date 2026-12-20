@@ -274,17 +274,6 @@ export class CodexJournalItems {
     return identity
   }
 
-  confirmReplay(original: CodexActiveJournalItem, completedId: string): void {
-    const { threadId, item, identity } = original
-    if (identity.provider === 'codex') {
-      const key = codexStructuredItemKey(threadId, item.id)
-      if (this.identities.get(key) === identity) {
-        this.identities.delete(key)
-      }
-      this.ordinals.confirmReplay(threadId, identity.turnId, item.id, completedId, identity.ordinal)
-    }
-  }
-
   private growsActiveSet(itemKey: string, item: CodexThreadItem): boolean {
     return !this.activeItems.has(itemKey) && !codexCommandOutlivesTurn(item)
   }

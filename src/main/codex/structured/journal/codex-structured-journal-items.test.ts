@@ -1,4 +1,5 @@
 import { expect, it, onTestFinished } from 'vitest'
+import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { MAX_CONTEXT_MODEL_ID_CHARS } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
@@ -13,154 +14,13 @@ import {
 } from '../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { nativeChatNoticeLook } from '../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { CODEX_JOURNAL_ADMITTED } from './codex-structured-journal-contracts'
-import { MAX_CODEX_GENERIC_ROWS_PER_TURN } from './codex-structured-journal-limits'
+import {
+  MAX_CODEX_GENERIC_ROWS_PER_TURN,
+  MAX_CODEX_IDENTITY_ENTRIES
+} from './codex-structured-journal-limits'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 import { CodexTurnFailures } from './codex-turn-failures'
 import { MAX_CODEX_TURN_ORDINAL_ENTRIES } from './codex-turn-ordinals'
-
-function openStreamedAnswer(threads = ['t'], userEcho = true) {
-  const rows = new Map<string, string>()
-  let retrying = false
-  const translator = createCodexJournalTranslator({
-    primaryThreadId: () => threads[0],
-    sink: {
-      setActivity(activity) {
-        retrying = Boolean(activity?.retry)
-      },
-      appendItem(identity, body) {
-        if (body.kind === 'message' && body.blocks[0]?.type === 'text') {
-          rows.set(agentJournalItemKey(identity), body.blocks[0].text)
-        }
-      },
-      appendTombstone: () => {},
-      publish: () => {}
-    }
-  })
-  onTestFinished(() => translator.dispose())
-  const send = (method: string, params: Record<string, unknown>) => {
-    for (const threadId of threads) {
-      expect(
-        translator.handle({ type: 'notification', sessionId: 's', threadId, method, params })
-      ).toEqual(CODEX_JOURNAL_ADMITTED)
-      translator.flush()
-    }
-  }
-  const turnId = 'turn'
-  const message = { type: 'agentMessage', phase: 'final_answer', text: '' }
-  const original = { ...message, id: 'stream' }
-  const final = { ...message, id: 'final' }
-  send('turn/started', { turn: { id: turnId } })
-  if (userEcho) {
-    send('item/completed', { turnId, item: { type: 'userMessage', id: 'user', content: [] } })
-  }
-  send('item/started', { turnId, item: original })
-  send('item/agentMessage/delta', { turnId, itemId: original.id, delta: 'an' })
-  send('item/agentMessage/delta', { turnId, itemId: original.id, delta: 'swer' })
-  const finish = (text: string) => {
-    const item = { ...final, text }
-    send('item/completed', { turnId, item })
-    send('thread/tokenUsage/updated', { turnId })
-    send('thread/status/changed', { status: { type: 'idle' } })
-    send('turn/completed', { turn: { id: turnId, status: 'completed', items: [item] } })
-  }
-  return { rows, send, turnId, original, final, finish, retrying: () => retrying }
-}
-
-it('keeps the original row throughout a final answer replay under a new id', () => {
-  const { rows, send, turnId, final, finish } = openStreamedAnswer()
-  send('item/started', { turnId, item: final })
-  send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'answer' })
-  expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
-  finish('answer')
-  expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
-})
-
-it('clears retry activity when replayed deltas arrive without a new start', () => {
-  const { rows, send, turnId, final, finish, retrying } = openStreamedAnswer()
-  send('error', { turnId, willRetry: true, error: { message: 'Reconnecting... 1/5' } })
-  expect(retrying()).toBe(true)
-  send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'ans' })
-  expect(retrying()).toBe(false)
-  send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'wer' })
-  expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
-  finish('answer')
-  expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
-})
-
-it('keeps the completed answer if the original stream finishes independently after the turn', () => {
-  const { rows, send, turnId, original, final, finish } = openStreamedAnswer()
-  finish('answer')
-  expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
-  send('turn/started', { turn: { id: 'next' } })
-  send('item/completed', { turnId: 'next', item: { type: 'userMessage', id: 'user', content: [] } })
-  send('item/completed', { turnId: 'next', item: { ...final, text: 'new answer' } })
-  send('turn/completed', { turn: { id: 'next', status: 'completed' } })
-  send('item/completed', { turnId, item: { ...original, text: 'late answer' } })
-  send('item/completed', { turnId, item: { ...final, text: 'answer' } })
-  expect([...rows]).toEqual([
-    ['codex:t:turn:1', 'answer'],
-    ['codex:t:next:1', 'new answer'],
-    ['codex:t:turn:2', 'late answer']
-  ])
-})
-
-it('protects a transferred first row after ordinary turn ordinals expire', () => {
-  const { rows, send, turnId, original, final, finish } = openStreamedAnswer(['t'], false)
-  finish('answer')
-  expect([...rows]).toEqual([['codex:t:turn:0', 'answer']])
-  for (let i = 0; i <= MAX_CODEX_TURN_ORDINAL_ENTRIES; i++) {
-    const id = `other-${i}`
-    send('turn/started', { turn: { id } })
-    send('item/completed', { turnId: id, item: { type: 'userMessage', id, content: [] } })
-    send('item/completed', { turnId: id, item: { ...final, id: `answer-${i}`, text: 'other' } })
-    send('turn/completed', { turn: { id, status: 'completed' } })
-  }
-  send('item/completed', { turnId, item: { ...original, text: 'late answer' } })
-  expect(rows.get('codex:t:turn:0')).toBe('answer')
-  send('item/completed', { turnId, item: { ...final, text: 'answer' } })
-  expect([...rows].filter(([key]) => key.startsWith('codex:t:turn:'))).toEqual([
-    ['codex:t:turn:0', 'answer'],
-    ['codex:t:turn:1', 'late answer']
-  ])
-})
-
-it('keeps overlapping replays in parent and child threads independent', () => {
-  const { rows, send, turnId, final, finish } = openStreamedAnswer(['parent', 'child'])
-  send('item/started', { turnId, item: final })
-  send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'answer' })
-  finish('answer')
-  expect([...rows]).toEqual([
-    ['codex:parent:turn:1', 'answer'],
-    ['codex:child:turn:1', 'answer']
-  ])
-})
-
-it('restores the held prefix when a second answer diverges before completion', () => {
-  const { rows, send, turnId, final, finish } = openStreamedAnswer()
-  send('item/started', { turnId, item: final })
-  send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'an' })
-  expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
-  send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'other' })
-  expect(rows.get('codex:t:turn:2')).toBe('another')
-  finish('another')
-  expect([...rows]).toEqual([
-    ['codex:t:turn:1', 'answer'],
-    ['codex:t:turn:2', 'another']
-  ])
-})
-
-it('keeps independently completed identical answers even when the turn summary only lists the last', () => {
-  const { rows, send, turnId, original, final, finish } = openStreamedAnswer()
-  send('item/started', { turnId, item: final })
-  send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'answer' })
-  expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
-  send('item/completed', { turnId, item: { ...original, text: 'answer' } })
-  finish('answer')
-  expect([...rows]).toEqual([
-    ['codex:t:turn:1', 'answer'],
-    ['codex:t:turn:2', 'answer']
-  ])
-})
 
 it('keeps a reply whose item id a provider reuses in a later turn as its own row', () => {
   const rows = new Map<string, unknown>()
@@ -382,20 +242,19 @@ it('journals a Codex model switch in its turn, recognizes it as a notice, and ke
   expect(fold.foldedRows.has(1)).toBe(false)
 })
 
-function textTurnRecorder() {
+function textTurnRecorder(userEcho = true) {
   const rows = new Map<string, string>()
   const tombstones: string[] = []
-  const translator = createCodexJournalTranslator({
-    primaryThreadId: () => 't',
-    sink: {
-      appendItem: (identity, body) => rows.set(agentJournalItemKey(identity), JSON.stringify(body)),
-      appendTombstone: (identity) => {
-        tombstones.push(agentJournalItemKey(identity))
-        rows.delete(agentJournalItemKey(identity))
-      },
-      publish: () => {}
-    }
-  })
+  const sink: StructuredAgentSessionEventSink = {
+    appendItem: (identity, body) => rows.set(agentJournalItemKey(identity), JSON.stringify(body)),
+    appendTombstone: (identity) => {
+      tombstones.push(agentJournalItemKey(identity))
+      rows.delete(agentJournalItemKey(identity))
+    },
+    publish: () => {}
+  }
+  const translator = createCodexJournalTranslator({ primaryThreadId: () => 't', sink })
+  onTestFinished(() => translator.dispose())
   const send = (method: string, params: Record<string, unknown>) =>
     translator.handle({
       type: 'notification',
@@ -409,13 +268,15 @@ function textTurnRecorder() {
   const delta = (itemId: string, text: string) =>
     send('item/agentMessage/delta', { itemId, delta: text })
   send('turn/started', { turn: { id: 'turn-1' } })
-  send('item/completed', { item: { type: 'userMessage', id: 'user-1', content: [] } })
+  if (userEcho) {
+    send('item/completed', { item: { type: 'userMessage', id: 'user-1', content: [] } })
+  }
   const completeTurn = (status = 'completed') => {
     send('turn/completed', { turn: { id: 'turn-1', status } })
     translator.flush()
     return [...rows].filter(([key]) => key.startsWith('codex:'))
   }
-  return { tombstones, translator, send, message, delta, completeTurn }
+  return { rows, sink, tombstones, translator, send, message, delta, completeTurn }
 }
 
 it('discards explicit-retry drafts once the next attempt streams, reusing their ordinal', () => {
@@ -501,4 +362,106 @@ it('discards a draft a silent retry supersedes, but never across a steer or for 
     ['codex:t:turn-1:1', expect.stringContaining('Model prefix and suffix')],
     ['codex:t:turn-1:2', expect.stringContaining('Async note')]
   ])
+})
+
+it('revises the original stream in place when the completion has a new id and no start', () => {
+  const rec = textTurnRecorder()
+  rec.message('item/started', 'stream')
+  rec.delta('stream', 'Partial answer')
+  rec.translator.flush()
+  rec.message('item/completed', 'note', 'Async update', { delivery: 'async' })
+
+  rec.message('item/completed', 'final', 'Corrected answer')
+  expect(rec.tombstones).toEqual([])
+  expect(rec.rows.get('codex:t:turn-1:1')).toContain('Corrected answer')
+  expect(rec.rows.get('codex:t:turn-1:2')).toContain('Async update')
+
+  // A second answer can reuse the provisional id without revising the first.
+  rec.message('item/started', 'stream')
+  rec.delta('stream', 'Next answer')
+  rec.message('item/completed', 'final-2', 'Next answer')
+  expect(rec.completeTurn()).toEqual([
+    ['codex:t:turn-1:1', expect.stringContaining('Corrected answer')],
+    ['codex:t:turn-1:2', expect.stringContaining('Async update')],
+    ['codex:t:turn-1:3', expect.stringContaining('Next answer')]
+  ])
+})
+
+it('keeps a newer stream when an earlier completion repeats during the same turn', () => {
+  const rec = textTurnRecorder()
+  rec.message('item/started', 'first')
+  rec.delta('first', 'Answer')
+  rec.translator.flush()
+  rec.message('item/completed', 'final', 'Answer')
+  // The replay must still find the earlier ordinal after other items evict its cached identity.
+  for (let i = 0; i <= MAX_CODEX_IDENTITY_ENTRIES; i++) {
+    rec.send('item/completed', {
+      item: { type: 'commandExecution', id: `tool-${i}`, command: 'pwd', status: 'completed' }
+    })
+  }
+  rec.message('item/started', 'second')
+  rec.delta('second', 'Newer draft')
+  rec.translator.flush()
+  rec.message('item/completed', 'final', 'Answer')
+  expect(rec.completeTurn()).toEqual([
+    ['codex:t:turn-1:1', expect.stringContaining('Answer')],
+    ['codex:t:turn-1:2', expect.stringContaining('Newer draft')]
+  ])
+})
+
+function ageRenamedAnswer(turns: number) {
+  const rec = textTurnRecorder(false)
+  rec.message('item/started', 'stream')
+  rec.delta('stream', 'Draft')
+  rec.message('item/completed', 'final', 'Answer')
+  rec.completeTurn()
+  for (let i = 0; i < turns; i++) {
+    const id = `later-${i}`
+    rec.send('turn/started', { turnId: id, turn: { id } })
+    rec.send('item/started', { turnId: id, item: { type: 'agentMessage', id: 'stream' } })
+    rec.send('item/completed', {
+      turnId: id,
+      item: { type: 'agentMessage', id: 'final', text: 'Other' }
+    })
+    rec.send('turn/completed', { turnId: id, turn: { id, status: 'completed' } })
+  }
+  return rec
+}
+
+it('keeps a renamed first row when its original id completes after ordinary turn eviction', () => {
+  const rec = ageRenamedAnswer(MAX_CODEX_TURN_ORDINAL_ENTRIES + 1)
+  rec.message('item/completed', 'stream', 'Late answer')
+  expect(rec.rows.get('codex:t:turn-1:0')).toContain('Answer')
+  rec.message('item/completed', 'final', 'Answer')
+  expect(rec.rows.get('codex:t:turn-1:1')).toContain('Late answer')
+})
+
+it('appends a late completion safely after all row bindings expire without shifting new turns', () => {
+  const rec = ageRenamedAnswer(2 * MAX_CODEX_TURN_ORDINAL_ENTRIES + 1)
+  rec.message('item/completed', 'stream', 'Late answer')
+  expect(rec.rows.get('codex:t:turn-1:0')).toContain('Answer')
+  expect(rec.rows.get('codex:t:turn-1:1')).toContain('Late answer')
+
+  rec.send('turn/started', { turnId: 'new', turn: { id: 'new' } })
+  rec.send('item/completed', {
+    turnId: 'new',
+    item: { type: 'agentMessage', id: 'reply', text: 'Fresh' }
+  })
+  expect(rec.rows.get('codex:t:new:0')).toContain('Fresh')
+})
+
+it('leaves the original stream available when the sink refuses a renamed completion', () => {
+  const rec = textTurnRecorder(false)
+  rec.message('item/started', 'a')
+  rec.delta('a', 'Draft')
+  rec.translator.flush()
+  rec.sink.tryAppendItem = () => ({ accepted: false, reason: 'backpressure' })
+  expect(rec.message('item/completed', 'b', 'Final')).toEqual({
+    accepted: false,
+    reason: 'backpressure'
+  })
+  expect(rec.rows.get('codex:t:turn-1:0')).toEqual(expect.stringContaining('Draft'))
+  delete rec.sink.tryAppendItem
+  expect(rec.message('item/completed', 'b', 'Final')).toEqual(CODEX_JOURNAL_ADMITTED)
+  expect(rec.completeTurn()).toEqual([['codex:t:turn-1:0', expect.stringContaining('Final')]])
 })

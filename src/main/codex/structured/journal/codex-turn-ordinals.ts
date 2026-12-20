@@ -11,17 +11,14 @@ export const MAX_CODEX_TURN_ORDINAL_BYTES = 512 * 1024
 
 /** Assigns stable message ordinals while retaining a bounded late-frame window. */
 export class CodexTurnOrdinals {
-  // Ordinary turns may age out while both ids of a transferred row can still arrive.
-  private readonly replays = new Map<
-    string,
-    { stream: string; completed: string; ordinal: number; late: number; bytes: number }
-  >()
   private readonly turns = new Map<
     string,
-    { assigned: Map<string, number>; next: number; active: boolean }
+    { assigned: Map<string, number>; reassigned?: Set<number>; next: number; active: boolean }
   >()
   private retainedBytes = 0
+  private evictedNext = 0
   private readonly forgottenTurns = new Set<string>()
+  private readonly retiredReassignments = new Set<string>()
 
   get forgottenTurnCount(): number {
     return this.forgottenTurns.size
@@ -48,30 +45,50 @@ export class CodexTurnOrdinals {
     return `${this.keyPart(threadId)}:${this.keyPart(turnId)}`
   }
 
+  private evictTurn(key: string): void {
+    const turn = this.turns.get(key)
+    if (!turn) {
+      return
+    }
+    if (turn.reassigned?.size || this.evictedNext > 0) {
+      this.evictedNext = Math.max(this.evictedNext, turn.next)
+    }
+    this.turns.delete(key)
+    this.forgottenTurns.delete(key)
+    this.retiredReassignments.delete(key)
+    this.retainedBytes -= Buffer.byteLength(key, 'utf8')
+    for (const item of turn.assigned.keys()) {
+      this.retainedBytes -= Buffer.byteLength(item, 'utf8')
+    }
+  }
+
   private trimForgotten(): void {
     while (this.forgottenTurnCount > MAX_CODEX_TURN_ORDINAL_ENTRIES) {
-      const oldest = this.forgottenTurns.values().next().value
+      let oldest = this.forgottenTurns.values().next().value
       if (!oldest) {
         break
       }
-      const removed = this.turns.get(oldest)
-      this.turns.delete(oldest)
       this.forgottenTurns.delete(oldest)
-      if (removed) {
-        this.retainedBytes = Math.max(
-          0,
-          this.retainedBytes -
-            Buffer.byteLength(oldest, 'utf8') -
-            [...removed.assigned.keys()].reduce((n, key) => n + Buffer.byteLength(key, 'utf8'), 0)
-        )
+      // Reassigned positions outlive ordinary turns so a late original cannot reclaim them.
+      if (this.turns.get(oldest)?.assigned.size) {
+        this.retiredReassignments.add(oldest)
+        if (this.retiredReassignments.size <= MAX_CODEX_TURN_ORDINAL_ENTRIES) {
+          continue
+        }
+        oldest = this.retiredReassignments.values().next().value
+        if (!oldest) {
+          break
+        }
       }
+      this.evictTurn(oldest)
     }
   }
 
   private trimBytes(currentTurnKey: string): void {
     this.trimForgotten()
     while (this.retainedBytes > MAX_CODEX_TURN_ORDINAL_BYTES) {
-      const forgotten = this.forgottenTurns.values().next().value
+      const forgotten =
+        this.retiredReassignments.values().next().value ?? this.forgottenTurns.values().next().value
       const oldest = forgotten ?? this.turns.keys().next().value
       if (typeof oldest !== 'string') {
         break
@@ -82,7 +99,11 @@ export class CodexTurnOrdinals {
         if (typeof itemKey !== 'string') {
           break
         }
+        const ordinal = turn.assigned.get(itemKey)
         turn.assigned.delete(itemKey)
+        if (ordinal !== undefined) {
+          turn.reassigned?.delete(ordinal)
+        }
         this.retainedBytes = Math.max(
           Buffer.byteLength(currentTurnKey, 'utf8'),
           this.retainedBytes - Buffer.byteLength(itemKey, 'utf8')
@@ -92,64 +113,33 @@ export class CodexTurnOrdinals {
       if (!turn) {
         break
       }
-      this.turns.delete(oldest)
-      this.forgottenTurns.delete(oldest)
-      this.retainedBytes = Math.max(
-        0,
-        this.retainedBytes -
-          Buffer.byteLength(oldest, 'utf8') -
-          [...turn.assigned.keys()].reduce((n, key) => n + Buffer.byteLength(key, 'utf8'), 0)
-      )
+      this.evictTurn(oldest)
     }
   }
 
   hasItems(threadId: string, turnId: string): boolean {
-    const key = this.turnKey(threadId, turnId)
-    return this.turns.has(key) || this.replays.has(key)
+    return this.turns.has(this.turnKey(threadId, turnId))
   }
 
-  /** Reserve a distinct ordinal for an independent late completion without creating a row. */
-  confirmReplay(
-    threadId: string,
-    turnId: string,
-    streamId: string,
-    completedId: string,
-    ordinal: number
-  ): void {
-    const key = this.turnKey(threadId, turnId)
-    const stream = this.keyPart(streamId)
-    const completed = this.keyPart(completedId)
-    const turn = this.turns.get(key)
-    const late = Math.max(turn?.next ?? 0, ordinal + 1)
-    if (turn) {
-      turn.next = late + 1
+  assignedOrdinal(threadId: string, turnId: string, itemId: string): number | undefined {
+    return this.turns.get(this.turnKey(threadId, turnId))?.assigned.get(this.keyPart(itemId))
+  }
+
+  /** A completion for an unknown, inactive turn cannot safely restart at ordinal zero. */
+  prepareLateCompletion(threadId: string, turnId: string): void {
+    if (this.evictedNext > 0 && !this.hasItems(threadId, turnId)) {
+      const key = this.turnKey(threadId, turnId)
+      this.turns.set(key, { assigned: new Map(), next: this.evictedNext, active: true })
+      this.retainedBytes += Buffer.byteLength(key, 'utf8')
+      this.trimBytes(key)
     }
-    const bytes = Buffer.byteLength(key + stream + completed, 'utf8')
-    this.retainedBytes += bytes - (this.replays.get(key)?.bytes ?? 0)
-    this.replays.set(key, { stream, completed, ordinal, late, bytes })
-    if (this.replays.size > MAX_CODEX_TURN_ORDINAL_ENTRIES) {
-      const oldest = this.replays.entries().next().value
-      if (oldest) {
-        this.retainedBytes -= oldest[1].bytes
-        this.replays.delete(oldest[0])
-      }
-    }
-    this.trimBytes(key)
   }
 
   ordinalFor(threadId: string, turnId: string, codexItemId: string): number {
     const turnKey = this.turnKey(threadId, turnId)
-    const itemKey = this.keyPart(codexItemId)
-    const replay = this.replays.get(turnKey)
-    if (replay?.completed === itemKey) {
-      return replay.ordinal
-    }
-    if (replay?.stream === itemKey) {
-      return replay.late
-    }
     let turn = this.turns.get(turnKey)
     if (!turn) {
-      turn = { assigned: new Map(), next: replay ? replay.late + 1 : 0, active: true }
+      turn = { assigned: new Map(), next: 0, active: true }
       this.turns.set(turnKey, turn)
       this.retainedBytes += Buffer.byteLength(turnKey, 'utf8')
     } else {
@@ -159,7 +149,9 @@ export class CodexTurnOrdinals {
       }
       turn.active = true
       this.forgottenTurns.delete(turnKey)
+      this.retiredReassignments.delete(turnKey)
     }
+    const itemKey = this.keyPart(codexItemId)
     const existing = turn.assigned.get(itemKey)
     if (existing !== undefined) {
       return existing
@@ -172,8 +164,10 @@ export class CodexTurnOrdinals {
     return ordinal
   }
 
-  release(threadId: string, turnId: string, codexItemId: string): void {
-    const turn = this.turns.get(this.turnKey(threadId, turnId))
+  /** A replacement id takes the same position, even if an async message has since followed it. */
+  release(threadId: string, turnId: string, codexItemId: string, replacementId?: string): void {
+    const turnKey = this.turnKey(threadId, turnId)
+    const turn = this.turns.get(turnKey)
     if (!turn || !turn.active) {
       return
     }
@@ -184,7 +178,19 @@ export class CodexTurnOrdinals {
     }
     turn.assigned.delete(itemKey)
     this.retainedBytes = Math.max(0, this.retainedBytes - Buffer.byteLength(itemKey, 'utf8'))
-    if (ordinal === turn.next - 1) {
+    if (replacementId === undefined && ordinal !== turn.next - 1) {
+      turn.reassigned?.delete(ordinal)
+      return
+    }
+    // Both a changed completion id and a new retry can take the released position.
+    turn.reassigned ??= new Set()
+    turn.reassigned.add(ordinal)
+    if (replacementId !== undefined) {
+      const replacement = this.keyPart(replacementId)
+      turn.assigned.set(replacement, ordinal)
+      this.retainedBytes += Buffer.byteLength(replacement, 'utf8')
+      this.trimBytes(turnKey)
+    } else {
       turn.next = ordinal
     }
   }
@@ -193,15 +199,16 @@ export class CodexTurnOrdinals {
     const turnKey = this.turnKey(threadId, turnId)
     const turn = this.turns.get(turnKey)
     if (turn) {
-      const assignedBytes = [...turn.assigned.keys()].reduce(
-        (n, key) => n + Buffer.byteLength(key, 'utf8'),
-        0
-      )
-      turn.assigned = new Map()
+      for (const [key, ordinal] of turn.assigned) {
+        if (!turn.reassigned?.has(ordinal)) {
+          turn.assigned.delete(key)
+          this.retainedBytes -= Buffer.byteLength(key, 'utf8')
+        }
+      }
       turn.active = false
+      this.retiredReassignments.delete(turnKey)
       this.forgottenTurns.delete(turnKey)
       this.forgottenTurns.add(turnKey)
-      this.retainedBytes = Math.max(0, this.retainedBytes - assignedBytes)
       this.turns.delete(turnKey)
       this.turns.set(turnKey, turn)
       this.trimForgotten()

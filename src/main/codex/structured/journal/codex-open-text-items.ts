@@ -16,6 +16,7 @@ import {
 import { readCodexThreadItem, type CodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-structured-session-state'
 import { isCodexProviderRetryFrame } from './codex-provider-retry-row'
+import { codexStreamCompletion, type CodexStreamCompletion } from './codex-final-answer-replay'
 import {
   CODEX_JOURNAL_ADMITTED,
   type CodexActiveJournalItem,
@@ -27,7 +28,7 @@ import {
 } from './codex-structured-journal-sink'
 import type { CodexTurnOrdinals } from './codex-turn-ordinals'
 
-type OpenCodexTextItem = {
+export type OpenCodexTextItem = {
   threadId: string
   turnId: string | null
   itemId: string
@@ -170,8 +171,10 @@ export class CodexOpenTextItems {
     return this.store.streams.handle(event.threadId, event.method, event.params)
   }
 
-  discardBeforeFlush(event: NotificationEvent): CodexJournalTranslationAdmission {
-    if (!this.threads.has(event.threadId)) {
+  prepareForFlush(event: NotificationEvent): CodexJournalTranslationAdmission & {
+    completion?: CodexStreamCompletion
+  } {
+    if (!this.threads.has(event.threadId) && event.method !== 'item/completed') {
       return CODEX_JOURNAL_ADMITTED
     }
     if (isCodexProviderRetryFrame(event)) {
@@ -196,6 +199,16 @@ export class CodexOpenTextItems {
     }
     if (event.method === 'item/started') {
       return this.discardReplaced(event.threadId, turnId, item.type, item.id)
+    }
+    if (item.type === 'agentMessage' && turnId) {
+      const turn = this.threads.get(event.threadId)?.turns.get(turnId)
+      if (!turn && this.activeTurn(event.threadId) !== turnId) {
+        this.store.ordinals.prepareLateCompletion(event.threadId, turnId)
+      }
+      const completion = turn && codexStreamCompletion(this.store, event, turnId, item, turn)
+      if (completion) {
+        return { accepted: true, completion }
+      }
     }
     return SUPERSEDING_TEXT_TYPES.has(item.type)
       ? this.discardReplaced(event.threadId, turnId, item.type, item.id, false)
