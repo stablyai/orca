@@ -47,7 +47,8 @@ export const isStdioMcpServer = (
 export async function withAbsoluteMcpCommands(
   servers: readonly McpServer[],
   env: Readonly<Record<string, string>>,
-  cwd: string
+  cwd: string,
+  commandBase?: (server: McpServer) => string | undefined
 ): Promise<McpServer[]> {
   const isPath = (name: string): boolean =>
     process.platform === 'win32' ? name.toLowerCase() === 'path' : name === 'PATH'
@@ -61,18 +62,19 @@ export async function withAbsoluteMcpCommands(
       if (!isStdioMcpServer(server)) {
         return server
       }
+      const serverCwd = commandBase?.(server) ?? cwd
       if (isAbsolute(server.command)) {
         if (!isWindowsExtensionlessPath(process.platform, server.command)) {
           return server
         }
-        const target = resolve(cwd, server.command)
+        const target = resolve(serverCwd, server.command)
         const command = await resolveExecutableCommandAsync(target, { homePath })
         return command ? { ...server, command } : server
       }
       const relative = /[\\/]/.test(server.command) && !/^~[\\/]/.test(server.command)
-      const target = relative ? resolve(cwd, server.command) : server.command
+      const target = relative ? resolve(serverCwd, server.command) : server.command
       const ownPath = server.env.find(({ name }) => isPath(name))?.value
-      const pathEnv = ownPath === undefined ? childPathEnv : pathEnvRelativeTo(ownPath, cwd)
+      const pathEnv = ownPath === undefined ? childPathEnv : pathEnvRelativeTo(ownPath, serverCwd)
       const command = await resolveExecutableCommandAsync(target, { pathEnv, homePath })
       if (!command) {
         console.warn(

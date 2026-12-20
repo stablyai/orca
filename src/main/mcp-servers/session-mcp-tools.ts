@@ -69,7 +69,9 @@ export class SessionMcpTools {
     /** Owning bot id when these tools belong to a bot session; null for non-bot sessions. */
     readonly botId: string | null,
     /** True only when the non-bot host MCP config file and `.orca` directory are absent (`ENOENT`). */
-    readonly hostMcpConfigAbsent: boolean = false
+    readonly hostMcpConfigAbsent: boolean = false,
+    /** Bot home folder when this launch carries a bot's own tools; null for non-bot sessions. */
+    readonly botFolder: string | null = null
   ) {}
 
   /**
@@ -166,7 +168,9 @@ export class SessionMcpTools {
       own.some(relayed) || hostRelayed,
       new Set(host.map((server) => server.name)),
       front ?? null,
-      launch.bot?.botId ?? null
+      launch.bot?.botId ?? null,
+      false,
+      launch.bot?.folder ?? null
     )
   }
 
@@ -218,7 +222,9 @@ export class SessionMcpTools {
         nextRelayed,
         new Set([...this.hostNames].filter((name) => !skipped.has(name))),
         this.front,
-        this.botId
+        this.botId,
+        this.hostMcpConfigAbsent,
+        this.botFolder
       ),
       skipped: [...skipped]
     }
