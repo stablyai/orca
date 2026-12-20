@@ -47,7 +47,8 @@ export async function linkLocalDatabase(local: Database, central: Database): Pro
     }
     const used = await tx.query(
       `SELECT 1 FROM members UNION ALL SELECT 1 FROM projects
-       UNION ALL SELECT 1 FROM events UNION ALL SELECT 1 FROM tickets LIMIT 1`
+       UNION ALL SELECT 1 FROM events UNION ALL SELECT 1 FROM tickets
+       UNION ALL SELECT 1 FROM goals LIMIT 1`
     )
     if (used.length > 0) {
       throw new EngineError('invalid', 'Only an empty database can become a local copy')
