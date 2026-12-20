@@ -171,6 +171,26 @@ export function useMobileBrowserLiveTyping({
   /** A key from the row above the keyboard; Tab and the arrows move the page away from what the field mirrors. */
   const pressKey = sendAfterField
 
+  const pasteText = useCallback(
+    async (text: string): Promise<boolean> => {
+      if (text.length === 0) {
+        return true
+      }
+      const steps: PageInputStep[] = [
+        ...liveTypingSteps(sentRef.current, fieldRef.current),
+        { text }
+      ]
+      resetMirror()
+      const delivered = await pageInput.queue(steps)
+      if (!delivered) {
+        resetMirror()
+        inputRef.current?.blur()
+      }
+      return delivered
+    },
+    [pageInput, resetMirror]
+  )
+
   const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const focusContextRef = useRef({
     disabled,
@@ -216,6 +236,7 @@ export function useMobileBrowserLiveTyping({
     focused,
     focus,
     blur,
-    pressKey
+    pressKey,
+    pasteText
   }
 }

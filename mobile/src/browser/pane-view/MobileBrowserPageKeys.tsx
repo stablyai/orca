@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { KeyboardOff, X } from 'lucide-react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ClipboardPaste, KeyboardOff, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
@@ -57,12 +57,14 @@ export function MobileBrowserPageKeys({
   keyboardLift,
   hostPlatform,
   onKey,
+  onPaste,
   onDone
 }: {
   bottomInset: number
   keyboardLift: number
   hostPlatform: string | undefined
   onKey: (key: string) => void
+  onPaste?: () => void
   onDone: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -130,25 +132,47 @@ export function MobileBrowserPageKeys({
         </>
       ) : (
         <>
-          {KEYS.map((pageKey) => keyButton(pageKey, pageKey.label, () => onKey(pageKey.key)))}
-          <View style={styles.arrows}>
-            <View pointerEvents="none" style={styles.arrowsFill} />
-            {ARROWS.map((pageKey) => (
-              <Pressable
-                key={pageKey.key}
-                style={({ pressed }) => [styles.target, pressed && styles.pressed]}
-                onPress={() => onKey(pageKey.key)}
-                onLongPress={() => hold(pageKey)}
-                accessibilityRole="button"
-                accessibilityLabel={pageKey.key}
-              >
-                <View style={styles.arrow}>
-                  <Text style={styles.keyText}>{pageKey.label}</Text>
-                </View>
-              </Pressable>
-            ))}
-          </View>
-          <View style={styles.spacer} />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="always"
+            style={styles.keysScroll}
+            contentContainerStyle={styles.keysContent}
+          >
+            {KEYS.map((pageKey) => keyButton(pageKey, pageKey.label, () => onKey(pageKey.key)))}
+            <View style={styles.arrows}>
+              <View pointerEvents="none" style={styles.arrowsFill} />
+              {ARROWS.map((pageKey) => (
+                <Pressable
+                  key={pageKey.key}
+                  style={({ pressed }) => [styles.target, pressed && styles.pressed]}
+                  onPress={() => onKey(pageKey.key)}
+                  onLongPress={() => hold(pageKey)}
+                  accessibilityRole="button"
+                  accessibilityLabel={pageKey.key}
+                >
+                  <View style={styles.arrow}>
+                    <Text style={styles.keyText}>{pageKey.label}</Text>
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          </ScrollView>
+          {onPaste ? (
+            <Pressable
+              style={({ pressed }) => [styles.target, pressed && styles.pressed]}
+              onPress={onPaste}
+              accessibilityRole="button"
+              accessibilityLabel={t(
+                'session.accessoryKeys.pasteFromClipboard',
+                'Paste from clipboard'
+              )}
+            >
+              <View style={styles.key}>
+                <ClipboardPaste size={15} color={colors.textPrimary} strokeWidth={2} />
+              </View>
+            </Pressable>
+          ) : null}
           <GhostKey
             label={t('browser.pageKeys.hideKeyboard', 'Hide keyboard')}
             onPress={onDone}
@@ -196,6 +220,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.borderSubtle,
     backgroundColor: colors.chatCanvas
+  },
+  keysScroll: {
+    flex: 1,
+    minWidth: 0
+  },
+  keysContent: {
+    alignItems: 'center',
+    gap: spacing.sm
   },
   target: {
     height: KEY_ROW_HEIGHT,

@@ -2663,11 +2663,13 @@
       "addressPlaceholder": "Search or enter address"
     },
     "pageMenu": {
-      "desktopSite": "Desktop site"
+      "desktopSite": "Desktop site",
+      "paste": "Paste"
     },
     "pageKeys": {
       "modified": "{{modifier}} {{key}}",
-      "hideKeyboard": "Hide keyboard"
+      "hideKeyboard": "Hide keyboard",
+      "clipboardEmpty": "Clipboard is empty"
     },
     "pane": {
       "invalidUrl": "Enter a valid URL."

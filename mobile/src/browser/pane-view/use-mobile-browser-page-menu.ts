@@ -1,4 +1,11 @@
-import { ArrowRight, Copy, ExternalLink, Monitor, ShieldAlert } from 'lucide-react-native'
+import {
+  ArrowRight,
+  ClipboardPaste,
+  Copy,
+  ExternalLink,
+  Monitor,
+  ShieldAlert
+} from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../platform/external-links/external-link'
@@ -7,6 +14,18 @@ import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal
 import { phoneOpenableBrowserUrl } from '../link-open/phone-openable-browser-url'
 import type { MobileBrowserViewMode } from '../screencast/browser-screencast-request-parameters'
 import { isBlankBrowserUrl } from './browser-url'
+
+type PageMenuArgs = {
+  url: string
+  canGoForward: boolean
+  controlsDisabled: boolean
+  browserViewMode: MobileBrowserViewMode
+  selectBrowserViewMode: (mode: MobileBrowserViewMode) => void
+  goForward: () => void
+  proceedUnsafe: (() => void) | null
+  onToast: (message: string, durationMs?: number) => void
+  onPaste?: () => void
+}
 
 /** The bottom bar's ⋯: the page's less frequent controls, and a certificate warning's unsafe way past. */
 export function useMobileBrowserPageMenu({
@@ -17,17 +36,9 @@ export function useMobileBrowserPageMenu({
   selectBrowserViewMode,
   goForward,
   proceedUnsafe,
-  onToast
-}: {
-  url: string
-  canGoForward: boolean
-  controlsDisabled: boolean
-  browserViewMode: MobileBrowserViewMode
-  selectBrowserViewMode: (mode: MobileBrowserViewMode) => void
-  goForward: () => void
-  proceedUnsafe: (() => void) | null
-  onToast: (message: string, durationMs?: number) => void
-}): ActionSheetAction[][] {
+  onToast,
+  onPaste
+}: PageMenuArgs): ActionSheetAction[][] {
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const blank = isBlankBrowserUrl(url)
@@ -41,6 +52,17 @@ export function useMobileBrowserPageMenu({
             icon: ArrowRight,
             disabled: controlsDisabled,
             onPress: goForward
+          }
+        ]
+      : []),
+    ...(!blank && onPaste
+      ? [
+          {
+            id: 'paste',
+            label: t('browser.pageMenu.paste', 'Paste'),
+            icon: ClipboardPaste,
+            disabled: controlsDisabled,
+            onPress: onPaste
           }
         ]
       : []),
