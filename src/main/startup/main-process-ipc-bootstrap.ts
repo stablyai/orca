@@ -140,7 +140,11 @@ export function registerMainProcessIpcHandlers(): void {
     return resolveBotLink(link)
   })
   // A chat's own `orca://bot` link: where this computer's records say it leads, as from outside.
-  ipcMain.handle('ui:resolveBotLink', async (_event, url: unknown) => {
+  ipcMain.handle('ui:resolveBotLink', async (event, url: unknown) => {
+    // Local chat ids are the main window's to see; other windows fall back to the bot's Home.
+    if (!isFullTrustRendererSender(event.sender)) {
+      return null
+    }
     const { areHostBotsEnabled } = await import('../bots/bot-team-policy')
     const { parseBotDeepLink } = await import('../../shared/bot-deep-link')
     const link = typeof url === 'string' ? parseBotDeepLink(url) : null

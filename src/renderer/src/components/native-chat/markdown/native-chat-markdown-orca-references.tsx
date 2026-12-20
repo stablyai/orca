@@ -31,19 +31,19 @@ const referenceData = (target: string): MarkdownNode['data'] => ({
   hProperties: { [REFERENCE_PROPERTY]: target }
 })
 
-/** Orca destinations of `[label]: orca://…` definitions, by identifier, for `[words][label]`. */
-function orcaDefinitions(
+/** Each label's first definition, as CommonMark resolves `[words][label]`; only Orca ones make pills. */
+function firstDefinitions(
   node: MarkdownNode,
   found = new Map<string, string>()
 ): Map<string, string> {
-  if (node.type === 'definition' && node.identifier && parseOrcaReference(node.url)) {
+  if (node.type === 'definition' && node.identifier) {
     const identifier = node.identifier.toUpperCase()
     if (!found.has(identifier)) {
       found.set(identifier, node.url ?? '')
     }
   }
   for (const child of node.children ?? []) {
-    orcaDefinitions(child, found)
+    firstDefinitions(child, found)
   }
   return found
 }
@@ -160,7 +160,7 @@ export function createNativeChatOrcaLinkExtension(
   return {
     remarkPlugins: [
       ...items.remarkPlugins,
-      () => (tree: MarkdownNode) => markReferences(tree, orcaDefinitions(tree))
+      () => (tree: MarkdownNode) => markReferences(tree, firstDefinitions(tree))
     ],
     sanitizeAttributes: {
       span: [...(items.sanitizeAttributes.span ?? []), REFERENCE_PROPERTY]

@@ -9,6 +9,7 @@ import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { openBotLinkHome } from '@/lib/bot-link-open'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../../shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import type { OrcaReference } from '../../../../../../shared/native-chat/references/orca-reference-links'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
@@ -28,15 +29,24 @@ export function useReferencedBot(botId: string): Bot | null {
   }, [bots, botId, hostId])
 }
 
-/** A thread's chat on this computer opens as a link from outside opens it, with its worker and item;
- *  any other link opens the pill's bot. */
+// The newest pill click; an older one whose lookup answers after it opens nothing.
+let latestClick = 0
+
+/** A thread's chat on this computer opens as a link from outside opens it, with its worker and item,
+ *  when the pill's bot is this computer's; any other link opens the pill's bot. */
 async function openBotReference(
   reference: Extract<OrcaReference, { kind: 'bot' }>,
   bot: Bot | null
 ): Promise<void> {
-  const outcome = reference.conversation
-    ? await window.api.ui.resolveBotLink(reference.url).catch(() => null)
-    : null
+  const click = ++latestClick
+  const isLocalBot = !bot || bot.hostId === LOCAL_EXECUTION_HOST_ID
+  const outcome =
+    reference.conversation && isLocalBot
+      ? await window.api.ui.resolveBotLink(reference.url).catch(() => null)
+      : null
+  if (click !== latestClick) {
+    return
+  }
   if (outcome?.kind === 'chat') {
     const { openBotLink } = await import('@/hooks/ipc-events/bot-deep-link-open')
     openBotLink(outcome)
