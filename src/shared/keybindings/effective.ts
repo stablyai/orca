@@ -152,10 +152,12 @@ export function isDefaultKeybinding(
   platform: NodeJS.Platform
 ): boolean {
   // Previous defaults retain intentional sharing when profiles inherit or save them.
-  return [
-    ...getDefaultBindings(definition, platform),
-    ...(getLegacySearchBindings(platform)[definition.id] ?? [])
-  ].some((ownDefault) => bindingsOverlap(definition, binding, definition, ownDefault, platform))
+  const matches = (ownDefault: string) =>
+    bindingsOverlap(definition, binding, definition, ownDefault, platform)
+  if (getDefaultBindings(definition, platform).some(matches)) {
+    return true
+  }
+  return getLegacySearchBindings(platform)[definition.id]?.some(matches) ?? false
 }
 
 export function getEffectiveKeybindingsForAction(
