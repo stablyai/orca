@@ -59,6 +59,28 @@ function sniffedImageType(bytes: Uint8Array): string {
   return type || (startsWithSvgRoot(bytes, bytes.byteLength) ? 'image/svg+xml' : '')
 }
 
+const TOO_LARGE_MESSAGE = 'Image is too large to save.'
+
+// Counted as it streams, since a missing or wrong Content-Length must not let it fill memory.
+async function readBoundedBlob(response: Response): Promise<Blob> {
+  if (Number(response.headers.get('content-length')) > PREVIEW_IMAGE_MAX_BYTES) {
+    void response.body?.cancel()
+    throw new Error(TOO_LARGE_MESSAGE)
+  }
+  const reader = response.body?.getReader()
+  const pieces: Uint8Array<ArrayBuffer>[] = []
+  let total = 0
+  for (let read = await reader?.read(); read && !read.done; read = await reader?.read()) {
+    total += read.value.byteLength
+    if (total > PREVIEW_IMAGE_MAX_BYTES) {
+      void reader?.cancel()
+      throw new Error(TOO_LARGE_MESSAGE)
+    }
+    pieces.push(read.value)
+  }
+  return new Blob(pieces)
+}
+
 // orca-media has no fetch support; main reads it only for the renderer that minted the URL.
 async function readPreviewImageBlob(src: string): Promise<Blob> {
   const pieces: Uint8Array<ArrayBuffer>[] = []
@@ -77,7 +99,7 @@ async function readPreviewImageBlob(src: string): Promise<Blob> {
     pieces.push(new Uint8Array(piece.bytes))
     offset += piece.bytes.byteLength
     if (offset > PREVIEW_IMAGE_MAX_BYTES) {
-      throw new Error('Image is too large to save.')
+      throw new Error(TOO_LARGE_MESSAGE)
     }
     if (piece.bytes.byteLength < length) {
       // The grant's type comes from the file name; the name's extension follows the bytes instead.
@@ -105,7 +127,7 @@ async function fetchImageBlob(src: string): Promise<Blob | 'unreadable' | null> 
   if (!response.ok) {
     throw new Error(`${response.status} ${response.statusText}`.trim())
   }
-  const blob = await response.blob()
+  const blob = await readBoundedBlob(response)
   const type = sniffedImageType(
     new Uint8Array(await blob.slice(0, PREVIEW_RANGE_READ_MAX_BYTES).arrayBuffer())
   )
