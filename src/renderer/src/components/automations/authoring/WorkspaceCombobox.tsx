@@ -154,11 +154,13 @@ export function WorkspaceCombobox({
   worktrees,
   value,
   triggerClassName,
+  disabled,
   onValueChange
 }: {
   worktrees: Worktree[]
   value: string
   triggerClassName?: string
+  disabled?: boolean
   onValueChange: (workspaceId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -223,6 +225,7 @@ export function WorkspaceCombobox({
           role="combobox"
           aria-expanded={open}
           aria-label={selectWorkspaceLabel}
+          disabled={disabled}
           className={cn('h-9 w-full justify-between px-3 text-sm font-normal', triggerClassName)}
         >
           <span className={cn('truncate', !selected && 'text-muted-foreground')}>

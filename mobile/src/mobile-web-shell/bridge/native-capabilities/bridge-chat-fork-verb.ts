@@ -54,7 +54,9 @@ const targetSchema = z.strictObject({
   runAs: z.enum(['open', 'subagent']),
   path: z.enum(['same', 'relay', 'recap']),
   openAs: surfaceSchema,
-  recapScope: z.enum(['history', 'current'])
+  recapScope: z.enum(['history', 'current']),
+  // The page can't show the branch prompt, so the app asks it for a new worktree.
+  base: z.enum(['main', 'current']).optional()
 })
 
 // `here`: a fork on the page's own host, which only the page can run; `done`: the shell ran it on

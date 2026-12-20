@@ -64,6 +64,9 @@ async function runSameHostFork(
   const destination = { worktreeId: workspace.worktreeId }
   if (subagent) {
     const question = await nativeChatSubagentFirstMessage(selection.task, report)
+    if (question === null) {
+      return false
+    }
     void source.request(throughItemId, { question }, destination)
     return true
   }

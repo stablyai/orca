@@ -26,7 +26,7 @@ async function beginHello(owner = 'phone-a') {
   return store.beginImport(owner, { ...TARGET, byteLength: 5, sha256: HELLO_SHA })
 }
 
-it('refuses a chunk that does not continue the upload, and acknowledges a replayed one', async () => {
+it('refuses a chunk that does not continue the upload, and acknowledges only an exact replay', async () => {
   const { importId } = await beginHello()
   await expect(store.appendImport('phone-a', importId, 1, Buffer.from('ell'))).rejects.toThrow(
     'chat_fork_transfer_offset_mismatch'
@@ -37,6 +37,10 @@ it('refuses a chunk that does not continue the upload, and acknowledges a replay
   await expect(store.appendImport('phone-a', importId, 0, Buffer.from('he'))).resolves.toEqual({
     acknowledgedOffset: 2
   })
+  // A replay with other bytes at a held offset is never acknowledged as stored.
+  await expect(store.appendImport('phone-a', importId, 0, Buffer.from('je'))).rejects.toThrow(
+    'chat_fork_transfer_offset_mismatch'
+  )
 })
 
 it('refuses bytes beyond the declared length', async () => {

@@ -17,7 +17,6 @@ import { useAppStore } from '@/store'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { NativeChatForkWindowHost } from './fork-window/NativeChatForkWindow'
-import { useNativeChatOrcaStopView } from '../notices/native-chat-orca-stop-context'
 import { nativeChatWorktreeForkSourceBranch } from './native-chat-worktree-fork'
 import { useNativeChatWorktreeForkRequest } from './native-chat-worktree-fork-requests'
 
@@ -50,6 +49,7 @@ export function NativeChatRowActionsProvider({
   chat,
   forks,
   messages,
+  usageLimited,
   children
 }: {
   pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target' | 'sessionId'>
@@ -62,12 +62,12 @@ export function NativeChatRowActionsProvider({
   forks: NativeChatPaneForks
   /** The transcript a Fork window cuts from. */
   messages: readonly NativeChatMessage[]
+  /** Every Fork window, however it opens, suggests another agent at a usage limit. */
+  usageLimited: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const worktreeId = useNativeChatTabOwnerWorktreeId(pane.tabId)
   const { agent, target } = pane
-  // Every Fork window, however it opens, suggests another agent at a usage limit.
-  const usageLimited = useNativeChatOrcaStopView().usageLimitTurnItemId !== null
   useNativeChatWorktreeForkRequest(pane.tabId, forks.fork?.openWorktreeForkLatest)
   // An unreachable host cannot open the source, so its divider shows plain words until it returns.
   const sourceOpenable = useAppStoreWithHostStatuses(

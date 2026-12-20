@@ -44,6 +44,15 @@ export function NativeChatUserForkAction({
   // No earlier response means there is nothing to copy; say so instead of forking an empty chat.
   const start = (run: (throughItemId: string) => void): void => {
     const throughItemId = forkPointBefore(itemId)
+    if (throughItemId === null) {
+      toast.message(
+        t(
+          'components.native-chat.fork.fromMessageUnsupported',
+          'This agent can fork only from its latest response, so it can’t fork from here.'
+        )
+      )
+      return
+    }
     if (!throughItemId) {
       toast.message(
         t(

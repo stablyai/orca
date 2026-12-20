@@ -39,11 +39,12 @@ export function nativeChatForkPoint(
 }
 
 /** The fork point offered from one of your own messages. A tip-only agent forks only its newest
- *  reply, or, with original-resolution support, a reply copied from the chat it was forked from. */
+ *  reply, or, with original-resolution support, a reply copied from the chat it was forked from;
+ *  null when an earlier reply exists but the agent can't fork from it. */
 export function nativeChatUserForkPoint(
   chat: Parameters<typeof nativeChatForkPoint>[0] & { support: NativeChatForkSupport },
   beforeItemId: string
-): string | undefined {
+): string | null | undefined {
   const point = nativeChatForkPoint(chat, beforeItemId)
   const { support, items } = chat
   if (point === undefined || support.kind !== 'known' || support.fork !== 'tip') {
@@ -57,5 +58,5 @@ export function nativeChatUserForkPoint(
     sequence !== undefined &&
     sequence <= nativeChatForkInventory(items).inheritedThroughSequence
     ? point
-    : undefined
+    : null
 }

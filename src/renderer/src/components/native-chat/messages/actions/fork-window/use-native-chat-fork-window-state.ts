@@ -63,13 +63,13 @@ export function useNativeChatForkWindowState(
     AI_VAULT_CHAT_FORK_EXPORT_CAPABILITY
   )
   const hosts = useNativeChatForkHosts()
-  const pickedWorktrees = useNativeChatForkHostWorktrees(hostPick, source.worktreeId)
-  // Another workspace defaults to the host's first one by name.
+  const pickedWorktrees = useNativeChatForkHostWorktrees(hostPick, sourceHostId, source.worktreeId)
+  // Another workspace defaults to the host's first one; a picked one that is gone must be picked again.
   const pickedExisting =
     workspacePick.kind === 'existing'
-      ? ((
-          pickedWorktrees.find((worktree) => worktree.id === workspacePick.worktreeId) ??
-          pickedWorktrees[0]
+      ? ((workspacePick.worktreeId === ''
+          ? pickedWorktrees[0]
+          : pickedWorktrees.find((worktree) => worktree.id === workspacePick.worktreeId)
         )?.id ?? null)
       : null
   const { agents, chatAgents, cliAgents, detecting } = useNativeChatForkAgents(
@@ -148,6 +148,8 @@ export function useNativeChatForkWindowState(
     !host.disabled &&
     openAs !== null &&
     settled &&
+    // Only the exact copy here, as the same agent and kind, starts without the destination's detection.
+    (!detecting || (sameHost && agent === source.agent && openAs === sourceSurface)) &&
     (workspace.kind !== 'existing' || existingId !== null) &&
     (workspace.kind !== 'new-worktree' || slug.length > 0) &&
     (runAs !== 'subagent' || task.trim().length > 0)

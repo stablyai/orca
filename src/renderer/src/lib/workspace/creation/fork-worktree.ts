@@ -60,7 +60,7 @@ export function forkCreationHostId(
 }
 
 /** 'Fork of <source>', the source cut so the title stays within 120 code units. */
-function forkDisplayName(sourceName: string): string {
+export function forkDisplayName(sourceName: string): string {
   const template = (name: string): string =>
     translate(
       'auto.components.terminal.pane.terminal.agent.session.fork.displayName',

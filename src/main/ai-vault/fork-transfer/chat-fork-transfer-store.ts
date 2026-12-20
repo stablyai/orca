@@ -1,6 +1,5 @@
 import { createHash, randomUUID, type Hash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { mkdir, open, rm, stat, type FileHandle } from 'node:fs/promises'
+import { mkdir, open, rm, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
@@ -8,7 +7,7 @@ import {
   CHAT_FORK_TRANSFER_IDLE_MS,
   CHAT_FORK_TRANSFER_MAX_BYTES
 } from '../../../shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
-import { writeChatForkChunk } from './chat-fork-chunk-write'
+import * as chunks from './chat-fork-chunk-write'
 import { ChatForkImportLaunches } from './chat-fork-import-launches'
 import {
   ChatForkTransferError,
@@ -26,15 +25,16 @@ import {
 
 type ExportEntry = Timed & { directory: string; filePath: string | null; byteLength: number }
 
-type ImportEntry = Timed & {
-  filePath: string
-  handle: FileHandle
-  hash: Hash
-  written: number
-  busy: boolean
-  commit: Promise<ChatForkImportLaunch> | null
-  declared: StagedChatForkImportTarget & { byteLength: number; sha256: string }
-}
+type ImportEntry = Timed &
+  chunks.ChatForkChunkLedger & {
+    filePath: string
+    handle: FileHandle
+    hash: Hash
+    written: number
+    busy: boolean
+    commit: Promise<ChatForkImportLaunch> | null
+    declared: StagedChatForkImportTarget & { byteLength: number; sha256: string }
+  }
 
 /** Staged chat transcripts moving between hosts; every id is host-minted and bound to its caller. */
 export class ChatForkTransferStore {
@@ -66,17 +66,8 @@ export class ChatForkTransferStore {
     try {
       await mkdir(directory, { recursive: true, mode: 0o700 })
       const { filePath } = await produce(directory)
-      if (dirname(filePath) !== directory) {
-        throw new ChatForkTransferError('chat_fork_source_unavailable')
-      }
-      const { size } = await stat(filePath)
-      if (size > CHAT_FORK_TRANSFER_MAX_BYTES) {
-        throw new ChatForkTransferError('chat_fork_transfer_too_large')
-      }
-      if (size === 0) {
-        throw new ChatForkTransferError('chat_fork_source_unavailable')
-      }
-      const sha256 = await hashFile(filePath)
+      const size = await chunks.stagedChatForkExportSize(filePath, directory)
+      const sha256 = await chunks.hashChatForkFile(filePath)
       if (!this.exports.has(exportId)) {
         throw new ChatForkTransferError('chat_fork_transfer_not_found')
       }
@@ -104,16 +95,7 @@ export class ChatForkTransferStore {
       throw new ChatForkTransferError('chat_fork_transfer_offset_mismatch')
     }
     const wanted = Math.min(length, CHAT_FORK_TRANSFER_CHUNK_BYTES, entry.byteLength - offset)
-    const buffer = Buffer.alloc(wanted)
-    const handle = await open(entry.filePath, 'r')
-    try {
-      const { bytesRead } = await handle.read(buffer, 0, wanted, offset)
-      if (bytesRead !== wanted) {
-        throw new ChatForkTransferError('chat_fork_transfer_integrity_failed')
-      }
-    } finally {
-      await handle.close()
-    }
+    const buffer = await chunks.readChatForkChunk(entry.filePath, offset, wanted)
     restartChatForkIdleTimer(entry, this.idleMs, () => this.disposeExport(exportId))
     return { bytesBase64: buffer.toString('base64'), eof: offset + wanted >= entry.byteLength }
   }
@@ -159,6 +141,8 @@ export class ChatForkTransferStore {
       hash: createHash('sha256'),
       written: 0,
       busy: false,
+      pending: null,
+      last: null,
       commit: null,
       declared
     }
@@ -174,6 +158,10 @@ export class ChatForkTransferStore {
     bytes: Buffer
   ): Promise<{ acknowledgedOffset: number }> {
     const entry = owned(this.imports, importId, owner)
+    const retried = chunks.retriedChatForkChunk(entry, offset, bytes)
+    if (retried) {
+      return retried
+    }
     if (entry.busy) {
       throw new ChatForkTransferError('chat_fork_transfer_busy')
     }
@@ -181,10 +169,6 @@ export class ChatForkTransferStore {
       throw new ChatForkTransferError('chat_fork_transfer_integrity_failed')
     }
     if (offset !== entry.written) {
-      // A retried chunk the host already holds is acknowledged as that chunk, never written twice.
-      if (offset + bytes.length <= entry.written) {
-        return { acknowledgedOffset: offset + bytes.length }
-      }
       throw new ChatForkTransferError('chat_fork_transfer_offset_mismatch')
     }
     if (entry.written + bytes.length > entry.declared.byteLength) {
@@ -192,10 +176,23 @@ export class ChatForkTransferStore {
       throw new ChatForkTransferError('chat_fork_transfer_too_large')
     }
     entry.busy = true
+    const ack = this.writeChunk(importId, entry, offset, bytes).finally(
+      () => (entry.pending = null)
+    )
+    entry.pending = { offset, bytes, ack }
+    return ack
+  }
+
+  private async writeChunk(
+    importId: string,
+    entry: ImportEntry,
+    offset: number,
+    bytes: Buffer
+  ): Promise<{ acknowledgedOffset: number }> {
     // The idle deadline is paused while a chunk writes, so it can't drop the import mid-append.
     clearChatForkIdleTimer(entry)
     try {
-      await writeChatForkChunk(entry.handle, bytes, offset)
+      await chunks.writeChatForkChunk(entry.handle, bytes, offset)
     } catch (error) {
       void this.disposeImport(importId)
       throw error
@@ -207,6 +204,7 @@ export class ChatForkTransferStore {
     }
     entry.hash.update(bytes)
     entry.written += bytes.length
+    entry.last = { offset, bytes }
     restartChatForkIdleTimer(entry, this.idleMs, () => void this.disposeImport(importId))
     return { acknowledgedOffset: entry.written }
   }
@@ -252,7 +250,11 @@ export class ChatForkTransferStore {
 
   /** Wipes staging left by an earlier run, which can never be resumed. */
   prepare(): Promise<void> {
-    this.ready ??= rm(this.root, { recursive: true, force: true })
+    // A failed wipe is retried by the next transfer instead of failing every one after it.
+    this.ready ??= rm(this.root, { recursive: true, force: true }).catch((error: unknown) => {
+      this.ready = null
+      throw error
+    })
     return this.ready
   }
 
@@ -310,14 +312,6 @@ export class ChatForkTransferStore {
     await entry.handle.close().catch(() => undefined)
     await rm(entry.filePath, { force: true }).catch(() => undefined)
   }
-}
-
-async function hashFile(filePath: string): Promise<string> {
-  const hash = createHash('sha256')
-  for await (const chunk of createReadStream(filePath)) {
-    hash.update(chunk)
-  }
-  return hash.digest('hex')
 }
 
 let store: ChatForkTransferStore | null = null

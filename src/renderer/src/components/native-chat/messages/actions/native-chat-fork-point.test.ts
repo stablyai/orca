@@ -38,7 +38,7 @@ describe('nativeChatUserForkPoint', () => {
   it('keeps a tip-only agent with original support to the newest or inherited reply', () => {
     const support = { kind: 'known', fork: 'tip', inheritedOriginal: true } as const
     expect(nativeChatUserForkPoint({ ...chat, support }, 'ask-6')).toBe('reply-5')
-    expect(nativeChatUserForkPoint({ ...chat, support }, 'ask-4')).toBeUndefined()
+    expect(nativeChatUserForkPoint({ ...chat, support }, 'ask-4')).toBeNull()
     expect(nativeChatUserForkPoint({ ...chat, support }, 'ask-2')).toBe('reply-1')
   })
 

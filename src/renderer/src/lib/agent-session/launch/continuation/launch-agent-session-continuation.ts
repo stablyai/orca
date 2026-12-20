@@ -9,7 +9,7 @@ import {
   acquireAgentLaunchChoices,
   AgentLaunchChoiceCancelled
 } from '../inventory/host-chat-program-acquisition'
-import { agentChoicePending } from '../inventory/host-chat-program'
+import { agentChoiceOpensAsChat, agentChoicePending } from '../inventory/host-chat-program'
 import { worktreeLaunchWorkspace } from '../routing/agent-launch-route-input'
 import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
@@ -90,6 +90,7 @@ async function ensureAgentAvailable(
     route === 'terminal-tui'
       ? choices.detected?.includes(agent)
       : choices.offered.includes(agent) ||
+        explicitChatOpens(agent, worktreeId, choices.detected) ||
         agentChoicePending(useAppStore.getState(), agent, worktreeLaunchWorkspace(worktreeId), null)
   ) {
     return true
@@ -103,6 +104,16 @@ async function ensureAgentAvailable(
     )
   )
   return false
+}
+
+/** Whether `agent` opens as a chat there when chat is asked for, whatever its default surface. */
+export function explicitChatOpens(
+  agent: TuiAgent,
+  worktreeId: string,
+  detected: readonly TuiAgent[] | null
+): boolean {
+  const state = useAppStore.getState()
+  return agentChoiceOpensAsChat(state, agent, worktreeLaunchWorkspace(worktreeId), detected, 'chat')
 }
 
 function resolveContinuationPromptDelivery(
@@ -155,11 +166,17 @@ export async function launchAgentSessionContinuation({
         return
       }
       toast.success(
-        translate(
-          'components.agentSessionContinuation.sent',
-          'Session context sent to {{agent}} in a new session.',
-          { agent: label }
-        ),
+        keepPromptUnsent
+          ? translate(
+              'components.agentSessionContinuation.staged',
+              'Session context added to a new {{agent}} session as a draft. Review it, then send it.',
+              { agent: label }
+            )
+          : translate(
+              'components.agentSessionContinuation.sent',
+              'Session context sent to {{agent}} in a new session.',
+              { agent: label }
+            ),
         {
           description: workspaceName,
           duration: Infinity,

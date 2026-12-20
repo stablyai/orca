@@ -4,7 +4,10 @@ import type { StructuredAgentSessionForkSource } from '../../../../src/shared/ag
 import { chatForkTransferErrorCode } from '../../../../src/shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { MobileWorktreeForkMode } from '../mobile-structured-chat-worktree-fork'
+import type {
+  MobileWorktreeForkBase,
+  MobileWorktreeForkMode
+} from '../mobile-structured-chat-worktree-fork'
 import { chatForkCopy } from './chat-fork-copy'
 import type { ChatForkRecapScope } from '../../../../src/shared/agent-session/conversation-context/chat-fork-recap'
 import type {
@@ -41,7 +44,8 @@ export type ChatForkRunDeps = {
     forkFrom: StructuredAgentSessionForkSource,
     mode: MobileWorktreeForkMode,
     recap?: string,
-    openIn?: (client: RpcClient, worktreeId: string) => Promise<ChatForkLaunchOutcome>
+    openIn?: (client: RpcClient, worktreeId: string) => Promise<ChatForkLaunchOutcome>,
+    base?: MobileWorktreeForkBase
   ) => Promise<void>
   /** Holds a connection to a host for the whole transfer and launch. */
   acquireHost: (hostId: string) => { client: RpcClient | null; release: () => void }
@@ -60,6 +64,8 @@ export type ChatForkRunTarget = {
   path: ChatForkPath
   openAs: ChatForkSurface
   recapScope: ChatForkRecapScope
+  /** A new worktree's branch start, when it was already asked. */
+  base?: MobileWorktreeForkBase
 }
 
 type Report = (message: string) => void
@@ -145,12 +151,18 @@ export async function runChatFork(
   if (workspace.kind === 'new') {
     const mode = target.runAs === 'subagent' ? 'subagent' : 'worktree'
     if (ownPath) {
-      return deps.createWorktreeFork(target.agent, forkFrom, mode, recap)
+      return deps.createWorktreeFork(target.agent, forkFrom, mode, recap, undefined, target.base)
     }
-    return deps.createWorktreeFork(target.agent, forkFrom, mode, recap, (client, worktreeId) =>
-      openForkIn(source, deps, target, forkFrom, client, worktreeId, recap, report).then(
-        (outcome) => outcome ?? { kind: 'reported' }
-      )
+    return deps.createWorktreeFork(
+      target.agent,
+      forkFrom,
+      mode,
+      recap,
+      (client, worktreeId) =>
+        openForkIn(source, deps, target, forkFrom, client, worktreeId, recap, report).then(
+          (outcome) => outcome ?? { kind: 'reported' }
+        ),
+      target.base
     )
   }
   if (workspace.kind === 'this' && ownPath) {

@@ -10,6 +10,15 @@ import { AI_VAULT_TERMINAL_FORK_CUT_CAPABILITY } from '../../../../../../shared/
 import { NativeChatSubagentTranscripts } from '../../subagents/NativeChatSubagentTranscripts'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { stripLeadingAgentTitleDecoration } from '../../../../../../shared/agent-status/title/agent-title-decoration'
+import { useAppStore } from '@/store'
+
+/** The terminal chat's shown title, which the fork's default name starts from. */
+function terminalChatTitle(tabId: string, worktreeId: string): string | undefined {
+  const tab = useAppStore.getState().tabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
+  const title = tab ? (tab.customTitle || stripLeadingAgentTitleDecoration(tab.title)).trim() : ''
+  return title || undefined
+}
 
 /** Gives a terminal chat's rows the same Fork as a chat session, through the CLI's own resume. */
 export function NativeChatTerminalForkProvider({
@@ -59,7 +68,7 @@ export function NativeChatTerminalForkProvider({
               agent === 'claude' && Boolean(sessionId && transcriptPath) && cutHost === 'supported',
             worktreeId,
             target: target ?? { kind: 'local' },
-            label: agent,
+            label: terminalChatTitle(terminalTabId, worktreeId) ?? agent,
             // A terminal chat shows no usage-limit stop, so the window keeps its agent.
             usageLimited: false,
             subagentOffered: false,

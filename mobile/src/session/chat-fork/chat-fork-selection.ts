@@ -92,7 +92,8 @@ export function resolveChatForkSelection(input: {
   const sameHost = hostId === source.hostId
   const target = input.hosts.find((host) => host.hostId === hostId)
   const hostReady = sameHost || target?.status === 'ready'
-  const relaysTo = source.canExport && target?.canImport === true
+  // A same-host relay is an exact copy, which a chat that can't copy doesn't offer.
+  const relaysTo = source.canExport && target?.canImport === true && (!sameHost || source.canCopy)
   // A recap reaches any connected host that starts a chat or a CLI with a first message.
   const recapAllowed = target?.canFirstMessage === true || target?.canLaunchTerminal === true
   // Another host starts only the agents it lists, this chat's own included.

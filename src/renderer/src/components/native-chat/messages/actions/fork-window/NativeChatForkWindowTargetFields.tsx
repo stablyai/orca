@@ -121,6 +121,7 @@ export function NativeChatForkWindowTargetFields(props: {
               worktrees={props.worktrees}
               value={existingId}
               triggerClassName="w-full"
+              disabled={busy}
               onValueChange={(worktreeId) =>
                 props.onWorkspaceChange({ kind: 'existing', worktreeId })
               }

@@ -70,7 +70,8 @@ export type NativeChatForkRowAction = {
   /** False where a fork cannot be handed a task to start in the background (terminal chats). */
   subagentOffered?: boolean
   /** The response a fork from one of your messages copies through: the last one before it. */
-  forkPointBefore?: (messageItemId: string) => string | undefined
+  /** Null when an earlier response exists that the agent can't fork from. */
+  forkPointBefore?: (messageItemId: string) => string | null | undefined
 }
 
 /** Another worktree the fork opens in, instead of beside its source. */
@@ -227,7 +228,7 @@ export function useNativeChatFork(input: {
   }, [forkableItemIds])
   const latestForkItemId = useCallback(() => nativeChatForkPoint(latest.current), [])
   const forkPointBefore = useCallback(
-    (messageItemId: string): string | undefined =>
+    (messageItemId: string): string | null | undefined =>
       nativeChatUserForkPoint(latest.current, messageItemId),
     []
   )

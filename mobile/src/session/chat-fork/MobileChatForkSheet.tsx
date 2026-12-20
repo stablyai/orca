@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
@@ -58,6 +58,13 @@ export function MobileChatForkSheet(props: {
   const { source } = props
   const [picks, setPicks] = useState<ChatForkPicks>({})
   const [view, setView] = useState<ChatForkPickerView | null>(null)
+  const { visible, onAfterClose } = props
+  // A picker hides the drawer, so dismissing then makes no close transition to report.
+  useEffect(() => {
+    if (!visible && view !== null) {
+      onAfterClose()
+    }
+  }, [visible, view, onAfterClose])
   const hosts = useChatForkHosts({
     currentHostId: source.hostId,
     currentClient: source.client,

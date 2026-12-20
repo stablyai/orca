@@ -8,6 +8,7 @@ import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-a
 import {
   createForkWorktree,
   forkableWorktreeBranch,
+  forkDisplayName,
   forkWorkspaceName
 } from '@/lib/workspace/creation/fork-worktree'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -93,19 +94,36 @@ export function nativeChatWorktreeForkPlan(
   }
   return {
     name: index === 1 ? base : `${base}-${index}`,
-    displayName: index === 1 ? `Fork of ${sourceTitle}` : `Fork ${index} of ${sourceTitle}`
+    displayName:
+      index === 1
+        ? forkDisplayName(sourceTitle)
+        : translate(
+            'components.native-chat.fork.worktree.numberedDisplayName',
+            'Fork {{number}} of {{name}}',
+            { number: index, name: sourceTitle }
+          )
   }
 }
 
-/** What the subagent is asked to do, plus where to send its report: back into this chat. */
+/** What the subagent is asked to do, plus where to send its report: back into this chat.
+ *  Null (already reported) when this chat's address can't be read, so no subagent starts without it. */
 export async function nativeChatSubagentFirstMessage(
   task: string,
   report: { target: RuntimeClientTarget; sessionId: string; label: string }
-): Promise<string> {
-  const address = await resolveStructuredSessionOrcaSessionId(
-    report.target,
-    report.sessionId
-  ).catch(() => null)
+): Promise<string | null> {
+  let address: string | null
+  try {
+    address = await resolveStructuredSessionOrcaSessionId(report.target, report.sessionId)
+  } catch (error) {
+    toast.error(
+      translate(
+        'components.native-chat.fork.subagent.addressFailed',
+        'Couldn’t read this chat’s address, so the subagent couldn’t be told where to report back. Try again.'
+      ),
+      { description: error instanceof Error ? error.message : undefined }
+    )
+    return null
+  }
   return address
     ? `${task}\n\nWork on this on your own. When you are done, report what you did and found to the chat you were forked from.\n${agentReferenceNote(report.label, address)}`
     : task
@@ -186,20 +204,23 @@ export async function runNativeChatWorktreeFork(input: {
   /** With mode subagent: its task, and the chat it reports back to. */
   subagent?: { task: string; target: RuntimeClientTarget; sessionId: string; label: string }
 }): Promise<boolean> {
+  const subagent = input.mode === 'subagent' ? input.subagent : undefined
+  // Read before the worktree exists, so a failed lookup leaves nothing behind.
+  const question = subagent ? await nativeChatSubagentFirstMessage(subagent.task, subagent) : null
+  if (subagent && question === null) {
+    return false
+  }
   const createdId = await createNativeChatForkWorktree(input)
   if (createdId === null) {
     return false
   }
-  const subagent = input.mode === 'subagent' ? input.subagent : undefined
   if (!subagent) {
     activateAndRevealWorktree(createdId, { sidebarRevealBehavior: 'auto' })
   }
   const draft = subagent ? undefined : input.draft
   const outcome = await input.request(
     input.throughItemId,
-    subagent
-      ? { question: await nativeChatSubagentFirstMessage(subagent.task, subagent) }
-      : undefined,
+    question === null ? undefined : { question },
     { worktreeId: createdId },
     ...(draft ? [draft] : [])
   )

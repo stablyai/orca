@@ -57,7 +57,7 @@ export function WorktreeChatForkMenuItems({
         <GitBranchPlus className="size-3.5" />
         {label}
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent>
+      <DropdownMenuSubContent scrollable>
         {chats.map((chat) => (
           <DropdownMenuItem
             key={chat.id}

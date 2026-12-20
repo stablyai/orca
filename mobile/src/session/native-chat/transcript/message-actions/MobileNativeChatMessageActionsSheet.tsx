@@ -52,7 +52,7 @@ export function MobileNativeChatMessageActionsSheet({
   const [sheetVisible, setSheetVisible] = useState(true)
   const [selecting, setSelecting] = useState(false)
   // Wait for the drawer to unmount before presenting another native modal.
-  const afterCloseAction = useRef<'select' | 'rewind' | null>(null)
+  const afterCloseAction = useRef<'select' | 'rewind' | 'fork' | null>(null)
   // Streaming updates must not reset an active native text selection.
   const [text] = useState(() => mobileNativeChatDisplayCopyText(message))
   const closeSheet = () => setSheetVisible(false)
@@ -181,6 +181,8 @@ export function MobileNativeChatMessageActionsSheet({
           onClose()
           if (next === 'rewind') {
             openRewind(message.id)
+          } else if (next === 'fork') {
+            fork?.openSheet(message)
           }
         }}
         dragContentToDismiss
@@ -206,8 +208,7 @@ export function MobileNativeChatMessageActionsSheet({
                           icon: GitFork,
                           disabled: forkOffer !== 'available',
                           // The fork sheet asks where and with which agent; it opens once this sheet is gone.
-                          closeBeforePress: true,
-                          onPress: () => fork.openSheet(message)
+                          onPress: () => void (afterCloseAction.current = 'fork')
                         }
                       ]
                     : [])

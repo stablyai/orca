@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import { detectAgentSessionContinuationAgents } from '@/lib/agent-session/launch/continuation/launch-agent-session-continuation'
+import {
+  detectAgentSessionContinuationAgents,
+  explicitChatOpens
+} from '@/lib/agent-session/launch/continuation/launch-agent-session-continuation'
 import { chatProviderAgents } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { isTuiAgentEnabled } from '../../../../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -43,7 +46,12 @@ export function useNativeChatForkAgents(
         setFound({
           worktreeId,
           cli: choices.detected ?? [],
-          chat: choices.offered.filter((agent) => chats.includes(agent))
+          // A fork's chat is picked outright, so the agents' default surface doesn't hide one.
+          chat: chats.filter(
+            (agent) =>
+              choices.offered.includes(agent) ||
+              explicitChatOpens(agent, worktreeId, choices.detected ?? null)
+          )
         })
       },
       (error: unknown) => {

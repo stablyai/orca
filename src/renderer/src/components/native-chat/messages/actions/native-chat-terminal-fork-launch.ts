@@ -12,7 +12,10 @@ import {
   captureAiVaultCliForkOwner,
   readAiVaultCliForkLaunchSettings
 } from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
-import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
+import {
+  aiVaultLaunchFailureText,
+  launchAiVaultSessionAndRevealOutcome
+} from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import { updateNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
 import type { NativeChatForkOutcome } from './native-chat-fork-launch'
 
@@ -126,7 +129,8 @@ export async function launchNativeChatTerminalFork(input: {
   return {}
 }
 
-/** Resumes a copied Claude conversation, already placed on `executionHostId`, in a new terminal tab. */
+/** Resumes a copied Claude conversation, already placed on `executionHostId`, in a new terminal tab;
+ *  throws when the tab doesn't open. */
 export async function resumeClaudeCopyInNewTerminalTab(input: {
   worktreeId: string
   sessionId: string
@@ -164,11 +168,16 @@ export async function resumeClaudeCopyInNewTerminalTab(input: {
       )
     )
   }
-  const tabId = await launchAiVaultSessionAndReveal({
+  const launched = await launchAiVaultSessionAndRevealOutcome({
     agent: 'claude',
     worktreeId: input.worktreeId,
     ...startup
   })
+  if ('failed' in launched) {
+    throw new Error(aiVaultLaunchFailureText('claude', launched.failed))
+  }
+  // A paired host's tab is its mirror here, which the draft waits for.
+  const { tabId } = launched.opened
   if (tabId && input.draft) {
     leaveDraftInNewTab(tabId, input.draft)
   }

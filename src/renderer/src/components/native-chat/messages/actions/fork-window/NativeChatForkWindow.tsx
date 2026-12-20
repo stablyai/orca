@@ -92,7 +92,7 @@ function ForkWindow({
     state.route === 'recap'
       ? t(
           'components.native-chat.fork.window.recapDescription',
-          '{{agent}} starts with a recap of this chat, up to this point, as its first message. The recap is written here, without asking any model. This chat stays as it is.',
+          '{{agent}} opens with a recap of this chat, up to this point, as an unsent draft for you to review and send. The recap is written here, without asking any model. This chat stays as it is.',
           { agent: agentLabel }
         )
       : state.route === 'relay'

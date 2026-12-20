@@ -81,6 +81,8 @@ const cancelChatForkImport = defineRpcOperation({
 /** The relay's RPC to one host through its own client; params are checked before they leave. */
 export function chatForkRelayCallFor(client: RpcClient, signal?: AbortSignal): ChatForkRelayCall {
   const options = { timeoutMs: CHAT_FORK_TRANSFER_RPC_TIMEOUT_MS, ...(signal ? { signal } : {}) }
+  // Cleanup must reach the host after a cancel, or the slot and staging files wait out their expiry.
+  const cleanupOptions = { timeoutMs: CHAT_FORK_TRANSFER_RPC_TIMEOUT_MS }
   return async (method, params) => {
     switch (method) {
       case 'aiVault.exportChatFork':
@@ -102,7 +104,7 @@ export function chatForkRelayCallFor(client: RpcClient, signal?: AbortSignal): C
           client,
           releaseChatForkExport,
           AiVaultReleaseChatForkExportParams.parse(params),
-          options
+          cleanupOptions
         )
       case 'aiVault.beginChatForkImport':
         return runRpcOperation(
@@ -130,7 +132,7 @@ export function chatForkRelayCallFor(client: RpcClient, signal?: AbortSignal): C
           client,
           cancelChatForkImport,
           AiVaultChatForkImportIdParams.parse(params),
-          options
+          cleanupOptions
         )
       default:
         throw new Error(`Unknown chat fork transfer method: ${method}`)

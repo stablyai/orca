@@ -20,6 +20,7 @@ import { readMobileNativeChatItem } from './native-chat/transcript/projection/mo
 import {
   forkMobileStructuredChatIntoWorktree,
   mobileSubagentForkAvailable,
+  type MobileWorktreeForkBase,
   type MobileWorktreeForkMode
 } from './mobile-structured-chat-worktree-fork'
 import { useMobileWorktreeForkRequest } from './native-chat/history/mobile-native-chat-worktree-fork-requests'
@@ -167,13 +168,15 @@ export function MobileNativeChatForkProvider({
       forkFrom: StructuredAgentSessionForkSource,
       mode: MobileWorktreeForkMode,
       recap?: string,
-      openIn?: Parameters<typeof forkMobileStructuredChatIntoWorktree>[0]['openIn']
+      openIn?: Parameters<typeof forkMobileStructuredChatIntoWorktree>[0]['openIn'],
+      base?: MobileWorktreeForkBase
     ) => {
       const current = latestController.current
       return forkMobileStructuredChatIntoWorktree({
         mode,
         recap,
         openIn,
+        base,
         terminal: current.activeSessionTab?.type === 'terminal',
         sourceLabel: current.activeSessionTab?.title || undefined,
         client: current.client,
