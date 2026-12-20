@@ -53,7 +53,7 @@ describe('collectAiReviewDiff', () => {
     expect(after.liveState).not.toBe(before.liveState)
   })
 
-  it('reuses nothing while a submodule has content its ignore setting hides from the patch', async () => {
+  it('reuses nothing while a submodule is checked out, and keeps reuse once it is not', async () => {
     repo = await mkdtemp(path.join(tmpdir(), 'ai-review-diff-'))
     const inner = path.join(repo, 'inner')
     const outer = path.join(repo, 'outer')
@@ -74,12 +74,11 @@ describe('collectAiReviewDiff', () => {
     git(outer, 'commit', '-qm', 'sub')
     git(outer, 'config', 'diff.ignoreSubmodules', 'dirty')
     await writeFile(path.join(outer, 'a.ts'), 'export const a = 2\n')
-    await writeFile(path.join(outer, 'sub', 'a.ts'), 'export const a = 3\n')
     const range = { kind: 'uncommitted' } as const
-    const before = await collectAiReviewDiff(outer, range, {})
-    await writeFile(path.join(outer, 'sub', 'a.ts'), 'export const a = 4\n')
-    const after = await collectAiReviewDiff(outer, range, {})
-    expect(after.patch).toBe(before.patch)
-    expect(after.liveState).not.toBe(before.liveState)
+    expect((await collectAiReviewDiff(outer, range, {})).liveState).toMatch(/^unread:/)
+    git(outer, 'submodule', 'deinit', '-q', '-f', 'sub')
+    const stable = (await collectAiReviewDiff(outer, range, {})).liveState
+    expect(stable).not.toMatch(/^unread:/)
+    expect((await collectAiReviewDiff(outer, range, {})).liveState).toBe(stable)
   })
 })
