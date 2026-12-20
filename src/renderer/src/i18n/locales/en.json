@@ -17277,7 +17277,6 @@
             "c03d7c952f": "added by them",
             "5b176fa431": "both deleted",
             "31f6d46278": "Unresolved",
-            "2c417432b7": "Resolved locally",
             "f3a8b2c1d0e5": "Enter a {{value0}} title.",
             "e2b7a1c0d9f4": "Failed to create {{value0}}",
             "hugeRepoIgnorePrompt": "This repository has too many active changes. Add \"{{value0}}\" to .gitignore?",

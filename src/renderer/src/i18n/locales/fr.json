@@ -17086,7 +17086,6 @@
             "c03d7c952f": "ajouté chez eux",
             "5b176fa431": "supprimé des deux côtés",
             "31f6d46278": "Non résolu",
-            "2c417432b7": "Résolu localement",
             "f3a8b2c1d0e5": "Saisissez un titre de {{value0}}.",
             "e2b7a1c0d9f4": "Échec de la création de {{value0}}",
             "hugeRepoIgnorePrompt": "Ce dépôt contient trop de modifications actives. Ajouter « {{value0}} » à .gitignore ?",

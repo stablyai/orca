@@ -13495,7 +13495,6 @@
             "c03d7c952f": "adicionado por eles",
             "5b176fa431": "ambos excluídos",
             "31f6d46278": "Não resolvido",
-            "2c417432b7": "Resolvido localmente",
             "f3a8b2c1d0e5": "Digite um título para {{value0}}.",
             "e2b7a1c0d9f4": "Falha ao criar {{value0}}",
             "hugeRepoIgnorePrompt": "Este repositório tem muitas alterações ativas. Adicionar \"{{value0}}\" ao .gitignore?",

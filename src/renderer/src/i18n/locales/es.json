@@ -16430,7 +16430,6 @@
             "c03d7c952f": "añadido por ellos",
             "5b176fa431": "ambos eliminados",
             "31f6d46278": "Sin resolver",
-            "2c417432b7": "Resuelto localmente",
             "f3a8b2c1d0e5": "Ingresa un título para {{value0}}.",
             "e2b7a1c0d9f4": "No se pudo crear {{value0}}",
             "hugeRepoIgnorePrompt": "Este repositorio tiene demasiados cambios activos. ¿Agregar \"{{value0}}\" a .gitignore?",

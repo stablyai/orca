@@ -17260,7 +17260,6 @@
             "c03d7c952f": "auf Gegenseite hinzugefügt",
             "5b176fa431": "beidseitig gelöscht",
             "31f6d46278": "Ungelöst",
-            "2c417432b7": "Lokal gelöst",
             "f3a8b2c1d0e5": "Titel für {{value0}} eingeben.",
             "e2b7a1c0d9f4": "{{value0}} konnte nicht erstellt werden",
             "hugeRepoIgnorePrompt": "Dieses Repository enthält zu viele aktive Änderungen. „{{value0}}“ zu .gitignore hinzufügen?",
