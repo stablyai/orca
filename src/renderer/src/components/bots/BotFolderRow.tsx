@@ -7,9 +7,11 @@ import {
   Palette,
   Pencil,
   Plus,
-  Trash2
+  Trash2,
+  Users
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -40,7 +42,7 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
     return null
   }
   const { folder } = row
-  const { rootIds, manualOrder, edit } = menu
+  const { rootIds, manualOrder, edit, openGroupChat, groupChatBlockedReason } = menu
   const index = rootIds.indexOf(row.id)
   const shift = (step: number) => {
     const target = rootIds[index + step]
@@ -50,8 +52,26 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   }
   const Item = context ? ContextMenuItem : DropdownMenuItem
   const Separator = context ? ContextMenuSeparator : DropdownMenuSeparator
+  const groupChatLabel = t('bots.folders.openGroupChat', 'Open group chat')
+  const groupBlockedReason = groupChatBlockedReason?.(folder) ?? null
   return (
     <>
+      {openGroupChat && (
+        <>
+          <MenuItemBlockedReason
+            reason={groupBlockedReason}
+            label={groupChatLabel}
+            side="right"
+            render={(blocked) => (
+              <Item {...blocked} onSelect={() => openGroupChat(folder)}>
+                <Users />
+                {groupChatLabel}
+              </Item>
+            )}
+          />
+          <Separator />
+        </>
+      )}
       <Item onSelect={() => edit({ kind: 'add', folder })}>
         <Plus />
         {t('bots.folders.add', 'Add bots or group chats')}

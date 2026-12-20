@@ -2,7 +2,7 @@ import { FolderMinus } from 'lucide-react'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
 import { BotFolderRow } from './BotFolderRow'
-import { BotFolderProvider } from './BotFolderProvider'
+import { BotFolderProvider, type BotGroupDraft } from './BotFolderProvider'
 import { useBotSidebarList } from './use-bot-sidebar-list'
 import { useReviewFolder } from './use-review-folder'
 import React, { useMemo, useRef, useState } from 'react'
@@ -92,7 +92,7 @@ export function SidebarBotsSectionContent({
     setNewMenuOpen(false)
     setCreation('new')
   }
-  const [editingGroup, setEditingGroup] = useState<BotGroup | 'new' | null>(null)
+  const [editingGroup, setEditingGroup] = useState<BotGroup | BotGroupDraft | null>(null)
   // Bots and groups share one list and one order; the folded header shows bots only.
   const savedEntries = useMemo(
     () => getHostKeyedBotSidebarEntries(bots, groups, folderWorkspaces),
@@ -205,6 +205,8 @@ export function SidebarBotsSectionContent({
       savedEntries={savedEntries}
       selectionForEntry={selectionForEntry}
       endForReveal={endForReveal}
+      bots={bots}
+      onOpenGroupChat={setEditingGroup}
     >
       <div
         data-bot-window-sidebar={windowScoped ? '' : undefined}
@@ -244,7 +246,7 @@ export function SidebarBotsSectionContent({
             canCreateGroup={bots.length >= 2}
             onNewBot={openNewBot}
             onImport={() => setCreation('import')}
-            onNewGroup={() => setEditingGroup('new')}
+            onNewGroup={() => setEditingGroup({})}
           />
         ) : null}
         {!collapsed && offlineStripDown ? <BotWindowOfflineStrip down={offlineStripDown} /> : null}
@@ -407,7 +409,7 @@ export function SidebarBotsSectionContent({
         ) : null}
         {editingGroup ? (
           <LazyBotGroupMembersDialog
-            group={editingGroup === 'new' ? undefined : editingGroup}
+            {...('id' in editingGroup ? { group: editingGroup } : { initial: editingGroup })}
             availableBots={windowScoped ? bots : undefined}
             onClose={() => setEditingGroup(null)}
           />

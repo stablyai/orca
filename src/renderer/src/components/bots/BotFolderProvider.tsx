@@ -14,13 +14,18 @@ import { FolderMenuContext, type FolderAction } from './BotFolderMenu'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { saveFolders } from './bot-folder-storage'
-import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import type { Bot } from '../../../../shared/bot-types'
+import { folderGroupDraftRoster } from './bot-group-members-dialog-roster'
+import { moveToFolder, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import type { BotSidebarSelectionEntry, BotSidebarRowSelection } from './use-bot-sidebar-selection'
 const FolderDialog = lazyWithPreload(
   () => import('./BotFolderDialog').then((m) => ({ default: m.BotFolderDialog })),
   { reloadKey: 'bot-folder-dialog' }
 )
+
+export type BotGroupDraft = { name?: string; selected?: readonly string[] }
 
 export function BotFolderProvider({
   startWithFolder,
@@ -31,7 +36,9 @@ export function BotFolderProvider({
   savedEntries,
   selectionForEntry,
   listRef,
-  endForReveal
+  endForReveal,
+  bots,
+  onOpenGroupChat
 }: {
   startWithFolder?: boolean
   children: ReactNode
@@ -42,6 +49,8 @@ export function BotFolderProvider({
   selectionForEntry: (entry: BotSidebarSelectionEntry) => BotSidebarRowSelection
   listRef: RefObject<HTMLDivElement | null>
   endForReveal: () => void
+  bots?: readonly Bot[]
+  onOpenGroupChat?: (initial: BotGroupDraft) => void
 }) {
   const t = useTranslate()
   const [folderAction, setFolderAction] = useState<FolderAction | null>(
@@ -91,6 +100,36 @@ export function BotFolderProvider({
     },
     [endForReveal, selectionForEntry, savedEntries]
   )
+  const canMixNewGroup = !isPairedWebClientWindow()
+  const groupChatBlockedReason = useCallback(
+    (folder: BotFolder): string | null => {
+      if (!bots || bots.length < 2) {
+        return t('bots.groups.needsTwoBots', 'A group needs at least two bots.')
+      }
+      const { botCount, eligibleKeys } = folderGroupDraftRoster(folder.keys, bots, canMixNewGroup)
+      if (botCount === 0) {
+        return t('bots.folders.noBotsForGroup', 'This folder has no bots yet.')
+      }
+      if (eligibleKeys.length === 0) {
+        return t(
+          'bots.groups.pairedComputersOnly',
+          'Groups can add bots only from paired computers.'
+        )
+      }
+      return null
+    },
+    [bots, canMixNewGroup, t]
+  )
+  const openGroupChat = useMemo(
+    () =>
+      onOpenGroupChat && bots
+        ? (folder: BotFolder) => {
+            const { eligibleKeys } = folderGroupDraftRoster(folder.keys, bots, canMixNewGroup)
+            onOpenGroupChat({ name: folder.name, selected: eligibleKeys })
+          }
+        : undefined,
+    [onOpenGroupChat, bots, canMixNewGroup]
+  )
   const menu = useMemo(
     () =>
       enabled
@@ -102,6 +141,8 @@ export function BotFolderProvider({
               revision.current++
               setFolderAction(action)
             },
+            openGroupChat,
+            groupChatBlockedReason,
             move: (keys: readonly string[], id: string | null) => {
               const ticket = ++revision.current
               void saveFolders((l) => {
@@ -123,7 +164,16 @@ export function BotFolderProvider({
             }
           }
         : null,
-    [enabled, layout, manualRootIds, savedEntries, finishFolderEdit, t]
+    [
+      enabled,
+      layout,
+      manualRootIds,
+      savedEntries,
+      finishFolderEdit,
+      openGroupChat,
+      groupChatBlockedReason,
+      t
+    ]
   )
   return (
     <FolderMenuContext.Provider value={menu}>

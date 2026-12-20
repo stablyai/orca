@@ -7,16 +7,19 @@ import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
+  toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { toRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   blocksPick,
+  folderGroupDraftRoster,
   groupMemberKeys,
   isRelayedWslBotHost,
   remoteRoster,
   withUnlistedMembers
 } from './bot-group-members-dialog-roster'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 
 // A WSL host's environment id holds a `:`, which its catalog host id encodes.
 const WSL_ENVIRONMENT_ID = 'wsl:ubuntu-24.04'
@@ -136,5 +139,117 @@ describe('bot group members roster', () => {
     // Unpicking it and saving sends a roster without it, so the room stops asking it.
     const unpicked = saved.filter((key) => key !== botRefKey(relayed))
     expect(remoteRoster(unpicked, bots, group)).toEqual([])
+  })
+
+  it('builds a folder group draft roster in folder order while ignoring groups, offline keys, and duplicates', () => {
+    const a = bot(LOCAL_EXECUTION_HOST_ID, 'alpha')
+    const b = bot(LOCAL_EXECUTION_HOST_ID, 'beta')
+    const paired = bot(toRuntimeExecutionHostId('paired-env'), 'gamma')
+    const folderKeys = [
+      'local/existing-group',
+      botSidebarEntryKey(b),
+      'local/offline-bot',
+      botSidebarEntryKey(paired),
+      botSidebarEntryKey(b),
+      botSidebarEntryKey(a)
+    ]
+
+    expect(folderGroupDraftRoster(folderKeys, [a, b, paired], true)).toEqual({
+      botCount: 3,
+      eligibleKeys: [botRefKey(b), botRefKey(paired), botRefKey(a)]
+    })
+  })
+
+  it('handles empty folders, SSH-only folders, relayed WSL mixes, and non-mixing windows', () => {
+    const localA = bot(LOCAL_EXECUTION_HOST_ID, 'a')
+    const localB = bot(LOCAL_EXECUTION_HOST_ID, 'b')
+    const sshHost = toSshExecutionHostId('devbox')
+    const sshBot = bot(sshHost, 'remote-ssh')
+    const relayedHost = toRuntimeExecutionHostId(
+      toRelayedWslHostEnvironmentId({
+        pairedEnvironmentId: 'paired-env',
+        hostEnvironmentId: WSL_ENVIRONMENT_ID
+      })
+    )
+    const relayedA = bot(relayedHost, 'wsl-a')
+    const relayedB = bot(relayedHost, 'wsl-b')
+
+    // Empty folder (or group-chat-only keys).
+    expect(folderGroupDraftRoster(['local/group-only'], [localA, localB], true)).toEqual({
+      botCount: 0,
+      eligibleKeys: []
+    })
+
+    // SSH-only folder cannot mix into a local group.
+    expect(
+      folderGroupDraftRoster([botSidebarEntryKey(sshBot)], [localA, localB, sshBot], true)
+    ).toEqual({
+      botCount: 1,
+      eligibleKeys: []
+    })
+
+    // Local + SSH keeps the eligible local bots.
+    expect(
+      folderGroupDraftRoster(
+        [botSidebarEntryKey(sshBot), botSidebarEntryKey(localA), botSidebarEntryKey(localB)],
+        [localA, localB, sshBot],
+        true
+      )
+    ).toEqual({
+      botCount: 3,
+      eligibleKeys: [botRefKey(localA), botRefKey(localB)]
+    })
+
+    // 1 relayed WSL bot + 2 local bots selects the compatible >= 2 local cluster.
+    expect(
+      folderGroupDraftRoster(
+        [botSidebarEntryKey(relayedA), botSidebarEntryKey(localA), botSidebarEntryKey(localB)],
+        [relayedA, localA, localB],
+        true
+      )
+    ).toEqual({
+      botCount: 3,
+      eligibleKeys: [botRefKey(localA), botRefKey(localB)]
+    })
+
+    // 2 relayed WSL bots on the same host + 1 local bot selects the relayed cluster.
+    expect(
+      folderGroupDraftRoster(
+        [botSidebarEntryKey(localA), botSidebarEntryKey(relayedA), botSidebarEntryKey(relayedB)],
+        [localA, relayedA, relayedB],
+        true
+      )
+    ).toEqual({
+      botCount: 3,
+      eligibleKeys: [botRefKey(relayedA), botRefKey(relayedB)]
+    })
+
+    // Two bots on paired host A + one on paired host B (no local bot) picks host A so Create is ready.
+    const hostA1 = bot(toRuntimeExecutionHostId('paired-a'), 'pa-1')
+    const hostA2 = bot(toRuntimeExecutionHostId('paired-a'), 'pa-2')
+    const hostB1 = bot(toRuntimeExecutionHostId('paired-b'), 'pb-1')
+    expect(
+      folderGroupDraftRoster(
+        [botSidebarEntryKey(hostB1), botSidebarEntryKey(hostA1), botSidebarEntryKey(hostA2)],
+        [hostA1, hostA2, hostB1],
+        true
+      )
+    ).toEqual({
+      botCount: 3,
+      eligibleKeys: [botRefKey(hostA1), botRefKey(hostA2)]
+    })
+
+    // Non-mixing window (canMix = false) picks a single host's cluster.
+    const pairedA = bot(toRuntimeExecutionHostId('paired-env'), 'p-a')
+    expect(
+      folderGroupDraftRoster(
+        [botSidebarEntryKey(pairedA), botSidebarEntryKey(localA), botSidebarEntryKey(localB)],
+        [pairedA, localA, localB],
+        false
+      )
+    ).toEqual({
+      botCount: 3,
+      eligibleKeys: [botRefKey(localA), botRefKey(localB)]
+    })
   })
 })
