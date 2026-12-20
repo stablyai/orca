@@ -1,8 +1,12 @@
-import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { agentCliUpdateCommand, agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
+import {
+  agentCliUpdateCommand,
+  agentCliUpdaterEnvironment,
+  agentCliUpdaterLaunch
+} from './agent-cli-updater-environment'
 
 const NPM_CODEX = '/home/dev/.npm-global/lib/node_modules/@openai/codex/bin/codex.js'
 
@@ -134,5 +138,171 @@ describe('the command shown for an npm or bun install', () => {
     expect(shown(elsewhere, { runnable: false, command: 'https://example.com' })).toBe(
       'https://example.com'
     )
+  })
+
+  it('formats runnable npm and bun runner plans with PATH only when managerOnPath is false', () => {
+    const npmPlan = {
+      runnable: true,
+      runner: 'npm',
+      args: ['install', '-g', '@deepseek-ai/dsh@latest']
+    } satisfies Parameters<typeof agentCliUpdateCommand>[1]
+    const bunPlan = {
+      runnable: true,
+      runner: 'bun',
+      args: ['add', '-g', '@deepseek-ai/dsh@latest']
+    } satisfies Parameters<typeof agentCliUpdateCommand>[1]
+
+    expect(shown({ managerOnPath: true, commandOnPath: true }, npmPlan)).toBe(
+      'npm install -g @deepseek-ai/dsh@latest'
+    )
+    expect(shown({ managerOnPath: true, commandOnPath: false }, npmPlan)).toBe(
+      'npm install -g @deepseek-ai/dsh@latest'
+    )
+    expect(shown({ managerOnPath: false }, npmPlan)).toBe(
+      'PATH=/opt/bin:"$PATH" npm install -g @deepseek-ai/dsh@latest'
+    )
+    expect(shown({ kind: 'bun', managerOnPath: true }, bunPlan)).toBe(
+      'bun add -g @deepseek-ai/dsh@latest'
+    )
+    expect(shown({ kind: 'bun', managerOnPath: false }, bunPlan)).toBe(
+      'PATH=/opt/bin:"$PATH" bun add -g @deepseek-ai/dsh@latest'
+    )
+    expect(agentCliUpdateCommand({ command: 'dsh' }, npmPlan)).toBe(
+      'npm install -g @deepseek-ai/dsh@latest'
+    )
+  })
+})
+
+describe('agentCliUpdaterLaunch with a package-manager runner', () => {
+  const runnerFile = (name: 'npm' | 'bun') => (process.platform === 'win32' ? `${name}.cmd` : name)
+
+  it('resolves npm and bun from PATH or prepended manager bin and throws when missing', async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-runner-launch-')))
+    try {
+      const owningBin = join(root, 'owning', 'bin')
+      const otherBin = join(root, 'other', 'bin')
+      const emptyBin = join(root, 'empty', 'bin')
+      await mkdir(owningBin, { recursive: true })
+      await mkdir(otherBin, { recursive: true })
+      await mkdir(emptyBin, { recursive: true })
+
+      const owningNpm = join(owningBin, runnerFile('npm'))
+      const owningBun = join(owningBin, runnerFile('bun'))
+      const otherNpm = join(otherBin, runnerFile('npm'))
+      await writeFile(owningNpm, '', { mode: 0o755 })
+      await writeFile(owningBun, '', { mode: 0o755 })
+      await writeFile(otherNpm, '', { mode: 0o755 })
+
+      const npmPlan = {
+        runnable: true,
+        runner: 'npm',
+        args: ['install', '-g', '@deepseek-ai/dsh@latest']
+      } satisfies NonNullable<Parameters<typeof agentCliUpdaterLaunch>[2]>
+      const bunPlan = {
+        runnable: true,
+        runner: 'bun',
+        args: ['add', '-g', '@deepseek-ai/dsh@latest']
+      } satisfies NonNullable<Parameters<typeof agentCliUpdaterLaunch>[2]>
+
+      const onPath = await agentCliUpdaterLaunch(
+        'dsh',
+        {
+          command: 'dsh',
+          program: join(otherBin, 'dsh'),
+          realPath: join(root, 'other', 'lib', 'node_modules', '@deepseek-ai', 'dsh', 'bin', 'dsh'),
+          env: { PATH: otherBin },
+          packageManager: {
+            kind: 'npm',
+            link: join(otherBin, 'dsh'),
+            commandOnPath: true,
+            managerOnPath: true
+          }
+        },
+        npmPlan
+      )
+      expect(onPath).toEqual({ program: otherNpm, env: { PATH: otherBin } })
+
+      const offPathNpm = await agentCliUpdaterLaunch(
+        'dsh',
+        {
+          command: 'dsh',
+          program: join(otherBin, 'dsh'),
+          realPath: join(
+            root,
+            'owning',
+            'lib',
+            'node_modules',
+            '@deepseek-ai',
+            'dsh',
+            'bin',
+            'dsh'
+          ),
+          env: { PATH: otherBin },
+          packageManager: {
+            kind: 'npm',
+            link: join(owningBin, 'dsh'),
+            commandOnPath: false,
+            managerOnPath: false
+          }
+        },
+        npmPlan
+      )
+      expect(offPathNpm).toEqual({
+        program: owningNpm,
+        env: { PATH: [owningBin, otherBin].join(delimiter) }
+      })
+
+      const offPathBun = await agentCliUpdaterLaunch(
+        'dsh',
+        {
+          command: 'dsh',
+          program: join(otherBin, 'dsh'),
+          realPath: join(
+            root,
+            'owning',
+            'install',
+            'global',
+            'node_modules',
+            '@deepseek-ai',
+            'dsh',
+            'bin',
+            'dsh'
+          ),
+          env: { PATH: otherBin },
+          packageManager: {
+            kind: 'bun',
+            link: join(owningBin, 'dsh'),
+            commandOnPath: false,
+            managerOnPath: false
+          }
+        },
+        bunPlan
+      )
+      expect(offPathBun).toEqual({
+        program: owningBun,
+        env: { PATH: [owningBin, otherBin].join(delimiter) }
+      })
+
+      await expect(
+        agentCliUpdaterLaunch(
+          'dsh',
+          {
+            command: 'dsh',
+            program: join(emptyBin, 'dsh'),
+            realPath: join(root, 'lib', 'node_modules', '@deepseek-ai', 'dsh', 'bin', 'dsh'),
+            env: { PATH: emptyBin },
+            packageManager: {
+              kind: 'npm',
+              link: join(emptyBin, 'dsh'),
+              commandOnPath: true,
+              managerOnPath: true
+            }
+          },
+          npmPlan
+        )
+      ).rejects.toThrow('Could not find npm on PATH to update dsh.')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

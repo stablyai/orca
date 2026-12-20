@@ -239,7 +239,7 @@ async function updateAgentCli(
       if (auto && (!version || !valid() || !(await auto.admit(cli, version)) || !valid())) {
         return { ok: false, output: 'Update deferred' }
       }
-      const launch = await agentCliUpdaterLaunch(agent, cli)
+      const launch = await agentCliUpdaterLaunch(agent, cli, plan)
       result = await runAgentCliUpdater({
         valid,
         onStart: () => {

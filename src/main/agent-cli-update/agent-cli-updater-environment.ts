@@ -1,7 +1,8 @@
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, delimiter, dirname, posix, resolve, win32 } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, posix, resolve, win32 } from 'node:path'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
+import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { normalizePathEntry } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
   overlayEnvironmentVariables,
@@ -79,19 +80,28 @@ export async function agentCliUpdaterEnvironment(
  */
 export async function agentCliUpdaterLaunch(
   agent: AgentCliUpdateAgent,
-  cli: Pick<OwnAgentCli, 'program' | 'realPath' | 'env' | 'packageManager'>
+  cli: Pick<OwnAgentCli, 'command' | 'program' | 'realPath' | 'env' | 'packageManager'>,
+  plan?: AgentCliUpdatePlan
 ): Promise<{ program: string; env: Record<string, string> }> {
   const env = await agentCliUpdaterEnvironment(agent, cli)
   const manager = cli.packageManager
   const program = manager?.link ?? cli.program
-  if (!manager || (manager.commandOnPath && manager.managerOnPath)) {
-    return { program, env }
+  const pathKey = resolvePathEnvKey(env, process.platform)
+  const launchEnv =
+    !manager || (manager.commandOnPath && manager.managerOnPath)
+      ? env
+      : { ...env, [pathKey]: [dirname(program), env[pathKey]].filter(Boolean).join(delimiter) }
+  if (!plan?.runnable || !plan.runner) {
+    return { program, env: launchEnv }
   }
-  const key = resolvePathEnvKey(env, process.platform)
-  return {
-    program,
-    env: { ...env, [key]: [dirname(program), env[key]].filter(Boolean).join(delimiter) }
+  const runnerPath = await resolveCliCommandAsync(plan.runner, {
+    pathEnv: launchEnv[pathKey] ?? null,
+    installDirAllowed: () => false
+  })
+  if (!isAbsolute(runnerPath)) {
+    throw new Error(`Could not find ${plan.runner} on PATH to update ${cli.command}.`)
   }
+  return { program: runnerPath, env: launchEnv }
 }
 
 /** The update as the user types it, led by the owning folder only where their PATH leads elsewhere. */
@@ -100,6 +110,12 @@ export function agentCliUpdateCommand(
   plan: AgentCliUpdatePlan
 ): string {
   const manager = cli.packageManager
+  if (plan.runnable && plan.runner) {
+    const command = [plan.runner, ...plan.args].join(' ')
+    return !manager || manager.managerOnPath
+      ? command
+      : `PATH=${quotePosixShellUnlessPlain(dirname(manager.link))}:"$PATH" ${command}`
+  }
   if (!manager) {
     return plan.runnable ? [cli.command, ...plan.args].join(' ') : plan.command
   }

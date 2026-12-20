@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -476,6 +476,60 @@ describe('runAgentCliUpdate', () => {
     expect(
       (await checkAgentCliUpdates({}, ['claude'])).channelLags?.[0].switchCommand
     ).toBeUndefined()
+  })
+
+  it('runs resolved npm for global dsh updates and returns manual fallback on failure', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'agent-cli-update-dsh-'))
+    onTestFinished(async () => {
+      await rm(root, { recursive: true, force: true })
+    })
+    const binDir = join(root, 'bin')
+    await mkdir(binDir, { recursive: true })
+    const npmBinary = join(binDir, process.platform === 'win32' ? 'npm.cmd' : 'npm')
+    await writeFile(npmBinary, '', { mode: 0o755 })
+
+    const dshProgram = join(binDir, 'dsh')
+    const dshRealPath = join(root, 'lib', 'node_modules', '@deepseek-ai', 'dsh', 'bin', 'dsh')
+    findOwnAgentCli.mockResolvedValue({
+      program: dshProgram,
+      realPath: dshRealPath,
+      env: { PATH: binDir },
+      command: 'dsh',
+      version: { prefixArgs: [], env: {} },
+      packageManager: {
+        kind: 'npm',
+        link: dshProgram,
+        commandOnPath: true,
+        managerOnPath: true
+      }
+    })
+    onDisk = new Map([[dshProgram, '0.2.2']])
+    update = () => {
+      onDisk.set(dshProgram, '2.0.0')
+    }
+
+    expect(await runAgentCliUpdate('dsh', {})).toEqual({ ok: true })
+    expect(runProcess).toHaveBeenCalledWith(
+      expect.objectContaining({
+        program: npmBinary,
+        args: ['install', '-g', '@deepseek-ai/dsh@latest']
+      }),
+      expect.anything()
+    )
+
+    onDisk.set(dshProgram, '0.2.2')
+    runProcess.mockResolvedValueOnce({
+      code: 1,
+      stdout: '',
+      stderr: 'npm error E404 Not Found',
+      timedOut: false
+    })
+    const failed = await runAgentCliUpdate('dsh', {})
+    expect(failed).toMatchObject({
+      ok: false,
+      command: 'npm install -g @deepseek-ai/dsh@latest'
+    })
+    expect(failed.ok ? '' : failed.output).toContain('npm error E404 Not Found')
   })
 })
 

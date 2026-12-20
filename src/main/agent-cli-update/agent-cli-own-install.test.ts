@@ -867,3 +867,27 @@ describe.skipIf(process.platform === 'win32')('a CLI in the Nix store', () => {
     expect(cli && (await latestReleaseFor('omp', cli, '1.0.0'))).toBe(latest)
   })
 })
+
+it('gates dsh updatePlan on npm/bun, writability, managed owners, and local paths', () => {
+  const pkg = '@deepseek-ai/dsh@latest'
+  const base = { program: '/u/dsh', realPath: '/u/node_modules/@deepseek-ai/dsh/bin/dsh', env: {} }
+  const rest = { command: 'dsh', version: { prefixArgs: [], env: {} } }
+  const run = (o: Partial<Parameters<typeof updatePlan>[1]> = {}) =>
+    updatePlan('dsh', { ...base, ...rest, ...o }, '0.2.2')
+  const flags = { link: '/u/dsh', commandOnPath: true, managerOnPath: true }
+  const pm = (kind: 'npm' | 'bun') => ({ kind, ...flags })
+  const upgradeCommand = `volta install ${pkg}`
+  const managedPackage = { candidateVersion: async () => '0.2.3', upgradeCommand }
+  const npmPlan = { runnable: true, runner: 'npm', args: ['install', '-g', pkg] }
+  const bunPlan = { runnable: true, runner: 'bun', args: ['add', '-g', pkg] }
+  const manual = { runnable: false, command: `npm install -g ${pkg}` }
+  const ro = { runnable: false, message: expect.stringContaining('/ro') }
+  expect(run({ packageManager: pm('npm') })).toEqual(npmPlan)
+  expect(run({ packageManager: pm('bun') })).toEqual(bunPlan)
+  expect(run({ packageManager: pm('npm'), unwritableDirectory: '/ro' })).toMatchObject(ro)
+  expect(run({ packageManager: pm('npm'), managedPackage })).toEqual({
+    runnable: false,
+    command: upgradeCommand
+  })
+  expect(run({ program: '/r/node_modules/.bin/dsh' })).toEqual(manual)
+})
