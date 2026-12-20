@@ -1,9 +1,12 @@
-// A stopped WSL distro refuses status polls (E9); only the user opening this screen, pull-to-refresh
-// or Retry may start it, never a poll, a refocus, a relaunch restore or a list of many workspaces.
+// A stopped WSL distro refuses status polls (E9). Only the user opening this screen, pull-to-refresh
+// or Retry may start it: never a poll, a refocus, a shell remount, a relaunch restore or a list of
+// many workspaces.
 import { describe, expect, it, vi } from 'vitest'
 import { createFakeRpcClient } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { HostQueryTarget } from '../../query/host-query-key'
+import { noteUserOpen } from '../../query/user-open-intent'
 import {
+  gitStatusOpenKey,
   gitStatusQuery,
   gitStatusSummaryQuery,
   type GitStatusRead
@@ -31,8 +34,14 @@ async function sentWake(
 }
 
 describe('which status reads may start a stopped WSL distro', () => {
+  it('the first read after the user opened the screen, and only that one', async () => {
+    noteUserOpen(gitStatusOpenKey(target.worktree!))
+    expect(await sentWake(gitStatusQuery, undefined, false)).toBe(true)
+    expect(await sentWake(gitStatusQuery, shown, false)).toBe(false)
+  })
+
   it.each([
-    ['the screen opening', gitStatusQuery, undefined, false, false, true],
+    ['a shell remount with no copy', gitStatusQuery, undefined, false, false, false],
     ['a relaunch restoring a stored copy', gitStatusQuery, shown, false, true, false],
     ['pull-to-refresh or Retry', gitStatusQuery, shown, true, false, true],
     ['a poll or refocus', gitStatusQuery, shown, false, false, false],

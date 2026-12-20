@@ -4,6 +4,7 @@ import { translate } from '../../i18n/mobile-i18n'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../../../../src/shared/worktree/id'
 import { defineHostQuery, type HostQueryRead, type HostSignalEvent } from '../../query/host-query'
+import { takeUserOpen, userOpenKey } from '../../query/user-open-intent'
 import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -23,15 +24,9 @@ import {
   wait
 } from './mobile-source-control-screen-state'
 
-/**
- * An action's read (Retry, pull-to-refresh) or the screen's first read with no copy at all. A relaunch
- * restoring a stored copy, a poll and a refocus stay passive (E9).
- */
-function wakesWslDistro(
-  read: Pick<HostQueryRead, 'live'>,
-  previous: GitStatusRead | undefined
-): boolean {
-  return read.live || previous === undefined
+/** The key a tap or a pushed route notes for this workspace's Source Control opening. */
+export function gitStatusOpenKey(worktreeId: string): string {
+  return userOpenKey('git-status', worktreeId)
 }
 
 export type GitStatusRead =
@@ -108,8 +103,8 @@ export const gitStatusQuery = defineHostQuery({
       target.worktree ?? '',
       previous !== undefined && !read.previousFromStore,
       true,
-      // This screen's own first read is the user opening it; later polls stay passive.
-      wakesWslDistro(read, previous)
+      // An action's read, or the first read after the user opened this screen; a remount, restore or poll stays passive.
+      read.live || takeUserOpen(gitStatusOpenKey(target.worktree ?? ''))
     ),
   persist: {
     version: 1,
