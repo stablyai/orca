@@ -618,6 +618,62 @@ Napi::Value ClearStdHandleInheritance(const Napi::CallbackInfo& info) {
   return failures;
 }
 
+// Temporarily detach redirected (pipe/disk) std handles to nullptr while `fn` runs, then restore
+// the original handles before returning or propagating a JS exception. Crashpad's
+// IsInheritableHandle checks only GetFileType (FILE_TYPE_PIPE / FILE_TYPE_DISK) and ignores
+// HANDLE_FLAG_INHERIT, so after ClearStdHandleInheritance() Crashpad still places non-inheritable
+// redirected std handles into PROC_THREAD_ATTRIBUTE_HANDLE_LIST and CreateProcessW fails with
+// ERROR_INVALID_PARAMETER (0x57). Detaching to nullptr makes Crashpad skip them without opening
+// extra kernel handles or letting crashpad_handler inherit launcher pipes (#35678).
+Napi::Value WithDetachedStdHandles(const Napi::CallbackInfo& info) {
+  auto env = info.Env();
+  if (info.Length() < 1 || !info[0].IsFunction()) {
+    return ThrowTypeError(env, "withDetachedStdHandles(fn: () => T)");
+  }
+  struct SavedHandle {
+    DWORD id;
+    HANDLE handle;
+    bool detached;
+  };
+  struct StdHandleGuard {
+    SavedHandle entries[3] = {
+        {STD_INPUT_HANDLE, nullptr, false},
+        {STD_OUTPUT_HANDLE, nullptr, false},
+        {STD_ERROR_HANDLE, nullptr, false},
+    };
+    StdHandleGuard() {
+      for (auto& entry : entries) {
+        HANDLE handle = GetStdHandle(entry.id);
+        if (handle == nullptr || handle == INVALID_HANDLE_VALUE) {
+          continue;
+        }
+        DWORD type = GetFileType(handle);
+        if (type != FILE_TYPE_PIPE && type != FILE_TYPE_DISK) {
+          continue;
+        }
+        if (SetStdHandle(entry.id, nullptr)) {
+          entry.handle = handle;
+          entry.detached = true;
+        }
+      }
+    }
+    ~StdHandleGuard() {
+      for (const auto& entry : entries) {
+        if (entry.detached) {
+          SetStdHandle(entry.id, entry.handle);
+        }
+      }
+    }
+    StdHandleGuard(const StdHandleGuard&) = delete;
+    StdHandleGuard& operator=(const StdHandleGuard&) = delete;
+  };
+
+  auto callback = info[0].As<Napi::Function>();
+  StdHandleGuard guard;
+  Napi::Value result = callback.Call(env.Undefined(), size_t{0}, nullptr);
+  return env.IsExceptionPending() ? env.Undefined() : result;
+}
+
 // DPAPI (CryptUnprotectData / CryptProtectData). Replaces a PowerShell Add-Type path that
 // Constrained Language Mode and locked-down hosts block, which failed the whole key read (#18670).
 // Current-user scope, no entropy, UI forbidden so it never prompts. Unprotect returns null when
@@ -674,6 +730,7 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("grantAccess", Napi::Function::New(env, GrantAccessJs));
   exports.Set("grantAccessAsync", Napi::Function::New(env, GrantAccessAsync));
   exports.Set("clearStdHandleInheritance", Napi::Function::New(env, ClearStdHandleInheritance));
+  exports.Set("withDetachedStdHandles", Napi::Function::New(env, WithDetachedStdHandles));
   exports.Set("spawnDetachedIsolated", Napi::Function::New(env, SpawnDetachedIsolated));
   exports.Set("spawnDetachedAppIsolated", Napi::Function::New(env, SpawnDetachedAppIsolated));
   exports.Set("tcpClientOwnerAsync", Napi::Function::New(env, TcpClientOwnerAsync));

@@ -139,6 +139,7 @@ export function createFakeWindowsSecurity(): FakeWindowsSecurity {
       }
     },
     clearStdHandleInheritance: () => [],
+    withDetachedStdHandles: (fn) => fn(),
     spawnDetachedIsolated: () => {
       throw new Error('spawnDetachedIsolated is not faked')
     },
