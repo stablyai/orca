@@ -7307,6 +7307,7 @@
       "seenAgo": "上次確認：{{ago}}前",
       "seenJustNow": "上次確認：剛剛",
       "clear": "清除",
+      "clearAll": "全部清除",
       "idle": "閒置",
       "results": "結果",
       "needYouCount_one": "{{count}} 個需要你",

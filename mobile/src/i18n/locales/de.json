@@ -7311,6 +7311,7 @@
       "seenAgo": "Zuletzt vor {{ago}} gesehen",
       "seenJustNow": "Gerade eben gesehen",
       "clear": "Leeren",
+      "clearAll": "Alle leeren",
       "idle": "Inaktiv",
       "results": "Ergebnisse",
       "needYouCount_one": "{{count}} benötigt dich",

@@ -7313,6 +7313,7 @@
       "seenAgo": "{{ago}} 전 확인",
       "seenJustNow": "방금 확인",
       "clear": "지우기",
+      "clearAll": "모두 지우기",
       "idle": "유휴",
       "results": "결과",
       "needYouCount_one": "{{count}}개 확인 필요",

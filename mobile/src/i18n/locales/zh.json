@@ -9920,6 +9920,7 @@
       "seenAgo": "{{ago}}前在线",
       "seenJustNow": "刚刚在线",
       "clear": "清除",
+      "clearAll": "全部清除",
       "idle": "空闲",
       "results": "结果",
       "needYouCount_one": "{{count}} 个需要你",

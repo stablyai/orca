@@ -10343,6 +10343,7 @@
       "seenAgo": "Был {{ago}} назад",
       "seenJustNow": "Был только что",
       "clear": "Убрать",
+      "clearAll": "Убрать все",
       "idle": "В ожидании",
       "results": "Результаты",
       "needYouCount_one": "{{count}} ждёт вас",

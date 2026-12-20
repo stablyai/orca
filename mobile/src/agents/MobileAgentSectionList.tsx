@@ -128,7 +128,7 @@ export function MobileAgentSectionList(props: {
           nameDesktop={props.nameDesktop}
           first={section.key === listWindow.sections[0]?.key}
           onToggle={section.disclosureKey ? () => actions.onToggleSection(section) : undefined}
-          onClear={section.section.kind === 'done' ? props.onClearDone : undefined}
+          onClear={!simple && section.section.kind === 'done' ? props.onClearDone : undefined}
           simple={simple}
         />
       </View>
@@ -136,9 +136,16 @@ export function MobileAgentSectionList(props: {
     [actions, hostById, listWindow.sections, props.nameDesktop, props.onClearDone, styles, simple]
   )
 
+  const { onClearDone } = props
   const renderSectionFooter = useCallback(
-    ({ section }: { section: SectionListData<AgentListWindowItem, AgentListWindowSection> }) =>
-      section.remaining > 0 ? (
+    ({ section }: { section: SectionListData<AgentListWindowItem, AgentListWindowSection> }) => {
+      // Simple keeps Done's Clear off the heading, where it sat beside the fold chevron.
+      const clear =
+        simple && onClearDone && section.section.kind === 'done' && section.data.length > 0
+      if (section.remaining === 0 && !clear) {
+        return null
+      }
+      return (
         <View
           style={
             simple
@@ -147,14 +154,25 @@ export function MobileAgentSectionList(props: {
           }
         >
           {section.data.length > 0 && !simple ? <View style={homeListStyles.separator} /> : null}
-          <MorePager
-            remaining={section.remaining}
-            inset={HOME_ROW_TEXT_INSET}
-            onPress={() => actions.onShowMore(section.key, section.total - section.remaining)}
-          />
+          {section.remaining > 0 ? (
+            <MorePager
+              remaining={section.remaining}
+              inset={HOME_ROW_TEXT_INSET}
+              onPress={() => actions.onShowMore(section.key, section.total - section.remaining)}
+            />
+          ) : null}
+          {clear ? (
+            <MorePager
+              remaining={0}
+              inset={HOME_ROW_TEXT_INSET}
+              label={t('agents.sections.clearAll', 'Clear all')}
+              onPress={onClearDone}
+            />
+          ) : null}
         </View>
-      ) : null,
-    [actions, homeListStyles, styles, simple]
+      )
+    },
+    [actions, homeListStyles, styles, simple, onClearDone, t]
   )
 
   const groupsShown = Math.min(GROUPS_PER_PAGE, listWindow.groupsRemaining)

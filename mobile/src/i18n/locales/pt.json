@@ -7490,6 +7490,7 @@
       "seenAgo": "Visto há {{ago}}",
       "seenJustNow": "Visto agora mesmo",
       "clear": "Limpar",
+      "clearAll": "Limpar tudo",
       "idle": "Inativo",
       "results": "Resultados",
       "needYouCount_one": "{{count}} precisa de você",

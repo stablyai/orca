@@ -82,7 +82,7 @@ export function SimpleSectionBlock(props: {
     <>
       {section.title ? (
         <SimpleSectionHeading
-          title={section.title}
+          title={projectName(section)}
           first={props.first}
           collapsed={props.collapsed}
           pending={props.pending}
@@ -95,4 +95,10 @@ export function SimpleSectionBlock(props: {
       ))}
     </>
   )
+}
+
+// The desktop tells same-named projects apart by path ("kelvin/Developer/opensource/orca"); the phone shows the name.
+function projectName(section: Section): string {
+  const name = section.repo?.displayName
+  return name && section.title.endsWith(`/${name}`) ? name : section.title
 }

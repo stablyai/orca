@@ -9934,6 +9934,7 @@
       "seenAgo": "Seen {{ago}} ago",
       "seenJustNow": "Seen just now",
       "clear": "Clear",
+      "clearAll": "Clear all",
       "idle": "Idle",
       "results": "Results",
       "needYouCount_one": "{{count}} needs you",

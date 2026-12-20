@@ -219,6 +219,7 @@ export function HostWorkspaceList({
                   status={hasWorktreeAgentState(item) ? getWorktreeDotStatus(item) : null}
                   computer={null}
                   onBase
+                  showChat
                   childrenNeedingYou={childrenNeedingYou.get(item.worktreeId) ?? 0}
                   lastChild={isLastLineageChild(section.data, index)}
                   isReadOnly={isReadOnly}

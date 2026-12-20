@@ -9940,6 +9940,7 @@
       "seenAgo": "{{ago}} önce görüldü",
       "seenJustNow": "Az önce görüldü",
       "clear": "Temizle",
+      "clearAll": "Tümünü temizle",
       "idle": "Boşta",
       "results": "Sonuçlar",
       "needYouCount_one": "{{count}} sizi bekliyor",

@@ -7307,6 +7307,7 @@
       "seenAgo": "最終確認 {{ago}}前",
       "seenJustNow": "最終確認 たった今",
       "clear": "クリア",
+      "clearAll": "すべてクリア",
       "idle": "アイドル",
       "results": "検索結果",
       "needYouCount_one": "{{count}} 件が確認待ち",

@@ -60,6 +60,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   swipe?: SimpleRowSwipe
   /** A computer's page sits on the base surface; Home's lists on the grouped page. */
   onBase?: boolean
+  /** A computer's page names the latest chat before where and when; Home keeps the line to those. */
+  showChat?: boolean
 }) {
   const { item, view, status, swipe } = props
   const t = useMobileTranslation()
@@ -83,6 +85,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const latest = agents[0]
   const latestTitle = latest ? agentListTitle(latest) : null
   const session =
+    props.showChat &&
     latestTitle &&
     latestTitle !== name &&
     latestTitle !== formatAgentTypeLabel(latest?.agentType ?? null)
