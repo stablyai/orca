@@ -97,15 +97,18 @@ export function useShellChatForkSheet(
           setTimeout(resolve, SHEET_CLOSE_FALLBACK_MS)
         })
         setPending((shown) => (shown ? { ...shown, visible: false } : null))
+        // A request the page already settled (it left) asks nothing more.
         void closed
-          .then(() => askShellWorktreeForkBase(client, params.worktreeId))
-          .then((base) => {
-            running.current = false
+          .then(() => (open.current ? askShellWorktreeForkBase(client, params.worktreeId) : null))
+          .then((base) =>
             finish(
               base
                 ? { outcome: 'here', target: wireTarget({ ...target, base }) }
                 : { outcome: 'cancelled' }
             )
+          )
+          .finally(() => {
+            running.current = false
           })
         return
       }

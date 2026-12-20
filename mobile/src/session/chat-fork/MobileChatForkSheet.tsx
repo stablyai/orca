@@ -62,6 +62,7 @@ export function MobileChatForkSheet(props: {
   // A picker hides the drawer, so dismissing then makes no close transition to report.
   useEffect(() => {
     if (!visible && view !== null) {
+      setView(null)
       onAfterClose()
     }
   }, [visible, view, onAfterClose])
