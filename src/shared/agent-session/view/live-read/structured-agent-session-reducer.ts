@@ -49,14 +49,13 @@ import {
   ownItemCount,
   trimRetainedItems
 } from '../structured-agent-session-item-retention'
-import { readAgentJournalTurn } from '../../lifecycle/records/agent-session-turn-record'
+import { retainUnloadedTurns, turnsAfterBatch } from './structured-agent-session-unloaded-turns'
 import { agentSessionHasOlderTranscript } from '../../conversation-context/agent-session-context-clear'
 import type { AgentSessionContextUsage } from '../../conversation-context/agent-session-context-usage'
 import { queuePublicationRetainingMail } from './retain-queued-mail-blocks'
 import {
   actionablePromptIdsAfterStructuredAgentSessionBatch,
-  hostWorkingAfterStructuredAgentSessionBatch,
-  latestTurnAfterStructuredAgentSessionBatch
+  hostWorkingAfterStructuredAgentSessionBatch
 } from '../structured-agent-session-live-turn'
 import {
   foldStructuredAgentSubagentRoster,
@@ -106,6 +105,8 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
   subagentRoster?: StructuredAgentSubagentRoster
   /** Whole-journal turn state; older hosts omit it and require loaded-item fallback. */
   latestTurn?: AgentSessionLatestTurn | null
+  /** Settled records outside this page with rows still visible. */
+  unloadedTurns?: readonly AgentSessionLatestTurn[]
   /** Host-actionable prompts; older hosts treat every pending item as waiting. */
   actionablePromptIds?: string[]
   /** Host main-agent work state; older hosts derive from items/submissions. */
@@ -190,10 +191,12 @@ export function reduceStructuredAgentSession(
     if (head && head.sequence > requested.sequence) {
       return state
     }
-    const items = mergeItems(state.items, action.page.items, action.page.removedItemIds)
+    const { removedItemIds } = action.page
+    const items = mergeItems(state.items, action.page.items, removedItemIds)
     return withCurrentRequestsRetention({
       ...state,
       items,
+      unloadedTurns: retainUnloadedTurns(state, items, state.latestTurn, [], removedItemIds),
       retainedOwnItemLimit: Math.max(state.retainedOwnItemLimit, ownItemCount(items)),
       retainedItemCap: Math.max(state.retainedItemCap, items.length),
       subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, action.page),
@@ -283,7 +286,6 @@ export function reduceStructuredAgentSession(
       : []),
     ...merged.slice(0, merged.length - items.length)
   ]
-  const lostTurnRow = outsideWindow.some((item) => readAgentJournalTurn(item.body) !== null)
   return withCurrentRequestsRetention({
     ...state,
     ...requests,
@@ -300,7 +302,7 @@ export function reduceStructuredAgentSession(
     error: undefined,
     readRefusal: undefined,
     commands: event.commands !== undefined ? event.commands : state.commands,
-    latestTurn: latestTurnAfterStructuredAgentSessionBatch(state.latestTurn, event),
+    ...turnsAfterBatch(state, items, event, outsideWindow),
     actionablePromptIds: actionablePromptIdsAfterStructuredAgentSessionBatch(
       state.actionablePromptIds,
       event
@@ -311,7 +313,6 @@ export function reduceStructuredAgentSession(
     ...(activity !== undefined ? { activity } : {}),
     ...(promptSuggestion !== undefined ? { promptSuggestion } : {}),
     ...(liveContextUsage !== undefined ? { liveContextUsage } : {}),
-    ...(lostTurnRow ? { unloadedTurnRevisions: (state.unloadedTurnRevisions ?? 0) + 1 } : {}),
     ...hostClockField(event.hostNow, receivedAt, state.hostClock)
   })
 }

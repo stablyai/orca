@@ -73,6 +73,7 @@ function warmTranscript(state: StructuredAgentSessionState): StructuredAgentSess
     hostClock: state.hostClock,
     subagentRoster: state.subagentRoster,
     latestTurn: state.latestTurn,
+    unloadedTurns: state.unloadedTurns,
     ...currentRequestsState(state),
     actionablePromptIds: state.actionablePromptIds,
     working: state.working,

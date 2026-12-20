@@ -15,6 +15,9 @@ import type {
 } from '../../../agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../agent-session/lifecycle/records/agent-session-turn-record'
 import {
+  anchoringUserItems,
+  namedRecordKeys,
+  partiallyLoadedTurnKeys,
   nativeChatJournalOrderTurnKeys,
   nativeChatPositionalTurnKeys,
   nativeChatRowTurnKeys,
@@ -39,8 +42,8 @@ export function hostStatesTurnScopes(items: readonly AgentJournalRenderItem[]): 
 export type NativeChatTurnJournal = {
   items: readonly AgentJournalRenderItem[]
   submissions: readonly AgentJournalSubmission[]
-  /** Host’s latest turn anchors live rows when its record is unloaded; older hosts omit it. */
   latestTurn?: AgentSessionLatestTurn | null
+  unloadedTurns?: readonly AgentSessionLatestTurn[]
   /** The host's answer to whether the session's own agent is working; absent from older hosts. */
   working?: boolean
 }
@@ -51,8 +54,8 @@ export type NativeChatTurnJournal = {
 export function structuredAgentTurnAnchors(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalSubmission[] = [],
-  /** Anchored too while it runs with its record above the loaded rows; nothing loaded precedes it. */
-  latestTurn?: AgentSessionLatestTurn | null
+  latestTurn?: AgentSessionLatestTurn | null,
+  unloadedTurns?: readonly AgentSessionLatestTurn[]
 ): ReadonlyMap<string, string> {
   const userItemIds = new Set<string>()
   items.forEach((item) => {
@@ -159,13 +162,22 @@ export function structuredAgentTurnAnchors(
     anchors.set(item.itemId, anchor)
     inFlightSinceLastTurn = null
   }
-  // Only while running: an ended turn's tail would otherwise regroup when the next turn opens.
-  if (latestTurn?.turn.state === 'running' && !anchors.has(latestTurn.itemId)) {
-    anchors.set(
-      latestTurn.itemId,
-      anchorOf(latestTurn.itemId, latestTurn.turn, userItemIds, aliases, steeredInto, null, null)
-    )
+  const anchorMissing = ({ itemId, turn }: AgentSessionLatestTurn) => {
+    if (!anchors.has(itemId)) {
+      anchors.set(itemId, anchorOf(itemId, turn, userItemIds, aliases, steeredInto, null, null))
+    }
   }
+  if (
+    latestTurn &&
+    !anchors.has(latestTurn.itemId) &&
+    (latestTurn.turn.state === 'running' ||
+      items.some(
+        ({ turnScope }) => turnScope?.kind === 'turn' && turnScope.turnItemId === latestTurn.itemId
+      ))
+  ) {
+    anchorMissing(latestTurn)
+  }
+  unloadedTurns?.forEach(anchorMissing)
   return anchors
 }
 
@@ -231,8 +243,9 @@ export type NativeChatTurnMembership = {
   /** Running root turn’s anchor, otherwise newest user turn awaiting opening; provider-resumed turns need no user row. */
   liveTurnKey: string | undefined
   drawOrder: readonly number[] | null
-  /** Live key whose record is unloaded; its loaded tail must not be totaled as a complete turn. */
-  partialTurnKey?: string
+  /** Rows from an incomplete window cannot supply whole-turn totals. */
+  partialTurnKeys?: ReadonlySet<string>
+  anchors?: ReadonlyMap<string, string>
   /** Rows whose source cannot identify a turn, including when live work has no anchor yet. */
   unresolvedRowIds?: ReadonlySet<string>
 }
@@ -253,12 +266,13 @@ export function nativeChatTurnMembership(
       drawOrder: null
     }
   }
-  const anchors = structuredAgentTurnAnchors(journal.items, journal.submissions, journal.latestTurn)
+  const { items, submissions, latestTurn, unloadedTurns } = journal
+  const anchors = structuredAgentTurnAnchors(items, submissions, latestTurn, unloadedTurns)
   const running = runningStructuredAgentSessionTurnScope(journal)
-  if (!hostStatesTurnScopes(journal.items)) {
-    const recordKeys = namedRecordKeys(journal.items, anchors)
-    const journalKeys = nativeChatJournalOrderTurnKeys(journal.items, recordKeys)
-    const rowKeys = nativeChatTurnRowAttribution(messages, journal.items, journalKeys)
+  if (!hostStatesTurnScopes(items)) {
+    const recordKeys = namedRecordKeys(items, anchors)
+    const journalKeys = nativeChatJournalOrderTurnKeys(items, recordKeys)
+    const rowKeys = nativeChatTurnRowAttribution(messages, items, journalKeys)
     const turnKeys = withoutUnsent(messages, nativeChatRowTurnKeys(messages, rowKeys, opens))
     const runningNamed = running.kind === 'turn' ? recordKeys.get(running.turnItemId) : null
     return {
@@ -273,11 +287,11 @@ export function nativeChatTurnMembership(
   const runningKey = running.kind === 'turn' ? anchors.get(running.turnItemId) : undefined
   const anchoring = new Set(anchors.values())
   const byItem = new Map<string, AgentJournalRenderItem['turnScope']>()
-  journal.items.forEach((item) => {
+  items.forEach((item) => {
     byItem.set(item.itemId, item.turnScope)
   })
-  const scopes = nativeChatTurnRowAttribution(messages, journal.items, byItem)
-  const runningRecordLoaded = running.kind === 'turn' && scopes.has(running.turnItemId)
+  const scopes = nativeChatTurnRowAttribution(messages, items, byItem)
+  const partialTurnKeys = partiallyLoadedTurnKeys(anchors, byItem)
   const unresolvedRowIds = unresolvedNativeChatRowIds(messages, scopes)
   const turnKeys = messages.map((message) => {
     if (message.unsent === true || unresolvedRowIds.has(message.id)) {
@@ -299,7 +313,8 @@ export function nativeChatTurnMembership(
       nativeChatOpeningTurnKey(messages, turnKeys, journal) ??
       newestNativeChatUserTurnKey(messages, turnKeys),
     drawOrder: nativeChatTurnDrawOrder(messages, turnKeys, anchoring),
-    ...(runningKey !== undefined && !runningRecordLoaded ? { partialTurnKey: runningKey } : {})
+    anchors,
+    ...(partialTurnKeys ? { partialTurnKeys } : {})
   }
 }
 
@@ -313,26 +328,4 @@ function withoutUnsent(
   turnKeys: (string | undefined)[]
 ): (string | undefined)[] {
   return turnKeys.map((turnKey, index) => (messages[index]?.unsent === true ? undefined : turnKey))
-}
-
-/** Legacy root records without named openers own no rows; preserve positional grouping. */
-function namedRecordKeys(
-  items: readonly AgentJournalRenderItem[],
-  anchors: ReadonlyMap<string, string>
-): ReadonlyMap<string, string | null> {
-  const keys = new Map<string, string | null>()
-  for (const item of items) {
-    const anchor = anchors.get(item.itemId)
-    if (anchor !== undefined) {
-      keys.set(
-        item.itemId,
-        readAgentJournalTurn(item.body)?.userItemId === undefined ? null : anchor
-      )
-    }
-  }
-  return keys
-}
-
-function anchoringUserItems(recordKeys: ReadonlyMap<string, string | null>): ReadonlySet<string> {
-  return new Set([...recordKeys.values()].filter((key) => key !== null))
 }

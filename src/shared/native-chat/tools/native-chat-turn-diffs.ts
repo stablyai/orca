@@ -56,7 +56,7 @@ export function nativeChatTurnDiffs(
   turnKeys: readonly (string | undefined)[],
   subagentSectionsOf?: ReadonlyMap<string, readonly string[]>,
   /** A turn only partly loaded, whose totals would read as the whole turn's. */
-  partialTurnKey?: string,
+  partialTurnKeys?: ReadonlySet<string>,
   /** One key per file however an edit spells its path (relative or absolute); the raw path without it. */
   fileKey: (path: string) => string = (path) => path
 ): Map<string, NativeChatTurnDiff> {
@@ -141,7 +141,7 @@ export function nativeChatTurnDiffs(
           files,
           added: files.reduce((sum, file) => sum + file.added, 0),
           removed: files.reduce((sum, file) => sum + file.removed, 0),
-          truncated: key === partialTurnKey || files.some((file) => file.truncated)
+          truncated: partialTurnKeys?.has(key) || files.some((file) => file.truncated)
         }
       ]
     })

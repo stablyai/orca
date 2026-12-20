@@ -34,6 +34,7 @@ export function useStructuredAgentSessionTransportState(
   const subagentRoster = (enabled ? state.subagentRoster : undefined) ?? NO_SUBAGENT_ROSTER
   const fence = enabled ? state.fence : null
   const latestTurn = enabled ? state.latestTurn : undefined
+  const unloadedTurns = enabled ? state.unloadedTurns : undefined
   const actionablePromptIds = enabled ? state.actionablePromptIds : undefined
   // These projections never read reply text, so a streaming reply keeps their memos.
   const rows = rowsBesideStreamedText(journalItems)
@@ -69,6 +70,7 @@ export function useStructuredAgentSessionTransportState(
       items: journalItems,
       submissions,
       latestTurn,
+      unloadedTurns,
       ...(enabled ? { hostClock: state.hostClock } : {})
     },
     turnId
@@ -93,6 +95,7 @@ export function useStructuredAgentSessionTransportState(
     currentRequests: enabled ? state.currentRequests : undefined,
     awaitingPromptAuthority: enabled && awaitingCurrentRequestsAuthority(state),
     latestTurn,
+    unloadedTurns,
     actionablePromptIds,
     hostWork,
     subagentRoster,

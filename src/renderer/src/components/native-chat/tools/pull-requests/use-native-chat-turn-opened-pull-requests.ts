@@ -64,14 +64,14 @@ export function useNativeChatTurnOpenedPullRequests(
   // Pull requests come from tool output, never reply text, so a streaming reply leaves them be.
   const messages = turns ? (turns.structureMessages ?? turns.messages) : null
   const turnKeys = turns?.turnKeys
-  const partialTurnKey = turns?.partialTurnKey
+  const partialTurnKeys = turns?.partialTurnKeys
   const opened = useMemo(() => {
     if (!enabled || !messages || !turnKeys) {
       return NONE
     }
     const merged = nativeChatRowsInTranscriptOrder(messages, turnKeys, subagentRows)
     const found = nativeChatTurnOpenedPullRequests(merged.messages, merged.turnKeys, {
-      partialTurnKey,
+      partialTurnKeys,
       fullOutputs: ownedOutputs,
       cache: evidenceCacheFor(ownedOutputs)
     })
@@ -82,7 +82,7 @@ export function useNativeChatTurnOpenedPullRequests(
         .filter(([, list]) => list.length > 0)
     )
     return { ...found, byTurn }
-  }, [enabled, messages, ownedOutputs, partialTurnKey, subagentRows, turnKeys])
+  }, [enabled, messages, ownedOutputs, partialTurnKeys, subagentRows, turnKeys])
 
   const clippedKey = opened.clippedCreateOutputs.join('\n')
   // A hidden chat reads nothing; what is still pending is asked again when it is shown.

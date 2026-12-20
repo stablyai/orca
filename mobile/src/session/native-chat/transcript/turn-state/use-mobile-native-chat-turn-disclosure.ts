@@ -12,6 +12,7 @@ import {
 } from './mobile-native-chat-live-line-gate'
 import { nativeChatLiveLine } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
 import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-live-turn-membership'
+import { nativeChatTurnExpansion } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-expansion'
 import { nativeChatTurnMembership } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { mobileNativeChatListedRows } from './mobile-native-chat-listed-rows'
 import { NATIVE_CHAT_STREAMING_ID } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-streaming'
@@ -35,7 +36,7 @@ import type {
 
 export type { MobileNativeChatLiveLine }
 
-const NO_TURN_KEYS: readonly undefined[] = []
+const NO_MEMBERSHIP = nativeChatTurnMembership([], null)
 
 export function useMobileNativeChatTurnDisclosure({
   messages,
@@ -58,25 +59,18 @@ export function useMobileNativeChatTurnDisclosure({
     turnKeys,
     liveTurnKey,
     unresolvedRowIds,
-    partialTurnKey
+    anchors,
+    partialTurnKeys
   } = useMemo(() => {
     if (!enabled) {
-      return {
-        rows: foldBotItemNotes(messages),
-        turnKeys: NO_TURN_KEYS,
-        liveTurnKey: undefined,
-        unresolvedRowIds: undefined,
-        partialTurnKey: undefined
-      }
+      return { ...NO_MEMBERSHIP, rows: foldBotItemNotes(messages) }
     }
     const membership = nativeChatTurnMembership(messages, turnJournal)
     const turnKeys = nativeChatRowsInDrawOrder(membership.turnKeys, membership.drawOrder)
     return {
+      ...membership,
       rows: foldBotItemNotes(nativeChatRowsInDrawOrder(messages, membership.drawOrder), turnKeys),
-      turnKeys,
-      liveTurnKey: membership.liveTurnKey,
-      partialTurnKey: membership.partialTurnKey,
-      unresolvedRowIds: membership.unresolvedRowIds
+      turnKeys
     }
   }, [enabled, messages, turnJournal])
   const turnStatuses = useMobileNativeChatTurnStatus({
@@ -103,14 +97,18 @@ export function useMobileNativeChatTurnDisclosure({
     enabled,
     showsTurnDiffs,
     turnKeys,
-    partialTurnKey
+    partialTurnKeys
   )
   const quiet = useMobileNativeChatQuietTurns(enabled, rows, turnKeys, completedByTurn, summaries)
   const waiting = useMemo(
     () => mobileNativeChatListedRows(enabled, rows, quiet, stopping, turnJournal),
     [enabled, quiet, rows, stopping, turnJournal]
   )
-  const [expandedTurnIds, toggleExpandedTurn] = useMobileNativeChatScopedOpenKeys(scopeKey)
+  const [savedTurns, toggleTurn] = useMobileNativeChatScopedOpenKeys(scopeKey)
+  const [expandedTurnIds, toggleExpandedTurn] = useMemo(
+    () => nativeChatTurnExpansion(savedTurns, toggleTurn, anchors),
+    [savedTurns, toggleTurn, anchors]
+  )
   const [expandedReasoning, toggleReasoning] = useMobileNativeChatScopedOpenKeys(scopeKey)
   const [openUserMessages, toggleUserMessage] = useMobileNativeChatScopedOpenKeys(scopeKey)
   const bars = useMemo(() => nativeChatTurnBarRows(rows, turnKeys), [rows, turnKeys])

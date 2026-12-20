@@ -279,7 +279,7 @@ export function nativeChatTurnOpenedPullRequests(
   messages: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   options: {
-    partialTurnKey?: string
+    partialTurnKeys?: ReadonlySet<string>
     /** Clipped results read whole, by `fullOutputItemId`; null when the host can't. */
     fullOutputs?: ReadonlyMap<string, string | null>
     /** Valid for one `fullOutputs`; pass a new one when it changes. */
@@ -297,7 +297,7 @@ export function nativeChatTurnOpenedPullRequests(
     }
     latestChangeKey = evidence.changeKey ?? latestChangeKey
     const turnKey = turnKeys[index]
-    if (!turnKey || turnKey === options.partialTurnKey) {
+    if (!turnKey || options.partialTurnKeys?.has(turnKey)) {
       continue
     }
     clippedCreateOutputs.push(...evidence.clipped)

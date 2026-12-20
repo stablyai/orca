@@ -305,6 +305,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                   journalItems={controller.journalItems}
                                   journalSubmissions={controller.submissions}
                                   journalLatestTurn={controller.latestTurn}
+                                  unloadedTurns={controller.unloadedTurns}
                                   journalHostWork={controller.hostWork}
                                   subagentRoster={controller.subagentRoster}
                                   railOutline={controller.railOutline}

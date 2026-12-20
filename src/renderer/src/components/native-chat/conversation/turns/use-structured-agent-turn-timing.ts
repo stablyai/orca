@@ -19,11 +19,13 @@ export function useStructuredAgentTurnTiming(
     items,
     submissions,
     latestTurn,
+    unloadedTurns,
     hostClock
   }: {
     items: readonly AgentJournalRenderItem[]
     submissions: readonly AgentJournalSubmission[]
     latestTurn?: AgentSessionLatestTurn | null
+    unloadedTurns?: readonly AgentSessionLatestTurn[]
     hostClock?: StructuredAgentHostClock | null
   },
   turnId: string | null
@@ -31,8 +33,8 @@ export function useStructuredAgentTurnTiming(
   // Turn timing never reads reply text, so a streaming reply keeps the memo.
   const rows = rowsBesideStreamedText(items)
   const { settledTurns, runningTiming } = useMemo(
-    () => selectStructuredAgentTurnBars(rows, submissions, turnId, latestTurn),
-    [rows, submissions, turnId, latestTurn]
+    () => selectStructuredAgentTurnBars(rows, submissions, turnId, latestTurn, unloadedTurns),
+    [rows, submissions, turnId, latestTurn, unloadedTurns]
   )
   const [latch, setLatch] = useState<StructuredAgentTurnClockLatch | null>(null)
   // Derive during render so the first paint of each turn already uses its correct start.

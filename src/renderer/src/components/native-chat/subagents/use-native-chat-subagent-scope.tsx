@@ -87,6 +87,7 @@ export function useNativeChatSubagentScope(
   input: SubagentViewInput & {
     journalSubmissions: readonly AgentJournalSubmission[] | undefined
     latestTurn: AgentSessionLatestTurn | null | undefined
+    unloadedTurns?: readonly AgentSessionLatestTurn[]
   }
 ) {
   const scope = useNativeChatSubagentView(input)
@@ -101,7 +102,8 @@ export function useNativeChatSubagentScope(
     parent ? messages : NO_MESSAGES,
     parent?.journalItems,
     parent?.journalSubmissions,
-    parent?.latestTurn
+    parent?.latestTurn,
+    parent?.unloadedTurns
   )
   const ownTurns = useMemo<NativeChatTurnRows | null>(
     () =>
