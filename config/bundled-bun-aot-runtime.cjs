@@ -32,9 +32,30 @@ function isBundledBunAotRuntimeRequired(env = process.env) {
   return env.ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME === '1'
 }
 
-function resolveConfiguredBundledBunAotSourcePath(env = process.env) {
+function resolveConfiguredBundledBunAotSourcePath(platform, arch, env = process.env) {
   const configured = env.ORCA_BUNDLED_BUN_AOT_RUNTIME?.trim()
-  return configured ? resolve(configured) : null
+  if (!configured) {
+    return null
+  }
+  if (configured.includes('${arch}')) {
+    return resolve(configured.replaceAll('${arch}', arch))
+  }
+  const candidate = resolve(configured)
+  if (existsSync(candidate) && lstatSync(candidate).isDirectory()) {
+    const exe = platform === 'win32' ? '.exe' : ''
+    const archNamed = join(candidate, `orca-runtime-${platform}-${arch}${exe}`)
+    if (existsSync(archNamed)) {
+      return archNamed
+    }
+    if (platform === process.platform && arch === process.arch) {
+      const hostNamed = join(candidate, bundledBunAotBinaryName(platform))
+      if (existsSync(hostNamed)) {
+        return hostNamed
+      }
+    }
+    return archNamed
+  }
+  return candidate
 }
 
 function binaryFormatOptions(platform) {
@@ -47,7 +68,7 @@ function binaryFormatOptions(platform) {
  */
 function assertBundledBunAotRuntimeReady(platform, arch, env = process.env) {
   const required = isBundledBunAotRuntimeRequired(env)
-  const sourcePath = resolveConfiguredBundledBunAotSourcePath(env)
+  const sourcePath = resolveConfiguredBundledBunAotSourcePath(platform, arch, env)
   if (!sourcePath) {
     if (required) {
       throw new Error(
@@ -100,6 +121,7 @@ function stageBundledBunAotRuntime({ resourcesDir, platform, arch, env = process
 
 function buildSmokeEnv(env) {
   const next = { ...env }
+  delete next.ORCA_APP_RESOURCES_PATH
   delete next.ORCA_DISABLE_BUN_AOT_RUNTIME
   delete next.ORCA_DESKTOP_BUN_AOT_RUNTIME
   return next
