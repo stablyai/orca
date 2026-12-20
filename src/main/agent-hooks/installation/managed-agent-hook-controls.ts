@@ -45,6 +45,8 @@ type InstallOptions = {
   agents?: readonly AgentHookTarget[]
 }
 
+type RefreshOptions = Pick<InstallOptions, 'agents'> & { shouldContinue?: () => boolean }
+
 type ApplyOptions = InstallOptions & {
   /** Off means skip, never remove: another Orca's panes run on these same user-global entries. */
   keepSharedEntries?: boolean
@@ -126,9 +128,12 @@ async function runInstaller(
 }
 
 // Refresh owned scripts before CLI presence gating; user-wide configs may still invoke them.
-async function refreshExistingManagedScripts(options: InstallOptions): Promise<void> {
+export async function refreshManagedAgentHookScripts(options: RefreshOptions = {}): Promise<void> {
   const allowed = options.agents ? new Set(options.agents) : null
   for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
+    if (options.shouldContinue && !options.shouldContinue()) {
+      return
+    }
     if (allowed !== null && !allowed.has(agent)) {
       continue
     }
@@ -144,7 +149,7 @@ export async function installManagedAgentHooks(
   settings: ManagedHookSettings = null,
   options: InstallOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
-  await refreshExistingManagedScripts(options)
+  await refreshManagedAgentHookScripts({ agents: options.agents })
   const installers = selectedInstallers(options)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   const enabledInstallers = installers.filter(([agent]) => !disabled.has(agent))
@@ -268,12 +273,14 @@ export async function applyAgentStatusHooksEnabled(
   options: ApplyOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
   if (!enabled) {
-    return options.keepSharedEntries
-      ? await getManagedAgentHookStatuses()
-      : await removeManagedAgentHooks({
-          agents: options.agents,
-          launchSettings: settings ?? undefined
-        })
+    if (options.keepSharedEntries) {
+      await refreshManagedAgentHookScripts({ agents: options.agents })
+      return await getManagedAgentHookStatuses()
+    }
+    return await removeManagedAgentHooks({
+      agents: options.agents,
+      launchSettings: settings ?? undefined
+    })
   }
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
     .filter(isManagedAgentHookTarget)

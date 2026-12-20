@@ -12,20 +12,27 @@ export function reconcileStartupManagedAgentHooks(host: {
   isQuitting: () => boolean
   shouldHydrateShellPath: boolean
 }): void {
-  if (!isAgentStatusHooksEnabled(host.getSettings())) {
-    return
-  }
+  const enabledAtStart = isAgentStatusHooksEnabled(host.getSettings())
   void import('./managed-agent-hook-controls')
-    .then(({ installManagedAgentHooks: installHooks }) => {
+    .then(({ installManagedAgentHooks: installHooks, refreshManagedAgentHookScripts }) => {
       if (host.isQuitting()) {
         return
       }
-      return installHooks(host.getSettings(), {
+      if (!enabledAtStart) {
+        return refreshManagedAgentHookScripts({
+          shouldContinue: () => !host.isQuitting()
+        })
+      }
+      const settings = host.getSettings()
+      if (!isAgentStatusHooksEnabled(settings)) {
+        return
+      }
+      return installHooks(settings, {
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>
           !host.isQuitting() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
-      })
+      }).then(() => undefined)
     })
     .catch((error: unknown) =>
       console.warn('[agent-hooks] failed to reconcile managed hooks on startup:', error)

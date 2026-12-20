@@ -40,6 +40,24 @@ describe('AntigravityHookService Windows runtime path', () => {
     expect(provider).not.toHaveBeenCalled()
   })
 
+  it('refreshes an orphaned Windows event wrapper without creating the core script or resolving runtime path', async () => {
+    const wrapperPath = join(home.dir, '.orca', 'agent-hooks', 'antigravity-pre-tool-use.cmd')
+    mkdirSync(join(home.dir, '.orca', 'agent-hooks'), { recursive: true })
+    writeFileSync(
+      wrapperPath,
+      '@echo off\r\nif /I "%ORCA_ANTIGRAVITY_EVENT%"=="PreToolUse" (\r\n  echo {"decision":"ask"}\r\n)\r\n'
+    )
+    const service = new AntigravityHookService()
+    const provider = vi.fn(async () => 'C:\\relocated\\Orca.exe')
+    service.setWindowsRuntimePathProvider(provider)
+
+    await service.refreshManagedScripts()
+
+    expect(readFileSync(wrapperPath, 'utf8')).not.toContain('{"decision":"ask"}')
+    expect(existsSync(scriptPath())).toBe(false)
+    expect(provider).not.toHaveBeenCalled()
+  })
+
   it('writes the resolved runtime path into an installed managed script', async () => {
     mkdirSync(join(home.dir, '.orca', 'agent-hooks'), { recursive: true })
     writeFileSync(scriptPath(), '@echo off\r\n')
