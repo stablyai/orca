@@ -29,6 +29,8 @@ import {
 
 /** Where an agent publishes the release its own update command installs. */
 export type AgentCliReleaseSource =
+  /** A CLI only its app replaces; `release` is the standalone build a manual update installs. */
+  | { kind: 'bundled'; installed: string; release: AgentCliReleaseSource }
   | { kind: 'claude' }
   /** npm's dist-tag named after the user's Claude update channel. */
   | { kind: 'claude-npm' }
@@ -218,6 +220,11 @@ export async function latestAgentCliReleaseWithFreshness(
 ): Promise<AgentCliLookupResult<string>> {
   const unavailable = { value: null, fresh: false }
   switch (source.kind) {
+    case 'bundled':
+      // A failed standalone update that re-resolves to the bundle must not verify against the bundle.
+      return afterUpdate
+        ? latestAgentCliReleaseWithFreshness(source.release)
+        : { value: source.installed, fresh: false }
     case 'claude':
       return refreshClaudeLatest()
     case 'claude-npm':

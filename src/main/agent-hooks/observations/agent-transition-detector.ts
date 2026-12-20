@@ -83,6 +83,7 @@ export class AgentTransitionDetector {
   private readonly listeners = new Map<(change: AgentPaneChange) => void, boolean>()
   private readonly freshnessListeners = new Set<(paneKey: string) => void>()
   private store: AgentTransitionStore | null = null
+  isOwnerWorkPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
 
   constructor(
     private readonly deps: {
@@ -310,18 +311,26 @@ export class AgentTransitionDetector {
     return latest
   }
 
+  isHostListPane = (paneKey: string, worktreeId: string | null | undefined): boolean =>
+    isHostListAgentPane(paneKey, worktreeId) &&
+    (this.isOwnerWorkPane?.(paneKey, worktreeId) ?? true)
+
   /** Whether `row` belongs to the owner's host lists, using the same rule as `subscribeHostLists`. */
   isHostListRow(
     row: Pick<AgentStatusIpcPayload, 'paneKey' | 'worktreeId' | 'orchestration' | 'connectionId'>
   ): boolean {
     const worktreeId = resolveAgentStatusWorktreeId(row, { get: this.deps.resolveTabWorktreeId })
-    return isHostListAgentPane(row.paneKey, worktreeId)
+    return this.isHostListPane(row.paneKey, worktreeId)
   }
 
   private emit(change: AgentPaneChange): void {
-    // A chat's change is the owner's; a terminal's when filed under a workspace not a teammate's own.
-    // One no one can place is no one's news.
-    const hostList = isHostListAgentPane(change.paneKey, change.workspace?.worktreeId)
+    // Evaluate ownership only on phase changes that can notify, never on renewals or row removal.
+    const checkOwnership =
+      (change.kind === 'moved' && change.to !== 'rest') ||
+      (change.kind === 'seeded' && change.phase !== 'rest')
+    const hostList = checkOwnership
+      ? this.isHostListPane(change.paneKey, change.workspace?.worktreeId)
+      : isHostListAgentPane(change.paneKey, change.workspace?.worktreeId)
     for (const [listener, hostListsOnly] of this.listeners) {
       if (hostListsOnly && !hostList) {
         continue

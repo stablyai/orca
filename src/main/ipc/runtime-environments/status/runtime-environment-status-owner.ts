@@ -15,6 +15,7 @@ import { recordRuntimeEnvironmentUsage } from '../../../../shared/remote-runtime
 import { RuntimeHostStatusOwner } from '../../../../shared/remote-runtime/host-status/runtime-host-status-owner'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
+  isRuntimeHostPairingRefused,
   RUNTIME_HOST_STATUS_CHANNEL,
   type RuntimeHostStatusSnapshot,
   runtimeHostStatusError,
@@ -100,6 +101,7 @@ export function createRuntimeEnvironmentStatusOwner(
 ): RuntimeHostStatusOwner {
   const connection = getPreferredPairedRuntimeConnection(environment)
   let evidence = captureRuntimeEnvironmentCapabilityEvidence(environment.id, connection)
+  let clearedInstallationOnRefusal = false
   const probe = async (signal: AbortSignal): Promise<RuntimeHostStatusResponse> => {
     const incarnation = getRuntimeEnvironmentCapabilityIncarnation(environment.id)
     const isCurrent = (): boolean =>
@@ -198,9 +200,11 @@ export function createRuntimeEnvironmentStatusOwner(
         runtimeId: response._meta.runtimeId
       })
       if (accepted && active && !isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+        clearedInstallationOnRefusal = false
         recordRuntimeEnvironmentUsage(userDataPath, environment.id, {
           runtimeId: response._meta.runtimeId,
           pairedDeviceId: response.result.pairedDeviceId,
+          installationId: response.result.hostDescriptor?.installationId ?? null,
           pairingDeviceToken: pairedRuntimeConnectionToken(connection)
         })
         if (capable) {
@@ -212,6 +216,14 @@ export function createRuntimeEnvironmentStatusOwner(
       return capable && active
     },
     publish: (snapshot) => {
+      // Clear persisted installationId on refusal so a later desktop restart never advertises a revoked server.
+      if (!clearedInstallationOnRefusal && isRuntimeHostPairingRefused({ snapshot })) {
+        clearedInstallationOnRefusal = true
+        recordRuntimeEnvironmentUsage(userDataPath, environment.id, {
+          installationId: null,
+          pairingDeviceToken: pairedRuntimeConnectionToken(connection)
+        })
+      }
       receiptFeed.status?.(snapshot)
       stripReceiptToken(snapshot)
       getRuntimeDesktopSurface().sendToRenderers?.(RUNTIME_HOST_STATUS_CHANNEL, snapshot)

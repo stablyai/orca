@@ -90,12 +90,12 @@ struct NeedsYouView: View {
   var body: some View {
     VStack(spacing: 0) {
       InboxStatus(model: model)
-      if model.snapshot == nil {
-        empty("Open Orca on iPhone")
-      } else if model.snapshot?.hosts.isEmpty == true {
-        empty("Connect a computer in Orca on iPhone")
-      } else if rows.isEmpty {
-        empty("No pending asks")
+      if rows.isEmpty {
+        if let emptyState = model.emptyState, WatchHostAvailability.of(model.snapshot) != .connected {
+          empty(emptyState.title, detail: emptyState.detail)
+        } else {
+          empty("No pending asks")
+        }
       } else {
         ScrollView {
           VStack(alignment: .leading, spacing: 6) {
@@ -116,9 +116,15 @@ struct NeedsYouView: View {
     }.background(palette.background)
   }
 
-  private func empty(_ text: String) -> some View {
-    Text(text).font(.headline).multilineTextAlignment(.center)
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+  private func empty(_ text: String, detail: String? = nil) -> some View {
+    VStack(spacing: 4) {
+      Text(text).font(.headline).multilineTextAlignment(.center)
+      if let detail {
+        Text(detail).font(.caption2).foregroundStyle(palette.mutedForeground).multilineTextAlignment(.center)
+      }
+    }
+    .padding(.horizontal, 8)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
   private func rowView(_ row: InboxRow) -> some View {
@@ -173,8 +179,12 @@ struct BotsView: View {
           }
         }
       } else {
-        Text(model.snapshot == nil ? "Open Orca on iPhone" : "No bots")
-          .multilineTextAlignment(.center).frame(maxWidth: .infinity, maxHeight: .infinity)
+        Text(
+          WatchHostAvailability.of(model.snapshot) == .connected
+            ? "No bots"
+            : (model.emptyState?.title ?? "Open Orca on iPhone")
+        )
+        .multilineTextAlignment(.center).frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }.background(palette.background)
   }

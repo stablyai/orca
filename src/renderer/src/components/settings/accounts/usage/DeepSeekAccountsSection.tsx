@@ -45,8 +45,16 @@ export function DeepSeekAccountsSection({
   const t = useTranslate()
   const refreshDeepSeekRateLimits = appStoreActions.refreshDeepSeekRateLimits
   const hostLabel = host.label
-  const { status, access, apiKeyDraft, setApiKeyDraft, credentialBusy, saveApiKey, clearApiKey } =
-    useDeepSeekCredentials(deepseekRateLimits?.updatedAt, host.owner)
+  const {
+    status,
+    access,
+    apiKeyDraft,
+    setApiKeyDraft,
+    saved,
+    credentialBusy,
+    saveApiKey,
+    clearApiKey
+  } = useDeepSeekCredentials(deepseekRateLimits?.updatedAt, host.owner)
   const apiKeyField = useRequiredField(apiKeyDraft)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -269,7 +277,10 @@ export function DeepSeekAccountsSection({
             disabled={credentialBusy || !keyEditable}
             {...apiKeyField.props}
             value={apiKeyDraft}
-            onChange={(e) => setApiKeyDraft(e.target.value)}
+            onChange={(e) => {
+              saved.clear()
+              setApiKeyDraft(e.target.value)
+            }}
             placeholder={t(
               'auto.components.settings.DeepSeekAccountsSection.keyPlaceholder',
               'Paste your DeepSeek API key (sk-...)'
@@ -305,6 +316,7 @@ export function DeepSeekAccountsSection({
           ) : null}
         </div>
         {apiKeyField.hint}
+        {saved.statusRegion}
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.DeepSeekAccountsSection.keyHelp',

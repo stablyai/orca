@@ -3,7 +3,6 @@ import {
   type MainHeldPtyInputSegment
 } from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import type { OwnershipMoveFailedRetry } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WorkspaceOwnerChange } from '../../../shared/window-ownership/window-owner-resolution'
 import {
   deliverHeldInputToCurrentOwners,
@@ -76,9 +75,6 @@ export async function quiesceAndCommitLoop(params: {
   readonly targetWindowKey?: string
   readonly beforeCommit?: () => boolean
   readonly skipQuiesceForWindows?: ReadonlySet<string>
-  readonly getClosingWindows?: () => ReadonlySet<string>
-  readonly discardUnsavedBrowserPages?: boolean
-  readonly retry?: OwnershipMoveFailedRetry
   readonly commit: (args: {
     readonly heldInputByPty: ReadonlyMap<string, readonly MainHeldPtyInputSegment[]>
     readonly deliveredHeldPtys: Set<string>
@@ -90,7 +86,6 @@ export async function quiesceAndCommitLoop(params: {
 > {
   const { state, ports, locked, quiesceTimeoutMs, targetWindowKey, skipQuiesceForWindows, commit } =
     params
-  const checkProtected = params.discardUnsavedBrowserPages !== true
   const heldInputByPty = new Map<string, MainHeldPtyInputSegment[]>()
   const deliveredHeldPtys = new Set<string>()
   const quiescedWorkspacesBySource = new Map<string, Set<WorkspaceIdentity>>()
@@ -100,16 +95,13 @@ export async function quiesceAndCommitLoop(params: {
 
   try {
     for (let round = 0; round <= MAX_REQUIESCE_ROUNDS; round += 1) {
-      const closingWindows = params.getClosingWindows?.()
       if (changesToQuiesce.length > 0) {
         const roundResult = await quiesceAffectedSources({
           state,
           ports,
           diff: { changes: changesToQuiesce, batches: [] },
           quiesceTimeoutMs,
-          skipWindows: skipQuiesceForWindows,
-          closingWindows,
-          discardUnsavedBrowserPages: params.discardUnsavedBrowserPages
+          skipWindows: skipQuiesceForWindows
         })
         mergeHeldInputMaps(heldInputByPty, roundResult.heldInputByPty)
         for (const transfer of roundResult.quiescedTransfers) {
@@ -129,9 +121,6 @@ export async function quiesceAndCommitLoop(params: {
           abortQuiescedTransfers(ports, quiescedTransfers)
           const failureTarget = targetWindowKey ?? changesToQuiesce[0]?.toWindowKey ?? ''
           const failedReason = roundResult.failedSources[0]!.reason
-          const reasonBySource = new Map(
-            roundResult.failedSources.map((failure) => [failure.sourceKey, failure.reason])
-          )
           const affectedWorkspaces = [
             ...new Set([
               ...changesToQuiesce.map((c) => c.workspace),
@@ -143,66 +132,19 @@ export async function quiesceAndCommitLoop(params: {
             ...quiescedTransfers.map((t) => t.sourceKey)
           ])
           for (const source of sources) {
-            if (!ports.windows.isLive(source)) {
-              continue
+            if (ports.windows.isLive(source)) {
+              ports.windows.sendMoveFailed(source, {
+                workspaces: affectedWorkspaces,
+                targetWindowKey: failureTarget,
+                reason: failedReason
+              })
             }
-            const sourceReason =
-              reasonBySource.get(source) ??
-              (failedReason === 'unsaved_browser_page'
-                ? 'other_window_unsaved_browser_page'
-                : failedReason)
-            ports.windows.sendMoveFailed(source, {
-              workspaces: affectedWorkspaces,
-              targetWindowKey: failureTarget,
-              reason: sourceReason,
-              ...(sourceReason === 'unsaved_browser_page' && params.retry
-                ? { retry: params.retry }
-                : {})
-            })
           }
           return { ok: false, code: 'commit_failed' }
         }
       }
       if (params.beforeCommit && !params.beforeCommit()) {
         return { ok: false, code: 'commit_failed' }
-      }
-      if (checkProtected && params.getClosingWindows && ports.windows.hasSyncProtectedClientPages) {
-        const protectedSources = [...params.getClosingWindows()].filter(
-          (source) =>
-            !skipQuiesceForWindows?.has(source) &&
-            ports.windows.isLive(source) &&
-            ports.windows.hasSyncProtectedClientPages?.(source) === true
-        )
-        if (protectedSources.length > 0) {
-          settled = true
-          deliverHeldInputToCurrentOwners(state, ports, heldInputByPty, deliveredHeldPtys)
-          abortQuiescedTransfers(ports, quiescedTransfers)
-          const failureTarget = targetWindowKey ?? changesToQuiesce[0]?.toWindowKey ?? ''
-          const affectedWorkspaces = [
-            ...new Set([
-              ...changesToQuiesce.map((c) => c.workspace),
-              ...quiescedTransfers.flatMap((t) => t.workspaces)
-            ])
-          ]
-          const protectedSet = new Set(protectedSources)
-          const notifySources = new Set([
-            ...protectedSources,
-            ...quiescedTransfers.map((t) => t.sourceKey)
-          ])
-          for (const source of notifySources) {
-            if (!ports.windows.isLive(source)) {
-              continue
-            }
-            const isProtected = protectedSet.has(source)
-            ports.windows.sendMoveFailed(source, {
-              workspaces: affectedWorkspaces,
-              targetWindowKey: failureTarget,
-              reason: isProtected ? 'unsaved_browser_page' : 'other_window_unsaved_browser_page',
-              ...(isProtected && params.retry ? { retry: params.retry } : {})
-            })
-          }
-          return { ok: false, code: 'commit_failed' }
-        }
       }
       const attempt = commit({
         heldInputByPty,

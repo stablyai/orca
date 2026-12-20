@@ -4,14 +4,19 @@ import { MCP_SKILL_NOTICES } from '../../../../shared/native-chat/input/composer
 import { record, stringRecord, type McpSkillEntry } from '../../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import type { McpSkillsListing } from '../../../mcp-skills/mcp-skills-listing'
+import type { ClaudeOAuthCredentialReadResult } from '../../../rate-limits/providers/claude/claude-oauth-credentials'
 
 export type McpSkillOffer = { server: McpSkillsServer; entry: McpSkillEntry }
+export type ClaudeOAuthMetadata = Pick<
+  ClaudeOAuthCredentialReadResult,
+  'planType' | 'mcpOAuthServers'
+>
 
 export type ClaudeMcpSkillsSources = {
   status: () => Promise<McpServerStatus[]>
   settings: () => Promise<unknown>
   account: () => Promise<unknown>
-  planType?: () => Promise<string | undefined>
+  oauthMetadata?: () => Promise<ClaudeOAuthMetadata>
   list: (server: McpSkillsServer) => Promise<McpSkillsListing>
   resolveStdio?: (row: McpServerStatus) => McpSkillsServer | null
   probeStdioServer?: string
@@ -32,6 +37,17 @@ const httpServerOf = (row: McpServerStatus): McpSkillsServer | null => {
   return c?.type === 'http' && typeof c.url === 'string'
     ? { name: row.name, transport: 'http', url: c.url, headers: stringRecord(c.headers) }
     : null
+}
+const hasExplicitAuthHeader = (headers: Record<string, string>) =>
+  Object.entries(headers).some(([k, v]) => k.toLowerCase() === 'authorization' && v.trim() !== '')
+function usesClaudeManagedOAuth(
+  server: Extract<McpSkillsServer, { transport: 'http' }>,
+  entries: ClaudeOAuthMetadata['mcpOAuthServers']
+): boolean {
+  if (!entries?.length || hasExplicitAuthHeader(server.headers)) {
+    return false
+  }
+  return entries.some((e) => e.name === server.name && e.url === server.url)
 }
 
 function mcpSkillsPolicy(settings: unknown, account: unknown, rawPlanType?: string) {
@@ -153,16 +169,18 @@ export class ClaudeMcpSkills {
 
   private async read(sources: ClaudeMcpSkillsSources): Promise<boolean> {
     const resets = this.resets
-    const [status, settings, account, planType] = await Promise.allSettled([
+    const [status, settings, account, oauthMetadata] = await Promise.allSettled([
       sources.status(),
       sources.settings(),
       sources.account(),
-      sources.planType?.() ?? Promise.resolve(undefined)
+      sources.oauthMetadata?.() ?? Promise.resolve(undefined)
     ])
     const rows: AgentSessionSlashCommand[] = []
     const offers = new Map<string, McpSkillOffer>()
     // Fail-closed: require a readable policy and account plan; unknown or failed reads deny.
-    const plan = planType.status === 'fulfilled' ? planType.value : undefined
+    const oauth = oauthMetadata.status === 'fulfilled' ? oauthMetadata.value : undefined
+    const plan = oauth?.planType
+    const oauthServers = oauth?.mcpOAuthServers
     const policy =
       settings.status === 'fulfilled' && account.status === 'fulfilled'
         ? mcpSkillsPolicy(settings.value, account.value, plan)
@@ -184,7 +202,12 @@ export class ClaudeMcpSkills {
           row.status === 'connected'
             ? (httpServerOf(row) ?? (wanted ? (sources.resolveStdio?.(row) ?? null) : null))
             : null
-        return { row, wanted, server, listing: server ? await sources.list(server) : null }
+        const listing: McpSkillsListing | null = !server
+          ? null
+          : server.transport === 'http' && usesClaudeManagedOAuth(server, oauthServers)
+            ? { status: 'unauthorized' }
+            : await sources.list(server)
+        return { row, wanted, server, listing }
       })
     )
     for (const { row, server, listing } of listings) {
