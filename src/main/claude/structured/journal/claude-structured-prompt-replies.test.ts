@@ -68,6 +68,20 @@ describe('Claude question replies', () => {
     })
   })
 
+  it('sends a single-select pick and its note together', () => {
+    const { prompt, questions } = askUserQuestion()
+    const answers = structuredQuestionAnswers(questions, [
+      { indices: [1], other: 'for tests' },
+      { indices: [], other: '' },
+      { indices: [], other: '' }
+    ])
+
+    expect(isValidAgentSessionQuestionAnswers(questions, answers!)).toBe(true)
+    expect(buildClaudePromptReply(prompt, { kind: 'answers', answers: answers! })).toMatchObject({
+      updatedInput: { answers: { 'Which database?': 'SQLite, for tests' } }
+    })
+  })
+
   it('refuses a set with nothing answered', () => {
     const { prompt, questions } = askUserQuestion()
     const skipped = questions.map((question) => ({ questionId: question.id, optionIds: [] }))

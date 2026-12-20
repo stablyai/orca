@@ -232,10 +232,11 @@ export function isValidAgentSessionQuestionAnswers(
     if (answerCount === 0) {
       return question.skippable === true
     }
+    // A single pick may carry a note beside it; each host delivers the two the way it can.
     return (
       question.multiSelect ||
       answerCount === 1 ||
-      (answer.optionIds.length === 1 && !hasOther && attachments > 0)
+      (answer.optionIds.length === 1 && (hasOther || attachments > 0) && answerCount <= 2)
     )
   })
   return (

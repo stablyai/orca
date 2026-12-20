@@ -73,7 +73,11 @@ export function prepareCodexPromptAnswer(
     (decoded?.questionId
       ? (prompt.questionIdAliases.get(decoded.questionId) ?? decoded.questionId)
       : null) ?? (prompt.questionIds.length === 1 ? prompt.questionIds[0] : null)
-  const answer = decoded?.answer ?? optionId ?? ''
+  const picked = decoded?.answer ?? optionId ?? ''
+  const note = entry.other?.trim()
+  // Codex takes one string, so a pick and its note travel together.
+  const answer =
+    optionId !== undefined && note ? `${picked.replace(/[.。]$/, '')}, ${note}` : picked
   if (!questionId || !prompt.questionIds.includes(questionId)) {
     throw new Error(`The answer does not name a question on Codex item ${prompt.codexItemId}`)
   }

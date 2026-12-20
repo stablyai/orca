@@ -75,6 +75,44 @@ describe('acpFormElicitationPresentation', () => {
     })
   })
 
+  it('keeps a picked choice and puts its note in the text companion', () => {
+    const presentation = acpFormElicitationPresentation(droidForm())
+    expect(
+      presentation.reply({
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: ['o2'], other: 'but darker' },
+          { questionId: 'q2', optionIds: ['o1'] },
+          { questionId: 'q3', optionIds: ['o1'] },
+          { questionId: 'q4', optionIds: ['o1'] }
+        ]
+      })
+    ).toMatchObject({
+      action: 'accept',
+      content: { question_1: 'option_1', question_1_other: 'but darker' }
+    })
+  })
+
+  it('joins a pick and its note when a single-choice field has no text companion', () => {
+    const presentation = acpFormElicitationPresentation(
+      {
+        mode: 'form',
+        message: 'Configure the deploy',
+        requestedSchema: {
+          properties: { region: { type: 'string', title: 'Region', enum: ['us', 'eu'] } },
+          required: ['region']
+        }
+      },
+      { writeIns: true }
+    )
+    expect(
+      presentation.reply({
+        kind: 'answers',
+        answers: [{ questionId: 'q1', optionIds: ['o2'], other: 'closest to users' }]
+      })
+    ).toEqual({ action: 'accept', content: { region: 'eu, closest to users' } })
+  })
+
   it('sends write-in text only to the companion field when a choice field has one', () => {
     // Copilot write-ins meet a forwarded MCP form that pairs its choice fields with text companions.
     const presentation = acpFormElicitationPresentation(

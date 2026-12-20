@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { grokRequest } from './grok-requests'
+import { structuredQuestionAnswers } from '../../../shared/native-chat/input/questions/structured-agent-question-card'
 
 describe('Grok question replies', () => {
   const presentation = grokRequest('x.ai/ask_user_question', {
@@ -11,6 +12,7 @@ describe('Grok question replies', () => {
       { question: 'Which region?', options: [{ label: 'US' }] }
     ]
   })!
+  const questions = presentation.body.kind === 'question' ? presentation.body.questions! : []
 
   it('leaves skipped questions out of a partly answered reply, as Grok does', () => {
     expect(
@@ -26,6 +28,24 @@ describe('Grok question replies', () => {
       outcome: 'accepted',
       answers: { 'Which database?': 'SQLite', 'Which region?': 'Other' },
       annotations: { 'Which region?': { notes: 'EU' } }
+    })
+  })
+
+  it('keeps a picked choice as the answer and sends its note as the annotation', () => {
+    expect(
+      presentation.reply({
+        kind: 'answers',
+        // What the question card sends for a pick with a note beside it.
+        answers: structuredQuestionAnswers(questions, [
+          { indices: [1], other: 'for tests only' },
+          { indices: [], other: '' },
+          { indices: [], other: '' }
+        ])!
+      })
+    ).toEqual({
+      outcome: 'accepted',
+      answers: { 'Which database?': 'SQLite' },
+      annotations: { 'Which database?': { notes: 'for tests only' } }
     })
   })
 

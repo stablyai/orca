@@ -9,7 +9,7 @@ import {
   prepareCodexPromptAnswer
 } from './codex-structured-prompt-replies'
 
-function pick(options: { label: string; description?: string }[], index: number) {
+function pick(options: { label: string; description?: string }[], index: number, other?: string) {
   const params = {
     threadId: 'thread-1',
     turnId: 'turn-1',
@@ -23,7 +23,13 @@ function pick(options: { label: string; description?: string }[], index: number)
     method: CODEX_USER_INPUT_METHOD,
     params
   })
-  const answers = [{ questionId: question!.id, optionIds: [question!.options[index]!.id] }]
+  const answers = [
+    {
+      questionId: question!.id,
+      optionIds: [question!.options[index]!.id],
+      ...(other ? { other } : {})
+    }
+  ]
   return applyCodexPromptAnswer(
     prompt!,
     prepareCodexPromptAnswer(prompt!, { kind: 'answers', answers })
@@ -31,6 +37,12 @@ function pick(options: { label: string; description?: string }[], index: number)
 }
 
 describe('a picked Codex question option', () => {
+  it('sends its note after the pick', () => {
+    expect(
+      pick([{ label: 'SQLite', description: 'Embedded.' }, { label: 'Postgres' }], 0, 'for tests')
+    ).toEqual({ answers: { database: { answers: ['SQLite — Embedded, for tests'] } } })
+  })
+
   it('sends its description with its label', () => {
     const options = [
       { label: 'SQLite', description: 'Embedded' },

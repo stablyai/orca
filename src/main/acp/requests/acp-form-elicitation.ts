@@ -299,7 +299,9 @@ export function acpFormElicitationPresentation(
           values.push(OTHER_CHOICE)
         }
         if (writeIn && answer.other?.trim()) {
-          values.push(answer.other)
+          // A single choice with no text companion has one value, so a pick and its note join.
+          const joins = !question.multiSelect && values.length > 0
+          values[joins ? 0 : values.length] = joins ? `${values[0]}, ${answer.other}` : answer.other
         }
         if (question.multiSelect) {
           content[key] = values

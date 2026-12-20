@@ -199,7 +199,11 @@ function questionResponse(
     if (question.multiSelect === true) {
       answers[providerQuestionId] = [...selected, ...(other ? [other] : [])]
     } else {
-      const value = other || selected[0]
+      // Claude takes one string, so a pick and its note travel together.
+      const value =
+        other && selected[0]
+          ? `${selected[0].replace(/[.。]$/, '')}, ${other}`
+          : other || selected[0]
       if (!value || selected.length > 1) {
         throw new Error(`Grouped answer is invalid for question ${index + 1}`)
       }

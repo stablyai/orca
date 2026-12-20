@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { structuredQuestionAnswers } from './structured-agent-question-card'
+import { isValidAgentSessionQuestionAnswers } from '../../../agent-session/requests/prompts/agent-session-question-answer'
 import type { AgentJournalQuestion } from '../../../agent-session/journal/agent-session-journal-types'
 
 const question: AgentJournalQuestion = {
@@ -10,25 +11,13 @@ const question: AgentJournalQuestion = {
   freeTextQuestionId: 'q1'
 }
 
-// Hosts refuse a single-select answer that carries both a pick and typed text.
-it('sends a single-select pick and its note as one typed answer, and keeps them apart for multi-select', () => {
+it('keeps a single-select pick and its note as separate fields, as for multi-select', () => {
   const selection = [{ indices: [0], other: 'but wider' }]
 
-  expect(structuredQuestionAnswers([question], selection)).toEqual([
-    { questionId: 'q1', optionIds: [], other: 'Tabs, but wider' }
-  ])
-  expect(structuredQuestionAnswers([{ ...question, multiSelect: true }], selection)).toEqual([
-    { questionId: 'q1', optionIds: ['o1'], other: 'but wider' }
-  ])
-})
-
-it('keeps the picked option description in the combined answer, as a plain pick sends it', () => {
-  const described = {
-    ...question,
-    options: [{ id: 'o1', label: 'Tabs (Recommended)', description: ' Indent with tabs. ' }]
+  for (const multiSelect of [false, true]) {
+    const asked = { ...question, multiSelect }
+    const answers = structuredQuestionAnswers([asked], selection)
+    expect(answers).toEqual([{ questionId: 'q1', optionIds: ['o1'], other: 'but wider' }])
+    expect(isValidAgentSessionQuestionAnswers([asked], answers!)).toBe(true)
   }
-
-  expect(structuredQuestionAnswers([described], [{ indices: [0], other: 'but wider' }])).toEqual([
-    { questionId: 'q1', optionIds: [], other: 'Tabs — Indent with tabs, but wider' }
-  ])
 })
