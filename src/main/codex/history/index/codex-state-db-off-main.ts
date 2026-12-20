@@ -154,8 +154,7 @@ export function forgetCodexStateDbBackfillRead(codexHomePath: string): void {
 /** Checks backfill_state and which threadIds exist in Codex's threads table, off main. */
 export async function readCodexStateDbIndexedThreadsOffMain(
   codexHomePath: string,
-  threadIds: readonly string[],
-  options?: { includeMetadata: boolean }
+  threadIds: readonly string[]
 ): Promise<CodexStateDbIndexedThreadsResult> {
   const isWslHome = Boolean(parseWslUncPath(codexHomePath))
   if (isWslHome && (await dependencies.isDistroBlocked(codexHomePath))) {
@@ -166,8 +165,7 @@ export async function readCodexStateDbIndexedThreadsOffMain(
   const result = await dependencies.readIndexedThreadsWorker({
     codexHomePath,
     sqliteHomeEnv,
-    threadIds,
-    ...options
+    threadIds
   })
   return result ?? { kind: 'unreadable', error: 'Codex state reader did not answer' }
 }

@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { codexThreadMetadataSchema } from '../codex/history/index/codex-thread-metadata'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type {
   CodexStateDbBackfillPendingState,
@@ -56,11 +55,7 @@ export function parseCodexStateDbBackfillRead(value: unknown): CodexStateDbBackf
 
 const indexedThreadsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
-    z.object({
-      kind: z.literal('ok'),
-      indexedIds: z.array(z.string()),
-      metadata: z.array(codexThreadMetadataSchema).optional()
-    }),
+    z.object({ kind: z.literal('ok'), indexedIds: z.array(z.string()) }),
     z.object({ kind: z.literal('backfill-incomplete'), status: z.string() }),
     z.object({ kind: z.literal('missing') }),
     z.object({ kind: z.literal('unreadable'), error: z.string() })

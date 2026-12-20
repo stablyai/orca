@@ -1,5 +1,5 @@
 import {
-  codexThreadMetadataSchema,
+  isCodexThreadMetadata,
   codexThreadMetadataProjection,
   type CodexThreadMetadata
 } from './codex-thread-metadata'
@@ -233,11 +233,8 @@ export function readCodexStateDbIndexedThreads(
       for (const row of rows) {
         if (typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'string') {
           indexedIds.push(row.id.toLowerCase())
-          if (projection) {
-            const parsed = codexThreadMetadataSchema.safeParse(row)
-            if (parsed.success) {
-              metadata.push(parsed.data)
-            }
+          if (projection && isCodexThreadMetadata(row)) {
+            metadata.push(row)
           }
         }
       }

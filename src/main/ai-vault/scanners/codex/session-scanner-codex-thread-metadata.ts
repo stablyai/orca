@@ -7,7 +7,7 @@ import {
   normalizeRuntimePathForLocalPlatform
 } from '../../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { readCodexStateDbIndexedThreadsOffMain } from '../../../codex/history/index/codex-state-db-off-main'
+import { readCodexHistoryMetadata } from '../../../foreign-sqlite-readers/codex-history-metadata-reader'
 import type { CodexThreadMetadata } from '../../../codex/history/index/codex-thread-metadata'
 import { parseCodexRolloutThreadId } from '../../../codex/history/rollouts/codex-rollout-thread-id'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
@@ -80,16 +80,12 @@ export function createCodexThreadLookup(platform: NodeJS.Platform, signal?: Abor
   let groups = new Map<string, ThreadBatch>()
   const unavailable = new Set<string>()
   async function read(home: string, ids: Set<string>): Promise<Map<string, CodexThreadMetadata>> {
-    const result = await withTimeout(
-      readCodexStateDbIndexedThreadsOffMain(home, [...ids], { includeMetadata: true }),
-      500,
-      null
-    )
-    if (result?.kind !== 'ok' || !result.metadata) {
+    const result = await withTimeout(readCodexHistoryMetadata(home, [...ids]), 500, null)
+    if (!result) {
       unavailable.add(home)
       return new Map()
     }
-    return new Map(result.metadata.map((row) => [row.id.toLowerCase(), row]))
+    return new Map(result.map((row) => [row.id.toLowerCase(), row]))
   }
   return async (
     candidate: SessionFileCandidate,

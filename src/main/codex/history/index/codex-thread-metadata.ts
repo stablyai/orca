@@ -1,17 +1,28 @@
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+export type CodexThreadMetadata = {
+  id: string
+  rolloutPath: string
+  cwd: string
+  title: string | null
+  updatedAtMs: number
+}
 
-export const codexThreadMetadataSchema = lazyZodSchema(() =>
-  z.object({
-    id: z.string(),
-    rolloutPath: z.string(),
-    cwd: z.string(),
-    title: z.string().nullable(),
-    updatedAtMs: z.number()
-  })
-)
-
-export type CodexThreadMetadata = z.infer<typeof codexThreadMetadataSchema>
+export function isCodexThreadMetadata(value: unknown): value is CodexThreadMetadata {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    typeof value.id === 'string' &&
+    'rolloutPath' in value &&
+    typeof value.rolloutPath === 'string' &&
+    'cwd' in value &&
+    typeof value.cwd === 'string' &&
+    'title' in value &&
+    (value.title === null || typeof value.title === 'string') &&
+    'updatedAtMs' in value &&
+    typeof value.updatedAtMs === 'number' &&
+    Number.isFinite(value.updatedAtMs)
+  )
+}
 
 /** Codex also stores the opening prompt in title when the user has not named the thread. */
 export function codexThreadMetadataProjection(rows: readonly unknown[]): string | null {
