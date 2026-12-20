@@ -70,19 +70,25 @@ export async function copyFileToOsClipboard(
   }
 }
 
+let latestRemoteUrlCopy = 0
+
 export async function copyRemoteFileUrl(node: TreeNode, worktreeId: string): Promise<void> {
+  const request = ++latestRemoteUrlCopy
   try {
     const guard = captureFileExplorerOperationGuard(worktreeId, node.operationOwner)
-    const resolved = resolveRemoteFileUrlTarget(
-      useAppStore.getState(),
-      {
-        worktreeId,
-        filePath: node.path,
-        relativePath: node.relativePath,
-        runtimeEnvironmentId: runtimeTargetEnvironmentId(guard.route.target)
-      },
-      node.relativePath
-    )
+    const file = {
+      worktreeId,
+      filePath: node.path,
+      relativePath: node.relativePath,
+      runtimeEnvironmentId: runtimeTargetEnvironmentId(guard.route.target)
+    }
+    const resolveTarget = () => {
+      const state = useAppStore.getState()
+      return state.activeWorktreeId === worktreeId
+        ? resolveRemoteFileUrlTarget(state, file, node.relativePath)
+        : null
+    }
+    const resolved = resolveTarget()
     if (!resolved || (resolved.git.target.kind === 'local' && resolved.git.connectionId)) {
       return
     }
@@ -92,7 +98,7 @@ export async function copyRemoteFileUrl(node: TreeNode, worktreeId: string): Pro
       relativePath: resolved.relativePath,
       line: 1
     })
-    if (!url) {
+    if (!url || request !== latestRemoteUrlCopy) {
       return
     }
     const link = new URL(url)
@@ -101,8 +107,22 @@ export async function copyRemoteFileUrl(node: TreeNode, worktreeId: string): Pro
     }
     link.hash = ''
     guard.assertCurrent()
+    // A folder can keep the same host while a different child repo takes over the path.
+    const current = resolveTarget()
+    if (
+      !current ||
+      current.git.worktreeId !== resolved.git.worktreeId ||
+      current.git.worktreePath !== resolved.git.worktreePath ||
+      current.git.connectionId !== resolved.git.connectionId ||
+      current.relativePath !== resolved.relativePath
+    ) {
+      return
+    }
     await window.api.ui.writeClipboardText(link.href)
   } catch {
+    if (request !== latestRemoteUrlCopy) {
+      return
+    }
     toast.error(
       translate(
         'auto.components.editor.richMarkdownLinkClipboard.copyLinkFailed',
