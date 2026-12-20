@@ -1,3 +1,4 @@
+import { agyProfileRoutingEnabled } from '../../../../shared/shell/launch/agents/agy-shell-function'
 import { parentPort, workerData } from 'node:worker_threads'
 import {
   runCodexHookPassRequest,
@@ -41,6 +42,9 @@ export function handleCodexProjectTrustRequest(
         removeOrcaCreatedProjectTrust(request.configPath, request.projectPath, request.ledgerPath)
         return { id: request.id, ok: true }
       case 'removeAntigravityOwned':
+        if (agyProfileRoutingEnabled()) {
+          throw new Error('External Antigravity trust removal is disabled.')
+        }
         removeOrcaCreatedAntigravityTrust(request.ledgerPath, request.workspacePath)
         return { id: request.id, ok: true }
       case 'removeAntigravityProfileOwned':

@@ -82,6 +82,7 @@ export async function buildPtyIpcSpawnOptions(
         isDaemonHostSpawn: ctx.isDaemonHostSpawn,
         spawnOptions: launch.spawnOptions,
         resolvedRoute: launch.antigravityInteractiveRoute,
+        inlineEnv: launch.inlineEnv,
         onAccountPrepared: (accountId, selectionRevision) => {
           ctx.antigravityLaunchAccountId = accountId
           ctx.antigravityLaunchSelectionRevision = selectionRevision

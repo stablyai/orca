@@ -72,7 +72,7 @@ export type PtySpawnLaunchOptionsInput = {
   /** Host history is sampled before preparation; otherwise read it after OpenCode preparation. */
   historyIsolationEnabled?: boolean
   headlessHost?: boolean
-  getSettings?: () => Partial<GlobalSettings> | undefined
+  getSettings?: () => GlobalSettings | undefined
   store: TrustInput['store']
   claudeAuth: TrustInput['claudeAuth']
 }
@@ -199,7 +199,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
         : command
   }
   const trustWrite = applyAgentWorkspaceTrustToSpawn({
-    launchAgent: args.launchAgent,
+    launchAgent: agy.managedRoute ? 'antigravity' : args.launchAgent,
     worktreeId: args.worktreeId,
     trustWorktreeId: args.trustWorktreeId,
     cwd: input.cwd,
@@ -251,7 +251,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     env,
     launchCommand,
     terminalMcp: mcp.pane,
-    antigravityInteractiveRoute: agy.interactiveRoute
+    antigravityInteractiveRoute: agy.interactiveRoute,
+    inlineEnv: agy.inlineEnv
   }
 }
 

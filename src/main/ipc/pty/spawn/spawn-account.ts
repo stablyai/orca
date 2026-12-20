@@ -3,7 +3,11 @@ import { launchTokenHash } from '../../../../shared/agent-hook-listener/transpor
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
-import { recordTerminalPaneAccount } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
+import { matchTerminalPaneAccount } from '../../../runtime/terminal/identity/terminal-pane-account-match'
+import {
+  peekTerminalPaneAccount,
+  recordTerminalPaneAccount
+} from '../../../runtime/terminal/identity/terminal-pane-account-registry'
 import { resolveLaunchedAgent } from '../../../runtime/terminal/launch/runtime-agent-launch-resolution'
 import type { PtySpawnCommitState } from './spawn-commit-assembly'
 
@@ -30,15 +34,30 @@ export function publishSpawnAccount(
   launchToken?: string
 ): void {
   const { args, result, antigravityLaunchAccountId } = state
+  const isolatedAgy = agyProfileRoutingEnabled()
   if (result.isReattach || state.stablePaneOwner) {
+    if (isolatedAgy && paneKey && result.isReattach && !args.connectionId) {
+      const saved = peekTerminalPaneAccount(result.id)
+      const match = matchTerminalPaneAccount(saved, {
+        provider: 'antigravity',
+        paneKey,
+        incarnationId: result.incarnationId,
+        launchTokenHash: launchTokenHash(launchToken)
+      })
+      if (match.matched && match.accountId) {
+        state.deps.runtime?.noteAntigravityTerminalLaunched?.(
+          result.id,
+          match.accountId,
+          saved?.sessionId ?? null
+        )
+      }
+    }
     return
   }
-  const isolatedAgy = agyProfileRoutingEnabled()
-  const resolvedProvider = resolveLaunchedAgent(state.launchCommand, args.launchAgent)
   const provider =
-    resolvedProvider === null && isolatedAgy && antigravityLaunchAccountId !== undefined
+    isolatedAgy && antigravityLaunchAccountId !== undefined
       ? 'antigravity'
-      : resolvedProvider
+      : resolveLaunchedAgent(state.launchCommand, args.launchAgent)
   const resume =
     !resumeArgvDropped && provider === args.launchAgent
       ? normalizeAgentProviderSession(args.resumeProviderSession)

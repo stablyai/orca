@@ -27,7 +27,6 @@ const hostBackend = (home: string) => createAntigravityHostCredentialBackend(hom
 let service: AntigravityAccountService | null = null
 let driftSyncDirty = false
 const wslServices = new Map<string, AntigravityAccountService>()
-const readOnlyWslServices = new Map<string, AntigravityAccountService>()
 let accountSwitchingEnabled = () => false
 
 const rejectReadOnlyWslMutation = async (): Promise<never> => {
@@ -139,17 +138,12 @@ export async function getAntigravityAccountService(
 ): Promise<AntigravityAccountService> {
   if (target.runtime === 'wsl') {
     const distro = await resolveWslAccountDistro(target.wslDistro)
-    const key = distro.toLowerCase()
     if (agyProfileRoutingEnabled()) {
-      let readOnlyService = readOnlyWslServices.get(key)
-      if (!readOnlyService) {
-        readOnlyService = new ReadOnlyWslAntigravityAccountService(
-          createReadOnlyAntigravityWslCredentialBackend(distro)
-        )
-        readOnlyWslServices.set(key, readOnlyService)
-      }
-      return readOnlyService
+      return new ReadOnlyWslAntigravityAccountService(
+        createReadOnlyAntigravityWslCredentialBackend(distro)
+      )
     }
+    const key = distro.toLowerCase()
     let wslService = wslServices.get(key)
     if (!wslService) {
       wslService = createService(

@@ -1,16 +1,22 @@
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import type * as AppEnvironment from '../../../../shared/app-lifecycle/app-environment'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/native-account-launch'
+import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
+import { createRuntimePtySpawnState } from '../runtime/spawn-state'
+import { createPtyIpcSpawnState } from '../ipc/spawn-state'
+import { buildRuntimePtySpawnOptions } from '../runtime/spawn-options'
+import { buildPtyIpcSpawnOptions } from '../ipc/spawn-options'
+import { makeRuntimePtySpawnTestDeps } from '../runtime/spawn-preflight-test-deps-fixture'
 import {
   ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME,
   antigravityProfileDir
 } from '../../../antigravity/profiles/antigravity-profile-paths'
 import type * as AgyShell from '../../../../shared/shell/launch/agents/agy-shell-function'
-import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
 import { createPersistedPaneAccountOps } from '../../../runtime/terminal/identity/terminal-pane-account-match'
 import {
   flushTerminalPaneAccounts,
@@ -34,7 +40,11 @@ import {
 import { publishSpawnAccount } from './spawn-account'
 
 let dir: string
-let isolatedAgy = false
+const gate = vi.hoisted(() => ({ enabled: false }))
+vi.mock('../../../../shared/app-lifecycle/app-environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof AppEnvironment>()),
+  getAppEnvironment: () => ({ getPath: () => dir })
+}))
 vi.mock('../../../codex/configuration/homes/codex-home-paths', () => ({
   getOrcaUserDataPath: () => dir
 }))
@@ -46,15 +56,16 @@ vi.mock('../../../antigravity/profiles/agy-headless-launch', () => ({
 }))
 vi.mock('../../../../shared/shell/launch/agents/agy-shell-function', async (importOriginal) => {
   const actual = await importOriginal<typeof AgyShell>()
-  return { ...actual, agyProfileRoutingEnabled: () => isolatedAgy }
+  return { ...actual, agyProfileRoutingEnabled: () => gate.enabled }
 })
 beforeEach(() => {
-  isolatedAgy = false
+  gate.enabled = false
   dir = mkdtempSync(join(tmpdir(), 'orca-spawn-account-'))
 })
 afterEach(async () => {
   await flushTerminalPaneAccounts()
   resetTerminalPaneAccountRegistryForTests()
+  vi.unstubAllEnvs()
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -239,155 +250,137 @@ it.each([false, true])('moves a limited Claude pane (persisted %s)', async (pers
   })
 })
 
-function seedManagedProfiles(root: string, ids: readonly string[], selectedAccountId: string) {
-  const profilesRoot = join(root, 'antigravity-profiles')
-  const accounts = ids.map((id) => {
-    const p = antigravityProfileDir(root, id)
-    const app = join(p, ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME)
-    mkdirSync(app, { recursive: true, mode: 0o700 })
-    for (const d of [profilesRoot, p, app]) {
-      chmodSync(d, 0o700)
-    }
-    return {
-      id,
-      email: `${id}@example.test`,
-      subject: `sub-${id}`,
-      authMethod: 'oauth-personal',
-      needsReauth: false,
-      createdAt: 1,
-      updatedAt: 1
-    }
-  })
-  const payload = JSON.stringify({ revision: '1', selectedAccountId, accounts })
-  writeFileSync(join(profilesRoot, '.accounts.json'), payload, { mode: 0o600 })
-}
+const config = (pin: string) => ({
+  agentCommand: 'agy',
+  agentArgs: '',
+  agentEnv: { ORCA_AGY_PIN: pin }
+})
 
-it('attributes isolated managed pins through assembly, trust, selection changes, and default/foreign routes', async () => {
-  isolatedAgy = true
-  seedManagedProfiles(dir, ['acct-a', 'acct-b', 'acct-c'], 'acct-a')
+it('uses the effective IPC pin despite foreign HOME, ADC and a competing launch plan', async () => {
+  gate.enabled = true
+  vi.stubEnv('HOME', dir)
   const ws = join(dir, 'workspace')
-  mkdirSync(ws, { recursive: true })
-  const cfg = { agentCommand: 'agy', agentArgs: '', agentEnv: { ORCA_AGY_PIN: 'id:acct-b' } }
-  const runAsm = (command: string, launchConfig?: typeof cfg) =>
-    assemblePtySpawnLaunchOptions({
-      args: {
-        cols: 80,
-        rows: 24,
-        launchAgent: 'antigravity',
-        command,
-        worktreeId: 'folder:w1',
-        env: { AGY_ADC_AUTH: '1' },
-        launchConfig
-      },
-      env: { AGY_ADC_AUTH: '1' },
-      envToDelete: [],
-      launchCommand: command,
-      launchConfig,
-      cwd: ws,
-      isDaemonHostSpawn: false,
-      preAdoptedStablePane: false,
-      isNewSession: true,
-      codexRuntime: 'host',
-      expectedWslDistro: null,
-      requestedAgentTeamsPath: undefined,
-      selectedCodexHomePath: null,
-      shellOverride: '/bin/sh',
-      paneKey: PANE_KEY,
-      sessionId: 'sess-iso',
-      spawnIntent: undefined,
-      getSettings: () => ({ agentWorkspaceTrustEnabled: true }),
-      store: { getFolderWorkspace: (id) => (id === 'w1' ? { folderPath: ws } : undefined) },
-      claudeAuth: null
-    })
-  const prep = async (
-    over: Partial<Parameters<typeof prepareAntigravityAccountForSpawnOptions>[0]>
-  ) => {
-    let out: { accountId?: string; revision?: number } = {}
-    await prepareAntigravityAccountForSpawnOptions({
-      launchAgent: 'antigravity',
-      command: 'agy',
-      connectionId: null,
-      isWsl: false,
-      env: {},
-      envToDelete: [],
-      isDaemonHostSpawn: false,
-      spawnOptions: {},
-      onAccountPrepared: (accountId, revision) => {
-        out = { accountId, revision }
-      },
-      ...over
-    })
-    return out
+  mkdirSync(ws)
+  const profile = antigravityProfileDir(dir, 'acct-b')
+  const app = join(profile, ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME)
+  mkdirSync(app, { recursive: true, mode: 0o700 })
+  const account = {
+    id: 'acct-b',
+    email: 'b@example.test',
+    subject: 'sub-b',
+    authMethod: 'oauth-personal',
+    needsReauth: false,
+    createdAt: 1,
+    updatedAt: 1
   }
-  const noted: unknown[] = []
+  writeFileSync(
+    join(dir, 'antigravity-profiles', '.accounts.json'),
+    JSON.stringify({ revision: '1', selectedAccountId: null, accounts: [account] }),
+    { mode: 0o600 }
+  )
   const deps = {
-    sendPtySpawnedToRenderer: () => {},
-    runtime: {
-      noteAntigravityTerminalLaunched: (...a: [string, string, string | null]) => void noted.push(a)
+    ...makeRuntimePtySpawnTestDeps(),
+    getSettings: () => ({ ...getDefaultSettings(dir), agentWorkspaceTrustEnabled: true }),
+    transitionSpawnHiddenRendererPtyDeliveryState: () => {},
+    syncPtyBackgroundedDelivery: () => {},
+    stopReplacedPty: async () => {}
+  }
+  const ctx = createPtyIpcSpawnState(deps, {
+    cols: 80,
+    rows: 24,
+    launchAgent: 'codex',
+    command: 'agy',
+    worktreeId: `repo::${ws}`,
+    launchConfig: config('default')
+  })
+  ctx.effectiveLaunchConfig = config('id:acct-b')
+  ctx.launchCommand = 'agy'
+  ctx.env = { ORCA_PANE_KEY: PANE_KEY, HOME: join(dir, 'other'), AGY_ADC_AUTH: '1' }
+  ctx.isDaemonHostSpawn = true
+  await buildPtyIpcSpawnOptions(ctx, () => {})
+  ctx.finishTerminalInstall()
+  expect(ctx.launchCommand).toContain('id:acct-b')
+  expect(ctx.antigravityLaunchAccountId).toBe('acct-b')
+  expect(await agyTerminalIsForeign(PANE_KEY)).toBe(false)
+  expect(JSON.parse(readFileSync(join(app, 'settings.json'), 'utf8')).trustedWorkspaces).toEqual([
+    ws
+  ])
+  expect(() => readFileSync(join(dir, '.gemini', 'antigravity-cli', 'settings.json'))).toThrow(
+    /ENOENT/
+  )
+})
+
+it('restores only the matching managed incarnation after a competing plan', async () => {
+  gate.enabled = true
+  const noted: string[] = []
+  const state = {
+    ...spawn('codex', false),
+    launchCommand: '"$ORCA_AGY_LAUNCHER" __agy-profile id:b',
+    antigravityLaunchAccountId: 'b',
+    deps: {
+      sendPtySpawnedToRenderer: () => {},
+      runtime: { noteAntigravityTerminalLaunched: (_: string, id: string) => noted.push(id) }
     }
   }
-  const pub = (over: Partial<Parameters<typeof publishSpawnAccount>[0]>) =>
-    publishSpawnAccount({ ...spawn('antigravity', false), ...over, deps }, PANE_KEY, false, null)
-
-  const assembled = await runAsm('agy', cfg)
-  const bDir = antigravityProfileDir(dir, 'acct-b')
-  expect(assembled.launchCommand).toContain('id:acct-b')
-  expect(cfg.agentEnv.ORCA_AGY_PIN).toBe('id:acct-b')
-  expect(assembled.antigravityInteractiveRoute).toEqual({ accountId: 'acct-b', profileDir: bDir })
-  const cfgPath = (id: string) =>
-    join(antigravityProfileDir(dir, id), ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME, 'settings.json')
-  expect(JSON.parse(readFileSync(cfgPath('acct-b'), 'utf8')).trustedWorkspaces).toEqual([ws])
-  expect(() => readFileSync(cfgPath('acct-a'), 'utf8')).toThrow()
-
-  AGY_HOST_SELECTION.note({ selectedAccountId: 'acct-c', accounts: [] })
-  const p = await prep({
-    launchAgent: undefined,
-    command: assembled.spawnOptions.command,
-    env: { ...assembled.env, AGY_ADC_AUTH: '1' },
-    spawnOptions: assembled.spawnOptions,
-    resolvedRoute: assembled.antigravityInteractiveRoute
-  })
-  expect(p.accountId).toBe('acct-b')
-  AGY_HOST_SELECTION.note({ selectedAccountId: 'acct-a', accounts: [] })
-  pub({
-    ...spawn(undefined, false),
-    launchCommand: assembled.launchCommand,
-    antigravityLaunchAccountId: p.accountId,
-    antigravityLaunchSelectionRevision: p.revision
-  })
-  expect(noted).toEqual([[PTY_ID, 'acct-b', null]])
+  publishSpawnAccount(state, PANE_KEY, false, route)
   await flushTerminalPaneAccounts()
   resetTerminalPaneAccountRegistryForTests()
   await warmTerminalPaneAccounts()
-  expect(peekTerminalPaneAccount(PTY_ID)).toMatchObject({
-    provider: 'antigravity',
-    accountId: 'acct-b'
-  })
-
-  const def = await prep({ resolvedRoute: null })
-  expect(def.accountId).toBe('')
-  noted.length = 0
-  pub({ antigravityLaunchAccountId: def.accountId })
-  expect(noted).toEqual([[PTY_ID, '', null]])
-  expect(peekTerminalPaneAccount(PTY_ID)).toMatchObject({
-    provider: 'antigravity',
-    accountId: null
-  })
-  const adc = await prep({ env: { AGY_ADC_AUTH: '1' }, resolvedRoute: null })
-  expect(adc.accountId).toBeUndefined()
-
-  expect((await runAsm('my-wrapper')).antigravityInteractiveRoute).toBeUndefined()
-  pub({
-    result: { id: PTY_ID, incarnationId: 'new', isReattach: true },
-    antigravityLaunchAccountId: 'acct-c'
-  })
-  expect(peekTerminalPaneAccount(PTY_ID)).toMatchObject({
-    provider: 'antigravity',
-    accountId: null
-  })
-  pub({ launchCommand: undefined, antigravityLaunchAccountId: undefined })
-  expect(peekTerminalPaneAccount(PTY_ID)).toBeNull()
-  isolatedAgy = false
-  pub({ antigravityLaunchSelectionRevision: AGY_HOST_SELECTION.selectionRevision() - 1 })
-  expect(peekTerminalPaneAccount(PTY_ID)).toBeNull()
+  expect(peekTerminalPaneAccount(PTY_ID)).toMatchObject({ provider: 'antigravity', accountId: 'b' })
+  for (const incarnationId of ['other', 'new']) {
+    publishSpawnAccount(
+      {
+        ...state,
+        result: { id: PTY_ID, isReattach: true, incarnationId },
+        antigravityLaunchAccountId: 'c'
+      },
+      PANE_KEY,
+      false,
+      route
+    )
+  }
+  expect(noted).toEqual(['b', 'b'])
 })
+
+it.skipIf(process.platform === 'win32')(
+  'runtime attributes only interactive launches on the effective host login',
+  async () => {
+    gate.enabled = true
+    vi.stubEnv('HOME', dir)
+    vi.stubEnv('AGY_ADC_AUTH', '')
+    const run = async (command: string, adc = '', launchAgent?: 'antigravity') => {
+      const ctx = createRuntimePtySpawnState(makeRuntimePtySpawnTestDeps(), {
+        cols: 80,
+        rows: 24,
+        command,
+        launchAgent,
+        launchConfig: config('default')
+      })
+      ctx.launchCommand = command
+      ctx.isDaemonHostSpawn = true
+      ctx.env = { AGY_ADC_AUTH: adc, ORCA_PANE_KEY: PANE_KEY }
+      await buildRuntimePtySpawnOptions(ctx)
+      ctx.finishTerminalInstall()
+      expect(ctx.launchCommand).toContain('__agy-profile default')
+      expect(ctx.env?.AGY_ADC_AUTH).toBe(adc)
+      return ctx.antigravityLaunchAccountId
+    }
+    for (const command of [
+      'agy -p hi',
+      'agy --print hi',
+      'agy usage',
+      'AGY_ADC_AUTH=1 agy',
+      'HOME=/other agy',
+      'env -i agy',
+      'HOME=$OTHER agy',
+      'DBUS_SESSION_BUS_ADDRESS=unix:path=/other agy'
+    ]) {
+      expect(await run(command), command).toBeUndefined()
+    }
+    expect(await run('agy -p hi', '', 'antigravity')).toBeUndefined()
+    expect(await run('agy --prompt-interactive usage')).toBe('')
+    expect(await run('agy -- -p')).toBe('')
+    expect(await run('env -u AGY_ADC_AUTH agy', '1')).toBe('')
+    expect(await run('agy', '1')).toBeUndefined()
+  }
+)

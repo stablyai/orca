@@ -6,14 +6,16 @@ import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { privateEntry } from '../../antigravity/antigravity-private-file'
 import {
-  ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME,
   antigravityProfileDir,
   antigravityProfilesRoot,
   isValidAntigravityAccountId,
   profileContext
 } from '../../antigravity/profiles/antigravity-profile-paths'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
-import { createAgentTrustOwnershipLedger } from './agent-trust-ownership-ledger'
+import {
+  createAgentTrustOwnershipLedger,
+  type CreatedTrustRecord
+} from './agent-trust-ownership-ledger'
 import {
   managedAntigravitySettingsPath,
   removeManagedAntigravityWorkspaceTrust
@@ -58,76 +60,61 @@ function removeEntry(settingsPath: string, entry: string): void {
   }
 }
 
-function extractExactManagedAccountId(userDataDir: string, settingsPath: string): string | null {
-  const root = antigravityProfilesRoot(userDataDir)
-  const parts = relative(root, settingsPath).split(sep)
-  if (
-    parts.length !== 3 ||
-    parts[1] !== ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME ||
-    parts[2] !== 'settings.json' ||
-    !isValidAntigravityAccountId(parts[0])
-  ) {
-    return null
-  }
-  const accountId = parts[0]
-  return managedAntigravitySettingsPath(userDataDir, accountId) === settingsPath ? accountId : null
-}
-
-async function hasCaseAliasProfileDir(root: string, accountId: string): Promise<boolean> {
-  const rootEntry = await privateEntry(root)
-  if (!rootEntry) {
-    return false
-  }
-  const lower = accountId.toLowerCase()
-  const entries = await readdir(root)
-  return entries.some((name) => name !== accountId && name.toLowerCase() === lower)
-}
-
-/**
- * Worker-only isolated removal: validates every candidate against the trusted profile userData root
- * before any filesystem access, edits only committed private settings, and ignores external rows.
- */
 export async function removeOrcaCreatedAntigravityProfileTrust(
   ledgerPath: string,
   workspacePath: string,
-  profileUserDataDir: string
+  data: string
 ): Promise<void> {
   assert(
-    typeof profileUserDataDir === 'string' && isAbsolute(profileUserDataDir),
-    'Isolated Antigravity trust removal requires an absolute profile userData directory.'
+    typeof data === 'string' && isAbsolute(data) && !/^[\\/]{2}/.test(data),
+    'Expected local absolute profile directory.'
   )
-  const userHome = homedir()
-  await profileContext(profileUserDataDir, userHome)
   const ownership = createAgentTrustOwnershipLedger(
     () => ledgerPath,
-    (projectPath) => resolve(projectPath)
+    (p) => resolve(p)
   )
-  for (const settingsPath of ownership.listConfigFiles(workspacePath)) {
-    const accountId = extractExactManagedAccountId(profileUserDataDir, settingsPath)
-    const written = accountId ? ownership.getWritten(settingsPath, workspacePath) : null
-    if (!accountId || written === null) {
-      continue
-    }
+  const root = antigravityProfilesRoot(data)
+  const candidates = ownership.listRecords(workspacePath).flatMap((record) => {
+    const id = relative(root, record.configPath).split(sep)[0]
+    return isValidAntigravityAccountId(id) &&
+      managedAntigravitySettingsPath(data, id) === record.configPath
+      ? [{ id, record }]
+      : []
+  })
+  if (!candidates.length) {
+    return
+  }
+  const generation = async () => {
+    const entry = await privateEntry(root)
+    return entry && [entry.dev, entry.ino, entry.ctimeNs, entry.mtimeNs].join('-')
+  }
+  const initial = await generation()
+  const checkRoot = async () => assert.equal(await generation(), initial)
+  await profileContext(data, homedir())
+  await checkRoot()
+  const names = new Set(initial ? await readdir(root) : [])
+  const folded = new Set([...names].map((name) => name.toLowerCase()))
+  const forget: CreatedTrustRecord[] = []
+  for (const { id, record } of candidates) {
     try {
-      const { root } = await profileContext(profileUserDataDir, userHome)
-      const profileDir = antigravityProfileDir(profileUserDataDir, accountId)
-      if (!(await privateEntry(profileDir))) {
-        if (await hasCaseAliasProfileDir(root, accountId)) {
+      if (names.has(id)) {
+        await checkRoot()
+        const removed = await removeManagedAntigravityWorkspaceTrust(
+          antigravityProfileDir(data, id),
+          record.written,
+          checkRoot
+        )
+        if (!removed) {
           continue
         }
-      } else {
-        await removeManagedAntigravityWorkspaceTrust({
-          userDataDir: profileUserDataDir,
-          accountId,
-          writtenEntry: written
-        })
+      } else if (folded.has(id.toLowerCase())) {
+        continue
       }
-      ownership.apply({
-        forget: [{ configPath: settingsPath, projectPath: workspacePath, written }]
-      })
+      forget.push(record)
     } catch (error) {
-      // Why: keep the record so a later removal can retry an unreadable or unstable profile.
       console.warn('[antigravity-trust] Failed to remove an Orca-created trust entry:', error)
     }
   }
+  await checkRoot()
+  ownership.apply({ forget })
 }

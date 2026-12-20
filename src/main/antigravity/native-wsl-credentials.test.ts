@@ -341,6 +341,12 @@ it('isolated Windows-to-WSL factory and usage recorder stay read-only and bypass
     const { getAntigravityAccountService: getSvc } = await import('./native-account-host')
     const { createAntigravityAccountUsageRecorder: makeRec } =
       await import('../rate-limits/providers/antigravity/antigravity-account-usage')
+    for (let i = 0; i < 100; i++) {
+      const target = { runtime: 'wsl' as const, wslDistro: `FakeDistro${i}` }
+      const first = await getSvc(target)
+      expect(await getSvc(target)).not.toBe(first)
+      await expect(first.prepareForLaunch()).rejects.toThrow(/unavailable/)
+    }
     const svc = await getSvc({ runtime: 'wsl', wslDistro: 'Ubuntu' })
     expect(await svc.readSelection()).toEqual({ selectedAccountId: null, accountIds: [] })
     expect(await svc.listAccounts()).toMatchObject({

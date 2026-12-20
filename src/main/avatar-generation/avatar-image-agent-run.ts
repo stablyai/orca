@@ -154,16 +154,13 @@ export async function runAvatarImageAgent(input: {
       return { ok: false, error: signal.aborted ? 'canceled' : 'failed' }
     }
     if (agent === 'antigravity') {
-      const privateProfile =
-        managed && 'profileDir' in managed && managed.profileDir && managed.profileIdentity
-          ? { profileDir: managed.profileDir, profileIdentity: managed.profileIdentity }
-          : undefined
+      const privateProfile = managed && 'profileDir' in managed ? managed.profileDir : undefined
       // Snapshot pre-existing conversations before spawning agy so only newly created ones are owned.
       antigravitySnapshot = await snapshotAntigravityPreRun(env, privateProfile)
       if (!antigravitySnapshot.ok) {
         return { ok: false, error: 'failed' }
       }
-      if (!agyProfileRoutingEnabled() || privateProfile) {
+      if (!agyProfileRoutingEnabled()) {
         antigravityCleanupSnapshot = antigravitySnapshot
       }
     }

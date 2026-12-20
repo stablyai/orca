@@ -1,10 +1,9 @@
 // Per-run ownership proof and realpath containment for headless Antigravity avatar runs.
-import { constants, type Stats } from 'node:fs'
+import { constants } from 'node:fs'
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { antigravityUserHome } from '../antigravity/antigravity-chat-user-skills'
-import { profileDirectoryIdentity } from '../antigravity/profiles/antigravity-profile-paths'
 import { createdAtOrAfterSnapshot, isDirectChildInRoot } from './avatar-image-file-read'
 import {
   antigravityConversationIds,
@@ -20,8 +19,6 @@ export type SubdirInspect =
   | { status: 'invalid' }
   | ({ status: 'ok' } & DirObservation)
 
-export type AntigravityPrivateProfileTarget = { profileDir: string; profileIdentity: string }
-
 export type AntigravityPreRunSnapshot =
   | { ok: false; reason: string }
   | {
@@ -29,7 +26,6 @@ export type AntigravityPreRunSnapshot =
       startedAtMs: number
       userHome: string
       geminiDir: string
-      privateProfileIdentity?: string
       geminiAtStart: DirIdentity | null
       homeAtStart: DirIdentity | null
       brainAtStart: DirIdentity | null
@@ -57,8 +53,17 @@ export function sameDirIdentity(expected: DirIdentity, actual: DirIdentity): boo
 }
 
 /** Observes a directory's canonical path and inode consistently from the same filesystem object. */
-async function observeDirectory(path: string, followSymlink: boolean): Promise<SubdirInspect> {
-  const verifyRealMatches = async (stats: Stats): Promise<SubdirInspect> => {
+async function observeDirectory(
+  path: string,
+  followSymlink: boolean
+): Promise<{ status: 'missing' } | { status: 'invalid' } | ({ status: 'ok' } & DirObservation)> {
+  const verifyRealMatches = async (stats: {
+    isDirectory(): boolean
+    dev: number
+    ino: number
+    birthtimeMs: number
+    mtimeMs: number
+  }): Promise<{ status: 'invalid' } | ({ status: 'ok' } & DirObservation)> => {
     const realPath = stats.isDirectory() ? await realpath(path).catch(() => null) : null
     const after = realPath ? await lstat(realPath).catch(() => null) : null
     if (
@@ -151,10 +156,12 @@ function failSnapshot(reason: string): AntigravityPreRunSnapshot {
 }
 
 function makeSnapshot(
-  base: Pick<
-    Extract<AntigravityPreRunSnapshot, { ok: true }>,
-    'startedAtMs' | 'userHome' | 'geminiDir' | 'privateProfileIdentity' | 'preExistingIds'
-  >,
+  base: {
+    startedAtMs: number
+    userHome: string
+    geminiDir: string
+    preExistingIds: ReadonlySet<string>
+  },
   geminiAtStart: DirIdentity | null = null,
   homeAtStart: DirIdentity | null = null,
   brainAtStart: DirIdentity | null = null,
@@ -163,47 +170,27 @@ function makeSnapshot(
   return { ok: true, ...base, geminiAtStart, homeAtStart, brainAtStart, conversationsAtStart }
 }
 
-async function verifyPrivateProfileRoot(dir: string, expectedIdentity: string) {
-  const [actualIdentity, current] = await Promise.all([
-    profileDirectoryIdentity(dir).catch(() => null),
-    resolveDirIdentity(dir, false)
-  ])
-  return actualIdentity === expectedIdentity ? current : null
-}
-
 /** Snapshots existing conversation IDs and root identities before spawning `agy`; fails closed on error or symlinked roots. */
 export async function snapshotAntigravityPreRun(
   env: NodeJS.ProcessEnv | undefined,
-  profile?: AntigravityPrivateProfileTarget
+  profile?: string
 ): Promise<AntigravityPreRunSnapshot> {
   const startedAtMs = Date.now()
   const userHome = antigravityUserHome(env ?? process.env)
-  const geminiDir = profile?.profileDir ?? join(userHome, '.gemini')
+  const geminiDir = profile ?? join(userHome, '.gemini')
   const preExistingIds = new Set<string>()
-  const base = {
-    startedAtMs,
-    userHome,
-    geminiDir,
-    privateProfileIdentity: profile?.profileIdentity,
-    preExistingIds
+  const base = { startedAtMs, userHome, geminiDir, preExistingIds }
+
+  try {
+    await lstat(geminiDir)
+  } catch (error) {
+    return isNodeEnoent(error) ? makeSnapshot(base) : failSnapshot('unable to inspect ~/.gemini')
   }
-  let geminiAtStart: DirIdentity | null
-  if (profile) {
-    geminiAtStart = await verifyPrivateProfileRoot(geminiDir, profile.profileIdentity)
-    if (!geminiAtStart) {
-      return failSnapshot('managed Antigravity profile root is missing, symlinked, or swapped')
-    }
-  } else {
-    try {
-      await lstat(geminiDir)
-    } catch (error) {
-      return isNodeEnoent(error) ? makeSnapshot(base) : failSnapshot('unable to inspect ~/.gemini')
-    }
-    // A pre-existing symlinked `~/.gemini` is allowed only if its resolved target stays fixed across the run.
-    geminiAtStart = await resolveDirIdentity(geminiDir, true)
-    if (!geminiAtStart) {
-      return failSnapshot('~/.gemini is not a readable directory')
-    }
+
+  // A pre-existing symlinked `~/.gemini` is allowed only if its resolved target stays fixed across the run.
+  const geminiAtStart = await resolveDirIdentity(geminiDir, true)
+  if (!geminiAtStart) {
+    return failSnapshot('~/.gemini is not a readable directory')
   }
 
   const homeInspect = await inspectRealSubdir(geminiAtStart.realPath, 'antigravity-cli')
@@ -276,13 +263,8 @@ async function verifyGeminiRootAfterRun(
   snapshot: Extract<AntigravityPreRunSnapshot, { ok: true }>
 ): Promise<string | null> {
   if (snapshot.geminiAtStart) {
-    const current = snapshot.privateProfileIdentity
-      ? await verifyPrivateProfileRoot(snapshot.geminiDir, snapshot.privateProfileIdentity)
-      : await resolveDirIdentity(snapshot.geminiDir, true)
+    const current = await resolveDirIdentity(snapshot.geminiDir, true)
     return current && sameDirIdentity(snapshot.geminiAtStart, current) ? current.realPath : null
-  }
-  if (snapshot.privateProfileIdentity) {
-    return null
   }
   const [current, realUserHome] = await Promise.all([
     resolveDirIdentity(snapshot.geminiDir, false),
