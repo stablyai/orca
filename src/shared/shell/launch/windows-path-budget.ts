@@ -1,4 +1,6 @@
 export const WINDOWS_SAFE_PATH_MAX_CHARS = 30_720
+// Reserve room for Orca's standard launcher prepend before the final child fit.
+export const WINDOWS_APP_PATH_MAX_CHARS = WINDOWS_SAFE_PATH_MAX_CHARS - 1024
 const WINDOWS_STATUS_NO_MEMORY_EXIT_CODE = 0xc0000017
 const WINDOWS_STATUS_NO_MEMORY_SIGNED_EXIT_CODE = -1073741801
 

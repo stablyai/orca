@@ -4,7 +4,7 @@ import { getWindowsAppendOnlySeedDirectories } from '../../../shared/shell/comma
 import {
   boundWindowsPathEnv,
   normalizeWindowsPathSegmentKey,
-  WINDOWS_SAFE_PATH_MAX_CHARS
+  WINDOWS_APP_PATH_MAX_CHARS
 } from '../../../shared/shell/launch/windows-path-budget'
 import { stripLegacyTerminalShimEnv } from '../shell-startup/legacy-terminal-shim-dir'
 
@@ -71,13 +71,13 @@ export function applyWindowsAppPath(
   let next = recovered.length ? [current, ...recovered].filter(Boolean).join(';') : pathValue
   if (
     next === undefined &&
-    (current.length > WINDOWS_SAFE_PATH_MAX_CHARS ||
-      (env[pathKey]?.length ?? 0) > WINDOWS_SAFE_PATH_MAX_CHARS)
+    (current.length > WINDOWS_APP_PATH_MAX_CHARS ||
+      (env[pathKey]?.length ?? 0) > WINDOWS_APP_PATH_MAX_CHARS)
   ) {
     next = current
   }
   const keys = Object.keys(env).filter(
-    (key) => key.toLowerCase() === 'path' && (env[key]?.length ?? 0) > WINDOWS_SAFE_PATH_MAX_CHARS
+    (key) => key.toLowerCase() === 'path' && (env[key]?.length ?? 0) > WINDOWS_APP_PATH_MAX_CHARS
   )
   if (next !== undefined) {
     keys.push(pathKey)
@@ -85,9 +85,9 @@ export function applyWindowsAppPath(
   let dropped: string[] = []
   let fitted = false
   if (
-    (next?.length ?? 0) > WINDOWS_SAFE_PATH_MAX_CHARS ||
+    (next?.length ?? 0) > WINDOWS_APP_PATH_MAX_CHARS ||
     recovered.length ||
-    keys.some((key) => (env[key]?.length ?? 0) > WINDOWS_SAFE_PATH_MAX_CHARS)
+    keys.some((key) => (env[key]?.length ?? 0) > WINDOWS_APP_PATH_MAX_CHARS)
   ) {
     fitted = true
     const effective = Object.fromEntries(
@@ -112,6 +112,7 @@ export function applyWindowsAppPath(
     ]
     boundWindowsPathEnv(effective, {
       platform,
+      maxChars: WINDOWS_APP_PATH_MAX_CHARS,
       lowPriorityKeys: new Set(
         [...(options.lowPrioritySegments ?? []), ...recovered].map(segmentKey)
       )

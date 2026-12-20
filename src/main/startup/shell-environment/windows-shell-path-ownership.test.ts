@@ -27,9 +27,9 @@ it('restores a capped baseline without growing it when Registry refresh reintrod
   expect(env.Path).toBe('')
 
   env.Path = 'C:/tools;C:/tail'
-  applyWindowsAppPath(env, `${'x'.repeat(30_690)};C:/tools;C:/tail`, { platform: 'win32' })
+  applyWindowsAppPath(env, `${'x'.repeat(29_666)};C:/tools;C:/tail`, { platform: 'win32' })
   ownership.apply(env, env.Path, 'C:/tools;C:/tail')
-  applyWindowsAppPath(env, `${'x'.repeat(30_690)};C:/tools;C:/extra-long;C:/tail`, {
+  applyWindowsAppPath(env, `${'x'.repeat(29_666)};C:/tools;C:/extra-long;C:/tail`, {
     platform: 'win32'
   })
   expect(env.Path.split(';').at(-1)).toBe('C:/extra-long')

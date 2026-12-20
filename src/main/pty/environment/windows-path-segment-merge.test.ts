@@ -31,7 +31,7 @@ it('keeps Registry search and child bounds stable across refreshes and an empty 
       const source = { Path: persisted.join(';'), SystemRoot: 'D:\\Windows' }
       mergeWindowsPathSegments(env, saved, 'win32', source)
       const effective = env.Path ?? ''
-      expect(effective.length).toBeLessThanOrEqual(30_720)
+      expect(effective.length).toBeLessThanOrEqual(29_696)
       expect(effective.split(';')[0]).toBe('C:\\tools')
       expect(effective.split(';')).toContain('D:\\Windows\\System32')
       expect(effective.split(';')).not.toContain('C:\\tail')
@@ -45,14 +45,14 @@ it('keeps Registry search and child bounds stable across refreshes and an empty 
 })
 
 it('scrubs inherited and Registry shims before fitting without consuming cleanup metadata', () => {
-  const valid = `C:\\tools;${'x'.repeat(30_703)};C:\\tail`
+  const valid = `C:\\tools;${'x'.repeat(29_679)};C:\\tail`
   const legacy = 'C:\\old\\orca-terminal-attribution\\win32'
   const custom = 'C:\\retired-custom'
   const env = { Path: [legacy, valid, custom].join(';'), KEEP: 'yes' }
   const source = { ORCA_ATTRIBUTION_SHIM_DIR: custom }
   mergeWindowsPathSegments(env, [legacy, ...valid.split(';'), custom], 'win32', source)
   expect(env.Path).toBe(valid)
-  expect(env.Path.length).toBe(30_720)
+  expect(env.Path.length).toBe(29_696)
   expect(env.KEEP).toBe('yes')
   expect(source.ORCA_ATTRIBUTION_SHIM_DIR).toBe(custom)
 })
@@ -61,7 +61,7 @@ it('shares startup and hydration seed loss with Registry recovery without revivi
   vi.stubEnv('FNM_DIR', 'C:/orca-test-fnm')
   try {
     const seed = join('C:/orca-test-fnm', 'aliases', 'default')
-    const base = 'x'.repeat(30_700)
+    const base = 'x'.repeat(29_676)
     const pressure = [base, `C:/temporary/${'x'.repeat(180)}`]
     const options = { platform: 'win32' as const }
     const startup = (): { PATH: string } => {
@@ -107,9 +107,9 @@ it('shares startup and hydration seed loss with Registry recovery without revivi
     expect(retired.PATH).toBe('C:/profile')
     expect(retired.ORCA_ATTRIBUTION_SHIM_DIR).toBe(seed)
 
-    const cold = { PATH: `${seed};${'x'.repeat(30_592)};C:/tail/${'x'.repeat(180)}` }
+    const cold = { PATH: `${seed};${'x'.repeat(29_568)};C:/tail/${'x'.repeat(180)}` }
     mergeWindowsPathSegments(cold, [], 'win32', {})
-    expect(cold.PATH).toBe(`${seed};${'x'.repeat(30_592)}`)
+    expect(cold.PATH).toBe(`${seed};${'x'.repeat(29_568)}`)
   } finally {
     vi.unstubAllEnvs()
   }
