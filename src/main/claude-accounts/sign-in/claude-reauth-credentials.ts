@@ -13,6 +13,7 @@ import { runWslClaudeStagingScript } from '../profiles/wsl/claude-profile-wsl-ro
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import {
   decodeKeychainPasswordText,
+  deleteActiveClaudeKeychainCredentials,
   deleteClaudeKeychainCredentials,
   readActiveClaudeKeychainCredentialsStrict,
   readClaudeKeychainCredentialsAllSpellings,
@@ -131,7 +132,7 @@ async function transferDarwinCredentials(
       ops.push(
         prevKc.value
           ? writeActiveClaudeKeychainCredentials(realDir, prevKc.value)
-          : deleteClaudeKeychainCredentials(realDir)
+          : deleteActiveClaudeKeychainCredentials(realDir)
       )
     }
     if (fileTouched) {

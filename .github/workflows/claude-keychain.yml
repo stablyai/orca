@@ -1,0 +1,23 @@
+name: Claude macOS Keychain
+on:
+  pull_request:
+    paths:
+      - 'src/main/macos-keychain/**'
+      - 'src/main/claude-accounts/runtime-auth/keychain*.ts'
+      - '.github/workflows/claude-keychain.yml'
+permissions:
+  contents: read
+jobs:
+  round-trip:
+    runs-on: macos-15
+    timeout-minutes: 10
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm test src/main/claude-accounts/runtime-auth/keychain.test.ts --maxWorkers=2

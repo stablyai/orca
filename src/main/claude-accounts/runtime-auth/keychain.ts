@@ -7,6 +7,7 @@ import {
   isKeychainNotFoundError,
   readKeychainPassword
 } from '../../macos-keychain/generic-password'
+import { writeLargeKeychainPassword } from '../../macos-keychain/write-large-password'
 
 const ACTIVE_CLAUDE_SERVICE = 'Claude Code-credentials'
 const KEYCHAIN_WRITE_TIMEOUT_MS = 15_000
@@ -159,11 +160,15 @@ export async function claudeConfigDirSpellings(
   return [...spellings]
 }
 
-async function deleteKeychainService(service: string): Promise<void> {
+async function deleteKeychainService(service: string, account?: string): Promise<void> {
+  const target = ['delete-generic-password', '-s', service]
+  if (account) {
+    target.push('-a', account)
+  }
   // Each delete removes only one Keychain item for this service.
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+  for (let attempt = 0; attempt < (account ? 1 : 4); attempt += 1) {
     try {
-      await execSecurityCommand(['delete-generic-password', '-s', service])
+      await execSecurityCommand(target)
     } catch (error) {
       if (isKeychainNotFoundError(error)) {
         break
@@ -171,6 +176,14 @@ async function deleteKeychainService(service: string): Promise<void> {
       throw new Error('Could not remove the macOS Keychain item for the Claude login.')
     }
   }
+}
+
+// Rollback owns only the new item, never another account or a folder alias.
+export async function deleteActiveClaudeKeychainCredentials(configDir: string): Promise<void> {
+  if (process.platform !== 'darwin') {
+    return
+  }
+  await deleteKeychainService(claudeKeychainService(configDir), getKeychainUser())
 }
 
 export async function deleteClaudeKeychainCredentials(
@@ -247,25 +260,26 @@ export async function writeActiveClaudeKeychainCredentials(
     throw new Error('The Claude macOS Keychain target is invalid.')
   }
   const payload = compactKeychainCredentials(credentials)
-  const hex = Buffer.from(payload, 'utf8').toString('hex')
-  const command = `add-generic-password -U -a "${account}" -s "${service}" -X ${hex}\n`
-  // Keep secrets off process argv; refuse payloads that exceed security -i's 4096-byte line buffer.
-  if (Buffer.byteLength(command) > SECURITY_INTERACTIVE_MAX_BYTES) {
-    throw new Error('Claude credentials exceed the macOS Keychain interactive command limit.')
-  }
+  const prefix = `add-generic-password -U -a "${account}" -s "${service}" -X `
+  const commandBytes = Buffer.byteLength(prefix) + 2 * Buffer.byteLength(payload) + 1
   beforeWrite?.()
   try {
-    await execSecurityCommand(
-      ['-i'],
-      ({ stdin }) => {
-        if (!stdin) {
-          throw new Error('Could not open macOS Keychain command streams.')
-        }
-        stdin.on('error', () => {})
-        stdin.end(command)
-      },
-      KEYCHAIN_WRITE_TIMEOUT_MS
-    )
+    if (commandBytes > SECURITY_INTERACTIVE_MAX_BYTES) {
+      await writeLargeKeychainPassword(service, account, payload, KEYCHAIN_WRITE_TIMEOUT_MS)
+    } else {
+      const command = `${prefix}${Buffer.from(payload, 'utf8').toString('hex')}\n`
+      await execSecurityCommand(
+        ['-i'],
+        ({ stdin }) => {
+          if (!stdin) {
+            throw new Error('Could not open macOS Keychain command streams.')
+          }
+          stdin.on('error', () => {})
+          stdin.end(command)
+        },
+        KEYCHAIN_WRITE_TIMEOUT_MS
+      )
+    }
   } catch {
     throw new Error('Could not update the macOS Keychain item for the Claude login.')
   }

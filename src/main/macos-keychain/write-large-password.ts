@@ -1,0 +1,51 @@
+import { runProcess } from '@orca/process-host'
+
+// security -i caps each line at 4096 bytes. Keep the bytes on stdin and trust security for new items.
+const WRITE_PASSWORD = `
+ObjC.import('Security')
+function run([service, account, length]) {
+  const data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile
+  if (!data.length || data.length !== Number(length)) throw Error('Incomplete password')
+  const item = $.NSMutableDictionary.alloc.init
+  item.setObjectForKey($.kSecClassGenericPassword, $.kSecClass)
+  item.setObjectForKey($(service), $.kSecAttrService)
+  item.setObjectForKey($(account), $.kSecAttrAccount)
+  const changes = $.NSDictionary.dictionaryWithObjectForKey(data, $.kSecValueData)
+  const status = $.SecItemUpdate(item, changes)
+  if (status !== -25300) return status
+  const app = Ref(), access = Ref()
+  if ($.SecTrustedApplicationCreateFromPath('/usr/bin/security', app) !== 0 ||
+      $.SecAccessCreate($(service), $.NSArray.arrayWithObject(app[0]), access) !== 0) {
+    throw Error('Cannot set Keychain access')
+  }
+  item.setObjectForKey(access[0], $.kSecAttrAccess)
+  item.setObjectForKey(data, $.kSecValueData)
+  return $.SecItemAdd(item, null)
+}
+`
+
+export async function writeLargeKeychainPassword(
+  service: string,
+  account: string,
+  password: string,
+  timeoutMs: number
+): Promise<void> {
+  const result = await runProcess({
+    program: '/usr/bin/osascript',
+    args: [
+      '-l',
+      'JavaScript',
+      '-e',
+      WRITE_PASSWORD,
+      '--',
+      service,
+      account,
+      String(Buffer.byteLength(password))
+    ],
+    input: password,
+    timeoutMs
+  })
+  if (result.code !== 0 || result.timedOut || result.stdout.trim() !== '0') {
+    throw new Error('Could not write the macOS Keychain item.')
+  }
+}
