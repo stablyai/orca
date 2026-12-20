@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import {
   CALM_STATUS_HEALTHY_HOLD_MS,
   CALM_STATUS_IDLE,
@@ -98,6 +98,10 @@ export function stepCalmHomeHostStates(
         const recheckAt = input.now + step.recheckInMs
         nextRecheckAt = nextRecheckAt === null ? recheckAt : Math.min(nextRecheckAt, recheckAt)
       }
+    } else if ((input.hostLastConnected[hostId] ?? null) === null) {
+      // A host that has never connected has no prior outage to calm or hold healthy.
+      reveal = CALM_STATUS_IDLE
+      presented = rawState
     } else {
       const lastConnectedAt = input.hostLastConnected[hostId] ?? null
       const step = stepCalmConnectionState(prevReveal ?? CALM_STATUS_IDLE, {
@@ -154,46 +158,175 @@ function sameStates(
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
 }
 
+function isConnectionState(value: unknown): value is ConnectionState {
+  return (
+    value === 'connecting' ||
+    value === 'handshaking' ||
+    value === 'connected' ||
+    value === 'disconnected' ||
+    value === 'reconnecting' ||
+    value === 'auth-failed'
+  )
+}
+
+function canCalmHostDrop(
+  hostId: string,
+  rawState: ConnectionState,
+  hostLastConnected: Readonly<Record<string, number | null>>,
+  hostConnections: HomeHostConnections
+): boolean {
+  return (
+    rawState !== 'connected' &&
+    rawState !== 'auth-failed' &&
+    !isImmediateDrop(hostId, hostConnections) &&
+    (hostLastConnected[hostId] ?? null) !== null
+  )
+}
+
+function encodePresentedStates(
+  snapshot: CalmHomeHostStateSnapshot,
+  hostStates: Readonly<Record<string, ConnectionState>>,
+  hostLastConnected: Readonly<Record<string, number | null>>,
+  hostConnections: HomeHostConnections
+): string {
+  const entries: [string, ConnectionState][] = []
+  for (const hostId of Object.keys(hostStates)) {
+    const rawState = hostStates[hostId]
+    const prevReveal = snapshot.reveals[hostId]
+    // Calm only healing drops for hosts already tracked without an active revealed outage.
+    const calmed =
+      prevReveal !== undefined &&
+      prevReveal.shownAt === null &&
+      canCalmHostDrop(hostId, rawState, hostLastConnected, hostConnections)
+    entries.push([hostId, calmed ? 'connected' : rawState])
+  }
+  return JSON.stringify(entries)
+}
+
+function decodePresentedStates(encoded: string): Record<string, ConnectionState> {
+  const parsed: unknown = JSON.parse(encoded)
+  const record: Record<string, ConnectionState> = Object.create(null)
+  if (Array.isArray(parsed)) {
+    for (const entry of parsed) {
+      if (Array.isArray(entry) && typeof entry[0] === 'string' && isConnectionState(entry[1])) {
+        record[entry[0]] = entry[1]
+      }
+    }
+  }
+  Object.setPrototypeOf(record, Object.prototype)
+  return record
+}
+
+type CalmHomeHostInputs = {
+  hostStates: Readonly<Record<string, ConnectionState>>
+  hostLastConnected: Readonly<Record<string, number | null>>
+  hostConnections: HomeHostConnections
+  presented: Record<string, ConnectionState>
+}
+
+type CalmHomeHostStore = {
+  getSnapshot: () => CalmHomeHostStateSnapshot
+  subscribe: (listener: () => void) => () => void
+  step: () => void
+  sync: (inputs: CalmHomeHostInputs) => void
+  clearTimer: () => void
+}
+
+function createCalmHomeHostStore(
+  hostStates: Readonly<Record<string, ConnectionState>>,
+  hostLastConnected: Readonly<Record<string, number | null>>,
+  hostConnections: HomeHostConnections
+): CalmHomeHostStore {
+  let snapshot = stepCalmHomeHostStates(EMPTY_CALM_HOME_HOST_STATES, {
+    hostStates,
+    hostLastConnected,
+    hostConnections,
+    now: Date.now(),
+    background: isAppInBackground(),
+    resumedAt: getLastBackgroundResumeAt()
+  })
+  let latest: CalmHomeHostInputs = {
+    hostStates,
+    hostLastConnected,
+    hostConnections,
+    presented: snapshot.presented
+  }
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const listeners = new Set<() => void>()
+
+  const clearTimer = () => {
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+  }
+
+  const step = () => {
+    clearTimer()
+    const now = Date.now()
+    const next = stepCalmHomeHostStates(snapshot, {
+      hostStates: latest.hostStates,
+      hostLastConnected: latest.hostLastConnected,
+      hostConnections: latest.hostConnections,
+      now,
+      background: isAppInBackground(),
+      resumedAt: getLastBackgroundResumeAt()
+    })
+    snapshot = next
+    if (!sameStates(latest.presented, next.presented)) {
+      latest = { ...latest, presented: next.presented }
+      listeners.forEach((listener) => listener())
+    }
+    if (next.recheckAt !== null) {
+      timer = setTimeout(step, Math.max(0, next.recheckAt - now))
+    }
+  }
+
+  return {
+    getSnapshot: () => snapshot,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    step,
+    sync: (inputs) => {
+      latest = inputs
+      step()
+    },
+    clearTimer
+  }
+}
+
 export function useCalmHomeHostStates(
   hostStates: Readonly<Record<string, ConnectionState>>,
   hostLastConnected: Readonly<Record<string, number | null>>,
   hostConnections: HomeHostConnections
 ): Record<string, ConnectionState> {
-  const [wake, setWake] = useState(0)
-  const snapshotRef = useRef<CalmHomeHostStateSnapshot>(EMPTY_CALM_HOME_HOST_STATES)
-  const [presented, setPresented] = useState<Record<string, ConnectionState>>(
-    () =>
-      stepCalmHomeHostStates(EMPTY_CALM_HOME_HOST_STATES, {
-        hostStates,
-        hostLastConnected,
-        hostConnections,
-        now: Date.now(),
-        background: isAppInBackground(),
-        resumedAt: getLastBackgroundResumeAt()
-      }).presented
+  const [store] = useState(() =>
+    createCalmHomeHostStore(hostStates, hostLastConnected, hostConnections)
   )
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  // Project synchronously in render via a primitive key so calmed drops preserve object identity.
+  const presentedKey = useMemo(
+    () => encodePresentedStates(snapshot, hostStates, hostLastConnected, hostConnections),
+    [snapshot, hostStates, hostLastConnected, hostConnections]
+  )
+  const presented = useMemo(() => decodePresentedStates(presentedKey), [presentedKey])
 
-  useEffect(() => subscribeAppBackgroundState(() => setWake((count) => count + 1)), [])
-
-  // Step before paint so immediate transitions (connect, manual disconnect, auth failure) never lag a frame.
-  useLayoutEffect(() => {
-    const now = Date.now()
-    const next = stepCalmHomeHostStates(snapshotRef.current, {
-      hostStates,
-      hostLastConnected,
-      hostConnections,
-      now,
-      background: isAppInBackground(),
-      resumedAt: getLastBackgroundResumeAt()
-    })
-    snapshotRef.current = next
-    setPresented((previous) => (sameStates(previous, next.presented) ? previous : next.presented))
-    if (next.recheckAt === null) {
-      return
+  useEffect(() => {
+    const unsubscribe = subscribeAppBackgroundState(store.step)
+    return () => {
+      unsubscribe()
+      store.clearTimer()
     }
-    const timer = setTimeout(() => setWake((count) => count + 1), Math.max(0, next.recheckAt - now))
-    return () => clearTimeout(timer)
-  }, [hostStates, hostLastConnected, hostConnections, wake])
+  }, [store])
+
+  // Step in passive effect (after useSyncExternalStore commits its snapshot) without lagging render projection.
+  useEffect(() => {
+    store.sync({ hostStates, hostLastConnected, hostConnections, presented })
+  }, [hostStates, hostLastConnected, hostConnections, presented, store])
 
   return presented
 }
