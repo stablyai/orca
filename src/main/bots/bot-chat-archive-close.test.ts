@@ -259,6 +259,30 @@ describe('closeBotChatForArchive', () => {
     expect(ensure).toHaveBeenCalledTimes(1)
   })
 
+  it('returns normalized per-ID refusals when host initialization fails', async () => {
+    const { bot, runtime } = await setup()
+    vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockRejectedValue(
+      new Error('initialization failed')
+    )
+    const closeMethod = BOT_CHATS_METHODS.find((method) => method.name === 'bots.chats.close')!
+
+    const answer = await closeMethod.handler(
+      {
+        bot: bot.name,
+        chatIds: [`chat:${formatOrcaSessionAddress(TASK_CHAT)}`, HOME]
+      },
+      asStub<RpcContext>({ runtime, caller: { kind: 'local-cli' }, callerScope: { kind: 'host' } })
+    )
+
+    expect(answer).toEqual({
+      bot: bot.name,
+      results: [
+        { chatId: TASK_CHAT, status: 'refused', reason: 'uncertain' },
+        { chatId: HOME, status: 'refused', reason: 'uncertain' }
+      ]
+    })
+  })
+
   it.each(['home', 'ownership', 'background-run'] as const)(
     'rechecks %s before admitting close',
     async (changed) => {

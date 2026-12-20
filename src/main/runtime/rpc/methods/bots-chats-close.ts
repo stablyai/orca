@@ -28,16 +28,29 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
       ? { bot: botNamed(runtime, params.bot) }
       : namedOrCallerBot(params, context)
     const currentChatId = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
-    await ensurePersistedStructuredAgentSessionHostUnlessRefused(
-      runtime.ensureStructuredAgentSessionHost.bind(runtime)
-    )
-    const results: BotChatCloseOutcome[] = []
-    for (const raw of params.chatIds) {
+    const chatIds = params.chatIds.map((raw) => {
       const trimmed = raw.trim()
       const withoutChatPrefix = trimmed.startsWith(BOT_CHAT_ID_PREFIX)
         ? trimmed.slice(BOT_CHAT_ID_PREFIX.length)
         : trimmed
-      const chatId = parseOrcaSessionAddress(withoutChatPrefix) ?? withoutChatPrefix
+      return parseOrcaSessionAddress(withoutChatPrefix) ?? withoutChatPrefix
+    })
+    try {
+      await ensurePersistedStructuredAgentSessionHostUnlessRefused(
+        runtime.ensureStructuredAgentSessionHost.bind(runtime)
+      )
+    } catch {
+      return {
+        bot: bot.name,
+        results: chatIds.map((chatId) => ({
+          chatId,
+          status: 'refused' as const,
+          reason: 'uncertain' as const
+        }))
+      }
+    }
+    const results: BotChatCloseOutcome[] = []
+    for (const chatId of chatIds) {
       try {
         results.push(await closeBotChatForArchive(runtime, bot.id, chatId, currentChatId))
       } catch {
