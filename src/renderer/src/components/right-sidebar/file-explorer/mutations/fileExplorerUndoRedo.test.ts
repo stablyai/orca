@@ -1,5 +1,6 @@
 import { beforeEach, expect, it } from 'vitest'
 import {
+  beginFileExplorerMove,
   clearFileExplorerUndoHistory,
   commitFileExplorerOp,
   dropFileExplorerHistoryThrough,
@@ -233,4 +234,22 @@ it('leaves out an op that finished after a worktree switch cleared history', asy
   await expect(undoFileExplorer()).resolves.toBe(true)
   await expect(undoFileExplorer()).resolves.toBe(false)
   expect(undone).toEqual(['new worktree'])
+})
+
+it('restores a deleted child before undoing a parent move whose layout finished last', async () => {
+  const undone: string[] = []
+  const move = beginFileExplorerMove()
+  move.onDiskMove()
+  commitFileExplorerOp(getFileExplorerHistoryMark(), {
+    undo: async () => void undone.push('restore guides/a.md'),
+    redo: async () => {}
+  })
+  move.commit({
+    undo: async () => void undone.push('move guides to docs'),
+    redo: async () => {}
+  })
+
+  await undoFileExplorer()
+  await undoFileExplorer()
+  expect(undone).toEqual(['restore guides/a.md', 'move guides to docs'])
 })

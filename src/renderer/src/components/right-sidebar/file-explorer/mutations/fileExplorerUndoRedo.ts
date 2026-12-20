@@ -12,7 +12,7 @@ type RecordedOp = ExplorerOp & { sequence: number }
 
 const past: RecordedOp[] = []
 const future: RecordedOp[] = []
-let committedOpCount = 0
+let lastSequence = 0
 // Ops at or below this sequence were dropped or cleared, so a replay must not write them back.
 let historyFloor = 0
 // Marks below this were taken before history was last cleared, when the explorer showed another root.
@@ -28,9 +28,12 @@ function insertPast(op: RecordedOp, index = past.length): void {
   }
 }
 
-function clearFuture(): void {
-  future.length = 0
-  redoClaim = null
+function clearFuture(through = lastSequence): void {
+  // Undo of a newer edit can finish before a move's layout reply.
+  future.splice(0, future.length, ...future.filter((op) => op.sequence > through))
+  if (redoClaim && redoClaim.sequence <= through) {
+    redoClaim = null
+  }
 }
 
 /** `startMark` is getFileExplorerHistoryMark() from before the op touched disk. */
@@ -39,13 +42,31 @@ export function commitFileExplorerOp(startMark: number, op: ExplorerOp): void {
   if (startMark < clearedFrom) {
     return
   }
-  committedOpCount += 1
-  insertPast({ ...op, sequence: committedOpCount })
+  lastSequence += 1
+  insertPast({ ...op, sequence: lastSequence })
   clearFuture()
 }
 
+/** Reserve a move's place on disk, but only offer Undo when the layout accepts it. */
+export function beginFileExplorerMove() {
+  const start = lastSequence
+  let sequence = 0
+  return {
+    onDiskMove: () => {
+      sequence = ++lastSequence
+    },
+    commit: (op: ExplorerOp) => {
+      if (start < clearedFrom || sequence <= historyFloor) {
+        return
+      }
+      restoreToPast({ ...op, sequence }, sequence)
+      clearFuture(sequence)
+    }
+  }
+}
+
 export function getFileExplorerHistoryMark(): number {
-  return committedOpCount
+  return lastSequence
 }
 
 // Undo must not step past an irreversible change into ops committed at or before its action's mark.
@@ -57,9 +78,9 @@ export function dropFileExplorerHistoryThrough(mark: number): void {
 
 export function clearFileExplorerUndoHistory(): void {
   // Advance the mark so ops started before the clear are told apart from ops started after it.
-  committedOpCount += 1
-  clearedFrom = committedOpCount
-  dropFileExplorerHistoryThrough(committedOpCount)
+  lastSequence += 1
+  clearedFrom = lastSequence
+  dropFileExplorerHistoryThrough(lastSequence)
 }
 
 // Edits committed after the replay started stay above the op, so Undo still reaches them first.
@@ -86,7 +107,7 @@ async function replay(direction: keyof ExplorerOp): Promise<boolean> {
   if (!op) {
     return false
   }
-  const mark = committedOpCount
+  const mark = lastSequence
   replaying = true
   redoClaim = op
   try {
