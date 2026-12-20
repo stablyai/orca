@@ -11,6 +11,7 @@ import { getZcodeStatusBarToggleSearchEntry } from './appearance-status-bar-zcod
 import { getMuseStatusBarToggleSearchEntry } from './appearance-status-bar-muse-toggle-search'
 import { getDeepSeekStatusBarToggleSearchEntry } from './appearance-status-bar-deepseek-toggle-search'
 import { getGitBlameStatusBarToggleSearchEntry } from './appearance-status-bar-git-blame-toggle-search'
+import { getKeepAwakeStatusBarToggleSearchEntry } from './appearance-status-bar-keep-awake-toggle-search'
 
 export const getStatusBarToggles = createLocalizedCatalog(
   (): readonly {
@@ -274,6 +275,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
         'See workspace ports and external listeners.'
       )
     },
-    getGitBlameStatusBarToggleSearchEntry()
+    getGitBlameStatusBarToggleSearchEntry(),
+    getKeepAwakeStatusBarToggleSearchEntry()
   ]
 )

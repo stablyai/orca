@@ -3,6 +3,7 @@ import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
 import { getSidebarEntries, getWorkspaceCardLayoutEntry } from './appearance-sidebar-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
@@ -250,11 +251,14 @@ export function getTilingWindowModeEntry(t: Translate = translate): SettingsSear
 export const getStatusBarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   getUsagePercentageDisplayEntry(),
   getStatusBarUsageFormatEntry(),
-  ...getStatusBarToggles().map(({ title, description, keywords }) => ({
-    title,
-    description,
-    keywords
-  }))
+  ...getStatusBarToggles()
+    // Why: same rule as useAvailableStatusBarToggles; the paired web client has no Keep awake switch.
+    .filter(({ id }) => id !== 'keep-awake' || !isPairedWebClientWindow())
+    .map(({ title, description, keywords }) => ({
+      title,
+      description,
+      keywords
+    }))
 ])
 
 const getAppearanceSectionEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
