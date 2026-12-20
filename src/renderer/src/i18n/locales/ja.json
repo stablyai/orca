@@ -24339,6 +24339,7 @@
       },
       "needsYou": {
         "tag": "要確認",
+        "open": "開く",
         "answered": "回答済み"
       },
       "botFold": {

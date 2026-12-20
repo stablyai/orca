@@ -25377,6 +25377,7 @@
       },
       "needsYou": {
         "tag": "Needs you",
+        "open": "Open",
         "answered": "Answered"
       },
       "botFold": {

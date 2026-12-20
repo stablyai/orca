@@ -24650,6 +24650,7 @@
       },
       "needsYou": {
         "tag": "Te necesita",
+        "open": "Abrir",
         "answered": "Respondida"
       },
       "botFold": {

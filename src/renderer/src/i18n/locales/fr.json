@@ -25306,6 +25306,7 @@
       },
       "needsYou": {
         "tag": "Vous attend",
+        "open": "Ouvrir",
         "answered": "Répondue"
       },
       "botFold": {

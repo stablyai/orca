@@ -24239,6 +24239,7 @@
       },
       "needsYou": {
         "tag": "需要你",
+        "open": "打开",
         "answered": "已回答"
       },
       "botFold": {

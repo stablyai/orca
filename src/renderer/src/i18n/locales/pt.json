@@ -26772,6 +26772,7 @@
       },
       "needsYou": {
         "tag": "Precisa de você",
+        "open": "Abrir",
         "answered": "Respondida"
       },
       "botFold": {

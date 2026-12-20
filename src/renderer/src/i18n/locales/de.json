@@ -25429,6 +25429,7 @@
       },
       "needsYou": {
         "tag": "Braucht dich",
+        "open": "Öffnen",
         "answered": "Beantwortet"
       },
       "botFold": {

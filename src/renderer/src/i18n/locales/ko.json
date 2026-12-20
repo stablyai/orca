@@ -24339,6 +24339,7 @@
       },
       "needsYou": {
         "tag": "확인 필요",
+        "open": "열기",
         "answered": "답변함"
       },
       "botFold": {
