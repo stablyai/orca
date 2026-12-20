@@ -24,6 +24,8 @@ export type EngineContext = {
   tickets: TicketService
   members: MemberService
   claims: ClaimService
+  /** Central only: brings the local copies up to date. */
+  refresh?: () => Promise<void>
   machines: MachineService
   authenticator: Authenticator
   workflows: WorkflowService

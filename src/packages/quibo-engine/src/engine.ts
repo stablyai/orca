@@ -9,7 +9,8 @@ import {
   createCentralDefinitionService,
   createCentralMemberService,
   createCentralWorkflowService,
-  startPeriodicSync
+  startPeriodicSync,
+  syncDatabases
 } from './sync'
 import { createDispatcher } from './dispatcher'
 import { createDoctor } from './doctor'
@@ -49,6 +50,11 @@ export function createEngine(
     ? createCentralClaimService(context, central)
     : createClaimService(context)
   let stopSync: (() => Promise<void>) | undefined
+  context.refresh =
+    central &&
+    (async () => {
+      await syncDatabases(context.db, central)
+    })
   context.machines = createMachineService(context)
   context.authenticator = createAuthenticator(context)
   context.workflows = central
