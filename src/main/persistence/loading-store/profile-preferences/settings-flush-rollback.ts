@@ -13,6 +13,7 @@ import {
   isOsBackedCredentialProtectionRequired,
   isTrustedOsBackedSealing
 } from '../../../../shared/secure-storage/credential-protection-requirement'
+import type { DurableProfileStateMutation } from '../store-runtime-state'
 
 const trackedSwitches = [
   'experimentalAppRail',
@@ -66,6 +67,78 @@ export function assertCookieReplacementDurable(
     'OpenCode session cookie could not be saved because secret storage is unavailable. ' +
       'Your existing cookie was left unchanged; try again once secret storage is available.'
   )
+}
+
+/** The requested keys whose values a settings update actually changed. */
+export function changedSettingsEntries(
+  previous: GlobalSettings,
+  next: GlobalSettings,
+  updates: Partial<GlobalSettings>
+): [string, unknown][] {
+  const previousEntries = new Map(Object.entries(previous))
+  const updateKeys = new Set(Object.keys(updates))
+  return Object.entries(next).filter(
+    ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
+  )
+}
+
+/**
+ * Runs a settings update, recording a credential-protection refusal for the
+ * caller to throw after the durable runner returns instead of inside it.
+ */
+export function applyUpdateCapturingRefusal(
+  run: () => GlobalSettings,
+  refusalBox: { refusal?: CredentialProtectionRefusedError }
+): GlobalSettings | undefined {
+  try {
+    return run()
+  } catch (error) {
+    if (!(error instanceof CredentialProtectionRefusedError)) {
+      throw error
+    }
+    refusalBox.refusal = error
+    return undefined
+  }
+}
+
+/**
+ * The durable mutation for a settings flush: never let a later unrelated flush
+ * persist an unconfirmed choice, and republish live changes after a rail rollback.
+ */
+export function createSettingsFlushMutation(
+  context: {
+    runtime: { state: { settings: GlobalSettings } }
+    switchWrites: SwitchWrites
+  },
+  previous: GlobalSettings,
+  next: GlobalSettings,
+  updates: Partial<GlobalSettings>,
+  enablingRail: boolean,
+  publishLiveChanges: () => void
+): DurableProfileStateMutation<undefined> {
+  const rollback = createSettingsFlushRollback(
+    context.runtime,
+    context.switchWrites,
+    previous,
+    next,
+    updates
+  )
+  return {
+    value: undefined,
+    writtenHostIds: [],
+    rollback: () => {
+      rollback()
+      // A later matching edit looked unchanged against the tentative settings.
+      if (enablingRail) {
+        try {
+          publishLiveChanges()
+        } catch (error) {
+          console.error('[preferences] Settings rollback listener failed:', error)
+        }
+      }
+    },
+    rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
+  }
 }
 
 /** Restores the keys a failed flush wrote unless a later write already replaced them. */

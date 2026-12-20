@@ -165,6 +165,49 @@ describe('requireOsBackedCredentialProtection settings sanitization', () => {
     }
   })
 
+  it('refuses a cookie flipped to untrusted while waiting for admission without freezing later saves', async () => {
+    const store = await createStore()
+    store.updateSettings({ requireOsBackedCredentialProtection: true })
+    await store.flushPendingOrThrowAsync()
+    const previous = hasSecretStore() ? getSecretStore() : null
+    const sealingStore = (kind: 'host-key' | 'os-keychain') => ({
+      isEncryptionAvailable: () => true,
+      describeSealing: () =>
+        kind === 'host-key' ? ({ kind, warning: 'host-held key' } as const) : ({ kind } as const),
+      describeProtectionGap: () => null,
+      encryptString: (plaintext: string) => Buffer.from(plaintext, 'utf-8'),
+      decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8')
+    })
+    try {
+      setSecretStore(sealingStore('os-keychain'))
+      // The handler pre-check passes synchronously; this flush holds the cookie
+      // save behind admission so its mutation-time guard runs after the flip.
+      const blocker = store.updateSettingsAndFlush({ theme: 'dark' })
+      const save = handleSettingsSet(
+        store,
+        undefined,
+        { sender: { id: 1 } },
+        { opencodeSessionCookie: 'synthetic-cookie' }
+      )
+      const assertion = expect(save).rejects.toThrow(CredentialProtectionRefusedError)
+      setSecretStore(sealingStore('host-key'))
+      await assertion
+      await blocker
+      expect(store.getSettings().opencodeSessionCookie).toBe('')
+
+      store.updateSettings({ showTasksButton: true })
+      await store.flushPendingOrThrowAsync()
+      expect(readPersistedState().settings.showTasksButton).toBe(true)
+      expect(readPersistedState().settings.opencodeSessionCookie).toBe('')
+    } finally {
+      if (previous) {
+        setSecretStore(previous)
+      } else {
+        _resetSecretStoreForTests()
+      }
+    }
+  })
+
   it('never lets malformed input silently disable an effective requirement', async () => {
     const store = await createStore()
     store.updateSettings({ requireOsBackedCredentialProtection: true })

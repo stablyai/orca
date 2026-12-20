@@ -3,6 +3,7 @@ import { normalizeFeatureTipIds } from '../../../../shared/feature-education/fea
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
 import type { StatusBarItem } from '../../../../shared/ui-chrome/ui-chrome-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { CredentialProtectionRefusedError } from '../../../../shared/secure-storage/credential-protection-requirement'
 import type { OnboardingChecklistState } from '../../../../shared/onboarding/onboarding-state-types'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultOnboardingState } from '../../../../shared/onboarding/onboarding-defaults'
@@ -27,7 +28,9 @@ import { scheduleSave } from '../profile-writing/write-scheduling'
 import {
   recordSwitchWrites,
   assertCookieReplacementDurable,
-  createSettingsFlushRollback,
+  applyUpdateCapturingRefusal,
+  changedSettingsEntries,
+  createSettingsFlushMutation,
   type SwitchWrites
 } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
@@ -124,8 +127,9 @@ export class ProfilePreferences {
       shouldUpdate?: (current: GlobalSettings) => boolean
     } = {}
   ): Promise<GlobalSettings> {
-    const { runtime, switchWrites } = this[profilePreferencesContext]
+    const { runtime } = this[profilePreferencesContext]
     let changed: [string, unknown][] = []
+    const refusalBox: { refusal?: CredentialProtectionRefusedError } = {}
     const enablingRail =
       updates.experimentalAppRail === true && updates.experimentalActivityCenter === true
     const publishLiveChanges = (originWebContentsId?: number): void => {
@@ -142,31 +146,23 @@ export class ProfilePreferences {
       if (options.shouldUpdate && !options.shouldUpdate(previous)) {
         return { value: undefined, persist: false }
       }
-      const next = this.updateSettings(updates)
-      const previousEntries = new Map(Object.entries(previous))
-      const updateKeys = new Set(Object.keys(updates))
-      changed = Object.entries(next).filter(
-        ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
-      )
-      const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
-      // Never let a later unrelated flush persist an unconfirmed choice.
-      return {
-        value: undefined,
-        writtenHostIds: [],
-        rollback: () => {
-          rollback()
-          // A later matching edit looked unchanged against the tentative settings.
-          if (enablingRail) {
-            try {
-              publishLiveChanges()
-            } catch (error) {
-              console.error('[preferences] Settings rollback listener failed:', error)
-            }
-          }
-        },
-        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
+      const next = applyUpdateCapturingRefusal(() => this.updateSettings(updates), refusalBox)
+      if (!next) {
+        return { value: undefined, persist: false }
       }
+      changed = changedSettingsEntries(previous, next, updates)
+      return createSettingsFlushMutation(
+        this[profilePreferencesContext],
+        previous,
+        next,
+        updates,
+        enablingRail,
+        publishLiveChanges
+      )
     })
+    if (refusalBox.refusal) {
+      throw refusalBox.refusal
+    }
     publishLiveChanges(options.originWebContentsId)
     assertCookieReplacementDurable(runtime.protectedSecrets, updates.opencodeSessionCookie)
     return this.getSettings()
