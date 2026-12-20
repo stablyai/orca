@@ -1,3 +1,4 @@
+import { revealTerminalPaneInWindow } from '../renderer-relays/terminal-pane-reveal-relay'
 import { parseExactHostId } from '../../../shared/window-ownership/window-claim-codec'
 import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
 import { app, type BrowserWindow } from 'electron'
@@ -30,6 +31,7 @@ export type SelectWorkspaceOptions = {
   revealFolderPath?: string
   /** Optional tab id to reveal inside the window that owns that tab (may be a tab window). */
   tabId?: string
+  leafId?: string
   portUrl?: string
   /** Route to the window that owns this tab without asking it to reveal the tab; when that tab
    *  window can't take the call (e.g. crashed), land in the workspace's window instead. */
@@ -144,6 +146,18 @@ export async function selectWorkspace(
     return false
   }
   const { window, created } = resolved
+  if (options.leafId && options.tabId) {
+    if (created && !(await waitForMainFrameLoaded(window))) {
+      return false
+    }
+    return revealTerminalPaneInWindow(window, {
+      worktreeId: getWorktreeIdFromHostIdentity(ws),
+      executionHostId: getExecutionHostIdFromWorktreeHostIdentity(ws) ?? null,
+      tabId: options.tabId,
+      leafId: options.leafId,
+      requireOwnedPane: true
+    })
+  }
   if (options.focus) {
     const background = isBackgroundLaunch()
     if (process.platform === 'darwin' && !background) {

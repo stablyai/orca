@@ -60,6 +60,12 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     notes: [...WORKTREE_LISTING_SCOPE_NOTES]
   },
   {
+    path: ['worktree', 'tabs'],
+    summary: 'List existing tabs and their chat links in one workspace',
+    usage: 'orca worktree tabs --worktree <selector> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
+  },
+  {
     path: ['worktree', 'show'],
     summary: 'Show one worktree',
     usage: 'orca worktree show --worktree <selector> [--json]',

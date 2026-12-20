@@ -5,6 +5,7 @@ export type TerminalPaneRevealTarget = {
   worktreeId: string
   tabId: string
   leafId: string | null
+  requireOwnedPane?: boolean
   /** The host that owns the worktree, for when the same id is known on more than one host. */
   executionHostId: ExecutionHostId | null
 }

@@ -1,3 +1,4 @@
+import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import type { WorkspaceRevealOptions } from '@/lib/workspace/activation/worktree-activation-outcome'
@@ -20,8 +21,23 @@ export function revealTerminalPane(
   const hostId =
     target.executionHostId ??
     findKnownWorktreeById(useAppStore.getState(), target.worktreeId)?.hostId
+  const owned = isTabOwnedByThisWindow(target.worktreeId, target.tabId, hostId)
+  if (target.requireOwnedPane) {
+    const state = useAppStore.getState()
+    const layout = state.terminalLayoutsByTabId[target.tabId]
+    if (
+      !owned ||
+      !target.leafId ||
+      !state.tabsByWorktree[target.worktreeId]?.some((tab) => tab.id === target.tabId) ||
+      !(layout?.root
+        ? collectLayoutLeafIdsInOrder(layout.root).includes(target.leafId)
+        : layout?.ptyIdsByLeafId?.[target.leafId])
+    ) {
+      return false
+    }
+  }
   if (
-    !isTabOwnedByThisWindow(target.worktreeId, target.tabId, hostId) &&
+    !owned &&
     // Why: a tab moved to another window is drawn there; raise that window on the tab, like the tab switcher.
     selectInOwnerWindow(workspaceRefForRenderer(target.worktreeId, hostId), target.tabId)
   ) {

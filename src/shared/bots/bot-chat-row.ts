@@ -6,6 +6,8 @@ export const BOT_CHAT_ID_PREFIX = 'chat:'
 /** One of a bot's chats, as `orca bot chats` lists it; `id` is its Orca session id, for `--chat`. */
 export type BotChatRow = {
   id: string
+  /** Live tab identity after /clear. The mail address stays at the lineage root. */
+  liveSessionId?: string
   title: string | null
   lastActivityAt: number
   lastAsked: string | null

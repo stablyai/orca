@@ -1,3 +1,7 @@
+import { translate } from '@/i18n/i18n'
+import { toast } from 'sonner'
+import { AGENT_TAB_PREFIX } from '../../../../../../shared/agent-conversations/agent-tab-link'
+import { openAgentTab } from './open-agent-tab'
 import { useCallback, useState, type RefObject } from 'react'
 import {
   closeLinkActionRequest,
@@ -88,6 +92,22 @@ export function useNativeChatLinkClick(
   const onLinkClick = useCallback<CommentMarkdownLinkClickHandler>(
     (event, href) => {
       if (!context) {
+        return
+      }
+      if (href?.startsWith(AGENT_TAB_PREFIX)) {
+        event.preventDefault()
+        void openAgentTab(href)
+          .catch(() => false)
+          .then((opened) => {
+            if (!opened) {
+              toast.error(
+                translate(
+                  'components.native-chat.tabLinks.unavailable',
+                  'This tab is no longer available here.'
+                )
+              )
+            }
+          })
         return
       }
       const route = routeNativeChatHref(href)

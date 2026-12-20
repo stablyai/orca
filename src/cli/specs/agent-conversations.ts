@@ -8,6 +8,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca agent list [--worktree <selector>] [--state <state>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'state'],
     notes: [
+      'When listing or finding running agents or tabs in Orca chat, use `orca agent list --json`. Include each matching open tab’s `tabLink` as inline Markdown by default, even if the user did not ask for links. You may change the label to the workspace and title. Keep the destination unchanged.',
       "Lists agents in this Orca host's workspaces: chats and terminal agents alike, each with its `orca_session_id:` ID. A terminal agent shows no ID until it first reports to Orca.",
       'A chat keeps its ID across /clear; a terminal agent gets a new one when /clear starts a new conversation.',
       '--state keeps agents in one state: working, blocked, waiting or done. blocked and waiting both mean the agent needs a person; which one appears depends on the agent, so check both.',

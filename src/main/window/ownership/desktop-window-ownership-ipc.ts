@@ -1,6 +1,8 @@
+import {
+  selectWorkspaceFromRenderer,
+  type WindowSelectionOptions
+} from './renderer-workspace-selection'
 import { ipcMain, type IpcMainEvent } from 'electron'
-import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { parseBotOpenTarget } from '../../../shared/window-ownership/bot-open-request'
 import * as claims from '../../../shared/window-ownership/window-claims'
 import {
   OWNERSHIP_LAUNCH_AGENT_CHANNEL,
@@ -21,7 +23,7 @@ import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
-import { isFolderReveal, openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
+import { openMainWindowIfAvailable } from './workspace-selection'
 
 const FOLLOW_UP_RELEASE_TTL_MS = 10_000
 
@@ -36,10 +38,6 @@ type FollowUpRelease = {
   readonly webContentsId: number
   readonly workspaces: ReadonlySet<claims.WorkspaceIdentity>
   readonly timer: ReturnType<typeof setTimeout>
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export type DesktopWindowOwnershipIpcCore = Pick<
@@ -206,45 +204,10 @@ export function installDesktopWindowOwnershipIpc(deps: {
     async (
       event,
       workspace: claims.WindowWorkspaceRef,
-      options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
+      options?: WindowSelectionOptions
     ): Promise<{ ok: boolean }> => {
       assertFullTrust('ownership:select', event.sender)
-      if (
-        !isPlainObject(workspace) ||
-        typeof workspace.hostId !== 'string' ||
-        typeof workspace.workspaceKey !== 'string' ||
-        workspace.workspaceKey.length === 0
-      ) {
-        return { ok: false }
-      }
-      const portUrl = options?.portUrl
-      if (portUrl !== undefined) {
-        const host = parseRoutableExecutionHostId(workspace.hostId)
-        if (
-          !host ||
-          host.id !== workspace.hostId ||
-          host.kind === 'ssh' ||
-          options?.tabId !== undefined ||
-          !parseBotOpenTarget({ kind: 'web', url: portUrl, background: false })
-        ) {
-          return { ok: false }
-        }
-      }
-      const path = options?.revealFolderPath
-      if (path !== undefined && !isFolderReveal(workspace.hostId, options)) {
-        return { ok: false }
-      }
-      const identity = claims.workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
-      const tabId =
-        typeof options?.tabId === 'string' && options.tabId.length > 0 ? options.tabId : undefined
-      // Use the gated main-window opener registered by main-window-actions (N2).
-      const ok = await selectWorkspace(identity, {
-        focus: options?.focus !== false,
-        ...(portUrl ? { portUrl } : {}),
-        ...(path ? { revealFolderPath: path } : {}),
-        ...(tabId ? { tabId } : {})
-      })
-      return { ok }
+      return selectWorkspaceFromRenderer(workspace, options)
     }
   )
 

@@ -305,6 +305,7 @@ export function listBotChats(
       const refusal = refuseUndeliverableSessionRecipientWith(context, recipient, store)
       return {
         ...row,
+        ...(sessionId !== row.id ? { liveSessionId: sessionId } : {}),
         self: row.id === self,
         closed: refusal !== null,
         ...(refusal ? { reason: refusal.unreachable ?? 'unverifiable' } : {})

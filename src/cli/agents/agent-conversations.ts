@@ -1,3 +1,4 @@
+import { agentTabLinks } from '../../shared/agent-conversations/agent-tab-link'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
@@ -53,12 +54,18 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
       { ...(worktreeId ? { worktreeId } : {}), ...(state ? { state } : {}) }
     )
     await annotateOmittedHostScope(result.result, client.environmentSelector)
+    if (json) {
+      result.result.agents = result.result.agents.map(withTabLinks)
+    }
     printResult(result, json, formatAgentList)
   },
   'agent show': async ({ flags, client, json }) => {
     const result = await callAgentMethod<AgentShowResult>(client, 'agent.show', {
       id: normalizeAgentReference(getRequiredStringFlag(flags, 'id'))
     })
+    if (json) {
+      result.result.places = result.result.places.map(withTabLinks)
+    }
     printResult(result, json, formatAgentShow)
   },
   'agent read': async ({ flags, client, json }) => {
@@ -111,10 +118,15 @@ function address(row: { orcaSessionId: string | null }): string {
     : 'none yet (Orca names a terminal agent after its first report)'
 }
 
+function withTabLinks(row: AgentConversationRow) {
+  return { ...row, ...agentTabLinks(row.paneKey) }
+}
+
 function formatAgentRow(row: AgentConversationRow): string {
   return [
     `${row.repo ? `${row.repo} › ` : ''}${row.workspace} · ${row.agent ?? 'agent'} ${row.kind} · ${row.state}`,
     `  id: ${address(row)}`,
+    `  ${agentTabLinks(row.paneKey).tabLink}`,
     ...(row.title ? [`  title: ${row.title}`] : []),
     ...(row.lastAssistantMessage
       ? [

@@ -1,5 +1,7 @@
 # Bots guide index
 
+In Orca chat, use the inline Markdown `tabLink` from `ORCA worktree tabs --worktree current --json`, `ORCA bot chats --json` or `ORCA agent list --json` for linked workers. Skip self and closed chats. Retry incomplete inventories. Never switch or create tabs just to link them. Keep these links out of external replies.
+
 Two rules apply across every service:
 
 - **Where you were woken** (the GitHub issue or PR, Linear issue, or Slack thread Orca's note names): speak as yourself, the bot (`ORCA bot reply` or your final message). Never comment or post replies there with `gh`, `ORCA linear`, `ORCA slack`, or an MCP server. Labels, assignees, status, and other edits there are work done as your owner; approve, request changes, or merge a PR with `gh` only when your owner asks.

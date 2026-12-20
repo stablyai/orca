@@ -1,3 +1,5 @@
+import { agentTabLinks } from '../../shared/agent-conversations/agent-tab-link'
+import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { readReachableCliStatus } from '../runtime/status/reachable-cli-status'
 import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
@@ -70,6 +72,13 @@ const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }
   printResult(result, json, formatTerminalFocus)
 }
 
+function withTerminalTabLinks<T extends RuntimeTerminalListResult['terminals'][number]>(
+  terminal: T
+) {
+  const key = `${terminal.tabId}:${terminal.leafId}`
+  return terminal.orphaned || !parsePaneKey(key) ? terminal : { ...terminal, ...agentTabLinks(key) }
+}
+
 export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
   'terminal list': async ({ flags, client, cwd, json }) => {
     const result = await client.call<WithAnnotatedHostScope<RuntimeTerminalListResult>>(
@@ -82,12 +91,18 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       }
     )
     await annotateOmittedHostScope(result.result, client.environmentSelector)
+    if (json) {
+      result.result.terminals = result.result.terminals.map(withTerminalTabLinks)
+    }
     printResult(result, json, formatTerminalList)
   },
   'terminal show': async ({ flags, client, cwd, json }) => {
     const result = await client.call<{ terminal: RuntimeTerminalShow }>('terminal.show', {
       terminal: await getTerminalHandle(flags, cwd, client)
     })
+    if (json) {
+      result.result.terminal = withTerminalTabLinks(result.result.terminal)
+    }
     printResult(result, json, formatTerminalShow)
   },
   'terminal read': async ({ flags, client, cwd, json }) => {
