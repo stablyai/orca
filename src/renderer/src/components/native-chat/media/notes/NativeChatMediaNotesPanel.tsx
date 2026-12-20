@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { X } from 'lucide-react'
+import { ChevronDown, PanelRightClose, X } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -25,6 +25,7 @@ export function NativeChatMediaNotesPanel({
   editor,
   timeDigits,
   narrow,
+  videoContext,
   compact = false,
   keepRemovalNotice = false,
   placementReason,
@@ -36,6 +37,7 @@ export function NativeChatMediaNotesPanel({
   /** Digits after the second that keep every noted frame's time apart. */
   timeDigits: NativeChatNoteTimeDigits
   narrow: boolean
+  videoContext?: 'chat' | 'tab'
   /** Slimmer, beside a video in a mid-width window. */
   compact?: boolean
   keepRemovalNotice?: boolean
@@ -48,6 +50,7 @@ export function NativeChatMediaNotesPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const { notes, pending, editing, confirm } = editor
+  const HideIcon = videoContext === 'tab' ? (narrow ? ChevronDown : PanelRightClose) : X
   const title = t('components.native-chat.notes.title', 'Notes')
   const timeOf = (note: NativeChatMediaNote): string | null =>
     note.time === undefined
@@ -88,7 +91,7 @@ export function NativeChatMediaNotesPanel({
           variant="media-paper-ghost"
           size="icon-xs"
         >
-          <X className="size-3.5" />
+          <HideIcon className="size-3.5" />
         </Button>
       </header>
       <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-2 py-1.5 empty:hidden">
@@ -123,7 +126,9 @@ export function NativeChatMediaNotesPanel({
         ) : null}
         {confirm ? <ConfirmPrompt editor={editor} onConfirmed={onConfirmed} /> : null}
       </div>
-      <NativeChatNotesFeedback {...{ editor, narrow, keepRemovalNotice, placementReason }} />
+      <NativeChatNotesFeedback
+        {...{ editor, narrow, videoContext, keepRemovalNotice, placementReason }}
+      />
     </section>
   )
 }

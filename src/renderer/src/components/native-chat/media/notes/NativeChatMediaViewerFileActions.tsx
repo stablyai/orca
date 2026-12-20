@@ -8,6 +8,7 @@ import {
   imageCopyFailedMessage
 } from '@/lib/clipboard/images/clipboard-image-copy'
 import { imageClipboardPngDataUrl } from '@/components/editor/document-images/image-png-export'
+import { downloadRemoteNativeChatImageOnClick } from '../images/native-chat-image-download'
 
 /** Open in editor's name: with notes, it says they are added to the message on the way. */
 export function nativeChatOpenInEditorLabel(t: Translate, noteCount: number): string {
@@ -22,12 +23,12 @@ export function nativeChatOpenInEditorLabel(t: Translate, noteCount: number): st
 /** The dock's file actions:Copy and Download for an image, or Open in editor for a video a link
  *  opened (its file opens there; a video is not copied as a picture). */
 export function NativeChatMediaViewerFileActions({
-  title,
+  downloadName,
   src,
   onOpenInEditor,
   noteCount = 0
 }: {
-  title: string
+  downloadName: string
   src: string | null
   onOpenInEditor?: () => void
   /** Notes in the viewer: Open in editor adds them to the message first, as Close does. */
@@ -93,7 +94,8 @@ export function NativeChatMediaViewerFileActions({
       >
         <a
           href={src ?? undefined}
-          download={title}
+          download={downloadName}
+          onClick={(event) => downloadRemoteNativeChatImageOnClick(event, src, downloadName)}
           aria-label={t('components.native-chat.notes.download', 'Download')}
           title={t('components.native-chat.notes.download', 'Download')}
         >

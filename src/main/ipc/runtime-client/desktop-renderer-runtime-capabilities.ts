@@ -1,6 +1,7 @@
 import { DESKTOP_RPC_CALLER } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { OWNER_RPC_CALLER_SCOPE } from '../../runtime/rpc/callers/rpc-caller-scope'
 import {
+  BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
   ITEM_WAIT_ENDED_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY
 } from '../../../shared/bot-runtime-capabilities'
@@ -40,7 +41,9 @@ export const DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES: readonly RuntimeCapab
   // Without it the host shows Waiting items to this window as In progress.
   BOTS_ITEM_WAITING_CAPABILITY,
   // Without it the host leaves out items' wait_ended events.
-  ITEM_WAIT_ENDED_CAPABILITY
+  ITEM_WAIT_ENDED_CAPABILITY,
+  // Without it the host sends Discord/Telegram/Lark/iMessage chat origins as `side`.
+  BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY
 ] as const
 
 const desktop = { caller: DESKTOP_RPC_CALLER }

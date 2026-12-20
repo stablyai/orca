@@ -46,6 +46,7 @@ import { RuntimeWorktreeRemovalInFlight } from '../../workspaces/removal/runtime
 import { ServeBrowserTabs } from '../../browser/headless/serve-browser-tabs'
 import { readBrowserTabBar } from '../../browser/tabs/browser-tab-listing'
 import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
+import { peekDesktopBrowserBridgeRegistry } from '../../desktop-browser-bridge/desktop-browser-bridge-registry'
 import {
   ownsBrowserTabBarWorkspace,
   resolveBrowserHostWorkspaceSelector
@@ -97,7 +98,11 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   ): void
   declare protected readonly accounts: RuntimeAccountController
   declare protected readonly getPairedDeviceNameFn: (pairedDeviceId: string) => string | null
-  abstract retireRuntimeOwnedBrowserSessionTab(worktreeId: string, browserPageId: string): boolean
+  abstract retireRuntimeOwnedBrowserSessionTab(
+    worktreeId: string,
+    browserPageId: string,
+    options?: { skipSavedClose?: boolean }
+  ): boolean
   protected abstract resolveEmulatorWorkspaceId(selector: string): Promise<string>
   protected abstract resolveEmulatorCleanupWorkspaceId(selector: string): Promise<string>
   ownerWindowKeyForWorkspaceKey(_workspaceKey: string): string | null {
@@ -216,6 +221,8 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
       isSharedBrowserWorkspace: (readWorkspace) => isSharedBotWorkspace(this.store, readWorkspace),
       getPairedDeviceName: (pairedDeviceId) => this.getPairedDeviceNameFn(pairedDeviceId),
       getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(this),
+      getDesktopBrowserBridgeUnroutedReason: () =>
+        peekDesktopBrowserBridgeRegistry(this)?.unroutedReason() ?? null,
       resolveBrowserNetworkExecutionHost: (worktree) =>
         this.resolveBrowserNetworkExecutionHostForWorktree(worktree),
       getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),

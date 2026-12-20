@@ -1,5 +1,6 @@
+import { useMemo } from 'react'
 import { translate } from '@/i18n/i18n'
-import type { NativeChatNotesStatus } from './use-native-chat-notes-editor'
+import type { NativeChatNotesEditor, NativeChatNotesStatus } from './use-native-chat-notes-editor'
 import { nativeChatNotesText, type NativeChatMediaNote } from './native-chat-media-notes'
 
 /** Copy positions with image notes since the clipboard holds no marked image. */
@@ -70,4 +71,35 @@ export function nativeChatNotesRecovery({
     )
   }
   return line(message)
+}
+
+/** The viewer's notes with the one still being typed (a new note, or a changed one) as written. */
+export function nativeChatNotesWithUnadded(
+  editor: Pick<NativeChatNotesEditor, 'notes' | 'pending' | 'editing' | 'draftText' | 'hasUnadded'>
+): readonly NativeChatMediaNote[] {
+  if (!editor.hasUnadded) {
+    return editor.notes
+  }
+  const text = editor.draftText.trim()
+  if (editor.pending) {
+    return [...editor.notes, { ...editor.pending, text }]
+  }
+  const editing = editor.editing
+  return editing
+    ? editor.notes.map((note) => (note.id === editing.id ? { ...note, text } : note))
+    : editor.notes
+}
+
+// A pending note keeps its identity while the agent menu is open across unrelated renders.
+export function useNativeChatNotesSnapshot({
+  notes,
+  pending,
+  editing,
+  draftText,
+  hasUnadded
+}: NativeChatNotesEditor) {
+  return useMemo(
+    () => nativeChatNotesWithUnadded({ notes, pending, editing, draftText, hasUnadded }),
+    [notes, pending, editing, draftText, hasUnadded]
+  )
 }

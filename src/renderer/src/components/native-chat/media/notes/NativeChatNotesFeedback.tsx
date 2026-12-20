@@ -1,3 +1,4 @@
+import { notesCloseHint, notesStatusText } from './native-chat-notes-reasons'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -8,19 +9,36 @@ export const NATIVE_CHAT_NOTES_ERROR_ID = 'native-chat-notes-error'
 export function NativeChatNotesFeedback({
   editor,
   narrow,
+  videoContext,
   keepRemovalNotice,
   placementReason
 }: {
   editor: NativeChatNotesEditor
   narrow: boolean
+  videoContext?: 'chat' | 'tab'
   keepRemovalNotice: boolean
   placementReason?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const { notes, pending, status, removedCount: count } = editor
   const showUndo = editor.canApplyRemovalUndo && (keepRemovalNotice || status?.kind === 'removed')
-  const copyImageNotes =
-    status?.kind === 'error' && notes[0]?.time === undefined ? status.copy : undefined
+  const copyImageNotes = status?.kind === 'error' && !videoContext ? status.copy : undefined
+  let closeHint: string | null = null
+  if (notes.length && videoContext !== 'tab') {
+    if (videoContext === 'chat') {
+      closeHint = notesCloseHint(t, videoContext)
+    } else if (copyImageNotes) {
+      closeHint = t(
+        'components.native-chat.notes.pasteLocations',
+        'Paste the copied notes and positions into a message.'
+      )
+    } else if (status?.kind !== 'error') {
+      closeHint = t(
+        'components.native-chat.notes.finishDraft',
+        'Done adds notes to your draft if available.'
+      )
+    }
+  }
   const hint = narrow ? null : t('components.native-chat.notes.hint', 'Click to pin, drag to box')
 
   return (
@@ -39,14 +57,7 @@ export function NativeChatNotesFeedback({
           )}
         >
           <span className="grow basis-40">
-            {status?.kind === 'error'
-              ? status.message
-              : status?.kind === 'frame-limit'
-                ? t(
-                    'components.native-chat.notes.frameLimit',
-                    'Up to 8 video frames per message. Close to add these notes first, or add this note at a time that already has notes.'
-                  )
-                : t('components.native-chat.notes.removed', '{{count}} removed', { count })}
+            {notesStatusText(t, status, count, videoContext === 'tab')}
           </span>
           {showUndo ? (
             <Button type="button" variant="media-paper-ghost" size="xs" onClick={editor.undo}>
@@ -89,29 +100,10 @@ export function NativeChatNotesFeedback({
           ) : null}
         </div>
       ) : null}
-      {placementReason || notes.length > 0 || (pending && !narrow) ? (
+      {placementReason || closeHint || (hint && (pending || notes.length > 0)) ? (
         <p className="shrink-0 border-t border-media-paper-border px-3.5 py-2 text-xs text-media-paper-muted">
           {placementReason ? <span role="status">{placementReason}</span> : hint}
-          {copyImageNotes ? (
-            <span className="block">
-              {t(
-                'components.native-chat.notes.pasteLocations',
-                'Paste the copied notes and positions into a message.'
-              )}
-            </span>
-          ) : notes.length > 0 && status?.kind !== 'error' ? (
-            <span className="block">
-              {notes[0]?.time === undefined
-                ? t(
-                    'components.native-chat.notes.finishDraft',
-                    'Done adds notes to your draft if available.'
-                  )
-                : t(
-                    'components.native-chat.notes.closeAdds',
-                    'Added to your message when you close'
-                  )}
-            </span>
-          ) : null}
+          {closeHint ? <span className="block">{closeHint}</span> : null}
         </p>
       ) : null}
     </>

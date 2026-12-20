@@ -33,6 +33,11 @@ type Command = {
   occurrence: StructuredCommandOccurrence
 }
 
+export type CodexListedBackgroundTerminals = {
+  itemIds: ReadonlySet<string>
+  processIds: ReadonlySet<string>
+}
+
 export type CodexBackgroundCommandChange =
   | {
       type: 'started'
@@ -50,9 +55,9 @@ export class CodexBackgroundCommandTracker {
   private readonly commands = new Map<string, Command>()
   private readonly byThread = new Map<string, Set<string>>()
   private readonly settled = new Set<string>()
-  /** Commands without a process ID that outlived their turn, which only Codex's terminal list
-   *  proves live. A start arriving after its turn ended is never marked: it can be a yielded
-   *  code-mode cell's approval still pending, which no list names yet. */
+  /** Commands that outlived their turn, which only Codex's terminal list proves live. A start
+   *  arriving after its turn ended is never marked: it can be a yielded code-mode cell's approval
+   *  still pending, which no list names yet. */
   private readonly unproven = new Set<string>()
 
   constructor(private readonly primaryThreadId: string) {}
@@ -92,9 +97,7 @@ export class CodexBackgroundCommandTracker {
         !command.backgrounded
       ) {
         command.backgrounded = true
-        if (command.processId === undefined) {
-          this.unproven.add(key)
-        }
+        this.unproven.add(key)
         backgrounded.push(this.liveChange(command))
       }
     }
@@ -133,11 +136,20 @@ export class CodexBackgroundCommandTracker {
   endUnlisted(
     threadId: string,
     itemIds: readonly string[],
-    listedItems: ReadonlySet<string>
+    listed: CodexListedBackgroundTerminals
   ): CodexBackgroundCommandChange[] {
-    return itemIds.flatMap((itemId) =>
-      listedItems.has(itemId) ? [] : (this.end(this.commandKey(threadId, itemId)) ?? [])
-    )
+    return itemIds.flatMap((itemId) => {
+      const key = this.commandKey(threadId, itemId)
+      const command = this.commands.get(key)
+      if (!command) {
+        return []
+      }
+      const alive =
+        command.processId !== undefined
+          ? listed.processIds.has(command.processId)
+          : listed.itemIds.has(itemId)
+      return alive ? [] : (this.end(key) ?? [])
+    })
   }
 
   private liveChange(command: Command): Extract<CodexBackgroundCommandChange, { type: 'started' }> {

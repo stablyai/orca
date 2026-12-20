@@ -1,8 +1,10 @@
 import { posix as pathPosix } from 'node:path'
 import { quotePosixShell as quoteBashString } from '../../../shared/shell/launch/shell-argument-quoting'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
+import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import {
   getClaudePluginMetadataPaths,
+  resolveClaudeConfigDir,
   resolveClaudePluginSkillSources,
   type ClaudePluginMetadata
 } from './claude-plugin-skill-sources'
@@ -79,8 +81,13 @@ export async function discoverClaudePluginSkillSourcesInWsl(args: {
   distro: string
   homeDir: string
   cwd: string
+  providerRootOverrides?: SkillProviderRootOverrides
 }): Promise<SkillScanRoot[]> {
-  const paths = getClaudePluginMetadataPaths(args.homeDir, args.cwd, pathPosix)
+  const paths = getClaudePluginMetadataPaths(
+    resolveClaudeConfigDir(args.homeDir, args.providerRootOverrides?.claude, pathPosix),
+    args.cwd,
+    pathPosix
+  )
   const orderedPaths = [paths.installedPlugins, ...paths.settings]
   // Read plugin metadata inside its distro; UNC access could apply Windows path semantics.
   const output = await executeWslMetadataRead(

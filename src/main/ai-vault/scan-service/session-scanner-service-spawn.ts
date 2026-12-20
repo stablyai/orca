@@ -2,7 +2,10 @@ import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
-import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  desktopAppResourcesPathEnv,
+  resolveDesktopBunAotRuntimePath
+} from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
 import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
 import { existsSync } from 'node:fs'
@@ -87,7 +90,12 @@ export function spawnAiVaultServiceProcess(
     ? spawn(internalRuntimeExec, buildOrcaInternalChildArgs('session-scanner-service-entry'), {
         cwd: dirname(internalRuntimeExec),
         stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        env: { ...buildAiVaultServiceEnv(), ...inheritedWorkerCompileCacheEnv() },
+        env: {
+          ...buildAiVaultServiceEnv(),
+          ...inheritedWorkerCompileCacheEnv(),
+          ...desktopAppResourcesPathEnv(),
+          ...(options.afterOutOfMemory ? {} : { BUN_OPTIONS: '--smol' })
+        },
         ...(process.platform === 'win32' ? { windowsHide: true } : {})
       })
     : (() => {
