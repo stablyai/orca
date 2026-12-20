@@ -12,6 +12,7 @@ import {
 } from '../../../../../shared/bots/bot-item-groups'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/bot-item-walk'
 import { BotItemPaneFrame, type BotItemPaneSlots } from './BotItemPane'
+import { BotItemPaneOrSplit } from './BotItemSplitLayout'
 import { BotItemBody } from './BotItemView'
 import { BotItemsList } from './BotItemsList'
 import { useBotItemBackFocus } from './use-bot-item-back-focus'
@@ -74,9 +75,11 @@ const isClosedStatus = (item: BotItem): boolean =>
 
 function SectionWalk({
   initialOpen = null,
+  initialSplit = false,
   named = false
 }: {
   initialOpen?: string | null
+  initialSplit?: boolean
   named?: boolean
 }) {
   const [seed, setSeed] = useState(walkSeed)
@@ -121,9 +124,9 @@ function SectionWalk({
   useEffect(() => {
     if (initialOpen && !opened.current) {
       opened.current = true
-      walk.open(initialOpen)
+      walk.open(initialOpen, { split: initialSplit })
     }
-  }, [initialOpen, walk])
+  }, [initialOpen, initialSplit, walk])
   const setStatus = (uid: string | null, status: BotItem['status']): void =>
     setSeed((rows) =>
       rows.map((row) =>
@@ -181,41 +184,53 @@ function SectionWalk({
           Live: #68 to In progress
         </button>
       </div>
-      {walk.uid && open ? (
-        <BotItemPaneFrame
-          walk={walk}
-          offline={offline}
-          onBack={back}
-          owner={named ? fixtureCos : null}
-        >
-          {(slots) => <SectionWalkItem item={open} slots={slots} />}
-        </BotItemPaneFrame>
-      ) : (
-        <div
-          ref={scroll}
-          data-bot-items-scroller=""
-          tabIndex={-1}
-          className="@container scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-3 outline-none"
-        >
-          <BotItemsList
-            bot={fixtureCos}
-            groups={groups}
-            seenEventId="e10"
-            closedTotal={list.closedTotal}
-            onMoreClosed={list.loadMoreClosed}
-            staleDays={WALK_STALE_DAYS}
-            now={WALK_NOW}
-            focusUid={returnTo}
-            onOpen={(row) => {
-              setReturnTo(null)
-              walk.open(row.uid)
-            }}
-            offline={offline}
-            focusFallback={scroll}
-            scroller={scroll}
-          />
-        </div>
-      )}
+      <BotItemPaneOrSplit
+        split={Boolean(walk.split)}
+        item={
+          walk.uid && open ? (
+            <BotItemPaneFrame
+              walk={walk}
+              offline={offline}
+              onBack={back}
+              owner={named ? fixtureCos : null}
+              split={Boolean(walk.split)}
+            >
+              {(slots) => <SectionWalkItem item={open} slots={slots} />}
+            </BotItemPaneFrame>
+          ) : null
+        }
+        list={
+          <div
+            ref={scroll}
+            data-bot-items-scroller=""
+            tabIndex={-1}
+            className="@container scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-3 outline-none"
+          >
+            <BotItemsList
+              bot={fixtureCos}
+              groups={groups}
+              seenEventId="e10"
+              closedTotal={list.closedTotal}
+              onMoreClosed={list.loadMoreClosed}
+              staleDays={WALK_STALE_DAYS}
+              now={WALK_NOW}
+              focusUid={returnTo}
+              activeUid={walk.split ? walk.uid : null}
+              onOpen={(row) => {
+                setReturnTo(null)
+                walk.open(row.uid, { split: Boolean(walk.split) })
+              }}
+              onSplitDown={(row) => {
+                setReturnTo(null)
+                walk.open(row.uid, { split: true })
+              }}
+              offline={offline}
+              focusFallback={scroll}
+              scroller={scroll}
+            />
+          </div>
+        }
+      />
     </div>
   )
 }
@@ -255,4 +270,31 @@ export const sectionWalkOnly = defineFixture({
 export const sectionWalkOnlyGroup = defineFixture({
   width: 252,
   render: () => <SectionWalk initialOpen={walkSeed[7].uid} named />
+})
+/** Right-click on a Needs you item shows the Split Down context menu. */
+export const sectionWalkSplitDownMenu = defineFixture({
+  width: 392,
+  render: () => <SectionWalk />,
+  interact: async (frame) => {
+    const row = frame.querySelector<HTMLElement>('[data-bot-item="70"] [data-bot-item-open]')
+    if (!row) {
+      return
+    }
+    const rect = row.getBoundingClientRect()
+    row.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        clientX: rect.left + 120,
+        clientY: rect.top + rect.height / 2
+      })
+    )
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  }
+})
+/** After clicking Split Down: items list on top, resizable divider, and opened item pane below. */
+export const sectionWalkSplitDown = defineFixture({
+  width: 392,
+  render: () => <SectionWalk initialOpen={walkSeed[0].uid} initialSplit />
 })

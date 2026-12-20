@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -133,4 +133,46 @@ it('lists a group of six rows whole rather than behind "Show 1 more"', () => {
   cleanup()
   render(<InProgress count={7} />, { wrapper: TooltipProvider })
   expect(screen.getByRole('button', { name: 'Show 2 more' })).toBeTruthy()
+})
+
+it('opens a context menu with Split Down on right-clicking a bot item row', () => {
+  const onSplitDown = vi.fn()
+  const needsYouItem = makeTestBotItem(19, {
+    status: 'needs_you',
+    title: 'Measure and reduce Bun runtime overhead',
+    lastActivityAt: NOW
+  })
+  function NeedsYouList(): React.JSX.Element {
+    const list = useBotItemsShownList(
+      BOT,
+      { items: [needsYouItem], counts: {}, seenEventId: 'e0' },
+      BOT_ITEM_NO_FILTER,
+      NOW,
+      'e0'
+    )
+    return (
+      <BotItemsSection
+        bot={BOT}
+        list={list}
+        seenEventId="e0"
+        filter={BOT_ITEM_NO_FILTER}
+        onFilter={() => {}}
+        now={NOW}
+        focusUid={null}
+        onOpen={() => {}}
+        onSplitDown={onSplitDown}
+        botRead={{ state: 'ready', retry: () => {} }}
+        asks={NO_ASKS}
+        offline={false}
+        focusFallback={{ current: null }}
+      />
+    )
+  }
+  render(<NeedsYouList />, { wrapper: TooltipProvider })
+  const row = screen.getByRole('button', { name: /Measure and reduce Bun runtime overhead/ })
+  fireEvent.contextMenu(row)
+  const splitDown = screen.getByRole('menuitem', { name: 'Split Down' })
+  fireEvent.click(splitDown)
+  expect(onSplitDown).toHaveBeenCalledTimes(1)
+  expect(onSplitDown).toHaveBeenCalledWith(expect.objectContaining({ uid: needsYouItem.uid }))
 })

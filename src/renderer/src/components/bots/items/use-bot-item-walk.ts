@@ -22,6 +22,8 @@ type Open = {
   gone: boolean
   /** Reopened from memory as the panel remounted: gone, it falls back to the list. */
   restored?: true
+  /** Opened in a bottom split pane below the list rather than replacing the list. */
+  split?: boolean
 }
 
 // Each bot's open item for the app session, like the panel's settings place: a workspace switch
@@ -30,6 +32,8 @@ const openByBot = new Map<string, Open>()
 
 export type BotItemWalkState = {
   uid: string | null
+  /** True when the open item is shown in a bottom split below the list. */
+  split?: boolean
   /** 1-based place and total, or null without a walk. */
   place: { index: number; total: number } | null
   /** A Closed page is being read for a step. */
@@ -37,7 +41,7 @@ export type BotItemWalkState = {
   /** The last step's page read failed. */
   failed: boolean
   canStep: (direction: 1 | -1) => boolean
-  open: (uid: string) => void
+  open: (uid: string, options?: { split?: boolean }) => void
   step: (direction: 1 | -1) => void
   retry: () => void
   markGone: (uid: string) => void
@@ -75,18 +79,19 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
     setFailed(null)
   }
 
-  const open = (uid: string): void => {
+  const open = (uid: string, options?: { split?: boolean }): void => {
     const walk = botItemWalkOf(list.groups, list.closedTotal, uid)
     const closedWalk =
       walk && walk.total > walk.uids.length ? list.closedWalk?.capture() : undefined
-    settle({ uid, walk, closedWalk, gone: false })
+    settle({ uid, walk, closedWalk, gone: false, split: options?.split ? true : undefined })
   }
 
   const moved = (from: Open, walk: BotItemWalk, to: string): Open => ({
     uid: to,
     closedWalk: from.closedWalk,
     walk: from.gone ? botItemWalkDrop(walk, from.uid) : walk,
-    gone: false
+    gone: false,
+    split: from.split
   })
 
   const step = (direction: 1 | -1): void => {
@@ -154,6 +159,7 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
   const index = current?.walk ? botItemWalkIndex(current.walk, current.uid) : null
   return {
     uid: current?.uid ?? null,
+    split: Boolean(current?.split),
     place: current?.walk && index !== null ? { index: index + 1, total: current.walk.total } : null,
     pending,
     failed: failed !== null,

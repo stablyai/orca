@@ -1,8 +1,14 @@
 // Hover or keyboard focus swaps the age for Done, Snooze, and Cancel on open items.
 import { memo, useId } from 'react'
-import { Check, Clock, X } from 'lucide-react'
+import { Check, Clock, PanelBottomClose, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger
+} from '@/components/ui/context-menu'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -49,6 +55,10 @@ type BotItemRowProps = {
   tabbable?: boolean
   /** Announced as a list item itself; false when its window's slot is the item. */
   listItem?: boolean
+  /** Currently open in the bottom split pane. */
+  active?: boolean
+  /** Offers "Split Down" on right-click. */
+  canSplitDown?: boolean
 }
 
 type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
@@ -121,7 +131,11 @@ function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
   )
 }
 
-export type BotItemRowAction = { kind: 'open' } | { kind: 'done' } | { kind: 'cancel' }
+export type BotItemRowAction =
+  | { kind: 'open' }
+  | { kind: 'split-down' }
+  | { kind: 'done' }
+  | { kind: 'cancel' }
 
 function BotItemRowView({
   item,
@@ -138,7 +152,9 @@ function BotItemRowView({
   place = null,
   person = null,
   tabbable = true,
-  listItem = true
+  listItem = true,
+  active = false,
+  canSplitDown = false
 }: BotItemRowProps): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -161,14 +177,14 @@ function BotItemRowView({
     HTMLDivElement,
     HTMLButtonElement
   >()
-  return (
+  const row = (
     <div
       ref={rowRef}
       role={listItem ? 'listitem' : undefined}
       data-bot-item={item.number}
       className={cn(
         'group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[aria-expanded=true]]:bg-accent has-[[data-state=open]]:bg-accent',
-        selected && 'bg-accent'
+        selected ? 'bg-accent' : active && 'bg-accent/60'
       )}
     >
       <span className="group/check flex h-5 w-4 shrink-0 items-center justify-center">
@@ -209,6 +225,7 @@ function BotItemRowView({
         <button
           type="button"
           data-bot-item-open=""
+          aria-current={active ? 'true' : undefined}
           tabIndex={tabbable ? undefined : -1}
           title={hasHoverCard ? undefined : item.title}
           aria-describedby={hasHoverCard ? questionId : undefined}
@@ -342,6 +359,20 @@ function BotItemRowView({
         </span>
       )}
     </div>
+  )
+  if (!canSplitDown) {
+    return row
+  }
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
+      <ContextMenuContent className="w-44">
+        <ContextMenuItem onSelect={() => onAction(item, { kind: 'split-down' })}>
+          <PanelBottomClose className="size-3.5" />
+          {t('bots.items.row.splitDown', 'Split Down')}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   )
 }
 

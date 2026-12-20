@@ -4,7 +4,7 @@
 // comment box. A step keeps focus on the arrow or the comment box it came from; offline only the item is off.
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -40,7 +40,8 @@ export function BotItemPane({
   walk,
   offline,
   onBack,
-  named = false
+  named = false,
+  split = false
 }: {
   bot: Bot
   uid: string
@@ -51,9 +52,17 @@ export function BotItemPane({
   onBack: () => void
   /** Opened from a group's list: the back row names whose item it is. */
   named?: boolean
+  /** Shown in a bottom split below the list rather than replacing it. */
+  split?: boolean
 }): React.JSX.Element {
   return (
-    <BotItemPaneFrame walk={walk} offline={offline} onBack={onBack} owner={named ? bot : null}>
+    <BotItemPaneFrame
+      walk={walk}
+      offline={offline}
+      onBack={onBack}
+      owner={named ? bot : null}
+      split={split}
+    >
       {(slots) => (
         <BotItemStatusNoteScope key={`${bot.hostId}\0${uid}`}>
           <BotItemSnoozeScope>
@@ -81,6 +90,7 @@ export function BotItemPaneFrame({
   offline,
   onBack,
   owner = null,
+  split = false,
   children
 }: {
   walk: BotItemWalkState
@@ -88,6 +98,8 @@ export function BotItemPaneFrame({
   onBack: () => void
   /** Whose item it is, named after Back. */
   owner?: Bot | null
+  /** Shown in a bottom split below the list rather than replacing it. */
+  split?: boolean
   children: (slots: BotItemPaneSlots) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -172,20 +184,35 @@ export function BotItemPaneFrame({
     <div
       ref={root}
       data-bot-item-pane=""
+      data-bot-item-pane-split={split ? '' : undefined}
       tabIndex={-1}
       className="@container/item-pane flex min-h-0 flex-1 flex-col pt-2 outline-none"
       onKeyDown={(event) => handleBotItemPaneKeyDown(event, root.current, comment.current, onBack)}
     >
       <div className="flex items-center gap-1 px-3.5 pb-1 text-xs text-muted-foreground">
-        <Button variant="ghost" size="xs" onClick={onBack}>
-          <ArrowLeft />
-          {t('bots.items.tab', 'Home')}
-        </Button>
+        {split ? null : (
+          <Button variant="ghost" size="xs" onClick={onBack}>
+            <ArrowLeft />
+            {t('bots.items.tab', 'Home')}
+          </Button>
+        )}
         {owner ? (
           <span className="flex min-w-0 items-center gap-1.5 px-1 text-foreground">
             <BotAvatar bot={owner} className="size-4 shrink-0 rounded-full text-[9px]" />
             <span className="min-w-0 truncate">{owner.name}</span>
           </span>
+        ) : null}
+        {split ? (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="ml-auto"
+            aria-label={t('bots.items.split.close', 'Close split')}
+            title={t('bots.items.split.close', 'Close split')}
+            onClick={onBack}
+          >
+            <X className="size-3.5" />
+          </Button>
         ) : null}
       </div>
       {walk.failed ? <BotItemsReadFailed onRetry={walk.retry} closedPage /> : null}

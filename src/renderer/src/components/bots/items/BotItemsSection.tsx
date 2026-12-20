@@ -37,7 +37,9 @@ export function BotItemsSection({
   onFilter,
   now,
   focusUid,
+  activeUid = null,
   onOpen,
+  onSplitDown,
   botRead,
   asks,
   offline,
@@ -55,7 +57,10 @@ export function BotItemsSection({
   now: number
   /** The row Back returns to: shown, focused and scrolled to once. */
   focusUid: string | null
+  /** Currently open in the bottom split pane. */
+  activeUid?: string | null
   onOpen: (item: BotItem) => void
+  onSplitDown?: (item: BotItem) => void
   /** The bot's own item read. */
   botRead: { state: BotHostReadState; retry: () => void }
   /** Orca's asks; they lead Needs you whatever the item read says. */
@@ -150,7 +155,9 @@ export function BotItemsSection({
         staleDays={staleDays}
         now={now}
         focusUid={focusUid}
+        activeUid={activeUid}
         onOpen={onOpen}
+        onSplitDown={onSplitDown}
         asks={asks}
         offline={offline}
         focusFallback={focusFallback}

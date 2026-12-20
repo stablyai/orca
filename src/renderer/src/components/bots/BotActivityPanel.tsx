@@ -52,6 +52,7 @@ import { useBotPeoplePick } from './BotPersonPickItems'
 import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
+import { BotItemSplitLayout } from './items/BotItemSplitLayout'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
@@ -195,14 +196,14 @@ function BotActivityTab({
     bot,
     read,
     items.landed,
-    walk.uid === null && !hasPendingBotItemOpenRequest(bot)
+    (walk.uid === null || Boolean(walk.split)) && !hasPendingBotItemOpenRequest(bot)
   )
-  const openItem = (uid: string): void => {
+  const openItem = (uid: string, split = Boolean(walk.split)): void => {
     setReturnTo(null)
-    walk.open(uid)
+    walk.open(uid, { split })
   }
   // A chat's item chip asks for an item: open it here when it is this bot's.
-  useBotItemOpenRequest(bot, openItem)
+  useBotItemOpenRequest(bot, (uid) => openItem(uid))
   const back = (): void => {
     const left = walk.close()
     const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => list.groups[id].map((item) => item.uid))
@@ -246,23 +247,24 @@ function BotActivityTab({
     running: runningRow ? rowName(runningRow) : null,
     next: nextRow ? { name: rowName(nextRow), at: nextRow.nextAt ?? 0 } : null
   }
-  if (walk.uid) {
-    const uid = walk.uid
-    return (
-      <BotItemPane
-        bot={bot}
-        uid={uid}
-        listed={
-          list.items.find((item) => item.uid === uid) ??
-          read?.items.find((item) => item.uid === uid)
-        }
-        walk={walk}
-        offline={offline}
-        onBack={back}
-      />
-    )
+  const itemPane = walk.uid ? (
+    <BotItemPane
+      bot={bot}
+      uid={walk.uid}
+      listed={
+        list.items.find((item) => item.uid === walk.uid) ??
+        read?.items.find((item) => item.uid === walk.uid)
+      }
+      walk={walk}
+      offline={offline}
+      onBack={back}
+      split={Boolean(walk.split)}
+    />
+  ) : null
+  if (itemPane && !walk.split) {
+    return itemPane
   }
-  return (
+  const listPane = (
     <div
       data-bot-items-scroller=""
       tabIndex={-1}
@@ -311,7 +313,9 @@ function BotActivityTab({
           onFilter={setFilter}
           now={clock}
           focusUid={returnTo}
+          activeUid={walk.split ? walk.uid : null}
           onOpen={(item) => openItem(item.uid)}
+          onSplitDown={(item) => openItem(item.uid, true)}
           botRead={shownRead}
           asks={asks}
           offline={offline}
@@ -342,4 +346,5 @@ function BotActivityTab({
       </fieldset>
     </div>
   )
+  return itemPane ? <BotItemSplitLayout top={listPane} bottom={itemPane} /> : listPane
 }

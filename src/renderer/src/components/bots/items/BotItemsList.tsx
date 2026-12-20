@@ -62,7 +62,10 @@ export type BotItemsListProps = {
   now: number
   /** The row to focus as the list shows (Back from its item): unfolded, shown and scrolled to. */
   focusUid?: string | null
+  /** Currently open in the bottom split pane. */
+  activeUid?: string | null
   onOpen: (item: BotItem) => void
+  onSplitDown?: (item: BotItem) => void
   /** Orca's asks, leading Needs you; they show whatever the item read says. */
   asks?: BotNeedsYouAsks
   /** The host is offline: Needs you shows every row, its footer being off with the panel. */
@@ -78,7 +81,7 @@ export type BotItemsListProps = {
 const NO_ASKS: BotNeedsYouAsks = { needs: [], stoppedForSignIn: [], itemOf: () => null }
 
 export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
-  const { groups, onOpen, scroller: panelScroller } = props
+  const { groups, onOpen, onSplitDown, scroller: panelScroller } = props
   const owner = listOwner(props.bot, props.seenEventId, props.personMark)
   const { botOf } = owner
   const t = useTranslate()
@@ -152,6 +155,8 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const act = useLatestHandler((item: BotItem, action: BotItemRowAction): void => {
     if (action.kind === 'open') {
       onOpen(item)
+    } else if (action.kind === 'split-down') {
+      onSplitDown?.(item)
     } else if (action.kind === 'done') {
       void move([item], 'done')
     } else {
@@ -215,6 +220,8 @@ function BotItemGroup({
   onMoreClosed,
   now,
   focusUid,
+  activeUid = null,
+  onSplitDown,
   selected,
   onSelect,
   onAction,
@@ -300,6 +307,8 @@ function BotItemGroup({
       // In a window, the window's slot is the list item and the Tab stop is chosen there.
       tabbable={tabbable}
       listItem={tabbable === undefined}
+      active={activeUid === item.uid}
+      canSplitDown={Boolean(onSplitDown)}
     />
   )
   const fresh =

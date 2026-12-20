@@ -1,7 +1,5 @@
 import React, { useEffect, useEffectEvent, useMemo, useState } from 'react'
-import { ListChecks } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey, callBotRpc, isSameBot } from '@/lib/bot-hosts'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -16,6 +14,7 @@ import {
 import { BOT_ITEM_GROUP_IDS, type BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { botNeedsYouCount } from '../../../../shared/bots/bot-now'
+import { BotGroupItemsEmptyNote } from './BotGroupItemsEmptyNote'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
 import { shareGroupAvatarUploads } from './bot-avatar-image'
 import { useBotGroupMembers } from './use-bot-group-members'
@@ -29,6 +28,7 @@ import {
 import { BotItemsLoading } from './items/BotItemsLoading'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
+import { BotItemPaneOrSplit } from './items/BotItemSplitLayout'
 import { BotItemRoomContext } from './items/bot-item-link-context'
 import { BotItemOwnerCheck } from './items/use-bot-item-view'
 import { useGroupItemOwnerCheck, type GroupItemOwner } from './bot-group-items-scope'
@@ -39,15 +39,6 @@ import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import { useBotGroupItems } from './use-bot-group-items'
 import type { BotNeedView } from './use-bot-now'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
-
-/** "Ana", "Ana or Bo", "Ana, Bo or Cy". */
-function botNames(bots: readonly Bot[], t: Translate): string {
-  const names = bots.map((bot) => bot.name)
-  const last = names.pop()
-  return names.length === 0
-    ? (last ?? '')
-    : t('bots.groups.items.orNames', '{{names}} or {{last}}', { names: names.join(', '), last })
-}
 
 // Each group's open item's member for the app session, beside the walk's own memory of the item: a
 // workspace switch remounts the panel, and a paired member whose computer is offline is read only
@@ -114,12 +105,17 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   useEffect(() => facePictures.retain(members), [facePictures, members])
   const [openOwner, setOpenOwner] = useState<GroupItemOwner | null>(null)
   const walk = useBotItemWalk(merged.list, walkKey)
-  const openItem = (uid: string, ownerBotId?: string, ownerHostId?: string): void => {
+  const openItem = (
+    uid: string,
+    ownerBotId?: string,
+    ownerHostId?: string,
+    split = Boolean(walk.split)
+  ): void => {
     setReturnTo(null)
     setOpenOwner(ownerBotId ? { uid, botId: ownerBotId, hostId: ownerHostId } : null)
-    walk.open(uid)
+    walk.open(uid, { split })
   }
-  useBotItemOpenRequest(group, openItem)
+  useBotItemOpenRequest(group, (uid, ownerBotId) => openItem(uid, ownerBotId))
   const back = (): void => {
     facePictures.retryFailed()
     setOpenOwner(null)
@@ -275,147 +271,135 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     if (rows) {
       return null
     }
-    if (named) {
-      return (
-        <div className="flex flex-col items-center gap-2 px-6 py-12 text-center text-xs text-muted-foreground">
-          <ListChecks className="size-5" />
-          <b className="text-[13px] font-medium text-foreground">
-            {filteredBots.length > 0
-              ? filter.needsYou
-                ? t('bots.groups.items.emptyBotsNeedsYou', 'Nothing from {{names}} needs you', {
-                    names: botNames(filteredBots, t)
-                  })
-                : t('bots.groups.items.emptyBots', 'No items from {{names}}', {
-                    names: botNames(filteredBots, t)
-                  })
-              : filter.needsYou
-                ? scope === 'group'
-                  ? t('bots.groups.items.allClearInGroup', 'Nothing needs you in {{group}}', {
-                      group: group.name
-                    })
-                  : t('bots.items.empty.needsYou', 'Nothing needs you.')
-                : t('bots.items.empty.filtered', 'No items match.')}
-          </b>
-          <Button variant="outline" size="xs" onClick={clearFilters}>
-            {t('bots.items.filter.clearAll', 'Clear filters')}
-          </Button>
-        </div>
-      )
-    }
     return (
-      <div className="flex flex-col items-center gap-2 px-6 py-12 text-center text-xs text-muted-foreground">
-        <ListChecks className="size-5" />
-        <b className="text-[13px] font-medium text-foreground">
-          {t('bots.groups.items.emptyTitle', 'No items from this group yet')}
-        </b>
-        <Button variant="outline" size="xs" onClick={() => setScope('all')}>
-          {t('bots.groups.items.showEverywhere', 'Show everywhere')}
-        </Button>
-      </div>
+      <BotGroupItemsEmptyNote
+        groupName={group.name}
+        scope={scope}
+        named={named}
+        filteredBots={filteredBots}
+        needsYouOnly={filter.needsYou}
+        onClearFilters={clearFilters}
+        onShowEverywhere={() => setScope('all')}
+      />
     )
+  }
+  const openRow = (item: BotItem, split = Boolean(walk.split)): void => {
+    const owner = merged.botOf(item)
+    openItem(item.uid, owner.id, owner.hostId, split)
   }
   // The readers stay mounted in one place across list and item: the item's walk and bot come from them.
   return (
     <BotGroupFacePicturesContext.Provider value={facePictures}>
       {merged.readers}
-      {walk.uid && openBot ? (
-        <BotItemOwnerCheck value={checkOwner}>
-          <BotItemRoomContext value={group}>
-            <BotItemPane
-              bot={openBot}
-              uid={walk.uid}
-              listed={listed ? merged.shown.find((item) => item.uid === walk.uid) : undefined}
-              walk={walk}
-              offline={merged.offline}
-              onBack={back}
-              named
-            />
-          </BotItemRoomContext>
-        </BotItemOwnerCheck>
-      ) : (
-        <div
-          data-bot-items-scroller=""
-          tabIndex={-1}
-          // The wider left padding is the sidebar's resize grab area, 4 px clear of every row.
-          className="@container scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pl-3.5 pr-2 py-3 outline-none"
-          {...gutterResize}
-        >
-          <BotGroupPanelHeader
-            group={group}
-            members={members}
-            needsYou={merged.needsYou}
-            working={merged.working}
-            next={merged.next}
-            now={clock}
-            filter={
-              members.length > 0 ? (
-                <BotItemsFilterButton
-                  items={merged.shown}
-                  filter={filter}
-                  onFilter={setFilter}
-                  group={{
-                    bots: members.map((bot) => ({
-                      bot,
-                      count: merged.openCounts.get(botRefKey(bot)) ?? 0
-                    })),
-                    scope: { value: scope, groupName: group.name, onChange: setScope },
-                    needsYouCount: botNeedsYouCount(
-                      merged.needs.length,
-                      merged.list.groups.needs_you.length
-                    ),
-                    onClear: clearFilters,
-                    named: named || null
-                  }}
+      <BotItemPaneOrSplit
+        split={Boolean(walk.split)}
+        item={
+          walk.uid && openBot ? (
+            <BotItemOwnerCheck value={checkOwner}>
+              <BotItemRoomContext value={group}>
+                <BotItemPane
+                  bot={openBot}
+                  uid={walk.uid}
+                  listed={listed ? merged.shown.find((item) => item.uid === walk.uid) : undefined}
+                  walk={walk}
+                  offline={merged.offline}
+                  onBack={back}
+                  named
+                  split={Boolean(walk.split)}
                 />
-              ) : null
-            }
-          />
-          <fieldset disabled={merged.offline} className="contents">
-            {/* A member's kept rows show while its refresh failed: say so above them, with Retry. */}
-            {merged.ready && merged.failedRetry ? (
-              <BotItemsReadFailed stale onRetry={merged.failedRetry} />
-            ) : null}
-            <BotItemsList
-              allClear={
-                allClear
-                  ? renderBotGroupItemsAllClear(members, scope === 'group' ? group.name : undefined)
-                  : null
-              }
-              bot={{
-                foldKey: walkKey,
-                botOf: merged.botOf,
-                seenOf: merged.seenOf,
-                needBot: merged.needBot,
-                placeOf,
-                placed
-              }}
-              groups={merged.list.groups}
-              seenEventId=""
-              closedTotal={merged.list.closedTotal}
-              onMoreClosed={merged.list.loadMoreClosed}
-              staleDays={null}
+              </BotItemRoomContext>
+            </BotItemOwnerCheck>
+          ) : null
+        }
+        list={
+          <div
+            data-bot-items-scroller=""
+            tabIndex={-1}
+            // The wider left padding is the sidebar's resize grab area, 4 px clear of every row.
+            className="@container scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pl-3.5 pr-2 py-3 outline-none"
+            {...gutterResize}
+          >
+            <BotGroupPanelHeader
+              group={group}
+              members={members}
+              needsYou={merged.needsYou}
+              working={merged.working}
+              next={merged.next}
               now={clock}
-              focusUid={returnTo}
-              onOpen={(item) => {
-                const owner = merged.botOf(item)
-                openItem(item.uid, owner.id, owner.hostId)
-              }}
-              asks={{
-                needs: merged.needs,
-                stoppedForSignIn: merged.stoppedForSignIn,
-                itemOf: merged.itemOf,
-                placeOf: needPlaceOf,
-                stoppedPlace:
-                  scope === 'all' ? t('bots.groups.items.sourceBotSettings', 'Bot settings') : null
-              }}
-              offline={merged.offline}
-              focusFallback={scroll}
-              scroller={scroll}
+              filter={
+                members.length > 0 ? (
+                  <BotItemsFilterButton
+                    items={merged.shown}
+                    filter={filter}
+                    onFilter={setFilter}
+                    group={{
+                      bots: members.map((bot) => ({
+                        bot,
+                        count: merged.openCounts.get(botRefKey(bot)) ?? 0
+                      })),
+                      scope: { value: scope, groupName: group.name, onChange: setScope },
+                      needsYouCount: botNeedsYouCount(
+                        merged.needs.length,
+                        merged.list.groups.needs_you.length
+                      ),
+                      onClear: clearFilters,
+                      named: named || null
+                    }}
+                  />
+                ) : null
+              }
             />
-            {note()}
-          </fieldset>
-        </div>
-      )}
+            <fieldset disabled={merged.offline} className="contents">
+              {/* A member's kept rows show while its refresh failed: say so above them, with Retry. */}
+              {merged.ready && merged.failedRetry ? (
+                <BotItemsReadFailed stale onRetry={merged.failedRetry} />
+              ) : null}
+              <BotItemsList
+                allClear={
+                  allClear
+                    ? renderBotGroupItemsAllClear(
+                        members,
+                        scope === 'group' ? group.name : undefined
+                      )
+                    : null
+                }
+                bot={{
+                  foldKey: walkKey,
+                  botOf: merged.botOf,
+                  seenOf: merged.seenOf,
+                  needBot: merged.needBot,
+                  placeOf,
+                  placed
+                }}
+                groups={merged.list.groups}
+                seenEventId=""
+                closedTotal={merged.list.closedTotal}
+                onMoreClosed={merged.list.loadMoreClosed}
+                staleDays={null}
+                now={clock}
+                focusUid={returnTo}
+                activeUid={walk.split ? walk.uid : null}
+                onOpen={(item) => openRow(item)}
+                onSplitDown={(item) => openRow(item, true)}
+                asks={{
+                  needs: merged.needs,
+                  stoppedForSignIn: merged.stoppedForSignIn,
+                  itemOf: merged.itemOf,
+                  placeOf: needPlaceOf,
+                  stoppedPlace:
+                    scope === 'all'
+                      ? t('bots.groups.items.sourceBotSettings', 'Bot settings')
+                      : null
+                }}
+                offline={merged.offline}
+                focusFallback={scroll}
+                scroller={scroll}
+              />
+              {note()}
+            </fieldset>
+          </div>
+        }
+      />
     </BotGroupFacePicturesContext.Provider>
   )
 }

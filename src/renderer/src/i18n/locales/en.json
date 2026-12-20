@@ -34117,7 +34117,8 @@
         "waitingOnReminder": "Waiting on reminder",
         "waitingOnUntil": "Waiting on {{what}} · until {{when}}",
         "waitingOnReminderAt": "Waiting on reminder · {{when}}",
-        "waitingOnEvent": "Waiting on {{what}}"
+        "waitingOnEvent": "Waiting on {{what}}",
+        "splitDown": "Split Down"
       },
       "selected": "{{count}} selected",
       "stale": {
@@ -34219,7 +34220,10 @@
         "pick": "Assignee: {{name}}",
         "paused": "Paused"
       },
-      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again.",
+      "split": {
+        "close": "Close split"
+      }
     },
     "search": {
       "open": "Search bots",

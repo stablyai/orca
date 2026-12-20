@@ -113,3 +113,31 @@ describe('useBotItemWalk: a deletion racing a Closed page read', () => {
     expect(result.current.place).toEqual({ index: 3, total: 3 })
   })
 })
+
+describe('useBotItemWalk: split-down mode', () => {
+  it('opens in split mode, preserves split across steps and remounts, and clears on close', () => {
+    const botKey = `bot-${bots++}`
+    const { list } = pagedList()
+    const first = renderHook(() => useBotItemWalk(list, botKey))
+    expect(first.result.current.split).toBe(false)
+
+    act(() => first.result.current.open('uid-1', { split: true }))
+    expect(first.result.current.uid).toBe('uid-1')
+    expect(first.result.current.split).toBe(true)
+
+    act(() => first.result.current.step(1))
+    expect(first.result.current.uid).toBe('uid-2')
+    expect(first.result.current.split).toBe(true)
+
+    first.unmount()
+    const second = renderHook(() => useBotItemWalk(list, botKey))
+    expect(second.result.current.uid).toBe('uid-2')
+    expect(second.result.current.split).toBe(true)
+
+    act(() => {
+      second.result.current.close()
+    })
+    expect(second.result.current.uid).toBeNull()
+    expect(second.result.current.split).toBe(false)
+  })
+})
