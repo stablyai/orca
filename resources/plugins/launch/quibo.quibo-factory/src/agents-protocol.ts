@@ -39,6 +39,23 @@ export type AgentDetail = AgentFile & {
   clipped: boolean
 }
 
+export type OrgDefinition = {
+  kind: DefinitionKind
+  name: string
+  description: string
+  disabled: boolean
+  version: number
+}
+
+export type OrgDefinitions = {
+  /** Host of the engine URL; null when no engine is set. */
+  organisation: string | null
+  definitions: OrgDefinition[]
+  error: string | null
+}
+
+type OrgTarget = { organisation: string; kind: DefinitionKind; name: string }
+
 declare module 'orca' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface
   interface PluginRequests {
@@ -58,6 +75,19 @@ declare module 'orca' {
     }
     definitionToggle: {
       input: DefinitionTarget & { path: string; enabled: boolean }
+      output: { error: string | null }
+    }
+    orgDefinitions: { input: Record<string, never>; output: OrgDefinitions }
+    orgDefinitionOpen: {
+      input: OrgTarget
+      output: { error: string | null; content?: string; version?: number }
+    }
+    orgDefinitionSave: {
+      input: OrgTarget & { content: string; version: number | null }
+      output: { error: string | null }
+    }
+    orgDefinitionToggle: {
+      input: OrgTarget & { disabled: boolean }
       output: { error: string | null }
     }
   }

@@ -3857,6 +3857,7 @@ var EngineError = class extends Error {
 var PINNED_OFFLINE_ESCALATION_MS = 30 * 6e4;
 
 // src/packages/quibo-engine/src/client/request.ts
+var TOKEN_REJECTED = "The engine rejected this token. Put a valid one in the token file (issue one on the engine computer: quibo-engine token issue <machine>).";
 var isReply = (value) => typeof value === "object" && value !== null;
 function requestHeaders(options) {
   return {
@@ -3864,6 +3865,9 @@ function requestHeaders(options) {
     [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
     "user-agent": `quibo/${options.version}`
   };
+}
+function refusal(code, message) {
+  return new EngineError(code, code === "unauthorized" ? TOKEN_REJECTED : message);
 }
 async function request(options, path, timeoutMs, call) {
   let ok;
@@ -3885,7 +3889,7 @@ async function request(options, path, timeoutMs, call) {
       return body;
     }
     if (body.error) {
-      throw new EngineError(body.error.code, body.error.message);
+      throw refusal(body.error.code, body.error.message);
     }
   }
   throw new EngineError("offline", "The engine did not answer");
@@ -3929,8 +3933,10 @@ var METHODS = {
     seen: true
   },
   workflows: { list: true, get: true, save: true, setOverride: true },
+  definitions: { list: true, get: true, save: true, setDisabled: true },
   approvals: { list: true, request: true, decide: true, allowMachineOnce: true },
   budget: { list: true, set: true, record: true, spend: true, mayClaim: true },
+  doctor: { limits: true, setLimits: true },
   goals: { list: true, create: true, addMilestone: true, link: true, measure: true },
   dispatcher: { launch: true, waitingToSync: true },
   recovery: { cancel: true, remove: true },
@@ -3963,13 +3969,17 @@ function createEngineClient(options) {
   const setState = (next) => {
     if (state !== next) {
       state = next;
+      if (next === "online") {
+        problem = null;
+      }
       emit(stateListeners, next);
     }
   };
   const failed = (error) => {
     const code = error instanceof EngineError ? error.code : "offline";
-    problem = error instanceof EngineError && code === "update-required" ? error.message : null;
-    setState(problem === null ? "offline" : "update-required");
+    const refused = error instanceof EngineError && (code === "unauthorized" || code === "update-required") ? error : null;
+    problem = refused?.message ?? null;
+    setState(refused ? code === "unauthorized" ? "unauthorized" : "update-required" : "offline");
     if (code !== "unauthorized") {
       clearTimeout(retry);
       retry = setTimeout(() => void attempt().catch(() => {
@@ -4015,7 +4025,7 @@ function createEngineClient(options) {
     stream.on("unexpected-response", (_, response) => {
       const status = response.statusCode;
       const code = status === 401 ? "unauthorized" : status === 426 ? "update-required" : "offline";
-      reject(new EngineError(code, `The engine refused live updates (${status})`));
+      reject(refusal(code, `The engine refused live updates (${status})`));
       stream.terminate();
     });
     stream.on("error", () => {
@@ -4057,6 +4067,9 @@ function createEngineClient(options) {
   };
   const call = async (method, args) => {
     if (state !== "online") {
+      if (state === "unauthorized") {
+        throw new EngineError("unauthorized", problem ?? "The engine rejected this token");
+      }
       throw state === "update-required" ? new EngineError("update-required", problem ?? "Update Quibo to make changes") : new EngineError("offline", "Offline: nothing can be changed or launched");
     }
     const used = socket;
@@ -4095,7 +4108,9 @@ function createEngineClient(options) {
         return connecting;
       }
       clearTimeout(retry);
-      setState("connecting");
+      if (state === "offline") {
+        setState("connecting");
+      }
       return attempt();
     },
     close() {
@@ -4104,6 +4119,7 @@ function createEngineClient(options) {
       connecting = null;
       socket?.terminate();
       socket = null;
+      problem = null;
       setState("offline");
     },
     state: () => state,

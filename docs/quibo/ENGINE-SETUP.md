@@ -93,7 +93,8 @@ Good to know:
 
 - The first start needs the central database. After that the engine also starts while it is unreachable.
 - A ticket not yet synced shows a temporary number such as `#-1`; the central database gives it the real one. Other computers see it about 10 seconds later.
-- After updating Quibo, start an owner's computer first: a member login cannot upgrade the central database.
+- Create projects and members in the central database, not in the local copy.
+- After updating Quibo, start a computer that connects as the database owner first: a member login cannot upgrade the central database. Until then, a member's engine does not start. It logs that the database owner needs to update first, shows the same reason in the app for a minute, then exits so its service restarts it and tries again.
 
 ## 5. Members and logins
 
@@ -136,12 +137,16 @@ qrpc '{"method":"budget.list","args":[]}'                 # shows the amount spe
 
 All fields are required. Budgets on your own computers are soft: they warn but do not block work. Only cloud machines are stopped at the limit.
 
+## Back up and restore
+
+See [ENGINE-BACKUP-RESTORE.md](./ENGINE-BACKUP-RESTORE.md).
+
 ## Common errors
 
 | Message                                                    | What to do                                                                 |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `... must be owned by you with mode 600`                   | `chmod 600` the settings file                                              |
-| `env file: ... expected string ... at QUIBO_ENGINE_DSN`    | Add `QUIBO_ENGINE_DSN` to the settings file                                |
+| `env file: QUIBO_ENGINE_DSN is required`                   | Add `QUIBO_ENGINE_DSN` to the settings file                                |
 | `connect ECONNREFUSED ...`                                 | PostgreSQL is not running there; check host and port                       |
 | `password authentication failed for user ...`              | Fix the password in the URL (or the member login was replaced)             |
 | `database "..." does not exist`                            | Create it (step 1)                                                         |
@@ -150,8 +155,8 @@ All fields are required. Budgets on your own computers are soft: they warn but d
 | `invalid: Set QUIBO_ENGINE_URL and QUIBO_ENGINE_TOKEN ...` | Run the `export` lines in step 3                                           |
 | `unauthorized: A valid token is required`                  | Copy the token again (step 3)                                              |
 | `forbidden: Only an owner or admin can ...`                | Your role does not allow it                                                |
-| `forbidden: The database refused this for your role`       | For `createLogin`: the database role needs `createrole`                    |
-| `Only an empty database can become a local copy`           | Use a new local database (step 4)                                          |
+| `forbidden: Creating logins needs CREATEROLE ...`          | Give the database role `createrole` (step 1)                               |
+| `Only an empty database can become a local copy: ...`      | Point `QUIBO_ENGINE_DSN` at a new database (step 4); data is not moved     |
 | `[sync] central sync failed (...)` in the log              | The central database is unreachable or refused the login; work stays local |
 | `Database versions differ; update Quibo`                   | Update Quibo on this computer                                              |
 | `The database owner needs to update first. ...`            | Start an owner's updated computer, then restart this one                   |
