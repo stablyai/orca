@@ -5,25 +5,47 @@ import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import {
+  getHostSettingUnsupportedNote,
+  getHostSettingUpdateFailedMessage,
+  useHostSetting,
+  useSettingsHostLabel
+} from '../../host-scope/use-host-setting'
 import { getAccountsClaudeSearchEntries } from '../accounts-claude-search'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
 type ClaudeOAuthUsageSettingProps = Pick<
   AccountsPaneSectionModel,
-  'settings' | 'updateSettings' | 'recordFeatureInteraction'
+  'settings' | 'updateSettings' | 'accountOwner' | 'recordFeatureInteraction'
 >
 
 export function ClaudeOAuthUsageSetting({
   settings,
   updateSettings,
+  accountOwner,
   recordFeatureInteraction
 }: ClaudeOAuthUsageSettingProps): React.JSX.Element {
   const t = useTranslate()
+  const host = useSettingsHostLabel(accountOwner)
+  // The host that polls Claude owns the switch, so it reads and writes the selected host.
+  const { setting, readOnly, update } = useHostSetting({
+    owner: accountOwner,
+    settingKey: 'claudeOAuthUsageEnabled',
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(host, t)
+  })
   const title = t('accounts.claude.oauthUsage.title', 'Check Claude usage')
-  const description = t(
-    'accounts.claude.oauthUsage.description',
-    'Use your Claude Code login to check usage, credits and inactive accounts. Turn off for terminal readings only.'
-  )
+  const description =
+    setting.state === 'error'
+      ? t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
+      : setting.state === 'unsupported' || readOnly
+        ? getHostSettingUnsupportedNote(host, t)
+        : t(
+            'accounts.claude.oauthUsage.description',
+            'Use your Claude Code login to check usage, credits and inactive accounts. Turn off for terminal readings only.'
+          )
+  const disabled = setting.state !== 'ready' || readOnly
   return (
     <SearchableSetting
       forceVisible
@@ -58,10 +80,11 @@ export function ClaudeOAuthUsageSetting({
       <Switch
         id="claude-oauth-usage"
         aria-describedby="claude-oauth-usage-description"
-        checked={settings.claudeOAuthUsageEnabled !== false}
+        checked={setting.state === 'ready' ? setting.value : true}
+        disabled={disabled}
         onCheckedChange={(checked) => {
           recordFeatureInteraction('usage-tracking')
-          updateSettings({ claudeOAuthUsageEnabled: checked })
+          void update(checked)
         }}
       />
     </SearchableSetting>

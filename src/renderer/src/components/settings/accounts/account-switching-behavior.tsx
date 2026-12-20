@@ -70,7 +70,8 @@ export function ProviderSettings({
     recordFeatureInteraction,
     pausedAccounts
   } = model
-  const claude = provider === 'claude' && !isRemoteAccountScope
+  const claude = provider === 'claude'
+  const claudeLocal = claude && !isRemoteAccountScope
   const agy =
     provider === 'antigravity' && !isRemoteAccountScope && accountRuntime.runtime === 'host'
   const [target, setTarget] = useState<'dialog' | 'terminals' | 'polling' | null>(null)
@@ -106,7 +107,9 @@ export function ProviderSettings({
   }
   return (
     <Dialog open={target !== null} onOpenChange={(open) => setTarget(open ? 'dialog' : null)}>
-      {(claude || agy) && <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />}
+      {(claudeLocal || agy) && (
+        <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />
+      )}
       {claude && <span hidden id="accounts-claude-polling" ref={polling} />}
       <Tooltip>
         <TooltipTrigger asChild>
@@ -153,14 +156,19 @@ export function ProviderSettings({
           )}
           {claude && (
             <>
-              <RunningSessionSwitchSetting
-                copy={claudeAccountSwitchCopy(t)}
-                value={settings.claudeAccountSwitchRunningSessions}
-                onChange={(value) => updateSettings({ claudeAccountSwitchRunningSessions: value })}
-              />
+              {claudeLocal && (
+                <RunningSessionSwitchSetting
+                  copy={claudeAccountSwitchCopy(t)}
+                  value={settings.claudeAccountSwitchRunningSessions}
+                  onChange={(value) =>
+                    updateSettings({ claudeAccountSwitchRunningSessions: value })
+                  }
+                />
+              )}
               <ClaudeOAuthUsageSetting
                 settings={settings}
                 updateSettings={updateSettings}
+                accountOwner={model.accountOwner}
                 recordFeatureInteraction={recordFeatureInteraction}
               />
             </>
