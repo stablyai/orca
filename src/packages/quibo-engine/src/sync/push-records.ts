@@ -1,0 +1,248 @@
+import type { Id, Queryable } from '../contracts'
+import type { SyncConflict } from './push'
+
+type Row = Record<string, unknown>
+export type RecordTable =
+  | 'machines'
+  | 'approvals'
+  | 'machine_allowances'
+  | 'budgets'
+  | 'spend'
+  | 'doctor_runs'
+
+/** `$n` read as a row of `table`, so values compare as the database types, not as JSON text. */
+const record = (table: string, n = 1): string => `jsonb_populate_record(NULL::${table}, $${n})`
+
+const tuple = (alias: string, columns: string[]): string =>
+  `ROW(${columns.map((column) => `${alias}.${column}`).join(', ')})`
+
+/** Central's row with the same key, and whether it already says what `row` says. */
+async function held(
+  tx: Queryable,
+  table: RecordTable,
+  key: string[],
+  columns: string[],
+  row: Row
+): Promise<{ row: Row; same: boolean } | undefined> {
+  const [found] = await tx.query<{ row: Row; same: boolean }>(
+    `SELECT to_jsonb(t) AS row,
+       ${tuple('t', columns)} IS NOT DISTINCT FROM ${tuple('x', columns)} AS same
+     FROM ${table} t, ${record(table)} x
+     WHERE ${tuple('t', key)} IS NOT DISTINCT FROM ${tuple('x', key)}`,
+    [JSON.stringify(row)]
+  )
+  return found
+}
+
+async function insert(tx: Queryable, table: RecordTable, row: Row): Promise<boolean> {
+  const added = await tx.query(
+    `INSERT INTO ${table} SELECT * FROM ${record(table)} ON CONFLICT DO NOTHING RETURNING 1 AS ok`,
+    [JSON.stringify(row)]
+  )
+  return added.length > 0
+}
+
+/** Writes `columns` only while central's `guard` columns still read as this machine last saw them. */
+async function change(
+  tx: Queryable,
+  table: RecordTable,
+  { key, guard, columns }: { key: string[]; guard: string[]; columns: string[] },
+  before: Row,
+  after: Row
+): Promise<boolean> {
+  const changed = await tx.query(
+    `UPDATE ${table} t SET ${columns.map((column) => `${column} = x.${column}`).join(', ')}
+     FROM ${record(table, 1)} x, ${record(table, 2)} o
+     WHERE ${tuple('t', key)} IS NOT DISTINCT FROM ${tuple('x', key)}
+       AND ${tuple('t', guard)} IS NOT DISTINCT FROM ${tuple('o', guard)}
+     RETURNING 1 AS ok`,
+    [JSON.stringify(after), JSON.stringify(before)]
+  )
+  return changed.length > 0
+}
+
+async function approval(tx: Queryable, before: Row | null, after: Row): Promise<SyncConflict[]> {
+  if (!before) {
+    // Always asked as pending; a second pending request for the same step is dropped.
+    await tx.query(
+      `INSERT INTO approvals (id, ticket_id, step, requested_at)
+       SELECT id, ticket_id, step, requested_at FROM ${record('approvals')}
+       ON CONFLICT DO NOTHING`,
+      [JSON.stringify(after)]
+    )
+  }
+  if (after.decision === 'pending') {
+    return []
+  }
+  const columns = ['decision', 'decided_by', 'decided_at', 'decided_by_kind']
+  const pending = { ...after, decision: 'pending' }
+  if (
+    await change(tx, 'approvals', { key: ['id'], guard: ['decision'], columns }, pending, after)
+  ) {
+    return []
+  }
+  const current = await held(tx, 'approvals', ['id'], ['decision'], after)
+  return current?.same
+    ? []
+    : [
+        {
+          ticketId: after.ticket_id as Id,
+          field: 'approval',
+          kept: current?.row.decision ?? null,
+          rejected: after.decision
+        }
+      ]
+}
+
+async function budget(tx: Queryable, before: Row | null, after: Row): Promise<SyncConflict[]> {
+  const key = ['scope_kind', 'scope_id']
+  const columns = ['tiers', 'limit_amount']
+  const written = before
+    ? await change(tx, 'budgets', { key, guard: columns, columns }, before, after)
+    : await insert(tx, 'budgets', after)
+  if (written) {
+    return []
+  }
+  const current = await held(tx, 'budgets', key, columns, after)
+  return current?.same
+    ? []
+    : [
+        {
+          ticketId: after.scope_kind === 'ticket' ? (after.scope_id as Id) : null,
+          field: 'budget',
+          kept: current?.row ?? null,
+          rejected: after
+        }
+      ]
+}
+
+async function allowance(tx: Queryable, before: Row | null, after: Row): Promise<SyncConflict[]> {
+  const key = ['ticket_id']
+  const guard = ['machine_id', 'allowed_at']
+  const columns = ['machine_id', 'allowed_by', 'allowed_at', 'used_at']
+  if (!before && (await insert(tx, 'machine_allowances', after))) {
+    return []
+  }
+  let current = await held(tx, 'machine_allowances', key, guard, after)
+  // A spent allowance gives way to a new one.
+  const seen = before ?? (current?.row.used_at ? current.row : null)
+  if (seen && (await change(tx, 'machine_allowances', { key, guard, columns }, seen, after))) {
+    return []
+  }
+  current = await held(tx, 'machine_allowances', key, guard, after)
+  return current?.same
+    ? []
+    : [
+        {
+          ticketId: after.ticket_id as Id,
+          field: 'machine_allowance',
+          kept: current?.row.machine_id ?? null,
+          rejected: after.machine_id
+        }
+      ]
+}
+
+async function doctorRun(tx: Queryable, before: Row | null, after: Row): Promise<SyncConflict[]> {
+  const key = ['ticket_id', 'case_key']
+  if (before) {
+    const running = { ...after, state: 'running' }
+    const finish = { key, guard: ['state'], columns: ['state'] }
+    if (await change(tx, 'doctor_runs', finish, running, after)) {
+      return []
+    }
+  }
+  // A finished run whose start was refused here is still recorded.
+  if (await insert(tx, 'doctor_runs', after)) {
+    return []
+  }
+  const current = await held(tx, 'doctor_runs', key, ['state'], after)
+  // No row with this key: another run is already going on the ticket.
+  return current?.same
+    ? []
+    : [
+        {
+          ticketId: after.ticket_id as Id,
+          field: 'doctor_run',
+          kept: current?.row.state ?? 'running',
+          rejected: after.case_key
+        }
+      ]
+}
+
+async function machine(tx: Queryable, before: Row | null, after: Row): Promise<void> {
+  if (!before) {
+    await insert(tx, 'machines', after)
+    return
+  }
+  // "Run agents" travels as its toggle event; a late heartbeat must not undo a newer one.
+  const columns = ['name', 'last_seen_at', 'version', 'secret_names', 'blocked_reason']
+  await tx.query(
+    `UPDATE machines t SET ${columns.map((column) => `${column} = x.${column}`).join(', ')}
+     FROM ${record('machines', 1)} x, ${record('machines', 2)} o
+     WHERE t.id = x.id AND ${tuple('x', columns)} IS DISTINCT FROM ${tuple('o', columns)}
+       AND (t.last_seen_at IS NULL OR x.last_seen_at >= t.last_seen_at)`,
+    [JSON.stringify(after), JSON.stringify(before)]
+  )
+}
+
+async function spend(tx: Queryable, row: Row): Promise<void> {
+  // `id` is left to central.
+  await tx.query(
+    `INSERT INTO spend (ticket_id, machine_id, amount, at, uid)
+     SELECT ticket_id, machine_id, amount, at, uid FROM ${record('spend')}
+     ON CONFLICT (uid) DO NOTHING`,
+    [JSON.stringify(row)]
+  )
+}
+
+async function send(
+  tx: Queryable,
+  table: RecordTable,
+  before: Row | null,
+  after: Row
+): Promise<SyncConflict[]> {
+  switch (table) {
+    case 'approvals':
+      return approval(tx, before, after)
+    case 'budgets':
+      return budget(tx, before, after)
+    case 'machine_allowances':
+      return allowance(tx, before, after)
+    case 'doctor_runs':
+      return doctorRun(tx, before, after)
+    case 'machines':
+      await machine(tx, before, after)
+      return []
+    case 'spend':
+      await spend(tx, after)
+      return []
+  }
+}
+
+/** A role lowered while offline must not wedge the outbox: the refusal goes to history. */
+export async function pushRecord(
+  tx: Queryable,
+  table: RecordTable,
+  before: Row | null,
+  after: Row
+): Promise<SyncConflict[]> {
+  await tx.query('SAVEPOINT record')
+  try {
+    const conflicts = await send(tx, table, before, after)
+    await tx.query('RELEASE SAVEPOINT record')
+    return conflicts
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== '42501') {
+      throw error
+    }
+    await tx.query('ROLLBACK TO SAVEPOINT record')
+    return [
+      {
+        ticketId: (after.ticket_id ?? null) as Id | null,
+        field: table,
+        kept: null,
+        rejected: after
+      }
+    ]
+  }
+}
