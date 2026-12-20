@@ -234,6 +234,7 @@ export function chatCloser(
       candidate.surface,
       runtime,
       candidate.background,
+      false,
       {
         expected,
         writerFence: fence.fence,

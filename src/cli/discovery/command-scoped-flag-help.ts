@@ -1,4 +1,5 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
+import { AGENT_CHAT_CLOSE_FLAG_HELP } from '../specs/bot-chats-close'
 
 // File focus differs from terminal create's shared --focus help.
 const FILE_OPEN_FOCUS_HELP =
@@ -35,17 +36,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },
-  'agent close': {
-    state: '--state done           Require the done state',
-    'older-than': '--older-than <age>     Require activity strictly older than this age (e.g. 60m)',
-    'exclude-home': '--exclude-home         Confirm the always-on protection for bot Home Chats',
-    probe: '--probe                Count candidates and skips without closing tabs'
-  },
-  'bot chats close': {
-    'expect-pane': '--expect-pane <id>     Require the paneId returned by a previous probe',
-    'expect-updated-at': '--expect-updated-at <ms> Require the updatedAt returned by agent show',
-    probe: '--probe                Check eligibility without closing the tab'
-  },
+  ...AGENT_CHAT_CLOSE_FLAG_HELP,
   'agent show': { id: AGENT_ID_FLAG_HELP },
   'agent read': {
     id: AGENT_ID_FLAG_HELP,
@@ -127,6 +118,13 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     publisher: '--publisher <name>     Repository owner; only for Orca older than 1.4.246',
     id: '--id <id>              Plugin id (default: the folder name)',
     name: '--name <display name>  Plugin name shown in Orca'
+  },
+  'host name': {
+    name: '--name <name>          Name reported to clients by the selected runtime'
+  },
+  'environment add': {
+    name: '--name <name>          Local name for this server, used with --environment',
+    'pairing-code': '--pairing-code <code>  Pairing code for the server you want to save'
   },
   'environment update': {
     force: '--force                Restart over running terminals instead of deferring the update',
@@ -218,7 +216,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'worktree rm': {
     force:
-      '--force                Remove anyway: discards uncommitted and untracked files and unpushed submodule work, deletes a folder Git no longer tracks, and skips proof that terminals and agent sessions stopped; does not force branch deletion',
+      '--force                Remove anyway: discards uncommitted and untracked files and unpushed submodule work, deletes a folder Git no longer tracks, and continues even if Orca cannot prove that stopped terminals and agent sessions exited; does not force branch deletion',
     'delete-branch':
       '--delete-branch        Also delete the local branch, only when Orca proves it is merged',
     'run-hooks': "--run-hooks            Run the repo's orca.yaml archive hook before removing",

@@ -19,7 +19,7 @@ function emptyStrictResult(spec: ProcessSpec, timedOut: boolean): ProcessResult 
   return { code: null, signal: null, stdout: '', stderr: '', timedOut }
 }
 
-async function waitForPosixSpawnWorkerReady(
+export async function waitForSpawnWorkerReady(
   timeoutMs: number | null,
   signal?: AbortSignal
 ): Promise<'ready' | 'unavailable' | 'timed-out' | 'aborted'> {
@@ -67,7 +67,7 @@ export async function runProcessSpecOnPosixWorkerStrict(
   }
   const timeoutMs = spec.timeoutMs === undefined ? DEFAULT_PROCESS_TIMEOUT_MS : spec.timeoutMs
   const deadline = timeoutMs === null ? null : Date.now() + Math.max(0, timeoutMs)
-  const readiness = await waitForPosixSpawnWorkerReady(timeoutMs, spec.signal)
+  const readiness = await waitForSpawnWorkerReady(timeoutMs, spec.signal)
   if (readiness === 'aborted' || spec.signal?.aborted) {
     return emptyStrictResult(spec, false)
   }

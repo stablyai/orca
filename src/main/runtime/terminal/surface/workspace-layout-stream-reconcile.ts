@@ -177,6 +177,9 @@ export type WorkspaceLayoutStreamDeps = PaneStartStatuses.PaneFactSources & {
   liveTitle: (ptyId: string) => string | null
   routeListingToken?: () => unknown
   isExcludedPartition?: (hostId: WorkspaceSessionPartitionId) => boolean
+  refreshRetainedSourceExclusions?: (
+    invalidate: (hostId: WorkspaceSessionPartitionId) => void
+  ) => void
   remoteTerminalHandle?: RemotePaneHandleResolver
   isQuitting?: () => boolean
 }

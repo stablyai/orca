@@ -14,11 +14,19 @@ import {
 import { readArtifactFileWithinLimit } from '../../shared/artifacts/artifact-file-read'
 import {
   ARTIFACT_SHARING_DISABLED_CODE,
-  ARTIFACT_SHARING_DISABLED_MESSAGE,
-  ARTIFACT_SHARING_DISABLED_NEXT_STEPS
+  ARTIFACT_SHARING_TEAM_BLOCKED_MESSAGE,
+  artifactSharingDisabledError
 } from '../../shared/artifacts/artifact-sharing-gate'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
+import {
+  REMOTE_SELECTION_FLAGS,
+  rejectRemoteSelectionFlags
+} from '../dispatch/remote-selection-flag-rejection'
+import {
+  publishingHostSignInError,
+  readPublishingServerName,
+  withOldHostRecovery
+} from '../hosts/publishing-host-name'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { formatArtifactListPage, formatArtifactShared } from './artifact-format'
 import { printResult } from '../output/command-result-output'
@@ -47,10 +55,16 @@ function cloudOptions(ctx: HandlerContext): ArtifactCloudOptions {
   }
 }
 
-function rejectArtifactRemoteSelectionFlags(ctx: HandlerContext): void {
+async function rejectArtifactRemoteSelectionFlags(ctx: HandlerContext): Promise<void> {
+  if (!REMOTE_SELECTION_FLAGS.some((flag) => ctx.flags.has(flag))) {
+    return
+  }
+  const server = await readPublishingServerName(ctx)
   rejectRemoteSelectionFlags(
     ctx.flags,
-    'artifact commands; artifacts use the signed-in desktop account.'
+    server === null
+      ? 'artifact commands; artifacts use the signed-in desktop account.'
+      : `artifact commands. Publishes as the Orca account signed in on ${server ?? 'this host'}.`
   )
 }
 
@@ -82,22 +96,30 @@ async function readStdinWithinLimit(maxBytes: number): Promise<string> {
 
 // Check before reading a large body; only explicit false denies, preserving older-host compatibility.
 async function preflightPublishCapability(ctx: HandlerContext): Promise<void> {
-  let enabled: unknown
+  let settings: { artifactSharingEnabled?: boolean; artifactSharingBlockedByTeam?: boolean }
   try {
-    const response = await ctx.client.call<{
-      settings?: { artifactSharingEnabled?: boolean }
-    }>('settings.get')
-    enabled = response.result?.settings?.artifactSharingEnabled
+    const response = await ctx.client.call<{ settings?: typeof settings }>('settings.get')
+    settings = response.result?.settings ?? {}
   } catch {
     return
   }
-  if (enabled === false) {
+  // A team block locks the switch, so pointing at it would not help.
+  if (settings.artifactSharingBlockedByTeam === true) {
     throw new RuntimeClientError(
       ARTIFACT_SHARING_DISABLED_CODE,
-      ARTIFACT_SHARING_DISABLED_MESSAGE,
-      { nextSteps: [...ARTIFACT_SHARING_DISABLED_NEXT_STEPS] }
+      ARTIFACT_SHARING_TEAM_BLOCKED_MESSAGE
     )
   }
+  if (settings.artifactSharingEnabled !== false) {
+    return
+  }
+  const server = await readPublishingServerName(ctx)
+  // Without status the runtime's own gate refuses with its host's wording.
+  if (server === undefined) {
+    return
+  }
+  const { message, nextSteps } = artifactSharingDisabledError(server)
+  throw new RuntimeClientError(ARTIFACT_SHARING_DISABLED_CODE, message, { nextSteps })
 }
 
 async function readArtifactRequest(ctx: HandlerContext): Promise<ArtifactWriteRequest> {
@@ -148,19 +170,22 @@ async function readArtifactRequest(ctx: HandlerContext): Promise<ArtifactWriteRe
   return request
 }
 
-function requireOperation<T>(operation: ArtifactCloudOperation<T>): T {
+async function requireOperation<T>(
+  ctx: HandlerContext,
+  operation: ArtifactCloudOperation<T>
+): Promise<T> {
   if (operation.status === 'ok') {
     return operation.value
   }
   if (operation.status === 'reconnect-required') {
-    throw new RuntimeClientError('authentication_required', 'Sign in to Orca and try again.')
+    throw await publishingHostSignInError(ctx)
   }
   throw new RuntimeClientError('authentication_unconfigured', operation.message)
 }
 
-export const ARTIFACT_HANDLERS: Record<string, CommandHandler> = {
+const ARTIFACT_COMMANDS: Record<string, CommandHandler> = {
   'artifacts list': async (ctx) => {
-    rejectArtifactRemoteSelectionFlags(ctx)
+    await rejectArtifactRemoteSelectionFlags(ctx)
     const cursor = stringFlag(ctx, 'cursor')
     const response = await ctx.client.call<ArtifactCloudOperation<ArtifactListPage>>(
       'artifacts.list',
@@ -169,29 +194,29 @@ export const ARTIFACT_HANDLERS: Record<string, CommandHandler> = {
         ...(cursor ? { cursor } : {})
       }
     )
-    const value = requireOperation(response.result)
+    const value = await requireOperation(ctx, response.result)
     printResult({ ...response, result: value }, ctx.json, formatArtifactListPage)
   },
   'artifacts share': async (ctx) => {
-    rejectArtifactRemoteSelectionFlags(ctx)
+    await rejectArtifactRemoteSelectionFlags(ctx)
     const response = await ctx.client.call<ArtifactCloudOperation<ArtifactListItem>>(
       'artifacts.share',
       await readArtifactRequest(ctx)
     )
-    const value = requireOperation(response.result)
+    const value = await requireOperation(ctx, response.result)
     printResult({ ...response, result: value }, ctx.json, formatArtifactShared)
   },
   'artifacts update': async (ctx) => {
-    rejectArtifactRemoteSelectionFlags(ctx)
+    await rejectArtifactRemoteSelectionFlags(ctx)
     const response = await ctx.client.call<ArtifactCloudOperation<ArtifactListItem>>(
       'artifacts.update',
       await readArtifactRequest(ctx)
     )
-    const value = requireOperation(response.result)
+    const value = await requireOperation(ctx, response.result)
     printResult({ ...response, result: value }, ctx.json, formatArtifactShared)
   },
   'artifacts unshare': async (ctx) => {
-    rejectArtifactRemoteSelectionFlags(ctx)
+    await rejectArtifactRemoteSelectionFlags(ctx)
     const remoteInput = parseRemoteArtifactInput(process.env[REMOTE_ARTIFACT_INPUT_ENV])
     const sourceKey =
       remoteInput?.sourceKey ?? resolveCallerFilePath(requireStringFlag(ctx, 'file'), ctx.cwd)
@@ -199,16 +224,23 @@ export const ARTIFACT_HANDLERS: Record<string, CommandHandler> = {
       sourceKey,
       ...cloudOptions(ctx)
     })
-    requireOperation(response.result)
+    await requireOperation(ctx, response.result)
     printResult({ ...response, result: { deleted: true } }, ctx.json, () => 'Artifact deleted.')
   },
   'artifacts delete': async (ctx) => {
-    rejectArtifactRemoteSelectionFlags(ctx)
+    await rejectArtifactRemoteSelectionFlags(ctx)
     const response = await ctx.client.call<ArtifactCloudOperation<void>>('artifacts.delete', {
       id: requireStringFlag(ctx, 'id'),
       ...cloudOptions(ctx)
     })
-    requireOperation(response.result)
+    await requireOperation(ctx, response.result)
     printResult({ ...response, result: { deleted: true } }, ctx.json, () => 'Artifact deleted.')
   }
 }
+
+export const ARTIFACT_HANDLERS: Record<string, CommandHandler> = Object.fromEntries(
+  Object.entries(ARTIFACT_COMMANDS).map(([key, handler]) => [
+    key,
+    withOldHostRecovery('artifacts', handler)
+  ])
+)

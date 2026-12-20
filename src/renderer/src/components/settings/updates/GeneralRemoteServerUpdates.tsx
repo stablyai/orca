@@ -11,7 +11,10 @@ import {
   getUpdateCheckClickOptions,
   getUpdateCheckHint
 } from '@/app-shell/updates/update-check-click-options'
-import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import {
+  isRemoteServerBatchUpdatable,
+  type RemoteServerUpdateEntry
+} from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -25,7 +28,9 @@ import { appStoreActions } from '@/store/actions'
 import { cn } from '@/lib/class-names'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
 
-const isEligible = (entry: RemoteServerUpdateEntry): boolean =>
+// A row held for terminals is left out of Update all and offers its own Update anyway.
+const isEligible = isRemoteServerBatchUpdatable
+const isRowUpdatable = (entry: RemoteServerUpdateEntry): boolean =>
   entry.phase === 'available' || entry.phase === 'failed'
 
 type Snapshot =
@@ -131,7 +136,9 @@ export function GeneralRemoteServerUpdates({
     !busy &&
     (snapshot.phase === 'failed' || (snapshot.phase === 'ready' && !authorizedCheck))
   const targetsOf = (serverId: string | null): RemoteServerUpdateEntry[] =>
-    serverId === null ? eligible : eligible.filter((entry) => entry.environmentId === serverId)
+    serverId === null
+      ? eligible
+      : entries.filter((entry) => isRowUpdatable(entry) && entry.environmentId === serverId)
   const keyOf = (servers: RemoteServerUpdateEntry[]): string =>
     servers.map((entry) => entry.environmentId).join('\n')
   // The question is bound to the servers it named: if that set changes, an update starts, the
@@ -199,14 +206,17 @@ export function GeneralRemoteServerUpdates({
     setArmed({ serverId, key: keyOf(targetsOf(serverId)) })
   }
   const confirm = (serverId: string | null): void => {
-    const ids = targetsOf(serverId).map((entry) => entry.environmentId)
+    const targets = targetsOf(serverId)
+    const ids = targets.map((entry) => entry.environmentId)
     if (busy || !authorizedCheck || ids.length === 0) {
       return
     }
+    // Consent to update past live terminals is per row, never from Update all.
+    const updateAnyway = serverId !== null && Boolean(targets[0].updateAnyway)
     setArmed(null)
     // The armed button disappears as soon as its servers become queued.
     focusServers()
-    void start(ids, authorizedCheck)
+    void start(ids, authorizedCheck, updateAnyway ? { updateAnyway: true } : undefined)
   }
   // Opening re-checks on the default track, as the dialog did, so targets and live-session
   // counts are never a stale snapshot from an earlier (possibly modifier) check.
@@ -241,6 +251,7 @@ export function GeneralRemoteServerUpdates({
       type="button"
       variant="outline"
       size="sm"
+      className="h-7"
       title={getUpdateCheckHint()}
       disabled={busy}
       onClick={(event) => {
@@ -267,7 +278,7 @@ export function GeneralRemoteServerUpdates({
               type="button"
               variant="ghost-muted"
               size="icon-sm"
-              className="@max-xs/about-row:hidden"
+              className="size-7 @max-xs/about-row:hidden"
               aria-label={checkLabel}
               disabled={busy}
               onClick={check}

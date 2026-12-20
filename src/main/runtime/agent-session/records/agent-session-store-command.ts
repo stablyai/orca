@@ -83,6 +83,7 @@ export type AgentSessionStoreCommand =
   | { kind: 'admit-mutation'; args: AgentSessionMutationOperationAdmission }
   | { kind: 'claim'; args: { callerKey: string; operationId: string } }
   | { kind: 'tabs-initialize'; legacyTabIds: readonly string[] }
+  | { kind: 'tabs-hide'; sessionIds: readonly string[]; legacyTabIds: readonly string[] }
   | { kind: 'tabs-show'; sessionIds: readonly string[]; legacyTabIds: readonly string[] }
   | {
       kind: 'tab-visibility'
@@ -184,6 +185,7 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
         allCallers: command.args.operationIdScope === 'global',
         pruneAt: command.args.now
       }
+    case 'tabs-hide':
     case 'tabs-initialize':
       return { recordIds: [], legacyRecordIds: command.legacyTabIds, tabs: true }
     case 'tabs-show':
@@ -264,31 +266,30 @@ export function applyAgentSessionStoreCommand(
       return claimAgentSessionOperationInto(state, command.args)
     case 'tabs-initialize':
       return initializeAgentSessionTabs(state, command.legacyTabIds)
+    case 'tabs-hide':
+      for (const id of command.sessionIds) {
+        setAgentSessionTabVisibility(state, id, false, undefined, command.legacyTabIds)
+      }
+      return
     case 'tabs-show':
       return showAgentSessionTabs(state, command.sessionIds, command.legacyTabIds)
     case 'tab-visibility': {
-      const retired =
-        effectiveAgentSessionTabs(state, command.legacyTabIds).tabIdFor(command.sessionId) ?? null
+      const { sessionId, visible, tabId, legacyTabIds } = command
+      const bg = command.background === true
+      const retired = effectiveAgentSessionTabs(state, legacyTabIds).tabIdFor(sessionId) ?? null
       if (command.expected) {
-        assertExpectedAgentSessionTab(state, command.sessionId, retired, command.expected)
+        assertExpectedAgentSessionTab(state, sessionId, retired, command.expected)
       }
-      setAgentSessionTabVisibility(
-        state,
-        command.sessionId,
-        command.visible,
-        command.tabId,
-        command.legacyTabIds,
-        command.background === true
-      )
+      setAgentSessionTabVisibility(state, sessionId, visible, tabId, legacyTabIds, bg)
       // Every reopen as a tab is recorded, even seconds after the last: finished-task close keeps a
       // chat reopened after its newest item closed, and quiet-chat close restarts from it.
-      if (command.visible && retired === null && command.now !== undefined) {
-        const record = state.records.get(command.sessionId)
+      if (visible && retired === null && command.now !== undefined) {
+        const record = state.records.get(sessionId)
         if (record) {
-          state.records.set(command.sessionId, { ...record, reopenedAt: command.now })
+          state.records.set(sessionId, { ...record, reopenedAt: command.now })
         }
       }
-      return command.visible ? (state.sessionTabs?.tabIdFor(command.sessionId) ?? null) : retired
+      return visible ? (state.sessionTabs?.tabIdFor(sessionId) ?? null) : retired
     }
     case 'tabs-background-backfill':
       return backfillAgentSessionBackground(state, command.sessionIds)

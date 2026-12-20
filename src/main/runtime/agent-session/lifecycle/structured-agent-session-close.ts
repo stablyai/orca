@@ -201,6 +201,7 @@ export async function retireCapturedStructuredSessionSurface(
   surface: StructuredSessionSurface | null,
   runtime?: StructuredSessionSurfaceRuntime,
   background = false,
+  requireInstalledHost = false,
   guard?: Required<Pick<AgentSessionTabVisibilityOptions, 'expected' | 'writerFence'>> & {
     admit: () => boolean
     /** A selection can land while the journal write is pending; it then wins and the tab returns. */
@@ -208,6 +209,7 @@ export async function retireCapturedStructuredSessionSurface(
   }
 ): Promise<{ committed: boolean; error?: unknown }> {
   const current = (hidden = false) =>
+    (!requireInstalledHost || getStructuredAgentSessionHost() === host) &&
     structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime, hidden)
   if (!current()) {
     return { committed: false }
@@ -244,13 +246,23 @@ export async function retireCapturedStructuredSessionSurface(
       return { committed: false, error }
     }
     failure = error
-    host.deps.logger.warn('recording a closed chat tab failed', {
-      scope: 'tab-close-hide',
-      sessionId,
-      error
-    })
+    const scope = 'tab-close-hide'
+    host.deps.logger.warn('recording a closed chat tab failed', { scope, sessionId, error })
   }
-  if (!current(committed)) {
+  return requireInstalledHost && getStructuredAgentSessionHost() !== host
+    ? { committed: false }
+    : finishCapturedTabRetirement(host, sessionId, surface, runtime, committed, failure)
+}
+
+export function finishCapturedTabRetirement(
+  host: StructuredAgentSessionHost,
+  sessionId: string,
+  surface: StructuredSessionSurface | null,
+  runtime: StructuredSessionSurfaceRuntime | undefined,
+  committed: boolean,
+  failure?: unknown
+): { committed: boolean; error?: unknown } {
+  if (!structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime, committed)) {
     return { committed: false }
   }
   const presentation = surface?.presentation
@@ -262,18 +274,15 @@ export async function retireCapturedStructuredSessionSurface(
         presentation.raw.worktreeId
       )
     }
-    if (committed && current(true)) {
+    if (committed && structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime, true)) {
       if (presentation) {
         runtime?.removeCapturedStructuredSessionSavedTabs(sessionId, presentation.saved)
       }
       host.notifySessionTabHidden?.(sessionId)
     }
   } catch (error) {
-    host.deps.logger.warn('cleaning up a closed chat presentation failed', {
-      scope: 'tab-close-presentation-cleanup',
-      sessionId,
-      error
-    })
+    const scope = 'tab-close-presentation-cleanup'
+    host.deps.logger.warn('closed chat cleanup failed', { scope, sessionId, error })
   }
   return { committed, ...(failure === undefined ? {} : { error: failure }) }
 }
