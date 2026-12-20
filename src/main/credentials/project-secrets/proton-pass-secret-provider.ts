@@ -1,17 +1,33 @@
+import type { Project } from '../../../shared/project/project-types'
 import { runProcess } from '@orca/process-host'
-import { isProtonPassReference } from '../../../shared/project/secrets/project-secret-types'
+import {
+  isProtonPassReference,
+  type ProjectSecretReadinessResult
+} from '../../../shared/project/secrets/project-secret-types'
 
 type FieldResult = { value: string } | { error: string }
 
+export function captureProtonPassAccess(getProject: () => Project | undefined) {
+  const revision = getProject()?.configUpdatedAt
+  const enabled = () => {
+    const project = getProject()
+    return (
+      project?.config?.secretConnectors?.protonPass?.enabled === true &&
+      project.configUpdatedAt === revision
+    )
+  }
+  return { revision, enabled }
+}
+
 export async function resolveProtonPassBatch(
   queries: readonly { name: string; reference: string }[],
-  enabled?: () => boolean
+  enabled: () => boolean
 ): Promise<{ resolved: Map<string, string>; errors: Map<string, string> }> {
   const resolved = new Map<string, string>()
   const errors = new Map<string, string>()
   const fields = new Map<string, FieldResult>()
   for (const { name, reference } of queries) {
-    if (enabled && !enabled()) {
+    if (!enabled()) {
       break
     }
     const field = fields.get(reference) ?? (await readProtonPassField(reference))
@@ -22,13 +38,21 @@ export async function resolveProtonPassBatch(
       resolved.set(name, field.value)
     }
   }
-  if (enabled && !enabled()) {
-    resolved.clear()
-    for (const { name } of queries) {
-      errors.set(name, 'Proton Pass is disconnected for this project')
+  return { resolved, errors }
+}
+
+export function withholdProtonPassFields(result: ProjectSecretReadinessResult): void {
+  for (const entry of result.entries) {
+    if (entry.providerKind !== 'proton-pass' || entry.status === 'ref-rejected') {
+      continue
+    }
+    delete result.resolvedEnv[entry.name]
+    entry.status = 'resolution-failed'
+    entry.error = 'Project settings or bindings changed. Retry the Proton Pass lookup.'
+    if (entry.required) {
+      result.ready = false
     }
   }
-  return { resolved, errors }
 }
 
 export async function readProtonPassField(

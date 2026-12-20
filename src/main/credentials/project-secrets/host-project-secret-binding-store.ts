@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import type { Project } from '../../../shared/project/project-types'
 import type {
   ProjectSecretConnectorsConfig,
   ProjectSecretDeclaration
@@ -18,6 +19,7 @@ import {
 } from '../../../shared/project/secrets/project-secret-types'
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { captureProtonPassAccess } from './proton-pass-secret-provider'
 import { ProjectSecretResolver } from './project-secret-resolver'
 import { foldBitbucketSshBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
 import {
@@ -25,6 +27,14 @@ import {
   unsealProjectSecretString,
   writePrivateSecretStoreFile
 } from './project-secret-sealing'
+
+type SecretCheckArgs = {
+  projectId: string
+  declarations: readonly ProjectSecretDeclaration[]
+  connectors?: ProjectSecretConnectorsConfig
+  getProject?: () => Project | undefined
+  fresh?: boolean
+}
 
 type PersistedSecretBindingsFile = {
   version: 1
@@ -240,17 +250,17 @@ export class HostProjectSecretBindingStore {
   }
 
   /** Resolve secret values on the executing host. Never send the returned env across IPC. */
-  async resolveEnv(args: {
-    projectId: string
-    declarations: readonly ProjectSecretDeclaration[]
-    connectors?: ProjectSecretConnectorsConfig
-    stage?: 'build' | 'runtime' | 'all'
-    protonPassEnabled?: () => boolean
-    fresh?: boolean
-  }): Promise<ProjectSecretReadinessResult> {
+  async resolveEnv(
+    args: SecretCheckArgs & { stage?: 'build' | 'runtime' | 'all' }
+  ): Promise<ProjectSecretReadinessResult> {
     if (args.declarations.length === 0) {
       return { ready: true, resolvedEnv: {}, entries: [] }
     }
+    const bindingGeneration = this.resolver.generationFor(args.projectId)
+    const access =
+      args.getProject && args.connectors?.protonPass?.enabled
+        ? captureProtonPassAccess(args.getProject)
+        : undefined
     const data = await this.readFile()
     const awsConn = args.connectors?.awsSecretsManager
     const opConn = args.connectors?.onepassword
@@ -295,24 +305,16 @@ export class HostProjectSecretBindingStore {
         return entry
       })
     return this.resolver.resolve({
-      projectId: args.projectId,
-      declarations: args.declarations,
+      ...args,
       bindings,
-      stage: args.stage,
-      cacheSalt: JSON.stringify(args.connectors ?? null),
-      protonPassEnabled: args.protonPassEnabled,
-      fresh: args.fresh
+      bindingGeneration,
+      cacheSalt: JSON.stringify([args.connectors, access?.revision]),
+      protonPassEnabled: access?.enabled
     })
   }
 
   /** Check secret readiness fail-closed; strips plaintext resolvedEnv before crossing IPC. */
-  async checkReadiness(args: {
-    projectId: string
-    declarations: readonly ProjectSecretDeclaration[]
-    connectors?: ProjectSecretConnectorsConfig
-    protonPassEnabled?: () => boolean
-    fresh?: boolean
-  }): Promise<ProjectSecretsReadinessSummary> {
+  async checkReadiness(args: SecretCheckArgs): Promise<ProjectSecretsReadinessSummary> {
     const result = await this.resolveEnv({ ...args, stage: 'all' })
     const protectionGap = hasSecretStore()
       ? getSecretStore().describeProtectionGap()

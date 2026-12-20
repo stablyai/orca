@@ -185,9 +185,7 @@ export const PROJECT_RUNTIME_METHODS = [
       return getHostProjectSecretBindingStore().checkReadiness({
         projectId: params.projectId,
         declarations: params.declarations,
-        protonPassEnabled: () =>
-          context.runtime.listProjects().find((p) => p.id === params.projectId)?.config
-            ?.secretConnectors?.protonPass?.enabled === true,
+        getProject: () => context.runtime.listProjects().find((p) => p.id === params.projectId),
         connectors: project?.config?.secretConnectors,
         fresh: params.fresh
       })

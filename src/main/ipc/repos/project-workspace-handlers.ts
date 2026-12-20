@@ -127,9 +127,7 @@ export function registerProjectWorkspaceHandlers(
       const project = store.getProjects().find((entry) => entry.id === args.projectId)
       return secretStore.checkReadiness({
         ...args,
-        protonPassEnabled: () =>
-          store.getProjects().find((p) => p.id === args.projectId)?.config?.secretConnectors
-            ?.protonPass?.enabled === true,
+        getProject: () => store.getProjects().find((p) => p.id === args.projectId),
         connectors: project?.config?.secretConnectors
       })
     }

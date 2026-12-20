@@ -1,4 +1,5 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { setFullWindowLiveChecker } from '../../../../host/full-window-broadcast-port'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -22,11 +23,14 @@ const command = {
     'console.log(process.env.TEST_TOKEN);console.error(process.env.TEST_TOKEN);process.exitCode=7'
   ]
 }
+afterEach(() => setFullWindowLiveChecker(null))
+
 function setup(paired = false, desktopLive = () => true, protonPass = false) {
+  setFullWindowLiveChecker(desktopLive)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal execution host with synthetic projects and desktop state.
   const runtime = {
     getRuntimeId: () => 'host',
-    isAuthoritativeWindowLive: desktopLive,
+    isAuthoritativeWindowLive: () => false,
     listProjects: () => [
       { id: 'demo', config: { secretConnectors: { protonPass: { enabled: protonPass } } } }
     ]
@@ -139,6 +143,7 @@ it.each([false, true])(
     live = true
     const { result, decision } = await start()
     live = false
+    expect(await review.handler({ projectId: 'demo' }, owner)).toEqual({ command: null })
     expect(() => answer.handler(decision, owner)).toThrow('desktop')
     await expect(result).rejects.toThrow('cancelled')
     live = true

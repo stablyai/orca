@@ -16,7 +16,7 @@ import {
   type OnePasswordBatchRunner,
   type OnePasswordRefQuery
 } from './onepassword-secret-provider'
-import { resolveProtonPassBatch } from './proton-pass-secret-provider'
+import { resolveProtonPassBatch, withholdProtonPassFields } from './proton-pass-secret-provider'
 
 export type ProjectSecretResolverDeps = {
   readHostVaultSecret: (sealedRef: string) => Promise<string | null>
@@ -70,7 +70,7 @@ export class ProjectSecretResolver {
 
   constructor(private readonly deps: ProjectSecretResolverDeps) {}
 
-  private generationFor(projectId: string): string {
+  generationFor(projectId: string): string {
     return `${this.globalGeneration}:${this.projectGenerations.get(projectId) ?? 0}`
   }
 
@@ -99,6 +99,7 @@ export class ProjectSecretResolver {
     /** Execution stage filter: 'build' excludes runtime-only secrets so snapshots never bake them. */
     stage?: 'build' | 'runtime' | 'all'
     protonPassEnabled?: () => boolean
+    bindingGeneration?: string
     cacheSalt?: string
     fresh?: boolean
   }): Promise<ProjectSecretReadinessResult> {
@@ -108,10 +109,7 @@ export class ProjectSecretResolver {
         return true
       }
       const declStage = decl.stage ?? 'runtime'
-      if (stage === 'build') {
-        return declStage === 'build' || declStage === 'both'
-      }
-      return declStage === 'runtime' || declStage === 'both'
+      return declStage === stage || declStage === 'both'
     })
     const now = (this.deps.now ?? Date.now)()
     const bindingByName = new Map(args.bindings.map((b) => [b.name, b]))
@@ -121,9 +119,10 @@ export class ProjectSecretResolver {
       activeDeclarations.map((d) => [d.name, bindingByName.get(d.name)?.value ?? null])
     )
     const cacheKey = `${args.projectId}\u0000${stage}\u0000${args.cacheSalt ?? ''}\u0000${sources}`
-    const startGeneration = this.generationFor(args.projectId)
+    const startGeneration = args.bindingGeneration ?? this.generationFor(args.projectId)
+    const enabled = () =>
+      this.generationFor(args.projectId) === startGeneration && (args.protonPassEnabled?.() ?? true)
     const run = async (): Promise<ProjectSecretReadinessResult> => {
-      const enabled = args.protonPassEnabled
       const result = await this.resolveUncached(bindingByName, activeDeclarations, enabled)
       // Never cache failures so recovering auth (e.g. `aws sso login` / `op signin`) works immediately,
       // and never re-seed the cache if `invalidate()` ran while this resolve was in flight.
@@ -141,23 +140,26 @@ export class ProjectSecretResolver {
       }
       return result
     }
-    if (args.fresh) {
-      return copyResult(await run())
-    }
-    const cached = this.cache.get(cacheKey)
+    const cached = !args.fresh && this.cache.get(cacheKey)
     if (cached && cached.expiresAt > now) {
       return copyResult(cached.result)
     }
     // A failed run reports each caller's required flags (bots force them on), so only callers
     // that agree on them may share one; the cache holds fully resolved results, where they agree.
-    const runKey = `${cacheKey}\u0000${activeDeclarations.map((d) => Number(d.required !== false)).join('')}`
-    return copyResult(await dedupeInFlightRun(this.inFlight, runKey, run))
+    const runKey = `${cacheKey}\u0000${startGeneration}\u0000${activeDeclarations.map((d) => Number(d.required !== false)).join('')}`
+    const result = copyResult(
+      await (args.fresh ? run() : dedupeInFlightRun(this.inFlight, runKey, run))
+    )
+    if (result.entries.some((e) => e.providerKind === 'proton-pass') && !enabled()) {
+      withholdProtonPassFields(result)
+    }
+    return result
   }
 
   private async resolveUncached(
     bindingByName: ReadonlyMap<string, HostProjectSecretBinding>,
     activeDeclarations: readonly ProjectSecretDeclaration[],
-    protonPassEnabled?: () => boolean
+    protonPassEnabled: () => boolean
   ): Promise<ProjectSecretReadinessResult> {
     const entries: ProjectSecretCheckEntry[] = []
     const resolvedEnv: Record<string, string> = {}

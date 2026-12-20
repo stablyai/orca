@@ -3,6 +3,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { afterEach, expect, it, vi } from 'vitest'
+import {
+  applyProjectRecordUpdates,
+  buildStandaloneProjectRecord
+} from '../../persistence/tracking-repos/project-record-mutations'
 import { HostProjectSecretBindingStore } from './host-project-secret-binding-store'
 import { ProjectSecretResolver } from './project-secret-resolver'
 
@@ -105,29 +109,51 @@ it('rejects whole items, URI overrides and disallowed vaults before resolving a 
   }
 })
 
-it('withholds the entire in-flight batch after the host disconnects', async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-project-pass-'))
-  try {
-    const store = new HostProjectSecretBindingStore(path.join(dir, 'bindings.json'))
-    await store.setBinding(input, connectors)
-    await store.setBinding(
-      { ...input, name: 'NEXT', reference: 'pass://Team Vault/Service/Next' },
-      connectors
-    )
-    let enabled = true
-    vi.mocked(runProcess).mockImplementation(async () => {
-      enabled = false
-      return success
-    })
-    const result = await store.resolveEnv({
-      ...args,
-      declarations: [{ name: 'TOKEN' }, { name: 'NEXT' }],
-      protonPassEnabled: () => enabled
-    })
-    expect(result.ready).toBe(false)
-    expect(result.resolvedEnv).toEqual({})
-    expect(result.entries.map((e) => e.status)).toEqual(['resolution-failed', 'resolution-failed'])
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true })
+it.each(['disconnect', 'reconnect', 'replace', 'delete'])(
+  'stops queued reads and withholds in-flight fields on %s',
+  async (change) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-project-pass-'))
+    try {
+      const store = new HostProjectSecretBindingStore(path.join(dir, 'bindings.json'))
+      await store.setBinding(input, connectors)
+      await store.setBinding(
+        { ...input, name: 'NEXT', reference: 'pass://Team Vault/Service/Next' },
+        connectors
+      )
+      const config = { secretConnectors: connectors }
+      const project = buildStandaloneProjectRecord([], { id: 'demo', displayName: 'Demo', config })
+      const reads: string[] = []
+      vi.mocked(runProcess).mockImplementation(async ({ args = [] }) => {
+        reads.push(args[2]!)
+        if (change === 'delete') {
+          await store.deleteBinding(input.projectId, 'NEXT')
+        } else if (change === 'replace') {
+          await store.setBinding(
+            { ...input, reference: 'pass://Team Vault/Service/Replacement' },
+            connectors
+          )
+        } else {
+          applyProjectRecordUpdates(project, { config: {} }, () => {})
+          if (change === 'reconnect') {
+            applyProjectRecordUpdates(project, { config }, () => {})
+          }
+        }
+        return success
+      })
+      const result = await store.resolveEnv({
+        ...args,
+        declarations: [{ name: 'TOKEN' }, { name: 'NEXT' }],
+        getProject: () => project
+      })
+      expect(reads).toEqual([input.reference])
+      expect(result.ready).toBe(false)
+      expect(result.resolvedEnv).toEqual({})
+      expect(result.entries.map((e) => e.status)).toEqual([
+        'resolution-failed',
+        'resolution-failed'
+      ])
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
   }
-})
+)

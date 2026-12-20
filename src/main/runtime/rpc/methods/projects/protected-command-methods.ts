@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { captureProtonPassAccess } from '../../../../credentials/project-secrets/proton-pass-secret-provider'
+import { hasLiveFullWindowOrFallback } from '../../../../host/full-window-broadcast-port'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
@@ -48,24 +50,20 @@ export const PROTECTED_COMMAND_METHODS = [
         throw new InvalidArgumentError('Request a protected command from the Orca CLI.')
       }
       validateProtectedCommand(params)
-      if (!runtime.isAuthoritativeWindowLive(null)) {
+      if (!hasLiveFullWindowOrFallback(null)) {
         throw new InvalidArgumentError(
           'Open the Orca desktop app on the execution host before requesting a protected command.'
         )
       }
       const { projectId } = params
       const runtimeId = runtime.getRuntimeId()
+      const getProject = () => runtime.listProjects().find((p) => p.id === projectId)
+      const allowedSource =
+        params.source === 'temporary'
+          ? () => !!getProject()
+          : captureProtonPassAccess(getProject).enabled
       const stillAllowed = () =>
-        runtime.isAuthoritativeWindowLive(null) &&
-        runtime.getRuntimeId() === runtimeId &&
-        runtime
-          .listProjects()
-          .some(
-            (p) =>
-              p.id === projectId &&
-              (params.source === 'temporary' ||
-                p.config?.secretConnectors?.protonPass?.enabled === true)
-          )
+        hasLiveFullWindowOrFallback(null) && runtime.getRuntimeId() === runtimeId && allowedSource()
       if (!stillAllowed() || signal?.aborted) {
         throw new InvalidArgumentError(
           'Check the project and enable Proton Pass before requesting a vault field.'
@@ -111,11 +109,7 @@ export const PROTECTED_COMMAND_METHODS = [
     handler: ({ projectId }, context) => {
       requirePerson(context)
       const entry = byRuntime.get(context.runtime)?.get(projectId)
-      if (
-        !context.runtime.isAuthoritativeWindowLive(null) ||
-        !entry ||
-        entry.command.expiresAt <= Date.now()
-      ) {
+      if (!hasLiveFullWindowOrFallback(null) || !entry || entry.command.expiresAt <= Date.now()) {
         return { command: null }
       }
       return { command: structuredClone(entry.command) }
@@ -138,7 +132,7 @@ export const PROTECTED_COMMAND_METHODS = [
       ) {
         throw new InvalidArgumentError('This command is no longer pending on this host.')
       }
-      if (answer.approve && !context.runtime.isAuthoritativeWindowLive(null)) {
+      if (answer.approve && !hasLiveFullWindowOrFallback(null)) {
         entry.settle(null)
         throw new InvalidArgumentError('The desktop on the execution host is no longer available.')
       }

@@ -239,9 +239,7 @@ export async function resolveProjectRuntimeContext(
     ((params) =>
       getHostProjectSecretBindingStore().resolveEnv({
         ...params,
-        protonPassEnabled: () =>
-          args.store?.getProjects().find((p) => p.id === project.id)?.config?.secretConnectors
-            ?.protonPass?.enabled === true
+        getProject: () => args.store?.getProjects().find((p) => p.id === project.id)
       }))
 
   const settled = await resolveWithOptionalTimeout(
