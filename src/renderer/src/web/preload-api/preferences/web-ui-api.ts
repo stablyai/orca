@@ -52,7 +52,7 @@ export function createWebUiApi(): WebUiApi {
     const environmentId = requireActiveEnvironmentOrNull()?.id
     const hostUpdates = omitPairingLocalUiFields(updates)
     explorerRoots.prepare(environmentId, hostUpdates)
-    const pendingShowBothQuotasWriteId = queuePendingShowBothQuotas(updates)
+    const pendingShowBothQuotasWriteId = queuePendingShowBothQuotas(updates, environmentId)
     return { environmentId, hostUpdates, pendingShowBothQuotasWriteId }
   }
   const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
@@ -74,9 +74,10 @@ export function createWebUiApi(): WebUiApi {
     zoomLevel = next.uiZoomLevel
   }
   const persistHostState = (hostUI: PairedUiState) => {
-    const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
+    const environmentId = requireActiveEnvironmentOrNull()?.id
+    const incoming = withClientReadMarkKeys(hostUI, environmentId)
     const next = mergePersistedHostWebUIState(readLocalWebUIState(), incoming)
-    applyPendingShowBothQuotas(next, incoming)
+    applyPendingShowBothQuotas(next, incoming, environmentId)
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
     return next
@@ -88,23 +89,31 @@ export function createWebUiApi(): WebUiApi {
       try {
         const environmentId = requireActiveEnvironmentOrNull()?.id
         const writeGeneration = getPendingShowBothQuotasWriteGeneration()
+        const showBothQuotasAtStart = readLocalWebUIState().statusBarShowBothQuotas === true
         const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
         if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
-          return readLocalWebUIState()
+          throw new Error('Environment changed during UI hydration')
         }
         await explorerRoots.read(environmentId, result.ui)
         if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
-          return readLocalWebUIState()
+          throw new Error('Environment changed during UI hydration')
         }
-        await replayPendingShowBothQuotas(result.ui)
+        await replayPendingShowBothQuotas(result.ui, environmentId)
         if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
-          return readLocalWebUIState()
+          throw new Error('Environment changed during UI hydration')
         }
-        // Why: a toggle queued during hydration is newer than this host snapshot; local state already holds it.
-        if (writeGeneration !== getPendingShowBothQuotasWriteGeneration()) {
-          return readLocalWebUIState()
+        const latestLocal = readLocalWebUIState()
+        const quotaChangedDuringGet =
+          writeGeneration !== getPendingShowBothQuotasWriteGeneration() ||
+          (latestLocal.statusBarShowBothQuotas === true) !== showBothQuotasAtStart
+        if (!quotaChangedDuringGet) {
+          return persistHostState(result.ui)
         }
-        return persistHostState(result.ui)
+        // Why: a quota toggle during hydration is newer than this snapshot, but the rest of the host snapshot (e.g. dismissals) must still merge.
+        return persistHostState({
+          ...result.ui,
+          statusBarShowBothQuotas: latestLocal.statusBarShowBothQuotas
+        })
       } catch {
         return readLocalWebUIState()
       }

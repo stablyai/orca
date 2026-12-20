@@ -216,12 +216,12 @@ it('replay leaves the host value untouched after a newer write replaced its entr
     return replayCall.promise
   })
 
-  queuePendingShowBothQuotas({ statusBarShowBothQuotas: true })
+  queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, undefined)
   const uiState = { statusBarShowBothQuotas: false }
-  const replay = replayPendingShowBothQuotas(uiState)
+  const replay = replayPendingShowBothQuotas(uiState, undefined)
   await flushUntil(() => replayStarted)
 
-  const newerWriteId = queuePendingShowBothQuotas({ statusBarShowBothQuotas: false })
+  const newerWriteId = queuePendingShowBothQuotas({ statusBarShowBothQuotas: false }, undefined)
   expect(acknowledgePendingShowBothQuotas({ statusBarShowBothQuotas: false }, newerWriteId)).toBe(
     true
   )
@@ -229,6 +229,170 @@ it('replay leaves the host value untouched after a newer write replaced its entr
   await replay
 
   expect(uiState.statusBarShowBothQuotas).toBe(false)
+})
+
+it('reflects a successful overlapping replay even after the first replay removed the pending entry', async () => {
+  const replayCalls: ReturnType<typeof deferred>[] = []
+  let hostAcceptsShowBothQuotas = false
+  callRuntimeResult.mockImplementation((method: string) => {
+    if (method === 'ui.get') {
+      return Promise.resolve({ ui: { statusBarShowBothQuotas: false } })
+    }
+    if (method === 'ui.set') {
+      if (!hostAcceptsShowBothQuotas) {
+        return Promise.reject(new Error('unknown field'))
+      }
+      const call = deferred()
+      replayCalls.push(call)
+      return call.promise
+    }
+    return Promise.resolve(undefined)
+  })
+  const ui = createWebUiApi()
+
+  await ui.set({ statusBarShowBothQuotas: true })
+  hostAcceptsShowBothQuotas = true
+  const firstGet = ui.get()
+  const secondGet = ui.get()
+  await flushUntil(() => replayCalls.length === 2)
+
+  replayCalls[0]!.resolve()
+  replayCalls[1]!.resolve()
+  const [first, second] = await Promise.all([firstGet, secondGet])
+
+  expect(first.statusBarShowBothQuotas).toBe(true)
+  expect(second.statusBarShowBothQuotas).toBe(true)
+  const stored = JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}')
+  expect(stored.statusBarShowBothQuotas).toBe(true)
+  expect(window.localStorage.getItem(PENDING_SHOW_BOTH_QUOTAS_KEY)).toBeNull()
+})
+
+it('does not let a second overlapping replay overwrite a newer acknowledged toggle', async () => {
+  const replayCalls: ReturnType<typeof deferred>[] = []
+  callRuntimeResult.mockImplementation(() => {
+    const call = deferred()
+    replayCalls.push(call)
+    return call.promise
+  })
+
+  queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, undefined)
+  const firstUi = { statusBarShowBothQuotas: false }
+  const secondUi = { statusBarShowBothQuotas: false }
+  const firstReplay = replayPendingShowBothQuotas(firstUi, undefined)
+  const secondReplay = replayPendingShowBothQuotas(secondUi, undefined)
+  await flushUntil(() => replayCalls.length === 2)
+
+  replayCalls[0]!.resolve()
+  await firstReplay
+  expect(firstUi.statusBarShowBothQuotas).toBe(true)
+
+  const newerWriteId = queuePendingShowBothQuotas({ statusBarShowBothQuotas: false }, undefined)
+  expect(acknowledgePendingShowBothQuotas({ statusBarShowBothQuotas: false }, newerWriteId)).toBe(
+    true
+  )
+  replayCalls[1]!.resolve()
+  await secondReplay
+
+  expect(secondUi.statusBarShowBothQuotas).toBe(false)
+})
+
+it('merges the host snapshot while retaining a quota toggled during hydration', async () => {
+  let resolveHostGet: (value: unknown) => void = () => {}
+  const hostGet = new Promise<unknown>((resolve) => {
+    resolveHostGet = resolve
+  })
+  callRuntimeResult.mockImplementation((method: string) => {
+    if (method === 'ui.get') {
+      return hostGet
+    }
+    return Promise.resolve(undefined)
+  })
+  const ui = createWebUiApi()
+  const getPromise = ui.get()
+
+  await ui.set({ statusBarShowBothQuotas: true })
+  resolveHostGet({
+    ui: {
+      statusBarShowBothQuotas: false,
+      browserDefaultUrl: 'https://host.example/',
+      workspaceCleanup: {
+        dismissals: {
+          'worktree-b': {
+            worktreeId: 'worktree-b',
+            dismissedAt: 1,
+            fingerprint: 'fp-b',
+            classifierVersion: 2
+          }
+        }
+      }
+    }
+  })
+  const got = await getPromise
+
+  expect(got.statusBarShowBothQuotas).toBe(true)
+  expect(got.browserDefaultUrl).toBe('https://host.example/')
+  expect(got.workspaceCleanup?.dismissals['worktree-b']).toMatchObject({
+    worktreeId: 'worktree-b'
+  })
+  const stored = JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}')
+  expect(stored.statusBarShowBothQuotas).toBe(true)
+  expect(stored.workspaceCleanup.dismissals['worktree-b']).toMatchObject({
+    worktreeId: 'worktree-b'
+  })
+})
+
+it('uses shared storage freshness when another tab toggles and acknowledges during hydration', async () => {
+  vi.resetModules()
+  const { createWebUiApi: createTabA } = await import('./web-ui-api')
+  let resolveHostGet: (value: unknown) => void = () => {}
+  const hostGet = new Promise<unknown>((resolve) => {
+    resolveHostGet = resolve
+  })
+  callRuntimeResult.mockImplementation((method: string) =>
+    method === 'ui.get' ? hostGet : Promise.resolve(undefined)
+  )
+  const tabA = createTabA()
+  const getPromise = tabA.get()
+
+  const storedUi = JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}')
+  window.localStorage.setItem(
+    UI_STORAGE_KEY,
+    JSON.stringify({ ...storedUi, statusBarShowBothQuotas: true })
+  )
+  vi.resetModules()
+  const otherTab = await import('./web-pending-show-both-quotas')
+  const otherWriteId = otherTab.queuePendingShowBothQuotas(
+    { statusBarShowBothQuotas: true },
+    undefined
+  )
+  expect(
+    otherTab.acknowledgePendingShowBothQuotas({ statusBarShowBothQuotas: true }, otherWriteId)
+  ).toBe(true)
+  expect(window.localStorage.getItem(PENDING_SHOW_BOTH_QUOTAS_KEY)).toBeNull()
+
+  resolveHostGet({
+    ui: { statusBarShowBothQuotas: false, browserDefaultUrl: 'https://host.example/' }
+  })
+  const got = await getPromise
+
+  expect(got.statusBarShowBothQuotas).toBe(true)
+  expect(got.browserDefaultUrl).toBe('https://host.example/')
+  const stored = JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}')
+  expect(stored.statusBarShowBothQuotas).toBe(true)
+})
+
+it('does not replay or clear a pending quota write on a replacement environment', async () => {
+  webRuntimeState.activeEnvironment = makeEnv('host-a', 1)
+  queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, 'host-a')
+  const pending = window.localStorage.getItem(PENDING_SHOW_BOTH_QUOTAS_KEY)
+  webRuntimeState.activeEnvironment = makeEnv('host-b', 2)
+  const ui = { statusBarShowBothQuotas: false }
+
+  await replayPendingShowBothQuotas(ui, 'host-b')
+
+  expect(callRuntimeResult).not.toHaveBeenCalled()
+  expect(ui.statusBarShowBothQuotas).toBe(false)
+  expect(window.localStorage.getItem(PENDING_SHOW_BOTH_QUOTAS_KEY)).toBe(pending)
 })
 
 it('discards a stale host response when pairing changes during Show-both-quotas replay', async () => {
