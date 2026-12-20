@@ -35,7 +35,7 @@ export function resolveEnvironmentSkillProviderRoots(
     const value = provider.homeEnv ? env[provider.homeEnv] : undefined
     const home = resolveProviderHome(
       provider.id === 'unharnessed'
-        ? expandUnharnessedHome(unharnessedHome ?? value, userHome)
+        ? expandUnharnessedHome(unharnessedHome?.trim() || value, userHome)
         : value,
       userHome
     )

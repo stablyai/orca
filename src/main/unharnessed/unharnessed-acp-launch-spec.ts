@@ -32,7 +32,7 @@ export const UNHARNESSED_LAUNCH_SPEC: AcpLaunchSpec = {
     ...directoryAccountBinding(homeVariable, defaultHome),
     async resolve({ launchEnv }) {
       const home = homedir()
-      const value = homeVariable in launchEnv ? launchEnv[homeVariable] : process.env[homeVariable]
+      const value = launchEnv[homeVariable]?.trim() || process.env[homeVariable]
       return {
         variable: homeVariable,
         path: resolveProviderHome(expandUnharnessedHome(value, home), home) ?? defaultHome(home)

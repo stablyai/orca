@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { dirname, join, parse } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { resolveEnvironmentSkillProviderRoots } from '../skills/providers/skill-provider-runtime-roots'
 import { resolveSkillProviderRoots } from '../runtime/integrations/skill/runtime-skill-install-authority'
 import { UNHARNESSED_LAUNCH_SPEC } from './unharnessed-acp-launch-spec'
@@ -31,4 +31,21 @@ it('uses the Chat launch override for global skills without applying it to other
   expect(account).toMatchObject({ path: join(home, 'configured') })
   expect(roots.unharnessed).toBe(join(home, 'configured', 'skills'))
   expect(roots.grok).toBe(resolveEnvironmentSkillProviderRoots().grok)
+})
+
+it('keeps the host home for both Chat and skills when the per-agent field is cleared', async () => {
+  vi.stubEnv('UNHARNESSED_CODING_AGENT_DIR', '~/host-agent')
+  try {
+    const launchEnv = { UNHARNESSED_CODING_AGENT_DIR: '  ' }
+    const host = { getSettings: () => ({ agentDefaultEnv: { unharnessed: launchEnv } }) }
+    const account = await UNHARNESSED_LAUNCH_SPEC.account.resolve({
+      launchEnv,
+      stateDirectory: home
+    })
+    const roots = await resolveSkillProviderRoots(host, { scope: 'global', homeDirectory: home })
+    expect(account).toMatchObject({ path: join(home, 'host-agent') })
+    expect(roots.unharnessed).toBe(join(home, 'host-agent', 'skills'))
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })

@@ -184,6 +184,13 @@ export function createSkillMutationHandler(verb: SkillMutationVerb): CommandHand
       }
     })
     const plan = await previewBundledSkillInstall(input)
+    const homeHint =
+      !local &&
+      plan.skills.some((entry) => entry.ops.some((op) => op.agents.includes('unharnessed')))
+        ? [
+            'The standalone CLI uses this shell’s UNHARNESSED_CODING_AGENT_DIR or ~/.unharnessed. Check the paths below if Orca uses a different home.'
+          ]
+        : []
     const planned = new Set(plan.skills.map((entry) => entry.name))
     // --all is allowed to skip bundled skills that are not installed.
     const notInstalled =
@@ -222,6 +229,7 @@ export function createSkillMutationHandler(verb: SkillMutationVerb): CommandHand
               2
             )
           : [
+              ...homeHint,
               ...describePlan(plan),
               ...notInstalledLines,
               ...forceHint,
@@ -268,6 +276,6 @@ export function createSkillMutationHandler(verb: SkillMutationVerb): CommandHand
     if (lines.length === 0 && notInstalledLines.length === 0) {
       lines.push('No Orca skills are installed here, so there is nothing to update.')
     }
-    writeStdoutLine([...lines, ...notInstalledLines, ...forceHint].join('\n'))
+    writeStdoutLine([...homeHint, ...lines, ...notInstalledLines, ...forceHint].join('\n'))
   }
 }
