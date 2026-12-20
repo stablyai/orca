@@ -20,6 +20,9 @@ export async function openBotDeepLink(
   if (link.botItem !== undefined) {
     return { kind: 'bot-item', botId: link.botId, botItem: link.botItem }
   }
+  if (link.newSideChat) {
+    return { kind: 'new-side-chat', botId: link.botId }
+  }
   if (!link.conversation) {
     return { kind: 'home', botId: link.botId }
   }

@@ -1,0 +1,41 @@
+import { toast } from 'sonner'
+import { botErrorMessage } from '@/components/bots/core/bot-presentation'
+import { openBotChatTab } from '@/components/bots/chats/bot-session-open'
+import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { callBotRpc } from '@/lib/bot-hosts'
+import { logBotDeepLinkOutcome, sayNotOpened } from '@/lib/bot-link-open-feedback'
+import { resolveBotLinkCachedOrRefresh } from './bot-link-open'
+
+/** Starts and opens a fresh side chat for the bot named by an `orca://bot/<botId>?new=side` link. */
+export async function openBotLinkSideChat(botId: string): Promise<void> {
+  cancelPendingBotThreadOpen()
+  const resolution = await resolveBotLinkCachedOrRefresh(botId)
+  if (!resolution) {
+    logBotDeepLinkOutcome('new-side-chat', 'cancelled', { botId })
+    return
+  }
+  if (resolution.kind === 'missing') {
+    logBotDeepLinkOutcome('new-side-chat', 'missing', { botId })
+    return
+  }
+  if (resolution.kind !== 'open') {
+    sayNotOpened(resolution)
+    logBotDeepLinkOutcome('new-side-chat', 'failed', { botId })
+    return
+  }
+  const { bot } = resolution.match
+  const intent = watchChatOpenIntent()
+  try {
+    const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.session.start', {
+      botId: bot.id
+    })
+    const opened = await openBotChatTab(bot, sessionId, intent)
+    logBotDeepLinkOutcome('new-side-chat', opened ? 'opened' : 'failed', { botId, sessionId })
+  } catch (error) {
+    toast.error(botErrorMessage(error))
+    logBotDeepLinkOutcome('new-side-chat', 'failed', { botId }, error)
+  } finally {
+    intent.stop()
+  }
+}
