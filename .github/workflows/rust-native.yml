@@ -97,15 +97,16 @@ jobs:
           for manifest in native/*/Cargo.toml; do
             if [[ "$manifest" == native/windows-* && "$RUNNER_OS" != Windows ]]; then continue; fi
             args=(--offline --locked --manifest-path "$manifest")
-            package="$(cargo pkgid "${args[@]}")"
+            package=$(cargo metadata "${args[@]}" --no-deps --format-version 1 |
+              node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(0, 'utf8')).packages[0].name)")
             cargo clean "${args[@]}" --package "$package" --target-dir .build/rust-checks
             target="${manifest%/Cargo.toml}/target"
             for release in "$target/release" "$target"/*/release; do
               [[ -d "$release" ]] || continue
               triple="${release%/release}"
-              flags=()
-              if [[ "$triple" != "$target" ]]; then flags=(--target "${triple##*/}"); fi
-              cargo clean "${args[@]}" --package "$package" --release --target-dir "$target" "${flags[@]}"
+              flags=(--release --target-dir "$target")
+              if [[ "$triple" != "$target" ]]; then flags+=(--target "${triple##*/}"); fi
+              cargo clean "${args[@]}" --package "$package" "${flags[@]}"
             done
           done
           paths=(.build/rust-checks native/orca-{sidecar,terminal-host}/target "$HOME"/.cargo/registry/{index,cache})
