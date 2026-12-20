@@ -44,9 +44,27 @@ describe('packaged runtime node_modules prune', () => {
     )
     writeFileSync(
       join(packageDir, 'index.js'),
-      "import { loadStatic } from './src/static.js'\nimport 'gone'\ntry { require('./build/addon.node') } catch {}\n"
+      [
+        "/** @type {import('./src/types.d.ts').Options} */",
+        "import { loadStatic } from './src/static.js'",
+        "import './retained.js' // require('./src/line-comment.js')",
+        "import 'gone'",
+        "const delimiter = '/* //'; require('./src/sync.js')",
+        "const literal = `*/ ${/* import('./src/template-comment.js') */ import('./src/async.js')}`",
+        "try { require('./build/addon.node') } catch {}"
+      ].join('\n')
     )
-    writeFileSync(join(packageDir, 'src', 'static.js'), 'export const loadStatic = () => null\n')
+    writeFileSync(join(packageDir, 'retained.js'), '')
+    for (const filename of [
+      'types.d.ts',
+      'static.js',
+      'line-comment.js',
+      'sync.js',
+      'template-comment.js',
+      'async.js'
+    ]) {
+      writeFileSync(join(packageDir, 'src', filename), '')
+    }
     mkdirSync(join(nodeModulesDir, 'gone'))
     writeFileSync(join(nodeModulesDir, 'gone', 'package.json'), '{"name":"gone"}')
     const pathsBeforePrune = snapshotRuntimeModulePaths(nodeModulesDir)
@@ -55,7 +73,9 @@ describe('packaged runtime node_modules prune', () => {
     rmSync(join(nodeModulesDir, 'gone'), { recursive: true })
 
     expect(prunedRuntimeModuleReferences(nodeModulesDir, pathsBeforePrune)).toEqual([
+      'ffi/index.js -> ./src/async.js',
       'ffi/index.js -> ./src/static.js',
+      'ffi/index.js -> ./src/sync.js',
       'ffi/index.js -> gone'
     ])
   })

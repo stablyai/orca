@@ -3,6 +3,7 @@
 const { readFileSync, readdirSync, statSync } = require('node:fs')
 const { isBuiltin } = require('node:module')
 const { dirname, join, relative, resolve } = require('node:path')
+const ts = require('typescript-api')
 
 // Candidates only: a false match matters only if it names a file the prune deleted.
 // The lookbehind skips member calls such as Buffer.from('...').
@@ -178,7 +179,18 @@ function prunedRuntimeModuleReferences(nodeModulesDir, pathsBeforePrune, exemptP
     }
     visited.add(file)
     const importer = relative(nodeModulesDir, file).replace(/\\/g, '/')
-    for (const [, keyword, specifier] of readFileSync(file, 'utf8').matchAll(MODULE_SPECIFIER_RE)) {
+    const source = readFileSync(file, 'utf8')
+    let parsed
+    for (const match of source.matchAll(MODULE_SPECIFIER_RE)) {
+      // Parse comment boundaries without treating slash sequences inside JavaScript literals as trivia.
+      parsed ??= ts.createSourceFile(file, source, {
+        languageVersion: ts.ScriptTarget.Latest,
+        jsDocParsingMode: ts.JSDocParsingMode.ParseNone
+      })
+      if (ts.isInComment(parsed, match.index)) {
+        continue
+      }
+      const [, keyword, specifier] = match
       if (/\.d\.[cm]?ts$/.test(specifier)) {
         continue
       }
