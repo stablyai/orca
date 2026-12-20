@@ -4,7 +4,12 @@ import { translate } from '../../../i18n/mobile-i18n'
 import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
 import { readHostQueryLive, useHostQuery } from '../../../query/host-query'
 import { hostQueryKey } from '../../../query/host-query-key'
-import { gitStatusQuery, type GitStatusRead } from '../../changes/mobile-git-status-query'
+import {
+  gitStatusOpenKey,
+  gitStatusQuery,
+  type GitStatusRead
+} from '../../changes/mobile-git-status-query'
+import { useUserOpenRead } from '../../../query/user-open-intent'
 import { useMobileSourceControlSettings } from '../../settings/mobile-source-control-settings'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
@@ -71,6 +76,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     NO_INPUT,
     { enabled: worktreeReview }
   )
+  useUserOpenRead(gitStatusOpenKey(worktreeId), worktreeReview && client !== null)
   // The status read the shown snapshot was built from; AWAITING while a build waits for its first read.
   const builtFromRef = useRef<GitStatusRead | typeof AWAITING | undefined>(undefined)
   // The compare the current build has read, so a git change that marked it stale rebuilds even when status held.

@@ -35,7 +35,8 @@ export function MobileDiffReviewRouteScreen() {
   const initialFilter = initialArea ? scopeForTargetArea(initialArea) : 'all'
   const commitOid = firstReviewParam(params.commit) || null
   const lineParam = Number.parseInt(firstReviewParam(params.line), 10)
-  useRouteOpenIntent([gitStatusOpenKey(worktreeId)])
+  // A commit review reads no status, so it notes no open.
+  useRouteOpenIntent(commitOid ? [] : [gitStatusOpenKey(worktreeId)])
   const initialLine = Number.isInteger(lineParam) && lineParam > 0 ? lineParam : null
   const initialTarget = useMemo(
     () => (initialFile && initialArea ? { filePath: initialFile, area: initialArea } : null),
