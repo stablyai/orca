@@ -28,10 +28,10 @@ import { UI_STORAGE_KEY, noopUnsubscribe, writeJson } from '../web-storage'
 import {
   acknowledgePendingShowBothQuotas,
   applyPendingShowBothQuotas,
-  getPendingShowBothQuotasWriteGeneration,
+  captureQuotaState,
   queuePendingShowBothQuotas,
-  replayQuotaDuringHydration,
-  freshQuotaSnapshot
+  readPendingShowBothQuotas,
+  replayPendingShowBothQuotas
 } from './web-pending-show-both-quotas'
 import { writeWebChatReadMarkEdits, type WebChatReadMarks } from './web-chat-read-mark-storage'
 import { withClientReadMarkKeys } from '@/runtime/activity-marks/activity-mark-client-pane-key'
@@ -79,13 +79,19 @@ export function createWebUiApi(): WebUiApi {
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
   }
-  const persistHostState = (hostUI: PairedUiState, environmentId: string | undefined) => {
+  const persistHostState = (
+    hostUI: PairedUiState,
+    environmentId: string | undefined,
+    reconcile: ReturnType<typeof captureQuotaState>,
+    beforeReplay?: PairedUiState
+  ) => {
+    const local = readLocalWebUIState()
     if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
-      return readLocalWebUIState()
+      return local
     }
-    const incoming = withClientReadMarkKeys(hostUI, environmentId)
-    const next = mergePersistedHostWebUIState(readLocalWebUIState(), incoming)
-    applyPendingShowBothQuotas(next, incoming, environmentId)
+    const incoming = withClientReadMarkKeys(reconcile(hostUI, local, beforeReplay), environmentId)
+    const next = mergePersistedHostWebUIState(local, incoming)
+    applyPendingShowBothQuotas(next, environmentId)
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
     return next
@@ -95,17 +101,17 @@ export function createWebUiApi(): WebUiApi {
     get: async () => {
       try {
         const environmentId = requireActiveEnvironmentOrNull()?.id
-        const writeGeneration = getPendingShowBothQuotasWriteGeneration(environmentId)
-        const showBothQuotasAtStart = readLocalWebUIState().statusBarShowBothQuotas === true
+        const reconcile = captureQuotaState(environmentId, readLocalWebUIState())
         const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
         ensureCurrentHost(environmentId)
         await explorerRoots.read(environmentId, result.ui)
         ensureCurrentHost(environmentId)
-        await replayQuotaDuringHydration(result.ui, environmentId)
-        return persistHostState(
-          freshQuotaSnapshot(result.ui, writeGeneration, showBothQuotasAtStart, environmentId),
-          environmentId
-        )
+        const beforeReplay =
+          readPendingShowBothQuotas(environmentId) === undefined ? undefined : readLocalWebUIState()
+        if (beforeReplay) {
+          await replayPendingShowBothQuotas(result.ui, environmentId)
+        }
+        return persistHostState(result.ui, environmentId, reconcile, beforeReplay)
       } catch {
         return readLocalWebUIState()
       }
@@ -113,13 +119,8 @@ export function createWebUiApi(): WebUiApi {
     /** Persists locally first and attempts the host write without propagating offline failures to fire-and-forget callers. */
     set: async (updates) => {
       persistLocalUpdates(updates)
-      // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.
-      const { environmentId, hostUpdates, pendingShowBothQuotasWriteId } =
-        prepareHostUpdates(updates)
       try {
-        await callRuntimeResult('ui.set', hostUpdates, 15_000)
-        explorerRoots.acknowledge(environmentId, hostUpdates)
-        acknowledgePendingShowBothQuotas(updates, pendingShowBothQuotasWriteId, environmentId)
+        await sendHostUpdatesWithAck(updates)
       } catch {
         // Why: unpaired/offline web clients still need local UI persistence.
       }
@@ -146,8 +147,7 @@ export function createWebUiApi(): WebUiApi {
     recordFeatureInteraction: async (id: FeatureInteractionId) => {
       const environmentId = requireActiveEnvironmentOrNull()?.id
       const current = readLocalWebUIState()
-      const writeGeneration = getPendingShowBothQuotasWriteGeneration(environmentId)
-      const showBothQuotasAtStart = current.statusBarShowBothQuotas === true
+      const reconcile = captureQuotaState(environmentId, current)
       const featureInteractions = normalizeFeatureInteractions(current.featureInteractions)
       const existing = featureInteractions[id]
       const optimistic = mergeWebUIState(current, {
@@ -166,10 +166,7 @@ export function createWebUiApi(): WebUiApi {
           id,
           15_000
         )
-        return persistHostState(
-          freshQuotaSnapshot(result.ui, writeGeneration, showBothQuotasAtStart, environmentId),
-          environmentId
-        )
+        return persistHostState(result.ui, environmentId, reconcile)
       } catch {
         return optimistic
       }

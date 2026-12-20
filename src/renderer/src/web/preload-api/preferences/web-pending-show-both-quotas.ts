@@ -1,4 +1,4 @@
-import { readLocalWebUIState } from './web-ui-state'
+import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import { readJson, writeJson } from '../web-storage'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
@@ -20,18 +20,21 @@ function pendingKey(id: string | null): string {
 }
 
 function wasAcknowledged(entry: PendingShowBothQuotas): boolean {
-  const head = window.localStorage.getItem(headKey(entry.environmentId))
+  const head = readHead(entry.environmentId)?.writeId ?? null
   return (!head || head === entry.writeId) && !window.localStorage.getItem(pendingKey(head))
 }
 
-export function getPendingShowBothQuotasWriteGeneration(environmentId?: string): string {
-  return window.localStorage.getItem(headKey(environmentId)) ?? ''
+function readHead(environmentId?: string | null) {
+  const head = readJson<{ writeId?: unknown; value?: unknown }>(headKey(environmentId), {})
+  return typeof head.writeId === 'string' && typeof head.value === 'boolean'
+    ? { writeId: head.writeId, value: head.value }
+    : undefined
 }
 
 /** Reads the durable pending entry, including the per-write identifier when one was stored. */
 export function readPendingShowBothQuotasEntry(
   environmentId?: string,
-  head = window.localStorage.getItem(headKey(environmentId))
+  head = readHead(environmentId)?.writeId ?? null
 ): PendingShowBothQuotas | undefined {
   const pending = readJson<{
     statusBarShowBothQuotas?: boolean
@@ -68,14 +71,14 @@ export function queuePendingShowBothQuotas(
     return undefined
   }
   const writeId = createNonSecureContextUuid()
-  const previous = window.localStorage.getItem(headKey(environmentId))
+  const previous = readHead(environmentId)?.writeId ?? null
   // Publish only after the payload exists. Acknowledgments never mutate the shared pointer.
   writeJson(pendingKey(writeId), {
     statusBarShowBothQuotas: updates.statusBarShowBothQuotas === true,
     writeId,
     environmentId: environmentId ?? null
   })
-  window.localStorage.setItem(headKey(environmentId), writeId)
+  writeJson(headKey(environmentId), { writeId, value: updates.statusBarShowBothQuotas })
   if (previous) {
     window.localStorage.removeItem(pendingKey(previous))
   }
@@ -91,7 +94,7 @@ export function acknowledgePendingShowBothQuotas(
   if (updates.statusBarShowBothQuotas === undefined) {
     return false
   }
-  const head = window.localStorage.getItem(headKey(environmentId))
+  const head = readHead(environmentId)?.writeId ?? null
   const entry = readPendingShowBothQuotasEntry(environmentId, head)
   if (
     !entry ||
@@ -102,17 +105,16 @@ export function acknowledgePendingShowBothQuotas(
     return false
   }
   window.localStorage.removeItem(pendingKey(head))
-  return head === window.localStorage.getItem(headKey(environmentId))
+  return head === (readHead(environmentId)?.writeId ?? null)
 }
 
-/** Keeps an unacknowledged local write over a supporting host's explicit value until replayed. */
+/** Keeps an unacknowledged local write until replayed, including on older hosts. */
 export function applyPendingShowBothQuotas(
   next: { statusBarShowBothQuotas?: boolean },
-  incoming: { statusBarShowBothQuotas?: boolean },
   environmentId: string | undefined
 ): void {
   const pending = readPendingShowBothQuotas(environmentId)
-  if (pending !== undefined && incoming.statusBarShowBothQuotas !== undefined) {
+  if (pending !== undefined) {
     next.statusBarShowBothQuotas = pending
   }
 }
@@ -167,36 +169,39 @@ export async function replayPendingShowBothQuotas(
   }
 }
 
-export async function replayQuotaDuringHydration(
-  ui: PairedUiState,
-  environmentId: string | undefined
-): Promise<void> {
-  if (
-    ui.statusBarShowBothQuotas === undefined ||
-    readPendingShowBothQuotas(environmentId) === undefined
-  ) {
-    return
-  }
-  const beforeReplay: Record<string, unknown> = readLocalWebUIState()
-  await replayPendingShowBothQuotas(ui, environmentId)
-  const latest: Record<string, unknown> = readLocalWebUIState()
-  const snapshot: Record<string, unknown> = ui
-  for (const key of Object.keys(snapshot)) {
-    if (JSON.stringify(beforeReplay[key]) !== JSON.stringify(latest[key])) {
-      delete snapshot[key]
+export function captureQuotaState(environmentId: string | undefined, initial: PersistedUIState) {
+  const generation = readHead(environmentId)?.writeId
+  const pendingAtStart = readPendingShowBothQuotas(environmentId)
+  return (
+    hostUI: PairedUiState,
+    latest: PersistedUIState,
+    beforeReplay?: PersistedUIState
+  ): PairedUiState => {
+    const incoming = { ...hostUI }
+    if (beforeReplay) {
+      const before: Record<string, unknown> = beforeReplay
+      const after: Record<string, unknown> = latest
+      const snapshot: Record<string, unknown> = incoming
+      for (const key of Object.keys(snapshot)) {
+        if (
+          key !== 'statusBarShowBothQuotas' &&
+          JSON.stringify(before[key]) !== JSON.stringify(after[key])
+        ) {
+          delete snapshot[key]
+        }
+      }
     }
+    const current = readHead(environmentId)
+    if (current && current.writeId !== generation) {
+      incoming.statusBarShowBothQuotas = current.value
+    } else if (pendingAtStart !== undefined) {
+      incoming.statusBarShowBothQuotas = pendingAtStart
+    } else if (
+      environmentId === undefined &&
+      latest.statusBarShowBothQuotas !== initial.statusBarShowBothQuotas
+    ) {
+      incoming.statusBarShowBothQuotas = latest.statusBarShowBothQuotas
+    }
+    return incoming
   }
-}
-
-export function freshQuotaSnapshot(
-  hostUI: PairedUiState,
-  generation: string,
-  initial: boolean,
-  environmentId: string | undefined
-): PairedUiState {
-  const latest = readLocalWebUIState()
-  const changed =
-    generation !== getPendingShowBothQuotasWriteGeneration(environmentId) ||
-    (latest.statusBarShowBothQuotas === true) !== initial
-  return changed ? { ...hostUI, statusBarShowBothQuotas: latest.statusBarShowBothQuotas } : hostUI
 }

@@ -561,3 +561,34 @@ it('preserves a home page cleared during quota replay', async () => {
   replay.resolve()
   expect((await hydration).browserDefaultUrl).not.toBe(url)
 })
+
+it('retains a pending quota acknowledged during a read only for that read', async () => {
+  const write = deferred()
+  const snapshot = deferred()
+  callRuntimeResult.mockImplementation((method: string) =>
+    method === 'ui.set'
+      ? write.promise
+      : snapshot.promise.then(() => ({ ui: { statusBarShowBothQuotas: false } }))
+  )
+  const ui = createWebUiApi()
+  const saving = ui.set({ statusBarShowBothQuotas: true })
+  const stale = ui.get()
+  write.resolve()
+  await saving
+  snapshot.resolve()
+  expect((await stale).statusBarShowBothQuotas).toBe(true)
+  expect((await ui.get()).statusBarShowBothQuotas).toBe(false)
+})
+
+it('ignores another paired host’s quota edit during hydration', async () => {
+  webRuntimeState.activeEnvironment = makeEnv('host-a', 1)
+  const snapshot = deferred()
+  callRuntimeResult.mockImplementation(() =>
+    snapshot.promise.then(() => ({ ui: { statusBarShowBothQuotas: false } }))
+  )
+  const hydration = createWebUiApi().get()
+  queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, 'host-b')
+  window.localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({ statusBarShowBothQuotas: true }))
+  snapshot.resolve()
+  expect((await hydration).statusBarShowBothQuotas).toBe(false)
+})
