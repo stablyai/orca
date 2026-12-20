@@ -155,6 +155,7 @@ export type ProviderRateLimits = {
     | 'copilot'
     | 'zcode'
     | 'muse'
+    | 'kiro'
     | 'deepseek'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
@@ -294,6 +295,7 @@ export type RateLimitState = {
   copilot: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  kiro: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean

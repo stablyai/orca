@@ -1,4 +1,4 @@
-import type { ProviderRateLimits, UsageRateLimitMetadata } from '../rate-limits/rate-limit-types'
+import type { UsageRateLimitMetadata } from '../rate-limits/rate-limit-types'
 import { getProviderDisplayName } from '../display/usage-provider-windows'
 import { describeOwnerNotSetUp, getOwnerNotSetUpLabel } from './owner-not-set-up-copy'
 import {
@@ -11,6 +11,7 @@ import {
 } from '../../agent-accounts/codex/codex-auth-errors'
 import type { UsageCopyTranslate } from './usage-copy-translate'
 import {
+  getDelegatedCliRefreshProvider,
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex,
   isUsageWaitingForCli
@@ -64,16 +65,6 @@ function isUsageAuthError(message: string | null): boolean {
   return Boolean(message && USAGE_AUTH_ERROR_PATTERNS.some((pattern) => pattern.test(message)))
 }
 
-function getDelegatedCliRefreshProvider(
-  p: UsageStatusCopySource
-): Extract<ProviderRateLimits['provider'], 'grok' | 'kimi'> | null {
-  if (p.usageMetadata?.failureKind !== 'delegated-refresh-required') {
-    return null
-  }
-  // Only these providers require a CLI-run credential rotation; Claude reports the same kind in-app.
-  return p.provider === 'grok' || p.provider === 'kimi' ? p.provider : null
-}
-
 const KIMI_SESSION_EXPIRED_KEYS: ReadonlySet<string> = new Set([
   'auto.lib.rateLimits.errors.kimiSessionExpiredLocal',
   'auto.lib.rateLimits.errors.kimiSessionExpiredWsl',
@@ -113,6 +104,9 @@ export function getProviderUsageStatusLabel(
   }
   if (delegatedCliProvider === 'kimi') {
     return t('auto.components.status.bar.tooltip.f90b3d7a16', 'Run Kimi to refresh')
+  }
+  if (delegatedCliProvider === 'kiro') {
+    return t('auto.components.status.bar.tooltip.kiro.refresh.label', 'Run Kiro to refresh')
   }
   if (isCodexUsageWaitingForCodex(p)) {
     return t('auto.components.status.bar.tooltip.codex.waiting.label', 'Updates when Codex runs')
@@ -233,6 +227,12 @@ export function getProviderUsageErrorMessage(
     return t(
       'auto.components.status.bar.tooltip.codex.waiting.message',
       'Codex usage updates the next time Codex runs.'
+    )
+  }
+  if (delegatedCliProvider === 'kiro') {
+    return t(
+      'auto.components.status.bar.tooltip.kiro.refresh.message',
+      'Run kiro-cli in a terminal on the computer running Orca and wait for it to start. If prompted, sign in, then retry usage.'
     )
   }
   if (p.provider === 'cursor' && p.usageMetadata?.failureKind === 'stale-token') {

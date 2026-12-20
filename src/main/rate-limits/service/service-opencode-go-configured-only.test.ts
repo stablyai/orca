@@ -67,6 +67,9 @@ vi.mock('../providers/cursor/cursor-auth', () => ({
 vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
   fetchZcodeRateLimits: vi.fn()
 }))
+vi.mock('../providers/kiro/kiro-usage-fetcher', () => ({
+  fetchKiroRateLimits: async () => okReading('kiro')
+}))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: vi.fn()
 }))

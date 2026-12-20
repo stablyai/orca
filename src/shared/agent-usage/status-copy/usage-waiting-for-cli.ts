@@ -15,3 +15,13 @@ export function isCodexUsageWaitingForCodex(p: UsageFailureSource): boolean {
 export function isUsageWaitingForCli(p: UsageFailureSource): boolean {
   return isClaudeUsageWaitingForClaude(p) || isCodexUsageWaitingForCodex(p)
 }
+
+export function getDelegatedCliRefreshProvider(
+  p: UsageFailureSource
+): 'grok' | 'kimi' | 'kiro' | null {
+  if (p.usageMetadata?.failureKind !== 'delegated-refresh-required') {
+    return null
+  }
+  // 같은 오류를 앱에서 처리하는 Claude는 제외한다.
+  return p.provider === 'grok' || p.provider === 'kimi' || p.provider === 'kiro' ? p.provider : null
+}

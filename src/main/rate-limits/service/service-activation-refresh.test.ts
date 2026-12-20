@@ -54,6 +54,9 @@ vi.mock('../providers/cursor/cursor-auth', () => ({
 vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
   fetchZcodeRateLimits: unavailable('zcode')
 }))
+vi.mock('../providers/kiro/kiro-usage-fetcher', () => ({
+  fetchKiroRateLimits: unavailable('kiro')
+}))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: unavailable('muse')
 }))

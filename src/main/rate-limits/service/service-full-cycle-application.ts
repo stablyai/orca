@@ -1,6 +1,9 @@
 import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
-import { settleSiblingProviderResult } from './service-sibling-provider-result'
+import {
+  settleSiblingProviderResult,
+  type SettledProviderResult
+} from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
 import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
@@ -200,8 +203,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             reading: this.state.codex
           }
         : null
-    const [geminiSettled, cursorSettled, zcodeSettled] = await Promise.all([
+    const [geminiSettled, kiroSettled, cursorSettled, zcodeSettled] = await Promise.all([
       prepared.geminiResultPromise,
+      prepared.kiroResultPromise,
       prepared.cursorResultPromise,
       prepared.zcodeResultPromise
     ])
@@ -209,14 +213,29 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       deepseekTask.restoreIfAborted()
       return
     }
-    const shouldApplyGemini = !prepared.geminiDisabled && isCurrent('gemini')
-    const shouldApplyCursor = !prepared.cursorDisabled && isCurrent('cursor')
+    const resolveReading = (
+      provider: 'gemini' | 'kiro' | 'cursor' | 'grok',
+      disabled: boolean,
+      settled: SettledProviderResult
+    ): ProviderRateLimits | null => {
+      if (disabled || !isCurrent(provider)) {
+        return this.state[provider]
+      }
+      const reading = settleSiblingProviderResult(provider, settled)
+      this.trackActiveFailureStreak(provider, reading)
+      // Cursor 계정이 바뀌면 새 계정의 결과만 표시한다.
+      if (provider === 'cursor' && hasKnownProvenanceChange(previousState.cursor, reading)) {
+        return reading
+      }
+      return this.applyStalePolicy(reading, previousState[provider])
+    }
+    const gemini = resolveReading('gemini', prepared.geminiDisabled, geminiSettled)
+    const kiro = resolveReading('kiro', prepared.kiroDisabled, kiroSettled)
+    const cursor = resolveReading('cursor', prepared.cursorDisabled, cursorSettled)
     const shouldApplyZcode =
       !prepared.zcodeSkipped &&
       isCurrent('zcode') &&
       prepared.zcodeGeneration === this.zcodeFetchGeneration
-    const gemini = settleSiblingProviderResult('gemini', geminiSettled)
-    const cursor = settleSiblingProviderResult('cursor', cursorSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
     const zcode =
       shouldApplyZcode && !isZcodeUsageCredentialCurrent(settledZcode)
@@ -229,31 +248,18 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             error: 'ZCode Coding Plan account changed during refresh'
           }
         : settledZcode
-    // Discard Cursor stale usage only for a known account change; unidentified transient failures retain their last reading.
-    const cursorAccountChanged = hasKnownProvenanceChange(previousState.cursor, cursor)
     const previousZcodeAccount = previousState.zcode?.usageMetadata?.authProvenance
     const sameZcodeAccount =
       previousZcodeAccount !== undefined &&
       previousZcodeAccount === zcode.usageMetadata?.authProvenance
-    if (shouldApplyGemini) {
-      this.trackActiveFailureStreak('gemini', gemini)
-    }
-    if (shouldApplyCursor) {
-      this.trackActiveFailureStreak('cursor', cursor)
-    }
     if (shouldApplyZcode) {
       this.trackActiveFailureStreak('zcode', zcode)
     }
     this.updateState({
       ...this.state,
-      gemini: shouldApplyGemini
-        ? this.applyStalePolicy(gemini, previousState.gemini)
-        : this.state.gemini,
-      cursor: shouldApplyCursor
-        ? cursorAccountChanged
-          ? cursor
-          : this.applyStalePolicy(cursor, previousState.cursor)
-        : this.state.cursor,
+      gemini,
+      kiro,
+      cursor,
       zcode: !shouldApplyZcode
         ? this.state.zcode
         : prepared.zcodeConfigChanged
@@ -274,11 +280,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       deepseekTask.restoreIfAborted()
       return
     }
-    const shouldApplyGrok = !prepared.grokDisabled && isCurrent('grok')
-    const grok = settleSiblingProviderResult('grok', grokSettled)
-    if (shouldApplyGrok) {
-      this.trackActiveFailureStreak('grok', grok)
-    }
+    const grok = resolveReading('grok', prepared.grokDisabled, grokSettled)
     const applyStalePolicy = this.applyStalePolicy.bind(this)
     const muse = resolveMuseCycleState({
       museEnabledAtStart: museEnabled,
@@ -305,7 +307,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       onSettled: (reading) => this.trackActiveFailureStreak('deepseek', reading)
     })
     const copilot = copilotTask.resolve(copilotSettled)
-    const nextGrok = shouldApplyGrok ? applyStalePolicy(grok, previousState.grok) : this.state.grok
-    this.updateState({ ...this.state, grok: nextGrok, muse, deepseek, copilot })
+    this.updateState({ ...this.state, grok, muse, deepseek, copilot })
   }
 }

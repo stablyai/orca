@@ -11,6 +11,13 @@ import type {
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
 import { FOREIGN_SQLITE_READER_ENTRY_FILENAME } from './foreign-sqlite-reader-entry-path'
+import { sqliteDatabaseAbsent } from './foreign-sqlite-presence'
+import { ForeignSqliteReaderLane, whenAbsent } from './foreign-sqlite-reader-lane'
+import {
+  kiroCliCredentialsReadFailure,
+  parseKiroCliCredentialsReadResult,
+  type KiroCliCredentialsReadResult
+} from './kiro-cli-credentials-result'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodeGoStoredCredentialRead } from './opencode-go-credential-result'
 import type {
@@ -33,9 +40,22 @@ function defaultWorkerFactory(): Worker {
   return spawnWorkerThread(workerPath, { name: 'orca-foreign-sqlite-reader' })
 }
 
-const sharedClient = new ForeignSqliteReaderClient({
-  workerFactory: defaultWorkerFactory
-})
+const workerOptions = { workerFactory: defaultWorkerFactory }
+const sharedClient = new ForeignSqliteReaderClient(workerOptions)
+const kiroCliCredentials = new ForeignSqliteReaderLane(
+  'kiroCliCredentials',
+  parseKiroCliCredentialsReadResult,
+  kiroCliCredentialsReadFailure,
+  ForeignSqliteReaderLane.settingsFactory(workerOptions)('kiroCliCredentials')
+)
+
+export function readKiroCliCredentials(dbPath: string): Promise<KiroCliCredentialsReadResult> {
+  return kiroCliCredentials.read(
+    dbPath,
+    (id) => ({ id, kind: 'kiroCliCredentials', dbPath }),
+    whenAbsent(() => sqliteDatabaseAbsent(dbPath), { status: 'missing' })
+  )
+}
 
 export function readCursorDesktopProfile(dbPath: string): Promise<CursorDesktopProfileReadResult> {
   return sharedClient.readCursorProfile(dbPath)

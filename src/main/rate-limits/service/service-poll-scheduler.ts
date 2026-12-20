@@ -34,6 +34,7 @@ export function collectActiveProviderStates(
     copilot: state.copilot,
     zcode: state.zcode,
     muse: state.muse,
+    kiro: state.kiro,
     deepseek: state.deepseek
   }
   return Object.entries(byProvider)

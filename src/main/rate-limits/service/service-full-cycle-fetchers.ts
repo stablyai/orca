@@ -118,6 +118,7 @@ export type StartFullCycleProviderFetchesArgs = {
   grokDisabled: boolean
   grokAuthReadResult: GrokAuthReadResult | null
   geminiDisabled: boolean
+  kiroDisabled: boolean
   geminiCliOAuthEnabled: boolean
   cursorDisabled: boolean
   onCursorAuthConfigured: (configured: boolean) => void
@@ -138,6 +139,7 @@ export type StartedFullCycleProviderFetches = {
   >
   grokResultPromise: Promise<SettledProviderResult>
   geminiResultPromise: Promise<SettledProviderResult>
+  kiroResultPromise: Promise<SettledProviderResult>
   cursorResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
 }
@@ -154,6 +156,7 @@ export function startFullCycleProviderFetches(
   const zcodeSignal = boundSignal('zcode')
   const grokSignal = boundSignal('grok')
   const geminiSignal = boundSignal('gemini')
+  const kiroSignal = boundSignal('kiro')
   const codexSignal = boundSignal('codex')
   const opencodeSignal = boundSignal('opencode-go')
   const kimiSignal = boundSignal('kimi')
@@ -209,6 +212,16 @@ export function startFullCycleProviderFetches(
                 signal: grokSignal,
                 authReadResult: args.grokAuthReadResult ?? undefined
               })
+        )
+  )
+
+  const kiroResultPromise = settleSiblingProviderFetch(
+    args.kiroDisabled
+      ? Promise.resolve(providerDisabledUsageSnapshot('kiro'))
+      : import('../providers/kiro/kiro-usage-fetcher').then(({ fetchKiroRateLimits }) =>
+          kiroSignal.aborted
+            ? providerDisabledUsageSnapshot('kiro')
+            : fetchKiroRateLimits({ signal: kiroSignal })
         )
   )
 
@@ -301,6 +314,7 @@ export function startFullCycleProviderFetches(
     resultsPromise,
     grokResultPromise,
     geminiResultPromise,
+    kiroResultPromise,
     cursorResultPromise,
     zcodeResultPromise
   }

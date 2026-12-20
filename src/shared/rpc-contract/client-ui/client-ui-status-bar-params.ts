@@ -15,6 +15,7 @@ export const StatusBarItem = lazyZodSchema(() =>
     'copilot',
     'zcode',
     'muse',
+    'kiro',
     'deepseek',
     'ssh',
     'resource-usage',
@@ -40,6 +41,7 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
         copilot: z.string().optional(),
         zcode: z.string().optional(),
         muse: z.string().optional(),
+        kiro: z.string().optional(),
         deepseek: z.string().optional()
       })
       .optional()
@@ -61,6 +63,7 @@ export const ClientUiStatusBarFields = {
   _copilotStatusBarDefaultAdded: OptionalBoolean,
   _zcodeStatusBarDefaultAdded: OptionalBoolean,
   _museStatusBarDefaultAdded: OptionalBoolean,
+  _kiroStatusBarDefaultAdded: OptionalBoolean,
   _deepseekStatusBarDefaultAdded: OptionalBoolean,
   _gitBlameStatusBarDefaultAdded: OptionalBoolean,
   statusBarVisible: OptionalBoolean,
