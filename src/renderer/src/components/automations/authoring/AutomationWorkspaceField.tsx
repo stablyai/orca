@@ -12,7 +12,7 @@ import { WorkspaceCombobox } from './WorkspaceCombobox'
 import type { AutomationDraft } from './AutomationEditorDialog'
 
 type AutomationWorkspaceFieldProps = {
-  required?: boolean
+  invalid?: boolean
   draft: AutomationDraft
   worktrees: Worktree[]
   repoMap: Map<string, Repo>
@@ -21,7 +21,7 @@ type AutomationWorkspaceFieldProps = {
 }
 
 export function AutomationWorkspaceField({
-  required,
+  invalid,
   draft,
   worktrees,
   repoMap,
@@ -90,7 +90,7 @@ export function AutomationWorkspaceField({
         </ToggleGroup>
         {draft.workspaceMode === 'existing' ? (
           <WorkspaceCombobox
-            required={required}
+            invalid={invalid}
             worktrees={worktrees}
             value={draft.workspaceId}
             triggerClassName={`min-w-0 ${pickerTriggerClassName}`}

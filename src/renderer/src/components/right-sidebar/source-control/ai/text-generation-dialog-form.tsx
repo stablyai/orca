@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { RefreshCw, Save, Sparkles, Terminal, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -107,6 +107,7 @@ export function SourceControlTextGenerationDialogForm({
   )
   const [agentArgs, setAgentArgs] = useState(baseParams?.agentArgs ?? '')
   const saved = useInlineSuccess()
+  const revision = useRef(0)
   const [generationError, setGenerationError] = useState<string | null>(null)
   const [savingTargetKey, setSavingTargetKey] = useState<string | null>(null)
   const defaultSaveTargetKey = getDefaultSourceControlTextGenerationSaveTargetKey(saveTargets)
@@ -169,6 +170,7 @@ export function SourceControlTextGenerationDialogForm({
   )
 
   const clearFeedback = (): void => {
+    revision.current += 1
     setGenerationError(null)
     saved.clear()
   }
@@ -185,12 +187,15 @@ export function SourceControlTextGenerationDialogForm({
       return
     }
     clearFeedback()
+    const savingRevision = revision.current
     setSavingTargetKey(sourceControlTextGenerationSaveTargetKey(saveTarget.target))
     await runWithFinally(
       async () => {
         try {
           await onSaveDefaults(saveTarget.target, params)
-          saved.confirm(saveTarget.successMessage)
+          if (revision.current === savingRevision) {
+            saved.confirm(saveTarget.successMessage)
+          }
         } catch (error) {
           console.error('Failed to save Source Control AI defaults', error)
           setGenerationError(
@@ -335,7 +340,7 @@ export function SourceControlTextGenerationDialogForm({
               value={saveTargetKey}
               onValueChange={(key) => {
                 setSaveTargetKey(key)
-                saved.clear()
+                clearFeedback()
               }}
             >
               <SelectTrigger size="sm" density="compact" className="w-full" aria-label={recipeText}>

@@ -106,12 +106,9 @@ export function GHCommentComposer({
   return (
     <div className={cn('relative', className)}>
       {field.hint}
-      <div
-        role="group"
-        {...field.props}
-        className="rounded-md aria-invalid:ring-1 aria-invalid:ring-destructive"
-      >
+      <div className={cn('rounded-md', field.hint && 'ring-1 ring-destructive')}>
         <GitHubMarkdownComposer
+          errorId={field.props['aria-describedby']}
           imageUploadAddress={githubCommentImageUploadAddress({
             repoPath,
             repoId,

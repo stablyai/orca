@@ -45,6 +45,7 @@ type AutomationEditorSettingsSidebarProps = {
   repoMap: Map<string, Repo>
   worktrees: Worktree[]
   settings: GlobalSettings | null
+  workspaceInvalid: boolean
   attempted: boolean
   draft: AutomationDraft
   visibleAgents: AgentCatalogEntry[]
@@ -74,6 +75,7 @@ export function AutomationEditorSettingsSidebar({
   repoMap,
   worktrees,
   settings,
+  workspaceInvalid,
   attempted,
   draft,
   visibleAgents,
@@ -268,7 +270,7 @@ export function AutomationEditorSettingsSidebar({
         {targetPicker}
         <div className="mb-4">
           <AutomationWorkspaceField
-            required={attempted && !isEditing}
+            invalid={workspaceInvalid}
             draft={draft}
             worktrees={worktrees}
             repoMap={repoMap}

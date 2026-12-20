@@ -154,20 +154,19 @@ function WorkspaceComboboxList({
 export function WorkspaceCombobox({
   worktrees,
   value,
-  required,
+  invalid,
   triggerClassName,
   onValueChange
 }: {
   worktrees: Worktree[]
   value: string
-  required?: boolean
+  invalid?: boolean
   triggerClassName?: string
   onValueChange: (workspaceId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const field = useFieldError(
-    Boolean(required) &&
-      !value &&
+    Boolean(invalid) &&
       t(
         'auto.components.automations.AutomationsPage.32534e7c9c',
         'Choose an available workspace before saving.'

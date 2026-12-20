@@ -1,24 +1,25 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
-import { useMountedRef } from './useMountedRef'
 import { useStatusAnnouncement } from './use-status-announcement'
 
 /** If the action finishes after its surface closes, the confirmation still needs a home. */
 export function useInlineSuccess() {
-  const mounted = useMountedRef()
+  const statusRef = useRef<HTMLSpanElement>(null)
   const { announce, clear, statusRegion } = useStatusAnnouncement(
     4000,
-    'block text-xs text-status-success'
+    'block text-xs text-status-success',
+    statusRef
   )
   const confirm = useCallback(
     (message: string) => {
-      if (mounted.current) {
+      const region = statusRef.current
+      if (region?.isConnected && !region.closest('[inert], [hidden], [aria-hidden="true"]')) {
         announce(message)
       } else {
         toast.success(message)
       }
     },
-    [announce, mounted]
+    [announce]
   )
   return { confirm, clear, statusRegion }
 }
