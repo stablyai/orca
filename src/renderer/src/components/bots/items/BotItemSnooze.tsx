@@ -3,14 +3,20 @@
 import { createContext, useContext, useMemo, useState } from 'react'
 import { AlarmClock, AlarmClockOff, CalendarDays } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import {
+  DropdownMenu,
+  DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
-  DropdownMenuSubTrigger
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -138,5 +144,50 @@ export function BotItemSnoozeMenuItems({
         </DropdownMenuItem>
       ) : null}
     </>
+  )
+}
+
+/** The comment box's Snooze button by Attach, on a Needs you item: the presets right where the owner
+ *  answers. A narrow pane drops it; the header's status menu still snoozes. */
+export function BotItemSnoozeButton({
+  item,
+  snoozing
+}: {
+  item: BotItem
+  snoozing: BotItemSnoozing
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  if (item.status !== 'needs_you') {
+    return null
+  }
+  const label = t('bots.items.snooze.menu', 'Snooze')
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={label}
+              // The arrows after it in the row take their narrow touch sizes sooner (BotItemStepper).
+              data-bot-item-snooze=""
+              className="pointer-coarse:size-11 @max-[280px]/item-pane:hidden"
+            >
+              <AlarmClock className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+      {/* Its clicks bubble through React to the comment box, whose padding click moves the caret. */}
+      <DropdownMenuContent side="top" align="start" onClick={(event) => event.stopPropagation()}>
+        <DropdownMenuLabel>{label}</DropdownMenuLabel>
+        <BotItemSnoozeMenuItems items={[item]} snoozing={snoozing} inSubmenu={false} />
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

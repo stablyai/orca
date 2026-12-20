@@ -102,7 +102,7 @@ export function BotItemStepper({
           ? t('bots.items.view.loadingNext', 'Loading next item')
           : t('bots.items.view.navigation', 'Item {{index}} of {{total}}', place)
       }
-      className="-my-1 flex min-w-0 flex-1 items-center gap-0.5 pointer-coarse:@max-[260px]/item-pane:gap-0"
+      className="-my-1 flex min-w-0 flex-1 items-center gap-0.5 pointer-coarse:@max-[260px]/item-pane:gap-0 pointer-coarse:@max-[288px]/item-pane:in-[[data-bot-item-snooze]~*]:gap-0"
       onFocus={(event) => {
         hadFocus.current = true
         const direction = event.target.getAttribute('data-bot-item-step')
@@ -143,7 +143,7 @@ export function BotItemStepper({
       <span
         aria-hidden
         data-bot-item-divider=""
-        className="mx-2 h-4 w-px shrink-0 bg-border @max-[230px]/item-pane:hidden pointer-coarse:@max-[260px]/item-pane:hidden"
+        className="mx-2 h-4 w-px shrink-0 bg-border @max-[230px]/item-pane:hidden pointer-coarse:@max-[260px]/item-pane:hidden pointer-coarse:@max-[288px]/item-pane:in-[[data-bot-item-snooze]~*]:hidden"
       />
     </div>
   )
@@ -182,7 +182,7 @@ function BotItemStepArrow({
           size="icon-sm"
           aria-label={label}
           data-bot-item-step={direction}
-          className="pointer-coarse:@max-[260px]/item-pane:size-6"
+          className="pointer-coarse:@max-[260px]/item-pane:size-6 pointer-coarse:@max-[288px]/item-pane:in-[[data-bot-item-snooze]~*]:size-6"
           disabled={disabled}
           onClick={onClick}
         >

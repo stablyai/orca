@@ -42,7 +42,7 @@ import {
 } from './bot-item-comment-reveal'
 import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
-import { useBotItemSnoozing } from './BotItemSnooze'
+import { BotItemSnoozeButton, useBotItemSnoozing } from './BotItemSnooze'
 import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
 import { useBotItemCommentAttachments } from './use-bot-item-comment-attachments'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
@@ -410,6 +410,7 @@ export function BotItemBody({
                 item={item}
                 attachTo={attachTo}
                 nav={nav}
+                snooze={<BotItemSnoozeButton item={item} snoozing={snoozing} />}
                 question={waitingOn}
                 replyMark={replyMark}
                 onShowQuestion={questionReveal.show}
