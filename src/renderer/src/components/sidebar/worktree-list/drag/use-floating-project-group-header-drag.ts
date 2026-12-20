@@ -45,7 +45,7 @@ export function useFloatingProjectGroupHeaderDrag(
     (event: ReactPointerEvent<HTMLElement>, groupId: string, draggedCount = 1) => {
       const session = onHandlePointerDown(event, groupId)
       if (!session) {
-        return false
+        return null
       }
       floatingRef.current?.release()
       const onMove = (move: PointerEvent): void => {
@@ -76,7 +76,7 @@ export function useFloatingProjectGroupHeaderDrag(
       window.addEventListener('pointermove', onMove)
       window.addEventListener('pointerup', release)
       window.addEventListener('pointercancel', release)
-      return true
+      return session
     },
     [onHandlePointerDown]
   )

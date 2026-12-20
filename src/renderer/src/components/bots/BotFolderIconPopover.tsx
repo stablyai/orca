@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
@@ -14,12 +14,24 @@ export function BotFolderIconPopover({
   nameRef: React.RefObject<HTMLInputElement | null>
 }) {
   const t = useTranslate()
+  const [open, setOpen] = useState(false)
   const outside = useRef(false)
   const label = t('bots.folders.icon', 'Change icon')
   const { icon, color } = props.appearance
   const fillsTile = typeof icon !== 'string' && icon.type !== 'emoji'
   return (
-    <Popover>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (props.loading) {
+          return
+        }
+        if (next) {
+          outside.current = false
+        }
+        setOpen(next)
+      }}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"

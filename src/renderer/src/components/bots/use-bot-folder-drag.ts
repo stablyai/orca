@@ -1,4 +1,8 @@
 import { useLayoutEffect, type RefObject } from 'react'
+import {
+  matchesDragPointerMove,
+  type DragPointerSession
+} from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
 import { saveFolders } from './bot-folder-storage'
 import { moveToFolder, reorderFolder, type FolderLayout } from './bot-sidebar-folders'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
@@ -64,11 +68,13 @@ function targetAt(list: HTMLElement, point: PointerEvent, dragId: string, manual
 export function useBotFolderDrag(
   listRef: RefObject<HTMLDivElement | null>,
   id: string | null,
+  sessionRef: RefObject<DragPointerSession | null>,
   manual: boolean
 ) {
   useLayoutEffect(() => {
     const list = listRef.current
-    if (!list || !id) {
+    const session = sessionRef.current
+    if (!list || !id || !session) {
       return
     }
     let marked: HTMLElement | undefined
@@ -96,8 +102,10 @@ export function useBotFolderDrag(
       }
     }
     function move(event: PointerEvent) {
-      pointer = event
-      scheduleDraw()
+      if (session && matchesDragPointerMove(session, event)) {
+        pointer = event
+        scheduleDraw()
+      }
     }
     window.addEventListener('pointermove', move)
     list.addEventListener('scroll', scheduleDraw)
@@ -109,7 +117,7 @@ export function useBotFolderDrag(
       window.removeEventListener('pointermove', move)
       list.removeEventListener('scroll', scheduleDraw)
     }
-  }, [id, listRef, manual])
+  }, [id, listRef, manual, sessionRef])
 }
 
 export function dropInBotFolders(

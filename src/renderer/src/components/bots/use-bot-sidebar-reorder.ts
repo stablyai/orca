@@ -15,6 +15,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { useCallback, useMemo, useRef } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
+import type { DragPointerSession } from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
 import {
   ROOT_PROJECT_GROUP_HEADER_BUCKET,
@@ -104,6 +105,7 @@ export function useBotSidebarReorder(
     })
   }
 
+  const sessionRef = useRef<DragPointerSession | null>(null)
   const draggedKeys = useRef<string[]>([])
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
@@ -131,13 +133,15 @@ export function useBotSidebarReorder(
         : undefined,
     getScrollContainer: () => listRef.current
   })
-  useBotFolderDrag(listRef, folderDrag ? drag.state.draggingGroupId : null, canReorder)
+  useBotFolderDrag(listRef, folderDrag ? drag.state.draggingGroupId : null, sessionRef, canReorder)
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
     const selected = folderDrag?.selectedEntries
     const keys = selected?.some((entry) => entry.id === id)
       ? selected.map((entry) => entry.id)
       : [id]
-    if (drag.onHandlePointerDown(event, id, keys.length)) {
+    const session = drag.onHandlePointerDown(event, id, keys.length)
+    if (session) {
+      sessionRef.current = session
       draggedKeys.current = keys
     }
   }

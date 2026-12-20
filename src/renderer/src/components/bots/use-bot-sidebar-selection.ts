@@ -82,5 +82,14 @@ export function useBotSidebarSelection(args: {
     }),
     [selectedKeys, updateSelectionForGesture, selectForContextMenu, clear]
   )
-  return { selectionForEntry, selectedEntries, clearSelection: clear }
+  const latestKeys = useRef(selectedKeys)
+  useLayoutEffect(() => {
+    latestKeys.current = selectedKeys
+  }, [selectedKeys])
+  const clearAfterDrop = useCallback(() => {
+    if (latestKeys.current === selectedKeys) {
+      clearSelection()
+    }
+  }, [clearSelection, selectedKeys])
+  return { selectionForEntry, selectedEntries, clearSelection: clearAfterDrop }
 }
