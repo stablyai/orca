@@ -6,7 +6,10 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { SendMessageRequest } from '@a2a-js/sdk'
 import { ClientFactory, JsonRpcTransportFactory } from '@a2a-js/sdk/client'
-import { BotA2aStore } from './bot-a2a-store'
+import { botA2aStoreForHost, registerBotA2a } from './bot-a2a-services'
+import { botA2aLaunchPolicy } from './bot-a2a-launch-policy'
+import { runtimeBotChats, startBotSession } from '../bot-chat-session'
+import { watchBotTurnEnds } from '../bot-run-turn-watch'
 import { BotA2aHandler } from './bot-a2a-handler'
 import { botA2aHttp } from './bot-a2a-http'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -39,8 +42,13 @@ it.skipIf(process.platform === 'win32')(
     pi.holdHandshakes = false
     rig = await botA2aAdapterFixture((directory) => ({
       resolveEnvironment: async () => ({ HOME: directory, PATH: '' }),
-      readOnlySession: () => 'external-a2a',
-      resolveSessionInstructions: async () => 'Review client supplied code.',
+      readOnlySession: (id) => (policy.isSession(id) ? 'external-a2a' : null),
+      prepareSessionLaunch: (record, _cwd, readOnly) =>
+        policy.verifyLaunch!(record.sessionId, bot.id, readOnly === 'external-a2a'),
+      resolveSessionInstructions: async (record, _cwd, _skills, _eachStart, readOnly) =>
+        readOnly === 'external-a2a'
+          ? policy.instructions(bot.id, record.sessionId)
+          : 'Ordinary fixture instructions.',
       resolveSessionToolServers: async () => SessionMcpTools.none,
       claudeCliFlags: createClaudeCliFlagSupport({
         probe: async () => '2.1.330',
@@ -103,6 +111,7 @@ it.skipIf(process.platform === 'win32')(
       bots: { list: () => [bot] },
       ensureStructuredAgentSessionHost: async () => {},
       getOrchestrationDb: () => db,
+      getExistingOrchestrationDbForReceipts: () => db,
       requireStore: () => ({ getSettings: () => getDefaultSettings(current.directory) }),
       resolveStructuredAgentSessionCreateIntent: async ({
         envelope
@@ -126,7 +135,9 @@ it.skipIf(process.platform === 'win32')(
           }
         })
     } as unknown as OrcaRuntimeService
-    const store = await BotA2aStore.open(current.directory)
+    registerBotA2a(runtime, current.directory, () => true)
+    const policy = botA2aLaunchPolicy(runtime, (id) => db?.getBotConversationActsFor(id))
+    const store = (await botA2aStoreForHost(runtime))!
     const service = new BotA2aHandler(
       store,
       () => true,
@@ -196,12 +207,29 @@ it.skipIf(process.platform === 'win32')(
           .every((row) => row.frame.client_composed === true)
       ).toBe(true)
       await current.host.close(context.sessionId, 'user-close')
+      db.deleteBotConversationActsFor({ sessionIds: [context.sessionId] })
+      await expect(policy.verifyLaunch!(context.sessionId, bot.id, false)).rejects.toThrow(
+        'External A2A session authorization could not be confirmed'
+      )
+      await expect(
+        client.sendMessage(request('missing-audience', 'Do not deliver', first.contextId))
+      ).rejects.toThrow('will not be repeated')
+      expect(await current.claudeFrames()).toEqual(frames)
+      expect(store.context(first.contextId, publication.id, key.id)?.sessionId).toBe(
+        context.sessionId
+      )
+      db.recordBotConversationActsFor(context.sessionId, {
+        actsFor: [{ kind: 'external', source: 'a2a', clientId: key.id }]
+      })
       const claudeRecovered = await client.sendMessage(
         request('claude-missing', 'Recover Claude conversation.', first.contextId)
       )
       expect(claudeRecovered.contextId).toBe(first.contextId)
       const claudeSession = store.context(first.contextId, publication.id, key.id)!.sessionId
       expect(claudeSession).not.toBe(context.sessionId)
+      expect(db.getBotConversationActsFor(claudeSession)?.actsFor).toEqual([
+        { kind: 'external', source: 'a2a', clientId: key.id }
+      ])
       const recoveredFrames = (await current.claudeFrames()).filter(
         (row) => row.frame.type === 'user'
       )
@@ -303,6 +331,33 @@ it.skipIf(process.platform === 'win32')(
         client.sendMessage(request('revoked', 'Continue', first.contextId))
       ).rejects.toThrow()
       expect(pi.spawns()).toBe(3)
+
+      bot.agent = 'claude'
+      const ordinary = await startBotSession(runtime, runtime.bots.list()[0]!, {
+        background: true,
+        actsFor: { actsFor: [{ kind: 'owner' }] }
+      })
+      const ordinaryTurn = async (text: string) => {
+        const watch = watchBotTurnEnds(current.host)
+        try {
+          const delivery = await runtimeBotChats(runtime).sendToSession(bot.id, ordinary, text)
+          if (delivery.outcome.kind === 'refused') {
+            throw new Error('Ordinary fixture delivery was refused')
+          }
+          return await watch.next({
+            sessionId: ordinary,
+            clientMessageId: delivery.outcome.clientMessageId,
+            fingerprint: delivery.fingerprint
+          })
+        } finally {
+          watch.dispose()
+        }
+      }
+      expect(await ordinaryTurn('Ordinary first turn')).toMatchObject({ outcome: 'success' })
+      await current.host.close(ordinary, 'user-close')
+      db.deleteBotConversationActsFor({ sessionIds: [ordinary] })
+      expect(await ordinaryTurn('Ordinary recovered turn')).toMatchObject({ outcome: 'success' })
+      expect(policy.isSession(ordinary)).toBe(false)
     } finally {
       service.stop()
       server.closeAllConnections()

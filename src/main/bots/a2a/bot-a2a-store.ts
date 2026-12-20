@@ -41,14 +41,10 @@ export class BotA2aStore {
     if (process.platform === 'win32' && 'error' in (await loadWindowsSecurityAsync())) {
       throw new Error('A2A requires owner-only file permissions')
     }
+    const path = join(directory, 'bot-a2a.json')
+    let json: string
     try {
-      const path = join(directory, 'bot-a2a.json')
-      const stored = State.parse(JSON.parse(await readFile(path, 'utf8')))
-      const recovered = interruptedA2aSettlement(stored)
-      if (recovered !== stored) {
-        await writeOwnerOnlyFileDurable(path, JSON.stringify(recovered))
-      }
-      return new BotA2aStore(directory, recovered)
+      json = await readFile(path, 'utf8')
     } catch (error) {
       if (errnoCodeOrUnknown(error) !== 'ENOENT') {
         throw error
@@ -60,6 +56,12 @@ export class BotA2aStore {
         receipts: []
       })
     }
+    const stored = State.parse(JSON.parse(json))
+    const recovered = interruptedA2aSettlement(stored)
+    if (recovered !== stored) {
+      await writeOwnerOnlyFileDurable(path, JSON.stringify(recovered))
+    }
+    return new BotA2aStore(directory, recovered)
   }
 
   private update<T>(change: () => Promise<T>): Promise<T> {
@@ -126,14 +128,10 @@ export class BotA2aStore {
 
   unpublish(botId: string): Promise<void> {
     return this.update(async () => {
-      const id = this.publication(botId)?.id
-      const contexts = this.state.contexts.filter((entry) => entry.publicationId !== id)
-      await this.save({
-        ...this.state,
-        publications: this.state.publications.filter((entry) => entry.botId !== botId),
-        contexts,
-        receipts: this.state.receipts.filter((entry) => entry.publicationId !== id)
-      })
+      const publication = this.publication(botId)
+      if (publication) {
+        await this.removePublications(new Set([publication.id]))
+      }
     })
   }
 
@@ -206,6 +204,10 @@ export class BotA2aStore {
     )
   }
 
+  hasSession(sessionId: string): boolean {
+    return this.state.contexts.some((entry) => entry.sessionId === sessionId)
+  }
+
   conversation(context: A2aContext): { user: string; assistant: string }[] {
     return portableConversation(this.state.receipts, context)
   }
@@ -249,10 +251,23 @@ export class BotA2aStore {
   }
 
   async pruneBots(botIds: ReadonlySet<string>): Promise<void> {
-    for (const publication of this.state.publications) {
-      if (!botIds.has(publication.botId)) {
-        await this.unpublish(publication.botId)
-      }
+    const ids = new Set(
+      this.state.publications.filter((entry) => !botIds.has(entry.botId)).map((entry) => entry.id)
+    )
+    if (ids.size) {
+      await this.update(() => this.removePublications(ids))
+    }
+  }
+
+  private async removePublications(ids: ReadonlySet<string>): Promise<void> {
+    const publications = this.state.publications.filter((entry) => !ids.has(entry.id))
+    if (publications.length !== this.state.publications.length) {
+      await this.save({
+        ...this.state,
+        publications,
+        contexts: this.state.contexts.filter((entry) => !ids.has(entry.publicationId)),
+        receipts: this.state.receipts.filter((entry) => !ids.has(entry.publicationId))
+      })
     }
   }
 

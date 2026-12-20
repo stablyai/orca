@@ -85,7 +85,10 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** The user's per-agent environment overlay from settings, laid over every agent's base env. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   /** Optional per-session env defaults (e.g. Project envVars & granted secrets for a Bot). */
-  resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
+  resolveSessionEnv?: (
+    record: AgentSessionRecord,
+    readOnly?: ReadOnlySessionMode | null
+  ) => Promise<Record<string, string>>
   /** The settings a per-agent Command override is read from, for the same agents. */
   resolveAgentCommandSettings?: () => StructuredAgentCommandSettings
   /** See `StructuredAgentLaunchSources.resolveInstructions`. */
@@ -93,12 +96,17 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     record: AgentSessionRecord,
     launchDirectory: string,
     linkedSkills: string | null,
-    eachStart: boolean
+    eachStart: boolean,
+    readOnly?: ReadOnlySessionMode | null
   ) => Promise<string | null>
   /** See `StructuredAgentLaunchSources.readOnlySession`. */
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null
   /** See `StructuredAgentLaunchSources.prepareLaunch`. */
-  prepareSessionLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
+  prepareSessionLaunch?: (
+    record: AgentSessionRecord,
+    launchDirectory: string,
+    readOnly?: ReadOnlySessionMode | null
+  ) => Promise<void>
   /** See `StructuredAgentLaunchSources.resolveToolServers`. */
   resolveSessionToolServers?: (
     record: AgentSessionRecord,

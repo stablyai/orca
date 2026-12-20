@@ -1,4 +1,6 @@
 import type { BotRequestAsker } from '../../../shared/bots/bot-acts-for'
+import { activeBotA2aSession } from '../../bots/a2a/bot-a2a-session-authority'
+import { hasKnownBotA2aSession } from '../../bots/a2a/bot-a2a-services'
 import { createChatOrcaSessionIdResolver } from '../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   LOOK_AROUND_REFUSAL,
@@ -33,14 +35,18 @@ export function assertLookAroundMayCall(
       ? params.callerSessionId
       : undefined
   for (const id of [sessionId, caller]) {
-    if (
-      typeof id === 'string' &&
-      runtime
-        .getExistingOrchestrationDbForReceipts?.()
-        ?.getBotConversationActsFor(createChatOrcaSessionIdResolver()(id))
-        ?.actsFor.some((asker) => asker.kind === 'external')
-    ) {
-      throw new InvalidArgumentError('External A2A sessions cannot call Orca tools')
+    if (typeof id === 'string') {
+      const root = createChatOrcaSessionIdResolver()(id)
+      if (
+        activeBotA2aSession(runtime, root) ||
+        hasKnownBotA2aSession(runtime, root) ||
+        runtime
+          .getExistingOrchestrationDbForReceipts?.()
+          ?.getBotConversationActsFor(root)
+          ?.actsFor.some((asker) => asker.kind === 'external')
+      ) {
+        throw new InvalidArgumentError('External A2A sessions cannot call Orca tools')
+      }
     }
     if (typeof id === 'string' && id && runtime.lookAround?.botOfTidyUp(id)) {
       throw new InvalidArgumentError(REPLY_ONLY_REFUSAL)

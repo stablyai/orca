@@ -19,7 +19,8 @@ const { createInterface } = require('node:readline');
 const { randomUUID } = require('node:crypto');
 const send = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
 const args = process.argv;
-const session = args.find((arg) => arg.startsWith('--session-id='))?.slice('--session-id='.length) || args[args.indexOf('--session-id') + 1];
+const option = (key) => args.find((arg) => arg.startsWith(key + '='))?.slice(key.length + 1) || (args.includes(key) && args[args.indexOf(key) + 1]);
+const session = option('--session-id') || option('--resume');
 createInterface({ input: process.stdin }).on('line', (line) => {
   const frame = JSON.parse(line);
   require('node:fs').appendFileSync(${JSON.stringify(frames)}, JSON.stringify({args, frame}) + '\\n');

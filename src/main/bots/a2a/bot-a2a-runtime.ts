@@ -7,6 +7,7 @@ import { requireStructuredHostUnlessShuttingDown } from '../bot-structured-host'
 import { watchBotTurnEnds } from '../bot-run-turn-watch'
 import { BotA2aExecutionRefusal, type A2aExecution } from './bot-a2a-handler'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
+import { bindBotA2aSession, matchesBotA2aAudience } from './bot-a2a-session-authority'
 
 export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
   return async ({ botId, context, fresh, text, history, wanted, signal: interrupted }) => {
@@ -19,6 +20,23 @@ export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
         'The configured Bot runtime cannot enforce the published reply-only boundary; no other runtime will be used'
       )
     }
+    const matchesAudience = () =>
+      matchesBotA2aAudience(
+        runtime
+          .getExistingOrchestrationDbForReceipts()
+          ?.getBotConversationActsFor(context.sessionId),
+        context.clientId
+      )
+    const requireAudience = () => {
+      if (!matchesAudience()) {
+        throw new BotA2aExecutionRefusal()
+      }
+    }
+    if (!fresh) {
+      requireAudience()
+    }
+    const stillWanted = () => wanted() && !interrupted.aborted
+    const unbind = bindBotA2aSession(runtime, { botId, context, wanted: stillWanted })
     let host: Awaited<ReturnType<typeof requireStructuredHostUnlessShuttingDown>> | undefined
     let watch: ReturnType<typeof watchBotTurnEnds> | undefined
     let closing: Promise<void> | undefined
@@ -69,6 +87,7 @@ export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
         })
       }
       interrupted.throwIfAborted()
+      requireAudience()
       const sent = await runtimeBotChats(runtime).sendToSession(
         botId,
         context.sessionId,
@@ -78,7 +97,7 @@ export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
         {
           messageId: mintAgentSessionOperationId(Date.now()),
           memorySource: 'External A2A client',
-          beforeDelivery: () => wanted() && !interrupted.aborted
+          beforeDelivery: () => stillWanted() && matchesAudience()
         },
         'external'
       )
@@ -106,6 +125,7 @@ export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
         await retire()
       }
       watch?.dispose()
+      unbind()
     })
     try {
       return await Promise.race([execution, aborted])

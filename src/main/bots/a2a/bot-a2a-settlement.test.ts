@@ -2,11 +2,71 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { SendMessageRequest } from '@a2a-js/sdk'
 import { ServerCallContext } from '@a2a-js/sdk/server'
 import { BotA2aStore } from './bot-a2a-store'
 import { BotA2aHandler, type A2aExecution } from './bot-a2a-handler'
+import * as durableWrite from '../../filesystem/owner-only-durable-file-write'
+
+it('fails opening an initialized store when the recovery write encounters ENOENT', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'a2a-recovery-write-'))
+  try {
+    const store = await BotA2aStore.open(directory)
+    const publication = await store.publish('bot', 'https://fixture.invalid', 'Public')
+    const client = await store.createClient('bot', 'Alice')
+    const context = {
+      id: 'context',
+      sessionId: 'session',
+      publicationId: publication.id,
+      clientId: client.id
+    }
+    await store.admit(context, {
+      key: 'receipt',
+      publicationId: publication.id,
+      clientId: client.id,
+      contextId: context.id,
+      fingerprint: 'fingerprint',
+      replyId: 'reply'
+    })
+    const before = readFileSync(join(directory, 'bot-a2a.json'), 'utf8')
+    const writer = vi
+      .spyOn(durableWrite, 'writeOwnerOnlyFileDurable')
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Fixture recovery write failed'), { code: 'ENOENT' })
+      )
+    try {
+      await expect(BotA2aStore.open(directory)).rejects.toMatchObject({ code: 'ENOENT' })
+    } finally {
+      writer.mockRestore()
+    }
+    expect(readFileSync(join(directory, 'bot-a2a.json'), 'utf8')).toBe(before)
+    expect(
+      (await BotA2aStore.open(directory)).authenticate('bot', client.token)?.publication.id
+    ).toBe(publication.id)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+it('prunes only the publication identities observed before a queued replacement', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'a2a-prune-generation-'))
+  try {
+    const store = await BotA2aStore.open(directory)
+    const original = await store.publish('bot', 'https://fixture.invalid', 'Original')
+    await store.publish('deleted-bot', 'https://fixture.invalid', 'Deleted')
+    const removal = store.unpublish('bot')
+    const replacement = store.publish('bot', 'https://fixture.invalid', 'Replacement')
+    const prune = store.pruneBots(new Set())
+    const [, successor] = await Promise.all([removal, replacement, prune])
+    expect(successor.id).not.toBe(original.id)
+    const reopened = await BotA2aStore.open(directory)
+    expect(reopened.publication('bot')?.id).toBe(successor.id)
+    expect(reopened.publication('deleted-bot')).toBeUndefined()
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
 
 it('rolls back migrated sessions and pruned inputs when paused during durable settlement', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'a2a-settlement-'))

@@ -29,7 +29,8 @@ export type BotSessionWiring = Required<
 type Wiring = BotSessionWiring
 export type BotA2aSessionPolicy = {
   isSession: (sessionId: string) => boolean
-  instructions: (botId: string) => Promise<string>
+  verifyLaunch?: (sessionId: string, botId: string, externalExpected: boolean) => Promise<void>
+  instructions: (botId: string, sessionId: string) => Promise<string>
 }
 
 export function withBotA2aSessionPolicy(
@@ -45,8 +46,8 @@ export function withBotA2aSessionPolicy(
     ...wiring,
     readOnlySession: (id) => (external(id) ? 'external-a2a' : wiring.readOnlySession(id)),
     resolveSessionInstructions: async (...args) => {
-      const [record] = args
-      if (!external(record.sessionId)) {
+      const [record, , , , readOnly] = args
+      if (readOnly !== 'external-a2a' && !external(record.sessionId)) {
         return wiring.resolveSessionInstructions(...args)
       }
       const bot = botOfRecord(record)
@@ -55,10 +56,10 @@ export function withBotA2aSessionPolicy(
           'The configured Bot runtime cannot enforce the published reply-only boundary'
         )
       }
-      return policy.instructions(bot.id)
+      return policy.instructions(bot.id, record.sessionId)
     },
-    resolveSessionEnv: async (record) =>
-      external(record.sessionId)
+    resolveSessionEnv: async (record, readOnly) =>
+      readOnly === 'external-a2a' || external(record.sessionId)
         ? {
             CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
             CLAUDE_CODE_ENABLE_CFC: '0',
@@ -67,8 +68,15 @@ export function withBotA2aSessionPolicy(
           }
         : wiring.resolveSessionEnv(record),
     prepareSessionLaunch: async (...args) => {
-      if (!external(args[0].sessionId)) {
+      const [record, , readOnly] = args
+      const bot = botOfRecord(record)
+      if (bot) {
+        await policy.verifyLaunch?.(record.sessionId, bot.id, readOnly === 'external-a2a')
+      }
+      if (readOnly !== 'external-a2a' && !external(record.sessionId)) {
         await wiring.prepareSessionLaunch(...args)
+      } else if (readOnly !== undefined && readOnly !== 'external-a2a') {
+        throw new Error('External A2A session classification changed during launch')
       }
     },
     onProviderSwitched: async (...args) => {
