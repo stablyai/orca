@@ -91,20 +91,20 @@ export async function profileHistorySource(
 ) {
   const assertCurrent = typeof cancel === 'function' ? cancel : () => cancel?.throwIfAborted()
   const canonical = profiles.antigravityProfileAppDataDir(profile)
-  const managed = agyProfileRoutingEnabled()
-  let best = canonical
-  let newest = -1n
+  const [managed, seen] = [agyProfileRoutingEnabled(), new Set<string>()]
+  let [best, newest] = [canonical, -1n]
   const consider = async (source: string) => {
-    if (await slots.hasCommittedAntigravityConversationDb(source, id)) {
+    const fresh = !seen.has(source)
+    seen.add(source)
+    if (fresh && (await slots.hasCommittedAntigravityConversationDb(source, id))) {
       if (!managed) {
         return source
       }
-      const db = join(source, 'conversations', `${id}.db`)
+      const [db, brain] = [join(source, 'conversations', `${id}.db`), join(source, 'brain')]
       let time = (await privateEntry(db))!.mtimeNs
       const walk = async (path: string, wal = false): Promise<void> => {
         const e = await privateEntry(path)
-        const newer = e?.isFile() && (!wal || e.size) && e.mtimeNs > time
-        time = e && newer ? e.mtimeNs : time
+        time = e?.isFile() && (!wal || e.size) && e.mtimeNs > time ? e.mtimeNs : time
         if (!wal && e?.isDirectory()) {
           for await (const item of await openDirectory(path)) {
             assertCurrent?.()
@@ -113,7 +113,6 @@ export async function profileHistorySource(
         }
       }
       await walk(`${db}-wal`, true)
-      const brain = join(source, 'brain')
       await ((await privateEntry(brain))?.isDirectory() && walk(join(brain, id)))
       if (time > newest || (time === newest && source < best)) {
         ;[newest, best] = [time, source]
@@ -133,10 +132,9 @@ export async function profileHistorySource(
       return source
     }
   }
-  const find = (root: string) =>
-    slots.findInAntigravitySlots(root, consider, { userHome: user, assertCurrent })
-  const hit = (await find(profile)) ?? (await find(data))
-  const chat = basename(previousSlot)
+  const options = { userHome: user, assertCurrent, excludeSlotDir: previousSlot }
+  const find = (root: string) => slots.findInAntigravitySlots(root, consider, options)
+  const [hit, chat] = [(await find(profile)) ?? (await find(data)), basename(previousSlot)]
   const scan = managed && isNativeChatScratchFolderName(chat)
   for (const parent of scan ? await retiredSlots(profileAccounts(data), chat, cancel) : []) {
     assertCurrent?.()

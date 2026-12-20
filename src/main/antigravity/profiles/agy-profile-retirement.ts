@@ -159,7 +159,8 @@ export function skipAbsent(e: unknown, parent?: string) {
 export const retiredIndexes = new Map<string, ReturnType<typeof historyIndex>>()
 function historyIndex({ root, load }: Store) {
   const waiters = new Set<() => boolean>()
-  const active = () => assert(waiters.values().some((alive) => alive()))
+  const active = () =>
+    waiters.values().some((alive) => alive()) || (inFlight.clear(), assert.fail())
   const [dirty, bySlot] = [new Set<string>(), new Map<string, Set<string>>()]
   type Parent = { key: string; slots: string[]; watcher?: FSWatcher }
   const byProfile = new Map<string, Parent>()
@@ -178,10 +179,9 @@ function historyIndex({ root, load }: Store) {
     const [dir, old] = [dirname(path), byProfile.get(path)]
     const item: Parent = { key: '', slots: [] }
     try {
-      await paths.privateDirectory(dir, false)
-      const entry = await privateEntry(path)
+      const [owner, entry] = [await identity(dir), await privateEntry(path)]
       await (entry && paths.privateDirectory(path, false))
-      item.key = stamp(entry ?? (await privateEntry(dir)))
+      item.key = `${owner}:${stamp(entry ?? (await privateEntry(dir)))}`
       if (old?.key === item.key && (old.watcher || Date.now() < retry)) {
         return void (!old.watcher && dirty.add(path))
       }
@@ -213,20 +213,23 @@ function historyIndex({ root, load }: Store) {
       drop(path)
     }
   }
-  let [gen, tail] = ['', Promise.resolve(false)]
+  let [gen, revision, tail] = ['', '', Promise.resolve(false)]
   const inFlight = new InFlightPromiseDedupe<boolean>(0)
   async function run() {
     const live = await load()
     active()
-    const next = live && stamp(await privateEntry(root)) + live.revision
-    if (live && next && gen !== next) {
+    const e = live && (await privateEntry(root))
+    if (live && e && (gen !== stamp(e) || revision !== live.revision)) {
+      const latest = (s: BigIntStats) => (s.mtimeNs > s.ctimeNs ? s.mtimeNs : s.ctimeNs)
+      const file = revision !== live.revision && (await privateEntry(join(root, '.accounts.json')))
+      const changed = gen !== stamp(e) && (!file || latest(e) > latest(file))
       const valid = (id: string) => paths.isValidAntigravityAccountId(id) && !live.byId.has(id)
       const parent = (id: string) => antigravitySessionSlotsRoot(join(root, id))
       const parents = new Set((await readdir(root)).filter(valid).map(parent))
       byProfile.forEach((_, path) => !parents.has(path) && drop(path))
       dirty.forEach((path) => !parents.has(path) && dirty.delete(path))
-      parents.forEach((path) => !byProfile.get(path)?.watcher && dirty.add(path))
-      gen = next
+      parents.forEach((path) => (changed || !byProfile.get(path)?.watcher) && dirty.add(path))
+      ;[gen, revision] = [stamp(e), live.revision]
     }
     await (live && bounded([...dirty], 32, (path) => (active(), refresh(path))))
     return !!live
