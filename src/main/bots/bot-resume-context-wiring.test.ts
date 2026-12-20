@@ -341,6 +341,17 @@ const textMsg = (
   ...extra
 })
 
+// Provider dispatch can complete before the host persists its context receipt.
+function waitForContextReceipt() {
+  return eventually(() =>
+    expect(rig!.store.getRecord(SESSION)?.botContextKeys).toMatchObject({
+      soul: expect.any(String),
+      memory: expect.any(String),
+      recentChats: expect.any(String)
+    })
+  )
+}
+
 it('keeps the digest across idle eviction, refreshes just the digest on restart and all files after compaction', async () => {
   const chat = await setupWiredBotChat()
 
@@ -348,11 +359,7 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
   const first = await chat.sendAndComplete(textMsg('Check the build'))
   expect(first).not.toContain('Your SOUL.md was updated')
   expect(first).toContain(RECENT_DIGEST.text)
-  expect(rig!.store.getRecord(SESSION)?.botContextKeys).toMatchObject({
-    soul: expect.any(String),
-    memory: expect.any(String),
-    recentChats: expect.any(String)
-  })
+  await waitForContextReceipt()
 
   // Resume after idle eviction with unchanged files: sends nothing extra.
   await chat.idleEvict()
@@ -389,6 +396,7 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
 it('treats legacy sessions saved without botContextKeys as unknown and sends once without crashing', async () => {
   const chat = await setupWiredBotChat({ legacyNoKeys: true })
   await chat.sendAndComplete(textMsg('Initial turn'))
+  await waitForContextReceipt()
   await chat.restartOrca()
 
   const resumed = await chat.sendAndComplete(textMsg('Legacy resume'))
@@ -496,8 +504,11 @@ it('delivers first-run rules via launchUpdate for kickoff, takeover, card-answer
 })
 
 it('persists agent-authored SOUL.md and MEMORY.md edits so an external revert before restart still resends', async () => {
-  const chat = await setupWiredBotChat({ lists: async () => null })
+  let lists: BotTurnLists | null = { chats: RECENT_DIGEST }
+  const chat = await setupWiredBotChat({ lists: async () => lists })
   await chat.sendAndComplete(textMsg('Warm up'))
+  await waitForContextReceipt()
+  await chat.settleTurnEnd(1)
   const beforeKeys = rig!.store.getRecord(SESSION)?.botContextKeys
 
   const memoryV2 = `${MEMORY_V1}- 2026-11-05 staging deploys run at noon\n`
@@ -530,6 +541,8 @@ it('persists agent-authored SOUL.md and MEMORY.md edits so an external revert be
     expect(keys?.memory).not.toBe(beforeKeys?.memory)
   })
 
+  // Isolate file updates from the normal cold-start list refresh.
+  lists = null
   // Unchanged self-edited files skip resend after restart.
   await chat.restartOrca()
   expect(await chat.sendAndComplete(textMsg('After restart unchanged'))).toBe(
@@ -617,6 +630,7 @@ it('does not let a delayed turn end overwrite a newer SOUL.md key after compacti
   await chat.writeSoul(SOUL_V3)
   const turn3 = await chat.sendAndComplete(textMsg('Post-compaction turn'))
   expect(turn3).toContain(SOUL_V3.trim())
+  await waitForContextReceipt()
   const postCompactionSoulKey = rig!.store.getRecord(SESSION)?.botContextKeys?.soul
   expect(postCompactionSoulKey).toBeDefined()
 
@@ -665,19 +679,27 @@ it('persists only the SOUL.md content the turn wrote so a concurrent external ed
   expect(resumed).toContain(SOUL_EXTERNAL.trim())
 })
 
-it('resends a possibly delivered list when its old value returns', async () => {
-  let chats = RECENT_DIGEST
-  const chat = await setupWiredBotChat({
-    lists: async () => ({ chats, work: { key: '1', text: 'Build' } })
-  })
+const EDITED_LISTS = { chats: { key: 'b', text: 'Echo' }, work: { key: '2', text: 'Stopped job' } }
+
+async function startListChat(onStoppedRequest?: () => void) {
+  const lists: BotTurnLists = { chats: RECENT_DIGEST, work: { key: '1', text: 'Build' } }
+  const chat = await setupWiredBotChat({ lists: async () => lists, onStoppedRequest })
   await chat.sendAndComplete(textMsg('Start'))
-  chats = { key: 'b', text: 'Echo' }
+  return { chat, lists }
+}
+
+function expectOnlyList(text: string, present: string, absent: string) {
+  expect(text).toContain(present)
+  expect(text).not.toContain(absent)
+}
+
+it('resends a possibly delivered list when its old value returns', async () => {
+  const { chat, lists } = await startListChat()
+  lists.chats = EDITED_LISTS.chats
   rig!.dispatch.mockRejectedValueOnce(new Error('lost acknowledgement'))
   expect(await chat.sendAndComplete(textMsg('Next'))).toContain('Echo')
-  chats = RECENT_DIGEST
-  const recovered = await chat.sendAndComplete(textMsg('Recover'))
-  expect(recovered).toContain('chat-tango')
-  expect(recovered).not.toContain('Build')
+  lists.chats = RECENT_DIGEST
+  expectOnlyList(await chat.sendAndComplete(textMsg('Recover')), 'chat-tango', 'Build')
   expect(await chat.sendAndComplete(textMsg('Again'))).toBe('Again')
 })
 
@@ -701,14 +723,9 @@ it('refreshes once after the current provider exits, ignoring late exit reports'
 })
 
 async function admitListUpdate(update: BotTurnLists) {
-  let lists: BotTurnLists = { chats: RECENT_DIGEST, work: { key: '1', text: 'Build' } }
   const settled = Promise.withResolvers<void>()
-  const chat = await setupWiredBotChat({
-    onStoppedRequest: () => settled.resolve(unrun()),
-    lists: async () => lists
-  })
-  await chat.sendAndComplete(textMsg('Initial'))
-  lists = update
+  const { chat, lists } = await startListChat(() => settled.resolve(unrun()))
+  Object.assign(lists, update)
   const id = await rig!.workingSend()
   await eventually(async () => expect((await rig!.submission(id))?.handedOverAt).toBeDefined())
   const unrun = () =>
@@ -719,27 +736,21 @@ async function admitListUpdate(update: BotTurnLists) {
       unrun: true,
       ...agentSessionFailureWords(agentSessionFailureFact('cancelled'), { surface: 'rejection' })
     })
-  return { chat, id, unrun, settled: settled.promise }
+  return { chat, lists, id, unrun, settled: settled.promise }
 }
 
 it('retries an unrun clear after Stop and immediate workspace sleep', async () => {
-  const { chat, settled } = await admitListUpdate({ chats: RECENT_DIGEST, work: null })
+  const { chat, settled } = await admitListUpdate({ work: null })
   expect((await rig!.stop()).ok).toBe(true)
   const sleep = await rig!.host.sleepWorkspace(folderWorkspaceKey(HOME_ID))
   expect(sleep.stoppedSessionIds).toContain(SESSION)
   await settled
-  const recovered = await chat.sendAndComplete(textMsg('Next'))
-  expect(recovered).toContain('no live work')
-  expect(recovered).not.toContain('chat-tango')
+  expectOnlyList(await chat.sendAndComplete(textMsg('Next')), 'no live work', 'chat-tango')
   expect(await chat.sendAndComplete(textMsg('Again'))).toBe('Again')
 })
 
 it('retries only the unrun chat when newer work overlaps Stop', async () => {
-  const lists = {
-    chats: { key: 'b', text: 'Echo' },
-    work: { key: '2', text: 'Stopped job' }
-  }
-  const { chat, id, settled, unrun } = await admitListUpdate(lists)
+  const { chat, lists, id, settled, unrun } = await admitListUpdate(EDITED_LISTS)
   // Delay the unrun notice until the next input is in flight.
   const journal = rig!.journal()
   const settle = journal.settleLateDispatch.bind(journal)
@@ -760,13 +771,9 @@ it('retries only the unrun chat when newer work overlaps Stop', async () => {
     await rig!.host.serialize(SESSION, async () => {})
     return { state: 'admitted' as const }
   })
-  const newer = await chat.sendAndComplete(textMsg('Next'))
-  expect(newer).toContain('Deploy')
-  expect(newer).not.toContain('Echo')
+  expectOnlyList(await chat.sendAndComplete(textMsg('Next')), 'Deploy', 'Echo')
   await settled
-  const recovered = await chat.sendAndComplete(textMsg('Recover'))
-  expect(recovered).toContain('Echo')
-  expect(recovered).not.toContain('Deploy')
+  expectOnlyList(await chat.sendAndComplete(textMsg('Recover')), 'Echo', 'Deploy')
   await unrun()
   expect(await chat.sendAndComplete(textMsg('Again'))).toBe('Again')
 })

@@ -30,7 +30,7 @@ import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing
 import { pruneDeregisteredRepoUiResidue } from './repo-lifecycle-ui-residue'
 import {
   canProveRepoIdsNotWslMoved,
-  isRecordedWslMovedRepo
+  mayBeWslMovedRepo
 } from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { isWslMoveProjectSessionFrozen } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { dropOrcadTerminalRestoreHintsForWorktrees } from '../../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
@@ -76,7 +76,7 @@ function removeLocalRepoSession(
   session: WorkspaceSessionState,
   repoId: string
 ): WorkspaceSessionState {
-  return isWslMoveProjectSessionFrozen({ repoId }) || isRecordedWslMovedRepo(repoId)
+  return isWslMoveProjectSessionFrozen({ repoId }) || mayBeWslMovedRepo(repoId)
     ? session
     : removeRepoFromWorkspaceSession(session, repoId)
 }
