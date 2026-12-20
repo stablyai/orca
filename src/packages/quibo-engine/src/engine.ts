@@ -22,6 +22,7 @@ import { createAuthenticator, createMachineService } from './machines'
 import { createReconciler } from './reconciler'
 import { createRecovery } from './recovery'
 import { createFakeRunner } from './runner/fake'
+import { createHerdrRunner } from './runner/herdr'
 import { createOrcaRunner } from './runner/orca'
 import { createEventStore, createMemberService, createTicketService } from './tickets'
 import { createWorkflowService } from './workflows'
@@ -64,7 +65,8 @@ export function createEngine(
   context.definitions = central
     ? createCentralDefinitionService(context, central)
     : createDefinitionService(context)
-  context.runner = config.runner === 'orca' ? createOrcaRunner(context) : createFakeRunner(context)
+  const runners = { fake: createFakeRunner, orca: createOrcaRunner, herdr: createHerdrRunner }
+  context.runner = runners[config.runner](context)
   context.approvals = createApprovalService(context)
   context.budget = createBudgetService(context)
   context.goals = createGoalService(context)

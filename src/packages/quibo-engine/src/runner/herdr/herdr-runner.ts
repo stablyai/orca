@@ -1,0 +1,302 @@
+import { createHash } from 'node:crypto'
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import {
+  EngineError,
+  type EngineContext,
+  type RunnerHost,
+  type RunOutcome,
+  type RunRequest,
+  type SessionInspection,
+  type SessionState
+} from '../../contracts'
+import { writeDefinitions } from '../orca/definition-files'
+import { pushBranch } from '../orca/git-workspace'
+import { createSessionRecords, type SessionRecord } from '../orca/session-records'
+import { promptFor, ticketBranch, ticketSlug, toSession } from '../orca/session-view'
+import { cleanupSession } from './cleanup-session'
+import { createHerdrCli, type AgentRow, type HerdrExec } from './herdr-cli'
+import { herdrRunnerOptions } from './runner-options'
+import { isInside, ticketWorktree } from './worktree'
+
+const sessionId = ({ ticket, claimNumber, step }: RunRequest) =>
+  `herdr-${ticket.id}-${claimNumber}-${step.name}`
+
+// Herdr names are short and restricted, and this one has to survive an engine restart.
+const agentName = (id: string) =>
+  `quibo-${createHash('sha256').update(id).digest('hex').slice(0, 16)}`
+
+export function createHerdrRunnerWith(
+  context: Pick<EngineContext, 'config'> & {
+    definitions: Pick<EngineContext['definitions'], 'enabled'>
+  },
+  exec: HerdrExec
+): RunnerHost {
+  const settling = new Map<string, Promise<RunOutcome | null>>()
+  // Claim checks cannot be persisted, so only this process's own runs can push.
+  const claimChecks = new Map<string, RunRequest>()
+
+  function setup() {
+    const options = herdrRunnerOptions.parse(context.config.options.herdrRunner)
+    const program = options.cliPath ?? (process.env.HERDR_BIN_PATH || 'herdr')
+    return {
+      options,
+      records: createSessionRecords(options.stateDir),
+      cli: createHerdrCli(program, options.session, exec)
+    }
+  }
+
+  async function look(record: SessionRecord): Promise<{ state: SessionState; agent?: AgentRow }> {
+    if (record.closed) {
+      return { state: 'dead' }
+    }
+    try {
+      const { cli } = setup()
+      const agents = await cli.agents()
+      const agent = agents.find((entry) => entry.name === record.paneKey)
+      if (agent) {
+        // Pane ids can be reissued; the name is what identifies the agent.
+        record.terminalHandle = agent.pane_id
+        return { state: 'live', agent }
+      }
+      const pane = (await cli.panes()).find(
+        (entry) =>
+          entry.pane_id === record.terminalHandle && entry.workspace_id === record.worktreeId
+      )
+      // Dead only when our pane is still there and holds no agent; a missing pane proves nothing.
+      const vacated = pane && !agents.some((entry) => entry.pane_id === pane.pane_id)
+      return { state: vacated ? 'dead' : 'cannot-tell' }
+    } catch {
+      return { state: 'cannot-tell' }
+    }
+  }
+
+  const probe = async (record: SessionRecord) => (await look(record)).state
+
+  /** Call only after a probe said `live` or `dead`, which proves the pane is still ours. */
+  async function close(record: SessionRecord): Promise<void> {
+    const { cli, records } = setup()
+    if (!record.closed && record.terminalHandle) {
+      await cli.closePane(record.terminalHandle)
+      record.closed = true
+      await records.write(record)
+    }
+  }
+
+  /** Refuses unless any earlier agent of this ticket is finished or proven gone. */
+  async function releaseEarlier(ticketId: string): Promise<SessionRecord | null> {
+    let reusable: SessionRecord | null = null
+    for (const record of await setup().records.all()) {
+      if (record.ticketId !== ticketId || record.cleaned) {
+        continue
+      }
+      const state = await probe(record)
+      if (state !== 'dead' && !record.result) {
+        throw new EngineError('invalid', `an earlier agent for this ticket is ${state}`)
+      }
+      if (state !== 'cannot-tell') {
+        await close(record)
+      }
+      reusable = record
+    }
+    return reusable
+  }
+
+  async function launch(request: RunRequest): Promise<SessionRecord> {
+    const { ticket, project } = request
+    const { cli, options } = setup()
+    const location = project.repo ?? project.folder
+    if (!location) {
+      throw new EngineError('invalid', 'the project has no repository or folder')
+    }
+    const earlier = await releaseEarlier(ticket.id)
+    let path = location
+    let branch: string | null = null
+    if (project.repo) {
+      branch = earlier?.branch ?? ticketBranch(ticket)
+      const worktree = await ticketWorktree(exec, {
+        repo: location,
+        directory: join(options.stateDir, 'worktrees'),
+        slug: ticketSlug(ticket),
+        branch,
+        remote: options.remote,
+        baseBranch: options.baseBranch
+      })
+      path = worktree.path
+      // A lost record leaves no other way to know whether an agent is still in there.
+      if (worktree.existed && !earlier) {
+        for (const agent of await cli.agents()) {
+          const cwd = agent.foreground_cwd ?? agent.cwd
+          if (!cwd || (await isInside(path, cwd))) {
+            throw new EngineError('invalid', 'the ticket worktree may still have a running agent')
+          }
+        }
+      }
+    }
+    await writeDefinitions(path, await context.definitions.enabled())
+
+    const id = sessionId(request)
+    const name = agentName(id)
+    const made = await cli.createWorkspace(path, `quibo-${ticketSlug(ticket)}`)
+    const paneId = made.root_pane.pane_id
+    try {
+      await cli.startAgent(name, options.agent, paneId)
+      await cli.prompt(name, promptFor(request))
+    } catch (error) {
+      // An agent left without its prompt would sit there as if it had finished.
+      await cli.closePane(paneId)
+      throw error
+    }
+    return {
+      id,
+      ticketId: ticket.id,
+      kind: project.repo ? 'repo' : 'folder',
+      workspacePath: path,
+      worktreeId: made.workspace.workspace_id,
+      branch,
+      terminalHandle: paneId,
+      paneKey: name
+    }
+  }
+
+  async function finish(record: SessionRecord): Promise<RunOutcome> {
+    const request = claimChecks.get(record.id)
+    const done: RunOutcome = { kind: 'done', cost: 0, summary: '' }
+    if (record.kind === 'folder' || !record.branch) {
+      return done
+    }
+    if (!request || !(await request.holdsClaim())) {
+      return { kind: 'unknown', cost: 0, reason: 'finished but not pushed: claim not confirmed' }
+    }
+    const { remote } = setup().options
+    return (await pushBranch(exec, record.workspacePath, remote, record.branch))
+      ? done
+      : { kind: 'blocked', cost: 0, reason: 'the ticket branch could not be pushed' }
+  }
+
+  /** Null while the run is still going, or while nothing can be proven. */
+  async function settle(record: SessionRecord): Promise<RunOutcome | null> {
+    const { state, agent } = await look(record)
+    // Herdr reports `done` until someone views the pane, and `idle` from then on.
+    if (agent?.agent_status === 'done' || agent?.agent_status === 'idle') {
+      return finish(record)
+    }
+    if (agent?.agent_status === 'blocked') {
+      return { kind: 'blocked', cost: 0, reason: 'needs input' }
+    }
+    return state === 'dead'
+      ? { kind: 'crash', cost: 0, reason: 'the agent exited before finishing' }
+      : null
+  }
+
+  /** Concurrent callers share one settle so the branch is pushed once. */
+  function settleOnce(record: SessionRecord): Promise<RunOutcome | null> {
+    const running = settling.get(record.id)
+    if (running) {
+      return running
+    }
+    const { records } = setup()
+    const attempt = settle(record)
+      .then(async (result) => {
+        const latest = (await records.read(record.id)) ?? record
+        if (result && !latest.result) {
+          await records.write({ ...latest, result })
+        }
+        return latest.result ?? result
+      })
+      .finally(() => settling.delete(record.id))
+    settling.set(record.id, attempt)
+    return attempt
+  }
+
+  async function workspaceOf(path: string): Promise<SessionInspection['workspace']> {
+    try {
+      await stat(path)
+      return 'present'
+    } catch (error) {
+      // Only "it is not there" counts; a permission or mount error proves nothing.
+      return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+        ? 'missing'
+        : 'unknown'
+    }
+  }
+
+  return {
+    async start(request) {
+      const { records } = setup()
+      if (!(await request.holdsClaim())) {
+        throw new EngineError('claim-lost', 'the claim is no longer held')
+      }
+      const record = await launch(request)
+      await records.write(record)
+      claimChecks.set(record.id, request)
+      return toSession(record)
+    },
+
+    async adopt(request) {
+      const record = await setup().records.read(sessionId(request))
+      if (!record || record.cleaned) {
+        return null
+      }
+      // Held in memory only, and without it finished work is never pushed.
+      claimChecks.set(record.id, request)
+      return toSession(record)
+    },
+
+    async outcome(session) {
+      const { records, options } = setup()
+      for (;;) {
+        const record = await records.read(session.id)
+        if (!record) {
+          throw new EngineError('not-found', `unknown session ${session.id}`)
+        }
+        const result = record.result ?? (await settleOnce(record))
+        if (result) {
+          return result
+        }
+        await delay(options.pollMs)
+      }
+    },
+
+    async state(session) {
+      const record = await setup().records.read(session.id)
+      return record ? probe(record) : 'cannot-tell'
+    },
+
+    async inspect(session) {
+      const record = await setup().records.read(session.id)
+      // Herdr reports no activity time.
+      return {
+        workspace: record ? await workspaceOf(record.workspacePath) : 'unknown',
+        lastProgressAt: null
+      }
+    },
+
+    async sessions() {
+      const records = await setup().records.all()
+      return records.filter((record) => !record.cleaned).map(toSession)
+    },
+
+    async stop(session) {
+      const { records } = setup()
+      const record = await records.read(session.id)
+      if (!record) {
+        throw new EngineError('not-found', `unknown session ${session.id}`)
+      }
+      const state = await probe(record)
+      if (state === 'cannot-tell') {
+        throw new EngineError('offline', 'cannot confirm the agent stopped')
+      }
+      await close(record)
+      await records.write({
+        ...record,
+        result: record.result ?? { kind: 'crash', cost: 0, reason: 'stopped' }
+      })
+    },
+
+    async cleanup(session) {
+      return cleanupSession(session, { ...setup(), exec, probe, close })
+    }
+  }
+}
