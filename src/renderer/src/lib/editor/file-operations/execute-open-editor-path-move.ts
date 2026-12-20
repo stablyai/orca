@@ -45,7 +45,7 @@ export async function executeOpenEditorPathMove(args: {
   worktreePath: string
   /** The moved file is a user-named document: main allows any destination, and the move back. */
   documentScoped?: boolean
-  beginRename?: () => () => void
+  beginRename?: (context: RuntimeFileOperationArgs) => (success: boolean) => void
 }): Promise<void> {
   const { context, fromPath, toPath, worktreeId, worktreePath } = args
   const operationId = `editor-move-${(moveOperationCounter += 1)}`
@@ -81,7 +81,7 @@ export async function executeOpenEditorPathMove(args: {
   // Wait for autosaves so a trailing write cannot recreate the old path after rename.
   await Promise.all(affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id })))
 
-  const finishRename = args.beginRename?.()
+  const finishRename = args.beginRename?.(context)
   try {
     await renameRuntimePath(
       context,
@@ -90,13 +90,13 @@ export async function executeOpenEditorPathMove(args: {
       args.documentScoped ? documentFolderAccess(fromPath) : undefined
     )
   } catch (err) {
+    finishRename?.(false)
     for (const subOperationId of ownerSubOps) {
       settleEditorPathMove(subOperationId)
     }
     throw err
-  } finally {
-    finishRename?.()
   }
+  finishRename?.(true)
 
   // Release source suppression only after rollback, including on errors, so late forward-rename events stay suppressed.
   try {

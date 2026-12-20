@@ -199,7 +199,7 @@ export function useFileExplorerInlineInput({
           })
         } else {
           const fullPath = joinPath(inlineInput.parentPath, name)
-          const historyMark = markFileExplorerCreation(fullPath)
+          const historyMark = markFileExplorerCreation(fullPath, activeWorktreeId)
           try {
             const operationGuard = captureFileExplorerOperationGuard(
               activeWorktreeId,

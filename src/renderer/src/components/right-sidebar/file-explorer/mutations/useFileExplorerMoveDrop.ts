@@ -73,9 +73,6 @@ export function useFileExplorerMoveDrop({
             expectedSshTargetId: operationRoute.expectedSshTargetId,
             expectedSshConnectionGeneration: operationRoute.expectedSshConnectionGeneration
           }
-          if (history.pending) {
-            await history.pending
-          }
           operationGuard.assertCurrent()
           await executeOpenEditorPathMove({
             beginRename: history.beginRename,
@@ -85,7 +82,7 @@ export function useFileExplorerMoveDrop({
             worktreeId: activeWorktreeId,
             worktreePath
           })
-          history.commit({
+          await history.commit({
             undo: async () => {
               operationGuard.assertCurrent()
               await executeOpenEditorPathMove({

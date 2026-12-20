@@ -3,6 +3,8 @@ import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
 } from '../../../../../../shared/file-access/cross-platform-path'
+import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { FileWriteRefusedError } from '../../../../../../shared/file-write/file-write-disk-precondition'
 
 const MAX_STEPS = 50
@@ -20,9 +22,12 @@ type PendingMove = {
   source: string
   destination: string
   sequence: number
-  finished: PromiseWithResolvers<void>
+  before: number
+  completed: number
+  finished: PromiseWithResolvers<boolean>
 }
 
+type DeleteMark = { sequence: number; moves: Set<PendingMove> }
 const moving = new Set<PendingMove>()
 const past: RecordedOp[] = []
 const future: RecordedOp[] = []
@@ -49,35 +54,69 @@ function clearFuture(through = lastSequence): void {
   }
 }
 
-// Removing an existing destination can let an earlier rename pass its no-clobber check.
-export function pendingMoveTo(path: string, worktreeId: string | null) {
-  const pending: Promise<void>[] = []
-  for (const move of moving) {
-    if (
-      move.worktreeId === worktreeId &&
-      normalizeRuntimePathForComparison(move.destination) ===
-        normalizeRuntimePathForComparison(path)
-    ) {
-      pending.push(move.finished.promise)
-    }
+// Consuming an occupied target can let a pending rename succeed. Never delay a write to order Undo.
+function pendingMoveTo(path: string, context: RuntimeFileOperationArgs) {
+  if (!moving.size) {
+    return
   }
-  return pending.length ? Promise.all(pending) : undefined
+  const target = normalizeRuntimePathForComparison(path)
+  const incoming = [...moving].filter(
+    (move) =>
+      move.worktreeId === (context.worktreeId ?? null) &&
+      normalizeRuntimePathForComparison(move.destination) === target
+  )
+  if (!incoming.length) {
+    return
+  }
+  const stat = (file: string) => statRuntimePath(context, file).catch(() => null)
+  const sources = incoming.map((move) => stat(move.source))
+  return async () => {
+    for (const [index, move] of incoming.entries()) {
+      const source = await sources[index]
+      if (!source || !(await move.finished.promise) || move.completed <= clearedFrom) {
+        continue
+      }
+      // The source was still in place at dispatch. Check that the incoming file now occupies the target.
+      const current = await stat(path)
+      if (
+        current &&
+        current.isDirectory === source.isDirectory &&
+        current.size === source.size &&
+        current.mtime === source.mtime
+      ) {
+        return move.before
+      }
+    }
+    return undefined
+  }
+}
+
+function usesMoveTarget(path: string, move: PendingMove): boolean {
+  return isPathInsideOrEqual(move.destination, path) || isPathInsideOrEqual(path, move.destination)
 }
 
 // A watcher can expose a moved path before the rename reply arrives.
-function notePendingMoves(path: string, kind: 'source' | 'destination'): void {
+function notePendingMoves(
+  path: string,
+  kind: 'source' | 'destination',
+  worktreeId: string | null,
+  affected?: Set<PendingMove>
+): void {
   for (const move of moving) {
-    if (move.sequence) {
+    if (move.worktreeId !== worktreeId) {
       continue
     }
     const followsMove =
-      isPathInsideOrEqual(move.destination, path) ||
-      (kind === 'source'
-        ? isPathInsideOrEqual(path, move.destination)
-        : normalizeRuntimePathForComparison(move.source) ===
-          normalizeRuntimePathForComparison(path))
+      kind === 'source'
+        ? usesMoveTarget(path, move)
+        : isPathInsideOrEqual(move.destination, path) ||
+          normalizeRuntimePathForComparison(move.source) === normalizeRuntimePathForComparison(path)
     if (followsMove) {
-      move.sequence = ++lastSequence
+      affected?.add(move)
+      if (!move.sequence) {
+        move.before = ++lastSequence
+        move.sequence = ++lastSequence
+      }
     }
   }
 }
@@ -88,29 +127,39 @@ export function beginFileExplorerMove(
   worktreeId: string | null = null
 ) {
   const start = lastSequence
-  const move = {
+  const move: PendingMove = {
     worktreeId,
     source,
     destination,
     sequence: 0,
-    finished: Promise.withResolvers<void>()
+    before: 0,
+    completed: 0,
+    finished: Promise.withResolvers<boolean>()
   }
+  let order: (() => Promise<number | undefined>) | undefined
   return {
-    pending: pendingMoveTo(source, worktreeId),
-    beginRename: () => {
+    beginRename: (context?: RuntimeFileOperationArgs) => {
       if (start >= clearedFrom) {
-        notePendingMoves(source, 'source')
-        notePendingMoves(destination, 'destination')
+        order = context && pendingMoveTo(source, context)
+        notePendingMoves(source, 'source', worktreeId)
+        notePendingMoves(destination, 'destination', worktreeId)
         moving.add(move)
       }
-      return () => {
-        if (moving.delete(move) && !move.sequence) {
-          move.sequence = ++lastSequence
+      return (success = true) => {
+        if (moving.delete(move)) {
+          move.completed = ++lastSequence
+          move.sequence ||= move.completed
         }
-        move.finished.resolve()
+        move.finished.resolve(success)
       }
     },
-    commit: (op: ExplorerOp) => record({ ...op, sequence: move.sequence, completed: move.sequence })
+    commit: async (op: ExplorerOp) => {
+      const earlier = order ? await order() : undefined
+      if (earlier !== undefined) {
+        move.sequence = earlier
+      }
+      record(Object.assign(move, op))
+    }
   }
 }
 
@@ -119,15 +168,47 @@ export function getFileExplorerHistoryMark(started = lastSequence): number {
   return started < clearedFrom ? started : ++lastSequence
 }
 
-export function markFileExplorerDeletion(roots: readonly { path: string }[]): number {
+export function markFileExplorerDeletion(
+  roots: readonly { path: string }[],
+  worktreeId: string | null = null
+): DeleteMark {
+  const moves = new Set<PendingMove>()
   for (const { path } of roots) {
-    notePendingMoves(path, 'source')
+    notePendingMoves(path, 'source', worktreeId, moves)
   }
-  return getFileExplorerHistoryMark()
+  return { sequence: getFileExplorerHistoryMark(), moves }
 }
 
-export function markFileExplorerCreation(path: string): number {
-  notePendingMoves(path, 'destination')
+export function beginFileExplorerDelete(
+  mark: DeleteMark,
+  path: string,
+  context: RuntimeFileOperationArgs
+) {
+  const incoming = pendingMoveTo(path, context)
+  notePendingMoves(path, 'source', context.worktreeId ?? null, mark.moves)
+  const sequence = getFileExplorerHistoryMark(mark.sequence)
+  return async (op?: ExplorerOp) => {
+    const completed = ++lastSequence
+    const earlier = incoming ? await incoming() : undefined
+    if (sequence < clearedFrom) {
+      return
+    }
+    if (op) {
+      record({ ...op, sequence: earlier ?? sequence, completed })
+      return
+    }
+    for (const move of mark.moves) {
+      if (move.before !== earlier && usesMoveTarget(path, move)) {
+        moving.delete(move)
+        move.completed = 0
+      }
+    }
+    dropFileExplorerHistoryThrough(mark.sequence)
+  }
+}
+
+export function markFileExplorerCreation(path: string, worktreeId: string | null = null): number {
+  notePendingMoves(path, 'destination', worktreeId)
   return getFileExplorerHistoryMark()
 }
 
