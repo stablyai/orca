@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TEST_DSN_ENV } from '../contracts'
 import { createDatabase } from '.'
 import { createTemporaryDatabase, type TemporaryDatabase } from './__fixtures__/temporary-database'
@@ -41,6 +41,21 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('database migrations', () => {
     await Promise.all([temp.db.migrate(), temp.connect().migrate()])
     await temp.db.migrate()
     expect(await temp.db.schemaVersion()).toBe(LATEST)
+  })
+
+  // An unhandled client error would fail the run: in the engine it ends the process.
+  it('survives losing the connection in the middle of a transaction', async () => {
+    const reported = vi.spyOn(console, 'error')
+    const lost = temp.db.transaction(async (tx) => {
+      const [{ pid }] = await tx.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+      await temp.connect().query('SELECT pg_terminate_backend($1, 5000)', [pid])
+      // The client hears of it only once the socket is read.
+      await vi.waitFor(() => expect(reported).toHaveBeenCalled())
+      await tx.query('SELECT 1')
+    })
+    await expect(lost).rejects.toThrow()
+    reported.mockRestore()
+    expect(await temp.db.query('SELECT 1 AS up')).toEqual([{ up: 1 }])
   })
 
   it('refuses a newer schema', async () => {

@@ -9,17 +9,20 @@ import {
 } from '../contracts'
 import { createTicketService } from '../tickets'
 
-/** Writes only while the claim is ours; a release waits until the write has committed. */
+/** Writes only while the claim is ours; a release waits until the write has committed. Says if it was. */
 export function setTicketStatusWhileClaimed(
   context: EngineContext,
   actor: Actor,
   claim: ClaimRef,
   status: TicketStatus,
   reason: string
-): Promise<void> {
+): Promise<boolean> {
   return context.db.transaction(async (tx) => {
     // Ticket before claim, as claim() locks them; NO KEY lets a release still log its event.
-    await tx.query('SELECT 1 FROM tickets WHERE id = $1 FOR NO KEY UPDATE', [claim.ticketId])
+    const [ticket] = await tx.query<{ claim_number: number }>(
+      'SELECT claim_number FROM tickets WHERE id = $1 FOR NO KEY UPDATE',
+      [claim.ticketId]
+    )
     const db: Database = { ...context.db, query: tx.query, transaction: (work) => work(tx) }
     const bound = { ...context, db }
     // Expired still counts until released or reclaimed, or an offline result would be dropped.
@@ -28,10 +31,13 @@ export function setTicketStatusWhileClaimed(
        WHERE ticket_id = $1 AND lease_id = $2 AND claim_number = $3 FOR UPDATE`,
       [claim.ticketId, claim.leaseId, claim.claimNumber]
     )
-    if (ours) {
+    // A takeover pulled from central moves the ticket's number but leaves our old claims row.
+    const current = Boolean(ours) && ticket.claim_number === claim.claimNumber
+    if (current) {
       const tickets = createTicketService(bound)
       await setTicketStatus({ ...bound, tickets }, actor, claim.ticketId, status, reason)
     }
+    return current
   })
 }
 
