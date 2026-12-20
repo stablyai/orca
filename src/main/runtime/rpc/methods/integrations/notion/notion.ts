@@ -1,6 +1,11 @@
 import { notShared, defineMethod } from '../../../core'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
-import { Connect } from '../../../../../../shared/rpc-contract/notion/notion-params'
+import { normalizeNotionTaskSource } from '../../../../../../shared/notion/notion-task-source'
+import {
+  Connect,
+  GetDataSourceSchema,
+  SetTaskMapping
+} from '../../../../../../shared/rpc-contract/notion/notion-params'
 
 const NOTION_ACCESS_CHANGE_REFUSAL =
   "An agent's CLI cannot change this server's Notion access over a pairing. Change Notion access in Quibo Settings > Integrations."
@@ -41,5 +46,36 @@ export const NOTION_METHODS = [
     ...notShared('workspace'),
     params: null,
     handler: async (_params, { runtime }) => runtime.notionTestConnection()
+  }),
+  defineMethod({
+    name: 'notion.listDataSources',
+    ...notShared('workspace'),
+    params: null,
+    handler: async (_params, { runtime }) => runtime.notionListDataSources()
+  }),
+  defineMethod({
+    name: 'notion.getDataSourceSchema',
+    ...notShared('workspace'),
+    params: GetDataSourceSchema,
+    handler: async (params, { runtime }) =>
+      runtime.notionGetDataSourceSchema({ dataSourceId: params.dataSourceId })
+  }),
+  defineMethod({
+    name: 'notion.getTaskMappings',
+    ...notShared('workspace'),
+    params: null,
+    handler: async (_params, { runtime }) => runtime.notionGetTaskMappings()
+  }),
+  defineMethod({
+    name: 'notion.setTaskMapping',
+    ...notShared('workspace'),
+    params: SetTaskMapping,
+    handler: async (params, { runtime }) => {
+      const mapping = normalizeNotionTaskSource(params.mapping)
+      if (mapping === undefined) {
+        return { ok: false, error: 'That Notion database mapping is not valid.' }
+      }
+      return runtime.notionSetTaskMapping({ repoId: params.repoId, mapping })
+    }
   })
 ]

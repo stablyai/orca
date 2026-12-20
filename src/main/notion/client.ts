@@ -35,10 +35,10 @@ async function checkWorkspace(token: string): Promise<NotionWorkspace> {
   }
 }
 
-function errorMessage(error: unknown): string {
+export function notionErrorMessage(error: unknown, fallback = 'Notion connection failed.'): string {
   return error instanceof NotionApiError || error instanceof CredentialDecryptionError
     ? error.message
-    : 'Notion connection failed.'
+    : fallback
 }
 
 export async function connect(args: NotionConnectArgs): Promise<NotionConnectResult> {
@@ -48,7 +48,7 @@ export async function connect(args: NotionConnectArgs): Promise<NotionConnectRes
     await saveNotionConnection(workspace, token)
     return { ok: true, workspace }
   } catch (error) {
-    return { ok: false, error: errorMessage(error) }
+    return { ok: false, error: notionErrorMessage(error) }
   }
 }
 
@@ -69,6 +69,6 @@ export async function testConnection(): Promise<NotionConnectResult> {
     }
     return { ok: true, workspace: await checkWorkspace(token) }
   } catch (error) {
-    return { ok: false, error: errorMessage(error) }
+    return { ok: false, error: notionErrorMessage(error) }
   }
 }

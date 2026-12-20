@@ -1,0 +1,86 @@
+import type {
+  NotionConnectionStatus,
+  NotionConnectResult
+} from '../../../../shared/notion/notion-types'
+import type {
+  NotionDataSourceSchemaResult,
+  NotionListDataSourcesResult,
+  NotionSetTaskMappingArgs,
+  NotionSetTaskMappingResult,
+  NotionTaskMappings
+} from '../../../../shared/notion/notion-task-source'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
+
+const TIMEOUT = { timeoutMs: 30_000 }
+const connectionListeners = new Set<() => void>()
+
+export function subscribeNotionConnectionChanged(listener: () => void): () => void {
+  connectionListeners.add(listener)
+  return () => {
+    connectionListeners.delete(listener)
+  }
+}
+
+function notifyNotionConnectionChanged(): void {
+  for (const listener of connectionListeners) {
+    listener()
+  }
+}
+
+export function notionStatus(target: RuntimeClientTarget): Promise<NotionConnectionStatus> {
+  return target.kind === 'environment'
+    ? callRuntimeRpc(target, 'notion.status', undefined, TIMEOUT)
+    : window.api.notion.status()
+}
+
+export async function notionConnect(
+  target: RuntimeClientTarget,
+  token: string
+): Promise<NotionConnectResult> {
+  const result =
+    target.kind === 'environment'
+      ? await callRuntimeRpc<NotionConnectResult>(target, 'notion.connect', { token }, TIMEOUT)
+      : await window.api.notion.connect({ token })
+  notifyNotionConnectionChanged()
+  return result
+}
+
+export async function notionDisconnect(target: RuntimeClientTarget): Promise<void> {
+  await (target.kind === 'environment'
+    ? callRuntimeRpc(target, 'notion.disconnect', undefined, TIMEOUT)
+    : window.api.notion.disconnect())
+  notifyNotionConnectionChanged()
+}
+
+export function notionListDataSources(
+  target: RuntimeClientTarget
+): Promise<NotionListDataSourcesResult> {
+  return target.kind === 'environment'
+    ? callRuntimeRpc(target, 'notion.listDataSources', undefined, TIMEOUT)
+    : window.api.notion.listDataSources()
+}
+
+export function notionGetDataSourceSchema(
+  target: RuntimeClientTarget,
+  dataSourceId: string
+): Promise<NotionDataSourceSchemaResult> {
+  return target.kind === 'environment'
+    ? callRuntimeRpc(target, 'notion.getDataSourceSchema', { dataSourceId }, TIMEOUT)
+    : window.api.notion.getDataSourceSchema({ dataSourceId })
+}
+
+export function notionGetTaskMappings(target: RuntimeClientTarget): Promise<NotionTaskMappings> {
+  return target.kind === 'environment'
+    ? callRuntimeRpc(target, 'notion.getTaskMappings', undefined, TIMEOUT)
+    : window.api.notion.getTaskMappings()
+}
+
+export function notionSetTaskMapping(
+  target: RuntimeClientTarget,
+  args: NotionSetTaskMappingArgs
+): Promise<NotionSetTaskMappingResult> {
+  return target.kind === 'environment'
+    ? callRuntimeRpc(target, 'notion.setTaskMapping', args, TIMEOUT)
+    : window.api.notion.setTaskMapping(args)
+}
