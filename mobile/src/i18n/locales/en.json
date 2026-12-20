@@ -4827,7 +4827,9 @@
         "pairedComputer": "Paired computer",
         "notConnected": "Wasn’t connected",
         "declined": "Declined",
-        "waitingOn": "Waiting for approval on {{computer}}"
+        "waitingOn": "Waiting for approval on {{computer}}",
+        "couldNotReach": "Couldn’t reach {{name}}",
+        "waiting": "Waiting for an answer"
       },
       "offer": {
         "unknownAgent": "{{bot}} runs an agent this app doesn’t know. Edit to pick one.",
@@ -5143,6 +5145,15 @@
         "sampleNote": "Starts a real run",
         "send": "Send",
         "copiedReceipt": "✓ URL copied"
+      },
+      "tool": {
+        "needsSignIn": "{{tool}} needs sign-in",
+        "signInAgain": "Sign in to {{tool}} again",
+        "finishInBrowser": "Finish signing in to {{tool}}",
+        "finishing": "Finishing {{tool}} sign-in…",
+        "cantReach": "Can’t reach {{tool}}",
+        "unsupported": "{{tool}} isn’t supported yet",
+        "updateNeeded": "{{tool}} needs a newer Orca"
       }
     },
     "eventRow": {
