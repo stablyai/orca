@@ -33,6 +33,7 @@ export async function runService(files: {
     path.join(path.dirname(files.envFile), 'orca-runner')
   )
   const dispatcher = z.record(z.string(), z.unknown()).parse(config.options.dispatcher ?? {})
+  dispatcher.unsentDir ??= path.join(path.dirname(files.envFile), 'unsent')
   config.options.dispatcher = dispatcher
   if (config.centralDsn) {
     config.centralDsn = await redeemInvite(config.centralDsn, (dsn) => {

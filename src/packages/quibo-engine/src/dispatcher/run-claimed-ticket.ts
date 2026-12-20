@@ -13,6 +13,7 @@ import {
 import { cloudBudgetRefusal } from '../budget'
 import { setTicketStatusWhileClaimed } from './ticket-status'
 import { throughOutage, type Outage } from './through-outage'
+import { keepUnsent } from './unsent'
 
 export type ClaimedRun = {
   actor: Actor
@@ -40,6 +41,8 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
   let session: RunSession | null = null
   let stepRunning = false
   let budgetStop: string | null = null
+  /** Forgets the on-disk copy of a result, once the database has it. */
+  let sent = () => {}
   // A run that outlives a short database outage keeps the work its agent already did.
   const online = throughOutage(run.pollMs, () => claimLost || run.isStopping())
 
@@ -67,15 +70,35 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     }
   }
   // After a long outage the lease has run out, but it stays ours until someone else claims.
-  const renewClaim = () =>
+  const hold = () =>
     context.claims.renew(actor, claim).then(
       () => {},
       async (error: unknown) => {
-        if (error instanceof EngineError && error.code === 'claim-lost') {
-          await loseClaim()
+        if (!(error instanceof EngineError && error.code === 'claim-lost')) {
+          throw error
         }
+        await loseClaim()
       }
     )
+  const renewClaim = () => hold().catch(() => {})
+  /** Writes under a claim taken back first, in case recovery released it during an outage. */
+  const held = <T>(write: () => Promise<T>) =>
+    online(async () => {
+      // Offline under central sync the claim cannot be reached, yet the local write must go on.
+      const holdIfReachable = () =>
+        hold().catch((error: unknown) => {
+          if (!(error instanceof EngineError && error.code === 'offline')) {
+            throw error
+          }
+        })
+      await holdIfReachable()
+      const written = claimLost ? false : await write()
+      if (written !== false || claimLost) {
+        return written
+      }
+      await holdIfReachable()
+      return claimLost ? false : write()
+    })
   const heartbeat = setInterval(() => {
     stopIfBudgetUsedUp().catch((error: unknown) => {
       console.error(`[dispatcher] budget check for ticket ${ticket.number} failed`, error)
@@ -85,11 +108,8 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     })
   }, CLAIM_HEARTBEAT_MS)
 
-  const finish = async (status: Ticket['status'], reason: string) => {
-    return online(
-      async () => !claimLost && setTicketStatusWhileClaimed(context, actor, claim, status, reason)
-    )
-  }
+  const finish = (status: Ticket['status'], reason: string) =>
+    held(() => setTicketStatusWhileClaimed(context, actor, claim, status, reason))
 
   try {
     const startAt = await online(() => resumeIndex(context, run))
@@ -99,7 +119,15 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       }
       if (step.needsApproval) {
         const resuming = index === startAt && ticket.status === 'needs-approval'
-        const verdict = await awaitApproval(context, run, step, resuming, () => claimLost, online)
+        const verdict = await awaitApproval(
+          context,
+          run,
+          step,
+          resuming,
+          () => claimLost,
+          online,
+          held
+        )
         if (verdict === 'abandoned') {
           return
         }
@@ -141,25 +169,44 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       }
       const outcome = await context.runner.outcome(session)
       stepRunning = false
+      // An unknown agent may still be alive: keep the claim so nothing starts a second one.
+      keepClaim = outcome.kind === 'unknown'
+      const failed =
+        outcome.kind === 'done'
+          ? null
+          : { status: 'needs-owner' as const, reason: budgetStop ?? outcome.reason }
+      const comment =
+        outcome.kind === 'done' && outcome.summary
+          ? { id: randomUUID(), body: outcome.summary }
+          : undefined
+      const last = index === run.steps.length - 1
+      if (!claimLost) {
+        const status = failed ?? (last ? { status: 'done' as const, reason: '' } : undefined)
+        sent = keepUnsent(context, { kind: 'result', actor, claim, status, comment, keepClaim })
+      }
       await recordCost(context, run, outcome.cost)
-      if (outcome.kind !== 'done') {
-        // An unknown agent may still be alive: keep the claim so nothing starts a second one.
-        keepClaim = outcome.kind === 'unknown'
-        await finish('needs-owner', budgetStop ?? outcome.reason)
+      if (failed) {
+        await finish(failed.status, failed.reason)
+        sent()
         return
       }
-      if (outcome.summary && !claimLost) {
-        const { summary } = outcome
-        await online(() => context.tickets.comment(actor, ticket.id, summary))
+      if (comment && !claimLost) {
+        await held(() => context.tickets.comment(actor, ticket.id, comment.body, comment.id))
+      }
+      if (!last) {
+        sent()
       }
     }
     // Another machine's ticket now: keep our workspace, its work was never accepted.
-    if ((await finish('done', '')) && session) {
+    const accepted = await finish('done', '')
+    sent()
+    if (accepted && session) {
       await context.runner.cleanup(session)
     }
   } catch (error) {
     console.error(`[dispatcher] ticket ${ticket.number} failed`, error)
     await finish('needs-owner', `The run failed: ${messageOf(error)}`)
+    sent()
   } finally {
     clearInterval(heartbeat)
     run.reportStarted()
@@ -194,7 +241,8 @@ async function awaitApproval(
   step: WorkflowStep,
   resuming: boolean,
   claimLost: () => boolean,
-  online: Outage
+  online: Outage,
+  held: <T>(write: () => Promise<T>) => Promise<T | false>
 ): Promise<'approved' | 'rejected' | 'abandoned'> {
   const { actor, ticket, claim } = run
   const latest = async () =>
@@ -208,7 +256,7 @@ async function awaitApproval(
   run.setAwaitingApproval(true)
   try {
     while (approval.decision === 'pending') {
-      const ours = await online(() =>
+      const ours = await held(() =>
         setTicketStatusWhileClaimed(context, actor, claim, 'needs-approval', '')
       )
       run.reportStarted()
@@ -234,16 +282,16 @@ async function awaitApproval(
 async function recordCost(context: EngineContext, run: ClaimedRun, amount: number): Promise<void> {
   // Outlasts a lost claim: the money is already spent.
   const online = throughOutage(run.pollMs, run.isStopping)
-  const uid = randomUUID()
+  const spend = {
+    ticketId: run.ticket.id,
+    machineId: run.claim.machineId,
+    amount,
+    uid: randomUUID()
+  }
+  const sent = keepUnsent(context, { kind: 'spend', actor: run.actor, spend })
   try {
-    await online(() =>
-      context.budget.record(run.actor, {
-        ticketId: run.ticket.id,
-        machineId: run.claim.machineId,
-        amount,
-        uid
-      })
-    )
+    await online(() => context.budget.record(run.actor, spend))
+    sent()
   } catch (error) {
     // The ticket's result matters more than its bookkeeping.
     console.error(`[dispatcher] could not record spend for ticket ${run.ticket.number}`, error)
