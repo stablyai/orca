@@ -27,6 +27,7 @@ export async function runNativeSocketHelper(
       program: binary,
       args: ['socket-holders'],
       cwd: dirname(binary),
+      env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
       detached: false,
       stdio: ['pipe', 'pipe', 'ignore']
     })

@@ -33,7 +33,7 @@ The dashboard groups `failure`, `timeout` and `invalid` as faults. After a fault
 
 Set `ORCA_RUST_WORKERS=socket-holders` in the Linux host launch environment and fully restart Orca. Both `1` and a comma-separated list containing `socket-holders` also enable the helper. After a timeout, expect the existing port worker to take over. Its own startup, queue and execution time are additional. A blocked OS launch may return later. The worker kills a late helper without submitting the scan.
 
-To restore the existing port worker, remove the variable or set `ORCA_RUST_WORKERS=0` and restart. The filesystem watcher is independent.
+To restore the existing port worker and silence this event, remove the variable and restart. Setting `ORCA_RUST_WORKERS=0` also disables the helper and can report one `disabled` outcome per session. The filesystem watcher is independent.
 
 Compare the same Linux build with a seeded profile and a known listening process. Verify ownership on cold and warm scans, then close the listener and refresh. Measure cold scans, rapid refreshes and scans 30 seconds apart. Sample PrivateDirty and PSS for the whole process tree before a scan and again two seconds later. The original worker stays resident for 150 idle seconds. A fallback can temporarily leave both workers running.
 
