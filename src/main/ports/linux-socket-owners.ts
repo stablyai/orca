@@ -1,4 +1,5 @@
 import { readdir, readlink } from 'node:fs/promises'
+import { pendingSocketHelpers } from './linux-native-socket-client'
 import { nativeSocketListing, type SocketListing } from './linux-native-socket-listing'
 import { runPortScanCommand } from './port-scan-command-client'
 
@@ -22,6 +23,11 @@ export async function resolveLinuxSocketOwners(
   // Kill and allow-list checks read each link exactly; ls prints raw paths, so a crafted name could fake a row.
   if (options.requireExact) {
     return walkProcSocketOwners(pids, inodes)
+  }
+  const pending = pendingSocketHelpers()
+  if (pending) {
+    const helpers = await pending
+    pids = pids.filter((pid) => !helpers.has(pid))
   }
   // After a failed listing, don't pay for it and the walk on every scan; retry it every 10th scan.
   if (scansUntilListingRetry > 0) {

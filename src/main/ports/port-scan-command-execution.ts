@@ -5,12 +5,14 @@ import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-non
 import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
 import { DarwinNetstatListeners } from './darwin-netstat-listeners'
 import { openDarwinPortScanLock } from './darwin-port-scan-lock'
+import { runNativeSocketHelper } from './linux-native-socket-helper'
 import { runLinuxSocketHolderListing } from './linux-socket-holder-listing'
 import {
   PORT_SCAN_COMMAND_TIMEOUT_MS,
   PortScanCommandTimeoutError,
   WATCHDOG_GRACE_MS,
   portScanCommandTimeoutMessage,
+  type PortScanCommandRequest,
   type DarwinPortScanOperation
 } from './port-scan-command-protocol'
 
@@ -26,15 +28,19 @@ function remainingTimeout(deadline: number, limit = PORT_SCAN_COMMAND_TIMEOUT_MS
 }
 
 /** Measure spawn separately; execution beyond its budget throws PortScanCommandTimeoutError. */
-export async function runPortScanCommandInProcess(
-  command: string,
-  args: string[],
-  darwinOperation?: DarwinPortScanOperation,
-  linuxSocketInodes?: number[],
-  deadline = Infinity
-): Promise<{ stdout: string; spawnMs: number }> {
+export async function runPortScanCommandInProcess({
+  command,
+  args,
+  darwinOperation,
+  linuxSocketInodes,
+  deadline = Infinity,
+  nativeSocketListing
+}: PortScanCommandRequest): Promise<{ stdout: string; spawnMs: number }> {
   if (stopping) {
     throw new Error('Port scanning is shutting down.')
+  }
+  if (nativeSocketListing) {
+    return runNativeSocketHelper(command, nativeSocketListing, activeChildren)
   }
   if (linuxSocketInodes) {
     return runLinuxSocketHolderListing(linuxSocketInodes, (child) => {

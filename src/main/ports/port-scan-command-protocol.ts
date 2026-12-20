@@ -15,7 +15,11 @@ export type PortScanCommandRequest = {
   deadline?: number
   /** Linux only: list holders of these socket inodes from /proc instead of running command/args. */
   linuxSocketInodes?: number[]
+  /** Linux only. Wall time is shared even across runtimes with per-worker time origins. */
+  nativeSocketListing?: NativeSocketRequest
 }
+
+export type NativeSocketRequest = { input: string; expiresAt: number; spawningTask: Int32Array }
 
 export type PortScanCommandResponse =
   | { id: number; ok: true; stdout: string; spawnMs: number }

@@ -108,7 +108,7 @@ export function resolveWorkerEntryPath(layout: WorkerEntryLayout): string {
   return resolveWorkerThreadEntryPath(layout, WORKER_ENTRY_FILENAME)
 }
 
-function defaultWorkerFactory(): Worker {
+export function createPortScanWorker(): Worker {
   const workerPath = resolveWorkerEntryPath(currentWorkerEntryLayout(__dirname))
   // Fail synchronously when no built entry exists rather than await an impossible worker reply.
   if (!existsSync(workerPath)) {
@@ -126,6 +126,6 @@ export function runPortScanCommand(
   linuxSocketInodes?: number[],
   deadline?: number
 ): Promise<PortScanCommandResult> {
-  sharedClient ??= new PortScanCommandClient({ workerFactory: defaultWorkerFactory })
+  sharedClient ??= new PortScanCommandClient({ workerFactory: createPortScanWorker })
   return sharedClient.run(command, args, darwinOperation, linuxSocketInodes, deadline)
 }
