@@ -47,6 +47,7 @@ import { RichMarkdownListKeymap } from '../lists/rich-markdown-list-keymap'
 import { RichMarkdownListItem } from '../lists/rich-markdown-list-item'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
+import { RichMarkdownSoftBreak } from './rich-markdown-soft-break'
 import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
@@ -96,6 +97,7 @@ export function createRichMarkdownExtensions({
     RichMarkdownListKeymap,
     RichMarkdownListItem,
     RichMarkdownParagraph,
+    RichMarkdownSoftBreak,
     RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
     RichMarkdownCode,
