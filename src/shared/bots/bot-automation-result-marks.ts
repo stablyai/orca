@@ -45,14 +45,23 @@ export function clearedAutomationResultIds(items: readonly AgentJournalRenderIte
   )
 }
 
+/** Most notes a ledger retains; the oldest sequences evict first. A staged reply carries its own
+ *  evidence, so eviction cannot release a quote the ledger would have revoked. */
+export const AUTOMATION_RESULT_EVIDENCE_LIMIT = 64
+
 export type AutomationResultClearanceLedger = {
   /** The journal this ledger was created for (session and epoch), so a new journal starts fresh. */
   readonly scope: string
+  /** Notes currently retained, never past `AUTOMATION_RESULT_EVIDENCE_LIMIT`. */
+  readonly size: number
   /** Folds notes and the latest committed /clear floor (from `items` or the host's `floorSequence`). */
   observe: (
     items: readonly Pick<AgentJournalRenderItem, 'body' | 'itemId' | 'sequence'>[],
     floorSequence?: number
   ) => void
+  evidenceOf: (messageId: string) => AutomationResultEvidence | undefined
+  /** The latest committed /clear sequence folded so far; 0 until one commits. */
+  floorSequence: () => number
   /** Whether a later committed /clear left this unread note out, even after the note itself trimmed away. */
   isCleared: (messageId: string) => boolean
   clearedIds: () => Set<string>
@@ -66,6 +75,9 @@ export function createAutomationResultClearanceLedger(scope = ''): AutomationRes
   let floor = 0
   return {
     scope,
+    get size() {
+      return evidence.size
+    },
     observe: (items, floorSequence = 0) => {
       floor = Math.max(floor, floorSequence, latestAgentSessionContextClearSequence(items))
       for (const [itemId, note] of automationResultEvidenceOf(items)) {
@@ -74,7 +86,23 @@ export function createAutomationResultClearanceLedger(scope = ''): AutomationRes
           evidence.set(itemId, note)
         }
       }
+      while (evidence.size > AUTOMATION_RESULT_EVIDENCE_LIMIT) {
+        let oldest: string | undefined
+        let oldestSequence = Infinity
+        for (const [itemId, note] of evidence) {
+          if (note.sequence < oldestSequence) {
+            oldest = itemId
+            oldestSequence = note.sequence
+          }
+        }
+        if (oldest === undefined) {
+          break
+        }
+        evidence.delete(oldest)
+      }
     },
+    evidenceOf: (messageId) => evidence.get(messageId),
+    floorSequence: () => floor,
     isCleared: (messageId) => {
       const note = evidence.get(messageId)
       return note !== undefined && !note.read && note.sequence < floor

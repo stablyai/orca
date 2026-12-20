@@ -97,7 +97,7 @@ function fixture(
   options: {
     interactionMode?: boolean
     setOption?: (id: string, value: string | boolean) => Promise<boolean>
-    automationResultReplyCleared?: (messageId: string) => boolean
+    automationResultReplyCleared?: (target: { messageId: string }) => boolean
   } = {}
 ) {
   const snapshot = options.interactionMode ? INTERACTION_MODE_SNAPSHOT : []
@@ -208,8 +208,8 @@ describe('replying to a message from a structured chat', () => {
     // The /clear commits: its divider lands after the unread note.
     journal = automationJournal(true)
     const { transport, send } = fixture(true, {
-      automationResultReplyCleared: (messageId) =>
-        clearedAutomationResultIds(journal).has(messageId)
+      automationResultReplyCleared: (target) =>
+        clearedAutomationResultIds(journal).has(target.messageId)
     })
     await act(async () => {
       await send('Why blue?')
@@ -231,8 +231,8 @@ describe('replying to a message from a structured chat', () => {
       })
     )
     const { transport, send } = fixture(true, {
-      automationResultReplyCleared: (messageId) =>
-        clearedAutomationResultIds(journal).has(messageId)
+      automationResultReplyCleared: (target) =>
+        clearedAutomationResultIds(journal).has(target.messageId)
     })
     await act(async () => {
       await send('Why blue?')
@@ -260,7 +260,7 @@ describe('replying to a message from a structured chat', () => {
     expect(clearedAutomationResultIds(trimmed).has('automation-1')).toBe(false)
     ledger.observe(trimmed)
     const { transport, send } = fixture(true, {
-      automationResultReplyCleared: (messageId) => ledger.isCleared(messageId)
+      automationResultReplyCleared: (target) => ledger.isCleared(target.messageId)
     })
     await act(async () => {
       await send('Why blue?')
@@ -282,7 +282,7 @@ describe('replying to a message from a structured chat', () => {
       })
     )
     const { transport, send } = fixture(true, {
-      automationResultReplyCleared: (messageId) => ledger.isCleared(messageId)
+      automationResultReplyCleared: (target) => ledger.isCleared(target.messageId)
     })
     await act(async () => {
       await send('Why blue?')

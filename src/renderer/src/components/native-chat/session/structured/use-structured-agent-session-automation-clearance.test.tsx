@@ -14,8 +14,10 @@ import { useStructuredAgentSessionAutomationClearance } from './use-structured-a
 
 const scope = 'agent-session:automation-clearance'
 const EPOCH = 'epoch-1'
+const unreadEvidence = { sequence: 1, read: false, epoch: EPOCH }
 
 type HookProps = {
+  epoch?: string
   liveItems: AgentJournalRenderItem[]
   shownItems: AgentJournalRenderItem[]
   contextFloor?: AgentJournalCursor
@@ -52,15 +54,17 @@ const divider = (sequence: number): AgentJournalRenderItem => ({
 })
 
 function stageAutomationReply(): void {
-  setNativeChatReplyTarget(
-    scope,
-    createNativeChatReplyTarget({
-      messageId: 'automation-1',
-      author: 'agent',
-      text: 'Digest ready.',
-      automationResult: true
-    })
-  )
+  act(() => {
+    setNativeChatReplyTarget(
+      scope,
+      createNativeChatReplyTarget({
+        messageId: 'automation-1',
+        author: 'agent',
+        text: 'Digest ready.',
+        automationResult: true
+      })
+    )
+  })
 }
 
 function clearanceHook(initialProps: HookProps) {
@@ -89,7 +93,12 @@ describe('automation clearance at the composer owner', () => {
       hook.rerender({ liveItems: [divider(2)], shownItems: [] })
     })
     expect(readNativeChatReplyTarget(scope)).toBeNull()
-    expect(hook.result.current.automationResultCleared('automation-1')).toBe(true)
+    expect(
+      hook.result.current.automationResultCleared({
+        messageId: 'automation-1',
+        automationEvidence: unreadEvidence
+      })
+    ).toBe(true)
   })
 
   it('keeps the staged quote when /clear is refused and no divider lands', () => {
@@ -99,7 +108,12 @@ describe('automation clearance at the composer owner', () => {
       hook.rerender({ liveItems: [note(1)], shownItems: [] })
     })
     expect(readNativeChatReplyTarget(scope)?.automationResult).toBe(true)
-    expect(hook.result.current.automationResultCleared('automation-1')).toBe(false)
+    expect(
+      hook.result.current.automationResultCleared({
+        messageId: 'automation-1',
+        automationEvidence: unreadEvidence
+      })
+    ).toBe(false)
   })
 
   it('keeps a read result eligible after a committed /clear', () => {
@@ -112,7 +126,12 @@ describe('automation clearance at the composer owner', () => {
       })
     })
     expect(readNativeChatReplyTarget(scope)?.automationResult).toBe(true)
-    expect(hook.result.current.automationResultCleared('automation-1')).toBe(false)
+    expect(
+      hook.result.current.automationResultCleared({
+        messageId: 'automation-1',
+        automationEvidence: { sequence: 1, read: true, epoch: EPOCH }
+      })
+    ).toBe(false)
   })
 
   it('detects clearance from the host floor after the source leaves the live tail', () => {
@@ -125,7 +144,75 @@ describe('automation clearance at the composer owner', () => {
         contextFloor: { epoch: EPOCH, sequence: 7 }
       })
     })
-    expect(hook.result.current.automationResultCleared('automation-1')).toBe(true)
     expect(readNativeChatReplyTarget(scope)).toBeNull()
+    expect(
+      hook.result.current.automationResultCleared({
+        messageId: 'automation-1',
+        automationEvidence: unreadEvidence
+      })
+    ).toBe(true)
+  })
+
+  it('revokes after the session view unmounts, /clear commits, and the session reopens', () => {
+    const first = clearanceHook({ liveItems: [note(1)], shownItems: [note(1)] })
+    stageAutomationReply()
+    // The owner records the source evidence on the reply itself while it is mounted.
+    expect(readNativeChatReplyTarget(scope)?.automationEvidence).toEqual(unreadEvidence)
+    act(() => {
+      first.unmount()
+    })
+    // While unmounted the /clear commits; the reopened journal no longer holds the note.
+    const reopened = clearanceHook({ liveItems: [divider(2)], shownItems: [] })
+    expect(readNativeChatReplyTarget(scope)).toBeNull()
+    expect(
+      reopened.result.current.automationResultCleared({
+        messageId: 'automation-1',
+        automationEvidence: unreadEvidence
+      })
+    ).toBe(true)
+  })
+
+  it('revokes an unread quote when the epoch changes and the note is absent after a clear', () => {
+    const hook = clearanceHook({ liveItems: [note(1)], shownItems: [note(1)] })
+    stageAutomationReply()
+    expect(readNativeChatReplyTarget(scope)?.automationEvidence).toEqual(unreadEvidence)
+    act(() => {
+      hook.rerender({
+        epoch: 'epoch-2',
+        liveItems: [divider(2)],
+        shownItems: [],
+        contextFloor: { epoch: 'epoch-2', sequence: 2 }
+      })
+    })
+    expect(readNativeChatReplyTarget(scope)).toBeNull()
+  })
+
+  it('keeps the quote when the epoch changes but the note reloads with no later clear', () => {
+    const hook = clearanceHook({ liveItems: [note(1)], shownItems: [note(1)] })
+    stageAutomationReply()
+    act(() => {
+      hook.rerender({ epoch: 'epoch-2', liveItems: [note(1)], shownItems: [note(1)] })
+    })
+    expect(readNativeChatReplyTarget(scope)?.automationResult).toBe(true)
+  })
+
+  it('keeps a read quote across an epoch change even when the note is absent', () => {
+    const hook = clearanceHook({ liveItems: [note(1, 'msg-1')], shownItems: [note(1, 'msg-1')] })
+    stageAutomationReply()
+    act(() => {
+      hook.rerender({
+        epoch: 'epoch-2',
+        liveItems: [],
+        shownItems: [],
+        contextFloor: { epoch: 'epoch-2', sequence: 5 }
+      })
+    })
+    expect(readNativeChatReplyTarget(scope)?.automationResult).toBe(true)
+    expect(
+      hook.result.current.automationResultCleared({
+        messageId: 'automation-1',
+        automationEvidence: { sequence: 1, read: true, epoch: EPOCH }
+      })
+    ).toBe(false)
   })
 })

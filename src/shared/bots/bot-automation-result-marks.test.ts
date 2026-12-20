@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import {
+  AUTOMATION_RESULT_EVIDENCE_LIMIT,
   clearedAutomationResultIds,
   createAutomationResultClearanceLedger
 } from './bot-automation-result-marks'
 import { automationResultNoteBody } from './bot-automation-result-note'
 
-const note = (sequence: number, readWith?: string): AgentJournalRenderItem => ({
-  itemId: 'automation-1',
+const note = (
+  sequence: number,
+  readWith?: string,
+  itemId = 'automation-1'
+): AgentJournalRenderItem => ({
+  itemId,
   sequence,
   revision: 1,
   observedAt: sequence,
@@ -80,5 +85,26 @@ describe('cleared automation results', () => {
     uncleared.observe([note(3)])
     uncleared.observe([divider(2), filler(4)])
     expect(uncleared.isCleared('automation-1')).toBe(false)
+  })
+
+  it('bounds retained evidence, evicting the oldest sequences first', () => {
+    const ledger = createAutomationResultClearanceLedger()
+    const notes = Array.from({ length: AUTOMATION_RESULT_EVIDENCE_LIMIT + 36 }, (_, index) =>
+      note(index + 1, undefined, `automation-${index + 1}`)
+    )
+    ledger.observe(notes)
+    expect(ledger.size).toBe(AUTOMATION_RESULT_EVIDENCE_LIMIT)
+    expect(ledger.evidenceOf('automation-1')).toBeUndefined()
+    expect(ledger.evidenceOf(`automation-${notes.length}`)).toEqual({
+      sequence: notes.length,
+      read: false
+    })
+    // A later clear still revokes a retained note; an evicted one is beyond the ledger,
+    // whose staged replies carry their own evidence instead.
+    ledger.observe([divider(notes.length + 1)])
+    expect(ledger.floorSequence()).toBe(notes.length + 1)
+    expect(ledger.isCleared(`automation-${notes.length}`)).toBe(true)
+    expect(ledger.isCleared('automation-1')).toBe(false)
+    expect(ledger.size).toBe(AUTOMATION_RESULT_EVIDENCE_LIMIT)
   })
 })

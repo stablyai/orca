@@ -14,6 +14,7 @@ import {
   cancelNativeChatReplyTarget,
   restoreNativeChatReplyTarget,
   nativeChatReplyCustody,
+  retainNativeChatAutomationResultEvidence,
   settleNativeChatReplySend,
   setNativeChatReplyTarget,
   useNativeChatReplyTarget
@@ -96,6 +97,29 @@ describe('reply targets', () => {
     setNativeChatReplyTarget('scope', reply('b', 'automation-1'))
     expect(clearNativeChatAutomationResultReplyTarget('scope', 'automation-1')).toBe(false)
     expect(readNativeChatReplyTarget('scope')?.id).toBe('b')
+  })
+
+  it('retains automation evidence on the staged quote, with a read note staying read', () => {
+    const evidence = { sequence: 4, read: false, epoch: 'epoch-1' }
+    // A plain quote carries no automation evidence to retain.
+    setNativeChatReplyTarget('scope', reply('b', 'automation-1'))
+    expect(retainNativeChatAutomationResultEvidence('scope', 'automation-1', evidence)).toBe(false)
+    setNativeChatReplyTarget('scope', { ...reply('a', 'automation-1'), automationResult: true })
+    const custody = nativeChatReplyCustody('scope')
+    expect(retainNativeChatAutomationResultEvidence('scope', 'automation-2', evidence)).toBe(false)
+    expect(retainNativeChatAutomationResultEvidence('scope', 'automation-1', evidence)).toBe(true)
+    expect(readNativeChatReplyTarget('scope')?.automationEvidence).toEqual(evidence)
+    // Recording evidence is not a user decision, and re-recording the same is a no-op.
+    expect(nativeChatReplyCustody('scope')).toBe(custody)
+    expect(retainNativeChatAutomationResultEvidence('scope', 'automation-1', evidence)).toBe(false)
+    expect(
+      retainNativeChatAutomationResultEvidence('scope', 'automation-1', {
+        ...evidence,
+        read: true
+      })
+    ).toBe(true)
+    expect(retainNativeChatAutomationResultEvidence('scope', 'automation-1', evidence)).toBe(false)
+    expect(readNativeChatReplyTarget('scope')?.automationEvidence?.read).toBe(true)
   })
 
   it('a revoked automation quote stays revoked when a refused send would restore it', () => {

@@ -19,13 +19,14 @@ import type {
 import type { StructuredAgentContextUsage } from '../../../../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import type { NativeChatComposerErrorDetail } from '../controls/native-chat-composer-error-detail'
 import type { NativeChatSideChat } from '../../messages/actions/use-native-chat-side-chat'
+import type { NativeChatReplyTarget } from '../reply/native-chat-reply-target'
 
 export type NativeChatStructuredComposerTransport = {
   capturePresentation: CaptureStructuredAgentSessionPresentation
   /** A group addresses a quoted reply before the composer adds its quote. */
   addressReply?: (text: string, botId?: string) => { text: string } | { error: string }
-  /** Whether a staged automation-result quote's message a later committed /clear left unread. */
-  automationCleared?: (messageId: string) => boolean
+  /** Whether a staged automation-result quote a later committed /clear left unread. */
+  automationCleared?: (target: NativeChatReplyTarget) => boolean
   conversationCommands?: readonly AgentSessionConversationCommand[]
   compactInstructions?: boolean
   send: (

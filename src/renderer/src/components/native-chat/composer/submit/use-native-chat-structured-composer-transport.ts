@@ -185,9 +185,9 @@ export function useNativeChatStructuredComposerTransport(args: {
       capturePresentation: controller.capturePresentation,
       // The retained evidence covers a source that trimmed out of the live tail; the raw
       // journal covers a note it has not folded yet. Not the floor-cut transcript.
-      automationCleared: (messageId: string) =>
-        automationClearance.automationResultCleared(messageId) ||
-        clearedAutomationResultIds(controller.liveJournalItems).has(messageId),
+      automationCleared: (target) =>
+        automationClearance.automationResultCleared(target) ||
+        clearedAutomationResultIds(controller.liveJournalItems).has(target.messageId),
       ...(sideChat ? { sideChat } : {}),
       send: (text, attachments, ...request) => {
         if (sendBlockedReason !== null) {
