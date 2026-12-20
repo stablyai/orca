@@ -4,6 +4,8 @@ import type { AgentJournalNotAnswered } from '../../../shared/agent-session/jour
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
+import type { AcpPromptRequestObserver } from '../protocol/acp-prompt-request'
+import { createAcpBusyWaitObserver } from './acp-busy-wait-activity'
 import {
   AcpAuthRequiredError,
   AcpCompactionExitUnprovenError,
@@ -18,6 +20,8 @@ export type AcpInFlightTurn = {
   send: AcpTurnSend
   /** Written to the wire; prevents a concurrent steer from overtaking the active prompt. */
   sent: boolean
+  /** True while this prompt is held by a busy refusal and showing a live waiting status row. */
+  busyWaiting?: boolean
   /** Buffered: a steer answered before the active prompt yields, or an active prompt answered while
    *  its reply still streams ahead of a steer. */
   settled?: { ok: true; result: PromptResponse } | { ok: false; error: unknown }
@@ -49,15 +53,28 @@ export type AcpEarlierPromptAnswer = (
 ) => Promise<PromptResponse>
 
 export function sendAcpTurnPrompt(
-  deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'dialect' | 'lane'>,
+  deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'dialect' | 'lane'> &
+    Partial<Pick<AcpStructuredTurnsDeps, 'now'>>,
   entry: AcpInFlightTurn,
   promptId: string,
   handlers: {
     onResult: (result: PromptResponse) => void
     onError: (error: unknown) => void
+    busyObserver?: AcpPromptRequestObserver
+    isActive?: () => boolean
   },
   earlier?: AcpEarlierPromptAnswer
 ): void {
+  const busyObserver =
+    handlers.busyObserver ??
+    (handlers.isActive && deps.now
+      ? createAcpBusyWaitObserver(
+          { deps: { lane: deps.lane, now: deps.now }, isEnded: () => false },
+          () => handlers.isActive!(),
+          entry,
+          promptId
+        )
+      : undefined)
   const meta = deps.lane.translator.injectsPromptIdentity
     ? { promptId, requestId: promptId }
     : undefined
@@ -69,6 +86,7 @@ export function sendAcpTurnPrompt(
         return
       }
       settled = true
+      entry.busyWaiting = false
       try {
         // This prompt answered first, so text held for a hidden command's reply was its own.
         deps.lane.translator.context.hidden.release()
@@ -87,8 +105,8 @@ export function sendAcpTurnPrompt(
       ? earlier(onResult, onError)
       : earlier()
     : deps.dialect?.promptSteers
-      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError)
-      : deps.connection.prompt(entry.send.prompt, meta)
+      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError, busyObserver)
+      : deps.connection.prompt(entry.send.prompt, meta, undefined, undefined, busyObserver)
   entry.sent = true
   answered.then(onResult, onError)
 }

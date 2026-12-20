@@ -143,8 +143,8 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       }))
   }
 
-  prompt: Conn['prompt'] = (p, m, r, rej) =>
-    leaseRpc.sendLeasePrompt(this.prompts, this.invoke, this.sessionId(), p, m, r, rej)
+  prompt: Conn['prompt'] = (p, m, r, rej, busy) =>
+    leaseRpc.sendLeasePrompt(this.prompts, this.invoke, this.sessionId(), p, m, r, rej, busy)
   cancel: Conn['cancel'] = (options = {}) => {
     if (!this.started || this.leaseClosed) {
       return Promise.reject(

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KIMI_ACP_DIALECT } from '../acp-dialects/kimi-dialect'
 import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { AcpAgentError } from '../transport/acp-errors'
-import { AcpPromptRequest } from './acp-prompt-request'
+import { AcpPromptRequest, cancelledAcpPromptRefusal } from './acp-prompt-request'
 
 describe('AcpPromptRequest', () => {
   beforeEach(() => {
@@ -99,5 +99,97 @@ describe('AcpPromptRequest', () => {
       })
     ).rejects.toBe(kimiBusy)
     expect(genericCalls).toBe(1)
+  })
+
+  it('keeps retrying Kimi busy refusals past 60s, clears busy waits immediately on cancel, and tags local cancellation', async () => {
+    const busy = new AcpAgentError(-32600, 'Invalid request: another turn is already in progress', {
+      code: 'turn.agent_busy'
+    })
+    const kimi = new AcpPromptRequest(KIMI_ACP_DIALECT.promptBusy)
+    const events: string[] = []
+    let kimiAttempts = 0
+    const recovered = kimi.run(
+      async () => {
+        kimiAttempts += 1
+        if (kimiAttempts <= 15) {
+          throw busy
+        }
+        return { stopReason: 'end_turn' }
+      },
+      {
+        onBusyWait: ({ delayMs, attempt }) => events.push(`wait:${attempt}:${delayMs}`),
+        onBusyClear: () => events.push('clear')
+      }
+    )
+
+    await vi.advanceTimersByTimeAsync(70_000)
+    await expect(recovered).resolves.toEqual({ stopReason: 'end_turn' })
+    expect(kimiAttempts).toBe(16)
+    expect(events[0]).toBe('wait:1:1000')
+    expect(events[1]).toBe('wait:2:2000')
+    expect(events.filter((entry) => entry === 'clear')).toEqual(['clear'])
+    expect(events.at(-1)).toBe('clear')
+
+    // Local cancellation during backoff tags the refusal and clears the busy wait once.
+    const cancelEvents: string[] = []
+    const cancelledRun = kimi.run(
+      async () => {
+        throw busy
+      },
+      {
+        onBusyWait: ({ attempt }) => cancelEvents.push(`wait:${attempt}`),
+        onBusyClear: () => cancelEvents.push('clear')
+      }
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    kimi.cancel()
+    const cancelledResult = await cancelledRun
+    expect(cancelledResult).toEqual({ stopReason: 'cancelled' })
+    expect(cancelledAcpPromptRefusal(cancelledResult)).toBe(busy)
+    expect(cancelEvents).toEqual(['wait:1', 'clear'])
+
+    // Cancel while a retry attempt is still pending clears busy wait immediately before the RPC settles.
+    const midRetryEvents: string[] = []
+    let rejectInFlight: ((error: unknown) => void) | undefined
+    let midAttempts = 0
+    const midCancelled = kimi.run(
+      () => {
+        midAttempts += 1
+        if (midAttempts === 1) {
+          return Promise.reject(busy)
+        }
+        return new Promise((_, reject) => {
+          rejectInFlight = reject
+        })
+      },
+      {
+        onBusyWait: ({ attempt }) => midRetryEvents.push(`wait:${attempt}`),
+        onBusyClear: () => midRetryEvents.push('clear')
+      }
+    )
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(midRetryEvents).toEqual(['wait:1'])
+    kimi.cancel()
+    // Cleared synchronously on cancel, even before the pending retry RPC answers.
+    expect(midRetryEvents).toEqual(['wait:1', 'clear'])
+    rejectInFlight?.(busy)
+    const midResult = await midCancelled
+    expect(midResult).toEqual({ stopReason: 'cancelled' })
+    expect(cancelledAcpPromptRefusal(midResult)).toBe(busy)
+    expect(midRetryEvents).toEqual(['wait:1', 'clear'])
+
+    // Agent-returned cancellation on an accepted retry is not tagged as a refusal.
+    let agentCancelAttempts = 0
+    const agentCancelled = kimi.run(async () => {
+      agentCancelAttempts += 1
+      if (agentCancelAttempts === 1) {
+        throw busy
+      }
+      return { stopReason: 'cancelled' }
+    })
+    await vi.advanceTimersByTimeAsync(1_000)
+    const agentCancelResult = await agentCancelled
+    expect(agentCancelResult).toEqual({ stopReason: 'cancelled' })
+    expect(cancelledAcpPromptRefusal(agentCancelResult)).toBeUndefined()
   })
 })

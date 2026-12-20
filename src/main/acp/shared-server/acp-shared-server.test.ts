@@ -764,4 +764,104 @@ describe('AcpSharedServerPool', () => {
     expect(await pool.closeAll()).toBe(true)
     await expect(open()).rejects.toThrow(/pool is closed/)
   })
+
+  it('forwards busyObserver callbacks on lease prompts and clears immediately on lease cancel mid-retry', async () => {
+    const busyMessage = 'Invalid request: another turn is already in progress'
+    const home = await mkdtemp(join(tmpdir(), 'orca-shared-acp-'))
+    dirs.push(home)
+    const pool = new AcpSharedServerPool({
+      spawnProcess: (launch) => {
+        const server = createScriptedProcess(launch, 49_000)
+        let promptCalls = 0
+        let heldRetry: Parameters<Parameters<typeof server.agent.on>[1]>[0] | null = null
+        server.agent.on('initialize', (f) =>
+          server.agent.reply(f, { protocolVersion: ACP_PROTOCOL_VERSION, agentCapabilities: {} })
+        )
+        server.agent.on('session/new', (f) => server.agent.reply(f, { sessionId: 'busy-sess' }))
+        server.agent.on('session/close', (f) => server.agent.reply(f, {}))
+        server.agent.on('session/prompt', (f) => {
+          promptCalls += 1
+          if (promptCalls === 1) {
+            server.agent.fail(f, -32600, busyMessage, { code: 'turn.agent_busy' })
+            return
+          }
+          if (promptCalls === 2) {
+            server.agent.reply(f, { stopReason: 'end_turn' })
+            return
+          }
+          if (promptCalls === 3) {
+            server.agent.fail(f, -32600, busyMessage, { code: 'turn.agent_busy' })
+            return
+          }
+          heldRetry = f
+        })
+        server.agent.on('session/cancel', () => {
+          if (heldRetry) {
+            server.agent.fail(heldRetry, -32600, busyMessage, { code: 'turn.agent_busy' })
+            heldRetry = null
+          }
+        })
+        return server.process
+      }
+    })
+
+    const lease = await pool.open({
+      launch: { command: 'kimi', args: ['acp'], cwd: home, env: {} },
+      sessionId: 'chat-busy',
+      agent: 'kimi',
+      dataDirectory: home,
+      options: {
+        promptBusy: (error) =>
+          error.code === -32600 &&
+          typeof error.data === 'object' &&
+          error.data !== null &&
+          'code' in error.data &&
+          error.data.code === 'turn.agent_busy'
+      }
+    })
+    await lease.start({ cwd: home, mcpServers: [] })
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const recoveredEvents: string[] = []
+      const first = lease.prompt(
+        [{ type: 'text', text: 'first' }],
+        undefined,
+        undefined,
+        undefined,
+        {
+          onBusyWait: ({ attempt, delayMs }) => recoveredEvents.push(`wait:${attempt}:${delayMs}`),
+          onBusyClear: () => recoveredEvents.push('clear')
+        }
+      )
+      await vi.waitFor(() => expect(recoveredEvents).toEqual(['wait:1:1000']))
+      await vi.advanceTimersByTimeAsync(1_000)
+      await expect(first).resolves.toEqual({ stopReason: 'end_turn' })
+      expect(recoveredEvents).toEqual(['wait:1:1000', 'clear'])
+
+      const cancelledEvents: string[] = []
+      const second = lease.prompt(
+        [{ type: 'text', text: 'second' }],
+        undefined,
+        undefined,
+        undefined,
+        {
+          onBusyWait: ({ attempt }) => cancelledEvents.push(`wait:${attempt}`),
+          onBusyClear: () => cancelledEvents.push('clear')
+        }
+      )
+      await vi.waitFor(() => expect(cancelledEvents).toEqual(['wait:1']))
+      await vi.advanceTimersByTimeAsync(1_000)
+      const cancelPromise = lease.cancel()
+      // Cleared synchronously on cancel before the held retry rejects.
+      expect(cancelledEvents).toEqual(['wait:1', 'clear'])
+      await cancelPromise
+      await expect(second).resolves.toEqual({ stopReason: 'cancelled' })
+      expect(cancelledEvents).toEqual(['wait:1', 'clear'])
+    } finally {
+      vi.useRealTimers()
+      await lease.close()
+      await pool.closeAll()
+    }
+  })
 })

@@ -2,6 +2,26 @@ import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-dela
 import { AcpAgentError } from '../transport/acp-errors'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 
+const cancelledRefusals = new WeakMap<PromptResponse, AcpAgentError>()
+
+/** Only local cancellation during backoff proves the agent never took the prompt. */
+export function cancelledAcpPromptRefusal(result: PromptResponse): AcpAgentError | undefined {
+  return cancelledRefusals.get(result)
+}
+
+export type AcpPromptBusyWait = {
+  error: AcpAgentError
+  delayMs: number
+  attempt: number
+}
+
+export type AcpPromptRequestObserver = {
+  /** Called each time a busy refusal schedules a backoff wait. */
+  onBusyWait?: (wait: AcpPromptBusyWait) => void
+  /** Called once when a previously busy-held prompt resolves, fails, cancels, or closes. */
+  onBusyClear?: () => void
+}
+
 /** Retain logical prompts; only an explicit busy refusal permits another wire attempt. */
 export class AcpPromptRequest {
   private readonly active = new Set<AbortController>()
@@ -18,16 +38,24 @@ export class AcpPromptRequest {
   }
 
   willRetry(error: unknown): boolean {
-    return error instanceof AcpAgentError && this.busy?.(error) === true
+    return this.busyRefusal(error) !== undefined
   }
 
-  async run(request: (release: () => void) => Promise<PromptResponse>): Promise<PromptResponse> {
+  private busyRefusal(error: unknown): AcpAgentError | undefined {
+    return error instanceof AcpAgentError && this.busy?.(error) === true ? error : undefined
+  }
+
+  async run(
+    request: (release: () => void) => Promise<PromptResponse>,
+    observer?: AcpPromptRequestObserver
+  ): Promise<PromptResponse> {
     if (!this.concurrent && this.active.size > 0) {
       throw new Error('ACP prompt already in progress')
     }
     const active = new AbortController()
     this.active.add(active)
     let waiting = false
+    let heldByBusy = false
     const setWaiting = (next: boolean): void => {
       if (waiting === next) {
         return
@@ -35,29 +63,61 @@ export class AcpPromptRequest {
       waiting = next
       this.waitingCount += next ? 1 : -1
     }
+    const clearBusyWait = (): void => {
+      if (!heldByBusy) {
+        return
+      }
+      heldByBusy = false
+      observer?.onBusyClear?.()
+    }
+    // Clear an active busy-wait immediately on Stop/replacement/close even if a retry RPC is still pending.
+    active.signal.addEventListener('abort', clearBusyWait, { once: true })
     // Synchronously release before a caller's received callback starts the next prompt.
     const release = (): void => {
+      active.signal.removeEventListener('abort', clearBusyWait)
       setWaiting(false)
       this.active.delete(active)
+      clearBusyWait()
     }
     try {
       let delayMs = 1_000
+      let attempt = 0
+      let refusal: AcpAgentError | undefined
       for (;;) {
         if (this.closedWith) {
           throw this.closedWith
         }
         if (active.signal.aborted) {
-          return { stopReason: 'cancelled' }
+          const result: PromptResponse = { stopReason: 'cancelled' }
+          if (refusal) {
+            cancelledRefusals.set(result, refusal)
+          }
+          return result
         }
         try {
           setWaiting(false)
           return await request(release)
         } catch (error) {
-          if (!this.willRetry(error)) {
+          const busy = this.busyRefusal(error)
+          if (!busy) {
             throw error
           }
+          refusal = busy
+          attempt += 1
+        }
+        if (this.closedWith) {
+          throw this.closedWith
+        }
+        if (active.signal.aborted) {
+          const result: PromptResponse = { stopReason: 'cancelled' }
+          if (refusal) {
+            cancelledRefusals.set(result, refusal)
+          }
+          return result
         }
         setWaiting(true)
+        heldByBusy = true
+        observer?.onBusyWait?.({ error: refusal, delayMs, attempt })
         await delayUnlessAborted(delayMs, active.signal)
         delayMs = Math.min(delayMs * 2, 5_000)
       }

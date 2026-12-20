@@ -252,6 +252,48 @@ describe('NativeChatMessageList provider retry activity line', () => {
     expect(activityElement()?.textContent).toBe('Drafting a response')
   })
 
+  it('renders an agent_busy waiting status row with countdown and tooltip, then clears when accepted', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(BASE_TIME)
+
+    const busyActivity: AgentSessionTurnActivity = {
+      turnId: TURN_ID,
+      text: 'Waiting for current turn · retrying',
+      retry: {
+        kind: 'agent_busy',
+        retryAt: BASE_TIME + 4_000,
+        rawMessage: 'Invalid request: another turn is already in progress'
+      }
+    }
+    const view = render(renderList('kimi', [prompt], wireActivity(busyActivity, BASE_TIME)))
+
+    const line = activityElement()
+    expect(line?.textContent).toBe('Waiting for current turn · retrying in 4s')
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+      line?.querySelector<HTMLElement>('[data-slot="tooltip-trigger"]')?.focus()
+    })
+    expect(screen.getByRole('tooltip').textContent).toBe(
+      'Invalid request: another turn is already in progress'
+    )
+
+    act(() => {
+      vi.advanceTimersByTime(4_000)
+    })
+    expect(activityElement()?.textContent).toBe('Waiting for current turn · retrying')
+    expect(vi.getTimerCount()).toBe(0)
+
+    view.rerender(
+      renderList(
+        'kimi',
+        [prompt, message('reply-1', 'assistant', 'Done.')],
+        wireActivity(null, BASE_TIME + 4_500)
+      )
+    )
+    expect(activityElement()?.textContent).toBe('Working…')
+  })
+
   it('hides root retry rows stamped with liveRetryShown even after reopen, keeping older-host retry rows and terminal failure notices', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
