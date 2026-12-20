@@ -1,5 +1,6 @@
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
+import { isSameRepoCommitBaseReviewBranch } from '../../runtime/integrations/reviews/selected-review-branch'
 /* eslint-disable max-lines */
 
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
@@ -1451,10 +1452,11 @@ async function performLocalWorktreeCreate(
         const preferExistingBranch = Boolean(
           args.branchNameOverride || selectedExistingLocalBranchName
         )
+        const commitBasedBase = !remoteTrackingBase && isFullGitObjectId(namingBaseBranch)
         const allowImplicitReuse =
           args.branchIntent !== 'create-new' &&
           !exactName &&
-          (Boolean(remoteTrackingBase) || !isFullGitObjectId(namingBaseBranch))
+          (!commitBasedBase || isSameRepoCommitBaseReviewBranch(args, branchName))
         checkoutExistingBranch =
           allowImplicitReuse && preferExistingBranch && (await tryExistingBranch(branchName))
         if (exactName) {

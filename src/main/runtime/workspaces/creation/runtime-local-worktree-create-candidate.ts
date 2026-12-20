@@ -28,7 +28,8 @@ import type {
 import {
   getSelectedReviewBranch,
   isAllowedPushTargetRemoteConflict,
-  isMatchingSelectedGitHubPr
+  isMatchingSelectedGitHubPr,
+  isSameRepoCommitBaseReviewBranch
 } from '../../integrations/reviews/selected-review-branch'
 import {
   getSelectedHostedReviewForBranch,
@@ -171,6 +172,8 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       args.localWorktreeGitOptions
     )
     const commitBasedBase = !args.remoteTrackingBase && isFullGitObjectId(args.baseBranch)
+    const allowCommitBaseImplicitReuse =
+      commitBasedBase && isSameRepoCommitBaseReviewBranch(args.request, branchName)
     const resolvedBranch = await resolveCandidateBranchConflict({
       repoPath: args.repo.path,
       branchName,
@@ -180,7 +183,9 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
         args.request.branchNameOverride || selectedExistingLocalBranchName
       ),
       allowImplicitReuse:
-        args.request.branchIntent !== 'create-new' && !exactName && !commitBasedBase,
+        args.request.branchIntent !== 'create-new' &&
+        !exactName &&
+        (!commitBasedBase || allowCommitBaseImplicitReuse),
       gitOptions: args.localWorktreeGitOptions
     })
     branchName = resolvedBranch.branchName

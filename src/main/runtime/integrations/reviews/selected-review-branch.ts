@@ -75,6 +75,21 @@ export function isAllowedPushTargetRemoteConflict(
   )
 }
 
+/** Same-repo hosted reviews with a commit-SHA base (e.g. GitHub PRs) carry a local-remote
+ *  `pushTarget` without a fork `remoteUrl` and may still implicitly reuse their matching local branch. */
+export function isSameRepoCommitBaseReviewBranch(
+  args: SelectedReviewBranchInput,
+  branchName: string
+): boolean {
+  return Boolean(
+    isSelectedReviewBranchOverride(args, branchName) &&
+    args.pushTarget &&
+    !args.pushTarget.remoteUrl?.trim() &&
+    args.pushTarget.remoteName.trim().length > 0 &&
+    args.pushTarget.branchName === branchName
+  )
+}
+
 export function getSelectedReviewLookupHints(args: SelectedReviewBranchInput): {
   linkedGitHubPR?: number | null
   linkedGitLabMR?: number | null
