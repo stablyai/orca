@@ -76,6 +76,23 @@ function sameReview(
 }
 
 /** Collects the diff, then starts the reviewers in parallel and returns at once. */
+// The checkout instance each workspace's latest run was started for; none before the first metadata write.
+const runCheckouts = new Map<string, { runId: string; instanceId: string | undefined }>()
+
+function sameCheckout(
+  run: AiReviewRunStatus | undefined,
+  worktreeId: string,
+  instanceId: string | undefined
+): boolean {
+  const checkout = runCheckouts.get(worktreeId)
+  // As the note write: a run started before the checkout had an id cannot tell, so it counts as this one.
+  return (
+    checkout !== undefined &&
+    checkout.runId === run?.runId &&
+    (checkout.instanceId === undefined || checkout.instanceId === instanceId)
+  )
+}
+
 export async function startAiReview(
   host: AiReviewHost,
   request: AiReviewRunRequest
@@ -96,6 +113,7 @@ export async function startAiReview(
   const latest = getLatestAiReviewRun(target.worktreeId)
   if (
     request.skipIfSameDiff &&
+    sameCheckout(latest, target.worktreeId, target.instanceId) &&
     sameReview(latest, hash, request.range, reviewerIds, request.origin)
   ) {
     return { run: latest, skipped: true }
@@ -107,7 +125,9 @@ export async function startAiReview(
   // No await from this check to the start below, so two callers cannot both pass it.
   const active = getLatestAiReviewRun(target.worktreeId)
   if (isAiReviewRunActive(target.worktreeId)) {
-    if (!request.supersede || !active) {
+    // A run for a replaced checkout at this path can no longer save; it gives way to this one.
+    const predecessor = !sameCheckout(active, target.worktreeId, target.instanceId)
+    if ((!request.supersede && !predecessor) || !active) {
       await snapshot?.dispose()
       throw new Error('A review is already running in this workspace.')
     }
@@ -134,6 +154,7 @@ export async function startAiReview(
       state: 'queued'
     }))
   }
+  runCheckouts.set(target.worktreeId, { runId, instanceId: target.instanceId })
   startAiReviewRun(status, () => {
     canceled = true
     for (const reviewerId of reviewerIds) {
