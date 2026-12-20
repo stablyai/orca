@@ -66,7 +66,8 @@ describeOnPosix('WSL command loop pool: loop exits nobody asked for', { timeout:
     const { pool, children, notes } = poolWith('answers')
     expect(await output((await pool.run('echo a'))!)).toBe('a\n')
     const closed = once(children[0], 'close')
-    children[0].kill()
+    // A distro terminate is abrupt. The local shell traps SIGTERM.
+    children[0].kill('SIGKILL')
     await closed
     expect(notes()).toBe(1)
   })
