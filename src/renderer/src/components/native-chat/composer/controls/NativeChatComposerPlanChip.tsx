@@ -24,7 +24,10 @@ export function useNativeChatPlanMode({
     return null
   }
   return {
-    disabled: !descriptor.settable || pending !== null,
+    disabled:
+      !descriptor.settable ||
+      surface.admits?.('interactionMode', 'default') === false ||
+      pending !== null,
     exit: (): void => {
       runSessionOptionSurfaceCall('default', setPending, () =>
         surface.setOption('interactionMode', 'default')

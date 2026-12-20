@@ -25,6 +25,7 @@ export function mobileNativeChatComposerModes(args: {
   const { options, goalMenu, fieldRef } = args
   const mode = options?.snapshot.find((entry) => entry.id === 'interactionMode')
   const planOn = mode?.kind.type === 'select' && mode.kind.currentValue === 'plan'
+  const targetMode = planOn ? 'default' : 'plan'
   const offersPlan =
     !args.editing &&
     options !== undefined &&
@@ -50,7 +51,9 @@ export function mobileNativeChatComposerModes(args: {
       ? {
           plan: {
             on: planOn,
-            disabled: !mode.settable,
+            disabled:
+              !mode.settable ||
+              options.optionSurface?.admits?.('interactionMode', targetMode) === false,
             set: (on) => options.setOption('interactionMode', on ? 'plan' : 'default')
           }
         }

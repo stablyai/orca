@@ -29,7 +29,11 @@ export function MobileNativeChatComposerPlanChip({
       label={t('components.native-chat.composer.planMode', 'Plan')}
       exitLabel={t('components.native-chat.composer.exitPlanMode', 'Exit plan mode')}
       testID="native-chat-plan-chip"
-      disabled={!descriptor.settable || pending}
+      disabled={
+        !descriptor.settable ||
+        controller.optionSurface?.admits?.('interactionMode', 'default') === false ||
+        pending
+      }
       onExit={() => {
         setPending(true)
         void controller.setOption('interactionMode', 'default').finally(() => setPending(false))
