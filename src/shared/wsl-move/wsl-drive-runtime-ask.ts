@@ -3,6 +3,7 @@ import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../execution-ho
 import { resolveProjectExecutionRuntime } from '../execution-host/project-execution-runtime'
 import {
   normalizeGlobalWindowsRuntimeDefault,
+  normalizeProjectRuntimePreference,
   type GlobalWindowsRuntimeDefault
 } from '../execution-host/project-runtime-preference'
 import { parseWslUncPath } from '../file-access/wsl-paths'
@@ -113,8 +114,9 @@ export function wslDistroOf(
  * the card would only offer to move it again.
  */
 function runsWindowsGit(project: AskProject): boolean {
-  const preference = project.localWindowsRuntimePreference
-  return preference?.kind === 'wsl' && preference.git === 'windows-host'
+  // Normalized, as the runtime reads it: a malformed WSL pin runs Git in WSL after all.
+  const preference = normalizeProjectRuntimePreference(project.localWindowsRuntimePreference)
+  return preference.kind === 'wsl' && preference.git === 'windows-host'
 }
 
 /** Projects to ask about: every folder on a local Windows drive, runtime WSL, no "Not now" holding. */

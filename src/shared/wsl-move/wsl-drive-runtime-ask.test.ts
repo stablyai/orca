@@ -79,6 +79,18 @@ describe('wslDriveRuntimeAskProjects', () => {
     ])
   })
 
+  it('still asks when a Windows Git pin names no distro, which runs Git in WSL', () => {
+    const blank = wslDriveRuntimeAskProjects({
+      isWindows: true,
+      now: NOW,
+      settings: WSL_DEFAULT,
+      driveShares: SHARES,
+      projects: [project('blank-git', { kind: 'wsl', distro: '', git: 'windows-host' })],
+      repos: [repo('blank-git', 'C:\\src\\j')]
+    })
+    expect(blank.map((ask) => `${ask.projectId}:${ask.distro}`)).toEqual(['blank-git:Ubuntu'])
+  })
+
   it('leaves out drives mapped to a distro share, and drives not yet known', () => {
     const all = asks(WSL_DEFAULT, { shares: { D: null, E: null, W: null, X: null } })
     expect(all).toContain('mapped:Ubuntu')
