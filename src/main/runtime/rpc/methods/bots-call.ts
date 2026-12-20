@@ -12,7 +12,7 @@ import { botCallRinger } from '../../../bots/bot-voice-call-ringer'
 import { startBotCallInChatWindow } from '../../../bots/bot-call-start-window'
 import { botOwnerNoticeText } from '../../../bots/bot-owner-notice-copy'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
-import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
+import { LOOK_AROUND_REFUSAL, REPLY_ONLY_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
 import { botOfSession } from '../../../bots/bot-session-tabs'
@@ -22,6 +22,8 @@ import { defineMethod, InvalidArgumentError, notShared } from '../core'
 
 const NOT_FROM_A_BOT_CHAT = "Run orca bot call from the bot's chat."
 const CALL_NOT_STARTED = "The bot's chat closed before the call could start."
+/** Bounded startup phase once Accept claims a ring: stays well under the CLI's +30s wait margin. */
+export const BOT_CALL_START_TIMEOUT_MS = 15_000
 
 const BOT_CALL_METHOD = defineMethod({
   name: 'bots.call',
@@ -47,6 +49,9 @@ const BOT_CALL_METHOD = defineMethod({
     }
     if (runtime.lookAround?.botOfLook(caller)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
+    }
+    if (runtime.lookAround?.botOfTidyUp?.(caller)) {
+      throw new InvalidArgumentError(REPLY_ONLY_REFUSAL)
     }
     const { bot } = byToken
     if (botOfSession(runtime.bots, caller)?.id !== bot.id) {
@@ -105,6 +110,10 @@ const BOT_CALL_ANSWER_METHOD = defineMethod({
   ...notShared('workspace'),
   params: BotCallAnswer,
   handler: async ({ callId, outcome }, context) => {
+    // Only a desktop window of this host may answer a ringing call; paired clients cannot claim it.
+    if (context.caller?.kind !== 'desktop') {
+      throw new Error('forbidden')
+    }
     const { runtime } = context
     if (outcome !== 'accepted') {
       botCallRinger.answer(callId, outcome)
@@ -114,21 +123,51 @@ const BOT_CALL_ANSWER_METHOD = defineMethod({
     if (!call) {
       return { sessionId: null }
     }
+    const startBudgetMs =
+      call.deadline !== undefined
+        ? Math.min(
+            BOT_CALL_START_TIMEOUT_MS,
+            Math.max(0, call.deadline + BOT_CALL_START_TIMEOUT_MS - Date.now())
+          )
+        : BOT_CALL_START_TIMEOUT_MS
     let started = false
+    let timedOut = false
+    let startTimer: ReturnType<typeof setTimeout> | undefined
     try {
       const bot = runtime.bots.list().find((entry) => entry.id === call.botId)
-      if (bot) {
+      if (bot && startBudgetMs > 0) {
         const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-        await showBotSessionTab(runtime, bot, call.sessionId, { activate: true })
-        if (agentLaunchMovesHostWindow(context)) {
-          runtime.focusLaunchedChatInHostWindow(worktreeId, call.sessionId)
+        const opened = await Promise.race([
+          showBotSessionTab(runtime, bot, call.sessionId, { activate: true })
+            .then(() => true as const)
+            .catch((error: unknown) => {
+              if (timedOut) {
+                return false as const
+              }
+              throw error
+            }),
+          new Promise<false>((resolve) => {
+            startTimer = setTimeout(() => {
+              timedOut = true
+              call.settle('missed')
+              resolve(false)
+            }, startBudgetMs)
+          })
+        ])
+        if (opened && !timedOut) {
+          if (agentLaunchMovesHostWindow(context)) {
+            runtime.focusLaunchedChatInHostWindow(worktreeId, call.sessionId)
+          }
+          started = startBotCallInChatWindow(runtime, worktreeId, {
+            sessionId: call.sessionId,
+            ...(call.message ? { greeting: call.message } : {})
+          })
         }
-        started = startBotCallInChatWindow(runtime, worktreeId, {
-          sessionId: call.sessionId,
-          ...(call.message ? { greeting: call.message } : {})
-        })
       }
     } finally {
+      if (startTimer !== undefined) {
+        clearTimeout(startTimer)
+      }
       // A call that never started went unanswered, for the bot: it may ring again.
       call.settle(started ? 'accepted' : 'missed')
     }

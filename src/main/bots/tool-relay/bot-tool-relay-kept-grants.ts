@@ -135,9 +135,9 @@ export class KeptRelayGrants {
     return this.grants.of(token)
   }
 
-  /** The owner's current token, as its chats carry it; null when none works now. Grants nothing. */
-  tokenOf(owner: string): string | null {
-    return this.grants.tokenOf(owner)
+  /** The owner's existing token unchanged, or a new one reaching `folders` when it has none. */
+  grantIfAbsent(owner: string, folders: RelayFolders): string {
+    return this.grants.grantIfAbsent(owner, folders)
   }
 
   /** Removes host MCP reach from existing tokens for `owner` without minting a new token. */

@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const acting = vi.hoisted(() => ({ refuse: false }))
+const acting = vi.hoisted(() => {
+  const state: { refuse: boolean; gate: null | (() => Promise<void>) } = {
+    refuse: false,
+    gate: null
+  }
+  return state
+})
 const bots = vi.hoisted(() => {
   const state: { ofSession: { id: string } | null } = { ofSession: null }
   return state
@@ -8,6 +14,11 @@ const bots = vi.hoisted(() => {
 
 vi.mock('../../../orchestration/callers/orchestration-session-caller', () => ({
   readActingSessionRecord: async (_runtime: unknown, claimed: string) => {
+    if (acting.gate) {
+      const wait = acting.gate
+      acting.gate = null
+      await wait()
+    }
     if (acting.refuse) {
       throw new Error(`No Orca agent session ${claimed} exists on this host.`)
     }
@@ -52,6 +63,7 @@ const relay = (tokens: Record<string, string>, grantAnswer = 'fresh-tok') => ({
 
 beforeEach(() => {
   acting.refuse = false
+  acting.gate = null
   bots.ofSession = null
   granted.length = 0
 })
@@ -129,5 +141,34 @@ describe('agentSession.chatCallToken', () => {
     expect(await trade({ token }, { caller: { kind: 'local-cli' } })).toEqual({
       env: null
     })
+  })
+
+  it('drops a superseded async issuance without disturbing the newer call token', async () => {
+    const desktop = { runtime, caller: { kind: 'desktop' } }
+    let releaseFirst: () => void = () => {}
+    acting.gate = () =>
+      new Promise<void>((resolve) => {
+        releaseFirst = resolve
+      })
+
+    const firstPending = method('agentSession.chatCallToken')({ sessionId: 'chat-race' }, desktop)
+    const secondIssued = await method('agentSession.chatCallToken')(
+      { sessionId: 'chat-race' },
+      desktop
+    )
+    const secondToken: unknown = Reflect.get(Object(secondIssued), 'token')
+    if (typeof secondToken !== 'string') {
+      throw new Error('no second token issued')
+    }
+    releaseFirst()
+    const firstIssued = await firstPending
+    expect(firstIssued).toEqual({ token: null })
+    expect(sharedToolProcessCaller(secondToken)).toEqual({
+      ORCA_AGENT_SESSION_ID: 'chat-race'
+    })
+    await method('agentSession.endChatCallToken')(
+      { sessionId: 'chat-race', token: secondToken },
+      desktop
+    )
   })
 })

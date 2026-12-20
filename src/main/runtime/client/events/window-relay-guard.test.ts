@@ -293,7 +293,8 @@ describe('the desktop channel table', () => {
     'agentStatus:set': { kind: 'notice', fields: [] },
     'agentStatus:clear': { kind: 'notice', fields: [] },
     'agentStatus:migrationUnsupported': { kind: 'notice', fields: [] },
-    'agentStatus:migrationUnsupportedClear': { kind: 'notice', fields: [] }
+    'agentStatus:migrationUnsupportedClear': { kind: 'notice', fields: [] },
+    'bots:startCall': { kind: 'act', fields: ['worktreeId'] }
   }
   const payload = (fields: string[], names: Names) =>
     Object.fromEntries(fields.map((field) => [field, names[PAYLOAD_FIELD[field]!]]))

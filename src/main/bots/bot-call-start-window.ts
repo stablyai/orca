@@ -17,5 +17,8 @@ export function startBotCallInChatWindow(
     structuredAgentSessionHostTabId(start.sessionId)
   )
   const windowId = surface.windowIdOfKey?.(windowKey) ?? null
-  return windowId !== null && surface.sendToWindow(windowId, BOT_CALL_START_CHANNEL, start)
+  return (
+    windowId !== null &&
+    surface.sendToWindow(windowId, BOT_CALL_START_CHANNEL, { ...start, worktreeId })
+  )
 }

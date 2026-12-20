@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  beginChatCallTokenRequest,
+  bindChatCallTokenToPty,
   endChatCallToken,
+  endChatCallTokensForPty,
   issueChatCallToken,
   sharedToolProcessCaller
 } from './shared-tool-process-callers'
@@ -46,5 +49,28 @@ describe('chat call tokens', () => {
     })
     endChatCallToken('chat-call-c')
     expect(sharedToolProcessCaller(token)).toBeNull()
+  })
+
+  it('retires a chat call token on host PTY teardown even without a renderer revoke RPC', () => {
+    const token = issueChatCallToken('chat-call-pty', CHAT)
+    expect(bindChatCallTokenToPty('pty-voice-1', token)).toBe(true)
+    expect(sharedToolProcessCaller(token)).toEqual(CHAT)
+
+    endChatCallTokensForPty('pty-voice-1')
+    expect(sharedToolProcessCaller(token)).toBeNull()
+  })
+
+  it('never lets a superseded late issuance replace or revoke a newer call token', () => {
+    const firstSeq = beginChatCallTokenRequest('chat-call-race')
+    const secondSeq = beginChatCallTokenRequest('chat-call-race')
+
+    const secondToken = issueChatCallToken('chat-call-race', CHAT, secondSeq)
+    expect(secondToken).not.toBeNull()
+    const lateFirst = issueChatCallToken('chat-call-race', CHAT, firstSeq)
+    expect(lateFirst).toBeNull()
+    expect(sharedToolProcessCaller(secondToken!)).toEqual(CHAT)
+
+    endChatCallToken('chat-call-race', secondToken!)
+    expect(sharedToolProcessCaller(secondToken!)).toBeNull()
   })
 })

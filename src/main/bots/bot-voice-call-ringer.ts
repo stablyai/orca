@@ -7,7 +7,11 @@ import {
 
 export type RungCall = { botId: string; sessionId: string; message?: string }
 
-export type RingingCall = RungCall & { settle: (outcome: BotCallOutcome) => void }
+export type RingingCall = RungCall & {
+  /** Wall-clock deadline (epoch ms) at which the ring expires. */
+  deadline?: number
+  settle: (outcome: BotCallOutcome) => void
+}
 
 export class BotCallRinger {
   private readonly lastRingAt = new Map<string, number>()
@@ -27,11 +31,18 @@ export class BotCallRinger {
    *  host keeps the deadline itself: a window may be gone, or answer late. */
   ring(call: RungCall & { callId: string }): Promise<BotCallOutcome> {
     const { callId, ...rung } = call
+    const deadline = Date.now() + BOT_CALL_RING_MS
     return new Promise((resolve) => {
+      let settled = false
       const timer = setTimeout(() => this.answer(callId, 'missed'), BOT_CALL_RING_MS)
       this.ringing.set(callId, {
         ...rung,
+        deadline,
         settle: (outcome) => {
+          if (settled) {
+            return
+          }
+          settled = true
           clearTimeout(timer)
           resolve(outcome)
         }
@@ -56,7 +67,7 @@ export class BotCallRinger {
     if (!call) {
       return null
     }
-    const { settle, ...rung } = call
+    const { settle, deadline: _deadline, ...rung } = call
     settle(outcome)
     return rung
   }

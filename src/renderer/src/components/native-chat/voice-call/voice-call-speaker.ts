@@ -33,14 +33,11 @@ function pickVoice(
   lang: string
 ): SpeechSynthesisVoice | undefined {
   const base = lang.split('-')[0]?.toLowerCase() ?? ''
-  const matching = voices.filter((voice) => voice.lang.toLowerCase().startsWith(base))
-  return (
-    matching.find(
-      (voice) => voice.lang.toLowerCase() === lang.toLowerCase() && voice.localService
-    ) ??
-    matching.find((voice) => voice.localService) ??
-    matching[0]
+  // Local voices only: never send chat text to a network speech service without explicit opt-in.
+  const matching = voices.filter(
+    (voice) => voice.localService && voice.lang.toLowerCase().startsWith(base)
   )
+  return matching.find((voice) => voice.lang.toLowerCase() === lang.toLowerCase()) ?? matching[0]
 }
 
 function utterancesOf(text: string): string[] {
@@ -60,15 +57,12 @@ function utterancesOf(text: string): string[] {
 function speakOne(
   synth: SpeechSynthesis,
   text: string,
-  lang: string,
-  voice: SpeechSynthesisVoice | undefined
+  voice: SpeechSynthesisVoice
 ): Promise<void> {
   return new Promise((resolve) => {
     const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = voice?.lang ?? lang
-    if (voice) {
-      utterance.voice = voice
-    }
+    utterance.lang = voice.lang
+    utterance.voice = voice
     utterance.onend = () => resolve()
     utterance.onerror = () => resolve()
     synth.speak(utterance)
@@ -81,6 +75,9 @@ export function createSystemVoiceCallSpeaker(): VoiceCallSpeaker {
     async speak(text, signal, fallbackLanguage) {
       const lang = detectSpokenLanguage(text) ?? fallbackLanguage ?? getIntlLocale()
       const voice = pickVoice(await loadVoices(synth), lang)
+      if (!voice || signal.aborted) {
+        return
+      }
       const onAbort = (): void => synth.cancel()
       signal.addEventListener('abort', onAbort, { once: true })
       try {
@@ -88,7 +85,7 @@ export function createSystemVoiceCallSpeaker(): VoiceCallSpeaker {
           if (signal.aborted) {
             return
           }
-          await speakOne(synth, chunk, lang, voice)
+          await speakOne(synth, chunk, voice)
         }
       } finally {
         signal.removeEventListener('abort', onAbort)

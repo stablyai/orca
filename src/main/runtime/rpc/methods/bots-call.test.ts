@@ -1,11 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
-import { BOT_CALL_METHODS } from './bots-call'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LOOK_AROUND_REFUSAL, REPLY_ONLY_REFUSAL } from '../../../bots/bot-look-around-policy'
+import { BOT_CALL_METHODS, BOT_CALL_START_TIMEOUT_MS } from './bots-call'
 
-const { ring, answer, take, startInChatWindow } = vi.hoisted(() => ({
+const { ring, answer, take, showBotSessionTab, startInChatWindow } = vi.hoisted(() => ({
   ring: vi.fn(),
   answer: vi.fn(),
   take: vi.fn(),
+  showBotSessionTab: vi.fn(),
   startInChatWindow: vi.fn()
 }))
 
@@ -17,7 +18,9 @@ vi.mock('../../../bots/bot-session-tabs', () => ({
 vi.mock('../../../bots/bot-voice-call-ringer', () => ({
   botCallRinger: { reserve: () => true, ring, answer, take }
 }))
-vi.mock('../../../bots/bot-session-tab-show', () => ({ showBotSessionTab: async () => {} }))
+vi.mock('../../../bots/bot-session-tab-show', () => ({
+  showBotSessionTab: (...args: unknown[]) => showBotSessionTab(...args)
+}))
 vi.mock('../../../bots/bot-call-start-window', () => ({
   startBotCallInChatWindow: startInChatWindow
 }))
@@ -41,7 +44,10 @@ const CALL = {
   ) => Promise<unknown>
 }
 
-const BOTS = ['chat-a', 'chat-b', 'chat-look'].map((chat) => ({ id: `bot-${chat}`, name: chat }))
+const BOTS = ['chat-a', 'chat-b', 'chat-look', 'chat-tidy'].map((chat) => ({
+  id: `bot-${chat}`,
+  name: chat
+}))
 
 /** The context of a request whose session evidence names `evidenceSessionId`: the host checks that
  *  the session runs here, not who sent the request, so any local caller may name any live chat. */
@@ -51,7 +57,10 @@ function contextFor(evidenceSessionId: string | undefined) {
     orchestrationCaller: evidenceSessionId ? { sessionId: evidenceSessionId } : undefined,
     runtime: {
       bots: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS },
-      lookAround: { botOfLook: (id: string) => (id === 'chat-look' ? 'bot-chat-look' : null) },
+      lookAround: {
+        botOfLook: (id: string) => (id === 'chat-look' ? 'bot-chat-look' : null),
+        botOfTidyUp: (id: string) => (id === 'chat-tidy' ? 'bot-chat-tidy' : null)
+      },
       requireStore: () => ({ getSettings: () => ({ notifications: {} }) }),
       isWorkspaceNotificationMuted: () => false,
       dispatchOwnerNotice
@@ -106,10 +115,13 @@ describe('bots.call', () => {
     expect(ring).not.toHaveBeenCalled()
   })
 
-  it('refuses a look-around run and a session that is no bot’s chat', async () => {
+  it('refuses a look-around run, a tidy-up run, and a session that is no bot’s chat', async () => {
     await expect(
       CALL.handler({ botToken: 'token-chat-look', wait: false }, contextFor('chat-look').context)
     ).rejects.toThrow(LOOK_AROUND_REFUSAL)
+    await expect(
+      CALL.handler({ botToken: 'token-chat-tidy', wait: false }, contextFor('chat-tidy').context)
+    ).rejects.toThrow(REPLY_ONLY_REFUSAL)
     await expect(
       CALL.handler({ botToken: 'token-chat-a', wait: false }, contextFor('owner-shell').context)
     ).rejects.toThrow(NOT_FROM_A_BOT_CHAT)
@@ -138,7 +150,35 @@ const answerCall = BOT_CALL_METHODS[1].handler as (
 
 describe('bots.call.answer', () => {
   beforeEach(() => {
+    answer.mockReset()
+    take.mockReset()
+    showBotSessionTab.mockReset()
+    showBotSessionTab.mockResolvedValue(undefined)
     startInChatWindow.mockReset()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('refuses non-desktop callers before claiming or answering the ring', async () => {
+    for (const caller of [
+      { kind: 'local-cli' },
+      { kind: 'paired-device', deviceId: 'phone' },
+      undefined
+    ]) {
+      const { context } = answerContext()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test caller override.
+      const nonDesktop = { ...context, caller } as unknown as CallContext
+      await expect(answerCall({ callId: 'c', outcome: 'accepted' }, nonDesktop)).rejects.toThrow(
+        'forbidden'
+      )
+      await expect(answerCall({ callId: 'c', outcome: 'declined' }, nonDesktop)).rejects.toThrow(
+        'forbidden'
+      )
+    }
+    expect(take).not.toHaveBeenCalled()
+    expect(answer).not.toHaveBeenCalled()
   })
 
   it('starts an accepted call in the window that shows its chat, with the greeting the bot rang with', async () => {
@@ -166,5 +206,36 @@ describe('bots.call.answer', () => {
     ).rejects.toThrow("The bot's chat closed before the call could start.")
     // The bot hears the call went unanswered, so it may ring again.
     expect(settle).toHaveBeenCalledWith('missed')
+  })
+
+  it('bounds chat-open startup below the CLI deadline and ignores late completion', async () => {
+    vi.useFakeTimers()
+    let finishOpen: () => void = () => {}
+    showBotSessionTab.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishOpen = resolve
+        })
+    )
+    const settle = vi.fn()
+    take.mockReturnValue({
+      botId: 'bot-1',
+      sessionId: 'chat-1',
+      deadline: Date.now() + 10_000,
+      settle
+    })
+    const { context, focus } = answerContext()
+    const pending = answerCall({ callId: 'c', outcome: 'accepted' }, context)
+    const handled = expect(pending).rejects.toThrow(
+      "The bot's chat closed before the call could start."
+    )
+    await vi.advanceTimersByTimeAsync(BOT_CALL_START_TIMEOUT_MS)
+    await handled
+    expect(settle).toHaveBeenCalledWith('missed')
+    // Even if tab opening finishes after timeout, focus and start are never dispatched.
+    finishOpen()
+    await Promise.resolve()
+    expect(focus).not.toHaveBeenCalled()
+    expect(startInChatWindow).not.toHaveBeenCalled()
   })
 })

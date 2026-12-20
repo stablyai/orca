@@ -275,10 +275,13 @@ export function resetNativeChatReplyTargetsForTests(): void {
   listeners.clear()
 }
 
-/** The reply `text` quotes when sent: none for the chat's call (/call), which is no message. */
+/** The reply `text` quotes when sent: none for a top-level call (/call), which is no message. */
 export function readNativeChatReplyTargetFor(
   scopeKey: string,
-  text: string
+  text: string,
+  asMessage = false
 ): NativeChatReplyTarget | null {
-  return isNativeChatVoiceCallCommand(text) ? null : readNativeChatReplyTarget(scopeKey)
+  return !asMessage && isNativeChatVoiceCallCommand(text)
+    ? null
+    : readNativeChatReplyTarget(scopeKey)
 }

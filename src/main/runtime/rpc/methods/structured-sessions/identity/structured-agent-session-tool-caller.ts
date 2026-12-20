@@ -8,6 +8,7 @@ import {
   ORCA_AGENT_SESSION_ID_ENV
 } from '../../../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
+  beginChatCallTokenRequest,
   endChatCallToken,
   issueChatCallToken,
   sharedToolProcessCaller
@@ -36,9 +37,9 @@ export type ChatCallRelay = {
 }
 
 const chatCallRelay: ChatCallRelay = {
-  tokenOf: (botId) => botToolRelay.kept.tokenOf(botId),
-  // Only a bot with no token at all gets here, so no running chat's reach changes.
-  grantOwn: async (bot) => (await botToolRelay.grant(bot.id, { bot: botHomeFolder(bot) })).token
+  // Always defer to atomic commit-time grantIfAbsent so an intervening launch's host grant is kept.
+  tokenOf: () => null,
+  grantOwn: async (bot) => botToolRelay.kept.grantIfAbsent(bot.id, { bot: botHomeFolder(bot) })
 }
 
 /**
@@ -98,8 +99,9 @@ export const STRUCTURED_AGENT_SESSION_TOOL_CALLER_METHODS = [
     params: ChatCallTokenParams,
     handler: async (params, ctx): Promise<{ token: string | null }> => {
       assertDesktop(ctx)
+      const requestSeq = beginChatCallTokenRequest(params.sessionId)
       const { sessionId, caller } = await chatCallCaller(ctx.runtime, params.sessionId)
-      return { token: caller ? issueChatCallToken(sessionId, caller) : null }
+      return { token: caller ? issueChatCallToken(sessionId, caller, requestSeq) : null }
     }
   }),
   defineMethod({

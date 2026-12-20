@@ -66,6 +66,8 @@ describe('reply targets', () => {
     setNativeChatReplyTarget('scope-call', reply('r-call'))
     expect(readNativeChatReplyTargetFor('scope-call', ' /call ')).toBeNull()
     expect(readNativeChatReplyTargetFor('scope-call', '/voice call')).toBeNull()
+    // An interaction-mode prompt whose body is "/call" (e.g. "/plan /call") is a message, not a call.
+    expect(readNativeChatReplyTargetFor('scope-call', '/call', true)?.id).toBe('r-call')
     expect(readNativeChatReplyTargetFor('scope-call', '/call me later')?.id).toBe('r-call')
     expect(readNativeChatReplyTarget('scope-call')?.id).toBe('r-call')
   })

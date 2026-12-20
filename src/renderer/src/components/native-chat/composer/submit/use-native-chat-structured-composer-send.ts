@@ -156,7 +156,7 @@ export function useNativeChatStructuredComposerSend({
       // are a message.
       const reply =
         !hostCommand && !pickedModeSkill && classifySend(text) !== 'command'
-          ? readNativeChatReplyTargetFor(draftScopeKey, text)
+          ? readNativeChatReplyTargetFor(draftScopeKey, text, interactionPrefix !== null)
           : null
       if (reply) {
         const body = structuredTransport.addressReply?.(text, reply.groupBotId) ?? { text }

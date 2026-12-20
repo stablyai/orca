@@ -32,6 +32,7 @@ function BotIncomingCallCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const answered = useRef(false)
+  const [submitting, setSubmitting] = useState(false)
 
   const answer = useCallback(
     async (outcome: BotCallOutcome) => {
@@ -39,10 +40,24 @@ function BotIncomingCallCard({
         return
       }
       answered.current = true
-      onAnswered(call.callId)
+      if (outcome === 'missed') {
+        onAnswered(call.callId)
+        try {
+          await callBotRpc(LOCAL_HOST, 'bots.call.answer', { callId: call.callId, outcome })
+        } catch {
+          // Best effort: the host keeps its own missed deadline.
+        }
+        return
+      }
+      setSubmitting(true)
       try {
         await callBotRpc(LOCAL_HOST, 'bots.call.answer', { callId: call.callId, outcome })
+        onAnswered(call.callId)
       } catch {
+        // Keep the card retryable when the RPC failed before reaching the host (if the host already
+        // ended the ring, bots:callEnded clears the card).
+        answered.current = false
+        setSubmitting(false)
         if (outcome === 'accepted') {
           toast.error(
             t('bots.call.openFailed', "Couldn't open {{bot}}'s chat.", { bot: call.botName })
@@ -80,11 +95,16 @@ function BotIncomingCallCard({
           </div>
         </div>
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={() => void answer('declined')}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={submitting}
+            onClick={() => void answer('declined')}
+          >
             <PhoneOff />
             {t('bots.call.decline', 'Decline')}
           </Button>
-          <Button size="sm" onClick={() => void answer('accepted')}>
+          <Button size="sm" disabled={submitting} onClick={() => void answer('accepted')}>
             <Phone />
             {t('bots.call.accept', 'Accept')}
           </Button>

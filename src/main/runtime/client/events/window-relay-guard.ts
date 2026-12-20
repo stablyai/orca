@@ -126,7 +126,8 @@ export const DESKTOP_CHANNEL_TABLE: Readonly<Record<string, DesktopChannelRow>> 
   'agentStatus:set': { kind: 'notice', fields: [] },
   'agentStatus:clear': { kind: 'notice', fields: [] },
   'agentStatus:migrationUnsupported': { kind: 'notice', fields: [] },
-  'agentStatus:migrationUnsupportedClear': { kind: 'notice', fields: [] }
+  'agentStatus:migrationUnsupportedClear': { kind: 'notice', fields: [] },
+  'bots:startCall': { kind: 'act', fields: ['worktreeId'] }
 }
 
 /** The teammate's workspace a relay names, or null when every target is the window's. */
