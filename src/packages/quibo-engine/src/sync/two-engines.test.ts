@@ -70,7 +70,11 @@ async function createMachine(id: string, central: TemporaryDatabase) {
     host: '127.0.0.1',
     port: 0,
     runner: 'fake' as const,
-    options: { dispatcher: { machineId: id, intervalMs: 100, maxConcurrent: 10 } }
+    options: {
+      dispatcher: { machineId: id, intervalMs: 100, maxConcurrent: 10 },
+      // Faster than sync, so recovery meets copies that are behind.
+      recovery: { intervalMs: 50 }
+    }
   }
   await prepareCentralCopy(local.db, config, config.centralDsn)
   await local.db.query(
@@ -170,6 +174,25 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('two engines and one central databas
     await vi.waitFor(() => expect(a.runs.length + b.runs.length).toBe(5), WAIT)
     const started = [...a.runs, ...b.runs].map((run) => run.ticketId)
     expect(started.sort()).toEqual([...shared, offline].sort())
+  }, 90_000)
+
+  // Several real dispatch, lease and sync rounds against Postgres.
+  it('leaves a finished ticket alone while the other machine still sees it running', async () => {
+    await a.engine.start()
+    const id = await newTicket(a)
+    await vi.waitFor(() => expect(a.runs).toHaveLength(1), WAIT)
+    await b.engine.start()
+    await sees(b, id, { status: 'running' })
+    a.runs[0]!.finish()
+    await sees(b, id, { status: 'done' })
+
+    await vi.waitFor(
+      async () => expect(await b.engine.dispatcher.waitingToSync(owner)).toBe(0),
+      WAIT
+    )
+    expect(
+      await central.db.query(`SELECT data FROM events WHERE type = 'ticket.conflict'`)
+    ).toEqual([])
   }, 90_000)
 
   /** A runs a ticket, drops offline past its lease, and B takes the ticket over. */
