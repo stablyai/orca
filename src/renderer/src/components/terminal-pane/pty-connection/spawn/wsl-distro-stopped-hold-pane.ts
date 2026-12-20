@@ -34,7 +34,10 @@ export function wslRestoreStartArgs(
  * A restored pane's fresh start, passive unless the user's own act brought it here: main holds it
  * while the distro is stopped, and the pane waits for Start, which runs it as the user's.
  */
-export function passiveFreshStartOptions(session: ConnectPanePtySession): FreshSpawnOptions {
+export function passiveFreshStartOptions(
+  session: ConnectPanePtySession,
+  start: () => Promise<unknown> = () => session.startFreshSpawn()
+): FreshSpawnOptions {
   if (wslRestoreStartArgs(session, false).wslPassiveRestore !== true) {
     return {}
   }
@@ -42,7 +45,7 @@ export function passiveFreshStartOptions(session: ConnectPanePtySession): FreshS
     onPassiveWslHold: (message) => {
       const hold = parseWslDistroHold(message)
       if (hold) {
-        holdForStoppedWslDistro(session, null, hold, () => session.startFreshSpawn())
+        holdForStoppedWslDistro(session, null, hold, start)
       }
       return hold !== null
     }

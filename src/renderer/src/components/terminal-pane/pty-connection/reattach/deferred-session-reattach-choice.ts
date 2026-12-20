@@ -15,6 +15,7 @@ import { startPaneThroughMainThenAttach } from '../spawn/main-pane-start-request
 import { attachMainStartedPane } from '../attach/main-pane-attach'
 import { passiveFreshStartOptions } from '../spawn/wsl-distro-stopped-hold-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { FreshSpawnOptions } from '../startup/fresh-spawn-types'
 
 export function attachExistingLivePanePty(
   session: ConnectPanePtySession,
@@ -81,6 +82,11 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
       : null
 
   const restoredSessionId = restoredPtyId ?? null
+  // Only a saved leaf or sleep note proves a restore; a new tab or split is the user's act (#35813).
+  const restoredStartOptions = (start?: () => Promise<unknown>): FreshSpawnOptions =>
+    restoredPtyId !== null || resumesFromSleepingNote
+      ? passiveFreshStartOptions(session, start)
+      : {}
   const sleptRemoteRuntimeSessionId =
     restoredSessionId && isRemoteRuntimePtyId(restoredSessionId) && resumesFromSleepingNote
       ? restoredSessionId
@@ -164,7 +170,7 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
       const pendingGeneration = pendingSpawnGenerationByPaneKey.get(session.pendingSpawnKey)
       if (pendingGeneration !== undefined && pendingGeneration !== session.tabGeneration) {
         recordPtyConnectDiagnostic(`pane=${session.pane.id} -> STALE PENDING SPAWN`)
-        session.startFreshSpawn()
+        session.startFreshSpawn(undefined, restoredStartOptions())
         scheduleRuntimeGraphSync()
         return
       }
@@ -185,9 +191,13 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
               )
             }
             if (sleptRemoteColdRestoreStartup || resumesFromSleepingNote) {
-              session.startFreshColdRestoreAgentResume(sleptRemoteColdRestoreStartup ?? undefined)
+              const startup = sleptRemoteColdRestoreStartup ?? undefined
+              session.startFreshColdRestoreAgentResume(
+                startup,
+                restoredStartOptions(() => session.startFreshColdRestoreAgentResume(startup))
+              )
             } else {
-              session.startFreshSpawn()
+              session.startFreshSpawn(undefined, restoredStartOptions())
             }
             return
           }
@@ -213,7 +223,11 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
     } else {
       if (sleptRemoteColdRestoreStartup || resumesFromSleepingNote) {
         recordPtyConnectDiagnostic(`pane=${session.pane.id} -> FRESH SPAWN`)
-        session.startFreshColdRestoreAgentResume(sleptRemoteColdRestoreStartup ?? undefined)
+        const startup = sleptRemoteColdRestoreStartup ?? undefined
+        session.startFreshColdRestoreAgentResume(
+          startup,
+          restoredStartOptions(() => session.startFreshColdRestoreAgentResume(startup))
+        )
       } else if (mainStartsLocalPane(session)) {
         // An unbound pane main holds (restored, reloaded, main's first tab): main starts it.
         attachMainStartedPane(session)
@@ -223,11 +237,7 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
         void startPaneThroughMainThenAttach(session, () => session.startFreshSpawn())
       } else {
         recordPtyConnectDiagnostic(`pane=${session.pane.id} -> FRESH SPAWN`)
-        // A restored pane's start is passive unless the user's own act brought it here (E9).
-        session.startFreshSpawn(
-          undefined,
-          session.deps.restoredLeafId ? passiveFreshStartOptions(session) : {}
-        )
+        session.startFreshSpawn(undefined, restoredStartOptions())
       }
     }
   }
