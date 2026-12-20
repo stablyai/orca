@@ -51,8 +51,15 @@ export function botGroupMemberSetupError(bot: Bot, error: unknown): BotFailureEr
         return new BotFailureError('groupBotHomeFolderInaccessible', { name: bot.name }, extra)
       }
     }
+    const agentName = tuiAgentDisplayName(bot.agent)
+    if (refusal.details?.reason === 'cliMissing' && agentName) {
+      return new BotFailureError(
+        'groupBotAgentMissing',
+        { name: bot.name, agent: agentName },
+        extra
+      )
+    }
     if (!isGenericGroupUnsupportedRefusal(refusal)) {
-      const agentName = tuiAgentDisplayName(bot.agent)
       const cause = agentSessionRefusalCauseParts(
         agentSessionRefusalFailure(refusal),
         agentName ? { agentName } : {}

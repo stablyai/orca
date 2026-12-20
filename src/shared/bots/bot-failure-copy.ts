@@ -80,8 +80,10 @@ export const BOT_FAILURE_COPY = {
   groupBotWorkspaceMissing: "Unable to find {{name}}'s workspace.",
   groupBotHomeFolderMissing: "Unable to find {{name}}'s home folder.",
   groupBotHomeFolderInaccessible: "Unable to access {{name}}'s home folder.",
+  groupBotAgentMissing:
+    'Unable to find {{agent}} for {{name}}. Install it, or check its Command in Settings → Agents.',
   groupBotSessionRefused: 'Unable to set up {{name}}. {{reason}}',
-  groupBotSetupFailed: 'Unable to set up {{name}} for this group.',
+  groupBotSetupFailed: 'Unable to add {{name}} to this group.',
   groupLocalOnly: 'Groups currently support bots on this local execution host only.',
   groupChanged: 'The group changed. Reopen this dialog and try again.',
   groupReplierGone: 'Choose a current member in Room replies.',

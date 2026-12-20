@@ -1,5 +1,6 @@
 import { missingText, suggestGroupName } from './bot-group-pick-copy'
-import { botGroupSaveError, type BotGroupSaveError } from './bot-presentation'
+import { botGroupSaveError } from './bot-presentation'
+import { TriangleAlert } from 'lucide-react'
 import { botRefKey } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
@@ -92,7 +93,8 @@ export function BotGroupMembersDialog({
   const [popped, setPopped] = useState<string | null>(null)
   const purposes = useBotPurposes()
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<BotGroupSaveError | null>(null)
+  // The failing bot's key marks its row.
+  const [error, setError] = useState<{ message: string; botKey?: string } | null>(null)
   const deleteGroup = useBotGroupDelete()
   const defaultKey =
     group?.replyMode.kind === 'bot'
@@ -170,6 +172,7 @@ export function BotGroupMembersDialog({
         showHost={group !== undefined && manyHosts}
         hostLabel={hostLabel}
         compact={!group}
+        failed={error?.botKey === key}
         onToggle={() => toggle(bot)}
       />
     )
@@ -206,13 +209,11 @@ export function BotGroupMembersDialog({
         openCreatedBotGroup(saved)
       }
     } catch (error) {
-      setError(
-        botGroupSaveError(error, {
-          editing: group !== undefined,
-          needsReplacement:
-            picked.length <= (group ? 1 : 2) || (canMix && hostedHere && local.length <= 1)
-        })
-      )
+      const { message, botId } = botGroupSaveError(error, {
+        needsReplacement:
+          picked.length <= (group ? 1 : 2) || (canMix && hostedHere && local.length <= 1)
+      })
+      setError({ message, botKey: botId && botRefKey({ hostId: host.hostId, id: botId }) })
       setSaving(false)
     }
   }
@@ -361,16 +362,13 @@ export function BotGroupMembersDialog({
         </p>
       ) : null}
       {error ? (
-        error.kind === 'member' ? (
-          <div role="alert" className="grid gap-0.5">
-            <p className="text-sm font-medium text-destructive">{error.heading}</p>
-            <p className="text-sm text-foreground wrap-anywhere">{error.body}</p>
-          </div>
-        ) : (
-          <p role="alert" className="text-sm text-destructive wrap-anywhere">
-            {error.message}
-          </p>
-        )
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-destructive/40 px-2.5 py-1.5 text-xs"
+        >
+          <TriangleAlert className="mt-px size-3.5 shrink-0 text-destructive" aria-hidden />
+          <span className="min-w-0 flex-1 wrap-anywhere">{error.message}</span>
+        </div>
       ) : null}
       <DialogFooter
         className={group ? 'items-center' : 'shrink-0 flex-row flex-wrap items-center justify-end'}
@@ -410,4 +408,3 @@ export function BotGroupMembersDialog({
     </Dialog>
   )
 }
-

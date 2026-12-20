@@ -67,6 +67,7 @@ export function botFailureOf(error: unknown): BotFailure | null {
 }
 
 const GROUP_MEMBER_FAILURE_CODES: ReadonlySet<BotFailureCode> = new Set([
+  'groupBotAgentMissing',
   'groupBotWorkspaceMissing',
   'groupBotHomeFolderMissing',
   'groupBotHomeFolderInaccessible',
@@ -124,35 +125,35 @@ export function botErrorText(error: unknown): string {
   return text.trim() || translate('bots.errors.generic', 'Something went wrong. Try again.')
 }
 
-export type BotGroupSaveError =
-  | { kind: 'member'; heading: string; body: string }
-  | { kind: 'plain'; message: string }
+export type BotGroupSaveError = { message: string; botId?: string }
 
-/** Formats a group create/update failure for the member picker: member-setup failures show an
- *  operation heading and picker-local next step; unrelated errors keep their existing path. */
+/** A group create/update failure for the member picker: a member's setup failure names the bot
+ *  and the next step there, and `botId` marks its row; other errors keep the host's words. */
 export function botGroupSaveError(
   error: unknown,
-  options: { editing: boolean; needsReplacement: boolean }
+  options: { needsReplacement: boolean }
 ): BotGroupSaveError {
-  const heading = options.editing
-    ? translate('bots.groups.saveFailedHeading', "Couldn't save group")
-    : translate('bots.groups.createFailedHeading', "Couldn't create group")
   const failure = botFailureOf(error)
   if (failure && GROUP_MEMBER_FAILURE_CODES.has(failure.code)) {
     const explanation = botFailureMessage(error) ?? botFailureText(failure, translate)
-    const botName = typeof failure.params?.name === 'string' ? failure.params.name : null
-    const nextStep = !botName
-      ? translate('bots.groups.chooseAnotherBot', 'Choose another bot.')
-      : options.needsReplacement
-        ? translate(
-            'bots.groups.replaceBotToContinue',
-            'Replace {{name}} with another bot to continue.',
-            { name: botName }
-          )
-        : translate('bots.groups.deselectBotToContinue', 'Deselect {{name}} to continue.', {
-            name: botName
-          })
-    return { kind: 'member', heading, body: joinSentences([explanation, nextStep]) }
+    const data = error instanceof RuntimeRpcCallError ? error.response.error.data : undefined
+    const botId =
+      typeof data === 'object' && data !== null && 'botId' in data && typeof data.botId === 'string'
+        ? data.botId
+        : undefined
+    // Installing the agent is the fix there, so it gets no pick step.
+    const nextStep =
+      failure.code === 'groupBotAgentMissing'
+        ? ''
+        : typeof failure.params?.name !== 'string'
+          ? translate('bots.groups.chooseAnotherBot', 'Choose another bot.')
+          : options.needsReplacement
+            ? translate('bots.groups.replaceBotToContinue', 'Replace the bot to continue.')
+            : translate('bots.groups.deselectBotToContinue', 'Deselect the bot to continue.')
+    return {
+      message: joinSentences([explanation, nextStep]),
+      ...(botId ? { botId } : {})
+    }
   }
   if (!failure) {
     const refusal = readAgentSessionErrorRefusal(error)
@@ -164,10 +165,10 @@ export function botGroupSaveError(
           'Unable to set up a selected bot for this group.'
         )
       const nextStep = translate('bots.groups.chooseAnotherBot', 'Choose another bot.')
-      return { kind: 'member', heading, body: joinSentences([explanation, nextStep]) }
+      return { message: joinSentences([explanation, nextStep]) }
     }
   }
-  return { kind: 'plain', message: botErrorText(error) }
+  return { message: botErrorText(error) }
 }
 
 // A sentence for people: capital first, end punctuation, and no snake_case code inside.

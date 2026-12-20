@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { TriangleAlert } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import type { Bot } from '../../../../shared/bot-types'
@@ -20,6 +21,7 @@ export function BotGroupMemberRow({
   hostLabel,
   compact,
   describedBy,
+  failed,
   onToggle
 }: {
   bot: Bot
@@ -33,6 +35,8 @@ export function BotGroupMemberRow({
   compact: boolean
   /** Why it can't be picked. */
   describedBy?: string
+  /** This bot is why the last save failed. */
+  failed?: boolean
   onToggle: () => void
 }): React.JSX.Element {
   return (
@@ -56,6 +60,9 @@ export function BotGroupMemberRow({
       on={on}
       pop={pop}
       indicator={compact ? 'checkbox' : 'badge'}
+      nameBadge={
+        failed ? <TriangleAlert className="size-3.5 shrink-0 text-destructive" aria-hidden /> : null
+      }
       trailing={showHost ? <MemberHost hostId={bot.hostId} /> : null}
     />
   )
