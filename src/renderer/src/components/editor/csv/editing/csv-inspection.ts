@@ -42,25 +42,46 @@ type CsvInspectionView = {
   inspectionRows: readonly number[] | null
 }
 
-/** Changing the delimiter can split a quoted multiline record or merge fields. */
-function sameCsvRecord(before: CsvTextDocument, after: CsvTextDocument, index: number): boolean {
+/** Cell values alone decide a reload; byte offsets shift with unrelated text. */
+function sameCsvCells(before: CsvTextDocument, after: CsvTextDocument, index: number): boolean {
   const cells = before.rows[index]
   const parsed = after.rows[index]
   return (
     !!cells &&
     !!parsed &&
-    before.starts[index] === after.starts[index] &&
-    before.ends[index] === after.ends[index] &&
     cells.length === parsed.length &&
     cells.every((value, column) => parsed[column] === value)
   )
 }
 
+/** Changing the delimiter can split a quoted multiline record or merge fields. */
+function sameCsvRecord(before: CsvTextDocument, after: CsvTextDocument, index: number): boolean {
+  return (
+    !!before.rows[index] &&
+    !!after.rows[index] &&
+    before.starts[index] === after.starts[index] &&
+    before.ends[index] === after.ends[index] &&
+    sameCsvCells(before, after, index)
+  )
+}
+
+/** Whether a replacement re-parsed to the exact same records, modulo line endings. */
+function sameCsvRows(before: CsvTextDocument, after: CsvTextDocument): boolean {
+  return (
+    before.rows.length === after.rows.length &&
+    before.rows.every((_, index) => sameCsvCells(before, after, index))
+  )
+}
+
+/** Sources this editor committed itself, so its own replacements stay apart from reloads. */
+const EMPTY_COMMITTED_SOURCES: ReadonlySet<string> = new Set()
+
 /** Keep a selected record attached to its source row as the view changes. */
 export function remapCsvInspectionSelection(
   selection: CsvCellSelection | null,
   { document: before, inspectionRows: previous }: CsvInspectionView,
-  { document: after, inspectionRows: next }: CsvInspectionView
+  { document: after, inspectionRows: next }: CsvInspectionView,
+  committed: ReadonlySet<string> = EMPTY_COMMITTED_SOURCES
 ): CsvCellSelection | null {
   if (!selection) {
     return null
@@ -72,6 +93,28 @@ export function remapCsvInspectionSelection(
     }
     for (let row = firstRow; row <= lastRow; row++) {
       if (!sameCsvRecord(before, after, csvSourceRow(row, previous))) {
+        return null
+      }
+    }
+  } else if (
+    before &&
+    after &&
+    before !== after &&
+    !committed.has(after.source) &&
+    !sameCsvRows(before, after)
+  ) {
+    // The document was replaced without a delimiter change: reloaded from disk, or this is a
+    // commit landing here. A commit keeps its selection (main behavior); a reload keeps it
+    // only while its rows are still the records the user picked.
+    if (lastColumn >= after.columnCount) {
+      return null
+    }
+    for (let row = firstRow; row <= lastRow; row++) {
+      const source = csvSourceRow(row, previous)
+      if (source === 0) {
+        continue
+      }
+      if (source <= 0 || !sameCsvCells(before, after, source)) {
         return null
       }
     }

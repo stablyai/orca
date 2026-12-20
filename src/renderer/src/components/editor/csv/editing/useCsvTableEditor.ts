@@ -44,11 +44,12 @@ export function useCsvTableEditor({
   const ownerId = useId()
   const [selected, setSelected] = useState<CsvCellSelection | null>(null)
   const [focusVersion, setFocusVersion] = useState(0)
+  const [committed, setCommitted] = useState<ReadonlySet<string>>(() => new Set())
   const [selectionView, setSelectionView] = useState({ document, inspectionRows })
   if (selectionView.inspectionRows !== inspectionRows || selectionView.document !== document) {
     const view = { document, inspectionRows }
     setSelectionView(view)
-    const next = remapCsvInspectionSelection(selected, selectionView, view)
+    const next = remapCsvInspectionSelection(selected, selectionView, view, committed)
     setSelected(next)
     if (next && next.focus.row !== selected?.focus.row) {
       setFocusVersion((version) => version + 1)
@@ -109,6 +110,9 @@ export function useCsvTableEditor({
         source = mutateCsvTextDocument(next, mutation)
       }
       if (source !== document.source) {
+        // The trail resets from the newest source: a replacement a later commit retired can
+        // never be committed again, so the set stays bounded.
+        setCommitted(new Set([source]))
         onContentChange(source)
         onStructureChange(mutation ?? cellMutation)
         if (mutation?.kind === 'move-column') {
