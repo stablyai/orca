@@ -91,6 +91,7 @@ export async function readAgentCliVersion(
     return { version: null, started: false }
   }
   let result
+  const finished = operation?.probeStarted?.()
   let terminated = false
   let release: (() => void) | undefined
   try {
@@ -134,6 +135,7 @@ export async function readAgentCliVersion(
     warnRefused(input.program, `did not start (${String(error)})`)
     return { version: null, started: false }
   } finally {
+    finished?.()
     const reason: unknown = operation?.signal?.reason
     if (!terminated && reason instanceof AgentModelCatalogRestart) {
       release = reason.hold()

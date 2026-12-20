@@ -197,7 +197,12 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
             }
             return { models, origin: 'probe', ...(configured ? { configured } : {}) }
           },
-          { label: 'pi', signal: options?.signal, timeoutMs: null }
+          {
+            label: 'pi',
+            signal: options?.signal,
+            timeoutMs: null,
+            probeStarted: operation?.probeStarted
+          }
         )
         if (success.models.length === 0) {
           throw new Error('pi listed no models')

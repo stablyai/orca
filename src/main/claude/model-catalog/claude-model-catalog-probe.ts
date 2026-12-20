@@ -243,6 +243,7 @@ export function createClaudeModelCatalogProbe(
                 ),
                 signal,
                 timeoutMs: null,
+                probeStarted: runOperation?.probeStarted,
                 onOutput: (chunk) => {
                   const lines = chunk.split('\n')
                   incomplete.push(lines[0])

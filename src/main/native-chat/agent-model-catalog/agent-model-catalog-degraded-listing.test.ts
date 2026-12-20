@@ -143,7 +143,7 @@ it('a retry drops unpublished rows of the stopped probe and keeps both readers',
     const stopped = Promise.withResolvers<{ models: typeof FULL; origin: 'probe' }>()
     let retrying = false
     const read = () =>
-      store.refresh('fp', 'antigravity', (_models, _owner, progress) => {
+      store.refresh('fp', 'antigravity', (_models, owner, progress) => {
         if (retrying) {
           return Promise.resolve({ models: FULL, origin: 'probe' })
         }
@@ -151,8 +151,19 @@ it('a retry drops unpublished rows of the stopped probe and keeps both readers',
           () => ({ models: DEGRADED, origin: 'probe' }),
           () => true
         )
-        started.resolve()
-        return stopped.promise
+        return runAgentModelCatalogSession(
+          () => ({ close: async () => ({ root: 'exited', tree: null }) }),
+          async () => {
+            started.resolve()
+            return stopped.promise
+          },
+          {
+            label: 'antigravity',
+            signal: owner.signal,
+            probeStarted: owner.probeStarted,
+            timeoutMs: null
+          }
+        )
       })
     const first = read()
     await started.promise
@@ -195,7 +206,12 @@ it('does not replace a listing when its agent received a kill but never confirme
             opened.resolve()
             return new Promise<never>(() => {})
           },
-          { label: 'antigravity', signal: owner.signal, timeoutMs: null }
+          {
+            label: 'antigravity',
+            signal: owner.signal,
+            probeStarted: owner.probeStarted,
+            timeoutMs: null
+          }
         )
       })
     const listing = read()

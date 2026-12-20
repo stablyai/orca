@@ -1,3 +1,5 @@
+import { recheckProviderDescendants } from '../../provider-process/provider-process-teardown'
+import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
 import type { StructuredAgentResolutionOperation } from '../agent-launch/structured-agent-command-resolution'
 import type { AgentModelCatalogProgress } from './agent-model-catalog-discovery'
 import type { AgentModelCatalogSuccess } from './agent-model-catalog-entry'
@@ -14,7 +16,7 @@ type Observation = {
 
 /** The abort reason travels through composed signals, including the ACP launch gate. */
 export class AgentModelCatalogRestart extends AgentModelCatalogListingStoppedError {
-  private readonly pending = new Set<() => void>()
+  private readonly pending = new Map<() => void, (() => Promise<boolean>) | null>()
 
   constructor(private readonly finished: () => void) {
     super('Model listing restart requested')
@@ -24,13 +26,43 @@ export class AgentModelCatalogRestart extends AgentModelCatalogListingStoppedErr
     return this.pending.size > 0
   }
 
-  waitForExit(result: unknown, onExit: (release: () => void) => void): void {
+  get waitingForExit(): boolean {
+    return Array.from(this.pending.values()).includes(null)
+  }
+
+  async recheck(): Promise<void> {
+    for (const [release, verify] of this.pending) {
+      if (await verify?.()) {
+        release()
+      }
+    }
+    if (this.blocked) {
+      throw new Error('Previous model listing has not exited')
+    }
+  }
+
+  waitForExit(connection: AgentModelCatalogProbeConnection, closed: unknown): void {
+    const result = connection.lastCloseResult ?? closed
     const evidence = result && typeof result === 'object' ? result : null
-    if (evidence && 'tree' in evidence && evidence.tree != null && evidence.tree !== 'exited') {
-      // A later root exit alone cannot settle a separately observed tree.
-      this.hold()
-    } else if (!evidence || !('root' in evidence) || evidence.root !== 'exited') {
-      onExit(this.hold())
+    const rootExited = evidence && 'root' in evidence && evidence.root === 'exited'
+    const treePending =
+      evidence && 'tree' in evidence && evidence.tree != null && evidence.tree !== 'exited'
+    if (rootExited && !treePending) {
+      return
+    }
+    const release = this.hold()
+    const afterExit = () => {
+      const proof = connection.lastCloseResult
+      if (!treePending || proof?.tree === 'exited') {
+        release()
+      } else if (proof?.[recheckProviderDescendants]) {
+        this.pending.set(release, proof[recheckProviderDescendants])
+      }
+    }
+    if (rootExited) {
+      afterExit()
+    } else {
+      connection.onExit?.(afterExit)
     }
   }
 
@@ -40,19 +72,41 @@ export class AgentModelCatalogRestart extends AgentModelCatalogListingStoppedErr
         this.finished()
       }
     }
-    this.pending.add(release)
+    this.pending.set(release, null)
     return release
   }
 }
 
+export type AgentModelCatalogProbeConnection = {
+  readonly lastCloseResult?: ProviderProcessCloseResult | null
+  onExit?(listener: () => void): void
+  close(): Promise<unknown>
+}
+
+export async function closeCatalogProbe(
+  connection: AgentModelCatalogProbeConnection,
+  signal?: AbortSignal
+): Promise<void> {
+  let closed: unknown
+  try {
+    closed = await connection.close()
+  } finally {
+    const reason: unknown = signal?.reason
+    if (reason instanceof AgentModelCatalogRestart) {
+      reason.waitForExit(connection, closed)
+    }
+  }
+}
+
 /** One listing's successive processes: a restart replaces only the process, never its readers. */
-export function createAgentModelCatalogAttempts(stopping: Set<string>, fingerprint: string) {
-  let attempt: { startedAt: number; restart: () => void } | undefined
+export function createAgentModelCatalogAttempts(
+  stopping: Map<string, AgentModelCatalogRestart>,
+  fingerprint: string
+) {
+  let retry: (() => void) | undefined
   return {
     restartIfSlow(): void {
-      if (attempt && Date.now() - attempt.startedAt >= AGENT_MODEL_CATALOG_SLOW_LISTING_MS) {
-        attempt.restart()
-      }
+      retry?.()
     },
     async run(input: {
       stopped: AbortSignal
@@ -68,22 +122,32 @@ export function createAgentModelCatalogAttempts(stopping: Set<string>, fingerpri
       for (;;) {
         const restart = new AbortController()
         let release: (() => void) | undefined
-        attempt = {
-          startedAt: Date.now(),
-          restart: () => {
-            if (restart.signal.aborted) {
-              return
-            }
-            // Invalidation can retire this listing before its processes finish closing.
-            stopping.add(fingerprint)
-            const reason = new AgentModelCatalogRestart(() => stopping.delete(fingerprint))
-            release = reason.hold()
-            input.defer(undefined)
-            restart.abort(reason)
-          }
-        }
         const signal = AbortSignal.any([input.stopped, restart.signal])
         const current = (): boolean => input.current() && !signal.aborted
+        let running = 0
+        let startedAt = 0
+        const probeStarted = () => {
+          running++
+          startedAt = Date.now()
+          return () => {
+            running--
+          }
+        }
+        retry = () => {
+          if (
+            !current() ||
+            running !== 1 ||
+            Date.now() - startedAt < AGENT_MODEL_CATALOG_SLOW_LISTING_MS
+          ) {
+            return
+          }
+          // Invalidation can retire this listing before its processes finish closing.
+          const reason = new AgentModelCatalogRestart(() => stopping.delete(fingerprint))
+          stopping.set(fingerprint, reason)
+          release = reason.hold()
+          input.defer(undefined)
+          restart.abort(reason)
+        }
         const progress: AgentModelCatalogProgress = Object.assign(
           (success: AgentModelCatalogSuccess, accountKnown?: boolean) => {
             if (current()) {
@@ -100,7 +164,7 @@ export function createAgentModelCatalogAttempts(stopping: Set<string>, fingerpri
           }
         )
         try {
-          const success = await input.list({ current, signal }, progress)
+          const success = await input.list({ current, signal, probeStarted }, progress)
           if (!restart.signal.aborted || !input.current()) {
             return success
           }
@@ -109,7 +173,7 @@ export function createAgentModelCatalogAttempts(stopping: Set<string>, fingerpri
             throw error
           }
         } finally {
-          attempt = undefined
+          retry = undefined
           release?.()
         }
         const reason: unknown = restart.signal.reason

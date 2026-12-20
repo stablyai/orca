@@ -5,7 +5,10 @@ import {
   agentModelCatalogProbeUnavailability,
   AgentModelCatalogListingStoppedError
 } from './agent-model-catalog-failures'
-import { createAgentModelCatalogAttempts } from './agent-model-catalog-attempts'
+import {
+  createAgentModelCatalogAttempts,
+  type AgentModelCatalogRestart
+} from './agent-model-catalog-attempts'
 import type { AgentModelCatalogListingWaiters } from './agent-model-catalog-listing-waiters'
 import type {
   AgentModelCatalogEntry,
@@ -98,7 +101,7 @@ export function refreshAgentModelCatalogListing(input: {
   budget?: AgentModelCatalogListingBudget
   refreshes: Map<string, InFlightListing>
   listingWaiters: AgentModelCatalogListingWaiters
-  stopping: Set<string>
+  stopping: Map<string, AgentModelCatalogRestart>
   failed: (error: unknown) => void
   writeSuccess: (
     fingerprint: string,
@@ -119,7 +122,8 @@ export function refreshAgentModelCatalogListing(input: {
     demandAgentModelEfforts(existing, input.selectedModel, input.maxTargets)
     return existing.promise
   }
-  if (input.stopping.has(fingerprint)) {
+  const prior = input.stopping.get(fingerprint)
+  if (prior?.waitingForExit) {
     return Promise.resolve(null)
   }
   const result = Promise.withResolvers<AgentModelCatalogEntry | null>()
@@ -241,6 +245,9 @@ export function refreshAgentModelCatalogListing(input: {
       publish(observation.read(), true)
     }
     try {
+      if (prior) {
+        await prior.recheck()
+      }
       release = await admission?.acquire(0, stopped.signal)
       if (!current()) {
         span.end()

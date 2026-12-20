@@ -5,7 +5,11 @@ import {
   PROVIDER_SUPERVISOR_MAX_STOP_MS,
   PROVIDER_SUPERVISOR_REAP_NOW_SIGNAL
 } from './provider-process-supervisor'
-import type { ProviderProcessTeardownVerdict } from './provider-process-teardown'
+import {
+  recheckProviderDescendants,
+  type ProviderDescendantCheck,
+  type ProviderProcessTeardownVerdict
+} from './provider-process-teardown'
 
 export type ProviderProcessTree = {
   capture(): Promise<void>
@@ -42,7 +46,7 @@ export type ProviderProcessCloseInput = {
 /** 'brief' is for a stop the user is waiting on; providers without a SIGTERM ladder may ignore it. */
 export type ProviderProcessCloseOptions = { grace?: 'brief' }
 
-export type ProviderProcessCloseResult = {
+export type ProviderProcessCloseResult = ProviderDescendantCheck & {
   root: DescendantTreeVerdict
   /** Null when this close made no observation of the descendants. */
   tree: DescendantTreeVerdict | null
@@ -107,6 +111,7 @@ export async function closeProviderProcess(
   }
   let reaped = false
   let fallbackTree: DescendantTreeVerdict | null = null
+  let recheck: ProviderDescendantCheck[typeof recheckProviderDescendants]
   let killDelivered = false
   if (input.rootVerdict() !== 'exited') {
     await waitForGracefulExit(input, signalled)
@@ -117,8 +122,13 @@ export async function closeProviderProcess(
         await tree.reap()
       } else {
         const verdict = await input.terminateTree()
-        fallbackTree = typeof verdict === 'object' && verdict ? verdict.tree : verdict
-        killDelivered = typeof verdict === 'object' && verdict !== null
+        if (verdict && typeof verdict === 'object') {
+          fallbackTree = verdict.tree
+          killDelivered = verdict.killDelivered === true
+          recheck = verdict[recheckProviderDescendants]
+        } else {
+          fallbackTree = verdict
+        }
       }
       await waitForProcessExitUntil(input.exitPromise, policy.forcedExitMs)
     }
@@ -137,6 +147,7 @@ export async function closeProviderProcess(
   return {
     root: input.rootVerdict(),
     tree: tree ? tree.treeVerdict : fallbackTree,
+    ...(recheck ? { [recheckProviderDescendants]: recheck } : {}),
     ...(tree?.killDelivered || killDelivered ? { killDelivered: true } : {})
   }
 }

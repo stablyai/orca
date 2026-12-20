@@ -143,7 +143,8 @@ export function createAcpModelCatalogProbe(
           }
           // Chats send this identity, and some servers list models only to clients they allowlist.
           const connectionOptions = { clientInfo: acpClientInfo(spec) }
-          const run = { label: spec.agent, signal: gate.signal, timeoutMs: null }
+          const probeStarted = operation?.probeStarted
+          const run = { label: spec.agent, signal: gate.signal, timeoutMs: null, probeStarted }
           // OMP records every model switch as account usage; starting on the picked model records none.
           const launchedModel =
             spec.launchesWithModel && usesModelSpecificAcpEfforts(spec.agent)
@@ -158,7 +159,7 @@ export function createAcpModelCatalogProbe(
                 env,
                 envToDelete
               },
-              { site: `${spec.agent}-model-catalog-probe`, signal: gate.signal, timeoutMs: null }
+              { ...run, site: `${spec.agent}-model-catalog-probe` }
             )
             current()
             models = await discoveryPolicy.applyLazyCommandConfigModelEfforts(
