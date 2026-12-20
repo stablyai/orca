@@ -78,6 +78,10 @@ export function updateScrollIndicator(scope: TerminalDocumentScope, reveal: bool
     scope.scrollIndicator.classList.remove('visible')
     return
   }
+  // The first reveal positions the thumb. Keep updating after that through the opacity fade.
+  if (!reveal && scope.scrollThumb.style.length === 0) {
+    return
+  }
   const trackHeight = Math.max(0, scope.viewportRect().height - 8)
   const totalRows = maxViewportY + (scope.term.rows || 0)
   if (trackHeight <= 0 || totalRows <= 0) {
