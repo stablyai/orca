@@ -7,7 +7,11 @@ import { isPairedWebClientWindow } from '../../../../app-shell/chrome/desktop-wi
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../ownership/worktree-runtime-owner'
 import { expectsBrowserClientHosting } from '../../../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
 import { getOrcadSshDeployment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { runtimeHostConnectionStateForEntry } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import {
+  isRuntimeHostContactRevokedVerdict,
+  runtimeHostContactForEntry
+} from '../../../../../../shared/remote-runtime/host-status/runtime-host-contact'
+import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -20,6 +24,8 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { translate } from '@/i18n/i18n'
+
+const BROWSER_STATUS_PROBE_TIMEOUT_MS = 2_000
 
 function getManagedBrowserUnavailableMessage(): string {
   return translate(
@@ -173,25 +179,27 @@ export function refreshUnknownPairedBrowserStatus(
         'Orca isn’t reachable on this host'
       )
     )
-  if (
-    runtimeHostConnectionStateForEntry(runtimeHostStatusEntry(statuses, environment.id)) ===
-    'disconnected'
-  ) {
+  const contact = runtimeHostContactForEntry(runtimeHostStatusEntry(statuses, environment.id))
+  if (isRuntimeHostContactRevokedVerdict(contact)) {
     throw unavailable()
   }
   const revision = getRuntimeEnvironmentRevision(environment.id)
-  return state
-    .refreshRuntimeEnvironmentStatus(environment.id, undefined, { force: true })
-    .then((refreshed) => {
-      if (
-        !refreshed ||
-        getRuntimeEnvironmentRevision(environment.id) !== revision ||
-        runtimeEnvironmentIdOrLocalUnlessTwin(getState(), worktreeId) !== environment.id ||
-        !hostStatusOf(readAppRuntimeStatuses(), environment.id)
-      ) {
-        throw unavailable()
-      }
-    })
+  return withTimeout(
+    state.refreshRuntimeEnvironmentStatus(environment.id, BROWSER_STATUS_PROBE_TIMEOUT_MS, {
+      force: true
+    }),
+    BROWSER_STATUS_PROBE_TIMEOUT_MS,
+    false
+  ).then((refreshed) => {
+    if (
+      !refreshed ||
+      getRuntimeEnvironmentRevision(environment.id) !== revision ||
+      runtimeEnvironmentIdOrLocalUnlessTwin(getState(), worktreeId) !== environment.id ||
+      !hostStatusOf(readAppRuntimeStatuses(), environment.id)
+    ) {
+      throw unavailable()
+    }
+  })
 }
 
 function creationPolicyForRuntime(
