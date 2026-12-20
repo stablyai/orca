@@ -34,7 +34,7 @@ export function WslDriveProjectBlockers({
           {afterConversion && wslDriveProjectBlockerRepairable(blocker)
             ? t(
                 'wslDriveProject.convertedWslWorktrees',
-                'Git for Windows can’t read these workspaces, which WSL Git linked: {{paths}}. Choose Repair to point them at Windows paths (git in WSL terminals then can’t use them, as with workspaces Git for Windows creates), or remove them with git in a WSL terminal.',
+                'Git for Windows can’t read these workspaces, which WSL Git linked: {{paths}}. Choose Repair to point them at Windows paths: ones on the same drive as the project keep working with git in WSL terminals, and ones on another drive then work only with Git for Windows. Or remove one with git worktree remove in a WSL terminal.',
                 { paths: blocker.paths.join(', ') }
               )
             : wslDriveProjectBlockerMessage(blocker, t)}
