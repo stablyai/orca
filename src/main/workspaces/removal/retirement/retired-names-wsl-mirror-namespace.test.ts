@@ -39,6 +39,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform })
+  getWslHomeAsync.mockClear()
 })
 
 function repo(id: string): Repo {
@@ -104,16 +105,17 @@ it("never starts a peer's stopped mirror distro while creating a workspace", asy
 })
 
 it('writes to the mirrored key once a distro listed while stopped has started', async () => {
-  runningDistros.delete('Ubuntu')
+  // Its own distro: the stopped read holds that distro's state for later reads.
+  const fedora = { ...unmirrored, wslMirrorDistro: 'Fedora' }
   const store = createStore()
-  await getRetiredNameRegistryForRepo(store, repo('later'), [repo('later')], mirrored, {
+  await getRetiredNameRegistryForRepo(store, repo('later'), [repo('later')], fedora, {
     passive: true
   })
-  runningDistros.add('Ubuntu')
+  runningDistros.add('Fedora')
 
-  await retireGeneratedWorktreeName(store, repo('later'), mirrored, 'new-name')
+  await retireGeneratedWorktreeName(store, repo('later'), fedora, 'new-name')
 
   expect(store.namespaceKeys()).toEqual([
-    'local:windows:\\\\wsl.localhost\\ubuntu\\home\\me\\orca\\workspaces\\orca-retirement-probe'
+    'local:windows:\\\\wsl.localhost\\fedora\\home\\me\\orca\\workspaces\\orca-retirement-probe'
   ])
 })
