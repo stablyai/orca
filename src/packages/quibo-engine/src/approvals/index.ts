@@ -179,9 +179,10 @@ export function createApprovalService(context: EngineContext): ApprovalService {
         const ticketId = found.ticket_id
         const status = await requireOpenTicket(tx, ticketId)
         const [row] = await tx.query<ApprovalRow>(
-          `UPDATE approvals SET decision = $2, decided_by = $3, decided_at = $4
+          `UPDATE approvals
+           SET decision = $2, decided_by = $3, decided_at = $4, decided_by_kind = $5
            WHERE id = $1 AND decision = 'pending' RETURNING *`,
-          [approvalId, decision, actor.memberId, now]
+          [approvalId, decision, actor.memberId, now, actor.kind]
         )
         if (!row) {
           throw new EngineError('invalid', 'This approval was already decided')

@@ -215,6 +215,35 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('database logins for members', () =>
     ).rejects.toMatchObject(REFUSED)
   })
 
+  it('refuses an event a member did not sign', async () => {
+    const add = `INSERT INTO events (id, ticket_id, author, type, data)
+      VALUES (gen_random_uuid()::text, $1, $2, 'ticket.note', '{}')`
+    const member = by('member')
+    for (const unsigned of [{ kind: 'person' }, { kind: 'engine', memberId: null }]) {
+      await expect(member.db.query(add, [ticketId, unsigned])).rejects.toMatchObject(REFUSED)
+    }
+    await member.db.query(add, [ticketId, actor('member', 'member')])
+  })
+
+  it('records an approval only for a person, whoever writes it', async () => {
+    const violated = { code: '23514' }
+    await central.db.query(
+      `INSERT INTO approvals (id, ticket_id, step, requested_at) VALUES ('ap', $1, 'ship', now())`,
+      [ticketId]
+    )
+    const decide = `UPDATE approvals SET decision = 'approved', decided_by = 'member',
+      decided_at = now()`
+    const report = `INSERT INTO events (id, ticket_id, author, type, data)
+      VALUES (gen_random_uuid()::text, $1, $2, 'approval.decided', '{}')`
+    const agent = { ...actor('member', 'member'), kind: 'agent' }
+    for (const db of [by('member').db, central.db]) {
+      await expect(db.query(decide)).rejects.toMatchObject(violated)
+      await expect(db.query(`${decide}, decided_by_kind = 'agent'`)).rejects.toMatchObject(violated)
+      await expect(db.query(report, [ticketId, agent])).rejects.toMatchObject(violated)
+    }
+    await by('member').db.query(`${decide}, decided_by_kind = 'person'`)
+  })
+
   it('syncs a teammate computer using only their own login', async () => {
     const temp = await createTemporaryDatabase()
     temps.push(temp)
@@ -242,7 +271,20 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('database logins for members', () =>
     expect(held).toMatchObject({ machineId: 'laptop' })
     await claims.heartbeat(me, held)
     await claims.release(me, held)
+    // The engine's own writes carry no member until they reach central.
+    const engine: Actor = { kind: 'engine', memberId: null, machineId: null, role: 'member' }
+    await claims.release(engine, (await claims.claim(engine, made.id, 'laptop'))!)
+    await local.db.transaction((tx) =>
+      local.events.append(tx, { ticketId: made.id, author: engine, type: 'ticket.note', data: {} })
+    )
     expect((await syncDatabases(local.db, remote.db)).conflicts).toEqual([])
+    expect(
+      await central.db.query(
+        `SELECT 1 FROM events WHERE ticket_id = $1 AND type = 'ticket.note'
+         AND author->>'memberId' = 'member'`,
+        [made.id]
+      )
+    ).toHaveLength(1)
   })
 
   it('gives a login nothing in another organization on the same server', async () => {
