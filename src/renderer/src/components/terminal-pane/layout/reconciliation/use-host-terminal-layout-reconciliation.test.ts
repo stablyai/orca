@@ -29,6 +29,7 @@ const { expectOwnSplitPane } =
 
 const LEAF_A = '11111111-1111-4111-8111-111111111111'
 const LEAF_B = '22222222-2222-4222-8222-222222222222'
+const LEAF_C = '33333333-3333-4333-8333-333333333333'
 const TAB = 'tab-1'
 
 const userPane: TerminalLayoutSnapshot = {
@@ -49,6 +50,28 @@ const splitFrame: TerminalLayoutSnapshot = {
   activeLeafId: LEAF_A,
   expandedLeafId: null,
   ptyIdsByLeafId: { [LEAF_A]: 'remote:server-1@@pty-a', [LEAF_B]: 'remote:server-1@@pty-b' }
+}
+
+/** The same frame also carries another client's split of the pane it just added to the user. */
+const splitFrameWithForeignPane: TerminalLayoutSnapshot = {
+  root: {
+    type: 'split',
+    direction: 'vertical',
+    first: { type: 'leaf', leafId: LEAF_A },
+    second: {
+      type: 'split',
+      direction: 'vertical',
+      first: { type: 'leaf', leafId: LEAF_B },
+      second: { type: 'leaf', leafId: LEAF_C }
+    }
+  },
+  activeLeafId: LEAF_A,
+  expandedLeafId: null,
+  ptyIdsByLeafId: {
+    [LEAF_A]: 'remote:server-1@@pty-a',
+    [LEAF_B]: 'remote:server-1@@pty-b',
+    [LEAF_C]: 'remote:server-1@@pty-c'
+  }
 }
 
 describe('panes a paired server adds to the tab the user is typing in', () => {
@@ -111,6 +134,16 @@ describe('panes a paired server adds to the tab the user is typing in', () => {
 
     mountTab()(splitFrame)
 
+    expect(manager.getActivePane()?.leafId).toBe(LEAF_B)
+    expect(typingIn()).toBe(LEAF_B)
+  })
+
+  it("keeps the user's own new pane active when the frame adds a foreign pane after it", () => {
+    expectOwnSplitPane(TAB, LEAF_A)
+
+    mountTab()(splitFrameWithForeignPane)
+
+    expect(manager.getPanes().map((pane) => pane.leafId)).toEqual([LEAF_A, LEAF_B, LEAF_C])
     expect(manager.getActivePane()?.leafId).toBe(LEAF_B)
     expect(typingIn()).toBe(LEAF_B)
   })

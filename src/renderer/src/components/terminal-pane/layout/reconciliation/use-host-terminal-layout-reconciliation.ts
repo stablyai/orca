@@ -82,7 +82,7 @@ export function useHostTerminalLayoutReconciliation({
       return
     }
     let requestedPaneId: number | null = null
-    let ownSplitApplied = false
+    let ownSplitPaneId: number | null = null
     const insertPanes = (): boolean => {
       let appliedInsertion = false
       for (const insertion of insertions) {
@@ -112,8 +112,8 @@ export function useHostTerminalLayoutReconciliation({
           appliedInsertion = true
           if (takePaneMountFocused(tabId, insertion.newLeafId)) {
             requestedPaneId = createdPane.id
-          } else {
-            ownSplitApplied = takeOwnSplitPane(tabId, insertion.sourceLeafIds) || ownSplitApplied
+          } else if (takeOwnSplitPane(tabId, insertion.sourceLeafIds)) {
+            ownSplitPaneId = createdPane.id
           }
         }
       }
@@ -140,17 +140,16 @@ export function useHostTerminalLayoutReconciliation({
       }
       persistLayoutSnapshot()
     }
-    // Why skip: the user's own split already focused its new pane; the frame's active leaf is the pre-split one.
-    if (requestedPaneId !== null || !ownSplitApplied) {
-      const activePaneId = restoredLayout.activeLeafId
-        ? manager.getNumericIdForLeaf(restoredLayout.activeLeafId)
-        : null
-      const fallbackActivePaneId = manager.getActivePane()?.id ?? manager.getPanes()[0]?.id ?? null
-      // The server frame can still carry this client's selection from before its drop.
-      const nextActivePaneId = requestedPaneId ?? activePaneId ?? fallbackActivePaneId
-      if (nextActivePaneId !== null) {
-        manager.setActivePane(nextActivePaneId, { focus: isActive })
-      }
+    // Why re-activate: a later pane of the same frame may have taken the activation from the user's own
+    // split; the frame's active leaf is the pre-split one.
+    const activePaneId = restoredLayout.activeLeafId
+      ? manager.getNumericIdForLeaf(restoredLayout.activeLeafId)
+      : null
+    const fallbackActivePaneId = manager.getActivePane()?.id ?? manager.getPanes()[0]?.id ?? null
+    // The server frame can still carry this client's selection from before its drop or split.
+    const nextActivePaneId = requestedPaneId ?? ownSplitPaneId ?? activePaneId ?? fallbackActivePaneId
+    if (nextActivePaneId !== null) {
+      manager.setActivePane(nextActivePaneId, { focus: isActive })
     }
     // Why ptyRecoveryStatesByPaneId: a host-retired pane whose PTY has not yet
     // finished ending is kept until this re-run, when its transport reports a new
