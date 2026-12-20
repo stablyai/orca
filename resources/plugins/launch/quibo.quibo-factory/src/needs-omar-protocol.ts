@@ -1,7 +1,7 @@
 // The "Needs Omar" queue and worker contract.
 export type NeedsOmarItem = {
   key: string
-  reason: 'escalation' | 'approval' | 'spec' | 'blocked'
+  reason: 'escalation' | 'approval' | 'spec' | 'blocked' | 'goal'
   title: string
   detail: string
   ticket: string

@@ -233,6 +233,13 @@
         "default": true
       },
       {
+        "key": "notifyGoals",
+        "title": "Notify on off-track goals",
+        "description": "Desktop notification when a goal falls behind its deadline or spends ahead of it.",
+        "type": "boolean",
+        "default": true
+      },
+      {
         "key": "quietHoursStart",
         "title": "Quiet hours start",
         "description": "24-hour local time such as 22:00. During quiet hours only escalations notify. Empty turns quiet hours off.",

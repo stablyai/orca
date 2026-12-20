@@ -39,7 +39,7 @@ export default async function activate(orca) {
   registerInbox(orca)
   watchUnread(orca)
   const engine = createEngineSource(orca)
-  watchNeedsOmar(orca, registerNeedsOmar(orca, engine.openTickets))
+  watchNeedsOmar(orca, registerNeedsOmar(orca, engine.openTickets, engine))
   // Sends what was still queued when the worker last stopped.
   const compose = registerCompose(orca, projects.session)
   void compose.flush().catch(() => {})

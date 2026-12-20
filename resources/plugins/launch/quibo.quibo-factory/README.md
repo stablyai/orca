@@ -100,6 +100,7 @@ The Inbox opens with the **Needs Omar** queue, each entry tagged with its reason
 - **Spec approval**: a ticket that needs a human and is in the spec column, or has a gate naming `spec`.
 - **Blocked**: a ticket the engine stopped for its owner, any other ticket that needs a human and is not done, and every factory worker herdr
   reports as blocked.
+- **Goal off track**: an engine goal whose metric is behind the time passed, or whose money is spent faster than time.
 
 The "Needs Omar only" switch hides the rest of the Inbox.
 
