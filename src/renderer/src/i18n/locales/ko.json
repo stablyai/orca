@@ -36072,7 +36072,6 @@
     "viaCli": "gc CLI 사용",
     "installCli": "이 호스트에 GitCode CLI(gc)를 설치하세요.",
     "loginCli": "이 호스트에서 gc auth login을 실행하세요.",
-    "cliKeyword": "gc auth login",
     "shortLabel": "PR",
     "reviewLabel": "풀 리퀘스트",
     "titleLabel": "풀 리퀘스트"

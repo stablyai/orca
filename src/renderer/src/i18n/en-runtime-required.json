@@ -3443,10 +3443,6 @@
     "moreRefs_one": "{{count}} more branch or tag",
     "moreRefs_other": "{{count}} more branches and tags"
   },
-  "gitcode": {
-    "cliKeyword": "gc auth login",
-    "integration": "GitCode integration"
-  },
   "hostCopy": {
     "antigravityIdentifyUnreachable": "Could not reach Google to identify the Antigravity account; nothing was saved.",
     "antigravityKeychainDenied": "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",

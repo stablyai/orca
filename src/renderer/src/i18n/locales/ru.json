@@ -37398,7 +37398,6 @@
     "viaCli": "Через CLI gc",
     "installCli": "Установите CLI GitCode (gc) на этом хосте.",
     "loginCli": "Выполните gc auth login на этом хосте.",
-    "cliKeyword": "gc auth login",
     "shortLabel": "PR",
     "reviewLabel": "запрос на слияние",
     "titleLabel": "Запрос на слияние"

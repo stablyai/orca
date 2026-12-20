@@ -36072,7 +36072,6 @@
     "viaCli": "透過 gc CLI",
     "installCli": "請在此主機安裝 GitCode CLI（gc）。",
     "loginCli": "請在此主機執行 gc auth login。",
-    "cliKeyword": "gc auth login",
     "shortLabel": "PR",
     "reviewLabel": "提取要求",
     "titleLabel": "提取要求"

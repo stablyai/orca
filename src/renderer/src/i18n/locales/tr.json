@@ -36072,7 +36072,6 @@
     "viaCli": "gc CLI ile",
     "installCli": "GitCode CLI (gc) aracını bu ana bilgisayara yükleyin.",
     "loginCli": "Bu ana bilgisayarda gc auth login çalıştırın.",
-    "cliKeyword": "gc auth login",
     "shortLabel": "PR",
     "reviewLabel": "çekme isteği",
     "titleLabel": "Çekme İsteği"

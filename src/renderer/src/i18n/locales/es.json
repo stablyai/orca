@@ -36735,7 +36735,6 @@
     "viaCli": "Mediante la CLI gc",
     "installCli": "Instala la CLI de GitCode (gc) en este host.",
     "loginCli": "Ejecuta gc auth login en este host.",
-    "cliKeyword": "gc auth login",
     "shortLabel": "PR",
     "reviewLabel": "solicitud de extracción",
     "titleLabel": "Solicitud de extracción"

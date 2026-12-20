@@ -36735,7 +36735,6 @@
     "viaCli": "Via la CLI gc",
     "installCli": "Installer la CLI GitCode (gc) sur cet hôte.",
     "loginCli": "Exécuter gc auth login sur cet hôte.",
-    "cliKeyword": "gc auth login",
     "shortLabel": "PR",
     "reviewLabel": "demande de fusion",
     "titleLabel": "Demande de fusion"

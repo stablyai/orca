@@ -12,8 +12,7 @@ import {
 } from './cli-source-control-integration-cards'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
-import { useAppStore } from '@/store'
+import { useActiveRepo } from '@/store/repos/use-repository-catalog'
 import { gitCodeAccessLabel } from './gitcode-access-label'
 
 export function GitCodeIntegrationCard({
@@ -22,7 +21,7 @@ export function GitCodeIntegrationCard({
   host: PreflightStatusHost | null
 }): React.JSX.Element {
   const environmentId = host?.target.kind === 'environment' ? host.target.environmentId : null
-  const repo = useAppStore((state) => selectRepoByIdForActiveWorkspace(state, state.activeRepoId))
+  const repo = useActiveRepo()
   const repoId =
     repo &&
     host &&

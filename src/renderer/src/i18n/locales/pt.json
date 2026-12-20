@@ -36745,7 +36745,6 @@
     "viaCli": "Via CLI gc",
     "installCli": "Instale a CLI do GitCode (gc) neste host.",
     "loginCli": "Execute gc auth login neste host.",
-    "cliKeyword": "gc auth login",
     "shortLabel": "PR",
     "reviewLabel": "pull request",
     "titleLabel": "Pull Request"

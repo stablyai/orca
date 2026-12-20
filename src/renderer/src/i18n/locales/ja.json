@@ -36072,7 +36072,6 @@
     "viaCli": "gc CLI 経由",
     "installCli": "このホストに GitCode CLI（gc）をインストールしてください。",
     "loginCli": "このホストで gc auth login を実行してください。",
-    "cliKeyword": "gc auth login",
     "shortLabel": "PR",
     "reviewLabel": "プルリクエスト",
     "titleLabel": "プルリクエスト"
