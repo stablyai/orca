@@ -1,175 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../shared/bot-types'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { TurnEndedRows } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
-import type { PluginService } from '../plugins/plugin-service'
+import { unknownBotMemoryChatScope } from '../../shared/bots/bot-memory-chat-scope'
 import {
   tearDownRuntime,
   type InstalledRuntime
 } from '../runtime/agent-session/installation/structured-agent-session-runtime-teardown'
-import { setPluginServiceForRpc } from '../runtime/rpc/methods/plugins/plugin-rpc-slots'
-import type { BotTurnContext } from './bot-turn-context-types'
 import { withBotPluginMemory } from './bot-plugin-memory'
 import {
-  unknownBotMemoryChatScope,
-  type BotMemoryChatScope
-} from '../../shared/bots/bot-memory-chat-scope'
+  PRIVATE_SCOPE,
+  SHARED_SCOPE,
+  NON_OWNER_SCOPE,
+  asMessage,
+  botById,
+  botState,
+  connectorMessage,
+  createContext,
+  memberAsker,
+  privateScope,
+  resetPluginMemoryFixture,
+  rowsFor,
+  setupService,
+  type MemoryTurn
+} from './bot-plugin-memory.test-fixture'
 
-const PLUGIN_KEY = 'acme.memory'
-
-const PRIVATE_SCOPE: BotMemoryChatScope = {
-  chatVisibility: 'private-home',
-  isSharedChannel: false,
-  requesterId: 'owner',
-  isOwnerRequester: true,
-  personalMemoryAllowed: true
-}
-const privateScope = () => PRIVATE_SCOPE
-const SHARED_SCOPE: BotMemoryChatScope = {
-  chatVisibility: 'shared-channel',
-  isSharedChannel: true,
-  externalWorkspaceId: 'T1',
-  externalChannelId: 'C1',
-  requesterId: 'U2',
-  isOwnerRequester: false,
-  personalMemoryAllowed: false
-}
-const NON_OWNER_SCOPE: BotMemoryChatScope = {
-  chatVisibility: 'non-owner',
-  isSharedChannel: false,
-  requesterId: 'U2',
-  isOwnerRequester: false,
-  personalMemoryAllowed: false
-}
-
-type MemoryTurn = (
-  phase: 'beforeTurn' | 'afterTurn',
-  botId: string,
-  text: string,
-  timeoutMs: number,
-  chatScope?: BotMemoryChatScope
-) => Promise<{ status: 'unhandled' } | { status: 'handled'; note: string | null }>
-
-function asBotTurnContext(value: object): BotTurnContext {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only the context methods the wrapper calls.
-  return value as unknown as BotTurnContext
-}
-
-function asBot(value: object): Bot {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bot double provides only private-chat fields.
-  return value as unknown as Bot
-}
-
-function asPluginService(value: object): PluginService {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: service double provides only plugin lookup and worker acquisition.
-  return value as unknown as PluginService
-}
-
-function asConnectorMessage(text: string): AgentJournalMessageItem {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector message double.
-  return {
-    kind: 'message',
-    role: 'user',
-    origin: 'connector',
-    asker: { source: 'slack', userId: 'U2', role: 'member' },
-    blocks: [{ type: 'text', text }]
-  } as unknown as AgentJournalMessageItem
-}
-
-function asMessage(text: string): AgentJournalMessageItem {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: host-typed message double.
-  return {
-    kind: 'message',
-    role: 'user',
-    typedBy: { by: 'host' },
-    blocks: [{ type: 'text', text }]
-  } as unknown as AgentJournalMessageItem
-}
-
-function rowsFor(
-  turnId: string,
-  clientMessageId: string,
-  text: string,
-  message: AgentJournalMessageItem = asMessage(text)
-): TurnEndedRows {
-  const openerId = agentJournalSubmissionKey(clientMessageId)
-  const rows = {
-    items: [
-      { itemId: openerId, sequence: 1, body: message },
-      {
-        itemId: `row-${turnId}`,
-        sequence: 2,
-        body: { kind: 'turn', turnId, state: 'completed', userItemId: openerId }
-      }
-    ],
-    openerIds: new Map()
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal journal rows for opener resolution.
-  return rows as unknown as TurnEndedRows
-}
-
-function setupService(
-  memoryTurn: MemoryTurn,
-  ensure?: (worker: unknown) => Promise<unknown>,
-  manifest: Record<string, unknown> = {}
-) {
-  const worker = { memoryTurn }
-  const plugin = {
-    manifest: {
-      manifestVersion: 2,
-      execution: 'trusted-worker',
-      botMemoryProvider: true,
-      main: 'main.js',
-      ...manifest
-    }
-  }
-  const ensureWorker = vi.fn(() => (ensure ? ensure(worker) : Promise.resolve(worker)))
-  const service = {
-    findApprovedPlugin: vi.fn((key: string) => (key === PLUGIN_KEY ? plugin : null)),
-    eventDelivery: { ensureWorker }
-  }
-  setPluginServiceForRpc(asPluginService(service))
-  return { ensureWorker, worker }
-}
-
-function createContext() {
-  const planResult = { text: 'host plan', given: () => ({ instructionsRecorded: true }) }
-  const plan = vi.fn(async () => planResult)
-  const raw = {
-    botIdForSession: vi.fn((_sessionId: string): string | undefined => 'bot-1'),
-    plan,
-    turnEnded: vi.fn(),
-    turnReplied: vi.fn(),
-    handedOver: vi.fn(),
-    dispose: vi.fn()
-  }
-  return { context: asBotTurnContext(raw), raw, planResult }
-}
-
-const botState: {
-  id: string
-  name: string
-  chatSessionId: string
-  memoryPlugin: string | undefined
-  members: never[]
-  shares: never[]
-} = {
-  id: 'bot-1',
-  name: 'Scout',
-  chatSessionId: 's1',
-  memoryPlugin: PLUGIN_KEY,
-  members: [],
-  shares: []
-}
-const bot = asBot(botState)
-const botById = (id: string) => (id === 'bot-1' ? bot : undefined)
-
-afterEach(() => {
-  setPluginServiceForRpc(null)
-  botState.memoryPlugin = PLUGIN_KEY
-  vi.restoreAllMocks()
-})
+afterEach(resetPluginMemoryFixture)
 
 describe('withBotPluginMemory', () => {
   it('shares one recall deadline between worker acquisition and the memory turn call', async () => {
@@ -562,18 +415,12 @@ describe('withBotPluginMemory', () => {
     const wrapped = withBotPluginMemory(context, botById, () => {
       throw new Error('link store unavailable')
     })
-    const plan = await wrapped.plan(
-      's1',
-      asConnectorMessage('shared question'),
-      undefined,
-      'client-1'
-    )
+    const message = connectorMessage(memberAsker('shared question'))
+    const plan = await wrapped.plan('s1', message, undefined, 'client-1')
     wrapped.turnReplied?.(
       's1',
       'turn-1',
-      vi.fn(async () =>
-        rowsFor('turn-1', 'client-1', 'shared question', asConnectorMessage('shared question'))
-      ),
+      vi.fn(async () => rowsFor('turn-1', 'client-1', 'shared question', message)),
       { outcome: 'success' }
     )
     await wrapped.dispose?.()
@@ -586,18 +433,12 @@ describe('withBotPluginMemory', () => {
     setupService(memoryTurn, undefined, { sharedChannelIsolation: true })
     const { context } = createContext()
     const wrapped = withBotPluginMemory(context, botById, () => unknownBotMemoryChatScope())
-    const plan = await wrapped.plan(
-      's1',
-      asConnectorMessage('shared question'),
-      undefined,
-      'client-1'
-    )
+    const message = connectorMessage(memberAsker('shared question'))
+    const plan = await wrapped.plan('s1', message, undefined, 'client-1')
     wrapped.turnReplied?.(
       's1',
       'turn-1',
-      vi.fn(async () =>
-        rowsFor('turn-1', 'client-1', 'shared question', asConnectorMessage('shared question'))
-      ),
+      vi.fn(async () => rowsFor('turn-1', 'client-1', 'shared question', message)),
       { outcome: 'success' }
     )
     await wrapped.dispose?.()
@@ -612,18 +453,12 @@ describe('withBotPluginMemory', () => {
         setupService(memoryTurn, undefined, manifest)
         const { context } = createContext()
         const wrapped = withBotPluginMemory(context, botById, () => scope)
-        const plan = await wrapped.plan(
-          's1',
-          asConnectorMessage('shared question'),
-          undefined,
-          'client-1'
-        )
+        const message = connectorMessage(memberAsker('shared question'))
+        const plan = await wrapped.plan('s1', message, undefined, 'client-1')
         wrapped.turnReplied?.(
           's1',
           'turn-1',
-          vi.fn(async () =>
-            rowsFor('turn-1', 'client-1', 'shared question', asConnectorMessage('shared question'))
-          ),
+          vi.fn(async () => rowsFor('turn-1', 'client-1', 'shared question', message)),
           { outcome: 'success' }
         )
         await wrapped.dispose?.()
@@ -643,7 +478,7 @@ describe('withBotPluginMemory', () => {
       setupService(memoryTurn, undefined, { sharedChannelIsolation: true })
       const { context } = createContext()
       const wrapped = withBotPluginMemory(context, botById, () => scope)
-      const message = asConnectorMessage('shared question')
+      const message = connectorMessage(memberAsker('shared question'))
       const plan = await wrapped.plan('s1', message, undefined, 'client-1')
       expect(plan?.text).toContain('Recalled bot memory')
       expect(memoryTurn).toHaveBeenNthCalledWith(
@@ -672,7 +507,7 @@ describe('withBotPluginMemory', () => {
     setupService(memoryTurn, undefined, { sharedChannelIsolation: true })
     const { context } = createContext()
     const wrapped = withBotPluginMemory(context, botById, privateScope)
-    const message = asConnectorMessage('connector message in private home')
+    const message = connectorMessage(memberAsker('connector message in private home'))
     const plan = await wrapped.plan('s1', message, undefined, 'client-1')
     wrapped.turnReplied?.(
       's1',

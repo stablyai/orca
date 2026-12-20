@@ -8,8 +8,12 @@ import type { TurnEndedRows } from '../native-chat/agent-session-wire/structured
 export type RetainResult = 'retained' | 'retryable' | 'stopped' | 'failed'
 
 export type RetainBinding = {
-  current: () => boolean
-  retain: (text: string, deadline: number) => Promise<RetainResult>
+  current: (opener?: AgentJournalMessageItem) => boolean
+  retain: (
+    text: string,
+    deadline: number,
+    opener?: AgentJournalMessageItem
+  ) => Promise<RetainResult>
   textOf: (message: AgentJournalMessageItem) => string | null
 }
 
@@ -107,7 +111,7 @@ export function createMemoryRetainer() {
     if (!entry) {
       return 'none'
     }
-    if (!entry.binding.current()) {
+    if (!entry.binding.current(lookup.message)) {
       entries.delete(entryKey)
       return 'stopped'
     }
@@ -116,7 +120,7 @@ export function createMemoryRetainer() {
       entries.delete(entryKey)
       return 'retained'
     }
-    const result = await entry.binding.retain(text, deadline)
+    const result = await entry.binding.retain(text, deadline, lookup.message)
     if (result === 'retained' || result === 'stopped') {
       entries.delete(entryKey)
     }

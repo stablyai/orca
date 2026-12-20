@@ -26,3 +26,35 @@ describe('commands.register', () => {
     )
   })
 })
+
+describe('memoryProviders.register', () => {
+  it('exposes memoryProviders through the shipped orca/testing worker kit', async () => {
+    const moduleUrl = new URL(
+      '../../../../resources/plugins/declarative/orca-testing.mjs',
+      import.meta.url
+    ).href
+    const kit: {
+      mountWorker: typeof mountWorker
+      mockHost: typeof createMockHost
+    } = await import(/* @vite-ignore */ moduleUrl)
+    let dispose: { dispose(): void } | undefined
+    let duplicate: (() => void) | undefined
+    const provider = { beforeTurn: async () => 'remembered' }
+    const mounted = await kit.mountWorker(
+      {
+        default(orca: PluginWorkerOrcaApi) {
+          dispose = orca.memoryProviders.register(provider)
+          duplicate = () => {
+            orca.memoryProviders.register({ beforeTurn: async () => null })
+          }
+        }
+      },
+      { host: kit.mockHost({}, []), events: [], commands: [], hooks: [] }
+    )
+
+    expect(dispose).toBeDefined()
+    expect(duplicate).toThrow('Register one memory provider with beforeTurn per worker')
+    dispose?.dispose()
+    await mounted.deactivate()
+  })
+})

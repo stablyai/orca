@@ -172,29 +172,90 @@ describe('classifyBotMemoryChatScope', () => {
     }
   })
 
-  it('fails closed when the link opener conflicts with the recorded requester', () => {
-    const memberOpener = { role: 'member' as const, dm: true as const }
-    const ownerOpener = { role: 'owner' as const, dm: true as const }
+  it('resolves the current speaker in a Slack channel thread regardless of the opener role', () => {
+    const memberOpener = { role: 'member' as const }
+    const ownerOpener = { role: 'owner' as const }
+    const linkWith = (opener: { role: 'owner' | 'member' }) => ({
+      links: [{ ...slackThreadLink('shared'), opener }]
+    })
+    expect(classifyBotMemoryChatScope(shared([OWNER_ASKER], linkWith(memberOpener)))).toEqual({
+      chatVisibility: 'shared-channel',
+      isSharedChannel: true,
+      externalWorkspaceId: 'T1',
+      externalChannelId: 'C1',
+      requesterId: 'owner',
+      isOwnerRequester: true,
+      personalMemoryAllowed: false
+    })
+    expect(classifyBotMemoryChatScope(shared([slackMember('U3')], linkWith(memberOpener)))).toEqual(
+      {
+        chatVisibility: 'shared-channel',
+        isSharedChannel: true,
+        externalWorkspaceId: 'T1',
+        externalChannelId: 'C1',
+        requesterId: 'U3',
+        isOwnerRequester: false,
+        personalMemoryAllowed: false
+      }
+    )
+    expect(classifyBotMemoryChatScope(shared([slackMember('U2')], linkWith(ownerOpener)))).toEqual({
+      chatVisibility: 'shared-channel',
+      isSharedChannel: true,
+      externalWorkspaceId: 'T1',
+      externalChannelId: 'C1',
+      requesterId: 'U2',
+      isOwnerRequester: false,
+      personalMemoryAllowed: false
+    })
+  })
+
+  it('fails closed when the link opener conflicts with the current requester in a DM', () => {
     for (const evidence of [
-      shared([slackMember()], { links: [{ ...slackThreadLink('shared'), opener: ownerOpener }] }),
-      shared([OWNER_ASKER], { links: [{ ...slackThreadLink('shared'), opener: memberOpener }] }),
-      shared([slackMember()], {
-        links: [{ ...slackThreadLink('shared'), opener: { ...memberOpener, dm: true } }]
-      }),
       shared([slackMember()], {
         sessionId: 'dm',
-        links: [{ ...slackDmLink('dm'), opener: { role: 'owner', dm: true } }]
+        links: [{ ...slackDmLink('dm'), opener: { role: 'owner', dm: true as const } }]
+      }),
+      {
+        bot: botOf({ chatSessionId: 'dm' }),
+        sessionId: 'dm',
+        homeOf: 'owner' as const,
+        links: [{ ...slackDmLink('dm'), opener: { role: 'member' as const, dm: true as const } }],
+        askers: [OWNER_ASKER]
+      },
+      shared([slackMember()], {
+        links: [
+          { ...slackThreadLink('shared'), opener: { role: 'member' as const, dm: true as const } }
+        ]
       })
     ] satisfies BotMemoryChatScopeEvidence[]) {
       expect(classifyBotMemoryChatScope(evidence)).toEqual(UNKNOWN)
     }
+  })
+
+  it('fails closed when the verified requester place disagrees with the linked Slack place', () => {
+    expect(classifyBotMemoryChatScope(shared([slackMember()], { requesterPlaceId: 'C2' }))).toEqual(
+      UNKNOWN
+    )
+    expect(classifyBotMemoryChatScope(shared([slackMember()], { requesterPlaceId: 'C1' }))).toEqual(
+      {
+        chatVisibility: 'shared-channel',
+        isSharedChannel: true,
+        externalWorkspaceId: 'T1',
+        externalChannelId: 'C1',
+        requesterId: 'U2',
+        isOwnerRequester: false,
+        personalMemoryAllowed: false
+      }
+    )
     expect(
       classifyBotMemoryChatScope(
         shared([slackMember()], {
-          links: [{ ...slackThreadLink('shared'), opener: { role: 'member' } }]
+          sessionId: 'dm',
+          links: [slackDmLink('dm')],
+          requesterPlaceId: 'D2'
         })
-      ).chatVisibility
-    ).toBe('shared-channel')
+      )
+    ).toEqual(UNKNOWN)
   })
 
   it('classifies a verified Slack DM non-owner requester as non-owner', () => {

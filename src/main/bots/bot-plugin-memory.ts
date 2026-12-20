@@ -3,15 +3,14 @@ import type { AgentJournalMessageItem } from '../../shared/agent-session/journal
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { untrustedContent } from '../../shared/quoted-text-fence'
-import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type {
   TurnEndedRows,
   TurnEndedVerdict
 } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { getPluginServiceForRpc } from '../runtime/rpc/methods/plugins/plugin-rpc-slots'
-import { isUntaggedUserMessage } from './bot-turn-rows'
 import type { BotTurnContext } from './bot-turn-context-types'
+import { chatMemoryText, privateMemoryText } from './bot-memory-chat-text'
 import { createMemoryRetainer, type RetainResult } from './bot-plugin-memory-retains'
 import {
   botMemoryChatScopeAllowsProvider,
@@ -20,47 +19,12 @@ import {
   type BotMemoryChatScope
 } from '../../shared/bots/bot-memory-chat-scope'
 
-function privateMemoryText(message: AgentJournalMessageItem): string | null {
-  if (
-    !isUntaggedUserMessage(message) ||
-    message.typedBy?.by !== 'host' ||
-    message.asker ||
-    message.automationRun ||
-    message.quoted?.length ||
-    message.blocks.some((block) => block.type !== 'text')
-  ) {
-    return null
-  }
-  const text = message.blocks
-    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-    .join('\n')
-    .trim()
-  return text ? sliceAtCodeUnitLimit(redactSecretLike(text), 8000) : null
-}
-
-function chatMemoryText(message: AgentJournalMessageItem): string | null {
-  const hostTyped = isUntaggedUserMessage(message) && message.typedBy?.by === 'host'
-  const connector = message.origin === 'connector' && Boolean(message.asker)
-  if (
-    message.role !== 'user' ||
-    (!hostTyped && !connector) ||
-    message.from ||
-    message.memorySource ||
-    message.automationRun ||
-    message.quoted?.length ||
-    message.blocks.some((block) => block.type !== 'text')
-  ) {
-    return null
-  }
-  const text = message.blocks
-    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-    .join('\n')
-    .trim()
-  return text ? sliceAtCodeUnitLimit(redactSecretLike(text), 8000) : null
-}
-
 type BotLookup = (id: string) => Bot | undefined
-export type BotMemoryChatScopeLookup = (botId: string, sessionId: string) => BotMemoryChatScope
+export type BotMemoryChatScopeLookup = (
+  botId: string,
+  sessionId: string,
+  opener: AgentJournalMessageItem
+) => BotMemoryChatScope
 type ReadItems = (since: number | null) => Promise<TurnEndedRows>
 
 const RECALL_TIMEOUT_MS = 1_500
@@ -82,7 +46,8 @@ function bindProvider(
   sessionId: string,
   botById: BotLookup,
   context: BotTurnContext,
-  chatScopeOf: BotMemoryChatScopeLookup
+  chatScopeOf: BotMemoryChatScopeLookup,
+  opener: AgentJournalMessageItem
 ) {
   const bot = botById(botId)
   const key = bot?.memoryPlugin
@@ -102,16 +67,16 @@ function bindProvider(
     return null
   }
   const supportsSharedChannel = providerSupportsSharedChannelIsolation(plugin.manifest)
-  const scope = safeScope(chatScopeOf, botId, sessionId)
+  const scope = safeScope(chatScopeOf, botId, sessionId, opener)
   if (!botMemoryChatScopeAllowsProvider(scope, supportsSharedChannel)) {
     return null
   }
-  const allowedScope = (): BotMemoryChatScope | null => {
+  const allowedScope = (liveOpener: AgentJournalMessageItem): BotMemoryChatScope | null => {
     const liveBot = botById(botId)
     if (!liveBot || liveBot.memoryPlugin !== key || liveBot.chatSessionId !== bot.chatSessionId) {
       return null
     }
-    const live = safeScope(chatScopeOf, botId, sessionId)
+    const live = safeScope(chatScopeOf, botId, sessionId, liveOpener)
     if (!botMemoryChatScopeAllowsProvider(live, supportsSharedChannel)) {
       return null
     }
@@ -125,17 +90,17 @@ function bindProvider(
     }
     return live
   }
-  const currentScope = (): BotMemoryChatScope | null => {
+  const currentScope = (liveOpener = opener): BotMemoryChatScope | null => {
     if (context.botIdForSession(sessionId) !== botId) {
       return null
     }
     if (getPluginServiceForRpc() !== service || service.findApprovedPlugin(key) !== plugin) {
       return null
     }
-    const live = allowedScope()
-    return live && live.chatVisibility === scope.chatVisibility ? live : null
+    const live = allowedScope(liveOpener)
+    return live && sameScopeIdentity(live, scope) ? live : null
   }
-  const current = () => currentScope() !== null
+  const current = (liveOpener = opener) => currentScope(liveOpener) !== null
   const workerFor = async (deadline: number) => {
     if (!current()) {
       return null
@@ -169,8 +134,12 @@ function bindProvider(
       return null
     }
   }
-  const retain = async (text: string, deadline: number): Promise<RetainResult> => {
-    if (!current()) {
+  const retain = async (
+    text: string,
+    deadline: number,
+    liveOpener = opener
+  ): Promise<RetainResult> => {
+    if (!current(liveOpener)) {
       return 'stopped'
     }
     const remaining = deadline - Date.now()
@@ -178,11 +147,11 @@ function bindProvider(
       return 'retryable'
     }
     const worker = await withTimeout(service.eventDelivery.ensureWorker(plugin), remaining, null)
-    if (!current()) {
+    if (!current(liveOpener)) {
       return 'stopped'
     }
     const left = deadline - Date.now()
-    const turnScope = currentScope()
+    const turnScope = currentScope(liveOpener)
     if (!worker || left <= 0 || !turnScope || typeof worker.memoryTurn !== 'function') {
       return 'retryable'
     }
@@ -190,7 +159,7 @@ function bindProvider(
       const result = await worker.memoryTurn('afterTurn', botId, text, left, turnScope)
       return result.status === 'handled' ? 'retained' : 'retryable'
     } catch (error) {
-      if (!current()) {
+      if (!current(liveOpener)) {
         return 'stopped'
       }
       if (retryableRetainError(error)) {
@@ -213,13 +182,26 @@ type Binding = NonNullable<ReturnType<typeof bindProvider>>
 function safeScope(
   chatScopeOf: BotMemoryChatScopeLookup,
   botId: string,
-  sessionId: string
+  sessionId: string,
+  opener: AgentJournalMessageItem
 ): BotMemoryChatScope {
   try {
-    return chatScopeOf(botId, sessionId)
+    return chatScopeOf(botId, sessionId, opener)
   } catch {
     return unknownBotMemoryChatScope()
   }
+}
+
+function sameScopeIdentity(left: BotMemoryChatScope, right: BotMemoryChatScope): boolean {
+  return (
+    left.chatVisibility === right.chatVisibility &&
+    left.isSharedChannel === right.isSharedChannel &&
+    left.externalWorkspaceId === right.externalWorkspaceId &&
+    left.externalChannelId === right.externalChannelId &&
+    left.requesterId === right.requesterId &&
+    left.isOwnerRequester === right.isOwnerRequester &&
+    left.personalMemoryAllowed === right.personalMemoryAllowed
+  )
 }
 
 export function withBotPluginMemory(
@@ -259,7 +241,7 @@ export function withBotPluginMemory(
       if (!botId || !clientMessageId) {
         return pending
       }
-      const binding = bindProvider(botId, sessionId, botById, context, chatScopeOf)
+      const binding = bindProvider(botId, sessionId, botById, context, chatScopeOf, message)
       const text = binding && binding.textOf(message)
       if (!binding || !text) {
         return pending

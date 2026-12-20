@@ -33,6 +33,7 @@ export type BotMemoryChatScopeEvidence = {
   homeOf: BotHomeOf | null
   links: readonly ExternalConversationLink[] | null
   askers: readonly BotRequestAsker[] | null
+  requesterPlaceId?: string
 }
 
 export function unknownBotMemoryChatScope(): BotMemoryChatScope {
@@ -143,14 +144,6 @@ function privateHomeScope(external?: {
   })
 }
 
-function teammateHomeScope(requesterId: string): BotMemoryChatScope {
-  return scope('non-owner', {
-    isSharedChannel: false,
-    isOwnerRequester: false,
-    requesterId
-  })
-}
-
 function sharedChannelScope(
   externalWorkspaceId: string,
   externalChannelId: string,
@@ -205,7 +198,11 @@ function classifyWithoutLinks(evidence: {
       memberMatches: (userId) => userId === homeOf.accountId
     })
     if (read.kind === 'ok' && read.requester.kind === 'member') {
-      return teammateHomeScope(read.requester.userId)
+      return scope('non-owner', {
+        isSharedChannel: false,
+        isOwnerRequester: false,
+        requesterId: read.requester.userId
+      })
     }
   }
   return unknownBotMemoryChatScope()
@@ -215,10 +212,11 @@ function classifySlackLink(
   bot: BotMemoryChatScopeBot,
   sessionId: string,
   link: ExternalConversationLink,
-  askers: readonly BotRequestAsker[]
+  askers: readonly BotRequestAsker[],
+  requesterPlaceId: string | undefined
 ): BotMemoryChatScope {
   const place = slackPlaceOfConversation(link)
-  if (!place) {
+  if (!place || (requesterPlaceId !== undefined && requesterPlaceId !== place.channelId)) {
     return unknownBotMemoryChatScope()
   }
   const read = readRequester(askers, {
@@ -230,11 +228,13 @@ function classifySlackLink(
     return unknownBotMemoryChatScope()
   }
   const opener = link.opener
+  const channelThread = isSlackChannelThread(link)
   const openerConflicts =
     opener &&
-    ((opener.dm === true && isSlackChannelThread(link)) ||
-      (opener.role === 'owner' && read.requester.kind !== 'owner') ||
-      (opener.role === 'member' && read.requester.kind === 'owner'))
+    ((opener.dm === true && channelThread) ||
+      (!channelThread &&
+        ((opener.role === 'owner' && read.requester.kind !== 'owner') ||
+          (opener.role === 'member' && read.requester.kind === 'owner'))))
   if (openerConflicts) {
     return unknownBotMemoryChatScope()
   }
@@ -242,7 +242,7 @@ function classifySlackLink(
     externalWorkspaceId: place.teamId,
     externalChannelId: place.channelId
   }
-  if (isSlackChannelThread(link)) {
+  if (channelThread) {
     return sharedChannelScope(place.teamId, place.channelId, read.requester)
   }
   if (read.requester.kind === 'owner') {
@@ -256,7 +256,7 @@ function classifySlackLink(
 export function classifyBotMemoryChatScope(
   evidence: BotMemoryChatScopeEvidence
 ): BotMemoryChatScope {
-  const { bot, sessionId, homeOf, links, askers } = evidence
+  const { bot, sessionId, homeOf, links, askers, requesterPlaceId } = evidence
   if (!bot || !links || !askers) {
     return unknownBotMemoryChatScope()
   }
@@ -270,7 +270,7 @@ export function classifyBotMemoryChatScope(
   if (link.source !== 'slack' || link.sessionId !== sessionId) {
     return unknownBotMemoryChatScope()
   }
-  return classifySlackLink(bot, sessionId, link, askers)
+  return classifySlackLink(bot, sessionId, link, askers, requesterPlaceId)
 }
 
 export function providerSupportsSharedChannelIsolation(

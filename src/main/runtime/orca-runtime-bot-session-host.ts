@@ -98,15 +98,14 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         pairedBotRosters: this.pairedBotRosters.read,
         clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
         scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent),
-        botMemoryChatScope: (botId, sessionId) =>
+        botMemoryChatScope: (botId, sessionId, opener) =>
           readBotMemoryChatScope(
             {
               getBot: (id) => this.wiredBotLookup.byId(id),
               getLinkStore: () => store(),
-              getOrchestrationDb: () => this.getExistingOrchestrationDb(),
               rootOfSession: (id) => createChatOrcaSessionIdResolver()(id)
             },
-            { botId, sessionId }
+            { botId, sessionId, opener }
           )
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
