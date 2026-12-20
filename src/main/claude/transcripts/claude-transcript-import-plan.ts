@@ -75,6 +75,7 @@ export function createClaudeTranscriptImportPlan(input: {
   if (running?.prompted) {
     saved(running.itemId)
   }
+  let verifyBlocks = input.partial === true
   let historicalScope: AgentJournalTurnScope | null =
     running?.prompted === true ? { kind: 'turn', turnItemId: running.itemId } : null
   const matchSource = (identities: AgentJournalItemIdentity[]) => {
@@ -176,13 +177,9 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         if (envelope?.role === 'assistant') {
-          const { source, frame: own } = claudeTranscriptAssistantIdentities(
-            envelope,
-            row,
-            reusedIds
-          )
-          // A saved frame row is this reply's alone; its id's source block can be another reply's.
-          matchSource(source && !saved(agentJournalItemKey(own)) ? [source, own] : [own])
+          const ids = claudeTranscriptAssistantIdentities(envelope, row, reusedIds)
+          const turn = verifyBlocks ? { scope: historicalScope, partial: input.partial } : undefined
+          matchSource(input.items.assistantSources(ids, turn))
         }
         if (envelope) {
           for (const tool of claudeToolUses(envelope)) {
@@ -245,6 +242,7 @@ export function createClaudeTranscriptImportPlan(input: {
         const existing = saved(agentJournalItemKey(identity)) ?? localPrompt(identity.uuid)
         const scope = existing ? promptScope(existing, queued) : undefined
         if (!queued && mainChain) {
+          verifyBlocks = true
           tracker.setInTurn(
             !!running &&
               !!existing &&

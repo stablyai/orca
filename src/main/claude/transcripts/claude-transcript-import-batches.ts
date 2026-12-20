@@ -62,7 +62,9 @@ export async function claudeTranscriptImportBatches(input: {
           recordId: continuedOutsideRecordId(agentJournalItemKey(firstCreated.identity))
         },
         input.partial
-          ? agentSessionHostStatusBody('continued-outside-partial')
+          ? agentSessionHostStatusBody(
+              input.rewound ? 'continued-outside-rewound-partial' : 'continued-outside-partial'
+            )
           : continuedOutsideNotice(input.rewound)
       )
     )

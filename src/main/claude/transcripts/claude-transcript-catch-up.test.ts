@@ -5,6 +5,9 @@ import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/ac
 import { createClaudeAtRestHistoryReconciler } from './claude-at-rest-history'
 import {
   TEST_PROVIDER,
+  claudePrompt,
+  claudeRepeatedReply,
+  claudeRow,
   claudeTurn,
   cleanupClaudeAtRestHarnesses,
   setupClaudeAtRestHarness
@@ -14,7 +17,9 @@ import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 afterEach(cleanupClaudeAtRestHarnesses)
 
 it('recovers whole turns after a gap once and resumes from the last recovered row', async () => {
-  const { transcriptPath, view, journal, logger, configDir } = await setupClaudeAtRestHarness()
+  const { transcriptPath, view, journal, logger, configDir } = await setupClaudeAtRestHarness({
+    initialReplyUuid: 'block:msg-a0:0'
+  })
   const append = (rows: Record<string, unknown>[]) =>
     appendFile(transcriptPath, rows.map((row) => `${JSON.stringify(row)}\n`).join(''))
   let leafUuid = 'a0'
@@ -40,7 +45,9 @@ it('recovers whole turns after a gap once and resumes from the last recovered ro
     })
   await append([
     ...claudeTurn('1', 'd0', 10, 'x'.repeat(17 * 1024 * 1024), 'Reply with no visible prompt'),
-    ...claudeTurn('2', 'd1', 20, 'Second prompt', 'Second reply')
+    claudePrompt('u2', 'd1', 20, 'Second prompt'),
+    claudeRepeatedReply('a2', 'u2', 21, 'Second reply'),
+    claudeRow('d2', 'a2', 22, { type: 'system', subtype: 'turn_duration', durationMs: 1500 })
   ])
   await createClaudeAtRestHistoryReconciler().reconcile({ record: view, journal, logger })
   const recovered = [

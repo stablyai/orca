@@ -23287,6 +23287,7 @@
         "continuedOutside": "Continuado fuera de este chat.",
         "continuedOutsideRewound": "Continuado fuera de este chat. Las respuestas anteriores ya no están en el historial de esta conversación.",
         "continuedOutsidePartial": "Solo se muestran los mensajes recientes de fuera de este chat.",
+        "continuedOutsideRewoundPartial": "Solo se muestran los mensajes recientes de fuera de este chat. Las respuestas anteriores ya no están en el historial de esta conversación.",
         "continuedInNewHome": "Continuado en un nuevo Home Chat.",
         "stoppedBeforeStart": "Detenido manualmente",
         "dismiss": "Descartar",

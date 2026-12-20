@@ -23389,6 +23389,7 @@
         "continuedOutside": "Bu sohbetin dışında devam edildi.",
         "continuedOutsideRewound": "Bu sohbetin dışında devam edildi. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
         "continuedOutsidePartial": "Yalnızca bu sohbetin dışındaki son mesajlar gösteriliyor.",
+        "continuedOutsideRewoundPartial": "Yalnızca bu sohbetin dışındaki son mesajlar gösteriliyor. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
         "continuedInNewHome": "Yeni bir ana sohbette devam edildi.",
         "stoppedBeforeStart": "Elle durduruldu",
         "dismiss": "Kapat",

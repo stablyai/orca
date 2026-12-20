@@ -38,6 +38,8 @@ export async function readClaudeTranscriptTail(input: {
   /** Instead of `leafUuid`: a message whose saved text may be partial (a streamed block's), so the
    *  tail starts at its own rows, read again. */
   throughMessage?: string
+  /** When known, the prompt that opened the saved block's turn. */
+  throughPrompt?: string
 }): Promise<ClaudeTranscriptTail | null> {
   const maxBytes = input.maxBytes ?? CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES
   const maxRecords = input.maxRecords
@@ -61,6 +63,28 @@ export async function readClaudeTranscriptTail(input: {
     const newestFirst: Record<string, unknown>[] = []
     // The newest row of `throughMessage` read so far going backward: its earliest, once past it.
     const seen: { through?: Record<string, unknown> } = {}
+    const fromMessage = (prior?: Record<string, unknown>) => {
+      if (!seen.through) {
+        return null
+      }
+      const parent = parentOf(seen.through)
+      // The same ID under a later prompt is a different reply. Keep looking for the saved one.
+      if (
+        input.throughPrompt &&
+        parent !== input.throughPrompt &&
+        prior?.uuid !== input.throughPrompt
+      ) {
+        if (prior && isClaudeTranscriptRootPrompt(prior)) {
+          delete seen.through
+        }
+        return null
+      }
+      const tail = mainChain(newestFirst.toReversed(), parent)
+      if (input.throughPrompt) {
+        disambiguateBlockIds(tail.rows)
+      }
+      return tail
+    }
     /** The tail once `row` ends it; null to read on (`row` is then part of it). */
     const ends = (row: Record<string, unknown>): ClaudeTranscriptTail | null => {
       if (input.throughMessage === undefined) {
@@ -68,25 +92,25 @@ export async function readClaudeTranscriptTail(input: {
           return null
         }
         const tail = mainChain(newestFirst.toReversed(), input.leafUuid)
-        if (strictSuffix) {
+        if (strictSuffix || input.newestWindow) {
           disambiguateBlockIds([row, ...tail.rows])
         }
         return tail
       }
-      if (claudeRecord(row.message)?.id === input.throughMessage) {
+      if (isChainCandidate(row) && claudeRecord(row.message)?.id === input.throughMessage) {
         seen.through = row
         return null
       }
-      return seen.through ? mainChain(newestFirst.toReversed(), parentOf(seen.through)) : null
+      return fromMessage(row)
     }
     let suffixInvalid = false
     const newestChain = (): ClaudeTranscriptTail | null => {
       if (!input.newestWindow || suffixInvalid) {
         return null
       }
-      const tail = mainChain(newestFirst.toReversed(), input.leafUuid)
-      disambiguateBlockIds(tail.rows)
-      return { ...tail, partial: true }
+      const { rows } = mainChain(newestFirst.toReversed(), input.leafUuid)
+      // An unread parent cannot prove that the conversation was rewound.
+      return { rows, rewound: false, partial: true }
     }
     // Retain split-line chunks newest first while reading backward.
     let pieces: Buffer[] = []
@@ -115,7 +139,7 @@ export async function readClaudeTranscriptTail(input: {
     while (position > 0) {
       input.check()
       if (size - position >= maxBytes) {
-        return newestChain()
+        return (input.throughPrompt ? fromMessage() : null) ?? newestChain()
       }
       const length = Math.min(CHUNK_BYTES, position, maxBytes - (size - position))
       position -= length
@@ -163,7 +187,7 @@ export async function readClaudeTranscriptTail(input: {
       }
     }
     if (seen.through) {
-      return mainChain(newestFirst.toReversed(), parentOf(seen.through))
+      return fromMessage()
     }
     input.onLeafAbsent?.()
     return null

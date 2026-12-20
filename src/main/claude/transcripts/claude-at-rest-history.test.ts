@@ -15,6 +15,7 @@ import {
   BASE_CLAUDE_ROWS,
   claudePrompt,
   claudeReply,
+  claudeRepeatedReply,
   claudeRow,
   claudeTurn,
   countStatuses,
@@ -129,26 +130,13 @@ it('declines a transcript suffix containing a reply from another session', async
 })
 
 it('keeps a saved reply when a later Claude turn reuses its message ID', async () => {
-  const repeatedReply = (uuid: string, parent: string, time: number, text: string) => {
-    const reply = claudeReply(uuid, parent, time, text)
-    return {
-      ...reply,
-      apiBlockIndex: 0,
-      message: {
-        id: 'msg-a0',
-        role: 'assistant',
-        content: [{ type: 'text', text }],
-        stop_reason: 'end_turn'
-      }
-    }
-  }
   const chat = await setup({
     initialReplyUuid: 'block:msg-a0:0',
     rows: [
       claudePrompt('u0', null, 0, 'Initial prompt'),
-      repeatedReply('a0', 'u0', 1, 'Initial reply'),
+      claudeRepeatedReply('a0', 'u0', 1, 'Initial reply'),
       claudePrompt('u1', 'a0', 10, 'Outside'),
-      repeatedReply('a1', 'u1', 11, 'Terminal reply')
+      claudeRepeatedReply('a1', 'u1', 11, 'Terminal reply')
     ]
   })
   await createClaudeAtRestHistoryReconciler().reconcile(input(chat))

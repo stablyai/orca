@@ -162,10 +162,34 @@ export async function createClaudeTranscriptItemReader(
   }
   const loadRow = (row: Record<string, unknown>, providerSessionId: string) =>
     loadRows([row], providerSessionId)
+  const assistantSources = (
+    { source, frame }: ReturnType<typeof claudeTranscriptAssistantIdentities>,
+    turn?: { scope: AgentJournalTurnScope | null; partial?: boolean }
+  ) => {
+    if (!source || saved(agentJournalItemKey(frame))) {
+      return [frame]
+    }
+    // A gateway can reuse a block ID from a turn before the saved leaf.
+    if (turn) {
+      const item = journal.item(agentJournalItemKey(source))
+      if (!item) {
+        return turn.partial ? [frame] : [source, frame]
+      }
+      if (
+        turn.scope?.kind !== 'turn' ||
+        item.turnScope?.kind !== 'turn' ||
+        turn.scope.turnItemId !== item.turnScope.turnItemId
+      ) {
+        return [frame]
+      }
+    }
+    return [source, frame]
+  }
   const hasOwnItem = (key: string) => journal.item(key)?.itemId === key
   return {
     saved,
     hasOwnItem,
+    assistantSources,
     localPrompt,
     scopeOf,
     promptScope,

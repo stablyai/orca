@@ -167,7 +167,7 @@ export async function catchUpClaudeTranscript(input: {
     }
     settle = settleHere
     // A first turn imported before reads on from its newest row, so a later open repeats nothing.
-    const leaf = afterFirstPrompt ? (planned.newest ?? '') : input.leafUuid
+    const leaf = planned.leaf
     check()
     let leafAbsent = leaf === '' && (!!planned.covered || afterFirstPrompt)
     const allowWindow = !!input.newestWindow && !!input.leafUuid && !input.runningTurn
@@ -182,6 +182,7 @@ export async function catchUpClaudeTranscript(input: {
           ...(input.maxRecords === undefined ? {} : { maxRecords: input.maxRecords }),
           ...(input.strictSuffix ? { strictSuffix: true } : {}),
           ...claudeTranscriptLeaf(leaf),
+          throughPrompt: planned.streamPrompt,
           newestWindow: allowWindow,
           check,
           onLeafAbsent: () => {
