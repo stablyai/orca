@@ -10,7 +10,7 @@ import {
   type LarkRawRecord
 } from './lark-http-response'
 
-import { joinLarkRequestUrl, resolveLarkApiBaseUrl } from './lark-endpoint-overrides'
+import { resolveLarkApiBaseUrl } from './lark-endpoint-overrides'
 import { isLarkQuotaExceededError, LarkQuotaPause } from './lark-quota-pause'
 
 export { asLarkNumber, asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-response'
@@ -323,7 +323,7 @@ export class LarkHttpTransport {
       ? AbortSignal.any([options.signal, controller.signal])
       : controller.signal
     try {
-      const url = joinLarkRequestUrl(this.baseUrl, path)
+      const url = `${this.baseUrl}${path.startsWith('/') ? path : `/${path}`}`
       return await read(await this.fetchImpl(url, { ...init, signal }))
     } finally {
       clearTimeout(timer)

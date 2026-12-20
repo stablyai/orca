@@ -186,6 +186,7 @@ export class LarkHostService {
     } catch (error: unknown) {
       if (error instanceof LarkEndpointOverrideError) {
         console.warn('[lark] refusing to connect:', error.message)
+        this.wsManager.recordFailure(credential.appId, error.message)
         return false
       }
       console.warn('[lark] connect failed; retrying', credential.appId, error)
@@ -199,16 +200,14 @@ export class LarkHostService {
       return false
     }
     const { appId, appSecret, region } = credential
+    const baseUrl = this.deps.domainOverride
+    const client = new LarkRestClient({ appId, appSecret, region, ...(baseUrl ? { baseUrl } : {}) })
     this.clearRetryTimer(appId)
     this.appsCache.set(appId, credential)
     if (!credential.ownerOpenId) {
       this.router.ensurePairingCode(appId)
     }
-    const baseUrl = this.deps.domainOverride
-    this.clients.set(
-      appId,
-      new LarkRestClient({ appId, appSecret, region, ...(baseUrl ? { baseUrl } : {}) })
-    )
+    this.clients.set(appId, client)
     this.bridge.startWatching(true)
     const started = await this.wsManager.connectApp({
       appId,
