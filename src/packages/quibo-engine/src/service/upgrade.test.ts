@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -9,8 +10,8 @@ import {
 import { linkLocalDatabase, syncDatabases } from '../sync'
 import { prepareCentralCopy } from './central-copy'
 
-const LATEST = 9
 const MIGRATIONS = path.join(__dirname, '..', '..', 'migrations')
+const LATEST = readdirSync(MIGRATIONS).filter((file) => file.endsWith('.sql')).length
 
 /** The database as the Quibo that shipped `version` left it. */
 async function seedSchema(db: Database, version: number): Promise<void> {
