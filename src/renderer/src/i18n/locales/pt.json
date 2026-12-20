@@ -27448,6 +27448,7 @@
           },
           "saveFailed": "Não foi possível salvar a revisão por IA.",
           "noAgent": "Escolha um agente disponível abaixo.",
+          "defaultUnavailable": "O agente padrão não está disponível. Sua seleção foi mantida.",
           "missingCommand": "Insira um comando personalizado ou escolha outro agente.",
           "title": "Revisão",
           "label": "Revisão por IA",

@@ -25023,6 +25023,7 @@
           },
           "saveFailed": "无法保存 AI 整理设置",
           "noAgent": "请在下方选择可用的智能体。",
+          "defaultUnavailable": "默认智能体不可用，已保留当前选择。",
           "missingCommand": "请输入自定义命令或选择其他智能体。",
           "title": "整理",
           "label": "AI 整理",

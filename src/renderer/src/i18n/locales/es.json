@@ -25309,6 +25309,7 @@
           },
           "saveFailed": "No se pudo guardar la corrección con IA.",
           "noAgent": "Elige un agente disponible a continuación.",
+          "defaultUnavailable": "El agente predeterminado no está disponible. Se mantiene tu selección.",
           "missingCommand": "Introduce un comando personalizado o elige otro agente.",
           "title": "Corrección",
           "label": "Corrección con IA",

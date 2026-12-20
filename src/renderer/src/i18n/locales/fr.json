@@ -26117,6 +26117,7 @@
           },
           "saveFailed": "Impossible d’enregistrer la correction par IA.",
           "noAgent": "Choisissez un agent disponible ci-dessous.",
+          "defaultUnavailable": "L’agent par défaut est indisponible. Votre sélection reste inchangée.",
           "missingCommand": "Saisissez une commande personnalisée ou choisissez un autre agent.",
           "title": "Correction",
           "label": "Correction par IA",

@@ -25017,6 +25017,7 @@
           },
           "saveFailed": "AI クリーンアップを保存できませんでした。",
           "noAgent": "以下から利用可能な Agent を選択してください。",
+          "defaultUnavailable": "既定の Agent は利用できません。選択は変更されていません。",
           "missingCommand": "カスタムコマンドを入力するか、別の Agent を選択してください。",
           "title": "クリーンアップ",
           "label": "AI クリーンアップ",

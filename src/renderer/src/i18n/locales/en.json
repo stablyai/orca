@@ -26139,6 +26139,7 @@
           },
           "saveFailed": "Could not save AI cleanup.",
           "noAgent": "Choose an available agent below.",
+          "defaultUnavailable": "The default agent is unavailable. Your selection is unchanged.",
           "missingCommand": "Enter a custom command or choose another agent.",
           "title": "Cleanup",
           "label": "AI cleanup",

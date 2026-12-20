@@ -26086,6 +26086,7 @@
           },
           "saveFailed": "Yapay zekâ ile düzeltme kaydedilemedi.",
           "noAgent": "Aşağıdan kullanılabilir bir ajan seçin.",
+          "defaultUnavailable": "Varsayılan ajan kullanılamıyor. Seçiminiz değişmedi.",
           "missingCommand": "Özel bir komut girin veya başka bir ajan seçin.",
           "title": "Düzeltme",
           "label": "Yapay zekâ ile düzeltme",

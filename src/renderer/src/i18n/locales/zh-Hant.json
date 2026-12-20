@@ -26091,6 +26091,7 @@
           },
           "saveFailed": "無法儲存 AI 整理設定。",
           "noAgent": "請在下方選擇可用的代理程式。",
+          "defaultUnavailable": "預設代理程式無法使用，已保留目前的選擇。",
           "missingCommand": "請輸入自訂命令或選擇其他代理程式。",
           "title": "整理",
           "label": "AI 整理",

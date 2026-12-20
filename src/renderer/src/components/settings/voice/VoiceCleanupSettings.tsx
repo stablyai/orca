@@ -15,6 +15,7 @@ import {
   resolveDictationCleanupAgent
 } from '../../../../../shared/speech/dictation/dictation-cleanup'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
 import { Input } from '../../ui/input'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
@@ -69,7 +70,8 @@ export function VoiceCleanupSettings({
   )
   const on = isDictationCleanupOn(settings)
   const agentId = resolveDictationCleanupAgent(settings)
-  const [errorForAgent, setErrorForAgent] = useState<typeof agentId>()
+  const [attemptedEnable, setAttemptedEnable] = useState(false)
+  const selectionStatus = useStatusAnnouncement(4000, 'block text-xs text-destructive')
   const agentLabel = agentId ? agentDisplayName(agentId, customLabel) : ''
   const recipe = config.actions?.dictationCleanup
   const selectedAgent = recipe?.agentId ?? null
@@ -92,19 +94,27 @@ export function VoiceCleanupSettings({
   const pickAgent = (value: string): void => {
     const selection = value === DEFAULT_AGENT_VALUE ? null : value
     const plan = planVoiceCleanupAgentChange({ settings, voiceSettings, selection })
-    setErrorForAgent(plan.kind === 'unavailable' ? agentId : undefined)
-    if (plan.kind === 'confirm') {
-      setPending({ agentId: plan.agentId, selection })
+    if (plan.kind === 'unavailable') {
+      selectionStatus.announce(
+        t(
+          'components.settings.voice.cleanup.defaultUnavailable',
+          'The default agent is unavailable. Your selection is unchanged.'
+        )
+      )
       return
     }
-    if (plan.kind === 'unavailable') {
+    selectionStatus.clear()
+    setAttemptedEnable(false)
+    if (plan.kind === 'confirm') {
+      setPending({ agentId: plan.agentId, selection })
       return
     }
     void writeAgent(selection).catch(saveFailed)
   }
 
   const toggle = (): void => {
-    setErrorForAgent(agentId ? undefined : null)
+    selectionStatus.clear()
+    setAttemptedEnable(!agentId)
     if (on) {
       onUpdateVoiceSettings({ aiCleanup: false })
     } else if (agentId && voiceSettings.aiCleanupConsentAgent === agentId) {
@@ -133,7 +143,7 @@ export function VoiceCleanupSettings({
   }
 
   const missingCommand = showCustomCommand && !config.customAgentCommand.trim()
-  const showError = showAgent && errorForAgent === agentId
+  const showError = attemptedEnable && !agentId
 
   return (
     <>
@@ -170,6 +180,7 @@ export function VoiceCleanupSettings({
         {showAgent ? (
           <SettingsRow
             label={t('components.settings.voice.cleanup.agent', 'Agent and model')}
+            note={selectionStatus.statusRegion}
             description={t(
               'components.settings.voice.cleanup.agentDescription',
               'Runs on this computer. A small, fast model keeps the wait short.'
