@@ -32,6 +32,7 @@ export const GENERAL_SETTING_ANCHORS = {
   diffWrap: 'general-editor-diff-wrap',
   diffTree: 'general-editor-diff-tree',
   markdownView: 'general-editor-markdown-view',
+  invisibles: 'general-editor-invisibles',
   spellcheck: 'general-editor-spellcheck',
   reviewNotes: 'general-editor-review-notes'
 } as const
@@ -77,6 +78,7 @@ const GENERAL_SETTING_OWNER_MAP = {
   [GENERAL_SETTING_ANCHORS.diffWrap]: 'editor',
   [GENERAL_SETTING_ANCHORS.diffTree]: 'editor',
   [GENERAL_SETTING_ANCHORS.markdownView]: 'editor',
+  [GENERAL_SETTING_ANCHORS.invisibles]: 'editor',
   [GENERAL_SETTING_ANCHORS.spellcheck]: 'editor',
   [GENERAL_SETTING_ANCHORS.reviewNotes]: 'editor',
   'general-editor-settings': 'editor'

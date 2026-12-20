@@ -13,6 +13,7 @@ import { useModifierHeldClass } from '../viewport/useModifierHeldClass'
 import { useRichMarkdownTableOfContents } from '../viewport/use-rich-markdown-table-of-contents'
 import { RichMarkdownEditorSurface } from './RichMarkdownEditorSurface'
 import { useRichMarkdownEditorInstance } from './useRichMarkdownEditorInstance'
+import { useRichMarkdownInvisibles } from './rich-markdown-invisibles'
 import { useRichMarkdownMenuController } from '../commands/useRichMarkdownMenuController'
 import { useRichMarkdownProgrammaticSync } from './useRichMarkdownProgrammaticSync'
 import { useRichMarkdownReconcileRoundTrip } from '../document/useRichMarkdownReconcileRoundTrip'
@@ -250,6 +251,7 @@ export default function RichMarkdownEditor({
   useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor)
 
   useModifierHeldClass(rootRef, isMac)
+  useRichMarkdownInvisibles(editor)
 
   useRichMarkdownReviewEditorEffects({
     canAnnotateRichMarkdown: review.canAnnotateRichMarkdown,

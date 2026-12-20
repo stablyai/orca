@@ -157,6 +157,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     keepComputerAwakeWhileAgentsRun: boolean
     /** Optional for mixed-version compatibility; the legacy boolean maps true to Auto. */
     computerAwakeMode?: ComputerAwakeMode
+    /** Mark line breaks and characters without a glyph in the rich Markdown editor. */
+    richMarkdownShowInvisibles?: boolean
     /** While Keep computer awake holds, hold the display too. Off by default; Modern Standby PCs hold it regardless. */
     keepScreenOn?: boolean
   }

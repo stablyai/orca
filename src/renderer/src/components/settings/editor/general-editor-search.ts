@@ -220,6 +220,18 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.baa263d6d8', 'agents')
     ]
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.invisibles, {
+    title: translate('settings.editor.invisibles.title', 'Rich Markdown invisible characters'),
+    description: translate(
+      'settings.editor.invisibles.description',
+      'Mark line breaks, non-breaking spaces, tabs and zero-width characters in the rich editor.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.general.search.d05f629d2c', 'markdown'),
+      ...translateSearchKeyword('settings.editor.invisibles.searchWhitespace', 'whitespace'),
+      ...translateSearchKeyword('settings.editor.invisibles.searchLineBreak', 'line break')
+    ]
+  }),
   generalSetting(GENERAL_SETTING_ANCHORS.diffWhitespace, {
     title: translate(
       'auto.components.settings.GeneralEditorSettingsSection.0971ef5c63',

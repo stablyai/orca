@@ -611,6 +611,32 @@
   white-space: normal;
 }
 
+/* Why: these marks exist only while "Rich Markdown invisible characters" is on; they are not document text. */
+.rich-markdown-invisible-hard-break,
+.rich-markdown-invisible-soft-break::before,
+.rich-markdown-invisible-tab::before {
+  color: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+  font-weight: 400;
+  font-style: normal;
+  user-select: none;
+}
+
+.rich-markdown-invisible-soft-break::before {
+  content: '¬';
+}
+
+.rich-markdown-invisible-tab::before {
+  content: '→';
+}
+
+.rich-markdown-invisible-nbsp {
+  box-shadow: inset 0 -0.18em 0 color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+}
+
+.rich-markdown-invisible-zero-width {
+  border-left: 2px solid var(--destructive);
+}
+
 .rich-markdown-editor-shell .rich-markdown-editor p code {
   white-space: break-spaces;
 }
