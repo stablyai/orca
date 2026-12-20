@@ -74,14 +74,15 @@ export function workspaceSleepTarget(
   if (owner.kind === 'refused') {
     return { refused: owner.reason }
   }
-  const chatTargets = [...chatHostTargets(state, worktreeId).values()]
+  // A local-owned sleep always reaches this computer's chats, whatever row the window lists.
+  const chatHosts: WorkspaceSleepHost[] = local
+    ? [{ kind: 'self' }]
+    : [...chatHostTargets(state, worktreeId).values()].map(sleepHostOf)
   return {
     worktreeId,
     terminalHost: owner.runtimeEnvironmentId
       ? { kind: 'environment', environmentId: owner.runtimeEnvironmentId }
       : { kind: 'self' },
-    chatHosts: (local ? chatTargets.filter((target) => target.kind === 'local') : chatTargets).map(
-      sleepHostOf
-    )
+    chatHosts
   }
 }

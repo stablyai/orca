@@ -6,6 +6,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ProjectMovePauseResponse } from '../../../../../../shared/project/move/project-move-pause'
 import { createProjectMovePauseFollower } from './project-move-pause-follower'
+import { workspaceSleepTarget } from './workspace-sleep-target'
 
 const local: Repo = {
   id: 'p1b',
@@ -76,5 +77,16 @@ it("never sleeps the chats of the worktree's same-id twin on another host", asyn
       phase: 'prepare',
       targets: [expect.objectContaining({ chatHosts: [{ kind: 'self' }] })]
     })
+  )
+})
+
+it("sleeps this computer's chats even when the window lists no worktree for the id", () => {
+  useAppStore.setState({
+    repos: [local, { ...local, executionHostId: 'runtime:env-1' }],
+    worktreesByRepo: {}
+  })
+
+  expect(workspaceSleepTarget(useAppStore.getState(), WT, { host: 'local' })).toEqual(
+    expect.objectContaining({ chatHosts: [{ kind: 'self' }] })
   )
 })
