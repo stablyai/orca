@@ -44,6 +44,7 @@ import {
 } from './hook-settings'
 import { getKiroRemoteStandaloneHooksFilePath } from './standalone-hook-settings'
 import {
+  appendKiroStatusDetail,
   getKiroStandaloneHooksStatus,
   installKiroStandaloneHooks,
   installKiroStandaloneHooksRemote,
@@ -180,19 +181,20 @@ export class KiroHookService {
     const agentsDir = getKiroAgentsDir()
     const files = readLocalAgentFiles(agentsDir)
     const standalone = getKiroStandaloneHooksStatus()
-    if (files === null) {
-      return withKiroStandaloneHooksStatus(
-        status(agentsDir, 'error', 'Could not read the Kiro agents directory'),
-        standalone
-      )
-    }
-    const result = buildStatus(agentsDir, files)
-    return withKiroStandaloneHooksStatus(
-      result.managedHooksPresent && !existsSync(getKiroManagedScriptPath())
-        ? { ...result, state: 'partial', detail: 'Managed hook script missing' }
-        : result,
+    const combined = withKiroStandaloneHooksStatus(
+      files === null
+        ? status(agentsDir, 'error', 'Could not read the Kiro agents directory')
+        : buildStatus(agentsDir, files),
       standalone
     )
+    if (!combined.managedHooksPresent || existsSync(getKiroManagedScriptPath())) {
+      return combined
+    }
+    return {
+      ...combined,
+      state: combined.state === 'error' ? 'error' : 'partial',
+      detail: appendKiroStatusDetail(combined.detail, 'Managed hook script missing')
+    }
   }
 
   install(): AgentHookInstallStatus {

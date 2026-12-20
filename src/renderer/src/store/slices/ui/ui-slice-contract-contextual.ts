@@ -88,6 +88,7 @@ export type UISliceContextual = {
     | 'perforce-open-for-edit'
     | 'preserved-branch-review'
     | 'forget-ssh-workspace'
+    | 'wsl-drive-unc-convert'
     | 'confirm-add-project-from-folder'
     | 'confirm-non-git-folder'
     | 'confirm-remove-folder'

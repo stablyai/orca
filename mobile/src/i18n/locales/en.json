@@ -1089,7 +1089,9 @@
     "start": {
       "title": "Start",
       "sideChatWith": "Side chat with",
-      "allBots": "All bots"
+      "allBots": "All bots",
+      "search": "Search",
+      "noBots": "No bots"
     },
     "more": {
       "tasksNeedsComputer": "Connect a computer to see its tasks",
@@ -2861,7 +2863,6 @@
       "loadFolderFailed": "Unable to load folder",
       "retryLoading": "Retry loading {{path}}",
       "openFolder": "Open folder {{name}}",
-      "fileUnavailable": "{{name}} unavailable on mobile",
       "previewFile": "Preview file {{name}}",
       "openAtLine": "Open {{name}} at line {{line}}",
       "showMore": "Show {{rows}} more",
@@ -4320,7 +4321,10 @@
       "compactionTokens": "{{before}} → {{after}} tokens",
       "compactionTokensBefore": "from {{before}} tokens",
       "compactionTokensAfter": "now {{after}} tokens",
-      "harnessSwitched": "Switched from {{from}} to {{to}}"
+      "harnessSwitched": "Switched from {{from}} to {{to}}",
+      "changedFromCli": "Changed from the command line · {{when}}",
+      "changedInChat": "Changed in this chat · {{when}}",
+      "changedAt": "Changed · {{when}}"
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -5252,6 +5256,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Switches to {{agent}} for your next message",
+      "viaCli": "via CLI",
       "queuedMessageSwitchesTo": "Queued message switches to {{agent}}",
       "currentAgent": "Current",
       "pillLabelWithModel": "Switches to {{agent}} for your next message, {{model}}",
@@ -5899,7 +5904,8 @@
       "versusBase": "vs {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... diff truncated for mobile preview ..."
+      "truncatedPreview": "... diff truncated for mobile preview ...",
+      "noFinalNewline": "No newline at end of file"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "Failed to load job log",
@@ -9517,6 +9523,7 @@
       },
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
       "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
+      "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
       "botsOff": "Bots are turned off in Settings, so Orca skipped this run.",
       "botsOffByTeam": "Bots are turned off by your team, so Orca skipped this run.",
       "botMissing": "The bot this automation runs as no longer exists.",
@@ -10307,5 +10314,25 @@
     "clearFilters": "Clear filters",
     "emptyBody": "Create a workspace and it shows up here.",
     "search": "Search workspaces"
+  },
+  "crashReport": {
+    "sent": "Crash report sent.",
+    "uiErrorTitle": "Orca hit a recoverable UI error",
+    "closedTitle": "Orca closed unexpectedly",
+    "uiErrorDescription": "Send a privacy-safe diagnostic report to help us understand the failed UI surface.",
+    "closedSummary": "Send a privacy-safe report so we can fix it.",
+    "uiErrorNotesPlaceholder": "Optional: what were you doing before this UI error?",
+    "closedNotesQuestion": "What were you doing? (optional)",
+    "notSent": "Crash report wasn’t sent. Check your connection and try again.",
+    "details": "Details",
+    "sendReport": "Send report",
+    "dontSend": "Don’t send",
+    "test": {
+      "title": "Crash test",
+      "message": "For checking crash reports. Each one breaks the app on purpose.",
+      "screen": "Break this screen",
+      "app": "Crash the app",
+      "native": "Crash native code"
+    }
   }
 }
