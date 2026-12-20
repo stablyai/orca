@@ -127,7 +127,8 @@ export function SidebarBotsSectionContent({
   const { entries, arranged, grouped, rows, facts, layout } = list
   const canReorder = list.manual && !searchOpen
   const draggable = canReorder || (!searchOpen && layout.folders.length > 0)
-  const canDragFolders = !searchOpen && layout.folders.length > 1
+  const canDragFolders =
+    !searchOpen && (list.manual ? (grouped?.rootIds.length ?? 0) : layout.folders.length) > 1
   const review = useReviewFolder(onOpenBot)
   const { selectionForEntry, selectedEntries, clearSelection } = useBotSidebarSelection({
     entries,
@@ -200,6 +201,7 @@ export function SidebarBotsSectionContent({
       enabled={foldersEnabled}
       listRef={listRef}
       layout={layout}
+      manualRootIds={list.manual ? grouped?.rootIds : undefined}
       savedEntries={savedEntries}
       selectionForEntry={selectionForEntry}
       endForReveal={endForReveal}
