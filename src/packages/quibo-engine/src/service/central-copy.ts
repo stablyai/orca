@@ -4,6 +4,17 @@ import { linkLocalDatabase, syncDatabases } from '../sync'
 import { createEventStore, createMemberService } from '../tickets'
 import { ensureOwner } from './host-machine'
 
+/** Creates an empty schema, and upgrades one only as its database owner: never a member login. */
+async function upgradeCentral(central: Database): Promise<void> {
+  const [table] = await central.query<{ owned: boolean }>(
+    `SELECT pg_has_role(relowner, 'USAGE') AS owned FROM pg_class
+     WHERE oid = to_regclass('schema_migrations')`
+  )
+  if (table?.owned ?? true) {
+    await central.migrate()
+  }
+}
+
 /**
  * With a central DSN, makes the engine's own database a synced copy of the central one.
  * Members can only be created centrally, so this runs before the host machine is set up.
@@ -25,12 +36,11 @@ export async function prepareCentralCopy(
   const linked = (await local.query('SELECT 1 FROM sync_state')).length > 0
   try {
     if (!linked) {
-      // An existing central database is never upgraded from here.
-      if ((await context.db.schemaVersion()) === 0) {
-        await context.db.migrate()
-      }
+      await upgradeCentral(context.db)
       await ensureOwner(context)
       await linkLocalDatabase(local, context.db)
+    } else {
+      await upgradeCentral(context.db)
     }
     await syncDatabases(local, context.db)
     const [row] = await context.db.query<{ id: Id | null }>('SELECT quibo_current_member() AS id')

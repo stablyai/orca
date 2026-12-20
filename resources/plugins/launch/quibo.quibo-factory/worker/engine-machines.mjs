@@ -29,17 +29,25 @@ export function registerMachines(orca, engine) {
     try {
       const client = await engine.client()
       if (!client) {
-        return { configured: false, machines: [], error: null }
+        return { configured: false, person: true, machines: [], error: null }
       }
-      const [machines, claims] = await Promise.all([client.machines.list(), client.claims.list()])
+      const [machines, claims, actor] = await Promise.all([
+        client.machines.list(),
+        client.claims.list(),
+        client.actor()
+      ])
       const now = Date.now()
       return {
         configured: true,
-        machines: machines.map((machine) => machineRow(machine, claims, now)),
+        person: actor.kind === 'person',
+        machines: machines.map((machine) => ({
+          ...machineRow(machine, claims, now),
+          self: machine.id === actor.machineId
+        })),
         error: null
       }
     } catch (error) {
-      return { configured: true, machines: [], error: describe(error) }
+      return { configured: true, person: true, machines: [], error: describe(error) }
     }
   })
 

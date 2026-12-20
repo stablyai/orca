@@ -1,6 +1,7 @@
 import {
   atom,
   Badge,
+  Button,
   Card,
   Heading,
   plugin,
@@ -23,6 +24,7 @@ const STATUS = {
 
 const machines = atom<Machines | null>(null)
 const switching = atom<string | null>(null)
+const confirming = atom(false)
 const switchError = atom<string | null>(null)
 
 let loading: Promise<void> | null = null
@@ -62,7 +64,7 @@ export function setup(): void {
   setInterval(() => void load(), POLL_MS)
 }
 
-function MachineCard({ machine }: { machine: MachineRow }) {
+function MachineCard({ machine, person }: { machine: MachineRow; person: boolean }) {
   const status = STATUS[machine.status]
   const agents = `${machine.agentCount} ${machine.agentCount === 1 ? 'agent' : 'agents'}`
   return (
@@ -81,9 +83,38 @@ function MachineCard({ machine }: { machine: MachineRow }) {
         <Switch
           label="Run agents"
           checked={machine.runAgents}
-          disabled={read(switching) !== null}
-          onChange={(on) => void setRunAgents(machine.id, on)}
+          disabled={!person || read(switching) !== null}
+          onChange={(on) => {
+            if (on && machine.self) {
+              set(confirming, true)
+            } else {
+              void setRunAgents(machine.id, on)
+            }
+          }}
         />
+        {machine.self && !machine.runAgents && read(confirming) ? (
+          <Stack gap="xs">
+            <Text size="sm" tone="warning">
+              This app signs in with this computer&apos;s token. With Run agents on, it can no longer
+              approve, reject or change machines, or turn this off again. First set up another
+              computer with Run agents off: run quibo-engine machine add and token issue, and keep
+              that token on that computer only, where agents cannot read it.
+            </Text>
+            <Row wrap gap="xs">
+              <Button
+                tone="danger"
+                disabled={read(switching) !== null}
+                onPress={() => {
+                  set(confirming, false)
+                  void setRunAgents(machine.id, true)
+                }}
+              >
+                Run agents on this computer
+              </Button>
+              <Button onPress={() => set(confirming, false)}>Cancel</Button>
+            </Row>
+          </Stack>
+        ) : null}
       </Stack>
     </Card>
   )
@@ -102,8 +133,15 @@ export default function MachinesPanel() {
           {current.configured ? 'No machines registered yet' : 'The engine is not configured'}
         </Text>
       ) : null}
+      {current && !current.person ? (
+        <Text size="sm" tone="warning">
+          This app signs in as a runner, so it cannot approve, reject or change machines. Do that
+          from another computer that has Run agents off. Reinstalling or upgrading the engine service also turns Run
+          agents off.
+        </Text>
+      ) : null}
       {rows.map((machine) => (
-        <MachineCard key={machine.id} machine={machine} />
+        <MachineCard key={machine.id} machine={machine} person={current?.person !== false} />
       ))}
     </Stack>
   )
