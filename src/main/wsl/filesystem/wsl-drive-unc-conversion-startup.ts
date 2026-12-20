@@ -98,23 +98,28 @@ async function runOne(
     !record.rewrittenStores.includes(WSL_DRIVE_UNC_WORKTREE_LINKS_STEP)
   ) {
     deps.onProgress?.()
-    const done = await applyWslDriveUncWorktreeLinks(record.worktreeLinks, deps.worktreeLinkIo)
+    const pending = await applyWslDriveUncWorktreeLinks(record.worktreeLinks, deps.worktreeLinkIo)
     const now = deps.now?.() ?? new Date()
     const since = record.worktreeLinksPendingSince
+    const sinceMs = since === undefined ? now.getTime() : Date.parse(since)
+    // An unreadable start time counts as long past.
     const expired =
-      !done &&
-      since !== undefined &&
-      now.getTime() - Date.parse(since) > WORKTREE_LINKS_PENDING_LIMIT_MS
+      pending.length > 0 &&
+      (!Number.isFinite(sinceMs) || now.getTime() - sinceMs > WORKTREE_LINKS_PENDING_LIMIT_MS)
     if (expired) {
       console.warn('[wsl-drive-unc] Dropped worktree links pending since', since)
     }
-    if (done || expired) {
-      record = update(deps, record, {
-        rewrittenStores: [...record.rewrittenStores, WSL_DRIVE_UNC_WORKTREE_LINKS_STEP]
-      })
-    } else if (since === undefined) {
-      record = update(deps, record, { worktreeLinksPendingSince: now.toISOString() })
-    }
+    // Settled pairs leave the journal, so a later startup never reads them again.
+    record = update(
+      deps,
+      record,
+      pending.length === 0 || expired
+        ? {
+            worktreeLinks: pending,
+            rewrittenStores: [...record.rewrittenStores, WSL_DRIVE_UNC_WORKTREE_LINKS_STEP]
+          }
+        : { worktreeLinks: pending, worktreeLinksPendingSince: since ?? now.toISOString() }
+    )
   }
   const worktreeIds = new Map(record.worktreeIds)
   for (const store of deps.stores) {
@@ -194,7 +199,7 @@ function update(
   changes: Partial<
     Pick<
       WslDriveUncConversion,
-      'phase' | 'worktreeIds' | 'rewrittenStores' | 'worktreeLinksPendingSince'
+      'phase' | 'worktreeIds' | 'rewrittenStores' | 'worktreeLinks' | 'worktreeLinksPendingSince'
     >
   >
 ): WslDriveUncConversion {

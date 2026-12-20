@@ -128,19 +128,21 @@ async function applyPair(io: WorktreeLinkIo, link: WslDriveUncWorktreeLink): Pro
   return true
 }
 
-/** Idempotent. False while any pair is still pending, so a later startup tries it again. */
+/** Idempotent. Returns the pairs still pending, which a later startup tries again. */
 export async function applyWslDriveUncWorktreeLinks(
   links: readonly WslDriveUncWorktreeLink[],
   io: WorktreeLinkIo = nodeWorktreeLinkIo
-): Promise<boolean> {
-  let done = true
+): Promise<WslDriveUncWorktreeLink[]> {
+  const pending: WslDriveUncWorktreeLink[] = []
   for (const link of links) {
     try {
-      done = (await applyPair(io, link)) && done
+      if (!(await applyPair(io, link))) {
+        pending.push(link)
+      }
     } catch (error) {
       console.warn('[wsl-drive-unc] Could not rewrite a worktree link:', link.record.file, error)
-      done = false
+      pending.push(link)
     }
   }
-  return done
+  return pending
 }
