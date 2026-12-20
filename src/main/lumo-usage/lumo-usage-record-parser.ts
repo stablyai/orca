@@ -2,7 +2,6 @@ import { extractString } from '../../shared/text/trimmed-string'
 import { parseJsonObject } from '../ai-vault/parsing/session-json-object'
 import { asRecord } from '../ai-vault/parsing/session-record-fields'
 import { lumoSessionHeader } from '../lumo/lumo-session-transcript'
-import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
 import { ensureNumber } from '../usage/source-input/usage-record-coercion'
 
 function tokenCount(value: unknown): number {
@@ -10,24 +9,21 @@ function tokenCount(value: unknown): number {
   return Number.isSafeInteger(count) && count > 0 ? count : 0
 }
 
-export async function* readLumoUsageEvents(path: string) {
-  let session: ReturnType<typeof lumoSessionHeader> = null
+export function createLumoUsageLineParser() {
+  let session: ReturnType<typeof lumoSessionHeader> | undefined
   let replayingParent = false
-  for await (const { line, terminated } of readJsonlLinesFromOffset(path, 0)) {
-    if (!terminated) {
-      break
-    }
-    if (!session) {
+  return (line: string) => {
+    if (session === undefined) {
       const record = parseJsonObject(line)
       session = lumoSessionHeader(record, { includeSubagents: true })
-      if (!session) {
-        return
-      }
       replayingParent = Boolean(asRecord(record?.body)?.parent)
-      continue
+      return null
     }
-    if (!line.includes('"model"') && !line.includes('"usage"') && !line.includes('"checkpoint"')) {
-      continue
+    if (
+      !session ||
+      (!line.includes('"model"') && !line.includes('"usage"') && !line.includes('"checkpoint"'))
+    ) {
+      return null
     }
     const record = parseJsonObject(line)
     const body = asRecord(record?.body)
@@ -38,21 +34,21 @@ export async function* readLumoUsageEvents(path: string) {
       session.model = extractString(body?.model) ?? session.model
     }
     if (replayingParent || record?.kind !== 'assistant' || !body) {
-      continue
+      return null
     }
     const usage = asRecord(body.usage)
     const inputTokens = tokenCount(usage?.prompt_tokens)
     const outputTokens = tokenCount(usage?.completion_tokens)
     const totalTokens = inputTokens + outputTokens
     if (!totalTokens || typeof record.ts !== 'number' || record.ts <= 0) {
-      continue
+      return null
     }
     const timestamp = new Date(record.ts)
     if (!Number.isFinite(timestamp.getTime())) {
-      continue
+      return null
     }
     const completion = asRecord(asRecord(usage?.other)?.completion_tokens_details)
-    yield {
+    return {
       sessionId: session.sessionId,
       cwd: session.cwd,
       timestamp: timestamp.toISOString(),

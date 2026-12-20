@@ -6,13 +6,14 @@ import { isMissingTranscriptPathError } from '../ai-vault/discovery/session-path
 import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
 import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
 import type { UsageAttributedEventFields } from '../usage/rollups/usage-rollup-records'
+import { visitJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
 import { UsageScanReadBudget } from '../usage/source-input/usage-scan-pacing'
 import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
 import {
   createUsageWorktreeResolver,
   type UsageWorktreeResolver
 } from '../usage/worktree-attribution/usage-worktree-resolver'
-import { readLumoUsageEvents } from './lumo-usage-record-parser'
+import { createLumoUsageLineParser } from './lumo-usage-record-parser'
 import type {
   LumoUsageDailyAggregate,
   LumoUsageMetric,
@@ -70,12 +71,17 @@ async function readUsageFile(
       return previous
     }
     const accumulator = aggregation.createAccumulator()
-    for await (const event of readLumoUsageEvents(path)) {
+    const parseLine = createLumoUsageLineParser()
+    await visitJsonlLinesFromOffset(path, 0, (line, _endOffset, terminated) => {
+      const event = terminated ? parseLine(line) : null
+      if (!event) {
+        return
+      }
       const attributed = attributeUsageEvent(event, resolveWorktree)
       if (attributed) {
         accumulator.add(attributed)
       }
-    }
+    })
     return { path, size, mtimeMs, ...accumulator.finalize() }
   } catch (error) {
     if (isMissingTranscriptPathError(error)) {

@@ -581,3 +581,18 @@ describe('a teammate’s Google setup', () => {
     expect(state.homes).toEqual(['owner'])
   })
 })
+
+describe('a repeated owner import past the key (#60288)', () => {
+  it('leaves the run as it was, re-posts the waiting connect card and does not wake the bot', async () => {
+    runs.apply(BOT.id, 'owner', { action: 'start', mode: 'unchosen', home: 'owner' })
+    runs.apply(BOT.id, 'owner', { action: 'answer', card: 'path', values: ['import'] })
+    const before = runs.get(BOT.id)
+    expect(before?.steps.client?.status).toBe('skipped')
+
+    await answer.handler({ botId: BOT.id, card: 'path', values: ['import'] }, context)
+
+    expect(runs.get(BOT.id)).toEqual(before)
+    expect(state.rewritten).toEqual(['connect'])
+    expect(state.lines).toEqual([])
+  })
+})
