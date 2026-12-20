@@ -144,7 +144,7 @@ export async function startAiReview(
   ) {
     throw new Error(ALREADY_RUNNING)
   }
-  // Reviewers of a snapshot read its own files, never the live working tree.
+  // Reviewers of a snapshot start in its own folder; only agent reviewers run under the read-only policy.
   const snapshot = diff.treeOid
     ? await checkoutAiReviewSnapshot(target.cwd, diff.treeOid, target.gitOptions)
     : null

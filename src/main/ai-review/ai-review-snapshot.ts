@@ -35,8 +35,8 @@ export async function sweepAbandonedAiReviewSnapshots(root = tmpdir()): Promise<
 }
 
 /**
- * Writes a tree's files to a temporary folder through a throwaway index, so a snapshot review
- * reads exactly that tree: the live working tree, its index and refs are never touched.
+ * Writes a tree's files to a temporary folder through a throwaway index, so a snapshot review starts
+ * in exactly that tree; writing it never touches the live working tree, its index or refs.
  */
 export async function checkoutAiReviewSnapshot(
   repoCwd: string,
