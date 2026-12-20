@@ -197,9 +197,12 @@ export function createMcpServer(client: McpEngine, options: McpServerOptions = {
     'Ask for a ticket to run now. Approval steps still wait for a person.',
     { ticketId: id },
     async ({ ticketId }) => {
-      await client.dispatcher.launch(ticketId)
+      const notStarted = await client.dispatcher.launch(ticketId)
       const ticket = await client.tickets.get(ticketId)
-      return { data: summary(ticket), project: ticket.projectId }
+      return {
+        data: { ...summary(ticket), ...(notStarted && { notStarted }) },
+        project: ticket.projectId
+      }
     }
   )
 

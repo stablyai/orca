@@ -115,7 +115,10 @@ export const ticketCommands: Command[] = [
     async run([ref], flags) {
       const engine = connectFromEnvironment()
       const { id } = await findTicket(engine, ref)
-      await engine.call('dispatcher', 'launch', id)
+      const notStarted = await engine.call('dispatcher', 'launch', id)
+      if (notStarted) {
+        print(notStarted)
+      }
       if (flags.follow) {
         return followTicket(engine, id)
       }
