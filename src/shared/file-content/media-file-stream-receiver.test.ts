@@ -88,31 +88,42 @@ describe('MediaFileStreamReceiver', () => {
     [
       'another version',
       (r: ReturnType<typeof receiver>) =>
-        r.stream.event({ type: 'start', size: version.size, mtime: 9 })
+        r.stream.event({ type: 'start', size: version.size, mtime: 9 }),
+      'The file changed on its host while it was being read.'
     ],
     [
       'a gap',
-      (r: ReturnType<typeof receiver>) => (r.stream.event({ type: 'start', ...version }), r.send(2))
+      (r: ReturnType<typeof receiver>) => (
+        r.stream.event({ type: 'start', ...version }),
+        r.send(2)
+      ),
+      'The host sent an unexpected part of the file.'
     ],
-    ['bytes before the version is known', (r: ReturnType<typeof receiver>) => r.send(1)],
+    [
+      'bytes before the version is known',
+      (r: ReturnType<typeof receiver>) => r.send(1),
+      'The host sent an unexpected part of the file.'
+    ],
     [
       'a replayed start',
       (r: ReturnType<typeof receiver>) => {
         r.stream.event({ type: 'start', ...version })
         r.stream.event({ type: 'start', ...version })
-      }
+      },
+      'The host sent an unreadable part of the file.'
     ],
     [
       'an early end',
       (r: ReturnType<typeof receiver>) => {
         r.stream.event({ type: 'start', ...version })
         r.stream.event({ type: 'end' })
-      }
+      },
+      'The host sent an unreadable part of the file.'
     ]
-  ])('fails its readers on %s', async (_name, act) => {
+  ])('fails its readers on %s', async (_name, act, message) => {
     const run = receiver(2)
     const waiting = run.stream.take(FRAME)
-    const outcome = expect(waiting).rejects.toThrow()
+    const outcome = expect(waiting).rejects.toThrow(message)
     act(run)
     await outcome
     expect(run.onFailed).toHaveBeenCalledOnce()

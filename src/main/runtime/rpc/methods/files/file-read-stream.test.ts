@@ -71,17 +71,16 @@ describe('streamFileRead', () => {
 
   it("ignores another device's ack and an older ack that lands last", async () => {
     const run = start()
-    await vi.advanceTimersByTimeAsync(50)
+    await vi.advanceTimersByTimeAsync(1000)
     const other = { pairedDeviceId: 'other' }
     expect(ackFileReadStream(other, { streamId: 9, receivedBytes: 2 * FRAME }).open).toBe(false)
     await vi.advanceTimersByTimeAsync(0)
     expect(run.frames).toHaveLength(2)
     run.ack(2 * FRAME)
-    await vi.advanceTimersByTimeAsync(0)
-    const ahead = run.frames.length
     run.ack(FRAME)
     await vi.advanceTimersByTimeAsync(0)
-    expect(run.frames).toHaveLength(ahead)
+    // Two acked plus a three-frame window; a rewound ack would leave room for one fewer.
+    expect(run.frames).toHaveLength(5)
     run.ack(0, true)
     expect(await run.settled).toBe('ended')
   })

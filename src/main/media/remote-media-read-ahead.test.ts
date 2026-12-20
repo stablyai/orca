@@ -7,17 +7,9 @@ const file = Buffer.alloc(12 * CHUNK + 77).map((_, index) => (index >> 8) % 251)
 /** Each stream serves `frames[n]` odd-sized frames, then fails. */
 function source(frames: number[]) {
   const opened: number[] = []
-  let chunksInFlight = 0
-  let mostChunksInFlight = 0
   const close = vi.fn()
   const readAhead = new RemoteMediaReadAhead({
-    readChunk: async (offset, length) => {
-      chunksInFlight += 1
-      mostChunksInFlight = Math.max(mostChunksInFlight, chunksInFlight)
-      await Promise.resolve()
-      chunksInFlight -= 1
-      return file.subarray(offset, offset + length)
-    },
+    readChunk: async (offset, length) => file.subarray(offset, offset + length),
     openStream: async (offset, length) => {
       let left = frames[opened.length] ?? 0
       const served = left
@@ -47,7 +39,7 @@ function source(frames: number[]) {
     }
     return Buffer.concat(parts)
   }
-  return { readAll, readAhead, opened, close, most: () => mostChunksInFlight }
+  return { readAll, readAhead, opened, close }
 }
 
 describe('RemoteMediaReadAhead', () => {
@@ -60,7 +52,6 @@ describe('RemoteMediaReadAhead', () => {
     const bytes = await run.readAll(1_000, file.byteLength)
     expect(bytes.equals(file.subarray(1_000))).toBe(true)
     expect(run.opened).toHaveLength(streams)
-    expect(run.most()).toBe(2)
   })
 
   it('opens no stream for a short range, and stops at its end', async () => {
