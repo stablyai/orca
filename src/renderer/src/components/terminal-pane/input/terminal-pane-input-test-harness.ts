@@ -5,7 +5,7 @@ import { installTerminalPaneInputHandling } from './terminal-pane-pane-input'
 
 export async function openKittyPane(
   pushKittyFlags = '\x1b[>7u'
-): Promise<{ sent: string[]; textarea: HTMLTextAreaElement }> {
+): Promise<{ sent: string[]; textarea: HTMLTextAreaElement; terminal: Terminal }> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: xterm's DOM renderer only calls measureText on this context.
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     measureText: () => ({ width: 10 })
@@ -31,7 +31,7 @@ export async function openKittyPane(
   })
   const sent: string[] = []
   terminal.onData((data) => sent.push(data))
-  return { sent, textarea }
+  return { sent, textarea, terminal }
 }
 
 export function nextEventLoop(): Promise<void> {

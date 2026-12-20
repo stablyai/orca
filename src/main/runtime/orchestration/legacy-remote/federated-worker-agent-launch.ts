@@ -126,6 +126,10 @@ export async function launchFederatedWorkerAgent(args: {
           activate: false,
           ...(args.creatorProvenance ? { creatorProvenance: args.creatorProvenance } : {}),
           ...(params.botOwner ? { botOwner: { ...params.botOwner, how: 'created' as const } } : {}),
+          orchestrationProvenance: {
+            taskId: params.taskId,
+            ...(params.runId ? { orchestrationRunId: params.runId } : {})
+          },
           lineage: params.crossStoreParent
             ? {
                 crossStoreParent: params.crossStoreParent,
@@ -154,7 +158,12 @@ export async function launchFederatedWorkerAgent(args: {
         })
         const setup: WorkerSetupReceipt = {
           requested: params.setup ?? 'inherit',
-          effective: result.setupTrustMismatch ? 'skip' : setupLaunch.decision,
+          effective:
+            result.setupTrustMismatch ||
+            result.setupReceipt?.state === 'skipped' ||
+            result.setupReceipt?.unapprovedSharedSetupSkipped
+              ? 'skip'
+              : setupLaunch.decision,
           source: args.setupSource,
           hookFound: result.setupReceipt?.hookFound ?? false,
           startupPolicy: result.setupReceipt?.startupPolicy ?? 'start-immediately',

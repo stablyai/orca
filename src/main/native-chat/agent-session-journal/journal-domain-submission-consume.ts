@@ -1,3 +1,4 @@
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import { QUEUE_CARD_SENDER_KIND_SQL } from './database/journal-submission-window-indexes'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
@@ -5,13 +6,13 @@ import { journalMailSenderKey, type JournalMailCustody } from './journal-writer-
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type {
   JournalDomainSubmissionFacts,
   JournalDomainSubmissionTarget
 } from './journal-domain-submission-records'
 import {
+  journalDomainAdmittedPersonal,
   journalDomainQueueRow,
   readJournalDomainQueueRow,
   type JournalDomainQueueRow
@@ -26,10 +27,11 @@ import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 type Submission = Extract<JournalWriterOperation, { kind: 'submission' }>
 
 type JournalDomainQueueSelection = {
-  reopenFloor: AgentJournalCursor | null
+  reopenFloor: JournalReopenFloor | null
   /** Wall-clock milliseconds that decide which persisted edit holds are live. */
   now: number
   steer: boolean
+  activeTurnItemId?: string
   /** Manual sends pass edit holds; automatic delivery waits behind them. */
   automatic: boolean
   mail?: JournalMailCustody
@@ -37,6 +39,9 @@ type JournalDomainQueueSelection = {
   mailOnly?: boolean
   /** False keeps mail out of a running turn, as for a person's card queued without steering. */
   mailJoinsTurn?: boolean
+  /** Model-step queue boundary while background work keeps the prompt open: `'drain'` drains
+   *  a person's queued non-command follow-ups in order; `'hold'` keeps later mail behind them. */
+  queueBoundary?: 'drain' | 'hold'
   /** Switching is released: the chat's agent, and whether it owes work, asked only once a card
    *  picked for another agent comes up. While it owes work that card waits unclaimed, and only
    *  other agents' cards, which that work may need, go past it. */
@@ -67,6 +72,11 @@ export function nextJournalDomainQueueCard(
   let after: { position: number; messageId: string } | undefined
   let pastUnavailableMail = false
   let pastWaitingPick = false
+  let pastHeldCard = false
+  /** An earlier card could not join the running turn; later queue-mode follow-ups stay behind it. */
+  let pastQueueBarrier = false
+  /** An earlier boundary-eligible follow-up is waiting for the model-step boundary; later mail waits behind it. */
+  let pastBoundaryQueuedCard = false
   for (;;) {
     const rows = db
       .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,card.item_owner_json,
@@ -123,26 +133,58 @@ export function nextJournalDomainQueueCard(
       }
       const { card } = readJournalDomainQueueRow(target.sessionId, row, false)
       after = { position: card.position, messageId: card.messageId }
-      if (
-        card.state !== 'waiting' ||
-        card.holdReason !== null ||
-        queuePauseHoldingInContext(context, card)
-      ) {
+      if (card.state !== 'waiting' || card.holdReason !== null) {
+        continue
+      }
+      const picks = selection.picks
+      const pick =
+        picks && card.targetSelection && card.targetSelection.agent !== picks.owner
+          ? picks
+          : undefined
+      // A failed turn holds only its own agent's work, and a held card keeps every pick behind it.
+      if (queuePauseHoldingInContext(context, card, pick !== undefined && !pastHeldCard)) {
+        pastHeldCard = true
         continue
       }
       const mail = orchestrationMailNotice(card.body.from)
-      const picks = selection.picks
-      if (picks && card.targetSelection && card.targetSelection.agent !== picks.owner) {
-        if (picks.owes === undefined) {
+      if (pick) {
+        if (pick.owes === undefined) {
           return { kind: 'needs-owed-work' }
         }
-        if (picks.owes) {
+        if (pick.owes) {
           pastWaitingPick = true
           continue
         }
       }
-      const joins = card.deliveryMode === 'steer' || (mail && selection.mailJoinsTurn !== false)
+      // A delayed follow-up may only join the turn its sender checked.
+      if (
+        steer &&
+        card.steerIntoTurnItemId &&
+        card.steerIntoTurnItemId !== selection.activeTurnItemId
+      ) {
+        pastQueueBarrier = true
+        continue
+      }
+      // Only a person's queued follow-up drains mid-turn; tasks and automation turns wait for turn end.
+      const boundaryEligible =
+        journalDomainAdmittedPersonal(card) &&
+        card.body.origin !== 'automation-run' &&
+        !selection.mailOnly &&
+        !card.body.command &&
+        !pastQueueBarrier &&
+        !pastHeldCard &&
+        !pastUnavailableMail &&
+        !pick
+      const joinsByBoundary = boundaryEligible && selection.queueBoundary === 'drain'
+      const joins =
+        card.deliveryMode === 'steer' ||
+        (mail && selection.mailJoinsTurn !== false && !pastBoundaryQueuedCard) ||
+        joinsByBoundary
       if (steer && (card.body.command || !joins)) {
+        pastQueueBarrier = true
+        if (boundaryEligible && selection.queueBoundary !== undefined) {
+          pastBoundaryQueuedCard = true
+        }
         continue
       }
       if (selection.mailOnly && !mail) {
