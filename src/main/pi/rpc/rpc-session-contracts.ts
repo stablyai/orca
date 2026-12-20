@@ -68,7 +68,9 @@ export type PiRpcConnection = Pick<
   | 'lastCloseResult'
   | 'onExit'
 > &
-  Partial<Pick<JsonlRpcAgentConnection, 'spawned' | 'outcomeLost' | 'requestIdPrefix'>>
+  Partial<
+    Pick<JsonlRpcAgentConnection, 'spawned' | 'outcomeLost' | 'requestIdPrefix' | 'stderrTail'>
+  >
 export type PiRpcSessionDeps = PiHistoryCaptureDeps & {
   openConnection?: (
     launch: ProviderProcessLaunch,

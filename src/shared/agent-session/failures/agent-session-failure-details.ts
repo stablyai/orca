@@ -1,5 +1,6 @@
 // Readers for fact details that stand alone, apart from the fact's own shape.
 
+import { readFailedMcpServer } from './agent-session-mcp-server-failure'
 import { isValidAppVersion } from '../../app-lifecycle/identity/app-version'
 
 /** Which of Orca's checks an image failed. A new one needs a sentence before it compiles. */
@@ -37,6 +38,26 @@ export function readAttachmentProblem(value: unknown): AgentSessionAttachmentPro
   return typeof limit === 'number' && Number.isFinite(limit) && limit > 0
     ? { reason, limit }
     : { reason }
+}
+
+export function readFailedPiExtension(value: unknown): string | undefined {
+  return typeof value === 'string' &&
+    value.length <= 128 &&
+    /^(?:@[a-z0-9][a-z0-9_-]*\/)?pi-[a-z0-9][a-z0-9_-]*$/.test(value)
+    ? value
+    : undefined
+}
+
+export function readStartFailureDetails(value: {
+  failedPiExtension?: unknown
+  failedMcpServer?: unknown
+}) {
+  const failedPiExtension = readFailedPiExtension(value.failedPiExtension)
+  const failedMcpServer = readFailedMcpServer(value.failedMcpServer)
+  return {
+    ...(failedPiExtension ? { failedPiExtension } : {}),
+    ...(failedMcpServer ? { failedMcpServer } : {})
+  }
 }
 
 const AGENT_UPDATE_MAX_LENGTH = 64
