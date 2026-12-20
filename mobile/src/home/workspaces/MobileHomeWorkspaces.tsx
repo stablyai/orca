@@ -8,6 +8,7 @@ import { WorkspaceOptionsDrawer } from '../../host-screen/workspace-options/work
 import type { WorkspaceOptionsModel } from '../../host-screen/workspace-options/workspace-options-model'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { worktreeReadStateWrite } from '../../host-screen/workspace-actions/workspace-row-menu-operations'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -91,6 +92,9 @@ export function MobileHomeWorkspaces(props: {
       if (!hostId) {
         return
       }
+      if (row.unread) {
+        readOnArrival(data.allClients, hostId, row)
+      }
       openMobileSession({
         hostId,
         worktreeId: row.worktreeId,
@@ -101,7 +105,7 @@ export function MobileHomeWorkspaces(props: {
         ...(paneKey ? { paneKey } : {})
       })
     },
-    [computerOf, openMobileSession]
+    [computerOf, openMobileSession, data.allClients]
   )
 
   const { visibleComputerIds } = listed
@@ -283,3 +287,15 @@ function WorkspacesEmpty(props: {
 const stylesSheet = themedStyleSheet(() => ({
   content: { paddingHorizontal: spacing.lg }
 }))
+
+// Opening a workspace reads its flag, as arriving at it on the desktop does; the next list read shows it.
+// A row relayed from another server needs that server's route, which Home doesn't hold, so it keeps its flag.
+function readOnArrival(clients: MobileHomeData['allClients'], hostId: string, row: Worktree): void {
+  const entry = clients.find((candidate) => candidate.hostId === hostId)
+  if (!entry || entry.state !== 'connected' || row.hostId?.startsWith('runtime:')) {
+    return
+  }
+  void worktreeReadStateWrite
+    .request(entry.client, { worktree: `id:${row.worktreeId}`, isUnread: false })
+    .catch(() => null)
+}

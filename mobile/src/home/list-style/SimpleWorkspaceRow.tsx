@@ -389,14 +389,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
 const isPRState = (state: string): state is PRState =>
   state === 'open' || state === 'merged' || state === 'draft' || state === 'closed'
 
-// Green is a finished turn not yet read. Once every agent the desktop judged is read, the dot settles
-// to idle, as a seen finish does on the desktop's dashboard.
+// Green is news: a workspace whose agents finished since you last opened it. Once read (its flag
+// cleared on arrival, or by Read), a live workspace settles to the idle dot.
 function settledStatus(status: WorktreeStatus | null, item: Worktree): WorktreeStatus | null {
-  if (status !== 'done') {
-    return status
-  }
-  const verdicts = (item.agents ?? []).flatMap((agent) =>
-    agent.activity?.listed ? [agent.activity] : []
-  )
-  return verdicts.length > 0 && verdicts.every((verdict) => !verdict.unread) ? 'inactive' : status
+  return (status === 'active' || status === 'done') && !item.unread ? 'inactive' : status
 }

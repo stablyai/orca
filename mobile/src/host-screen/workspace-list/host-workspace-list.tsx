@@ -149,6 +149,16 @@ export function HostWorkspaceList({
     []
   )
   const toggleRowPin = useCallback((row: Worktree) => rowWrites.current.togglePin(row), [])
+  // Opening a workspace reads its flag, as arriving at it on the desktop does.
+  const openRow = useCallback(
+    (row: Worktree, paneKey?: string) => {
+      if (row.unread && !isReadOnly) {
+        rowWrites.current.setWorktreeUnread(row, false, 'arrival')
+      }
+      openWorktreeSession(row, paneKey)
+    },
+    [isReadOnly, openWorktreeSession]
+  )
   const statusLive = connState === 'connected'
 
   const renderSectionHeader = useCallback(
@@ -230,7 +240,7 @@ export function HostWorkspaceList({
                   lastChild={isLastLineageChild(section.data, index)}
                   isReadOnly={isReadOnly}
                   unsavedName={unsavedRename(renameDrafts, hostId, item)}
-                  onPress={openWorktreeSession}
+                  onPress={openRow}
                   onLongPress={item.botHome === true ? undefined : setActionTarget}
                   onToggleLineage={isSearching ? undefined : toggleLineage}
                   swipe={
@@ -255,8 +265,8 @@ export function HostWorkspaceList({
                 hideRepo={groupBy === 'repo' && !view.showProjectName}
                 cardDetails={cardDetails}
                 agentActivityDisplayMode={agentActivityDisplayMode}
-                onPress={openWorktreeSession}
-                onAgentPress={openWorktreeSession}
+                onPress={openRow}
+                onAgentPress={openRow}
                 statusLive={statusLive && !view.hostContextHealthLabel}
                 // A bot's home goes through the bot's own delete, not the workspace menu.
                 onLongPress={item.botHome === true || view.botFacts ? undefined : setActionTarget}
@@ -299,7 +309,7 @@ export function HostWorkspaceList({
       repoLookById,
       groupBy,
       agentActivityDisplayMode,
-      openWorktreeSession,
+      openRow,
       statusLive,
       setActionTarget,
       isSearching,
