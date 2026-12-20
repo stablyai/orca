@@ -74,6 +74,68 @@ it('reads a marker stacked over its glued variant as only the marker', () => {
   ).toEqual({ quiet: false, words: '', nothingToReport: false })
 })
 
+it('reads NO_REPLY-sandwiched self-correction leaks as quiet without catching real replies', () => {
+  const leaks = [
+    "NO_REPLY минимал Wait — NEVER append any text to NO_REPLY! Let me make sure my entire final message is strictly `NO_REPLY`. Oops, I'm still in thinking block, so let me output strictly `NO_REPLY`.NO_REPLY",
+    'NO_REPLY минимал Wait — watch out for stray text after NO_REPLY! Output strictly `NO_REPLY`.NO_REPLY минимал Wait — I accidentally wrote NO_REPLY inside thinking, let me make sure the actual final response block has strictly `NO_REPLY` and zero other characters!NO_REPLY',
+    '\n\nNO_REPLY brutal wait - NO! Just NO_REPLY! Wait - let me output strictly NO_REPLY!NO_REPLY',
+    "NO_REPLY — STOP!! ONLY `NO_REPLY`!NO_REPLYを進めないで！ Let's output literally ONLY `NO_REPLY`!NO_REPLYを進めます ← wait, my thought already ended before the visible message — let's make sure the visible response is literally ONLY `NO_REPLY`!NO_REPLYを進めます — oops! No, that's still in thought? Wait, check my delimiter: I'm inside thought right now. Everything after the thought tag is the visible output. Let me output literally ONLY `NO_REPLY` with zero extra characters.NO_REPLY",
+    'NO_REPLY минимал Wait — output strictly NO_REPLY.\nNO_REPLY',
+    'NO_REPLY минимал Wait — output strictly NO_REPLY.\r\nNO_REPLY',
+    'NO_REPLYを進めないで！ あっ、NO_REPLYだけ出力しないと。NO_REPLY'
+  ]
+  for (const text of leaks) {
+    expect(isQuietBotResult(text), text).toBe(true)
+    expect(
+      quietBotAnswer(text, {
+        botAnswer: true,
+        streaming: false,
+        inAutomationTurn: false,
+        inActingTurn: false
+      }),
+      text
+    ).toEqual({ quiet: true, words: '', nothingToReport: true })
+  }
+
+  const realReplies: [string, string][] = [
+    ['Build results are recorded.\n\nNO_REPLY', 'Build results are recorded.'],
+    [
+      "`NO_REPLY` is Orca's silent-turn marker.\n\n- Bullet 1\n- Terminate on `NO_REPLY`",
+      "`NO_REPLY` is Orca's silent-turn marker.\n\n- Bullet 1\n- Terminate on `NO_REPLY`"
+    ],
+    [
+      'NO_REPLY is the marker bots use when no reply is needed.',
+      'is the marker bots use when no reply is needed.'
+    ],
+    [
+      'Use NO_REPLY when nothing needs a reply; otherwise skip NO_REPLY.',
+      'Use NO_REPLY when nothing needs a reply; otherwise skip NO_REPLY.'
+    ],
+    [
+      'NO_REPLY is the quiet marker; reply NO_REPLY when no message is needed.\nNO_REPLY',
+      'is the quiet marker; reply NO_REPLY when no message is needed.'
+    ],
+    ['NO_REPLY suppresses output; only emit NO_REPLY', 'suppresses output; only emit NO_REPLY'],
+    ['NO_REPLY Checked it. Done.NO_REPLY', 'Checked it. Done.'],
+    [
+      `NO_REPLY минимал Wait — ${'x'.repeat(600)} NO_REPLY.NO_REPLY`,
+      `минимал Wait — ${'x'.repeat(600)} NO_REPLY.`
+    ]
+  ]
+  for (const [input, expected] of realReplies) {
+    expect(isQuietBotResult(input), input).toBe(false)
+    expect(
+      quietBotAnswer(input, {
+        botAnswer: true,
+        streaming: false,
+        inAutomationTurn: false,
+        inActingTurn: false
+      }),
+      input
+    ).toEqual({ quiet: false, words: expected, nothingToReport: false })
+  }
+})
+
 it('reads a message as quiet exactly when every non-blank line is only a marker', () => {
   const onlyMarker = /^[`*_]*NO_REPLY(?:[`*_.!]*|[^\s_]\S{0,15})$/u
   const lineByLine = (message: string) => {

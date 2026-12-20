@@ -133,4 +133,46 @@ describe('formatAgentSessionHandoffState', () => {
     const excerpt = buildAgentSessionHandoffContext(largeMessages, reserved)
     expect(reserved + excerpt.length).toBeLessThanOrEqual(MAX_CONTEXT_CHARS)
   })
+
+  it('normalizes quiet self-correction leaks to plain NO_REPLY in handoff excerpts', () => {
+    const messages: NativeChatMessage[] = [
+      {
+        id: 'u-1',
+        role: 'user',
+        timestamp: 1,
+        source: 'transcript',
+        blocks: [{ type: 'text', text: 'Check status.' }]
+      },
+      {
+        id: 'a-1',
+        role: 'assistant',
+        timestamp: 2,
+        source: 'transcript',
+        blocks: [
+          {
+            type: 'text',
+            text: 'NO_REPLY минимал Wait — NEVER append any text to NO_REPLY! Output strictly `NO_REPLY`.NO_REPLY'
+          }
+        ]
+      },
+      {
+        id: 'u-2',
+        role: 'user',
+        timestamp: 3,
+        source: 'transcript',
+        blocks: [{ type: 'text', text: 'Summarize the build.' }]
+      },
+      {
+        id: 'a-2',
+        role: 'assistant',
+        timestamp: 4,
+        source: 'transcript',
+        blocks: [{ type: 'text', text: 'Build results are recorded.\n\nNO_REPLY' }]
+      }
+    ]
+    const excerpt = buildAgentSessionHandoffContext(messages)
+    expect(excerpt).toContain('[assistant] NO_REPLY')
+    expect(excerpt).not.toContain('минимал')
+    expect(excerpt).toContain('[assistant] Build results are recorded.\n\nNO_REPLY')
+  })
 })

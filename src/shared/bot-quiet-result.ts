@@ -23,9 +23,77 @@ const ONLY_MARKER_LINES = new RegExp(
 
 /** A standalone marker, including the model's usual Markdown dressing. A stack of marker-only
  *  lines (`NO_REPLYgm` over `NO_REPLY`) reads quiet like repeated marker-only blocks; prose
- *  between marker lines keeps the message non-quiet. */
+ *  between marker lines keeps the message non-quiet unless it is a bounded self-correction leak
+ *  sandwiched between unquoted opening and closing markers. */
+const MAX_SELF_CORRECTION_LEAK_CHARS = 600
+const LEAK_OPEN = new RegExp(`^${BOT_QUIET_MARKER}(?:[^\\s_]\\S{0,15})?[ \\t]+`, 'u')
+const LEAK_BLANK_LINE = /\r?\n[ \t]*\r?\n/
+const LEAK_MARKDOWN_BLOCK = /(?:^|\n)[ \t]*(?:#{1,6}[ \t]|[-*+][ \t]|\d+\.[ \t]|>)/
+const LEAK_GLUED_CLOSE_PUNCT = /[.!?\u3002\uff01\uff1f\u2026`'"]/
+const LEAK_SENTENCE_END_PUNCT = /[.!?\u3002\uff01\uff1f\u2026][`'"*_)]*$/
+const LEAK_SELF_CORRECTION_CUE =
+  /\b(?:wait|oops|stop|sorry|thinking|thought|strictly|literally|output(?:ting)?|append|stray|delimiter|extra\s+characters|zero\s+(?:other|extra))\b/i
+
+function isQuietSelfCorrectionLeak(message: string): boolean {
+  const trimmed = message.trim()
+  if (
+    !trimmed.startsWith(BOT_QUIET_MARKER) ||
+    trimmed.length > MAX_SELF_CORRECTION_LEAK_CHARS ||
+    LEAK_BLANK_LINE.test(trimmed) ||
+    trimmed.includes('```') ||
+    trimmed.includes('~~~') ||
+    LEAK_MARKDOWN_BLOCK.test(trimmed)
+  ) {
+    return false
+  }
+  const open = LEAK_OPEN.exec(trimmed)
+  if (!open) {
+    return false
+  }
+  const bodyStart = open[0].length
+  const closeMarker = trimmed.lastIndexOf(BOT_QUIET_MARKER)
+  if (closeMarker <= bodyStart) {
+    return false
+  }
+  let closeStart = closeMarker
+  const endsWithBacktick = trimmed.endsWith('`')
+  while (closeStart > bodyStart) {
+    const ch = trimmed[closeStart - 1]
+    if (ch === '*' || ch === '_' || (endsWithBacktick && ch === '`')) {
+      closeStart -= 1
+    } else {
+      break
+    }
+  }
+  if (!ONLY_MARKER_LINES.test(trimmed.slice(closeStart))) {
+    return false
+  }
+  const middle = trimmed.slice(bodyStart, closeStart)
+  if (!middle.includes(BOT_QUIET_MARKER)) {
+    return false
+  }
+  const beforeClose = middle.at(-1)
+  if (!beforeClose) {
+    return false
+  }
+  if (LEAK_GLUED_CLOSE_PUNCT.test(beforeClose)) {
+    return true
+  }
+  if (beforeClose !== ' ' && beforeClose !== '\t' && beforeClose !== '\n' && beforeClose !== '\r') {
+    return false
+  }
+  const beforeWhitespace = middle.trimEnd()
+  return (
+    LEAK_SENTENCE_END_PUNCT.test(beforeWhitespace) &&
+    LEAK_SELF_CORRECTION_CUE.test(beforeWhitespace)
+  )
+}
+
 export function isQuietBotResult(message: string): boolean {
-  return ONLY_MARKER_LINES.test(message)
+  if (!message.includes(BOT_QUIET_MARKER)) {
+    return false
+  }
+  return ONLY_MARKER_LINES.test(message) || isQuietSelfCorrectionLeak(message)
 }
 
 const INLINE_MARKER_START = new RegExp(`^${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]+`, 'u')
