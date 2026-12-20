@@ -166,13 +166,17 @@ export function useWorktreeCardSecondaryDetails({
     (hoverReviewProvider === 'gitlab' && linkedGitLabMR !== null) ||
     (hoverReviewProvider === 'bitbucket' && linkedBitbucketPR !== null) ||
     (hoverReviewProvider === 'azure-devops' && linkedAzureDevOpsPR !== null) ||
-    (hoverReviewProvider === 'gitea' && linkedGiteaPR !== null)
+    (hoverReviewProvider === 'gitea' && linkedGiteaPR !== null) ||
+    (hoverReviewProvider === 'gitcode' &&
+      (worktree.linkedItems ?? []).some((entry) => entry.provider === 'gitcode'))
   const hasExplicitLinkedReview =
     (hoverReviewProvider === 'github' && worktree.linkedPR !== null) ||
     (hoverReviewProvider === 'gitlab' && linkedGitLabMR !== null) ||
     (hoverReviewProvider === 'bitbucket' && linkedBitbucketPR !== null) ||
     (hoverReviewProvider === 'azure-devops' && linkedAzureDevOpsPR !== null) ||
-    (hoverReviewProvider === 'gitea' && linkedGiteaPR !== null)
+    (hoverReviewProvider === 'gitea' && linkedGiteaPR !== null) ||
+    (hoverReviewProvider === 'gitcode' &&
+      (worktree.linkedItems ?? []).some((entry) => entry.provider === 'gitcode'))
   const handleUnlinkReview = useCallback(
     async (item?: WorkspaceAttachment) => {
       let updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation = {}
@@ -207,7 +211,11 @@ export function useWorktreeCardSecondaryDetails({
             updates = { linkedGiteaPR: null }
             break
           case 'gitcode':
-            updates = { linkedItems: [] }
+            updates = {
+              linkedItems: (worktree.linkedItems ?? []).filter(
+                (entry) => entry.provider !== 'gitcode'
+              )
+            }
             break
           case 'unsupported':
           case undefined:

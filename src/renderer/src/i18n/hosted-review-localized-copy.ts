@@ -59,10 +59,10 @@ export function localizedHostedReviewCopy(
   }
   if (provider === 'gitcode') {
     return {
-      shortLabel: 'PR',
-      reviewLabel: 'pull request',
-      titleLabel: 'Pull Request',
-      providerName: 'GitCode'
+      shortLabel: t('gitcode.shortLabel', 'PR'),
+      reviewLabel: t('gitcode.reviewLabel', 'pull request'),
+      titleLabel: t('gitcode.titleLabel', 'Pull Request'),
+      providerName: t('gitcode.integration', 'GitCode')
     }
   }
   return {
