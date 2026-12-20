@@ -4,6 +4,46 @@ import {
   expandWindowsPathEnvironmentVariables
 } from '../../../shared/shell/launch/windows-environment-expansion'
 import { getWindowsAppendOnlySeedDirectories } from '../../../shared/shell/command-resolution/windows-append-only-seed-dirs'
+import {
+  boundWindowsPathEnv,
+  normalizeWindowsPathSegmentKey,
+  WINDOWS_SAFE_PATH_MAX_CHARS
+} from '../../../shared/shell/launch/windows-path-budget'
+import { stripLegacyTerminalShimEnv } from '../shell-startup/legacy-terminal-shim-dir'
+
+function boundMergedWindowsPath(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  sourceEnv: NodeJS.ProcessEnv,
+  lowPrioritySegments: readonly string[] = []
+): void {
+  if (platform !== 'win32') {
+    return
+  }
+  const keys = Object.keys(env).filter(
+    (key) => key.toLowerCase() === 'path' && (env[key]?.length ?? 0) > WINDOWS_SAFE_PATH_MAX_CHARS
+  )
+  if (keys.length === 0) {
+    return
+  }
+  const effective = Object.fromEntries(
+    Object.entries({ ...sourceEnv, ...env }).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined
+    )
+  )
+  stripLegacyTerminalShimEnv(effective, platform)
+  boundWindowsPathEnv(effective, {
+    platform,
+    lowPriorityKeys: new Set(lowPrioritySegments.map(normalizeWindowsPathSegmentKey))
+  })
+  for (const key of keys) {
+    if (effective[key] === undefined) {
+      delete env[key]
+    } else {
+      env[key] = effective[key]
+    }
+  }
+}
 
 export function resolvePathEnvKey(
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
@@ -66,8 +106,16 @@ export function mergeWindowsPathSegments(
   const currentPath =
     env[pathKey] ?? expandWindowsEnvironmentVariables(sourceEnv[pathKey] ?? '', sourceEnv)
   const currentSegments = splitPathSegments(currentPath, pathDelimiter)
+  if (
+    platform === 'win32' &&
+    env[pathKey] === undefined &&
+    currentPath.length > WINDOWS_SAFE_PATH_MAX_CHARS
+  ) {
+    env[pathKey] = currentPath
+  }
 
   if (persistedSegments.length === 0) {
+    boundMergedWindowsPath(env, platform, sourceEnv)
     return
   }
 
@@ -83,13 +131,15 @@ export function mergeWindowsPathSegments(
   )
   const isAppendOnly = (segment: string): boolean =>
     appendOnlyKeys.has(normalizeSegmentKey(segment))
+  const appended = injected.filter(isAppendOnly)
   const merged = [
     ...injected.filter((segment) => !isAppendOnly(segment)),
     ...persisted,
-    ...injected.filter(isAppendOnly)
+    ...appended
   ].join(pathDelimiter)
 
   if (merged !== currentPath) {
     env[pathKey] = merged
   }
+  boundMergedWindowsPath(env, platform, sourceEnv, appended)
 }
