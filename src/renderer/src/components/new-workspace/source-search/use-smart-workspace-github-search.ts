@@ -49,9 +49,13 @@ export function useSmartWorkspaceGithubSearch({
     [debouncedQuery, sourceQueryWithinLimit]
   )
 
-  // The last link whose resolve settled, answered or refused: a background re-run of it never wakes (E9).
+  // The shown link whose resolve settled, answered or refused: a background re-run of it never wakes (E9).
   const settledLinkQueryRef = useRef<string | null>(null)
   useEffect(() => {
+    // Typing anything else ends it, so pasting the same link again is a new act.
+    if (settledLinkQueryRef.current !== debouncedQuery.trim()) {
+      settledLinkQueryRef.current = null
+    }
     if (disabled || !shouldQueryGithub) {
       setCrossRepoPrompt(null)
       setGithubItems([])
@@ -95,8 +99,9 @@ export function useSmartWorkspaceGithubSearch({
           }
         })
         .finally(() => {
-          settledLinkQueryRef.current = linkQuery
+          // A superseded link's late answer must not mark the shown one settled.
           if (!stale) {
+            settledLinkQueryRef.current = linkQuery
             setGithubLoading(false)
           }
         })
