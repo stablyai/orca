@@ -40,6 +40,7 @@ import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-w
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   beginBotHostUpdate,
+  botHostReadsLanded,
   followBotHostNotices,
   refreshBotHost,
   refreshBots
@@ -254,18 +255,20 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
 }
 
 /** Pins or unpins the bot, shown at once; a failed save puts back the last pin its host confirmed,
- *  unless a refresh already did or a newer pin change owns the row, so a failed host-list refresh
- *  can't leave the attempted pin showing and a quick Pin then Unpin can't bring back the first. */
+ *  unless the host's list was read since or a newer pin change owns the row. */
 export async function setBotPinnedAt(target: Bot, pinnedAt: number | null): Promise<Bot> {
   const ticket = pinSaves.begin(botRefKey(target), target.pinnedAt)
+  const landed = botHostReadsLanded(target.hostId)
   try {
     const saved = await updateBot(target, { pinnedAt })
     pinSaves.saved(ticket, saved.pinnedAt)
     return saved
   } catch (error) {
     const failed = pinSaves.failed(ticket)
+    // A list read since is the host's own answer, even one that shows the attempted pin.
     const reverted =
       failed &&
+      botHostReadsLanded(target.hostId) === landed &&
       withFailedPinReverted(readHostBots(target.hostId), target.id, pinnedAt, failed.previous)
     if (reverted) {
       publish(reverted, undefined, target.hostId)

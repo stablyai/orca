@@ -33,6 +33,8 @@ type HostRefresh = {
   updatesInFlight: number
   // Bumped as each update starts, so a read sent before it never lands after it.
   edits: number
+  // Lists published so far, so a failed edit can tell the host has answered since.
+  landed: number
   reading: Promise<void> | null
   queued: Promise<void> | null
   // Reads the list again as the next counted Needs you item goes stale, so its count drops.
@@ -44,7 +46,14 @@ const hostRefreshes = new Map<ExecutionHostId, HostRefresh>()
 function hostRefresh(hostId: ExecutionHostId): HostRefresh {
   let entry = hostRefreshes.get(hostId)
   if (!entry) {
-    entry = { updatesInFlight: 0, edits: 0, reading: null, queued: null, staleTimer: null }
+    entry = {
+      updatesInFlight: 0,
+      edits: 0,
+      landed: 0,
+      reading: null,
+      queued: null,
+      staleTimer: null
+    }
     hostRefreshes.set(hostId, entry)
   }
   return entry
@@ -133,6 +142,7 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
       },
       hostId
     )
+    state.landed += 1
     noteBotHostLinkRead(hostId, true, ticket)
     readWhenNeedsYouGoesStale(hostId, state)
   } catch (error) {
@@ -213,6 +223,10 @@ export function refreshBotHost(hostId: ExecutionHostId): Promise<void> {
 /** Re-reads every connected host's bots. */
 export async function refreshBots(): Promise<void> {
   await Promise.all(readLiveBotHostIds().map((hostId) => refreshBotHost(hostId)))
+}
+
+export function botHostReadsLanded(hostId: ExecutionHostId): number {
+  return hostRefresh(hostId).landed
 }
 
 /** Holds the host's reads back while an edit is out; the returned end re-reads once the last one lands. */

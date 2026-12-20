@@ -34,8 +34,8 @@ export function useMobileBotRowActions(controller: HostScreenController): Mobile
   const t = useMobileTranslation()
   const { client, hostId, hostCapabilities } = controller
   const [target, setTarget] = useState<Target | null>(null)
-  // A collapsed sidebar closes its sheets, as the group editor's do.
-  if (controller.hidden && target !== null) {
+  // A collapsed sidebar closes its sheets, as the group editor's do; so does a host that went down.
+  if (target !== null && (controller.hidden || !hostBotsTakePin(controller.bots, target.hostId))) {
     setTarget(null)
   }
   // A list that turned read-only (its sign-in failed) while the sheet was open offers nothing.

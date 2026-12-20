@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowUpDown, Bot as BotIcon, Users, X } from 'lucide-react-native'
+import { ArrowUpDown, Bot as BotIcon, Pin, PinOff, Users, X } from 'lucide-react-native'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import type { useMobileTranslation } from '../i18n/use-mobile-translation'
 
@@ -61,6 +61,7 @@ export function botPinMenuAction(input: {
 }): ActionSheetAction {
   return {
     label: input.pinned ? input.t('bots.row.unpin', 'Unpin') : input.t('bots.row.pin', 'Pin'),
+    icon: input.pinned ? PinOff : Pin,
     closeBeforePress: true,
     onPress: input.onPress
   }

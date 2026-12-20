@@ -1,5 +1,20 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { setBotPinnedAt } from './bot-catalog'
+import { readHostBots } from './bot-catalog-snapshot'
+import { refreshBotHost } from './bot-host-refresh'
 import { createPinSaves, withFailedPinReverted } from './bot-pin-revert'
+
+const host = vi.hoisted(() => ({ pinnedAt: undefined as number | undefined }))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: async (_target: unknown, method: string) => {
+    if (method === 'bots.list') {
+      return { bots: [{ id: 'a', members: [], pinnedAt: host.pinnedAt }] }
+    }
+    // The host saves the pin, then its answer is lost.
+    host.pinnedAt = 5
+    throw new Error('timed out')
+  }
+}))
 
 type Row = { id: string; pinnedAt?: number }
 
@@ -39,4 +54,10 @@ it('puts back the pin a host confirmed while a later change was out', () => {
   const unpin = saves.begin('a', 9)
   saves.saved(pin, 9)
   expect(afterFailure(saves, unpin, [{ id: 'a' }], null)).toEqual([{ id: 'a', pinnedAt: 9 }])
+})
+
+it('keeps the pin a later list read shows when the save’s answer is lost', async () => {
+  await refreshBotHost('local')
+  await expect(setBotPinnedAt(readHostBots('local')[0]!, 5)).rejects.toThrow('timed out')
+  expect(readHostBots('local')[0]!.pinnedAt).toBe(5)
 })
