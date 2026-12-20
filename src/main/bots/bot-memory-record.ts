@@ -329,7 +329,7 @@ export async function tagBotMemoryFile(
     const staged = attribution?.staged ?? tagBotMemoryChanges(before, kept, null)
     const stage = await saveBotMemoryMarks(fs, path, current, staged)
     if (stage === 'failed') {
-      return saved
+      break
     }
     if (stage === 'changed') {
       continue
@@ -345,10 +345,10 @@ export async function tagBotMemoryFile(
     const { retry, ...result } = await attribution.publish(fs, path)
     saved = { ...result, kept: corrections, confirmWriter: attribution.confirmWriter }
     if (!retry) {
-      return saved
+      break
     }
   }
-  // A rejected name may still be on disk if every subsequent save lost.
+  // An I/O error stops normal retries, but a rejected name may still be on disk.
   await saved?.retryWithdrawal?.()
   return saved
 }

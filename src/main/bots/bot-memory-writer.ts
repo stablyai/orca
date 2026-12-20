@@ -23,7 +23,7 @@ export type SavedMemory = {
   confirmWriter?: () => Promise<boolean>
 }
 
-/** Retry competing edits, but stop on I/O errors without losing a prior successful save. */
+/** Distinguish competing edits from I/O errors without losing a prior successful save. */
 export async function saveBotMemoryMarks(
   fs: MemoryFile,
   path: string,
@@ -109,7 +109,7 @@ export function memoryAttribution(context: WriterContext) {
         writer: '',
         retry: withdrawal !== 'failed',
         retryWithdrawal:
-          withdrawal === 'changed'
+          withdrawal !== 'saved'
             ? () => retryBotMemoryWithdrawal(fs, path, text, staged)
             : undefined
       }

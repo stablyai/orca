@@ -199,6 +199,42 @@ describe('two conversations writing one MEMORY.md', () => {
     }
   )
 
+  it.each(['withdrawal', 'next save'])(
+    'repairs a rejected sender before turn end when the %s throws',
+    async (failure) => {
+      const s = bot(OLD)
+      const writer = s.conversation('writer')
+      const peer = s.conversation('peer')
+      await writer.started()
+      await peer.started()
+      peer.running([said('also save'), { kind: 'turn', turnId: 'b', state: 'running' }])
+      s.write(`${OLD}- X\n`)
+      const extra = '- concurrent · from: Event A\n'
+      s.onReplace(() => {
+        if (s.read() === `${OLD}- X · from: unknown\n`) {
+          peer.running([edits('- X')])
+        } else if (s.read() === `${OLD}- X · from: Event A\n`) {
+          s.write(s.read() + extra)
+          const failOnce = () => {
+            s.onReplace(() => {})
+            throw Object.assign(new Error('temporary write failure'), { code: 'EIO' })
+          }
+          if (failure === 'withdrawal') {
+            failOnce()
+          } else {
+            s.onReplace(failOnce)
+          }
+        }
+      })
+      await writer.ended(said('save', { memorySource: 'Event A' }), edits('- X'))
+      expect(s.read()).toBe(`${OLD}- X · from: unknown\n${extra}`)
+      const rows = await s.history()
+      expect(rows).toHaveLength(1)
+      expect(rows[0].by).toEqual({ kind: 'chat', sessionId: '', source: 'Event A' })
+      expect(rows[0].change.added.map(({ line }) => line)).toEqual(['- X · from: unknown'])
+    }
+  )
+
   it('records a restored fact even when naming the new fact needs a retry', async () => {
     const s = bot(OLD)
     const writer = s.conversation('writer')
