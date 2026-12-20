@@ -36011,7 +36011,9 @@
   "usageIndicators": {
     "ring": {
       "labelRemaining": "{{provider}} {{window}} usage: {{percent}}% left, resets in {{resets}}. Show usage",
-      "label": "{{provider}} {{window}} usage: {{percent}}% used, resets in {{resets}}. Show usage"
+      "label": "{{provider}} {{window}} usage: {{percent}}% used, resets in {{resets}}. Show usage",
+      "labelRemainingNoReset": "{{provider}} {{window}} usage: {{percent}}% left. Show usage",
+      "labelNoReset": "{{provider}} {{window}} usage: {{percent}}% used. Show usage"
     },
     "window": {
       "session": "5 hours",
@@ -36027,6 +36029,10 @@
     },
     "rings": {
       "label": "Agent usage"
+    },
+    "reset": {
+      "now": "now",
+      "underMinute": "<1m"
     }
   },
   "threads": {
