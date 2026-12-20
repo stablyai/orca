@@ -1,12 +1,30 @@
 import { expect, expectTypeOf, it } from 'vitest'
 import {
+  AGENT_HOOK_CONSENT_TARGETS,
+  agentHookConsentPatch,
+  agentHookMasterOffPatch,
+  agentHookMasterOffPatchFromResults,
+  agentHookMasterOffPendingPatch,
+  agentHookMasterOnPatch,
   agentHookSettingsForOtherHost,
+  hasValidAgentHookConsentFields,
   isAgentHookInstallAllowed,
+  isAgentHookInstallEnabled,
+  isLocalAgentStatusHooksEnabled,
   parseAgentHookConsent,
   parseAgentHookRoute,
+  readAgentHookExclusions,
+  replaceAgentHookExclusion,
   type AgentHookConsentGlobalSettings,
   type AgentHookConsentTarget
 } from './agent-hook-consent'
+import {
+  agentHookConsentAnswerRequestSchema,
+  agentHookConsentOfferRequestSchema,
+  agentHookConsentReadRequestSchema,
+  agentHookConsentRendererAnswerRequestSchema,
+  isActionAllowedForConsentSurface
+} from './agent-hook-consent-contract'
 
 const born = { version: 2, state: 'new' } as const
 const answers: AgentHookConsentGlobalSettings[] = [
@@ -23,9 +41,12 @@ it.each([
   ['an earlier candidate stamp', { version: 1, state: 'candidate' } as const]
 ])('installs by default for a profile with %s, whatever answers it holds', (_name, admission) => {
   for (const answer of answers) {
+    const settings = { ...answer, agentHookAdmission: admission }
+    expect(isAgentHookInstallAllowed(settings, 'claude', true)).toBe(true)
+    expect(isLocalAgentStatusHooksEnabled(settings, true)).toBe(true)
     expect(
-      isAgentHookInstallAllowed({ ...answer, agentHookAdmission: admission }, 'claude', true)
-    ).toBe(true)
+      isLocalAgentStatusHooksEnabled({ ...settings, agentStatusHooksEnabled: false }, true)
+    ).toBe(false)
   }
 })
 
@@ -33,28 +54,101 @@ it('ignores every answer and birth record while consent is off', () => {
   for (const answer of answers) {
     const settings = { ...answer, agentHookAdmission: born }
     expect(isAgentHookInstallAllowed(settings, 'claude')).toBe(true)
+    expect(isLocalAgentStatusHooksEnabled(settings)).toBe(true)
   }
 })
 
-it('installs for a new profile only after Install or Install for all', () => {
+it('allows treatment installs only when master is all and not declined, with no isolated grants', () => {
   const allowed = (answer: AgentHookConsentGlobalSettings, agent = 'claude') =>
     isAgentHookInstallAllowed({ ...answer, agentHookAdmission: born }, agent, true)
+  const localOn = (
+    answer: AgentHookConsentGlobalSettings & { agentStatusHooksEnabled?: boolean }
+  ) => isLocalAgentStatusHooksEnabled({ ...answer, agentHookAdmission: born }, true)
+
   expect(allowed({})).toBe(false)
+  expect(localOn({})).toBe(false)
   expect(allowed({}, 'gemini')).toBe(false)
   expect(allowed({ agentHookPrompt: 'never' })).toBe(false)
+  expect(localOn({ agentHookPrompt: 'never' })).toBe(false)
   expect(allowed({ agentHookConsent: { claude: 'declined' } })).toBe(false)
-  expect(allowed({ agentHookConsent: { claude: 'granted' } })).toBe(true)
-  expect(allowed({ agentHookConsent: { claude: 'granted' } }, 'codex')).toBe(false)
-  // Install for all covers an agent added later, but never one the user removed.
+  // Isolated grant-only entries never authorize installs under the binary model.
+  expect(allowed({ agentHookConsent: { claude: 'granted' } })).toBe(false)
+  expect(allowed({ agentHookPrompt: 'never', agentHookConsent: { claude: 'granted' } })).toBe(false)
+  expect(localOn({ agentHookConsent: { claude: 'granted' } })).toBe(false)
+  // Master 'all' authorizes every non-declined roster member independently of raw agentStatusHooksEnabled.
+  expect(localOn({ agentHookPrompt: 'all', agentStatusHooksEnabled: false })).toBe(true)
   expect(allowed({ agentHookPrompt: 'all' }, 'codex')).toBe(true)
   expect(allowed({ agentHookPrompt: 'all' }, 'gemini')).toBe(true)
   expect(allowed({ agentHookPrompt: 'all', agentHookConsent: { claude: 'declined' } })).toBe(false)
-  // Agents that write only into Orca-owned folders stay allowed without an answer.
+  expect(
+    isAgentHookInstallEnabled(
+      {
+        agentHookAdmission: born,
+        agentHookPrompt: 'all',
+        agentStatusHooksEnabled: false,
+        disabledTuiAgents: ['gemini'],
+        agentHookConsent: { claude: 'declined' }
+      },
+      'codex',
+      true
+    )
+  ).toBe(true)
+  expect(
+    isAgentHookInstallEnabled(
+      {
+        agentHookAdmission: born,
+        agentHookPrompt: 'all',
+        disabledTuiAgents: ['gemini']
+      },
+      'gemini',
+      true
+    )
+  ).toBe(false)
+  expect(
+    isAgentHookInstallEnabled(
+      {
+        agentHookAdmission: born,
+        agentHookPrompt: 'all',
+        agentHookConsent: { claude: 'declined' }
+      },
+      'claude',
+      true
+    )
+  ).toBe(false)
+  // Agents that write only into Orca-owned folders stay allowed at the consent predicate.
   expect(allowed({}, 'mimo-code')).toBe(true)
   expect(allowed({}, 'unknown-agent')).toBe(true)
 })
 
-it('applies grant, decline, all, never and separate OpenCode versions to the five plugin agents', () => {
+it('fails closed when protected consent fields are malformed', () => {
+  const badPrompt = {
+    agentHookAdmission: born,
+    agentHookPrompt: 'yes' as unknown as 'all'
+  }
+  const badConsentType = {
+    agentHookAdmission: born,
+    agentHookPrompt: 'all' as const,
+    agentHookConsent: ['declined'] as unknown as Record<string, 'declined'>
+  }
+  const badConsentValue = {
+    agentHookAdmission: born,
+    agentHookPrompt: 'all' as const,
+    agentHookConsent: { claude: 'maybe' } as unknown as Record<string, 'declined'>
+  }
+  const badConsentKey = {
+    agentHookAdmission: born,
+    agentHookPrompt: 'all' as const,
+    agentHookConsent: { unknown: 'declined' } as unknown as Record<string, 'declined'>
+  }
+  for (const malformed of [badPrompt, badConsentType, badConsentValue, badConsentKey]) {
+    expect(hasValidAgentHookConsentFields(malformed)).toBe(false)
+    expect(isLocalAgentStatusHooksEnabled(malformed, true)).toBe(false)
+    expect(isAgentHookInstallAllowed(malformed, 'claude', true)).toBe(false)
+    expect(isAgentHookInstallAllowed(malformed, 'codex', true)).toBe(false)
+  }
+})
+
+it('applies master all, never, and sparse exclusions separately across the five plugin agents', () => {
   const allowed = (answer: AgentHookConsentGlobalSettings, agent: string) =>
     isAgentHookInstallAllowed({ ...answer, agentHookAdmission: born }, agent, true)
   const pluginAgents: readonly AgentHookConsentTarget[] = [
@@ -68,20 +162,67 @@ it('applies grant, decline, all, never and separate OpenCode versions to the fiv
     expect(allowed({}, agent)).toBe(false)
     expect(allowed({ agentHookPrompt: 'never' }, agent)).toBe(false)
     expect(allowed({ agentHookConsent: { [agent]: 'declined' } }, agent)).toBe(false)
-    expect(allowed({ agentHookConsent: { [agent]: 'granted' } }, agent)).toBe(true)
+    expect(allowed({ agentHookConsent: { [agent]: 'granted' } }, agent)).toBe(false)
     expect(allowed({ agentHookPrompt: 'all' }, agent)).toBe(true)
     expect(
       allowed({ agentHookPrompt: 'all', agentHookConsent: { [agent]: 'declined' } }, agent)
     ).toBe(false)
   }
-  expect(allowed({ agentHookConsent: { opencode: 'granted' } }, 'opencode2')).toBe(false)
-  expect(allowed({ agentHookConsent: { opencode2: 'granted' } }, 'opencode')).toBe(false)
   expect(
     allowed({ agentHookPrompt: 'all', agentHookConsent: { opencode: 'declined' } }, 'opencode2')
   ).toBe(true)
   expect(
     allowed({ agentHookPrompt: 'all', agentHookConsent: { opencode2: 'declined' } }, 'opencode')
   ).toBe(true)
+})
+
+it('replaces the exclusion map instead of merging stale entries', () => {
+  const before = { claude: 'declined' as const, codex: 'granted' as const }
+  expect(agentHookMasterOnPatch()).toEqual({ agentHookPrompt: 'all', agentHookConsent: {} })
+  expect(agentHookMasterOffPatch()).toEqual({ agentHookPrompt: 'never' })
+  expect(agentHookConsentPatch(before, {})).toEqual({ agentHookConsent: {} })
+  expect(agentHookConsentPatch(before, { gemini: 'declined' })).toEqual({
+    agentHookConsent: { gemini: 'declined' }
+  })
+  expect(replaceAgentHookExclusion(before, 'gemini', true)).toEqual({
+    claude: 'declined',
+    gemini: 'declined'
+  })
+  expect(
+    replaceAgentHookExclusion({ claude: 'declined', gemini: 'declined' }, 'claude', false)
+  ).toEqual({ gemini: 'declined' })
+  expect(readAgentHookExclusions({ agentHookConsent: before })).toEqual(['claude'])
+
+  // Ruling 10 & 11: step 1 declines all targets while keeping 'all'; step 3 saves 'never' + {} if all verified, else drops failed exclusions.
+  const pendingOff = agentHookMasterOffPendingPatch()
+  expect(pendingOff.agentHookPrompt).toBe('all')
+  expect(Object.keys(pendingOff.agentHookConsent ?? {}).sort()).toEqual(
+    [...AGENT_HOOK_CONSENT_TARGETS].sort()
+  )
+  for (const agent of AGENT_HOOK_CONSENT_TARGETS) {
+    expect(
+      isAgentHookInstallAllowed({ agentHookAdmission: born, ...pendingOff }, agent, true)
+    ).toBe(false)
+  }
+  expect(
+    agentHookMasterOffPatchFromResults(pendingOff.agentHookConsent, {
+      removedAgents: ['cursor', 'claude'],
+      failedAgents: []
+    })
+  ).toEqual({ agentHookPrompt: 'never', agentHookConsent: {} })
+  const partialOff = agentHookMasterOffPatchFromResults(
+    { gemini: 'declined', claude: 'declined', codex: 'granted' },
+    { removedAgents: ['cursor', 'claude'], failedAgents: ['claude'] }
+  )
+  expect(partialOff).toEqual({
+    agentHookPrompt: 'all',
+    agentHookConsent: { gemini: 'declined', cursor: 'declined' }
+  })
+  const partialSettings = { agentHookAdmission: born, ...partialOff }
+  expect(isLocalAgentStatusHooksEnabled(partialSettings, true)).toBe(true)
+  expect(isAgentHookInstallAllowed(partialSettings, 'cursor', true)).toBe(false)
+  expect(isAgentHookInstallAllowed(partialSettings, 'gemini', true)).toBe(false)
+  expect(isAgentHookInstallAllowed(partialSettings, 'claude', true)).toBe(true)
 })
 
 it('keeps only well-formed consent fields from disk', () => {
@@ -119,10 +260,10 @@ it('keeps only well-formed consent fields from disk', () => {
     'prime-agent': 'granted'
   })
   expect(parseAgentHookConsent('not consent')).toEqual({})
+  expect(parseAgentHookConsent(['declined'])).toEqual({})
 })
 
 it("never applies this computer's new-profile record to a WSL guest, SSH host or paired host", () => {
-  // An existing profile's settings pass through untouched, as the same object.
   for (const admission of [undefined, { version: 1, state: 'candidate' } as const]) {
     const existing = {
       agentHookAdmission: admission,
@@ -136,9 +277,121 @@ it("never applies this computer's new-profile record to a WSL guest, SSH host or
   expect(nullForGuest).toBeNull()
   expectTypeOf(nullForGuest).toEqualTypeOf<null>()
   expectTypeOf(agentHookSettingsForOtherHost(undefined, true)).toEqualTypeOf<undefined>()
-  // A new profile that has not answered still leaves the other host on its own default.
-  const forGuest = agentHookSettingsForOtherHost({ agentHookAdmission: born }, true)
+  // A declined treatment profile keeps raw agentStatusHooksEnabled true so guests keep installing.
+  const localRefused = {
+    agentHookAdmission: born,
+    agentHookPrompt: 'never' as const,
+    agentStatusHooksEnabled: true
+  }
+  const forGuest = agentHookSettingsForOtherHost(localRefused, true)
   expectTypeOf(forGuest.agentHookAdmission).toEqualTypeOf<typeof born | undefined>()
+  expect(isLocalAgentStatusHooksEnabled(localRefused, true)).toBe(false)
+  expect(isLocalAgentStatusHooksEnabled(forGuest, true)).toBe(true)
   expect(isAgentHookInstallAllowed(forGuest, 'claude', true)).toBe(true)
-  expect(isAgentHookInstallAllowed({ agentHookAdmission: born }, 'claude', true)).toBe(false)
+  expect(isAgentHookInstallAllowed(localRefused, 'claude', true)).toBe(false)
+})
+
+it('enforces strict binary read, offer, and answer contract invariants', () => {
+  const cardCtx = { surface: 'desktop_card' as const, launchSource: 'desktop' as const }
+  const settingsCtx = { surface: 'settings' as const, launchSource: 'desktop' as const }
+  const cliCtx = { surface: 'cli_non_interactive' as const, launchSource: 'cli' as const }
+
+  expect(agentHookConsentReadRequestSchema.safeParse({}).success).toBe(true)
+  expect(agentHookConsentReadRequestSchema.safeParse({ includeStatus: true }).success).toBe(true)
+  expect(agentHookConsentReadRequestSchema.safeParse({ extra: 1 }).success).toBe(false)
+
+  expect(agentHookConsentOfferRequestSchema.safeParse({}).success).toBe(true)
+  expect(
+    agentHookConsentOfferRequestSchema.safeParse({ observedAgent: 'claude', context: cardCtx })
+      .success
+  ).toBe(true)
+  expect(
+    agentHookConsentOfferRequestSchema.safeParse({ observedAgent: 'claude', agents: ['claude'] })
+      .success
+  ).toBe(false)
+
+  expect(
+    agentHookConsentRendererAnswerRequestSchema.safeParse({
+      action: 'accept',
+      revision: 'rev-1',
+      context: cardCtx
+    }).success
+  ).toBe(true)
+  expect(
+    agentHookConsentRendererAnswerRequestSchema.safeParse({
+      action: 'accept',
+      agent: 'claude',
+      revision: 'rev-1',
+      context: cardCtx
+    }).success
+  ).toBe(false)
+  expect(
+    agentHookConsentRendererAnswerRequestSchema.safeParse({
+      action: 'accept',
+      revision: 'rev-1',
+      context: settingsCtx
+    }).success
+  ).toBe(false)
+  expect(
+    agentHookConsentRendererAnswerRequestSchema.safeParse({
+      action: 'set_master',
+      enabled: true,
+      revision: 'rev-1',
+      context: settingsCtx
+    }).success
+  ).toBe(true)
+  expect(
+    agentHookConsentRendererAnswerRequestSchema.safeParse({
+      action: 'set_master',
+      enabled: true,
+      revision: 'rev-1',
+      context: cliCtx
+    }).success
+  ).toBe(false)
+  expect(
+    agentHookConsentAnswerRequestSchema.safeParse({
+      action: 'set_master',
+      enabled: false,
+      revision: 'rev-1',
+      context: cliCtx
+    }).success
+  ).toBe(true)
+  expect(
+    agentHookConsentRendererAnswerRequestSchema.safeParse({
+      action: 'set_agent',
+      agent: 'opencode2',
+      enabled: false,
+      revision: 'rev-1',
+      context: settingsCtx
+    }).success
+  ).toBe(true)
+  expect(
+    agentHookConsentRendererAnswerRequestSchema.safeParse({
+      action: 'set_agent',
+      enabled: false,
+      revision: 'rev-1',
+      context: settingsCtx
+    }).success
+  ).toBe(false)
+  expect(
+    agentHookConsentRendererAnswerRequestSchema.safeParse({
+      action: 'retry',
+      revision: 'rev-1',
+      context: cardCtx
+    }).success
+  ).toBe(true)
+  expect(
+    agentHookConsentRendererAnswerRequestSchema.safeParse({
+      action: 'retry',
+      agent: 'claude',
+      revision: 'rev-1',
+      context: settingsCtx
+    }).success
+  ).toBe(true)
+
+  expect(isActionAllowedForConsentSurface('accept', 'desktop_card')).toBe(true)
+  expect(isActionAllowedForConsentSurface('accept', 'settings')).toBe(false)
+  expect(isActionAllowedForConsentSurface('set_agent', 'settings')).toBe(true)
+  expect(isActionAllowedForConsentSurface('set_agent', 'desktop_card')).toBe(false)
+  expect(isActionAllowedForConsentSurface('set_master', 'cli_non_interactive')).toBe(true)
 })

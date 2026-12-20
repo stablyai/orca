@@ -39,7 +39,7 @@ const COMMAND_CODE_EVENTS = [
   { eventName: 'Stop', definition: { hooks: [{ type: 'command', command: '' }] } }
 ] as const
 
-export function getConfigPath(): string {
+function getConfigPath(): string {
   return join(homedir(), '.commandcode', 'settings.json')
 }
 

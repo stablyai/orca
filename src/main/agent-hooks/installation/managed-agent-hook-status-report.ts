@@ -44,7 +44,7 @@ export function mergeManagedAgentHookReport(
   const hooksEnabled = isAgentStatusHooksEnabled(settings)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   return live.map((status) => {
-    if (status.state !== 'not_installed') {
+    if (status.state !== 'not_installed' || status.managedHooksPresent) {
       return status
     }
     if (!hooksEnabled) {

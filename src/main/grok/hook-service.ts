@@ -41,7 +41,7 @@ import {
   recordGrokSymlinkCleanup
 } from './grok-hook-symlink-cleanup-marker'
 
-export function getConfigPath(): string {
+function getConfigPath(): string {
   // Use Grok's selected home and a dedicated managed file so unrelated user hook files stay untouched.
   return join(resolveGrokHomeDir(), 'hooks', 'orca-status.json')
 }
@@ -243,7 +243,13 @@ export class GrokHookService {
     const mutationOptions = ownsWindowsHook
       ? {
           beforeHold: releaseOwner,
-          shouldCommit: async () => !(await hasRegisteredGrokHookOwner())
+          shouldCommit: async () => {
+            if (await hasRegisteredGrokHookOwner()) {
+              peerOwnsWindowsHook = true
+              return false
+            }
+            return true
+          }
         }
       : undefined
     const snapshot = await readGrokHookConfigSnapshot(configPath)

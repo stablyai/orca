@@ -1,5 +1,7 @@
-import { isAgentHookInstallEnabled } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { isAgentStatusHooksEnabled } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import {
+  isAgentHookInstallEnabled,
+  isLocalAgentStatusHooksEnabled
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import {
   ensureAgentHookBirthProof,
@@ -17,7 +19,7 @@ export function reconcileStartupManagedAgentHooks(host: {
   isQuitting: () => boolean
   shouldHydrateShellPath: boolean
 }): void {
-  if (!isAgentStatusHooksEnabled(host.getSettings())) {
+  if (!isLocalAgentStatusHooksEnabled(host.getSettings())) {
     return
   }
   void import('./managed-agent-hook-controls')
