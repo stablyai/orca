@@ -22,6 +22,12 @@ import {
 } from './profile-cloud-session-codec'
 import { observeActiveTeamSession } from '../cloud-auth/active-team-capabilities'
 import type { OrcaCloudWakeToken } from './profile-cloud-session-exchange'
+import { emitOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
+import {
+  preserveTeamPolicySnapshot,
+  readTeamPolicySnapshotSession,
+  removeTeamPolicySnapshot
+} from './profile-cloud-session-team-policy-snapshot'
 
 export type OrcaCloudSession = {
   accessToken: string
@@ -145,6 +151,9 @@ export function saveOrcaCloudSession(
       options.requireSealed
     )
     unsavedRotations.delete(key)
+    if (persistence !== 'memory-only') {
+      removeTeamPolicySnapshot(profileId, userDataPath)
+    }
     observeActiveTeamSession(userDataPath, profileId, session)
     return persistence
   } catch (error) {
@@ -153,6 +162,7 @@ export function saveOrcaCloudSession(
     }
     // Losing rotated tokens would replay spent disk tokens and risk revoking the family.
     unsavedRotations.set(key, { profileId, userDataPath, session })
+    preserveTeamPolicySnapshot(profileId, userDataPath, session)
     observeActiveTeamSession(userDataPath, profileId, session)
     try {
       rmSync(getOrcaCloudSessionPath(profileId, userDataPath), { force: true })
@@ -169,8 +179,18 @@ function retryUnsavedRotation(key: string): void {
     return
   }
   try {
-    writeOrcaCloudSession(unsaved.profileId, unsaved.userDataPath, unsaved.session)
+    const persistence = writeOrcaCloudSession(
+      unsaved.profileId,
+      unsaved.userDataPath,
+      unsaved.session
+    )
     unsavedRotations.delete(key)
+    if (persistence !== 'memory-only') {
+      removeTeamPolicySnapshot(unsaved.profileId, unsaved.userDataPath)
+      // Recovery persisted the held successor: refresh auth status so a stale
+      // memory-only warning clears. A failed retry keeps the pending entry and warning.
+      emitOrcaCloudSessionInvalidated()
+    }
   } catch {
     // Retry unsaved rotation on the next read or quit flush.
   }
@@ -244,16 +264,20 @@ export async function readStoredTeamPolicySession(
   try {
     const contents = await readFile(getOrcaCloudSessionPath(profileId, userDataPath), 'utf-8')
     const result = decodeStoredOrcaCloudSession(contents)
-    return result.status === 'found' ? result.session : undefined
+    if (result.status === 'found') {
+      return result.session
+    }
   } catch {
-    return undefined
+    // Fall through to the policy snapshot a refused rotation left behind.
   }
+  return readTeamPolicySnapshotSession(profileId, userDataPath)
 }
 
 export function clearOrcaCloudSession(profileId: string, userDataPath: string): void {
   const key = orcaCloudSessionKey(profileId, userDataPath)
   unsavedRotations.delete(key)
   memorySessions.delete(key)
+  removeTeamPolicySnapshot(profileId, userDataPath)
   observeActiveTeamSession(userDataPath, profileId, undefined)
   rmSync(getOrcaCloudSessionPath(profileId, userDataPath), { force: true })
 }

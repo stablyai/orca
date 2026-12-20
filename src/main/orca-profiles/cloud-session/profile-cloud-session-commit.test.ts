@@ -67,7 +67,18 @@ import {
 } from './profile-cloud-session-owner'
 import { readFreshOrcaCloudSession } from './profile-cloud-session-refresh'
 import { onOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
-import { saveOrcaCloudSession } from './profile-cloud-session-store'
+import {
+  getOrcaCloudSessionPath,
+  readStoredTeamPolicySession,
+  saveOrcaCloudSession
+} from './profile-cloud-session-store'
+import { existsSync } from 'node:fs'
+import {
+  initializeActiveTeamProfile,
+  isTeamFeatureBlocked,
+  observeActiveTeamSession
+} from '../cloud-auth/active-team-capabilities'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
 import { ensureActiveOrcaProfile, readProfileIndex } from '../profile-index-store'
 import {
@@ -501,6 +512,8 @@ describe('commitExchangedCloudSession', () => {
       expect(getCurrentOrcaProfileAuthStatus(userDataPath)).toMatchObject({
         persistence: 'memory-only'
       })
+      // Failed recovery retries above must not have cleared the warning.
+      expect(invalidations).toBe(1)
 
       // While this process still holds the successor, restored trusted sealing persists it.
       installSealing({ kind: 'os-keychain' })
@@ -509,8 +522,56 @@ describe('commitExchangedCloudSession', () => {
         persistence: 'encrypted',
         session: { refreshToken: 'a-rotated' }
       })
+      // Recovery saved the successor, so listeners refresh and the warning clears.
+      expect(invalidations).toBe(2)
     } finally {
       unsubscribe()
+      _resetRequireOsBackedCredentialProtectionForTests()
+    }
+  })
+
+  it('keeps a Team Browser Use denial across restart after a refused rotation discards the session file', async () => {
+    signInAs({ ...exchangeFor('user-a', 'a-expired'), expiresAt: 1 })
+    installSealing({ kind: 'none', reason: 'the keyring uses basic_text.' })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.stubGlobal('fetch', async () =>
+      Response.json({
+        accessToken: 'access-a-rotated',
+        refreshToken: 'a-rotated',
+        expiresAt: 4_000_000_000_000,
+        cloud: { cloudProfileId: 'cp-user-a', userId: 'user-a', email: 'user-a@example.test' },
+        capabilities: {
+          flags: { team_settings: true, 'desktop.browserUse': false },
+          teamPolicy: { orgIds: ['org-a'] },
+          refreshedAt: 1
+        }
+      })
+    )
+    const finish = (session: Awaited<ReturnType<typeof readStoredTeamPolicySession>>) =>
+      initializeActiveTeamProfile(
+        userDataPath,
+        ensureActiveOrcaProfile(userDataPath).profile
+      )(session)
+    try {
+      setRequireOsBackedCredentialProtectionResolver(() => true)
+      await readFreshOrcaCloudSession(
+        { ...config, refreshEndpoint: 'https://auth.example.test/refresh' },
+        ensureActiveOrcaProfile(userDataPath),
+        userDataPath
+      )
+      // The spent session file is gone, as on restart after a refused rotation.
+      expect(existsSync(getOrcaCloudSessionPath(profileId, userDataPath))).toBe(false)
+
+      const snapshot = await readStoredTeamPolicySession(profileId, userDataPath)
+      expect(snapshot).toMatchObject({
+        identity: { userId: 'user-a', cloudProfileId: 'cp-user-a' },
+        capabilities: { flags: { 'desktop.browserUse': false } }
+      })
+      expect(snapshot?.accessToken).toBe('')
+      finish(snapshot)
+      expect(isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse)).toBe(true)
+    } finally {
+      observeActiveTeamSession(userDataPath, profileId, undefined)
       _resetRequireOsBackedCredentialProtectionForTests()
     }
   })
