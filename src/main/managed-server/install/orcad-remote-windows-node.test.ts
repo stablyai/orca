@@ -264,7 +264,24 @@ describe.skipIf(process.platform !== 'win32')('cross-shell live round-trip on Wi
     const bareCommand = orcadWindowsNodeCommandLine(bareNode, bareArgs)
     expect(bareCommand).not.toContain('\\')
 
-    const fallbackArgs = [script, 'C:\\path\\with\\slashes', 'a b', '%TEMP%', '$HOME', "it's"]
+    const fallbackArgs = [
+      script,
+      '',
+      'after-empty',
+      'a"b',
+      'a "b" c',
+      '"quoted"',
+      '""',
+      'a\\"b',
+      'C:\\path\\with\\slashes\\',
+      'C:\\path with spaces\\',
+      'a\nb\\',
+      '%TEMP%',
+      '$HOME',
+      '`id`',
+      "it's",
+      'bang!'
+    ]
     const fallbackCommand = orcadWindowsNodeCommandLine(process.execPath, fallbackArgs)
     expect(fallbackCommand.startsWith(ENCODED_PREFIX)).toBe(true)
 

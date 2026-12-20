@@ -95,7 +95,8 @@ export async function connectTarget(
   // Only explicit user connects may lift the re-pair, crash-loop, and cached unavailable gates.
   const registry = getSshTargetRegistryStore()
   const target = registry?.getTarget(targetId)
-  if (target?.managedServerUnavailable) {
+  const clearedUnavailable = Boolean(target?.managedServerUnavailable)
+  if (clearedUnavailable) {
     registry?.updateTarget(targetId, { managedServerUnavailable: undefined })
   }
   const managedEnvironmentId = getManagedOrcadFenceEnvironmentId(target)
@@ -104,7 +105,7 @@ export async function connectTarget(
   }
   const liftedEnvironments = await liftSshHostUserDisconnect(targetId)
   try {
-    return await admitConnect(targetId)
+    return await admitConnect(targetId, false, false, clearedUnavailable)
   } finally {
     await resumeRuntimeEnvironmentStatus(liftedEnvironments)
   }
@@ -113,7 +114,8 @@ export async function connectTarget(
 async function admitConnect(
   targetId: string,
   automatic = false,
-  quiet = false
+  quiet = false,
+  skipJoin = false
 ): Promise<SshConnectionState> {
   // Fence requests that entered before disconnect/reset but resume after its cleanup.
   const admissionAuthority = getSshProviderAuthority(targetId)
@@ -122,7 +124,7 @@ async function admitConnect(
   // Coalesce concurrent connects to avoid leaking the first session.
   const existing = connectInFlight.get(targetId)
   let replacePendingTransport = false
-  if (existing) {
+  if (existing && !skipJoin) {
     if (isCurrentConnectAttempt(targetId, existing.authority)) {
       // A user's connect joining a quiet retry makes it an ordinary connect (#29626).
       if (!quiet && existing.quiet) {
