@@ -85,19 +85,18 @@ export function splitRetainedTerminalTailSegments(value: string): {
   }
 }
 
-export function processTerminalTailCompleteSegments(segments: string[]): string[] {
-  const processed: string[] = []
+// The splitter gives us a fresh array. Reuse it unless the character limit drops a prefix.
+export function consumeTerminalTailCompleteSegments(segments: string[]): string[] {
   let totalChars = 0
   for (let index = segments.length - 1; index >= 0; index -= 1) {
     const line = applyTerminalLineControls(segments[index]!).text
-    processed.push(line)
+    segments[index] = line
     totalChars += line.length
-    if (totalChars > MAX_TAIL_CHARS) {
-      break
+    if (totalChars > MAX_TAIL_CHARS && index > 0) {
+      return segments.slice(index)
     }
   }
-  processed.reverse()
-  return processed
+  return segments
 }
 
 /** Length of a leading ESC[K / ESC[0K / ESC[1K / ESC[2K sequence at index 0, or 0 if not one. */

@@ -53,12 +53,11 @@ export function botLineLive(
 export type BotSidebarWorkspaceLike = {
   id: string
   hostId?: string
-  identity?: { executionHostId: string }
   botOwner?: { how?: string; released?: true; originChatSessionId?: string }
 }
 
 function workspaceHostKey(workspace: BotSidebarWorkspaceLike): string {
-  return workspace.identity?.executionHostId ?? workspace.hostId ?? LOCAL_EXECUTION_HOST_ID
+  return workspace.hostId ?? LOCAL_EXECUTION_HOST_ID
 }
 
 /** Translates a host emitted by the bot's runtime (`local` means `botHostId`) into viewer host coordinates. */

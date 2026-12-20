@@ -6,6 +6,8 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { StepBadge } from '../../setup-guide/SetupStepBadge'
 import { getBrowserUsePaneSearchEntries } from './browser-use-search'
 import { useTranslate } from '@/i18n/use-translate'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { BrowserDataImportDialog } from '../../../browser-pane/import/BrowserDataImportDialog'
 import type { BrowserImportDestinationRoute } from '../../../browser-pane/import/browser-data-import-model'
 import type { BrowserUseImportReason } from './browser-use-import-target'
@@ -31,10 +33,16 @@ export function BrowserUseCookieImportStep({
   sourceLabel,
   destinationRoute,
   onConfigureMoreBrowsers
-}: BrowserUseCookieImportStepProps): React.JSX.Element {
+}: BrowserUseCookieImportStepProps): React.JSX.Element | null {
   const t = useTranslate()
+  const cookieImportBlocked = useOrcaTeamFeatureBlocked(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.browserCookieImport
+  )
   const [importProfileId, setImportProfileId] = useState<string | null>(null)
   const [preparing, setPreparing] = useState(false)
+  if (cookieImportBlocked) {
+    return null
+  }
   const busy = isImporting || preparing
 
   const openImport = async (): Promise<void> => {

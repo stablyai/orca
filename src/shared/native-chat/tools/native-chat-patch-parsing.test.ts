@@ -21,6 +21,22 @@ rename to "next\tname"`
   ])
 })
 
+it('keeps complete names containing a second b/ separator when there are no text hunks', () => {
+  const patch = `diff --git a/source b/new b/file
+similarity index 100%
+rename from source
+rename to new b/file
+diff --git a/added b/empty b/added b/empty
+new file mode 100644
+index 0000000..e69de29`
+
+  const files = editFilesFromPatchText(patch, '2 files', true, ['source', 'added b/empty'])
+  expect(files?.map(({ path, oldPath, changeKind }) => [path, oldPath, changeKind])).toEqual([
+    ['new b/file', 'source', 'renamed'],
+    ['added b/empty', null, 'added']
+  ])
+})
+
 it('requires an envelope terminator outside the added file content', () => {
   const partial = '*** Begin Patch\n*** Add File: example\n+*** End Patch'
   const patch = `${partial}\n*** Add File: more\n+done\n*** End Patch`
