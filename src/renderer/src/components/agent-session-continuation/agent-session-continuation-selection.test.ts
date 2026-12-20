@@ -1,8 +1,10 @@
 import { expect, it } from 'vitest'
 import {
+  chooseInitialContinuationAgent,
   isContinuationAgentPickable,
   resolveContinuationSelectionSurface
 } from './agent-session-continuation-selection'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { NewTabAgentMenuRow } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 
 const rows: NewTabAgentMenuRow[] = [
@@ -51,4 +53,55 @@ it('synthesizes Chat only for an explicitly picked chat-only agent, never for a 
   expect(
     resolveContinuationSelectionSurface({ ...base, agent: null, explicitlyPicked: true })
   ).toBeUndefined()
+})
+
+it('does not let an unstartable preselected agent displace a startable destination', () => {
+  const available: TuiAgent[] = ['dsh', 'claude', 'pi']
+  const startable = (agent: TuiAgent) => agent !== 'dsh'
+  // Source DSH cannot start under its Terminal preference; detected Claude can.
+  expect(
+    chooseInitialContinuationAgent({
+      availableAgents: available,
+      automaticAgents: ['claude'],
+      sourceAgent: 'dsh',
+      defaultAgent: 'pi',
+      isStartable: startable
+    })
+  ).toBe('pi')
+  expect(
+    chooseInitialContinuationAgent({
+      availableAgents: available,
+      automaticAgents: ['claude'],
+      sourceAgent: 'dsh',
+      defaultAgent: null,
+      isStartable: startable
+    })
+  ).toBe('claude')
+  // A startable source still wins, and with nothing startable the legacy pick is kept.
+  expect(
+    chooseInitialContinuationAgent({
+      availableAgents: available,
+      automaticAgents: ['claude'],
+      sourceAgent: 'claude',
+      defaultAgent: 'pi',
+      isStartable: startable
+    })
+  ).toBe('claude')
+  expect(
+    chooseInitialContinuationAgent({
+      availableAgents: available,
+      automaticAgents: ['claude'],
+      sourceAgent: 'dsh',
+      defaultAgent: null,
+      isStartable: () => false
+    })
+  ).toBe('dsh')
+  expect(
+    chooseInitialContinuationAgent({
+      availableAgents: available,
+      automaticAgents: ['claude'],
+      sourceAgent: 'dsh',
+      defaultAgent: null
+    })
+  ).toBe('dsh')
 })

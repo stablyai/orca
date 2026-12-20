@@ -116,6 +116,18 @@ export async function openDeclinedStructuredLaunchTerminal(args: {
   )
 }
 
+function inventoryForDeclineHost(worktreeId: string, host: ExecutionHostId) {
+  const parsed = parseExecutionHostId(host)
+  return readAgentInventoryForTarget(
+    useAppStore.getState(),
+    parsed?.kind === 'ssh'
+      ? { kind: 'ssh', connectionId: parsed.targetId }
+      : parsed?.kind === 'runtime'
+        ? { kind: 'runtime', environmentId: parsed.environmentId, worktreeId }
+        : { kind: 'local', worktreeId }
+  )
+}
+
 /** A declined chat falls back to its agent's terminal only where that CLI may be installed. */
 export function declinedTerminalCanOpen(
   agent: TuiAgent,
@@ -126,16 +138,17 @@ export function declinedTerminalCanOpen(
   if (opensCallerSurface) {
     return true
   }
-  const parsed = parseExecutionHostId(host)
-  const inventory = readAgentInventoryForTarget(
-    useAppStore.getState(),
-    parsed?.kind === 'ssh'
-      ? { kind: 'ssh', connectionId: parsed.targetId }
-      : parsed?.kind === 'runtime'
-        ? { kind: 'runtime', environmentId: parsed.environmentId, worktreeId }
-        : { kind: 'local', worktreeId }
-  )
+  const inventory = inventoryForDeclineHost(worktreeId, host)
   return inventory.state !== 'successful' || inventory.ids?.includes(agent) !== false
+}
+
+/** Whether the latest inventory confirms this agent's CLI is detected on the host right now. */
+export function agentCliConfirmedDetected(
+  agent: TuiAgent,
+  worktreeId: string,
+  host: ExecutionHostId
+): boolean {
+  return inventoryForDeclineHost(worktreeId, host).ids?.includes(agent) === true
 }
 
 /** Ask the executing host before creating tabs/records/prompts/focus intent. Admission opens chat; refusal uses caller terminal (resume without equivalent fails); unreachable server opens nothing. Local unable-to-answer/unresolvable opens chat for its own create to report. */
@@ -232,11 +245,21 @@ export function beginHostAdmittedStructuredLaunch(args: {
           args.executionHostId,
           args.declinedOpensCallerSurface
         )
-        if (plan.resumeFrom || plan.forkFrom || plan.requestedSurface === 'chat' || noCli) {
+        const unconfirmedFallback =
+          plan.declinedFallbackRequiresDetectedCli === true &&
+          !args.declinedOpensCallerSurface &&
+          !agentCliConfirmedDetected(plan.agent, args.worktreeId, args.executionHostId)
+        if (
+          plan.resumeFrom ||
+          plan.forkFrom ||
+          plan.requestedSurface === 'chat' ||
+          noCli ||
+          unconfirmedFallback
+        ) {
           return failBeforeSurface(
             new StructuredAgentSessionCreateRefusalError('structured_agent_session_unsupported'),
             admission.reason,
-            plan.requestedSurface === 'chat' || noCli
+            plan.requestedSurface === 'chat' || noCli || unconfirmedFallback
           )
         }
         const terminal = await args.onHostDeclined(args.target)

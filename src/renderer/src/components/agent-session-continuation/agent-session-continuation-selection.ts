@@ -60,12 +60,28 @@ export function chooseInitialContinuationAgent(args: {
   automaticAgents: readonly TuiAgent[]
   sourceAgent: TuiAgent | null
   defaultAgent: unknown
+  /** Whether the agent can start under the saved preference; unstartable picks never displace a startable one. */
+  isStartable?: (agent: TuiAgent) => boolean
 }): TuiAgent | null {
-  if (args.sourceAgent && args.availableAgents.includes(args.sourceAgent)) {
-    return args.sourceAgent
+  const available = (agent: TuiAgent | null | undefined): agent is TuiAgent =>
+    !!agent && args.availableAgents.includes(agent)
+  const legacy = available(args.sourceAgent)
+    ? args.sourceAgent
+    : isTuiAgent(args.defaultAgent) && available(args.defaultAgent)
+      ? args.defaultAgent
+      : (args.automaticAgents[0] ?? null)
+  if (!args.isStartable) {
+    return legacy
   }
-  if (isTuiAgent(args.defaultAgent) && args.availableAgents.includes(args.defaultAgent)) {
-    return args.defaultAgent
-  }
-  return args.automaticAgents[0] ?? null
+  const ordered = [
+    ...new Set(
+      [
+        available(args.sourceAgent) ? args.sourceAgent : null,
+        isTuiAgent(args.defaultAgent) && available(args.defaultAgent) ? args.defaultAgent : null,
+        ...args.automaticAgents.filter((agent) => args.availableAgents.includes(agent)),
+        ...args.availableAgents
+      ].filter((agent): agent is TuiAgent => agent !== null)
+    )
+  ]
+  return ordered.find((agent) => args.isStartable?.(agent)) ?? legacy
 }

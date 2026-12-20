@@ -206,12 +206,12 @@ export async function launchAgentSessionContinuation({
   if (!ensured.available || signal?.aborted) {
     return false
   }
-  // No detected CLI means no terminal to fall back to if the host declines this chat.
+  // Preference-derived chat with no detected CLI yet may fall back only once the CLI is confirmed.
   const launchPlan =
     plan.route === 'structured-native-chat' &&
     plan.requestedSurface !== 'chat' &&
     !ensured.detected?.includes(agent)
-      ? adoptAgentSessionLaunchVerdict({ ...plan, requestedSurface: 'chat' })
+      ? adoptAgentSessionLaunchVerdict({ ...plan, declinedFallbackRequiresDetectedCli: true })
       : plan
   const state = useAppStore.getState()
   const executionHostId =

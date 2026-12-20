@@ -66,6 +66,7 @@ describe('launchAgentSessionContinuation prompt delivery', () => {
     expect(args.promptDelivery).toBe('draft')
     // Claude's CLI is detected, so a host decline may still fall back to its terminal.
     expect(args.agentSessionLaunchPlan?.requestedSurface).toBeUndefined()
+    expect(args.agentSessionLaunchPlan?.declinedFallbackRequiresDetectedCli).toBeUndefined()
   })
 
   it('leaves a Claude handoff planned as a terminal as a draft', async () => {
@@ -94,13 +95,17 @@ describe('launchAgentSessionContinuation prompt delivery', () => {
     expect(launchAgentInNewTabWithOutcome.mock.calls[0][0].agentSessionLaunchPlan?.route).toBe(
       'structured-native-chat'
     )
-    // No detected DSH CLI: an explicit chat surface blocks the declined-chat terminal fallback.
+    // No detected DSH CLI: the decline gate may fall back only once a CLI is confirmed detected.
     expect(
       launchAgentInNewTabWithOutcome.mock.calls[0][0].agentSessionLaunchPlan?.requestedSurface
-    ).toBe('chat')
+    ).toBeUndefined()
+    expect(
+      launchAgentInNewTabWithOutcome.mock.calls[0][0].agentSessionLaunchPlan
+        ?.declinedFallbackRequiresDetectedCli
+    ).toBe(true)
   })
 
-  it('blocks the terminal fallback when CLI detection is still pending for a chat-only handoff', async () => {
+  it('marks the plan for a confirmed-CLI decline gate when CLI detection is still pending', async () => {
     vi.mocked(acquireAgentLaunchChoices).mockResolvedValueOnce({
       detected: null,
       offered: ['dsh']
@@ -118,9 +123,14 @@ describe('launchAgentSessionContinuation prompt delivery', () => {
         launchSource: 'sidebar'
       })
     ).resolves.toBe(true)
+    // The decline gate itself is covered in structured-agent-session-launch-admission.test.ts.
     expect(
       launchAgentInNewTabWithOutcome.mock.calls[0][0].agentSessionLaunchPlan?.requestedSurface
-    ).toBe('chat')
+    ).toBeUndefined()
+    expect(
+      launchAgentInNewTabWithOutcome.mock.calls[0][0].agentSessionLaunchPlan
+        ?.declinedFallbackRequiresDetectedCli
+    ).toBe(true)
   })
 
   it('keeps detected-CLI validation for a terminal DSH handoff', async () => {
