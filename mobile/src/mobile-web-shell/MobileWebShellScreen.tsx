@@ -168,7 +168,8 @@ export function MobileWebShellScreen({
   const { serve: serveDeviceVerb, sheet: forkSheet } = useShellDeviceVerbs(
     hostId,
     readySessionId,
-    routeGrants.includes('native.media.skipped')
+    routeGrants.includes('native.media.skipped'),
+    route.pathname
   )
   const serveHostFile = useNativeHostFileVerbs(hostId, readySessionId)
   const serveImageAction = useNativeImageActions(readySessionId)

@@ -75,7 +75,8 @@ export function useNativeChatForkHosts(): NativeChatForkHostInput[] {
 }
 
 const rowKey = (worktree: Pick<Worktree, 'hostId' | 'repoId' | 'id'>): string =>
-  `${worktree.hostId ?? ''}\t${worktree.repoId}\t${worktree.id}`
+  // JSON escapes a newline a discovered worktree's path can hold, so the joined list splits cleanly.
+  JSON.stringify([worktree.hostId ?? '', worktree.repoId, worktree.id])
 
 /** Keys (stamped host, repo and id) of the worktrees whose owner is `hostId`, leaving out the chat's own. */
 function worktreeKeysOnHost(

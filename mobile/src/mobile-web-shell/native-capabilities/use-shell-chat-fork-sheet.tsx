@@ -20,6 +20,7 @@ import {
 } from '../../session/mobile-structured-chat-worktree-fork'
 import { useNativeDeviceVerbs, type NativeDeviceVerb } from '../../platform/use-native-device-verbs'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
+import { pageRouteWorkspace } from '../page-storage/page-storage-keys'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -41,7 +42,8 @@ const pageOnly = (): Promise<never> =>
 /** The served page's Fork sheet, drawn by the app over it with every paired host. */
 export function useShellChatForkSheet(
   hostId: string,
-  sessionId: string | null
+  sessionId: string | null,
+  routePathname: string
 ): {
   serve: (params: unknown) => Promise<BridgeChatForkResult>
   sheet: React.JSX.Element | null
@@ -63,17 +65,25 @@ export function useShellChatForkSheet(
   }, [])
   // A new page document, or leaving the screen, cancels what the old one asked for.
   useEffect(() => () => finish({ outcome: 'cancelled' }), [finish, sessionId])
-  const serve = useCallback((params: unknown): Promise<BridgeChatForkResult> => {
-    const read = chatForkParamsSchema.parse(params)
-    if (open.current || running.current) {
-      return Promise.reject(new Error('a Fork sheet is already open'))
-    }
-    return new Promise((settle) => {
-      const entry: Pending = { params: read, settle, visible: true }
-      open.current = entry
-      setPending(entry)
-    })
-  }, [])
+  const serve = useCallback(
+    (params: unknown): Promise<BridgeChatForkResult> => {
+      const read = chatForkParamsSchema.parse(params)
+      if (open.current || running.current) {
+        return Promise.reject(new Error('a Fork sheet is already open'))
+      }
+      // The shell relays only from the workspace it shows, not one the page names instead.
+      const shown = pageRouteWorkspace(routePathname)
+      if (shown?.hostId !== hostId || shown.worktreeId !== read.worktreeId) {
+        return Promise.reject(new Error('a fork must come from the workspace on screen'))
+      }
+      return new Promise((settle) => {
+        const entry: Pending = { params: read, settle, visible: true }
+        open.current = entry
+        setPending(entry)
+      })
+    },
+    [hostId, routePathname]
+  )
   const acquireHost = useCallback<ChatForkRunDeps['acquireHost']>(
     (targetHostId) => {
       const acquisition = {}
@@ -242,9 +252,10 @@ async function askShellWorktreeForkBase(
 export function useShellDeviceVerbs(
   hostId: string,
   sessionId: string | null,
-  reportsSkippedMedia: boolean
+  reportsSkippedMedia: boolean,
+  routePathname: string
 ) {
-  const chatFork = useShellChatForkSheet(hostId, sessionId)
+  const chatFork = useShellChatForkSheet(hostId, sessionId, routePathname)
   const serveDevice = useNativeDeviceVerbs(sessionId, hostId, reportsSkippedMedia)
   const serve = (verb: NativeDeviceVerb | typeof BRIDGE_CHAT_FORK_VERB, params: unknown) =>
     verb === BRIDGE_CHAT_FORK_VERB ? chatFork.serve(params) : serveDevice(verb, params)
