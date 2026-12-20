@@ -94,8 +94,13 @@ async function readSnapshot(client: HandlerContext['client']) {
 export const WORKSPACE_CLEANUP_RULE_HANDLERS: Record<string, CommandHandler> = {
   'workspace cleanup rules': async ({ client, json }) => {
     const { snapshot, parsed } = await readSnapshot(client)
-    printResult({ ...snapshot, result: parsed.rules }, json, (rules) =>
-      formatRules(rules, parsed.supportsBotWorkspaces)
+    printResult(
+      {
+        ...snapshot,
+        result: serializeWorkspaceCleanupRulesForHost(parsed.rules, parsed.supportsBotWorkspaces)
+      },
+      json,
+      () => formatRules(parsed.rules, parsed.supportsBotWorkspaces)
     )
   },
   'workspace cleanup rules set': async ({ client, flags, json }) => {
@@ -185,7 +190,7 @@ export const WORKSPACE_CLEANUP_RULE_HANDLERS: Record<string, CommandHandler> = {
         `Could not confirm whether the host saved the cleanup rule change. Read ${readRulesHint(flags)} before retrying.`
       )
     }
-    printResult({ ...response, result: { rule, enabled, rules: nextRules } }, json, () =>
+    printResult({ ...response, result: { rule, enabled, rules: params.rules } }, json, () =>
       [
         `Saved ${rule}: ${enabled ? 'on' : 'off'}.`,
         formatRules(nextRules, parsed.supportsBotWorkspaces)

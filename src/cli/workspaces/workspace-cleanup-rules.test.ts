@@ -106,7 +106,17 @@ describe('workspace cleanup rules CLI', () => {
       reply({ workspaceCleanupPolicy: BASE, machineName: 'secret-host' }, 'rt-6')
     )
     expect(j).not.toContain('secret-host')
-    expect(JSON.parse(j)).toEqual({ id: '1', ok: true, result: BASE, _meta: { runtimeId: 'rt-6' } })
+    const parsed6 = JSON.parse(j)
+    expect(parsed6).toEqual({ id: '1', ok: true, result: BASE, _meta: { runtimeId: 'rt-6' } })
+    expect('botWorkspaces' in parsed6.result).toBe(true)
+
+    const j5 = await runCli([...CMD, '--json'], async () =>
+      reply({ workspaceCleanupPolicy: FIVE, machineName: 'secret-host' }, 'rt-5')
+    )
+    expect(j5).not.toContain('secret-host')
+    const parsed5 = JSON.parse(j5)
+    expect(parsed5).toEqual({ id: '1', ok: true, result: FIVE, _meta: { runtimeId: 'rt-5' } })
+    expect('botWorkspaces' in parsed5.result).toBe(false)
 
     const t = await runCli(CMD, async () =>
       reply({ workspaceCleanupPolicy: FIVE, workspaceDir: '/private' })
@@ -157,7 +167,7 @@ describe('workspace cleanup rules CLI', () => {
     }
 
     let wire5: unknown
-    await runCli(set('--rule', 'merged', '--on'), async (m, p, o) => {
+    const out5 = await runCli(set('--rule', 'merged', '--on', '--json'), async (m, p, o) => {
       if (m === 'settings.get') {
         return reply({ workspaceCleanupPolicy: FIVE })
       }
@@ -172,6 +182,13 @@ describe('workspace cleanup rules CLI', () => {
       timeoutMs: WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS
     })
     expect(JSON.stringify(wire5)).not.toContain('botWorkspaces')
+    const parsedSet5 = JSON.parse(out5)
+    expect(parsedSet5.result).toEqual({
+      rule: 'merged',
+      enabled: true,
+      rules: { ...FIVE, merged: { enabled: true } }
+    })
+    expect('botWorkspaces' in parsedSet5.result.rules).toBe(false)
 
     const calls: string[] = []
     await expect(
