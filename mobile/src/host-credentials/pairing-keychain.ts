@@ -303,7 +303,7 @@ async function deletePairingKeychainItemImpl(key: string): Promise<void> {
   let firstError: unknown
   for (let candidate = firstCandidate; candidate >= 0; candidate -= 1) {
     try {
-      await SecureStore.deleteItemAsync(key, optionsForGeneration(candidate, key))
+      await SecureStore.deleteItemAsync(key, optionsForGeneration(candidate))
     } catch (error) {
       firstError ??= error
     }
