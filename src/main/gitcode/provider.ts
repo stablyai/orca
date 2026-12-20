@@ -76,6 +76,9 @@ export const gitCodeForgeProvider = {
   resolveRepository: resolveGitCodeRepository,
   async getReviewForBranch(input) {
     const { gitCodeBranchReview, gitCodeReviewByUrl } = await import('./pull-requests')
+    if (!input.branch.trim() && !input.linkedReviewUrl) {
+      return null
+    }
     if (input.linkedReviewUrl) {
       return gitCodeReviewByUrl(input.linkedReviewUrl, input)
     }

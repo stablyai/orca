@@ -73,7 +73,7 @@ export async function readHostedReviewForBranch(
     requireFreshAbsence?: boolean
   } & HostedReviewExecutionOptions
 ): Promise<HostedReviewForBranchOutcome> {
-  const branchName = input.branch.replace(/^refs\/heads\//, '')
+  const branchName = input.branch.trim().replace(/^refs\/heads\//, '')
   // Detached HEAD skips branch lookup but still permits exact provider ids.
   if (
     !branchName &&
@@ -82,7 +82,8 @@ export async function readHostedReviewForBranch(
     input.linkedGitLabMR == null &&
     input.linkedBitbucketPR == null &&
     input.linkedAzureDevOpsPR == null &&
-    input.linkedGiteaPR == null
+    input.linkedGiteaPR == null &&
+    !input.linkedGitCodePRUrl
   ) {
     return cachedHostedReviewOutcome(null)
   }
