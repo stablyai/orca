@@ -112,6 +112,17 @@ async function launchedWithOtherTools(
   return await changed().catch(() => false)
 }
 
+/** Launch-time instructions (e.g. SOUL.md) changed since this child launched. */
+async function launchedWithOtherInstructions(
+  child: OutgrownChildReading['child'],
+  changed: (() => Promise<boolean>) | undefined
+): Promise<boolean> {
+  if (!child || child.phase !== 'ready' || child.close || !changed) {
+    return false
+  }
+  return await changed().catch(() => false)
+}
+
 /** The installed CLI changed since this child launched; a start resumes on the new binary. */
 async function launchedWithOutdatedCli(
   child: OutgrownChildReading['child'],
@@ -139,6 +150,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAccountKey?: () => string | null
     launchAuthRetired?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
+    launchInstructionsChanged?: () => Promise<boolean>
     launchCliOutdated?: () => Promise<boolean>
     runLaunchFence?: number
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
@@ -231,9 +243,14 @@ export async function retireOutgrownStructuredAgentSessionChild(
                 ? 'account'
                 : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
                   ? 'tools'
-                  : (await launchedWithOutdatedCli(session.child, deps.launchCliOutdated))
-                    ? 'cli-upgrade'
-                    : null
+                  : (await launchedWithOtherInstructions(
+                        session.child,
+                        deps.launchInstructionsChanged
+                      ))
+                    ? 'instructions'
+                    : (await launchedWithOutdatedCli(session.child, deps.launchCliOutdated))
+                      ? 'cli-upgrade'
+                      : null
   if (reason === null) {
     return 'current'
   }

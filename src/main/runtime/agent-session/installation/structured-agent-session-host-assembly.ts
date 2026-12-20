@@ -159,6 +159,9 @@ export async function installOnJournal(
     ...(deps.onPermissionPicked ? { onPermissionPicked: deps.onPermissionPicked } : {}),
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
+    ...(deps.launchInstructionsChanged
+      ? { launchInstructionsChanged: deps.launchInstructionsChanged }
+      : {}),
     isReadOnlySession: isReadOnly,
     ephemeralSession: isReadOnly,
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),

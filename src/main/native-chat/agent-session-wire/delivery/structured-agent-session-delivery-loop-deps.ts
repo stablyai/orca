@@ -61,6 +61,12 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
    *  `launchToolsRefreshDue`), so the input needs a child that has them; `pending`: it does, but
    *  the kept child's replay isn't durable yet, so the input reaches neither child for now. */
   launchToolsRefreshDue?: (sessionId: string, continuingId: string) => Promise<LaunchToolsRefresh>
+  /** `due` when launch-time instructions changed on disk and this session owes no work; `pending`
+   *  when a kept child's replay isn't durable yet. */
+  launchInstructionsRefreshDue?: (
+    sessionId: string,
+    continuingId: string
+  ) => Promise<LaunchToolsRefresh>
   readiness: (
     sessionId: string,
     child: StructuredAgentSessionProviderChildIdentity
@@ -141,11 +147,15 @@ export function launchToolsRefreshDue(
   }
 }
 
-/** Combined pre-write launch refresh check for changed tools or an upgraded CLI. */
+/** Combined pre-write launch refresh check for changed tools, instructions, or an upgraded CLI. */
 export async function launchRefreshDue(
   deps: Pick<
     StructuredAgentSessionDeliveryLoopDeps,
-    'sessions' | 'adapter' | 'retainedWork' | 'launchToolsRefreshDue'
+    | 'sessions'
+    | 'adapter'
+    | 'retainedWork'
+    | 'launchToolsRefreshDue'
+    | 'launchInstructionsRefreshDue'
   >,
   sessionId: string,
   continuingId: string
@@ -153,6 +163,11 @@ export async function launchRefreshDue(
   const tools = (await deps.launchToolsRefreshDue?.(sessionId, continuingId)) ?? 'not-due'
   if (tools !== 'not-due') {
     return tools
+  }
+  const instructions =
+    (await deps.launchInstructionsRefreshDue?.(sessionId, continuingId)) ?? 'not-due'
+  if (instructions !== 'not-due') {
+    return instructions
   }
   const child = deps.sessions.get(sessionId)?.child
   if (!child || child.phase !== 'ready' || child.close || !deps.adapter.requiresCliUpgradeRestart) {
