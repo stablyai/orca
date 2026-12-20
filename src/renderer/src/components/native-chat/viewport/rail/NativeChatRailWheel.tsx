@@ -69,7 +69,7 @@ export function NativeChatRailControls({
   open: boolean
   index: number
   total: number
-  onSearch: () => void
+  onSearch: (() => void) | undefined
 }): React.JSX.Element {
   const t = useTranslate()
   const label = t('components.native-chat.railFilterPlaceholder', 'Filter your messages')
@@ -82,26 +82,28 @@ export function NativeChatRailControls({
       )}
     >
       <div className="pointer-events-auto absolute inset-x-0 bottom-full flex flex-col items-center gap-1 pb-1">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost-muted"
-              size="icon-xs"
-              tabIndex={-1}
-              aria-label={label}
-              data-native-chat-rail-search
-              className="[@container(height<320px)]:absolute [@container(height<320px)]:right-full [@container(height<320px)]:bottom-0"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={onSearch}
-            >
-              <Search className="size-3.5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="left" sideOffset={4}>
-            {label}
-          </TooltipContent>
-        </Tooltip>
+        {onSearch && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost-muted"
+                size="icon-xs"
+                tabIndex={-1}
+                aria-label={label}
+                data-native-chat-rail-search
+                className="[@container(height<320px)]:absolute [@container(height<320px)]:right-full [@container(height<320px)]:bottom-0"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={onSearch}
+              >
+                <Search className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left" sideOffset={4}>
+              {label}
+            </TooltipContent>
+          </Tooltip>
+        )}
         <span aria-hidden>{index}</span>
       </div>
       <span aria-hidden className="absolute inset-x-0 top-full pt-1">
