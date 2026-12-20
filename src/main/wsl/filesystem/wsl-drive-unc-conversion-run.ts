@@ -27,6 +27,7 @@ import {
   collectWslDriveUncScope,
   isLocalFolderWorkspace,
   isLocalRepo,
+  isOtherHostsRepoId,
   withNestedWslDriveUncProjects,
   wslDriveUncRefusedSplitBy
 } from './wsl-drive-unc-project-scope'
@@ -147,15 +148,14 @@ function checkScope(
   const blockers: WslDriveUncConversionBlocker[] = []
   // A local repo off any distro drive path shares the project's runtime, so it splits the project.
   const splitBy: string[] = []
-  const reposById = new Map(state.repos.map((repo) => [repo.id, repo]))
   const pick = (ids: readonly string[], allowed: readonly string[], repos: boolean): string[] =>
     ids.filter((id) => {
       if (allowed.includes(id)) {
         return true
       }
       const reason = scope.refused.find((entry) => entry.id === id)?.reason ?? 'not-in-scope'
-      const repo = repos ? reposById.get(id) : undefined
-      if (reason === 'not-in-scope' && repo && isLocalRepo(repo)) {
+      const local = repos && state.repos.some((repo) => repo.id === id && isLocalRepo(repo))
+      if (reason === 'not-in-scope' && local) {
         splitBy.push(id)
       } else {
         blockers.push({ kind: 'not-convertible', id, reason })
@@ -163,10 +163,7 @@ function checkScope(
       return false
     })
   // Another host's repo of the project ignores this computer's runtime, so it is left as is.
-  const requested = request.repoIds.filter((id) => {
-    const repo = reposById.get(id)
-    return !repo || isLocalRepo(repo)
-  })
+  const requested = request.repoIds.filter((id) => !isOtherHostsRepoId(state.repos, id))
   const repoIds = pick(requested, scope.repoIds, true)
   const folderWorkspaceIds = pick(request.folderWorkspaceIds ?? [], scope.folderWorkspaceIds, false)
   if (splitBy.length > 0 && repoIds.length + folderWorkspaceIds.length > 0) {

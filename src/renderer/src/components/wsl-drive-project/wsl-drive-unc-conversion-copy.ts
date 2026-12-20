@@ -139,8 +139,8 @@ function offlineBlockerMessage(
       const names = blocker.repoIds.map((id) => repoName?.(id) ?? id).join(', ')
       return translate(
         'wslDriveUnc.offline.projectSplitNamed',
-        'This project also holds {{names}}, which isn’t on a Windows drive, so Orca can’t open the project at {{drivePath}}. Remove {{names}} from Orca first to open the rest at {{drivePath}}, or remove this project. Your files stay where they are.',
-        { names, drivePath }
+        'This project also holds {{names}}, which isn’t in {{distro}}’s Windows-drive folders, so Orca can’t open the whole project at {{drivePath}}. Remove {{names}} from Orca first to open the rest at {{drivePath}}, or remove this project. Your files stay where they are.',
+        { names, distro, drivePath }
       )
     }
     return translate(

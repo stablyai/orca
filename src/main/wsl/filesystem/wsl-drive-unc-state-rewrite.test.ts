@@ -93,6 +93,16 @@ describe('rewriteWslDriveUncState', () => {
     }
   })
 
+  it('still refuses when the unconverted local repo has a same-id twin on another host', () => {
+    const before = persisted(heavyWslMoverProfile(unc))
+    before.projects = [{ ...before.projects[0], sourceRepoIds: ['repo-a', 'repo-b'] }]
+    const twin = before.repos
+      .filter((row) => row.id === 'repo-b')
+      .map((row) => ({ ...row, connectionId: 'ssh-1' }))
+    before.repos = [...before.repos, ...twin]
+    expect(() => convert(before, ['repo-a'])).toThrow('wsl_drive_unc_project_split')
+  })
+
   it('drops the drive-keyed row startup discovery wrote for the saved UNC worktree', () => {
     // Seeded shape: WSL Git lists the UNC project's folder as C:\, so discovery wrote a bare row.
     const before = persisted(heavyWslMoverProfile(unc))

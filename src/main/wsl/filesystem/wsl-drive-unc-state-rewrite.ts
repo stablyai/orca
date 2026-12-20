@@ -23,7 +23,11 @@ import {
 import { withCrossStoreChildKey } from '../../../shared/worktree/lineage/cross-store-lineage-records'
 import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '../../../shared/wsl-move/wsl-drive-unc-state-dispositions'
 import { wslMoveRepoPaths } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
-import { isLocalFolderWorkspace, isLocalRepo } from './wsl-drive-unc-project-scope'
+import {
+  isLocalFolderWorkspace,
+  isLocalRepo,
+  isOtherHostsRepoId
+} from './wsl-drive-unc-project-scope'
 import { withoutDiscoveryShadows } from './wsl-drive-unc-discovery-shadows'
 import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
 import {
@@ -222,12 +226,11 @@ function withWindowsGit(
   distro: string
 ): Project[] {
   // Another host's repo never follows this computer's runtime, so it neither converts nor splits.
-  const remote = new Set(repos.filter((repo) => !isLocalRepo(repo)).map((repo) => repo.id))
   return projects.map((project) => {
     if (!project.sourceRepoIds.some((id) => repoIds.has(id))) {
       return project
     }
-    if (!project.sourceRepoIds.every((id) => repoIds.has(id) || remote.has(id))) {
+    if (!project.sourceRepoIds.every((id) => repoIds.has(id) || isOtherHostsRepoId(repos, id))) {
       throw new Error('wsl_drive_unc_project_split')
     }
     const preference = windowsGitPreference(project.localWindowsRuntimePreference, distro)

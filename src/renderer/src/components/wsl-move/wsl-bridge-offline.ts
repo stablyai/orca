@@ -85,12 +85,14 @@ export function wslBridgeOfflineProjectRepoIds(
       project.sourceRepoIds.forEach((id) => ids.add(id))
     }
   }
-  const remote = new Set(
+  // A same-id twin on another host never hides this computer's row.
+  const local = new Set(
     state.repos
-      .filter((repo) => getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID)
+      .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
       .map((repo) => repo.id)
   )
-  return [...ids].filter((id) => !remote.has(id))
+  const known = new Set(state.repos.map((repo) => repo.id))
+  return [...ids].filter((id) => local.has(id) || !known.has(id))
 }
 
 /** A group's rows on a Windows drive seen through `distro`, read when the user picks the drive path. */

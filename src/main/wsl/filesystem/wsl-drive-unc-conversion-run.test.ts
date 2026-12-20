@@ -73,7 +73,12 @@ describe('starting a D1c conversion', () => {
   })
 
   it('names a local repo off the drive as splitting the project, before pausing', async () => {
-    state.repos = [repo, { ...repo, id: 'r2', path: 'C:\\src\\other' }]
+    // r2's same-id twin on another host, listed last, must not hide the local row.
+    state.repos = [
+      repo,
+      { ...repo, id: 'r2', path: 'C:\\src\\other' },
+      { ...repo, id: 'r2', path: '/home/me/other', connectionId: 'ssh-1' }
+    ]
     try {
       await expect(
         startWslDriveUncConversion(deps([]), { distro: 'Ubuntu', repoIds: ['r1', 'r2'] })
