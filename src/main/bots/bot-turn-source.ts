@@ -205,13 +205,12 @@ export function memoryFactProof(
   const target = homeTarget(folder, 'MEMORY.md')
   const hadFacts = before !== '' && botMemoryFactKeys(before).size > 0
   // ACP emits companion diff rows before a tool call finishes; require the owning call to complete.
-  const uncompletedCalls = new Set(
-    turn.flatMap(({ body }) =>
-      body.kind === 'tool-call' && body.callId !== undefined && body.state !== 'completed'
-        ? [body.callId]
-        : []
-    )
-  )
+  const uncompletedCalls = new Map<string, 'running' | 'failed'>()
+  for (const { body } of turn) {
+    if (body.kind === 'tool-call' && body.callId !== undefined && body.state !== 'completed') {
+      uncompletedCalls.set(body.callId, body.state)
+    }
+  }
   const added = new Set<string>()
   for (const item of turn) {
     const { body } = item
@@ -219,7 +218,8 @@ export function memoryFactProof(
       continue
     }
     const owner = body.kind === 'diff' ? companionDiffCallIdForItemId(item.itemId) : null
-    if (owner !== null && uncompletedCalls.has(owner)) {
+    const state = owner === null ? undefined : uncompletedCalls.get(owner)
+    if (state === 'failed') {
       continue
     }
     if (
@@ -255,18 +255,20 @@ export function memoryFactProof(
         return 'truncated'
       }
       const keysOf = (kind: 'add' | 'del') =>
-        new Set(file.lines.flatMap((line) => (line.kind === kind ? [factKey(line.text)] : [])))
+        new Set(
+          file.lines.flatMap((line) => (line.kind === kind ? (factKey(line.text) ?? []) : []))
+        )
       const [delKeys, addKeys] = [keysOf('del'), keysOf('add')]
-      for (const key of delKeys) {
-        if (key !== null && !addKeys.has(key)) {
-          added.delete(key)
+      const fresh = addKeys.difference(delKeys)
+      if (state === 'running') {
+        // A pending companion can invalidate a claim, but cannot prove one.
+        if (change.added.some((line) => fresh.has(botMemoryLineKey(line) ?? ''))) {
+          return 'truncated'
         }
+        continue
       }
-      for (const key of addKeys) {
-        if (key !== null && !delKeys.has(key)) {
-          added.add(key)
-        }
-      }
+      delKeys.difference(addKeys).forEach((key) => added.delete(key))
+      fresh.forEach((key) => added.add(key))
     }
   }
   const has = (line: BotMemoryLine) => added.has(botMemoryLineKey(line) ?? '')

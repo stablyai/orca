@@ -513,6 +513,30 @@ describe('where memories came from', () => {
     expect(await authors(s.history)).toEqual([{ kind: 'chat', sessionId: '', source: null }])
   })
 
+  it('revokes a writer when competing edit evidence lands during tagging without changing the file', async () => {
+    const s = await pair('# Memory\n- old\n')
+    s.b.running([said('also saving', asker('Bob')), turn('b', 'running', { requestedAt: 10 })])
+    s.write('# Memory\n- old\n- X\n')
+    s.onReplace(() => s.b.running([edits('- X')]))
+    await s.a.ended(
+      said('remember', asker('Dana')),
+      turn('a', 'completed', { requestedAt: 11, completedAt: 24 }),
+      edits('- X')
+    )
+    expect(sources(s.read())).toEqual([
+      ['old', null],
+      ['X', 'unknown']
+    ])
+    expect(await authors(s.history)).toEqual([
+      {
+        kind: 'chat',
+        sessionId: '',
+        source: 'Slack, Dana + Bob <https://app.slack.com/client/T1/C1>'
+      }
+    ])
+    expect(await s.a.started()).toContain('- X')
+  })
+
   it('leaves mixed edits unnamed and tells both chats about the other fact', async () => {
     const s = await pair('')
     s.a.running([turn('t2', 'running'), edits('- first')])

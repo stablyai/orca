@@ -67,9 +67,7 @@ const isEditRow = ({ body }: AgentJournalRenderItem): boolean =>
 async function memoryWriter(
   chats: BotChatJournal,
   alongside: () => Promise<readonly BotTurnBeside[]>,
-  sessionId: string,
-  ownRows: readonly AgentJournalRenderItem[],
-  windowEdited: boolean,
+  actor: { sessionId: string; rows: readonly AgentJournalRenderItem[]; edited: boolean },
   folder: string,
   before: string,
   after: string,
@@ -77,6 +75,7 @@ async function memoryWriter(
   opened: number | null,
   window: { history: string | null; checkPeerSource: boolean }
 ) {
+  const { sessionId, rows: ownRows, edited: windowEdited } = actor
   const onlyFacts = onlyBotMemoryFactsChanged(before, after)
   if (!onlyFacts && !windowEdited) {
     return null
@@ -186,20 +185,18 @@ export function endBotTurnMemory(
         const from = receiptAtStart?.version ?? entry.memoryRecord
         const guard = await readdGuard(fs, entry, record, turn)
         const keepOut = recorded === null ? undefined : turnEndKeepOut(record, entry, from, guard)
-        const attribute = async (after: string, change: BotMemoryChange) => {
+        const attribute = async (after: string, change: BotMemoryChange, recheck = false) => {
           const window = await sources()
           const writer = await memoryWriter(
             chats,
             alongside,
-            sessionId,
-            ownRows,
-            windowEdited,
+            { sessionId, rows: ownRows, edited: windowEdited },
             entry.folder,
             before,
             after,
             change,
             opened,
-            window
+            recheck ? { ...window, checkPeerSource: false } : window
           )
           const evidence =
             writer && window.history && hasOwnerEdit(writer.rows, entry.folder)
@@ -247,9 +244,14 @@ export function endBotTurnMemory(
           // Not when facts were put back or kept out: its next turn is sent them.
           isEmptyBotMemoryChange(tagged.kept) &&
           edited
-        const writer =
+        let writer =
           tagged.writer ??
           (tagged.text === recorded || (windowEdited && (await alone())) ? sessionId : '')
+        // A peer's edit can finish without changing the file again. Recheck before crediting the chat.
+        if (writer && hasChange && (await alongside()).some((p) => p.sessionId !== writer)) {
+          const confirmed = await attribute(tagged.text, change, true)
+          writer = confirmed.writer === writer ? writer : ''
+        }
         const start = receiptAtStart?.memory ?? ''
         const knownWrite =
           changed &&
