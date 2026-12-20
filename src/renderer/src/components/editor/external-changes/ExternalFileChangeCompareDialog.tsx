@@ -37,16 +37,15 @@ export function ExternalFileChangeCompareDialog({
   currentContent,
   open,
   onOpenChange,
-  onReload,
-  onKeepEdits
+  conflict
 }: {
   file: OpenFile
   /** The tab's live buffer — the unsaved edits the user would keep. */
   currentContent: string
   open: boolean
   onOpenChange: (open: boolean) => void
-  onReload: () => void
-  onKeepEdits: () => void
+  /** The file changed on disk and one side has to go; without it the dialog only shows what a save would write. */
+  conflict?: { onReload: () => void; onKeepEdits: () => void }
 }): React.JSX.Element {
   const t = useTranslate()
   const [diskState, setDiskState] = useState<DiskReadState>({ kind: 'loading' })
@@ -116,10 +115,12 @@ export function ExternalFileChangeCompareDialog({
       <DialogContent className="flex h-[80vh] w-[90vw] max-w-5xl flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
         <DialogHeader className="border-b border-border/60 p-4">
           <DialogTitle>
-            {t(
-              'auto.components.editor.ExternalFileChangeCompareDialog.4b8de20a11',
-              'File changed on disk'
-            )}
+            {conflict
+              ? t(
+                  'auto.components.editor.ExternalFileChangeCompareDialog.4b8de20a11',
+                  'File changed on disk'
+                )
+              : t('components.editor.compareWithSaved.title', 'Unsaved changes')}
           </DialogTitle>
           <DialogDescription>
             {t(
@@ -180,34 +181,42 @@ export function ExternalFileChangeCompareDialog({
           )}
         </div>
         <DialogFooter className="border-t border-border/60 p-4">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              onOpenChange(false)
-              onReload()
-            }}
-          >
-            {t(
-              'auto.components.editor.ExternalFileChangeCompareDialog.3fa2b8d417',
-              'Reload from Disk'
-            )}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              onOpenChange(false)
-              onKeepEdits()
-            }}
-          >
-            {t(
-              'auto.components.editor.ExternalFileChangeCompareDialog.a95d02c644',
-              'Keep My Edits'
-            )}
-          </Button>
+          {conflict ? (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  onOpenChange(false)
+                  conflict.onReload()
+                }}
+              >
+                {t(
+                  'auto.components.editor.ExternalFileChangeCompareDialog.3fa2b8d417',
+                  'Reload from Disk'
+                )}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  onOpenChange(false)
+                  conflict.onKeepEdits()
+                }}
+              >
+                {t(
+                  'auto.components.editor.ExternalFileChangeCompareDialog.a95d02c644',
+                  'Keep My Edits'
+                )}
+              </Button>
+            </>
+          ) : (
+            <Button type="button" size="sm" variant="outline" onClick={() => onOpenChange(false)}>
+              {t('components.editor.compareWithSaved.close', 'Close')}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -26767,6 +26767,11 @@
     "editor": {
       "formatOnSave": {
         "failed": "Could not format {{file}}. Saving without formatting: {{reason}}"
+      },
+      "compareWithSaved": {
+        "action": "Compare with Saved",
+        "title": "Unsaved changes",
+        "close": "Close"
       }
     },
     "contextualTours": {

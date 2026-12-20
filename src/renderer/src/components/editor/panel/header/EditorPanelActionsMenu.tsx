@@ -19,6 +19,8 @@ type EditorPanelActionsMenuProps = {
   fileLocationActions?: React.ReactNode
   /** Reload from Disk, in its own group after the file-location items. */
   reloadAction?: React.ReactNode
+  /** Compare with Saved, in the same group. */
+  compareAction?: React.ReactNode
   isDiffSurface: boolean
   /** Diff-only wrap preference; ignored for normal file tabs. */
   diffWordWrap: boolean
@@ -39,6 +41,7 @@ type EditorPanelActionsMenuProps = {
 export function EditorPanelActionsMenu({
   fileLocationActions,
   reloadAction,
+  compareAction,
   isDiffSurface,
   diffWordWrap,
   diffShowWhitespace,
@@ -100,9 +103,10 @@ export function EditorPanelActionsMenu({
             <DropdownMenuSeparator />
           </>
         ) : null}
-        {reloadAction ? (
+        {reloadAction || compareAction ? (
           <>
             {reloadAction}
+            {compareAction}
             <DropdownMenuSeparator />
           </>
         ) : null}
