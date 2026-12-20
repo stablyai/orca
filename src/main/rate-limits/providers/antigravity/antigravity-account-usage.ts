@@ -63,7 +63,8 @@ export type AntigravityAccountUsageRecorder = {
   ): Promise<InactiveAntigravityCandidatesSnapshot>
   recordInactiveReadings?(
     target: RateLimitRuntimeTarget,
-    inputs: readonly InactiveAntigravityUsageRecordInput[]
+    inputs: readonly InactiveAntigravityUsageRecordInput[],
+    isCancelled?: () => boolean
   ): Promise<AntigravityAccountUsage[] | null>
 }
 

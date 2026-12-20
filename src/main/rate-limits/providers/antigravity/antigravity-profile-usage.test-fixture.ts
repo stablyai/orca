@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi, onTestFinished } from 'vitest'
+import * as accountsStore from '../../../antigravity/profiles/antigravity-profile-accounts'
 import * as roots from '../../../orca-profiles/profile-storage-paths'
 import * as gate from '../../../../shared/shell/launch/agents/agy-shell-function'
 import { credential } from '../../../antigravity/native-account-test-fixtures'
@@ -25,6 +26,12 @@ export async function profiles(size = 1) {
   })
   vi.spyOn(roots, 'getProfileUserDataPath').mockReturnValue(data)
   vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  const verify = vi
+    .spyOn(accountsStore, 'verifyProfileIdentity')
+    .mockImplementation(async (token) => {
+      const subject = token.startsWith('a') ? token : 'a0'
+      return { subject, email: null, issuer: 'https://accounts.google.com' }
+    })
   const root = join(data, 'antigravity-profiles')
   const grant = createHash('sha256').update('refresh-1').digest('hex')
   const accounts = Array.from({ length: size }, (_, i) => ({
@@ -40,7 +47,7 @@ export async function profiles(size = 1) {
   const token = (id: string) => join(root, id, 'antigravity-cli', 'antigravity-oauth-token')
   for (const { id } of accounts) {
     await mkdir(join(root, id, 'antigravity-cli'), { recursive: true, mode: 0o700 })
-    await writeFile(token(id), credential(id), { mode: 0o600 })
+    await writeFile(token(id), credential(id).replace('synthetic-1', id), { mode: 0o600 })
   }
   const select = (selectedAccountId: string | null, revision: string) =>
     writeFile(
@@ -58,5 +65,5 @@ export async function profiles(size = 1) {
     verifyVersion: async () => ({ supported: true, version: '1.5.22' }),
     verifiedVersion: '1.5.22'
   }
-  return { root, data, select, token, runner }
+  return { root, data, select, token, runner, verify, accounts }
 }

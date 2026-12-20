@@ -49,7 +49,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       !this.isFetching ||
       !this.isWithinRefetchLimit(this.antigravityFetchStartedAt)
     ) {
-      void this.fetchAntigravityOnly({ force: options?.force ?? false }).catch(() => {})
+      void this.fetchAntigravityOnly({ explicitRefresh: options?.force }).catch(() => {})
     }
     if (this.isFetching) {
       if (options?.force) {
@@ -194,11 +194,12 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       }
       return
     }
+    const force = !!(options?.explicitRefresh || options?.force)
     if (this.isAntigravityFetching) {
-      if (options?.force) {
+      if (force) {
         this.antigravityFetchQueued = readingFetch.mergeAntigravityQueuedFetch(
           this.antigravityFetchQueued,
-          { force: true, allowDisabled, origin: options.origin }
+          { ...options, force }
         )
         return this.waitForAntigravityFetchIdle()
       }
@@ -207,7 +208,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       }
       return
     }
-    return this.runAntigravityFetchQueue({ ...options, force: options?.force ?? false })
+    return this.runAntigravityFetchQueue({ ...options, force })
   }
 
   protected isWithinRefetchLimit(since: number): boolean {

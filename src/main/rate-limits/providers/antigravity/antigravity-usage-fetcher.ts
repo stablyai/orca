@@ -76,8 +76,9 @@ export type FetchAntigravityRateLimitsOptions = AntigravityUsageDependencies & {
   /** A WSL target reads the agy installed and signed in inside that distro. */
   target?: LocalAccountRuntimeTarget
   networkProxySettings?: NetworkProxySettings
-  /** Explicit user refresh: revalidate any cached WSL guest proxy snapshot before probing. */
+  /** Revalidate any cached WSL guest proxy snapshot before probing. */
   refreshProxy?: boolean
+  explicitRefresh?: boolean
 }
 
 type AgyResult = AntigravityVersionProbeResult & { environmentResolved?: boolean }
@@ -185,7 +186,8 @@ async function readAntigravityUsage(
       return notFound()
     }
     if (agyProfileRoutingEnabled()) {
-      const result = await profileUsage(hostRunner, options.signal, undefined, options.refreshProxy)
+      const { signal, explicitRefresh } = options
+      const result = await profileUsage(hostRunner, signal, undefined, explicitRefresh)
       if (result === 'sign-in-hold') {
         return signInHold(ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS, now())
       }
@@ -281,12 +283,11 @@ function classifyUsage(
   signal?: AbortSignal,
   wslLabel?: string
 ) {
-  const reading = response.parseAntigravityUsageStdout(result.stdout)
-  // Check valid reading before model-turn evidence (even on timeout/abort) so a billed turn latches unsupported immediately.
-  if (!reading && (result.sawModelTurn || response.stdoutShowsModelTurn(result.stdout))) {
+  if (result.sawModelTurn || response.stdoutShowsModelTurn(result.stdout)) {
     safety.markAntigravityUsageRuntimeUnsupported(runtimeKey)
     return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
   }
+  const reading = response.parseAntigravityUsageStdout(result.stdout)
 
   if (signal?.aborted) {
     return cancelled(now())

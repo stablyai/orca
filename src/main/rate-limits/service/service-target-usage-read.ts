@@ -272,10 +272,8 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     explicit = false
   ): Promise<AntigravityTargetUsageRead> {
     if (target.runtime === 'wsl' && process.platform !== 'win32') {
-      return {
-        reading: antigravityTargetUsageReadError(new Error('WSL is not available on this device.')),
-        accounts: []
-      }
+      const error = new Error('WSL is not available on this device.')
+      return { reading: antigravityTargetUsageReadError(error), accounts: [] }
     }
     const providerSignal = this.providerUsageAbortSignal('antigravity')
     const isStoppedOrDisabled = (): boolean =>
@@ -308,7 +306,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
           shouldRefreshLiveLaneNow: () =>
             !this.shouldSkipAutomatedFetch('antigravity', this.state.antigravity) &&
             this.shouldRefreshAntigravityNow(Date.now()),
-          fetchLiveLane: (force) => this.fetchAntigravityOnly({ force, allowDisabled: false }),
+          fetchLiveLane: (explicitRefresh) => this.fetchAntigravityOnly({ explicitRefresh }),
           readLiveLaneSnapshot: () => ({
             reading: this.state.antigravity,
             accounts: this.antigravityAccounts

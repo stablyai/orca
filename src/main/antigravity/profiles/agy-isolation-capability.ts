@@ -156,11 +156,13 @@ function acquireProbe(binaryPath: string, generation: string) {
 
 export async function probeAgyIsolationCapability({
   command,
+  expectedGeneration,
   pathEnv = process.env.PATH ?? '',
   userHome,
   signal
 }: {
   command: string
+  expectedGeneration?: string
   pathEnv?: string
   userHome?: string
   signal?: AbortSignal
@@ -173,6 +175,9 @@ export async function probeAgyIsolationCapability({
       return { status: 'missing-binary' }
     }
     const { binaryPath, generation, cacheable } = binary
+    if (expectedGeneration !== undefined && generation !== expectedGeneration) {
+      return { status: 'binary-changed' }
+    }
     const cached = cacheable && cache.get(generation)
     if (cached) {
       if (performance.now() < cached.expiresAt) {

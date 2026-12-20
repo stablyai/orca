@@ -6,10 +6,20 @@ import {
 } from '../../../antigravity/native-account-usage-reading'
 import * as schema from '../../../antigravity/native-account-usage-schema'
 import * as profiles from '../../../antigravity/profiles/antigravity-profile-accounts'
+import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import type { AntigravityAccountUsageRecorder as Recorder } from './antigravity-account-usage'
 
 type Row = profiles.ProfileAccounts['accounts'][number]
-const version = (a: Row) => JSON.stringify([a.id, a.subject, a.updatedAt])
+const version = (a: Row) => JSON.stringify([getProfileUserDataPath(), a.id, a.subject, a.updatedAt])
+const attempts = new Map<string, number>()
+export function recordProfileAttempt(row: Row) {
+  const key = version(row)
+  attempts.delete(key)
+  attempts.set(key, Date.now())
+  if (attempts.size > 2048) {
+    attempts.delete(attempts.keys().next().value!)
+  }
+}
 export function profileRecorder(legacy: Recorder): Recorder {
   const cache = new Map<string, ProviderRateLimits>()
   let revision: string | undefined
@@ -134,19 +144,20 @@ export function profileRecorder(legacy: Recorder): Recorder {
         accounts: state.accounts
           .filter((a) => !a.needsReauth)
           .map((a) => {
-            const storedReading = cache.get(version(a))
+            const credentials = version(a)
+            const storedReading = cache.get(credentials)
             return {
               id: a.id,
               email: a.email,
-              credentials: version(a),
+              credentials,
               profileRevision: state.revision,
-              storedReadingUpdatedAt: storedReading?.updatedAt ?? null,
+              storedReadingUpdatedAt: attempts.get(credentials) ?? storedReading?.updatedAt ?? null,
               storedReading
             }
           })
       }
     },
-    async recordInactiveReadings(target, inputs) {
+    async recordInactiveReadings(target, inputs, isCancelled) {
       if (target.runtime !== 'host') {
         return legacy.recordInactiveReadings!(target, inputs)
       }
@@ -167,7 +178,7 @@ export function profileRecorder(legacy: Recorder): Recorder {
         }
       }
       const current = await read()
-      if (current.revision === state.revision) {
+      if (current.revision === state.revision && !isCancelled?.()) {
         for (const [row, limits] of updates) {
           remember(row, limits)
         }

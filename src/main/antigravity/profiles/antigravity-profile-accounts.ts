@@ -60,6 +60,14 @@ const cache = generationCache<ProfileAccounts>()
 const cold = new InFlightPromiseDedupe<ProfileAccounts>(0)
 const limit = 4 * 1024 * 1024
 
+export async function verifyProfileIdentity(token: string, signal: AbortSignal) {
+  const headers = { Authorization: `Bearer ${token}` }
+  const res = await getMainHttpClient().fetch(URL, { headers, signal, redirect: 'error' })
+  return res.ok
+    ? readGoogleIdentityClaims(await res.json())
+    : (res.body?.cancel().then(() => null) ?? null)
+}
+
 export async function readManagedLogin(
   state: ProfileAccounts,
   id: string,
@@ -174,13 +182,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       account: expected,
       inactive: !!id && id !== start.selectedAccountId,
       read: async (key) => account(await read(), key),
-      verifyIdentity: async (token, signal) => {
-        const headers = { Authorization: `Bearer ${token}` }
-        const res = await getMainHttpClient().fetch(URL, { headers, signal, redirect: 'error' })
-        return res.ok
-          ? readGoogleIdentityClaims(await res.json())
-          : (res.body?.cancel().then(() => null) ?? null)
-      },
+      verifyIdentity: verifyProfileIdentity,
       save: async (next, prior) => {
         const { login: g } = await profileCredential(next.profileDir)
         const dir = paths.antigravityProfileDir(data, next.id)

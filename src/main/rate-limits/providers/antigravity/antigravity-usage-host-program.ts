@@ -196,7 +196,11 @@ export async function verifyHostAntigravityVersion(
   return { supported: true, version }
 }
 
-export type HostAntigravityRunOptions = { env?: NodeJS.ProcessEnv; cwd?: string }
+export type HostAntigravityRunOptions = {
+  env?: NodeJS.ProcessEnv
+  cwd?: string
+  beforeSpawn?: () => Promise<void>
+}
 
 export type HostAntigravityRunner = {
   program?: string
@@ -252,8 +256,9 @@ export async function prepareHostAntigravityRunner(
   const runWithEnv: Run = (args, timeoutMs, params, signal = options.signal) =>
     withHiddenProbeCwdRecovery(
       params?.cwd ?? initialCwd,
-      (cwd) =>
-        runCommand({
+      async (cwd) => {
+        await params?.beforeSpawn?.()
+        return runCommand({
           program,
           args,
           cwd,
@@ -262,7 +267,8 @@ export async function prepareHostAntigravityRunner(
           maxOutputBytes: usage.ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
           terminationBarrier: true,
           signal
-        }),
+        })
+      },
       { signal }
     )
   // agy is a Go CLI that reads only proxy env vars; resolve Settings or OS system proxy only for /usage.
@@ -294,7 +300,7 @@ export async function prepareHostAntigravityRunner(
         break
       }
       result = await runWithEnv(args, remainingMs, { ...runOptions, env: attempts[i] }, signal)
-      sawModelTurn ||= stdoutShowsModelTurn(result.stdout)
+      sawModelTurn ||= result.sawModelTurn || stdoutShowsModelTurn(result.stdout)
       const done =
         i + 1 === attempts.length ||
         signal?.aborted ||

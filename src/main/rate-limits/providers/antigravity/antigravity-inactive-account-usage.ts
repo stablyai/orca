@@ -277,12 +277,11 @@ export async function fetchInactiveAntigravityAccountUsage(
     result: Awaited<ReturnType<HostAntigravityRunner['run']>>,
     refreshedCredentials: string | null
   ): InactiveAntigravityReadResult {
-    const reading = parseAntigravityUsageStdout(result.stdout)
-    // Check valid reading before model-turn evidence so a billed turn latches unsupported immediately.
-    if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
+    if (result.sawModelTurn || stdoutShowsModelTurn(result.stdout)) {
       markAntigravityUsageRuntimeUnsupported(runtimeKey)
       return { kind: 'unsupported-runtime' }
     }
+    const reading = parseAntigravityUsageStdout(result.stdout)
 
     if (options.signal?.aborted) {
       return { kind: 'skipped', probed: true }

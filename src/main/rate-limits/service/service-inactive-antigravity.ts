@@ -166,14 +166,15 @@ async function runInactiveAntigravityPass(
       return
     }
     lastFlushAt = Date.now()
-    const flushed = pendingUpdates.splice(0)
-    const updated = await recorder.recordInactiveReadings!(target, flushed).catch(() => null)
+    const batch = pendingUpdates.splice(0)
+    const save = recorder.recordInactiveReadings!(target, batch, isCancelled)
+    const updated = await save.catch(() => null)
     if (updated && !isCancelled()) {
       host.publishAccounts(updated, targetKey)
     }
     // Why: a read stays "reading" until saved; a skipped save or a stopped pass is left to finish().
     if (!isCancelled()) {
-      reads.settleFlush(updated, flushed)
+      reads.settleFlush(updated, batch)
     }
   }
   const waitActiveIdle = async (): Promise<boolean> => {

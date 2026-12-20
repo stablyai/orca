@@ -1,8 +1,9 @@
 // @orca-isolated-worker The billed-turn hold intentionally lasts until process exit.
 import { lock } from '../../../../shared/filesystem/file-lock'
-import { access, realpath, writeFile } from 'node:fs/promises'
+import { access, realpath, writeFile, rename, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { it, expect, vi, beforeEach } from 'vitest'
+import * as proxy from '../../../network/system-proxy-child-env'
 import * as isolation from '../../../antigravity/profiles/agy-isolation-capability'
 import {
   credential,
@@ -28,7 +29,7 @@ beforeEach(async () => {
 })
 
 it('requires silent usage and keeps refreshed credentials in the private profile', async () => {
-  const { runner, root, token, select, data } = await profiles()
+  const { runner, root, token, select, data, verify } = await profiles()
   await select(null, 'inactive')
   const recorder = createAntigravityAccountUsageRecorder()
   const candidates = () => recorder.readInactiveCandidates!(host)
@@ -57,6 +58,10 @@ it('requires silent usage and keeps refreshed credentials in the private profile
   expect(run).not.toHaveBeenCalled()
   const result = await inactive(account, runner)
   expect(result).toMatchObject({ kind: 'ok', refreshedCredentials: null })
+  expect(verify.mock.calls.map(([token]) => token)).toEqual(['a0', 'synthetic-2'])
+  run.mockResolvedValue(output())
+  expect((await inactive(account, runner)).kind).toBe('ok')
+  expect(verify).toHaveBeenCalledTimes(2)
   const input = toInactiveAntigravityRecordInput(account, result)!
   await recorder.recordInactiveReadings!(host, [input])
   expect((await candidates()).accounts[0]?.storedReading?.status).toBe('ok')
@@ -151,6 +156,68 @@ it('retains a cancelled sign-in challenge until explicit refresh', async () => {
   expect(await profileUsage(runner, undefined, undefined, true)).toMatchObject({ code: 0 })
 })
 
+it('rejects a foreign bearer before launch and after a private refresh', async () => {
+  const { token, runner, accounts, select, verify } = await profiles()
+  const substitute = () => writeFile(token('a0'), credential('a0').replace('synthetic-1', 'a1'))
+  const run = vi.spyOn(runner, 'run')
+  await substitute()
+  await expect(profileUsage(runner)).rejects.toThrow('Could not verify')
+  expect(run).not.toHaveBeenCalled()
+  await writeFile(token('a0'), credential('a0'))
+  verify.mockResolvedValueOnce(null)
+  await expect(profileUsage(runner)).rejects.toThrow('Could not verify')
+  expect(run).not.toHaveBeenCalled()
+  run.mockImplementation(async () => {
+    await substitute()
+    return output()
+  })
+  await expect(profileUsage(runner)).rejects.toThrow('Could not verify')
+  Object.assign(accounts[0]!, { subject: null, grant: undefined })
+  await select('a0', 'unbound')
+  await expect(profileUsage(runner)).rejects.toThrow()
+  expect(run).toHaveBeenCalledTimes(1)
+})
+
+it.skipIf(process.platform !== 'linux').each(['lookup', 'failover'])(
+  'rejects replacement during proxy %s',
+  async (stage) => {
+    const { data } = await profiles()
+    const command = join(data, 'agy')
+    await writeFile(command, '1.5.22', { mode: 0o700 })
+    vi.mocked(isolation.probeAgyIsolationCapability).mockResolvedValue({
+      status: 'supported',
+      binaryPath: command,
+      version: '1.5.22',
+      supportsUnified: false
+    })
+    const starts: string[] = []
+    const replace = async () => {
+      await writeFile(`${command}.new`, '1.5.21', { mode: 0o700 })
+      await rename(`${command}.new`, command)
+    }
+    const lookup = vi
+      .spyOn(proxy, 'resolveConfiguredOrSystemProxyEnv')
+      .mockImplementation(async (env) => {
+        if (stage === 'lookup') {
+          await replace()
+        }
+        return { env, fallbackEnvs: [env ?? {}], source: 'none' }
+      })
+    const limits = await fetchAntigravityRateLimits({
+      ...hostProbe,
+      resolveCommand: async () => command,
+      runCommand: async ({ program }) => {
+        starts.push(await readFile(program, 'utf8'))
+        await replace()
+        return { ...output(''), code: 1, stderr: 'proxyconnect tcp: EOF' }
+      }
+    })
+    expect(lookup).toHaveBeenCalledOnce()
+    expect(starts).toEqual(stage === 'lookup' ? [] : ['1.5.22'])
+    expect(limits.status).not.toBe('ok')
+  }
+)
+
 it('discards a quota reading after a switch but latches billed output even on abort', async () => {
   const { runner, select } = await profiles()
   runner.run = async () => {
@@ -163,9 +230,9 @@ it('discards a quota reading after a switch but latches billed output even on ab
   runner.run = async () => {
     await select(null, 'away')
     controller.abort()
-    return output('{"num_turns":1}')
+    return output(`${output().stdout}\n{"num_turns":1}`)
   }
-  await profileUsage(runner, controller.signal)
+  expect(await profileUsage(runner, controller.signal)).toBe(false)
   await select('a0', 'again')
   runner.run = async () => {
     throw new Error('unsafe retry')

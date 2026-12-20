@@ -1,5 +1,8 @@
 import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
-import { realpath } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { resolveAgyBinary } from '../../../antigravity/profiles/agy-isolation-binary'
+import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
+import { recordProfileAttempt } from './antigravity-profile-recorder'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import * as profiles from '../../../antigravity/profiles/antigravity-profile-accounts'
 import { withCredentialLock } from '../../../antigravity/profiles/antigravity-profile-lock'
@@ -26,13 +29,51 @@ export async function profileUsageCapability(runner: HostAntigravityRunner, sign
   if (!program || isAntigravityUsageRuntimeUnsupported(hostKey)) {
     return null
   }
-  const capability = await probeAgyIsolationCapability({ command: program, userHome, signal })
+  const binary = await resolveAgyBinary(program, '', signal)
+  if (!binary) {
+    return null
+  }
+  const capability = await probeAgyIsolationCapability({
+    command: program,
+    expectedGeneration: binary.generation,
+    userHome,
+    signal
+  })
   return capability.status === 'supported' &&
     usage.antigravityUsageArgsForVersion(capability.version) ===
       usage.ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS &&
-    capability.binaryPath === (await realpath(program))
-    ? capability
+    capability.binaryPath === binary.binaryPath
+    ? { ...capability, generation: binary.generation }
     : null
+}
+
+const verifiedBearers = new Map<string, string>()
+async function verifyBearer(
+  dir: string,
+  row: profiles.ProfileAccounts['accounts'][number],
+  token: string,
+  signal: AbortSignal
+) {
+  const { id, subject, email, updatedAt } = row
+  if (!subject || !token) {
+    throw new Error('Sign in again to read usage.')
+  }
+  const digest = createHash('sha256').update(token).digest('hex')
+  const binding = JSON.stringify([id, subject, email, updatedAt, digest])
+  if (verifiedBearers.get(dir) === binding) {
+    return
+  }
+  const timeout = abortSignalWithTimeout(signal, 5000)
+  const owner = await profiles.verifyProfileIdentity(token, timeout).catch(() => null)
+  timeout.throwIfAborted()
+  if (owner?.subject !== subject || (email && owner.email?.toLowerCase() !== email.toLowerCase())) {
+    throw new Error('Could not verify the Antigravity account.')
+  }
+  verifiedBearers.delete(dir)
+  verifiedBearers.set(dir, binding)
+  if (verifiedBearers.size > 2048) {
+    verifiedBearers.delete(verifiedBearers.keys().next().value!)
+  }
 }
 
 const challenges = new Map<string, number>()
@@ -46,7 +87,7 @@ export async function profileUsage(
   runner: HostAntigravityRunner,
   signal?: AbortSignal,
   inactive?: { id: string; revision: string },
-  force = false
+  explicitRefresh = false
 ) {
   const { program, homePath: userHome } = runner
   const store = profiles.profileAccounts()
@@ -69,7 +110,7 @@ export async function profileUsage(
     if (!row || row.needsReauth) {
       throw new Error('Sign in again to read usage.')
     }
-    if (!force && challenges.get(dir) === row.updatedAt) {
+    if (!explicitRefresh && challenges.get(dir) === row.updatedAt) {
       return 'sign-in-hold' as const
     }
     const capability = await profileUsageCapability(runner, signal)
@@ -100,6 +141,7 @@ export async function profileUsage(
       AGY_UNIFIED_LOGIN: String(unified),
       GEMINI_HOME: dir
     })
+    await verifyBearer(dir, row, before.login.accessToken, signal)
     await before.assertCurrent()
     await check()
     const args = [
@@ -112,26 +154,45 @@ export async function profileUsage(
     if (isAntigravityUsageRuntimeUnsupported(hostKey)) {
       return false as const
     }
-    const result = await runner.run(args, usage.ANTIGRAVITY_USAGE_TIMEOUT_MS, { env }, signal)
-    // Safety failures must reach the caller's classifier even after a switch or cancellation.
-    if (!parseAntigravityUsageStdout(result.stdout)) {
-      if (result.sawModelTurn || stdoutShowsModelTurn(result.stdout)) {
-        markAntigravityUsageRuntimeUnsupported(hostKey)
-      } else if (
-        (result.timedOut || result.code !== 0) &&
-        stderrShowsInteractiveSignIn(result.stderr)
+    const beforeSpawn = async () => {
+      await before.assertCurrent()
+      await check()
+      const binary = await resolveAgyBinary(program, '', signal)
+      if (
+        binary?.generation !== capability.generation ||
+        isAntigravityUsageRuntimeUnsupported(hostKey)
       ) {
+        throw new Error('Antigravity executable changed or unsupported.')
+      }
+    }
+    recordProfileAttempt(row)
+    const result = await runner.run(
+      args,
+      usage.ANTIGRAVITY_USAGE_TIMEOUT_MS,
+      { env, beforeSpawn },
+      signal
+    )
+    if (result.sawModelTurn || stdoutShowsModelTurn(result.stdout)) {
+      markAntigravityUsageRuntimeUnsupported(hostKey)
+      return false as const
+    }
+    if (!parseAntigravityUsageStdout(result.stdout)) {
+      if ((result.timedOut || result.code !== 0) && stderrShowsInteractiveSignIn(result.stderr)) {
         challenges.set(dir, row.updatedAt)
         return 'sign-in-hold' as const
       }
       return result
     }
-    challenges.delete(dir)
     await before.assertLocation()
-    if (!isSameAntigravityLogin(before.login, (await read()).login)) {
+    const after = await read()
+    if (!isSameAntigravityLogin(before.login, after.login)) {
       throw new Error('Login changed.')
     }
+    await verifyBearer(dir, row, after.login.accessToken, signal)
+    await after.assertCurrent()
     await check()
+    recordProfileAttempt(row)
+    challenges.delete(dir)
     return result
   }
   let run = pending.get(key)
