@@ -114,7 +114,9 @@ export class PluginSecretsStore {
           'OS keyring is unavailable (Linux basic_text backend); secret not stored. Install and unlock gnome-keyring or kwallet, then restart Orca.'
       }
     }
-    if (protectionLevel === 'unavailable') {
+    // An unconfirmed backend probe refuses only when the requirement demands trusted sealing;
+    // with the policy off, upstream stored through the available backend in this case.
+    if (protectionLevel === 'unavailable' && isOsBackedCredentialProtectionRequired()) {
       return {
         ok: false,
         error:

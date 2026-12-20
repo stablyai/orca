@@ -15,7 +15,7 @@ type CredentialRateLimits = Pick<
 >
 
 async function getOpenCodeGoCredentialsStatus(): Promise<OpenCodeGoCredentialsStatus> {
-  // One locked snapshot: configured, protection, and persisted os-sealed status agree.
+  // One locked snapshot: configured, protection, and os-sealed status agree.
   const status = await getOpenCodeGoApiKeyStatus()
   return {
     apiKeyConfigured: status.configured,

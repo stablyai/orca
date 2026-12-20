@@ -5,6 +5,6 @@ export type OpenCodeGoCredentialsStatus = {
   apiKeyConfigured: boolean
   /** How the saved key sits on disk, so Settings can show actual protection instead of a generic saved state. */
   apiKeyProtection: SecretAtRestProtection | null
-  /** True only when the saved bytes are sealed AND the active backend is a trusted OS keychain right now. */
+  /** True when the saved envelope carries OS-sealed provenance, or the saved key is sealed while the active backend is a trusted OS keychain right now. */
   apiKeyOsSealed: boolean
 }

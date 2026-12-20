@@ -1,5 +1,5 @@
 import type { BigIntStats } from 'node:fs'
-import { resolveCredentialSaveSealing } from '../../shared/secure-storage/credential-protection-requirement'
+import * as credentialProtection from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { readFile, rm, stat } from 'node:fs/promises'
 import {
@@ -19,7 +19,7 @@ type EncryptedApiKeyFileStore = {
   /** Envelope location and prefix used by orcad's plaintext migration. */
   envelopeFile: () => { path: string; envelopePrefix: string }
   protection: () => Promise<SecretAtRestProtection | null>
-  /** Persisted per-file OS-sealed status recorded at save time; legacy envelopes read false. */
+  /** OS-sealed status of the saved envelope (legacy tags, or sealed under a trusted backend now). */
   osSealed: () => Promise<boolean>
   /** One locked snapshot so configured/protection/osSealed can never disagree mid-write. */
   status: () => Promise<{
@@ -128,8 +128,7 @@ export function createEncryptedApiKeyFileStore({
 
   async function readEnvelopeSnapshot(): Promise<{
     missing: boolean
-    /** Read failed for a reason other than absence: presence is indeterminate, not configured. */
-    unreadable: boolean
+    unreadable: boolean // Read failed for a reason other than absence: presence is indeterminate.
     envelope: ApiKeyEnvelope | null
   }> {
     try {
@@ -159,7 +158,7 @@ export function createEncryptedApiKeyFileStore({
       if (!warnedStatusHardenFailure) {
         warnedStatusHardenFailure = true
         console.warn(
-          `[${logScope}] Failed to harden ${providerLabel} API key file while checking status`,
+          `[${logScope}] Failed to harden ${providerLabel} API key file on status check`,
           error
         )
       }
@@ -189,7 +188,7 @@ export function createEncryptedApiKeyFileStore({
     if (!trimmed) {
       throw new Error(`${providerLabel} API key is required`)
     }
-    const decision = resolveCredentialSaveSealing()
+    const decision = credentialProtection.resolveCredentialSaveSealing()
     if (decision.refusal) {
       throw new Error(decision.refusal)
     }
@@ -198,10 +197,7 @@ export function createEncryptedApiKeyFileStore({
     if (decision.seal) {
       await stageCredentialFile(
         getApiKeyPath(),
-        encodeApiKeyEnvelope(
-          decision.persistOsSealed ? 'os-sealed' : 'encrypted',
-          getSecretStore().encryptString(trimmed)
-        ),
+        encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed)), // Legacy kind: pre-PR readers/guards accept only it.
         { durable: true, createDirectory: true }
       )
       return
@@ -293,17 +289,23 @@ export function createEncryptedApiKeyFileStore({
     return null
   }
 
+  // Legacy `os-sealed` tags keep saved provenance; legacy-kind files derive it from current trust.
+  function envelopeOsSealed(envelope: ApiKeyEnvelope | null): boolean {
+    const now = envelope?.kind === 'encrypted' && credentialProtection.isTrustedOsBackedSealing()
+    return envelope?.kind === 'os-sealed' || now
+  }
+
   async function osSealed(): Promise<boolean> {
     const { envelope } = await readEnvelopeSnapshot()
-    return envelope?.kind === 'os-sealed'
+    return envelopeOsSealed(envelope)
   }
 
   // One read parsed once: presence, protection, and provenance cannot mix across an
   // external clear/replace from another process sharing this file.
   async function status() {
     const { missing, unreadable, envelope } = await readEnvelopeSnapshot()
+    // An indeterminate read must not report a saved key; callers show status unavailable.
     if (unreadable) {
-      // An indeterminate read must not report a saved key; callers show status unavailable.
       throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`)
     }
     if (missing) {
@@ -312,7 +314,7 @@ export function createEncryptedApiKeyFileStore({
     await hardenForStatus(getApiKeyPath())
     const protection: SecretAtRestProtection | null =
       envelope?.kind === 'plaintext' ? 'plaintext' : envelope ? 'sealed' : null
-    return { configured: true, protection, osSealed: envelope?.kind === 'os-sealed' }
+    return { configured: true, protection, osSealed: envelopeOsSealed(envelope) }
   }
 
   async function clear(): Promise<void> {

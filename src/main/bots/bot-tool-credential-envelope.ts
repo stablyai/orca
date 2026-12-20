@@ -91,8 +91,7 @@ export function refuseUnsealedSecrets(hasSecret: boolean): CredentialSaveSealing
     return {
       ...decision,
       refusal: null,
-      seal: decision.seal || canSeal(),
-      persistOsSealed: false
+      seal: decision.seal || canSeal()
     }
   }
   // One decision for approval: a changing probe must never downgrade to the plaintext path below.

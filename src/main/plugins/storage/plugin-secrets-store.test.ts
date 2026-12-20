@@ -83,17 +83,20 @@ describe('PluginSecretsStore', () => {
   })
 
   it.skipIf(process.platform !== 'linux')(
-    'refuses when the assessed backend is unavailable even though availability probed true',
+    'stores through an unconfirmed backend probe when the policy is off, refuses only when required',
     async () => {
       const root = await tempRoot()
       storageMocks.backend = 'unknown'
       const store = new PluginSecretsStore(root, 'acme.demo')
 
-      expect(store.set('token', 'fixture-secret')).toMatchObject({ ok: false })
+      // Policy off matches upstream: availability probed true, so the secret stores.
+      expect(store.set('token', 'fixture-secret')).toMatchObject({ ok: true })
+      expect(store.get('token')).toEqual({ ok: true, value: 'fixture-secret' })
+
+      storageMocks.encryptString.mockClear()
+      setRequireOsBackedCredentialProtectionResolver(() => true)
+      expect(store.set('token2', 'fixture-secret')).toMatchObject({ ok: false })
       expect(storageMocks.encryptString).not.toHaveBeenCalled()
-      await expect(readFile(join(root, 'acme.demo', 'secrets.json.enc'))).rejects.toMatchObject({
-        code: 'ENOENT'
-      })
     }
   )
 

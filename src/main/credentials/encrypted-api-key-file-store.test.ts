@@ -296,7 +296,7 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     warnSpy.mockRestore()
   })
 
-  it('persists per-file OS-sealed status at save time instead of inferring it from the current keyring', async () => {
+  it('writes the legacy encrypted kind under the requirement so pre-PR readers keep working', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const store = createStoreInstance()
     const sealedStore = {
@@ -306,7 +306,7 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
       describeProtectionGap: () => null
     }
 
-    // Saved under a real OS keychain with the requirement on: recorded os-sealed at write time.
+    // Saved under a real OS keychain with the requirement on: legacy kind, OS-sealed derived now.
     setSecretStore({ ...sealedStore, describeSealing: () => ({ kind: 'os-keychain' as const }) })
     setRequireOsBackedCredentialProtectionResolver(() => true)
     await store.save('sk-ossealed-001')
@@ -317,21 +317,21 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
       protection: 'sealed',
       osSealed: true
     })
-    expect(readFileSync(store.envelopeFile().path, 'utf8')).toContain(':os-sealed:')
+    expect(readFileSync(store.envelopeFile().path, 'utf8')).toContain(':encrypted:')
 
-    // The keyring later disappears: the persisted status still reflects how it was saved.
+    // The keyring later disappears: derived status follows the current backend.
     setSecretStore({
       ...sealedStore,
       isEncryptionAvailable: () => false,
       describeSealing: () => ({ kind: 'none' as const, reason: 'keyring locked' })
     })
-    expect(await store.osSealed()).toBe(true)
+    expect(await store.osSealed()).toBe(false)
 
-    // The same trusted backend with the requirement off keeps the generic kind older readers accept.
+    // The same trusted backend with the requirement off also uses the legacy kind.
     setRequireOsBackedCredentialProtectionResolver(() => false)
     setSecretStore({ ...sealedStore, describeSealing: () => ({ kind: 'os-keychain' as const }) })
     await store.save('sk-generic-002')
-    expect(await store.osSealed()).toBe(false)
+    expect(await store.osSealed()).toBe(true)
     expect(readFileSync(store.envelopeFile().path, 'utf8')).toContain(':encrypted:')
 
     // Saved under host-key sealing with the requirement off: generic ciphertext, never OS-sealed.
@@ -344,15 +344,43 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     expect(await store.protection()).toBe('sealed')
     expect(await store.read()).toBe('sk-hostkey-002')
 
-    // A legacy generic encrypted envelope is not upgraded by a later OS keychain.
+    // A legacy generic encrypted envelope under a trusted backend now derives OS-sealed.
     writeFileSync(
       store.envelopeFile().path,
       `orca-deepseek-api-key:v1:encrypted:${Buffer.from('sealed:sk-legacy-001', 'utf8').toString('base64')}`,
       'utf8'
     )
     setSecretStore({ ...sealedStore, describeSealing: () => ({ kind: 'os-keychain' as const }) })
-    expect(await store.osSealed()).toBe(false)
+    expect(await store.osSealed()).toBe(true)
     expect(await store.read()).toBe('sk-legacy-001')
+    warnSpy.mockRestore()
+  })
+
+  it('keeps policy-on saves readable under pre-PR reader rules', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const store = createStoreInstance()
+    const sealedStore = {
+      isEncryptionAvailable: () => true,
+      encryptString: (plaintext: string) => Buffer.from(`sealed:${plaintext}`, 'utf8'),
+      decryptString: (ciphertext: Buffer) => ciphertext.toString('utf8').slice('sealed:'.length),
+      describeProtectionGap: () => null
+    }
+    setSecretStore({ ...sealedStore, describeSealing: () => ({ kind: 'os-keychain' as const }) })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    await store.save('sk-compat-001')
+
+    // Pre-PR decoder: only encrypted/plaintext kinds, payload decrypted with the same store.
+    const raw = readFileSync(store.envelopeFile().path, 'utf8')
+    const { envelopePrefix } = store.envelopeFile()
+    const rest = raw.slice(envelopePrefix.length)
+    const separator = rest.indexOf(':')
+    const kind = rest.slice(0, separator)
+    expect(kind === 'encrypted' || kind === 'plaintext').toBe(true)
+    const payload = Buffer.from(rest.slice(separator + 1), 'base64')
+    expect(sealedStore.decryptString(payload)).toBe('sk-compat-001')
+
+    // The legacy kind also keeps the pre-PR overwrite guard meaningful: encrypted envelopes
+    // this host cannot decrypt classify sealed-elsewhere (covered by the readability suites).
     warnSpy.mockRestore()
   })
 })
