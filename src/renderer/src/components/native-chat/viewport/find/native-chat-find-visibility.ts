@@ -1,4 +1,5 @@
 import type { DomTextSearchScope } from '@/lib/text-search/dom-text-search-highlights'
+import { nativeChatDockFade } from '../../appearance/native-chat-dock-fade'
 
 // Share visibility rules between picking and revealing so a match deemed visible is never needlessly scrolled.
 
@@ -68,9 +69,7 @@ export function nativeChatFindGeometry(transcript: Element): NativeChatFindGeome
   // Text under the transcript's end fade is dimmed, so a match there still needs scrolling into view.
   const view = (): Box => {
     const rect = transcript.getBoundingClientRect()
-    fade ??=
-      Number.parseFloat(getComputedStyle(transcript).getPropertyValue('--native-chat-dock-fade')) ||
-      0
+    fade ??= nativeChatDockFade(transcript)
     return { top: rect.top, bottom: rect.bottom - fade, left: rect.left, right: rect.right }
   }
   return {

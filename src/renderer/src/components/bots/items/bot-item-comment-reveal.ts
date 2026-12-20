@@ -1,6 +1,7 @@
 // Brings an Activity comment card into view: centred, so the sticky header never covers it. A quote's
 // jump focuses the card; the comment box's "Replying to" only lights it, so typing stays in the box.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { nativeChatDockFade } from '../../native-chat/appearance/native-chat-dock-fade'
 import type { BotItemViewRead } from './use-bot-item-view'
 import { useScrollPaddingBelow } from './use-bot-item-scroll-padding'
 import {
@@ -159,11 +160,13 @@ export function useScrollToInitialBotItemQuestion(
       return
     }
     settled.current = { questionId, final: refreshed }
-    // Why: a card taller than the room below the header (less the 8px inset) would hide its question and quick
-    // replies; show its end.
+    // Why: a card taller than the room between the header and the end fade (less the 8px inset) would hide its
+    // question and quick replies; show its end.
     const scroller = scrollRef.current
     const room = scroller
-      ? scroller.clientHeight - (Number.parseFloat(scroller.style.scrollPaddingTop) || 0)
+      ? scroller.clientHeight -
+        (Number.parseFloat(scroller.style.scrollPaddingTop) || 0) -
+        nativeChatDockFade(scroller)
       : Number.POSITIVE_INFINITY
     scrollMessageToTop(target, target.offsetHeight > room - 8 ? 'end' : undefined, 8)
   }, [
