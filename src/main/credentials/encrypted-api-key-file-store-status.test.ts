@@ -203,10 +203,27 @@ describe('encrypted API key status single-read snapshot', () => {
         osSealed: true,
         currentBackendOsSealed: true
       })
+      expect(statSync(path).mode & 0o777).toBe(0o600)
     } finally {
       chmodSync(path, 0o600)
     }
-    expect(statSync(path).mode & 0o777).toBe(0o600)
+  })
+
+  it('hardens the credential directory before acquiring the save lock', async () => {
+    if (process.platform === 'win32') {
+      return
+    }
+    const store = createStoreInstance()
+    await store.save('fixture-key-before-dirlock-001')
+    const dir = join(homeState.dir, '.orca')
+    chmodSync(dir, 0o500)
+    try {
+      await store.save('fixture-key-after-dirlock-001')
+      expect(statSync(dir).mode & 0o777).toBe(0o700)
+      await expect(store.read()).resolves.toBe('fixture-key-after-dirlock-001')
+    } finally {
+      chmodSync(dir, 0o700)
+    }
   })
 
   it('reports an absent key from the single failed read', async () => {

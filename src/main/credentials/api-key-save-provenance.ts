@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, rm } from 'node:fs/promises'
-import { stageCredentialFile } from './credential-file-io'
+import { hardenCredentialFile, stageCredentialFile } from './credential-file-io'
 import { lock as acquireFileLock } from '../../shared/filesystem/file-lock'
 
 export type SavedProvenance = 'os-sealed' | 'sealed' | 'plaintext'
@@ -85,6 +85,9 @@ export async function withCrossProcessSaveLock<T>(
   run: () => Promise<T>
 ): Promise<T> {
   await mkdir(lockDirectory, { recursive: true, mode: 0o700 })
+  // Recursive mkdir leaves an existing owned directory's mode alone; restore 0700 first
+  // or lock creation fails EACCES where staging previously repaired the directory.
+  await hardenCredentialFile(envelopePath)
   const release = await acquireFileLock(envelopePath, {
     stale: 30_000,
     retries: { retries: 40, minTimeout: 25, maxTimeout: 250, maxRetryTime: 10_000 }
