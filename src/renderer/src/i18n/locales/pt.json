@@ -36726,5 +36726,9 @@
     "agentIcon": "Ícone do agente",
     "timestamp": "Horário da última atividade",
     "status": "Indicador de status"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "A distribuição WSL '{{distro}}' não está em execução.",
+    "startAndRetry": "Iniciar e tentar novamente"
   }
 }
