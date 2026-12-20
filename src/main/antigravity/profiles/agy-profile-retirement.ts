@@ -107,8 +107,7 @@ export async function scrub(data: string, name: string, key: string, prepare?: P
       } else if (artifact(file)) {
         await remove(file)
       } else if (login && ['conversations', 'brain'].includes(file)) {
-        await check()
-        await prune(join(base, file))
+        await check().then(() => prune(join(base, file)))
       }
     }
     if (verifying) {
@@ -164,7 +163,14 @@ function historyIndex({ root, load }: Store) {
   const [dirty, bySlot] = [new Set<string>(), new Map<string, Set<string>>()]
   type Parent = { key: string; slots: string[]; watcher?: FSWatcher }
   const byProfile = new Map<string, Parent>()
-  let retry = 0
+  const inventory: { watcher?: FSWatcher } = {}
+  let [retry, gen, tail] = [0, '', Promise.resolve(false)]
+  const close = (item: typeof inventory) => (item.watcher?.close(), (item.watcher = undefined))
+  function monitor(item: typeof inventory, dir: string, mark: (name: string | null) => void) {
+    const fail = () => ((retry = Date.now() + 30000), close(item), mark(null))
+    const start = async () => watch(dir, { persistent: false }, (_, n) => mark(n)).on('error', fail)
+    return Date.now() >= retry && start().then((w) => (item.watcher = w), fail)
+  }
   const drop = (path: string) => {
     const old = byProfile.get(path)
     old?.watcher?.close()
@@ -185,19 +191,7 @@ function historyIndex({ root, load }: Store) {
       if (old?.key === item.key && (old.watcher || Date.now() < retry)) {
         return void (!old.watcher && dirty.add(path))
       }
-      const fail = () => {
-        retry = Date.now() + 30000
-        item.watcher?.close()
-        item.watcher = undefined
-        dirty.add(path)
-      }
-      try {
-        const mark = () => (inFlight.clear(), dirty.add(path))
-        const start = () => watch(entry ? path : dir, { persistent: false }, mark).on('error', fail)
-        item.watcher = Date.now() >= retry ? start() : undefined
-      } catch {
-        fail()
-      }
+      await monitor(item, entry ? path : dir, () => (inFlight.clear(), dirty.add(path)))
       void (!item.watcher && dirty.add(path))
       if (!entry && (await privateEntry(path))) {
         return await (item.watcher?.close(), refresh(path))
@@ -213,28 +207,34 @@ function historyIndex({ root, load }: Store) {
       drop(path)
     }
   }
-  let [gen, revision, tail] = ['', '', Promise.resolve(false)]
   const inFlight = new InFlightPromiseDedupe<boolean>(0)
+  const parent = (id: string) => antigravitySessionSlotsRoot(join(root, id))
+  const changed = (name: string | null) => {
+    if (!name || !/^(?:\.accounts\.json|selected-host)(?:\.|$)/.test(name)) {
+      inFlight.clear()
+      void (name && byProfile.has(parent(name)) ? dirty.add(parent(name)) : close(inventory))
+    }
+  }
   async function run() {
     const live = await load()
     active()
-    const e = live && (await privateEntry(root))
-    if (live && e && (gen !== stamp(e) || revision !== live.revision)) {
-      const latest = (s: BigIntStats) => (s.mtimeNs > s.ctimeNs ? s.mtimeNs : s.ctimeNs)
-      const file = revision !== live.revision && (await privateEntry(join(root, '.accounts.json')))
-      const changed = gen !== stamp(e) && (!file || latest(e) > latest(file))
+    const e = live ? await privateEntry(root) : undefined
+    void (e && !gen.startsWith(`${e.dev}-${e.ino}-`) && close(inventory))
+    const [next, full] = [stamp(e) + live?.revision, !inventory.watcher]
+    if (live && e && (gen !== next || (full && (byProfile.size || dirty.size)))) {
+      await (full && monitor(inventory, root, changed))
       const valid = (id: string) => paths.isValidAntigravityAccountId(id) && !live.byId.has(id)
-      const parent = (id: string) => antigravitySessionSlotsRoot(join(root, id))
       const parents = new Set((await readdir(root)).filter(valid).map(parent))
       byProfile.forEach((_, path) => !parents.has(path) && drop(path))
       dirty.forEach((path) => !parents.has(path) && dirty.delete(path))
-      parents.forEach((path) => (changed || !byProfile.get(path)?.watcher) && dirty.add(path))
-      ;[gen, revision] = [stamp(e), live.revision]
+      parents.forEach((path) => (full || !byProfile.get(path)?.watcher) && dirty.add(path))
+      gen = next
     }
     await (live && bounded([...dirty], 32, (path) => (active(), refresh(path))))
     return !!live
   }
-  const work = () => inFlight.run(root, () => (tail = tail.then(run, run)))
+  const cleanup = () => void (!byProfile.size && close(inventory))
+  const work = () => inFlight.run(root, () => (tail = tail.then(run, run).finally(cleanup)))
   return { dirty, bySlot, work, waiters, inFlight }
 }
 type Cancel = (() => void) | AbortSignal
