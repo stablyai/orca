@@ -3,6 +3,7 @@ import {
   CLAIM_HEARTBEAT_MS,
   EngineError,
   type Actor,
+  type Claim,
   type Dispatcher,
   type EngineContext,
   type Id,
@@ -155,6 +156,34 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       .finally(() => inFlight.delete(ticket.id))
   }
 
+  /** Why launching this ticket starts nothing new, or null when nothing is in the way. */
+  const inTheWay = async (ticket: Ticket): Promise<string | null> => {
+    const run = inFlight.get(ticket.id)
+    let claim: Claim | null = null
+    try {
+      claim = await context.claims.get(engineActor(), ticket.id)
+    } catch (error) {
+      if (!(error instanceof EngineError && error.code === 'offline')) {
+        throw error
+      }
+    }
+    if (!claim) {
+      return run
+        ? `Nothing new started: the previous run is still closing (ticket ${ticket.status}). Launch again in a moment.`
+        : null
+    }
+    const machines = await context.machines.list(engineActor())
+    const name = machines.find((machine) => machine.id === claim.machineId)?.name ?? claim.machineId
+    const which = `Nothing new started: run ${claim.claimNumber} on ${name}`
+    if (run?.awaitingApproval) {
+      return `${which} is waiting for approval. Approve it, or cancel the ticket.`
+    }
+    if (run) {
+      return `${which} is still in flight (ticket ${ticket.status}). Follow it, or cancel it before launching again.`
+    }
+    return `${which} still holds the ticket (ticket ${ticket.status}, claim expires ${claim.expiresAt} unless renewed). Wait for it, or cancel the ticket.`
+  }
+
   /** False when the central database could not be asked. */
   const attempt = async (ticket: Ticket, host: Machine | undefined, machines: Machine[]) => {
     try {
@@ -239,16 +268,21 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       if (actor.role === 'viewer') {
         throw new EngineError('forbidden', 'A viewer cannot launch tickets')
       }
-      await exclusively(async () => {
+      return exclusively(async () => {
         if (stopping) {
           throw new EngineError('invalid', 'The engine is stopping')
         }
         let ticket = await context.tickets.get(actor, ticketId)
         if (inFlight.has(ticketId)) {
-          return
+          return inTheWay(ticket)
         }
         if (['running', 'stopping', 'done', 'cancelled'].includes(ticket.status)) {
           throw new EngineError('invalid', `A ${ticket.status} ticket cannot be launched`)
+        }
+        // Asked before the reset below, so a launch that cannot run keeps the ticket's reason.
+        const blocked = await inTheWay(ticket)
+        if (blocked) {
+          return blocked
         }
         if (ticket.status === 'waiting' || ticket.status === 'needs-owner') {
           ticket = await context.tickets.update(actor, ticketId, ticket.version, {
@@ -264,6 +298,7 @@ export function createDispatcher(context: EngineContext): Dispatcher {
             [ticket.id]
           )
         }
+        return null
       })
     },
 

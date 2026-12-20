@@ -5,8 +5,8 @@ export type Dispatcher = {
   start: () => Promise<void>
   /** Claims nothing further; running work finishes. */
   stop: () => Promise<void>
-  /** "Launch": run this ticket now. */
-  launch: (actor: Actor, ticketId: Id) => Promise<void>
+  /** "Launch": run this ticket now. Returns why nothing new started, or null. */
+  launch: (actor: Actor, ticketId: Id) => Promise<string | null>
   /** Local changes and launches the central database has not received yet. */
   waitingToSync: (actor: Actor) => Promise<number>
 }
