@@ -299,14 +299,15 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     }
   }, [statusRead, statusReadAt, worktreeReview])
 
-  // The compare base is read when a snapshot is built; a later setting change rebuilds without re-reading status.
+  // The compare base is read when a snapshot is built; a later setting change rebuilds without re-reading
+  // status, and without bumping the user's reload, so the host's settings arriving never wake a distro (E9).
   const shownCompareSettingRef = useRef(compareAgainstUpstream)
   useEffect(() => {
     if (shownCompareSettingRef.current !== compareAgainstUpstream) {
       shownCompareSettingRef.current = compareAgainstUpstream
-      setReloadNonce((nonce) => nonce + 1)
+      void buildSnapshot(worktreeReview ? queryClient.getQueryData(statusKey) : undefined)
     }
-  }, [compareAgainstUpstream])
+  }, [compareAgainstUpstream, queryClient, statusKey, worktreeReview])
 
   const retryFailedDiff = useCallback(
     () => refetchFailedReviewDiffs(queryClient, hostId, target),

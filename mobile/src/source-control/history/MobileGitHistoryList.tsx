@@ -182,10 +182,13 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       }
       const current = generation.current
       setMoreState('loading')
-      fetchMobileGitHistory(client, worktreeId, {
-        baseRef: loaded.baseRef,
-        skip: loaded.pages.nextSkip
-      }).then(
+      // The footer's Retry is a tap, so it may start a stopped distro; scrolling stays passive.
+      fetchMobileGitHistory(
+        client,
+        worktreeId,
+        { baseRef: loaded.baseRef, skip: loaded.pages.nextSkip },
+        retry
+      ).then(
         (result) => {
           if (generation.current !== current) {
             return

@@ -86,6 +86,8 @@ export async function resolveMobileHostedReviewPrefill(
     hasUpstream?: boolean
     ahead?: number
     behind?: number
+    /** Opening Create PR or submitting it, once per act; a reconnect's re-read stays passive (E9). */
+    wakeWslDistro: boolean
   }
 ): Promise<MobileHostedReviewPrefill> {
   const fallback: MobileHostedReviewPrefill = {
@@ -105,8 +107,7 @@ export async function resolveMobileHostedReviewPrefill(
       hasUpstream: args.hasUpstream,
       ahead: args.ahead,
       behind: args.behind,
-      // Only Create PR asks for a prefill, a user act.
-      wakeWslDistro: true
+      wakeWslDistro: args.wakeWslDistro
     })
     if (!eligibility) {
       // Unresolved eligibility is not canCreate: false; use unavailable copy instead of claiming the branch is unready.
