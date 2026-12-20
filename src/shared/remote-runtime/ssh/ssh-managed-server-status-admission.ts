@@ -103,7 +103,14 @@ function admitNodeDownloadBlocked(value: unknown): {
     return {}
   }
   return isNodeDistMirrorAttempt(value.mirror)
-    ? { nodeDownloadBlocked: { mirror: value.mirror } }
+    ? {
+        nodeDownloadBlocked: {
+          mirror: value.mirror,
+          ...('hostDownloadSkipped' in value && value.hostDownloadSkipped === true
+            ? { hostDownloadSkipped: true as const }
+            : {})
+        }
+      }
     : {}
 }
 

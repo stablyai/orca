@@ -223,10 +223,10 @@ async function withNodeDistMirror<T>(
   const asset = pinnedNodeRuntimeAsset(target)
   // Mirrors host only the official tree; unofficial builds have one source URL.
   const mirror = asset.source === 'official' ? configuredNodeDistMirror() : null
-  if (!mirror) {
+  const mirrorUrl = mirror && nodeDistMirrorUrl(mirror, NODE_RUNTIME_PIN.version, asset.archive)
+  if (!mirrorUrl || mirrorUrl === archive.url) {
     return run(archive, options)
   }
-  const mirrorUrl = nodeDistMirrorUrl(mirror, NODE_RUNTIME_PIN.version, asset.archive)
   try {
     // Do not delay official fallback with mirror retries.
     return await run({ ...archive, url: mirrorUrl }, { ...options, retryDelaysMs: [] })

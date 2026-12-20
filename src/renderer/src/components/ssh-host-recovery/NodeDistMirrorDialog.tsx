@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import { nodeDistMirrorRefusalText } from '@/ssh/ssh-host-node-download-copy'
+import { blockedNodeDownload, nodeDistMirrorRefusalText } from '@/ssh/ssh-host-node-download-copy'
 import {
   NODE_DIST_MIRROR_SUGGESTION,
   readNodeDistMirrorDialogTarget,
@@ -30,6 +30,11 @@ export default function NodeDistMirrorDialog(): React.JSX.Element | null {
   const t = useTranslate()
   const targetId = useAppStoreKey('modalData', (modalData) =>
     readNodeDistMirrorDialogTarget(modalData)
+  )
+  const hostDownloadSkipped = useAppStoreKey('sshConnectionStates', (states) =>
+    Boolean(
+      targetId && blockedNodeDownload(states.get(targetId)?.managedServer)?.hostDownloadSkipped
+    )
   )
   const closeModal = appStoreActions.closeModal
   const mountedRef = useMountedRef()
@@ -97,10 +102,15 @@ export default function NodeDistMirrorDialog(): React.JSX.Element | null {
               {t('auto.components.settings.nodeDistMirrorDialog.title', 'Use a Node.js mirror')}
             </DialogTitle>
             <DialogDescription>
-              {t(
-                'auto.components.settings.nodeDistMirrorDialog.description',
-                'Orca’s server needs Node.js, and neither this computer nor this host could download it from nodejs.org. A mirror is a copy of nodejs.org/dist that Orca tries first on both machines.'
-              )}
+              {hostDownloadSkipped
+                ? t(
+                    'auto.components.settings.nodeDistMirrorDialog.descriptionDesktopOnly',
+                    'Orca’s server needs Node.js, and this computer couldn’t download it from nodejs.org. A mirror is a copy of nodejs.org/dist that Orca tries first before uploading Node.js to the host.'
+                  )
+                : t(
+                    'auto.components.settings.nodeDistMirrorDialog.description',
+                    'Orca’s server needs Node.js, and neither this computer nor this host could download it from nodejs.org. A mirror is a copy of nodejs.org/dist that Orca tries first on both machines.'
+                  )}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">

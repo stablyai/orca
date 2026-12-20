@@ -7,7 +7,10 @@ import {
   installOrcadWindowsHostScript,
   orcadRemoteBaseDir
 } from '../install/orcad-remote-windows-node'
-import { materializeNodeRuntimeArchive } from '../../node-runtime/pinned-runtime-materializer'
+import {
+  materializeNodeRuntimeArchive,
+  nodeRuntimeArchiveCachePath
+} from '../../node-runtime/pinned-runtime-materializer'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
@@ -19,18 +22,16 @@ export async function prepareWindowsOrcadHost(options: {
   signal?: AbortSignal
 }): Promise<void> {
   const baseDir = orcadRemoteBaseDir(options.host, options.remoteHome)
+  const cacheRoot = join(getAppEnvironment().getPath('userData'), 'orcad-artifacts')
   await ensureRemoteOrcadNodeRuntime({
     conn: options.conn,
     host: options.host,
     // The runtime store is a sibling of slots; only this synthetic slot's parent is used.
     slotDir: joinRemotePath(options.host, baseDir, 'orcad-host'),
     target: options.serverTarget,
+    offlineArchivePath: nodeRuntimeArchiveCachePath(options.serverTarget, cacheRoot),
     archivePath: () =>
-      materializeNodeRuntimeArchive(
-        options.serverTarget,
-        join(getAppEnvironment().getPath('userData'), 'orcad-artifacts'),
-        { signal: options.signal }
-      ),
+      materializeNodeRuntimeArchive(options.serverTarget, cacheRoot, { signal: options.signal }),
     signal: options.signal
   })
   await installOrcadWindowsHostScript(options, baseDir)
