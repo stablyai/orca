@@ -23286,6 +23286,7 @@
         "historyItemTooLarge": "Esta parte del chat era demasiado grande para mostrarla.",
         "continuedOutside": "Continuado fuera de este chat.",
         "continuedOutsideRewound": "Continuado fuera de este chat. Las respuestas anteriores ya no están en el historial de esta conversación.",
+        "continuedOutsidePartial": "Continuado fuera de este chat. No se muestran los turnos anteriores hechos fuera de él.",
         "continuedInNewHome": "Continuado en un nuevo Home Chat.",
         "stoppedBeforeStart": "Detenido manualmente",
         "dismiss": "Descartar",

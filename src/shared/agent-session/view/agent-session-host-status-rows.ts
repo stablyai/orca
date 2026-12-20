@@ -12,6 +12,9 @@ export const AGENT_SESSION_HOST_STATUS_COPY = {
   /** The same, when replies above were dropped from the agent's history elsewhere. */
   'continued-outside-rewound':
     "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
+  /** The same, when only the newest of those turns could be loaded. */
+  'continued-outside-partial':
+    "Continued outside this chat. Earlier turns made outside it aren't shown.",
   /** A Home Chat whose own turn started a new one, so its last reply was cut as asked. */
   'continued-in-new-home': 'Continued in a new Home Chat.',
   /** An `agy` that can lose a background subagent to the idle stop. */

@@ -93,6 +93,35 @@ function persistClaudeTurnResumePoint(
   session.resumePointWrite = write
 }
 
+/** An open imported the transcript through `leafUuid`: later opens read on from it, as from a turn end. */
+export async function adoptClaudeImportedResumePoint(
+  sessionId: string,
+  session: ClaudeSession,
+  deps: Pick<ClaudeStructuredSessionAdapterDeps, 'persistResumePoint'>,
+  leafUuid: string
+): Promise<void> {
+  // Both move, so this reads as no turn work; close and exit save it if the write below fails.
+  session.initialization.history.leafUuid = leafUuid
+  session.turnEndLeafUuid = leafUuid
+  try {
+    await deps.persistResumePoint?.({
+      sessionId,
+      providerSessionId: session.providerSessionId,
+      leafUuid,
+      fence: session.fence
+    })
+    if (deps.persistResumePoint) {
+      notePersistedClaudeHandle(session, leafUuid)
+    }
+  } catch (error) {
+    console.warn('[claude-resume-point] imported resume point was not persisted:', {
+      sessionId,
+      leafUuid,
+      error
+    })
+  }
+}
+
 /** A dispatch or a turn end since launch; without either, acquisition's saved cursor is still current. */
 export function claudeSessionHasTurnWork(
   session: Pick<

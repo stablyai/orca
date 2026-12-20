@@ -1,0 +1,29 @@
+import { HISTORY_CATCH_UP_MAX_OPERATIONS } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { claudeTranscriptItemKeys } from './claude-transcript-item-reader'
+import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
+
+/** Half the saved items one catch-up may depend on: importing the window again, with each prompt's
+ *  turn, stays under that cap, so a window that landed but whose leaf wasn't saved still lands. */
+const CLAUDE_TRANSCRIPT_WINDOW_MAX_KEYS = HISTORY_CATCH_UP_MAX_OPERATIONS / 2
+
+/** The newest whole turns of a main chain (oldest first) that one catch-up can import. */
+export function newestClaudeTranscriptWindow(
+  rows: readonly Record<string, unknown>[],
+  providerSessionId: string
+): Record<string, unknown>[] {
+  const keys = new Set<string>()
+  let start = rows.length
+  while (start > 0) {
+    for (const key of claudeTranscriptItemKeys(rows[start - 1], providerSessionId)) {
+      keys.add(key)
+    }
+    if (keys.size > CLAUDE_TRANSCRIPT_WINDOW_MAX_KEYS) {
+      break
+    }
+    start -= 1
+  }
+  start = Math.min(start, rows.length - 1)
+  // A turn too large for the window alone is shown from where the window starts.
+  const prompt = rows.findIndex((row, index) => index >= start && isClaudeTranscriptRootPrompt(row))
+  return rows.slice(prompt === -1 ? start : prompt)
+}
