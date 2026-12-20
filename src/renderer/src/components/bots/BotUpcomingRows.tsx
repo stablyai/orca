@@ -152,10 +152,14 @@ function AutomationRow({
   )
   const saved =
     deletion?.saved && localSaved
-      ? localSaved.from >= deletion.saved.from
-        ? localSaved
+      ? localSaved.owner.generation === deletion.saved.owner.generation &&
+          localSaved.owner.authorityKey === deletion.saved.owner.authorityKey &&
+          localSaved.owner.rowKey === deletion.saved.owner.rowKey
+        ? localSaved.from >= deletion.saved.from
+          ? localSaved
+          : deletion.saved
         : deletion.saved
-      : (localSaved ?? deletion?.saved)
+      : (localSaved ?? deletion?.saved ?? null)
   const starting = deletion?.starting ?? localStarting
   const commitSaved = deletion?.commitSaved
   const rowKey = card.key
@@ -187,7 +191,11 @@ function AutomationRow({
     const from = automation.updatedAt
     setSaving(true)
     void updateAutomationForTarget(automation, { enabled: next }, botTarget(bot))
-      .then((updated) => setLocalSaved(asked ? { enabled: updated.enabled, from, owner: asked } : null))
+      .then((updated) => {
+        const next = asked ? { enabled: updated.enabled, from, owner: asked } : null
+        setLocalSaved(next)
+        deletion?.commitSaved(rowKey, next)
+      })
       .catch((error: unknown) => toast.error(botErrorMessage(error)))
       .finally(() => setSaving(false))
   }
