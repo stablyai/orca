@@ -111,22 +111,24 @@ export async function nativeChatSubagentFirstMessage(
   task: string,
   report: { target: RuntimeClientTarget; sessionId: string; label: string }
 ): Promise<string | null> {
-  let address: string | null
+  let address: string | null = null
+  let failure: string | undefined
   try {
     address = await resolveStructuredSessionOrcaSessionId(report.target, report.sessionId)
   } catch (error) {
+    failure = error instanceof Error ? error.message : undefined
+  }
+  if (address === null) {
     toast.error(
       translate(
         'components.native-chat.fork.subagent.addressFailed',
         'Couldn’t read this chat’s address, so the subagent couldn’t be told where to report back. Try again.'
       ),
-      { description: error instanceof Error ? error.message : undefined }
+      { description: failure }
     )
     return null
   }
-  return address
-    ? `${task}\n\nWork on this on your own. When you are done, report what you did and found to the chat you were forked from.\n${agentReferenceNote(report.label, address)}`
-    : task
+  return `${task}\n\nWork on this on your own. When you are done, report what you did and found to the chat you were forked from.\n${agentReferenceNote(report.label, address)}`
 }
 
 /** Creates a fork's worktree nested under its source and says so; null (already reported) when it can't. */
