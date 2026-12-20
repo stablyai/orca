@@ -17,7 +17,8 @@ export async function botItemViewsFromRows(
   deps: BotItemViewDeps,
   items: readonly BotItemRecord[],
   rows: Awaited<ReturnType<BotItemsRemote['viewRows']>>,
-  summary: boolean
+  summary: boolean,
+  includeDescriptionSnippet = false
 ): Promise<BotItem[]> {
   const refs = Object.values(rows.links)
     .flat()
@@ -38,7 +39,9 @@ export async function botItemViewsFromRows(
     const { madeBy } = item
     const ownerName = nameOf(item.ownerBotId)
     const descriptionSnippet =
-      summary && item.description ? botItemDescriptionSnippet(item.description) : ''
+      summary && includeDescriptionSnippet && item.description
+        ? botItemDescriptionSnippet(item.description)
+        : ''
     return {
       uid: item.uid,
       number: item.number,
@@ -56,7 +59,13 @@ export async function botItemViewsFromRows(
       madeBy: madeBy
         ? { botId: madeBy.botId, name: nameOf(madeBy.botId), chatId: madeBy.chatId }
         : null,
-      question: question ? botItemQuestionView(botItemEventId(question.id), question.data) : null,
+      question: question
+        ? botItemQuestionView(
+            botItemEventId(question.id),
+            question.data,
+            Boolean(rows.partiallyAnsweredQuestions?.[item.uid])
+          )
+        : null,
       ...(rows.waitingAsks[item.uid] ? { waitingAsk: rows.waitingAsks[item.uid] } : {}),
       closeNote: summary ? null : item.closeNote,
       wait: wait && waitText !== null ? { text: waitText, at: wait.createdAt } : null,

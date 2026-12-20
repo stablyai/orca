@@ -2,6 +2,12 @@
 import { markdownPlainLine } from '../markdown/markdown-plain-line'
 import { clipAtWord } from '../text/surrogate-safe-text-slice'
 
+export type BotItemDescriptionFields = {
+  description: string | null
+  /** Capped plain-text preview of `description` on desktop summary list reads (where `description` is null). */
+  descriptionSnippet?: string | null
+}
+
 export const BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT = 240
 const DESCRIPTION_SNIPPET_SCAN_LIMIT = BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT * 2
 

@@ -285,7 +285,6 @@ function BotItemGroup({
     <BotItemRow
       key={item.uid}
       bot={owner.botOf(item)}
-      offline={offline}
       item={item}
       stale={id === 'stale'}
       snoozed={id === 'snoozed'}

@@ -3,7 +3,6 @@
 import { LoaderCircle } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botItemDescriptionSnippet } from '../../../../../shared/bots/bot-item-description-snippet'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
   botItemQuestionLine,
@@ -29,55 +28,26 @@ const RECOMMENDED_ROW_CLASS =
 const PLAIN_ROW_CLASS =
   'bg-transparent enabled:hover:bg-foreground/8 enabled:focus-visible:bg-foreground/8'
 
-export function botItemHoverSnippet(item: BotItem): string {
-  return (
-    item.descriptionSnippet ?? (item.description ? botItemDescriptionSnippet(item.description) : '')
-  )
-}
-
 export function BotItemHoverCard({
   bot,
   item,
   question,
   waitingCard,
   wait,
-  offline = false,
   onOpen,
   onClose
 }: {
-  bot?: Bot
+  bot: Bot
   item: BotItem
   question: NonNullable<BotItem['question']> | null
   waitingCard: BotItemWaitingCard | null
   wait: NonNullable<BotItem['wait']> | null
-  offline?: boolean
   onOpen: () => void
   onClose: () => void
 }): React.JSX.Element {
   if (question) {
-    return bot ? (
-      <InteractiveQuestionCard
-        bot={bot}
-        item={item}
-        question={question}
-        offline={offline}
-        onOpen={onOpen}
-        onClose={onClose}
-      />
-    ) : (
-      <QuestionCardView
-        title={item.title}
-        question={question}
-        stepIndex={0}
-        disabled
-        sending={false}
-        activeLabel={null}
-        onPick={() => {}}
-        onOpen={() => {
-          onClose()
-          onOpen()
-        }}
-      />
+    return (
+      <QuestionCard bot={bot} item={item} question={question} onOpen={onOpen} onClose={onClose} />
     )
   }
   if (waitingCard) {
@@ -99,74 +69,36 @@ export function BotItemHoverCard({
       </>
     )
   }
-  const snippet = botItemHoverSnippet(item)
   return (
     <>
       <p className={TITLE_CLASS}>{item.title}</p>
-      {snippet ? <p className={DESC_CLASS}>{snippet}</p> : null}
+      {item.descriptionSnippet ? <p className={DESC_CLASS}>{item.descriptionSnippet}</p> : null}
     </>
   )
 }
 
-function InteractiveQuestionCard({
+function QuestionCard({
   bot,
   item,
   question,
-  offline,
   onOpen,
   onClose
 }: {
   bot: Bot
   item: BotItem
   question: NonNullable<BotItem['question']>
-  offline: boolean
   onOpen: () => void
   onClose: () => void
 }): React.JSX.Element {
   const { openStep, disabled, sending, activeLabel, stepsRef, handlePick, handleOpen } =
-    useBotItemHoverQuestion({ bot, item, question, offline, onOpen, onClose })
-  return (
-    <QuestionCardView
-      title={item.title}
-      question={question}
-      stepIndex={openStep}
-      disabled={disabled}
-      sending={sending}
-      activeLabel={activeLabel}
-      stepsRef={stepsRef}
-      onPick={handlePick}
-      onOpen={handleOpen}
-    />
-  )
-}
-
-function QuestionCardView({
-  title,
-  question,
-  stepIndex,
-  disabled,
-  sending,
-  activeLabel,
-  stepsRef,
-  onPick,
-  onOpen
-}: {
-  title: string
-  question: NonNullable<BotItem['question']>
-  stepIndex: number
-  disabled: boolean
-  sending: boolean
-  activeLabel: string | null
-  stepsRef?: React.RefObject<HTMLDivElement | null>
-  onPick: (stepIndex: number, reply: BotItemQuickReply, keyboard: boolean) => void
-  onOpen: () => void
-}): React.JSX.Element {
+    useBotItemHoverQuestion({ bot, item, question, onOpen, onClose })
   const decisions = question.decisions ?? []
-  if (decisions.length === 0) {
-    const prompt = question.gist || botItemQuestionLine(question.text)
+
+  if (decisions.length === 0 || question.partiallyAnswered) {
+    const prompt = question.gist || botItemQuestionLine(decisions[0]?.question ?? question.text)
     return (
       <>
-        <p className={TITLE_CLASS}>{title}</p>
+        <p className={TITLE_CLASS}>{item.title}</p>
         {prompt ? (
           <button
             type="button"
@@ -174,7 +106,7 @@ function QuestionCardView({
               QUESTION_TEXT_CLASS,
               'mt-2 block w-full cursor-pointer rounded-sm text-left hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none'
             )}
-            onClick={onOpen}
+            onClick={handleOpen}
           >
             {prompt}
           </button>
@@ -183,36 +115,17 @@ function QuestionCardView({
     )
   }
 
-  if (decisions.length === 1) {
-    return (
-      <>
-        <p className={TITLE_CLASS}>{title}</p>
-        <DecisionStep
-          decision={decisions[0]!}
-          stepIndex={0}
-          total={1}
-          active
-          disabled={disabled}
-          sending={sending}
-          activeLabel={activeLabel}
-          onPick={onPick}
-          onOpen={onOpen}
-        />
-      </>
-    )
-  }
-
-  // Stack every step in one CSS grid cell so the card height is always the tallest step's height
-  // and never jumps when advancing between questions.
+  // Stack every step in one CSS grid cell so card height stays invariant across steps.
   return (
     <>
-      <p className={TITLE_CLASS}>{title}</p>
+      <p className={TITLE_CLASS}>{item.title}</p>
       <div ref={stepsRef} className="grid" data-bot-item-hover-steps="">
         {decisions.map((decision, index) => {
-          const active = index === stepIndex
+          const active = index === openStep
           return (
             <div
               key={decision.question}
+              inert={!active}
               aria-hidden={!active || undefined}
               data-step-active={active ? 'true' : 'false'}
               className={cn(
@@ -224,12 +137,11 @@ function QuestionCardView({
                 decision={decision}
                 stepIndex={index}
                 total={decisions.length}
-                active={active}
                 disabled={disabled}
-                sending={sending}
+                sending={active && sending}
                 activeLabel={active ? activeLabel : null}
-                onPick={onPick}
-                onOpen={onOpen}
+                onPick={handlePick}
+                onOpen={handleOpen}
               />
             </div>
           )
@@ -243,7 +155,6 @@ function DecisionStep({
   decision,
   stepIndex,
   total,
-  active,
   disabled,
   sending,
   activeLabel,
@@ -253,7 +164,6 @@ function DecisionStep({
   decision: BotItemDecision
   stepIndex: number
   total: number
-  active: boolean
   disabled: boolean
   sending: boolean
   activeLabel: string | null
@@ -272,20 +182,16 @@ function DecisionStep({
   if (!canPickOptions) {
     return (
       <div className={QUESTION_HEAD_CLASS}>
-        {active ? (
-          <button
-            type="button"
-            className={cn(
-              QUESTION_TEXT_CLASS,
-              'cursor-pointer rounded-sm text-left hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none'
-            )}
-            onClick={onOpen}
-          >
-            {prompt}
-          </button>
-        ) : (
-          <p className={QUESTION_TEXT_CLASS}>{prompt}</p>
-        )}
+        <button
+          type="button"
+          className={cn(
+            QUESTION_TEXT_CLASS,
+            'cursor-pointer rounded-sm text-left hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none'
+          )}
+          onClick={onOpen}
+        >
+          {prompt}
+        </button>
         {counter}
       </div>
     )
@@ -298,35 +204,23 @@ function DecisionStep({
         <p className={QUESTION_TEXT_CLASS}>{prompt}</p>
         {counter}
       </div>
-      <div
-        className={OPTIONS_LIST_CLASS}
-        role={active ? 'group' : undefined}
-        aria-label={active ? prompt : undefined}
-      >
+      <div className={OPTIONS_LIST_CLASS} role="group" aria-label={prompt}>
         {replies.map((reply) => {
           const picked = activeLabel === reply.label
           const isSendingThis = sending && picked
           const isDimmed = sending && !isSendingThis
-          const rowClass = cn(
-            OPTION_ROW_CLASS,
-            reply.recommended ? RECOMMENDED_ROW_CLASS : PLAIN_ROW_CLASS,
-            active && !disabled ? 'cursor-pointer' : 'cursor-default',
-            picked && 'bg-accent',
-            isDimmed && 'opacity-45'
-          )
-          if (!active) {
-            return (
-              <div key={reply.label} className={rowClass}>
-                <span className="block min-w-0 flex-1 [overflow-wrap:anywhere]">{reply.label}</span>
-              </div>
-            )
-          }
           return (
             <button
               key={reply.label}
               type="button"
               disabled={disabled}
-              className={rowClass}
+              className={cn(
+                OPTION_ROW_CLASS,
+                reply.recommended ? RECOMMENDED_ROW_CLASS : PLAIN_ROW_CLASS,
+                disabled ? 'cursor-default' : 'cursor-pointer',
+                picked && 'bg-accent',
+                isDimmed && 'opacity-45'
+              )}
               onClick={(event) => onPick(stepIndex, reply, event.detail === 0)}
             >
               <span className="block min-w-0 flex-1 [overflow-wrap:anywhere]">{reply.label}</span>

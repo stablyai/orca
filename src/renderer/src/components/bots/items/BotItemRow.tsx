@@ -17,7 +17,7 @@ import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-
 import type { Bot } from '../../../../../shared/bot-types'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { BotRowHoverCard } from '../BotPanelRow'
-import { BotItemHoverCard, botItemHoverSnippet } from './BotItemHoverCard'
+import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
@@ -28,9 +28,7 @@ import { botItemWaitingAutomation, botItemWaitingCard } from './bot-item-waiting
 
 type BotItemRowProps = {
   /** The bot owning the row; enables answering Needs you questions directly from its hover card. */
-  bot?: Bot
-  /** The host is offline: hover-card answer options stay disabled like the item view. */
-  offline?: boolean
+  bot: Bot
   item: BotItem
   stale: boolean
   /** In the Snoozed group: grey like Stale, its wake time where the age goes. */
@@ -130,7 +128,6 @@ export type BotItemRowAction = { kind: 'open' } | { kind: 'done' } | { kind: 'ca
 
 function BotItemRowView({
   bot,
-  offline = false,
   item,
   stale,
   snoozed = false,
@@ -167,7 +164,7 @@ function BotItemRowView({
         : waitingCard.heading
       : wait
         ? wait.text
-        : botItemHoverSnippet(item)
+        : (item.descriptionSnippet ?? '')
   const questionId = useId()
   const checkbox = selecting || selected
   const { rowRef, triggerRef, ...menu } = useMenuPointerExitClose<
@@ -208,7 +205,6 @@ function BotItemRowView({
             question={question}
             waitingCard={waitingCard}
             wait={wait}
-            offline={offline}
             onOpen={() => onAction(item, { kind: 'open' })}
             onClose={close}
           />

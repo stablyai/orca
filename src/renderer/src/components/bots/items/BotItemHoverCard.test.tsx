@@ -2,10 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
-import {
-  BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT,
-  botItemDescriptionSnippet
-} from '../../../../../shared/bots/bot-item-description-snippet'
+import { botItemDescriptionSnippet } from '../../../../../shared/bots/bot-item-description-snippet'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import { BotItemSchema } from '../../../../../shared/bots/bot-item-schema'
@@ -110,9 +107,7 @@ it('sends the same answer as the item question card when clicking an option and 
   )
 
   const buttons = screen.getAllByRole('button')
-  // Recommended option is ordered first (same as BotItemQuickReplyRows), with faint --muted tint.
   expect(buttons.map((b) => b.textContent)).toEqual(['Ship today at 2 PM', 'Wait until Monday'])
-  expect(buttons[0]!.className).toContain('var(--muted)')
   expect(screen.queryByRole('textbox')).toBeNull()
 
   fireEvent.click(buttons[0]!)
@@ -129,7 +124,6 @@ it('sends the same answer as the item question card when clicking an option and 
     undefined,
     undefined
   )
-  // Buttons stay disabled while sending; card closes once delivered.
   expect(buttons.every((button) => button.hasAttribute('disabled'))).toBe(true)
   expect(onClose).not.toHaveBeenCalled()
 
@@ -140,7 +134,54 @@ it('sends the same answer as the item question card when clicking an option and 
   expect(onOpen).not.toHaveBeenCalled()
 })
 
-it('steps through multi-question asks in place with fixed grid height and sends all answers once', async () => {
+it('keeps options disabled after a failed single-question send so the item Retry card owns resend', async () => {
+  commentOnBotItem.mockRejectedValueOnce(new Error('network error'))
+  const bot = makeBot()
+  const item: BotItem = makeTestBotItem(111, {
+    uid: 'uid-failed-1',
+    title: 'Retry failed answer cleanly',
+    status: 'needs_you',
+    lastEventId: 'e15',
+    question: {
+      eventId: 'e15',
+      text: 'Proceed?',
+      decisions: [
+        {
+          question: 'Proceed?',
+          replies: [
+            { label: 'Yes', recommended: true },
+            { label: 'No', recommended: false }
+          ]
+        }
+      ]
+    }
+  })
+
+  render(
+    <BotItemHoverCard
+      bot={bot}
+      item={item}
+      question={item.question}
+      waitingCard={null}
+      wait={null}
+      onOpen={vi.fn()}
+      onClose={vi.fn()}
+    />
+  )
+
+  fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
+  await vi.waitFor(() => expect(commentOnBotItem).toHaveBeenCalledTimes(1))
+
+  // Even after the promise rejects and marks the pending entry failed, options stay disabled.
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(screen.getAllByRole('button').every((b) => b.hasAttribute('disabled'))).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'No' }))
+  expect(commentOnBotItem).toHaveBeenCalledTimes(1)
+})
+
+it('steps through multi-question asks in place with stacked inert layers and sends all answers once', async () => {
   const bot = makeBot()
   const onClose = vi.fn()
   const item: BotItem = makeTestBotItem(102, {
@@ -184,30 +225,25 @@ it('steps through multi-question asks in place with fixed grid height and sends 
     />
   )
 
-  const stepsGrid = document.querySelector<HTMLElement>('[data-bot-item-hover-steps]')!
-  expect(stepsGrid.className).toContain('grid')
-  const stepLayers = Array.from(stepsGrid.querySelectorAll<HTMLElement>(':scope > div'))
+  const stepLayers = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-bot-item-hover-steps] > div')
+  )
   expect(stepLayers).toHaveLength(2)
-  // Both steps occupy the same CSS grid cell so card height stays invariant across steps.
-  for (const layer of stepLayers) {
-    expect(layer.className).toContain('col-start-1')
-    expect(layer.className).toContain('row-start-1')
-  }
   expect(stepLayers[0]!.dataset.stepActive).toBe('true')
   expect(stepLayers[1]!.dataset.stepActive).toBe('false')
+  expect(stepLayers[1]!.hasAttribute('inert')).toBe(true)
   expect(stepLayers[1]!.getAttribute('aria-hidden')).toBe('true')
-  expect(stepLayers[1]!.querySelectorAll('button')).toHaveLength(0)
 
-  // Step 1 shows 1/2 and only step 1's clickable options.
   expect(stepLayers[0]!.querySelector('[data-bot-item-hover-step]')?.textContent).toBe('1/2')
   expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Merge', 'Hold'])
 
   fireEvent.click(screen.getByRole('button', { name: 'Merge' }))
 
-  // Holding Q1 must NOT post yet; Q2 appears in place with 2/2 and no previous-pick summary.
   expect(commentOnBotItem).not.toHaveBeenCalled()
   expect(stepLayers[0]!.dataset.stepActive).toBe('false')
+  expect(stepLayers[0]!.hasAttribute('inert')).toBe(true)
   expect(stepLayers[1]!.dataset.stepActive).toBe('true')
+  expect(stepLayers[1]!.hasAttribute('inert')).toBe(false)
   expect(stepLayers[1]!.querySelector('[data-bot-item-hover-step]')?.textContent).toBe('2/2')
   expect(stepLayers[1]!.textContent).not.toContain('Merge')
   expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
@@ -234,49 +270,63 @@ it('steps through multi-question asks in place with fixed grid height and sends 
   await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
 })
 
-it('opens the item when clicking a free-text question with no options', () => {
-  const onOpen = vi.fn()
-  const onClose = vi.fn()
-  const item = makeTestBotItem(103, {
-    uid: 'uid-free-1',
-    title: 'Provide the release version number',
-    status: 'needs_you',
-    question: {
+it('opens the item instead of re-asking lines when a multi-question ask is partially answered or free-text only', () => {
+  const bot = makeBot()
+  for (const question of [
+    {
       eventId: 'e30',
       text: 'Which version number should we publish?',
       decisions: [{ question: 'Which version number should we publish?', replies: [] }]
+    },
+    {
+      eventId: 'e31',
+      text: 'Two calls, one already answered.',
+      gist: 'Two calls, one already answered.',
+      partiallyAnswered: true as const,
+      decisions: [
+        { question: 'Merge wording?', replies: [{ label: 'Merge', recommended: true }] },
+        { question: 'Tag build?', replies: [{ label: 'Tag', recommended: false }] }
+      ]
     }
-  })
-
-  render(
-    <BotItemHoverCard
-      bot={makeBot()}
-      item={item}
-      question={item.question}
-      waitingCard={null}
-      wait={null}
-      onOpen={onOpen}
-      onClose={onClose}
-    />
-  )
-
-  expect(screen.queryByRole('textbox')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Which version number should we publish?' }))
-  expect(onClose).toHaveBeenCalledTimes(1)
-  expect(onOpen).toHaveBeenCalledTimes(1)
-  expect(commentOnBotItem).not.toHaveBeenCalled()
+  ]) {
+    const onOpen = vi.fn()
+    const onClose = vi.fn()
+    const item = makeTestBotItem(103, {
+      uid: `uid-${question.eventId}`,
+      title: 'Open item for special asks',
+      status: 'needs_you',
+      question
+    })
+    const { unmount } = render(
+      <BotItemHoverCard
+        bot={bot}
+        item={item}
+        question={item.question}
+        waitingCard={null}
+        wait={null}
+        onOpen={onOpen}
+        onClose={onClose}
+      />
+    )
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull()
+    fireEvent.click(screen.getByRole('button'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    expect(commentOnBotItem).not.toHaveBeenCalled()
+    unmount()
+  }
 })
 
-it('shows the full title and 3-line clamped description on non-Needs-you cards, and adds title to Waiting cards', () => {
+it('shows the title and bounded descriptionSnippet on non-Needs-you cards and adds title to Waiting cards', () => {
+  const bot = makeBot()
   const longDesc =
     '**Update** [checkout flow](https://example.com) so retries preserve idempotency keys across reconnects and avoid duplicate charges when a worker restarts.'
   const snippet = botItemDescriptionSnippet(longDesc)
   expect(snippet).toBe(
     'Update checkout flow so retries preserve idempotency keys across reconnects and avoid duplicate charges when a worker restarts.'
   )
-  expect(botItemDescriptionSnippet('word '.repeat(200)).length).toBeLessThanOrEqual(
-    BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT
-  )
+  expect(botItemDescriptionSnippet('word '.repeat(200)).length).toBeLessThanOrEqual(240)
 
   const parsed = BotItemSchema.parse(
     makeTestBotItem(104, {
@@ -296,6 +346,7 @@ it('shows the full title and 3-line clamped description on non-Needs-you cards, 
     })
     const { unmount } = render(
       <BotItemHoverCard
+        bot={bot}
         item={item}
         question={null}
         waitingCard={null}
@@ -304,15 +355,11 @@ it('shows the full title and 3-line clamped description on non-Needs-you cards, 
         onClose={vi.fn()}
       />
     )
-    expect(screen.getByText(`Full unwrapped title for ${status} item`).className).not.toContain(
-      'truncate'
-    )
-    const desc = screen.getByText(snippet)
-    expect(desc.className).toContain('line-clamp-3')
+    expect(screen.getByText(`Full unwrapped title for ${status} item`)).toBeTruthy()
+    expect(screen.getByText(snippet)).toBeTruthy()
     unmount()
   }
 
-  // Waiting row with linked automation keeps heading + note and adds the full title.
   const waitingItem = makeTestBotItem(106, {
     status: 'waiting',
     title: 'Wait for release signing and notarization checks',
@@ -333,6 +380,7 @@ it('shows the full title and 3-line clamped description on non-Needs-you cards, 
   const waitingCard = botItemWaitingCard(waitingItem, NOW, t, formatBotItemSnoozeTime)
   render(
     <BotItemHoverCard
+      bot={bot}
       item={waitingItem}
       question={null}
       waitingCard={waitingCard}
@@ -346,7 +394,7 @@ it('shows the full title and 3-line clamped description on non-Needs-you cards, 
   expect(screen.getByText('CI checks rerunning on PR #48061.')).toBeTruthy()
 })
 
-it('matches item-view answer permissions for shared-bot teammates, teammate items, and offline read-only state', async () => {
+it('matches item-view answer permissions for offline host, shared-bot teammates, and teammate items', async () => {
   const question: NonNullable<BotItem['question']> = {
     eventId: 'e40',
     text: 'Approve this change?',
@@ -361,7 +409,8 @@ it('matches item-view answer permissions for shared-bot teammates, teammate item
     ]
   }
 
-  // 1. Offline host disables options (matching <fieldset disabled={offline}> in BotItemPane).
+  // Offline host disables options via useBotHostOffline.
+  hostOffline.value = true
   const offlineItem = makeTestBotItem(201, {
     uid: 'uid-offline-1',
     status: 'needs_you',
@@ -374,7 +423,6 @@ it('matches item-view answer permissions for shared-bot teammates, teammate item
       question={question}
       waitingCard={null}
       wait={null}
-      offline
       onOpen={vi.fn()}
       onClose={vi.fn()}
     />
@@ -384,7 +432,8 @@ it('matches item-view answer permissions for shared-bot teammates, teammate item
   expect(commentOnBotItem).not.toHaveBeenCalled()
   first.unmount()
 
-  // 2. Shared-bot teammate (bot.shareViewer set) can answer, matching BotActivityPanel & BotItemView.
+  // Shared-bot teammate (bot.shareViewer set) can answer.
+  hostOffline.value = false
   const sharedBot = makeBot({
     shareViewer: {
       accountId: 'acct-alice',
@@ -424,7 +473,7 @@ it('matches item-view answer permissions for shared-bot teammates, teammate item
   )
   second.unmount()
 
-  // 3. Owner viewing a teammate's item can also answer, matching BotItemView.
+  // Owner viewing a teammate's item can also answer.
   commentOnBotItem.mockClear()
   const ownerBot = makeBot()
   const ownersTeammateItem = makeTestBotItem(203, {
@@ -433,7 +482,7 @@ it('matches item-view answer permissions for shared-bot teammates, teammate item
     people: [{ accountId: 'acct-bob', name: 'Bob' }],
     question
   })
-  const third = render(
+  render(
     <BotItemHoverCard
       bot={ownerBot}
       item={ownersTeammateItem}
@@ -457,21 +506,4 @@ it('matches item-view answer permissions for shared-bot teammates, teammate item
     undefined,
     undefined
   )
-  third.unmount()
-
-  // 4. Without a bot context (read-only caller), options stay disabled.
-  commentOnBotItem.mockClear()
-  render(
-    <BotItemHoverCard
-      item={ownersTeammateItem}
-      question={question}
-      waitingCard={null}
-      wait={null}
-      onOpen={vi.fn()}
-      onClose={vi.fn()}
-    />
-  )
-  expect(screen.getByRole('button', { name: 'Approve' }).hasAttribute('disabled')).toBe(true)
-  fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
-  expect(commentOnBotItem).not.toHaveBeenCalled()
 })

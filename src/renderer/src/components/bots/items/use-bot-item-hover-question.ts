@@ -49,14 +49,12 @@ export function useBotItemHoverQuestion({
   bot,
   item,
   question,
-  offline,
   onOpen,
   onClose
 }: {
   bot: Bot
   item: BotItem
   question: NonNullable<BotItem['question']>
-  offline: boolean
   onOpen: () => void
   onClose: () => void
 }) {
@@ -80,19 +78,13 @@ export function useBotItemHoverQuestion({
   const focusNextStep = useRef(false)
   const stepsRef = useRef<HTMLDivElement | null>(null)
 
-  const activePending = pending.shown.find(
-    (entry) =>
-      !entry.failed &&
-      (entry.intent?.askId === question.eventId || entry.origin === question.eventId)
+  // Keep options disabled whenever an in-flight, delivered, or failed send exists for this ask so a
+  // failed answer stays on the item's Retry card and cannot be sent twice from the hover card.
+  const askPending = pending.shown.find(
+    (entry) => entry.intent?.askId === question.eventId || entry.origin === question.eventId
   )
-  const failedMultiPending = pending.shown.find(
-    (entry) =>
-      entry.failed &&
-      entry.intent?.askId === question.eventId &&
-      entry.intent.shape.decisions.length > 1
-  )
-  const sending = Boolean(activePending && activePending.eventId === null)
-  const delivered = Boolean(activePending && activePending.eventId !== null)
+  const sending = Boolean(askPending && !askPending.failed && askPending.eventId === null)
+  const delivered = Boolean(askPending && !askPending.failed && askPending.eventId !== null)
 
   useEffect(() => {
     if (answeredHere.current && delivered) {
@@ -131,7 +123,7 @@ export function useBotItemHoverQuestion({
   const sentAnswers = sent.get(question.eventId)
   const activeLabel =
     sending || delivered ? (sendingPick?.label ?? sentAnswers?.[openStep] ?? null) : null
-  const disabled = offline || hostOffline || sending || delivered
+  const disabled = hostOffline || Boolean(askPending)
 
   const handleOpen = (): void => {
     onClose()
@@ -147,10 +139,6 @@ export function useBotItemHoverQuestion({
       return
     }
     if (multiQuestion && steps) {
-      if (steps.lines.length === 0 && failedMultiPending) {
-        handleOpen()
-        return
-      }
       const over = steps.pick(stepIndex, reply.label)
       if (over) {
         toast.error(botItemHeldAnswersLimitNotice(t, over))
@@ -178,13 +166,5 @@ export function useBotItemHoverQuestion({
     setSendingPick({ step: 0, label: reply.label })
   }
 
-  return {
-    openStep,
-    disabled,
-    sending,
-    activeLabel,
-    stepsRef,
-    handlePick,
-    handleOpen
-  }
+  return { openStep, disabled, sending, activeLabel, stepsRef, handlePick, handleOpen }
 }
