@@ -3,12 +3,16 @@
 import {
   type WslMoveCutover,
   type WslMoveCutoverPhase,
-  WSL_MOVE_CUTOVER_PHASES
+  WSL_MOVE_CUTOVER_PHASES,
+  wslMoveCutoverScope
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { scanWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
 import { comparableWslPath } from '../manifest-scope/wsl-move-comparable-path'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { wslMoveScopeRootPaths } from '../manifest-scope/wsl-move-scope-roots'
+import { wslMoveAutomationsPending } from '../desktop-state/wsl-move-host-automations-rewrite'
+import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   listWslDriveUncConversions,
   type WslDriveUncConversion
@@ -35,6 +39,8 @@ export type WslMoveFenceState = {
   }
   /** Each hidden repo's move's mapped drives, so a `W:\x` worktree reads as the moved project's. */
   hostMappedDrives: ReadonlyMap<string, readonly WslMappedDrive[]>
+  /** Carried automations the host confirmed holding, to their distro; their copies here leave every list. */
+  hostHeldAutomations: ReadonlyMap<string, string>
 }
 
 export type WslMoveFencedRoots = {
@@ -99,6 +105,7 @@ export function wslMoveFenceFromCutovers(
     folderWorkspaceIds: new Map<string, string>()
   }
   const hostMappedDrives = new Map<string, readonly WslMappedDrive[]>()
+  const hostHeldAutomations = new Map<string, string>()
   const fencedRoots: WslMoveFencedRoots[] = []
   for (const cutover of cutovers) {
     const index = phaseIndex(cutover.phase)
@@ -111,17 +118,49 @@ export function wslMoveFenceFromCutovers(
       fencedRoots.push(fencedRootsOf(cutover))
     }
     if (target === hidden) {
-      const { distro, scopeRepoIds, scopeFolderWorkspaceIds } = cutover.manifest.source
-      scopeRepoIds.forEach((id) => hostDistro.repoIds.set(id, distro))
-      scopeFolderWorkspaceIds.forEach((id) => hostDistro.folderWorkspaceIds.set(id, distro))
-      scopeRepoIds.forEach((id) => hostMappedDrives.set(id, cutover.mappedDrives ?? []))
+      const { distro } = cutover.manifest.source
+      const { repoIds, folderWorkspaceIds } = wslMoveCutoverScope(cutover)
+      repoIds.forEach((id) => hostDistro.repoIds.set(id, distro))
+      folderWorkspaceIds.forEach((id) => hostDistro.folderWorkspaceIds.set(id, distro))
+      repoIds.forEach((id) => hostMappedDrives.set(id, cutover.mappedDrives ?? []))
+      addHostHeldAutomations(hostHeldAutomations, cutover)
     }
     // Keep retained sessions frozen even after the destination commits.
     if (index >= SESSION_FROZEN_FROM) {
       addScope(sessionFrozen, cutover)
     }
   }
-  return { fenced, hidden, sessionFrozen, hostDistro, hostMappedDrives, fencedRoots }
+  return {
+    fenced,
+    hidden,
+    sessionFrozen,
+    hostDistro,
+    hostMappedDrives,
+    hostHeldAutomations,
+    fencedRoots
+  }
+}
+
+/**
+ * The commit is the host's reply that it holds every carried row (disabled); one that was on here
+ * counts only once the host's re-enable is ledgered. A released project's rows are this desktop's again.
+ */
+function addHostHeldAutomations(
+  target: Map<string, string>,
+  cutover: Readonly<WslMoveCutover>
+): void {
+  const pending = new Set(wslMoveAutomationsPending(cutover))
+  const scope = wslMoveCutoverScope(cutover)
+  for (const automation of cutover.manifest.payload.dormantState?.automations ?? []) {
+    const folder = parseWorkspaceKey(automation.workspaceId ?? '')
+    if (
+      !pending.has(automation.id) &&
+      scope.repoIds.includes(getAutomationRunRepoId(automation)) &&
+      (folder?.type !== 'folder' || scope.folderWorkspaceIds.includes(folder.folderWorkspaceId))
+    ) {
+      target.set(automation.id, cutover.manifest.source.distro)
+    }
+  }
 }
 
 function fencedRootsOf(cutover: Readonly<WslMoveCutover>): WslMoveFencedRoots {
@@ -138,11 +177,11 @@ function addScope(
   target: { repoIds: Set<string>; folderWorkspaceIds: Set<string> },
   cutover: Readonly<WslMoveCutover>
 ): void {
-  const { scopeRepoIds, scopeFolderWorkspaceIds } = cutover.manifest.source
-  for (const id of scopeRepoIds) {
+  const { repoIds, folderWorkspaceIds } = wslMoveCutoverScope(cutover)
+  for (const id of repoIds) {
     target.repoIds.add(id)
   }
-  for (const id of scopeFolderWorkspaceIds) {
+  for (const id of folderWorkspaceIds) {
     target.folderWorkspaceIds.add(id)
   }
 }

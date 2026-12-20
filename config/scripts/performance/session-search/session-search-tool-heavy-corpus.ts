@@ -66,12 +66,13 @@ export type ToolHeavyCorpus = {
 
 // Emit Claude JSONL user/assistant/tool-call/output turns; toolShare scales only output bytes.
 export async function writeToolHeavyCorpus(args: {
+  parentDir?: string
   targetBytes: number
   toolShare: number
   seed?: number
 }): Promise<ToolHeavyCorpus> {
   const random = mulberry32(args.seed ?? 11)
-  const root = await mkdtemp(join(tmpdir(), 'orca-search-convfts-'))
+  const root = await mkdtemp(join(args.parentDir ?? tmpdir(), 'orca-search-convfts-'))
   const files: string[] = []
   const proseWordsPerTurn = 160
   // Tool and prose words are not the same length, so the share is over bytes.

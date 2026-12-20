@@ -40,6 +40,15 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
     this.loadedLocalFolderWorkspaceIds = new Set(loadedLocalFolderWorkspaceIds)
   }
 
+  async hideSessionTabs(admit: () => string[]): Promise<void> {
+    await this.transactions.commandIfNeeded(() => {
+      const sessionIds = admit()
+      return sessionIds.length
+        ? { kind: 'tabs-hide', sessionIds, legacyTabIds: this.transactions.legacySessionTabIds }
+        : null
+    })
+  }
+
   hasLoadedLocalFolderWorkspaces = (): boolean => this.loadedLocalFolderWorkspaceIds.size > 0
 
   hasLoadedLocalFolderWorkspace = (workspaceId: string): boolean =>

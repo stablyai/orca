@@ -10,6 +10,21 @@ import { setLoadedBrowserManager } from '../../loaded-browser-singletons'
 type OpenLinkInTab = (url: string, activate: boolean) => void
 
 export class BrowserManager extends BrowserManagerEventForwarding {
+  /** A server page's popup, or one a paired viewer's click opened, streams to viewers and stays hidden here. */
+  protected isPopupShownToViewers(guestId: number, browserTabId: string | null): boolean {
+    return (
+      this.isListedAsServerPage(guestId) ||
+      Boolean(browserTabId && this.pageInputCredit.peekPopup(browserTabId))
+    )
+  }
+
+  protected allowsNamedTabPopup(guestId: number, browserTabId: string): boolean {
+    if (this.resolveRendererForBrowserTab(browserTabId)) {
+      return !this.isPopupShownToViewers(guestId, browserTabId)
+    }
+    return this.resolveOffscreenTabOpener(browserTabId) !== null
+  }
+
   protected openLinkInOrcaTab(
     browserTabId: string,
     rawUrl: string,

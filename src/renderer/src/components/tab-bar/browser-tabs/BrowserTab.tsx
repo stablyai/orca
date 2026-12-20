@@ -140,6 +140,7 @@ export default function BrowserTab({
       ref={setNodeRef}
       data-tab-id={tab.id}
       data-active={isActive ? 'true' : 'false'}
+      data-closes-on-middle-click={!isPinned}
       data-pinned={isPinned ? 'true' : 'false'}
       {...attributes}
       {...listeners}
