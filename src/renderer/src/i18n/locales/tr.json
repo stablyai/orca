@@ -26867,10 +26867,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Bu sohbetteki ajan durdurulsun mu?",
+          "stopNamedChatAgentTitle": "Bu sohbetteki {{agent}} durdurulsun mu?",
           "stopAgentInWorkspaceTitle": "“{{name}}” içindeki ajan durdurulsun mu?",
+          "stopNamedAgentInWorkspaceTitle": "“{{name}}” içindeki {{agent}} durdurulsun mu?",
           "stopRunningCommandTitle": "Çalışan komut durdurulsun mu?",
-          "agentWorkStops": "Mevcut çalışması durur ve devam etmez.",
-          "stopAgentSentence": "Ajanı durdur",
+          "stop": "Durdur",
           "stopAndClose": "Durdur ve kapat"
         }
       }
@@ -28067,7 +28068,6 @@
     "inputAriaLabel": "Terminal girişi",
     "close": {
       "queuedTitle": "Bu sekmelerdeki işler durdurulsun mu?",
-      "queuedWarning": "Onayları kapatırsanız bu ayar bekleyen tüm kapatma istekleri için geçerli olur.",
       "stopAll": "{{total}} sekmenin tümünü durdur",
       "chat": "Sohbet"
     },

@@ -103,7 +103,7 @@ export function createWorkspaceTabCloseCommands({
                 terminalTabId: createBrowserUuid(),
                 copyKind: 'chat-agent',
                 worktreeId,
-                chat: { label: savedName ?? chat.label, owner },
+                chat: { label: savedName ?? chat.label, owner, agent: chat.agentSessionAgent },
                 onConfirm: confirmed,
                 onCancel: resolve
               })

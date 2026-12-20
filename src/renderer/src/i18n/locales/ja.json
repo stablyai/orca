@@ -25852,10 +25852,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "このチャットの Agent を停止しますか?",
+          "stopNamedChatAgentTitle": "このチャットの {{agent}} を停止しますか？",
           "stopAgentInWorkspaceTitle": "「{{name}}」の Agent を停止しますか?",
+          "stopNamedAgentInWorkspaceTitle": "「{{name}}」の {{agent}} を停止しますか？",
           "stopRunningCommandTitle": "実行中のコマンドを停止しますか?",
-          "agentWorkStops": "現在の作業は停止し、再開されません。",
-          "stopAgentSentence": "Agent を停止",
+          "stop": "停止",
           "stopAndClose": "停止して閉じる"
         }
       }
@@ -28467,7 +28468,6 @@
     "inputAriaLabel": "ターミナル入力",
     "close": {
       "queuedTitle": "これらのタブでの作業を停止しますか？",
-      "queuedWarning": "確認をオフにすると、保留中のすべての終了リクエストに適用されます。",
       "stopAll": "全 {{total}} タブを停止",
       "chat": "チャット"
     },

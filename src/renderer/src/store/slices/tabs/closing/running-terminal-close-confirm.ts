@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { CloseTerminalDialogCopyKind } from '@/components/terminal-pane/layout/close/CloseTerminalDialog'
 
 /** A pending confirmation for closing a terminal tab whose shell still has a
@@ -9,7 +10,7 @@ export type RunningTerminalCloseConfirmRequest = {
   copyKind: CloseTerminalDialogCopyKind
   worktreeId?: string
   /** A chat's display identity is distinct from its one-use consent token. */
-  chat?: { label: string; owner: ExecutionHostId | null }
+  chat?: { label: string; owner: ExecutionHostId | null; agent?: AgentType }
   onConfirm: () => void
   onCancel?: () => void
 }

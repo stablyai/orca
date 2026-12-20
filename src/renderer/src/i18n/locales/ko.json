@@ -25852,10 +25852,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "이 채팅의 에이전트를 중지할까요?",
+          "stopNamedChatAgentTitle": "이 채팅의 {{agent}} 작업을 중지할까요?",
           "stopAgentInWorkspaceTitle": "“{{name}}”의 에이전트를 중지할까요?",
+          "stopNamedAgentInWorkspaceTitle": "“{{name}}”의 {{agent}} 작업을 중지할까요?",
           "stopRunningCommandTitle": "실행 중인 명령을 중지할까요?",
-          "agentWorkStops": "현재 작업이 중지되며 다시 시작되지 않습니다.",
-          "stopAgentSentence": "에이전트 중지",
+          "stop": "중지",
           "stopAndClose": "중지하고 닫기"
         }
       }
@@ -28467,7 +28468,6 @@
     "inputAriaLabel": "터미널 입력",
     "close": {
       "queuedTitle": "이 탭들에서 진행 중인 작업을 중지할까요?",
-      "queuedWarning": "확인을 끄면 대기 중인 모든 닫기 요청에 적용됩니다.",
       "stopAll": "탭 {{total}}개 모두 중지",
       "chat": "채팅"
     },

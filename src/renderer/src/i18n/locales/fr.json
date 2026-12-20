@@ -26967,10 +26967,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Arrêter l'agent de cette discussion ?",
+          "stopNamedChatAgentTitle": "Arrêter {{agent}} dans cette discussion ?",
           "stopAgentInWorkspaceTitle": "Arrêter l'agent dans « {{name}} » ?",
+          "stopNamedAgentInWorkspaceTitle": "Arrêter {{agent}} dans « {{name}} » ?",
           "stopRunningCommandTitle": "Arrêter la commande en cours ?",
-          "agentWorkStops": "Son travail en cours s'arrête et ne reprendra pas.",
-          "stopAgentSentence": "Arrêter l'agent",
+          "stop": "Arrêter",
           "stopAndClose": "Arrêter et fermer"
         }
       }
@@ -29027,8 +29028,7 @@
     "inputAriaLabel": "Saisie du terminal",
     "close": {
       "queuedTitle": "Arrêter le travail en cours dans ces onglets ?",
-      "queuedWarning": "La désactivation des confirmations s’applique à toutes les demandes de fermeture en attente.",
-      "stopAll": "Arrêter tous les onglets ({{total}})",
+      "stopAll": "Tout arrêter ({{total}})",
       "chat": "Chat"
     },
     "find": {
