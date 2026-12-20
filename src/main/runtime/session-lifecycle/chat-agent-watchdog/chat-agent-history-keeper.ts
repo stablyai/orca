@@ -81,10 +81,16 @@ export class ChatAgentHistoryKeeper {
       : checked
   }
 
-  /** The saved history of exactly this session; another session's never stands in for it. */
+  /** The saved history of exactly this session; another session's never stands in for it, and none older than
+   *  the retention limit, which pruning only enforces later. */
   async text(paneKey: string, sessionId: string | null): Promise<string | null> {
     const saved = await this.store.get(paneKey)
-    return saved && sessionId && saved.sessionId === sessionId ? saved.text : null
+    return saved &&
+      sessionId &&
+      saved.sessionId === sessionId &&
+      saved.savedAt >= Date.now() - HISTORY_MAX_AGE_MS
+      ? saved.text
+      : null
   }
 
   /** The saved history a restart may carry: only once the session file is gone, and only that session's. */
