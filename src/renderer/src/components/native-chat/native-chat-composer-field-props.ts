@@ -77,6 +77,10 @@ export type NativeChatComposerFieldProps = {
   onHoverMentionOption?: (index: number) => void
   onRemoveImageAttachment: (id: string) => void
   onAttach: () => void
+  /** macOS desktop only: native region capture whose PNG enters the ordinary image paste intake. */
+  onScreenshot?: () => void
+  screenshotDisabled?: boolean
+  isCapturingScreenshot?: boolean
   onDictationToggle: () => void
   onDictationHoldStart: () => void
   onDictationHoldEnd: () => void
