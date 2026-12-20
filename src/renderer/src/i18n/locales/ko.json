@@ -29723,7 +29723,13 @@
       "mixed": "이 프로젝트의 일부 폴더가 Windows 드라이브가 아닌 WSL 안에 있어 Orca가 {{drivePath}}에서 열 수 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "notDriveMount": "{{distro}}에서 이 폴더는 {{drivePath}}에서 마운트되지 않아 Orca가 그곳에서 열 수 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다."
     },
-    "worktreeLinks": "이 작업 공간은 WSL Git이 만들었습니다: {{paths}}. 변환하면 Windows 경로를 가리키게 되므로, Git for Windows가 만든 작업 공간처럼 WSL 터미널의 git에서 사용할 수 없고 정리될 수 있습니다."
+    "worktreeLinks": "이 작업 공간은 WSL Git이 만들었습니다: {{paths}}. 변환하면 Windows 경로를 가리키게 되므로, Git for Windows가 만든 작업 공간처럼 WSL 터미널의 git에서 사용할 수 없고 정리될 수 있습니다.",
+    "worktrees": {
+      "missing": "이 작업 공간 폴더는 더 이상 없습니다: {{paths}}. Windows에서 {{drivePath}}에서 git worktree prune을 실행한 뒤 다시 시도하세요.",
+      "unreadable": "Orca가 이 작업 공간 폴더를 읽지 못했습니다: {{paths}}. 드라이브를 사용할 수 있는지 확인한 뒤 다시 시도하세요.",
+      "otherRepo": "이 작업 공간 폴더는 이제 다른 저장소에 속합니다: {{paths}}. Git for Windows로 수정하거나 제거한 뒤 다시 시도하세요."
+    },
+    "reviewWorktreeLinks": "Orca가 이 프로젝트의 터미널을 일시 중지하고 다시 시작한 뒤 {{drivePath}}에서 다시 엽니다. 탭, 기록이 있는 터미널, 채팅, 설정도 함께 옮겨집니다."
   },
   "localBuild": {
     "chooseTitle": "로컬 Orca 빌드 선택",

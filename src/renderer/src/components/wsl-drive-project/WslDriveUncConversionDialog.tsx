@@ -38,7 +38,7 @@ const WslDriveUncConversionDialog = React.memo(function WslDriveUncConversionDia
   const request = readRequest(modalData)
   const drivePath = typeof modalData.drivePath === 'string' ? modalData.drivePath : null
   const onRemove = typeof modalData.onRemove === 'function' ? modalData.onRemove : null
-  const { step, convert } = useWslDriveUncConversion(request, drivePath, true)
+  const { step, convert, linkedWorktrees } = useWslDriveUncConversion(request, drivePath, true)
   const busy = step.kind === 'converting'
   if (!request || !drivePath) {
     return null
@@ -58,16 +58,22 @@ const WslDriveUncConversionDialog = React.memo(function WslDriveUncConversionDia
             {t('wslDriveUnc.convert', 'Open at {{drivePath}}', { drivePath })}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'wslDriveUnc.review',
-              'Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along, and paused terminals pick up where they were.',
-              { drivePath }
-            )}
+            {linkedWorktrees
+              ? t(
+                  'wslDriveUnc.reviewWorktreeLinks',
+                  'Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along.',
+                  { drivePath }
+                )
+              : t(
+                  'wslDriveUnc.review',
+                  'Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along, and paused terminals pick up where they were.',
+                  { drivePath }
+                )}
           </DialogDescription>
         </DialogHeader>
-        {step.kind === 'worktrees' ? (
+        {linkedWorktrees ? (
           <DialogWarning className="wrap-anywhere">
-            {wslDriveUncWorktreeLinksMessage(step.paths, t)}
+            {wslDriveUncWorktreeLinksMessage(linkedWorktrees, t)}
           </DialogWarning>
         ) : null}
         {problem?.messages.map((message) => (

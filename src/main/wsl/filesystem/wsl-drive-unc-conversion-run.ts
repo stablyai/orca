@@ -86,8 +86,8 @@ export async function startWslDriveUncConversion(
   if (git.blockers.length > 0) {
     return refused(git.blockers)
   }
-  const linkedWorktrees = git.links.flatMap((link) =>
-    link.kind === 'record' ? [link.to.replace(/\/\.git$/, '').replace(/\//g, '\\')] : []
+  const linkedWorktrees = git.links.map((link) =>
+    link.record.to.replace(/\/\.git$/, '').replace(/\//g, '\\')
   )
   if (linkedWorktrees.length > 0 && !request.acceptWorktreeLinks) {
     return { outcome: 'confirm-worktree-links', paths: linkedWorktrees }
@@ -208,8 +208,13 @@ async function windowsGitPlan(
   for (const { repoId, path } of gitRepos) {
     const plan = await planWslDriveUncWorktreeLinks(deps, path)
     links.push(...plan.links)
-    if (plan.untranslatable.length > 0) {
-      blockers.push({ kind: 'wsl-authored-worktrees', repoId, paths: plan.untranslatable })
+    if (plan.blocked.length > 0) {
+      blockers.push({
+        kind: 'wsl-authored-worktrees',
+        repoId,
+        paths: plan.blocked.map((record) => record.path),
+        records: plan.blocked
+      })
     }
   }
   return { blockers, links }

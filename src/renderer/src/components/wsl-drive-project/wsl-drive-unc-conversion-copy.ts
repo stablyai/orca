@@ -1,6 +1,7 @@
 /** Plain-language copy for why a UNC Windows-drive project can't be converted right now. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import type { WslWorktreeRepairBlockedRecord } from '../../../../shared/wsl-move/wsl-worktree-repair-types'
 import type {
   WslDriveUncConversionBlocker,
   WslDriveUncConversionResult
@@ -30,7 +31,12 @@ export function wslDriveUncConversionRetryable(result: WslDriveUncConversionProb
     result.outcome !== 'refused' ||
     result.blockers.every(
       (blocker) =>
-        blocker.kind === 'drive-mounts-unreadable' || blocker.kind === 'windows-git-missing'
+        blocker.kind === 'drive-mounts-unreadable' ||
+        blocker.kind === 'windows-git-missing' ||
+        // Stale or unreadable worktree records are fixed from Windows, then retried.
+        (blocker.kind === 'wsl-authored-worktrees' &&
+          !!blocker.records?.length &&
+          blocker.records.every((record) => record.reason !== 'out-of-reach'))
     )
   )
 }
@@ -42,11 +48,7 @@ export function wslDriveUncConversionMessages(
 ): string[] {
   switch (result.outcome) {
     case 'refused':
-      return result.blockers.map(
-        (blocker) =>
-          (context.offline ? offlineBlockerMessage(blocker, drivePath, context.distro) : null) ??
-          blockerMessage(blocker, drivePath, context.distro)
-      )
+      return result.blockers.flatMap((blocker) => refusalMessages(blocker, drivePath, context))
     case 'terminals-blocked':
       return [
         translate(
@@ -62,6 +64,70 @@ export function wslDriveUncConversionMessages(
         )
       ]
   }
+}
+
+function refusalMessages(
+  blocker: WslDriveUncConversionBlocker,
+  drivePath: string,
+  context: WslDriveUncCopyContext
+): string[] {
+  if (blocker.kind !== 'wsl-authored-worktrees' || !blocker.records?.length) {
+    return [singleMessage(blocker, drivePath, context)]
+  }
+  const pathsFor = (reason: WslWorktreeRepairBlockedRecord['reason']): string =>
+    (blocker.records ?? [])
+      .filter((record) => record.reason === reason)
+      .map((record) => record.path)
+      .join(', ')
+  const messages: string[] = []
+  const missing = pathsFor('missing')
+  if (missing) {
+    messages.push(
+      translate(
+        'wslDriveUnc.worktrees.missing',
+        'These workspace folders no longer exist: {{paths}}. Run git worktree prune from Windows in {{drivePath}}, then try again.',
+        { paths: missing, drivePath }
+      )
+    )
+  }
+  const unreadable = pathsFor('unreadable')
+  if (unreadable) {
+    messages.push(
+      translate(
+        'wslDriveUnc.worktrees.unreadable',
+        'Orca couldn’t read these workspace folders: {{paths}}. Check that their drive is available, then try again.',
+        { paths: unreadable }
+      )
+    )
+  }
+  const otherRepo = pathsFor('other-repo')
+  if (otherRepo) {
+    messages.push(
+      translate(
+        'wslDriveUnc.worktrees.otherRepo',
+        'These workspace folders now belong to another repository: {{paths}}. Fix or remove them with Git for Windows, then try again.',
+        { paths: otherRepo }
+      )
+    )
+  }
+  const outOfReach = pathsFor('out-of-reach')
+  return outOfReach
+    ? [
+        ...messages,
+        singleMessage({ ...blocker, paths: outOfReach.split(', ') }, drivePath, context)
+      ]
+    : messages
+}
+
+function singleMessage(
+  blocker: WslDriveUncConversionBlocker,
+  drivePath: string,
+  context: WslDriveUncCopyContext
+): string {
+  return (
+    (context.offline ? offlineBlockerMessage(blocker, drivePath, context.distro) : null) ??
+    blockerMessage(blocker, drivePath, context.distro)
+  )
 }
 
 /** Offline wording where the usual copy offers a step that needs WSL; null keeps the usual copy. */

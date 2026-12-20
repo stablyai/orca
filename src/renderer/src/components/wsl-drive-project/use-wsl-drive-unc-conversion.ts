@@ -13,7 +13,8 @@ import {
 export type WslDriveUncConversionStep =
   | { kind: 'idle' }
   | { kind: 'review' }
-  | { kind: 'converting' }
+  /** `worktrees`: the WSL Git worktrees the user agreed to point at Windows paths. */
+  | { kind: 'converting'; worktrees?: string[] }
   /** WSL Git worktrees the conversion points at Windows paths; the next convert accepts them. */
   | { kind: 'worktrees'; paths: string[] }
   | { kind: 'problem'; messages: string[]; retry: boolean }
@@ -30,6 +31,8 @@ export function useWslDriveUncConversion(
   step: WslDriveUncConversionStep
   setStep: (step: WslDriveUncConversionStep) => void
   convert: () => Promise<void>
+  /** The WSL Git worktrees this conversion points at Windows paths, once main named them. */
+  linkedWorktrees: string[] | null
 } {
   const t = useTranslate()
   const [step, setStep] = useState<WslDriveUncConversionStep>({ kind: 'idle' })
@@ -37,11 +40,14 @@ export function useWslDriveUncConversion(
     if (!request || !drivePath) {
       return
     }
-    const acceptWorktreeLinks = step.kind === 'worktrees'
-    setStep({ kind: 'converting' })
+    const worktrees = step.kind === 'worktrees' ? step.paths : undefined
+    setStep({ kind: 'converting', worktrees })
     let result: WslDriveUncConversionResult
     try {
-      result = await window.api.wslDriveUnc.convert({ ...request, acceptWorktreeLinks })
+      result = await window.api.wslDriveUnc.convert({
+        ...request,
+        acceptWorktreeLinks: worktrees !== undefined
+      })
     } catch {
       setStep({ kind: 'idle' })
       toast.error(t('wslDriveUnc.failed', 'Orca could not convert this project.'))
@@ -66,5 +72,11 @@ export function useWslDriveUncConversion(
       retry: wslDriveUncConversionRetryable(result)
     })
   }
-  return { step, setStep, convert }
+  const linkedWorktrees =
+    step.kind === 'worktrees'
+      ? step.paths
+      : step.kind === 'converting'
+        ? (step.worktrees ?? null)
+        : null
+  return { step, setStep, convert, linkedWorktrees }
 }

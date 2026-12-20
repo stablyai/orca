@@ -23,7 +23,7 @@ export function WslDriveUncConversionRow({
   const drivePath = distro ? wslUncDrivePathToWindows(repo.path, distro) : null
   // Offline, the refusal copy never suggests keeping the project on WSL.
   const offline = useWslBridgeOfflineSubject(repo) !== null
-  const { step, setStep, convert } = useWslDriveUncConversion(
+  const { step, setStep, convert, linkedWorktrees } = useWslDriveUncConversion(
     distro ? { distro, repoIds: [repo.id] } : null,
     drivePath,
     offline
@@ -65,17 +65,23 @@ export function WslDriveUncConversionRow({
       ) : null}
       {step.kind === 'review' || step.kind === 'converting' || step.kind === 'worktrees' ? (
         <div className="space-y-2">
-          {step.kind === 'worktrees' ? (
+          {linkedWorktrees ? (
             <p className="text-xs text-muted-foreground wrap-anywhere">
-              {wslDriveUncWorktreeLinksMessage(step.paths, t)}
+              {wslDriveUncWorktreeLinksMessage(linkedWorktrees, t)}
             </p>
           ) : null}
           <p className="text-xs text-muted-foreground">
-            {t(
-              'wslDriveUnc.review',
-              'Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along, and paused terminals pick up where they were.',
-              { drivePath }
-            )}
+            {linkedWorktrees
+              ? t(
+                  'wslDriveUnc.reviewWorktreeLinks',
+                  'Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along.',
+                  { drivePath }
+                )
+              : t(
+                  'wslDriveUnc.review',
+                  'Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along, and paused terminals pick up where they were.',
+                  { drivePath }
+                )}
           </p>
           <div className="flex justify-end gap-2">
             <Button

@@ -30110,7 +30110,13 @@
       "mixed": "Einige Ordner dieses Projekts liegen in WSL, nicht auf einem Windows-Laufwerk, daher kann Orca es nicht unter {{drivePath}} öffnen. Du kannst es aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
       "notDriveMount": "In {{distro}} ist dieser Ordner nicht von {{drivePath}} eingebunden, daher kann Orca ihn dort nicht öffnen. Du kannst ihn aus Orca entfernen. Deine Dateien bleiben, wo sie sind."
     },
-    "worktreeLinks": "WSL Git hat diese Workspaces erstellt: {{paths}}. Beim Konvertieren zeigen sie auf Windows-Pfade, daher kann git in WSL-Terminals sie danach nicht mehr verwenden, wie bei Workspaces, die Git für Windows erstellt, und entfernt sie möglicherweise."
+    "worktreeLinks": "WSL Git hat diese Workspaces erstellt: {{paths}}. Beim Konvertieren zeigen sie auf Windows-Pfade, daher kann git in WSL-Terminals sie danach nicht mehr verwenden, wie bei Workspaces, die Git für Windows erstellt, und entfernt sie möglicherweise.",
+    "worktrees": {
+      "missing": "Diese Workspace-Ordner existieren nicht mehr: {{paths}}. Führe unter Windows in {{drivePath}} git worktree prune aus und versuche es dann erneut.",
+      "unreadable": "Orca konnte diese Workspace-Ordner nicht lesen: {{paths}}. Prüfe, ob ihr Laufwerk verfügbar ist, und versuche es dann erneut.",
+      "otherRepo": "Diese Workspace-Ordner gehören jetzt zu einem anderen Repository: {{paths}}. Korrigiere oder entferne sie mit Git für Windows und versuche es dann erneut."
+    },
+    "reviewWorktreeLinks": "Orca pausiert die Terminals dieses Projekts, startet neu und öffnet es unter {{drivePath}} erneut. Tabs, Terminals mit ihrem Verlauf, Chats und Einstellungen werden übernommen."
   },
   "native": {
     "about": {

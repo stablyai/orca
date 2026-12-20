@@ -1,5 +1,6 @@
 /** Converting a UNC Windows-drive project to its drive path (D1c); desktop-only IPC. */
 import type { WslMoveBlocker } from './wsl-move-driver-types'
+import type { WslWorktreeRepairBlockedRecord } from './wsl-worktree-repair-types'
 
 export type WslDriveUncConversionRequest = {
   distro: string
@@ -10,13 +11,17 @@ export type WslDriveUncConversionRequest = {
   acceptWorktreeLinks?: boolean
 }
 
-/** A WSL Git worktree link D1c rewrites: `file` holds `from`, and is rewritten to `to`. */
+/** One side of a WSL Git worktree link D1c rewrites: `file` holds `from`, rewritten to `to`. */
+export type WslDriveUncWorktreeLinkSide = { file: string; from: string; to: string }
+
+/**
+ * A linked worktree's two links, rewritten together or not at all: `record` is
+ * `<commonDir>/worktrees/<id>/gitdir`; `worktree` is the folder's `.git`, null when it already
+ * resolves for Git for Windows (relative).
+ */
 export type WslDriveUncWorktreeLink = {
-  /** `record`: `<commonDir>/worktrees/<id>/gitdir`; `worktree`: the worktree's `.git` file. */
-  kind: 'record' | 'worktree'
-  file: string
-  from: string
-  to: string
+  record: WslDriveUncWorktreeLinkSide
+  worktree: WslDriveUncWorktreeLinkSide | null
 }
 
 export type WslDriveUncConversionBlocker =
@@ -38,7 +43,13 @@ export type WslDriveUncConversionBlocker =
   /** The distro's mounts couldn't be read (failed or timed out); retrying may work. */
   | { kind: 'drive-mounts-unreadable' }
   /** WSL Git made these worktrees, and their folders aren't on a Windows drive pointing back at the repo. */
-  | { kind: 'wsl-authored-worktrees'; repoId: string; paths: string[] }
+  | {
+      kind: 'wsl-authored-worktrees'
+      repoId: string
+      paths: string[]
+      /** Why each can't be taken over; absent from older hosts. */
+      records?: WslWorktreeRepairBlockedRecord[]
+    }
   /** Its saved state can't be re-keyed; `cause` is optional for older hosts. */
   | {
       kind: 'state-conflict'

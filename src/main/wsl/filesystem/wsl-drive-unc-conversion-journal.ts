@@ -132,7 +132,7 @@ function parseWslDriveUncConversion(value: unknown): WslDriveUncConversion {
     phase: WSL_DRIVE_UNC_CONVERSION_PHASES.find((phase) => phase === value.phase) ?? 'prepared',
     worktreeIds: value.worktreeIds.map((pair: [string, string]) => [pair[0], pair[1]]),
     ...(isWorktreeLinkList(value.worktreeLinks)
-      ? { worktreeLinks: value.worktreeLinks.map((link) => ({ ...link })) }
+      ? { worktreeLinks: structuredClone(value.worktreeLinks) }
       : {}),
     rewrittenStores: [...value.rewrittenStores],
     createdAt: value.createdAt,
@@ -144,16 +144,18 @@ function isText(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
 }
 
+function isLinkSide(value: unknown): boolean {
+  return isRecord(value) && isText(value.file) && isText(value.from) && isText(value.to)
+}
+
 function isWorktreeLinkList(value: unknown): value is WslDriveUncWorktreeLink[] {
   return (
     Array.isArray(value) &&
     value.every(
       (link) =>
         isRecord(link) &&
-        (link.kind === 'record' || link.kind === 'worktree') &&
-        isText(link.file) &&
-        isText(link.from) &&
-        isText(link.to)
+        isLinkSide(link.record) &&
+        (link.worktree === null || isLinkSide(link.worktree))
     )
   )
 }
