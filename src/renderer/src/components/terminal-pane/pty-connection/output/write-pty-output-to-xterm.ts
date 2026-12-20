@@ -121,7 +121,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
       : baseOnParsed
     const latencySensitive =
       !foreground ||
-      opts?.hiddenStartupRendererQuery === true ||
+      parseHiddenStartupOutput ||
       synchronizedFrameLatencySensitive ||
       session.isLatencySensitiveForegroundOutput(data)
     writeTerminalOutput(session.pane.terminal, data, {

@@ -1,5 +1,6 @@
 import type { ImageAddon } from '@xterm/addon-image'
 import type { Terminal } from '@xterm/xterm'
+import { SIXEL_READ_QUERIES_RE } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import type { KittyFileRequest } from './terminal-kitty-file-reader'
 import { readTerminalKittyFile } from './terminal-kitty-file-reader'
 import { refreshTerminalDa1Owner } from '../terminal-protocol/terminal-da1-ownership'
@@ -22,6 +23,21 @@ const imageRepaintByPane = new WeakMap<ManagedPaneInternal, { dispose(): void }>
 
 export function terminalRendersInlineImages(terminal: Terminal): boolean {
   return terminalsRenderingInlineImages.has(terminal)
+}
+
+export function answerSixelReadQueries(terminal: Terminal, data: string): void {
+  const addon = terminalsRenderingInlineImages.get(terminal)
+  // Call the pinned addon's read handler now. A queued write can lose its reply to reveal replay.
+  if (
+    !addon ||
+    !('_xtermGraphicsAttributes' in addon) ||
+    typeof addon._xtermGraphicsAttributes !== 'function'
+  ) {
+    return
+  }
+  for (const [, item, action] of data.matchAll(SIXEL_READ_QUERIES_RE)) {
+    addon._xtermGraphicsAttributes([Number(item), Number(action)])
+  }
 }
 
 export function terminalHasStoredInlineImages(terminal: Terminal): boolean {

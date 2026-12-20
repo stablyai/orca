@@ -3,9 +3,9 @@ import { parseTerminalOscColorQuery } from './terminal-osc-color-reply'
 
 export const HIDDEN_STARTUP_RENDERER_QUERY_PENDING_CHARS = 64
 
-const SIXEL_READ_QUERY_PATTERN = '\\u001b\\[\\?[12];1(?:;0){0,2}S'
-const SIXEL_READ_QUERY_RE = new RegExp(`^${SIXEL_READ_QUERY_PATTERN}$`)
-const SIXEL_READ_QUERIES_RE = new RegExp(SIXEL_READ_QUERY_PATTERN, 'g')
+// Only the owning pane can answer. Generic drop recovery can have a remote responder.
+const SIXEL_READ_QUERY_PATTERN = '\\u001b\\[\\?([12]);([14])(?:;0){0,2}S'
+export const SIXEL_READ_QUERIES_RE = new RegExp(SIXEL_READ_QUERY_PATTERN, 'g')
 
 export function extractSixelReadQueries(data: string, maxChars: number): string {
   if (!data.includes('\x1b[?')) {
@@ -175,10 +175,7 @@ export function isStatelessRendererReplyCsiQuery(sequence: string): boolean {
     return true
   }
   return (
-    sequence === '\x1b[5n' ||
-    sequence === '\x1b[>q' ||
-    isTerminalPixelSizeQuerySequence(sequence) ||
-    SIXEL_READ_QUERY_RE.test(sequence)
+    sequence === '\x1b[5n' || sequence === '\x1b[>q' || isTerminalPixelSizeQuerySequence(sequence)
   )
 }
 

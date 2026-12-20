@@ -1,3 +1,4 @@
+import { answerSixelReadQueries } from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
 import * as unhideCoverage from '../output-restore/hidden-unhide-snapshot-coverage'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
@@ -110,7 +111,7 @@ export function bindModelRestoreNeededSubscription(
         () => session.agentCompletionCoordinator.observeHiddenOutputActivity(),
         (data) => {
           if (ownsView(ptyId)) {
-            session.salvageRendererQueriesFromDiscardedRestoreData(data)
+            answerSixelReadQueries(session.pane.terminal, data)
           }
         }
       )
