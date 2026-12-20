@@ -69,7 +69,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
       setBundle(nextBundle)
       setPreviewOpened(false)
       setTicketId(null)
-      toast.success(
+      announce(
         translate(
           'auto.components.settings.PrivacyDiagnosticsSection.a2b3505c77',
           'Review file created'
@@ -89,7 +89,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         setCollecting(false)
       }
     }
-  }, [])
+  }, [announce])
 
   const handleOpenPreview = useCallback(async (): Promise<void> => {
     if (!bundle) {
@@ -102,7 +102,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         return
       }
       setPreviewOpened(true)
-      toast.success(
+      announce(
         translate(
           'auto.components.settings.PrivacyDiagnosticsSection.db3228e01a',
           'Review file opened'
@@ -122,7 +122,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         setOpeningPreview(false)
       }
     }
-  }, [bundle])
+  }, [announce, bundle])
 
   const handleUploadBundle = useCallback(async (): Promise<void> => {
     if (!bundle) {

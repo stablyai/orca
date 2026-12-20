@@ -102,6 +102,7 @@ export function createWorkspaceTabCloseCommands({
                 // Consent belongs to this attempt; a reused tab ID must not inherit its dialog.
                 terminalTabId: createBrowserUuid(),
                 copyKind: 'chat-agent',
+                agent: chat.agentSessionAgent,
                 worktreeId,
                 chat: { label: savedName ?? chat.label, owner },
                 onConfirm: confirmed,
