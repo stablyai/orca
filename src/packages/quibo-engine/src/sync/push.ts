@@ -198,12 +198,18 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> 
     }
   }
   // Last, so the history reads edit first, then what happened to it.
-  // A goal has no history to write to; its conflict is only returned.
-  for (const { ticketId, ...data } of conflicts.filter((conflict) => conflict.ticketId)) {
+  // A goal is no ticket, so its event carries the goal id in `data`.
+  for (const { ticketId, ...data } of conflicts) {
     await tx.query(
       `INSERT INTO events (id, ticket_id, author, type, data)
-       VALUES ($1, $2, $3, 'ticket.conflict', $4)`,
-      [randomUUID(), ticketId, JSON.stringify(await signedAuthor(tx, author)), JSON.stringify(data)]
+       VALUES ($1, $2, $3, $4, $5)`,
+      [
+        randomUUID(),
+        ticketId,
+        JSON.stringify(await signedAuthor(tx, author)),
+        ticketId ? 'ticket.conflict' : 'goal.conflict',
+        JSON.stringify(data)
+      ]
     )
   }
   return conflicts
