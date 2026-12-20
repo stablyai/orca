@@ -78,8 +78,9 @@ async function write(local: Database, position: number, batch: Batch): Promise<b
   return local.transaction(async (tx) => {
     await tx.query(`SELECT set_config('quibo.applying', 'on', true)`)
     // Waits out local edits in flight, so their outbox rows are visible below.
+    // EXCLUSIVE also waits out rows locked for a later write, which would otherwise deadlock.
     await tx.query(
-      `LOCK TABLE tickets, goals, milestone_tickets, ${RECORD_TABLES} IN SHARE ROW EXCLUSIVE MODE`
+      `LOCK TABLE tickets, goals, milestone_tickets, ${RECORD_TABLES} IN EXCLUSIVE MODE`
     )
     const [state] = await tx.query<{ position: number }>(
       'SELECT position FROM sync_state FOR UPDATE'

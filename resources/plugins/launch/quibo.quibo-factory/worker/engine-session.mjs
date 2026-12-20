@@ -32,10 +32,16 @@ const fail = (error) => ({ ok: false, error })
 
 export function registerEngineSession(orca, engine) {
   orca.panels.handle('engine-open-session', async (input) => {
+    // Card ids repeat across organisations.
+    const switched = async () => (await engine.organisation()) !== input?.organisation
+    const changed = () => fail('The organisation changed. Refresh and try again.')
     try {
       const client = await engine.client()
       if (!client) {
         return fail('Set the engine URL in settings to watch remote runs')
+      }
+      if (await switched()) {
+        return changed()
       }
       const [tickets, projects] = await Promise.all([client.tickets.list(), client.members.projects()])
       const ticket = tickets.find((candidate) => engineCardId(candidate) === input?.ticketId)
@@ -47,6 +53,10 @@ export function registerEngineSession(orca, engine) {
       const run = findRemoteRun(ticket, project, workspaces)
       if (!run) {
         return fail('No workspace for this run on an SSH host. Add the Mac mini and its project.')
+      }
+      // The user can switch while the run is being looked up.
+      if (await switched()) {
+        return changed()
       }
       const { terminalId } = await orca.host.call('terminal.create', {
         workspaceId: run.workspaceId,

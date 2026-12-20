@@ -108,8 +108,8 @@ export default function InboxPanel() {
   return (
     <Stack gap="md">
       <OrgSwitcher />
-      <Row justify="between">
-        <Row gap="xs">
+      <Row justify="between" wrap>
+        <Row gap="xs" align="center" wrap>
           <Heading>Inbox</Heading>
           {unread > 0 ? <Badge tone="accent">{`${unread} unread`}</Badge> : null}
           <RouterStatus />

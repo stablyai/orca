@@ -11,7 +11,15 @@ import {
   type TicketService,
   type TicketStatus
 } from '../contracts'
-import { forbid, requireCreate, requireRead, requireText, requireWrite } from './access'
+import {
+  forbid,
+  requireCreate,
+  requireMultiLine,
+  requireRead,
+  requireSingleLine,
+  requireText,
+  requireWrite
+} from './access'
 import { toEvent, type EventRow } from './event-store'
 
 const STATUSES: readonly TicketStatus[] = [
@@ -95,7 +103,10 @@ async function load(db: Queryable, ticketId: Id): Promise<Ticket> {
 
 async function checkFields(db: Queryable, fields: TicketChanges): Promise<void> {
   if (fields.title !== undefined) {
-    requireText(fields.title, 'title')
+    requireSingleLine(requireText(fields.title, 'title'), 'title')
+  }
+  if (fields.body !== undefined) {
+    requireMultiLine(fields.body, 'body')
   }
   if (fields.status !== undefined && !STATUSES.includes(fields.status)) {
     throw new EngineError('invalid', 'Unknown status')
@@ -226,7 +237,7 @@ export function createTicketService(context: EngineContext): TicketService {
       })
     },
     async comment(actor, ticketId, body, id = randomUUID()) {
-      requireText(body, 'body')
+      requireMultiLine(requireText(body, 'body'), 'body')
       return context.db.transaction(async (tx) => {
         await requireWrite(tx, actor, ticketId, now())
         await load(tx, ticketId)

@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Build an unsigned Quibo.app from this checkout and install it to ~/Applications.
+# Build an unsigned Quibo.app from this checkout; install it, or package a .dmg and .zip.
 set -euo pipefail
 
-usage="Usage: scripts/build-local-mac.sh [--dry-run]"
+usage="Usage: scripts/build-local-mac.sh [--package] [--dry-run]"
 dry_run=0
-case "${1:-}" in
-  "") ;;
-  --dry-run) dry_run=1 ;;
-  -h | --help) echo "$usage"; exit 0 ;;
-  *) echo "$usage" >&2; exit 2 ;;
-esac
+package=0
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) dry_run=1 ;;
+    --package) package=1 ;;
+    -h | --help) echo "$usage"; exit 0 ;;
+    *) echo "$usage" >&2; exit 2 ;;
+  esac
+done
 
 [[ "$(uname -s)" == Darwin ]] || { echo "This script only runs on macOS." >&2; exit 1; }
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -42,9 +45,10 @@ check_not_running() {
 unset ORCA_MAC_RELEASE ORCA_MAC_HOURLY ORCA_MAC_ADHOC CSC_LINK
 export CSC_NAME=- CSC_IDENTITY_AUTO_DISCOVERY=false
 
-check_not_running
+((package)) || check_not_running
 
 run pnpm install --frozen-lockfile
+run pnpm -C mobile install --frozen-lockfile
 run pnpm run build:desktop:assets
 run pnpm run build:native
 run pnpm run ensure:electron-runtime
@@ -64,6 +68,13 @@ run pnpm exec electron-builder --config config/electron-builder.config.cjs \
   --mac dir "--$arch" --publish never -c.mac.identity=null
 # arm64 refuses to launch a bundle without at least an ad-hoc signature.
 run codesign --force --deep --sign - "$built_app"
+
+if ((package)); then
+  run pnpm exec electron-builder --config config/electron-builder.config.cjs \
+    --mac dmg zip "--$arch" --prepackaged "$built_app" --publish never -c.mac.identity=null
+  ((dry_run)) || echo "Packaged .dmg and .zip in $PWD/dist"
+  exit 0
+fi
 
 check_not_running
 run mkdir -p "$HOME/Applications"

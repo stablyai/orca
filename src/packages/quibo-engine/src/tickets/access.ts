@@ -13,6 +13,29 @@ export function requireText(value: unknown, field: string): string {
   return value
 }
 
+// Postgres rejects NUL with an opaque error, so refuse control characters up front.
+export function requireSingleLine(value: string, field: string): void {
+  if (/\p{Cc}/u.test(value)) {
+    throw new EngineError('invalid', `${field} cannot contain control characters, tabs or newlines`)
+  }
+}
+
+const BODY_CONTROLS = /[^\P{Cc}\t\n\r]/u
+
+/** Agent output is cleaned, not refused: a person cannot retype it. */
+export function stripControls(value: string): string {
+  return value.replace(new RegExp(BODY_CONTROLS, 'gu'), '')
+}
+
+export function requireMultiLine(value: string, field: string): void {
+  if (BODY_CONTROLS.test(value)) {
+    throw new EngineError(
+      'invalid',
+      `${field} cannot contain control characters other than tabs and newlines`
+    )
+  }
+}
+
 /** A cloud runner's tickets are the ones its machine holds a live claim on. */
 async function holdsClaim(db: Queryable, actor: Actor, ticketId: Id, now: Date): Promise<boolean> {
   const rows = await db.query(

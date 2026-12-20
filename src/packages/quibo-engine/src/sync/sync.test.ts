@@ -50,6 +50,23 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync between central and local', ()
     await Promise.all(temps.splice(0).map((temp) => temp.drop()))
   })
 
+  it('lets a machine write a ticket it has locked while a pull applies changes to it', async () => {
+    const { id } = await central.tickets.create(owner, { projectId, title: 'start' })
+    await sync()
+    await central.tickets.update(owner, id, 1, { title: 'central title' })
+
+    let pulled: Promise<unknown> | undefined
+    await local.db.transaction(async (tx) => {
+      await tx.query('SELECT 1 FROM tickets WHERE id = $1 FOR NO KEY UPDATE', [id])
+      pulled = sync()
+      await expect
+        .poll(() => local.db.query('SELECT 1 FROM pg_locks WHERE NOT granted'))
+        .not.toHaveLength(0)
+      await tx.query('UPDATE tickets SET body = body WHERE id = $1', [id])
+    })
+    await pulled
+  })
+
   it('pushes offline work once, keeping ids and taking central numbers', async () => {
     await central.tickets.create(owner, { projectId, title: 'on central' })
     const offline = await local.tickets.create(owner, { projectId, title: 'offline' })

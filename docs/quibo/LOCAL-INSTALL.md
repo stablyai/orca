@@ -17,7 +17,7 @@ If you also use Orca, both apps read and write the same data. Back it up before 
 
 ## 1. One-time setup
 
-Install [Git](https://git-scm.com/), [Node.js 24](https://nodejs.org/), [pnpm](https://pnpm.io/installation) and [Bun](https://bun.sh/) (version in [`config/.bun-version`](../../config/.bun-version)).
+Install [Git](https://git-scm.com/), [Node.js 24](https://nodejs.org/), [pnpm](https://pnpm.io/installation), [Rust](https://rustup.rs) (stable) and [Bun](https://bun.sh/) (version in [`config/.bun-version`](../../config/.bun-version)).
 
 On macOS, also run:
 
@@ -49,7 +49,7 @@ pnpm -C mobile install --frozen-lockfile
 
 **macOS**
 
-Nothing else to build here. [`scripts/build-local-mac.sh`](../../scripts/build-local-mac.sh) builds and installs in [step 3](#3-back-up-then-install). It does not install the `mobile` dependencies, so run the second command above first.
+Nothing else to build here. [`scripts/build-local-mac.sh`](../../scripts/build-local-mac.sh) builds and installs in [step 3](#3-back-up-then-install). For a `.dmg` and `.zip` instead, see [BUILD-MAC.md](BUILD-MAC.md).
 
 **Linux**
 
@@ -90,7 +90,7 @@ Move the old app away before you run the script: it replaces `~/Applications/Qui
 The script:
 
 - stops if the Quibo in `~/Applications` is running
-- installs the root dependencies and builds for your Mac's processor only
+- installs the root and `mobile` dependencies and builds for your Mac's processor only
 - ad-hoc signs the app and installs it to `~/Applications/Quibo.app`
 
 The app version includes the commit it was built from. To preview without building or installing, run `scripts/build-local-mac.sh --dry-run`.

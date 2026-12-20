@@ -4,6 +4,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import { EngineError, type Actor, type Claim, type EngineContext } from '../contracts'
 import { writeOwnerOnlyFile } from '../service/env-file'
+import { stripControls } from '../tickets/access'
 import { setTicketStatusWhileClaimed } from './ticket-status'
 
 const entrySchema = z.discriminatedUnion('kind', [
@@ -88,7 +89,9 @@ async function send(context: EngineContext, entry: Entry, sent: () => void): Pro
     return
   }
   if (comment) {
-    await context.tickets.comment(actor, claim.ticketId, comment.body, comment.id)
+    // Files written by an older engine may still hold raw agent output.
+    const body = stripControls(comment.body)
+    await context.tickets.comment(actor, claim.ticketId, body, comment.id)
   }
   if (status) {
     await setTicketStatusWhileClaimed(context, actor, claim, status.status, status.reason)

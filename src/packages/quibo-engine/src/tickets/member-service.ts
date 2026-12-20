@@ -8,7 +8,7 @@ import {
   type Queryable,
   type Role
 } from '../contracts'
-import { forbid, requireManager, requireText } from './access'
+import { forbid, requireManager, requireSingleLine, requireText } from './access'
 
 const ROLES: readonly Role[] = ['owner', 'admin', 'member', 'viewer', 'cloud-runner']
 
@@ -84,7 +84,7 @@ export function createMemberService(context: EngineContext): MemberService {
     },
     async add(actor, name, role) {
       requireManager(actor)
-      requireText(name, 'name')
+      requireSingleLine(requireText(name, 'name'), 'name')
       checkRole(role)
       if (role === 'owner' && actor.role !== 'owner') {
         forbid('Only an owner can add an owner')
@@ -228,7 +228,7 @@ export function createMemberService(context: EngineContext): MemberService {
     },
     async addProject(actor, project) {
       requireManager(actor)
-      requireText(project.name, 'name')
+      requireSingleLine(requireText(project.name, 'name'), 'name')
       return context.db.transaction(async (tx) => {
         const [row] = await tx.query<ProjectRow>(
           `INSERT INTO projects (id, name, repo, folder, created_at)

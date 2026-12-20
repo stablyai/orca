@@ -73,3 +73,23 @@ export async function setTicketStatus(
     }
   }
 }
+
+/** A status read misses a reopen that an approval or a later write has already covered. */
+export async function countPersonReopens(
+  context: EngineContext,
+  actor: Actor,
+  ticketId: string
+): Promise<number> {
+  const history = await context.tickets.history(actor, ticketId)
+  return history.filter(({ type, author, data }) => {
+    const { changes } = data
+    return (
+      type === 'ticket.updated' &&
+      author.kind === 'person' &&
+      typeof changes === 'object' &&
+      changes !== null &&
+      'status' in changes &&
+      changes.status === 'open'
+    )
+  }).length
+}
