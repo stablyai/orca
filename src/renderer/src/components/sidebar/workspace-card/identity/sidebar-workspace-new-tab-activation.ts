@@ -1,6 +1,10 @@
 import { useAppStore } from '@/store/index'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
+import {
+  isActiveSidebarWorkspace,
+  type ActiveSidebarWorkspace
+} from '../../../../../../shared/sidebar-list/selection/active-workspace'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -21,6 +25,7 @@ export function canShowWorkspaceNewTabQuickAction(args: {
   isArchived: boolean
   isRuntimeUnreachable: boolean
   showDeleteQuickAction: boolean
+  workspaceIdActiveOnOtherHost: boolean
 }): boolean {
   // Why: yield the trailing slot to Option-delete and omit rows that cannot open a tab in this window.
   return (
@@ -31,7 +36,33 @@ export function canShowWorkspaceNewTabQuickAction(args: {
     !args.isRenaming &&
     !args.isArchived &&
     !args.isRuntimeUnreachable &&
-    !args.showDeleteQuickAction
+    !args.showDeleteQuickAction &&
+    // Why: the shared menu resolves this ID through the active selection, so it would show the other host's options.
+    !args.workspaceIdActiveOnOtherHost
+  )
+}
+
+/** The host the card's tab must open on: the worktree's stamp, else its repo's. */
+export function resolveSidebarCardExecutionHostId(
+  worktree: Pick<Worktree, 'hostId'>,
+  repo: Repo | undefined
+): ExecutionHostId | undefined {
+  return worktree.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)
+}
+
+/** True when this card's worktree ID is the active workspace, but on a different host than the card's. */
+export function isWorkspaceIdActiveOnOtherHost(
+  worktree: Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId'>,
+  cardHostId: ExecutionHostId | undefined,
+  active: ActiveSidebarWorkspace
+): boolean {
+  return (
+    active.worktreeId === worktree.id &&
+    Boolean(cardHostId) &&
+    Boolean(active.hostId) &&
+    active.hostId !== cardHostId &&
+    // A runtime host serving this SSH worktree is the same machine, not another host.
+    !isActiveSidebarWorkspace(worktree, active)
   )
 }
 
@@ -54,7 +85,7 @@ export function activateWorktreeForSidebarNewTab(args: {
   const { worktree, repo, activationRowKey, onWorktreeCardClick, onImmediateActivate, onActivate } =
     args
   const state = useAppStore.getState()
-  const executionHostId = worktree.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)
+  const executionHostId = resolveSidebarCardExecutionHostId(worktree, repo)
   const alreadyActive =
     state.activeView === 'terminal' &&
     (executionHostId

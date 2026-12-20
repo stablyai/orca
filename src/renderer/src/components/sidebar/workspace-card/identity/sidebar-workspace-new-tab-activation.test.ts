@@ -35,6 +35,7 @@ vi.mock('@/diagnostics/crash-reporting/crash-breadcrumb-recorder', () => ({
 import {
   activateWorktreeForSidebarNewTab,
   canShowWorkspaceNewTabQuickAction,
+  isWorkspaceIdActiveOnOtherHost,
   resolveSidebarNewTabGroupId
 } from './sidebar-workspace-new-tab-activation'
 
@@ -47,7 +48,8 @@ describe('canShowWorkspaceNewTabQuickAction', () => {
     isRenaming: false,
     isArchived: false,
     isRuntimeUnreachable: false,
-    showDeleteQuickAction: false
+    showDeleteQuickAction: false,
+    workspaceIdActiveOnOtherHost: false
   }
 
   it('allows ordinary workspace cards and hides for non-actionable or Option-delete states', () => {
@@ -60,6 +62,52 @@ describe('canShowWorkspaceNewTabQuickAction', () => {
     expect(canShowWorkspaceNewTabQuickAction({ ...base, isRenaming: true })).toBe(false)
     expect(canShowWorkspaceNewTabQuickAction({ ...base, isArchived: true })).toBe(false)
     expect(canShowWorkspaceNewTabQuickAction({ ...base, isRuntimeUnreachable: true })).toBe(false)
+  })
+
+  it('hides while the same worktree ID is active on another host, so the menu never shows that host', () => {
+    expect(canShowWorkspaceNewTabQuickAction({ ...base, workspaceIdActiveOnOtherHost: true })).toBe(
+      false
+    )
+  })
+})
+
+describe('isWorkspaceIdActiveOnOtherHost', () => {
+  const card = makeWorktree({ id: 'repo-1::/wt/b', repoId: 'repo-1', hostId: 'ssh:box' })
+
+  it('flags the same worktree ID active on a different host', () => {
+    expect(
+      isWorkspaceIdActiveOnOtherHost(card, 'ssh:box', { worktreeId: card.id, hostId: 'ssh:other' })
+    ).toBe(true)
+  })
+
+  it('does not flag the card host, another workspace, or an unnamed active host', () => {
+    expect(
+      isWorkspaceIdActiveOnOtherHost(card, 'ssh:box', { worktreeId: card.id, hostId: 'ssh:box' })
+    ).toBe(false)
+    expect(
+      isWorkspaceIdActiveOnOtherHost(card, 'ssh:box', {
+        worktreeId: 'repo-1::/wt/a',
+        hostId: 'ssh:other'
+      })
+    ).toBe(false)
+    expect(
+      isWorkspaceIdActiveOnOtherHost(card, 'ssh:box', { worktreeId: card.id, hostId: null })
+    ).toBe(false)
+  })
+
+  it('treats the runtime host serving this SSH worktree as the same machine', () => {
+    const served = makeWorktree({
+      id: 'repo-1::/wt/b',
+      repoId: 'repo-1',
+      hostId: 'ssh:box',
+      runtimeOwnerEnvironmentId: 'env-1'
+    })
+    expect(
+      isWorkspaceIdActiveOnOtherHost(served, 'ssh:box', {
+        worktreeId: served.id,
+        hostId: 'runtime:env-1'
+      })
+    ).toBe(false)
   })
 })
 

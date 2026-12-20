@@ -3,7 +3,12 @@ import { useWorkspaceReferenceDetails } from '../review/use-workspace-reference-
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { summarizeWorkspaceReviewChecks } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
 import { canShowWorkspaceDeleteQuickAction } from '../../workspace-actions/deletion/workspace-delete-quick-action'
-import { canShowWorkspaceNewTabQuickAction } from '../identity/sidebar-workspace-new-tab-activation'
+import {
+  canShowWorkspaceNewTabQuickAction,
+  isWorkspaceIdActiveOnOtherHost,
+  resolveSidebarCardExecutionHostId
+} from '../identity/sidebar-workspace-new-tab-activation'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useWorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
 import type { ResolvedWorktreeCardProps } from './worktree-card-model'
 import { useWorktreeCardActivationActions } from './use-worktree-card-activation-actions'
@@ -146,6 +151,14 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
       isRuntimeUnreachable,
       isRenaming: foundation.titleRenaming
     })
+  const worktreeIdIsActive = useAppStoreKey('activeWorktreeId', (id) => id === worktree.id)
+  // Read only for the card whose ID is active, so other cards skip host-selection writes.
+  const activeHostForWorktreeId = useAppStoreKeyWhen(
+    worktreeIdIsActive,
+    'activeWorkspaceExecutionHostId',
+    (hostId) => hostId,
+    null
+  )
   const showNewTabQuickAction = canShowWorkspaceNewTabQuickAction({
     affiliateListMode: props.affiliateListMode,
     compactLine,
@@ -154,7 +167,15 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     isRenaming: foundation.titleRenaming,
     isArchived: Boolean(worktree.isArchived),
     isRuntimeUnreachable: foundation.isSshDisconnected || isRuntimeUnreachable,
-    showDeleteQuickAction
+    showDeleteQuickAction,
+    workspaceIdActiveOnOtherHost: isWorkspaceIdActiveOnOtherHost(
+      worktree,
+      resolveSidebarCardExecutionHostId(worktree, repo),
+      {
+        worktreeId: worktreeIdIsActive ? worktree.id : null,
+        hostId: activeHostForWorktreeId
+      }
+    )
   })
   const workspaceActions = useWorktreeCardWorkspaceActions({
     worktree,
