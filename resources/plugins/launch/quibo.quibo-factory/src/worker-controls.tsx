@@ -204,7 +204,7 @@ export function TicketActions({ ticketId }: { ticketId: string }) {
       ) : null}
       {offline ? (
         <Text muted size="sm">
-          Offline: nothing can be changed or launched
+          {state.error ?? 'Offline: nothing can be changed or launched'}
         </Text>
       ) : null}
       {failed?.ticketId === ticketId ? (
