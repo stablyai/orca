@@ -18,6 +18,7 @@ import { useSourceControlScope } from './worktree-scope'
 import { SourceControlViewModeToggle } from './view-mode-toggle'
 import { SourceControlOperationRow } from './panel-operation-row'
 import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
+import { useTaskFolderSourceControlRoute } from './use-task-folder-source-control-route'
 import { ProjectSecretsMissingBanner } from './ProjectSecretsMissingBanner'
 
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
@@ -72,6 +73,12 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
   const embedded = scope !== null
   // A folder card's Graph opens in the folder workspace that shows the card.
   const placementWorkspaceId = scope?.placementWorkspaceId
+  const { activeWorktree } = props
+  const taskFolderRoute = useTaskFolderSourceControlRoute(
+    activeWorktree.taskFolderRoot && (activeWorktree.taskFolderMembers?.length ?? 0) > 1
+      ? { worktreeId: activeWorktree.id, hostId: activeWorktree.hostId }
+      : null
+  )
   const openGraph = (event?: SourceControlRowOpenEvent): void => {
     void openGitGraph(
       currentWorktreeId,
@@ -191,22 +198,33 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
             // Scroll anchoring would re-anchor to a vanished result row and move the stuck filter input.
             !embedded && (filterExpanded || filterQuery.trim()) && '[overflow-anchor:none]'
           )}
-          style={{ paddingBottom: selectedKeys.size > 0 ? 50 : undefined }}
         >
           <ProjectSecretsMissingBanner
             repoId={props.activeWorktree.repoId}
             projectId={props.activeWorktree.projectId}
             hostId={props.activeWorktree.hostId}
           />
-          {props.activeWorktree.taskFolderRoot &&
-          (props.activeWorktree.taskFolderMembers?.length ?? 0) > 1 &&
-          (!props.activeWorktree.hostId || props.activeWorktree.hostId === 'local') ? (
+          {taskFolderRoute && props.activeWorktree.taskFolderRoot ? (
             <TaskFolderUnifiedSourceControl
-              key={props.activeWorktree.id}
-              worktreeId={props.activeWorktree.id}
+              key={JSON.stringify([
+                taskFolderRoute.hostId,
+                props.activeWorktree.id,
+                props.activeWorktree.taskFolderId
+              ])}
+              taskFolderId={props.activeWorktree.taskFolderId}
+              route={taskFolderRoute}
               taskFolderRoot={props.activeWorktree.taskFolderRoot}
               members={props.activeWorktree.taskFolderMembers ?? []}
               anchorCheckoutPath={worktreePath}
+              anchorRetry={
+                model.isCommitting
+                  ? 'commit'
+                  : model.inFlightRemoteOpKind === 'push' ||
+                      model.inFlightRemoteOpKind === 'force_push' ||
+                      model.inFlightRemoteOpKind === 'publish'
+                    ? 'push'
+                    : null
+              }
               anchorContent={
                 <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
               }

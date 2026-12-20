@@ -24,6 +24,7 @@ import {
 } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-speed-tiers'
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import { mobileSessionOptionChoiceCopy } from './mobile-native-chat-session-option-labels'
+import { modelPickerSections } from '../../../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
 import { orderEffortLevels } from '../../../../../../src/shared/agent-session/options/view/effort-level-order'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import { HostUpdateNotice } from '../../../../host-update-notice/HostUpdateNotice'
@@ -53,6 +54,7 @@ export function ModelPill({
   warning,
   icon: Icon,
   leading,
+  leadingElement,
   accessibleName,
   disabled,
   onPress
@@ -62,6 +64,8 @@ export function ModelPill({
   icon?: LucideIcon
   /** Shown before the label, unlike `icon`, which replaces it. */
   leading?: LucideIcon
+  /** Custom leading mark (e.g. a staged agent icon) shown before the label. */
+  leadingElement?: ReactNode
   accessibleName: string
   disabled: boolean
   onPress: () => void
@@ -80,7 +84,14 @@ export function ModelPill({
       disabled={disabled}
       hitSlop={6}
     >
-      {PillIcon ? (
+      {leadingElement ? (
+        <>
+          {warning && !Icon ? (
+            <ShieldAlert size={15} color={colors.statusAmber} strokeWidth={2.2} />
+          ) : null}
+          {leadingElement}
+        </>
+      ) : PillIcon ? (
         <PillIcon
           size={15}
           color={warning ? colors.statusAmber : disabled ? colors.textMuted : colors.textSecondary}
@@ -114,6 +125,7 @@ function TintedValue({ value, color }: { value: string; color: string }): React.
 export function SessionOptionSummaryRow({
   label,
   value,
+  valueIcon,
   subtitle,
   accessibleValue,
   valueColor,
@@ -122,6 +134,7 @@ export function SessionOptionSummaryRow({
 }: {
   label: string
   value: string
+  valueIcon?: ReactNode
   /** Wraps under the label, for context too long for the one-line value. */
   subtitle?: string
   accessibleValue?: string
@@ -135,6 +148,7 @@ export function SessionOptionSummaryRow({
       title={label}
       subtitle={subtitle}
       value={tinted ? undefined : value}
+      valueIcon={tinted ? undefined : valueIcon}
       accessory={tinted}
       navigates={onPress !== undefined}
       onPress={onPress}
@@ -161,6 +175,8 @@ type SelectRowProps = {
   choiceLeading?: (value: string) => ReactNode
   /** Whether search-only choices are revealed; without it they stay off the list. */
   moreChoices?: MoreChoices
+  /** Marks searched legacy model rows with the shared Legacy tag. */
+  showLegacyTag?: boolean
 }
 
 type DescriptorRowsProps = SelectRowProps & {
@@ -269,21 +285,19 @@ export function browsedSelectItems(
   const currentValue = descriptor.fallbackModel ?? kind.currentValue
   const choices =
     descriptor.category === 'thought_level' ? orderEffortLevels(kind.choices) : kind.choices
-  const listed = choices.filter(
-    (choice) =>
-      !choice.hidden || choice.value === currentValue || choice.value === kind.currentValue
-  )
-  const more = moreChoices ? listed.filter((choice) => choice.legacy) : []
-  const folded: SelectListItem[] =
-    more.length > 0 && moreChoices ? [...(moreChoices.shown ? more : []), MORE_CHOICES] : []
-  return [...listed.filter((choice) => !choice.legacy), ...folded]
+  const { rows, legacy } = modelPickerSections({
+    models: choices,
+    current: [currentValue, kind.currentValue],
+    expanded: moreChoices?.shown ?? false
+  })
+  return legacy && moreChoices ? [...rows, ...legacy.rows, MORE_CHOICES] : rows
 }
 
 /** One row of a select's list: a choice, checked when it is the one running, or the More models toggle. */
 export function selectItemRow(
   descriptor: SessionOptionDescriptor,
   item: SelectListItem,
-  { disabled, onSetOption, choiceLeading, moreChoices }: SelectRowProps,
+  { disabled, onSetOption, choiceLeading, moreChoices, showLegacyTag }: SelectRowProps,
   t: Translate
 ): ReactElement {
   if (item === MORE_CHOICES) {
@@ -326,8 +340,12 @@ export function selectItemRow(
     <ListRow
       key={item.value}
       title={copy.label}
+      wrapTitle={descriptor.category === 'model' || descriptor.id === 'model'}
       subtitle={copy.description}
       leading={choiceLeading ? (choiceLeading(item.value) ?? null) : undefined}
+      value={
+        showLegacyTag && item.legacy ? t('chat.sessionOptionRows.legacyTag', 'Legacy') : undefined
+      }
       selected={item.value === marked}
       disabled={disabled || !descriptor.settable}
       onPress={() => onSetOption(item.value)}

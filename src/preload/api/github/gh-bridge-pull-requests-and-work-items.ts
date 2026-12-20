@@ -1,10 +1,14 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { ipcRenderer } from 'electron'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { GitHubReactionContent } from '../../../shared/github/comments/comment-types'
-import type {
-  GitHubPRRefreshCandidate,
-  GitHubPRRefreshEvent,
-  GitHubPRRefreshReason
+import {
+  PR_REFRESH_BACKEND_INCARNATION,
+  PR_REFRESH_BACKEND_READY,
+  type GitHubPRRefreshCandidate,
+  type GitHubPRRefreshEvent,
+  type GitHubPRRefreshReason
 } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type {
@@ -15,9 +19,30 @@ import type { GitHubCreateIssueResult } from '../../../shared/work-items/issue-m
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type { PreloadApi } from '../../api-types'
 
+const prRefreshBackendReadyListeners = new Set<() => void>()
+let prRefreshBackendIncarnation: string | undefined
+let prRefreshBackendStatusVersion = 0
+
+function updatePRRefreshBackendIncarnation(incarnation: string | undefined): void {
+  if (incarnation === prRefreshBackendIncarnation) {
+    return
+  }
+  prRefreshBackendIncarnation = incarnation
+  if (incarnation) {
+    for (const listener of prRefreshBackendReadyListeners) {
+      listener()
+    }
+  }
+}
+
+ipcRenderer.on(PR_REFRESH_BACKEND_READY, (_event, incarnation: string) => {
+  prRefreshBackendStatusVersion += 1
+  updatePRRefreshBackendIncarnation(incarnation)
+})
+
 export const ghPullRequestsAndWorkItemsApi = {
   viewer: () => ipcRenderer.invoke('gh:viewer'),
-  repoSlug: (args: { repoPath: string; repoId?: string }) =>
+  repoSlug: (args: { repoPath: string; repoId?: string; wakeWslDistro?: boolean }) =>
     ipcRenderer.invoke('gh:repoSlug', args),
   repoUpstream: (args: { repoPath: string; repoId?: string }) =>
     ipcRenderer.invoke('gh:repoUpstream', args),
@@ -42,12 +67,33 @@ export const ghPullRequestsAndWorkItemsApi = {
   reportVisiblePRRefreshCandidates: (args: {
     candidates: GitHubPRRefreshCandidate[]
     generation: number
-  }) => ipcRenderer.invoke('gh:reportVisiblePRRefreshCandidates', args),
+  }) =>
+    ipcRenderer.invoke('gh:reportVisiblePRRefreshCandidates', {
+      ...args,
+      backendIncarnation: prRefreshBackendIncarnation
+    }),
+  onPRRefreshBackendReady: (listener: () => void): (() => void) => {
+    prRefreshBackendReadyListeners.add(listener)
+    if (prRefreshBackendIncarnation) {
+      listener()
+    } else if (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND) {
+      // A window that loads after the ready notification still needs the current incarnation.
+      const version = prRefreshBackendStatusVersion
+      void ipcRenderer.invoke(PR_REFRESH_BACKEND_INCARNATION).then(
+        (incarnation: string | null) => {
+          if (incarnation && version === prRefreshBackendStatusVersion) {
+            updatePRRefreshBackendIncarnation(incarnation)
+          }
+        },
+        () => {}
+      )
+    }
+    return () => prRefreshBackendReadyListeners.delete(listener)
+  },
   onPRRefreshEvent: (callback: (event: GitHubPRRefreshEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, event: GitHubPRRefreshEvent): void =>
       callback(event)
-    ipcRenderer.on('gh:prRefreshEvent', listener)
-    return () => ipcRenderer.removeListener('gh:prRefreshEvent', listener)
+    return subscribeToIpc('gh:prRefreshEvent', listener)
   },
   issue: (args: {
     repoPath: string
@@ -148,6 +194,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     checkName?: string
     url?: string | null
     prRepo?: GitHubOwnerRepo | null
+    wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:prCheckDetails', args),
   rerunPRChecks: (args: {
     repoPath: string
@@ -166,6 +213,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     prNumber: number
     prRepo?: GitHubOwnerRepo | null
     noCache?: boolean
+    wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:prComments', args),
   setPRCommentReaction: (args: {
     repoPath: string

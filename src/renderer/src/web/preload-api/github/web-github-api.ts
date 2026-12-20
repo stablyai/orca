@@ -16,14 +16,17 @@ import { noopUnsubscribe } from '../web-storage'
 
 export type WebGitHubApi = NonNullable<PreloadApi['gh']>
 
-export type WebGitHubResult<K extends keyof WebGitHubApi> = Awaited<ReturnType<WebGitHubApi[K]>>
+export type WebGitHubResult<K extends keyof WebGitHubApi> = Awaited<
+  ReturnType<NonNullable<WebGitHubApi[K]>>
+>
 
 export function createGitHubApi(): WebGitHubApi {
   const route = <Result>(method: WebGitHubRuntimeMethod, args?: unknown): Promise<Result> =>
     callRuntimeResult<Result>(method, mapRepoPathArg(args))
   const githubApi = {
     viewer: () => Promise.resolve(null),
-    repoSlug: (args) => route<WebGitHubResult<'repoSlug'>>(GITHUB_WEB_RPC_METHODS.repoSlug, args),
+    repoSlug: ({ wakeWslDistro: _wake, ...args }) =>
+      route<WebGitHubResult<'repoSlug'>>(GITHUB_WEB_RPC_METHODS.repoSlug, args),
     repoUpstream: (args) =>
       route<WebGitHubResult<'repoUpstream'>>(GITHUB_WEB_RPC_METHODS.repoUpstream, args),
     prForBranch: ({ wakeWslDistro: _wake, ...args }) =>
@@ -89,11 +92,11 @@ export function createGitHubApi(): WebGitHubApi {
     // The host gates its own WSL reads; the wake hint is for local IPC only.
     prChecks: ({ wakeWslDistro: _wake, ...args }) =>
       route<WebGitHubResult<'prChecks'>>(GITHUB_WEB_RPC_METHODS.prChecks, args),
-    prCheckDetails: (args) =>
+    prCheckDetails: ({ wakeWslDistro: _wake, ...args }) =>
       route<WebGitHubResult<'prCheckDetails'>>(GITHUB_WEB_RPC_METHODS.prCheckDetails, args),
     rerunPRChecks: (args) =>
       route<WebGitHubResult<'rerunPRChecks'>>(GITHUB_WEB_RPC_METHODS.rerunPRChecks, args),
-    prComments: (args) =>
+    prComments: ({ wakeWslDistro: _wake, ...args }) =>
       route<WebGitHubResult<'prComments'>>(GITHUB_WEB_RPC_METHODS.prComments, args),
     setPRCommentReaction: (args) =>
       route<WebGitHubResult<'setPRCommentReaction'>>(

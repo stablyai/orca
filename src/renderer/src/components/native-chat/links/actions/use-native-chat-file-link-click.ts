@@ -2,10 +2,13 @@ import { useCallback, useMemo, type RefObject } from 'react'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import { openDetectedFilePath } from '@/components/terminal-pane/links/files/terminal-file-open-routing'
+import {
+  mapTerminalFilePath,
+  terminalLinkWslDistro
+} from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
 import type { ExplicitFileOpenDestination } from '@/components/terminal-pane/links/files/terminal-file-open-failure'
 import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
-import { editorChangedFileView } from '@/lib/files/open/changed-file-view'
 import type { AppState } from '@/store/types'
 import { isTerminalLinkActionActivation } from '@/components/terminal-pane/links/gestures/terminal-link-activation'
 import { useAppStore } from '../../../../store/index'
@@ -21,6 +24,12 @@ import {
   nativeChatFileLinkActions,
   nativeChatFileOpenDeps
 } from './native-chat-link-target-actions'
+import {
+  nativeChatLinkRoot,
+  nativeChatVideoLinkRoute,
+  openNativeChatVideoLink,
+  withVideoPrimary
+} from '../../media/notes/video/native-chat-video-link'
 
 /** An explicit open button's actions on chat file hrefs; undefined where the chat cannot open files. */
 export type NativeChatFileOpener = {
@@ -29,7 +38,7 @@ export type NativeChatFileOpener = {
   worktreePath: string
   /** The href's absolute path in this chat's workspace, or null when it does not resolve. */
   resolvePath: (href: string) => string | null
-  /** Where an explicit open of the href goes right now: a page the Orca Browser can show, rendered Markdown, else the editor. */
+  /** Where an explicit open of the href goes right now: a page the Orca Browser can show, else the editor. */
   destinationFor: (href: string) => ExplicitFileOpenDestination
   /** Opens at exactly `destination`, ignoring link-click settings; a browser failure toasts, never the editor. */
   open: (href: string, options: { destination: ExplicitFileOpenDestination }) => void
@@ -47,8 +56,8 @@ export function nativeChatExplicitFileDestination(
   ) {
     return 'orca-browser'
   }
-  // Chat opens files to read them, so Markdown opens rendered rather than in the user's editor view.
-  return editorChangedFileView(absolutePath) === 'markdown' ? 'markdown-preview' : 'editor'
+  // Markdown opens in the user's own editor view, where review notes can quote a selection.
+  return 'editor'
 }
 
 function createNativeChatExplicitFileOpener(
@@ -132,16 +141,48 @@ export function useNativeChatFileLinkClick(
       if (behavior === 'none') {
         return
       }
-      if (behavior === 'open' || !request) {
+      const anchor = event.currentTarget
+      const chatRoot = nativeChatLinkRoot(anchor)
+      const openInEditor = (): void =>
         openNativeChatFileHref(href, context, { openWithSystemDefault: event.shiftKey })
+      const resolved = resolveNativeChatFileLink(href, context)
+      // The path on this computer, as the editor route maps it (a WSL worktree's POSIX path).
+      const videoPath = !resolved
+        ? null
+        : mapTerminalFilePath(
+            resolved.absolutePath,
+            context.worktreePath,
+            terminalLinkWslDistro(undefined, context.runtimeEnvironmentId)
+          )
+      // A video opens where notes can be made on its frames; Shift keeps the default app.
+      const videoRoute =
+        videoPath && !event.shiftKey
+          ? nativeChatVideoLinkRoute(state, {
+              absolutePath: videoPath,
+              worktreeId: context.worktreeId,
+              runtimeEnvironmentId: context.runtimeEnvironmentId
+            })
+          : null
+      const openVideo = (): boolean =>
+        videoPath !== null &&
+        openNativeChatVideoLink({
+          route: videoRoute,
+          absolutePath: videoPath,
+          root: chatRoot,
+          anchor,
+          openInEditor
+        })
+      if (behavior === 'open' || !request) {
+        if (!openVideo()) {
+          openInEditor()
+        }
         return
       }
-      const target = resolveNativeChatFileLink(href, context)
+      const target = resolved
       if (!target) {
         showFileLinkUnresolvedToast(route.pathText)
         return
       }
-      const anchor = event.currentTarget
       // A keyboard-activated link has no pointer position; anchor under the link instead.
       const keyboardAnchor = event.detail === 0 ? anchor.getBoundingClientRect() : null
       request({
@@ -149,7 +190,7 @@ export function useNativeChatFileLinkClick(
         anchorY: keyboardAnchor?.bottom ?? event.clientY,
         restoreFocus: () =>
           (anchor.isConnected ? anchor : rootRef?.current)?.focus({ preventScroll: true }),
-        ...nativeChatFileLinkActions(target, context)
+        ...withVideoPrimary(nativeChatFileLinkActions(target, context), videoRoute, openVideo)
       })
     },
     [context, request, rootRef]

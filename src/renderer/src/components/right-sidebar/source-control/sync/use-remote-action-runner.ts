@@ -30,7 +30,7 @@ export type SourceControlRemoteActionKind =
 
 // Distinguish failures from supersession/no-ops so Create PR cannot treat supersession as destructive failure.
 export type RunRemoteActionResult =
-  | { status: 'ok' }
+  | { status: 'ok'; autostashConflict?: boolean }
   | { status: 'failed'; error: SourceControlActionError }
   | { status: 'superseded' }
   | { status: 'skipped' }
@@ -137,27 +137,18 @@ export function useSourceControlRemoteActionRunner({
               retireOrcaRebaseMarker()
               return { status: 'ok' }
             }
-            if (kind === 'push') {
-              // Keep Push regular; automatic force escalation would contradict its dropdown tooltip.
+            if (kind === 'push' || kind === 'force_push') {
+              // Plain Push never escalates to force; only an explicit Force Push sends the lease.
               await pushBranch(
                 target.worktreeId,
                 target.worktreePath,
                 false,
                 target.connectionId,
                 target.pushTarget,
-                { runtimeTarget: target.target }
-              )
-              retireOrcaRebaseMarker()
-              return { status: 'ok' }
-            }
-            if (kind === 'force_push') {
-              await pushBranch(
-                target.worktreeId,
-                target.worktreePath,
-                false,
-                target.connectionId,
-                target.pushTarget,
-                { forceWithLease: true, runtimeTarget: target.target }
+                {
+                  ...(kind === 'force_push' ? { forceWithLease: true } : {}),
+                  runtimeTarget: target.target
+                }
               )
               retireOrcaRebaseMarker()
               return { status: 'ok' }
@@ -174,7 +165,7 @@ export function useSourceControlRemoteActionRunner({
               return { status: 'ok' }
             }
             if (kind === 'fast_forward') {
-              await fastForwardBranch(
+              const result = await fastForwardBranch(
                 target.worktreeId,
                 target.worktreePath,
                 target.connectionId,
@@ -182,7 +173,7 @@ export function useSourceControlRemoteActionRunner({
                 { runtimeTarget: target.target }
               )
               retireOrcaRebaseMarker()
-              return { status: 'ok' }
+              return { status: 'ok', autostashConflict: result.autostashConflict === true }
             }
             if (kind === 'fetch') {
               await fetchBranch(

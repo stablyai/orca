@@ -1,6 +1,6 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
-import type { getPRForBranch } from '../../../github/client/lookup/get-pr-for-branch'
+import { getLocalGitHubPrForBranch } from '../../../github/client/lookup/local-worktree-branch-pr'
 import {
   computeWorktreePath,
   ensurePathWithinWorkspace,
@@ -10,14 +10,7 @@ import {
   type getWorktreePathSettings
 } from '../../../ipc/worktrees/paths/worktree-logic'
 import { resolveWorktreeCreateDisplayNameRequest } from '../../../ipc/worktrees/creation/worktree-display-name'
-import {
-  getBranchConflictKind,
-  getBranchConflictKindStrict
-} from '../../../git/refs/resolution/repo-branch-conflict'
-import {
-  exactNameBranchConflict,
-  exactNameTakenError
-} from '../../../workspaces/creation/worktree-create-exact-name'
+import { exactNameTakenError } from '../../../workspaces/creation/worktree-create-exact-name'
 import {
   getBranchNameOverrideCandidate,
   getGeneratedWorktreeCreateCandidate,
@@ -37,9 +30,8 @@ import {
   isMatchingSelectedGitHubPr
 } from '../../integrations/reviews/selected-review-branch'
 import {
-  canCheckoutExistingLocalBranch,
-  getLocalGitHubPrForBranch,
   getSelectedHostedReviewForBranch,
+  resolveCandidateBranchConflict,
   resolveCreateBranchName
 } from './runtime-worktree-create-git'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
@@ -177,40 +169,20 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       args.username,
       args.localWorktreeGitOptions
     )
-    const tryExistingBranch = async (): Promise<boolean> => {
-      checkoutExistingBranch = await canCheckoutExistingLocalBranch(
-        args.repo.path,
-        branchName,
-        args.baseBranch,
-        args.localWorktreeGitOptions
-      )
-      return checkoutExistingBranch
-    }
-    const preferExistingBranch = Boolean(
-      args.request.branchNameOverride || selectedExistingLocalBranchName
-    )
-    const allowImplicitReuse = args.request.branchIntent !== 'create-new' && !exactName
-    checkoutExistingBranch =
-      allowImplicitReuse && preferExistingBranch && (await tryExistingBranch())
-    branchConflictKind = exactName
-      ? exactNameBranchConflict(
-          await getBranchConflictKindStrict(
-            args.repo.path,
-            branchName,
-            undefined,
-            args.localWorktreeGitOptions
-          ),
-          branchName
-        )
-      : checkoutExistingBranch
-        ? null
-        : await getBranchConflictKind(
-            args.repo.path,
-            branchName,
-            allowImplicitReuse ? args.baseBranch : undefined,
-            args.localWorktreeGitOptions,
-            allowImplicitReuse && !preferExistingBranch ? tryExistingBranch : undefined
-          )
+    const resolvedBranch = await resolveCandidateBranchConflict({
+      repoPath: args.repo.path,
+      branchName,
+      baseBranch: args.baseBranch,
+      exactName,
+      preferExistingBranch: Boolean(
+        args.request.branchNameOverride || selectedExistingLocalBranchName
+      ),
+      allowImplicitReuse: args.request.branchIntent !== 'create-new' && !exactName,
+      gitOptions: args.localWorktreeGitOptions
+    })
+    branchName = resolvedBranch.branchName
+    branchConflictKind = resolvedBranch.conflict
+    checkoutExistingBranch = resolvedBranch.checkoutExistingBranch
     if (checkoutExistingBranch && !selectedExistingLocalBranchName) {
       selectedExistingLocalBranchName = branchName
     }
@@ -222,14 +194,19 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
     let selectedReviewConflictMatched = false
     if (branchConflictKind) {
       if (allowedPushTargetRemoteConflict) {
-        let existingPR: Awaited<ReturnType<typeof getPRForBranch>> | null = null
+        let existingPR: Awaited<ReturnType<typeof getLocalGitHubPrForBranch>> | null = null
         const selectedReview = getSelectedReviewBranch(args.request)
         if (selectedReview?.provider === 'github') {
           try {
             existingPR = await getLocalGitHubPrForBranch(
               args.repo.path,
               branchName,
-              args.localWorktreeGitOptions
+              args.localWorktreeGitOptions,
+              {
+                number: selectedReview.number,
+                request: args.request,
+                preference: args.repo.issueSourcePreference
+              }
             )
           } catch {}
           if (isMatchingSelectedGitHubPr(existingPR, args.request, branchName)) {
@@ -254,7 +231,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       }
     }
     if (!checkoutExistingBranch && !selectedReviewConflictMatched) {
-      let existingPR: Awaited<ReturnType<typeof getPRForBranch>> | null = null
+      let existingPR: Awaited<ReturnType<typeof getLocalGitHubPrForBranch>> | null = null
       try {
         existingPR = await getLocalGitHubPrForBranch(
           args.repo.path,

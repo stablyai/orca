@@ -6,10 +6,11 @@ import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import { parseCodexRolloutThreadId } from './codex-rollout-thread-id'
 
 export const COMPRESSED_ROLLOUT_SUFFIX = '.zst'
+export const CODEX_ROLLOUT_FILE_NAME_PATTERN = /^rollout-.+\.jsonl(?:\.zst)?$/
 
 /** The rollout's other form: `X.jsonl` for `X.jsonl.zst` and the reverse. */
 export function rolloutTwinPath(path: string): string {
-  return path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+  return path.toLowerCase().endsWith(COMPRESSED_ROLLOUT_SUFFIX)
     ? path.slice(0, -COMPRESSED_ROLLOUT_SUFFIX.length)
     : `${path}${COMPRESSED_ROLLOUT_SUFFIX}`
 }
@@ -46,8 +47,9 @@ export async function preferPlainRolloutTwin(
   path: string,
   statFile: (path: string) => Promise<RolloutTwinStats> = (target) => stat(target, { bigint: true })
 ): Promise<string> {
-  const compressed = path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
-  if (!compressed && !path.endsWith('.jsonl')) {
+  const lower = path.toLowerCase()
+  const compressed = lower.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+  if (!compressed && !lower.endsWith('.jsonl')) {
     return path
   }
   const twin = rolloutTwinPath(path)

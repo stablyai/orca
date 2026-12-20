@@ -11,9 +11,15 @@ import {
   type NativeChatAttachmentOwner
 } from '../attachments/uploads/native-chat-attachment-owner'
 import { nativeChatAttachmentOwnerUnchanged } from '../attachments/uploads/native-chat-resolved-path-ownership'
-import { stageNativeChatDraftFile } from '../drafts/native-chat-draft-attachment-staging'
+import {
+  stageNativeChatDraftFile,
+  startNativeChatStagedUploads
+} from '../drafts/native-chat-draft-attachment-staging'
 import { currentDraftScope } from '../drafts/native-chat-launch-draft-source'
-import { structuredAgentSessionIdOfDraftScope } from '../drafts/native-chat-draft-scope'
+import {
+  nativeChatDraftScopeSupportsStagedRemoteUploads,
+  structuredAgentSessionIdOfDraftScope
+} from '../drafts/native-chat-draft-scope'
 import {
   nativeChatImagePasteFailedNotice,
   saveNativeChatPastedClipboardImage
@@ -61,6 +67,7 @@ function imagePasteDestinationCanUsePath(
 
 type ClipboardImagePasteOptions = Pick<
   UseNativeChatComposerPasteArgs,
+  | 'acceptsImages'
   | 'attachmentScopeKey'
   | 'disabled'
   | 'resolveAttachmentOwner'
@@ -73,6 +80,7 @@ type ClipboardImagePasteOptions = Pick<
 }
 
 export function useNativeChatClipboardImagePaste({
+  acceptsImages = true,
   attachmentScopeKey,
   disabled,
   resolveAttachmentOwner,
@@ -120,19 +128,27 @@ export function useNativeChatClipboardImagePaste({
       besideText: boolean,
       ready?: () => void,
       eventImage?: Blob,
-      png?: Uint8Array
+      png?: Uint8Array,
+      /** The name a drawn image is saved under. */
+      fileName?: string
     ): Promise<boolean> => {
+      const stageLocally =
+        acceptsImages &&
+        owner.kind === 'runtime-session' &&
+        attachmentScopeKey !== undefined &&
+        nativeChatDraftScopeSupportsStagedRemoteUploads(currentDraftScope(attachmentScopeKey))
       const saved = await saveNativeChatPastedClipboardImage(owner, {
         besideText,
         ready,
         eventImage,
+        stageLocally,
         // A notes image's failure is reported by its viewer alone.
         canNotify: () =>
           !png &&
           canComplete() &&
           (!pendingId || pendingClipboardImages.get(pendingId) !== 'removed'),
         setNotice,
-        ...(png ? { png } : {})
+        ...(png ? { png, ...(fileName ? { fileName } : {}) } : {})
       })
       if (saved.status !== 'saved') {
         dropImagePaste(pendingId)
@@ -175,8 +191,11 @@ export function useNativeChatClipboardImagePaste({
               )
             ) {
               pendingClipboardImages.delete(pendingId)
-              if (staged) {
+              if (staged || stageLocally) {
                 stageNativeChatDraftFile(scope, saved.tempPath)
+                if (stageLocally && owner.kind === 'runtime-session') {
+                  void startNativeChatStagedUploads(scope, owner, [saved.tempPath])
+                }
               }
               return editInPlace
             }
@@ -202,6 +221,7 @@ export function useNativeChatClipboardImagePaste({
       return false
     },
     [
+      acceptsImages,
       attachmentScopeKey,
       canComplete,
       canPaste,

@@ -10,11 +10,15 @@ import { installNativeChatVisualGuestTheme } from './native-chat/native-chat-vis
 import { installBrowserGuestEditProtection } from './browser/edit-protection/browser-guest-edit-protection'
 import { installBrowserGuestDarkScrollbar } from './browser/scrollbars/browser-guest-dark-scrollbar'
 import { isHeaderRewriteSiteHost } from '../shared/browser/identity/browser-site-hosts'
+import { BROWSER_GUEST_PROTECTION_REPORT } from '../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../shared/browser/identity/browser-subframe-unload'
 import { installBrowserGuestPageVisibilityReport } from './browser/visibility/browser-guest-page-visibility-report'
 import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-page-visibility'
 import { installBrowserGuestLinkChordClickReport } from './browser/links/browser-guest-link-chord-click-report'
+import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
 import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
+import { installBrowserGuestNoOpenerNavigationReport } from './browser/links/browser-guest-noopener-navigation-report'
+import { BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 import {
   BROWSER_GUEST_NATIVE_THEME_UPDATED,
   BROWSER_TAB_SCROLLBARS_ARGUMENT
@@ -49,32 +53,41 @@ if (process.isMainFrame) {
       ipcRenderer.on(BROWSER_GUEST_NATIVE_THEME_UPDATED, listener)
     )
   }
-  installBrowserGuestEditProtection({
-    send: (channel, payload) => ipcRenderer.send(channel, payload),
-    on: (channel, listener) =>
-      ipcRenderer.on(channel, (_event, payload: unknown) => listener(payload))
-  })
+  if (process.platform === 'darwin') {
+    installHistorySwipeWheel({
+      send: (channel, wheel) => ipcRenderer.send(channel, wheel),
+      on: (channel, listener) => ipcRenderer.on(channel, (_event, payload) => listener(payload))
+    })
+  }
   contextBridge.executeInMainWorld({
     func: installBrowserWindowCloseGuard,
     args: [() => ipcRenderer.sendToHost(PRELOAD_BROWSER_GUEST_WINDOW_CLOSE_CHANNEL)]
   })
 }
-// Electron reports no frame removal; a site iframe's demand for header rewrites ends with it.
-// Only those sites' documents report, so ordinary iframes send main nothing.
-if (!process.isMainFrame) {
-  window.addEventListener('pagehide', () => {
-    if (isHeaderRewriteSiteHost(location.hostname.toLowerCase())) {
-      ipcRenderer.send(BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL)
-    }
-  })
-}
+// Every frame runs isolated-world boolean-only edit/PiP/PDF reporting so clean iframe pages can be discarded without leaking cross-origin data.
+installBrowserGuestEditProtection({
+  send: (channel, payload) => ipcRenderer.send(channel, payload),
+  on: (channel, listener) =>
+    ipcRenderer.on(channel, (_event, payload: unknown) => listener(payload)),
+  onPageHide: !process.isMainFrame
+    ? () => {
+        if (isHeaderRewriteSiteHost(location.hostname.toLowerCase())) {
+          ipcRenderer.send(BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL)
+        }
+        ipcRenderer.send(BROWSER_GUEST_PROTECTION_REPORT, { unloaded: true })
+      }
+    : undefined
+})
 // Electron's visibilityState override runs in every frame of the guest.
 installBrowserGuestPageVisibilityReport((state) =>
   ipcRenderer.send(BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL, state)
 )
-// Every frame's links can open popups, so every frame reports chord clicks.
+// Every frame's links can open popups, so every frame reports chord clicks and noopener navigations.
 installBrowserGuestLinkChordClickReport((click) =>
   ipcRenderer.send(BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL, click)
+)
+installBrowserGuestNoOpenerNavigationReport((report) =>
+  ipcRenderer.send(BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL, report)
 )
 
 // Why no contextBridge exposure: page script must not be able to call into the detector.

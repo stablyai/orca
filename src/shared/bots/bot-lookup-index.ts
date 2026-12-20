@@ -1,11 +1,19 @@
 import type { Bot } from '../bot-types'
 import { folderWorkspaceKey, parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 
-const immutableBotSnapshots = new WeakSet<object>()
+type BotPositions = {
+  byId: ReadonlyMap<string, number>
+  byHome: ReadonlyMap<string, number>
+}
+
+// One lazy index per published snapshot, shared across session hooks and host lookups.
+const immutableBotSnapshots = new WeakMap<object, BotPositions | null>()
 
 /** Marks an array owned by Store/BotPersistence as never mutated in place after publication. */
 export function markImmutableBotSnapshot<T extends readonly unknown[]>(items: T): T {
-  immutableBotSnapshots.add(items)
+  if (!immutableBotSnapshots.has(items)) {
+    immutableBotSnapshots.set(items, null)
+  }
   return items
 }
 
@@ -87,47 +95,59 @@ export function createBotLookupIndex<B extends Pick<Bot, 'id' | 'folderWorkspace
   let cached: {
     bots: readonly B[]
     entries: readonly IndexedBotEntry<B>[]
-    byId: ReadonlyMap<string, B>
-    byHome: ReadonlyMap<string, B>
+    positions: BotPositions
   } | null = null
 
-  const currentIndex = () => {
-    const current = readBots()
-    if (
-      cached?.bots === current &&
-      (isImmutableBotSnapshot(current) || sameEntries(cached.entries, current))
-    ) {
-      return cached
+  const positions = (current: readonly B[]): BotPositions => {
+    const shared = immutableBotSnapshots.get(current)
+    if (shared !== undefined) {
+      cached = null
+      if (shared) {
+        return shared
+      }
+    } else if (cached?.bots === current && sameEntries(cached.entries, current)) {
+      return cached.positions
     }
-    const byId = new Map<string, B>()
-    const byHome = new Map<string, B>()
-    const entries: IndexedBotEntry<B>[] = []
-    for (const bot of current) {
-      entries.push({ bot, id: bot.id, folderWorkspaceId: bot.folderWorkspaceId })
+    const byId = new Map<string, number>()
+    const byHome = new Map<string, number>()
+    const entries: IndexedBotEntry<B>[] | null = shared === undefined ? [] : null
+    for (const [index, bot] of current.entries()) {
+      entries?.push({ bot, id: bot.id, folderWorkspaceId: bot.folderWorkspaceId })
       if (!byId.has(bot.id)) {
-        byId.set(bot.id, bot)
+        byId.set(bot.id, index)
       }
       const homeKey = folderWorkspaceKey(bot.folderWorkspaceId)
       if (!byHome.has(homeKey)) {
-        byHome.set(homeKey, bot)
+        byHome.set(homeKey, index)
       }
     }
-    cached = { bots: current, entries, byId, byHome }
-    return cached
+    const result = { byId, byHome }
+    if (entries) {
+      cached = { bots: current, entries, positions: result }
+    } else {
+      immutableBotSnapshots.set(current, result)
+    }
+    return result
+  }
+
+  const lookup = (field: keyof BotPositions, key: string) => {
+    const bots = readBots()
+    const index = positions(bots)[field].get(key)
+    return index === undefined ? undefined : bots[index]
   }
 
   const byHome = (workspaceId: string | null | undefined): B | null =>
     workspaceId && parseWorkspaceKey(workspaceId)?.type === 'folder'
-      ? (currentIndex().byHome.get(workspaceId) ?? null)
+      ? (lookup('byHome', workspaceId) ?? null)
       : null
 
   return {
-    byId: (botId) => currentIndex().byId.get(botId),
+    byId: (botId) => lookup('byId', botId),
     byHome,
     byHomeList: (workspaceId) => {
       const bot = byHome(workspaceId)
       return bot ? [bot] : EMPTY_BOTS
     },
-    hasId: (botId) => currentIndex().byId.has(botId)
+    hasId: (botId) => positions(readBots()).byId.has(botId)
   }
 }

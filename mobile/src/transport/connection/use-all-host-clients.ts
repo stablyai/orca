@@ -113,17 +113,13 @@ export function useAllHostClients(hostIds: string[], options?: UseAllHostClients
       if (!acquiredHostIdsRef.current.has(id)) {
         const acquisition = {}
         acquisitionsRef.current.set(id, acquisition)
-        ctx.acquire(id, acquisition)
+        ctx.acquire(id, acquisition, undefined, true)
       }
     }
     if (closeUnusedOnRelease) {
+      // Only close removed hosts here; closing arbitrary non-auto-connect hosts would abort manual forceReconnect opens.
       for (const id of removedTrackedHostIds) {
         ctx.closeIfUnused(id)
-      }
-      for (const id of trackedHostIds) {
-        if (!nextAcquiredHostIds.has(id)) {
-          ctx.closeIfUnused(id)
-        }
       }
     }
     acquiredHostIdsRef.current = nextAcquiredHostIds
