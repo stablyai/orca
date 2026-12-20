@@ -182,6 +182,30 @@ jobs:
           path: ~/Library/Caches/orca-node-runtime
           key: orca-node-runtime-mac-${{ matrix.arch }}-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
 
+      - name: Wait for the parent JavaScript build
+        if: ${{ !inputs.qualification_only }}
+        uses: actions/github-script@v8
+        timeout-minutes: 25
+        env:
+          PARENT_RUN_ID: ${{ inputs.release_run_id }}
+        with:
+          retries: 3
+          script: |
+            const run_id = Number(process.env.PARENT_RUN_ID)
+            const deadline = Date.now() + 24 * 60_000
+            while (Date.now() < deadline) {
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                ...context.repo, run_id, filter: 'latest', per_page: 100
+              })
+              const bundle = jobs.find(job => job.name === 'release-javascript / bundle')
+              if (bundle?.status === 'completed') {
+                if (bundle.conclusion === 'success') return
+                throw new Error(`Parent JavaScript build ended with ${bundle.conclusion}`)
+              }
+              await new Promise(resolve => setTimeout(resolve, 10_000))
+            }
+            throw new Error('Timed out waiting for the parent JavaScript build.')
+
       - name: Download release JavaScript from the release run
         if: inputs.javascript_source_sha != ''
         uses: actions/download-artifact@v8

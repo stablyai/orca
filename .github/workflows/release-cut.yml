@@ -951,6 +951,7 @@ jobs:
     outputs:
       tag_object: ${{ steps.draft.outputs.tag_object }}
       release_sha: ${{ steps.draft.outputs.release_sha }}
+      javascript_source_sha: ${{ steps.shared-js.outputs.supported == 'true' && steps.draft.outputs.release_sha || '' }}
       windows_arm64_source_tag: ${{ steps.draft.outputs.windows_arm64_source_tag }}
       windows_arm64_version: ${{ steps.draft.outputs.windows_arm64_version }}
     steps:
@@ -962,6 +963,16 @@ jobs:
             /package.json
             /config/scripts/release/publication/
           sparse-checkout-cone-mode: false
+
+      # Match release-javascript.yml's official build support check on the exact tag.
+      - name: Check shared JavaScript support for Mac preparation
+        id: shared-js
+        run: |
+          node <<'NODE' >> "$GITHUB_OUTPUT"
+          const { scripts } = require('./package.json')
+          const supported = Boolean(scripts['build:release:javascript'] && scripts['build:release:host'])
+          console.log('supported=' + supported)
+          NODE
 
       - name: Restore draft-release scripts from the workflow ref
         env:
@@ -3553,17 +3564,16 @@ jobs:
           TAG: ${{ needs.cut.outputs.tag }}
         run: node config/scripts/release/publication/assert-github-release-is-draft.mjs "${{ needs.cut.outputs.tag }}"
 
+  # The isolated build waits for the parent bundle before download or signing.
   build-mac:
     needs:
       - cut
       - create-release
-      - release-javascript
     if: >-
       !cancelled() &&
       needs.cut.result == 'success' &&
       needs.cut.outputs.should_release == 'true' &&
-      needs.create-release.result == 'success' &&
-      needs.release-javascript.result == 'success'
+      needs.create-release.result == 'success'
     # Keep release-mac-build isolated from SignPath's Windows signing workflow.
     runs-on: ubuntu-latest
     permissions:
@@ -3599,7 +3609,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_MAC_BUILD_REF: ${{ github.ref_name }}
           RELEASE_MAC_BUILD_RELEASE_RUN_ID: ${{ github.run_id }}
-          RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
+          RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA: ${{ needs.create-release.outputs.javascript_source_sha }}
           RELEASE_MAC_BUILD_TAG: ${{ needs.cut.outputs.tag }}
           RELEASE_MAC_BUILD_WORKFLOW: release-mac-build.yml
 
