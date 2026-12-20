@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
@@ -99,7 +99,9 @@ function LiveFolderDialog({
   onSaved?: (id: string | null) => void
 }) {
   const layout = useBotFolders(true)
-  onLayout?.(layout)
+  useLayoutEffect(() => {
+    onLayout?.(layout)
+  }, [layout, onLayout])
   const [open, setOpen] = useState(true)
   if (!open) {
     return null
