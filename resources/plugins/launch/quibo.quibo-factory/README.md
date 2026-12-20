@@ -88,6 +88,11 @@ fields are left out.
 ticket ID as a whole word, using `workspace:read` and `workspace:write`. With several matches it asks
 which one; with none it says so. It does not create workspaces.
 
+The board's columns sit side by side and scroll sideways when the panel is narrow. A card can be dragged
+onto In progress only where the engine already offers that move: a Queued card it can launch, or a Spec
+card whose approval you can give. Dropping it does the same as the Launch or Approve button in the
+detail view. There are no other drag targets, and nothing is draggable while offline or without an engine.
+
 Pressing a card in the Review column does the same and then shows Source Control (diff and PR checks);
 a ticket with no matching workspace opens its detail view instead.
 
