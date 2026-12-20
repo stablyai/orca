@@ -33,6 +33,7 @@ import { useAppChromeLayout, type AppChromeLayout } from './app-shell/chrome/use
 import { useWindowControlsOverlay } from './app-shell/chrome/use-window-controls-overlay'
 import { useAppSessionPersistence } from './app-shell/storage/use-app-session-persistence'
 import { useAppShellServices } from './app-shell/use-app-shell-services'
+import { useFactoryDefaultLanding } from './components/factory-page/use-factory-default-landing'
 import { useAppStartupHydration } from './app-shell/startup/use-app-startup-hydration'
 import { startNativeChatDraftLoad } from './components/native-chat/drafts/native-chat-draft-startup'
 import { runWslMoveRendererStoreRewrites } from './lib/workspace/persistence/wsl-move-renderer-store-rewrites'
@@ -125,6 +126,7 @@ function App(): React.JSX.Element {
   // A Windows-drive conversion's own stores, after the restart that converted the project.
   useEffect(() => void runWslDriveUncRendererStoreRewrites(), [])
   useAppStartupHydration(onboardingGate.applyStartupOnboardingState)
+  useFactoryDefaultLanding()
   useAppSessionPersistence()
   useRuntimeGraphSync()
   useDocumentAppearance()
