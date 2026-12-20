@@ -75,6 +75,7 @@ export function NativeChatComposerField({
   onAttach,
   onScreenshot,
   screenshotDisabled,
+  screenshotUploadsBeforeSend,
   isCapturingScreenshot,
   onDictationToggle,
   onDictationHoldStart,
@@ -399,6 +400,7 @@ export function NativeChatComposerField({
                 onAttach={attach}
                 onScreenshot={onScreenshot ? screenshot : undefined}
                 screenshotDisabled={screenshotDisabled}
+                screenshotUploadsBeforeSend={screenshotUploadsBeforeSend}
                 isCapturingScreenshot={isCapturingScreenshot}
                 onDictationToggle={dictationToggle}
                 onDictationHoldStart={dictationHoldStart}
