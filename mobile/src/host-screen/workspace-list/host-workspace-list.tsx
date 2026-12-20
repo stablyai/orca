@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, type ReactElement } from 'react'
-import { Animated, Platform, RefreshControl, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { Platform, RefreshControl, SectionList, View } from 'react-native'
 import { isBotsListRow, useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
 import type { MobileBotGroupEditor } from '../../bots/use-mobile-bot-group-editor'
 import type { MobileBotRowActions } from '../../bots/use-mobile-bot-row-actions'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { isConnectionOutage } from '../../transport/connection/connection-health'
-import type { CollapsingTitle } from '../../components/nav-bar/PageTitle'
 import { WorktreeListRow } from '../../worktree/row-presentation/WorktreeListRow'
 import { worktreeListRowStylesSheet as rowStylesSheet } from '../../worktree/row-presentation/worktree-list-row-styles'
 import { spacing } from '../../theme/mobile-theme'
@@ -44,8 +43,7 @@ export function HostWorkspaceList({
   controller,
   botGroupEditor,
   botRowActions,
-  bottomBarHeight,
-  pageTitle
+  bottomBarHeight
 }: {
   controller: HostScreenController
   botGroupEditor: MobileBotGroupEditor
@@ -53,8 +51,6 @@ export function HostWorkspaceList({
   botRowActions: MobileBotRowActions
   /** The bottom bar floats over the list's end; rows pad by it so the last one stays reachable. */
   bottomBarHeight: number
-  /** The host name at the top of the list, folding into the bar as it scrolls. */
-  pageTitle?: { element: ReactElement; collapsing: CollapsingTitle }
 }) {
   const styles = useThemedStyles(stylesSheet)
   const rowStyles = useThemedStyles(rowStylesSheet)
@@ -94,12 +90,6 @@ export function HostWorkspaceList({
   // Offline, the rows stay readable from the last read, quieter than live ones.
   const offline = isConnectionOutage(controller.connectionVerdict)
   const renameDrafts = useHostMutationDrafts()
-  const resetTitle = pageTitle?.collapsing.reset
-  useEffect(() => {
-    if (!hasRows) {
-      resetTitle?.()
-    }
-  }, [hasRows, resetTitle])
   const repoLookById = useRepoLookById(repoById)
   const { worktreeCardProperties, compactWorktreeCards, newCardStyle } = state.view
   const cardDetails = useMemo(
@@ -290,7 +280,6 @@ export function HostWorkspaceList({
 
   const listHeader = (
     <HostListHeader
-      title={pageTitle?.element}
       connState={connState}
       linkBanner={chatsHidden}
       onRepair={() => router.push('/pair-scan')}
@@ -311,13 +300,10 @@ export function HostWorkspaceList({
       )}
 
       {hasRows && (
-        <Animated.SectionList
+        <SectionList
           ref={activeWorktreeScroll.sectionListRef}
           ListHeaderComponent={listHeader}
           ListFooterComponent={listState ?? undefined}
-          onScroll={pageTitle?.collapsing.onScroll}
-          {...pageTitle?.collapsing.touchHandlers}
-          scrollEventThrottle={16}
           sections={folds.sections}
           extraData={colorScheme}
           initialNumToRender={16}

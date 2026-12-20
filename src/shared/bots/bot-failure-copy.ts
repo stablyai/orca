@@ -86,6 +86,8 @@ export const BOT_FAILURE_COPY = {
   // Sent only by hosts from before phones and paired windows could post to such groups.
   groupPostFromHost: 'To post in a group with bots on other computers, use {{host}}.',
   groupPeerTooOld: 'Update Orca on {{host}} to add its bots to a group.',
+  groupRelayedWslHost:
+    "Bots on another computer's WSL host can only be in a group with bots on that same host.",
   groupMentionAmbiguous: 'Correct the ambiguous bot mention before sending.',
   groupMentionUnavailable: 'Correct the unavailable or ambiguous bot mention before sending.',
   groupReplierNotMember: 'Choose a current room member in Room replies.',

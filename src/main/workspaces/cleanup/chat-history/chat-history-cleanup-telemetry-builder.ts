@@ -1,3 +1,6 @@
+import { wslMappedDriveAnswers } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { wslMappedDriveLetterForCheck } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { areSafeCleanupPaths } from './folder-presence'
 import type {
   AiVaultAgent,
   AiVaultSession
@@ -141,7 +144,8 @@ export function recordTranscriptRemovalTotals(
 export function partitionSessionsForSweep(
   sessions: readonly SweptSession[],
   now: number,
-  agents: { claude: ChatHistoryCleanupAgentTotals; codex: ChatHistoryCleanupAgentTotals }
+  agents: { claude: ChatHistoryCleanupAgentTotals; codex: ChatHistoryCleanupAgentTotals },
+  unverifiedDrives: ReadonlySet<string> = new Set()
 ): {
   candidates: { path: string; chat: Pick<AiVaultSession, 'agent' | 'filePath'> }[]
   otherAgentCwds: string[]
@@ -152,8 +156,17 @@ export function partitionSessionsForSweep(
   const otherAgentCwds: string[] = []
   let idleGrace = 0
   let outOfScope = 0
+  const wslMappedDrives = wslMappedDriveAnswers()
   for (const session of sessions) {
     if (!session.cwd) {
+      continue
+    }
+    const paths = [session.cwd, session.filePath]
+    if (
+      !areSafeCleanupPaths(paths, wslMappedDrives) ||
+      paths.some((path) => unverifiedDrives.has(wslMappedDriveLetterForCheck(path) ?? ''))
+    ) {
+      outOfScope += 1
       continue
     }
     const status = classifySession(session, now)

@@ -1,5 +1,10 @@
 import { isWordAt } from './markdown-emphasis-boundaries'
-import { BARE_URL_LINK_ATTRIBUTE } from './markdown-inline-render'
+import { bareUrlLinkEnd } from './markdown-inline-scanners'
+import {
+  BARE_URL_LINK_ATTRIBUTE,
+  SOURCE_BREAK_ATTRIBUTE,
+  WRAP_INDENT_ATTRIBUTE
+} from './markdown-inline-render'
 
 const PART_PLAIN = 0
 const PART_OPEN_DELIM = 2
@@ -70,6 +75,15 @@ export function isBareUrl(node: Element): boolean {
     node.getAttribute(BARE_URL_LINK_ATTRIBUTE) === href &&
     /^https?:\/\/[^\s<]+$/.test((node.textContent ?? '').replace(/\u00a0/g, ' '))
   )
+}
+
+/** The address a bare URL opens: as the reader ended it, or once its text is edited, up to where the reader would. */
+export function bareUrlLink(node: Element): string {
+  const url = (node.textContent ?? '').replace(/\u00a0/g, ' ')
+  const exact =
+    url === node.getAttribute(BARE_URL_LINK_ATTRIBUTE) ||
+    (node.previousSibling?.nodeValue?.endsWith('<') && node.nextSibling?.nodeValue?.startsWith('>'))
+  return exact ? url : url.slice(0, bareUrlLinkEnd(url))
 }
 
 export function oddBsAt(s: string, index: number): boolean {
@@ -165,9 +179,10 @@ export function nonEmpty(parts: string[], start: number, step: -1 | 1): number {
   return -1
 }
 
-function lastRenderedLeaf(node: Node): Node | null {
-  for (let child = node.lastChild; child; child = child.previousSibling) {
-    if (child.nodeType === Node.TEXT_NODE) {
+function lastRenderedLeaf(nodes: ArrayLike<Node>): Node | null {
+  for (let index = nodes.length - 1; index >= 0; index -= 1) {
+    const child = nodes[index]
+    if (child?.nodeType === Node.TEXT_NODE) {
       if (/\S/.test(child.textContent ?? '')) {
         return child
       }
@@ -177,7 +192,7 @@ function lastRenderedLeaf(node: Node): Node | null {
         return child
       }
       if (tag !== 'label' && tag !== 'ul' && tag !== 'ol') {
-        const leaf = lastRenderedLeaf(child)
+        const leaf = lastRenderedLeaf(child.childNodes)
         if (leaf) {
           return leaf
         }
@@ -261,6 +276,17 @@ export function escapeTrailBs(parts: string[], first: number, last: number): voi
 
 const isBr = (node: Node | null) => node instanceof Element && node.tagName.toLowerCase() === 'br'
 
+/** Whether a line break is where the source wrapped a list item, rather than one typed here. */
+export const isWrapBreak = (node: Node | null) =>
+  node instanceof Element && node.hasAttribute(WRAP_INDENT_ATTRIBUTE)
+
 export function endsBreak(node: Node): boolean {
-  return isBr(isBr(node) ? node : lastRenderedLeaf(node))
+  const leaf = isBr(node) ? node : lastRenderedLeaf(node.childNodes)
+  return isBr(leaf) && !isWrapBreak(leaf)
+}
+
+/** Whether these nodes end in a `<br>` tag from the source, so it is not the browser's caret placeholder. */
+export function endsSourceBreak(nodes: Iterable<Node>): boolean {
+  const leaf = lastRenderedLeaf(Array.from(nodes))
+  return leaf instanceof Element && leaf.hasAttribute(SOURCE_BREAK_ATTRIBUTE)
 }

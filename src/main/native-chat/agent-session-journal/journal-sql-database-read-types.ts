@@ -15,16 +15,20 @@ import type {
   JournalConnectorReplyRow
 } from '../../../shared/agent-session/journal/journal-connector-reply'
 import type { JournalStoredOutputPreparedRow } from './journal-stored-output-oversized'
+import type { BotMemorySources } from '../../../shared/bots/bot-memory-source'
 
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
   backgroundSessions: StoredAgentSessionBackground | null
+  hasSavedChats?: boolean
+  deletedChats?: DeletedChat[]
 }
 
 /** A pending chat; epoch is null once its head is gone, generation settles exactly this entry. */
 export type JournalRetiredHead = { sessionId: string; epoch: string | null; generation: number }
 
 export type JournalSqlDatabaseRead =
+  | { kind: 'turn-overlaps'; chats: { sessionId: string; openedAt: number | null }[] }
   | { kind: 'pr-watch'; operation: PRWatchRead }
   | { kind: 'rewind-checkpoints'; operation: RewindCheckpointRead }
   | { kind: 'records'; unreconciled?: true }
@@ -34,6 +38,7 @@ export type JournalSqlDatabaseRead =
   | { kind: 'chat-exists'; sessionId: string }
   | { kind: 'chat-copy-state'; sessionId: string }
   | { kind: 'message-chats'; messageId: string }
+  | { kind: 'chat-bytes'; sessionIds: readonly string[] }
   | { kind: 'retired-heads'; after: string | null; through: string | null }
   | { kind: 'attachment-claims'; after: number }
   | { kind: 'attachment-sessions'; uploadId: string }
@@ -53,21 +58,36 @@ export type JournalSqlDatabaseRead =
       kind: 'connector-reply-unsent'
       sessionId: string
       conversation: { source: string; externalId: string }
-      turnStartedAt: number
+      turnStartedAt?: number
+      account?: string
+      excludeDeliveryIds?: readonly string[]
     }
   | { kind: 'stored-output-prepare-oversized'; rowid: number }
   | { kind: 'usage-limit-chats'; sessionIds: readonly string[] }
+  | { kind: 'running-root-chats'; sessionIds: readonly string[] }
+  | {
+      kind: 'turns-ran-since'
+      sessionIds: readonly string[]
+      openedAt: number | null
+      limit?: number
+    }
+  | {
+      kind: 'bot-memory-sources-batch'
+      sessions: readonly { sessionId: string; after: number | null }[]
+    }
 
 export type JournalSqlDatabaseReadResult =
+  | { kind: 'turn-overlaps'; ran: (boolean | null)[] }
   | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
   | RewindCheckpointReadResult
   | { kind: 'records'; records: JournalSqlStoredRecords }
   | { kind: 'receipt'; receipt: ReturnType<typeof readCommandReceipt> }
   | { kind: 'epoch'; epoch: string | null }
-  | { kind: 'sessions'; sessionIds: string[] }
+  | { kind: 'sessions'; sessions: { sessionId: string; epoch: string | null }[] }
   | { kind: 'chat-exists'; exists: boolean }
   | { kind: 'chat-copy-state'; state: 'copied' | 'absent' | 'pending' }
   | { kind: 'message-chats'; sessionIds: string[] }
+  | { kind: 'chat-bytes'; bytes: [string, number][] }
   | { kind: 'legacy-compares'; compares: JournalLegacyCompare[] }
   | ({ kind: 'legacy-absorbed' } & JournalLegacyAbsorbedSource)
   | { kind: 'retired-heads'; heads: JournalRetiredHead[]; through: string | null }
@@ -83,3 +103,6 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'connector-reply-unsent'; unsent: boolean }
   | JournalStoredOutputPreparedRow
   | { kind: 'usage-limit-chats'; sessionIds: string[] | null }
+  | { kind: 'running-root-chats'; sessionIds: string[] | null }
+  | { kind: 'turns-ran-since'; sessionIds: string[]; unconverted: string[] }
+  | { kind: 'bot-memory-sources-batch'; sources: BotMemorySources; unconverted: string[] }

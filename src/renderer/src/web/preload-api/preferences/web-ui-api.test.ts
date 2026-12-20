@@ -2,6 +2,7 @@
 
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as WebRuntimeCalls from '../../runtime/client/web-runtime-calls'
+import { withFallback } from '../web-fallback-api'
 
 const { callRuntimeResult } = vi.hoisted(() => ({ callRuntimeResult: vi.fn() }))
 vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
@@ -45,4 +46,11 @@ it("reports a paired browser tab's focus changes as window activity", async () =
   } finally {
     hasFocus.mockRestore()
   }
+})
+
+it('leaves desktop-only native window-shown hooks undefined through withFallback', () => {
+  const ui = withFallback({ ui: createWebUiApi() }, []).ui
+
+  expect(ui.isWindowShown).toBeUndefined()
+  expect(ui.onWindowShownChanged).toBeUndefined()
 })

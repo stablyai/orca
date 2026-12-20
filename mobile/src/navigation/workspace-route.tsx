@@ -52,8 +52,14 @@ export function WorkspaceExecutionScope({
     desktopGates,
     executionHost
   })
-  // Settled desktop status cannot become reachable by keeping this spinner open.
-  if (state === 'connected' && desktopGates && !desktopGates.statusPending && routeHost === null) {
+  // A known connection can precede this scope's client acquisition by one render.
+  if (
+    client &&
+    state === 'connected' &&
+    desktopGates &&
+    !desktopGates.statusPending &&
+    routeHost === null
+  ) {
     return <PageRouteUnavailableScreen hostId={hostId} reason="unreachable-server" />
   }
   const screens = (

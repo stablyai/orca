@@ -5,7 +5,7 @@ import {
   withSidecarSnapshotQueue,
   writeSidecarSnapshot
 } from '../../filesystem/sidecar-snapshot-file'
-import { isWorktreeTrashPath } from './worktree-trash'
+import { isWorktreeTrashPath } from './worktree-trash-rename'
 
 const RECORDS_FILE_NAME = 'orca-worktree-removals.json'
 const RECORDS_VERSION = 1

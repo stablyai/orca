@@ -54,8 +54,12 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
   }
 
   /** A late proof also takes back the resume the exit's saved row kept. */
-  override noteUserEndedAgent(paneKey: string, commandStartedAt?: number): boolean {
-    if (!super.noteUserEndedAgent(paneKey, commandStartedAt)) {
+  override noteUserEndedAgent(
+    paneKey: string,
+    commandStartedAt?: number,
+    options?: { explicitQuit?: boolean }
+  ): boolean {
+    if (!super.noteUserEndedAgent(paneKey, commandStartedAt, options)) {
       return false
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; the shared view declares their base event type.
@@ -125,18 +129,20 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
     }
     this.aliveAfterMark.delete(resolved)
     // A newer live agent owns the pane, even one that reported no process: this end is not its news.
-    const now = this.state.lastStatusByPaneKey.get(resolved)?.agentPresence
+    const row = this.state.lastStatusByPaneKey.get(resolved)
+    const now = row?.agentPresence
     if (now && !now.ended && !(now.process && isSameAgentProcess(now.process, marked.process))) {
       return
     }
-    if (verdict === 'exited') {
+    if (verdict !== 'exited') {
+      // Alive, stopped (which reads as unverifiable) or unread: not proven gone.
+      this.aliveAfterMark.set(resolved, marked)
+    } else if (now || !row || row.providerSessionOnly) {
+      // Else the row is a successor's that names no presence (OSC 7501), and stays.
       this.reconcileEndedProcessForPaneKeys([resolved], {
         preserveResumeIdentity: true,
         endedPresence: { ...marked.presence, ended: true }
       })
-    } else {
-      // Alive, stopped (which reads as unverifiable) or unread: not proven gone.
-      this.aliveAfterMark.set(resolved, marked)
     }
   }
 }

@@ -13,6 +13,7 @@ import {
 } from '../../shared/connector-bot-telegram-contract'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import type { TelegramHostService } from './telegram-host-service'
+import type { TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
 import type { UpdateBotFn } from './telegram-setup-service'
 
 /** The links the bot keeps once `telegramBotId` joins and `replace` leaves; null past the cap. */
@@ -77,7 +78,7 @@ async function saveTelegramLink(
   updateBot: UpdateBotFn,
   cred: TelegramBotCredential,
   replace: string | undefined
-): Promise<boolean> {
+): Promise<{ saved: boolean; hadLink: boolean }> {
   const link: BotTelegramLink = {
     telegramBotId: cred.telegramBotId,
     botUsername: cred.botUsername,
@@ -87,12 +88,38 @@ async function saveTelegramLink(
     ...(cred.ownerUsername ? { ownerUsername: cred.ownerUsername } : {})
   }
   let saved = true
+  let hadLink = false
   await updateBot(cred.botId, (bot) => {
+    hadLink = botTelegramBots(bot).some((b) => b.telegramBotId === cred.telegramBotId)
     const edit = telegramLinkEdit(bot, link, replace)
     saved = edit !== null
     return edit ?? {}
   })
-  return saved
+  return { saved, hadLink }
+}
+
+/** The saved record's edit once someone claims a link connected by token. */
+export function telegramOwnerEdit(
+  saved: Bot,
+  telegramBotId: string,
+  owner: Pick<BotTelegramLink, 'ownerName' | 'ownerUsername'> & { ownerUserId: string }
+): Partial<Bot> {
+  const links = botTelegramBots(saved)
+  if (!links.some((b) => b.telegramBotId === telegramBotId)) {
+    return {}
+  }
+  return {
+    telegramBots: links.map((b) =>
+      b.telegramBotId === telegramBotId
+        ? {
+            ...b,
+            ownerTelegramUserId: owner.ownerUserId,
+            ownerName: owner.ownerName,
+            ownerUsername: owner.ownerUsername
+          }
+        : b
+    )
+  }
 }
 
 /** The saved record's edit for a removed link: it and its people go. A grant with no link id applies
@@ -115,12 +142,13 @@ export async function commitTelegramLink(
   updateBot: UpdateBotFn,
   cred: TelegramBotCredential,
   replace: string | undefined
-): Promise<ConnectorTelegramBotStatus | null> {
+): Promise<{ status: ConnectorTelegramBotStatus; hadLink: boolean } | null> {
   const added = !host.getCredential(cred.telegramBotId)
   const status = await host.attachBot(cred)
   let saved = false
+  let hadLink = false
   try {
-    saved = await saveTelegramLink(updateBot, cred, replace)
+    ;({ saved, hadLink } = await saveTelegramLink(updateBot, cred, replace))
   } finally {
     if (!saved && added) {
       await host.detachBot(cred.telegramBotId).catch(() => undefined)
@@ -132,5 +160,25 @@ export async function commitTelegramLink(
   if (replace) {
     await host.detachBot(replace)
   }
-  return status
+  return { status, hadLink }
+}
+
+export function toTelegramBotStatus(
+  c: TelegramBotCredential,
+  d: TelegramPollerDiagnosticsSnapshot | null
+): ConnectorTelegramBotStatus {
+  return {
+    telegramBotId: c.telegramBotId,
+    botId: c.botId,
+    botUsername: c.botUsername,
+    botName: c.botName,
+    ownerTelegramUserId: c.ownerUserId,
+    ownerName: c.ownerName,
+    ownerUsername: c.ownerUsername,
+    canReadAllGroupMessages: c.canReadAllGroupMessages,
+    canJoinGroups: c.canJoinGroups,
+    hasTopicsEnabled: c.hasTopicsEnabled,
+    pollState: d?.pollState ?? 'disconnected',
+    lastError: d?.lastError
+  }
 }

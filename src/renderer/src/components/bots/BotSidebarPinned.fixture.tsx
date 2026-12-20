@@ -72,7 +72,8 @@ function scene(sortBy: BotSidebarSortBy) {
         hidePausedBots: false,
         hideSleepingBots: false,
         hideSharedBots: false,
-        hideSleepingWorkers: false
+        hideSleepingWorkers: false,
+        hidePoppedOutBots: false
       },
       folderWorkspaces: [...BOTS, COUNCIL].map((owner) =>
         makeFolderWorkspace({

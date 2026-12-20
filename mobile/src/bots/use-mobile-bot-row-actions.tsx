@@ -52,7 +52,7 @@ export function useMobileBotRowActions(controller: HostScreenController): Mobile
         { failWhenDisconnected: true }
       )
       .then(botUpdate.interpret)
-      .then(controller.newBot.created)
+      .then(() => controller.newBot.created(bot.hostId))
       .catch((error: unknown) => {
         triggerError()
         Alert.alert(error instanceof Error ? error.message : String(error))

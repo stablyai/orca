@@ -42,7 +42,7 @@ export type ParsedCron = {
 export type ParsedSchedule = ParsedRrule | ParsedCron
 export type { CronParseOptions }
 
-const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'] as const
+const DAY_CODES: readonly string[] = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
 const WEEKDAY_CODES = ['MO', 'TU', 'WE', 'TH', 'FR'] as const
 const RRULE_PARTS_BY_FREQ = {
   HOURLY: ['FREQ', 'BYMINUTE'],
@@ -100,12 +100,13 @@ function parseRrule(rrule: string): ParsedRrule {
   if (!Number.isInteger(byMinute) || byMinute < 0 || byMinute > 59) {
     throw new Error('Invalid recurrence minute.')
   }
-  const byDay = (entries.get('BYDAY') ?? '').split(',').filter(Boolean)
-  if (
-    freq === 'WEEKLY' &&
-    (byDay.length === 0 ||
-      byDay.some((day) => !DAY_CODES.includes(day as (typeof DAY_CODES)[number])))
-  ) {
+  const byDayEntries = entries.get('BYDAY')?.split(',') ?? []
+  const byDay = byDayEntries.filter(Boolean)
+  // Stored rules still run on the remaining days, but new input must not silently drop a day.
+  if (byDayEntries.includes('')) {
+    ignoredPart ??= `BYDAY=${byDayEntries.join(',')}`
+  }
+  if (freq === 'WEEKLY' && (!byDay.length || byDay.some((day) => !DAY_CODES.includes(day)))) {
     throw new Error('Invalid recurrence day.')
   }
   return { kind: 'rrule', freq, byDay, byHour, byMinute, ignoredPart }
@@ -307,7 +308,7 @@ export function parseAutomationRrule(rrule: string): {
     throw new Error('Invalid recurrence day.')
   }
   const dayCode = rule.byDay[0]
-  const dayOfWeek = DAY_CODES.indexOf(dayCode as (typeof DAY_CODES)[number])
+  const dayOfWeek = DAY_CODES.indexOf(dayCode)
   if (dayOfWeek === -1) {
     throw new Error('Invalid recurrence day.')
   }

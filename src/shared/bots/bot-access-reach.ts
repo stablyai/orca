@@ -43,10 +43,13 @@ export function botStartingPermission(
   return { mode: appDefault === 'own' ? null : appDefault, fellBackFrom: null }
 }
 
+export type BotAccessApprovers = 'asker' | 'owner' | 'people-only'
+
 /** The lines under a permission, in order: the fallback, Codex's sandbox (only Codex sets one), the caveat. */
 export function botPermissionNotes(
   agent: string,
-  permission: BotStartingPermission
+  permission: BotStartingPermission,
+  approvers: BotAccessApprovers = 'asker'
 ): BotAccessCopyId[] {
   const { mode } = permission
   const notes: BotAccessCopyId[] = []
@@ -58,14 +61,20 @@ export function botPermissionNotes(
       mode === 'full-access' ? 'codexNoSandbox' : mode === 'auto' ? 'codexOwnSandbox' : 'codexAsk'
     )
   }
-  // Approvals are answered in the thread, by whoever asked (external-conversation-chat-prompts).
+  // Approvals are answered in the thread by whoever asked, except group-only askers (owner only).
   if (mode !== 'full-access') {
-    notes.push('whoeverAskedApproves')
+    notes.push(
+      approvers === 'owner'
+        ? 'onlyYouApprove'
+        : approvers === 'people-only'
+          ? 'peopleOrOwnerApprove'
+          : 'whoeverAskedApproves'
+    )
   }
   return notes
 }
 
-export type BotAccessConnector = 'linear' | 'slack' | 'github' | 'discord' | 'telegram'
+export type BotAccessConnector = 'linear' | 'slack' | 'github' | 'discord' | 'telegram' | 'lark'
 
 export type BotReachLine =
   | { kind: 'computer' }
@@ -109,13 +118,14 @@ export function botAccessReach(input: {
   permission: BotStartingPermission
   connector: BotAccessConnector | null
   google: readonly GoogleReachArea[] | null
+  approvers?: BotAccessApprovers
 }): BotReachLine[] {
   return [
     { kind: 'computer' },
     {
       kind: 'permission',
       permission: input.permission,
-      notes: botPermissionNotes(input.agent, input.permission)
+      notes: botPermissionNotes(input.agent, input.permission, input.approvers)
     },
     ...(input.connector ? [{ kind: 'connector' as const, connector: input.connector }] : []),
     ...(input.google === null
@@ -186,7 +196,8 @@ export const CONNECTOR_REACH_COPY: Record<BotAccessConnector, BotAccessCopyId> =
   slack: 'reachSlack',
   github: 'reachGitHub',
   discord: 'reachDiscord',
-  telegram: 'reachTelegram'
+  telegram: 'reachTelegram',
+  lark: 'reachLark'
 }
 
 /** One line of the desktop's access confirm: shorter than a reach line, with no detail under it. */

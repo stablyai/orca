@@ -53,7 +53,7 @@ export function assessCompatBoundaryImports(
   for (const [file, contents] of sources) {
     // Escapes can hide a folder name; relative imports can inherit it from the file path.
     if (
-      !contents.includes('\\') &&
+      !/\\[ux]/.test(contents) &&
       !folderNames.some((name) => contents.includes(name) || file.includes(name))
     ) {
       continue

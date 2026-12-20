@@ -24,7 +24,10 @@ import {
   githubPrWorkItemDetailsRead,
   hostedReviewBranchLookupRead
 } from './github-pr-read-operations'
-import type { GitHubPrSettleableOperation } from './github-pr-mutation-outcome'
+import {
+  unableToLoadPrDetailsMessage,
+  type GitHubPrSettleableOperation
+} from './github-pr-mutation-outcome'
 import { githubPrRequestParams, type GitHubPrRepoSlug } from './github-pr-repo-slug'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { translate } from '../../../i18n/mobile-i18n'
@@ -220,7 +223,7 @@ export async function fetchWorkItemDetails(
     } catch (error) {
       return {
         ok: false,
-        error: error instanceof Error ? error.message : 'Unable to load pull request details.'
+        error: error instanceof Error ? error.message : unableToLoadPrDetailsMessage()
       }
     }
   }
