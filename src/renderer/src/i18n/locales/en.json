@@ -25603,7 +25603,7 @@
           "botWorkspaceSharedBlocker": "Needed by a bot",
           "botStorageUnverifiedBlocker": "Bot state unverified",
           "openPrBlocker": "Open pull request",
-          "wslStoppedBlocker": "WSL distro not running"
+          "wslStoppedBlocker": "WSL distro unavailable"
         },
         "confirm": {
           "title_one": "Delete {{count}} workspace?",
@@ -25638,7 +25638,7 @@
           "uncommittedFiles_one": "{{count}} uncommitted file",
           "uncommittedFiles_other": "{{count}} uncommitted files",
           "couldntCheck": "Couldn't check for changes",
-          "wslStopped": "Its WSL distro is not running. Open a terminal in it to start it, then refresh to delete."
+          "wslStopped": "Can't check its Git state while its WSL distro is unavailable. Refresh to try again."
         },
         "group": {
           "nothingLocal": "Nothing local"

@@ -24377,7 +24377,7 @@
           "botWorkspaceSharedBlocker": "bot 需要使用",
           "botStorageUnverifiedBlocker": "bot 状态未验证",
           "openPrBlocker": "未关闭的拉取请求",
-          "wslStoppedBlocker": "WSL 发行版未运行"
+          "wslStoppedBlocker": "WSL 发行版不可用"
         },
         "confirm": {
           "title_other": "删除 {{count}} 个工作区？",
@@ -24412,7 +24412,7 @@
           "couldntCheck": "无法检查更改",
           "unreachableReconnectOnly": "无法连接到 {{host}}。请重新连接后再删除。",
           "uncommittedFiles_one": "{{count}} 个未提交的文件",
-          "wslStopped": "其 WSL 发行版未在运行。请在其中打开终端以启动它，然后刷新以删除。"
+          "wslStopped": "WSL 发行版不可用时，无法检查其 Git 状态。请刷新后重试。"
         },
         "group": {
           "nothingLocal": "无本地内容"

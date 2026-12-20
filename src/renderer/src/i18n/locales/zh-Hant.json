@@ -25570,7 +25570,7 @@
           "botWorkspaceSharedBlocker": "機器人需要使用",
           "botStorageUnverifiedBlocker": "機器人狀態未驗證",
           "openPrBlocker": "開啟中的 PR",
-          "wslStoppedBlocker": "WSL 發行版未執行"
+          "wslStoppedBlocker": "WSL 發行版無法使用"
         },
         "confirm": {
           "title_other": "刪除 {{count}} 個工作區？",
@@ -25605,7 +25605,7 @@
           "couldntCheck": "無法檢查變更",
           "unreachableReconnectOnly": "無法連線至 {{host}}。請重新連線以刪除。",
           "uncommittedFiles_one": "{{count}} 個未提交的檔案",
-          "wslStopped": "其 WSL 發行版未在執行。請在其中開啟終端機以啟動它，然後重新整理以刪除。"
+          "wslStopped": "WSL 發行版無法使用時，無法檢查其 Git 狀態。請重新整理後再試一次。"
         },
         "group": {
           "nothingLocal": "無本機內容"

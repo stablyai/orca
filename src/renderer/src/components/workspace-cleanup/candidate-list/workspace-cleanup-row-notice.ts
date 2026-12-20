@@ -32,7 +32,7 @@ function getCannotDeleteText(
   if (candidate.blockers.includes('wsl-stopped')) {
     return t(
       'components.workspace.cleanup.row.wslStopped',
-      'Its WSL distro is not running. Open a terminal in it to start it, then refresh to delete.'
+      "Can't check its Git state while its WSL distro is unavailable. Refresh to try again."
     )
   }
   if (candidate.blockers.includes('ssh-disconnected')) {

@@ -26539,7 +26539,7 @@
           "botWorkActiveBlocker": "Bot сейчас работает",
           "botWorkspaceSharedBlocker": "Нужно для работы Bot",
           "openPrBlocker": "Открытый пул-реквест",
-          "wslStoppedBlocker": "Дистрибутив WSL не запущен"
+          "wslStoppedBlocker": "Дистрибутив WSL недоступен"
         },
         "confirm": {
           "title_one": "Удалить {{count}} рабочее пространство?",
@@ -26580,7 +26580,7 @@
           "uncommittedFiles_many": "{{count}} незакоммиченных файлов",
           "couldntCheck": "Не удалось проверить изменения",
           "unreachableReconnectOnly": "Сервер {{host}} недоступен. Чтобы удалить, подключитесь снова.",
-          "wslStopped": "Дистрибутив WSL не запущен. Откройте в нём терминал, чтобы запустить его, затем обновите, чтобы удалить."
+          "wslStopped": "Невозможно проверить состояние Git, пока дистрибутив WSL недоступен. Обновите, чтобы повторить попытку."
         },
         "group": {
           "nothingLocal": "Ничего локального"

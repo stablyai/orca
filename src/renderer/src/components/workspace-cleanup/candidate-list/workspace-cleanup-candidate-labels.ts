@@ -76,7 +76,7 @@ export function getWorkspaceCleanupBlockerLabel(blocker: WorkspaceCleanupBlocker
     case 'wsl-stopped':
       return translate(
         'components.workspace.cleanup.candidateRow.wslStoppedBlocker',
-        'WSL distro not running'
+        'WSL distro unavailable'
       )
     case 'git-status-error':
       return translate(

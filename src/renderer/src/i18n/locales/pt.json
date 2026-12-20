@@ -26930,7 +26930,7 @@
           "botWorkspaceSharedBlocker": "Necessário para um bot",
           "botStorageUnverifiedBlocker": "Estado do bot não verificado",
           "openPrBlocker": "Pull request aberto",
-          "wslStoppedBlocker": "Distribuição WSL não está em execução"
+          "wslStoppedBlocker": "Distribuição WSL indisponível"
         },
         "confirm": {
           "title_one": "Excluir {{count}} espaço de trabalho?",
@@ -26968,7 +26968,7 @@
           "uncommittedFiles_many": "{{count}} arquivos não confirmados",
           "couldntCheck": "Não foi possível verificar alterações",
           "unreachableReconnectOnly": "Não é possível alcançar {{host}}. Reconecte para excluir.",
-          "wslStopped": "A distribuição WSL não está em execução. Abra um terminal nela para iniciá-la e depois atualize para excluir."
+          "wslStopped": "Não é possível verificar o estado do Git enquanto a distribuição WSL estiver indisponível. Atualize para tentar novamente."
         },
         "group": {
           "nothingLocal": "Nada local"

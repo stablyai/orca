@@ -25464,7 +25464,7 @@
           "botWorkspaceSharedBlocker": "Nécessaire à un bot",
           "botStorageUnverifiedBlocker": "État du bot non vérifié",
           "openPrBlocker": "Pull request ouverte",
-          "wslStoppedBlocker": "Distribution WSL arrêtée"
+          "wslStoppedBlocker": "Distribution WSL indisponible"
         },
         "confirm": {
           "title_one": "Supprimer {{count}} espace de travail ?",
@@ -25502,7 +25502,7 @@
           "uncommittedFiles_many": "{{count}} fichiers non commités",
           "couldntCheck": "Impossible de vérifier les modifications",
           "unreachableReconnectOnly": "Impossible de joindre {{host}}. Reconnectez-vous pour supprimer.",
-          "wslStopped": "Sa distribution WSL n'est pas en cours d'exécution. Ouvrez-y un terminal pour la démarrer, puis actualisez pour supprimer."
+          "wslStopped": "Impossible de vérifier son état Git tant que sa distribution WSL est indisponible. Actualisez pour réessayer."
         },
         "group": {
           "nothingLocal": "Rien en local"

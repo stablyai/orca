@@ -24493,7 +24493,7 @@
           "botWorkspaceSharedBlocker": "ボットが使用中",
           "botStorageUnverifiedBlocker": "ボットの状態が未確認",
           "openPrBlocker": "オープンなプルリクエスト",
-          "wslStoppedBlocker": "WSL ディストリビューションが実行されていません"
+          "wslStoppedBlocker": "WSL ディストリビューションを利用できません"
         },
         "confirm": {
           "title_other": "{{count}} 件のワークスペースを削除しますか？",
@@ -24528,7 +24528,7 @@
           "couldntCheck": "変更を確認できませんでした",
           "unreachableReconnectOnly": "{{host}} に接続できません。削除するには再接続してください。",
           "uncommittedFiles_one": "未コミットのファイル {{count}} 個",
-          "wslStopped": "WSL ディストリビューションが実行されていません。ターミナルを開いて起動してから、更新して削除してください。"
+          "wslStopped": "WSL ディストリビューションを利用できないため、Git の状態を確認できません。更新して再試行してください。"
         },
         "group": {
           "nothingLocal": "ローカルの変更なし"

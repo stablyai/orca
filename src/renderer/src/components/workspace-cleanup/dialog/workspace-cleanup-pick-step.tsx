@@ -89,12 +89,17 @@ export function WorkspaceCleanupPickStep({
   )
   const selected = useMemo(
     () =>
-      rows.filter((row) => selectedIds.has(row.identity) && !deletionPhaseByIdentity[row.identity]),
+      rows.filter(
+        (row) =>
+          !row.locked && selectedIds.has(row.identity) && !deletionPhaseByIdentity[row.identity]
+      ),
     [deletionPhaseByIdentity, rows, selectedIds]
   )
   const bulk = shown.filter(
     (row) =>
-      !isWorkspaceCleanupBulkExcluded(row.candidate) && !deletionPhaseByIdentity[row.identity]
+      !row.locked &&
+      !isWorkspaceCleanupBulkExcluded(row.candidate) &&
+      !deletionPhaseByIdentity[row.identity]
   )
   const allShownSelected = bulk.length > 0 && bulk.every((row) => selectedIds.has(row.identity))
   const anyShownSelected = shown.some((row) => selectedIds.has(row.identity))
@@ -118,6 +123,7 @@ export function WorkspaceCleanupPickStep({
     clean: t('components.workspace.cleanup.row.noChanges', 'No changes'),
     changed: t('components.workspace.cleanup.browse.presetChanged', 'Has changes')
   }
+  // Locked rows the list doesn't show; a stopped distro's kept rows are listed.
   const lockedCount = candidates.length - rows.length
   const sortLabels = {
     oldest: t('components.workspace.cleanup.browse.sortOldest', 'Oldest first'),
@@ -210,14 +216,17 @@ export function WorkspaceCleanupPickStep({
         {loading && candidates.length === 0 ? (
           <WorkspaceCleanupSkeletonRows />
         ) : shown.length === 0 ? (
-          <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-            {rows.length === 0
-              ? t('components.workspace.cleanup.browse.noWorkspaces', 'No workspaces found.')
-              : t(
-                  'components.workspace.cleanup.browse.noMatches',
-                  'No workspaces match these filters.'
-                )}
-          </p>
+          // Locked rows exist when only the footer count can show them; never call that empty.
+          rows.length === 0 && lockedCount > 0 ? null : (
+            <p className="px-4 py-10 text-center text-sm text-muted-foreground">
+              {rows.length === 0
+                ? t('components.workspace.cleanup.browse.noWorkspaces', 'No workspaces found.')
+                : t(
+                    'components.workspace.cleanup.browse.noMatches',
+                    'No workspaces match these filters.'
+                  )}
+            </p>
+          )
         ) : (
           <WorkspaceCleanupCandidateList
             rows={shown}
