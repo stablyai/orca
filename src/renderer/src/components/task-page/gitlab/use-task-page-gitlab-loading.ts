@@ -123,7 +123,11 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     }
     let stale = false
     // A Refresh, or opening or searching one repo's list, may start a stopped WSL distro (E9).
-    const intent = `${query}\0${selectedReposKey}`
+    // Keyed on repo identity only: a resolved source context rewrites selectedReposKey, not the user's choice.
+    const intent = JSON.stringify([
+      query,
+      eligibleRepos.map((repo) => [repo.id, getRepoExecutionHostId(repo), repo.path])
+    ])
     const userAct = userRefresh || settledIntentRef.current !== intent
     const wake =
       userRefresh || (userAct && eligibleRepos.length === 1) ? { wakeWslDistro: true } : {}
