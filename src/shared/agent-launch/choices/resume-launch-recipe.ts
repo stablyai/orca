@@ -25,6 +25,12 @@ export function resolveResumeLaunchRecipe(
     ...(launchConfig.ompResumeFilePath
       ? { ompResumeFilePath: launchConfig.ompResumeFilePath }
       : {}),
+    ...(launchConfig.launchModelArgs && launchConfig.launchModelCommand
+      ? {
+          launchModelArgs: launchConfig.launchModelArgs,
+          launchModelCommand: launchConfig.launchModelCommand
+        }
+      : {}),
     ...(launchConfig.forkParentSessionId
       ? { forkParentSessionId: launchConfig.forkParentSessionId }
       : {})

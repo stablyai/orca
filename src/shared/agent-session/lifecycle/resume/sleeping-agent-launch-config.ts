@@ -1,5 +1,3 @@
-import { parseShellArgs } from '../../../shell-args'
-
 export type SleepingAgentLaunchConfig = {
   agentCommand?: string
   agentArgs: string
@@ -7,9 +5,8 @@ export type SleepingAgentLaunchConfig = {
   ompResumeFilePath?: string
   /** The launch's chosen model flags, which a plain resume leaves out; a pane's own restart puts them back. */
   launchModelArgs?: string
-  /** Recorded with `launchModelArgs`: `agentCommand` up to the agent's own arguments, so the model goes among them
-   *  and never before a wrapper's words (`env '--' codex`). */
-  agentCommandHead?: string
+  /** `agentCommand` as the launch would resume with `launchModelArgs` placed among the agent's own arguments. */
+  launchModelCommand?: string
   /** Claude only: the session its fork opened from; a fork nothing was sent in writes no transcript to resume (#72389). */
   forkParentSessionId?: string
 }
@@ -20,7 +17,7 @@ export function buildSleepingAgentLaunchConfig(args: {
   agentEnv?: Record<string, string> | null
   ompResumeFilePath?: string | null
   launchModelArgs?: string | null
-  agentCommandHead?: string | null
+  launchModelCommand?: string | null
   forkParentSessionId?: string | null
 }): SleepingAgentLaunchConfig {
   return {
@@ -30,99 +27,46 @@ export function buildSleepingAgentLaunchConfig(args: {
     agentEnv: args.agentEnv ? { ...args.agentEnv } : {},
     ...(args.ompResumeFilePath?.trim() ? { ompResumeFilePath: args.ompResumeFilePath.trim() } : {}),
     ...(args.launchModelArgs?.trim() ? { launchModelArgs: args.launchModelArgs.trim() } : {}),
-    ...(args.agentCommandHead?.trim() ? { agentCommandHead: args.agentCommandHead } : {}),
+    ...(args.launchModelCommand?.trim() ? { launchModelCommand: args.launchModelCommand } : {}),
     ...(args.forkParentSessionId?.trim()
       ? { forkParentSessionId: args.forkParentSessionId.trim() }
       : {})
   }
 }
 
-/** An actual `-m`/`--model` option word; a quoted value that merely contains one (an env override) is not. */
-function namesModel(command: string): boolean {
-  return parseShellArgs(command).some(
-    (word) => word === '-m' || word === '--model' || word.startsWith('--model=')
-  )
-}
-
-/** The recipe a pane's own restart resumes with: the launch's model is put back unless the recorded command
- *  already names one. Plain resumes (sleep, account moves) keep their recipe as recorded. */
+/** The recipe a pane's own restart resumes with: the resume command the launch recorded with its model already
+ *  placed. A record without one, or whose command changed since, resumes without the model, as a plain resume
+ *  does. Plain resumes (sleep, account moves) keep their recipe as recorded. */
 export function withLaunchModelArgs(
   config: SleepingAgentLaunchConfig | undefined
 ): SleepingAgentLaunchConfig | undefined {
   const model = config?.launchModelArgs
-  if (!config || !model || namesModel(config.agentCommand ?? config.agentArgs)) {
+  const placed = config?.launchModelCommand
+  if (
+    !config?.agentCommand ||
+    !model ||
+    !placed ||
+    !insertsOnce(config.agentCommand, placed, model)
+  ) {
     return config
   }
-  const { agentCommand, agentArgs } = config
-  const placedArgs = agentArgs ? beforeTerminator(agentArgs, model) : model
-  if (!agentCommand) {
-    return { ...config, agentArgs: placedArgs }
-  }
-  // The agent's own arguments start after the head the launch recorded; before them is the user's command.
-  const recordedHead = config.agentCommandHead
-  if (recordedHead && agentCommand.startsWith(`${recordedHead} `)) {
-    const placed = beforeTerminator(agentCommand.slice(recordedHead.length + 1), model)
-    return { ...config, agentCommand: `${recordedHead} ${placed}`, agentArgs: placedArgs }
-  }
-  // An older record: the recorded args, when there are any, mark the same start (`env '--' codex`).
-  if (agentArgs && agentCommand.endsWith(` ${agentArgs}`)) {
-    const head = agentCommand.slice(0, -agentArgs.length)
-    return { ...config, agentCommand: `${head}${placedArgs}`, agentArgs: placedArgs }
-  }
-  // Without recorded args a quoted `--` may be the wrapper's or the agent's: the model is left out, as a plain
-  // resume does, rather than put where it breaks the launch. A bare `--` is never the agent's.
-  if (terminatorIndex(agentCommand, terminatorFor(model)) !== -1) {
-    return config
-  }
-  return { ...config, agentCommand: `${agentCommand} ${model}`, agentArgs: placedArgs }
+  return { ...config, agentCommand: placed }
 }
 
-/** The model was quoted by the same shell as the recorded `--`: cmd writes `"--"`, POSIX shells and PowerShell `'--'`. */
-function terminatorFor(model: string): string {
-  return model.startsWith('"') ? '"--"' : "'--'"
-}
-
-/** Options go before the agent's recorded `--`, after which it reads every word as a positional. */
-function beforeTerminator(command: string, option: string): string {
-  const at = terminatorIndex(command, terminatorFor(option))
-  return at === -1
-    ? `${command} ${option}`
-    : `${command.slice(0, at)}${option} ${command.slice(at)}`
-}
-
-/** Where the first `terminator` word starts, the quoted form Orca records an agent's `--` in; -1 when there is
- *  none. A bare `--` is a wrapper's own (`env -- codex`), before the agent's arguments. */
-function terminatorIndex(command: string, terminator: string): number {
-  let start = -1
-  let quote: '"' | "'" | null = null
-  for (let i = 0; i <= command.length; i++) {
-    const ch = command[i]
-    if (ch === '\\' && quote !== "'" && i + 1 < command.length) {
-      // A POSIX escape, as in `'it'\''s'` or `"x\" y"`: the next character opens or closes no quote.
-      start = start === -1 ? i : start
-      i++
-      continue
-    }
-    if (quote) {
-      if (ch === quote) {
-        quote = null
-      }
-      continue
-    }
-    if (ch === undefined || ch === ' ') {
-      if (start !== -1 && command.slice(start, i) === terminator) {
-        return start
-      }
-      start = -1
-      continue
-    }
-    start = start === -1 ? i : start
-    // cmd reads a single quote as a plain character.
-    if (ch === '"' || (ch === "'" && terminator !== '"--"')) {
-      quote = ch
-    }
+/** `placed` is `command` with the model's words added in one place, and nothing else changed. */
+function insertsOnce(command: string, placed: string, model: string): boolean {
+  if (placed.length !== command.length + model.length + 1 || !placed.includes(model)) {
+    return false
   }
-  return -1
+  let prefix = 0
+  while (prefix < command.length && command[prefix] === placed[prefix]) {
+    prefix++
+  }
+  let suffix = 0
+  while (suffix < command.length - prefix && command.at(-1 - suffix) === placed.at(-1 - suffix)) {
+    suffix++
+  }
+  return prefix + suffix === command.length
 }
 
 /** A pane restart's recipe: the caller's (when the pane's own was retired by the agent's exit), else the pane's,

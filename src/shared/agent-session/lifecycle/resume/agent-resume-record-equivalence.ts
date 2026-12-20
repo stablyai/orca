@@ -13,6 +13,8 @@ export function launchConfigsEqual(
     a.agentCommand !== b.agentCommand ||
     a.agentArgs !== b.agentArgs ||
     a.ompResumeFilePath !== b.ompResumeFilePath ||
+    a.launchModelArgs !== b.launchModelArgs ||
+    a.launchModelCommand !== b.launchModelCommand ||
     a.forkParentSessionId !== b.forkParentSessionId
   ) {
     return false

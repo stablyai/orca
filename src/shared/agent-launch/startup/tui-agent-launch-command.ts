@@ -1,5 +1,5 @@
 import { uniqueSourceArgValue } from '../choices/agent-choice-args'
-import { findSessionModelArgs, getAgentResumeLaunchModelArgs } from './agent-resume-argv'
+import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
 import {
   removeOverriddenAgentSessionArgs,
   resolveAgentSessionOptionLaunch
@@ -18,7 +18,7 @@ import {
 import type { AgentLaunchProfileSettings } from '../choices/tui-agent-launch-defaults'
 import { readLaunchPermissionChoice } from '../permissions/tui-agent-permission-choice'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
-import { agentArgTerminatorIndex } from '../../agent-session/options/launch/agent-session-option-agent-args'
+import { insertBeforeTerminator, placeLaunchModel } from './launch-model-placement'
 import { getTuiAgentLaunchCommand, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import {
   quoteStartupArg,
@@ -77,7 +77,7 @@ export type ResolvedAgentLaunchCommand =
         agentCommand: string
         agentArgs?: string
         launchModelArgs?: string
-        agentCommandHead?: string
+        launchModelCommand?: string
       }
       appliedSessionOptions: Record<string, SessionOptionValue>
       startupEnv?: Readonly<Record<string, string>>
@@ -185,10 +185,10 @@ export function resolveAgentLaunchCommand(args: {
     ...getAgentResumeLaunchModelArgs(args.agent, resolvedOptions.args),
     ...(resolvedOptions.permissionArgs ?? [])
   ]
-  const resumeArgs = render(insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs))
-  // Kept apart from the resume recipe, which leaves most agents' model out: only a pane restart puts it back.
-  const launchModelArgs =
-    args.agent === 'antigravity' ? '' : render(findSessionModelArgs(resolvedOptions.args, true))
+  const resumeTokens = insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs)
+  const resumeArgs = render(resumeTokens)
+  // Most agents' resume leaves the model out; a pane restart takes this command with it placed among their args.
+  const placedModel = placeLaunchModel(args.agent, resolvedOptions.args, resumeTokens)
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
@@ -200,23 +200,18 @@ export function resolveAgentLaunchCommand(args: {
       resumeOptionArgs.length > 0
         ? { agentArgs: resumeArgs }
         : {}),
-      // Where the agent's own arguments start, so a restored model goes among them, not into the command head.
-      ...(launchModelArgs ? { launchModelArgs, agentCommandHead: command } : {})
+      ...(placedModel
+        ? {
+            launchModelArgs: render(placedModel.model),
+            launchModelCommand: withArgs(render(placedModel.placed))
+          }
+        : {})
     },
     appliedSessionOptions: resolvedOptions.appliedValues,
     ...(args.suppressStartupUpdatePrompt && STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent]
       ? { startupEnv: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] }
       : {})
   }
-}
-
-function insertBeforeTerminator(
-  agent: TuiAgent,
-  tokens: readonly string[],
-  inserted: readonly string[]
-): string[] {
-  const terminator = agentArgTerminatorIndex(agent, tokens)
-  return [...tokens.slice(0, terminator), ...inserted, ...tokens.slice(terminator)]
 }
 
 /** Resolve authored defaults against the original raw text before compiling either into argv. */
