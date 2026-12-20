@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest'
+import { mergeDiffCommentMutation } from './diff-comment-mutation'
+import type { DiffComment } from './diff-comment-types'
+
+const note = (extra: Partial<DiffComment> = {}): DiffComment => ({
+  id: 'n',
+  worktreeId: 'w',
+  filePath: 'a.ts',
+  lineNumber: 3,
+  body: 'finding',
+  createdAt: 1,
+  side: 'modified',
+  ...extra
+})
+
+describe('mergeDiffCommentMutation', () => {
+  it('keeps a person’s edit made after a stale writer read its base', () => {
+    const base = [note()]
+    const edited = note({ body: 'my words', updatedAt: 5 })
+    expect(mergeDiffCommentMutation(base, [edited], [])).toEqual([edited])
+    expect(mergeDiffCommentMutation(base, [edited], [note({ body: 'other finding' })])).toEqual([
+      edited
+    ])
+  })
+
+  it('drops a sent mark that describes the text before the edit', () => {
+    const base = [note()]
+    const markedElsewhere = [note({ sentAt: 4 })]
+    const [merged] = mergeDiffCommentMutation(base, markedElsewhere, [
+      note({ body: 'edited', updatedAt: 5 })
+    ])
+    expect(merged.body).toBe('edited')
+    expect(merged.sentAt).toBeUndefined()
+  })
+})

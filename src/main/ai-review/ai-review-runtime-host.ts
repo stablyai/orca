@@ -7,6 +7,7 @@ export function runtimeAiReviewHost(runtime: OrcaRuntimeService): AiReviewHost {
   return {
     resolveTarget: (selector) => runtime.resolveAiReviewTarget(selector),
     readNotes: (worktreeId) => runtime.requireStore().getWorktreeMeta(worktreeId)?.diffComments,
+    readInstanceId: (worktreeId) => runtime.requireStore().getWorktreeMeta(worktreeId)?.instanceId,
     // Same shape worktree.set sends: the base lets the store merge edits made while the reviewer ran.
     writeNotes: (selector, next, base) =>
       runtime.updateManagedWorktreeMeta(

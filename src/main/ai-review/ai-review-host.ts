@@ -12,6 +12,8 @@ export type AiReviewTarget = {
   worktreeId: string
   /** Selector the note write goes back through. */
   selector: string
+  /** The checkout's instance when the review started; a checkout made later at the same path has another. */
+  instanceId?: string
   cwd: string
   gitOptions: GitRuntimeOptions
   agentEnvironment?: CommitMessageAgentEnvironmentResolvers
@@ -24,6 +26,7 @@ export type AiReviewTarget = {
 export type AiReviewHost = {
   resolveTarget(selector: string): Promise<AiReviewTarget>
   readNotes(worktreeId: string): DiffComment[] | undefined
+  readInstanceId(worktreeId: string): string | undefined
   /** Writes the reviewer's result; `base` is the list it was computed from, so concurrent edits merge. */
   writeNotes(selector: string, next: DiffComment[], base: DiffComment[]): Promise<unknown>
   notify(title: string, body: string): void

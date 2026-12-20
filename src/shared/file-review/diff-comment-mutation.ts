@@ -95,7 +95,13 @@ function mergeNoteFields(
       copyField(merged, after, key)
     }
   }
-  return merged
+  // A sent mark belongs to the revision that was sent, so the result keeps only a mark for its own text.
+  const sentAt = matchesDeliveredDiffComment(merged, after)
+    ? after.sentAt
+    : matchesDeliveredDiffComment(merged, current)
+      ? current.sentAt
+      : undefined
+  return { ...merged, sentAt }
 }
 
 function copyField<K extends keyof DiffComment>(to: DiffComment, from: DiffComment, key: K): void {
@@ -116,8 +122,18 @@ export function mergeDiffCommentMutation(
       return [comment]
     }
     const after = requestedById.get(comment.id)
+    // A person's edit made after the writer's base is not that writer's to remove or reword,
+    // unless the writer is itself a person's edit.
+    const editedSinceBase = comment.updatedAt !== before.updatedAt
     if (!after) {
-      return []
+      return editedSinceBase ? [comment] : []
+    }
+    if (
+      editedSinceBase &&
+      after.updatedAt === before.updatedAt &&
+      !matchesDeliveredDiffComment(after, before)
+    ) {
+      return [comment]
     }
     const beforeJson = JSON.stringify(before)
     if (beforeJson === JSON.stringify(after)) {

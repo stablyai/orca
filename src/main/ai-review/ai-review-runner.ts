@@ -82,6 +82,10 @@ async function writeReviewerFindings(
     if (ctx.isCanceled()) {
       return
     }
+    // A checkout made again at the same path is another workspace; this run reviewed the old one.
+    if (ctx.host.readInstanceId(ctx.target.worktreeId) !== ctx.target.instanceId) {
+      throw new Error('The workspace was replaced while the review ran.')
+    }
     const base: DiffComment[] = ctx.host.readNotes(ctx.target.worktreeId) ?? []
     const kind = snapshot ? 'snapshot' : diff.scope === 'branch' ? 'branch' : 'uncommitted'
     const next = applyReviewerFindings(base, reviewerId, notes, kind)

@@ -11,6 +11,7 @@ import { Textarea } from '../../ui/textarea'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 import { getAiReviewSettingsSearchEntry } from './commit-message-ai-search'
 
 // Literal syntax the user types, not prose to translate.
@@ -21,7 +22,6 @@ const CUSTOM_COMMAND_EXAMPLE = ['my-reviewer', '--json', '{prompt}'].join(' ')
 
 type Props = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
 function reviewerId(label: string, taken: readonly AiReviewCustomReviewer[]): string {
@@ -37,7 +37,7 @@ function reviewerId(label: string, taken: readonly AiReviewCustomReviewer[]): st
   return id
 }
 
-function AiReviewSettings({ settings, updateSettings }: Props): React.JSX.Element {
+function AiReviewSettings({ settings }: Props): React.JSX.Element {
   const t = useTranslate()
   const saved = settings.aiReview ?? {}
   const [template, setTemplate] = useState(saved.promptTemplate ?? '')
@@ -46,17 +46,17 @@ function AiReviewSettings({ settings, updateSettings }: Props): React.JSX.Elemen
   // Every save carries the prompt as typed, so a save that follows a prompt edit cannot drop it.
   // A failed save is reported; the typed values stay for a retry.
   const write = (patch: Partial<NonNullable<GlobalSettings['aiReview']>>): Promise<boolean> =>
-    Promise.resolve(
-      updateSettings({
+    appStoreActions
+      .updateSettingsOrThrow({
         aiReview: { ...saved, promptTemplate: template.trim() ? template : undefined, ...patch }
       })
-    ).then(
-      () => true,
-      (error: unknown) => {
-        toast.error(error instanceof Error ? error.message : String(error))
-        return false
-      }
-    )
+      .then(
+        () => true,
+        (error: unknown) => {
+          toast.error(error instanceof Error ? error.message : String(error))
+          return false
+        }
+      )
 
   return (
     <div className="space-y-3">

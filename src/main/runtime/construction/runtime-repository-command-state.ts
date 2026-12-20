@@ -112,10 +112,13 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   async resolveAiReviewTarget(selector: string): Promise<AiReviewTarget> {
     const target = await this.resolveRuntimeGitTarget(selector)
     requireLocalRuntimeGitRoute(target)
-    const settings = this.requireStore().getSettings()
+    const store = this.requireStore()
+    const settings = store.getSettings()
+    const instanceId = store.getWorktreeMeta(target.worktree.id)?.instanceId
     return {
       worktreeId: target.worktree.id,
       selector: `id:${target.worktree.id}`,
+      ...(instanceId ? { instanceId } : {}),
       cwd: target.worktree.path,
       gitOptions: localGitOptionsForTarget(target),
       agentEnvironment: this.accounts.getCommitMessageAgentEnvironment(),
