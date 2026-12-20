@@ -9,18 +9,19 @@ import {
 } from '../contracts'
 import { createTicketService } from '../tickets'
 
-/** Writes only while the claim is ours; a release waits until the write has committed. Says if it was. */
+/** Writes only while the claim is ours; a release waits until the write has committed. Says if it wrote. */
 export function setTicketStatusWhileClaimed(
   context: EngineContext,
   actor: Actor,
   claim: ClaimRef,
   status: TicketStatus,
-  reason: string
+  reason: string,
+  keepReopen = false
 ): Promise<boolean> {
   return context.db.transaction(async (tx) => {
     // Ticket before claim, as claim() locks them; NO KEY lets a release still log its event.
-    const [ticket] = await tx.query<{ claim_number: number }>(
-      'SELECT claim_number FROM tickets WHERE id = $1 FOR NO KEY UPDATE',
+    const [ticket] = await tx.query<{ claim_number: number; status: TicketStatus }>(
+      'SELECT claim_number, status FROM tickets WHERE id = $1 FOR NO KEY UPDATE',
       [claim.ticketId]
     )
     const db: Database = { ...context.db, query: tx.query, transaction: (work) => work(tx) }
@@ -33,6 +34,10 @@ export function setTicketStatusWhileClaimed(
     )
     // A takeover pulled from central moves the ticket's number but leaves our old claims row.
     const current = Boolean(ours) && ticket.claim_number === claim.claimNumber
+    // Back to open mid-run is a person reopening it, possibly from another machine.
+    if (current && keepReopen && ticket.status === 'open') {
+      return false
+    }
     if (current) {
       const tickets = createTicketService(bound)
       await setTicketStatus({ ...bound, tickets }, actor, claim.ticketId, status, reason)

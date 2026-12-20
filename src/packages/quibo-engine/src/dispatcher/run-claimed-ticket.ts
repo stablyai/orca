@@ -41,6 +41,9 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
   let session: RunSession | null = null
   let stepRunning = false
   let budgetStop: string | null = null
+  // Once the ticket shows this run, finding it open again means a person reopened it.
+  let shown = false
+  let reopenStopped: RunSession | null = null
   /** Forgets the on-disk copy of a result, once the database has it. */
   let sent = () => {}
   // A run that outlives a short database outage keeps the work its agent already did.
@@ -108,8 +111,27 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     })
   }, CLAIM_HEARTBEAT_MS)
 
+  const stopIfReopened = async () => {
+    const live = session
+    if (!stepRunning || !live || live === reopenStopped) {
+      return
+    }
+    if ((await context.tickets.get(actor, ticket.id)).status === 'open') {
+      reopenStopped = live
+      await context.runner.stop(live)
+    }
+  }
+  const watch = setInterval(() => {
+    stopIfReopened().catch((error: unknown) => {
+      console.error(`[dispatcher] status check for ticket ${ticket.number} failed`, error)
+    })
+  }, run.pollMs)
+
+  // An agent that may still be alive needs a person even if the ticket was reopened.
   const finish = (status: Ticket['status'], reason: string) =>
-    held(() => setTicketStatusWhileClaimed(context, actor, claim, status, reason))
+    held(() =>
+      setTicketStatusWhileClaimed(context, actor, claim, status, reason, shown && !keepClaim)
+    )
 
   try {
     const startAt = await online(() => resumeIndex(context, run))
@@ -135,6 +157,8 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
           await finish('needs-owner', `The "${step.name}" step was rejected`)
           return
         }
+        // An approval decided after the lease ran out also leaves the ticket open.
+        shown = false
       }
       const usedUp = await online(budgetRefusal)
       if (usedUp) {
@@ -142,6 +166,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         return
       }
       const ours = await finish('running', '')
+      shown = true
       run.reportStarted()
       const current = await online(() => context.tickets.get(actor, ticket.id))
       if (!ours || current.status !== 'running') {
@@ -209,6 +234,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     sent()
   } finally {
     clearInterval(heartbeat)
+    clearInterval(watch)
     run.reportStarted()
     if (!claimLost && !keepClaim) {
       // Renewed first: only a live claim can be released.

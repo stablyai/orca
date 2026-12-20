@@ -1,4 +1,5 @@
 import { atom, Badge, Button, Callout, Card, EmptyState, Heading, Input, plugin, read, Row, Select, set, Stack, Switch, Text, update } from 'orca'
+import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { watchOrganisation } from './org-switch'
 import type { RunnerKind, WorkflowsView, WorkflowView } from './workflows-protocol'
 
@@ -42,6 +43,7 @@ async function fetchView(): Promise<string | null> {
 }
 
 export function setup(): void {
+  watchOrgSwitcher()
   watchOrganisation(() => {
     set(view, null)
     set(draft, null)
@@ -270,6 +272,7 @@ export default function Panel() {
   const data = read(view)
   return (
     <Stack gap="md">
+      <OrgSwitcher />
       <Row justify="between" gap="sm" wrap>
         <Heading>Workflows</Heading>
         <Button size="sm" variant="outline" disabled={read(busy)} onPress={() => void attempt(fetchView)}>

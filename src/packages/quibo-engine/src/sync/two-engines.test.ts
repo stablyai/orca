@@ -55,7 +55,7 @@ async function createLink(targetPort: number) {
   }
 }
 
-type Run = { ticketId: string; finish: () => void }
+type Run = { ticketId: string; finish: () => void; stopped: boolean }
 
 async function createMachine(id: string, central: TemporaryDatabase) {
   const url = new URL(central.dsn)
@@ -73,7 +73,9 @@ async function createMachine(id: string, central: TemporaryDatabase) {
     options: {
       dispatcher: { machineId: id, intervalMs: 100, maxConcurrent: 10 },
       // Faster than sync, so recovery meets copies that are behind.
-      recovery: { intervalMs: 50 }
+      recovery: { intervalMs: 50 },
+      // Its agents count as live until they end.
+      fakeRunner: { default: { outcome: 'hang' as const } }
     }
   }
   await prepareCentralCopy(local.db, config, config.centralDsn)
@@ -86,19 +88,33 @@ async function createMachine(id: string, central: TemporaryDatabase) {
   const runs: Run[] = []
   // Agents end only when the test says so.
   const outcomes = new Map<string, Promise<RunOutcome>>()
-  const { start } = engine.runner
+  const { start, stop } = engine.runner
+  const stops = new Map<string, () => void>()
   engine.runner.start = async (request) => {
     const session = await start(request)
     outcomes.set(
       session.id,
       new Promise((resolve) => {
-        runs.push({
+        const run = {
           ticketId: request.ticket.id,
-          finish: () => resolve({ kind: 'done', cost: 0, summary: `done on ${id}` })
+          stopped: false,
+          finish: () => {
+            resolve({ kind: 'done', cost: 0, summary: `done on ${id}` })
+            void stop(session)
+          }
+        }
+        runs.push(run)
+        stops.set(session.id, () => {
+          run.stopped = true
+          resolve({ kind: 'crash', cost: 0, reason: 'stopped' })
         })
       })
     )
     return session
+  }
+  engine.runner.stop = async (session) => {
+    await stop(session)
+    stops.get(session.id)?.()
   }
   engine.runner.outcome = (session) => outcomes.get(session.id)!
   return { engine, local, link, runs }
@@ -258,5 +274,78 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('two engines and one central databas
     )
     await expectBStillOwns(id)
     await sees(a, id, { status: 'running' })
+  }, 90_000)
+
+  /** A claims a ticket before B starts, so B is the other machine. */
+  const runningOnA = async () => {
+    await a.engine.start()
+    const id = await newTicket(a)
+    await vi.waitFor(() => expect(a.runs).toHaveLength(1), WAIT)
+    await b.engine.start()
+    await sees(b, id, { status: 'running' })
+    return id
+  }
+  /** A reopened ticket may be picked up by either machine. */
+  const rerun = async () => {
+    await vi.waitFor(() => expect(a.runs.length + b.runs.length).toBe(2), WAIT)
+    return [...a.runs, ...b.runs][1]!
+  }
+  const settlesAs = async (id: string, status: Ticket['status']) => {
+    await vi.waitFor(async () => {
+      expect((await centralTicket(id))?.status).toBe(status)
+      expect(await holders(id)).toEqual([])
+    }, WAIT)
+    await sees(a, id, { status })
+    await sees(b, id, { status })
+  }
+  const conflicts = () => central.db.query(`SELECT data FROM events WHERE type = 'ticket.conflict'`)
+
+  // Several real dispatch, lease and sync rounds against Postgres.
+  it.each(['cancel', 'remove'] as const)(
+    'stops the run on one machine when the other does %s',
+    async (action) => {
+      const id = await runningOnA()
+      await b.engine.recovery[action](owner, id)
+      await settlesAs(id, 'cancelled')
+      expect(a.runs).toMatchObject([{ stopped: true }])
+      expect(await conflicts()).toEqual([])
+    },
+    90_000
+  )
+
+  // Several real dispatch, lease and sync rounds against Postgres.
+  it('stops the run and runs the ticket afresh when the other machine reopens it', async () => {
+    const id = await runningOnA()
+    const ticket = await b.engine.tickets.get(owner, id)
+    await b.engine.tickets.update(owner, id, ticket.version, { status: 'open' })
+    const fresh = await rerun()
+    expect(a.runs[0]!.stopped).toBe(true)
+    fresh.finish()
+    await settlesAs(id, 'done')
+    expect(await conflicts()).toEqual([])
+  }, 90_000)
+
+  // Several real dispatch, lease and sync rounds against Postgres.
+  it('keeps a reopen that reaches the machine just as its run finishes', async () => {
+    const id = await runningOnA()
+    const ticket = await b.engine.tickets.get(owner, id)
+    await b.engine.tickets.update(owner, id, ticket.version, { status: 'open' })
+    await sees(a, id, { status: 'open' })
+    a.runs[0]!.finish()
+    await rerun()
+    expect((await centralTicket(id))?.status).not.toBe('done')
+  }, 90_000)
+
+  // Several real dispatch, lease and sync rounds against Postgres.
+  it('keeps a cancel made offline after the other machine finished the ticket', async () => {
+    const id = await runningOnA()
+    b.link.cut()
+    a.runs[0]!.finish()
+    await vi.waitFor(async () => expect((await centralTicket(id))?.status).toBe('done'), WAIT)
+    await b.engine.recovery.cancel(owner, id)
+    b.link.restore()
+    await sees(b, id, { status: 'done' })
+    expect((await centralTicket(id))?.status).toBe('done')
+    expect(await holders(id)).toEqual([])
   }, 90_000)
 })
