@@ -15,7 +15,13 @@ vi.mock('../../shared/ripgrep/ripgrep-process-availability', async (importOrigin
 import { stat } from 'node:fs/promises'
 import { bundledRipgrepHostRoot, spawnBundledRipgrep } from './bundled-ripgrep-spawn'
 import { listMarkdownDocuments } from '../ipc/filesystem/search/markdown-documents'
-import { WslBridgeOfflineError } from '../wsl/host-lifecycle/wsl-bridge-offline'
+import {
+  noteWslBridgeOffline,
+  resetWslBridgeOfflineForTests,
+  setWslBridgeOfflineProjectRoots,
+  WslBridgeOfflineError
+} from '../wsl/host-lifecycle/wsl-bridge-offline'
+import { assertBundledRipgrepRootDistroRunning } from './bundled-ripgrep-wsl-distro-gate'
 import { lastKnownWslMappedDrives } from '../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { classifySynchronousRipgrepSpawnFailure } from '../../shared/ripgrep/ripgrep-process-availability'
 
@@ -37,6 +43,7 @@ beforeEach(() => {
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform })
   lastKnownWslMappedDrives.clear()
+  resetWslBridgeOfflineForTests()
   vi.clearAllMocks()
 })
 
@@ -62,6 +69,16 @@ describe('bundled rg on Windows', () => {
     expect(spawned).toHaveBeenCalledWith(expect.any(String), ['--files'], {
       cwd: 'C:\\src\\proj',
       stdio: [...PIPES]
+    })
+  })
+
+  it('keeps an offline drive-mount project refused for Convert, though rg could read its drive', async () => {
+    setWslBridgeOfflineProjectRoots(() => [DRIVE_MOUNT_ROOT])
+    noteWslBridgeOffline(true)
+
+    await expect(assertBundledRipgrepRootDistroRunning(DRIVE_MOUNT_ROOT)).rejects.toMatchObject({
+      distro: 'Ubuntu',
+      drive: true
     })
   })
 

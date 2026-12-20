@@ -151,7 +151,11 @@ describe('background gate on a WSL project whose distro has a live watcher', () 
     setWslBridgeOfflineProjectRoots(() => [ROOT])
     noteWslBridgeOffline(true)
 
-    expect(await blockedWslDistroForPath(ROOT)).toEqual({ distro: fake.distro, state: 'offline' })
+    expect(await blockedWslDistroForPath(ROOT)).toEqual({
+      distro: fake.distro,
+      drive: false,
+      state: 'offline'
+    })
     expect(vi.mocked(fake.list)).not.toHaveBeenCalled()
   })
 

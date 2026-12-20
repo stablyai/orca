@@ -1,4 +1,5 @@
 import {
+  assertWslBridgePathOnline,
   blockedWslDistroForPath,
   WslBridgeOfflineError,
   WslDistroStoppedError,
@@ -16,6 +17,8 @@ import { bundledRipgrepHostRoot } from './bundled-ripgrep-spawn'
  * running read costs no subprocess per call.
  */
 export async function assertBundledRipgrepRootDistroRunning(rootPath: string): Promise<void> {
+  // An offline drive-mount row (Convert or Remove) stays refused, though rg would read its drive.
+  assertWslBridgePathOnline(rootPath)
   const blocked = await blockedWslDistroForPath(bundledRipgrepHostRoot(rootPath))
   if (blocked?.state === 'offline') {
     // Quick open and search in an offline bridge project: Move or Remove, never "retry".
