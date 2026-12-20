@@ -253,7 +253,13 @@ export function runCliExecutable(argv: string[], cwd: string): Promise<void> {
   }).finally(closeAdmittedEnvironmentStore)
 }
 
-const ON_CALLERS_ORCA_COMMANDS: ReadonlySet<string> = new Set(['send', 'reply', 'worker-start'])
+const ON_CALLERS_ORCA_COMMANDS: ReadonlySet<string> = new Set([
+  'send',
+  'reply',
+  'worker-start',
+  'worker-list',
+  'request-show'
+])
 
 function runsOnCallersOrca(
   commandPath: readonly string[],
