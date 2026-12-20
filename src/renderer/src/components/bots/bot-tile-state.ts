@@ -46,20 +46,37 @@ function tileStorage(): Storage | undefined {
   }
 }
 
+export function selectedTileWorkspaceTab(
+  store: Pick<
+    ReturnType<typeof useAppStore.getState>,
+    'groupsByWorktree' | 'activeGroupIdByWorktree'
+  >,
+  worktreeId: string
+): string | null {
+  const groups = store.groupsByWorktree[worktreeId]
+  const active =
+    groups?.find((group) => group.id === store.activeGroupIdByWorktree[worktreeId]) ?? groups?.[0]
+  return active?.activeTabId ?? null
+}
+
 export function activateTileHome(bot: Bot): boolean {
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-  if (!appStoreActions.setActiveWorktree(worktreeId, bot.hostId)) {
-    return false
-  }
   const snapshot = useAppStore.getState()
   const local = hostlessChatsAreLocal(snapshot, worktreeId)
   const home = snapshot.unifiedTabsByWorktree[worktreeId]?.find(
     (tab) => isHostedBotChatTab(tab, bot, local) && isBotHomeTab(tab, bot)
   )
+  if (!home && selectedTileWorkspaceTab(snapshot, worktreeId)) {
+    return false
+  }
+  if (!appStoreActions.setActiveWorktree(worktreeId, bot.hostId)) {
+    return false
+  }
   if (home) {
     appStoreActions.activateTab(home.id, { worktreeId, recordFocus: false })
   }
-  return true
+  const selected = selectedTileWorkspaceTab(useAppStore.getState(), worktreeId)
+  return !selected || selected === home?.id
 }
 
 function publish(next: BotTileWindowState): void {

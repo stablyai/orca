@@ -7,12 +7,10 @@ import { botTileLeaves } from '../../../../shared/bots/bot-tile-layout'
 import { isBotHomeTab } from '../../../../shared/bots/bot-home-tab'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatTileTarget } from '../native-chat/pane/routing/native-chat-tile-targets'
-import { useBotTileState } from './bot-tile-state'
+import { selectedTileWorkspaceTab, useBotTileState } from './bot-tile-state'
 import { useBotTileLifecycle } from './use-bot-tile-lifecycle'
-import {
-  getWorkspaceMarkerWindowKey,
-  useWindowOwnershipIndex
-} from '@/lib/workspace/ownership/window-ownership-index'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 
 export function useBotTileSurface(activeWorktreeId: string | null, activeHostId: string | null) {
   const enabled = useBotsEnabled()
@@ -25,11 +23,7 @@ export function useBotTileSurface(activeWorktreeId: string | null, activeHostId:
     if (!activeWorktreeId) {
       return null
     }
-    const groups = state.groupsByWorktree[activeWorktreeId]
-    return (
-      groups?.find((group) => group.id === state.activeGroupIdByWorktree[activeWorktreeId]) ??
-      groups?.[0]
-    )?.activeTabId
+    return selectedTileWorkspaceTab(state, activeWorktreeId)
   })
   const ids = useAppStoreKey(
     'unifiedTabsByWorktree',
@@ -69,7 +63,11 @@ export function useBotTileSurface(activeWorktreeId: string | null, activeHostId:
     return bot &&
       homeTabId &&
       readBotHostState(leaf.hostId) === 'live' &&
-      !getWorkspaceMarkerWindowKey(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId, ownership)
+      isWorkspaceOwnedByThisWindow(
+        folderWorkspaceKey(bot.folderWorkspaceId),
+        bot.hostId,
+        ownership.snapshot
+      )
       ? [
           {
             worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),

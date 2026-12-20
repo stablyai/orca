@@ -3,9 +3,12 @@ import { Button } from '@/components/ui/button'
 import {
   claimWindowItem,
   currentWindowKey,
-  focusWindowByKey
+  focusWindowByKey,
+  isMainWindow,
+  releaseWindowItem
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import type { Bot } from '../../../../shared/bot-types'
 import { toast } from 'sonner'
 
@@ -33,17 +36,18 @@ export function BotTileOtherWindow({
       )
   }
   const moveBack = (): void => {
-    void claimWindowItem(
-      {
-        kind: 'bot',
-        hostId: bot.hostId,
-        botId: bot.id,
-        homeWorkspaceKey: folderWorkspaceKey(bot.folderWorkspaceId)
-      },
-      { windowKey: currentWindowKey() }
-    )
-      .then((result) => {
-        if (!result.ok) {
+    const claim: BotWindowClaim = {
+      kind: 'bot',
+      hostId: bot.hostId,
+      botId: bot.id,
+      homeWorkspaceKey: folderWorkspaceKey(bot.folderWorkspaceId)
+    }
+    const move = isMainWindow()
+      ? releaseWindowItem(windowKey, claim)
+      : claimWindowItem(claim, { windowKey: currentWindowKey() }).then((result) => result.ok)
+    void move
+      .then((moved) => {
+        if (!moved) {
           toast.error(t('bots.tiles.moveBackFailed', 'Could not move bot back'))
         }
       })
