@@ -197,6 +197,25 @@ jobs:
           git config --global checkout.workers 0
           # These fresh native builds do not need MSBuild's incremental file tracking.
           echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+      # Use a private directory so dependency setup can build native modules independently.
+      - name: Prepare Windows addon headers during checkout
+        id: early-headers
+        if: inputs.build_template && matrix.os == 'windows-2022'
+        background: true
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $node = Get-ChildItem "$env:RUNNER_TOOL_CACHE\node\24.*\x64\node.exe" |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending |
+            Select-Object -First 1
+          if ($null -eq $node) { exit 0 }
+          $gyp = Join-Path $node.DirectoryName 'node_modules\npm\node_modules\node-gyp\bin\node-gyp.js'
+          if (!(Test-Path $gyp)) { exit 0 }
+          $headers = Join-Path $env:RUNNER_TEMP 'addon-headers'
+          & $node.FullName $gyp install --ensure "--devdir=$headers"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "npm_package_config_node_gyp_devdir=$headers" >> $env:GITHUB_ENV
       - name: Parallelize Intel Mac checkout
         if: matrix.os == 'macos-15-intel'
         run: git config --global checkout.workers 0
@@ -282,7 +301,8 @@ jobs:
           node "$RUNNER_TEMP/bun-orcad-source/config/scripts/build-orcad-bun.mjs" --out-dir "$RUNNER_TEMP/bun-orcad"
           echo "slot=$RUNNER_TEMP/bun-orcad" >> "$GITHUB_OUTPUT"
           echo "executable=$(command -v bun)" >> "$GITHUB_OUTPUT"
-      # The prebuild has its own pinned --nodedir. Warm the host headers for the later Windows addons.
+      - wait: early-headers
+      # The selected Node or node-gyp can be newer than the runner image. Check before building.
       - name: Prepare Windows addon headers
         id: windows-headers
         if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/orcad-distribution/prebuilds/orcad-prebuild-node-gyp.mjs') != ''
@@ -299,15 +319,6 @@ jobs:
             (github.event_name == 'pull_request' ||
             (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name))))) }}
           restore-windows-cache: ${{ !inputs.disable_cache && (inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-      - wait: windows-headers
-      # Use the mobile wait for the ARM64 build. The host server stages its x64 addon separately.
-      - name: Build the Windows ARM64 security addon for the desktop template
-        id: windows-security-arm64
-        background: true
-        if: &windows_security_template inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
-        shell: bash
-        run: |
-          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=arm64
       # A rerun can still see the previous artifact while the producer is replacing it.
       - name: Wait for mobile web bundle
         if: needs.changes.outputs.qualification != 'false'
@@ -391,19 +402,20 @@ jobs:
       - name: Write placeholder mobile web bundle for non-qualification tests
         if: needs.changes.outputs.qualification == 'false' && !inputs.build_template
         run: node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
-      - wait: [windows-cli, windows-security-arm64]
+      - wait: [windows-cli, windows-headers]
       - run: pnpm build:orcad
         env:
           ORCA_REUSE_PREPARED_WINDOWS_SECURITY: ${{ !inputs.disable_cache && runner.os == 'Windows' && steps.dependencies.outcome == 'success' }}
       - wait: bun-orcad
       # Fresh security builds use a private gyp directory while tests read the staged server.
-      - name: Build the Windows x64 security addon for the desktop template
+      - name: Build the Windows security addons for the desktop template
         id: windows-security
         background: true
-        if: *windows_security_template
+        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
         shell: bash
         run: |
           node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=x64
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=arm64
           node -e "require('./.build/windows-security/x64/windows-security.node').currentUserSid()"
       # The setup action's PATH change takes effect only at the wait before the handoff check.
       - uses: actions/setup-node@v6
