@@ -231,6 +231,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
             enterPick.current = enter && !isImeOwnedKeyboardEvent(event)
             if (
               !disabled &&
+              !props.optionWriteInFlight &&
               installed &&
               !searching &&
               !isImeOwnedKeyboardEvent(event) &&
