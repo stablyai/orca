@@ -23,7 +23,8 @@ export function sendNativeChatObservedWrites(
   // Dismiss answer cards only after provider acknowledgment.
   const writeOptions = {
     owner: options.owner,
-    requireWriteSettlement: options.onDeliverySettled ? (true as const) : undefined
+    requireWriteSettlement:
+      options.onDeliverySettled || options.requireEmptyInputLine ? (true as const) : undefined
   }
   return enqueueNativeChatPtySend(
     ptyId,

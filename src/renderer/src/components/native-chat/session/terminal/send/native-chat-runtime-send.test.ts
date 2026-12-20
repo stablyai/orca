@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { sendNativeChatTypedCommand } from './native-chat-runtime-send'
+import { sendNativeChatMessage, sendNativeChatTypedCommand } from './native-chat-runtime-send'
 
 const ptyInput = vi.hoisted(() => ({
   sendRuntimePtyInput: vi.fn(),
@@ -74,5 +74,54 @@ describe('sendNativeChatTypedCommand requireEmptyInputLine', () => {
       'driving',
       undefined
     )
+  })
+})
+
+describe('sendNativeChatMessage requireEmptyInputLine delivery', () => {
+  beforeEach(() => {
+    ptyInput.sendRuntimePtyInput.mockClear()
+    ptyInput.sendRuntimePtyInputVerified.mockClear()
+    ptyInput.sendRuntimePtyInputVerified.mockResolvedValue(true)
+  })
+
+  it('reports submitted when the observed writes are accepted', async () => {
+    let pasted = false
+    ptyInput.sendRuntimePtyInputVerified.mockImplementation(async () => {
+      pasted = true
+      return true
+    })
+    const handle = sendNativeChatMessage('pty-accepted', '/clear', {
+      ...preserveEmptyLine,
+      readInputLine: () => (pasted ? '/clear' : '')
+    })
+
+    await expect(handle.outcome).resolves.toBe('submitted')
+    expect(ptyInput.sendRuntimePtyInputVerified).toHaveBeenCalledWith(
+      'pty-accepted',
+      expect.any(String),
+      'driving',
+      expect.objectContaining({ requireWriteSettlement: true })
+    )
+  })
+
+  it('reports not-submitted when the host refuses the paste', async () => {
+    ptyInput.sendRuntimePtyInputVerified.mockResolvedValue(false)
+    const handle = sendNativeChatMessage('pty-refused', '/clear', preserveEmptyLine)
+
+    await expect(handle.outcome).resolves.toBe('not-submitted')
+  })
+
+  it('reports uncertain when delivery acknowledgment is lost', async () => {
+    let pasted = false
+    ptyInput.sendRuntimePtyInputVerified.mockImplementation(async () => {
+      pasted = true
+      throw new Error('ack lost')
+    })
+    const handle = sendNativeChatMessage('pty-unconfirmed', '/clear', {
+      ...preserveEmptyLine,
+      readInputLine: () => (pasted ? '/clear' : '')
+    })
+
+    await expect(handle.outcome).resolves.toBe('uncertain')
   })
 })

@@ -52,7 +52,9 @@ export function sendNativeChatMessage(
     options?.onWriteRejected ||
     options?.onDeliverySettled ||
     options?.owner ||
-    options?.onSubmit
+    options?.onSubmit ||
+    // Preserve sends must observe delivery so only an accepted submission reports submitted.
+    options?.requireEmptyInputLine
   ) {
     return sendNativeChatObservedWrites(
       ptyId,
