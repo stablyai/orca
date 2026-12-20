@@ -125,8 +125,19 @@ export const GitBulkStage = lazyZodSchema(() =>
   })
 )
 
+// A destination-only host must reject a rename before removing the new file.
+const GitWorktreeChange = lazyZodSchema(() => {
+  const path = z.string().min(1, 'Missing file path')
+  return z.union([path, z.object({ path, oldPath: path })])
+})
+
+export const GitDiscard = lazyZodSchema(() =>
+  WorktreeSelector.extend({ filePath: GitWorktreeChange })
+)
+
 export const GitBulkDiscard = lazyZodSchema(() =>
-  GitBulkPaths.extend({
+  WorktreeSelector.extend({
+    filePaths: z.array(GitWorktreeChange),
     stagedPaths: z.array(z.string().min(1, 'Missing file path')).optional()
   })
 )

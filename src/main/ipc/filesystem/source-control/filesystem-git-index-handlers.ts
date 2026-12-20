@@ -1,3 +1,7 @@
+import {
+  type GitWorktreeChange,
+  mapWorktreeChangePaths
+} from '../../../../shared/git/paths/git-worktree-change'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
@@ -104,11 +108,13 @@ export function registerFilesystemGitIndexHandlers(
     'git:discard',
     async (
       _event,
-      args: { worktreePath: string; filePath: string; connectionId?: string }
+      args: { worktreePath: string; filePath: GitWorktreeChange; connectionId?: string }
     ): Promise<void> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const filePath = validateGitRelativeFilePath(worktreePath, args.filePath)
+      const filePath = mapWorktreeChangePaths(args.filePath, (path) =>
+        validateGitRelativeFilePath(worktreePath, path)
+      )
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
         args.worktreePath,
@@ -124,7 +130,7 @@ export function registerFilesystemGitIndexHandlers(
       _event,
       args: {
         worktreePath: string
-        filePaths: string[]
+        filePaths: GitWorktreeChange[]
         connectionId?: string
         stagedPaths?: string[]
       }
@@ -137,9 +143,9 @@ export function registerFilesystemGitIndexHandlers(
         worktreePath
       )
       const { stagedPaths } = args
-      const requestedPaths = stagedPaths ?? args.filePaths
-      const validatedPaths = requestedPaths.map((p) => validateGitRelativeFilePath(worktreePath, p))
+      const validate = (path: string) => validateGitRelativeFilePath(worktreePath, path)
       if (stagedPaths) {
+        const validatedPaths = stagedPaths.map(validate)
         const { keptWorktreePaths } = await discardStagedChanges(worktreePath, validatedPaths, {
           ...gitOptions,
           admissionTier: 'interactive'
@@ -151,7 +157,8 @@ export function registerFilesystemGitIndexHandlers(
           discardedStaged: true
         }
       }
-      await bulkDiscardChanges(worktreePath, validatedPaths, {
+      const targets = args.filePaths.map((target) => mapWorktreeChangePaths(target, validate))
+      await bulkDiscardChanges(worktreePath, targets, {
         ...gitOptions,
         admissionTier: 'interactive'
       })

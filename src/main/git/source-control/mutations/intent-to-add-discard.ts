@@ -1,3 +1,4 @@
+import type { GitUnstagedRename } from '../../../../shared/git/paths/git-worktree-change'
 import {
   type GitRuntimeOptions,
   gitOptionsForWorktree
@@ -184,10 +185,11 @@ export async function removeIntentToAddEntries(
   worktreePath: string,
   filePaths: readonly string[],
   emptyBlobModes: ReadonlyMap<string, string>,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  renames: readonly GitUnstagedRename[] = []
 ): Promise<string[]> {
   const repoPrefix = await getRepoRelativePrefix(worktreePath, options)
-  await restoreUnstagedRenameSources(worktreePath, filePaths, repoPrefix, options)
+  await restoreUnstagedRenameSources(worktreePath, filePaths, repoPrefix, options, renames)
   // Re-check right before index mutation so files staged during validation or tracked restore stay intact.
   const stillIntentToAdd = await listIntentToAddPaths(worktreePath, filePaths, options)
   if (stillIntentToAdd.size === 0) {

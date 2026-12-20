@@ -1,3 +1,7 @@
+import {
+  type GitWorktreeChange,
+  mapWorktreeChangePaths
+} from '../../../../shared/git/paths/git-worktree-change'
 import type {
   GitStageWorktreeScope,
   GitStageWorktreeScopeReceipt
@@ -9,6 +13,13 @@ import {
 } from './runtime-git-command-target'
 import type { ConflictResolution } from '../../../../shared/source-control/listing/source-control-entry-actions'
 import type { DiscardStagedReceipt } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
+
+// Both rename names come from Git. A backslash in a POSIX filename is literal.
+function normalizeChange(change: GitWorktreeChange, worktreePath: string): GitWorktreeChange {
+  return typeof change === 'string'
+    ? normalizeRuntimeGitRelativePath(change)
+    : mapWorktreeChangePaths(change, (path) => normalizeRuntimeGitRelativePath(path, worktreePath))
+}
 
 export class RuntimeGitStagingCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
@@ -70,7 +81,7 @@ export class RuntimeGitStagingCommands {
 
   async bulkDiscardRuntimeGitPaths(
     worktreeSelector: string,
-    filePaths: string[],
+    filePaths: GitWorktreeChange[],
     stagedPaths?: string[]
   ): Promise<{ ok: true } & Partial<DiscardStagedReceipt>> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
@@ -80,14 +91,17 @@ export class RuntimeGitStagingCommands {
       const result = await provider.discardStagedChanges(target.worktree.path, relativeStagedPaths)
       return { ok: true, discardedStaged: true, ...result }
     }
-    const relativePaths = filePaths.map((path) => normalizeRuntimeGitRelativePath(path))
+    const relativePaths = filePaths.map((path) => normalizeChange(path, target.worktree.path))
     await provider.bulkDiscardChanges(target.worktree.path, relativePaths)
     return { ok: true }
   }
 
-  async discardRuntimeGitPath(worktreeSelector: string, filePath: string): Promise<{ ok: true }> {
+  async discardRuntimeGitPath(
+    worktreeSelector: string,
+    filePath: GitWorktreeChange
+  ): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const relativePath = normalizeRuntimeGitRelativePath(filePath)
+    const relativePath = normalizeChange(filePath, target.worktree.path)
     await requireRuntimeGitProvider(target).discardChanges(target.worktree.path, relativePath)
     return { ok: true }
   }

@@ -1,3 +1,8 @@
+import {
+  type GitWorktreeChange,
+  selectedWorktreeChanges,
+  worktreeChange
+} from '../../../../../../shared/git/paths/git-worktree-change'
 import { useCallback, useState } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -42,8 +47,8 @@ export function useSourceControlDiscardConfirmation({
   isExecutingBulk: boolean
   setIsExecutingBulk: (value: boolean) => void
   clearSelection: () => void
-  discardMany: (paths: string[]) => Promise<void>
-  discardSingle: (path: string) => Promise<void>
+  discardMany: (paths: GitWorktreeChange[]) => Promise<void>
+  discardSingle: (path: GitWorktreeChange) => Promise<void>
   refreshActiveGitStatusAfterMutation: () => Promise<void>
 }) {
   const scope = useSourceControlScope()
@@ -59,7 +64,7 @@ export function useSourceControlDiscardConfirmation({
     async (entry: GitStatusEntry): Promise<void> => {
       // Catch only discard; later refresh failure must not claim a successful discard failed.
       try {
-        await discardSingle(entry.path)
+        await discardSingle(worktreeChange(entry))
       } catch (error) {
         console.error('[SourceControl] discard failed', error)
         // Bulk callers aggregate discardSingle failures into their own single toast.
@@ -81,11 +86,10 @@ export function useSourceControlDiscardConfirmation({
 
   // Bulk discard preserves unresolved/local resolutions; shared sequencing also supports older SSH per-file fallback.
   const handleRevertAllInArea = useCallback(
-    async (area: DiscardAllArea, confirmedPaths?: readonly string[]) => {
+    async (area: DiscardAllArea, paths: readonly GitWorktreeChange[]) => {
       if (!worktreePath || !activeWorktreeId || isExecutingBulk) {
         return
       }
-      const paths = confirmedPaths ? [...confirmedPaths] : getDiscardAllPaths(grouped[area], area)
       if (paths.length === 0) {
         return
       }
@@ -180,7 +184,6 @@ export function useSourceControlDiscardConfirmation({
       activeRepoTarget,
       worktreePath,
       activeWorktreeId,
-      grouped,
       isExecutingBulk,
       clearSelection,
       discardMany,
@@ -199,7 +202,11 @@ export function useSourceControlDiscardConfirmation({
       if (paths.length === 0) {
         return
       }
-      setPendingDiscard({ kind: 'area', area, paths })
+      setPendingDiscard({
+        kind: 'area',
+        area,
+        paths: selectedWorktreeChanges(paths, grouped[area])
+      })
     },
     [activeWorktreeId, grouped, isExecutingBulk, worktreePath]
   )
@@ -209,16 +216,6 @@ export function useSourceControlDiscardConfirmation({
         return
       }
       setPendingDiscard({ kind: 'entry', entry })
-    },
-    [activeWorktreeId, isExecutingBulk, worktreePath]
-  )
-  const requestDiscardPaths = useCallback(
-    (area: DiscardAllArea, paths: readonly string[]): void => {
-      // Match execution gates so the dialog cannot confirm an action that silently does nothing.
-      if (!worktreePath || !activeWorktreeId || isExecutingBulk || paths.length === 0) {
-        return
-      }
-      setPendingDiscard({ kind: 'area', area, paths: [...paths] })
     },
     [activeWorktreeId, isExecutingBulk, worktreePath]
   )
@@ -240,7 +237,7 @@ export function useSourceControlDiscardConfirmation({
     pendingDiscard,
     requestDiscardAllInArea,
     requestDiscardEntry,
-    requestDiscardPaths,
+    requestDiscardPaths: requestDiscardAllInArea,
     cancelPendingDiscard,
     confirmPendingDiscard
   }

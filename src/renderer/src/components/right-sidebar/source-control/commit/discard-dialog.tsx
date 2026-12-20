@@ -1,3 +1,4 @@
+import type { GitWorktreeChange } from '../../../../../../shared/git/paths/git-worktree-change'
 import { useMemo, useRef } from 'react'
 import { Trash, Undo2 } from 'lucide-react'
 
@@ -20,7 +21,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 export type PendingDiscardConfirmation =
   | { kind: 'entry'; entry: GitStatusEntry }
-  | { kind: 'area'; area: DiscardAllArea; paths: readonly string[] }
+  | { kind: 'area'; area: DiscardAllArea; paths: readonly GitWorktreeChange[] }
 
 export function focusDiscardDialogConfirmButton(
   event: Event,

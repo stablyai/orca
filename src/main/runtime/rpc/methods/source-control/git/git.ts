@@ -9,6 +9,7 @@ import {
   GitAbortOperation,
   GitBranchCompare,
   GitBulkDiscard,
+  GitDiscard,
   GitBulkPaths,
   GitBulkStage,
   GitCheckIgnored,
@@ -256,7 +257,7 @@ export const GIT_METHODS = [
     name: 'git.discard',
     permission: 'workspace',
     share: 'not-shared',
-    params: GitFilePath,
+    params: GitDiscard,
     handler: async (params, { runtime }) =>
       runtime.discardRuntimeGitPath(params.worktree, params.filePath)
   }),

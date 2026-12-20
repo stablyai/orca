@@ -1,3 +1,4 @@
+import type { GitUnstagedRename } from '../../../../shared/git/paths/git-worktree-change'
 import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
 import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -12,10 +13,17 @@ export async function restoreUnstagedRenameSources(
   worktreePath: string,
   filePaths: readonly string[],
   repoPrefix: string,
-  options: GitRuntimeOptions
+  options: GitRuntimeOptions,
+  renames: readonly GitUnstagedRename[]
 ): Promise<void> {
   const targets = new Set(
     filePaths.map((file) => repoPrefix + gitReportedPath(file, worktreePath, options))
+  )
+  const expected = new Map(
+    renames.map(({ path, oldPath }) => [
+      repoPrefix + gitReportedPath(path, worktreePath, options),
+      repoPrefix + gitReportedPath(oldPath, worktreePath, options)
+    ])
   )
   const sources: string[] = []
   const gitOptions = gitOptionsForWorktree(worktreePath, options)
@@ -28,12 +36,13 @@ export async function restoreUnstagedRenameSources(
     const parser = new StatusPorcelainParser()
     parser.update(text.slice(0, end), 0)
     for (const entry of parser.entries) {
-      if (
-        entry.area === 'unstaged' &&
-        entry.status === 'renamed' &&
-        entry.oldPath?.startsWith(repoPrefix) &&
-        targets.has(entry.path)
-      ) {
+      if (entry.area === 'unstaged' && entry.status === 'renamed' && targets.has(entry.path)) {
+        if (!entry.oldPath?.startsWith(repoPrefix) || entry.oldPath !== expected.get(entry.path)) {
+          throw new Error(
+            'The rename changed or is outside this workspace. Refresh Source Control before discarding.'
+          )
+        }
+        expected.delete(entry.path)
         sources.push(entry.oldPath.slice(repoPrefix.length))
       }
     }
@@ -53,6 +62,9 @@ export async function restoreUnstagedRenameSources(
   )
   if (carry) {
     collect('\n')
+  }
+  if (expected.size) {
+    throw new Error('The rename changed. Refresh Source Control before discarding.')
   }
   if (sources.length) {
     // Without --force, checkout-index preserves a recreated source and refuses before the new file is removed.

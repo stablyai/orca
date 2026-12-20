@@ -155,7 +155,7 @@ describe('staging and discard preserve index authority', () => {
       ' R original.txt -> moved.txt\n'
     )
 
-    await bulkDiscardChanges(repo, ['moved.txt', ...newPaths])
+    await bulkDiscardChanges(repo, [{ path: 'moved.txt', oldPath: 'original.txt' }, ...newPaths])
 
     await expect(readFile(path.join(repo, 'moved.txt'), 'utf8')).rejects.toMatchObject({
       code: 'ENOENT'
@@ -164,6 +164,23 @@ describe('staging and discard preserve index authority', () => {
       'line 1\nline 2\nline 3\nline 4\n'
     )
     expect(await git(['status', '--porcelain'])).toBe('')
+  })
+
+  it('leaves a selected rename alone when Git now pairs it with a different deletion', async () => {
+    await writeFile(path.join(repo, 'first.txt'), 'first\n')
+    await writeFile(path.join(repo, 'second.txt'), 'second\n')
+    gitCommit(repo, 'initial')
+    await rm(path.join(repo, 'first.txt'))
+    await rm(path.join(repo, 'second.txt'))
+    await writeFile(path.join(repo, 'new.txt'), 'second\n')
+    await git(['add', '-N', 'new.txt'])
+
+    await expect(discardChanges(repo, { path: 'new.txt', oldPath: 'first.txt' })).rejects.toThrow()
+
+    expect(await readFile(path.join(repo, 'new.txt'), 'utf8')).toBe('second\n')
+    await expect(readFile(path.join(repo, 'second.txt'), 'utf8')).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
   })
 
   it('restores tracked empty files while deleting more intent-to-add files than one chunk', async () => {

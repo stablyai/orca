@@ -1,3 +1,8 @@
+import {
+  type GitWorktreeChange,
+  type GitUnstagedRename,
+  worktreeChangePath
+} from '../../../../shared/git/paths/git-worktree-change'
 import * as path from 'node:path'
 import {
   removeSafeUntrackedDiscardTarget,
@@ -25,9 +30,12 @@ const DISCARD_WRITE = ['restore', '--worktree'] as const
 
 export async function discardChanges(
   worktreePath: string,
-  filePath: string,
+  filePath: GitWorktreeChange,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
+  if (typeof filePath !== 'string') {
+    return bulkDiscardChanges(worktreePath, [filePath], options)
+  }
   invalidateGitReadCaches()
   try {
     assertPathsWithinWorktree(worktreePath, [filePath])
@@ -90,16 +98,24 @@ async function cleanUntrackedPaths(
 
 export async function bulkDiscardChanges(
   worktreePath: string,
-  filePaths: string[],
+  targets: GitWorktreeChange[],
   options: GitRuntimeOptions = {}
 ): Promise<void> {
   invalidateGitReadCaches()
-  if (filePaths.length === 0) {
+  if (targets.length === 0) {
     return
   }
 
   try {
+    const filePaths = targets.map(worktreeChangePath)
+    const renames = targets.filter(
+      (target): target is GitUnstagedRename => typeof target !== 'string'
+    )
     assertPathsWithinWorktree(worktreePath, filePaths)
+    assertPathsWithinWorktree(
+      worktreePath,
+      renames.map(({ oldPath }) => oldPath)
+    )
 
     const trackedEntries = await listTrackedIndexEntries(worktreePath, filePaths, options)
     const { trackedPaths, untrackedPaths } = partitionTrackedPathSpecs(
@@ -114,6 +130,9 @@ export async function bulkDiscardChanges(
       intentToAddCandidates.length > 0
         ? await listIntentToAddPaths(worktreePath, intentToAddCandidates, options)
         : new Set<string>()
+    if (renames.some(({ path }) => !intentToAddPaths.has(path))) {
+      throw new Error('The rename changed. Refresh Source Control before discarding.')
+    }
     const restorePaths = trackedPaths.filter((filePath) => !intentToAddPaths.has(filePath))
     const intentToAddList = [...intentToAddPaths]
     const intentToAddGitPaths = new Set(
@@ -135,7 +154,8 @@ export async function bulkDiscardChanges(
                 worktreePath,
                 intentToAddList,
                 trackedEntries.emptyBlobModes,
-                options
+                options,
+                renames
               )
             : []
         const pathsToClean = [...untrackedPaths, ...removedIntentToAddPaths]

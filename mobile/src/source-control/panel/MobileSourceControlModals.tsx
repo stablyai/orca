@@ -1,3 +1,4 @@
+import { worktreeChange } from '../../../../src/shared/git/paths/git-worktree-change'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { openExternalLink as openMobilePrUrl } from '../../platform/external-links/external-link'
@@ -43,7 +44,7 @@ export function MobileSourceControlModals({ state }: Props) {
         onConfirm={() => {
           if (discardTarget) {
             void runGitAction(`discard:${discardTarget.path}`, 'git.discard', {
-              filePath: discardTarget.path
+              filePath: worktreeChange(discardTarget)
             })
           }
           setDiscardTarget(null)

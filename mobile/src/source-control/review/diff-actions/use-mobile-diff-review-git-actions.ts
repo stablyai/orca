@@ -1,3 +1,4 @@
+import { worktreeChange } from '../../../../../src/shared/git/paths/git-worktree-change'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
@@ -68,7 +69,15 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
           const mutation = MOBILE_DIFF_REVIEW_GIT_MUTATIONS[method]
           const response = await mutation.request(client, {
             worktree: `id:${worktreeId}`,
-            filePath: item.filePath
+            filePath:
+              method === 'git.discard'
+                ? worktreeChange({
+                    path: item.filePath,
+                    oldPath: item.oldPath,
+                    area: item.area,
+                    status: item.status
+                  })
+                : item.filePath
           })
           interpretOrThrowRefusalMessage(() => mutation.interpret(response), failureMessage)
         }

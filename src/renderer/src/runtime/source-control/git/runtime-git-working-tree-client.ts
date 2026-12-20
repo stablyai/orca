@@ -1,3 +1,4 @@
+import type { GitWorktreeChange } from '../../../../../shared/git/paths/git-worktree-change'
 import {
   requireGitStageWorktreeScopeReceipt,
   type GitStageWorktreeScope
@@ -190,7 +191,7 @@ export async function discardStagedRuntimeGitPaths(
 
 export async function bulkDiscardRuntimeGitPaths(
   context: RuntimeGitContext,
-  filePaths: string[]
+  filePaths: GitWorktreeChange[]
 ): Promise<void> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -211,7 +212,7 @@ export async function bulkDiscardRuntimeGitPaths(
 
 export async function discardRuntimeGitPath(
   context: RuntimeGitContext,
-  filePath: string
+  filePath: GitWorktreeChange
 ): Promise<void> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
