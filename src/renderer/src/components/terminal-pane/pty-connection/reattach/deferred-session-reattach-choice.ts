@@ -16,6 +16,7 @@ import { attachMainStartedPane } from '../attach/main-pane-attach'
 import { passiveFreshStartOptions } from '../spawn/wsl-distro-stopped-hold-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { FreshSpawnOptions } from '../startup/fresh-spawn-types'
+import { isLaunchSessionPane } from '@/lib/workspace/persistence/launch-session-panes'
 
 export function attachExistingLivePanePty(
   session: ConnectPanePtySession,
@@ -82,9 +83,9 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
       : null
 
   const restoredSessionId = restoredPtyId ?? null
-  // Only a saved leaf or sleep note proves a restore; a new tab or split is the user's act (#35813).
+  // Only a saved leaf, sleep note or launch-session pane proves a restore; a new tab or split is the user's act (#35813).
   const restoredStartOptions = (start?: () => Promise<unknown>): FreshSpawnOptions =>
-    restoredPtyId !== null || resumesFromSleepingNote
+    restoredPtyId !== null || resumesFromSleepingNote || isLaunchSessionPane(session.cacheKey)
       ? passiveFreshStartOptions(session, start)
       : {}
   const sleptRemoteRuntimeSessionId =
