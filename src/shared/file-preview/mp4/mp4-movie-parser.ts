@@ -215,12 +215,21 @@ export function planMp4Segments(movie: Mp4Movie): Mp4Segment[] {
     if (video.keyframes.length > 0 && video.keyframes[0] !== 0) {
       return []
     }
-    const keyframeSet = video.keyframes.length > 0 ? new Set(video.keyframes) : null
+    // The table parser guarantees nondecreasing sync samples. Byte cuts can
+    // split a GOP, so only advance the cursor once a keyframe is behind us.
+    const { keyframes } = video
+    let syncIndex = 0
     let sample = 0
     let currentKeyframeSeg = 0
     while (sample < video.sampleCount) {
       const segIndex = segments.length
-      const startsWithKeyframe = keyframeSet === null || keyframeSet.has(sample)
+      while (syncIndex < keyframes.length && keyframes[syncIndex]! < sample) {
+        syncIndex += 1
+      }
+      const startsWithKeyframe = !keyframes.length || keyframes[syncIndex] === sample
+      while (keyframes[syncIndex] === sample) {
+        syncIndex += 1
+      }
       if (startsWithKeyframe) {
         currentKeyframeSeg = segIndex
       }
@@ -233,7 +242,7 @@ export function planMp4Segments(movie: Mp4Movie): Mp4Segment[] {
       let audioEnd = audioCursor
       let end = sample
       while (end < video.sampleCount) {
-        if (end > sample && keyframeSet !== null && keyframeSet.has(end)) {
+        if (end > sample && keyframes[syncIndex] === end) {
           break
         }
         let nextBytes = bytes + video.sampleSizes[end]!
