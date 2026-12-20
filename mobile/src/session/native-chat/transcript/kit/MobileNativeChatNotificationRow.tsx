@@ -3,10 +3,14 @@
 import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { feedback, radii, spacing } from '../../../../theme/mobile-theme'
+import {
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT
+} from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 
 export type MobileNativeChatNotificationRowProps = {
-  /** A logo, a face or a glyph, drawn in a 22 pt tile. */
+  /** A logo, a face or a glyph at NOTIFICATION_MARK size, in the glyph slot. */
   leading: ReactNode
   /** How many messages the row stands for, as a badge on the tile; 1 or less draws none. */
   count?: number
@@ -87,30 +91,30 @@ export function MobileNativeChatNotificationRow({
   )
 }
 
-const TILE = 22
+/** What a row's leading logo, face or glyph is drawn at, inside the transcript's glyph slot. */
+export const NOTIFICATION_MARK = 16
 
 const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: spacing.sm + 2,
+    // The words start on the transcript's text column, as every other row's do.
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT,
     paddingVertical: spacing.xsm
   },
   dimmed: { opacity: 0.6 },
   pressed: { opacity: feedback.pressedOpacity },
+  // The glyph slot, centred on the title's first line.
   tile: {
-    width: TILE,
-    height: TILE,
-    marginTop: 1,
-    borderRadius: 7,
-    backgroundColor: colors.translucentFill,
+    width: TRANSCRIPT_GLYPH_SLOT,
+    height: 20,
     alignItems: 'center',
     justifyContent: 'center'
   },
   badge: {
     position: 'absolute',
-    right: -6,
-    bottom: -5,
+    right: -8,
+    bottom: -3,
     minWidth: 14,
     height: 14,
     paddingHorizontal: 3,

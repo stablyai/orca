@@ -35,7 +35,7 @@ export function MobileNativeChatBotNotice({
     notice.tidyUpOff?.botId
   const opener = useBotPanelOpener(botId)
   const openSettings = (page: SettingsRootPage) =>
-    opener ? () => opener.open({ settings: page }) : undefined
+    opener ? () => opener.open({ settings: page, only: true }) : undefined
   if (notice.botContext) {
     return (
       <MobileNativeChatCapsules>
@@ -92,7 +92,7 @@ export function MobileNativeChatBotNotice({
         opener
           ? {
               label: t('chat.botNotice.settings', 'Settings'),
-              onPress: () => opener.open({ settings: look ? 'look-around' : 'tidy-up' })
+              onPress: () => opener.open({ settings: look ? 'look-around' : 'tidy-up', only: true })
             }
           : null
       }

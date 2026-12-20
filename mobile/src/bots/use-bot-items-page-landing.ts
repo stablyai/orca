@@ -8,8 +8,8 @@ export type BotPanelOpen =
   /** `only`: opened from outside the bot (Activity), so leaving the page leaves the bot too. */
   | { item: string; only?: true }
   | { access: string; only?: true }
-  /** Settings, on one of its pages. */
-  | { settings: BotSettingsTarget }
+  /** Settings, on one of its pages. `only`: opened from a chat, so Back on that page returns there. */
+  | { settings: BotSettingsTarget; only?: true }
   | { automation: string }
 
 type LandingPage = 'access' | 'settings' | `item:${string}` | `automation:${string}`

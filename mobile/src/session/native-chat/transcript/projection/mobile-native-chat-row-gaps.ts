@@ -29,6 +29,8 @@ export const MOBILE_NATIVE_CHAT_GAP = {
   /** Two runs of the agent's words read as paragraphs. */
   paragraph: spacing.md,
   afterYou: spacing.lg,
+  /** A card or capsule stands apart from the rows and words around it. */
+  aroundCard: spacing.lg,
   newTurn: spacing.xxl
 } as const
 
@@ -48,6 +50,9 @@ export function mobileNativeChatGap(
   }
   if (above === 'line' && below === 'line') {
     return MOBILE_NATIVE_CHAT_GAP.stack
+  }
+  if (above === 'card' || below === 'card') {
+    return MOBILE_NATIVE_CHAT_GAP.aroundCard
   }
   return above === 'prose' && below === 'prose'
     ? MOBILE_NATIVE_CHAT_GAP.paragraph
