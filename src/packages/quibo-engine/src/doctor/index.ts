@@ -1,23 +1,56 @@
+import { z } from 'zod'
 import { callOperation } from '../api/operations'
 import type { Actor, Doctor, DoctorAgent, DoctorEngine, EngineContext, Finding } from '../contracts'
+import { doctorLimits, doctorRefusal } from './limits'
 
 const DOCTOR: Actor = { kind: 'doctor', memberId: null, machineId: null, role: 'viewer' }
 const RECORDER: Actor = { kind: 'engine', memberId: null, machineId: null, role: 'owner' }
 
 /** Runs one doctor per unclear case and records what it says; it never touches ticket state. */
 export function createDoctor(context: EngineContext, agent: DoctorAgent): Doctor {
+  const limits = z.object(doctorLimits).parse(context.config.options.doctor ?? {})
   const running = new Set<Promise<void>>()
   const abort = new AbortController()
   const engine: DoctorEngine = (method, args) => callOperation(context, DOCTOR, method, args)
 
-  /** False when this case already had a doctor, or the ticket has one at work. */
-  async function claim({ ticketId, key }: Finding): Promise<boolean> {
-    const rows = await context.db.query(
-      `INSERT INTO doctor_runs (ticket_id, case_key, state, started_at)
-       VALUES ($1, $2, 'running', $3) ON CONFLICT DO NOTHING RETURNING ticket_id`,
-      [ticketId, key, context.clock.now()]
-    )
-    return rows.length > 0
+  /** False when this case already had a doctor, the ticket has one at work, or a cap is reached. */
+  async function claim({ ticketId, kind, key }: Finding): Promise<boolean> {
+    const now = context.clock.now()
+    const outcome = await context.db.transaction(async (tx) => {
+      // Why: the caps span tickets, so counting and recording must not interleave.
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtext('quibo-engine:doctor'))`)
+      const taken = await tx.query(
+        `SELECT 1 FROM doctor_runs
+         WHERE ticket_id = $1 AND (case_key = $2 OR state = 'running')`,
+        [ticketId, key]
+      )
+      if (taken.length > 0) {
+        return { claimed: false, refused: null }
+      }
+      const refused = await doctorRefusal(tx, limits, now)
+      await tx.query(
+        `INSERT INTO doctor_runs (ticket_id, case_key, state, started_at)
+         VALUES ($1, $2, $3, $4)`,
+        [ticketId, key, refused ? 'refused' : 'running', now]
+      )
+      if (refused) {
+        await context.events.append(tx, {
+          ticketId,
+          author: RECORDER,
+          type: 'doctor.refused',
+          data: { kind, key, reason: refused }
+        })
+      }
+      return { claimed: !refused, refused }
+    })
+    if (outcome.refused) {
+      await context.tickets.comment(
+        RECORDER,
+        ticketId,
+        `Doctor not run (${kind}): ${outcome.refused}. This case needs you.`
+      )
+    }
+    return outcome.claimed
   }
 
   async function close(

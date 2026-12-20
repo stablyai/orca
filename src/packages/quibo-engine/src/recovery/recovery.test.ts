@@ -121,4 +121,13 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('recovery', () => {
     await recovery.reconcile()
     expect(await statusOf(ticket)).toBe('cancelled')
   })
+
+  it('records a deletion once, however often it is asked', async () => {
+    const { ticket } = await running(false)
+    await Promise.all([recovery.remove(owner, ticket.id), recovery.remove(owner, ticket.id)])
+    await recovery.remove(owner, ticket.id)
+
+    const history = await context.tickets.history(owner, ticket.id)
+    expect(history.filter((event) => event.type === 'ticket.deleted')).toHaveLength(1)
+  })
 })

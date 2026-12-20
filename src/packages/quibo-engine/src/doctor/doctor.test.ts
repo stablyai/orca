@@ -106,4 +106,55 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('doctor', () => {
     expect(started).toBe(1)
     expect(await ticket()).toEqual(before)
   })
+
+  it('caps runs across tickets, at once and per window, and says so on the refused one', async () => {
+    let now = new Date('2026-01-01T00:00:00Z')
+    context.clock = { now: () => now }
+    context.config.options.doctor = { maxConcurrent: 2, maxPerWindow: 3, windowMinutes: 60 }
+    await temp.db.query(
+      `INSERT INTO tickets (id, project_id, title, body, status, priority, created_at, updated_at)
+       SELECT id, 'p', 'Stuck', '', 'needs-owner', 0, now(), now() FROM unnest($1::text[]) AS id`,
+      [['u', 'v', 'w', 'x']]
+    )
+    let release = (): void => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const doctor = createDoctor(context, {
+      async diagnose() {
+        await gate
+        return { diagnosis: 'd', proposal: 'p' }
+      }
+    })
+    const tell = (ticketId: string) => doctor.onUnclearCase({ ...finding('a'), ticketId })
+    const states = () =>
+      temp.db.query('SELECT state, count(*)::int AS n FROM doctor_runs GROUP BY state ORDER BY 1')
+
+    await Promise.all(['t', 'u', 'v'].map(tell))
+    expect(await states()).toEqual([
+      { state: 'refused', n: 1 },
+      { state: 'running', n: 2 }
+    ])
+    release()
+    await expect.poll(states).toEqual([
+      { state: 'refused', n: 1 },
+      { state: 'reported', n: 2 }
+    ])
+
+    await tell('w')
+    await tell('x')
+    const refusals = await temp.db.query<{ body: string }>(
+      `SELECT body FROM messages WHERE body LIKE 'Doctor not run%' ORDER BY body`
+    )
+    expect(refusals.map((row) => row.body)).toEqual([
+      'Doctor not run (agent-stuck): 2 doctor runs may work at once. This case needs you.',
+      'Doctor not run (agent-stuck): 3 doctor runs may start per 60 minutes. This case needs you.'
+    ])
+
+    // The refused runs did not use up the window, and the window passes.
+    now = new Date('2026-01-01T01:00:01Z')
+    await doctor.onUnclearCase({ ...finding('b'), ticketId: 'x' })
+    await doctor.stop()
+    expect(await temp.db.query(`SELECT state FROM doctor_runs WHERE case_key = 'b'`)).toEqual([
+      { state: 'reported' }
+    ])
+  })
 })

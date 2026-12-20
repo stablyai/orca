@@ -84,6 +84,11 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         claimNumber: claim.claimNumber,
         holdsClaim: async () => !claimLost && context.claims.holds(actor, claim)
       })
+      // A claim lost while the agent was launching found no session to stop.
+      if (claimLost) {
+        await context.runner.stop(session)
+        return
+      }
       const outcome = await context.runner.outcome(session)
       await recordCost(context, run, outcome.cost)
       if (outcome.kind !== 'done') {
