@@ -87,6 +87,8 @@ const darkColors = {
   // Paper's Badge status label, danger tone: a soft fill with its own ink.
   failedLabelFill: '#3B1219',
   failedLabelText: '#FF9592',
+  // The faint line from a parent workspace down its children.
+  lineageRail: '#3a3a3a',
   countBadge: '#e12d33',
   onCountBadge: '#ffffff',
   statusRed: '#ff6568',
@@ -191,6 +193,7 @@ const lightColors: MobilePalette = {
   agentQuestionTint: 'rgba(234, 88, 12, 0.12)',
   failedLabelFill: '#FEEBEC',
   failedLabelText: '#CE2C31',
+  lineageRail: '#cfcfcf',
   countBadge: '#e12d33',
   onCountBadge: '#ffffff',
   statusRed: '#e40014',

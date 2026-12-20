@@ -28,6 +28,8 @@ import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import { useRepoLookById } from '../catalog/host-repo-looks'
 import { HostSectionHeader } from './host-section-header'
 import { HostListHeader } from './host-list-header'
+import { HostPendingCreationRow } from './host-pending-creation-row'
+import { projectGroupHeaderIndent } from '../../worktree/project-sections/project-group-indent'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
 import { FoldRow, useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
@@ -37,6 +39,14 @@ import type { HostScreenController } from '../use-host-screen-controller'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useHomeListSimple } from '../../home/list-style/home-list-style'
+import { SimpleSectionHeading } from '../../home/list-style/SimpleSectionHeading'
+import { SimpleWorkspaceRow } from '../../home/list-style/SimpleWorkspaceRow'
+import { isLastLineageChild } from '../../home/list-style/simple-workspace-fold'
+import {
+  useChildrenNeedingYou,
+  useInactiveFolds
+} from '../../home/list-style/use-simple-workspace-parts'
 
 export function HostWorkspaceList({
   controller,
@@ -101,8 +111,11 @@ export function HostWorkspaceList({
   const { groupBy, agentActivityDisplayMode } = state.view
   const { toggleCollapsed: saveCollapsed, toggleWorktreeLineage } = settings
   const reduced = useReduceMotion()
+  const simple = useHomeListSimple()
+  const inactive = useInactiveFolds(sections, simple && !isSearching)
+  const childrenNeedingYou = useChildrenNeedingYou(displayWorktrees, parentIdOf)
   const folds = useHostListFolds({
-    sections,
+    sections: inactive.sections,
     collapsedGroups,
     toggleCollapsed: saveCollapsed,
     reduced
@@ -128,8 +141,26 @@ export function HostWorkspaceList({
   const renderSectionHeader = useCallback(
     ({ section }: { section: Section }) => {
       const collapseKey = section.collapseKey ?? section.key
+      const simpleHeader = simple ? (
+        <>
+          {section.title ? (
+            <SimpleSectionHeading
+              title={section.title}
+              first={section.key === folds.sections[0]?.key}
+              collapsed={isSearching ? false : collapsedGroups.has(collapseKey)}
+              pending={pendingCollapseKeys.has(collapseKey)}
+              indent={projectGroupHeaderIndent(section.projectGroupDepth)}
+              onToggle={isSearching ? undefined : () => toggleCollapsed(collapseKey)}
+            />
+          ) : null}
+          {section.pendingCreations?.map((creation) => (
+            <HostPendingCreationRow key={creation.key} creation={creation} />
+          ))}
+        </>
+      ) : null
       return (
-        bots.header(section, collapsedGroups, pendingCollapseKeys, toggleCollapsed) ?? (
+        bots.header(section, collapsedGroups, pendingCollapseKeys, toggleCollapsed) ??
+        simpleHeader ?? (
           <HostSectionHeader
             title={section.title}
             icon={section.icon}
@@ -155,13 +186,16 @@ export function HostWorkspaceList({
       groupBy,
       repoLookById,
       toggleCollapsed,
-      bots
+      bots,
+      simple,
+      folds.sections
     ]
   )
 
   const renderSectionFooter = useCallback(
-    ({ section }: { section: Section }) => bots.footer(section, collapsedGroups),
-    [bots, collapsedGroups]
+    ({ section }: { section: Section }) =>
+      bots.footer(section, collapsedGroups) ?? (simple ? inactive.renderFooter(section) : null),
+    [bots, collapsedGroups, simple, inactive]
   )
 
   const renderItem = useCallback(
@@ -176,44 +210,69 @@ export function HostWorkspaceList({
     }) => (
       <FoldRow phase={folds.phaseOf(section, index)} reduced={reduced}>
         <View style={offline && rowStyles.worktreeRowDimmed}>
-          {bots.groupRow(item, view, isReadOnly) ?? (
-            <WorktreeListRow
-              item={item}
-              view={view}
-              isReadOnly={isReadOnly}
-              status={hasWorktreeAgentState(item) ? getWorktreeDotStatus(item) : null}
-              repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
-              repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
-              hideRepo={groupBy === 'repo' && !view.showProjectName}
-              cardDetails={cardDetails}
-              agentActivityDisplayMode={agentActivityDisplayMode}
-              onPress={openWorktreeSession}
-              onAgentPress={openWorktreeSession}
-              statusLive={statusLive && !view.hostContextHealthLabel}
-              // A bot's home goes through the bot's own delete, not the workspace menu.
-              onLongPress={item.botHome === true || view.botFacts ? undefined : setActionTarget}
-              onToggleLineage={
-                view.botFacts
-                  ? // A search lists every bot's matches open.
-                    isSearching
-                    ? undefined
-                    : bots.toggleBot
-                  : isSearching
-                    ? ignoreSearchToggle
-                    : toggleWorktreeLineage
-              }
-              unsavedName={unsavedRename(renameDrafts, hostId, item)}
-              pairedHostId={hostId ?? null}
-              // worktree.set resolves git worktrees only, so a folder workspace offers no swipe.
-              {...(swipeable(item, view)
-                ? {
-                    onToggleRead: toggleRead,
-                    onTogglePin: toggleRowPin,
-                    pinned: isWorktreePinned(item, pinnedIds)
-                  }
-                : {})}
-            />
-          )}
+          {bots.groupRow(item, view, isReadOnly) ??
+            (simple && !view.botFacts && !view.botChatLine && !view.botWorkspace ? (
+              <SimpleWorkspaceRow
+                item={item}
+                view={view}
+                status={hasWorktreeAgentState(item) ? getWorktreeDotStatus(item) : null}
+                computer={null}
+                onBase
+                childrenNeedingYou={childrenNeedingYou.get(item.worktreeId) ?? 0}
+                lastChild={isLastLineageChild(section.data, index)}
+                isReadOnly={isReadOnly}
+                unsavedName={unsavedRename(renameDrafts, hostId, item)}
+                onPress={openWorktreeSession}
+                onLongPress={item.botHome === true ? undefined : setActionTarget}
+                onToggleLineage={isSearching ? undefined : toggleWorktreeLineage}
+                swipe={
+                  swipeable(item, view)
+                    ? {
+                        onToggleRead: toggleRead,
+                        onTogglePin: toggleRowPin,
+                        pinned: isWorktreePinned(item, pinnedIds)
+                      }
+                    : undefined
+                }
+              />
+            ) : null) ?? (
+              <WorktreeListRow
+                item={item}
+                view={view}
+                isReadOnly={isReadOnly}
+                status={hasWorktreeAgentState(item) ? getWorktreeDotStatus(item) : null}
+                repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
+                repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
+                hideRepo={groupBy === 'repo' && !view.showProjectName}
+                cardDetails={cardDetails}
+                agentActivityDisplayMode={agentActivityDisplayMode}
+                onPress={openWorktreeSession}
+                onAgentPress={openWorktreeSession}
+                statusLive={statusLive && !view.hostContextHealthLabel}
+                // A bot's home goes through the bot's own delete, not the workspace menu.
+                onLongPress={item.botHome === true || view.botFacts ? undefined : setActionTarget}
+                onToggleLineage={
+                  view.botFacts
+                    ? // A search lists every bot's matches open.
+                      isSearching
+                      ? undefined
+                      : bots.toggleBot
+                    : isSearching
+                      ? ignoreSearchToggle
+                      : toggleWorktreeLineage
+                }
+                unsavedName={unsavedRename(renameDrafts, hostId, item)}
+                pairedHostId={hostId ?? null}
+                // worktree.set resolves git worktrees only, so a folder workspace offers no swipe.
+                {...(swipeable(item, view)
+                  ? {
+                      onToggleRead: toggleRead,
+                      onTogglePin: toggleRowPin,
+                      pinned: isWorktreePinned(item, pinnedIds)
+                    }
+                  : {})}
+              />
+            )}
         </View>
       </FoldRow>
     ),
@@ -236,7 +295,9 @@ export function HostWorkspaceList({
       setActionTarget,
       isSearching,
       toggleWorktreeLineage,
-      offline
+      offline,
+      simple,
+      childrenNeedingYou
     ]
   )
 
@@ -317,7 +378,7 @@ export function HostWorkspaceList({
           ]}
           renderSectionHeader={renderSectionHeader}
           renderSectionFooter={renderSectionFooter}
-          ItemSeparatorComponent={ListSeparator}
+          ItemSeparatorComponent={simple ? undefined : ListSeparator}
           // Why (#8498): manual pull-to-refresh forces a fresh snapshot after a stale-cache reconnect.
           refreshControl={
             <RefreshControl
@@ -344,6 +405,9 @@ function swipeable(row: Worktree, view: WorkspaceListItem['view']): boolean {
 }
 
 const ignoreSearchToggle = (): void => {}
+
+// A desktop's own list carries wire ids, so a child names its parent directly.
+const parentIdOf = (child: Worktree): string | null => child.parentWorktreeId ?? null
 
 // The row keeps its real name; a rename the desktop never took is shown under it.
 function unsavedRename(

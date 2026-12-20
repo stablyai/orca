@@ -17,8 +17,6 @@ import { useAgentAge } from './presentation/AgentRelativeTime'
 export function MobileAgentSimpleRowContent(props: {
   row: AgentListRow
   footer: AgentListSection['footer']
-  /** The computer, named only when the list spans more than one. */
-  desktop: string | null
   /** Undefined when the row has no workers to show. */
   workersOpen?: boolean
   onToggleWorkers: () => void
@@ -41,13 +39,11 @@ export function MobileAgentSimpleRowContent(props: {
         }
   const { agent } = row.entry
   const age = useAgentAge(row.timeAt)
-  // The workspace only when it adds something: the section header or the title may already say it.
+  // Like the desktop's thread rows: the workspace, unless the title already says it, then the age.
   const where = [
     props.footer === 'workspace' && row.entry.workspaceName !== row.title
       ? row.entry.workspaceName
       : null,
-    row.entry.executionHost?.label,
-    props.desktop,
     age
   ]
     .filter(Boolean)

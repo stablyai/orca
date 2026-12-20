@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
+import { Platform } from 'react-native'
 import { reportHomeListStyleEvent } from './home-list-style-telemetry'
 
 /** Classic is today's dense rows; Simple is the one-line rows Sessions and Workspaces share. */
@@ -152,7 +153,27 @@ function subscribe(listener: () => void): () => void {
 
 const read = (): HomeListStyleState => current
 
+// A computer's page gets the phone's saved choice in its init storage; it never decides a default itself.
+let pageReadStarted = false
+function readSavedOnPage(): void {
+  if (pageReadStarted || resolved || Platform.OS !== 'web') {
+    return
+  }
+  pageReadStarted = true
+  void AsyncStorage.getItem(HOME_LIST_STYLE_KEY).then(
+    (raw) => {
+      const stored = decode(raw)
+      if (stored && revision === 0) {
+        resolved = true
+        publish(stored)
+      }
+    },
+    () => undefined
+  )
+}
+
 export function useHomeListStyleState(): HomeListStyleState {
+  useEffect(readSavedOnPage, [])
   return useSyncExternalStore(subscribe, read, read)
 }
 

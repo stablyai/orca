@@ -329,6 +329,7 @@ function AgentSectionHeading(props: {
     <MobileHomeSectionHeading
       title={titles[section.kind] ?? section.title ?? ''}
       count={props.simple ? undefined : entry.total}
+      flush={props.simple}
       aside={props.onClear ? t('agents.sections.clear', 'Clear') : aside}
       asideIcon={seen?.offline ? WifiOff : undefined}
       onAsidePress={props.onClear}

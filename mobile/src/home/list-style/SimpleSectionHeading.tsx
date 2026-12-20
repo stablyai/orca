@@ -1,72 +1,67 @@
-import { ChevronRight } from 'lucide-react-native'
-import { Pressable, Text, View } from 'react-native'
+import { ChevronDown, ChevronUp } from 'lucide-react-native'
+import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { SectionHeader } from '../../components/list/ListGroup'
+import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
-/** A small grey heading on the page; tapping folds it, and only a folded one shows a chevron. */
+/** A project's heading: its name large enough to find, and a chevron at the end that folds it. */
 export function SimpleSectionHeading(props: {
   title: string
   collapsed: boolean
+  first?: boolean
   indent?: number
+  /** A fold the desktop hasn't answered yet spins in place of nothing. */
+  pending?: boolean
   onToggle?: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
-  const content = (
-    <>
-      <Text style={styles.title} numberOfLines={1}>
-        {props.title}
-      </Text>
-      {props.collapsed ? <ChevronRight size={13} color={colors.textMuted} /> : null}
-    </>
-  )
-  const padding = props.indent ? { paddingLeft: spacing.lg + props.indent } : undefined
-  if (!props.onToggle) {
-    return (
-      <View style={[styles.heading, padding]} accessibilityRole="header">
-        {content}
-      </View>
-    )
-  }
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.title}
-      accessibilityState={{ expanded: !props.collapsed }}
-      onPress={props.onToggle}
-      style={({ pressed }) => [styles.heading, padding, pressed && styles.pressed]}
-    >
-      {content}
-    </Pressable>
+    <View style={props.indent ? { paddingLeft: props.indent } : undefined}>
+      <SectionHeader
+        title={props.title}
+        variant="prominent"
+        first={props.first}
+        trailing={
+          props.pending ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined
+        }
+        expanded={props.onToggle ? !props.collapsed : undefined}
+        onToggle={props.onToggle}
+      />
+    </View>
   )
 }
 
-/** The quiet "3 more" line that ends a section with older rows folded away. */
-export function SimpleMoreLine(props: { label: string; onPress: () => void }) {
+/** The row that ends a project with older workspaces folded away, drawn on the rows' own lanes. */
+export function SimpleMoreRow(props: { label: string; open: boolean; onPress: () => void }) {
+  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const Chevron = props.open ? ChevronUp : ChevronDown
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ expanded: props.open }}
       onPress={props.onPress}
       style={({ pressed }) => [styles.more, pressed && styles.pressed]}
     >
+      <View style={styles.lane}>
+        <Chevron size={16} color={colors.textMuted} />
+      </View>
       <Text style={styles.moreText}>{props.label}</Text>
     </Pressable>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  heading: {
+  more: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingTop: spacing.lgx,
-    paddingBottom: spacing.xs,
+    gap: spacing.md,
+    minHeight: 44,
     paddingHorizontal: spacing.lg
   },
-  title: { ...type.meta, flexShrink: 1, fontWeight: '500', color: colors.textMuted },
-  pressed: { opacity: 0.6 },
-  more: { paddingVertical: 11, paddingLeft: 52, paddingRight: spacing.lg },
-  moreText: { ...type.rowSubtitle, color: colors.textMuted }
+  pressed: { backgroundColor: colors.translucentFill },
+  lane: { width: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
+  moreText: { ...type.rowSubtitle, color: colors.textSecondary }
 }))

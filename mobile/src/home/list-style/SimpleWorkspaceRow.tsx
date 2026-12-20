@@ -1,35 +1,45 @@
-import { ChevronDown, ChevronRight } from 'lucide-react-native'
-import { memo } from 'react'
+import { ChevronDown, ChevronRight, Eye, EyeOff, Pin, PinOff } from 'lucide-react-native'
+import { memo, useId } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
 import { FailedLabel } from '../../components/feedback/FailedLabel'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
+import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { useSharedNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { PrStateIcon } from '../../source-control/review/status/PrStateIcon'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { agentDotState, formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
+import { WorktreeUnsavedName } from '../../worktree/row-presentation/WorktreeUnsavedName'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
 import { isWorktreeActive } from '../../worktree/workspace-list/workspace-row-filtering'
-import { workspaceActivityAt } from './simple-workspace-fold'
 import type {
   WorkspaceListItem,
   Worktree,
   WorktreeRowView
 } from '../../worktree/workspace-list/workspace-list-types'
+import { workspaceActivityAt } from './simple-workspace-fold'
 
 const LIVE_AGENT_STATES = new Set(['working', 'monitoring', 'blocked', 'waiting', 'permission'])
 const MAX_FACES = 3
 // One lineage step puts a child's state under its parent's name; deeper steps stop growing.
-const LINEAGE_STEP = LIST_LEADING_SLOT + spacing.md
+export const LINEAGE_STEP = LIST_LEADING_SLOT + spacing.md
 const MAX_LINEAGE_STEPS = 2
 
-/** One workspace on one line: its state, its name and PR, one thing on the right, then where and when. */
+export type SimpleRowSwipe = {
+  onToggleRead: (item: Worktree) => void
+  onTogglePin: (item: Worktree) => void
+  pinned: boolean
+}
+
+/** One workspace: its state, its name and PR, one thing on the right, then where and when. */
 export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   item: Worktree
   view: WorktreeRowView
@@ -39,10 +49,18 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   computer: string | null
   /** Children that need the user, for the parent's children line. */
   childrenNeedingYou: number
+  /** The last row under its parent: its lineage line fades out. */
+  lastChild?: boolean
+  isReadOnly?: boolean
+  unsavedName?: string
   onPress: (item: Worktree) => void
+  onLongPress?: (item: Worktree) => void
   onToggleLineage?: (item: WorkspaceListItem) => void
+  swipe?: SimpleRowSwipe
+  /** A computer's page sits on the base surface; Home's lists on the grouped page. */
+  onBase?: boolean
 }) {
-  const { item, view, status } = props
+  const { item, view, status, swipe } = props
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -89,92 +107,184 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   ]
     .filter(Boolean)
     .join(', ')
-  const { onToggleLineage } = props
+  const { onToggleLineage, onLongPress } = props
+  const longPress = onLongPress
+    ? () => {
+        triggerMediumImpact()
+        onLongPress(item)
+      }
+    : undefined
   return (
-    <View style={styles.cell}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={spoken}
-        onPress={() => props.onPress(item)}
-        style={({ pressed }) => [
-          styles.row,
-          depth > 0 && { paddingLeft: spacing.lg + depth * LINEAGE_STEP },
-          view.dimmed && styles.dimmed,
-          pressed && styles.pressed
-        ]}
-      >
-        <View style={styles.lane}>
-          <AgentSpinner status={status} workingMode={item.workingMode} sleeping={sleeping} />
-        </View>
-        <View style={styles.text}>
-          <View style={styles.titleLine}>
-            <Text style={[styles.title, item.unread && styles.titleUnread]} numberOfLines={1}>
-              {name}
-            </Text>
-            {item.linkedPR ? (
-              <PrStateIcon state={prState} size={14} color={prStateColor(prState, colors)} />
-            ) : null}
-            <View style={styles.spacer} />
-            {failed ? (
-              <FailedLabel />
-            ) : liveAgents.length > 0 ? (
-              <View style={styles.faces}>
-                {liveAgents.slice(0, MAX_FACES).map((agent, index) => (
-                  <View key={agent.paneKey} style={[styles.face, index > 0 && styles.faceStacked]}>
-                    <MobileAgentIcon agentId={agent.agentType} size={16} />
+    <SwipeRowActions
+      enabled={!props.isReadOnly && swipe !== undefined}
+      leading={
+        swipe
+          ? {
+              label: item.unread
+                ? t('agents.swipe.read', 'Read')
+                : t('agents.swipe.unread', 'Unread'),
+              accessibilityLabel: item.unread
+                ? t('hostScreen.hostScreenOverlays.markRead', 'Mark as read')
+                : t('hostScreen.hostScreenOverlays.markUnread', 'Mark as unread'),
+              icon: item.unread ? Eye : EyeOff,
+              background: colors.accentBlue,
+              foreground: colors.onAccent,
+              onPress: () => swipe.onToggleRead(item)
+            }
+          : undefined
+      }
+      trailing={
+        swipe
+          ? {
+              label: swipe.pinned
+                ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
+                : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
+              accessibilityLabel: swipe.pinned
+                ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
+                : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
+              icon: swipe.pinned ? PinOff : Pin,
+              background: colors.textMuted,
+              foreground: colors.onAccent,
+              onPress: () => swipe.onTogglePin(item)
+            }
+          : undefined
+      }
+    >
+      {(guardPress, guardDragRelease) => (
+        <View style={[styles.cell, props.onBase && styles.cellOnBase]}>
+          {depth > 0 ? <LineageRail depth={depth} fades={props.lastChild === true} /> : null}
+          {childCount > 0 && onToggleLineage && !view.lineageCollapsed ? (
+            // Open children hang off a line that starts just under this row's state.
+            <LineageRail depth={depth + 1} fades={false} top={RAIL_PARENT_TOP} />
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={spoken}
+            disabled={props.isReadOnly}
+            onPress={guardPress(() => props.onPress(item))}
+            onLongPress={longPress}
+            delayLongPress={400}
+            style={({ pressed }) => [
+              styles.row,
+              depth > 0 && { paddingLeft: spacing.lg + depth * LINEAGE_STEP },
+              view.dimmed && styles.dimmed,
+              pressed && styles.pressed
+            ]}
+          >
+            <View style={styles.lane}>
+              <AgentSpinner status={status} workingMode={item.workingMode} sleeping={sleeping} />
+            </View>
+            <View style={styles.text}>
+              <View style={styles.titleLine}>
+                <Text style={[styles.title, item.unread && styles.titleUnread]} numberOfLines={1}>
+                  {name}
+                </Text>
+                {item.linkedPR ? (
+                  <PrStateIcon state={prState} size={14} color={prStateColor(prState, colors)} />
+                ) : null}
+                <View style={styles.spacer} />
+                {failed ? (
+                  <FailedLabel />
+                ) : liveAgents.length > 0 ? (
+                  <View style={styles.faces}>
+                    {liveAgents.slice(0, MAX_FACES).map((agent, index) => (
+                      <View
+                        key={agent.paneKey}
+                        style={[
+                          styles.face,
+                          props.onBase && styles.cellOnBase,
+                          index > 0 && styles.faceStacked
+                        ]}
+                      >
+                        <MobileAgentIcon agentId={agent.agentType} size={16} />
+                      </View>
+                    ))}
+                    {liveAgents.length > MAX_FACES ? (
+                      <Text style={styles.more}>+{liveAgents.length - MAX_FACES}</Text>
+                    ) : null}
                   </View>
-                ))}
-                {liveAgents.length > MAX_FACES ? (
-                  <Text style={styles.more}>+{liveAgents.length - MAX_FACES}</Text>
                 ) : null}
               </View>
-            ) : null}
-          </View>
-          {where ? (
-            <Text style={styles.where} numberOfLines={1}>
-              {where}
-            </Text>
+              {where ? (
+                <Text style={styles.where} numberOfLines={1}>
+                  {where}
+                </Text>
+              ) : null}
+              {props.unsavedName ? <WorktreeUnsavedName name={props.unsavedName} /> : null}
+            </View>
+          </Pressable>
+          {childCount > 0 && onToggleLineage ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: !view.lineageCollapsed }}
+              accessibilityLabel={[childLabel, needYou].filter(Boolean).join(', ')}
+              hitSlop={CHILDREN_HIT_SLOP}
+              onPress={guardDragRelease(() => onToggleLineage({ row: item, view }))}
+              style={({ pressed }) => [
+                styles.children,
+                { paddingLeft: spacing.lg + (depth + 1) * LINEAGE_STEP },
+                pressed && styles.childrenPressed
+              ]}
+            >
+              <Text style={styles.childrenText} numberOfLines={1}>
+                {childLabel}
+                {needYou ? (
+                  <>
+                    {' · '}
+                    <Text style={styles.childrenNeedYou}>{needYou}</Text>
+                  </>
+                ) : null}
+              </Text>
+              {view.lineageCollapsed ? (
+                <ChevronRight size={13} color={colors.textMuted} />
+              ) : (
+                <ChevronDown size={13} color={colors.textMuted} />
+              )}
+            </Pressable>
           ) : null}
         </View>
-      </Pressable>
-      {childCount > 0 && onToggleLineage ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: !view.lineageCollapsed }}
-          accessibilityLabel={[childLabel, needYou].filter(Boolean).join(', ')}
-          hitSlop={CHILDREN_HIT_SLOP}
-          onPress={() => onToggleLineage({ row: item, view })}
-          style={({ pressed }) => [
-            styles.children,
-            { paddingLeft: spacing.lg + depth * LINEAGE_STEP + LINEAGE_STEP },
-            pressed && styles.childrenPressed
-          ]}
-        >
-          <Text style={styles.childrenText} numberOfLines={1}>
-            {childLabel}
-            {needYou ? (
-              <>
-                {' · '}
-                <Text style={styles.childrenNeedYou}>{needYou}</Text>
-              </>
-            ) : null}
-          </Text>
-          {view.lineageCollapsed ? (
-            <ChevronRight size={13} color={colors.textMuted} />
-          ) : (
-            <ChevronDown size={13} color={colors.textMuted} />
-          )}
-        </Pressable>
-      ) : null}
-    </View>
+      )}
+    </SwipeRowActions>
   )
 }, areStructurallyEqual)
 
+/** The faint line from a parent down its children, under the parent's state; the last child fades it out. */
+function LineageRail(props: { depth: number; fades: boolean; top?: number }) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const gradientId = `rail-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+  const left =
+    Math.round(spacing.lg + (props.depth - 1) * LINEAGE_STEP + LIST_LEADING_SLOT / 2) -
+    RAIL_WIDTH / 2
+  return (
+    // Each row's piece overlaps the next by a hair so fractional row heights leave no seam.
+    <View pointerEvents="none" style={[styles.rail, { left, top: props.top ?? -0.5 }]}>
+      {props.fades ? (
+        <Svg width={RAIL_WIDTH} height="100%">
+          <Defs>
+            <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={colors.lineageRail} stopOpacity={1} />
+              <Stop offset="1" stopColor={colors.lineageRail} stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect width={RAIL_WIDTH} height="100%" fill={`url(#${gradientId})`} />
+        </Svg>
+      ) : (
+        <View style={styles.railSolid} />
+      )}
+    </View>
+  )
+}
+
+const RAIL_WIDTH = 1
+// Below the parent's 21 pt state lane, which starts 11 pt down, with a small gap.
+const RAIL_PARENT_TOP = 11 + 21 + 6
 const CHILDREN_HIT_SLOP = { top: 6, bottom: 6 } as const
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  // Opaque on the page, so the list scrolls cleanly under the bottom bar's fade.
+  // Opaque on the page, so swipe actions stay hidden and the list scrolls cleanly under the bar.
   cell: { backgroundColor: colors.groupedPage },
+  cellOnBase: { backgroundColor: colors.bgBase },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -184,6 +294,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   pressed: { backgroundColor: colors.translucentFill },
   dimmed: { opacity: 0.6 },
+  rail: { position: 'absolute', bottom: -0.5, width: RAIL_WIDTH },
+  railSolid: { flex: 1, backgroundColor: colors.lineageRail },
   lane: {
     width: LIST_LEADING_SLOT,
     height: type.rowTitle.lineHeight,

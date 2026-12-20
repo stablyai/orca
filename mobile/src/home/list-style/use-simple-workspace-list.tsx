@@ -1,7 +1,5 @@
-import { useCallback, useMemo, useState, type ReactElement } from 'react'
-import { useSharedNow } from '../../hooks/use-now'
+import { useCallback, type ReactElement } from 'react'
 import { HostPendingCreationRow } from '../../host-screen/workspace-list/host-pending-creation-row'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { projectGroupHeaderIndent } from '../../worktree/project-sections/project-group-indent'
 import {
   getWorktreeDotStatus,
@@ -12,9 +10,10 @@ import type {
   WorkspaceListItem,
   Worktree
 } from '../../worktree/workspace-list/workspace-list-types'
-import { SimpleMoreLine, SimpleSectionHeading } from './SimpleSectionHeading'
+import { SimpleSectionHeading } from './SimpleSectionHeading'
 import { SimpleWorkspaceRow } from './SimpleWorkspaceRow'
-import { splitInactiveWorkspaces } from './simple-workspace-fold'
+import { isLastLineageChild } from './simple-workspace-fold'
+import { useChildrenNeedingYou, useInactiveFolds } from './use-simple-workspace-parts'
 
 const childKey = (computer: string | undefined, worktreeId: string) =>
   `${computer ?? ''}\u0000${worktreeId}`
@@ -25,7 +24,7 @@ function unscoped(id: string, computer: string | undefined): string {
   return computer && id.endsWith(suffix) ? id.slice(0, -suffix.length) : id
 }
 
-/** Home's Workspaces in Simple rows: quiet headings, one-line rows, and older rows folded per project. */
+/** Home's Workspaces in Simple rows: project headings, one-line rows, and older rows folded. */
 export function useSimpleWorkspaceList(props: {
   sections: readonly Section[]
   allRows: readonly Worktree[]
@@ -39,52 +38,19 @@ export function useSimpleWorkspaceList(props: {
   /** Bot rows keep their own drawing. */
   renderBotItem: (info: { item: WorkspaceListItem }) => ReactElement
 }) {
-  const t = useMobileTranslation()
   const { searching, collapsedGroups, onToggleCollapsed, computerOf } = props
-  // Folding only needs the minute; each row ticks its own age.
-  const now = useSharedNow(60_000)
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set())
-  const toggleFold = useCallback((key: string) => {
-    setUnfolded((previous) => {
-      const next = new Set(previous)
-      if (!next.delete(key)) {
-        next.add(key)
-      }
-      return next
-    })
-  }, [])
-
-  const { sections, foldedCounts } = useMemo(() => {
-    const counts = new Map<string, number>()
-    if (searching) {
-      return { sections: props.sections, foldedCounts: counts }
-    }
-    const next = props.sections.map((section) => {
-      const { shown, folded } = splitInactiveWorkspaces(section.data, now)
-      if (folded.length === 0) {
-        return section
-      }
-      counts.set(section.key, folded.length)
-      return unfolded.has(section.key) ? section : { ...section, data: shown }
-    })
-    return { sections: next, foldedCounts: counts }
-  }, [searching, props.sections, now, unfolded])
-
-  const childrenNeedingYou = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const row of props.allRows) {
-      if (
-        row.parentWorktreeId &&
-        hasWorktreeAgentState(row) &&
-        getWorktreeDotStatus(row) === 'permission'
-      ) {
-        const computer = computerOf(row)
-        const key = childKey(computer, unscoped(row.parentWorktreeId, computer))
-        counts.set(key, (counts.get(key) ?? 0) + 1)
-      }
-    }
-    return counts
-  }, [props.allRows, computerOf])
+  const folds = useInactiveFolds(props.sections, !searching)
+  const parentKeyOf = useCallback(
+    (child: Worktree) => {
+      const computer = computerOf(child)
+      return child.parentWorktreeId
+        ? childKey(computer, unscoped(child.parentWorktreeId, computer))
+        : null
+    },
+    [computerOf]
+  )
+  const childrenNeedingYou = useChildrenNeedingYou(props.allRows, parentKeyOf)
+  const firstKey = folds.sections[0]?.key
 
   const renderSectionHeader = useCallback(
     ({ section }: { section: Section }) => {
@@ -94,6 +60,7 @@ export function useSimpleWorkspaceList(props: {
           {section.title ? (
             <SimpleSectionHeading
               title={section.title}
+              first={section.key === firstKey}
               collapsed={searching ? false : collapsedGroups.has(collapseKey)}
               indent={projectGroupHeaderIndent(section.projectGroupDepth)}
               onToggle={searching ? undefined : () => onToggleCollapsed(collapseKey)}
@@ -105,26 +72,18 @@ export function useSimpleWorkspaceList(props: {
         </>
       )
     },
-    [collapsedGroups, searching, onToggleCollapsed]
+    [collapsedGroups, searching, onToggleCollapsed, firstKey]
   )
 
+  const { renderFooter } = folds
   const renderSectionFooter = useCallback(
-    ({ section }: { section: Section }) => {
-      const folded = foldedCounts.get(section.key)
-      if (!folded) {
-        return null
-      }
-      const label = unfolded.has(section.key)
-        ? t('homeWorkspaces.simple.showFewer', 'Show fewer')
-        : t('homeWorkspaces.simple.more', '{{count}} more', { count: folded })
-      return <SimpleMoreLine label={label} onPress={() => toggleFold(section.key)} />
-    },
-    [foldedCounts, unfolded, t, toggleFold]
+    ({ section }: { section: Section }) => renderFooter(section),
+    [renderFooter]
   )
 
   const { computerTitle, onOpen, onToggleLineage, renderBotItem } = props
   const renderItem = useCallback(
-    (info: { item: WorkspaceListItem }) => {
+    (info: { item: WorkspaceListItem; index: number; section: Section }) => {
       const { row, view } = info.item
       if (view.botFacts || view.botChatLine || view.botWorkspace) {
         return renderBotItem(info)
@@ -138,6 +97,7 @@ export function useSimpleWorkspaceList(props: {
           childrenNeedingYou={
             childrenNeedingYou.get(childKey(computerOf(row), row.worktreeId)) ?? 0
           }
+          lastChild={isLastLineageChild(info.section.data, info.index)}
           onPress={onOpen}
           onToggleLineage={searching ? undefined : onToggleLineage}
         />
@@ -154,5 +114,5 @@ export function useSimpleWorkspaceList(props: {
     ]
   )
 
-  return { sections, renderItem, renderSectionHeader, renderSectionFooter }
+  return { sections: folds.sections, renderItem, renderSectionHeader, renderSectionFooter }
 }

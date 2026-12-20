@@ -265,7 +265,6 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
               <MobileAgentSimpleRowContent
                 row={row}
                 footer={props.footer}
-                desktop={props.nameDesktop ? desktop : null}
                 workersOpen={props.workersOpen}
                 onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
               />

@@ -1,6 +1,7 @@
 import type {
   WorkspaceListItem,
-  Worktree
+  Worktree,
+  WorktreeRowView
 } from '../../worktree/workspace-list/workspace-list-types'
 
 /** When a workspace last changed, from the freshest stamp the host sent. */
@@ -12,8 +13,11 @@ export function workspaceActivityAt(row: Worktree): number | null {
 /** Untouched this long, a workspace folds under its project's "N more". */
 export const INACTIVE_AFTER_MS = 48 * 60 * 60 * 1000
 
-/** Nothing running, nothing unread, not pinned, and quiet for two days. */
-export function isInactiveWorkspace(row: Worktree, now: number): boolean {
+/** Nothing running, nothing unread, not pinned, and quiet for two days. Bots never fold. */
+export function isInactiveWorkspace(row: Worktree, view: WorktreeRowView, now: number): boolean {
+  if (view.botFacts || view.botWorkspace || view.botChatLine || view.botGroupFacts) {
+    return false
+  }
   if (row.isPinned || row.unread || row.liveTerminalCount > 0 || (row.agents?.length ?? 0) > 0) {
     return false
   }
@@ -31,9 +35,16 @@ export function splitInactiveWorkspaces(
   let folding = false
   for (const item of items) {
     if ((item.view.lineageDepth ?? 0) === 0) {
-      folding = isInactiveWorkspace(item.row, now)
+      folding = isInactiveWorkspace(item.row, item.view, now)
     }
     ;(folding ? folded : shown).push(item)
   }
   return { shown, folded }
+}
+
+/** The last row under its parent, whose lineage line fades out. */
+export function isLastLineageChild(items: readonly WorkspaceListItem[], index: number): boolean {
+  const depth = items[index]?.view.lineageDepth ?? 0
+  const next = items[index + 1]?.view.lineageDepth ?? 0
+  return depth > 0 && next < depth
 }
