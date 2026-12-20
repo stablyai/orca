@@ -25,6 +25,13 @@ function isAlive(pid: number) {
     return Boolean(codeOf(e) && codeOf(e) !== 'ESRCH')
   }
 }
+function isPrefix(raw: string, exp: string) {
+  const m = /^\{"pid":(\d+)(.*)$/.exec(raw)
+  const n = m && /^,"createdAt":(\d+)(.*)$/.exec(m[2])
+  const [t, p, lo] = [n?.[2] ?? '', ',"token":"', (s: string) => s.toLowerCase()]
+  const ok = p.startsWith(t) || (t.startsWith(p) && lo(`${exp}"}`).startsWith(lo(t.slice(10))))
+  return !m ? '{"pid":'.startsWith(raw) : !n ? ',"createdAt":'.startsWith(m[2]) : ok
+}
 function checkOwner(raw: string, ms: number, exp?: string): { dead: boolean; token?: string } {
   try {
     const o = JSON.parse(raw)
@@ -37,15 +44,18 @@ function checkOwner(raw: string, ms: number, exp?: string): { dead: boolean; tok
       ? { dead: okPid && Number.isFinite(createdAt) && id === exp }
       : { dead: true, token: typeof id === 'string' && UUID_RE.test(id) ? id : undefined }
   } catch {
-    return { dead: !exp || raw.startsWith('{"pid":') }
+    return { dead: !exp || isPrefix(raw, exp) }
   }
 }
 function sweepSlot(key: string) {
-  const cur = sweeps.get(key)
-  const old = !cur && sweeps.size >= 16 ? [...sweeps].find(([, v]) => !v.busy) : undefined
-  const slot: Sweep = cur ?? { count: 0, drain: false, busy: false }
+  const [cur, full] = [sweeps.get(key), !sweeps.has(key) && sweeps.size >= 16]
+  const old = full ? sweeps.entries().find(([, v]) => !v.busy) : undefined
+  const slot = cur ?? (full && !old ? null : { count: 0, drain: false, busy: false })
+  if (!slot || slot.busy || (++slot.count !== 1 && !slot.drain && slot.count % 10 !== 0)) {
+    return (slot && (sweeps.delete(key), sweeps.set(key, slot)), null)
+  }
   sweeps.delete(cur ? key : (old?.[0] ?? ''))
-  return (sweeps.set(key, slot), { slot, evicted: old?.[1].cursor })
+  return ((slot.busy = true), sweeps.set(key, slot), { slot, evicted: old?.[1].cursor })
 }
 export function privateDirectoryLock(path: string, checkParent: () => Promise<void>) {
   let [handle, owned]: [FileHandle, St] = [undefined!, undefined!]
@@ -79,17 +89,17 @@ export function privateDirectoryLock(path: string, checkParent: () => Promise<vo
     const dir = dirname(path)
     await checkParent()
     const ps = await stat(dir, { bigint: true }).catch(() => undefined)
-    const { slot, evicted } = ps ? sweepSlot(ps.ino ? `${ps.dev}:${ps.ino}` : dir) : { slot: null }
-    await evicted?.close().catch(() => {})
-    if (!slot || slot.busy || (++slot.count !== 1 && !slot.drain && slot.count % 10 !== 0)) {
+    const tail = dir.startsWith('/proc/self/fd/') ? '' : `:${dir}`
+    const got = ps && sweepSlot(ps.ino ? `${ps.dev}:${ps.ino}:${ps.birthtimeNs}${tail}` : dir)
+    if (!got) {
       return
     }
-    slot.busy = true
-    const stream = slot.cursor ?? (await openDirectory(dir).catch(() => undefined))
+    let [{ slot, evicted }, stream, removed, eof] = [got, got.slot.cursor, 0, false]
     slot.cursor = undefined
     const onFail = async () => (await checkParent(), false as const)
-    let [removed, eof] = [0, !stream]
     try {
+      await evicted?.close().catch(() => {})
+      stream ??= await openDirectory(dir).catch(() => undefined)
       for (let i = 0; stream && !eof && i < 16; i++) {
         const e = await stream.read().catch(onFail)
         const m = e ? TEMP_RE.exec(e.name) : ((eof = true), null)
@@ -100,7 +110,7 @@ export function privateDirectoryLock(path: string, checkParent: () => Promise<vo
         }
       }
       slot.drain = removed > 0 || (slot.drain && !eof)
-      slot.cursor = eof ? undefined : stream
+      slot.cursor = eof || !stream ? undefined : stream
     } finally {
       await (slot.cursor ? 0 : stream?.close().catch(() => {}))
       slot.busy = false
@@ -126,9 +136,8 @@ export function privateDirectoryLock(path: string, checkParent: () => Promise<vo
       } catch (error) {
         const id = info ?? (await file.stat({ bigint: true }).catch(() => undefined))
         await file.close().catch(() => {})
-        await Promise.allSettled(
-          id ? (linked ? [tmp, path] : [tmp]).map((p) => remove(id, linked ? 2n : 1n, p)) : []
-        )
+        const clean = id ? (linked ? [tmp, path] : [tmp]) : []
+        await Promise.allSettled(clean.map((p) => remove(id!, linked ? 2n : 1n, p)))
         throw error
       }
     },

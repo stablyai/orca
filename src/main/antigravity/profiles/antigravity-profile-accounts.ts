@@ -22,8 +22,7 @@ import * as paths from './antigravity-profile-paths'
 
 const URL = 'https://openidconnect.googleapis.com/v1/userinfo'
 const METHODS = ['', 'consumer', 'business', 'oauth-personal', 'oauth-business']
-const profileGrant = (r: string | null) =>
-  r ? createHash('sha256').update(r).digest('hex') : undefined
+const grant = (r: string | null) => (r ? createHash('sha256').update(r).digest('hex') : undefined)
 function ensure(ok: unknown, message: string): asserts ok {
   if (!ok) {
     throw new Error(message)
@@ -47,13 +46,12 @@ const metadata = lazyZodSchema(() =>
     .object({
       revision: z.string().min(1),
       accounts: z.array(row),
-      selectedAccountId: z.string().nullable()
+      selectedAccountId: z.string().min(1).nullable()
     })
     .transform((s) => ({ ...s, byId: new Map(s.accounts.map((a) => [a.id, a])) }))
     .refine(
-      (s) =>
-        s.byId.size === s.accounts.length &&
-        (!s.selectedAccountId || s.byId.has(s.selectedAccountId))
+      ({ accounts, byId, selectedAccountId: id }) =>
+        byId.size === accounts.length && (id === null || byId.has(id))
     )
 )
 export type ProfileAccounts = z.infer<typeof metadata>
@@ -75,17 +73,18 @@ export async function readManagedLogin(
   const cred = await profileCredential(dir)
   const { identity: idn, authMethod: m, refreshToken: rt } = cred.login
   const okSub = idn ? idn.subject === saved.subject : !!saved.grant
-  const okGrant = saved.grant === undefined || profileGrant(rt) === saved.grant
+  const okGrant = saved.grant === undefined || grant(rt) === saved.grant
   const ok = okSub && m === saved.authMethod && okGrant && METHODS.includes(m)
   return (ensure(ok, 'Antigravity profile login changed.'), cred)
 }
 export function profileAccounts(data = getProfileUserDataPath()) {
-  const root = paths.antigravityProfilesRoot(data)
+  const [root, ptr] = [paths.antigravityProfilesRoot(data), paths.antigravityHostPointerPath(data)]
   const [file, lock] = [join(root, '.accounts.json'), join(root, '.accounts')]
-  const ptr = paths.antigravityHostPointerPath(data)
   const parse = (e: NonNullable<Awaited<ReturnType<typeof privateEntry>>>) =>
     cache(file, e, async () => metadata.parse(JSON.parse(await paths.readPrivate(file, e, limit))))
   const load = () => privateEntry(file).then((e) => (e ? parse(e) : null))
+  const writePtr = (d: string | null, u?: boolean) =>
+    paths.writeAntigravityHostPointer(data, d, { unavailable: u })
   async function upgrade() {
     const dir = join(data, 'antigravity-accounts')
     const decode = process.platform === 'win32' ? parseAntigravityWindowsSnapshot : undefined
@@ -118,16 +117,16 @@ export function profileAccounts(data = getProfileUserDataPath()) {
         await paths.privateDirectory(dir, false)
         await paths.privateDirectory(paths.antigravityProfileAppDataDir(dir), false)
       }
-      if (sync || sel.current() !== key) {
-        sel.note(state)
-      }
-      return void (active && sel.target() !== key && sel.noteVerifiedLogin(key))
+      return void (
+        (sync || sel.current() !== key) && sel.note(state),
+        active && sel.target() !== key && sel.noteVerifiedLogin(key)
+      )
     }
-    await paths.writeAntigravityHostPointer(data, dir, { unavailable: selected?.needsReauth })
+    await writePtr(dir, selected?.needsReauth)
     ensure(await matches(), 'Incorrect host pointer.')
     sel.note(state)
   }
-  async function transaction(change?: (s: ProfileAccounts) => Promise<ProfileAccounts>) {
+  async function tx(change?: (s: ProfileAccounts) => Promise<ProfileAccounts>) {
     await paths.profileContext(data)
     await paths.privateDirectory(root, true)
     return withProfileLock(root, lock, async () => {
@@ -136,17 +135,14 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       if (existing && !change) {
         return existing
       }
-      const before = existing ?? (await upgrade())
+      const [before, prev] = [existing ?? (await upgrade()), existing && selectedRow(existing)]
       const state = change ? await change(before) : before
-      const changed = state !== before
-      const [prev, selected] = [existing && selectedRow(existing), selectedRow(state)]
+      const [changed, selected] = [state !== before, selectedRow(state)]
       const invalidate = (existing?.selectedAccountId ?? null) !== state.selectedAccountId
       if (!existing || changed) {
         const json = JSON.stringify({ ...state, byId: undefined })
         ensure(Buffer.byteLength(json) <= limit, 'Account metadata is too large.')
-        if (invalidate) {
-          await paths.writeAntigravityHostPointer(data, null, { unavailable: true })
-        }
+        await (invalidate ? writePtr(null, true) : 0)
         try {
           await paths.profileDirectoryIdentity(root)
           await writeFileDurable(durableWriteTempPath(file), file, json, 0o600)
@@ -163,10 +159,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       return (repaired && sel.noteVerifiedLogin(selected.id, { repaired: true }), state)
     })
   }
-  const read = async () => (
-    await paths.profileContext(data),
-    (await load()) ?? cold.run(file, () => transaction())
-  )
+  const read = async () => (await paths.profileContext(data), (await load()) ?? cold.run(file, tx))
   const account = (state: ProfileAccounts, id: string) => {
     const a = state.byId.get(id)
     const base = a && auth.disconnectedAntigravityAccount(data, a)
@@ -193,17 +186,15 @@ export function profileAccounts(data = getProfileUserDataPath()) {
         const dir = paths.antigravityProfileDir(data, next.id)
         const ok = next.subject && g.identity?.subject === next.subject && next.profileDir === dir
         ensure(ok, 'Antigravity login changed before saving.')
-        await transaction(async (state) => {
-          const same = state.revision === start.revision
-          ensure(
-            same && isDeepStrictEqual(account(state, next.id), prior),
-            'Antigravity accounts changed.'
-          )
+        await tx(async (state) => {
+          const ok =
+            state.revision === start.revision && isDeepStrictEqual(account(state, next.id), prior)
+          ensure(ok, 'Antigravity accounts changed.')
           const [old, now] = [state.byId.get(next.id), Date.now()]
           const saved = row.parse({
             ...next,
             authMethod: g.authMethod,
-            grant: profileGrant(g.refreshToken),
+            grant: grant(g.refreshToken),
             createdAt: old?.createdAt ?? now,
             updatedAt: Math.max(now, (old?.updatedAt ?? 0) + 1)
           })
@@ -231,7 +222,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
           return cur
         }
       }
-      return transaction(async (state) => {
+      return tx(async (state) => {
         await (id === null ? 0 : readManagedLogin(state, id, homedir(), data))
         changed = id !== state.selectedAccountId
         return changed ? { ...state, selectedAccountId: id, revision: randomUUID() } : state
@@ -240,7 +231,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
     const dir = id === null ? null : await paths.requireAntigravityProfile(data, id, homedir())
     return { state: dir ? await withCredentialLock(dir, run) : await run(), changed }
   }
-  return { read, login, select, rebuildPointer: () => transaction(async (state) => state) }
+  return { read, login, select, rebuildPointer: () => tx(async (state) => state) }
 }
 export function profileAccountState(state: ProfileAccounts): AntigravityAccountState {
   const s = selectedRow(state)
