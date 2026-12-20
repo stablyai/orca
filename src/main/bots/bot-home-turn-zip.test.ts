@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { link, mkdir, readdir, symlink, unlink, writeFile } from 'node:fs/promises'
+import { link, mkdir, readdir, rename, symlink, unlink, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
@@ -31,6 +31,7 @@ import { subscribeTurnContextFeeds } from '../runtime/agent-session/installation
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS } from '../runtime/rpc/methods/structured-sessions/attachments/structured-agent-session-attachments'
+import { readConfinedBotHomeZip } from './bot-home-turn-zip-read'
 import { botSessionHooks } from './bot-turn-ended'
 import { makeTestBot } from './bot.test-fixture'
 
@@ -544,3 +545,90 @@ it('turns rejected post-read handle stat and close into a single visible failure
     await harness.dispose()
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'rejects a parent-directory swap before open or during read even when the opened file metadata stays unchanged',
+  async () => {
+    const harness = await createBotHomeZipHarness()
+    const releasesDir = join(harness.realHome, 'releases')
+    const movedDir = join(harness.realHome, 'releases-moved')
+    const outsideDir = join(harness.rig.root, 'outside-dir')
+    const archive = join(releasesDir, 'release.zip')
+    const outsideArchive = join(outsideDir, 'release.zip')
+    await mkdir(releasesDir)
+    await mkdir(outsideDir)
+    await writeFile(archive, ZIP)
+    await writeFile(outsideArchive, ZIP)
+
+    const runtime = {
+      bots: { list: () => [harness.bot], enabled: () => true },
+      resolveRuntimeFileTarget: async () => ({
+        worktree: { path: harness.realHome },
+        executionHostId: 'local' as const
+      })
+    }
+
+    // 1. Parent-directory swap during read leaves the opened handle's inode/size/mtime/ctime/nlink unchanged.
+    const realOpen = localRegularFileRead.openLocalRegularFile
+    let swapped = false
+    const openSpy = vi
+      .spyOn(localRegularFileRead, 'openLocalRegularFile')
+      .mockImplementation(async (filePath, options) => {
+        const opened = await realOpen(filePath, options)
+        const wrappedHandle = new Proxy(opened.handle, {
+          get(target, prop, receiver) {
+            if (prop === 'read') {
+              return async (...args: Parameters<typeof target.read>) => {
+                if (!swapped) {
+                  swapped = true
+                  await rename(releasesDir, movedDir)
+                  await symlink(outsideDir, releasesDir, 'dir')
+                }
+                return target.read(...args)
+              }
+            }
+            const value = Reflect.get(target, prop, receiver)
+            return typeof value === 'function' ? value.bind(target) : value
+          }
+        })
+        return { handle: wrappedHandle, stats: opened.stats }
+      })
+    try {
+      const duringRead = await readConfinedBotHomeZip(runtime, harness.bot, archive)
+      expect(duringRead).toEqual({ ok: false, reason: 'failed' })
+      expect(swapped).toBe(true)
+    } finally {
+      openSpy.mockRestore()
+    }
+
+    // Reset directory layout for pre-open swap test.
+    await unlink(releasesDir)
+    await rename(movedDir, releasesDir)
+
+    // 2. Parent-directory swap right after initial confinement, before openConfinedZipNoFollow runs.
+    let resolveCalls = 0
+    let swapPromise: Promise<void> | undefined
+    const swapBeforeOpenRuntime = {
+      bots: { list: () => [harness.bot], enabled: () => true },
+      resolveRuntimeFileTarget: async () => {
+        resolveCalls += 1
+        if (resolveCalls === 2) {
+          // Schedule swap on the microtask right after confineBotShareFolderRead finishes.
+          queueMicrotask(() => {
+            swapPromise = rename(releasesDir, movedDir).then(() =>
+              symlink(outsideDir, releasesDir, 'dir')
+            )
+          })
+        }
+        return { worktree: { path: harness.realHome }, executionHostId: 'local' as const }
+      }
+    }
+    try {
+      const preOpen = await readConfinedBotHomeZip(swapBeforeOpenRuntime, harness.bot, archive)
+      expect(preOpen).toEqual({ ok: false, reason: 'failed' })
+    } finally {
+      await swapPromise?.catch(() => undefined)
+      await harness.dispose()
+    }
+  }
+)

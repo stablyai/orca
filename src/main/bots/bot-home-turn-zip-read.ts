@@ -50,10 +50,15 @@ export async function resolveBotHomeWorkspaceZipRelativePath(
   return relativePath ? { worktree, relativePath } : null
 }
 
+type OpenedConfinedZip = Awaited<ReturnType<typeof openLocalRegularFile>> & {
+  verifyParents: () => Promise<boolean>
+  closeParents: () => Promise<void>
+}
+
 async function openConfinedZipNoFollow(
   realRoot: string,
   relativePath: string
-): Promise<Awaited<ReturnType<typeof openLocalRegularFile>> | null> {
+): Promise<OpenedConfinedZip | null> {
   const segments = relativePath.split('/').filter(Boolean)
   if (segments.length === 0 || segments.some((segment) => segment === '.' || segment === '..')) {
     return null
@@ -82,11 +87,13 @@ async function openConfinedZipNoFollow(
       const opened = await openLocalRegularFile(join(`/proc/self/fd/${dirHandle.fd}`, leaf), {
         noFollow: true
       })
-      if ((await readlink(`/proc/self/fd/${opened.handle.fd}`).catch(() => null)) !== expected) {
+      const verifyParents = async () =>
+        (await readlink(`/proc/self/fd/${opened.handle.fd}`).catch(() => null)) === expected
+      if (!(await verifyParents())) {
         await opened.handle.close().catch(() => undefined)
         return null
       }
-      return opened
+      return { ...opened, verifyParents, closeParents: async () => undefined }
     } catch {
       return null
     } finally {
@@ -94,10 +101,14 @@ async function openConfinedZipNoFollow(
     }
   }
 
-  // Non-Linux fallback: pin parent directory handles where O_DIRECTORY exists and verify every parent identity before and after opening the leaf.
+  // Non-Linux fallback: pin parent directory handles where O_DIRECTORY exists and re-verify every parent identity across open and read.
   const dirHandles: FileHandle[] = []
-  const pinnedSteps: { step: string; dev: number; ino: number }[] = []
+  const pinnedSteps: { step: string; dev: number; ino: number; handle: FileHandle | null }[] = []
   const pinDirs = process.platform !== 'win32' && Boolean(constants.O_DIRECTORY)
+  const closeParents = async () => {
+    await Promise.all(dirHandles.map((handle) => handle.close().catch(() => undefined)))
+  }
+  let handedOff = false
   try {
     const checkDir = async (step: string) => {
       const handle = pinDirs ? await open(step, PINNED_DIR_FLAGS) : null
@@ -114,7 +125,7 @@ async function openConfinedZipNoFollow(
       ) {
         return false
       }
-      pinnedSteps.push({ step, dev: entry.dev, ino: entry.ino })
+      pinnedSteps.push({ step, dev: entry.dev, ino: entry.ino, handle })
       return true
     }
     if (!(await checkDir(realRoot))) {
@@ -134,27 +145,72 @@ async function openConfinedZipNoFollow(
         return null
       }
     }
-    const opened = await openLocalRegularFile(leafPath, { noFollow: true })
-    for (const { step, dev, ino } of pinnedSteps) {
-      const afterDir = await lstat(step).catch(() => null)
-      if (
-        !afterDir ||
-        afterDir.isSymbolicLink() ||
-        !afterDir.isDirectory() ||
-        afterDir.dev !== dev ||
-        afterDir.ino !== ino ||
-        (await realpath(step).catch(() => null)) !== step
-      ) {
-        await opened.handle.close().catch(() => undefined)
-        return null
+    const verifyParents = async () => {
+      for (const { step, dev, ino, handle } of pinnedSteps) {
+        const afterDir = await lstat(step).catch(() => null)
+        if (
+          !afterDir ||
+          afterDir.isSymbolicLink() ||
+          !afterDir.isDirectory() ||
+          afterDir.dev !== dev ||
+          afterDir.ino !== ino ||
+          (await realpath(step).catch(() => null)) !== step
+        ) {
+          return false
+        }
+        if (handle) {
+          const fdStat = await handle.stat().catch(() => null)
+          if (!fdStat || fdStat.dev !== dev || fdStat.ino !== ino) {
+            return false
+          }
+        }
       }
+      return true
     }
-    return opened
+    const opened = await openLocalRegularFile(leafPath, { noFollow: true })
+    if (!(await verifyParents())) {
+      await opened.handle.close().catch(() => undefined)
+      return null
+    }
+    handedOff = true
+    return { ...opened, verifyParents, closeParents }
   } catch {
     return null
   } finally {
-    await Promise.all(dirHandles.map((handle) => handle.close().catch(() => undefined)))
+    if (!handedOff) {
+      await closeParents()
+    }
   }
+}
+
+async function verifyOpenedPathMatches(
+  source: string,
+  stats: OpenedConfinedZip['stats'],
+  verifyParents: OpenedConfinedZip['verifyParents']
+): Promise<boolean> {
+  if (process.platform === 'linux') {
+    return verifyParents()
+  }
+  if (!(await verifyParents())) {
+    return false
+  }
+  const canonical = await realpath(source).catch(() => null)
+  const linkInfo = await lstat(source).catch(() => null)
+  if (
+    canonical !== source ||
+    !linkInfo ||
+    linkInfo.isSymbolicLink() ||
+    !linkInfo.isFile() ||
+    linkInfo.nlink !== 1 ||
+    linkInfo.dev !== stats.dev ||
+    linkInfo.ino !== stats.ino ||
+    linkInfo.size !== stats.size ||
+    linkInfo.mtimeMs !== stats.mtimeMs ||
+    linkInfo.ctimeMs !== stats.ctimeMs
+  ) {
+    return false
+  }
+  return verifyParents()
 }
 
 /** Confines, opens every parent and leaf without following symlinks, validates single-link identity before read, and reads bounded ZIP bytes. */
@@ -181,7 +237,7 @@ export async function readConfinedBotHomeZip(
   if (!opened) {
     return { ok: false, reason: 'failed' }
   }
-  const { handle, stats } = opened
+  const { handle, stats, verifyParents, closeParents } = opened
   let result: BotHomeZipReadResult = { ok: false, reason: 'failed' }
   try {
     if (stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
@@ -199,27 +255,8 @@ export async function readConfinedBotHomeZip(
     ) {
       return { ok: false, reason: 'failed' }
     }
-    if (process.platform === 'linux') {
-      if ((await readlink(`/proc/self/fd/${handle.fd}`).catch(() => null)) !== source) {
-        return { ok: false, reason: 'failed' }
-      }
-    } else {
-      const canonical = await realpath(source).catch(() => null)
-      const linkInfo = await lstat(source).catch(() => null)
-      if (
-        canonical !== source ||
-        !linkInfo ||
-        linkInfo.isSymbolicLink() ||
-        !linkInfo.isFile() ||
-        linkInfo.nlink !== 1 ||
-        linkInfo.dev !== stats.dev ||
-        linkInfo.ino !== stats.ino ||
-        linkInfo.size !== stats.size ||
-        linkInfo.mtimeMs !== stats.mtimeMs ||
-        linkInfo.ctimeMs !== stats.ctimeMs
-      ) {
-        return { ok: false, reason: 'failed' }
-      }
+    if (!(await verifyOpenedPathMatches(source, stats, verifyParents))) {
+      return { ok: false, reason: 'failed' }
     }
     let bytes: Buffer
     try {
@@ -235,12 +272,14 @@ export async function readConfinedBotHomeZip(
       after.ino !== stats.ino ||
       after.size !== bytes.length ||
       after.mtimeMs !== stats.mtimeMs ||
-      after.ctimeMs !== stats.ctimeMs
+      after.ctimeMs !== stats.ctimeMs ||
+      !(await verifyOpenedPathMatches(source, stats, verifyParents))
     ) {
       return { ok: false, reason: 'failed' }
     }
     result = { ok: true, bytes }
   } finally {
+    await closeParents()
     const closeFailed = await handle.close().then(
       () => false,
       () => true
