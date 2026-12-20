@@ -267,11 +267,9 @@ export class ConnectorPollClient {
     const response = polled.value
     this.deliveries.reconcileAll(response.unsettled ?? [])
     // serverNow is stamped when the cloud answers, after the hold, so the deadline runs from the answer.
-    this.deliveries.deliverAll(
-      response.deliveries,
-      (expiresAt) => expiresAt - response.serverNow - (performance.now() - answeredAt),
-      outbox
-    )
+    const msLeft = (expiresAt: number): number =>
+      expiresAt - response.serverNow - (performance.now() - answeredAt)
+    this.deliveries.deliverAll(response.deliveries, msLeft, outbox)
     if (response.refillItemAsks === true) {
       this.options.onRefillItemAsks?.()
     }

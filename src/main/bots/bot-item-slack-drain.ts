@@ -1,25 +1,20 @@
 // Durable host-side drain coordinator for item_slack_intents: per-item serialization, bounded
 // parallelism, startup recovery, unlink retirement, and clean cancellation on profile/account switch.
-import type { ConnectorItemAskTerminalReason } from '../../shared/connector-item-ask-contract'
-import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '../../shared/connector-cloud-features'
+import {
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
+} from '../../shared/connector-cloud-features'
 import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import {
   cycleKey,
-  nextRetryAt,
   reconcileUnlinkedOpenIntents,
-  unrefTimer,
   type BotItemSlackDrainDeps,
   type DrainPassCtx,
   type DrainRuntime,
   type SlackDrainUnlinkedBinding,
   type TimerHandle
 } from './bot-item-slack-drain-confirm'
-import {
-  refreshOpenIntents,
-  SLACK_ITEM_ASK_REFRESH_INTERVAL_MS,
-  SlackCardRefreshTimer
-} from './bot-item-slack-drain-refresh'
-import type { SlackIntentRetireTarget } from './bot-item-slack-drain-sql'
+import { runRefreshPass, SLACK_ITEM_ASK_REFRESH_INTERVAL_MS } from './bot-item-slack-drain-refresh'
 import { drainDirtyPages } from './bot-item-slack-drain-step'
 
 export type {
@@ -27,7 +22,12 @@ export type {
   SlackDrainLiveLink,
   SlackDrainUnlinkedBinding
 } from './bot-item-slack-drain-confirm'
-export { SLACK_ITEM_ASK_REFRESH_INTERVAL_MS }
+
+const unrefTimer = (fn: () => void, ms: number): TimerHandle => {
+  const t = setTimeout(fn, ms)
+  t.unref?.()
+  return { cancel: () => clearTimeout(t) }
+}
 
 export class BotItemSlackDrain {
   private disposed = false
@@ -36,10 +36,9 @@ export class BotItemSlackDrain {
   private loop: Promise<void> | null = null
   private rerun = false
   private refreshNeeded = false
-  private refreshing = false
   private readonly active = new Set<string>()
   private backoff: { timer: TimerHandle; at: number } | null = null
-  private readonly refreshTimer: SlackCardRefreshTimer
+  private refreshTimer: TimerHandle | null = null
   private readonly rt: DrainRuntime
 
   constructor(private readonly deps: BotItemSlackDrainDeps) {
@@ -59,7 +58,6 @@ export class BotItemSlackDrain {
       confirmTimers: new Map(),
       confirmGen: new Map()
     }
-    this.refreshTimer = new SlackCardRefreshTimer(this.rt)
   }
 
   receiptOf = (uid: string, cycle: number) => this.rt.receipts.get(cycleKey(uid, cycle))
@@ -72,23 +70,17 @@ export class BotItemSlackDrain {
       this.rt.settleGen += 1
       this.backoff?.timer.cancel()
       this.backoff = null
-      this.scheduleRefreshTimer()
-      if (!this.refreshing) {
-        this.refreshNeeded = true
-      }
+      this.armRefresh()
+      this.refreshNeeded = true
       this.nudge()
     }
   }
 
-  refreshOpenCards = (): Promise<void> => {
-    if (this.disposed) {
-      return Promise.resolve()
-    }
-    if (!this.refreshing) {
+  refreshOpenCards = (): void => {
+    if (!this.disposed) {
       this.refreshNeeded = true
       this.startLoop()
     }
-    return this.loop ?? Promise.resolve()
   }
 
   onConversationSettled(externalId?: string): void {
@@ -116,27 +108,21 @@ export class BotItemSlackDrain {
 
   private startLoop(): void {
     this.loop ??= (async () => {
-      while ((this.refreshNeeded || this.rerun) && !this.disposed) {
-        if (this.refreshNeeded) {
-          this.refreshNeeded = false
-          const ep = this.epoch
-          this.refreshing = true
-          try {
-            await this.guarded((e, sig) => this.refreshPass(e, sig))
-          } finally {
-            if (this.epoch === ep) {
-              this.refreshing = false
-            }
-          }
-        }
-        if (this.rerun && !this.disposed) {
+      while ((this.rerun || this.refreshNeeded) && !this.disposed) {
+        if (this.rerun) {
           this.rerun = false
           await this.guarded((ep, sig) => this.drainPass(ep, sig))
+        }
+        if (this.refreshNeeded && !this.disposed) {
+          this.refreshNeeded = false
+          if (this.cloudSupportsRefresh() && this.isEnabled()) {
+            await this.guarded((ep, sig) => runRefreshPass(this.rt, ep, sig))
+          }
         }
       }
     })().finally(() => {
       this.loop = null
-      if ((this.refreshNeeded || this.rerun) && !this.disposed) {
+      if ((this.rerun || this.refreshNeeded) && !this.disposed) {
         this.startLoop()
       }
     })
@@ -169,61 +155,76 @@ export class BotItemSlackDrain {
     return this.deps.enabled ? this.deps.enabled() : BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
   }
 
-  private canRefresh(requireHello: boolean): boolean {
+  private cloudSupportsRefresh(): boolean {
+    const features = this.deps.cloudFeatures()
     return (
       Boolean(this.deps.accountId()) &&
-      this.deps.cloudFeatures()?.has(CONNECTOR_ITEM_ASK_CARD_FEATURE) === true &&
-      (!requireHello || (this.deps.hasActiveHello ? this.deps.hasActiveHello() : true)) &&
-      this.isEnabled()
+      features?.has(CONNECTOR_ITEM_ASK_CARD_FEATURE) === true &&
+      features.has(CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE)
     )
   }
 
-  private scheduleRefreshTimer(): void {
+  private armRefresh(): void {
+    this.refreshTimer?.cancel()
+    this.refreshTimer = null
+    if (this.disposed || !this.cloudSupportsRefresh()) {
+      return
+    }
     const ep = this.epoch
-    this.refreshTimer.schedule(
-      ep,
-      () => !this.disposed && this.epoch === ep && this.canRefresh(false),
-      () => !this.disposed && this.epoch === ep && this.canRefresh(true),
-      () => this.refreshOpenCards()
-    )
-  }
-
-  private retireAndNudge(
-    buildTarget: (hostId: string) => SlackIntentRetireTarget,
-    reason: ConnectorItemAskTerminalReason
-  ): Promise<void> {
-    return this.guarded(async (epoch, signal) => {
-      const [hostId, store] = await Promise.all([this.deps.hostId(), this.deps.existingStore()])
-      if (!hostId || !store || this.rt.stale(epoch, signal)) {
+    this.refreshTimer = this.rt.setTimer(() => {
+      this.refreshTimer = null
+      if (
+        this.disposed ||
+        this.epoch !== ep ||
+        !this.cloudSupportsRefresh() ||
+        this.deps.hasActiveHello?.() === false
+      ) {
         return
       }
-      if (
-        (await store.retireSlackIntents(buildTarget(hostId), reason, this.rt.now())) > 0 &&
-        !this.rt.stale(epoch, signal)
-      ) {
-        this.nudge()
+      if (this.isEnabled()) {
+        this.refreshOpenCards()
       }
-    })
+      this.armRefresh()
+    }, SLACK_ITEM_ASK_REFRESH_INTERVAL_MS)
   }
 
   onUnlinked = (b: SlackDrainUnlinkedBinding): Promise<void> =>
     b.source !== 'slack'
       ? Promise.resolve()
-      : this.retireAndNudge(
-          (hostId) => ({
+      : this.guarded(async (epoch, signal) => {
+          const [hostId, store] = await Promise.all([this.deps.hostId(), this.deps.existingStore()])
+          if (!hostId || !store || this.rt.stale(epoch, signal)) {
+            return
+          }
+          const t = {
             hostId,
-            source: 'slack',
+            source: 'slack' as const,
             externalId: b.externalId,
             ...(b.botId ? { botId: b.botId } : {})
-          }),
-          'moved_on'
-        )
+          }
+          if (
+            (await store.retireSlackIntents(t, 'moved_on', this.rt.now())) > 0 &&
+            !this.rt.stale(epoch, signal)
+          ) {
+            this.nudge()
+          }
+        })
 
   /** Host opted out: retire all open intents for this host with `continue_in_orca` and flush now. */
-  onDisabled = (): Promise<void> => {
-    this.refreshTimer.cancel()
-    return this.retireAndNudge((hostId) => ({ hostId, all: true }), 'continue_in_orca')
-  }
+  onDisabled = (): Promise<void> =>
+    this.guarded(async (epoch, signal) => {
+      const [hostId, store] = await Promise.all([this.deps.hostId(), this.deps.existingStore()])
+      if (!hostId || !store || this.rt.stale(epoch, signal)) {
+        return
+      }
+      if (
+        (await store.retireSlackIntents({ hostId, all: true }, 'continue_in_orca', this.rt.now())) >
+          0 &&
+        !this.rt.stale(epoch, signal)
+      ) {
+        this.nudge()
+      }
+    })
 
   private async guarded(fn: (epoch: number, signal: AbortSignal) => Promise<void>): Promise<void> {
     if (this.disposed) {
@@ -251,7 +252,8 @@ export class BotItemSlackDrain {
     }
     this.backoff?.timer.cancel()
     this.backoff = null
-    this.refreshTimer.cancel()
+    this.refreshTimer?.cancel()
+    this.refreshTimer = null
     this.rt.confirmTimers.forEach((h) => h.cancel())
     ;[
       this.rt.confirmTimers,
@@ -262,25 +264,7 @@ export class BotItemSlackDrain {
       this.rt.deferred
     ].forEach((c) => c.clear())
     this.refreshNeeded = false
-    this.refreshing = false
     this.rerun = false
-  }
-
-  private async refreshPass(epoch: number, signal: AbortSignal): Promise<void> {
-    if (!this.canRefresh(false)) {
-      return
-    }
-    const accountId = this.deps.accountId()
-    if (!accountId) {
-      return
-    }
-    const [store, hostId] = await Promise.all([this.deps.existingStore(), this.deps.hostId()])
-    if (!store || !hostId || this.rt.stale(epoch, signal) || !this.canRefresh(true)) {
-      return
-    }
-    await refreshOpenIntents({ rt: this.rt, store, accountId, epoch, signal }, hostId, (uid) =>
-      this.active.has(uid)
-    )
   }
 
   private async drainPass(epoch: number, signal: AbortSignal): Promise<void> {
@@ -305,7 +289,15 @@ export class BotItemSlackDrain {
         }
       }
     }
-    const next = nextRetryAt(this.rt, seen)
+    const now = this.rt.now()
+    let next = Infinity
+    for (const [k, s] of this.rt.retries) {
+      if (!seen.has(k)) {
+        this.rt.retries.delete(k)
+      } else if (!s.exhausted && s.nextAt < next) {
+        next = s.nextAt
+      }
+    }
     if (!Number.isFinite(next) || (this.backoff && this.backoff.at > next)) {
       this.backoff?.timer.cancel()
       this.backoff = null
@@ -315,7 +307,7 @@ export class BotItemSlackDrain {
         at: next,
         timer: this.rt.setTimer(
           () => ((this.backoff = null), this.nudge()),
-          Math.max(1, next - this.rt.now())
+          Math.max(1, next - now)
         )
       }
     }

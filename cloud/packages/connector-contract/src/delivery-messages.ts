@@ -318,7 +318,7 @@ export const ConnectorPollResponseSchema = z.object({
     .array(z.object({ deliveryId: OpaqueIdSchema, conversation: ConnectorInboxConversationSchema }))
     .optional(),
   deliveries: z.array(ConnectorDeliverySchema).max(CONNECTOR_LIMITS.maxDeliveriesPerPoll),
-  // Cloud lost a ZDR item-ask RAM copy (e.g. Memorystore failover) and wants the host to re-send open asks.
+  // Cloud asked the host to re-send open Slack question cards.
   refillItemAsks: z.literal(true).optional(),
   control: PollControlSchema.optional()
 })

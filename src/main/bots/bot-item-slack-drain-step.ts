@@ -1,6 +1,7 @@
 // Single-intent open and terminal sync execution for BotItemSlackDrain.
 import {
   CONNECTOR_ITEM_ASK_LIMITS,
+  type ConnectorItemAskContent,
   type ConnectorItemAskSyncRequest,
   type ConnectorItemAskTerminalReason
 } from '../../shared/connector-item-ask-contract'
@@ -15,7 +16,6 @@ import {
   cycleKey,
   noteOnce,
   revKey,
-  runBounded,
   scheduleConfirm,
   setBounded,
   type DrainPassCtx,
@@ -35,6 +35,22 @@ const baseReq = (i: Intent) => ({
   cycle: i.cycle,
   revision: i.revision,
   conversation: { source: 'slack' as const, externalId: i.externalId }
+})
+
+export const openSyncRequest = (
+  i: Intent,
+  itemNumber: number,
+  title: string,
+  content: ConnectorItemAskContent,
+  refresh?: true
+): Extract<ConnectorItemAskSyncRequest, { state: 'open' }> => ({
+  ...baseReq(i),
+  state: 'open',
+  askEventId: i.desiredEvent,
+  itemNumber,
+  title,
+  content,
+  ...(refresh ? { refresh: true as const } : {})
 })
 const recordRetry = (rt: DrainRuntime, rKey: string, after: number | null, exhaust = false) => {
   const d = rt.deps.retryDelaysMs ?? RETRY_MS
@@ -107,7 +123,7 @@ async function sendAndSettle(
   )
 }
 
-/** Sends terminal retirement using original cycle and bound externalId, with redacted title/number for ZDR close. */
+/** Sends terminal retirement using original cycle and bound externalId, with redacted title/number when available. */
 export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
   const cKey = cycleKey(i.itemUid, i.cycle)
   cancelConfirm(ctx.rt, cKey)
@@ -218,42 +234,9 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
   return await sendAndSettle(
     ctx,
     i,
-    {
-      ...baseReq(i),
-      state: 'open',
-      askEventId: i.desiredEvent,
-      itemNumber: item.number,
-      title: clean.title,
-      content: clean.content
-    },
+    openSyncRequest(i, item.number, clean.title, clean.content),
     item.number
   )
-}
-
-/** Runs all queued dirty intents for a single item in cycle order. */
-async function drainItemIntents(ctx: DrainPassCtx, intents: readonly Intent[]): Promise<void> {
-  const { rt, accountId, epoch, signal } = ctx
-  for (const i of intents) {
-    if (rt.stale(epoch, signal) || rt.deps.accountId() !== accountId) {
-      break
-    }
-    const rKey = revKey(i.itemUid, i.cycle, i.revision)
-    const prefix = `${cycleKey(i.itemUid, i.cycle)}:`
-    for (const k of rt.retries.keys()) {
-      if (k.startsWith(prefix) && k !== rKey) {
-        rt.retries.delete(k)
-      }
-    }
-    if (i.state === 'open' && rt.deferred.has(i.externalId)) {
-      break
-    }
-    const retry = rt.retries.get(rKey)
-    const blocked = retry && (retry.exhausted || retry.nextAt > rt.now())
-    const fn = i.state === 'terminal' ? executeTerminalIntent : executeOpenIntent
-    if (blocked || !(await fn(ctx, i))) {
-      break
-    }
-  }
 }
 
 /** Paginates dirty intents for one host/account and executes them with bounded item concurrency. */
@@ -281,21 +264,43 @@ export async function drainDirtyPages(
       byItem.set(r.itemUid, list)
     }
     const queue = [...byItem.entries()].filter(([uid]) => !active.has(uid))
-    await runBounded(
-      queue,
-      rt.deps.maxConcurrency ?? 4,
-      () => !rt.stale(epoch, signal),
-      async ([uid, intents]) => {
-        if (active.has(uid)) {
-          return
+    let cursor = 0
+    const count = Math.min(Math.max(1, rt.deps.maxConcurrency ?? 4), queue.length)
+    await Promise.all(
+      Array.from({ length: count }, async () => {
+        while (cursor < queue.length && !rt.stale(epoch, signal)) {
+          const [uid, intents] = queue[cursor++]!
+          if (active.has(uid)) {
+            continue
+          }
+          active.add(uid)
+          try {
+            for (const i of intents) {
+              if (rt.stale(epoch, signal) || rt.deps.accountId() !== accountId) {
+                break
+              }
+              const rKey = revKey(i.itemUid, i.cycle, i.revision)
+              const prefix = `${cycleKey(i.itemUid, i.cycle)}:`
+              for (const k of rt.retries.keys()) {
+                if (k.startsWith(prefix) && k !== rKey) {
+                  rt.retries.delete(k)
+                }
+              }
+              if (i.state === 'open' && rt.deferred.has(i.externalId)) {
+                break
+              }
+              const retry = rt.retries.get(rKey)
+              const blocked = retry && (retry.exhausted || retry.nextAt > rt.now())
+              const fn = i.state === 'terminal' ? executeTerminalIntent : executeOpenIntent
+              if (blocked || !(await fn(ctx, i))) {
+                break
+              }
+            }
+          } finally {
+            active.delete(uid)
+          }
         }
-        active.add(uid)
-        try {
-          await drainItemIntents(ctx, intents)
-        } finally {
-          active.delete(uid)
-        }
-      }
+      })
     )
     if (page.length < 100 || rt.stale(epoch, signal)) {
       break

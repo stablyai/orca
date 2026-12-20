@@ -174,7 +174,7 @@ export function createConnectorCloud({
     },
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
     onRepliesSettled: (externalId) => slackDrain.onConversationSettled(externalId),
-    onRefillItemAsks: () => void slackDrain.refreshOpenCards(),
+    onRefillItemAsks: () => slackDrain.refreshOpenCards(),
     botItemNumbers: () => runtime.botItems.numbers.known(),
     machine: {
       runtime: kind,

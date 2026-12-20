@@ -15,11 +15,6 @@ const CONFIRM_MS = [2_000, 5_000, 10_000] as const
 const MAX_STATE_KEYS = 500
 
 export type TimerHandle = { cancel: () => void }
-export const unrefTimer = (fn: () => void, ms: number): TimerHandle => {
-  const t = setTimeout(fn, ms)
-  t.unref?.()
-  return { cancel: () => clearTimeout(t) }
-}
 export type RetryState = { attempts: number; nextAt: number; exhausted: boolean }
 export type SlackDrainUnlinkedBinding = { source: string; externalId: string; botId?: string }
 export type SlackDrainLiveLink = Pick<
@@ -50,7 +45,6 @@ export type BotItemSlackDrainDeps = {
   maxConcurrency?: number
   retryDelaysMs?: readonly number[]
   confirmDelaysMs?: readonly number[]
-  refreshIntervalMs?: number
   warn?: (error: unknown) => void
 }
 export type DrainRuntime = {
@@ -79,22 +73,6 @@ export type DrainPassCtx = {
 
 export const cycleKey = (uid: string, cycle: number) => `${uid}:${cycle}`
 export const revKey = (uid: string, cycle: number, rev: number) => `${uid}:${cycle}:${rev}`
-export async function runBounded<T>(
-  items: readonly T[],
-  limit: number,
-  keepGoing: () => boolean,
-  run: (item: T) => Promise<void>
-): Promise<void> {
-  let cursor = 0
-  const count = Math.min(Math.max(1, limit), items.length)
-  await Promise.all(
-    Array.from({ length: count }, async () => {
-      while (cursor < items.length && keepGoing()) {
-        await run(items[cursor++]!)
-      }
-    })
-  )
-}
 export function setBounded<V>(map: Map<string, V>, key: string, value: V): void {
   map.delete(key)
   map.set(key, value)
@@ -186,18 +164,6 @@ export function scheduleConfirm(
     void run().catch((e) => !rt.stale(epoch, rt.signal()) && rt.warn(e))
   }, delays[attempt]!)
   rt.confirmTimers.set(cKey, timer)
-}
-
-export function nextRetryAt(rt: DrainRuntime, seen: ReadonlySet<string>): number {
-  let next = Infinity
-  for (const [k, s] of rt.retries) {
-    if (!seen.has(k)) {
-      rt.retries.delete(k)
-    } else if (!s.exhausted && s.nextAt < next) {
-      next = s.nextAt
-    }
-  }
-  return next
 }
 
 export async function reconcileUnlinkedOpenIntents({

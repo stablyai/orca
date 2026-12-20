@@ -196,7 +196,7 @@ describe('item-ask contract', () => {
       }).success
     ).toBe(false)
 
-    // terminal sync (optional title/itemNumber for ZDR close, no content required)
+    // terminal sync (optional title/itemNumber, no content required)
     const terminalBase = {
       v: 1,
       state: 'terminal',
