@@ -7,8 +7,14 @@ import * as quota from '../agy-quota-group'
 import * as selection from '../native-account-selection-commit'
 import { agySignsInWithPersonalGoogle } from '../antigravity-host-acp'
 import { profileReading } from '../../rate-limits/providers/antigravity/antigravity-profile-recorder'
-import { removeProfile } from './agy-profile-retirement'
-import { profileChallenged } from '../../rate-limits/providers/antigravity/antigravity-profile-usage'
+import { scrub, retries } from './agy-profile-retirement'
+import { withProfileLock } from './antigravity-profile-lock'
+import { privateEntry } from '../antigravity-private-file'
+import { readdir } from 'node:fs/promises'
+import { join, dirname } from 'node:path'
+import { AGY_HOST_SELECTION as tracked } from '../agy-account-selection'
+import { ANTIGRAVITY_LAUNCH_GATE } from '../antigravity-chat-account'
+import * as usage from '../../rate-limits/providers/antigravity/antigravity-profile-usage'
 import { normalizeManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
 import { isCompleteProviderAccountOrder } from '../../../shared/agent-accounts/provider-account-order'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -79,13 +85,18 @@ export const profileIds = async () => (await readState()).byId
 const profilePath = (id: string) => paths.antigravityProfileDir(getProfileUserDataPath(), id)
 export const sourceHome = (id: string) => ({ variable: 'GEMINI_HOME', path: profilePath(id) })
 type Row = profiles.ProfileAccounts['accounts'][number]
-const unavailable = (row: Row) =>
-  (row.signedOutAt ?? -1) >= row.updatedAt || profileChallenged(profilePath(row.id), row.updatedAt)
+async function rejected() {
+  const times = new Map((await store().signedOut()).map(([id, time]) => [id, time]))
+  return (row: Row) =>
+    times.get(row.id) === row.updatedAt ||
+    usage.profileChallenged(profilePath(row.id), row.updatedAt)
+}
 const personal = (row: Row) =>
   !row.needsReauth && ['consumer', 'oauth-personal', ''].includes(row.authMethod)
 export async function profileBackups(paused: ReadonlySet<string>, now: number, ok = () => true) {
   const state = await readState()
   const source = profiles.selectedRow(state)
+  const unavailable = await rejected()
   const accounts: Parameters<typeof quota.readAgySwitchBackups>[0]['accounts'] = []
   const read = (id: string) => profiles.readManagedLogin(state, id).catch(() => null)
   const verified = source && personal(source) && ok() && (await read(source.id))
@@ -129,6 +140,7 @@ export function selectAfterLimit(group: Group, now: () => number, revision?: str
       const { revision: rev, selectedAccountId: id } = current
       assert(guard && rev === revision && id === guard.source, stale)
       const row = saved(current, accountId)
+      const unavailable = await rejected()
       const blocked = () =>
         quota.agyReadingVetoesGroup(profileReading(row), group, now(), STALE_THRESHOLD_MS) ||
         unavailable(row)
@@ -143,6 +155,97 @@ export function selectAfterLimit(group: Group, now: () => number, revision?: str
   }
 }
 export async function profileSignedOut(id: string, at: number) {
-  const row = profiles.selectedRow(await store().rejectLogin(id, at))
-  return row?.id === id && !row.needsReauth && row.updatedAt <= at && (row.signedOutAt ?? -1) >= at
+  const { locked, load, signedOut } = store()
+  return locked(async () => {
+    const state = await load()
+    const row = state && profiles.selectedRow(state)
+    const valid = row?.id === id && !row.needsReauth && row.updatedAt <= at && Number.isFinite(at)
+    return valid && !!(await signedOut(state!, id, at))
+  })
+}
+const idle = (id: string) => assert(!tracked.hasTrackedProcess(id), 'Close running sessions.')
+const fenced = new Map<string, string>()
+const identity = paths.profileDirectoryIdentity
+async function retire(state: profiles.ProfileAccounts, rows: Row[], explicit = false) {
+  const data = getProfileUserDataPath()
+  const done = new Set<string>()
+  const selected = state.selectedAccountId
+  const currentRevision = (s: profiles.ProfileAccounts) => assert.equal(s.revision, state.revision)
+  for (const { id, retiring, needsReauth } of rows) {
+    const dir = paths.antigravityProfileDir(data, id)
+    const clean = async () => {
+      idle(id)
+      currentRevision(await readState())
+      if (needsReauth && !(await privateEntry(dir))) {
+        return
+      }
+      await (retiring ? undefined : paths.requireAntigravityProfile(data, id, homedir()))
+      const key = retiring ?? (await identity(dir))
+      await scrub(data, id, key, async () => {
+        assert.equal(await identity(dir), key)
+        await paths.assertCommitted(dir)
+        if (!retiring) {
+          const marked = { ...state.byId.get(id)!, needsReauth: true, retiring: key }
+          state = await store().edit((current) => {
+            currentRevision(current)
+            idle(id)
+            const accounts = current.accounts.map((a) => (a.id === id ? marked : a))
+            return { accounts, selectedAccountId: selected === id ? null : selected }
+          })
+        }
+        fenced.set(id, key)
+        idle(id)
+      })
+    }
+    try {
+      idle(id)
+      void (retiring && fenced.set(id, retiring))
+      await paths.withAntigravityProfileLock(dir, () => withProfileLock(dirname(dir), dir, clean))
+      usage.forgetChallenge(dir)
+      done.add(id)
+    } catch (error) {
+      assert(!explicit, error instanceof Error ? error : String(error))
+    }
+  }
+  const finish = (current: profiles.ProfileAccounts) => {
+    currentRevision(current)
+    done.forEach(idle)
+    const accounts = current.accounts.filter((a) => !done.has(a.id))
+    return { accounts, selectedAccountId: selected && done.has(selected) ? null : selected }
+  }
+  const result = done.size ? await store().edit(finish) : state
+  done.forEach((id) => fenced.delete(id))
+  return result
+}
+const run = (state: profiles.ProfileAccounts, rows: Row[], manual = false) => {
+  const work = () => retire(state, rows, manual)
+  const safe = rows.every((r) => r.retiring && fenced.get(r.id) === r.retiring)
+  return safe ? work() : ANTIGRAVITY_LAUNCH_GATE.run(async () => {}, work, { stopRetained: false })
+}
+export async function removeProfile(id: string) {
+  const state = await readState()
+  return run(state, [saved(state, id)], true)
+}
+let scanned: string | undefined
+let legacy = new Set<string>()
+const pending = new WeakMap<profiles.ProfileAccounts, Row[]>()
+export async function recoverRetirements() {
+  const { root, rebuildPointer } = store()
+  const state = await rebuildPointer()
+  const rows = pending.get(state) ?? state.accounts.filter((a) => a.retiring)
+  pending.set(state, rows)
+  if (scanned !== root) {
+    legacy = new Set((await readdir(root)).filter((n) => /^\.removed-[\da-f-]{36}$/i.test(n)))
+    scanned = root
+  }
+  for (const name of legacy) {
+    const path = join(root, name)
+    const clean = async () =>
+      (await privateEntry(path)) && scrub(dirname(root), name, await identity(path))
+    await clean().then(() => legacy.delete(name), Boolean)
+  }
+  retries.forEach((_, id) => !state.byId.get(id)?.retiring && !legacy.has(id) && retries.delete(id))
+  fenced.forEach((v, id) => state.byId.get(id)?.retiring !== v && fenced.delete(id))
+  const eligible = rows.filter((r) => !tracked.hasTrackedProcess(r.id))
+  await (eligible.length && run(state, eligible))
 }

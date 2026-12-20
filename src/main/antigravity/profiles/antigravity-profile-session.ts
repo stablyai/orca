@@ -88,8 +88,7 @@ export async function profileHistorySource(
   previousSlot: string,
   cancel?: (() => void) | AbortSignal
 ) {
-  const signal = typeof cancel === 'function' ? undefined : cancel
-  const assertCurrent = typeof cancel === 'function' ? cancel : () => signal?.throwIfAborted()
+  const assertCurrent = typeof cancel === 'function' ? cancel : () => cancel?.throwIfAborted()
   const canonical = profiles.antigravityProfileAppDataDir(profile)
   const managed = agyProfileRoutingEnabled()
   let best = canonical
@@ -138,7 +137,7 @@ export async function profileHistorySource(
   const hit = (await find(profile)) ?? (await find(data))
   const chat = basename(previousSlot)
   const scan = managed && isNativeChatScratchFolderName(chat)
-  for (const parent of scan ? await retiredSlots(data, chat, signal) : []) {
+  for (const parent of scan ? await retiredSlots(data, chat, cancel) : []) {
     assertCurrent?.()
     const slot = join(parent, chat)
     try {

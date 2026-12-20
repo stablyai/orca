@@ -349,7 +349,7 @@ it.each([100, 1000])(
       expect(await profileSignedOut('a0', at)).toBe(true)
     }
     expect(writes).not.toHaveBeenCalled()
-    expect((await store.read()).byId.get('a0')?.signedOutAt).toBe(5)
+    expect((await store.signedOut())[0][2]).toBe(5)
     writes.mockRestore()
     const opens = vi.spyOn(fs, 'open')
     const tokens = () => opens.mock.calls.filter(([file]) => String(file).endsWith(token)).length
@@ -419,7 +419,7 @@ it.each([100, 1000])(
     }
     expect((await fs.readdir(root)).filter(paths.isValidAntigravityAccountId)).toEqual([])
     expect((await store.read()).byId.size).toBe(0)
-    expect(await read(metadata())).not.toContain('signedOutAt')
+    expect(await store.signedOut()).toEqual([])
   },
   120000
 )
@@ -479,3 +479,58 @@ it('vetoes fresh exhaustion during switch preparation', async () => {
   expect(await read(pointer())).toBe(a)
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
 })
+it.skipIf(process.platform === 'win32')(
+  'retains ambiguous plugin links and detects a second slot created during pruning',
+  async () => {
+    const dir = await add('a', 1)
+    const slot = antigravitySessionSlotDir(dir, 'first')
+    const app = join(dir, 'antigravity-cli')
+    const link = join(slot, 'plugin_bin')
+    await fs.mkdir(slot, { recursive: true, mode: 0o700 })
+    await fs.mkdir(join(external, 'child'))
+    await fs.symlink(join(external, 'child'), join(app, 'hop'))
+    const raw = `${app}/hop/../plugin_bin`
+    await fs.symlink(raw, link)
+    const cache = join(antigravitySessionSlotDir(dir, 'second'), 'cache')
+    const file = join(cache, 'acp-auth-state.json')
+    const prune = fs.rmdir
+    const inject = vi.spyOn(fs, 'rmdir').mockImplementation(async (...args) => {
+      if ((await fs.realpath(args[0])) === (await fs.realpath(slot))) {
+        await fs.mkdir(cache, { recursive: true, mode: 0o700 })
+        await fs.writeFile(file, 'late')
+      }
+      return prune(...args)
+    })
+    await expect(serviceApi.removeProfile('a')).rejects.toThrow()
+    inject.mockRestore()
+    expect((await profileAccounts().read()).byId.get('a')?.retiring).toBeTruthy()
+    await repairAgyHostPointer()
+    await scrubbed(file)
+    expect(await fs.readlink(link)).toBe(raw)
+    expect((await profileAccounts().read()).byId.size).toBe(0)
+  }
+)
+it.each(['cache', '.orca-credential-switch/archive'])(
+  'rechecks %s after pruning',
+  async (child) => {
+    const app = join(await add('a', 1), 'antigravity-cli')
+    const folder = join(app, child)
+    const file = join(folder, child === 'cache' ? 'acp-auth-state.json' : `${token}.1`)
+    await fs.mkdir(folder, { recursive: true, mode: 0o700 })
+    await fs.writeFile(join(folder, 'keep'), 'keep')
+    await fs.mkdir(join(app, 'plugin_bin'))
+    const prune = fs.rmdir
+    const inject = vi.spyOn(fs, 'rmdir').mockImplementation(async (...args) => {
+      if (String(args[0]).endsWith('plugin_bin')) {
+        await fs.writeFile(file, 'late')
+      }
+      return prune(...args)
+    })
+    await expect(serviceApi.removeProfile('a')).rejects.toThrow()
+    inject.mockRestore()
+    expect((await profileAccounts().read()).byId.get('a')?.retiring).toBeTruthy()
+    await repairAgyHostPointer()
+    await scrubbed(file)
+    expect((await profileAccounts().read()).byId.size).toBe(0)
+  }
+)

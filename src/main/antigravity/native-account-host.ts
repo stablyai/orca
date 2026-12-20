@@ -165,7 +165,7 @@ export async function getAntigravityAccountService(
   return service
 }
 const repair = new InFlightPromiseDedupe<void>(0)
-const restore = async () => (await import('./profiles/agy-profile-retirement')).recoverRetirements()
+const restore = async () => (await import('./profiles/agy-profile-service')).recoverRetirements()
 const warn = (e: unknown) => console.warn('Pointer repair failed', e)
 export const repairAgyHostPointer = () =>
   agyProfileRoutingEnabled() ? repair.run('host', () => restore().catch(warn)) : undefined

@@ -1,5 +1,5 @@
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { readPrivateBytes } from '../antigravity-private-file'
+import { generationCache, readPrivateBytes } from '../antigravity-private-file'
 import type { BigIntStats } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -60,12 +60,7 @@ export async function readPrivate(
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
 }
 
-const names = new Map<string, { key: string; entries: Set<string> }>()
-export const stamp = (e: BigIntStats) => [e.dev, e.ino, e.mtimeNs, e.ctimeNs].join('-')
-export function advanceProfileNamesGeneration(root: string, prev: string, next: BigIntStats) {
-  const cached = names.get(root)
-  void (cached?.key === prev && (cached.key = stamp(next)))
-}
+const names = generationCache<Set<string>>()
 
 // Only missing components may be projected. A dangling link has an entry but no real path.
 async function canonicalPath(target: string) {
@@ -144,7 +139,8 @@ export async function privateDirectory(path: string, create: boolean) {
   const entry = await lstatIfPresent(path)
   if (create && !entry) {
     await fs.mkdir(path, { recursive: true, mode: 0o700 })
-  } else if (!entry) {
+  }
+  if (!entry && !create) {
     fail('Missing profile directory')
   }
   assertPrivate(entry ?? (await fs.lstat(path, { bigint: true })), true)
@@ -162,9 +158,7 @@ async function validateProfile(root: string, profileDir: string, create = false)
   await privateDirectory(profileDir, create)
   const info = await fs.lstat(root, { bigint: true })
   assertPrivate(info, true)
-  const [key, cached] = [stamp(info), names.get(root)]
-  const entries = cached?.key === key ? cached.entries : new Set(await fs.readdir(root))
-  names.set(root, { key, entries })
+  const entries = await names(root, info, async () => new Set((await fs.readdir(root)).sort()))
   if (!entries.has(accountId)) {
     fail('Aliased profile name')
   }
@@ -201,8 +195,12 @@ export async function writeAntigravityHostPointer(
     assertPrivate(existing, false)
   }
   await privateDirectory(root, true)
-  const contents = options?.unavailable ? 'sign-in-required' : (profileDir ?? SYSTEM_DEFAULT)
-  await writeFileDurable(durableWriteTempPath(pointer), pointer, contents, 0o600)
+  await writeFileDurable(
+    durableWriteTempPath(pointer),
+    pointer,
+    options?.unavailable ? 'sign-in-required' : (profileDir ?? SYSTEM_DEFAULT),
+    0o600
+  )
   return pointer
 }
 
@@ -254,8 +252,11 @@ export async function assertCommitted(dir: string) {
 export async function pendingCommit(dir: string, id: string) {
   const path = pendingPath(dir)
   const entry = await lstatIfPresent(path)
-  const contents = entry && (await readPrivate(path, entry))
-  if (contents !== undefined && JSON.parse(contents)?.accountId !== id) {
+  if (!entry) {
+    return
+  }
+  const contents = await readPrivate(path, entry)
+  if (JSON.parse(contents)?.accountId !== id) {
     fail('Invalid pending sign-in.')
   }
   return contents

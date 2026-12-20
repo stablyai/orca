@@ -3,10 +3,12 @@ import { createHash, randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { z } from 'zod'
 import type { AntigravityAccountState } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { withProfileLock, withCredentialLock } from './antigravity-profile-lock'
-import { privateEntry } from '../antigravity-private-file'
+import { generationCache, privateEntry } from '../antigravity-private-file'
 import { getMainHttpClient } from '../../network/http-client'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { AGY_HOST_SELECTION as sel } from '../agy-account-selection'
@@ -18,9 +20,6 @@ import * as auth from './antigravity-profile-login'
 import { profileCredential } from './antigravity-profile-credential'
 import * as paths from './antigravity-profile-paths'
 
-import { profileIndex, row, metadata, selectedRow, limit } from './agy-profile-launch'
-type ProfileAccounts = ReturnType<typeof metadata.parse>
-export { type ProfileAccounts, selectedRow } from './agy-profile-launch'
 export class ProfileWriteError extends Error {}
 const URL = 'https://openidconnect.googleapis.com/v1/userinfo'
 const METHODS = ['', 'consumer', 'business', 'oauth-personal', 'oauth-business']
@@ -30,8 +29,41 @@ function ensure(ok: unknown, message: string): asserts ok {
     throw new Error(message)
   }
 }
-const repairs = new InFlightPromiseDedupe<ProfileAccounts>(0)
+const row = lazyZodSchema(() =>
+  z.object({
+    id: z.string().refine(paths.isValidAntigravityAccountId),
+    email: z.string().nullable(),
+    subject: z.string().nullable(),
+    displayName: z.string().optional(),
+    createdAt: z.number(),
+    updatedAt: z.number(),
+    authMethod: z.string(),
+    needsReauth: z.boolean(),
+    retiring: z.string().optional(),
+    grant: z.string().optional()
+  })
+)
+const metadata = lazyZodSchema(() =>
+  z
+    .object({
+      revision: z.string().min(1),
+      accounts: z.array(row),
+      selectedAccountId: z.string().min(1).nullable()
+    })
+    .transform((s) => ({ ...s, byId: new Map(s.accounts.map((a) => [a.id, a])) }))
+    .refine(
+      ({ accounts, byId, selectedAccountId: id }) =>
+        byId.size === accounts.length && (id === null || byId.has(id))
+    )
+)
+export type ProfileAccounts = z.infer<typeof metadata>
+export const selectedRow = (s: ProfileAccounts) => s.byId.get(s.selectedAccountId ?? '')
+const cache = generationCache<ProfileAccounts>()
 const cold = new InFlightPromiseDedupe<ProfileAccounts>(0)
+const limit = 4 * 1024 * 1024
+
+const evidence = generationCache<[string, number, number][]>()
+const repairs = new InFlightPromiseDedupe<ProfileAccounts>(0)
 export async function verifyProfileIdentity(token: string, signal: AbortSignal) {
   const headers = { Authorization: `Bearer ${token}` }
   const res = await getMainHttpClient().fetch(URL, { headers, signal, redirect: 'error' })
@@ -58,7 +90,35 @@ export async function readManagedLogin(
   return (ensure(ok, 'Antigravity profile login changed.'), cred)
 }
 export function profileAccounts(data = getProfileUserDataPath()) {
-  const { root, ptr, file, lock, load, writePtr, publish } = profileIndex(data)
+  const [root, ptr] = [paths.antigravityProfilesRoot(data), paths.antigravityHostPointerPath(data)]
+  const [file, lock] = [join(root, '.accounts.json'), join(root, '.locks', 'accounts')]
+  const parse = (e: NonNullable<Awaited<ReturnType<typeof privateEntry>>>) =>
+    cache(file, e, async () => metadata.parse(JSON.parse(await paths.readPrivate(file, e, limit))))
+  const load = () => privateEntry(file).then((e) => (e ? parse(e) : null))
+  const writePtr = (d: string | null, u?: boolean) =>
+    paths.writeAntigravityHostPointer(data, d, { unavailable: u })
+  const [locks, ledger] = [join(root, '.locks'), join(root, '.locks', 'signed-out.json')]
+  async function signedOut(state?: ProfileAccounts, id?: string, at = 0) {
+    const parent = await privateEntry(locks)
+    const e = parent && (await paths.privateDirectory(locks, false), await privateEntry(ledger))
+    const parse = async () => {
+      const rows = JSON.parse(await paths.readPrivate(ledger, e!, limit))
+      return z.array(z.tuple([z.string(), z.number(), z.number()])).parse(rows)
+    }
+    const previous = e ? await evidence(ledger, e, parse) : []
+    if (!state) {
+      return previous
+    }
+    const next = previous.filter(([key, time]) => state.byId.get(key)?.updatedAt === time)
+    const index = next.findIndex(([key]) => key === id)
+    if (id && at > (next[index]?.[2] ?? -1)) {
+      next[index === -1 ? next.length : index] = [id, state.byId.get(id)!.updatedAt, at]
+    }
+    const write = () =>
+      writeFileDurable(durableWriteTempPath(ledger), ledger, JSON.stringify(next), 0o600)
+    await (!isDeepStrictEqual(previous, next) && write())
+    return next
+  }
   async function upgrade() {
     const dir = join(data, 'antigravity-accounts')
     const decode = process.platform === 'win32' ? parseAntigravityWindowsSnapshot : undefined
@@ -78,13 +138,39 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       throw new Error('Antigravity account recovery is required. The original vault was preserved.')
     }
   }
-  type Change = (s: ProfileAccounts) => Promise<ProfileAccounts>
-  async function tx(change?: Change, metadataOnly = false) {
-    await paths.profileContext(data)
+  async function publish(state: ProfileAccounts, force = false, sync = false) {
+    const [selected, key] = [selectedRow(state), state.selectedAccountId ?? '']
+    const dir = selected ? paths.antigravityProfileDir(data, selected.id) : null
+    const wanted = selected?.needsReauth ? 'sign-in-required' : (dir ?? paths.SYSTEM_DEFAULT)
+    const matches = async (repair = false) => {
+      const e = await privateEntry(ptr)
+      const onErr = (x: unknown) => (repair && x instanceof TypeError ? null : Promise.reject(x))
+      return !!e && (await paths.readPrivate(ptr, e).catch(onErr)) === wanted
+    }
+    if (!force && (await matches(true))) {
+      const active = selected && !selected.needsReauth
+      if (dir && active) {
+        await paths.privateDirectory(dir, false)
+        await paths.privateDirectory(paths.antigravityProfileAppDataDir(dir), false)
+      }
+      return void (
+        (sync || sel.current() !== key) && sel.note(state),
+        active && sel.target() !== key && sel.noteVerifiedLogin(key)
+      )
+    }
+    await writePtr(dir, selected?.needsReauth)
+    ensure(await matches(), 'Incorrect host pointer.')
+    sel.note(state)
+  }
+  async function locked<T>(run: () => Promise<T>, home = homedir()) {
+    await paths.profileContext(data, home)
     await paths.privateDirectory(root, true)
     await paths.profileDirectoryIdentity(root)
-    await paths.privateDirectory(join(root, '.locks'), true)
-    return withProfileLock(root, lock, async () => {
+    await paths.privateDirectory(locks, true)
+    return withProfileLock(root, lock, run)
+  }
+  async function tx(change?: (s: ProfileAccounts) => Promise<ProfileAccounts>, quiet = false) {
+    return locked(async () => {
       await paths.profileDirectoryIdentity(root)
       const existing = await load()
       if (existing && !change) {
@@ -100,18 +186,16 @@ export function profileAccounts(data = getProfileUserDataPath()) {
           ensure(Buffer.byteLength(json) <= limit, 'Account metadata is too large.')
           await (invalidate ? writePtr(null, true) : 0)
           await paths.profileDirectoryIdentity(root)
-          const prevGen = metadataOnly && paths.stamp((await privateEntry(root))!)
           await writeFileDurable(durableWriteTempPath(file), file, json, 0o600)
-          const next = prevGen && (await privateEntry(root).catch(() => undefined))
-          void (next && paths.advanceProfileNamesGeneration(root, prevGen, next))
         } catch (error) {
           const restore = invalidate && existing
           await (restore ? publish(restore).catch(() => sel.note(restore)) : undefined)
           throw new ProfileWriteError(String(error), { cause: error })
         }
       }
+      await (changed && signedOut(state).catch(() => undefined))
       const force = !existing || invalidate || selected?.needsReauth !== prev?.needsReauth
-      if (metadataOnly && !force) {
+      if (quiet && !force) {
         return (changed && sel.note(state), state)
       }
       const publication = publish(state, force, changed)
@@ -151,7 +235,6 @@ export function profileAccounts(data = getProfileUserDataPath()) {
           const [old, now] = [state.byId.get(next.id), Date.now()]
           const saved = row.parse({
             ...next,
-            signedOutAt: undefined,
             authMethod: g.authMethod,
             grant: grant(g.refreshToken),
             createdAt: old?.createdAt ?? now,
@@ -199,23 +282,15 @@ export function profileAccounts(data = getProfileUserDataPath()) {
     const dir = id === null ? null : await paths.requireAntigravityProfile(data, id, homedir())
     return { state: dir ? await withCredentialLock(dir, run) : await run(), changed }
   }
-  const rejectLogin = (id: string, at: number) =>
-    tx(async (state) => {
-      const a = selectedRow(state)
-      if (a?.id !== id || a.needsReauth || a.updatedAt > at || (a.signedOutAt ?? -1) >= at) {
-        return state
-      }
-      const accounts = state.accounts.map((r) => (r === a ? { ...a, signedOutAt: at } : r))
-      return metadata.parse({ ...state, accounts })
-    }, true)
   const rebuildPointer = () => repairs.run(file, () => tx(async (state) => state))
-  return { read, login, edit, select, rejectLogin, rebuildPointer }
+  const index = { locked, load, publish, root, ptr }
+  return { read, login, edit, select, signedOut, rebuildPointer, ...index }
 }
 export function profileAccountState(state: ProfileAccounts): AntigravityAccountState {
   const s = selectedRow(state)
   const a = !s || s.needsReauth ? null : s
   return {
-    accounts: state.accounts.map(({ grant: _g, retiring: _r, signedOutAt: _at, ...row }) => row),
+    accounts: state.accounts.map(({ grant: _g, retiring: _r, ...row }) => row),
     selectedAccountId: state.selectedAccountId,
     activeAccountId: a?.id ?? null,
     currentAccount: a && {

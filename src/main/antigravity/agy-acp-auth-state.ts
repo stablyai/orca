@@ -4,6 +4,7 @@
 import { lstat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import * as auth from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
   openLocalRegularFile,
   readLocalFileBounded
@@ -12,7 +13,7 @@ import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { agyHomeCanAuthWithoutGoogleLogin } from './agy-non-google-auth'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
-import { savedChatAuthIsPersonal, savedChatAuthUsesAgyLogin } from './antigravity-chat-route'
+import { assertAntigravityChatAuthPublished } from './antigravity-chat-auth-publication'
 
 const ACP_AUTH_STATE_MAX_BYTES = 4096
 const OVERRIDE_METHOD_IDS = new Set(['gemini-api-key', 'agent-platform'])
@@ -55,16 +56,20 @@ export async function clearStaleAgyOverrideAuthState(
   config: AntigravityChatAuthConfig | undefined,
   envToDelete?: readonly string[]
 ): Promise<void> {
-  if (!savedChatAuthUsesAgyLogin(config)) {
+  let method
+  try {
+    assertAntigravityChatAuthPublished(config)
+    method = auth.resolveAntigravityChatAuthConfig(config).method
+  } catch {
+    return
+  }
+  if (method !== 'oauth-personal' && method !== 'oauth-business') {
     return
   }
   const childEnv = resolveProviderChildEnv({ env, envToDelete }, process.env)
   const homePath = antigravityUserHome(childEnv)
   // A gateway, settings.json provider or ADC may be what serves these chats (#56371).
-  if (
-    savedChatAuthIsPersonal(config) &&
-    (await agyHomeCanAuthWithoutGoogleLogin(homePath, childEnv))
-  ) {
+  if (method === 'oauth-personal' && (await agyHomeCanAuthWithoutGoogleLogin(homePath, childEnv))) {
     return
   }
   await clearStaleAgyOverrideAuthStateAt(
