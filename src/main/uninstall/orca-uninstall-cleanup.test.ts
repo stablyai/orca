@@ -240,7 +240,7 @@ it('plans and removes userData agent-hooks when the home script dir is absent', 
   }
 })
 
-it.skipIf(process.platform === 'win32')(
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   'plans the hook-scripts step when the runtime dir exists but cannot be accessed',
   async () => {
     const root = mkdtempSync(join(tmpdir(), 'orca-uninstall-hook-scripts-'))

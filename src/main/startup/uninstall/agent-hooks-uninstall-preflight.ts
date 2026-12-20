@@ -66,8 +66,8 @@ export async function removeAgentHooksForUninstall(
     return 1
   }
   // NSIS gates last-install before launching this, but direct invocation of the flag bypasses
-  // it, so re-check before deleting dirs another install still uses. Registration stripping
-  // above stays as-is (base behavior, recoverable by the surviving install's startup).
+  // it, so re-check before deleting dirs another install still uses; a failed check keeps
+  // them. Registration stripping above stays as-is (base behavior, recoverable on startup).
   if (findOtherInstall) {
     let otherInstall: string | null
     try {
@@ -126,9 +126,9 @@ export function runAgentHooksUninstallPreflight(argv: readonly string[] = proces
         import('../../agent-hooks/installation/managed-agent-hook-controls'),
         import('../../agent-hooks/installation/opencode-pi-plugin-hook-files')
       ])
-      // No launch settings: this runs before the store loads and has no lightweight persisted
-      // settings reader, so a Hermes home pinned only in launch settings (not env/default) is
-      // not visited; its plugin can stay enabled after the owned dirs below are removed.
+      // No launch settings: this runs before the store loads, and no pre-store reader exposes
+      // launch settings, so a Hermes home pinned only there (not env/default) is not visited;
+      // its plugin stays enabled but endpoint-less after the owned dirs go, so it no-ops.
       return [
         ...managedRemovalStatuses(await removeManagedAgentHooks()),
         ...pluginRemovalStatuses(await removePluginHookFiles())
