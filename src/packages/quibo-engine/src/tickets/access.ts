@@ -20,8 +20,15 @@ export function requireSingleLine(value: string, field: string): void {
   }
 }
 
+const BODY_CONTROLS = /[^\P{Cc}\t\n\r]/u
+
+/** Agent output is cleaned, not refused: a person cannot retype it. */
+export function stripControls(value: string): string {
+  return value.replace(new RegExp(BODY_CONTROLS, 'gu'), '')
+}
+
 export function requireMultiLine(value: string, field: string): void {
-  if (/[^\P{Cc}\t\n\r]/u.test(value)) {
+  if (BODY_CONTROLS.test(value)) {
     throw new EngineError(
       'invalid',
       `${field} cannot contain control characters other than tabs and newlines`

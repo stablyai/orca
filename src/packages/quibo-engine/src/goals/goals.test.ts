@@ -72,6 +72,17 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('goals', () => {
     await expect(goals.list(owner)).resolves.toMatchObject([{ closedAt: null, offTrack: true }])
   })
 
+  it('refuses control characters in goal and milestone names', async () => {
+    const invalid = { code: 'invalid' }
+    const goals = service()
+    await expect(goals.create(owner, { ...plan, title: 'a\0b' })).rejects.toMatchObject(invalid)
+    await expect(goals.create(owner, { ...plan, metric: 'a\nb' })).rejects.toMatchObject(invalid)
+    const goal = await goals.create(owner, plan)
+    await expect(
+      goals.addMilestone(owner, { goalId: goal.id, title: 'a\tb' })
+    ).rejects.toMatchObject(invalid)
+  })
+
   it('keeps an agent from setting a budget or moving cost between goals', async () => {
     const goals = service()
     await expect(goals.create(agent, plan)).rejects.toMatchObject({ code: 'forbidden' })

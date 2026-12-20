@@ -237,7 +237,7 @@ export function createTicketService(context: EngineContext): TicketService {
       })
     },
     async comment(actor, ticketId, body, id = randomUUID()) {
-      requireText(body, 'body')
+      requireMultiLine(requireText(body, 'body'), 'body')
       return context.db.transaction(async (tx) => {
         await requireWrite(tx, actor, ticketId, now())
         await load(tx, ticketId)

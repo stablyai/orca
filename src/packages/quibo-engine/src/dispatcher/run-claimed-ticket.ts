@@ -10,6 +10,7 @@ import {
   type Ticket,
   type WorkflowStep
 } from '../contracts'
+import { stripControls } from '../tickets/access'
 import { cloudBudgetRefusal } from '../budget'
 import { countPersonReopens, setTicketStatusWhileClaimed } from './ticket-status'
 import { throughOutage, type Outage } from './through-outage'
@@ -205,10 +206,8 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         outcome.kind === 'done'
           ? null
           : { status: 'needs-owner' as const, reason: budgetStop ?? outcome.reason }
-      const comment =
-        outcome.kind === 'done' && outcome.summary
-          ? { id: randomUUID(), body: outcome.summary }
-          : undefined
+      const summary = outcome.kind === 'done' ? stripControls(outcome.summary) : ''
+      const comment = summary.trim() ? { id: randomUUID(), body: summary } : undefined
       const last = index === run.steps.length - 1
       if (!claimLost) {
         const status = failed ?? (last ? { status: 'done' as const, reason: '' } : undefined)

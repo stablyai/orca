@@ -1,5 +1,6 @@
 import { callOperation } from '../api/operations'
 import type { Actor, Doctor, DoctorAgent, DoctorEngine, EngineContext, Finding } from '../contracts'
+import { stripControls } from '../tickets/access'
 import { configuredDoctorLimits, doctorRefusal, storedDoctorLimits } from './limits'
 
 const DOCTOR: Actor = { kind: 'doctor', memberId: null, machineId: null, role: 'viewer' }
@@ -78,7 +79,9 @@ export function createDoctor(context: EngineContext, agent: DoctorAgent): Doctor
       await context.tickets.comment(
         RECORDER,
         finding.ticketId,
-        `Doctor diagnosis (${finding.kind})\n\n${diagnosis}\n\nProposed action: ${proposal}`
+        stripControls(
+          `Doctor diagnosis (${finding.kind})\n\n${diagnosis}\n\nProposed action: ${proposal}`
+        )
       )
       await close(finding, 'reported', { diagnosis, proposal })
     } catch (error) {

@@ -8,7 +8,7 @@ import {
   type GoalService,
   type Milestone
 } from '../contracts'
-import { forbid } from '../tickets/access'
+import { forbid, requireSingleLine } from '../tickets/access'
 
 const id = z.string().min(1).max(200)
 const text = z.string().trim().min(1).max(500)
@@ -138,6 +138,8 @@ export function createGoalService(context: EngineContext): GoalService {
     async create(actor, input) {
       requireEditor(actor)
       const goal = parse(goalSchema, input)
+      requireSingleLine(goal.title, 'title')
+      requireSingleLine(goal.metric, 'metric')
       const goalId = randomUUID()
       await context.db.query(
         `INSERT INTO goals (id, title, metric, target, budget, deadline, created_at)
@@ -162,6 +164,7 @@ export function createGoalService(context: EngineContext): GoalService {
     async addMilestone(actor, input): Promise<Milestone> {
       requireEditor(actor)
       const { goalId, title } = parse(milestoneSchema, input)
+      requireSingleLine(title, 'title')
       await requireRow('goals', goalId)
       const milestoneId = randomUUID()
       await context.db.query('INSERT INTO milestones (id, goal_id, title) VALUES ($1, $2, $3)', [
