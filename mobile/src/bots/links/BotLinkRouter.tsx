@@ -33,7 +33,7 @@ import {
   type BotLinkMatch,
   type BotLinkResolution
 } from '../../../../src/shared/bots/links/bot-link-resolution'
-import { withLinkedItem, type BotLinkTarget } from './bot-link-target'
+import { withBotLinkDestination, type BotLinkTarget } from './bot-link-target'
 import { useOpenBotHome } from '../chats/use-open-bot-home'
 import { liveBotMatch, type BotLinkComputerAnswer } from './bot-link-host-reads'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
@@ -54,6 +54,7 @@ type BotLinkOpen = {
   computer: BotLinkComputerAnswer
   bot: BotLinkMatch['bot']
   botItem?: number
+  newSideChat?: true
   /** The bots that computer lists, for an item another of them owns. */
   hostBots?: readonly BotLinkMatch['bot'][]
 }
@@ -66,12 +67,18 @@ export function BotLinkRouter() {
   const router = useRouter()
   const t = useMobileTranslation()
   const open = useCallback(
-    ({ computer, bot, botItem, hostBots, runtimeId }: BotLinkOpen) => {
+    ({ computer, bot, botItem, newSideChat, hostBots, runtimeId }: BotLinkOpen) => {
       // A newer link supersedes this open from the moment it is published, not once it opens something.
       const generation = botLinkPublishGeneration()
       const current = (): boolean => botLinkPublishGeneration() === generation
       const source = runtimeId ? { sourceId: computer.installationId, runtimeId } : undefined
-      openBotHome(computer, bot, { current, item: botItem, hostBots, source })
+      openBotHome(computer, bot, {
+        current,
+        item: botItem,
+        ...(newSideChat ? { newSideChat: true } : {}),
+        hostBots,
+        source
+      })
     },
     [openBotHome]
   )
@@ -222,7 +229,7 @@ function BotLinkResolver({
         bot: match.bot,
         ...(listed?.kind === 'bots' ? { hostBots: listed.bots } : {})
       }
-      return opening ? withLinkedItem(target, opening) : null
+      return opening ? withBotLinkDestination(target, opening) : null
     },
     [computers, target]
   )
