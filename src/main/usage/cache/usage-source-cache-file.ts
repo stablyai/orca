@@ -35,52 +35,40 @@ export function usageSourceCachePath(cacheFile: string): string {
 
 /** The last scan's records still attributed correctly; none when unreadable or from another schema. */
 export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise<T[]> {
-  return (await loadUsageSourceCache<T>(ref, false)).sources
+  return loadUsageSourceCache(ref)
 }
 
-export type SavedUsageSources = {
-  ref: UsageSourceCacheRef
-  signature: string
-  sources: readonly unknown[]
-}
-
-/** Only scanners that keep reused source records immutable can skip a final cache write. */
-export async function loadUsageSourceCache<T>(
-  cache: UsageSourceCacheRef,
-  trackReuse = true
-): Promise<{ sources: T[]; unchangedSourceCache?: SavedUsageSources }> {
-  const ref = { ...cache }
+async function loadUsageSourceCache<T>(
+  ref: UsageSourceCacheRef,
+  snapshot?: { signature?: string }
+): Promise<T[]> {
   try {
-    const snapshot: { signature?: string } = {}
+    const opened: { signature?: string } | undefined = snapshot && {}
     const parsed = await parseUsageCacheJson<{
       schemaVersion: number
       worktreeFingerprint: string | null
       sources: T[]
-    }>(decodedUsageCacheText(ref.path, trackReuse ? snapshot : undefined))
+    }>(decodedUsageCacheText(ref.path, opened))
     if (parsed?.schemaVersion !== ref.schemaVersion || !Array.isArray(parsed.sources)) {
-      return { sources: [] }
+      return []
     }
     const records = parsed.sources.filter(isSourceRecord)
-    if (parsed.worktreeFingerprint === ref.worktreeFingerprint) {
-      return {
-        sources: records,
-        // A filtered cache still needs repair even if every surviving record is reused.
-        unchangedSourceCache:
-          snapshot.signature && records.length === parsed.sources.length
-            ? { ref, signature: snapshot.signature, sources: parsed.sources }
-            : undefined
-      }
+    // A filtered or reattributed cache still needs a write even if all surviving records are reused.
+    if (
+      snapshot &&
+      records.length === parsed.sources.length &&
+      parsed.worktreeFingerprint === ref.worktreeFingerprint
+    ) {
+      snapshot.signature = opened?.signature
     }
     // The sidecar can commit before its report, so validate attribution against its own fingerprint.
-    return {
-      sources: await reattributeUsageSourcesForWorktrees(
-        records,
-        typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
-        ref.worktreeFingerprint
-      )
-    }
+    return await reattributeUsageSourcesForWorktrees(
+      records,
+      typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
+      ref.worktreeFingerprint
+    )
   } catch {
-    return { sources: [] }
+    return []
   }
 }
 
@@ -89,30 +77,42 @@ function isSourceRecord(source: unknown): boolean {
   return typeof source === 'object' && source !== null && !Array.isArray(source)
 }
 
-export async function writeUsageSourceCache(
+/** Scanners must treat retained records as immutable. Release old records before compression. */
+export async function scanCachedUsageFiles<T, Result extends { processedFiles: T[] }>(
   ref: UsageSourceCacheRef,
-  sources: readonly unknown[],
-  unchanged?: SavedUsageSources
-): Promise<void> {
+  scan: (previous: readonly T[]) => Promise<Result>
+): Promise<{ result: Result; needsWrite: boolean }> {
+  const snapshot: { signature?: string } = {}
+  const cache = { ...ref }
+  const previous = await loadUsageSourceCache<T>(cache, snapshot)
+  const result = await scan(previous)
+  const files = result.processedFiles
   if (
-    unchanged &&
-    ref.path === unchanged.ref.path &&
-    ref.schemaVersion === unchanged.ref.schemaVersion &&
-    ref.worktreeFingerprint === unchanged.ref.worktreeFingerprint &&
-    sources.length === unchanged.sources.length &&
-    sources.every((file, index) => file === unchanged.sources[index])
+    snapshot.signature &&
+    ref.path === cache.path &&
+    ref.schemaVersion === cache.schemaVersion &&
+    ref.worktreeFingerprint === cache.worktreeFingerprint &&
+    files.length === previous.length &&
+    files.every((file, index) => file === previous[index])
   ) {
-    // Preserve missing-file recovery, private permissions and cleanup of crashed writers.
+    // Repair files removed, replaced or truncated during the scan.
     const file = await lstat(ref.path, { bigint: true }).catch(() => null)
     if (
       file?.isFile() &&
       (process.platform === 'win32' || (file.mode & 0o077n) === 0n) &&
-      fileStatSignature(file) === unchanged.signature
+      fileStatSignature(file) === snapshot.signature
     ) {
       await removeStaleDurableWriteTempFiles(ref.path)
-      return
+      return { result, needsWrite: false }
     }
   }
+  return { result, needsWrite: true }
+}
+
+export async function writeUsageSourceCache(
+  ref: UsageSourceCacheRef,
+  sources: readonly unknown[]
+): Promise<void> {
   const encode = () =>
     encodeUsageCacheJson({
       schemaVersion: ref.schemaVersion,

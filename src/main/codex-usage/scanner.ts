@@ -33,7 +33,7 @@ type CodexRolloutResumePlan = {
 
 export async function scanCodexUsageFiles(
   worktrees: CodexUsageWorktreeRef[],
-  previousProcessedFiles: CodexUsagePersistedFile[],
+  previousProcessedFiles: readonly CodexUsagePersistedFile[],
   onFilesScanned?: (count: number) => void,
   onCheckpoint?: UsageScanCheckpoint<CodexUsagePersistedFile>
 ): Promise<{

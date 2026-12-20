@@ -22,11 +22,10 @@ import type {
   UsageScanWorkerValue
 } from './usage-scan-worker-protocol'
 import {
-  loadUsageSourceCache,
   readUsageSourceCache,
+  scanCachedUsageFiles,
   splitUsageCacheFile,
   writeUsageSourceCache,
-  type SavedUsageSources,
   type UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
@@ -104,18 +103,16 @@ async function runScan(
       }
     }
     case 'codex': {
-      const previous = await loadUsageSourceCache<CodexUsagePersistedFile>(request.sourceCache)
-      const result = await scanCodexUsageFiles(
-        request.worktrees,
-        previous.sources,
-        onFilesScanned,
-        (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
-      )
-      await persistSourceCache(
+      const { result, needsWrite } = await scanCachedUsageFiles(
         request.sourceCache,
-        result.processedFiles,
-        previous.unchangedSourceCache
+        (previous: readonly CodexUsagePersistedFile[]) =>
+          scanCodexUsageFiles(request.worktrees, previous, onFilesScanned, (files) =>
+            checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
+          )
       )
+      if (needsWrite) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
       return {
         operation: 'scan',
         providerId: 'codex',
@@ -171,11 +168,10 @@ async function checkpointSourceCache(write: () => Promise<void>): Promise<void> 
 // Cache persistence failure must not fail a successful scan; next time it starts colder.
 async function persistSourceCache(
   sourceCache: UsageSourceCacheRef,
-  sources: readonly unknown[],
-  unchanged?: SavedUsageSources
+  sources: readonly unknown[]
 ): Promise<void> {
   try {
-    await writeUsageSourceCache(sourceCache, sources, unchanged)
+    await writeUsageSourceCache(sourceCache, sources)
   } catch (error) {
     console.warn('[usage-scan] Could not persist the per-source usage cache:', error)
   }
