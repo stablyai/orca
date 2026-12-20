@@ -1,12 +1,11 @@
 import {
   addPendingRemoval,
   settlementsByWorktreeId,
-  waitForPendingWorktreeRemoval,
   type RemovalSettlement
 } from './worktree-removal-settlement'
 export { readCheckoutMarkerIdentity as markerIdentity } from './worktree-removal-gitdir-identity'
+export { waitForPendingWorktreeRemoval } from './worktree-removal-deferred-resume'
 export {
-  waitForPendingWorktreeRemoval,
   waitForWorktreeRemovalAcceptance,
   finishAcceptedWorktreeRemoval
 } from './worktree-removal-settlement'
@@ -20,7 +19,10 @@ import { normalizeLocalBranchRef } from '../../git/worktrees/worktree-operation-
 import { acquireWatcherRemovalGate, type WatcherRemovalGate } from './watcher-removal-gate'
 import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/worktree-change-invalidators'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { deferUntilWslDistroRunning } from '../../wsl/discovery/wsl-distro-deferred-work'
+import {
+  deferWorktreeRemovalResume,
+  waitForPendingWorktreeRemoval
+} from './worktree-removal-deferred-resume'
 import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
 import { failureLeftByGit } from './worktree-removal-failure'
 import { assertRetryableRegisteredCheckout } from './worktree-removal-leftover'
@@ -185,7 +187,7 @@ export function resumeInterruptedWorktreeRemovals(
   if (worktreeRemovalLifetime.closing) {
     return
   }
-  const resume = (record: WorktreeRemovalRecord): void => {
+  const resume = (record: WorktreeRemovalRecord): Promise<void> | undefined => {
     if (
       !worktreeRemovalLifetime.closing &&
       pendingWorktreeRemovals.get(record.worktreeId) === record &&
@@ -193,6 +195,7 @@ export function resumeInterruptedWorktreeRemovals(
     ) {
       runBackgroundWorktreeRemoval(record, jobFor(record), Promise.resolve())
     }
+    return jobsByWorktreeId.get(record.worktreeId)
   }
   for (const record of pendingWorktreeRemovals.values()) {
     if (jobsByWorktreeId.has(record.worktreeId)) {
@@ -206,9 +209,7 @@ export function resumeInterruptedWorktreeRemovals(
       .catch(() => null)
       .then((distro) =>
         distro
-          ? deferUntilWslDistroRunning(distro, `worktree-removal:${record.worktreeId}`, () =>
-              resume(record)
-            )
+          ? deferWorktreeRemovalResume(distro, record.worktreeId, () => resume(record))
           : resume(record)
       )
   }

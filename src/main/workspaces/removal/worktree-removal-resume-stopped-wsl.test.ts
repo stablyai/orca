@@ -15,7 +15,8 @@ vi.mock('../../wsl/discovery/wsl-distro-deferred-work', () => ({
 import {
   drainBackgroundWorktreeRemovals,
   loadWorktreeRemovalRecords,
-  resumeInterruptedWorktreeRemovals
+  resumeInterruptedWorktreeRemovals,
+  waitForPendingWorktreeRemoval
 } from './worktree-background-removal'
 import {
   closeWorktreeRemovalRecords,
@@ -34,7 +35,10 @@ afterEach(async () => {
   await rm(scratchDir, { recursive: true, force: true })
 })
 
-it('keeps an interrupted removal pending while its distro is stopped, then resumes it once it runs', async () => {
+async function deferInterruptedRemoval(): Promise<{
+  record: WorktreeRemovalRecord
+  run: ReturnType<typeof vi.fn>
+}> {
   scratchDir = await mkdtemp(join(tmpdir(), 'removal-resume-wsl-'))
   const recordsDir = join(scratchDir, 'records')
   await mkdir(recordsDir, { recursive: true })
@@ -58,6 +62,11 @@ it('keeps an interrupted removal pending while its distro is stopped, then resum
     async () => 'Ubuntu'
   )
   await vi.waitFor(() => expect(deferred).toHaveLength(1))
+  return { record, run }
+}
+
+it('keeps an interrupted removal pending while its distro is stopped, then resumes it once it runs', async () => {
+  const { record, run } = await deferInterruptedRemoval()
 
   expect(run).not.toHaveBeenCalled()
   expect(pendingWorktreeRemovals.has(record.worktreeId)).toBe(true)
@@ -66,4 +75,13 @@ it('keeps an interrupted removal pending while its distro is stopped, then resum
   deferred[0]!()
   await drainBackgroundWorktreeRemovals()
   expect(run).toHaveBeenCalled()
+})
+
+it('resumes a held removal when the user deletes the checkout again', async () => {
+  const { record, run } = await deferInterruptedRemoval()
+
+  expect(waitForPendingWorktreeRemoval(record.worktreeId)).toBeDefined()
+
+  await vi.waitFor(() => expect(run).toHaveBeenCalled())
+  await drainBackgroundWorktreeRemovals()
 })
