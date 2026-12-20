@@ -1,6 +1,9 @@
 import { THREAD_HOME_REQUEST } from '../../../shared/folder-workspaces/thread-home'
 import { ensureThreadHome, isThreadHomeAllocation } from './thread-home'
-import { assertNoSshAccountPin } from '../../providers/accounts/workspace-account-pin'
+import {
+  assertHostAccountPinUpdates,
+  assertNoSshAccountPin
+} from '../../providers/accounts/workspace-account-pin'
 import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
 import type {
   RuntimeProjectGroupDependencies,
@@ -265,10 +268,9 @@ export class RuntimeProjectGroupController {
     }
     assertUniqueIdWhenRequired(store, folderWorkspaceId, options)
     const existing = store.getFolderWorkspaces?.().find((entry) => entry.id === folderWorkspaceId)
-    assertNoSshAccountPin(
-      existing && getFolderWorkspaceHostId(existing, store.getProjectGroups?.() ?? []),
-      updates
-    )
+    const host = existing && getFolderWorkspaceHostId(existing, store.getProjectGroups?.() ?? [])
+    assertNoSshAccountPin(host, updates)
+    assertHostAccountPinUpdates(updates, existing)
     if (
       existing &&
       isLocalWslMoveRow(existing) &&

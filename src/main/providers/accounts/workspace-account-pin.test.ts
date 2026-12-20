@@ -104,17 +104,31 @@ describe('assertHostAccountPinUpdates', () => {
   it('refuses a pin on a host without account services, and still allows a clear', () => {
     const noAccounts = { getRepoForHost: () => undefined, peekWorktreeMetaForHost: () => undefined }
     expect(() =>
-      assertHostAccountPinUpdates({ claudeAccountId: 'claude-ci-pool' }, noAccounts)
+      assertHostAccountPinUpdates({ claudeAccountId: 'claude-ci-pool' }, {}, noAccounts)
     ).toThrow()
-    expect(() => assertHostAccountPinUpdates({ codexAccountId: null }, noAccounts)).not.toThrow()
+    expect(() =>
+      assertHostAccountPinUpdates({ codexAccountId: null }, {}, noAccounts)
+    ).not.toThrow()
+  })
+
+  it('refuses a newly chosen removed account, but lets the stored one be re-sent', () => {
+    const host = store({})
+    const removed = { claudeAccountId: 'claude-removed' }
+    expect(() => assertHostAccountPinUpdates(removed, {}, host)).toThrow(/no longer saved/)
+    expect(() => assertHostAccountPinUpdates(removed, removed, host)).not.toThrow()
+    expect(() =>
+      assertHostAccountPinUpdates({ claudeAccountId: 'system-default' }, {}, host)
+    ).not.toThrow()
   })
 })
 
 describe('assertRepoAccountPinUpdates', () => {
   it('refuses a pin on an SSH project, and still allows a clear', () => {
     expect(() =>
-      assertRepoAccountPinUpdates('ssh:devbox', { claudeAccountId: 'claude-ci-pool' })
+      assertRepoAccountPinUpdates('ssh:devbox', { claudeAccountId: 'claude-ci-pool' }, {})
     ).toThrow(/SSH/)
-    expect(() => assertRepoAccountPinUpdates('ssh:devbox', { codexAccountId: null })).not.toThrow()
+    expect(() =>
+      assertRepoAccountPinUpdates('ssh:devbox', { codexAccountId: null }, {})
+    ).not.toThrow()
   })
 })

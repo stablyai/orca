@@ -31,6 +31,7 @@ import { persistWorktreeMeta } from './worktree-meta-persist'
 import { buildWorktreeMetaStateUpdate } from './worktree-meta-state-update'
 import { withPendingSidebarRowWrites } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
+import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { hasUniqueIndexedRepositoryHost } from '@/lib/workspace/ownership/repository-owner-index'
@@ -38,6 +39,12 @@ import { resolveReviewRepository } from '@/lib/source-control/review/review-owne
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
+
+/** Main's refusal text without Electron's invoke wrapper, so the dialog can show it. */
+function saveErrorText(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err)
+  return unwrapIpcErrorMessage(message) || message
+}
 
 export function createUpdateWorktreeMeta(
   set: WorktreeSliceSet,
@@ -88,7 +95,7 @@ export function createUpdateWorktreeMeta(
             }
       } catch (err) {
         console.error('Failed to update folder workspace meta:', err)
-        return { ok: false, error: err instanceof Error ? err.message : String(err) }
+        return { ok: false, error: saveErrorText(err) }
       }
     }
     let normalizedUpdates = normalizeWorkspaceAttachmentUpdate(existingWorktree, mutationUpdates)
@@ -264,7 +271,7 @@ export function createUpdateWorktreeMeta(
       console.error('Failed to update worktree meta:', err)
       void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
       // Refetch reverted the optimistic write; report failure so callers do not close on an undone save.
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: saveErrorText(err) }
     }
     return { ok: true }
   }

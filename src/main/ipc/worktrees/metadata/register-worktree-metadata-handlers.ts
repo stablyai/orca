@@ -86,7 +86,11 @@ export function registerWorktreeMetadataHandlers(
       if (!target) {
         return null
       }
-      assertRepoAccountPinUpdates(target.hostId, sanitizedUpdates)
+      assertRepoAccountPinUpdates(
+        target.hostId,
+        sanitizedUpdates,
+        store.peekWorktreeMetaForHost(target.id, target.hostId)
+      )
       const meta = store.setWorktreeMeta(target, sanitizedUpdates)
       // Local optimistic state is current; notifying it would re-sort the sidebar (#209).
       if (args.updates.displayName !== undefined || hasAgentAccountPinUpdate(args.updates)) {

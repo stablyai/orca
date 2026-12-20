@@ -1,6 +1,8 @@
 import {
   AGENT_ACCOUNT_PIN_LABELS,
   SYSTEM_DEFAULT_ACCOUNT_PIN,
+  agentAccountPinField,
+  type AgentAccountPins,
   resolveAgentAccountPin,
   type AccountPinTarget,
   type AgentAccountPin,
@@ -121,10 +123,14 @@ function pinnedAccountRuntime(
   return !saved ? 'removed' : wsl ? 'wsl' : 'host'
 }
 
+type PinUpdates = { claudeAccountId?: string | null; codexAccountId?: string | null }
+
 /** A pin write naming a saved WSL account would be acknowledged and then ignored, since host
- *  launches never run one; refuse it at the write instead. */
+ *  launches never run one; refuse it at the write instead. A newly chosen removed account is refused
+ *  too; `stored` (the row's current pins, `{}` for a new row) lets a re-sent one through. */
 export function assertHostAccountPinUpdates(
-  updates: { claudeAccountId?: string | null; codexAccountId?: string | null },
+  updates: PinUpdates,
+  stored?: AgentAccountPins,
   store: WorkspaceAccountPinStore | undefined = installed
 ): void {
   const settings = store?.getSettings?.()
@@ -133,10 +139,17 @@ export function assertHostAccountPinUpdates(
     throw new InvalidArgumentError('Account pins need account services on this host.')
   }
   for (const agent of ['claude', 'codex'] as const) {
-    const accountId = updates[agent === 'claude' ? 'claudeAccountId' : 'codexAccountId']
-    if (settings && accountId && pinnedAccountRuntime(agent, accountId, settings) === 'wsl') {
+    const field = agentAccountPinField(agent)
+    const accountId = updates[field]
+    const runtime = settings && accountId ? pinnedAccountRuntime(agent, accountId, settings) : null
+    if (runtime === 'wsl') {
       throw new InvalidArgumentError(
         `That ${AGENT_ACCOUNT_PIN_LABELS[agent]} account signs in inside WSL; a workspace can only use one of this computer's own accounts.`
+      )
+    }
+    if (runtime === 'removed' && stored && accountId !== stored[field]) {
+      throw new InvalidArgumentError(
+        `That ${AGENT_ACCOUNT_PIN_LABELS[agent]} account is no longer saved on this computer; choose another one.`
       )
     }
   }
@@ -158,11 +171,12 @@ export function assertNoSshAccountPin(
 /** A pin write's check by host: SSH refuses, this computer judges its own, another host its own. */
 export function assertRepoAccountPinUpdates(
   hostId: ExecutionHostId,
-  updates: { claudeAccountId?: string | null; codexAccountId?: string | null }
+  updates: PinUpdates,
+  stored: AgentAccountPins | undefined
 ): void {
   assertNoSshAccountPin(hostId, updates)
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
-    assertHostAccountPinUpdates(updates)
+    assertHostAccountPinUpdates(updates, stored)
   }
 }
 

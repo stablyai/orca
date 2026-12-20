@@ -81,9 +81,9 @@ export function registerFolderWorkspaceHandlers(
         rawArgs,
         'invalid_folder_workspace_update_args'
       )
-      // Same write contract as the runtime's: a pin host launches would ignore is refused.
-      assertHostAccountPinUpdates(args.updates)
       const existing = store.getFolderWorkspace(args.folderWorkspaceId)
+      // Same write contract as the runtime's: a pin host launches would ignore is refused.
+      assertHostAccountPinUpdates(args.updates, existing)
       assertNoSshAccountPin(
         existing && getFolderWorkspaceHostId(existing, store.getProjectGroups()),
         args.updates

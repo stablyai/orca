@@ -3,7 +3,6 @@ import { isThreadHomeRequestOrGroup } from '../../../../../shared/folder-workspa
 import { defineMethod, type RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
-import { assertHostAccountPinUpdates } from '../../../../providers/accounts/workspace-account-pin'
 import { assertNotBotGroupHomeFolderWorkspace } from '../../../../bots/bot-group-runtime'
 import {
   removeAnsweringCallerFirst,
@@ -70,7 +69,6 @@ export const FOLDER_WORKSPACE_METHODS = [
     share: 'not-shared',
     params: FolderWorkspaceUpdate,
     handler: async (params, context) => {
-      assertHostAccountPinUpdates(params.updates)
       const { folderPath, isArchived } = params.updates
       if (folderPath !== undefined || isArchived !== undefined) {
         assertMobileCanChangeFolder(context, params.folderWorkspaceId)

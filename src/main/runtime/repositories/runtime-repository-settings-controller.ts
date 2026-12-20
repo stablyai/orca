@@ -131,7 +131,7 @@ export class RuntimeRepositorySettingsController {
     const store = this.requireStore()
     const repo = await this.deps.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
-    assertRepoAccountPinUpdates(getRepoExecutionHostId(repo), updates)
+    assertRepoAccountPinUpdates(getRepoExecutionHostId(repo), updates, repo)
     const { setupAgentStartupPolicy, ...rowUpdates } = updates
     const sanitizedUpdates = omitUndefined(rowUpdates)
     if ('worktreeBasePath' in updates && updates.worktreeBasePath === undefined) {
