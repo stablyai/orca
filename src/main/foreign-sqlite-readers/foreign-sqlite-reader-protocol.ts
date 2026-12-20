@@ -151,12 +151,16 @@ type CodexStateDbBackfillRequest = {
   countSessions: boolean
 }
 
-type CodexStateDbIndexedThreadsRequest = {
-  id: number
-  kind: 'codexStateDbIndexedThreads'
+export type CodexStateDbIndexedThreadsQuery = {
   codexHomePath: string
   sqliteHomeEnv: string | null
   threadIds: readonly string[]
+  includeMetadata?: boolean
+}
+
+type CodexStateDbIndexedThreadsRequest = CodexStateDbIndexedThreadsQuery & {
+  id: number
+  kind: 'codexStateDbIndexedThreads'
 }
 
 type BrowserHistoryRequest = {

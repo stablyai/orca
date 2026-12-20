@@ -1,3 +1,8 @@
+import {
+  type CodexThreadLookup,
+  mergeCodexThreadMetadata
+} from '../scanners/codex/session-scanner-codex-thread-metadata'
+import type { CodexThreadMetadata } from '../../codex/history/index/codex-thread-metadata'
 import { isTranscriptSourceFailure } from './session-scanner-jsonl-reader'
 import {
   physicalSessionCandidates,
@@ -33,8 +38,7 @@ import {
 import { canStopParsingSessions } from './session-scan-cutoff'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { noteAiVaultScanWorkChanged } from '../scan-lifecycle/ai-vault-scan-progress'
-import { readCursorDesktopProjectCwd } from '../scanners/cursor/session-scanner-cursor-chat-meta'
-import { mergeCursorChatMeta } from '../parse-cache/session-scanner-sidecar-enrichment'
+import { enrichCursorProjectCwd } from '../parse-cache/session-scanner-sidecar-enrichment'
 
 const SESSION_PARSE_CONCURRENCY = 8
 
@@ -51,9 +55,10 @@ export async function parseSessionCandidates(args: {
   executionHostId: ExecutionHostId
   issues: AiVaultScanIssue[]
   parseStats: SessionParseStats
+  lookupThread: CodexThreadLookup
   signal?: AbortSignal
   antigravityWorkspaceResolver?: AntigravityWorkspaceResolver
-  selectCandidate?: (candidate: SessionFileCandidate) => Promise<boolean>
+  selectCandidate?: (candidate: SessionFileCandidate, threadCwd?: string) => Promise<boolean>
   admitSession?: (session: AiVaultSession) => boolean
   listed?: boolean
   // Unlimited fill rows stay count-bounded in the hot cache; the database holds the rest.
@@ -111,11 +116,16 @@ export async function parseSessionCandidates(args: {
         let accepted: typeof provisional
         for (const candidate of physicalSessionCandidates(choice)) {
           throwIfAiVaultScanCancelled(args.signal)
-          if (args.selectCandidate && !(await args.selectCandidate(candidate))) {
+          const thread =
+            candidate.agent === 'codex'
+              ? await args.lookupThread(candidate, args.candidates, claimIndex)
+              : undefined
+          if (args.selectCandidate && !(await args.selectCandidate(candidate, thread?.cwd))) {
             continue
           }
           selected = true
           const result = await parseSessionCandidate(candidate, {
+            thread,
             platform: args.platform,
             executionHostId: args.executionHostId,
             parseStats: args.parseStats,
@@ -200,6 +210,7 @@ export async function parseSessionCandidate(
     parseStats: SessionParseStats
     antigravityWorkspaceResolver?: AntigravityWorkspaceResolver
     admitSession?: (session: AiVaultSession) => boolean
+    thread?: CodexThreadMetadata
     // Unlisted parses remain count-bounded in the hot cache.
     listed: boolean
     // Remember the cache row behind the result, for rows reloaded from the cache later.
@@ -218,7 +229,8 @@ export async function parseSessionCandidate(
       false,
       context.listed
     )
-    let session = cached
+    let session =
+      cached && context.thread ? mergeCodexThreadMetadata(cached, context.thread, platform) : cached
     if (session && candidate.antigravityHistoryPath && antigravityWorkspaceResolver) {
       session = await antigravityWorkspaceResolver.enrich(session, candidate.antigravityHistoryPath)
       const admitted =
@@ -236,14 +248,7 @@ export async function parseSessionCandidate(
     }
     // Keep workspace-derived locations out of the transcript cache so rescans can correct them.
     if (session?.agent === 'cursor' && session.cwd === null) {
-      const cwd = await readCursorDesktopProjectCwd(session.filePath, signal)
-      if (cwd) {
-        session = mergeCursorChatMeta(
-          session,
-          { cwd, title: null, createdAt: null, updatedAt: null },
-          platform
-        )
-      }
+      session = await enrichCursorProjectCwd(session, platform, signal)
     }
     const listed = session ? withSessionExecutionHost(session, executionHostId) : null
     if (listed && cached && context.keepCacheRow) {

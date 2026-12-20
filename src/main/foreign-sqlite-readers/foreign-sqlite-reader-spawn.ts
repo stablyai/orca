@@ -19,7 +19,8 @@ import type {
 } from './opencode-prompt-failure-result'
 import type {
   CodexGoneRunRolloutRead,
-  CodexStateThreadInfo
+  CodexStateThreadInfo,
+  CodexStateDbIndexedThreadsQuery
 } from './foreign-sqlite-reader-protocol'
 import type { CodexStateDbBackfillRead } from './codex-state-db-backfill-result'
 import type { SiteCookieSourceRead } from './browser-site-cookie-source-result'
@@ -83,11 +84,9 @@ export function readCodexStateDbBackfillFromWorker(
   return sharedClient.readCodexStateDbBackfill(request, generation)
 }
 
-export function readCodexStateDbIndexedThreadsFromWorker(request: {
-  codexHomePath: string
-  sqliteHomeEnv: string | null
-  threadIds: readonly string[]
-}): Promise<CodexStateDbIndexedThreadsResult | null> {
+export function readCodexStateDbIndexedThreadsFromWorker(
+  request: CodexStateDbIndexedThreadsQuery
+): Promise<CodexStateDbIndexedThreadsResult | null> {
   return sharedClient.readCodexStateDbIndexedThreads(request)
 }
 

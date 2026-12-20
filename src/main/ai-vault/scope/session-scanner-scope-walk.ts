@@ -1,3 +1,4 @@
+import type { CodexThreadLookup } from '../scanners/codex/session-scanner-codex-thread-metadata'
 import { SCAN_ISSUE_LIMIT } from '../parsing/session-scan-issues'
 import {
   aiVaultSessionInScope,
@@ -72,6 +73,7 @@ type ScopeScanArgs = {
   executionHostId: ExecutionHostId
   issues: AiVaultScanIssue[]
   parseStats: SessionParseStats
+  lookupThread: CodexThreadLookup
   antigravityWorkspaceResolver: AntigravityWorkspaceResolver
   onSessionFound?: (session: AiVaultSession) => void
 }
@@ -127,6 +129,7 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
           executionHostId: args.executionHostId,
           issues: args.issues,
           parseStats: args.parseStats,
+          lookupThread: args.lookupThread,
           signal: args.options.signal,
           settled: (candidate, parsed) => workload?.settle(candidate, 'bucket', parsed),
           // Unverified bucket files are placed by their parsed cwd.
@@ -167,11 +170,14 @@ async function walkInScopeSessions(
       executionHostId: args.executionHostId,
       issues: args.issues,
       parseStats: args.parseStats,
+      lookupThread: args.lookupThread,
       antigravityWorkspaceResolver: args.antigravityWorkspaceResolver,
       signal,
       listed: false,
       settled: (choice, parsed) => settleWalkChoice(workload, choice, parsed),
-      selectCandidate: (candidate) => mayBeInScope(candidate, inScope, args.platform, signal),
+      selectCandidate: async (candidate, threadCwd) =>
+        Boolean(threadCwd && inScope(threadCwd, candidate.file.path)) ||
+        mayBeInScope(candidate, inScope, args.platform, signal),
       admitSession: (session) => inScope(session.cwd, session.filePath),
       onSessionFound: args.onSessionFound
     })

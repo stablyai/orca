@@ -38,6 +38,7 @@ import {
   parseCodexStateThreadInfo,
   parseCodexThreadGoalStatus,
   type CodexStateThreadInfo,
+  type CodexStateDbIndexedThreadsQuery,
   type CodexThreadGoalStatusRead
 } from './foreign-sqlite-reader-protocol'
 import {
@@ -256,11 +257,9 @@ export class ForeignSqliteReaderClient {
   }
 
   /** Null when the worker did not answer (timeout, crash). */
-  readCodexStateDbIndexedThreads(request: {
-    codexHomePath: string
-    sqliteHomeEnv: string | null
-    threadIds: readonly string[]
-  }): Promise<CodexStateDbIndexedThreadsResult | null> {
+  readCodexStateDbIndexedThreads(
+    request: CodexStateDbIndexedThreadsQuery
+  ): Promise<CodexStateDbIndexedThreadsResult | null> {
     // Unique key avoids stringifying large threadId arrays or coalescing distinct heal passes.
     const key = `${request.codexHomePath}\0${++this.indexedThreadsSeq}`
     const lane = parseWslUncPath(request.codexHomePath)
