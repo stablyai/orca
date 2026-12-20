@@ -143,3 +143,66 @@ it('answers a retry of a saved pick with its note, but not a retry that changes 
   expect((await retry('wider', 'wider')).ok).toBe(true)
   expect((await retry('wider', 'narrower')).ok).toBe(false)
 })
+
+it('answers a retry of a pick saved before answers were kept, but not one that adds a note', async () => {
+  const saved: AgentJournalRenderItem = {
+    ...card,
+    body: {
+      kind: 'question',
+      question: 'Which branch?',
+      options: [{ id: 'main', label: 'main' }],
+      freeTextQuestionId: 'q1',
+      resolution: {
+        state: 'resolved',
+        selectedOptionId: 'main',
+        resolvedBy: 'client',
+        resolvedAt: 1
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the retry path reads only these fields.
+  const ctx = {
+    sessionId: 's',
+    fence: 1,
+    resolvedBy: 'client',
+    now: () => 2,
+    logger: { warn: () => {}, error: () => {} },
+    readWork: async () => ({ current: true }),
+    journal: { reads: { item: async () => saved } }
+  } as unknown as AgentSessionTurnContext
+  const retry = { itemId, expectedRevision: 1, kind: 'question' as const }
+  expect((await performPrompt(ctx, { ...retry, optionId: 'main' })).ok).toBe(true)
+  const noted = [{ questionId: 'q1', optionIds: ['main'], other: 'wider' }]
+  expect((await performPrompt(ctx, { ...retry, answers: noted })).ok).toBe(false)
+})
+
+it('answers a retry of typed words saved before answers were kept, spaces and all', async () => {
+  const saved: AgentJournalRenderItem = {
+    ...card,
+    body: {
+      kind: 'question',
+      question: 'Which branch?',
+      options: [{ id: 'main', label: 'main' }],
+      freeTextQuestionId: 'q1',
+      resolution: {
+        state: 'resolved',
+        selectedOptionId: 'q1:wider',
+        resolvedBy: 'client',
+        resolvedAt: 1
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the retry path reads only these fields.
+  const ctx = {
+    sessionId: 's',
+    fence: 1,
+    resolvedBy: 'client',
+    now: () => 2,
+    logger: { warn: () => {}, error: () => {} },
+    readWork: async () => ({ current: true }),
+    journal: { reads: { item: async () => saved } }
+  } as unknown as AgentSessionTurnContext
+  const answers = [{ questionId: 'q1', optionIds: [], other: ' wider ' }]
+  const retry = { itemId, expectedRevision: 1, kind: 'question' as const, answers }
+  expect((await performPrompt(ctx, retry)).ok).toBe(true)
+})

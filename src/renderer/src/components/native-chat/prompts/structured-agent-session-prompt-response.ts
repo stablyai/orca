@@ -1,14 +1,43 @@
 import {
   supportsStructuredAgentSessionQuestionAnswers,
+  supportsStructuredAgentSessionQuestionAnswerNotes,
   supportsStructuredAgentSessionPromptCancel
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import {
+  agentSessionPromptQuestions,
   legacyAgentSessionSelectedOptionId,
-  type AgentSessionPromptResponse
+  type AgentSessionPromptResponse,
+  type AgentSessionQuestionAnswer
 } from '../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import type { AgentJournalQuestion } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { nativeChatQuestionOptionLabel } from '../../../../../shared/native-chat/input/questions/native-chat-question-option-label'
 import type { AgentSessionPromptResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import type { StructuredAgentSessionAction } from '../session/structured/writes/use-structured-agent-session-mutate'
+
+function isPickWithNote(
+  question: AgentJournalQuestion | undefined,
+  answer: AgentSessionQuestionAnswer
+): boolean {
+  return !question?.multiSelect && answer.optionIds.length > 0 && Boolean(answer.other?.trim())
+}
+
+/** The shape every host takes: a single pick and its note as one typed answer. */
+function foldPickIntoNote(
+  questions: readonly AgentJournalQuestion[],
+  answers: readonly AgentSessionQuestionAnswer[]
+): AgentSessionQuestionAnswer[] {
+  return answers.map((answer) => {
+    const question = questions.find((entry) => entry.id === answer.questionId)
+    if (!isPickWithNote(question, answer)) {
+      return answer
+    }
+    const label = question?.options.find((option) => option.id === answer.optionIds[0])?.label
+    const picked =
+      label === undefined ? answer.optionIds[0] : nativeChatQuestionOptionLabel(label).shown
+    return { ...answer, optionIds: [], other: `${picked}, ${answer.other}` }
+  })
+}
 
 export async function respondToStructuredAgentSessionPrompt({
   item,
@@ -32,20 +61,35 @@ export async function respondToStructuredAgentSessionPrompt({
       optionId: response.optionId,
       ...(response.feedback !== undefined ? { feedback: response.feedback } : {})
     }
-  } else if (
-    // Files were offered only by a host that takes them, so a failed probe must not drop them.
-    answers.some((answer) => answer.attachments?.length) ||
-    (await supportsStructuredAgentSessionQuestionAnswers(action.target))
-  ) {
-    // Negotiated before mutate fingerprints the call: older hosts reject the strict field.
-    fields = { ...promptTarget, answers }
   } else {
-    const optionId =
-      body.kind === 'question' ? legacyAgentSessionSelectedOptionId(body, answers) : null
-    if (optionId === null) {
-      return null
+    // Files were offered only by a host that takes them, so a failed probe must not drop them.
+    // Negotiated before mutate fingerprints the call: older hosts reject the strict field.
+    const structured =
+      answers.some((answer) => answer.attachments?.length) ||
+      (await supportsStructuredAgentSessionQuestionAnswers(action.target))
+    const questions = body.kind === 'question' ? agentSessionPromptQuestions(body) : []
+    const pickedWithNote = answers.some((answer) =>
+      isPickWithNote(
+        questions.find((entry) => entry.id === answer.questionId),
+        answer
+      )
+    )
+    // The packed optionId of a lone question has no room for a note beside its pick.
+    const keepsNote =
+      pickedWithNote &&
+      structured &&
+      (await supportsStructuredAgentSessionQuestionAnswerNotes(action.target))
+    const sent = keepsNote ? answers : foldPickIntoNote(questions, answers)
+    if (structured) {
+      fields = { ...promptTarget, answers: sent }
+    } else {
+      const optionId =
+        body.kind === 'question' ? legacyAgentSessionSelectedOptionId(body, sent) : null
+      if (optionId === null) {
+        return null
+      }
+      fields = { ...promptTarget, optionId }
     }
-    fields = { ...promptTarget, optionId }
   }
   return action.mutate<AgentSessionPromptResult>(
     body.kind === 'approval' ? 'agentSession.respondToApproval' : 'agentSession.respondToQuestion',
