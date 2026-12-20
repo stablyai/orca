@@ -20,16 +20,22 @@ import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/run
 /** Mark non-recordOnly slept panes as sleeping once sleep commits so layout streams publish sleeping and startPane wakes them. */
 export function sleepLayoutCommandRun(
   command: WindowLayoutCommand,
-  paneStartStatuses: PaneStartStatuses
+  paneStartStatuses: PaneStartStatuses,
+  onStopPtyId?: (ptyId: string) => void
 ): LayoutCommandRunOptions | undefined {
   if (command.type !== 'sleep' || command.recordOnly) {
     return undefined
   }
   const sleptPaneKeys = command.paneKeys ?? command.records.map((record) => record.paneKey)
   return {
-    onEffects: () => {
+    onEffects: (effects) => {
       for (const paneKey of sleptPaneKeys) {
         markPaneSleeping(paneStartStatuses, paneKey)
+      }
+      if (onStopPtyId) {
+        for (const ptyId of effects.stopPtyIds) {
+          onStopPtyId(ptyId)
+        }
       }
     }
   }
