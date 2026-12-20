@@ -18,7 +18,7 @@ const SplitRatioIntents = lazyZodSchema(() =>
             second: z.string().min(1)
           })
           .optional(),
-        // Older receivers strip these guards while retaining the translated path and split.
+        // Paired group translations require layout.drawnGroupRatios.v1 to retain these guards.
         drawn: z
           .object({
             first: z.string().min(1),

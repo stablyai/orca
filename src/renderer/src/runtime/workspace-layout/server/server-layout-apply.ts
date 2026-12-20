@@ -132,6 +132,9 @@ export function serverLayoutApplyFor(
     return translated ? { route, command: translated } : null
   }
   if (command.type === 'setGroupRatios') {
+    if (!route.guardsDrawnGroupRatios) {
+      return { route, command }
+    }
     return {
       route,
       command: translateDrawnGroupRatios(command, route.serverLayout?.(), {
