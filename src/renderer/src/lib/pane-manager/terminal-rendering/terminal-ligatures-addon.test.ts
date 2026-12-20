@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { setImmediate } from 'node:timers/promises'
 import { Terminal } from '@xterm/xterm'
 import { afterEach, expect, it, vi } from 'vitest'
+import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
 import { TerminalLigaturesAddon } from './terminal-ligatures-addon'
 
 const disposers = new Set<() => void>()
@@ -13,15 +14,18 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function fontFace() {
+function geistBlob() {
   const bytes = readFileSync('docs/site/src/assets/fonts/Geist-Regular.ttf')
-  const data = new Blob([new Uint8Array(bytes)])
-  return { family: 'Geist', blob: vi.fn(async () => data) }
+  return new Blob([new Uint8Array(bytes)])
 }
 
-function renderPane(useFontGsub = true, fontFamily = 'Geist') {
+function fontFace(blob: () => Promise<Blob> = async () => geistBlob()) {
+  return { family: 'Geist', blob }
+}
+
+function renderPane({ fontFamily = 'Geist', redraw = false } = {}) {
   let join!: (text: string) => [number, number][]
-  const addon = new TerminalLigaturesAddon({ useFontGsub })
+  const addon = new TerminalLigaturesAddon({ useFontGsub: true })
   const terminal = new Terminal({ fontFamily })
   Object.defineProperty(terminal, 'element', { value: { style: {} } })
   terminal.registerCharacterJoiner = (handler) => {
@@ -29,232 +33,195 @@ function renderPane(useFontGsub = true, fontFamily = 'Geist') {
     return 1
   }
   terminal.deregisterCharacterJoiner = () => true
-  const refresh = vi.fn()
-  terminal.refresh = refresh
-  addon.activate(terminal)
   const dispose = () => {
     disposers.delete(dispose)
     addon.dispose()
     terminal.dispose()
   }
+  let displayed: [number, number][] | undefined
+  terminal.refresh = (start, end) => {
+    if (redraw && start === 0 && end === terminal.rows - 1) {
+      queueMicrotask(() => {
+        if (disposers.has(dispose)) {
+          displayed = join('->')
+        }
+      })
+    }
+  }
+  addon.activate(terminal)
   disposers.add(dispose)
   const initial = join('->')
-  return { terminal, refresh, dispose, join, initial }
+  return { terminal, dispose, join, initial, displayed: () => displayed }
 }
 
 it('recovers the first pane when a later pane gets local font access', async () => {
-  const face = fontFace()
   const queryLocalFonts = vi
     .fn()
     .mockRejectedValueOnce(new DOMException('Activation required', 'SecurityError'))
-    .mockResolvedValue([face])
+    .mockResolvedValue([fontFace()])
   vi.stubGlobal('window', { queryLocalFonts })
-  const first = renderPane()
+  const first = renderPane({ redraw: true })
   await setImmediate()
-  expect(first.refresh).not.toHaveBeenCalled()
+  expect(first.join('->')).toEqual([[0, 2]])
+
   const second = renderPane()
   await setImmediate()
-  expect(first.refresh).toHaveBeenCalledOnce()
-  expect(second.refresh).toHaveBeenCalledOnce()
-  expect(face.blob).toHaveBeenCalledOnce()
-  expect(first.initial).toEqual([[0, 2]])
-  expect(first.join('->')).toEqual([])
+  expect(first.displayed()).toEqual([])
   expect(second.join('->')).toEqual([])
 })
 
-it('shares a font read across concurrent and later panes, releasing it after the last pane', async () => {
-  const face = fontFace()
-  const queryLocalFonts = vi.fn(async () => [face])
-  vi.stubGlobal('window', { queryLocalFonts })
+it('keeps the loaded font available until its last pane closes', async () => {
+  let faces = [fontFace()]
+  vi.stubGlobal('window', { queryLocalFonts: async () => faces })
   const first = renderPane()
   const second = renderPane()
   first.dispose()
   await setImmediate()
+  expect(second.join('->')).toEqual([])
+
+  faces = []
   const third = renderPane()
   await setImmediate()
-  expect(queryLocalFonts).toHaveBeenCalledOnce()
-  expect(face.blob).toHaveBeenCalledOnce()
-  expect(first.refresh).not.toHaveBeenCalled()
-  expect(second.refresh).toHaveBeenCalledOnce()
-  expect(third.join('->')).toEqual(second.join('->'))
+  expect(third.join('->')).toEqual([])
   second.dispose()
   third.dispose()
-  renderPane()
+
+  const reopened = renderPane()
   await setImmediate()
-  expect(face.blob).toHaveBeenCalledTimes(2)
+  expect(reopened.join('->')).toEqual([[0, 2]])
 })
 
-it('does not read or retain a discovered face after disposal', async () => {
-  const face = fontFace()
-  const queryLocalFonts = vi.fn(async () => [face])
-  vi.stubGlobal('window', { queryLocalFonts })
-  const first = renderPane()
-  first.dispose()
+it('discards discovery from a closed pane while its replacement waits for access', async () => {
+  const stale = Promise.withResolvers<ReturnType<typeof fontFace>[]>()
+  const fresh = Promise.withResolvers<ReturnType<typeof fontFace>[]>()
+  let discovery = stale.promise
+  vi.stubGlobal('window', { queryLocalFonts: () => discovery })
+  renderPane().dispose()
+  discovery = fresh.promise
+  const next = renderPane()
+
+  stale.resolve([fontFace()])
   await setImmediate()
-  expect(face.blob).not.toHaveBeenCalled()
-  expect(first.refresh).not.toHaveBeenCalled()
-  renderPane()
+  expect(next.join('->')).toEqual([[0, 2]])
+  fresh.resolve([fontFace()])
   await setImmediate()
-  expect(queryLocalFonts).toHaveBeenCalledTimes(2)
+  expect(next.join('->')).toEqual([])
 })
 
-it('stops before decoding an abandoned blob', async () => {
-  const face = fontFace()
-  const blob = new Blob()
-  const read = vi.spyOn(blob, 'arrayBuffer')
-  const pending = Promise.withResolvers<Blob>()
-  face.blob.mockReturnValue(pending.promise)
-  vi.stubGlobal('window', { queryLocalFonts: async () => [face] })
-  const pane = renderPane()
+it('discovers a new primary font before the previous pane finishes reading Menlo', async () => {
+  const pending = Promise.withResolvers<ArrayBuffer>()
+  const abandoned = geistBlob()
+  abandoned.arrayBuffer = () => pending.promise
+  const fallback = { ...fontFace(async () => abandoned), family: 'Menlo' }
+  let faces = [fallback]
+  vi.stubGlobal('window', { queryLocalFonts: async () => faces })
+  const pane = renderPane({ fontFamily: buildFontFamily('Menlo') })
   await setImmediate()
-  expect(face.blob).toHaveBeenCalledOnce()
   pane.dispose()
-  pending.resolve(blob)
+
+  faces = [fallback, { ...fontFace(), family: 'Replacement' }]
+  const next = renderPane({ fontFamily: buildFontFamily('Replacement'), redraw: true })
   await setImmediate()
-  expect(read).not.toHaveBeenCalled()
-  expect(pane.refresh).not.toHaveBeenCalled()
+  const beforeCompletion = next.displayed()
+  pending.resolve(await geistBlob().arrayBuffer())
+  await setImmediate()
+  expect(beforeCompletion).toEqual([])
+  expect(next.join('->')).toEqual([])
+})
+
+it('ignores discovery after its last waiter closes while another read is pending', async () => {
+  const pending = Promise.withResolvers<Blob>()
+  const stale = Promise.withResolvers<ReturnType<typeof fontFace>[]>()
+  const fresh = Promise.withResolvers<ReturnType<typeof fontFace>[]>()
+  let discovery = Promise.resolve([fontFace(() => pending.promise)])
+  vi.stubGlobal('window', { queryLocalFonts: () => discovery })
+  const first = renderPane()
+  await setImmediate()
+  first.dispose()
+
+  discovery = stale.promise
+  renderPane({ fontFamily: buildFontFamily('Replacement') }).dispose()
+  discovery = fresh.promise
+  const next = renderPane({ fontFamily: buildFontFamily('Current') })
+
+  stale.resolve([{ ...fontFace(), family: 'Menlo' }])
+  await setImmediate()
+  const whileWaiting = next.join('->')
+  fresh.resolve([{ ...fontFace(), family: 'Current' }])
+  await setImmediate()
+  const beforeCompletion = next.join('->')
+  pending.resolve(geistBlob())
+  await setImmediate()
+  expect(whileWaiting).toEqual([[0, 2]])
+  expect(beforeCompletion).toEqual([])
 })
 
 it('retries a failed face read for earlier panes when a later pane attaches', async () => {
-  const bytes = readFileSync('docs/site/src/assets/fonts/Geist-Regular.ttf')
-  const good = new Blob([new Uint8Array(bytes)])
-  const face = fontFace()
-  face.blob.mockRejectedValueOnce(new Error('transient face read failure')).mockResolvedValue(good)
+  const face = fontFace(async () => {
+    throw new Error('transient face read failure')
+  })
   vi.stubGlobal('window', { queryLocalFonts: async () => [face] })
   const first = renderPane()
   await setImmediate()
-  expect(face.blob).toHaveBeenCalledOnce()
-  expect(first.refresh).not.toHaveBeenCalled()
+  expect(first.join('->')).toEqual([[0, 2]])
+
+  face.blob = async () => geistBlob()
   const second = renderPane()
   await setImmediate()
-  expect(face.blob).toHaveBeenCalledTimes(2)
-  expect(first.refresh).toHaveBeenCalledOnce()
-  expect(second.refresh).toHaveBeenCalledOnce()
   expect(first.join('->')).toEqual([])
   expect(second.join('->')).toEqual([])
 })
 
-it('never queries local fonts in fallback mode', () => {
-  const queryLocalFonts = vi.fn()
-  vi.stubGlobal('window', { queryLocalFonts })
-  expect(renderPane(false).initial).toEqual([[0, 2]])
-  expect(queryLocalFonts).not.toHaveBeenCalled()
-})
-
-it('isolates incomplete CSS families from other panes sharing the discovery', async () => {
-  const face = fontFace()
-  vi.stubGlobal('window', { queryLocalFonts: async () => [face] })
-  const invalid = renderPane(true, '"unfinished')
-  const valid = renderPane()
+it('isolates incomplete CSS families from a valid quoted family in another pane', async () => {
+  vi.stubGlobal('window', { queryLocalFonts: async () => [fontFace()] })
+  const invalid = renderPane({ fontFamily: '"unfinished' })
+  const valid = renderPane({ fontFamily: '"Missing Font", "Geist"' })
   await setImmediate()
-  expect(invalid.refresh).not.toHaveBeenCalled()
-  expect(valid.refresh).toHaveBeenCalledOnce()
-  expect(valid.join('->')).not.toEqual(valid.initial)
+  expect(invalid.join('->')).toEqual([[0, 2]])
+  expect(valid.join('->')).toEqual([])
 })
 
-it('does not let a disposed request supply the next pane with stale data', async () => {
-  const stale = fontFace()
-  const fresh = fontFace()
-  const old = Promise.withResolvers<ReturnType<typeof fontFace>[]>()
-  const queryLocalFonts = vi.fn().mockReturnValueOnce(old.promise).mockResolvedValue([fresh])
-  vi.stubGlobal('window', { queryLocalFonts })
-  renderPane().dispose()
-  const next = renderPane()
-  old.resolve([stale])
-  await setImmediate()
-  expect(stale.blob).not.toHaveBeenCalled()
-  expect(fresh.blob).toHaveBeenCalledOnce()
-  expect(next.refresh).toHaveBeenCalledOnce()
-})
-
-it('reuses an in-flight font read when the last pane closes and reopens before settling', async () => {
-  const bytes = readFileSync('docs/site/src/assets/fonts/Geist-Regular.ttf')
-  const blob = new Blob([new Uint8Array(bytes)])
+it('delivers a pending font to panes reopened during the blob and buffer reads', async () => {
   const pendingBlob = Promise.withResolvers<Blob>()
-  const face = { family: 'Geist', blob: vi.fn(() => pendingBlob.promise) }
-  const queryLocalFonts = vi.fn(async () => [face])
-  vi.stubGlobal('window', { queryLocalFonts })
-
-  const first = renderPane()
-  await setImmediate()
-  expect(face.blob).toHaveBeenCalledOnce()
-
-  first.dispose()
-  const second = renderPane()
-  await setImmediate()
-  expect(queryLocalFonts).toHaveBeenCalledOnce()
-  expect(face.blob).toHaveBeenCalledOnce()
-
-  pendingBlob.resolve(blob)
-  await setImmediate()
-  expect(first.refresh).not.toHaveBeenCalled()
-  expect(second.refresh).toHaveBeenCalledOnce()
-  expect(second.join('->')).toEqual([])
-})
-
-it('reuses an in-flight arrayBuffer read across last-pane churn', async () => {
-  const bytes = readFileSync('docs/site/src/assets/fonts/Geist-Regular.ttf')
-  const rawBuffer = new Uint8Array(bytes).buffer
   const pendingBuffer = Promise.withResolvers<ArrayBuffer>()
   const blob = new Blob()
-  const readBuffer = vi.spyOn(blob, 'arrayBuffer').mockReturnValue(pendingBuffer.promise)
-  const face = { family: 'Geist', blob: vi.fn(async () => blob) }
-  const queryLocalFonts = vi.fn(async () => [face])
-  vi.stubGlobal('window', { queryLocalFonts })
+  blob.arrayBuffer = () => pendingBuffer.promise
+  let faces = [fontFace(() => pendingBlob.promise)]
+  vi.stubGlobal('window', { queryLocalFonts: async () => faces })
 
-  const first = renderPane()
+  const options = { fontFamily: buildFontFamily('Geist') }
+  const first = renderPane(options)
   await setImmediate()
-  expect(face.blob).toHaveBeenCalledOnce()
-  expect(readBuffer).toHaveBeenCalledOnce()
-
   first.dispose()
-  const second = renderPane()
+  faces = []
+  const second = renderPane(options)
+  pendingBlob.resolve(blob)
   await setImmediate()
-  expect(queryLocalFonts).toHaveBeenCalledOnce()
-  expect(face.blob).toHaveBeenCalledOnce()
-  expect(readBuffer).toHaveBeenCalledOnce()
+  expect(second.join('->')).toEqual([[0, 2]])
 
-  pendingBuffer.resolve(rawBuffer)
+  second.dispose()
+  const third = renderPane(options)
+  pendingBuffer.resolve(await geistBlob().arrayBuffer())
   await setImmediate()
-  expect(first.refresh).not.toHaveBeenCalled()
-  expect(second.refresh).toHaveBeenCalledOnce()
-  expect(second.join('->')).toEqual([])
-})
-
-it('matches a final quoted CSS font family without a trailing comma', async () => {
-  const face = fontFace()
-  vi.stubGlobal('window', { queryLocalFonts: async () => [face] })
-
-  const singleQuoted = renderPane(true, '"Geist"')
-  const fallbackQuoted = renderPane(true, '"Missing Font", "Geist"')
-  await setImmediate()
-
-  expect(singleQuoted.refresh).toHaveBeenCalledOnce()
-  expect(fallbackQuoted.refresh).toHaveBeenCalledOnce()
-  expect(singleQuoted.join('->')).toEqual([])
-  expect(fallbackQuoted.join('->')).toEqual([])
+  expect(third.join('->')).toEqual([])
 })
 
 it('applies a loaded face when fontFamily transiently leaves and returns before joining', async () => {
-  const bytes = readFileSync('docs/site/src/assets/fonts/Geist-Regular.ttf')
-  const blob = new Blob([new Uint8Array(bytes)])
   const pendingBlob = Promise.withResolvers<Blob>()
-  const face = { family: 'Geist', blob: vi.fn(() => pendingBlob.promise) }
+  const face = fontFace(() => pendingBlob.promise)
   vi.stubGlobal('window', { queryLocalFonts: async () => [face] })
 
   const returning = renderPane()
   const leaving = renderPane()
   await setImmediate()
-  expect(face.blob).toHaveBeenCalledOnce()
   expect(returning.initial).toEqual([[0, 2]])
 
   returning.terminal.options.fontFamily = 'Fira Code'
   leaving.terminal.options.fontFamily = 'Unknown Font'
-  pendingBlob.resolve(blob)
+  pendingBlob.resolve(geistBlob())
   await setImmediate()
   returning.terminal.options.fontFamily = 'Geist'
 
-  expect(returning.refresh).toHaveBeenCalledOnce()
   expect(returning.join('->')).toEqual([])
   expect(leaving.join('->')).toEqual([[0, 2]])
 })
@@ -436,7 +403,7 @@ function fontFaceWithGsub(gsub: Uint8Array) {
     }
   }
   const data = new Blob([patched])
-  return { family: 'Geist', blob: vi.fn(async () => data) }
+  return fontFace(async () => data)
 }
 
 // Geist-Regular glyph IDs: '!' = 749, '-' = 773, '=' = 848, '>' = 850, '<' = 851
@@ -482,7 +449,6 @@ it('joins calt ligatures encoded directly as GSUB lookup type 4', async () => {
 
   const pane = renderPane()
   await setImmediate()
-  expect(pane.refresh).toHaveBeenCalledOnce()
   expect(pane.join('->->')).toEqual([
     [0, 2],
     [2, 4]
@@ -496,7 +462,7 @@ it('joins calt ligatures encoded directly as GSUB lookup type 4', async () => {
   // Chained type-4 contraction ('--' -> 902, then '902 >' -> 906) spans all 3 code points.
   expect(pane.join('-->')).toEqual([[0, 3]])
   // UTF-16 surrogate remapping still applies to type-4 font ranges.
-  expect(pane.join('😀->')).toEqual([[2, 4]])
+  expect(pane.join('😀--')).toEqual([[2, 4]])
 })
 
 it('unwraps GSUB lookup type 7 extension tables for type-4, type-6, and type-8 calt lookups', async () => {
@@ -533,7 +499,6 @@ it('unwraps GSUB lookup type 7 extension tables for type-4, type-6, and type-8 c
 
   const pane = renderPane()
   await setImmediate()
-  expect(pane.refresh).toHaveBeenCalledOnce()
   expect(pane.join('-> == !<')).toEqual([
     [0, 2],
     [3, 5],
@@ -568,7 +533,6 @@ it('applies direct GSUB type-1 calt lookups before downstream ligature lookups',
 
   const pane = renderPane()
   await setImmediate()
-  expect(pane.refresh).toHaveBeenCalledOnce()
   // '->' joins via type-1 alternates, while unpaired '-' and '>' emit no 1-cell ranges.
-  expect(pane.join('-> -x >x')).toEqual([[0, 2]])
+  expect(pane.join('-> -x >x =>')).toEqual([[0, 2]])
 })

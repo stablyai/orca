@@ -44,14 +44,8 @@ async function parseFace(face: Face, entry: Entry): Promise<void> {
     return
   } finally {
     entry.inFlight = false
-    if (!entry.subscribers.size) {
-      if (entries.get(face) === entry) {
-        entries.delete(face)
-      }
-      if (!entries.size && !waiting.size) {
-        discovery = undefined
-        inventory = undefined
-      }
+    if (!entry.subscribers.size && entries.get(face) === entry) {
+      entries.delete(face)
     }
   }
   if (!entry.font) {
@@ -62,7 +56,10 @@ async function parseFace(face: Face, entry: Entry): Promise<void> {
   }
 }
 
-function attach(subscriber: Subscriber, faces: Face[]): void {
+function attach(subscriber: Subscriber, faces: Face[] | undefined): 'discover' | undefined {
+  if (!faces && !entries.size) {
+    return 'discover'
+  }
   let families: string[]
   try {
     families = parseFontFamilies(`${subscriber.family},`)
@@ -70,6 +67,7 @@ function attach(subscriber: Subscriber, faces: Face[]): void {
     // An incomplete CSS quote in a settings preview must not break other panes.
     return
   }
+  const candidates = faces ?? Array.from(entries.keys())
   for (const family of families) {
     const familyKey = family.trim().toLowerCase()
     if (!familyKey) {
@@ -78,8 +76,12 @@ function attach(subscriber: Subscriber, faces: Face[]): void {
     if (genericFamilies.has(familyKey)) {
       return
     }
-    const face = faces.find((item) => item.family.toLowerCase() === familyKey)
+    const face = candidates.find((item) => item.family.toLowerCase() === familyKey)
     if (!face) {
+      // Reuse a pending primary read, but rediscover before choosing any fallback.
+      if (!faces) {
+        return 'discover'
+      }
       continue
     }
     if (!face.blob) {
@@ -131,9 +133,7 @@ async function discover(request: symbol): Promise<void> {
 
 export function subscribeFontLigatures(family: string, ready: Subscriber['ready']): () => void {
   const subscriber = { family, ready }
-  if (inventory) {
-    attach(subscriber, inventory)
-  } else {
+  if (attach(subscriber, inventory) === 'discover') {
     waiting.add(subscriber)
     if (!discovery) {
       discovery = Symbol()
@@ -141,14 +141,17 @@ export function subscribeFontLigatures(family: string, ready: Subscriber['ready'
     }
   }
   return () => {
-    waiting.delete(subscriber)
+    if (waiting.delete(subscriber) && !waiting.size) {
+      discovery = undefined
+    }
+    let hasSubscribers = false
     for (const [face, entry] of entries) {
       if (entry.subscribers.delete(subscriber) && !entry.subscribers.size && !entry.inFlight) {
         entries.delete(face)
       }
+      hasSubscribers ||= entry.subscribers.size > 0
     }
-    if (!entries.size && !waiting.size) {
-      discovery = undefined
+    if (!hasSubscribers) {
       inventory = undefined
     }
   }
