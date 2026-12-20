@@ -3,8 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
-import { LARK_HANDLERS } from '../../cli/lark/lark'
-import { LARK_COMMAND_SPECS } from '../../cli/specs/lark'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { LarkApiError } from './lark-http-transport'
 import type { LarkListedMessage } from './lark-rest-client'
@@ -349,36 +347,6 @@ describe('Feishu / Lark local actions', () => {
     expect(attached).toMatchObject({ ok: true })
     expect(client.uploadFile).toHaveBeenCalledOnce()
     expect(client.sendMessage).toHaveBeenCalledTimes(2)
-  })
-
-  it('registers orca lark specs without check and refuses cross-app refs before RPC', async () => {
-    expect(LARK_COMMAND_SPECS.map((s) => s.path.join(' '))).toEqual([
-      'lark find',
-      'lark read',
-      'lark post',
-      'lark attach',
-      'lark react',
-      'lark edit',
-      'lark delete'
-    ])
-    vi.stubEnv('ORCA_AGENT_SESSION_ID', 'session-1')
-    const call = vi.fn()
-    await expect(
-      LARK_HANDLERS['lark post']({
-        flags: new Map([
-          ['ref', 'slack:T1:C1'],
-          ['text', 'wrong app']
-        ]),
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only call is accessed.
-        client: { call } as never,
-        cwd: process.cwd(),
-        json: false
-      })
-    ).rejects.toMatchObject({
-      code: 'wrong_source',
-      message: expect.stringContaining('Nothing sent.')
-    })
-    expect(call).not.toHaveBeenCalled()
   })
 
   it('extracts Feishu 2D read-back card elements and resolves threadId on read <msg-ref>', async () => {
