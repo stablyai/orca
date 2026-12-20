@@ -149,7 +149,7 @@ async function linkTicket(tx: Queryable, before: Row | null, after: Row): Promis
 
 /** Events keep their ids, but carry the number and version the central database holds. */
 async function addEvent(tx: Queryable, event: Row): Promise<void> {
-  await tx.query(
+  const [added] = await tx.query<{ type: string; data: Row }>(
     `INSERT INTO events (id, ticket_id, author, type, data, created_at)
      SELECT e.id, e.ticket_id, e.author, e.type,
        CASE e.type
@@ -159,9 +159,17 @@ async function addEvent(tx: Queryable, event: Row): Promise<void> {
        END,
        e.created_at
      FROM jsonb_populate_record(NULL::events, $1) e LEFT JOIN tickets t ON t.id = e.ticket_id
-     WHERE NOT EXISTS (SELECT 1 FROM events WHERE id = e.id)`,
+     WHERE NOT EXISTS (SELECT 1 FROM events WHERE id = e.id)
+     RETURNING type, data`,
     [JSON.stringify(event)]
   )
+  // Machines are not synced: only a new toggle may change the central flag.
+  if (added?.type === 'machine.run-agents') {
+    await tx.query('UPDATE machines SET run_agents = $2 WHERE id = $1', [
+      added.data.machineId,
+      added.data.runAgents
+    ])
+  }
 }
 
 async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> {
