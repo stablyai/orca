@@ -165,5 +165,6 @@ export const SLACK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
       notes: [AS_BOT, PLACE, "Only messages the bot posted itself; anyone else's is refused."]
     }
   },
-  extraSpecs: SLACK_EXTRA_SPECS
+  extraSpecs: SLACK_EXTRA_SPECS,
+  extraSpecsBefore: 'edit'
 })

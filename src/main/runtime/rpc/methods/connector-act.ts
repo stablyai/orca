@@ -10,11 +10,7 @@ import {
 } from '../../../../shared/connector-cloud-features'
 import { isChatAppSource } from '../../../../shared/connectors/chat-app-registry'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
-import {
-  dispatchLocalConnectorAction,
-  enforceScopedSource,
-  scopeCloudResponse
-} from './connector-act-scope'
+import { enforceScopedSource, scopeCloudResponse } from './connector-act-scope'
 import { ConnectorAct } from '../../../../shared/rpc-contract/connectors/connector-params'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import {
@@ -93,14 +89,6 @@ export async function actAsBot(
     throw new ConnectorActError('connector_invalid_request', 'Cards cannot be scheduled with --at.')
   }
   enforceScopedSource(source, ref, args.workspace)
-  const localAnswer = await dispatchLocalConnectorAction(
-    { bot, sessionId, source, verb, ref, args },
-    context,
-    turn
-  )
-  if (localAnswer !== null) {
-    return localAnswer
-  }
   const cloud = runtime.getConnectorCloud()
   const features = cloud?.cloudFeatures()
   const cloudStatus = cloud?.status()
@@ -221,10 +209,7 @@ export async function actAsBot(
   if (args.card) {
     requireCardCapability(proactiveCard, cloud.cloudFeatures())
   }
-  const toSlack =
-    source === 'slack' ||
-    proactiveCard ||
-    actionGoesToSlack({ verb, ref, title: args.title, conversation })
+  const toSlack = proactiveCard || actionGoesToSlack({ verb, ref, title: args.title, conversation })
   // Only a post into the thread the chat answers is its own answer; one elsewhere is other work,
   // and a staged file or scheduled post hasn't posted yet.
   const intoThread =

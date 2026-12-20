@@ -164,7 +164,7 @@ export async function coreChatActionArgs(
 export function refuseWrongSource(source: ChatAppSource, input: string | undefined): void {
   const refusal = wrongSourceRefusal(source, input)
   if (refusal !== null) {
-    throw new RuntimeClientError('wrong_source', refusal)
+    throw new RuntimeClientError(refusal.code, refusal.message)
   }
 }
 
@@ -266,7 +266,6 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
         ? reg.refOf(verb, flags, refFlag)
         : getRequiredStringFlag(flags, refFlag)
       refuseWrongSource(reg.source, ref)
-      refuseWrongSource(reg.source, getPresentNonBlankStringFlag(flags, 'workspace'))
       const out = getPresentStringFlag(flags, 'out')
       const args = reg.actionArgs
         ? await reg.actionArgs(verb, flags, cwd)

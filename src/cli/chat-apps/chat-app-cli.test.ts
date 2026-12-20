@@ -8,7 +8,7 @@ afterEach(() => {
 })
 
 describe('shared chat-app CLI engine', () => {
-  it('composes Slack core verbs before Slack-only extras', () => {
+  it('preserves base Slack verb order with Slack-only extras before edit and delete', () => {
     const verbs = SLACK_COMMAND_SPECS.map((spec) => spec.path.join(' '))
     expect(verbs).toEqual([
       'slack find',
@@ -17,12 +17,12 @@ describe('shared chat-app CLI engine', () => {
       'slack post',
       'slack attach',
       'slack react',
-      'slack edit',
-      'slack delete',
       'slack pin',
       'slack canvas',
       'slack list',
-      'slack scheduled'
+      'slack scheduled',
+      'slack edit',
+      'slack delete'
     ])
   })
 
@@ -53,6 +53,61 @@ describe('shared chat-app CLI engine', () => {
       message: expect.stringContaining('Nothing sent.')
     })
     expect(call).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['github:org/repo#1', 'gh'],
+    ['linear:org:ENG-1', 'orca linear'],
+    ['ENG-123', 'orca linear']
+  ])('keeps base invalid_argument refusal for %s on orca slack', async (ref, tool) => {
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', 'session-1')
+    const call = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only call is used.
+    const client = { call } as unknown as Parameters<typeof callAct>[0]
+
+    await expect(
+      SLACK_HANDLERS['slack read']({
+        flags: new Map([['ref', ref]]),
+        client,
+        cwd: process.cwd(),
+        json: false
+      })
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining(tool)
+    })
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('does not reject --workspace values like ACME-1 on orca slack find', async () => {
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', 'session-1')
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const call = vi.fn(async () => ({
+      ok: true,
+      result: { ok: true, result: { matches: [{ ref: 'slack:T1:U1', label: '@ada' }] } }
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only call is used.
+    const client = { call } as unknown as Parameters<typeof callAct>[0]
+
+    await SLACK_HANDLERS['slack find']({
+      flags: new Map([
+        ['query', '@ada'],
+        ['workspace', 'ACME-1']
+      ]),
+      client,
+      cwd: process.cwd(),
+      json: false
+    })
+    expect(call).toHaveBeenCalledWith(
+      'connector.act',
+      expect.objectContaining({
+        source: 'slack',
+        verb: 'find',
+        ref: '@ada',
+        args: { workspace: 'ACME-1' }
+      }),
+      expect.anything()
+    )
   })
 
   it('sends source=slack on scoped Slack calls', async () => {

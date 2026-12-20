@@ -4,8 +4,6 @@ import { slackPlaceOfConversation } from '../../../../shared/connectors/slack-pl
 import { defineMethod } from '../core'
 import { ConnectorActError, actAsBot } from './connector-act'
 import { localConnectorTextOnly } from './connector-act-error'
-import { isLocalChatAppSource } from '../../../../shared/connectors/chat-app-registry'
-import { getLocalChatActions } from '../../../local-connectors/chat-actions'
 import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
 import { readBotTurn } from './orchestration/messaging/bot-recipient'
 import type { BotRequestConversation, BotWakingPlace } from '../../../bots/bot-request-asker'
@@ -44,18 +42,9 @@ export const CONNECTOR_REACT_METHOD = defineMethod({
   params: ConnectorReact,
   handler: async ({ sessionId, emoji }, context) => {
     const { runtime } = context
-    const wakingKey = runtime
-      .getExternalConversationSeam()
-      ?.replyTarget(chatPaneKey(sessionId))?.key
-    const localReactAdapter =
-      wakingKey && isLocalChatAppSource(wakingKey.source)
-        ? getLocalChatActions(wakingKey.source)
-        : null
-    if (!localReactAdapter?.supportsWakingReact) {
-      const textOnly = localConnectorTextOnly(runtime, chatPaneKey(sessionId))
-      if (textOnly) {
-        throw textOnly
-      }
+    const textOnly = localConnectorTextOnly(runtime, chatPaneKey(sessionId))
+    if (textOnly) {
+      throw textOnly
     }
     const { turn, conversation } = runtime.bots.enabled()
       ? await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
@@ -64,15 +53,9 @@ export const CONNECTOR_REACT_METHOD = defineMethod({
     if (!ref) {
       throw new ConnectorActError('no_waking_message', NO_MESSAGE)
     }
-    // The same path as any verb, so the bot, look-around and cloud/local checks hold.
+    // The same path as any verb, so the bot, look-around and cloud checks hold.
     const answer = await actAsBot(
-      {
-        sessionId,
-        ...(localReactAdapter ? { source: localReactAdapter.source } : {}),
-        verb: 'react',
-        ref,
-        args: { emoji }
-      },
+      { sessionId, verb: 'react', ref, args: { emoji } },
       context,
       turn ?? undefined
     )

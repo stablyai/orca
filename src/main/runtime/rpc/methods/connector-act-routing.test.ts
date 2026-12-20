@@ -1,8 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  registerLocalChatActions,
-  type LocalChatActions
-} from '../../../local-connectors/chat-actions'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { postConnectorAction } = vi.hoisted(() => ({ postConnectorAction: vi.fn() }))
 let sessionBot: { id: string; name: string } | null = { id: 'bot-1', name: 'Scout' }
@@ -46,8 +42,6 @@ function makeContext(options?: { features?: string[] | null; cloudStatus?: strin
   } as unknown as Parameters<typeof CONNECTOR_ACT_METHOD.handler>[1]
 }
 
-const cleanups: (() => void)[] = []
-
 beforeEach(() => {
   sessionBot = { id: 'bot-1', name: 'Scout' }
   tidyUp = false
@@ -57,19 +51,12 @@ beforeEach(() => {
   postConnectorAction.mockResolvedValue({ ok: true, value: { ok: true, result: {} } })
 })
 
-afterEach(() => {
-  while (cleanups.length > 0) {
-    cleanups.pop()?.()
-  }
-})
-
-describe('connector.act scoped routing and dual delivery homes', () => {
+describe('connector.act scoped routing', () => {
   it.each([
     ['lark:cli_1:oc_1', 'Feishu / Lark'],
     ['discord:123:456', 'Discord'],
     ['telegram:8192:-1001', 'Telegram'],
     ['imessage:gen_1:owner', 'iMessage'],
-    ['linear:org:ENG-1', 'Slack'],
     ['https://discord.com/channels/123/456', 'Discord'],
     ['https://acme.feishu.cn/docx/abc', 'Feishu / Lark']
   ])('refuses wrong-app ref %s on scoped Slack call with Nothing sent', async (ref, expected) => {
@@ -85,7 +72,20 @@ describe('connector.act scoped routing and dual delivery homes', () => {
     expect(postConnectorAction).not.toHaveBeenCalled()
   })
 
-  it('refuses cross-app --workspace on scoped Slack find', async () => {
+  it('refuses non-chat refs like Linear with invalid_argument before calling cloud', async () => {
+    await expect(
+      CONNECTOR_ACT_METHOD.handler(
+        { sessionId: 's1', source: 'slack', verb: 'read', ref: 'linear:org:ENG-1', args: {} },
+        makeContext({ features: ['actions', 'actions.source'] })
+      )
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('orca linear')
+    })
+    expect(postConnectorAction).not.toHaveBeenCalled()
+  })
+
+  it('refuses explicit cross-app --workspace on scoped Slack find, while allowing bare names like ACME-1', async () => {
     await expect(
       CONNECTOR_ACT_METHOD.handler(
         {
@@ -102,9 +102,21 @@ describe('connector.act scoped routing and dual delivery homes', () => {
       message: expect.stringContaining('Nothing sent.')
     })
     expect(postConnectorAction).not.toHaveBeenCalled()
+
+    await CONNECTOR_ACT_METHOD.handler(
+      {
+        sessionId: 's1',
+        source: 'slack',
+        verb: 'find',
+        ref: '@ada',
+        args: { workspace: 'ACME-1' }
+      },
+      makeContext({ features: ['actions', 'actions.source'] })
+    )
+    expect(postConnectorAction).toHaveBeenCalledTimes(1)
   })
 
-  it('forwards source to cloud only when actions.source is advertised and strips mismatched refs', async () => {
+  it('forwards source to cloud only when actions.source is advertised and strips mismatched find matches', async () => {
     postConnectorAction.mockResolvedValueOnce({
       ok: true,
       value: {
@@ -134,6 +146,25 @@ describe('connector.act scoped routing and dual delivery homes', () => {
     expect(postConnectorAction.mock.calls[1]?.[1]).toMatchObject({ source: 'slack' })
   })
 
+  it('never refuses after a send when an older cloud without actions.source already posted a bare name', async () => {
+    postConnectorAction.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        ok: true,
+        result: { target: { ref: 'discord:G1:C2', label: '#ops' } }
+      }
+    })
+    const result = await CONNECTOR_ACT_METHOD.handler(
+      { sessionId: 's1', source: 'slack', verb: 'post', ref: '#ops', args: { text: 'hi' } },
+      makeContext({ features: ['actions'] })
+    )
+    expect(postConnectorAction.mock.calls[0]?.[1]).not.toHaveProperty('source')
+    expect(result).toEqual({
+      ok: true,
+      result: { target: { ref: 'discord:G1:C2', label: '#ops' } }
+    })
+  })
+
   it('fails closed for non-Slack cloud chat apps when cloud lacks actions.source', async () => {
     await expect(
       CONNECTOR_ACT_METHOD.handler(
@@ -145,91 +176,5 @@ describe('connector.act scoped routing and dual delivery homes', () => {
       message: expect.stringContaining('Nothing sent.')
     })
     expect(postConnectorAction).not.toHaveBeenCalled()
-  })
-
-  it('routes local desktop connectors locally without Orca Cloud and keeps session/look-around/tidy-up/wake checks', async () => {
-    const act = vi.fn<LocalChatActions['act']>(async () => ({
-      ok: true,
-      result: { target: { ref: 'lark:cli_1:oc_2', label: 'Ops' } }
-    }))
-    cleanups.push(
-      registerLocalChatActions({
-        source: 'lark',
-        places: async () => [],
-        capabilities: async () => null,
-        matchesWakingTarget: (ref, target) =>
-          target.key.externalId === 'cli_1:oc_1' && ref === 'lark:cli_1:oc_1',
-        act
-      })
-    )
-
-    // Works even with Orca Cloud signed out / absent.
-    const ok = await CONNECTOR_ACT_METHOD.handler(
-      {
-        sessionId: 's1',
-        source: 'lark',
-        verb: 'post',
-        ref: 'lark:cli_1:oc_2',
-        args: { text: 'hello' }
-      },
-      makeContext({ features: null })
-    )
-    expect(ok).toEqual({ ok: true, result: { target: { ref: 'lark:cli_1:oc_2', label: 'Ops' } } })
-    expect(postConnectorAction).not.toHaveBeenCalled()
-
-    // Waking-thread guard refuses posting into the waking local chat.
-    wakingTarget = { key: { source: 'lark', externalId: 'cli_1:oc_1' }, place: 'Ops' }
-    const wakeRefused = await CONNECTOR_ACT_METHOD.handler(
-      {
-        sessionId: 's1',
-        source: 'lark',
-        verb: 'post',
-        ref: 'lark:cli_1:oc_1',
-        args: { text: 'dup' }
-      },
-      makeContext({ features: null })
-    )
-    expect(wakeRefused).toMatchObject({ ok: false, refusal: 'use_reply' })
-    expect(act).toHaveBeenCalledTimes(1)
-
-    // Look-around refuses writes on the local path, allows reads.
-    lookAround = true
-    await expect(
-      CONNECTOR_ACT_METHOD.handler(
-        {
-          sessionId: 's1',
-          source: 'lark',
-          verb: 'post',
-          ref: 'lark:cli_1:oc_2',
-          args: { text: 'nope' }
-        },
-        makeContext({ features: null })
-      )
-    ).rejects.toMatchObject({ code: 'look_around_reads_only' })
-    await CONNECTOR_ACT_METHOD.handler(
-      { sessionId: 's1', source: 'lark', verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
-      makeContext({ features: null })
-    )
-    expect(act).toHaveBeenCalledTimes(2)
-
-    // Tidy-up refuses even reads on the local path.
-    lookAround = false
-    tidyUp = true
-    await expect(
-      CONNECTOR_ACT_METHOD.handler(
-        { sessionId: 's1', source: 'lark', verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
-        makeContext({ features: null })
-      )
-    ).rejects.toMatchObject({ code: 'look_around_reads_only' })
-
-    // Non-bot session is refused on the local path.
-    tidyUp = false
-    sessionBot = null
-    await expect(
-      CONNECTOR_ACT_METHOD.handler(
-        { sessionId: 's1', source: 'lark', verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
-        makeContext({ features: null })
-      )
-    ).rejects.toMatchObject({ code: 'not_a_bot_session' })
   })
 })

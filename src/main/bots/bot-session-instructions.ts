@@ -33,6 +33,33 @@ type BotSessionLaunch = Pick<
   providerHandleChain: readonly unknown[]
   /** See `StructuredAgentDefinition.instructionsEachStart`. */
   instructionsEachStart: boolean
+  /** Connected iMessage bot id on this host, if paired. */
+  imessageBotId?: string | null
+}
+
+/** Binds turn context and live iMessage pairing so session launch wiring stays one call. */
+export function createBotSessionInstructionsResolver(
+  context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
+  imessageBotId?: () => string | null
+) {
+  return (
+    bot:
+      | (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
+          Partial<Pick<Bot, 'skillProjects'>> &
+          BotChatAppLinks)
+      | null,
+    record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId'>,
+    launchDirectory: string,
+    linkedSkills: string | null = null,
+    instructionsEachStart = false
+  ): Promise<string | null> =>
+    botSessionInstructions(
+      context,
+      bot ? [bot] : [],
+      { ...record, instructionsEachStart, imessageBotId: imessageBotId?.() ?? null },
+      launchDirectory,
+      linkedSkills
+    )
 }
 
 /** Resolves a bot's live connected chat apps for turn-level rules updates. */
@@ -56,8 +83,7 @@ export async function botSessionInstructions(
   launchDirectory: string,
   /** How to use its linked projects' skills; a resumed agent gets it on its next turn. */
   linkedSkills: string | null = null,
-  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
-  imessageBotId?: string | null
+  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem
 ): Promise<string | null> {
   let neverLinked = false
   const preamble = await botSessionPreamble(
@@ -67,7 +93,7 @@ export async function botSessionInstructions(
       workspaceId: record.location.workspaceId,
       launchDirectory,
       provider: record.provider,
-      imessageBotId
+      imessageBotId: record.imessageBotId
     },
     fs,
     (bot, files, agent, chatApps) => {

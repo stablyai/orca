@@ -26,6 +26,8 @@ export type ChatAppSpecRegistration = {
   readonly verbs: Partial<Record<CoreChatVerb, ChatAppVerbSpec>>
   /** App-specific surfaces (e.g. Slack pin, canvas, list, scheduled) kept local to that app. */
   readonly extraSpecs?: readonly CommandSpec[]
+  /** Optional core verb before which native extraSpecs are placed (preserves legacy Slack help order). */
+  readonly extraSpecsBefore?: CoreChatVerb
 }
 
 type CoreVerbShape = {
@@ -46,10 +48,15 @@ const CORE_VERB_SHAPES: Readonly<Record<CoreChatVerb, CoreVerbShape>> = {
   delete: { flags: ['ref'], positional: ['ref'], destructive: true, aliasVerb: 'rm' }
 }
 
-/** Builds static command specs in canonical order: common chat verbs first, native extras second. */
+/** Builds static command specs from typed verb registrations and optional native extras. */
 export function buildChatAppCommandSpecs(reg: ChatAppSpecRegistration): CommandSpec[] {
   const specs: CommandSpec[] = []
+  let insertedExtras = false
   for (const verb of CORE_CHAT_VERBS) {
+    if (reg.extraSpecs?.length && reg.extraSpecsBefore === verb) {
+      specs.push(...reg.extraSpecs)
+      insertedExtras = true
+    }
     const config = reg.verbs[verb]
     if (!config) {
       continue
@@ -66,7 +73,7 @@ export function buildChatAppCommandSpecs(reg: ChatAppSpecRegistration): CommandS
       notes: [...config.notes]
     })
   }
-  if (reg.extraSpecs?.length) {
+  if (reg.extraSpecs?.length && !insertedExtras) {
     specs.push(...reg.extraSpecs)
   }
   return specs

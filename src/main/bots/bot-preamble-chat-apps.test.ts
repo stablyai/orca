@@ -11,11 +11,11 @@ import { createBotTurnContext } from './bot-turn-context'
 import { botSessionInstructions } from './bot-session-instructions'
 import { TAKEN } from './bot-turn-rules.test-fixture'
 
-const SLACK_APP_LINE = `- Slack · \`${BOT_ORCA_CLI} slack find\` · \`${BOT_ORCA_CLI} slack --help\``
-const IMESSAGE_APP_LINE = `- iMessage · paired owner only via \`${BOT_ORCA_CLI} bot post --to owner\` when routed there`
+const SLACK_DETAIL_LINE = `- Slack, as yourself: \`${BOT_ORCA_CLI} slack find <#channel, link or @person>\`, \`${BOT_ORCA_CLI} slack find --search '<words>' [--workspace <name>]\`, \`${BOT_ORCA_CLI} slack read\`; \`${BOT_ORCA_CLI} slack post\`, \`${BOT_ORCA_CLI} slack react\` (also attach, edit, delete). \`slack post\` prints a ref for this post at once: to correct it, \`slack edit <ref>\` rather than posting again; to follow up in its thread, post to that ref. Both work before Slack has sent it. \`slack post @person\` DMs them. When a place matches more than one, or a source is named without its workspace while you are in more than one, ask your owner which one, naming the choices; never pick one yourself.`
+const IMESSAGE_APP_LINE = `- iMessage: paired owner only via \`${BOT_ORCA_CLI} bot post --to owner\` when routed there.`
 
 describe('per-bot chat app rules outside the shared preamble cache', () => {
-  it('omits Slack lines for bots without Slack and includes only available connected apps', () => {
+  it('omits Slack lines for bots without Slack and keeps exact base Slack wording and order when Slack is connected', () => {
     const noApps = buildBotPreamble({
       name: 'Plain',
       agent: 'claude',
@@ -24,9 +24,11 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
       chatApps: []
     })
     expect(noApps).toContain(`${BOT_ORCA_CLI} bot connectors`)
-    expect(noApps).not.toContain(SLACK_APP_LINE)
+    expect(noApps).not.toContain('Slack, as yourself:')
     expect(noApps).not.toContain('--card-file')
     expect(noApps).not.toContain('--leave-thread')
+    expect(noApps).not.toContain('use the requested app listed below')
+    expect(noApps).not.toContain('use the app listed below')
 
     const withSlack = buildBotPreamble({
       name: 'SlackBot',
@@ -35,9 +37,33 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
       memory: null,
       chatApps: ['slack']
     })
-    expect(withSlack).toContain(SLACK_APP_LINE)
-    expect(withSlack).toContain('--card-file')
-    expect(withSlack).toContain('--leave-thread')
+    const tools = withSlack.split('## SOUL.md')[0]!
+    expect(tools).toContain(SLACK_DETAIL_LINE)
+    expect(tools).toContain('--card-file')
+    expect(tools).toContain('--leave-thread')
+    // Exact base tool order: Linear -> Slack -> Where you were woken -> card -> leave-thread -> multiline -> HTML -> Long text.
+    const order = [
+      '- Linear, as your owner:',
+      '- Slack, as yourself:',
+      '- Where you were woken:',
+      '- In Slack, use a card',
+      '- In a Slack thread, when the person asking you wants you to leave it',
+      "- Pass multiline text with the command's file flag",
+      '- A whole HTML page (a full document, not a snippet) for a Slack thread',
+      '- Long text belongs in your final message'
+    ]
+    let prev = -1
+    for (const marker of order) {
+      const idx = tools.indexOf(marker)
+      expect(idx).toBeGreaterThan(prev)
+      prev = idx
+    }
+    expect(withSlack).toContain(
+      `In a Slack thread, Orca handles the pickup and finished reactions, so never add \`:eyes:\` or \`:white_check_mark:\` yourself.`
+    )
+    expect(withSlack).toContain(
+      `Slack with \`${BOT_ORCA_CLI} slack\` (\`${BOT_ORCA_CLI} slack\` is always you, the bot).`
+    )
 
     const withIMessageAndUnregisteredLark = buildBotPreamble({
       name: 'LocalBot',
@@ -47,7 +73,7 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
       chatApps: ['lark', 'imessage']
     })
     expect(withIMessageAndUnregisteredLark).toContain(IMESSAGE_APP_LINE)
-    expect(withIMessageAndUnregisteredLark).not.toContain(SLACK_APP_LINE)
+    expect(withIMessageAndUnregisteredLark).not.toContain('Slack, as yourself:')
     // Unavailable CLI entry points are omitted until registered.
     expect(withIMessageAndUnregisteredLark).not.toContain('lark find')
   })
@@ -81,12 +107,12 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
       fs
     )
 
-    expect(slackPreamble).toContain(SLACK_APP_LINE)
-    expect(plainPreamble).not.toContain(SLACK_APP_LINE)
+    expect(slackPreamble).toContain(SLACK_DETAIL_LINE)
+    expect(plainPreamble).not.toContain('Slack, as yourself:')
     expect(plainPreamble).not.toContain('--card-file')
-    expect(botRulesSections('claude').block).not.toContain(SLACK_APP_LINE)
+    expect(botRulesSections('claude').block).not.toContain('Slack, as yourself:')
     expect(botRulesBlock('claude')).toBe(botRulesSections('claude').block)
-    expect(botRulesBlock('claude', ['slack'])).toContain(SLACK_APP_LINE)
+    expect(botRulesBlock('claude', ['slack'])).toContain(SLACK_DETAIL_LINE)
     expect(botRulesBlock('claude', [])).toBe(botRulesSections('claude').block)
   })
 
@@ -141,7 +167,7 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
     connected = ['slack']
     const updated = await context.plan('s1', msg)
     expect(updated?.text).toContain('[Orca rules update:')
-    expect(updated?.text).toContain(SLACK_APP_LINE)
+    expect(updated?.text).toContain(SLACK_DETAIL_LINE)
     updated?.given(TAKEN)
     expect(await context.plan('s1', msg)).toBeNull()
   })
