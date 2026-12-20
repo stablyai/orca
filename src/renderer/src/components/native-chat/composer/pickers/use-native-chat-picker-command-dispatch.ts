@@ -20,12 +20,16 @@ import {
   answerNativeChatCommandInComposer,
   type NativeChatLocalCommandAnswer
 } from '../../session/options/terminal/use-native-chat-local-command-answer'
+import { readNativeChatInputLine } from '../../session/terminal/send/native-chat-paste-landed'
+import { translate } from '@/i18n/i18n'
 
 export function useNativeChatPickerCommandDispatch(args: {
   agent: AgentType
   disabled: boolean
   isDispatchingSessionOption: boolean
   resolveTarget: () => NativeChatResolvedTarget | null
+  /** The user's text on the agent's input line: '' when empty, null when unreadable. */
+  readTerminalDraft?: () => string | null
   onSlashCommand?: (command: string, output?: string) => void
   onCommandSent?: (command: string, delivery: NativeChatSendHandle) => void
   answerCommandLocally?: NativeChatLocalCommandAnswer
@@ -44,6 +48,7 @@ export function useNativeChatPickerCommandDispatch(args: {
     disabled,
     isDispatchingSessionOption,
     resolveTarget,
+    readTerminalDraft,
     onSlashCommand,
     onCommandSent,
     answerCommandLocally,
@@ -81,6 +86,16 @@ export function useNativeChatPickerCommandDispatch(args: {
         setActiveSuggestion(0)
         return
       }
+      // The typed writer clears the line before typing; never spend unsent terminal text on it.
+      if (agent === 'codex' && readNativeChatInputLine(readTerminalDraft)) {
+        setNotice(
+          translate(
+            'components.native-chat.composer.terminalInputUnsent',
+            'The terminal has unsent input. Send or clear it first.'
+          )
+        )
+        return
+      }
       const delivery =
         agent === 'codex'
           ? sendNativeChatTypedCommand(target.ptyId, text)
@@ -114,6 +129,7 @@ export function useNativeChatPickerCommandDispatch(args: {
       onSlashCommand,
       onSubmitted,
       resolveTarget,
+      readTerminalDraft,
       sessionOptionsSurface,
       setActiveSuggestion,
       setCaret,
