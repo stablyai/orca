@@ -1241,7 +1241,7 @@ jobs:
           # Release builds seed this exact path set; PR-local copies cannot serve other PRs.
           key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
           restore-keys: |
-            electron-builder-win-
+            electron-builder-win-electron
 
       # Do not save Node cache post-job: later Electron rebuild mutates the same paths to another ABI.
       - uses: ./.github/actions/install-node-dependencies
