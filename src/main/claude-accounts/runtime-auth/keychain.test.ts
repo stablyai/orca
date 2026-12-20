@@ -21,7 +21,7 @@ it.runIf(process.platform === 'darwin' && process.env.GITHUB_ACTIONS === 'true')
     vi.stubEnv('USER', account)
     try {
       const small = JSON.stringify({ claudeAiOauth: { accessToken: 'short' } })
-      for (const value of [small, fresh, small, null, old, fresh, old]) {
+      for (const value of [small, fresh, small, null, old, fresh, old, small]) {
         await (value
           ? writeActiveClaudeKeychainCredentials(dir, value)
           : deleteActiveClaudeKeychainCredentials(dir))

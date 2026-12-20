@@ -5,17 +5,17 @@ const WRITE_PASSWORD = `
 ObjC.import('Security')
 function run([service, account, length]) {
   const data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile
-  if (!data.length || data.length !== Number(length)) throw Error('Incomplete password')
+  if (Number(data.length) <= 0 || Number(data.length) !== Number(length)) throw Error('Incomplete password')
   const item = $.NSMutableDictionary.alloc.init
   item.setObjectForKey($.kSecClassGenericPassword, $.kSecClass)
   item.setObjectForKey($(service), $.kSecAttrService)
   item.setObjectForKey($(account), $.kSecAttrAccount)
   const changes = $.NSDictionary.dictionaryWithObjectForKey(data, $.kSecValueData)
-  const status = $.SecItemUpdate(item, changes)
+  const status = Number($.SecItemUpdate(item, changes))
   if (status !== -25300) return status
   const app = Ref(), access = Ref()
-  if ($.SecTrustedApplicationCreateFromPath('/usr/bin/security', app) !== 0 ||
-      $.SecAccessCreate($(service), $.NSArray.arrayWithObject(app[0]), access) !== 0) {
+  if (Number($.SecTrustedApplicationCreateFromPath('/usr/bin/security', app)) !== 0 ||
+      Number($.SecAccessCreate($(service), $.NSArray.arrayWithObject(app[0]), access)) !== 0) {
     throw Error('Cannot set Keychain access')
   }
   item.setObjectForKey(access[0], $.kSecAttrAccess)
