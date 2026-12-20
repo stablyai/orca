@@ -11,6 +11,7 @@ import {
   claudeProviderHandleLeafUuid,
   isAgentSessionProviderHandleInNamespace
 } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentJournalItemKey as itemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalTurnBody,
@@ -21,11 +22,14 @@ import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-sess
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
+import { isPermanentJournalFailure } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-recovery-retry'
+import type * as pending from '../../native-chat/agent-session-wire/delivery/structured-agent-session-pending-gone-run-commit'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
+import { scanClaudeUsageLimitProof } from './claude-usage-limit-proof'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
-
-type Journal = StructuredAgentSessionGoneRun['journal']
+import { claudeTranscriptPromptUuids } from './claude-transcript-item-reader'
+import { readClaudeTranscriptTail } from './claude-transcript-tail'
 
 /** Startup opens many chats at once; each reads at most one transcript tail. */
 const CATCH_UPS = new PrioritySemaphore(4)
@@ -34,25 +38,103 @@ const SLOT_WAIT_MS = 5_000
 const FIND_MS = 5_000
 const IMPORT_MS = 10_000
 
+const acquireSlot = (signal?: AbortSignal) =>
+  withTimeoutSignal(SLOT_WAIT_MS, signal, (s) => CATCH_UPS.acquire(0, s).catch(() => null))
+
+function claudeGoneRunHead(r: StructuredAgentSessionGoneRun['record']) {
+  const h = activeProviderContext(r).head?.handle
+  const leafUuid = h && claudeProviderHandleLeafUuid(h)
+  const ok =
+    r.provider === 'claude' &&
+    supportsClaudeStructuredLocation(r.location) &&
+    isLegacyAgentSessionAccountHome(r.accountHome) &&
+    h &&
+    isAgentSessionProviderHandleInNamespace(h, CLAUDE_STRUCTURED_HANDLE_NAMESPACE)
+  return ok && leafUuid ? { providerSessionId: h.nativeId, leafUuid } : null
+}
+
+export async function proveClaudeGoneRunUsageLimit(
+  input: pending.StructuredAgentSessionPendingGoneRunProofInput
+): Promise<pending.GoneRunUsageLimitProof> {
+  const { record: rec, signal, assertCurrent: check, userItemId: uid, rootItemId: rid } = input
+  const head = claudeGoneRunHead(rec)
+  if (!head || !uid || isStructuredAgentSessionCommandTurnId(input.turnId)) {
+    return { kind: 'no-match' }
+  }
+  const release = await acquireSlot(signal)
+  if (!release) {
+    return { kind: 'unavailable' }
+  }
+  try {
+    const { providerSessionId: sid, leafUuid } = head
+    const found = await findTranscript(rec, sid, rec.launchDirectory, signal)
+    check?.()
+    signal?.throwIfAborted()
+    if (!found) {
+      return { kind: 'no-match' }
+    }
+    const throughMessage = leafUuid.startsWith('block:')
+      ? leafUuid.slice(6, leafUuid.lastIndexOf(':'))
+      : undefined
+    const tail = await withTimeoutSignal(IMPORT_MS, signal, (s) => {
+      const opt = { signal: s, filePath: found.filePath, leafUuid, throughMessage }
+      return readClaudeTranscriptTail({ ...opt, check: () => (s.throwIfAborted(), check?.()) })
+    })
+    check?.()
+    const rows = tail?.rows ?? []
+    const uuids = [...new Set(rows.flatMap(claudeTranscriptPromptUuids))]
+    const keyOf = (uuid: string) => itemKey({ provider: 'claude', sessionId: sid, uuid })
+    const lRows = uuids.length
+      ? await input.reads.claudeHistoryPrompts(rec.sessionId, uuids, signal)
+      : []
+    const local = new Map(lRows.map((r) => [r.uuid, r.itemId]))
+    const keys = uuids.map(keyOf)
+    const needC = uuids.length > 0 && !keys.includes(uid) && ![...local.values()].includes(uid)
+    const cRows = needC ? await input.reads.canonicalItemIds(keys) : []
+    const canon = new Map(cRows.map((r) => [r.itemId, r.canonicalItemId]))
+    const match = (id: string) => {
+      const k = keyOf(id)
+      return k === uid || local.get(id) === uid || canon.get(k) === uid
+    }
+    const end = uuids.length ? scanClaudeUsageLimitProof(rows, sid, match, check, signal) : null
+    if (end?.outcome !== 'failure' || !end.limitRow || end.at === undefined) {
+      return { kind: 'no-match' }
+    }
+    const clientMessageId = `terminal-failure:claude:${rid}`
+    return {
+      kind: 'usage-limit',
+      completedAt: Math.max(end.at, input.began),
+      durationMs: end.durationMs,
+      statusItemId: itemKey({ provider: 'orca', clientMessageId }),
+      statusBody: end.limitRow,
+      settlementId: `claude-transcript-turn-end:${rid}`
+    }
+  } catch (error) {
+    check?.()
+    if (signal?.aborted || isPermanentJournalFailure(error)) {
+      throw error
+    }
+    return { kind: 'unavailable' }
+  } finally {
+    release()
+  }
+}
+
 export async function catchUpClaudeGoneRun(
   input: StructuredAgentSessionGoneRun
 ): Promise<'incomplete' | void> {
-  const { record, journal } = input
-  const head = activeProviderContext(record).head?.handle
-  const leafUuid = head ? claudeProviderHandleLeafUuid(head) : undefined
-  if (
-    record.provider !== 'claude' ||
-    !supportsClaudeStructuredLocation(record.location) ||
-    !isLegacyAgentSessionAccountHome(record.accountHome) ||
-    !head ||
-    !isAgentSessionProviderHandleInNamespace(head, CLAUDE_STRUCTURED_HANDLE_NAMESPACE) ||
-    !leafUuid
-  ) {
+  const { record, journal, signal, assertCurrent } = input
+  const head = claudeGoneRunHead(record)
+  if (!head) {
     return
   }
-  const release = await withTimeoutSignal(SLOT_WAIT_MS, (signal) =>
-    CATCH_UPS.acquire(0, signal).catch(() => null)
-  )
+  const { providerSessionId, leafUuid } = head
+  const runningItem = input.runningItem ?? (await journal.reads.runningTurn({ root: true }))?.item
+  const running = readAgentJournalTurn(runningItem?.body)
+  if (running && isStructuredAgentSessionCommandTurnId(running.turnId)) {
+    return
+  }
+  const release = await acquireSlot(signal)
   if (!release) {
     input.logger.warn("reading a gone Claude run's transcript waited too long", {
       scope: 'claude-gone-run',
@@ -61,19 +143,14 @@ export async function catchUpClaudeGoneRun(
     return 'incomplete'
   }
   try {
-    const providerSessionId = head.nativeId
     const cwd = record.launchDirectory
-    const found = await findTranscript(record, providerSessionId, cwd)
+    const found = await findTranscript(record, providerSessionId, cwd, signal)
+    assertCurrent?.()
     if (!found) {
-      input.logger.warn("a gone Claude run's transcript was not found", {
-        scope: 'claude-gone-run',
-        sessionId: record.sessionId
-      })
-      return 'incomplete'
+      return
     }
-    const runningItem = (await journal.reads.runningTurn())?.item
-    const running = readAgentJournalTurn(runningItem?.body)
     const read: { end?: ClaudeTranscriptTurnEnd } = {}
+    let declined = false
     const caughtUp = await catchUpClaudeTranscript({
       sessionId: record.sessionId,
       providerSessionId,
@@ -83,8 +160,14 @@ export async function catchUpClaudeGoneRun(
       ...(cwd ? { cwd } : {}),
       sink: createAtRestHistorySink(journal, record.currentFence),
       timeoutMs: IMPORT_MS,
+      assertCurrent,
+      signal,
+      rethrowError: assertCurrent && isPermanentJournalFailure,
+      onDeterministicDecline: () => {
+        declined = true
+      },
       // A command turn (such as a compaction) ends by its own result, never by a reply's text.
-      ...(runningItem && running && !isStructuredAgentSessionCommandTurnId(running.turnId)
+      ...(runningItem && running
         ? {
             runningTurn: {
               itemId: runningItem.itemId,
@@ -98,10 +181,10 @@ export async function catchUpClaudeGoneRun(
       logger: input.logger
     })
     if (!caughtUp) {
-      return 'incomplete'
+      return declined ? undefined : 'incomplete'
     }
     if (read.end && runningItem) {
-      await completeRunningTurn(journal, record.currentFence, runningItem.itemId, read.end)
+      await completeRunningTurn(input, runningItem.itemId, read.end)
     }
   } finally {
     release()
@@ -112,7 +195,8 @@ export async function catchUpClaudeGoneRun(
 async function findTranscript(
   record: StructuredAgentSessionGoneRun['record'],
   providerSessionId: string,
-  cwd: string | undefined
+  cwd: string | undefined,
+  parentSignal?: AbortSignal
 ): Promise<{ home: string; filePath: string } | null> {
   const launched = record.launchedAccount?.accountHome
   const router = getClaudeProfileRouter()
@@ -121,44 +205,40 @@ async function findTranscript(
     ...(isLegacyAgentSessionAccountHome(record.accountHome) ? [record.accountHome.path] : []),
     ...(router ? [router.systemDefaultHome()] : [])
   ])
-  return withTimeoutSignal(FIND_MS, async (signal) => {
+  return withTimeoutSignal(FIND_MS, parentSignal, async (signal) => {
     const probe = (home: string) =>
       waitForPromiseWithSignal(
         resolveSessionFilePath(
           'claude',
           providerSessionId,
-          { claudeProjectsDir: join(home, 'projects'), ...(cwd ? { cwd } : {}) },
+          { claudeProjectsDir: join(home, 'projects'), cwd, strictErrors: true },
           signal
-        ).catch(() => null),
+        ),
         signal
-      ).catch(() => null)
+      )
 
     for (const home of known) {
       const filePath = await probe(home)
+      signal.throwIfAborted()
       if (filePath) {
         return { home, filePath }
-      }
-      if (signal.aborted) {
-        return null
       }
     }
     if (!router) {
       return null
     }
     const fallbacks = await waitForPromiseWithSignal(
-      router.accountHomesAsync().catch(() => []),
+      router.accountHomesAsync({ strictErrors: true }),
       signal
-    ).catch(() => [])
+    )
     for (const home of new Set(fallbacks)) {
       if (known.has(home)) {
         continue
       }
       const filePath = await probe(home)
+      signal.throwIfAborted()
       if (filePath) {
         return { home, filePath }
-      }
-      if (signal.aborted) {
-        return null
       }
     }
     return null
@@ -167,12 +247,13 @@ async function findTranscript(
 
 async function withTimeoutSignal<T>(
   ms: number,
+  parent: AbortSignal | undefined,
   run: (signal: AbortSignal) => Promise<T>
 ): Promise<T> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), ms)
   try {
-    return await run(controller.signal)
+    return await run(parent ? AbortSignal.any([controller.signal, parent]) : controller.signal)
   } finally {
     clearTimeout(timer)
   }
@@ -180,8 +261,7 @@ async function withTimeoutSignal<T>(
 
 /** The chat's newest turn ended in Claude's transcript: it settles as finished, not cut. */
 async function completeRunningTurn(
-  journal: Journal,
-  fence: number,
+  { journal, record, assertCurrent, signal }: StructuredAgentSessionGoneRun,
   itemId: string,
   end: ClaudeTranscriptTurnEnd
 ): Promise<void> {
@@ -197,9 +277,11 @@ async function completeRunningTurn(
   const { outcome: _outcome, completedAt: _completedAt, durationMs: _durationMs, ...kept } = turn
   const began = Math.max(turn.requestedAt ?? 0, turn.startedAt ?? 0)
   const completedAt = end.at === undefined ? undefined : Math.max(end.at, began)
+  assertCurrent?.()
+  signal?.throwIfAborted()
   await journal.appendLifecycleBatch({
     settlementId: `claude-transcript-turn-end:${item.itemId}`,
-    fence,
+    fence: record.currentFence,
     mutations: [
       {
         kind: 'item',

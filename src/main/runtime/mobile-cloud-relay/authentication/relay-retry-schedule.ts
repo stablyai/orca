@@ -34,18 +34,28 @@ export class RelayRetrySchedule {
   }
 
   // maxMs lowers the backoff ceiling for one attempt; Retry-After can still push past it.
-  schedule(retryAfterMs: number, retry: () => void, maxMs = RETRY_MAX_MS): void {
+  schedule(retryAfterMs: number, retry: () => void, maxMs = RETRY_MAX_MS, minCapMs = 0): void {
     if (this.timer) {
       return
     }
-    const exponent = Math.min(this.attempt, Math.ceil(Math.log2(RETRY_MAX_MS / RETRY_BASE_MS)))
-    const capMs = Math.min(maxMs, RETRY_MAX_MS, RETRY_BASE_MS * 2 ** exponent)
-    this.attempt++
-    const delayMs = Math.max(Math.floor(this.random() * (capMs + 1)), retryAfterMs)
+    const delayMs = this.nextDelayMs(retryAfterMs, maxMs, minCapMs)
     this.dueAt = Date.now() + delayMs
     this.notBefore = Date.now() + retryAfterMs
     this.pendingRetry = retry
     this.timer = setTimeout(() => this.fire(retry), delayMs)
+  }
+
+  /**
+   * Draws the next backoff delay and advances the ladder. Jitter lands on top of Retry-After: a
+   * shared Retry-After would otherwise bring every refused host back in the same instant. minCapMs
+   * keeps the early ladder at least as wide as the spread the caller started from.
+   */
+  nextDelayMs(retryAfterMs = 0, maxMs = RETRY_MAX_MS, minCapMs = 0): number {
+    const exponent = Math.min(this.attempt, Math.ceil(Math.log2(RETRY_MAX_MS / RETRY_BASE_MS)))
+    const ladderMs = Math.min(maxMs, RETRY_MAX_MS, RETRY_BASE_MS * 2 ** exponent)
+    const capMs = Math.max(ladderMs, Math.min(minCapMs, maxMs))
+    this.attempt++
+    return retryAfterMs + Math.floor(this.random() * (capMs + 1))
   }
 
   /** Runs the pending retry now, keeping the backoff, unless its Retry-After has not passed. */
@@ -84,6 +94,11 @@ export class RelayRetrySchedule {
 
   reset(): void {
     this.attempt = 0
+  }
+
+  /** Steps the ladder back to at most `attempts`, keeping the backoff earned so far below it. */
+  limitAttempts(attempts: number): void {
+    this.attempt = Math.min(this.attempt, attempts)
   }
 
   // Keeps the attempt count: a superseding reconcile still backs off from it.
@@ -140,10 +155,11 @@ export class RelaySuspendGate {
     this.deferredFloorAt = 0
     this.deferredIdentityKey = undefined
     if (ms > 0) {
+      // Exactly the floor: wakes are not in step across hosts, so no jitter is needed on top.
       this.retry.schedule(
         ms,
         () => this.hooks.canResume() && this.hooks.onWakeReconcile(identityKey),
-        ms
+        0
       )
     } else {
       this.hooks.onWakeReconcile(identityKey)

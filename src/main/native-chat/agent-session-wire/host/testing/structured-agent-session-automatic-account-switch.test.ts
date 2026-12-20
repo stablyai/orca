@@ -215,7 +215,7 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     now += 300_001
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
-    expect(settings.accountCooldowns?.claude).toEqual({ current: RESET })
+    expect(settings.accountCooldowns?.claude).toEqual({ 'v1:m:current:all': RESET })
     expect(settings.automaticAccountSwitchHandledCuts?.claude).toBeUndefined()
 
     // Post-saveState rollback: beforeCommit writes state, select leaves 'current' active -> handled cut rolled back while source cooldown stays.
@@ -224,7 +224,7 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     now += 300_001
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
-    expect(settings.accountCooldowns?.claude).toEqual({ current: RESET })
+    expect(settings.accountCooldowns?.claude).toEqual({ 'v1:m:current:all': RESET })
     expect(settings.automaticAccountSwitchHandledCuts?.claude).toBeUndefined()
 
     // With no destination usage reading at all, moves to 'next' (saved order) and persists cooldown + handled cut.
@@ -232,7 +232,7 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     now += 300_001
     await host.usageLimitContinue.tick()
     expect(switches).toEqual(['next'])
-    expect(settings.accountCooldowns?.claude).toEqual({ current: RESET })
+    expect(settings.accountCooldowns?.claude).toEqual({ 'v1:m:current:all': RESET })
     expect(settings.automaticAccountSwitchHandledCuts?.claude).toEqual([
       automaticSwitchCutIdentity(SESSION, cut!)
     ])
@@ -408,7 +408,7 @@ it('switches on the first live-session sweep across concurrent lease renewal and
     await host.usageLimitContinue.tick()
     expect(store.getRecord(SESSION)).not.toBe(recordBefore)
     expect(switches).toEqual(['next'])
-    expect(settings.accountCooldowns?.claude).toEqual({ current: RESET })
+    expect(settings.accountCooldowns?.claude).toEqual({ 'v1:m:current:all': RESET })
   } finally {
     await rig?.dispose()
     installClaudeProfileRouter(undefined)

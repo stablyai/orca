@@ -183,7 +183,18 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   'auto.components.automations.ExternalAutomationManagers.b3feba84c7': { zh: '已启用' },
   'bots.settingsPage.active': { zh: '已启用' },
   'settings.bots.active': { zh: '已启用' },
-  'settings.bots.tools.sourcePlaceholder': { zh: 'https://… 或 npx …' },
+  // Only the word joining the URL and command examples is translated.
+  'settings.bots.tools.sourcePlaceholder': {
+    de: 'https://… oder npx …',
+    es: 'https://… o npx …',
+    fr: 'https://… ou npx …',
+    ja: 'https://… または npx …',
+    pt: 'https://… ou npx …',
+    ru: 'https://… или npx …',
+    tr: 'https://… veya npx …',
+    'zh-Hant': 'https://… 或 npx …',
+    zh: 'https://… 或 npx …'
+  },
   // Bots: "Next" labels the next run time; "New" badges an unseen chat or a just-added install.
   'bots.automations.next': { zh: '下次运行', ja: '次回', ko: '다음 실행' },
   'bots.chats.newTag': { zh: '新' },
@@ -453,12 +464,10 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ja: 'この Linear コンテキストに一致するイシューはありません。'
   },
   'auto.components.GitHubItemDialog.8c45901789': {
-    ko: '리뷰어 요청 {{value0}}',
     zh: '请求评审人 {{value0}}',
     ja: 'レビュアーをリクエスト {{value0}}'
   },
   'auto.components.GitHubItemDialog.fedc09eeb9': {
-    ko: '리뷰 요청 취소 {{value0}}',
     zh: '取消请求评审人 {{value0}}',
     ja: 'レビュアーのリクエストを取り消す {{value0}}'
   },

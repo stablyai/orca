@@ -1,4 +1,4 @@
-import { recoverOrcadManagedTunnelsAfterHostResume } from '../../managed-server/lifecycle/orcad-managed-tunnel'
+import { loadedManagedOrcadTunnels } from '../../managed-server/lifecycle/orcad-managed-loaded-state'
 import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { sshDesktopHost } from '../../ssh/application/ssh-desktop-host'
@@ -17,18 +17,21 @@ export function retrySshConnectionsAfterNetworkReturn(): void {
     console.warn(`[ssh] Retrying ${restarted.length} stalled SSH reconnect(s) after wake/network`)
   }
   const getUserDataPath = registeredGetUserDataPath
-  if (!getUserDataPath) {
+  const tunnels = loadedManagedOrcadTunnels()
+  if (!getUserDataPath || !tunnels) {
     return
   }
   // Probe transports that still appear connected after wake; keepalive may not detect them yet.
-  void recoverOrcadManagedTunnelsAfterHostResume(getUserDataPath(), {
-    attempts: RESUME_PROBE_ATTEMPTS,
-    timeoutMs: RESUME_PROBE_TIMEOUT_MS
-  }).catch((err) => {
-    console.warn(
-      `[ssh] Failed to recover a managed Orca tunnel after system resume: ${errorMessage(err)}`
-    )
-  })
+  void tunnels
+    .recoverAfterHostResume(getUserDataPath(), {
+      attempts: RESUME_PROBE_ATTEMPTS,
+      timeoutMs: RESUME_PROBE_TIMEOUT_MS
+    })
+    .catch((err) => {
+      console.warn(
+        `[ssh] Failed to recover a managed Orca tunnel after system resume: ${errorMessage(err)}`
+      )
+    })
 }
 
 export function registerPowerMonitorReconnect(getUserDataPath?: () => string): void {

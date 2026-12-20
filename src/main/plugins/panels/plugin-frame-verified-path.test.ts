@@ -138,6 +138,15 @@ describe('installed plugin files asked for under another spelling', () => {
     expect(listedWins).toEqual({ kind: 'rewrite', specifier: './Utils.js' })
   })
 
+  it('resolves an extensionless import whose basename contains a dot', async () => {
+    const dotted = await resolvePluginModuleSpecifier(
+      'src/panel.tsx',
+      './panel.types',
+      async (candidate) => candidate === 'src/panel.types.ts'
+    )
+    expect(dotted).toEqual({ kind: 'rewrite', specifier: './panel.types.ts' })
+  })
+
   it('refuses internal symlinks and unverified files created after tree verification', async () => {
     const { root, get } = await installedPlugin({
       'entry.ts': "import './evil'\n",
