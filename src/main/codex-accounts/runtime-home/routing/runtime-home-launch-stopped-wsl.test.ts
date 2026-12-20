@@ -1,4 +1,5 @@
-// A passive restore reaches the Codex home prep before its hold; it must not run wsl.exe in a stopped distro (E9).
+// Second line of defence: main's spawn hold runs before this Codex home prep; if a passive restore
+// still reaches it, the prep must not run wsl.exe in a stopped distro (E9).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { Store } from '../../../persistence/loading-store/store'
