@@ -6,8 +6,8 @@ import {
   readWindowsProcessTable,
   readWindowsProcessTableFresh
 } from '../windows/windows-process-table'
-import { readWindowsNativeListeners } from './windows-native-listeners'
 import { runPortScanCommand } from './port-scan-command-client'
+import { WINDOWS_LISTENER_MARKER } from './windows-netstat-listeners'
 import { parseDarwinNetstatListeners } from './darwin-netstat-listeners'
 import { loadDarwinProcessMetadata } from './darwin-process-metadata'
 import {
@@ -61,7 +61,7 @@ export function parseNetstatListeningOutput(output: string): RawListeningPort[] 
   const ports: RawListeningPort[] = []
   for (const line of output.split('\n')) {
     // Why: `-ano` can be MBs of connection rows; skip any row without a ":0 " foreign port before tokenizing.
-    if (!line.includes(':0 ')) {
+    if (!line.includes(WINDOWS_LISTENER_MARKER)) {
       continue
     }
     const fields = getProcessOutputFields(line, 8)
@@ -79,10 +79,6 @@ export function parseNetstatListeningOutput(output: string): RawListeningPort[] 
     const pid = Number.parseInt(fields.at(-1) ?? '', 10)
     ports.push({ ...parsed, pid: Number.isFinite(pid) ? pid : undefined })
   }
-  return dedupeWindowsListeners(ports)
-}
-
-function dedupeWindowsListeners(ports: RawListeningPort[]): RawListeningPort[] {
   // Why: a server bound to "localhost" listens on 127.0.0.1 and ::1; keep one row per pid+port like the IPv4-only scan did.
   const ipv4Listeners = new Set(
     ports.filter((port) => !port.host.includes(':')).map((port) => `${port.pid}:${port.port}`)
@@ -117,7 +113,7 @@ async function dispatchPlatformListeningPortScan(
     return scanDarwinLsofPorts(options)
   }
   if (process.platform === 'win32') {
-    return scanWindowsPorts(options)
+    return scanWindowsNetstatPorts(options)
   }
   throw new Error(`Port scanning is not supported on ${process.platform}`)
 }
@@ -169,31 +165,22 @@ async function scanDarwinLsofPorts(
   }
 }
 
-async function scanWindowsPorts(
+async function scanWindowsNetstatPorts(
   options: WorkspacePortScanOptions
 ): Promise<PlatformListeningPortScan> {
-  const native =
+  // Why: `-p tcp` omits IPv6 sockets and netstat accepts one protocol, so list all and filter TCP rows.
+  const { stdout, spawnMs } = await runPortScanCommand(
+    windowsSystem32Binary('netstat.exe'),
+    ['-ano'],
     !options.requireMetadata &&
-    options.deadline === undefined &&
-    process.env.ORCA_WINDOWS_NATIVE_PORTS === '1'
-      ? await readWindowsNativeListeners()
-      : undefined
-  let ports: RawListeningPort[]
-  let spawnMs = 0
-  if (native) {
-    ports = dedupeWindowsListeners(native)
-  } else {
-    // Why: `-p tcp` omits IPv6 sockets and netstat accepts one protocol, so list all and filter TCP rows.
-    const result = await runPortScanCommand(
-      windowsSystem32Binary('netstat.exe'),
-      ['-ano'],
-      undefined,
-      undefined,
-      options.deadline
-    )
-    ports = parseNetstatListeningOutput(result.stdout)
-    spawnMs = result.spawnMs
-  }
+      options.deadline === undefined &&
+      process.env.ORCA_WINDOWS_COMPACT_NETSTAT === '1'
+      ? { compactWindowsListeners: true }
+      : undefined,
+    undefined,
+    options.deadline
+  )
+  const ports = parseNetstatListeningOutput(stdout)
   if (shouldSkipMetadataCommands(spawnMs, options)) {
     return { ports, metadataAvailable: false }
   }

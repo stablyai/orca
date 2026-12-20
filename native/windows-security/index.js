@@ -29,7 +29,6 @@ module.exports = {
   spawnDetachedIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
     getAddon().spawnDetachedIsolated(file, commandLine, cwd, environmentBlock, onExit),
   isolatedSpawnBreaksAwayFromJob: () => getAddon().isolatedSpawnBreaksAwayFromJob(),
-  tcpListenersAsync: () => getAddon().tcpListenersAsync(),
   tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
     getAddon().tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
   dpapiUnprotectData: (blob) => getAddon().dpapiUnprotectData(blob),

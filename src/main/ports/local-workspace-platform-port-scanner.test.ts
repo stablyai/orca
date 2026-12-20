@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseNetstatListeningOutput } from './local-workspace-platform-port-scanner'
+import { compactWindowsNetstat } from './windows-netstat-listeners'
 
 describe('parseNetstatListeningOutput', () => {
   it('finds IPv4 and IPv6 listeners in localized netstat -ano output', () => {
@@ -26,6 +27,20 @@ describe('parseNetstatListeningOutput', () => {
       { host: '0.0.0.0', port: 135, pid: 1100 },
       { host: '127.0.0.1', port: 45064, pid: 2712 },
       { host: '::1', port: 45066, pid: 2712 }
+    ])
+  })
+
+  it('keeps complete localized listener rows when compacting a large table without a final newline', () => {
+    const ipv4 = '  TCP  127.0.0.1:3000  0.0.0.0:0  ABHÖREN  120'
+    const ipv6 = '  TCP  [::1]:4000  [::]:0  ABHÖREN  121'
+    const connections = '  TCP  127.0.0.1:3000  127.0.0.1:42000  HERGESTELLT  120\r\n'.repeat(1500)
+    const table = `${ipv4}\r\n${connections}  UDP  [::]:3000  *:*  122\r\n${ipv6}`
+
+    const compacted = compactWindowsNetstat(table)
+    expect(compacted).toBe(`${ipv4}\r\n${ipv6}`)
+    expect(parseNetstatListeningOutput(compacted)).toEqual([
+      { host: '127.0.0.1', port: 3000, pid: 120 },
+      { host: '::1', port: 4000, pid: 121 }
     ])
   })
 

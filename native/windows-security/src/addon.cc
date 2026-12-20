@@ -10,7 +10,6 @@
 
 #include "connection-owner.h"
 #include "isolated-spawn.h"
-#include "tcp-listeners.h"
 
 #include <functional>
 #include <cstring>
@@ -675,7 +674,6 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("grantAccessAsync", Napi::Function::New(env, GrantAccessAsync));
   exports.Set("clearStdHandleInheritance", Napi::Function::New(env, ClearStdHandleInheritance));
   exports.Set("spawnDetachedIsolated", Napi::Function::New(env, SpawnDetachedIsolated));
-  exports.Set("tcpListenersAsync", Napi::Function::New(env, TcpListenersAsync));
   exports.Set("tcpClientOwnerAsync", Napi::Function::New(env, TcpClientOwnerAsync));
   exports.Set("isolatedSpawnBreaksAwayFromJob",
               Napi::Function::New(env, IsolatedSpawnBreaksAwayFromJob));

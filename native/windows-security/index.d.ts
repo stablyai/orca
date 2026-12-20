@@ -109,9 +109,6 @@ export declare function spawnDetachedIsolated(
   onExit: (code: number) => void
 ): IsolatedSpawnResult
 
-/** ASCII row count and one "pid address:port" per TCP listener, each terminated by LF. */
-export declare function tcpListenersAsync(): Promise<string>
-
 /** `error` names the failed Win32 call when the owning process or its token can't be read. */
 export type TcpClientOwner = { pid: number; sid: string } | { pid: number; error: string }
 

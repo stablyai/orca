@@ -1,4 +1,5 @@
 import { parentPort } from 'node:worker_threads'
+import { compactWindowsNetstat } from './windows-netstat-listeners'
 import {
   killActivePortScanCommands,
   runPortScanCommandInProcess
@@ -44,6 +45,9 @@ async function handleRequest(request: PortScanCommandRequest): Promise<PortScanC
 port.on('message', (request: PortScanCommandRequest) => {
   void handleRequest(request).then((response) => {
     try {
+      if (request.compactWindowsListeners && response.ok) {
+        response.stdout = compactWindowsNetstat(response.stdout)
+      }
       port.postMessage(response)
     } catch {
       // Clone failure must reply promptly rather than strand the client until its deadline.

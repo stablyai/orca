@@ -30,6 +30,7 @@ export const MAX_QUEUED_CALLS = 8
 
 export type PortScanCommandResult = { stdout: string; spawnMs: number }
 export type PortScanWorkerFactory = WorkerThreadFactory
+type PortScanOperation = DarwinPortScanOperation | { compactWindowsListeners: true }
 
 // Worker-unavailable errors must remain distinct from command timeouts and their backoff.
 class PortScanWorkerUnavailableError extends Error {}
@@ -69,7 +70,7 @@ export class PortScanCommandClient {
   async run(
     command: string,
     args: string[],
-    darwinOperation?: DarwinPortScanOperation,
+    operation?: PortScanOperation,
     linuxSocketInodes?: number[],
     deadline?: number
   ): Promise<PortScanCommandResult> {
@@ -78,11 +79,11 @@ export class PortScanCommandClient {
     }
     const response = await this.requests.dispatch(
       (id) => ({
+        ...(typeof operation === 'string' ? { darwinOperation: operation } : operation),
         id,
         command,
         args,
         deadline,
-        ...(darwinOperation ? { darwinOperation } : {}),
         ...(linuxSocketInodes ? { linuxSocketInodes } : {})
       }),
       CALL_DEADLINE_MS
@@ -122,10 +123,10 @@ let sharedClient: PortScanCommandClient | null = null
 export function runPortScanCommand(
   command: string,
   args: string[],
-  darwinOperation?: DarwinPortScanOperation,
+  operation?: PortScanOperation,
   linuxSocketInodes?: number[],
   deadline?: number
 ): Promise<PortScanCommandResult> {
   sharedClient ??= new PortScanCommandClient({ workerFactory: defaultWorkerFactory })
-  return sharedClient.run(command, args, darwinOperation, linuxSocketInodes, deadline)
+  return sharedClient.run(command, args, operation, linuxSocketInodes, deadline)
 }
