@@ -1,9 +1,13 @@
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { BOT_AVATAR_HANDLERS } from './bot-avatar'
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUg=='
-const UPLOADED = { id: 'bot:a', name: 'Fixture', avatar: 'upload:aaaa' }
+// As a host names it: the start of the file's SHA-256.
+const LABEL = `upload:${createHash('sha256').update(Buffer.from(PNG, 'base64')).digest('hex').slice(0, 16)}`
+const UPLOADED = { id: 'bot:a', name: 'Fixture', avatar: LABEL }
+const OTHER = 'upload:0123456789abcdef'
 
 let output: ReturnType<typeof vi.spyOn>
 beforeEach(() => {
@@ -28,23 +32,40 @@ async function readAvatar(bot: object, read: object) {
 }
 
 it('never pairs image bytes with the label of another picture', async () => {
-  await expect(readAvatar(UPLOADED, { png: PNG, avatar: 'upload:bbbb' })).rejects.toMatchObject({
+  await expect(readAvatar(UPLOADED, { png: PNG, avatar: OTHER })).rejects.toMatchObject({
     code: 'bot_avatar_changed'
   })
   await expect(
-    readAvatar({ ...UPLOADED, avatar: 'mascot:D1' }, { png: PNG, avatar: 'upload:bbbb' })
+    readAvatar({ ...UPLOADED, avatar: 'mascot:D1' }, { png: PNG, avatar: OTHER })
   ).rejects.toMatchObject({ code: 'bot_avatar_changed' })
-  expect(await readAvatar(UPLOADED, { png: PNG, avatar: 'upload:aaaa' })).toMatchObject({
+  expect(await readAvatar(UPLOADED, { png: PNG, avatar: LABEL })).toMatchObject({
     kind: 'upload',
-    avatar: 'upload:aaaa',
+    avatar: LABEL,
     image: { mimeType: 'image/png', base64: PNG }
   })
 })
 
 it('reads a host too old to send a label or revision', async () => {
   expect(await readAvatar(UPLOADED, { png: PNG })).toMatchObject({
-    avatar: 'upload:aaaa',
+    avatar: LABEL,
     image: { mimeType: 'image/png', base64: PNG }
+  })
+})
+
+it('refuses bytes that are not the labelled picture, which the host cannot always tell', async () => {
+  // The picture changed between the two reads of a host that sends no label.
+  await expect(readAvatar({ ...UPLOADED, avatar: OTHER }, { png: PNG })).rejects.toMatchObject({
+    code: 'bot_avatar_changed'
+  })
+  // A failed upload wrote its bytes and kept the old label.
+  await expect(
+    readAvatar({ ...UPLOADED, avatar: OTHER }, { png: PNG, avatar: OTHER })
+  ).rejects.toMatchObject({ code: 'bot_avatar_changed' })
+})
+
+it('never reports an upload its host cannot read as a bot without an image', async () => {
+  await expect(readAvatar(UPLOADED, { png: null, avatar: LABEL })).rejects.toMatchObject({
+    code: 'bot_avatar_unavailable'
   })
 })
 

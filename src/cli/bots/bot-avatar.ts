@@ -10,8 +10,17 @@ import { callBots, findBot } from './bot'
 
 type BotAvatarImage = { mimeType: string; base64: string }
 
-function avatarImage(png: string): BotAvatarImage {
-  const type = detectImageFileSignature(Buffer.from(png, 'base64'))
+/** Orca names an upload by the start of its file's SHA-256, so the bytes show whether they are that
+ *  picture: an older host sends no label with them, and a failed upload can leave newer bytes. */
+const CONTENT_LABEL = /^upload:([0-9a-f]{16})$/
+
+function avatarImage(png: string, avatar: string | null): BotAvatarImage | null {
+  const bytes = Buffer.from(png, 'base64')
+  const version = CONTENT_LABEL.exec(avatar ?? '')?.[1]
+  if (version && createHash('sha256').update(bytes).digest('hex').slice(0, 16) !== version) {
+    return null
+  }
+  const type = detectImageFileSignature(bytes)
   if (!type) {
     throw new RuntimeClientError('bot_avatar_invalid', "The bot's picture is not an image")
   }
@@ -27,11 +36,20 @@ export const BOT_AVATAR_HANDLERS: Record<string, CommandHandler> = {
       { botId: bot.id }
     )
     const { png, avatar: readLabel } = read.result
-    // Older hosts send no label to check the bytes against.
-    if (readLabel !== undefined && readLabel !== (isUploadAvatar(bot.avatar) ? bot.avatar : null)) {
+    const label = isUploadAvatar(bot.avatar) ? bot.avatar : null
+    const sameLabel = readLabel === undefined || readLabel === label
+    if (sameLabel && label && png === null) {
+      // Not "no image": a script would cache that under a revision that stays the same.
+      throw new RuntimeClientError(
+        'bot_avatar_unavailable',
+        `${bot.name} has an uploaded picture, but its host could not read the file. Try again later.`
+      )
+    }
+    const image = sameLabel && label && png ? avatarImage(png, label) : null
+    if (!sameLabel || (label && !image)) {
       throw new RuntimeClientError(
         'bot_avatar_changed',
-        `${bot.name}'s picture changed while it was being read. Run the command again.`
+        `${bot.name}'s picture is not the one its host lists: it changed during the read, or an upload failed. Run the command again.`
       )
     }
     const look = [bot.avatar, bot.avatarColor ?? null, bot.avatarOutfit ?? null] as const
@@ -44,7 +62,7 @@ export const BOT_AVATAR_HANDLERS: Record<string, CommandHandler> = {
       avatarOutfit,
       // Not the host's write counter: that one is absent on older hosts.
       revision: createHash('sha256').update(JSON.stringify(look)).digest('hex').slice(0, 16),
-      image: png === null ? null : avatarImage(png)
+      image
     }
     printResult({ ...read, result }, json, ({ kind, image }) =>
       [
