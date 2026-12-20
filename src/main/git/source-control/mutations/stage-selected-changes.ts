@@ -1,6 +1,5 @@
-import { lstat } from 'node:fs/promises'
+import { lstat } from '../../../filesystem/asar-transparent-fs'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
 import {
   type GitUnstagedRename,
@@ -12,7 +11,7 @@ import {
   type GitRuntimeOptions,
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
-import { gitReportedPath, literalPathspec } from '../git-pathspec'
+import { bulkPathspecCommands, gitReportedPath, literalPathspec } from '../git-pathspec'
 import { getRepoRelativePrefix, selectedRenameSources } from './selected-unstaged-renames'
 import { ignoreAbsence, worktreeHostPaths } from './tracked-restore-guard'
 
@@ -23,10 +22,11 @@ async function checkRenamePaths(
   options: GitRuntimeOptions
 ): Promise<boolean> {
   const { toHostPath } = worktreeHostPaths(worktreePath, options)
-  // Git treats a directory pathspec as a request for the whole tree.
   await forEachWithConcurrency(renames, 16, async ({ path }) => {
-    const file = await lstat(toHostPath(gitReportedPath(path, worktreePath, options)))
-    if (!file.isFile() && !file.isSymbolicLink()) {
+    const file = await lstat(toHostPath(gitReportedPath(path, worktreePath, options))).catch(
+      ignoreAbsence
+    )
+    if (!file || (!file.isFile() && !file.isSymbolicLink())) {
       throw new Error('The renamed file changed. Refresh Source Control before staging.')
     }
   })
@@ -43,46 +43,55 @@ export async function stageSelectedChanges(
   changes: GitWorktreeChange[],
   options: GitRuntimeOptions
 ): Promise<string[]> {
-  const paths = changes.map(worktreeChangePath)
   const renames = changes.filter((change) => typeof change !== 'string')
+  const paths = changes.filter((change) => typeof change === 'string')
   const gitOptions = gitOptionsForWorktree(worktreePath, options)
-  const add = async (sources: string[]): Promise<string[]> => {
-    const selected = sources.length ? [...paths, ...sources] : paths
+  const sources = renames.length
+    ? await selectedRenameSources(
+        worktreePath,
+        changes.map(worktreeChangePath),
+        await getRepoRelativePrefix(worktreePath, options),
+        options,
+        renames,
+        'stage'
+      )
+    : []
+  if (paths.length) {
     await gitExecFileAsync(['add', '--pathspec-from-file=-', '--pathspec-file-nul'], {
       ...gitOptions,
-      stdin: encodeGitPathspecs(
-        selected.map((path) => literalPathspec(path, worktreePath, options))
-      ),
+      stdin: encodeGitPathspecs(paths.map((path) => literalPathspec(path, worktreePath, options))),
       beforeStart: renames.length
         ? () => checkRenamePaths(worktreePath, renames, sources, options)
         : undefined
     })
-    return selected
   }
   if (!renames.length) {
-    return add([])
+    return paths
   }
-  const prefix = await getRepoRelativePrefix(worktreePath, options)
-  const readSources = () =>
-    selectedRenameSources(worktreePath, paths, prefix, options, renames, 'stage')
-  const sources = await readSources()
-  try {
-    return await add(sources)
-  } catch (error) {
-    // A second writer can stage the deletion after status. Git rejects that whole add before writing.
-    const stderr = readGitCommandFailureStderr(error)?.trimEnd()
-    if (
-      !sources.length ||
-      !stderr?.startsWith("fatal: pathspec '") ||
-      !stderr.endsWith("' did not match any files")
-    ) {
-      throw error
-    }
-    const remaining = await readSources()
-    const before = new Set(sources)
-    if (remaining.length >= sources.length || remaining.some((path) => !before.has(path))) {
-      throw error
-    }
-    return add(remaining)
+
+  // An add pathspec would also stage a replacement file or an entire directory at the old name.
+  const pending = new Set(sources)
+  const destinations = new Map(
+    renames.map((move) => [`./${gitReportedPath(move.path, worktreePath, options)}`, move])
+  )
+  const update = ['update-index', '-z']
+  for (const args of bulkPathspecCommands(
+    update,
+    [...destinations.keys()],
+    worktreePath,
+    options,
+    (path) => path
+  )) {
+    const batch = args.slice(update.length).map((path) => destinations.get(path)!)
+    const removals = batch
+      .map(({ oldPath }) => gitReportedPath(oldPath, worktreePath, options))
+      .filter((path) => pending.has(path))
+    // Git updates the exact tracked destinations, then reads only deletions from stdin under the same index lock.
+    await gitExecFileAsync(removals.length ? [...args, '--force-remove', '--stdin'] : args, {
+      ...gitOptions,
+      ...(removals.length ? { stdin: encodeGitPathspecs(removals) } : {}),
+      beforeStart: () => checkRenamePaths(worktreePath, batch, removals, options)
+    })
   }
+  return paths
 }

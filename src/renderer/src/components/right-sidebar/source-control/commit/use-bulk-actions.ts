@@ -69,50 +69,6 @@ export function useSourceControlBulkActions({
   const { bulkStagePaths, bulkUnstagePaths } = useSelectedPaths(selectedKeys, flatEntriesByKey)
   const selectedKeySet = selectedKeys
 
-  const handleBulkStage = useCallback(async () => {
-    if (!worktreePath || isExecutingBulk || bulkStagePaths.length === 0) {
-      return
-    }
-    setIsExecutingBulk(true)
-    await runWithFinally(
-      async () => {
-        try {
-          const connectionId = sourceControlConnectionId(
-            sourceControlScope,
-            activeWorktreeId ?? null
-          )
-          await bulkStageRuntimeGitPaths(
-            {
-              // Route staging through workspace ownership rather than focused runtime.
-              target: requireGitOwnerTarget(activeRepoTarget),
-              worktreeId: activeWorktreeId,
-              worktreePath,
-              connectionId
-            },
-            selectedWorktreeChanges(bulkStagePaths, grouped.unstaged)
-          )
-          await refreshActiveGitStatusAfterMutation()
-          clearSelection()
-        } catch (error) {
-          reportBulkMutationFailure(error)
-        }
-      },
-      () => {
-        setIsExecutingBulk(false)
-      }
-    )
-  }, [
-    activeRepoTarget,
-    worktreePath,
-    bulkStagePaths,
-    grouped.unstaged,
-    clearSelection,
-    activeWorktreeId,
-    isExecutingBulk,
-    refreshActiveGitStatusAfterMutation,
-    sourceControlScope
-  ])
-
   const handleBulkUnstage = useCallback(async () => {
     if (!worktreePath || isExecutingBulk || bulkUnstagePaths.length === 0) {
       return
@@ -162,6 +118,7 @@ export function useSourceControlBulkActions({
       if (!worktreePath || isExecutingBulk || (paths.length === 0 && !scope)) {
         return
       }
+      const changes = scope ? [] : selectedWorktreeChanges(paths, grouped.unstaged)
       setIsExecutingBulk(true)
       await runWithFinally(
         async () => {
@@ -175,11 +132,15 @@ export function useSourceControlBulkActions({
             }
             await (scope
               ? stageRuntimeGitWorktreeScope(context, scope)
-              : bulkStageRuntimeGitPaths(context, selectedWorktreeChanges(paths, grouped.unstaged)))
+              : bulkStageRuntimeGitPaths(context, changes))
             await refreshActiveGitStatusAfterMutation()
             clearSelection()
           } catch (error) {
             reportBulkMutationFailure(error)
+            // Mixed selections and long lists of moves can span multiple index writes.
+            if (changes.some((change) => typeof change !== 'string')) {
+              await refreshActiveGitStatusAfterMutation().catch(() => undefined)
+            }
           }
         },
         () => {
@@ -197,6 +158,11 @@ export function useSourceControlBulkActions({
       refreshActiveGitStatusAfterMutation,
       worktreePath
     ]
+  )
+
+  const handleBulkStage = useCallback(
+    () => stagePaths(bulkStagePaths),
+    [bulkStagePaths, stagePaths]
   )
 
   const handleStageAllPaths = useCallback(

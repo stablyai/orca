@@ -30,3 +30,22 @@ export function selectedWorktreeChanges(
 export function worktreeChangePath(change: GitWorktreeChange): string {
   return typeof change === 'string' ? change : change.path
 }
+
+type GitStageParams = { filePaths: GitWorktreeChange[]; renames?: GitUnstagedRename[] }
+
+export function gitStageParams(changes: GitWorktreeChange[]): GitStageParams {
+  const renames = changes.filter((change) => typeof change !== 'string')
+  // Keep legacy destinations unless an older host would turn a literal backslash into a separator.
+  if (!renames.length || renames.some(({ path }) => path.includes('\\'))) {
+    return { filePaths: changes }
+  }
+  return { filePaths: changes.map(worktreeChangePath), renames }
+}
+
+export function stageRequestChanges({ filePaths, renames }: GitStageParams): GitWorktreeChange[] {
+  if (!renames?.length) {
+    return filePaths
+  }
+  const byPath = new Map(renames.map((rename) => [rename.path, rename]))
+  return filePaths.map((path) => (typeof path === 'string' ? (byPath.get(path) ?? path) : path))
+}

@@ -1,3 +1,4 @@
+import { stageRequestChanges } from '../../../../../../shared/git/paths/git-worktree-change'
 import { GIT_STATUS_METHODS } from './git-status-methods'
 import { GIT_COMMIT_ACTION_METHODS } from './git-commit-action-methods'
 import { defineMethod } from '../../../core'
@@ -227,7 +228,7 @@ export const GIT_METHODS = [
     share: 'not-shared',
     params: GitBulkStage,
     handler: async (params, { runtime }) =>
-      runtime.bulkStageRuntimeGitPaths(params.worktree, params.filePaths, params.scope)
+      runtime.bulkStageRuntimeGitPaths(params.worktree, stageRequestChanges(params), params.scope)
   }),
   defineMethod({
     name: 'git.resolveConflict',

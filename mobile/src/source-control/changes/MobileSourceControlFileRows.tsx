@@ -1,4 +1,7 @@
-import { worktreeChange } from '../../../../src/shared/git/paths/git-worktree-change'
+import {
+  gitStageParams,
+  worktreeChange
+} from '../../../../src/shared/git/paths/git-worktree-change'
 import type { ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
@@ -174,7 +177,7 @@ export function ChangeFileRow({
     const target = worktreeChange(item)
     void (typeof target === 'string'
       ? runGitAction(item.stageActionId, 'git.stage', { filePath: target })
-      : runGitAction(item.stageActionId, 'git.bulkStage', { filePaths: [target] }))
+      : runGitAction(item.stageActionId, 'git.bulkStage', gitStageParams([target])))
   }
   const unstage = () => {
     const filePaths = getUnstageablePaths([item])

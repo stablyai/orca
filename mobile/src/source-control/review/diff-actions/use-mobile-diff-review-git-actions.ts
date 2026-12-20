@@ -1,4 +1,7 @@
-import { worktreeChange } from '../../../../../src/shared/git/paths/git-worktree-change'
+import {
+  gitStageParams,
+  worktreeChange
+} from '../../../../../src/shared/git/paths/git-worktree-change'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
@@ -66,7 +69,7 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
           const bulk = method === 'git.stage' ? reviewGitBulkStage : reviewGitBulkUnstage
           const response = await bulk.request(client, {
             worktree: `id:${worktreeId}`,
-            filePaths: method === 'git.stage' ? [change] : filePaths
+            ...(method === 'git.stage' ? gitStageParams([change]) : { filePaths })
           })
           interpretOrThrowRefusalMessage(() => bulk.interpret(response), failureMessage)
         } else {

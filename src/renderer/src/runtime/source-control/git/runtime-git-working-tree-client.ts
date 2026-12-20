@@ -1,4 +1,7 @@
-import type { GitWorktreeChange } from '../../../../../shared/git/paths/git-worktree-change'
+import {
+  type GitWorktreeChange,
+  gitStageParams
+} from '../../../../../shared/git/paths/git-worktree-change'
 import {
   requireGitStageWorktreeScopeReceipt,
   type GitStageWorktreeScope
@@ -86,7 +89,7 @@ export async function bulkStageRuntimeGitPaths(
   await callRuntimeRpc(
     target,
     'git.bulkStage',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePaths },
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...gitStageParams(filePaths) },
     { timeoutMs: 15_000 }
   )
 }

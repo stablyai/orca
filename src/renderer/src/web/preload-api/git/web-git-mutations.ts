@@ -1,4 +1,7 @@
-import type { GitWorktreeChange } from '../../../../../shared/git/paths/git-worktree-change'
+import {
+  type GitWorktreeChange,
+  gitStageParams
+} from '../../../../../shared/git/paths/git-worktree-change'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import type { ConflictResolution } from '../../../../../shared/source-control/listing/source-control-entry-actions'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
@@ -30,7 +33,10 @@ export async function mutateGitPaths(
   filePaths: GitWorktreeChange[]
 ): Promise<void> {
   const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-  await callRuntimeResult(method, { worktree: toRuntimeWorktreeSelector(worktree.id), filePaths })
+  await callRuntimeResult(method, {
+    worktree: toRuntimeWorktreeSelector(worktree.id),
+    ...(method === 'git.bulkStage' ? gitStageParams(filePaths) : { filePaths })
+  })
 }
 
 export async function resolveGitConflict(
