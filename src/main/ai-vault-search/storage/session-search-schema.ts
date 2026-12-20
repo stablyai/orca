@@ -143,6 +143,10 @@ const FILES_REPAIR_SQL =
     'codex_request_context_files_version',
     `sessions.agent = 'codex' AND (sessions.title LIKE '#%' OR sessions.title LIKE '<%')`
   ) +
+  sessionFilesRepairSql(
+    'codex_environment_context_files_version',
+    `sessions.agent = 'codex' AND sessions.title GLOB '<environment_context> <cwd>*'`
+  ) +
   // Claude titles taken from harness markup such as <command-name> or <local-command-caveat>.
   sessionFilesRepairSql(
     'claude_harness_title_files_version',

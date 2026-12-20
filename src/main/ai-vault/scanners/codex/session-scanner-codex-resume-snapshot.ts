@@ -61,6 +61,7 @@ export function codexParseStateSnapshot(state: CodexSessionParseState): unknown 
     },
     previousTotals: state.previousTotals,
     sawSessionMeta: state.sawSessionMeta,
+    inInitialContext: state.inInitialContext,
     historyMode: state.historyMode,
     titleSource: state.titleSource
   }
@@ -81,6 +82,7 @@ export function readCodexParseStateSnapshot(
     !accumulator ||
     !isUsage(previousTotals) ||
     typeof sawSessionMeta !== 'boolean' ||
+    (value.inInitialContext !== undefined && typeof value.inInitialContext !== 'boolean') ||
     !isNullableString(historyMode) ||
     (titleSource !== null && titleSource !== 'meta' && titleSource !== 'user')
   ) {
@@ -91,6 +93,7 @@ export function readCodexParseStateSnapshot(
     previousTotals,
     nonUserOrigin: null,
     sawSessionMeta,
+    inInitialContext: value.inInitialContext === true,
     historyMode,
     titleSource
   }
