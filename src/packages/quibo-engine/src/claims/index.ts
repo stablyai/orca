@@ -84,12 +84,17 @@ export function createClaimService(
         if (disabled.length > 0) {
           throw new EngineError('invalid', `Workflow ${ticket.workflow_name} is disabled`)
         }
-        const [machine] = await tx.query<{ run_agents: boolean; kind: Machine['kind'] }>(
-          'SELECT run_agents, kind FROM machines WHERE id = $1',
-          [machineId]
-        )
+        const [machine] = await tx.query<{
+          owner_id: Id
+          run_agents: boolean
+          kind: Machine['kind']
+        }>('SELECT owner_id, run_agents, kind FROM machines WHERE id = $1', [machineId])
         if (!machine) {
           throw new EngineError('not-found', `No machine ${machineId}`)
+        }
+        // The database says the same: a member claims only as a machine of their own.
+        if (actor.role === 'member' && actor.memberId && machine.owner_id !== actor.memberId) {
+          throw new EngineError('forbidden', 'This actor cannot claim for that machine')
         }
         if (!machine.run_agents) {
           throw new EngineError('forbidden', '"Run agents" is off on that machine')

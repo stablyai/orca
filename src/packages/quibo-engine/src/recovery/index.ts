@@ -202,6 +202,11 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
 
     stop,
     cancel: (actor, ticketId) => retire(actor, ticketId, 'Cancelled'),
-    remove: (actor, ticketId) => retire(actor, ticketId, 'Deleted')
+    remove: async (actor, ticketId) => {
+      if (actor.role === 'cloud-runner') {
+        throw new EngineError('forbidden', 'A cloud runner cannot delete tickets')
+      }
+      await retire(actor, ticketId, 'Deleted')
+    }
   }
 }
