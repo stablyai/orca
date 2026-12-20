@@ -5,7 +5,9 @@ import type {
   NativeChatTurnLifecycle
 } from '../../shared/native-chat/native-chat-types'
 import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat/native-chat-agent-support'
+import { readCodexHistoryBefore } from './transcript-discovery/codex-history-window'
 import {
+  inTipOrder,
   resolveTranscriptPageSource,
   type TranscriptPageRequest
 } from './transcript-discovery/transcript-page-source'
@@ -269,28 +271,37 @@ export async function readNativeChatTranscriptTail(
   if ('error' in source) {
     return source
   }
-  const { filePath } = source
   try {
     const result = await readNativeChatTranscriptTailFile(
-      filePath,
+      source.filePath,
       args.limit,
       decode,
       true,
-      args.beforeOffset,
+      source.endOffset,
       decodeLifecycle,
       signal,
       undefined,
       args.sourceOrder
     )
+    const older =
+      !result.hasMore && args.sourceOrder && args.followCodexContinuation
+        ? await readCodexHistoryBefore(
+            readNativeChatTranscriptTailFile,
+            source,
+            args.limit - result.messages.length,
+            decode,
+            signal
+          )
+        : null
     signal?.throwIfAborted()
     return {
-      messages: result.messages,
+      messages: [...(older?.messages ?? []), ...inTipOrder(result.messages, source)],
       // Historical pages cannot rewind live lifecycle; only the current tail describes present turn state.
       ...(args.beforeOffset === undefined && result.lifecycle
         ? { lifecycle: result.lifecycle }
         : {}),
-      hasMore: result.hasMore,
-      beforeOffset: result.beforeOffset
+      hasMore: older?.hasMore ?? result.hasMore,
+      beforeOffset: older?.messages[0]?.transcriptOrder ?? result.beforeOffset - source.shift
     }
   } catch (error) {
     signal?.throwIfAborted()

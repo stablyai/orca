@@ -56,12 +56,19 @@ function createRuntimeNativeChatTransport(environmentId: string): NativeChatSess
   const target: RuntimeClientTarget = { kind: 'environment', environmentId }
 
   return {
-    readSession: async (agent, sessionId, limit, transcriptPath) => {
+    readSession: async (agent, sessionId, limit, transcriptPath, options) => {
       try {
         const result = await callRuntimeRpc<unknown>(
           target,
           'nativeChat.readSession',
-          { agent, sessionId, limit, transcriptPath, capabilities: { transcriptSourceOrder: 1 } },
+          {
+            agent,
+            sessionId,
+            limit,
+            transcriptPath,
+            beforeSource: options?.beforeSource,
+            capabilities: { transcriptSourceOrder: 1, transcriptContinuation: 1 }
+          },
           { timeoutMs: 15_000 }
         )
         return parseRuntimeNativeChatReadSessionResult(result)
@@ -110,7 +117,11 @@ function createRuntimeNativeChatTransport(environmentId: string): NativeChatSess
                 sessionId,
                 transcriptPath,
                 limit,
-                capabilities: { transcriptPending: 1, transcriptSourceOrder: 1 }
+                capabilities: {
+                  transcriptPending: 1,
+                  transcriptSourceOrder: 1,
+                  transcriptContinuation: 1
+                }
               },
               timeoutMs: 15_000
             },

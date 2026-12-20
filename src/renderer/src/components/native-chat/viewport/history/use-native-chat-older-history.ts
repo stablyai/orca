@@ -15,6 +15,7 @@ import {
   hasMoreNativeChatHistory,
   NATIVE_CHAT_PAGE,
   nativeChatHistoryCursor,
+  nativeChatTranscriptTip,
   nativeChatLiveTailJoinsBase,
   nextNativeChatLimit,
   type NativeChatOlderPageResult
@@ -98,14 +99,26 @@ export function useNativeChatOlderHistory({
       transcriptEpochRef.current === requestEpoch
 
     // Grows the whole window from EOF; repairs live-tail gaps and serves routes without row cursors.
-    const reread = (): Promise<NativeChatOlderPageResult> =>
-      transport
-        .readSession(agent, sessionId, nextLimit, transcriptPath ?? undefined, USER_PAGING)
+    const reread = (): Promise<NativeChatOlderPageResult> => {
+      const base = heldRef.current.phase === 'ready' ? heldRef.current.messages[0] : undefined
+      const pinned = base ?? liveTailRef.current.list[0]
+      return transport
+        .readSession(agent, sessionId, nextLimit, transcriptPath ?? undefined, {
+          ...USER_PAGING,
+          beforeSource: pinned?.transcriptSource
+        })
         .then((result): NativeChatOlderPageResult => {
           if (!isCurrent()) {
             return 'superseded'
           }
           if (!result || 'error' in result) {
+            return 'failed'
+          }
+          // A route that cannot pin may answer from another file, whose rows cannot join the live tail.
+          if (
+            pinned &&
+            nativeChatTranscriptTip(result.messages[0]) !== nativeChatTranscriptTip(pinned)
+          ) {
             return 'failed'
           }
           limitRef.current = nextLimit
@@ -117,6 +130,7 @@ export function useNativeChatOlderHistory({
           setHasMore(more)
           return result.messages.length > loadedCount ? 'applied' : more ? 'unchanged' : 'exhausted'
         })
+    }
 
     // Reads one page strictly before the oldest held row, so cost stays flat with depth.
     const readPageBefore = (

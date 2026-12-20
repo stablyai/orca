@@ -73,7 +73,7 @@ export type ResolveSessionFileOptions = {
   codexSessionsDirs?: string[]
   /** Codex only: a host store's `.jsonl.zst` counts when it holds no plain rollout. */
   includeCompressedCodex?: boolean
-  /** Only chat readers can reconstruct a paginated rollout from its active segment. */
+  /** Opt-in for chat readers that echo `transcriptSource`; everyone else keeps the original file. */
   followCodexContinuation?: boolean
   copilotSessionsDir?: string
   grokSessionsDir?: string
@@ -89,7 +89,6 @@ export type ResolveSessionFileOptions = {
 export function chatTranscriptOptions(options: ResolveSessionFileOptions) {
   return {
     ...options,
-    followCodexContinuation: true,
     includeCompressedCodex: options.includeCompressedCodex ?? true
   }
 }

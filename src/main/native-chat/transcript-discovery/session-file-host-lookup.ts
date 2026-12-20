@@ -30,6 +30,7 @@ export type HostSessionLookupOptions = {
   assertCurrent?: () => void
   includeCompressed?: boolean
   followCodexContinuation?: boolean
+  codexFileMatch?: (path: string) => boolean
 }
 
 export async function findHostSessionFile(
@@ -62,7 +63,8 @@ export async function findHostSessionFile(
     signal?.throwIfAborted()
     return findCopilotSessionTranscript(root, sessionId)
   }
-  const { fileMatchesId, directoryPredicate } = SESSION_FILE_ID_LAYOUTS[agent]
+  const { directoryPredicate, ...layout } = SESSION_FILE_ID_LAYOUTS[agent]
+  const fileMatchesId = options.codexFileMatch ?? layout.fileMatchesId
   const wanted = (id: string): boolean => id === sessionId
   const compressed = agent === 'codex' && options.includeCompressed === true
   // An id names one file, so the walk stops at the first match through its own abort reason.
@@ -139,7 +141,10 @@ export async function indexedCodexContinuation(
     }
     const file = await resolveLocalCodexRolloutFile(dirname(root), result.suffix, signal)
     const metaId = await readCodexRolloutSessionMetaId(file, signal)
-    return metaId?.toLowerCase() === id ? file : null
+    if (metaId?.toLowerCase() !== id) {
+      return null
+    }
+    return file
   } catch {
     signal?.throwIfAborted()
     return null

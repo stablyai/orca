@@ -14,7 +14,11 @@ import type {
   NativeChatTranscriptSubscription,
   SubscribeNativeChatTranscriptArgs
 } from './transcript-watching/transcript-watch-contract'
-import { nativeChatLineDecoderForAgent } from './transcript-tail-reader'
+import {
+  nativeChatLineDecoderForAgent,
+  readNativeChatTranscriptTailFile
+} from './transcript-tail-reader'
+import { withCodexHistoryBefore } from './transcript-discovery/codex-history-window'
 import {
   WslTranscriptFsError,
   wslTranscriptFsRefusal
@@ -39,10 +43,17 @@ async function attemptInstall(
   if (!filePath) {
     return null
   }
+  const watched = await withCodexHistoryBefore(
+    readNativeChatTranscriptTailFile,
+    filePath,
+    decode,
+    args,
+    signal
+  )
   if (isZstdTranscriptPath(filePath)) {
-    return installCompressedTranscriptWatcher(filePath, decode, args, signal)
+    return installCompressedTranscriptWatcher(filePath, decode, watched, signal)
   }
-  const installed = await installTranscriptWatcher(filePath, decode, args, signal)
+  const installed = await installTranscriptWatcher(filePath, decode, watched, signal)
   if (signal?.aborted) {
     installed?.unsubscribe()
     signal.throwIfAborted()

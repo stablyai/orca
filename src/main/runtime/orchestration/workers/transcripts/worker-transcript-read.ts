@@ -81,7 +81,6 @@ export async function readWorkerTranscript(args: {
     filePath = await resolveSessionFilePath(args.agent, args.sessionId, {
       transcriptPath: args.transcriptPath,
       wslDistro: args.wslDistro,
-      followCodexContinuation: true,
       includeCompressedCodex: true
     })
   } catch {

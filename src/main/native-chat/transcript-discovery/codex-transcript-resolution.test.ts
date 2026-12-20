@@ -9,6 +9,7 @@ import { nativeChatLineDecoderForAgent } from '../transcript-decoding/transcript
 import { readZstdNativeChatTranscriptTailFile } from '../transcript-streaming/transcript-zstd-tail-reader'
 import { ZstdTranscriptSizeLimitError } from '../transcript-streaming/transcript-zstd-decompression'
 import { readNativeChatTranscriptTail } from '../transcript-tail-reader'
+import { subscribeNativeChatTranscript } from '../transcript-watch'
 import { installCompressedTranscriptWatcher } from '../transcript-watching/compressed-transcript-watcher'
 import { createCompressedFailureGuard } from '../transcript-watching/transcript-file-version'
 import { toHostReadableTranscriptPath } from './host-readable-transcript-path'
@@ -87,57 +88,130 @@ it('validates the thread ID past 64 KiB in an indexed Codex continuation', async
   }
 })
 
-it('keeps older pages on the file that issued the cursor after a continuation is indexed', async () => {
+it('pages one thread across its continuations and keeps issued cursors on their own file', async () => {
   const root = join(fs.realpathSync(mkDir()), 'sessions')
   const stem = `2026/12/06/rollout-2026-12-06T12-00-00-${ID}`
-  const suffix = `${stem}_019b1234-5678-7abc-def0-123456789abd.jsonl`
+  const [second, third] = ['d', 'e'].map((end) => `019b1234-5678-7abc-def0-123456789ab${end}`)
+  const original = join(root, `${stem}.jsonl`)
   fs.mkdirSync(join(root, '2026/12/06'), { recursive: true })
-  const meta = `${JSON.stringify({ type: 'session_meta', payload: { id: ID } })}\n`
-  write(join(root, `${stem}.jsonl`), meta + rollout(3, 'a'))
+  const meta = (base?: { thread_id: string; end_byte_offset: number }) =>
+    `${JSON.stringify({ type: 'session_meta', payload: { id: ID, history_base: base } })}\n`
+  const prefix = meta() + rollout(3, 'a')
+  write(original, prefix)
   const index = vi
     .spyOn(foreignReads, 'readCodexGoneRunRolloutFromWorker')
     .mockResolvedValue({ status: 'absent' })
   const tail = async (
     limit: number,
-    cursor: { beforeOffset?: number; beforeSource?: string } = {}
+    request: {
+      beforeOffset?: number
+      beforeSource?: string
+      followCodexContinuation?: boolean
+    } = {}
   ) => {
     const page = await readNativeChatTranscriptTail({
       agent: 'codex',
       sessionId: ID,
       codexSessionsDirs: [root],
       sourceOrder: true,
+      followCodexContinuation: true,
       limit,
-      ...cursor
+      ...request
     })
     if ('error' in page) {
       throw new Error(page.error)
     }
     return page
   }
+  const before = (page: Awaited<ReturnType<typeof tail>>) => ({
+    beforeOffset: page.beforeOffset,
+    beforeSource: page.messages[0].transcriptSource
+  })
+  const expectAscending = (messages: { transcriptOrder?: number }[]) => {
+    const orders = messages.map((message) => message.transcriptOrder!)
+    expect(orders).toEqual([...new Set(orders)].sort((a, b) => a - b))
+  }
   try {
     const first = await tail(2)
     expect(csv(first.messages)).toBe('q-2,a-2')
 
-    write(join(root, suffix), meta + rollout(3, 'b'))
+    const suffix = `${stem}_${second}.jsonl`
+    const secondFile =
+      meta({ thread_id: ID, end_byte_offset: Buffer.byteLength(prefix) }) + rollout(1, 'b')
+    write(join(root, suffix), secondFile)
+    // Written past the cut, so it is not part of the continued thread.
+    fs.appendFileSync(original, turn(9, 'late'))
     index.mockResolvedValue({ status: 'found', suffix })
-    const older = await tail(4, {
-      beforeOffset: first.beforeOffset,
-      beforeSource: first.messages[0].transcriptSource
-    })
-    expect(csv(older.messages)).toBe('q-0,a-0,q-1,a-1')
 
-    const fresh = await tail(2)
-    expect(csv(fresh.messages)).toBe('q-2,b-2')
-    // Equal offsets prove the cursor alone cannot tell the two files apart.
-    expect(fresh.beforeOffset).toBe(first.beforeOffset)
+    expect(csv((await tail(4, before(first))).messages)).toBe('q-0,a-0,q-1,a-1')
+    const offsetOnly = await tail(4, { beforeOffset: first.beforeOffset })
+    expect(csv(offsetOnly.messages)).toBe('q-0,a-0,q-1,a-1')
+    const legacy = await tail(2, { followCodexContinuation: false })
+    expect(csv(legacy.messages)).toBe('q-9,late-9')
+
+    const tip = await tail(2)
+    expect([csv(tip.messages), tip.hasMore]).toEqual(['q-0,b-0', true])
+    const joined = await tail(4)
+    expect([csv(joined.messages), joined.hasMore]).toEqual(['q-2,a-2,q-0,b-0', true])
+    expectAscending(joined.messages)
+
+    // The index loses the continuation: its cursors and pinned rereads still reach it.
     index.mockResolvedValue({ status: 'absent' })
-    await expect(
-      tail(4, {
-        beforeOffset: fresh.beforeOffset,
-        beforeSource: fresh.messages[0].transcriptSource
-      })
-    ).rejects.toThrow()
+    const rest = await tail(5, before(joined))
+    expect([csv(rest.messages), rest.hasMore]).toEqual(['q-0,a-0,q-1,a-1', false])
+    expectAscending([...rest.messages, ...joined.messages])
+    expect(csv((await tail(5, before(tip))).messages)).toBe('a-0,q-1,a-1,q-2,a-2')
+    const pinned = await tail(2, { beforeSource: joined.messages[0].transcriptSource })
+    expect(csv(pinned.messages)).toBe('q-0,b-0')
+
+    const thirdSuffix = `${stem}_${third}.jsonl`
+    const thirdBase = { thread_id: second, end_byte_offset: Buffer.byteLength(secondFile) }
+    write(join(root, thirdSuffix), meta(thirdBase) + rollout(1, 'c'))
+    index.mockResolvedValue({ status: 'found', suffix: thirdSuffix })
+    const all = await tail(6)
+    expect(csv(all.messages)).toBe('q-2,a-2,q-0,b-0,q-0,c-0')
+    expectAscending(all.messages)
+    expect(csv((await tail(4, before(all))).messages)).toBe('q-0,a-0,q-1,a-1')
+
+    await expect(tail(4, { ...before(joined), beforeSource: 'unissued' })).rejects.toThrow()
   } finally {
+    index.mockRestore()
+  }
+})
+
+it('opens a watch with the history its continuation follows and still tails the continuation', async () => {
+  const root = join(fs.realpathSync(mkDir()), 'sessions')
+  const stem = `2026/12/06/rollout-2026-12-06T12-00-00-${ID}`
+  const suffix = `${stem}_019b1234-5678-7abc-def0-123456789abd.jsonl`
+  fs.mkdirSync(join(root, '2026/12/06'), { recursive: true })
+  const meta = (base?: { thread_id: string; end_byte_offset: number }) =>
+    `${JSON.stringify({ type: 'session_meta', payload: { id: ID, history_base: base } })}\n`
+  const prefix = meta() + rollout(2, 'a')
+  write(join(root, `${stem}.jsonl`), prefix)
+  // Just rolled over: the continuation has no turn of its own yet.
+  write(join(root, suffix), meta({ thread_id: ID, end_byte_offset: Buffer.byteLength(prefix) }))
+  const index = vi
+    .spyOn(foreignReads, 'readCodexGoneRunRolloutFromWorker')
+    .mockResolvedValue({ status: 'found', suffix })
+  const snapshot = Promise.withResolvers<[string, boolean]>()
+  const appended = Promise.withResolvers<string>()
+  const subscription = await subscribeNativeChatTranscript({
+    agent: 'codex',
+    sessionId: ID,
+    codexSessionsDirs: [root],
+    followCodexContinuation: true,
+    sourceOrder: true,
+    initialLimit: 2,
+    debounceMs: 0,
+    onInitialSnapshot: (messages, hasMore) => snapshot.resolve([csv(messages), hasMore]),
+    onAppend: (messages) => messages.length > 0 && appended.resolve(csv(messages))
+  })
+  try {
+    expect(await snapshot.promise).toEqual(['q-1,a-1', true])
+    fs.appendFileSync(join(root, suffix), turn(5, 'b'))
+    expect(await appended.promise).toBe('q-5,b-5')
+  } finally {
+    subscription.unsubscribe()
     index.mockRestore()
   }
 })

@@ -12,7 +12,12 @@ import type {
 import type { NativeChatTranscriptPage } from '../../../../../src/shared/native-chat/transcript/streaming/native-chat-transcript-frames'
 import { buildNativeChatSubscriptionId } from '../../../../../src/shared/native-chat/transcript/streaming/native-chat-stream-unsubscribe'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { nativeChatSessionPageRead } from '../agent-session/mobile-native-chat-page-read-operations'
+import {
+  MAX_MESSAGES,
+  nativeChatSessionPageRead,
+  transcriptReadCapabilities,
+  nextPageWindow
+} from '../agent-session/mobile-native-chat-page-read-operations'
 import {
   applyMobileNativeChatStreamFrame,
   type MobileNativeChatStreamFrame
@@ -52,16 +57,6 @@ export type MobileNativeChatSession = MobileSessionItemPresentation & {
 }
 
 const INITIAL_LIMIT = 40
-const PAGE = 60
-const MAX_MESSAGES = 2000
-
-function nextPageWindow(limit: number, listLength: number) {
-  // Live output grows the list past the last read, so the next page counts from what is held.
-  const held = Math.max(limit, listLength)
-  const nextLimit = Math.min(held + PAGE, MAX_MESSAGES)
-  return nextLimit > held ? { nextLimit, pageLimit: nextLimit - held } : null
-}
-
 type ReadSessionResult =
   | (Pick<NativeChatTranscriptPage, 'messages'> &
       Partial<Pick<NativeChatTranscriptPage, 'hasMore' | 'beforeOffset'>>)
@@ -169,7 +164,7 @@ export function useMobileNativeChatSession(args: {
         limit: limitRef.current,
         // Use a distinct token per screen so another viewer cannot evict this host feed.
         subscriptionId: buildNativeChatSubscriptionId(agent, sessionId, randomV4Uuid()),
-        capabilities: { transcriptPending: 1, transcriptSourceOrder: 1 },
+        capabilities: { transcriptPending: 1, ...transcriptReadCapabilities(agent) },
         ...(transcriptPath ? { transcriptPath } : {}),
         ...(resumeAfter ? { resumeAfter } : {})
       },
@@ -278,8 +273,10 @@ export function useMobileNativeChatSession(args: {
           agent,
           sessionId,
           limit: beforeOffset === null ? nextLimit : pageLimit,
-          capabilities: { transcriptSourceOrder: 1 },
-          ...(beforeOffset === null ? {} : { beforeOffset, beforeSource }),
+          capabilities: transcriptReadCapabilities(agent),
+          ...(beforeOffset === null ? {} : { beforeOffset }),
+          // Without an offset this pins the reread to the file the live rows come from.
+          ...(beforeSource ? { beforeSource } : {}),
           ...(transcriptPath ? { transcriptPath } : {})
         },
         { timeoutMs, budgetSpansConnect: true }
