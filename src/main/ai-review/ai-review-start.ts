@@ -26,6 +26,8 @@ export type AiReviewRunRequest = {
   skipIfSameDiff?: boolean
 }
 
+const ALREADY_RUNNING = 'A review is already running in this workspace.'
+
 export type AiReviewStartResult = { run: AiReviewRunStatus; skipped?: true }
 
 // A snapshot's tree alone does not fix its diff: a base such as HEAD can move, so the patch is hashed
@@ -134,6 +136,14 @@ export async function startAiReview(
   ) {
     return { run: latest, skipped: true }
   }
+  // Refused now when already certain, so no snapshot is checked out for nothing; rechecked after it.
+  if (
+    isAiReviewRunActive(target.worktreeId) &&
+    !request.supersede &&
+    sameCheckout(latest, target.worktreeId, target.instanceId)
+  ) {
+    throw new Error(ALREADY_RUNNING)
+  }
   // Reviewers of a snapshot read its own files, never the live working tree.
   const snapshot = diff.treeOid
     ? await checkoutAiReviewSnapshot(target.cwd, diff.treeOid, target.gitOptions)
@@ -149,7 +159,7 @@ export async function startAiReview(
     const predecessor = !sameCheckout(active, target.worktreeId, target.instanceId)
     if ((!request.supersede && !predecessor) || !active) {
       await snapshot?.dispose()
-      throw new Error('A review is already running in this workspace.')
+      throw new Error(ALREADY_RUNNING)
     }
     cancelAiReviewRun(active.runId, target.worktreeId)
   }
