@@ -23,6 +23,7 @@ import {
   readGitBlobAtOidPath,
   readWorkingTreeFile
 } from './git-blob-read'
+import { readWorktreeRepoPrefix } from './git-blob-path-lookup'
 import {
   findContainingSubmodule,
   listSubmodulePaths,
@@ -238,6 +239,8 @@ async function loadDiff(
       ? blobConversion(worktreePath, options.oldPath, options)
       : conversion
 
+  // Start once per diff so both sides share one lookup without delaying working-tree reads.
+  const repoPrefix = readWorktreeRepoPrefix(worktreePath, options)
   try {
     if (staged) {
       // HEAD and index blobs are independent; read them concurrently.
@@ -247,9 +250,10 @@ async function loadDiff(
           'HEAD',
           options.oldPath ?? filePath,
           options,
-          leftConversion
+          leftConversion,
+          repoPrefix
         ),
-        readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
+        readGitBlobAtIndexPath(worktreePath, filePath, options, conversion, repoPrefix)
       ])
     } else {
       // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
@@ -257,8 +261,8 @@ async function loadDiff(
       const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
       blobs = await Promise.all([
         compareAgainstHead
-          ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
-          : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
+          ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion, repoPrefix)
+          : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion, repoPrefix),
         hostWorktreePath
           ? readWorkingTreeFile(
               joinWslUncGitPath(

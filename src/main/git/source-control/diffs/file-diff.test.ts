@@ -146,6 +146,55 @@ it.each([
   })
 })
 
+it('reads subdirectory blobs relative to the enclosing repository root', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const sub = join(dir, 'sub')
+  const git = (args: string[], cwd = dir) => gitExecFileAsync(args, { cwd })
+  await git(['init', '-q'])
+  await mkdir(sub, { recursive: true })
+  await writeFile(join(dir, 'package.json'), 'root-v1\n')
+  await writeFile(join(sub, 'package.json'), 'sub-v1\n')
+  await writeFile(join(sub, 'only-in-sub.ts'), 'only-v1\n')
+  await writeFile(join(sub, 'old.ts'), 'renamed-v1\n')
+  await git(['add', '-A'])
+  await commitFixture(git)
+
+  await writeFile(join(sub, 'package.json'), 'sub-v2\n')
+  await writeFile(join(sub, 'only-in-sub.ts'), 'only-v2\n')
+
+  expect(await getDiff(sub, 'package.json', false)).toMatchObject({
+    kind: 'text',
+    originalContent: 'sub-v1\n',
+    modifiedContent: 'sub-v2\n'
+  })
+  expect(await getDiff(sub, 'only-in-sub.ts', false)).toMatchObject({
+    kind: 'text',
+    originalContent: 'only-v1\n',
+    modifiedContent: 'only-v2\n'
+  })
+
+  await git(['add', '--', 'package.json'], sub)
+  await writeFile(join(sub, 'package.json'), 'sub-v3\n')
+  expect(await getDiff(sub, 'package.json', true)).toMatchObject({
+    kind: 'text',
+    originalContent: 'sub-v1\n',
+    modifiedContent: 'sub-v2\n'
+  })
+  expect(await getDiff(sub, 'package.json', false, true)).toMatchObject({
+    kind: 'text',
+    originalContent: 'sub-v1\n',
+    modifiedContent: 'sub-v3\n'
+  })
+
+  await git(['mv', 'old.ts', 'renamed.ts'], sub)
+  expect(await getDiff(sub, 'renamed.ts', true, false, { oldPath: 'old.ts' })).toMatchObject({
+    kind: 'text',
+    originalContent: 'renamed-v1\n',
+    modifiedContent: 'renamed-v1\n'
+  })
+})
+
 async function commitFixture(git: (args: string[]) => Promise<unknown>): Promise<void> {
   await git([
     '-c',
