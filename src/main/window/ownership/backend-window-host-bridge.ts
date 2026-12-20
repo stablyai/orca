@@ -95,9 +95,11 @@ export function createBackendWindowHostBridge(
       menuSourceRef?.clear()
     },
     onConnectedSync: (newBackend) => {
-      if (newBackend && !quitFrozen) {
-        openGeneration = 0
-      } else if (quitFrozen || openGeneration > 0) {
+      if (quitFrozen || openGeneration > 0) {
+        if (newBackend && !quitFrozen) {
+          openGeneration = 0
+        }
+        // Send the reset too, after any Quit calls queued while the new backend was starting.
         sendQuitFreeze(quitFrozen)
       }
     }
