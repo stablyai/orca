@@ -138,7 +138,9 @@ describe('a relayed request whose server is removed while it is prepared', () =>
   it('never watches the status of a server named like a removed one', async () => {
     const { registry, saved, namesake } = await savedWithNamesake()
     await removeEnvironment(registry, saved.id)
-    await activateRelayStatusOwner(registry, saved.id, () => true)
+    await expect(activateRelayStatusOwner(registry, saved.id, () => true)).rejects.toThrow(
+      'Unknown environment'
+    )
     expect(getRuntimeEnvironmentStatusSnapshot(namesake.id)).toBeNull()
   })
 })

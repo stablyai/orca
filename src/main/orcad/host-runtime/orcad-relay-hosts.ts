@@ -52,9 +52,9 @@ export function createOrcadRelayHosts(userDataPath: string): {
         listener(environmentId)
       }
     },
-    added: (environment) => {
+    added: async (environment, stillListed) => {
       if (isRelayableServer(environment)) {
-        void activateRelayStatusOwner(userDataPath, environment.id, () => live)
+        await activateRelayStatusOwner(userDataPath, environment.id, () => live && stillListed())
       }
     },
     // Its status owner and sockets would otherwise keep the removed pairing verified and connected.
@@ -109,6 +109,7 @@ function isRelayableServer(environment: KnownRuntimeEnvironment): boolean {
 /** What a desktop's runtime-environment handlers do for its saved servers, for a host that has none:
  *  - `added` sees each server new or paired again since the last read, so its status owner is
  *    active and a server coming back publishes contact: the relay then re-syncs its phones.
+ *    One that rejects is retried with backoff while that pairing stays listed.
  *  - `retire` ends the relay links of a server that left the listing or was paired again
  *    (`orca environment rm` / `add` only rewrite it). `removed` closes its connections, but only
  *    once the saved ids prove it deleted: an unreadable record is unlisted yet still saved.
@@ -120,7 +121,7 @@ export function watchSavedServers(deps: {
   readSavedIds: () => Promise<ReadonlySet<string> | null>
   onCatalogChanged: PairedServerRelayHosts['onCatalogChanged']
   retire: (environmentId: string) => void
-  added: (environment: KnownRuntimeEnvironment) => void
+  added: (environment: KnownRuntimeEnvironment, stillListed: () => boolean) => Promise<void> | void
   removed: (environmentId: string) => void
 }): { noteResolved: (environmentId: string, revision?: number) => void; stop: () => void } {
   // Every pairing a link resolved that no read has reconciled yet, all kept: a server paired again
@@ -139,6 +140,32 @@ export function watchSavedServers(deps: {
   let requested = false
   let retryMs = 0
   let retryTimer: ReturnType<typeof setTimeout> | undefined
+  const addRetries = new Map<string, ReturnType<typeof setTimeout>>()
+  const add = async (environment: KnownRuntimeEnvironment, delayMs = 0): Promise<void> => {
+    const { id } = environment
+    const revision = pairingRevision(environment)
+    const stillListed = (): boolean => !stopped && listed.get(id) === revision
+    clearTimeout(addRetries.get(id))
+    try {
+      await deps.added(environment, stillListed)
+    } catch (error) {
+      console.warn('[orcad] Could not watch a saved server for the phone relay:', error)
+      if (stillListed()) {
+        const nextMs = nextRetryMs(delayMs)
+        const retry = (): void => {
+          if (stillListed()) {
+            void add(environment, nextMs)
+          }
+        }
+        clearTimeout(addRetries.get(id))
+        addRetries.set(id, setTimeout(retry, nextMs).unref())
+      }
+    }
+    // Removed while `added` was pending: close whatever it made after the removal closed the rest.
+    if (!stopped && !listed.has(id) && !unlisted.has(id)) {
+      deps.removed(id)
+    }
+  }
   const pass = async (): Promise<void> => {
     const checking = pending
     // Resolved during the read: checked by the next one.
@@ -180,7 +207,7 @@ export function watchSavedServers(deps: {
     for (const environment of saved) {
       unlisted.delete(environment.id)
       if (previous.get(environment.id) !== next.get(environment.id)) {
-        deps.added(environment)
+        void add(environment)
       }
     }
     await closeDeleted()
@@ -217,7 +244,7 @@ export function watchSavedServers(deps: {
           retryMs = 0
         } catch (error) {
           console.warn('[orcad] Could not read the saved servers for the phone relay:', error)
-          retryMs = Math.min(Math.max(FIRST_RETRY_MS, retryMs * 2), MAX_RETRY_MS)
+          retryMs = nextRetryMs(retryMs)
           clearTimeout(retryTimer)
           retryTimer = setTimeout(request, retryMs)
           retryTimer.unref?.()
@@ -242,9 +269,16 @@ export function watchSavedServers(deps: {
     stop: () => {
       stopped = true
       clearTimeout(retryTimer)
+      for (const timer of addRetries.values()) {
+        clearTimeout(timer)
+      }
       stopWatch?.()
     }
   }
+}
+
+function nextRetryMs(previousMs: number): number {
+  return Math.min(Math.max(FIRST_RETRY_MS, previousMs * 2), MAX_RETRY_MS)
 }
 
 /** The owner's lookup and its probes, retries included, never take a server named like the id. */
@@ -262,7 +296,8 @@ export function activateRelayStatusOwner(
   )
 }
 
-/** `live` is read after the owner resolves: a relay stopped meanwhile starts no status work. */
+/** `live` is read after the owner resolves: a relay stopped, or a server removed, meanwhile starts no
+ *  status work. */
 export async function activateStatusOwner(
   environmentId: string,
   owner: () => Promise<Pick<RuntimeHostStatusOwner, 'activate'>>,
@@ -271,12 +306,8 @@ export async function activateStatusOwner(
   if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
     return
   }
-  try {
-    const resolved = await owner()
-    if (live() && !isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
-      resolved.activate()
-    }
-  } catch (error) {
-    console.warn('[orcad] Could not watch a saved server for the phone relay:', error)
+  const resolved = await owner()
+  if (live() && !isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
+    resolved.activate()
   }
 }

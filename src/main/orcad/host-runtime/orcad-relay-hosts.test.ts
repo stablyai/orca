@@ -21,7 +21,9 @@ function start(
   let seeded = (): void => {}
   let listedIds: ReadonlySet<string> = new Set()
   const retire = vi.fn()
-  const added = vi.fn((environment: KnownRuntimeEnvironment) => environment.id)
+  const added = vi.fn(
+    async (_environment: KnownRuntimeEnvironment, _stillListed: () => boolean) => {}
+  )
   const removed = vi.fn()
   const watch = watchSavedServers({
     read: async () => {
@@ -81,7 +83,7 @@ describe('headless saved-server watch', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(hub.retire.mock.calls).toEqual([['build-box'], ['gpu-box']])
     expect(hub.removed.mock.calls).toEqual([['gpu-box']])
-    expect(hub.added.mock.results.map((result) => result.value)).toEqual([
+    expect(hub.added.mock.calls.map(([environment]) => environment.id)).toEqual([
       'build-box',
       'gpu-box',
       'ci-box',
@@ -144,7 +146,37 @@ describe('headless saved-server watch', () => {
     expect(hub.added).not.toHaveBeenCalled()
     hub.seeded()
     await vi.advanceTimersByTimeAsync(0)
-    expect(hub.added.mock.results.map((result) => result.value)).toEqual(['build-box'])
+    expect(hub.added.mock.calls.map(([environment]) => environment.id)).toEqual(['build-box'])
+    hub.watch.stop()
+  })
+
+  it('retries a status owner that failed to start, until the server is removed', async () => {
+    vi.useFakeTimers()
+    const hub = start([async () => [saved('build-box', 1)], async () => []])
+    hub.added.mockRejectedValue(new Error('not yet'))
+    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(hub.added).toHaveBeenCalledTimes(3)
+    hub.changed()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(hub.added).toHaveBeenCalledTimes(3)
+    hub.watch.stop()
+  })
+
+  it('closes what a status owner lookup made after its server was removed', async () => {
+    vi.useFakeTimers()
+    const hub = start([async () => [saved('build-box', 1)], async () => []])
+    let finishLookup = (): void => {}
+    hub.added.mockImplementation(() => new Promise<void>((resolve) => (finishLookup = resolve)))
+    await vi.advanceTimersByTimeAsync(0)
+    const [, stillListed] = hub.added.mock.calls[0]!
+    hub.changed()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(stillListed()).toBe(false)
+    hub.removed.mockClear()
+    finishLookup()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(hub.removed.mock.calls).toEqual([['build-box']])
     hub.watch.stop()
   })
 })
