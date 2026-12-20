@@ -36,17 +36,17 @@ describe('sendNativeChatTypedCommand requireEmptyInputLine', () => {
     expect(ptyInput.sendRuntimePtyInput).not.toHaveBeenCalled()
   })
 
-  it('types the command when the line reads empty', async () => {
+  it('types the command without a clearing Ctrl+U when the line reads empty', async () => {
     const handle = sendNativeChatTypedCommand('pty-empty-line', '/clear', preserveEmptyLine)
 
     await expect(handle.outcome).resolves.toBe('submitted')
     expect(ptyInput.sendRuntimePtyInputVerified).toHaveBeenCalledWith(
       'pty-empty-line',
-      '\x15',
+      '/',
       'driving',
       expect.objectContaining({ isCancelled: expect.any(Function) })
     )
-    expect(ptyInput.sendRuntimePtyInputVerified.mock.calls).toHaveLength('/clear'.length + 2)
+    expect(ptyInput.sendRuntimePtyInputVerified.mock.calls).toHaveLength('/clear'.length + 1)
   })
 
   it('does not clear on rejection for a require-empty send', async () => {
@@ -62,6 +62,12 @@ describe('sendNativeChatTypedCommand requireEmptyInputLine', () => {
     const handle = sendNativeChatTypedCommand('pty-reject-plain', '/clear')
 
     await expect(handle.outcome).resolves.toBe('not-submitted')
+    expect(ptyInput.sendRuntimePtyInputVerified).toHaveBeenCalledWith(
+      'pty-reject-plain',
+      '\x15',
+      'driving',
+      expect.objectContaining({ isCancelled: expect.any(Function) })
+    )
     expect(ptyInput.sendRuntimePtyInput).toHaveBeenCalledWith(
       'pty-reject-plain',
       expect.any(String),

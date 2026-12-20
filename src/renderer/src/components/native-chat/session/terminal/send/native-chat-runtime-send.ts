@@ -157,6 +157,8 @@ export function sendNativeChatTypedCommand(
       const typeCommand = (): void => {
         void typeAgentTuiCommand({
           command,
+          // Preserve mode proved the line empty on a possibly trimmed snapshot; never clear it with Ctrl+U.
+          clearFirst: options?.requireEmptyInputLine !== true,
           signal: controller.signal,
           write: async (key) => {
             if (isCancelled()) {
