@@ -2,6 +2,7 @@
 
 import { mkdir, readFile, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { isOsBackedCredentialProtectionRequired } from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
@@ -37,7 +38,11 @@ export async function saveAntigravityChatApiKey(apiKey: string): Promise<void> {
   }
   const store = getSecretStore()
   // Never write the key unsealed or weakly sealed; the environment variable remains the alternative.
-  if (!store.isEncryptionAvailable() || store.describeProtectionGap() !== null) {
+  if (
+    !store.isEncryptionAvailable() ||
+    store.describeProtectionGap() !== null ||
+    (isOsBackedCredentialProtectionRequired() && store.mockKeychain?.() === true)
+  ) {
     throw new Error(
       "This host can't encrypt saved keys. Set GEMINI_API_KEY in your shell or in Antigravity's environment variables instead."
     )

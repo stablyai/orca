@@ -1,5 +1,6 @@
 import { readFileSync, rmSync } from 'node:fs'
 import type { BrowserPasswordEntrySummary } from '../../shared/browser/passwords/browser-passwords-types'
+import { isOsBackedCredentialProtectionRequired } from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import { translateMain } from '../i18n/main-i18n'
@@ -81,7 +82,18 @@ export function browserPasswordProtectionFailure(): BrowserPasswordStoreFailure 
     return browserPasswordsUnavailable(encryptionUnavailableMessage())
   }
   const gap = store.describeProtectionGap()
-  return gap === null ? null : browserPasswordsUnavailable(gap)
+  if (gap !== null) {
+    return browserPasswordsUnavailable(gap)
+  }
+  if (isOsBackedCredentialProtectionRequired() && store.mockKeychain?.() === true) {
+    return browserPasswordsUnavailable(
+      translateMain(
+        'browser.passwords.vault.mockKeychain',
+        'The OS keychain is a test mock sealed with a fixed password.'
+      )
+    )
+  }
+  return null
 }
 
 /** Whose value a ciphertext is. Sealed with it, so a value copied under another entry won't open. */

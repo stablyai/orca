@@ -98,12 +98,21 @@ export function assessSecretProtection(): SecretProtectionAssessment {
     }
   }
   // basic_text uses a built-in password: report the gap without stranding credentials by disabling sealing.
-  return readLinuxBackend() === 'basic_text'
-    ? {
-        level: 'obfuscated',
-        gap: 'Secrets are obfuscated with a built-in key, not protected by the OS keyring. Install and unlock gnome-keyring or kwallet, then restart Orca, to seal them properly.'
-      }
-    : { level: 'os', gap: null }
+  const linuxBackend = process.platform === 'linux' ? readLinuxBackend() : 'not-linux'
+  if (linuxBackend === 'basic_text') {
+    return {
+      level: 'obfuscated',
+      gap: 'Secrets are obfuscated with a built-in key, not protected by the OS keyring. Install and unlock gnome-keyring or kwallet, then restart Orca, to seal them properly.'
+    }
+  }
+  // An unknown or failed Linux backend probe must never be mislabeled as OS-keychain protection.
+  if (process.platform === 'linux' && linuxBackend === null) {
+    return {
+      level: 'unavailable',
+      gap: 'Orca could not determine which keyring backend this system uses, so secrets are not confirmed OS-keyring protected. Install and unlock gnome-keyring or kwallet, then restart Orca.'
+    }
+  }
+  return { level: 'os', gap: null }
 }
 
 function describeDesktop(): string {

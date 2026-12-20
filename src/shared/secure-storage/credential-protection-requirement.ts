@@ -32,9 +32,18 @@ export function _resetRequireOsBackedCredentialProtectionForTests(): void {
 export const CREDENTIAL_PROTECTION_REFUSAL_PREFIX =
   'Cannot save credential: OS-backed protection is required'
 
-/** True for errors this module refused a save with, so callers can show the cause instead of a generic failure. */
+/** True for errors this module refused a save with, including IPC-wrapped copies, so callers can show the cause. */
 export function isCredentialProtectionRefusal(error: unknown): boolean {
-  return error instanceof Error && error.message.startsWith(CREDENTIAL_PROTECTION_REFUSAL_PREFIX)
+  return credentialProtectionRefusalCause(error) !== null
+}
+
+/** The refusal text with any IPC/preload wrapping stripped; null when the error is not a refusal. */
+export function credentialProtectionRefusalCause(error: unknown): string | null {
+  if (!(error instanceof Error)) {
+    return null
+  }
+  const index = error.message.indexOf(CREDENTIAL_PROTECTION_REFUSAL_PREFIX)
+  return index === -1 ? null : error.message.slice(index)
 }
 
 export type CredentialSaveSealingDecision = {
@@ -56,16 +65,24 @@ export function resolveCredentialSaveSealing(
 ): CredentialSaveSealingDecision {
   const required = isOsBackedCredentialProtectionRequired()
   if (!hasSecretStore()) {
-    return required
-      ? { seal: false, refusal: refusalMessage('Host secret storage is not initialized') }
-      : { seal: false, refusal: null }
+    // A missing store is a startup bug either way: never let a save degrade to plaintext here.
+    return {
+      seal: false,
+      refusal: required
+        ? refusalMessage('Host secret storage is not initialized')
+        : 'SecretStore not initialized — call setSecretStore() during startup before reading or writing secrets'
+    }
   }
   const store = getSecretStore()
-  let available = false
+  let available: boolean
   try {
     available = store.isEncryptionAvailable(format)
-  } catch {
-    available = false
+  } catch (error) {
+    const detail =
+      error instanceof Error && error.message
+        ? error.message
+        : 'secret store availability check failed'
+    return { seal: false, refusal: required ? refusalMessage(detail) : detail }
   }
   if (!required) {
     return { seal: available, refusal: null }
@@ -99,6 +116,23 @@ function untrustedSealingDetail(
     return 'the secret store does not report OS-keychain sealing'
   }
   return store.describeProtectionGap() ?? 'OS keychain encryption is unavailable on this system'
+}
+
+/** Explicit trusted OS-sealing right now: available, reports os-keychain, and is not a mock. Probe failures read as untrusted. */
+export function isTrustedOsBackedSealing(format?: SecretStoreFormat): boolean {
+  if (!hasSecretStore()) {
+    return false
+  }
+  const store = getSecretStore()
+  try {
+    return (
+      store.isEncryptionAvailable(format) &&
+      store.describeSealing?.().kind === 'os-keychain' &&
+      store.mockKeychain?.() !== true
+    )
+  } catch {
+    return false
+  }
 }
 
 /** Refuses a credential save before any file is touched when OS-backed protection is required but sealing is not trusted. */

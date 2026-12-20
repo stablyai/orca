@@ -1,5 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { app } from 'electron'
+import { isOsBackedCredentialProtectionRequired } from '../../../shared/secure-storage/credential-protection-requirement'
 import { guardedSafeStorage as safeStorage } from '../../host/safe-storage-availability'
 import {
   assessSecretProtection,
@@ -93,6 +95,15 @@ export class PluginSecretsStore {
   set(key: string, value: string): PluginSecretsResult<true> {
     if (!safeStorage.isEncryptionAvailable()) {
       return { ok: false, error: 'OS-backed encryption is unavailable; secret not stored' }
+    }
+    if (
+      isOsBackedCredentialProtectionRequired() &&
+      app?.commandLine?.hasSwitch?.('use-mock-keychain') === true
+    ) {
+      return {
+        ok: false,
+        error: 'OS-backed protection is required but the keychain is a test mock; secret not stored'
+      }
     }
     // Why: Linux basic_text seals with a built-in key, which is plaintext to anyone reading the file.
     if (pluginSecretsProtection().level === 'obfuscated') {

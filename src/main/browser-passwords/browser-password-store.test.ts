@@ -3,14 +3,21 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
+import {
+  _resetRequireOsBackedCredentialProtectionForTests,
+  setRequireOsBackedCredentialProtectionResolver
+} from '../../shared/secure-storage/credential-protection-requirement'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { BrowserPasswordStore } from './browser-password-store'
 
 const SEAL_PREFIX = 'sealed:'
 
-function installFakeSecretStore(options: { gap?: string | null; available?: boolean } = {}): void {
+function installFakeSecretStore(
+  options: { gap?: string | null; available?: boolean; mockKeychain?: boolean } = {}
+): void {
   setSecretStore({
     isEncryptionAvailable: () => options.available ?? true,
+    mockKeychain: () => options.mockKeychain ?? false,
     // Reversible but not plaintext, so a test can tell sealed bytes from raw ones.
     encryptString: (plain) => Buffer.from(SEAL_PREFIX + Buffer.from(plain).toString('hex')),
     decryptString: (cipher) => {
@@ -39,6 +46,7 @@ describe('BrowserPasswordStore', () => {
   })
 
   afterEach(() => {
+    _resetRequireOsBackedCredentialProtectionForTests()
     _resetSecretStoreForTests()
     removeTreeSync(dir)
   })
@@ -145,5 +153,16 @@ describe('BrowserPasswordStore', () => {
     const reopened = newStore()
     expect(reopened.getPassword(evilId)).toMatchObject({ ok: false, reason: 'unavailable' })
     expect(reopened.getPassword(bankId)).toEqual({ ok: true, value: 'bank-pw' })
+  })
+
+  it('refuses to save under a mock keychain only when OS-backed protection is required', () => {
+    installFakeSecretStore({ mockKeychain: true })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    expect(
+      newStore().add({ origin: 'https://a.test', username: 'u', password: 'p' })
+    ).toMatchObject({ ok: false, reason: 'unavailable' })
+
+    setRequireOsBackedCredentialProtectionResolver(() => false)
+    expect(newStore().add({ origin: 'https://a.test', username: 'u', password: 'p' }).ok).toBe(true)
   })
 })

@@ -5,6 +5,7 @@ import {
 } from '../credentials/credential-file-io'
 import { lstat, mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { isOsBackedCredentialProtectionRequired } from '../../shared/secure-storage/credential-protection-requirement'
 import {
   getSecretStore,
   type AsyncSecretProtectionAdapter,
@@ -155,7 +156,12 @@ async function ensureVaultProtection(
   // backend, whose built-in key leaves the file readable — and a store that cannot describe its
   // seal is treated as unsealed, per the SecretStore contract.
   const sealing = secrets.describeSealing?.()
-  if (!secrets.isEncryptionAvailable() || sealing?.kind === 'none' || !sealing) {
+  if (
+    !secrets.isEncryptionAvailable() ||
+    sealing?.kind === 'none' ||
+    !sealing ||
+    (isOsBackedCredentialProtectionRequired() && secrets.mockKeychain?.() === true)
+  ) {
     throw new Error(PROTECTION_UNAVAILABLE_ERROR)
   }
   return null

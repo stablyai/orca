@@ -7,12 +7,14 @@ import {
   DesktopSecretsUnsealResultSchema,
   type DesktopSecretsStatus
 } from '../../shared/backend/desktop-secrets-contract'
+import { setRequireOsBackedCredentialProtectionResolver } from '../../shared/secure-storage/credential-protection-requirement'
 import {
   setSecretStore,
   type SecretSealing,
   type SecretStore,
   type SecretStoreFormat
 } from '../../shared/secure-storage/secret-store'
+import type { Store } from '../persistence/loading-store/store'
 
 export type DesktopSecretsControlCaller = (
   method: string,
@@ -109,6 +111,14 @@ export class DesktopBackendSecretStore implements SecretStore {
     }
     return this.status
   }
+}
+
+/** Backend startup skips main foundation, so register the same live requirement resolver here. */
+export function registerBackendOsBackedCredentialRequirement(store: Store): () => void {
+  setRequireOsBackedCredentialProtectionResolver(
+    () => store.getSettings().requireOsBackedCredentialProtection === true
+  )
+  return () => setRequireOsBackedCredentialProtectionResolver(null)
 }
 
 /** Query main's safeStorage status over the control port and install the backend SecretStore. */

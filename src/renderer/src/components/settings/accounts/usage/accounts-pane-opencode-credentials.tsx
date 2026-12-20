@@ -22,12 +22,13 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
   const [draft, setDraft] = useState('')
   const [credentialStatus, setCredentialStatus] = useState<OpenCodeCredentialStatus>('loading')
   const [protection, setProtection] = useState<SecretAtRestProtection | null>(null)
+  const [osSealed, setOsSealed] = useState(false)
   const [saveRefusal, setSaveRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const draftField = useRequiredField(draft)
   const statusReadGeneration = useRef(0)
   const configured = credentialStatus === true
-  const badge = getOpenCodeCredentialBadge(credentialStatus, protection)
+  const badge = getOpenCodeCredentialBadge(credentialStatus, protection, osSealed)
   useEffect(() => {
     let active = true
     const generation = statusReadGeneration.current
@@ -36,6 +37,7 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
         if (active && generation === statusReadGeneration.current) {
           setCredentialStatus(status.apiKeyConfigured)
           setProtection(status.apiKeyProtection)
+          setOsSealed(status.apiKeyOsSealed)
         }
       },
       () => {
@@ -60,6 +62,7 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
       statusReadGeneration.current += 1
       setCredentialStatus(status.apiKeyConfigured)
       setProtection(status.apiKeyProtection)
+      setOsSealed(status.apiKeyOsSealed)
       setDraft('')
       onSaved()
     } catch (error) {
@@ -113,7 +116,12 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
                       'auto.components.settings.AccountsPane.opencodeGo.apiKey.savedPlaintext',
                       'Saved · unencrypted'
                     )
-                  : t('auto.components.settings.AccountsPane.23afe8f226', 'Not saved')}
+                  : badge === 'saved-not-os-sealed'
+                    ? t(
+                        'auto.components.settings.AccountsPane.opencodeGo.apiKey.savedNotOsSealed',
+                        'Saved · not OS-sealed'
+                      )
+                    : t('auto.components.settings.AccountsPane.23afe8f226', 'Not saved')}
         </Badge>
       </div>
       <div className="flex gap-2">

@@ -728,7 +728,8 @@
         "saveFailed": "Could not save passwords: {{detail}}",
         "storageNotReady": "Secure storage is not ready.",
         "unreadable": "Saved passwords exist but could not be read.",
-        "unsealable": "Saved passwords exist but could not be decrypted on this device."
+        "unsealable": "Saved passwords exist but could not be decrypted on this device.",
+        "mockKeychain": "The OS keychain is a test mock sealed with a fixed password."
       }
     },
     "toolbar": {
@@ -10635,6 +10636,7 @@
               "unavailable": "Status unavailable",
               "savedSealed": "Saved · OS keychain sealed",
               "savedPlaintext": "Saved · unencrypted",
+              "savedNotOsSealed": "Saved · not OS-sealed",
               "retry": "Retry",
               "cancel": "Cancel",
               "9447604f08": "OpenCode Go API key"
@@ -13818,6 +13820,7 @@
         },
         "privacy": {
           "search": {
+            "3922051573": "data",
             "requireOsBackedTitle": "Require OS-backed protection for credentials",
             "requireOsBackedDescription": "Refuse to save credentials unless an OS keychain can seal them.",
             "requireOsBackedKeywordKeychain": "keychain",
@@ -13826,7 +13829,6 @@
             "requireOsBackedKeywordKeyring": "keyring",
             "requireOsBackedKeywordToken": "token",
             "requireOsBackedKeywordApiKey": "api key",
-            "3922051573": "data",
             "e8bc614a18": "disable",
             "d8191ae5ca": "environment variable",
             "94e04427f6": "env",

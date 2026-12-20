@@ -54,7 +54,7 @@ import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { installBackendWindowHost } from './backend-window-host'
-import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
+import * as desktopBackendSecrets from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
 import { configureBackendWslHostsGate, createBackendWslStartup } from './backend-wsl-startup'
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
@@ -80,9 +80,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   let activatedServices: BackendExposedCoreServices | undefined
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
-  // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
+  // Before any gate read take main's resolved WSL gate (backend-entry ignores inherited env); main skips its foundation here, so its WSL steps run at the store load.
   await configureBackendWslHostsGate(config)
-  // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
   setDesktopCoreWslStartup(createBackendWslStartup(config.paths.userData, progress))
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
@@ -128,7 +127,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
-        await prepareDesktopBackendSecrets(
+        await desktopBackendSecrets.prepareDesktopBackendSecrets(
           (method, params, signal) => control.call(method, params, signal),
           abortSignal
         )
@@ -161,6 +160,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   const store = activatedStore
   setNetworkProxySettingsSource(() => store.getSettings())
   registerCleanup(() => setNetworkProxySettingsSource(null))
+  registerCleanup(desktopBackendSecrets.registerBackendOsBackedCredentialRequirement(store))
   registerCleanup(installBackendJiraBridge(control, abortSignal))
   // Main's Chromium session runs relayed integration HTTP but starts from default settings in this mode.
   const { httpProxyUrl, httpProxyBypassRules } = store.getSettings()

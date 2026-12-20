@@ -8,8 +8,10 @@ import {
 import {
   _resetRequireOsBackedCredentialProtectionForTests,
   assertCredentialSaveAllowed,
+  credentialProtectionRefusalCause,
   isCredentialProtectionRefusal,
   isOsBackedCredentialProtectionRequired,
+  isTrustedOsBackedSealing,
   resolveCredentialSaveSealing,
   setRequireOsBackedCredentialProtectionResolver
 } from './credential-protection-requirement'
@@ -120,6 +122,74 @@ describe('resolveCredentialSaveSealing trust taxonomy', () => {
   it('keeps legacy availability-only behavior when the requirement is off', () => {
     install(fakeStore({ isEncryptionAvailable: () => false }), { kind: 'none', reason: 'x' }, false)
     expect(resolveCredentialSaveSealing()).toEqual({ seal: false, refusal: null })
+  })
+
+  it('fails closed on availability probe exceptions whether or not the requirement is on', () => {
+    const throwing = fakeStore({
+      isEncryptionAvailable: () => {
+        throw new Error('keyring probe exploded')
+      }
+    })
+    install(throwing, { kind: 'os-keychain' }, true)
+    const requiredDecision = resolveCredentialSaveSealing()
+    expect(requiredDecision.seal).toBe(false)
+    expect(requiredDecision.refusal).toContain('OS-backed protection is required')
+    expect(requiredDecision.refusal).toContain('keyring probe exploded')
+
+    install(throwing, { kind: 'os-keychain' }, false)
+    const offDecision = resolveCredentialSaveSealing()
+    expect(offDecision.seal).toBe(false)
+    expect(offDecision.refusal).toBe('keyring probe exploded')
+    expect(() => assertCredentialSaveAllowed()).toThrow('keyring probe exploded')
+  })
+
+  it('never resolves to a plaintext save when the secret store is missing', () => {
+    _resetSecretStoreForTests()
+    setRequireOsBackedCredentialProtectionResolver(() => false)
+    const offDecision = resolveCredentialSaveSealing()
+    expect(offDecision.seal).toBe(false)
+    expect(offDecision.refusal).toContain('not initialized')
+
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    const requiredDecision = resolveCredentialSaveSealing()
+    expect(requiredDecision.seal).toBe(false)
+    expect(requiredDecision.refusal).toContain('OS-backed protection is required')
+  })
+
+  it('recognizes IPC-wrapped refusals and extracts the unwrapped cause', () => {
+    const wrapped = new Error(
+      "Error invoking remote method 'opencodeGoCredentials:saveApiKey': Error: Cannot save credential: OS-backed protection is required but unavailable (no OS keyring)."
+    )
+    expect(isCredentialProtectionRefusal(wrapped)).toBe(true)
+    expect(credentialProtectionRefusalCause(wrapped)).toBe(
+      'Cannot save credential: OS-backed protection is required but unavailable (no OS keyring).'
+    )
+    expect(credentialProtectionRefusalCause(new Error('other'))).toBeNull()
+  })
+
+  it('isTrustedOsBackedSealing accepts only explicit non-mock os-keychain sealing', () => {
+    install(fakeStore(), { kind: 'os-keychain' }, false)
+    expect(isTrustedOsBackedSealing()).toBe(true)
+
+    install(fakeStore(), { kind: 'host-key', warning: 'w' }, false)
+    expect(isTrustedOsBackedSealing()).toBe(false)
+
+    install(fakeStore({ mockKeychain: () => true }), { kind: 'os-keychain' }, false)
+    expect(isTrustedOsBackedSealing()).toBe(false)
+
+    install(
+      fakeStore({
+        isEncryptionAvailable: () => {
+          throw new Error('probe failed')
+        }
+      }),
+      { kind: 'os-keychain' },
+      false
+    )
+    expect(isTrustedOsBackedSealing()).toBe(false)
+
+    _resetSecretStoreForTests()
+    expect(isTrustedOsBackedSealing()).toBe(false)
   })
 
   it('assertCredentialSaveAllowed throws identifiable refusals and passes trusted saves', () => {

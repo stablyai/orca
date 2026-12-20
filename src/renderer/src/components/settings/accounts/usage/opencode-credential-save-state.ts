@@ -1,5 +1,4 @@
-import { errorMessage } from '../../../../../../shared/errors/error-message'
-import { isCredentialProtectionRefusal } from '../../../../../../shared/secure-storage/credential-protection-requirement'
+import { credentialProtectionRefusalCause } from '../../../../../../shared/secure-storage/credential-protection-requirement'
 import type { SecretAtRestProtection } from '../../../../../../shared/secure-storage/secret-at-rest-protection'
 
 export type OpenCodeCredentialStatus = boolean | 'loading' | 'unavailable'
@@ -10,11 +9,13 @@ export type OpenCodeCredentialBadge =
   | 'not-saved'
   | 'saved-sealed'
   | 'saved-plaintext'
+  | 'saved-not-os-sealed'
 
-/** Actual at-rest protection wins over a generic saved state whenever a key exists. */
+/** Only an explicit trusted OS-sealed status earns the OS-keychain label; generic ciphertext does not. */
 export function getOpenCodeCredentialBadge(
   status: OpenCodeCredentialStatus,
-  protection: SecretAtRestProtection | null
+  protection: SecretAtRestProtection | null,
+  osSealed: boolean
 ): OpenCodeCredentialBadge {
   if (status === 'loading') {
     return 'checking'
@@ -25,10 +26,13 @@ export function getOpenCodeCredentialBadge(
   if (!status) {
     return 'not-saved'
   }
-  return protection === 'plaintext' ? 'saved-plaintext' : 'saved-sealed'
+  if (protection === 'plaintext') {
+    return 'saved-plaintext'
+  }
+  return protection === 'sealed' && osSealed ? 'saved-sealed' : 'saved-not-os-sealed'
 }
 
 /** The refusal cause when main refused the save for missing OS-backed protection; null for other failures. */
 export function getCredentialSaveRefusal(error: unknown): string | null {
-  return isCredentialProtectionRefusal(error) ? errorMessage(error) : null
+  return credentialProtectionRefusalCause(error)
 }

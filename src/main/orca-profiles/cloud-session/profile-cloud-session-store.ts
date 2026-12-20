@@ -90,12 +90,13 @@ function writeOrcaCloudSession(
   const cacheKey = orcaCloudSessionKey(profileId, userDataPath)
   const secrets = getSecretStore()
   // Checked at write time: the store can change while a remote sign-in waits on the browser.
-  const refusal =
-    resolveCredentialSaveSealing().refusal ?? (requireSealed ? sealedStorageRefusal(secrets) : null)
+  // The captured decision also selects the branch below; never re-probe between approval and write.
+  const decision = resolveCredentialSaveSealing()
+  const refusal = decision.refusal ?? (requireSealed ? sealedStorageRefusal(secrets) : null)
   if (refusal) {
     throw new OrcaCloudSessionStorageRefusedError(refusal)
   }
-  if (secrets.isEncryptionAvailable()) {
+  if (decision.seal) {
     const encrypted: PersistedEncryptedSession = {
       version: 1,
       format: sealedSessionFormat(secrets),

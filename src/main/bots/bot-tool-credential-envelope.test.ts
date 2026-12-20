@@ -8,7 +8,7 @@ import {
   setSecretStore,
   type SecretSealing
 } from '../../shared/secure-storage/secret-store'
-import { refuseUnsealedSecrets } from './bot-tool-credential-envelope'
+import { refuseUnsealedSecrets, sealEntry } from './bot-tool-credential-envelope'
 
 function installStore(available: boolean, sealing: SecretSealing): void {
   setSecretStore({
@@ -43,5 +43,47 @@ describe('refuseUnsealedSecrets OS-backed requirement', () => {
     installStore(false, { kind: 'none', reason: 'no OS keyring' })
     expect(() => refuseUnsealedSecrets(true)).toThrow('system keyring')
     expect(() => refuseUnsealedSecrets(false)).not.toThrow()
+  })
+
+  it('never seals plaintext when the probe flips available-then-unavailable after approval', () => {
+    let probes = 0
+    setSecretStore({
+      isEncryptionAvailable: () => {
+        probes += 1
+        return probes === 1
+      },
+      encryptString: (plaintext) => Buffer.from(plaintext, 'utf8'),
+      decryptString: (ciphertext) => ciphertext.toString('utf8'),
+      describeProtectionGap: () => null,
+      describeSealing: () => ({ kind: 'os-keychain' })
+    })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+
+    // Approval sees the trusted backend; the seal-time decision must not downgrade to plaintext.
+    expect(() => refuseUnsealedSecrets(true)).not.toThrow()
+    expect(() =>
+      sealEntry('folder', 'entry-1', { kind: 'headers', url: 'https://example.test', headers: {} })
+    ).toThrow('OS-backed protection is required')
+  })
+
+  it('never seals plaintext when the probe flips unavailable-then-available', () => {
+    let available = false
+    setSecretStore({
+      isEncryptionAvailable: () => available,
+      encryptString: (plaintext) => Buffer.from(`sealed:${plaintext}`, 'utf8'),
+      decryptString: (ciphertext) => ciphertext.toString('utf8'),
+      describeProtectionGap: () => (available ? null : 'no OS keyring'),
+      describeSealing: () =>
+        available ? { kind: 'os-keychain' } : { kind: 'none', reason: 'no OS keyring' }
+    })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    const entry = { kind: 'headers', url: 'https://example.test', headers: {} } as const
+
+    expect(() => refuseUnsealedSecrets(true)).toThrow('OS-backed protection is required')
+    expect(() => sealEntry('folder', 'entry-1', entry)).toThrow('OS-backed protection is required')
+
+    available = true
+    const sealed = sealEntry('folder', 'entry-1', entry)
+    expect(sealed.envelope.startsWith('sealed:')).toBe(true)
   })
 })

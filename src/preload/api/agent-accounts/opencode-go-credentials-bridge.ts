@@ -1,12 +1,29 @@
 import { ipcRenderer } from 'electron'
 import type { OpenCodeGoCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/opencode-go-credentials-status'
+import { credentialProtectionRefusalCause } from '../../../shared/secure-storage/credential-protection-requirement'
 import type { PreloadApi } from '../../api-types'
+
+/** Electron wraps handler errors, hiding the refusal prefix; restore it so the UI can offer Retry/Cancel. */
+async function invokeStatus(
+  channel: string,
+  ...args: unknown[]
+): Promise<OpenCodeGoCredentialsStatus> {
+  try {
+    return (await ipcRenderer.invoke(channel, ...args)) as OpenCodeGoCredentialsStatus
+  } catch (error) {
+    const cause = credentialProtectionRefusalCause(error)
+    if (cause) {
+      throw new Error(cause)
+    }
+    throw error
+  }
+}
 
 export const opencodeGoCredentialsApi = {
   getStatus: (): Promise<OpenCodeGoCredentialsStatus> =>
-    ipcRenderer.invoke('opencodeGoCredentials:getStatus'),
+    invokeStatus('opencodeGoCredentials:getStatus'),
   saveApiKey: (key: string): Promise<OpenCodeGoCredentialsStatus> =>
-    ipcRenderer.invoke('opencodeGoCredentials:saveApiKey', key),
+    invokeStatus('opencodeGoCredentials:saveApiKey', key),
   clearApiKey: (): Promise<OpenCodeGoCredentialsStatus> =>
-    ipcRenderer.invoke('opencodeGoCredentials:clearApiKey')
+    invokeStatus('opencodeGoCredentials:clearApiKey')
 } satisfies PreloadApi['opencodeGoCredentials']

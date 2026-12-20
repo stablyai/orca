@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { OpenCodeGoCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/opencode-go-credentials-status'
+import { isTrustedOsBackedSealing } from '../../../shared/secure-storage/credential-protection-requirement'
 import {
   clearOpenCodeGoApiKey,
   getOpenCodeGoApiKeyProtection,
@@ -16,9 +17,11 @@ type CredentialRateLimits = Pick<
 >
 
 async function getOpenCodeGoCredentialsStatus(): Promise<OpenCodeGoCredentialsStatus> {
+  const protection = await getOpenCodeGoApiKeyProtection()
   return {
     apiKeyConfigured: await hasOpenCodeGoApiKey(),
-    apiKeyProtection: await getOpenCodeGoApiKeyProtection()
+    apiKeyProtection: protection,
+    apiKeyOsSealed: protection === 'sealed' && isTrustedOsBackedSealing()
   }
 }
 
