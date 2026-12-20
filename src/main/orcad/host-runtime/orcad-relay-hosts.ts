@@ -126,18 +126,37 @@ export function watchSavedServers(deps: {
   added: (environment: KnownRuntimeEnvironment) => void
   removed: (environmentId: string) => void
 }): { noteResolved: (environmentId: string, revision?: number) => void; stop: () => void } {
-  let seen = new Map<string, number | undefined>()
+  // Every pairing a link resolved that no read has reconciled yet, all kept: a server paired again
+  // twice during one read must still retire the link on its first pairing.
+  let pending = new Map<string, Set<number | undefined>>()
   let listed = new Map<string, number>()
   // Unlisted, but not yet proven deleted.
   const unlisted = new Set<string>()
+  const notePending = (environmentId: string, revision: number | undefined): void => {
+    const revisions = pending.get(environmentId) ?? new Set()
+    revisions.add(revision)
+    pending.set(environmentId, revisions)
+  }
   let stopped = false
   let running = false
   let requested = false
   let retryMs = 0
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   const pass = async (): Promise<void> => {
-    const before = new Map(seen)
-    const saved = await deps.read()
+    const checking = pending
+    // Resolved during the read: checked by the next one.
+    pending = new Map()
+    let saved: readonly KnownRuntimeEnvironment[]
+    try {
+      saved = await deps.read()
+    } catch (error) {
+      for (const [environmentId, revisions] of checking) {
+        for (const revision of revisions) {
+          notePending(environmentId, revision)
+        }
+      }
+      throw error
+    }
     if (stopped) {
       return
     }
@@ -146,11 +165,11 @@ export function watchSavedServers(deps: {
     )
     // `listed` is the pairing last applied: a link that resolved the new one since can't hide
     // a re-pair from the links still on the old one.
-    for (const environmentId of new Set([...before.keys(), ...listed.keys()])) {
+    for (const environmentId of new Set([...checking.keys(), ...listed.keys()])) {
       const revision = next.get(environmentId)
       if (
         revision === undefined ||
-        (before.has(environmentId) && before.get(environmentId) !== revision) ||
+        [...(checking.get(environmentId) ?? [])].some((resolved) => resolved !== revision) ||
         (listed.has(environmentId) && listed.get(environmentId) !== revision)
       ) {
         deps.retire(environmentId)
@@ -159,9 +178,6 @@ export function watchSavedServers(deps: {
         unlisted.add(environmentId)
       }
     }
-    // Servers resolved during the read are checked against the next read.
-    const resolvedMeanwhile = [...seen].filter(([id, revision]) => before.get(id) !== revision)
-    seen = new Map([...next, ...resolvedMeanwhile])
     const previous = listed
     listed = next
     for (const environment of saved) {
@@ -220,8 +236,9 @@ export function watchSavedServers(deps: {
   return {
     // A read that starts after this checks it, even if the list never changes again.
     noteResolved: (environmentId, revision) => {
-      if (!seen.has(environmentId) || seen.get(environmentId) !== revision) {
-        seen.set(environmentId, revision)
+      const reconciled = listed.has(environmentId) && listed.get(environmentId) === revision
+      if (!reconciled && !pending.get(environmentId)?.has(revision)) {
+        notePending(environmentId, revision)
         request()
       }
     },

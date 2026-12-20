@@ -101,6 +101,22 @@ describe('headless saved-server watch', () => {
     hub.watch.stop()
   })
 
+  it('retires a server whose links resolved two pairings during one read', async () => {
+    vi.useFakeTimers()
+    let finishRead = (_list: KnownRuntimeEnvironment[]): void => {}
+    const hub = start([
+      () => new Promise((resolve) => (finishRead = resolve)),
+      async () => [saved('build-box', 2)]
+    ])
+    // One link opened on pairing 1, then the server was paired again and another opened on 2.
+    hub.watch.noteResolved('build-box', 1)
+    hub.watch.noteResolved('build-box', 2)
+    finishRead([saved('build-box', 2)])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(hub.retire.mock.calls).toEqual([['build-box']])
+    hub.watch.stop()
+  })
+
   it('keeps the connections of a server whose record is unreadable but still saved', async () => {
     vi.useFakeTimers()
     const hub = start(
