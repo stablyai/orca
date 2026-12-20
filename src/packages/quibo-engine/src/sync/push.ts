@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Actor, Database, Id, Queryable } from '../contracts'
+import { signedAuthor } from './signed-author'
 
 /** Two edits reached the same field; `kept` arrived first. */
 export type SyncConflict = {
@@ -172,7 +173,7 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> 
     return []
   }
   const conflicts: SyncConflict[] = []
-  let author: unknown = ENGINE
+  let author = ENGINE
   for (const { table_name: table, old_row: before, new_row: after } of changes) {
     if (table === 'messages') {
       await tx.query(
@@ -181,8 +182,9 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> 
         [JSON.stringify(after)]
       )
     } else if (table === 'events') {
-      author = after.author
-      await addEvent(tx, after)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: events.author is a NOT NULL Actor
+      author = await signedAuthor(tx, after.author as Actor)
+      await addEvent(tx, { ...after, author })
     } else if (table === 'goals') {
       conflicts.push(...(await saveGoal(tx, before, after)))
     } else if (table === 'milestones') {
@@ -201,7 +203,7 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> 
     await tx.query(
       `INSERT INTO events (id, ticket_id, author, type, data)
        VALUES ($1, $2, $3, 'ticket.conflict', $4)`,
-      [randomUUID(), ticketId, JSON.stringify(author), JSON.stringify(data)]
+      [randomUUID(), ticketId, JSON.stringify(await signedAuthor(tx, author)), JSON.stringify(data)]
     )
   }
   return conflicts

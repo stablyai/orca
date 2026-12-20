@@ -149,7 +149,10 @@ export function TicketActions({ ticketId }: { ticketId: string }) {
   const failed = read(ticketError)
   const offline = state?.online === false
   const disabled = offline || read(ticketActing) !== null
-  if (!actions || (!actions.launch && !actions.approvalId && actions.allowOnce.length === 0)) {
+  const offered =
+    actions &&
+    (actions.launch || actions.approvalId || actions.approvalBlocked || actions.allowOnce.length)
+  if (!actions || !offered) {
     return null
   }
   const { approvalId } = actions
@@ -193,6 +196,12 @@ export function TicketActions({ ticketId }: { ticketId: string }) {
           >{`Allow ${machine.name} once`}</Button>
         ))}
       </Row>
+      {actions.approvalBlocked ? (
+        <Text size="sm" tone="warning">
+          Approve or reject this from another computer that has Run agents off. This app signs in as
+          a runner, which cannot approve.
+        </Text>
+      ) : null}
       {offline ? (
         <Text muted size="sm">
           Offline: nothing can be changed or launched

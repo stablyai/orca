@@ -9,6 +9,7 @@ import {
   type Queryable
 } from '../contracts'
 import { syncDatabases } from '.'
+import { signedAuthor } from './signed-author'
 
 // One clock for every lease: the machines' own clocks may disagree.
 async function centralNow(db: Queryable): Promise<Date> {
@@ -24,7 +25,12 @@ export function createCentralClaimService(
   context: Pick<EngineContext, 'db' | 'events' | 'clock'>,
   central: Database
 ): ClaimService {
-  const claims = createClaimService({ ...context, db: central }, centralNow)
+  const events: EngineContext['events'] = {
+    ...context.events,
+    append: async (tx, event) =>
+      context.events.append(tx, { ...event, author: await signedAuthor(tx, event.author) })
+  }
+  const claims = createClaimService({ ...context, db: central, events }, centralNow)
 
   const online = async <T>(call: () => Promise<T>): Promise<T> => {
     try {

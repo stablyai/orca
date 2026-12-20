@@ -184,6 +184,10 @@ export function createMachineService(context: EngineContext): MachineService {
         }
         await tx.query('UPDATE machines SET run_agents = $2 WHERE id = $1', [machineId, runAgents])
         await record(tx, actor, 'machine.run-agents', { machineId, runAgents })
+        if (!runAgents) {
+          // Agents could read this token, so it must not come to speak for a person.
+          await tx.query('DELETE FROM machine_tokens WHERE machine_id = $1', [machineId])
+        }
         return toMachine({ ...row, run_agents: runAgents })
       })
     },

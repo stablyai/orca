@@ -4,6 +4,7 @@ import { TicketActions } from './worker-controls'
 
 const REASONS = {
   escalation: { label: 'Escalation', tone: 'warning' },
+  approval: { label: 'Approval needed', tone: 'accent' },
   spec: { label: 'Spec approval', tone: 'accent' },
   blocked: { label: 'Blocked', tone: 'neutral' }
 } as const

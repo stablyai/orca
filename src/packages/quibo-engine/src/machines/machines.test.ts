@@ -84,4 +84,14 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('machine tokens', () => {
       })
     }
   })
+
+  it('never turns a token agents could read into a person', async () => {
+    const machines = createMachineService(context)
+    const mini = await machines.register(omar, { name: 'mini', kind: 'computer' })
+    await machines.setRunAgents(omar, mini.id, true)
+    const { token } = await machines.issueToken(omar, mini.id)
+
+    await machines.setRunAgents(omar, mini.id, false)
+    expect(await createAuthenticator(context).authenticate(token)).toBeNull()
+  })
 })

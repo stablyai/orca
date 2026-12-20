@@ -3,7 +3,7 @@ import { sampleMode } from './sample-mode.mjs'
 
 const EMPTY = { organisation: null, workflows: [], machines: [], error: null }
 
-async function organisation(orca) {
+export async function organisation(orca) {
   const url = await orca.settings.get('engineUrl')
   try {
     return new URL(url).host || null
@@ -12,7 +12,7 @@ async function organisation(orca) {
   }
 }
 
-const safeMessage = (error) => (isEngineError(error) ? error.message : 'Cannot reach the engine')
+export const safeMessage = (error) => (isEngineError(error) ? error.message : 'Cannot reach the engine')
 
 /**
  * @param {import('orca/worker').OrcaWorker} orca

@@ -95,6 +95,13 @@
         "icon": "activity",
         "entry": "src/goals-panel.tsx",
         "ui": "components"
+      },
+      {
+        "id": "members",
+        "title": "Members",
+        "icon": "users",
+        "entry": "src/members-panel.tsx",
+        "ui": "components"
       }
     ],
     "settings": [
