@@ -65,6 +65,11 @@ describe('a pane restart resumes with the model the launch placed', () => {
     expect(restarted).toContain("'--system-prompt' '--' '--model' 'sonnet' '--' 'fix it'")
   })
 
+  it("restores the model when -m is only a positional after the agent's --", () => {
+    const recipe = storedRecipe({ agentArgs: '-- -m haiku', model: 'gpt-5.4' })
+    expect(withLaunchModelArgs(recipe)?.agentCommand).toBe("codex '-m' 'gpt-5.4' '--' '-m' 'haiku'")
+  })
+
   it('quotes and places it as cmd records the launch', () => {
     const recipe = storedRecipe({
       shell: 'cmd',

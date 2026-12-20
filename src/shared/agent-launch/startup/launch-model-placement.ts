@@ -36,7 +36,9 @@ export function launchModelRecipe(input: {
 }): LaunchModelRecipe | null {
   const { agent, resumeTokens, render, rawArgs } = input
   const model = agent === 'antigravity' ? [] : findSessionModelArgs(input.launchArgs, true)
-  if (!model.length || findSessionModelArgs(resumeTokens, true).length) {
+  // Only the agent's options can name a model; after its `--` a `-m` is a positional.
+  const options = resumeTokens.slice(0, agentArgTerminatorIndex(agent, resumeTokens))
+  if (!model.length || findSessionModelArgs(options, true).length) {
     return null
   }
   const modelText = render(model)
