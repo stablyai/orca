@@ -44,7 +44,12 @@ import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-accou
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
-import { agyAccountSearchText, agyAccountView, agyCurrentLabel } from './antigravity-account-view'
+import {
+  agyAccountSearchText,
+  agyAccountView,
+  agyCurrentLabel,
+  agyDescription
+} from './antigravity-account-view'
 import {
   AntigravityAgyAccountRows,
   type AntigravityAccountAction,
@@ -60,6 +65,7 @@ export function AntigravityAccountsSection({
   target,
   label,
   limits,
+  hostUsageError,
   accountUsage,
   inactiveReads,
   renameHostLabel,
@@ -72,6 +78,7 @@ export function AntigravityAccountsSection({
   target: AntigravityAccountTarget
   label: string
   limits?: Parameters<typeof agyAccountView>[1]
+  hostUsageError?: boolean
   accountUsage?: Parameters<typeof agyAccountView>[2]
   inactiveReads?: Parameters<typeof agyAccountView>[3]
   renameHostLabel: string | null
@@ -258,20 +265,7 @@ export function AntigravityAccountsSection({
 
   const finishingSignIn = useSignInRefresh(signIn, chats && shown, reread)
   useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', () => void reread())
-  const description = windowsHost
-    ? t(
-        'accounts.antigravity.descriptionWindows',
-        'Chats and agy share Google accounts. Switching changes the host’s default agy login. Chats can also use a Gemini API key or gcloud.'
-      )
-    : chats
-      ? t(
-          'accounts.antigravity.description',
-          'Chats and agy share Google accounts. Chats can also use a Gemini API key or gcloud.'
-        )
-      : t(
-          'accounts.antigravity.terminalDescription',
-          "Uses agy's own saved accounts. Switching applies to new agy sessions."
-        )
+  const description = agyDescription(t, windowsHost, chats)
 
   const view = agyAccountView(state, limits, accountUsage, inactiveReads)
   const login = state?.currentAccount
@@ -378,6 +372,7 @@ export function AntigravityAccountsSection({
         selectingId={selectingId}
         showSetup={showSetup}
         error={error}
+        hostUsageError={hostUsageError}
         busy={busy}
         windowsHost={windowsHost}
         run={(action, accountId) => void run(action, accountId)}

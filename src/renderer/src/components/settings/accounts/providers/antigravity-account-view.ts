@@ -11,6 +11,23 @@ import type {
   AntigravityAccountSummary
 } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 
+export function agyDescription(t: Translate, windowsHost: boolean, chats: boolean): string {
+  return windowsHost
+    ? t(
+        'accounts.antigravity.descriptionWindows',
+        'Chats and agy share Google accounts. Switching changes the host’s default agy login. Chats can also use a Gemini API key or gcloud.'
+      )
+    : chats
+      ? t(
+          'accounts.antigravity.description',
+          'Chats and agy share Google accounts. Chats can also use a Gemini API key or gcloud.'
+        )
+      : t(
+          'accounts.antigravity.terminalDescription',
+          "Uses agy's own saved accounts. Switching applies to new agy sessions."
+        )
+}
+
 export function agyAccountSearchText(account: AntigravityAccountSummary, fallback: string): string {
   return [account.displayName, account.email, account.subject, fallback, 'agy']
     .filter(Boolean)

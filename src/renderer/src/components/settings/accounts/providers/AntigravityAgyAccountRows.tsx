@@ -30,6 +30,7 @@ export function AntigravityAgyAccountRows({
   showCurrent = true,
   selectingId,
   error,
+  hostUsageError,
   busy,
   windowsHost,
   run,
@@ -45,6 +46,7 @@ export function AntigravityAgyAccountRows({
   showCurrent?: boolean
   selectingId?: string | null
   error: AntigravityAccountError | null
+  hostUsageError?: boolean
   busy: boolean
   windowsHost: boolean
   run: (action: AntigravityAccountAction, accountId?: string) => void
@@ -122,6 +124,15 @@ export function AntigravityAgyAccountRows({
       state.accounts.some((account) => account.id === state.activeAccountId))
   )
   const cards: React.ReactNode[] = []
+  if (hostUsageError) {
+    cards.push(
+      <p key="host-usage-error" className="text-xs">
+        <ActionError
+          message={t('auto.lib.rateLimits.errors.failedToLoadUsage', 'Failed to load usage data')}
+        />
+      </p>
+    )
+  }
   if (adc) {
     cards.push(
       <AccountCard

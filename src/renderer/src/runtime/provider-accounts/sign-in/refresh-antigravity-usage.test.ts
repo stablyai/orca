@@ -105,6 +105,7 @@ describe('refreshAntigravityUsage routing', () => {
       useProviderSummaryUsage({ runtime: 'host', label: 'host' }, false, null)
     )
     expect(hook.result.current.antigravity.limits).toBe(oldReading)
+    expect(hook.result.current.antigravity.hostUsageError).toBe(false)
     const forced = Promise.withResolvers<never>()
     mocks.readHostTarget.mockReturnValueOnce(forced.promise)
     mocks.readHostTarget.mockResolvedValue(null)
@@ -119,6 +120,7 @@ describe('refreshAntigravityUsage routing', () => {
       await Promise.resolve()
     })
     expect(hook.result.current.antigravity.limits).toBeNull()
+    expect(hook.result.current.antigravity.hostUsageError).toBe(false)
     await act(async () => {
       forced.reject(new Error('forced failed'))
       await Promise.resolve()
@@ -131,7 +133,26 @@ describe('refreshAntigravityUsage routing', () => {
       await vi.advanceTimersByTimeAsync(6000)
     })
     expect(hook.result.current.antigravity.limits).toBe(recovers ? freshReading : null)
+    expect(hook.result.current.antigravity.accountUsage).toEqual([])
+    expect(hook.result.current.antigravity.hostUsageError).toBe(!recovers)
     expect(mocks.readHostTarget).toHaveBeenCalledTimes(recovers ? 4 : 5)
+    if (!recovers) {
+      mocks.rateLimits.antigravityTarget = { runtime: 'host', wslDistro: null }
+      hook.rerender()
+      expect(hook.result.current.antigravity.hostUsageError).toBe(false)
+      mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+      await act(async () => {
+        hook.rerender()
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000)
+      })
+      expect(hook.result.current.antigravity.hostUsageError).toBe(true)
+      mocks.readHostTarget.mockResolvedValue({ reading: freshReading, accounts: [] })
+      await act(async () => requestHostAntigravityTarget(true))
+      expect(hook.result.current.antigravity.limits).toBe(freshReading)
+      expect(hook.result.current.antigravity.hostUsageError).toBe(false)
+    }
     hook.unmount()
     logged.mockRestore()
     vi.useRealTimers()
