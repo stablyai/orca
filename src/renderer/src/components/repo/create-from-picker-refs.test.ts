@@ -14,7 +14,13 @@ const getDefault = vi.fn(
       : { defaultBaseRef: null, remoteCount: 0, refusedWslDistro: 'Ubuntu' }
 )
 const search = vi.fn(
-  async (_host: string, _repo: string, _query: string, _limit: number, _options: unknown) => {
+  async (
+    _host: string,
+    _repo: string,
+    _query: string,
+    _limit: number,
+    _options: { wakeWslDistro?: boolean }
+  ) => {
     if (!running) {
       throw stopped
     }
@@ -48,4 +54,21 @@ it('keeps the last-known refs while the distro is stopped and wakes it only on R
   await waitFor(() => expect(reopened.result.current.refusedWslDistro).toBeNull())
   expect(getDefault.mock.calls.at(-1)?.[2]).toEqual({ wakeWslDistro: true })
   await waitFor(() => expect(search.mock.calls.at(-1)?.[4]).toEqual({ wakeWslDistro: true }))
+})
+
+it('drops the wake of a Retry whose search the picker closed before it ran', async () => {
+  running = false
+  const picker = renderHook((props: typeof pickerArgs) => useCreateFromPickerRefs(props), {
+    initialProps: { ...pickerArgs, repoId: 'repo-b' }
+  })
+  await waitFor(() => expect(picker.result.current.refusedWslDistro).not.toBeNull())
+  await waitFor(() => expect(picker.result.current.isSearching).toBe(false))
+
+  act(() => picker.result.current.retryStartingWslDistro())
+  picker.rerender({ ...pickerArgs, repoId: 'repo-b', open: false })
+  search.mockClear()
+  picker.rerender({ ...pickerArgs, repoId: 'repo-b', open: true })
+
+  await waitFor(() => expect(search).toHaveBeenCalled())
+  expect(search.mock.calls.every(([, , , , options]) => !options.wakeWslDistro)).toBe(true)
 })

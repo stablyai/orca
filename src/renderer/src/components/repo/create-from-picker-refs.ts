@@ -50,16 +50,22 @@ export function useCreateFromPickerRefs(args: {
   const [searchResults, setSearchResults] = React.useState<string[]>([])
   const [isSearching, setIsSearching] = React.useState(false)
   const [refusedWslDistro, setRefusedWslDistro] = React.useState<string | null>(null)
-  // Bumped by Retry; each read carries the wake until one with it settles.
+  // Retry's wake rides only the next dispatch of each read; a cancelled search drops it.
   const [wakeSeq, setWakeSeq] = React.useState(0)
-  const settledWakeSeq = React.useRef({ defaultRef: 0, search: 0 })
+  const wakeSeqRef = React.useRef(0)
+  // The Retry sequence each read still owes a wake to; null once dispatched or dropped.
+  const pendingWake = React.useRef<{ defaultRef: number | null; search: number | null }>({
+    defaultRef: null,
+    search: null
+  })
 
   React.useEffect(() => {
     if (!repoKey || !repoHostId) {
       return
     }
     let stale = false
-    const wakeWslDistro = wakeSeq > settledWakeSeq.current.defaultRef
+    const wakeWslDistro = pendingWake.current.defaultRef !== null
+    pendingWake.current.defaultRef = null
     setRefusedWslDistro(null)
     setDefaultBaseRef(lastKnownRefsByRepo.get(repoKey)?.defaultBaseRef ?? null)
     void getRuntimeRepoBaseRefDefault(repoHostId, repoId, { wakeWslDistro })
@@ -67,7 +73,6 @@ export function useCreateFromPickerRefs(args: {
         if (stale) {
           return
         }
-        settledWakeSeq.current.defaultRef = wakeSeq
         if (result.refusedWslDistro) {
           setRefusedWslDistro(result.refusedWslDistro)
           return
@@ -79,7 +84,6 @@ export function useCreateFromPickerRefs(args: {
         if (stale) {
           return
         }
-        settledWakeSeq.current.defaultRef = wakeSeq
         const distro = wslNotRunningRefusalDistro(error)
         if (distro) {
           setRefusedWslDistro(distro)
@@ -92,16 +96,26 @@ export function useCreateFromPickerRefs(args: {
 
   React.useEffect(() => {
     const trimmedQuery = query.trim()
+    const ownsWake = (): boolean =>
+      pendingWake.current.search !== null && pendingWake.current.search <= wakeSeq
     // List branches on empty queries too; minimum query length would hide nondefault branches without worktrees.
     if (!isRuntimeRepoRefSearchQueryWithinLimit(query) || !open || !repoKey || !repoHostId) {
+      if (ownsWake()) {
+        pendingWake.current.search = null
+      }
       setSearchResults([])
       setIsSearching(false)
       return
     }
     let stale = false
-    const wakeWslDistro = wakeSeq > settledWakeSeq.current.search
+    let dispatched = false
     setIsSearching(true)
     const timer = window.setTimeout(() => {
+      dispatched = true
+      const wakeWslDistro = ownsWake()
+      if (wakeWslDistro) {
+        pendingWake.current.search = null
+      }
       void searchRuntimeRepoBaseRefs(repoHostId, repoId, trimmedQuery, SEARCH_LIMIT, {
         wakeWslDistro
       })
@@ -109,7 +123,6 @@ export function useCreateFromPickerRefs(args: {
           if (stale) {
             return
           }
-          settledWakeSeq.current.search = wakeSeq
           if (!trimmedQuery) {
             rememberRefs(repoKey, { refs: results })
           }
@@ -120,7 +133,6 @@ export function useCreateFromPickerRefs(args: {
           if (stale) {
             return
           }
-          settledWakeSeq.current.search = wakeSeq
           const distro = wslNotRunningRefusalDistro(error)
           if (distro) {
             setRefusedWslDistro((current) => current ?? distro)
@@ -138,12 +150,19 @@ export function useCreateFromPickerRefs(args: {
     return () => {
       stale = true
       window.clearTimeout(timer)
+      if (!dispatched && ownsWake()) {
+        // Closed or retyped before the search ran: a later open is not that Retry.
+        pendingWake.current.search = null
+      }
     }
   }, [repoHostId, open, query, repoId, repoKey, wakeSeq])
 
   const retryStartingWslDistro = React.useCallback(() => {
+    const next = wakeSeqRef.current + 1
+    wakeSeqRef.current = next
+    pendingWake.current = { defaultRef: next, search: next }
     setRefusedWslDistro(null)
-    setWakeSeq((current) => current + 1)
+    setWakeSeq(next)
   }, [])
 
   return { defaultBaseRef, searchResults, isSearching, refusedWslDistro, retryStartingWslDistro }

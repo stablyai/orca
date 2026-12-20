@@ -27,6 +27,8 @@ import {
   type GitHubRepoExecOptions
 } from '../../repositories/github-api-repository'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
+import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { isWslDistroNotRunningRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 import { withSharedRemoteUrlReads } from '../../../git/remotes/remote-url-probe'
 import { isStableMissingGitRemoteError } from '../../../git/remotes/stable-missing-git-remote-error'
@@ -50,18 +52,33 @@ export async function getRepoSlug(
 }
 
 /**
- * The slug a view reads to show or match the repo (the new-workspace dialog, link previews): background
- * Git, so a stopped WSL distro answers unknown instead of starting (E9).
+ * The slug a view reads to show or match the repo (the new-workspace dialog, link previews): it
+ * never starts a stopped WSL distro (E9). A stopped distro answers unknown (null) before any Git,
+ * and the read itself is background Git.
  */
-export function getRepoSlugForView(
+export async function getRepoSlugForView(
   repoPath: string,
   connectionId?: string | null,
   options: HostedReviewExecutionOptions = {}
 ): Promise<GitHubApiRepository | null> {
-  return getRepoSlug(repoPath, connectionId, {
-    ...options,
-    localGitExecOptions: { ...options.localGitExecOptions, admissionTier: 'background' }
-  })
+  const read = (): Promise<GitHubApiRepository | null> =>
+    getRepoSlug(repoPath, connectionId, {
+      ...options,
+      localGitExecOptions: { ...options.localGitExecOptions, admissionTier: 'background' }
+    })
+  if (connectionId) {
+    return read()
+  }
+  try {
+    return await guardWslUncPathAccess(repoPath, read, {
+      wslDistro: options.localGitExecOptions?.wslDistro
+    })
+  } catch (error) {
+    if (isWslDistroNotRunningRefusal(error)) {
+      return null
+    }
+    throw error
+  }
 }
 
 export type RepoUpstreamProbe = {
