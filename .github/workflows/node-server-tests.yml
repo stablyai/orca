@@ -298,7 +298,7 @@ jobs:
             (github.event_name == 'pull_request' ||
             (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name))))) }}
           restore-windows-cache: ${{ !inputs.disable_cache && (inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-      # Overlap checkout/install with mobile_web_bundle; wait here only if the bundle isn't uploaded yet.
+      # A rerun can still see the previous artifact while the producer is replacing it.
       - name: Wait for mobile web bundle
         if: needs.changes.outputs.qualification != 'false'
         uses: actions/github-script@v8
@@ -307,7 +307,7 @@ jobs:
           retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
             const deadline = Date.now() + 15 * 60_000
-            const pollIntervalMs = 15_000
+            const pollIntervalMs = 10_000
             const maxTransientRetries = 5
             let consecutiveErrors = 0
             const isTransientError = (error) => {
@@ -344,10 +344,6 @@ jobs:
             while (Date.now() < deadline) {
               let jobs
               try {
-                const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
-                  ...context.repo, run_id: context.runId, per_page: 100
-                })
-                if (artifacts.some(a => a.name === 'orcad-mobile-web-bundle' && !a.expired)) return
                 jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
                   ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
                 })
@@ -361,12 +357,13 @@ jobs:
                 continue
               }
               const producer = jobs.find(j => j.name === 'mobile_web_bundle' || j.name.endsWith(' / mobile_web_bundle'))
-              if (producer && producer.status === 'completed' && producer.conclusion !== 'success') {
+              if (producer?.status === 'completed') {
+                if (producer.conclusion === 'success') return
                 throw new Error(`mobile_web_bundle failed (${producer.conclusion})`)
               }
               await new Promise(resolve => setTimeout(resolve, pollIntervalMs))
             }
-            throw new Error('Timed out waiting for orcad-mobile-web-bundle artifact.')
+            throw new Error('Timed out waiting for mobile_web_bundle to succeed.')
       - uses: actions/download-artifact@v8
         id: mobile-web-artifact
         if: needs.changes.outputs.qualification != 'false'
