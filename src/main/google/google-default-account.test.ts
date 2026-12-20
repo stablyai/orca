@@ -112,13 +112,11 @@ describe('the Google account used without --account', () => {
   })
 
   it('reads remaining accounts when the default-repair write is refused by the requirement', async () => {
-    await connect('a@acme.com', 1_000)
-    await connect('b@acme.com', 2_000)
-    await saveGoogleDefaultAccount('b@acme.com')
-    await removeGoogleAccount('b@acme.com')
-
     const previous = hasSecretStore() ? getSecretStore() : null
     try {
+      // Install the unavailable store before the fixtures so they save as readable plaintext;
+      // the shared sealing store's prefix would make the saved default unparseable here and
+      // the read would shortcut before ever attempting the repair.
       setSecretStore({
         isEncryptionAvailable: () => false,
         describeSealing: () => ({ kind: 'none', reason: 'no OS keyring' }),
@@ -126,6 +124,10 @@ describe('the Google account used without --account', () => {
         encryptString: (plaintext: string) => Buffer.from(plaintext, 'utf-8'),
         decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8')
       })
+      await connect('a@acme.com', 1_000)
+      await connect('b@acme.com', 2_000)
+      await saveGoogleDefaultAccount('b@acme.com')
+      await removeGoogleAccount('b@acme.com')
       setRequireOsBackedCredentialProtectionResolver(() => true)
       // The email-only repair is refused, but the remaining account still resolves.
       await expect(resolveGoogleDefaultAccount()).resolves.toBe('a@acme.com')
