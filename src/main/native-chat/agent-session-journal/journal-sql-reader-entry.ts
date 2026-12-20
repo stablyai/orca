@@ -103,7 +103,7 @@ function takeJournalReaderReplyCredit(
 
 try {
   db = new Database(workerData.filename, { readonly: true, fileMustExist: true, timeout: 5000 })
-  db.pragma('cache_size = -2048')
+  db.exec('PRAGMA cache_size = -2048; PRAGMA temp_store = MEMORY')
   if (String(db.pragma('journal_mode', { simple: true })).toLowerCase() !== 'wal') {
     throw new Error('journal SQL reader requires WAL mode')
   }

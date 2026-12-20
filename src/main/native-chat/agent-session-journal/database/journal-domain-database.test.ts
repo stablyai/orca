@@ -743,3 +743,30 @@ it('matches v1.4.286 fallback results and index plans for usage-limit and outlin
   expect(outlineSql).not.toContain('journal_items_send_place')
   prepareSpy.mockRestore()
 })
+
+it('uses memory temp_store for writable and future-schema read-only domain databases', () => {
+  const dir = directory()
+  const writable = open(join(dir, 'writable.db'))
+  expect(Number(writable.pragma('temp_store', { simple: true }))).toBe(2)
+  writable.exec(`
+    BEGIN IMMEDIATE;
+    SAVEPOINT journal_command;
+    INSERT INTO agent_session_store_meta(key, value) VALUES('temp-store-check', 'ok');
+    RELEASE journal_command;
+    COMMIT;
+  `)
+  expect(
+    writable
+      .prepare("SELECT value FROM agent_session_store_meta WHERE key = 'temp-store-check'")
+      .get()
+  ).toEqual({ value: 'ok' })
+
+  const futurePath = join(dir, 'future.db')
+  const seed = new Database(futurePath)
+  seed.exec('CREATE TABLE future_check(value TEXT); PRAGMA user_version = 100;')
+  seed.close()
+  const future = openJournalDomainDatabase(futurePath)
+  cleanup.push(() => future.db.close())
+  expect(future.readOnly).toBe(true)
+  expect(Number(future.db.pragma('temp_store', { simple: true }))).toBe(2)
+})

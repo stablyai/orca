@@ -62,6 +62,7 @@ export class JournalLegacyCustody {
           fileMustExist: true,
           timeout: 0
         })
+        this.source.pragma('temp_store = MEMORY')
         this.fromClaims = claimsSource(this.source)
       }
       return this.known()

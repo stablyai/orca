@@ -17,7 +17,7 @@
 7 src/main/managed-data-accounts/credential-capture.ts
 19 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
 4 src/main/native-chat/agent-session-journal/database/journal-checkpoint-owner.ts
-22 src/main/native-chat/agent-session-journal/database/journal-database.ts
+25 src/main/native-chat/agent-session-journal/database/journal-database.ts # +3: one-shot connection-open PRAGMA temp_store = MEMORY (writable and read-only opens) to avoid Windows %TEMP% SQLITE_CANTOPEN
 1 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
 5 src/main/native-chat/agent-session-journal/database/journal-retire-pending.ts # worker-only: retired-epoch pending table, triggers and settle, run on the journal SQL worker
 12 src/main/native-chat/agent-session-journal/durable-rows/journal-row-table.ts
@@ -41,7 +41,7 @@
 2 src/main/persistence/profile-state/automation-runs/profile-state-automation-runs.ts
 4 src/main/persistence/profile-state/database/profile-state-database-snapshot.ts
 5 src/main/persistence/profile-state/database/profile-state-database-validation.ts
-12 src/main/persistence/profile-state/database/profile-state-database.ts
+15 src/main/persistence/profile-state/database/profile-state-database.ts # +3: one-shot connection-open PRAGMA temp_store = MEMORY (migration and read-only opens) to avoid Windows %TEMP% SQLITE_CANTOPEN
 3 src/main/persistence/profile-state/database/profile-state-read-snapshot.ts
 4 src/main/persistence/profile-state/database/profile-state-revision.ts
 3 src/main/persistence/profile-state/database/profile-state-write-transaction.ts

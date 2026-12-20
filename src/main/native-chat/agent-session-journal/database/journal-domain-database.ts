@@ -142,13 +142,20 @@ export function openJournalDomainDatabase(
     if (stored > JOURNAL_DOMAIN_SCHEMA_VERSION) {
       db.close()
       transferred = true
-      return {
-        db: new Database(filename, {
-          readonly: true,
-          fileMustExist: true,
-          timeout: JOURNAL_BUSY_TIMEOUT_MS
-        }),
-        readOnly: true
+      const reader = new Database(filename, {
+        readonly: true,
+        fileMustExist: true,
+        timeout: JOURNAL_BUSY_TIMEOUT_MS
+      })
+      try {
+        reader.pragma('temp_store = MEMORY')
+        return {
+          db: reader,
+          readOnly: true
+        }
+      } catch (error) {
+        reader.close()
+        throw error
       }
     }
     if (stored === 0) {
@@ -160,6 +167,8 @@ export function openJournalDomainDatabase(
     db.pragma('synchronous = NORMAL')
     db.pragma('checkpoint_fullfsync = ON')
     db.pragma(`journal_size_limit = ${JOURNAL_SIZE_LIMIT_BYTES}`)
+    // Keep SAVEPOINT sub-journals and temp B-trees off %TEMP% (#38358).
+    db.pragma('temp_store = MEMORY')
     migrateJournalDomainSchema(db)
     // Before any chat opens or reader starts, so recovery settles the whole saved text.
     tryFoldJournalTextTails(db)

@@ -5,7 +5,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { exportProfileStateJson, importProfileStateJson } from './profile-state-documents'
 import { readProfileStateDocuments } from './profile-state-document-reader'
 import { readProfileStateRevision } from '../database/profile-state-revision'
-import { openProfileStateDatabase } from '../database/profile-state-database'
+import {
+  openProfileStateDatabase,
+  openProfileStateDatabaseReadOnly
+} from '../database/profile-state-database'
+import Database from '../../../sqlite/sync-database'
 import { profileStateDatabaseFile } from '../../../../shared/orca-profiles/profile-state-storage-paths'
 
 const temporaryDirectories: string[] = []
@@ -108,6 +112,39 @@ describe('profile state document adapter', () => {
       expect(() => exportProfileStateJson(db)).toThrowError(/hash mismatch: ui/)
     } finally {
       db.close()
+    }
+  })
+
+  it('uses memory temp_store across writable, read-only, and future-schema opens', () => {
+    const { directory, db } = openTestDatabase()
+    try {
+      expect(Number(db.pragma('temp_store', { simple: true }))).toBe(2)
+    } finally {
+      db.close()
+    }
+
+    const readOnly = openProfileStateDatabaseReadOnly(
+      profileStateDatabaseFile(directory),
+      'profile-a'
+    )
+    try {
+      expect(readOnly.readOnly).toBe(true)
+      expect(Number(readOnly.db.pragma('temp_store', { simple: true }))).toBe(2)
+    } finally {
+      readOnly.db.close()
+    }
+
+    const futurePath = join(directory, 'future-profile-state.sqlite')
+    const seed = new Database(futurePath)
+    seed.exec('CREATE TABLE future_state(value TEXT); PRAGMA user_version = 100;')
+    seed.close()
+
+    const future = openProfileStateDatabase(futurePath, 'profile-a')
+    try {
+      expect(future.readOnly).toBe(true)
+      expect(Number(future.db.pragma('temp_store', { simple: true }))).toBe(2)
+    } finally {
+      future.db.close()
     }
   })
 })

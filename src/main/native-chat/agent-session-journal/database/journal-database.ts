@@ -39,6 +39,9 @@ export function journalDatabaseHoldsAgentSessions(source: string | Database.Data
         })
       : source
   try {
+    if (typeof source === 'string') {
+      db.pragma('temp_store = MEMORY')
+    }
     const tables = new Set(
       db
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -71,13 +74,20 @@ export function openJournalDatabase(dbPath: string): OpenJournalDatabase {
   }
   if (stored > JOURNAL_DB_SCHEMA_VERSION) {
     probe.close()
-    return {
-      db: new Database(dbPath, {
-        readonly: true,
-        fileMustExist: true,
-        timeout: JOURNAL_BUSY_TIMEOUT_MS
-      }),
-      readOnly: true
+    const reader = new Database(dbPath, {
+      readonly: true,
+      fileMustExist: true,
+      timeout: JOURNAL_BUSY_TIMEOUT_MS
+    })
+    try {
+      reader.pragma('temp_store = MEMORY')
+      return {
+        db: reader,
+        readOnly: true
+      }
+    } catch (error) {
+      reader.close()
+      throw error
     }
   }
   let transferred = false
@@ -125,6 +135,8 @@ function configureJournalPragmas(db: Database.Database, stored: number): void {
   db.pragma(`synchronous = ${JOURNAL_SYNCHRONOUS}`)
   db.pragma('checkpoint_fullfsync = ON')
   db.pragma(`journal_size_limit = ${JOURNAL_SIZE_LIMIT_BYTES}`)
+  // Keep SAVEPOINT sub-journals and temp B-trees off %TEMP% (#38358).
+  db.pragma('temp_store = MEMORY')
 }
 
 /** Publish tables and user_version atomically so older clients cannot mistake a shaped database for v0. */

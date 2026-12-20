@@ -69,17 +69,21 @@ export function openProfileStateDatabase(
     if (storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
       probe.close()
       transferred = true
+      let reader: Database.Database | undefined
       try {
+        reader = new Database(dbPath, {
+          readonly: true,
+          fileMustExist: true,
+          timeout: PROFILE_STATE_BUSY_TIMEOUT_MS
+        })
+        reader.pragma('temp_store = MEMORY')
         return {
-          db: new Database(dbPath, {
-            readonly: true,
-            fileMustExist: true,
-            timeout: PROFILE_STATE_BUSY_TIMEOUT_MS
-          }),
+          db: reader,
           readOnly: true,
           profileId
         }
       } catch (error) {
+        reader?.close()
         throw new ProfileStateDatabaseOpenError(
           'unreadable',
           `Unable to open future profile state database read-only: ${dbPath}`,
@@ -98,6 +102,8 @@ export function openProfileStateDatabase(
     }
 
     // journal_mode can change the header even without row writes; validate everything first.
+    // temp_store is connection-local RAM state and protects migration transactions from %TEMP% failures.
+    probe.pragma('temp_store = MEMORY')
     migrateProfileStateSchema(probe, storedVersion, profileId)
     configureProfileStatePragmas(probe)
     // Additive tables and indexes older v3 builds ignore (no schema bump); after busy_timeout is set.
@@ -157,6 +163,7 @@ export function openProfileStateDatabaseReadOnly(
   }
 
   try {
+    db.pragma('temp_store = MEMORY')
     const storedVersion = profileStatePragmaNumber(db, 'user_version')
     if (verifyIntegrity || storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
       verifyProfileStateIntegrity(db)
@@ -238,7 +245,8 @@ function configureProfileStatePragmas(db: Database.Database): void {
     `PRAGMA foreign_keys = ON;
      PRAGMA synchronous = FULL;
      PRAGMA checkpoint_fullfsync = ON;
-     PRAGMA journal_size_limit = 8388608;`
+     PRAGMA journal_size_limit = 8388608;
+     PRAGMA temp_store = MEMORY;`
   )
 }
 
