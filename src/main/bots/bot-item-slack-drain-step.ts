@@ -1,9 +1,13 @@
 // Single-intent open and terminal sync execution for BotItemSlackDrain.
-import type {
-  ConnectorItemAskSyncRequest,
-  ConnectorItemAskTerminalReason
+import {
+  CONNECTOR_ITEM_ASK_LIMITS,
+  type ConnectorItemAskSyncRequest,
+  type ConnectorItemAskTerminalReason
 } from '../../shared/connector-item-ask-contract'
-import { sanitizeSlackItemAskPayload } from '../connector-cloud/connector-slack-text'
+import {
+  sanitizeSlackItemAskPayload,
+  sanitizeSlackItemAskTitle
+} from '../connector-cloud/connector-slack-text'
 import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
 import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import {
@@ -11,11 +15,13 @@ import {
   cycleKey,
   noteOnce,
   revKey,
+  runBounded,
   scheduleConfirm,
   setBounded,
   type DrainPassCtx,
   type DrainRuntime
 } from './bot-item-slack-drain-confirm'
+import { isValidOpenEvent, isValidOpenItem } from './bot-item-slack-drain-refresh'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
 
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000] as const
@@ -101,15 +107,29 @@ async function sendAndSettle(
   )
 }
 
-/** Sends terminal retirement using ONLY original cycle and bound externalId (never new title/content). */
-export const executeTerminalIntent = (ctx: DrainPassCtx, i: Intent): Promise<boolean> => {
+/** Sends terminal retirement using original cycle and bound externalId, with redacted title/number for ZDR close. */
+export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
   const cKey = cycleKey(i.itemUid, i.cycle)
   cancelConfirm(ctx.rt, cKey)
   ctx.rt.receipts.delete(cKey)
-  return sendAndSettle(ctx, i, {
+  const item = await ctx.store.get(i.itemUid)
+  if (ctx.rt.stale(ctx.epoch, ctx.signal)) {
+    return false
+  }
+  const title = item ? sanitizeSlackItemAskTitle(item.title) : ''
+  const itemNumber =
+    item &&
+    Number.isInteger(item.number) &&
+    item.number >= 1 &&
+    item.number <= CONNECTOR_ITEM_ASK_LIMITS.maxItemNumber
+      ? item.number
+      : undefined
+  return await sendAndSettle(ctx, i, {
     ...baseReq(i),
     state: 'terminal',
-    reason: i.terminalReason ?? 'moved_on'
+    reason: i.terminalReason ?? 'moved_on',
+    ...(title ? { title } : {}),
+    ...(itemNumber !== undefined ? { itemNumber } : {})
   })
 }
 
@@ -143,19 +163,8 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
     rt.retries.delete(rKey)
     return false
   }
-  const badItem =
-    item.status !== 'needs_you' ||
-    item.ownerBotId !== i.botId ||
-    item.chatId !== i.rootChatId ||
-    item.assigneeKind !== null
-  const badEv =
-    !ev ||
-    ev.id !== i.desiredEvent ||
-    ev.kind !== 'commented' ||
-    ev.actor.kind !== 'bot' ||
-    ev.actor.botId !== i.botId ||
-    ev.actor.chatId !== i.rootChatId ||
-    ev.data.suppressSlackOriginCard === true
+  const badItem = !isValidOpenItem(item, i)
+  const badEv = !isValidOpenEvent(ev, i)
   if (!link || badItem || !botItemLinkMatchesOrigin(link, i) || badEv) {
     return await retire(
       ctx,
@@ -219,4 +228,79 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
     },
     item.number
   )
+}
+
+/** Runs all queued dirty intents for a single item in cycle order. */
+async function drainItemIntents(ctx: DrainPassCtx, intents: readonly Intent[]): Promise<void> {
+  const { rt, accountId, epoch, signal } = ctx
+  for (const i of intents) {
+    if (rt.stale(epoch, signal) || rt.deps.accountId() !== accountId) {
+      break
+    }
+    const rKey = revKey(i.itemUid, i.cycle, i.revision)
+    const prefix = `${cycleKey(i.itemUid, i.cycle)}:`
+    for (const k of rt.retries.keys()) {
+      if (k.startsWith(prefix) && k !== rKey) {
+        rt.retries.delete(k)
+      }
+    }
+    if (i.state === 'open' && rt.deferred.has(i.externalId)) {
+      break
+    }
+    const retry = rt.retries.get(rKey)
+    const blocked = retry && (retry.exhausted || retry.nextAt > rt.now())
+    const fn = i.state === 'terminal' ? executeTerminalIntent : executeOpenIntent
+    if (blocked || !(await fn(ctx, i))) {
+      break
+    }
+  }
+}
+
+/** Paginates dirty intents for one host/account and executes them with bounded item concurrency. */
+export async function drainDirtyPages(
+  ctx: DrainPassCtx,
+  hostId: string,
+  active: Set<string>
+): Promise<{ seen: Set<string>; openExternalIds: Set<string> }> {
+  const { rt, store, accountId, epoch, signal } = ctx
+  const seen = new Set<string>()
+  const openExternalIds = new Set<string>()
+  for (let afterUid = '', afterCycle = 0; ;) {
+    const page = await store.slackIntentsDirtyPage(accountId, hostId, afterUid, afterCycle, 100)
+    if (page.length === 0 || rt.stale(epoch, signal)) {
+      break
+    }
+    const byItem = new Map<string, Intent[]>()
+    for (const r of page) {
+      seen.add(revKey(r.itemUid, r.cycle, r.revision))
+      if (r.state === 'open') {
+        openExternalIds.add(r.externalId)
+      }
+      const list = byItem.get(r.itemUid) ?? []
+      list.push(r)
+      byItem.set(r.itemUid, list)
+    }
+    const queue = [...byItem.entries()].filter(([uid]) => !active.has(uid))
+    await runBounded(
+      queue,
+      rt.deps.maxConcurrency ?? 4,
+      () => !rt.stale(epoch, signal),
+      async ([uid, intents]) => {
+        if (active.has(uid)) {
+          return
+        }
+        active.add(uid)
+        try {
+          await drainItemIntents(ctx, intents)
+        } finally {
+          active.delete(uid)
+        }
+      }
+    )
+    if (page.length < 100 || rt.stale(epoch, signal)) {
+      break
+    }
+    ;({ itemUid: afterUid, cycle: afterCycle } = page.at(-1)!)
+  }
+  return { seen, openExternalIds }
 }

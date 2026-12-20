@@ -118,14 +118,20 @@ export function runtimeSlackDrainReplyPending(
 }
 
 /** Durable host-side drain wired to this runtime's bots store, live links, and connector cloud. */
-export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSlackDrain {
+export function runtimeBotItemSlackDrain(
+  runtime: OrcaRuntimeService,
+  settingsStore?: { getSettings: () => { experimentalSlackQuestionCards?: boolean } }
+): BotItemSlackDrain {
   const origin = runtimeBotItemQuestionOrigin(runtime)
   return new BotItemSlackDrain({
-    enabled: () => runtime.requireStore().getSettings().experimentalSlackQuestionCards === true,
+    enabled: () =>
+      (settingsStore ?? runtime.requireStore()).getSettings().experimentalSlackQuestionCards ===
+      true,
     existingStore: () => runtime.botItems.existingStore(false),
     accountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
     hostId: resolveBotItemRuntimeHostId,
     cloudFeatures: () => runtime.getConnectorCloud()?.cloudFeatures() ?? null,
+    hasActiveHello: () => runtime.getConnectorCloud()?.hasActiveHello() === true,
     bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
     linkOfChat: async (botId, chatId) => {
       const bot = runtime.bots.list().find((entry) => entry.id === botId)
@@ -162,7 +168,7 @@ export function installRuntimeBotItemSlackDrain(
     ) => () => void
   }
 ): BotItemSlackDrain {
-  const slackDrain = runtimeBotItemSlackDrain(runtime)
+  const slackDrain = runtimeBotItemSlackDrain(runtime, store)
   runtime.botItems.slackDrain?.dispose()
   runtime.botItems.slackDrain = slackDrain
   let slackCardsEnabled = store.getSettings().experimentalSlackQuestionCards === true
