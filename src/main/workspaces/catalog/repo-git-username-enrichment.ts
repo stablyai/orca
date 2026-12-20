@@ -1,7 +1,12 @@
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { resolveLocalGitUsernameDetailed } from '../../git/repositories/git-username'
-import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-routing/local-git-runtime-route'
+import {
+  blockedWslDistroForPath,
+  wslDistroForPath,
+  wslGitRuntimeDistro
+} from '../../wsl/filesystem/wsl-unc-access-gate'
 import { outsideWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 
@@ -54,11 +59,24 @@ async function enrichRepoGitUsernamesInBackground(
       continue
     }
     // E9: git on a stopped distro's repo boots it; leave it unattempted so a later pass retries.
-    if (wslDistroForPath(repo.path) && (await blockedWslDistroForPath(repo.path))) {
+    const gitDistro = wslGitRuntimeDistro(repo.path)
+    if (
+      wslDistroForPath(repo.path, gitDistro) &&
+      (await blockedWslDistroForPath(repo.path, gitDistro))
+    ) {
       continue
     }
-    attemptedLocations.add(getRepoLocationKey(repo))
-    const { username, authoritative } = await resolveLocalGitUsernameDetailed(repo.path)
+    const location = getRepoLocationKey(repo)
+    attemptedLocations.add(location)
+    const { username, authoritative, wslSkipped } = await resolveLocalGitUsernameDetailed(
+      repo.path,
+      isLocalGitRuntimeRouterInstalled() ? { admissionTier: 'background' } : {}
+    )
+    // A refused WSL read is unknown, not empty: preserve cached usernames and retry on a later pass.
+    if (wslSkipped) {
+      attemptedLocations.delete(location)
+      continue
+    }
     // Preserve cached usernames on failure; authoritative empty results clear stale accounts.
     if (!authoritative && !username) {
       continue

@@ -16,7 +16,8 @@ const { resolveLocalGitUsernameDetailed } = vi.hoisted(() => ({
 vi.mock('../../git/repositories/git-username', () => ({ resolveLocalGitUsernameDetailed }))
 vi.mock('../../wsl/filesystem/wsl-unc-access-gate', () => ({
   wslDistroForPath: () => 'Ubuntu',
-  blockedWslDistroForPath: async () => null
+  blockedWslDistroForPath: async () => null,
+  wslGitRuntimeDistro: () => null
 }))
 
 import { wslMoveCutoverFixture } from '../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'

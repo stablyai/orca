@@ -1,6 +1,8 @@
 import { extractExecError } from '../command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../command-runner/hosted-cli/gh-exec-file'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import type { GitExecOptions } from '../command-runner/git-exec-options'
+import { WslGitSkippedError } from '../command-runner/host-routing/local-git-runtime-route'
 import { parseHostedRemote } from '../remotes/hosted-remote-url'
 import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import { resolveDefaultBaseRefViaExec } from '../../../shared/git/refs/git-default-base-ref'
@@ -63,7 +65,7 @@ function normalizeConfiguredLogin(value: string): string {
 }
 
 /** Unknown empty logins preserve persisted values; authoritative empty logins clear them. */
-export type ResolvedGitUsername = { username: string; authoritative: boolean }
+export type ResolvedGitUsername = { username: string; authoritative: boolean; wslSkipped?: boolean }
 
 type GhLoginProbeResult = { stdout: string; stderr: string; timedOut: boolean }
 type GhLoginOutcome = { login: string; timedOut: boolean }
@@ -261,11 +263,26 @@ async function localRepoHasEffectiveGitHubRemote(runGit: GitUsernameRunner): Pro
 
 /** Resolve explicit config, effective GitHub login, then safe author name; unknown returns non-authoritative empty. */
 export async function resolveLocalGitUsernameDetailed(
-  repoPath: string
+  repoPath: string,
+  gitOptions?: Pick<GitExecOptions, 'admissionTier'>
 ): Promise<ResolvedGitUsername> {
-  const runGit = createGitConfigSnapshotRunner((args) =>
-    gitExecFileAsync(args, { cwd: repoPath, timeout: LOCAL_GIT_READ_TIMEOUT_MS })
-  )
+  let wslSkippedError: WslGitSkippedError | null = null
+  const isWslSkipped = (): boolean => wslSkippedError !== null
+  const runGit = createGitConfigSnapshotRunner((args) => {
+    if (wslSkippedError) {
+      return Promise.reject(wslSkippedError)
+    }
+    return gitExecFileAsync(args, {
+      ...gitOptions,
+      cwd: repoPath,
+      timeout: LOCAL_GIT_READ_TIMEOUT_MS
+    }).catch((error: unknown) => {
+      if (error instanceof WslGitSkippedError) {
+        wslSkippedError = error
+      }
+      throw error
+    })
+  })
   for (const key of EXPLICIT_USERNAME_CONFIG_KEYS) {
     try {
       const { stdout } = await runGit(['config', '--get', key])
@@ -274,14 +291,24 @@ export async function resolveLocalGitUsernameDetailed(
         return { username, authoritative: true }
       }
     } catch {}
+    if (isWslSkipped()) {
+      return { username: '', authoritative: false, wslSkipped: true }
+    }
   }
-  if (await localRepoHasEffectiveGitHubRemote(runGit)) {
+  const hasGitHubRemote = await localRepoHasEffectiveGitHubRemote(runGit)
+  if (isWslSkipped()) {
+    return { username: '', authoritative: false, wslSkipped: true }
+  }
+  if (hasGitHubRemote) {
     const outcome = await getGhLoginOutcome()
     if (outcome.login || outcome.timedOut) {
       return { username: outcome.login, authoritative: !outcome.timedOut }
     }
   }
   const authorName = (await readGitStdout(runGit, ['config', '--get', 'user.name'])).trim()
+  if (isWslSkipped()) {
+    return { username: '', authoritative: false, wslSkipped: true }
+  }
   if (isBranchSafeHostedLogin(authorName)) {
     return { username: authorName, authoritative: true }
   }
