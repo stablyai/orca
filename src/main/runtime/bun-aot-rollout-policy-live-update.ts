@@ -100,8 +100,10 @@ export function startBunAotPolicyLiveUpdates(): void {
     isPackaged: environment.isPackaged(),
     fetch: (url, init) => getMainHttpClient().fetch(url, init),
     onFetched: (policy, downloaded) => {
-      // Honor a freshly downloaded kill-switch only when its revision is >= the current policy.
-      publishPolicy(selectEffectivePolicy(policy, downloaded) ?? policy)
+      // Honor a freshly downloaded kill-switch only when >= current policy, and never let a stale
+      // refresh revert an already-active kill switch at the same or higher revision.
+      const candidate = selectEffectivePolicy(policy, downloaded) ?? policy
+      publishPolicy(selectEffectivePolicy(activePolicy, candidate) ?? candidate)
     }
   })
   void updater.start()

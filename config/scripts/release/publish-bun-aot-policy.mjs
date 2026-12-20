@@ -77,8 +77,8 @@ export function parsePolicyArgs(argv) {
   }
 
   const tag = bunAotPolicyTag(channel)
-  if (!Number.isInteger(revision) || revision < 1) {
-    throw new Error(`--revision must be a positive integer (got ${JSON.stringify(revision)})`)
+  if (!Number.isSafeInteger(revision) || revision < 1) {
+    throw new Error(`--revision must be a positive safe integer (got ${JSON.stringify(revision)})`)
   }
   const platforms = {
     ...(darwin !== undefined ? { darwin } : {}),
@@ -149,16 +149,22 @@ export function publishBunAotPolicy({
   repo = RELEASE_REPO,
   gh = runGh
 }) {
+  if (!Number.isSafeInteger(policy.revision) || policy.revision < 1) {
+    throw new Error(`revision must be a positive safe integer (got ${String(policy.revision)})`)
+  }
   const tag = bunAotPolicyTag(channel)
   const { releaseExists, publishedRevision } = inspectPublishedPolicy(gh, repo, tag)
-  if (
-    typeof publishedRevision === 'number' &&
-    Number.isInteger(publishedRevision) &&
-    policy.revision <= publishedRevision
-  ) {
-    throw new Error(
-      `revision ${String(policy.revision)} is not higher than the published revision ${String(publishedRevision)} on ${tag}`
-    )
+  if (releaseExists) {
+    if (typeof publishedRevision !== 'number' || !Number.isSafeInteger(publishedRevision)) {
+      throw new Error(
+        `Existing release ${tag} has no readable revision in its asset or release notes; aborting to avoid non-monotonic replacement`
+      )
+    }
+    if (policy.revision <= publishedRevision) {
+      throw new Error(
+        `revision ${String(policy.revision)} is not higher than the published revision ${String(publishedRevision)} on ${tag}`
+      )
+    }
   }
 
   const payload = `${JSON.stringify(policy, null, 2)}\n`
@@ -185,12 +191,16 @@ export function publishBunAotPolicy({
       ])
     } else {
       ghOrThrow(gh, ['release', 'upload', tag, filePath, '--repo', repo, '--clobber'])
+      // Also clear any draft state left behind by an interrupted `gh release create`.
       ghOrThrow(gh, [
         'release',
         'edit',
         tag,
         '--repo',
         repo,
+        '--draft=false',
+        '--prerelease',
+        '--latest=false',
         '--notes',
         buildReleaseNotes(policy.revision)
       ])

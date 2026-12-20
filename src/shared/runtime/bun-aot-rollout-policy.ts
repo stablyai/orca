@@ -60,8 +60,8 @@ export function parseBunAotRolloutPolicy(
       return { ok: false, error: `Unknown policy field: ${key}` }
     }
   }
-  if (typeof raw.revision !== 'number' || !Number.isInteger(raw.revision) || raw.revision < 0) {
-    return { ok: false, error: 'revision must be a non-negative integer' }
+  if (typeof raw.revision !== 'number' || !Number.isSafeInteger(raw.revision) || raw.revision < 0) {
+    return { ok: false, error: 'revision must be a non-negative safe integer' }
   }
   if (raw.killSwitch !== undefined && typeof raw.killSwitch !== 'boolean') {
     return { ok: false, error: 'killSwitch must be a boolean' }

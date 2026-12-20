@@ -215,16 +215,13 @@ export async function initializeReadyFoundation(): Promise<void> {
     }
   )
   installElectronProxyRequestGuard(session.defaultSession)
-  void state.initialProxyApplicationReady.then(async () => {
-    const { startBunAotPolicyLiveUpdates } =
-      await import('../runtime/bun-aot-rollout-policy-live-update')
-    startBunAotPolicyLiveUpdates()
-    if (!state.isServeMode && process.platform === 'win32') {
+  if (!state.isServeMode && process.platform === 'win32') {
+    void state.initialProxyApplicationReady.then(async () => {
       const { startWslHostsPolicyLiveUpdates } =
         await import('../wsl/host-lifecycle/wsl-hosts-policy-live-update')
       startWslHostsPolicyLiveUpdates()
-    }
-  })
+    })
+  }
   // Wait for profile-sidecar location, then defer potentially blocking OS-keyring probes past first paint (STA-5765).
   scheduleSecretProtectionGapReport({
     dataFile: profile.dataFile,

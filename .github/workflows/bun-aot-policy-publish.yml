@@ -1,7 +1,8 @@
 name: Publish Bun AOT rollout policy
 
-# Maintainer-only publisher: dispatch main to update bun-aot-policy-{next,stable} in place.
-# Uses GITHUB_TOKEN so release-policy accepts bot-authored prereleases without displacing Latest.
+# Policy publisher: dispatch main to update bun-aot-policy-{next,stable} in place under the
+# protected `release` environment. Uses GITHUB_TOKEN so release-policy accepts bot-authored
+# prereleases without displacing Latest.
 on:
   workflow_dispatch:
     inputs:
@@ -54,6 +55,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: release
     permissions:
       contents: write
     steps:
