@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { create } from 'zustand'
 
 export type BotLinkItemTarget = { sessionId: string; itemId: string }
@@ -14,7 +15,7 @@ export type BotLinkTarget = {
 /** Scroll once; the selected pending prompt stays selected until it resolves. */
 export const useBotLinkItemTarget = create<{
   target: BotLinkTarget | null
-  prompt: BotLinkItemTarget | null
+  prompt: (BotLinkItemTarget & Pick<BotLinkTarget, 'settled'>) | null
 }>()(() => ({ target: null, prompt: null }))
 
 export function targetBotLinkItem(
@@ -22,9 +23,8 @@ export function targetBotLinkItem(
   itemId?: string,
   settled?: BotLinkTarget['settled']
 ): void {
-  const prompt = itemId ? { sessionId, itemId } : null
-  const target = prompt && settled ? { ...prompt, settled } : prompt
-  useBotLinkItemTarget.setState({ target, prompt })
+  const target = itemId ? { sessionId, itemId, ...(settled ? { settled } : {}) } : null
+  useBotLinkItemTarget.setState({ target, prompt: target })
 }
 
 /** Back to the chat's newest output, keeping any selected prompt. */
@@ -43,11 +43,9 @@ export function useBotLinkPrompt<T extends { itemId: string }>(
   prompts: readonly T[]
 ): T | null {
   const target = useBotLinkItemTarget((state) => state.prompt)
-  return (
-    (target?.sessionId === sessionId
-      ? prompts.find((item) => item.itemId === target.itemId)
-      : null) ??
-    prompts[0] ??
-    null
-  )
+  const linked =
+    target?.sessionId === sessionId ? prompts.find((item) => item.itemId === target.itemId) : null
+  const settled = linked ? target?.settled : undefined
+  useEffect(() => settled?.('shown'), [settled])
+  return linked ?? prompts[0] ?? null
 }

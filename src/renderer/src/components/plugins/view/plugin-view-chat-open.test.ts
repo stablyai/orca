@@ -171,10 +171,16 @@ describe("an agent's chat", () => {
     expect(openReviewedBotChat).not.toHaveBeenCalled()
   })
 
-  it('leaves the message for the Retry that opens only the chat', async () => {
-    vi.mocked(openReviewedBotChat).mockResolvedValue(false)
+  it('takes the message along on Retry, and leaves a newer jump alone when it fails', async () => {
+    const newer = { sessionId: 'other', itemId: 'm-2', settled: vi.fn() }
+    useBotLinkItemTarget.setState({ target: newer })
+    vi.mocked(openReviewedBotChat).mockResolvedValueOnce(false)
     expect(await open(home, 'm-1')).toMatchObject({ ok: false })
-    expect(useBotLinkItemTarget.getState().target).toEqual({ sessionId: 'root', itemId: 'm-1' })
+    expect(useBotLinkItemTarget.getState().target).toBe(newer)
+
+    vi.mocked(openReviewedBotChat).mockResolvedValueOnce(true)
+    const retry = vi.mocked(openReviewedBotChat).mock.lastCall![3]
+    expect(await retry!()).toMatchObject({ ok: true, message: 'not_found' })
   })
 
   it('sends the message along to the window that holds the chat, and waits for its answer', async () => {

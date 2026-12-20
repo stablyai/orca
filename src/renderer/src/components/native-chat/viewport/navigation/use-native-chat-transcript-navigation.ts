@@ -108,7 +108,7 @@ export function useNativeChatNavigation({
           (pending?.kind === 'approval' || pending?.kind === 'question') &&
           pending.resolution.state === 'pending'
         ) {
-          target.onShown?.()
+          // Its card, not a row: the chat tells once it draws it.
           return 'landed'
         }
         const index = nativeChatSlotIndexOf(slots, target.id)

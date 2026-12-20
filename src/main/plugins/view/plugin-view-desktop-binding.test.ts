@@ -39,13 +39,21 @@ it('asks the window that holds the chat, for the workspace ids plugins are given
       ? 'second'
       : 'main'
   )
+  let published = true
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only these fields of a listed workspace.
   vi.spyOn(runtime, 'peekPublishedWorkspaceFileTarget').mockImplementation(((request: {
     workspaceId?: string
   }) =>
-    request.workspaceId === 'identity:wt2:env-1:uuid-1'
-      ? { worktree: { id: listed.id }, executionHostId: listed.host, relativePath: '' }
-      : null) as never)
+    !published
+      ? undefined
+      : request.workspaceId === 'identity:wt2:env-1:uuid-1'
+        ? { worktree: { id: listed.id }, executionHostId: listed.host, relativePath: '' }
+        : null) as never)
+  // Listing workspaces is what publishes them again.
+  const list = vi.spyOn(runtime, 'showManagedWorktree').mockImplementation(async () => {
+    published = true
+    throw new Error('not read')
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opening a chat calls no plugin service method.
   bindPluginDesktopViews(false, {} as PluginService, () => null, runtime)
   const open = (workspaceId: string) =>
@@ -53,6 +61,12 @@ it('asks the window that holds the chat, for the workspace ids plugins are given
 
   await open('identity:wt2:env-1:uuid-1')
   expect(vi.mocked(requestPluginViewFromRenderer).mock.lastCall![0]).toEqual({ key: 'second' })
+  expect(list).not.toHaveBeenCalled()
   await open('repo-9::/unlisted')
   expect(vi.mocked(requestPluginViewFromRenderer).mock.lastCall![0]).toEqual({ key: 'main' })
+
+  // A rename drops the published list until something lists workspaces again.
+  published = false
+  await open('identity:wt2:env-1:uuid-1')
+  expect(vi.mocked(requestPluginViewFromRenderer).mock.lastCall![0]).toEqual({ key: 'second' })
 })

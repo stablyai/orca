@@ -54,13 +54,18 @@ export function bindPluginDesktopViews(
       } else if (body.kind === 'open-chat') {
         // A listed id (`identity:...`) and a folder on a paired host name their window's workspace only
         // through the catalog; one it doesn't list keeps its plain id.
-        const listed = runtime.peekPublishedWorkspaceFileTarget({
-          workspaceId: body.workspaceId,
-          relativePath: ''
-        })
+        const { workspaceId } = body
+        const peek = () =>
+          runtime.peekPublishedWorkspaceFileTarget({ workspaceId, relativePath: '' })
+        let listed = peek()
+        if (listed === undefined && workspaceId.startsWith('identity:')) {
+          // No list is published right now, and this id names nothing without one.
+          await runtime.showManagedWorktree(workspaceId).catch(() => undefined)
+          listed = peek()
+        }
         key = ownership.groups.ownerOfTab(
           runtime.resolveWorkspaceIdentity(
-            listed?.worktree.id ?? body.workspaceId,
+            listed?.worktree.id ?? workspaceId,
             listed?.executionHostId
           ),
           structuredAgentSessionTabId(body.sessionId)

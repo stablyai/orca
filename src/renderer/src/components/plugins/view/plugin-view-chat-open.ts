@@ -79,14 +79,8 @@ async function openAgentChat(bot: Bot, request: OpenChatRequest): Promise<Shown 
   if (taken !== null) {
     return taken ? 'in-another-window' : null
   }
-  if (await openReviewedBotChat(bot, sessionId)) {
-    return focusedChat()
-  }
-  if (messageId) {
-    // The failure's own Retry opens the chat alone; as with a bot link, the message waits for it.
-    targetBotLinkItem(sessionId, messageId)
-  }
-  return null
+  const retry = () => openPluginChat(request)
+  return (await openReviewedBotChat(bot, sessionId, undefined, retry)) ? focusedChat() : null
 }
 
 function focusedChat(): Shown {

@@ -9,13 +9,37 @@ export type NativeChatRailJump = {
   messageId: string
   requestId: number
   offset?: number
-  /** Told once, when the message is in view; a jump that is cancelled first never tells. */
+  /** Told once, when the message is drawn in view; a jump that doesn't get there never tells. */
   onLanded?: () => void
   signal: AbortSignal
 }
 
 const MAX_FOLD_LANDING_FRAMES = 12
 const FOLDED_RAIL_TOP_CLEARANCE_PX = 4
+
+// A virtualized jump re-measures its rows over a few frames; a slow window gets more time, not frames.
+const IN_VIEW_WAIT_MS = 2_000
+
+/** Tells once the landed row is drawn inside the transcript's viewport; never when it doesn't get there. */
+function tellOnceInView(
+  root: HTMLElement,
+  landed: HTMLElement,
+  find: () => HTMLElement | null,
+  tell: () => void
+): void {
+  const giveUpAt = performance.now() + IN_VIEW_WAIT_MS
+  const check = (): void => {
+    const row = landed.isConnected ? landed : find()
+    const view = root.getBoundingClientRect()
+    const drawn = row?.getBoundingClientRect()
+    if (drawn && drawn.height > 0 && drawn.bottom > view.top && drawn.top < view.bottom) {
+      tell()
+    } else if (performance.now() < giveUpAt && root.isConnected) {
+      requestAnimationFrame(check)
+    }
+  }
+  requestAnimationFrame(check)
+}
 
 /** Keep the target pinned through both the transcript and the expanded fold's measurements. */
 function settleFoldLanding(
@@ -103,7 +127,6 @@ export function useNativeChatRailJumpLanding({
     servicedRef.current = jump.requestId
     if (landed) {
       onActivate(jump.messageId)
-      jump.onLanded?.()
     }
     if (!jump.signal.aborted) {
       release(null)
@@ -138,6 +161,9 @@ export function useNativeChatRailJumpLanding({
         target.focus({ preventScroll: true })
       }
       complete(railJump, target !== null)
+      if (target && railJump.onLanded) {
+        tellOnceInView(root, target, targetOf, railJump.onLanded)
+      }
     }
     let cancelFoldLanding: (() => void) | undefined
     const align = (target: HTMLElement): void =>
