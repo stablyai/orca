@@ -174,7 +174,7 @@ it('closes the questions an answer skips, so the set is finished and its mail na
     `[Orca: they skipped the rest of that set, so these questions are closed unanswered: "${GO}", "${MERGE}". If any still matter, re-ask only those with one short --comment line saying what you took from the answers — don't re-ask answered ones.]`
   )
   expect(mail?.body).toContain(
-    "A new set replaces earlier unanswered questions: if one still matters, re-ask only it with one short `--comment` line saying what you took from the answers — don't re-ask answered ones."
+    "A new set replaces earlier unanswered questions: if any still matter, re-ask only those with one short `--comment` line saying what you took from the answers — don't re-ask answered ones."
   )
   // A later comment answers none of them.
   comment('Yes')

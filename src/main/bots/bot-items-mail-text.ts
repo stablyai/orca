@@ -21,7 +21,7 @@ import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
 
 const REASK_GUIDANCE =
-  "A new set replaces earlier unanswered questions: if one still matters, re-ask only it with one short `--comment` line saying what you took from the answers — don't re-ask answered ones."
+  "A new set replaces earlier unanswered questions: if any still matter, re-ask only those with one short `--comment` line saying what you took from the answers — don't re-ask answered ones."
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
