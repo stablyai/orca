@@ -432,6 +432,7 @@ jobs:
       # Only checkout and native preparation overlap qualification. Recheck both producer results at approval.
       - name: Wait for release inputs
         id: release-inputs
+        timeout-minutes: 30
         uses: actions/github-script@v8
         with:
           retries: 3
