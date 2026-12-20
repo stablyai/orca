@@ -31,7 +31,12 @@ export function useStatusAnnouncement(
     message: announcement?.message,
     clear,
     statusRegion: (
-      <span ref={statusRef} role="status" className={announcement ? className : 'sr-only'}>
+      <span
+        ref={statusRef}
+        role="status"
+        aria-live="polite"
+        className={announcement ? className : 'sr-only'}
+      >
         {announcement && <span key={announcement.id}>{announcement.message}</span>}
       </span>
     )

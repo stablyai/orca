@@ -166,12 +166,13 @@ export function SourceControlTextGenerationDialog({
   const version = open ? recipeVersion(baseParams) : 'closed'
   const [form, setForm] = React.useState({ version, key: 0 })
   const [submitted, setSubmitted] = React.useState<{
+    version: string
     target: SourceControlAiWriteTarget
     params: ResolvedSourceControlAiGenerationParams
   } | null>(null)
   // Only our own save should preserve the draft and confirmation across a recipe refresh.
   if (form.version !== version) {
-    const ownSave = submitted && recipeVersion(submitted.params) === version
+    const ownSave = submitted?.version === version
     setForm({ version, key: ownSave ? form.key : form.key + 1 })
     setSubmitted(null)
   } else if (
@@ -186,7 +187,7 @@ export function SourceControlTextGenerationDialog({
     target,
     params
   ) => {
-    const saving = { target, params }
+    const saving = { target, params, version: recipeVersion(params) }
     setSubmitted(saving)
     try {
       await onSaveDefaults(target, params)
