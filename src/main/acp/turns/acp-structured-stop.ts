@@ -38,7 +38,7 @@ export function interruptAcpTurn(
 ): void {
   session.turns.stop(Date.now(), reason)
   if (reason === 'stop') {
-    session.lane.translator.notePromptStop()
+    session.lane.translator.prompts.noteStop()
   }
   // An open request means the agent's own work is waiting on the person.
   if (!acpTurnInFlight(session) && session.prompts.size === 0) {

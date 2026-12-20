@@ -8,7 +8,7 @@ import {
 import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
 import { acpStopReasonFailed } from '../turns/acp-turn-failure-evidence'
-import type { AcpFailedPromptHold, AcpTurnFailures } from './acp-turn-failures'
+import type { AcpTurnFailures } from './acp-turn-failures'
 import { hookOutcomeRowBody } from '../../../shared/agent-session/journal/agent-session-hook-outcome'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
@@ -19,7 +19,7 @@ export type AcpPromptTurn = {
   requestedAt: number
   opened: boolean
   durationMs?: number
-  heldFailure?: string
+  reportedFailure?: string
   stopped?: true
   compaction?: AcpCompaction
 }
@@ -37,14 +37,14 @@ export const acpPromptTurnId = (clientMessageId: string): string =>
 
 export class AcpPromptTurns {
   current?: AcpPromptTurn
+  awaitFailedPrompt?: () => boolean
   /** Retain the ended prompt so its reply can supply a late failure reason. */
   last?: AcpPromptTurn
 
   constructor(
     private readonly sessionId: string,
     private readonly dialect: AcpDialect,
-    private readonly agentName?: string,
-    private readonly holdFailure?: AcpFailedPromptHold
+    private readonly agentName?: string
   ) {}
 
   failure(
@@ -100,33 +100,26 @@ export class AcpPromptTurns {
 
   /** Keep Stop on its prompt even if teardown discards the flight before the reply arrives. */
   noteStop(): void {
-    if (this.current) {
+    if (this.current && this.dialect.usageLimitReset) {
       this.current.stopped = true
     }
   }
 
-  /** A matching prompt can still refine its failure before the coordinator sees an outcome. */
+  /** Publish diagnostics now. A worker's matching RPC owns the outcome until the session ends. */
   beforeReply(
     turn: string,
     end: Omit<AcpTurnEnding, 'at' | 'notSignedIn'>,
-    failures: AcpTurnFailures,
-    finish: (ending: AcpTurnEnding) => ProviderTimelineEvent[]
+    failures: AcpTurnFailures
   ): ProviderTimelineEvent[] | undefined {
     if (this.current?.turn !== turn || end.hookBlock) {
       return undefined
     }
     if (
       acpStopReasonFailed(end.stopReason) &&
-      this.holdFailure?.(turn, (at) => {
-        if (this.current?.turn !== turn) {
-          return []
-        }
-        failures.sealQuota(turn)
-        return finish(this.replyEnding({ ...end, at }))
-      })
+      (this.current.stopped || this.current.reportedFailure || this.awaitFailedPrompt?.())
     ) {
       this.current.durationMs = end.durationMs
-      this.current.heldFailure = end.stopReason
+      this.current.reportedFailure = end.stopReason
       return failures.row(turn, end)
     }
     if (!['end_turn', 'cancelled'].includes(end.stopReason)) {
@@ -137,9 +130,13 @@ export class AcpPromptTurns {
   }
 
   /** A provider cancellation cannot undo the reported failure. A host Stop, close or steer can. */
-  replyEnding(ending: AcpTurnEnding): AcpTurnEnding {
-    const held = this.current?.heldFailure
-    if (held && this.current?.stopped && !ending.hookBlock) {
+  replyEnding(ending: AcpTurnEnding, failed: boolean): AcpTurnEnding {
+    const reported = this.current?.reportedFailure
+    if (
+      this.current?.stopped &&
+      !ending.hookBlock &&
+      (failed || acpStopReasonFailed(ending.stopReason))
+    ) {
       return {
         stopReason: 'cancelled',
         cancel: 'stop',
@@ -148,8 +145,8 @@ export class AcpPromptTurns {
       }
     }
     const stopReason =
-      held && ending.stopReason === 'cancelled' && !ending.cancel && !ending.hookBlock
-        ? held
+      reported && ending.stopReason === 'cancelled' && !ending.cancel && !ending.hookBlock
+        ? reported
         : ending.stopReason
     return { ...ending, stopReason, durationMs: this.current?.durationMs }
   }

@@ -28,7 +28,7 @@ import { AcpSubagents } from './acp-subagents'
 import { AcpChildSessions } from './acp-child-sessions'
 import { AcpTimelineOwnership } from './acp-timeline-ownership'
 import type { PromptResponse, SessionUpdate } from '../generated/acp-protocol.generated'
-import { AcpTurnFailures, type AcpFailedPromptHold } from './acp-turn-failures'
+import { AcpTurnFailures } from './acp-turn-failures'
 import { acpAuthenticationRequired, acpPromptErrorDetail } from '../turns/acp-prompt-failure'
 import type { AcpTextDrop } from './acp-turn-messages'
 import type { PendingAcpFailureNotice } from './acp-provisional-failure-notices'
@@ -37,7 +37,6 @@ import type { NativeChatSubagentState } from '../../../shared/native-chat/native
 export type AcpTimelineTranslatorOptions = {
   sessionId: string
   dialect?: AcpDialect
-  holdFailure?: AcpFailedPromptHold
   agentName?: string
   onTextDropped?: (drop: AcpTextDrop) => void
   /** Number every turn's messages: a relayed agent's rows outlive the acquisition, and its
@@ -52,7 +51,7 @@ export class AcpTimelineTranslator {
   readonly providerSessionId: string
   readonly injectsPromptIdentity: boolean
   private readonly dialect: AcpDialect
-  private readonly prompts: AcpPromptTurns
+  readonly prompts: AcpPromptTurns
   readonly backgroundTasks: AcpBackgroundTaskTimeline
   /** Drained by the lane in journal order. */
   readonly subagents = new AcpSubagents()
@@ -81,7 +80,7 @@ export class AcpTimelineTranslator {
     this.failures = new AcpTurnFailures(sessionId, this.dialect, agentName, activeTurn)
     const tools = this.ownership.tools
     this.backgroundTasks = new AcpBackgroundTaskTimeline(tools, options.probeLocalPid)
-    this.prompts = new AcpPromptTurns(sessionId, this.dialect, agentName, options.holdFailure)
+    this.prompts = new AcpPromptTurns(sessionId, this.dialect, agentName)
     this.children = new AcpChildSessions(sessionId, this.dialect, this.subagents, tools)
     this.agentTurns = new AcpAgentTurns(this.dialect, tools, this.backgroundTasks)
     this.updateContext = {
@@ -99,6 +98,7 @@ export class AcpTimelineTranslator {
   }
 
   dispose(): void {
+    this.failures.onMissingReset = undefined
     this.failures.provisional.dispose()
     this.ownership.dispose()
     this.children.dispose()
@@ -108,8 +108,6 @@ export class AcpTimelineTranslator {
   }
 
   publication = (): (() => void) | undefined => this.ownership.publication()
-
-  notePromptStop = (): void => this.prompts.noteStop()
 
   /** Use the host's command turn for compaction; inject prompt identity only when supported. */
   openPrompt(
@@ -169,13 +167,14 @@ export class AcpTimelineTranslator {
     return this.prompts.refuse(clientMessageId) ? acpPromptErrorDetail(this.dialect, error) : null
   }
 
-  private finishPrompt(clientMessageId: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
+  finishPrompt(clientMessageId: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
     const prompt = this.prompts.current
     if (prompt?.clientMessageId !== clientMessageId) {
       return []
     }
     const events = this.start(prompt.turn, ending.at)
-    events.push(...this.endTurn(prompt.turn, this.prompts.replyEnding(ending)))
+    const reply = this.prompts.replyEnding(ending, this.failures.has(prompt.turn))
+    events.push(...this.endTurn(prompt.turn, reply))
     return events
   }
 
@@ -264,8 +263,8 @@ export class AcpTimelineTranslator {
     }
     const end = extension?.end
     if (end && turn) {
-      const finish = (ending = { ...end, at }) => this.endTurn(turn, ending)
-      events.push(...(this.prompts.beforeReply(turn, end, this.failures, finish) ?? finish()))
+      const notice = this.prompts.beforeReply(turn, end, this.failures)
+      events.push(...(notice ?? this.endTurn(turn, { ...end, at })))
       return events
     }
     if (standard) {

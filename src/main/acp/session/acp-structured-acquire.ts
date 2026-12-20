@@ -191,8 +191,6 @@ export async function acquireAcpStructuredSession(input: {
       },
       providerSessionId,
       dialect: spec.dialect,
-      connection,
-      awaitFailedPrompt: () => spec.agent === 'grok' && !!session?.hasActiveWorkerDispatch?.(),
       probeLocalPid: acpLocalPidProbe(spec.dialect, acquire.launch?.location),
       now,
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,
@@ -206,6 +204,8 @@ export async function acquireAcpStructuredSession(input: {
           `Orca stopped ${agentName} after its chat journal refused a write (${reason})`
         )
     })
+    lane.translator.prompts.awaitFailedPrompt = () =>
+      spec.agent === 'grok' && !!session?.hasActiveWorkerDispatch?.()
     slot.open({
       launch: spawnedLaunch,
       lane,

@@ -30,16 +30,10 @@ import {
   mergeAcpTurnFailureEvidence
 } from '../turns/acp-turn-failure-evidence'
 
-export type AcpFailedPromptHold = (
-  turn: string,
-  expire: (at: number) => ProviderTimelineEvent[]
-) => boolean
-
 /** Deduplicate failure rows by turn, accepting later reasons when earlier reports lacked one. */
 export class AcpTurnFailures {
-  private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence & { quotaFinal?: true }>({
-    maxEntries: 128
-  })
+  private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence>({ maxEntries: 128 })
+  onMissingReset?: (turn: string) => void
   readonly provisional: AcpProvisionalFailureNotices
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
@@ -183,43 +177,20 @@ export class AcpTurnFailures {
   row(turn: string, report: AcpTurnFailureReport): ProviderTimelineEvent[] {
     const previous = this.rows.peek(turn)
     const evidence = mergeAcpTurnFailureEvidence(previous, report)
-    if (previous?.quotaFinal) {
-      // A better diagnosis can still update the row without making a new quota decision.
-      evidence.usageLimited = previous.usageLimited && evidence.usageLimited
-      evidence.usageLimit = previous.usageLimit
-    } else if (this.dialect.usageLimitReset && previous?.usageLimit?.resetsAt !== undefined) {
-      // A later wait can fill an unknown reset, but moving a confirmed one would invalidate Cancel.
+    // A later wait can fill an unknown reset, but moving a confirmed one would invalidate Cancel.
+    if (this.dialect.usageLimitReset && previous?.usageLimit?.resetsAt !== undefined) {
       evidence.usageLimit = previous.usageLimit
     }
-    return this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
+    const events = this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
+    if (this.onMissingReset && !previous?.usageLimit && this.needsReset(turn)) {
+      this.onMissingReset(turn)
+    }
+    return events
   }
 
-  /** After reporting a worker failure, allow better diagnostics but no new quota continuations. */
-  sealQuota(turn: string): void {
-    const current = this.rows.peek(turn)
-    if (current) {
-      current.quotaFinal = true
-    }
-  }
-
-  quotaFinal(turn: string): boolean {
-    return this.rows.peek(turn)?.quotaFinal === true
-  }
-
-  confirmReset(turn: string, reading: AcpTurnEnding['usageLimit']): AcpTurnEnding['usageLimit'] {
-    const current = this.rows.peek(turn)
-    if (!current?.usageLimited) {
-      return undefined
-    }
-    // A provider reply may have supplied the reset while billing was in flight.
-    if (
-      !current.quotaFinal &&
-      current.usageLimit?.resetsAt === undefined &&
-      reading?.resetsAt !== undefined
-    ) {
-      current.usageLimit = reading
-    }
-    return current.usageLimit?.resetsAt === undefined ? undefined : current.usageLimit
+  needsReset(turn: string): boolean {
+    const row = this.rows.peek(turn)
+    return !!row?.usageLimited && !!row.usageLimit && row.usageLimit.resetsAt === undefined
   }
 
   /** Render already merged evidence; a host command passes its thread-only join. */
@@ -239,13 +210,15 @@ export class AcpTurnFailures {
       written.notSignedIn === authenticationRequired &&
       written.modelNotSelected === evidence.modelNotSelected &&
       written.usageLimited === usageLimited &&
+      // A confirmed balance stop without a reset can still be enriched from billing.
+      Boolean(written.usageLimit) === Boolean(limit) &&
       written.usageLimit?.resetsAt === limit?.resetsAt &&
       written.usageLimit?.window === limit?.window &&
       written.predictionPermissionDenied === evidence.predictionPermissionDenied
     ) {
       return []
     }
-    this.rows.set(turn, written?.quotaFinal ? { ...evidence, quotaFinal: true } : evidence)
+    this.rows.set(turn, evidence)
     const failure = authenticationRequired
       ? agentSessionFailureFact('notSignedIn', {
           detail: diagnostic,

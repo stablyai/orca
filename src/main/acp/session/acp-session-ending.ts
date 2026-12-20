@@ -93,6 +93,16 @@ export function closeAcpSessionJournal(
   session.journalClosed = reason
   session.prompts.clear()
   session.turns.end(reason, cause)
+  const { translator } = session.lane
+  const prompt = translator.prompts.current
+  if (prompt?.reportedFailure) {
+    session.lane.apply(
+      translator.finishPrompt(prompt.clientMessageId, {
+        stopReason: prompt.reportedFailure,
+        at: endedAt
+      })
+    )
+  }
   session.lane.apply([{ type: 'session.ended', verdict, endedAt }])
   session.lane.flush()
   session.lane.dispose()

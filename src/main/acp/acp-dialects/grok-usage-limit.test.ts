@@ -364,6 +364,7 @@ async function openBackgroundChat(
     run,
     outcomes,
     failures,
+    historyItems,
     waitForQuota,
     exit: () => activeChild.exit()
   }
@@ -559,6 +560,84 @@ it('reports only the refined failure for an active Grok worker', async () => {
     state: 'scheduled',
     resetsAt: RESET
   })
+})
+
+it('can resolve a balance error after Grok reported a generic rate limit', async () => {
+  const rig = await openBackgroundChat(BILLING, { worker: true })
+  const { id, providerId, prompt, journal } = await rig.begin(1)
+  rig.active().notify('_x.ai/session/update', {
+    sessionId: providerId,
+    update: {
+      sessionUpdate: 'turn_completed',
+      prompt_id: `prompt:${id}`,
+      stop_reason: 'rate_limit',
+      agent_result: 'Internal error'
+    }
+  })
+  await rig.waitForQuota(SESSION)
+  expect(rig.frames('_x.ai/billing')).toHaveLength(0)
+  rig.active().fail(prompt, -32603, 'Internal error', { message: EXHAUSTED, http_status: 402 })
+  await eventually(async () => expect(await rig.outcomes(SESSION)).toEqual(['failure']))
+  expect(await journal.reads.usageLimitCut()).toMatchObject({ resetsAt: RESET })
+})
+
+it('persists later output while billing is pending and reports the worker limit once', async () => {
+  const rig = await openBackgroundChat(undefined, { worker: true })
+  const { id, providerId, prompt } = await rig.begin(1)
+  const agent = rig.active()
+  agent.notify('_x.ai/session/update', {
+    sessionId: providerId,
+    update: {
+      sessionUpdate: 'turn_completed',
+      prompt_id: `prompt:${id}`,
+      stop_reason: 'error',
+      agent_result: EXHAUSTED
+    }
+  })
+  await eventually(() => expect(rig.frames('_x.ai/billing')).toHaveLength(1))
+  agent.notify('session/update', {
+    sessionId: providerId,
+    update: {
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'Saved the partial result.' }
+    }
+  })
+  await eventually(async () => {
+    await rig.chat.host.flushStreamedEvents(SESSION)
+    const items = await rig.historyItems(SESSION)
+    expect(
+      items.some(
+        ({ body }) =>
+          body.kind === 'message' &&
+          body.role === 'assistant' &&
+          body.blocks.some(
+            (block) => block.type === 'text' && block.text === 'Saved the partial result.'
+          )
+      )
+    ).toBe(true)
+  })
+  expect(await rig.outcomes(SESSION)).toEqual([undefined])
+  expect(rig.failures).toEqual([])
+  agent.fail(prompt, -32603, 'Internal error', { message: EXHAUSTED, http_status: 402 })
+  agent.reply(rig.frames('_x.ai/billing')[0]!, BILLING)
+  await eventually(() => expect(rig.failures).toHaveLength(1))
+  expect(await rig.failures[0]!.read()).toMatchObject({ quotaStop: { resetsAt: RESET } })
+  expect(await rig.outcomes(SESSION)).toEqual(['failure'])
+})
+
+it('honors Stop when the first quota evidence is the prompt error itself', async () => {
+  const rig = await openBackgroundChat(null, { worker: true })
+  const { prompt, journal } = await rig.begin(1)
+  await eventually(async () => expect(await rig.outcomes(SESSION)).toEqual([undefined]))
+  const stop = rig.chat.stop()
+  await eventually(() => expect(rig.frames('session/cancel')).toHaveLength(1))
+  rig.active().fail(prompt, -32603, 'Internal error', { message: RELATIVE, http_status: 402 })
+  expect(await stop).toMatchObject({ ok: true })
+  await eventually(async () => expect(await rig.outcomes(SESSION)).toEqual(['cancellation']))
+  expect(await journal.reads.usageLimitCut()).toBeNull()
+  await rig.tick(NOW + 52 * 3_600_000)
+  expect(rig.prompts()).toHaveLength(1)
+  expect(rig.failures).toEqual([])
 })
 
 it('does not resume a stopped worker when Grok exits before answering the failed prompt', async () => {
