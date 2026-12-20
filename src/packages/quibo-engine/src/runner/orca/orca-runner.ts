@@ -242,6 +242,17 @@ export function createOrcaRunnerWith(
       return toSession(record)
     },
 
+    async adopt(request) {
+      const { ticket, claimNumber, step } = request
+      const record = await setup().records.read(`orca-${ticket.id}-${claimNumber}-${step.name}`)
+      if (!record || record.cleaned) {
+        return null
+      }
+      // Held in memory only, and without it finished work is never pushed.
+      claimChecks.set(record.id, request)
+      return toSession(record)
+    },
+
     async outcome(session) {
       const { records, options } = setup()
       for (;;) {

@@ -8,11 +8,11 @@ import {
   type EngineContext,
   type Id,
   type Machine,
-  type Ticket,
-  type WorkflowStep
+  type Ticket
 } from '../contracts'
 import { useMachineAllowance as consumeAllowance } from '../approvals'
-import { runClaimedTicket } from './run-claimed-ticket'
+import { followRun, type ClaimedTicket, type InFlight } from './follow-run'
+import { SINGLE_STEP, takeBackRun } from './resume-point'
 
 const optionsSchema = z.strictObject({
   /** The machine this engine starts agents on; without it nothing runs. */
@@ -23,10 +23,7 @@ const optionsSchema = z.strictObject({
   maxConcurrent: z.number().int().positive().default(1)
 })
 
-const SINGLE_STEP: WorkflowStep[] = [{ name: 'run', needsApproval: false }]
 const PICKABLE: Ticket['status'][] = ['open', 'waiting', 'needs-approval']
-
-type InFlight = { awaitingApproval: boolean; started: Promise<void>; done: Promise<void> }
 
 export function createDispatcher(context: EngineContext): Dispatcher {
   const inFlight = new Map<Id, InFlight>()
@@ -139,28 +136,14 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       return
     }
     await consumeAllowance(context, actor, ticket.id, host.id)
-    let reportStarted = () => {}
-    const started = new Promise<void>((resolve) => {
-      reportStarted = resolve
-    })
-    const entry: InFlight = { awaitingApproval: false, started, done: Promise.resolve() }
-    inFlight.set(ticket.id, entry)
-    entry.done = runClaimedTicket(context, {
-      actor,
-      ticket: current,
-      claim,
-      project,
-      steps,
-      pollMs: options().intervalMs,
-      isStopping: () => stopping,
-      reportStarted,
-      setAwaitingApproval: (waiting) => {
-        entry.awaitingApproval = waiting
-      }
-    })
-      .catch((error: unknown) => console.error('[dispatcher] run could not be closed', error))
-      .finally(() => inFlight.delete(ticket.id))
+    follow({ actor, ticket: current, claim, project, steps })
   }
+
+  const follow = (claimed: ClaimedTicket) =>
+    followRun(context, inFlight, claimed, {
+      pollMs: options().intervalMs,
+      isStopping: () => stopping
+    })
 
   /** Why launching this ticket starts nothing new, or null when nothing is in the way. */
   const inTheWay = async (ticket: Ticket): Promise<string | null> => {
@@ -314,6 +297,19 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       await started
       return notStarted
     },
+
+    adopt: (ticket) =>
+      exclusively(async () => {
+        const { machineId } = options()
+        if (!machineId || stopping || inFlight.has(ticket.id) || !context.runner.adopt) {
+          return
+        }
+        const actor = engineActor((await findHost()).host)
+        const lapsed = await takeBackRun(context, actor, ticket, machineId)
+        if (lapsed) {
+          follow({ actor, ...lapsed, readopt: true })
+        }
+      }),
 
     isRunning: (ticketId) => inFlight.has(ticketId),
     async waitingToSync() {
