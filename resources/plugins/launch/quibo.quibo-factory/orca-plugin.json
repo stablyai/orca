@@ -38,7 +38,7 @@
       {
         "id": "workers",
         "title": "Workers",
-        "icon": "bot",
+        "icon": "hammer",
         "entry": "src/workers-panel.tsx",
         "ui": "components"
       },
@@ -52,7 +52,7 @@
       {
         "id": "costs",
         "title": "Costs",
-        "icon": "activity",
+        "icon": "bar-chart-3",
         "entry": "src/costs-panel.tsx",
         "ui": "components"
       },
@@ -73,7 +73,7 @@
       {
         "id": "workflows",
         "title": "Workflows",
-        "icon": "activity",
+        "icon": "branch",
         "entry": "src/workflows-panel.tsx",
         "ui": "components"
       },
@@ -87,14 +87,14 @@
       {
         "id": "machines",
         "title": "Machines",
-        "icon": "activity",
+        "icon": "terminal",
         "entry": "src/machines-panel.tsx",
         "ui": "components"
       },
       {
         "id": "goals",
         "title": "Goals",
-        "icon": "activity",
+        "icon": "flag",
         "entry": "src/goals-panel.tsx",
         "ui": "components"
       },
@@ -108,7 +108,7 @@
       {
         "id": "budgets",
         "title": "Budgets",
-        "icon": "activity",
+        "icon": "gauge",
         "entry": "src/budgets-panel.tsx",
         "ui": "components"
       }
