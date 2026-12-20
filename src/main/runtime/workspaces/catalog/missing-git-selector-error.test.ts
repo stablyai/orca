@@ -3,11 +3,16 @@ import type * as WorktreeListingModule from '../../../git/worktrees/catalog/work
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { testOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { WORKTREE_SELECTOR_GIT_NOT_FOUND_CAUSE } from '../../../../shared/worktree/catalog/worktree-scan-failure'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { failedWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
+import { resolveAgentSessionLaunchDirectory } from '../../agent-session/launch/agent-session-launch-directory'
 import { WorkspaceSelectorGitNotFoundError } from './missing-git-selector-error'
 import { resolveRuntimeAgentDetectionHost } from './runtime-agent-detection-host'
+import { workspaceRecordGone } from './workspace-record-gone'
 
 const { readTranslatedWorktreeGraph, createLocalAdminFingerprintVerifier } = vi.hoisted(() => ({
   readTranslatedWorktreeGraph: vi.fn(),
@@ -358,5 +363,70 @@ describe('missing-Git worktree selector diagnostics', () => {
         worktreeId
       )
     ).rejects.toThrow('selector_ambiguous')
+  })
+
+  it('keeps saved-catalog launchFolderMissing detection for unpinned chats under missing-Git scans without flagging live checkouts', async () => {
+    const repo = makeGitRepo({ displayName: 'DemoApp', path: '/repos/demo-app' })
+    const liveWorktreeId = `${repo.id}::/repos/demo-app-live`
+    const removedWorktreeId = `${repo.id}::/repos/demo-app-removed`
+    readTranslatedWorktreeGraph.mockRejectedValue(spawnGitEnoent('git'))
+    const { runtime } = createHarness([repo], {
+      [liveWorktreeId]: {
+        displayName: 'live',
+        comment: '',
+        linkedIssue: null,
+        linkedPR: null,
+        linkedLinearIssue: null,
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: 0,
+        hostId: LOCAL_EXECUTION_HOST_ID
+      }
+    })
+    const store = runtime.requireStore()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: launch directory resolution reads only isWorkspaceGone.
+    setStructuredAgentSessionHost({
+      deps: {
+        isWorkspaceGone: (workspaceId: string, hostId: typeof LOCAL_EXECUTION_HOST_ID) =>
+          workspaceRecordGone(store, workspaceId, hostId)
+      }
+    } as never)
+    const makeRecord = (workspaceId: string) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: launch directory resolution reads only sessionId, location, and launchDirectory.
+      ({
+        sessionId: testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a21'),
+        location: {
+          workspaceId,
+          workspaceKind: 'git-worktree',
+          executionHostId: LOCAL_EXECUTION_HOST_ID
+        }
+      }) as unknown as AgentSessionRecord
+    try {
+      await expect(
+        resolveAgentSessionLaunchDirectory(
+          {
+            store: { pinLaunchDirectory: async () => makeRecord(removedWorktreeId) },
+            resolveWorkspacePath: async (workspaceId) =>
+              (await runtime.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path
+          },
+          makeRecord(removedWorktreeId)
+        )
+      ).rejects.toMatchObject({ reason: 'launchFolderMissing' })
+
+      await expect(
+        resolveAgentSessionLaunchDirectory(
+          {
+            store: { pinLaunchDirectory: async () => makeRecord(liveWorktreeId) },
+            resolveWorkspacePath: async (workspaceId) =>
+              (await runtime.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path
+          },
+          makeRecord(liveWorktreeId)
+        )
+      ).rejects.toBeInstanceOf(WorkspaceSelectorGitNotFoundError)
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
   })
 })
