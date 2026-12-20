@@ -22,7 +22,9 @@ export const UNHARNESSED_LAUNCH_SPEC: AcpLaunchSpec = {
     return resumeNativeId ? { args: ['--resume', z.uuid().parse(resumeNativeId)] } : undefined
   },
   loginCommand: ['unharnessed'],
-  account: directoryAccountBinding('UNHARNESSED_AGENT_DIR', (home) => join(home, '.unharnessed')),
+  account: directoryAccountBinding('UNHARNESSED_CODING_AGENT_DIR', (home) =>
+    join(home, '.unharnessed')
+  ),
   installDirectories: () => [],
   minimumVersions: ['0.0.10'],
   modelDiscovery: {
