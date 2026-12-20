@@ -421,10 +421,18 @@ function electronPath() {
 }
 
 function buildArtifacts() {
-  execFileSync('pnpm', ['exec', 'electron-vite', 'build'], {
-    cwd: repoRoot,
-    stdio: 'inherit'
-  })
+  execFileSync(
+    'pnpm',
+    [
+      'exec',
+      'electron-vite',
+      'build',
+      '--config',
+      'config/electron-vite-target.config.cts',
+      '--ignoreConfigWarning'
+    ],
+    { cwd: repoRoot, stdio: 'inherit', env: { ...process.env, ORCA_ELECTRON_VITE_TARGET: 'main' } }
+  )
   execFileSync('pnpm', ['build:computer-macos'], {
     cwd: repoRoot,
     stdio: 'inherit'

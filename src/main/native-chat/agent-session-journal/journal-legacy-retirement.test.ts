@@ -292,6 +292,17 @@ it('accepts an import marker for an epoch a /clear replaced', async () => {
   expect(existsSync(filename)).toBe(false)
 })
 
+it('ignores obsolete per-chat set-aside markers earlier builds left behind', async () => {
+  const { filename, launch, errors } = await profile({
+    seed: (legacy) =>
+      legacy.exec(`INSERT INTO journal_set_aside VALUES('unopened','other',0);
+        INSERT INTO journal_set_aside VALUES('other-chat','later',9)`)
+  })
+  await launch().run()
+  expect(errors).toEqual([])
+  expect(existsSync(filename)).toBe(false)
+})
+
 it('reports companions after retiring the main and keeps them across launches', async () => {
   const { filename, launch, errors } = await profile()
   const deferred: string[] = []
