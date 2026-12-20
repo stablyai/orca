@@ -29602,7 +29602,10 @@
       "pageSearch": "在此页面中搜索",
       "editorNavigateBack": "后退导航",
       "editorNavigateForward": "前进导航",
-      "editorGoToSymbolInWorkspace": "转到工作区中的符号"
+      "editorGoToSymbolInWorkspace": "转到工作区中的符号",
+      "windowMoveWorkspaceToNewWindow": "将工作区移至新窗口",
+      "windowMoveTabToNewWindow": "将标签页移至新窗口",
+      "windowMoveBackToMainWindow": "移回主窗口"
     },
     "group": {
       "global": "全局",

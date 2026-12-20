@@ -1,4 +1,5 @@
 import { Menu } from 'electron'
+import type { KeybindingActionId } from '../../shared/keybindings/types'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { translateMain } from '../i18n/main-i18n'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
@@ -39,8 +40,17 @@ export type AppWindowMenuState = {
 export function createAppWindowMenu(
   label: string,
   isMac: boolean,
-  state?: AppWindowMenuState
+  state?: AppWindowMenuState,
+  shortcutHint?: (
+    label: string,
+    actionId: KeybindingActionId
+  ) => Pick<Electron.MenuItemConstructorOptions, 'label' | 'accelerator' | 'registerAccelerator'>
 ): Electron.MenuItemConstructorOptions {
+  const hint = (
+    itemLabel: string,
+    actionId: KeybindingActionId
+  ): Pick<Electron.MenuItemConstructorOptions, 'label' | 'accelerator' | 'registerAccelerator'> =>
+    shortcutHint ? shortcutHint(itemLabel, actionId) : { label: itemLabel }
   const submenu: Electron.MenuItemConstructorOptions[] = [
     {
       ...labeledAppMenuRole('minimize', 'menu.minimize', 'Minimize'),
@@ -55,19 +65,28 @@ export function createAppWindowMenu(
       { type: 'separator' },
       {
         id: WINDOW_MENU_MOVE_WORKSPACE_ID,
-        label: translateMain('menu.moveWorkspaceToNewWindow', 'Move Workspace to New Window'),
+        ...hint(
+          translateMain('menu.moveWorkspaceToNewWindow', 'Move Workspace to New Window'),
+          WINDOW_MENU_MOVE_WORKSPACE_ID
+        ),
         enabled: state.canMoveWorkspaceToNewWindow,
         click: () => state.onMoveWorkspaceToNewWindow()
       },
       {
         id: WINDOW_MENU_MOVE_TAB_ID,
-        label: translateMain('menu.moveTabToNewWindow', 'Move Tab to New Window'),
+        ...hint(
+          translateMain('menu.moveTabToNewWindow', 'Move Tab to New Window'),
+          WINDOW_MENU_MOVE_TAB_ID
+        ),
         enabled: state.canMoveTabToNewWindow,
         click: () => state.onMoveTabToNewWindow()
       },
       {
         id: WINDOW_MENU_MOVE_BACK_ID,
-        label: translateMain('menu.moveBackToMainWindow', 'Move Back to Main Window'),
+        ...hint(
+          translateMain('menu.moveBackToMainWindow', 'Move Back to Main Window'),
+          WINDOW_MENU_MOVE_BACK_ID
+        ),
         enabled: state.canMoveBackToMainWindow,
         click: () => state.onMoveBackToMainWindow()
       },

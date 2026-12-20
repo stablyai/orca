@@ -29490,7 +29490,10 @@
       "pageSearch": "이 페이지 검색",
       "editorNavigateBack": "뒤로 이동",
       "editorNavigateForward": "앞으로 이동",
-      "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동"
+      "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동",
+      "windowMoveWorkspaceToNewWindow": "워크스페이스를 새 창으로 이동",
+      "windowMoveTabToNewWindow": "탭을 새 창으로 이동",
+      "windowMoveBackToMainWindow": "기본 창으로 되돌리기"
     },
     "group": {
       "global": "글로벌",
