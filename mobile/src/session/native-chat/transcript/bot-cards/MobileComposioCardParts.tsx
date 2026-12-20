@@ -10,6 +10,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import type { MobileComposio } from './mobile-composio-store'
+import { botCardStepChip } from './mobile-google-setup-copy'
 
 /** What a Composio card acts on: the chat's host, the bot, and its Composio as last read. */
 export type MobileComposioScope = {
@@ -26,12 +27,7 @@ export function composioHeading(t: Translate): string {
 }
 
 export function composioStep(t: Translate, card: ComposioSetupCardRef): string | null {
-  return card.step
-    ? t('chat.botCards.composio.step', 'Step {{index}} of {{total}}', {
-        index: card.step.index,
-        total: card.step.total
-      })
-    : null
+  return card.step ? botCardStepChip(t, card.step.index, card.step.total) : null
 }
 
 /** Runs one host call with the card's busy state and the host's refusal to show. */

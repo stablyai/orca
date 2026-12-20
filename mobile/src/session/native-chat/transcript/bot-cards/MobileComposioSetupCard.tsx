@@ -2,8 +2,7 @@
 // Composio state (the key and the bot's sign-ins), so it moves on as things change on any device.
 // Composio's own pages are ordinary web pages, so the phone opens them in the browser.
 import { useState } from 'react'
-import { Text } from 'react-native'
-import { Check, ExternalLink, KeyRound } from 'lucide-react-native'
+import { CircleCheck, KeyRound, Plug, Unplug, X } from 'lucide-react-native'
 import { COMPOSIO_PAGES } from '../../../../../../src/shared/composio/composio-apps'
 import type { ComposioSetupCardRef } from '../../../../../../src/shared/composio/composio-setup-card'
 import { useHostBotById } from '../../../../bots/host-bot-store'
@@ -11,11 +10,14 @@ import { useBotPanelOpener } from '../../../../bots/bot-item-open'
 import { TextField } from '../../../../components/composer-input/TextField'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { MobileBotCardActions } from './MobileBotCardFrame'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
+import {
+  BOT_CARD_GLYPH_SIZE,
+  MobileBotCardCapsule,
+  MobileBotCardFallback
+} from './MobileBotCardFrame'
+import { MobileBotCardFooter, MobileBotCardLinkLine } from './MobileBotCardParts'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { composioDeclineKey, composioSetKey } from './mobile-composio-operations'
 import { rereadMobileComposio, useMobileComposio } from './mobile-composio-store'
@@ -30,9 +32,7 @@ import { MobileComposioEventsCard } from './MobileComposioEventsCard'
 import {
   MobileGoogleSetupError,
   MobileGoogleSetupFrame,
-  MobileGoogleSetupMuted,
-  MobileGoogleSetupOnComputer,
-  MobileGoogleSetupReceipt
+  MobileGoogleSetupMuted
 } from './MobileGoogleSetupCardParts'
 import { composerInputStylesSheet } from '../../../../components/composer-input/composer-input-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -71,116 +71,117 @@ function KeyCard({
       composioDeclineKey.interpret(await composioDeclineKey.request(client, { botId: card.botId }))
     }).then((ok) => !ok && setDeclined(false))
   }
-  const receipt =
-    added && !changing ? (
-      <MobileGoogleSetupReceipt
-        text={t('chat.botCards.composio.keyAdded', '✓ Key added')}
-        onChange={() => setChanging(true)}
+  if (!asking) {
+    return added ? (
+      <MobileBotCardCapsule
+        icon={CircleCheck}
+        label={t('chat.botCards.composio.capsule.keyAdded', 'Composio key added')}
+        onPress={() => setChanging(true)}
+        accessibilityLabel={t(
+          'chat.botCards.composio.capsule.keyAddedChange',
+          'Composio key added, Change'
+        )}
         fontScale={fontScale}
       />
-    ) : declined && !added ? (
-      <MobileGoogleSetupReceipt
-        text={t('chat.botCards.composio.declined', 'Dismissed')}
-        onChange={() => setDeclined(false)}
+    ) : (
+      <MobileBotCardCapsule
+        icon={X}
+        label={t('chat.botCards.composio.capsule.dismissed', 'Composio setup dismissed')}
+        onPress={() => setDeclined(false)}
+        accessibilityLabel={t(
+          'chat.botCards.composio.capsule.dismissedChange',
+          'Composio setup dismissed, Change'
+        )}
         fontScale={fontScale}
       />
-    ) : null
+    )
+  }
   return (
     <MobileGoogleSetupFrame
       titleLines={2}
-      avatar={<KeyRound size={14} color={colors.textMuted} />}
-      heading={composioHeading(t)}
-      trailing={composioStep(t, card)}
+      tile={<KeyRound size={BOT_CARD_GLYPH_SIZE} color={colors.textSecondary} strokeWidth={2} />}
       title={
         rejected
           ? t('chat.botCards.composio.keyRejectedTitle', 'Replace your Composio key')
           : t('chat.botCards.composio.keyTitle', 'Add your Composio key')
       }
-      meta={
+      why={
         rejected
           ? t(
               'chat.botCards.composio.keyRejectedNote',
               'Composio no longer accepts the saved key. Make a new one in Composio under Settings, API Keys.'
             )
-          : null
+          : composioHeading(t)
+      }
+      step={composioStep(t, card)}
+      footer={
+        <MobileBotCardFooter
+          actions={[
+            {
+              label:
+                added || rejected
+                  ? t('chat.botCards.composio.replaceKey', 'Replace key')
+                  : t('chat.botCards.composio.addKey', 'Add key'),
+              pending: busy,
+              disabled: !trimmed,
+              onPress: save
+            },
+            changing && {
+              label: t('chat.botCards.composio.cancel', 'Cancel'),
+              disabled: busy,
+              onPress: () => setChanging(false)
+            },
+            !added && {
+              label: t('chat.botCards.composio.notNow', 'Not now'),
+              disabled: busy,
+              onPress: decline
+            }
+          ]}
+          fontScale={fontScale}
+        />
       }
       fontScale={fontScale}
     >
-      {asking ? (
-        <>
-          <TextField
-            accessibilityLabel={t('chat.botCards.composio.keyLabel', 'Composio API key')}
-            placeholder={t('chat.botCards.composio.keyPlaceholder', 'Paste your key')}
-            value={key}
-            onChangeText={setKey}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-            monospace
-            editable={!busy}
-            onSubmitEditing={trimmed && !busy ? save : undefined}
-            style={composerInputStyles.filledField}
-          />
-          <MobileGoogleSetupMuted
-            text={
-              hostLabel
-                ? t(
-                    'chat.botCards.composio.keyPurposeOnHost',
-                    'Your Composio project key lets the bots on {{host}} use the apps you connect there. It stays on {{host}}; bots never see it.',
-                    { host: hostLabel }
-                  )
-                : t(
-                    'chat.botCards.composio.keyPurpose',
-                    'Your Composio project key lets your bots use the apps you connect there. It stays on your computer; bots never see it.'
-                  )
-            }
-            fontScale={fontScale}
-          />
-          <MobileGoogleSetupError text={error} fontScale={fontScale} />
-          <MobileBotCardActions>
-            <MobileNativeChatNoticePill
-              label={
-                busy
-                  ? t('chat.botCards.composio.checking', 'Checking…')
-                  : added || rejected
-                    ? t('chat.botCards.composio.replaceKey', 'Replace key')
-                    : t('chat.botCards.composio.addKey', 'Add key')
-              }
-              primary
-              disabled={busy || !trimmed}
-              onPress={save}
-            />
-            <MobileNativeChatNoticePill
-              label={t('chat.botCards.composio.getKey', 'Get a key')}
-              Icon={ExternalLink}
-              onPress={() => openExternalLink(COMPOSIO_PAGES.apiKeys)}
-            />
-            {changing ? (
-              <MobileNativeChatNoticePill
-                label={t('chat.botCards.composio.cancel', 'Cancel')}
-                disabled={busy}
-                onPress={() => setChanging(false)}
-              />
-            ) : null}
-            {added ? null : (
-              <MobileNativeChatNoticePill
-                label={t('chat.botCards.composio.dismiss', 'Dismiss')}
-                disabled={busy}
-                onPress={decline}
-              />
-            )}
-          </MobileBotCardActions>
-        </>
-      ) : (
-        <MobileGoogleSetupError text={error} fontScale={fontScale} />
-      )}
-      {receipt}
+      <TextField
+        accessibilityLabel={t('chat.botCards.composio.keyLabel', 'Composio API key')}
+        placeholder={t('chat.botCards.composio.keyPlaceholder', 'Paste your key')}
+        value={key}
+        onChangeText={setKey}
+        secureTextEntry
+        autoCapitalize="none"
+        autoCorrect={false}
+        monospace
+        editable={!busy}
+        onSubmitEditing={trimmed && !busy ? save : undefined}
+        style={composerInputStyles.filledField}
+      />
+      <MobileBotCardLinkLine
+        lead={t('chat.botCards.composio.noKey', 'No key?')}
+        link={t('chat.botCards.composio.getKeyInComposio', 'Get one in Composio')}
+        onPress={() => openExternalLink(COMPOSIO_PAGES.apiKeys)}
+        fontScale={fontScale}
+      />
+      <MobileGoogleSetupMuted
+        text={
+          hostLabel
+            ? t(
+                'chat.botCards.composio.keyPurposeOnHost',
+                'Your Composio project key lets the bots on {{host}} use the apps you connect there. It stays on {{host}}; bots never see it.',
+                { host: hostLabel }
+              )
+            : t(
+                'chat.botCards.composio.keyPurpose',
+                'Your Composio project key lets your bots use the apps you connect there. It stays on your computer; bots never see it.'
+              )
+        }
+        fontScale={fontScale}
+      />
+      {error ? <MobileGoogleSetupError text={error} fontScale={fontScale} /> : null}
     </MobileGoogleSetupFrame>
   )
 }
 
 function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element | null {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { card, view, botName, fontScale } = scope
   const panel = useBotPanelOpener(card.botId)
@@ -194,57 +195,45 @@ function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element
   const gone =
     view.status !== null &&
     (view.status.key !== 'ok' || !view.status.added || (signIns.length > 0 && !connection))
-  return (
-    <MobileGoogleSetupFrame
-      titleLines={2}
-      avatar={<Check size={14} color={colors.textMuted} />}
-      heading={
-        gone
-          ? t('chat.botCards.composio.goneHeading', 'Needs setup')
-          : t('chat.botCards.composio.ready', 'Ready')
-      }
-      title={
-        gone
-          ? t('chat.botCards.composio.goneTitle', '{{bot}} can’t use {{app}} now', {
-              bot: botName,
-              app: app.name
-            })
-          : t('chat.botCards.composio.readyTitle', '{{bot}} can now use {{app}}', {
-              bot: botName,
-              app: app.name
-            })
-      }
-      meta={
-        gone
-          ? t('chat.botCards.composio.goneDetail', 'Set it up again from the bot’s Tools.')
-          : connection?.label
-            ? t(
-                'chat.botCards.composio.readyAs',
-                'As {{label}}. Your app sign-ins are held by Composio.',
-                { label: connection.label }
-              )
-            : t('chat.botCards.composio.custody', 'Your app sign-ins are held by Composio.')
-      }
+  if (gone) {
+    return (
+      <MobileNativeChatStatusCard
+        icon={Unplug}
+        tone="amber"
+        title={t('chat.botCards.composio.goneTitle', '{{bot}} can’t use {{app}} now', {
+          bot: botName,
+          app: app.name
+        })}
+        meta={t('chat.botCards.composio.goneDetail', 'Set it up again from the bot’s Tools.')}
+        fontScale={fontScale}
+      />
+    )
+  }
+  const label = t('chat.botCards.composio.readyTitle', '{{bot}} can now use {{app}}', {
+    bot: botName,
+    app: app.name
+  })
+  const custody = connection?.label
+    ? t('chat.botCards.composio.readyAs', 'As {{label}}. Your app sign-ins are held by Composio.', {
+        label: connection.label
+      })
+    : t('chat.botCards.composio.custody', 'Your app sign-ins are held by Composio.')
+  // The desktop's Browse more apps opens the bot's app catalog: the phone's is in Add a connector.
+  return panel ? (
+    <MobileBotCardCapsule
+      icon={CircleCheck}
+      label={label}
+      onPress={() => panel.open({ settings: { kind: 'add' } })}
+      accessibilityLabel={`${label}. ${custody} ${t('chat.botCards.composio.browse', 'Browse more apps')}`}
       fontScale={fontScale}
-    >
-      {/* The desktop's Browse more apps opens the bot's app catalog: the phone's is in Add a connector. */}
-      {gone ? null : panel ? (
-        <MobileBotCardActions>
-          <MobileNativeChatNoticePill
-            label={t('chat.botCards.composio.browse', 'Browse more apps')}
-            onPress={() => panel.open({ settings: { kind: 'add' } })}
-          />
-        </MobileBotCardActions>
-      ) : (
-        <MobileGoogleSetupOnComputer
-          text={t(
-            'chat.botCards.composio.browseOnComputer',
-            'Browse more apps from the bot’s Tools in Orca on your computer.'
-          )}
-          fontScale={fontScale}
-        />
-      )}
-    </MobileGoogleSetupFrame>
+    />
+  ) : (
+    <MobileBotCardCapsule
+      icon={CircleCheck}
+      label={label}
+      accessibilityLabel={`${label}. ${custody}`}
+      fontScale={fontScale}
+    />
   )
 }
 
@@ -257,13 +246,19 @@ export function MobileComposioSetupCard({
   fallback: string
   fontScale: number
 }): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const host = useMobileBotCardHost()
   const bot = useHostBotById(card.botId)
   const view = useMobileComposio(host?.client ?? null, host?.hostKey ?? null, card.botId)
   if (!host?.client || !bot) {
     return (
-      <Text style={[styles.fallback, scaledType(typography.bodySize, fontScale)]}>{fallback}</Text>
+      <MobileBotCardFallback
+        icon={Plug}
+        title={t('chat.botCards.composio.fallbackTitle', 'Composio setup')}
+        meta={t('chat.botCards.finishOnComputer', 'Finish it in Orca on your computer')}
+        fallback={fallback}
+        fontScale={fontScale}
+      />
     )
   }
   const scope: MobileComposioScope = {
@@ -285,7 +280,3 @@ export function MobileComposioSetupCard({
       return <MobileComposioEventsCard scope={scope} />
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  fallback: { color: colors.textMuted }
-}))

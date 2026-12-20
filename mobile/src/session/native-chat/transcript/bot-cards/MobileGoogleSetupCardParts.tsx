@@ -2,7 +2,7 @@
 // points to the computer, and the answer call.
 import { useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import { CircleCheck, Laptop } from 'lucide-react-native'
+import { Laptop } from 'lucide-react-native'
 import type { GoogleSetupBlocker } from '../../../../../../src/shared/google/google-setup-blocker'
 import type {
   GoogleSetupCard,
@@ -14,12 +14,7 @@ import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import {
-  BOT_CARD_GLYPH_SIZE,
-  MobileBotCardCapsule,
-  MobileBotCardFrame,
-  MobileBotCardWhy
-} from './MobileBotCardFrame'
+import { BOT_CARD_GLYPH_SIZE, MobileBotCardFrame, MobileBotCardWhy } from './MobileBotCardFrame'
 import { MobileBotCardBlocker } from './MobileBotCardParts'
 import { answerMobileGoogleSetup } from './mobile-google-setup-store'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -75,33 +70,6 @@ export function useMobileGoogleSetupAnswer(scope: MobileGoogleSetupScope): {
   return { busy, error, reopened, reopen: () => setReopened(true), answer, run }
 }
 
-type OlderFrameProps = {
-  avatar?: ReactNode
-  heading?: string
-  trailing?: string | null
-  meta?: string | null
-}
-
-/** The older receipt line, as a capsule; tapping it is Change. */
-export function MobileGoogleSetupReceipt({
-  text,
-  onChange,
-  fontScale
-}: {
-  text: string
-  onChange?: () => void
-  fontScale: number
-}): React.JSX.Element {
-  return (
-    <MobileBotCardCapsule
-      icon={CircleCheck}
-      label={text.replace(/^✓\s*/, '')}
-      {...(onChange ? { onPress: onChange } : {})}
-      fontScale={fontScale}
-    />
-  )
-}
-
 /** Also the Composio setup cards' frame, as on the desktop; `tile` replaces the Google mark. */
 export function MobileGoogleSetupFrame({
   tile,
@@ -111,28 +79,21 @@ export function MobileGoogleSetupFrame({
   step,
   footer,
   fontScale,
-  children,
-  ...older
+  children
 }: {
   tile?: ReactNode
-  title?: string
+  title: string
   titleLines?: number
   why?: string | null
   step?: string | null
   footer?: ReactNode
   fontScale: number
   children?: ReactNode
-} & OlderFrameProps): React.JSX.Element {
-  // The Composio cards still pass the older kicker and meta until they move to the frame.
-  why = why ?? older.meta ?? (title ? older.heading : null)
-  step = step ?? older.trailing
+}): React.JSX.Element {
   return (
     <MobileBotCardFrame
-      tile={
-        tile ??
-        older.avatar ?? <MobileConnectorLogo source="google" size={BOT_CARD_GLYPH_SIZE + 2} />
-      }
-      title={title ?? older.heading ?? ''}
+      tile={tile ?? <MobileConnectorLogo source="google" size={BOT_CARD_GLYPH_SIZE + 2} />}
+      title={title}
       {...(titleLines ? { titleLines } : {})}
       why={
         why ? (
