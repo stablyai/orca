@@ -150,26 +150,6 @@ export class ClosedTabReopenStack {
     this.byWorkspace.set(workspaceId, kept.slice(0, MAX_PER_WORKSPACE))
   }
 
-  forgetRetainedEditor(open: CommandOf<'openEditorTab'>): void {
-    const stack = this.byWorkspace.get(open.workspace)
-    if (!stack || !open.fileId) {
-      return
-    }
-    const index = stack.findIndex(
-      (entry) =>
-        entry.kind === 'editor' &&
-        entry.closedTabId === open.retainedFromTabId &&
-        entry.fileId === open.fileId &&
-        entry.contentType === open.contentType
-    )
-    if (index !== -1) {
-      stack.splice(index, 1)
-      if (!stack.length) {
-        this.byWorkspace.delete(open.workspace)
-      }
-    }
-  }
-
   /** Puts back a record whose reopen failed where it was. */
   restore(workspaceId: string, record: ClosedTabRecord, index: number): void {
     const stack = [...(this.byWorkspace.get(workspaceId) ?? [])]

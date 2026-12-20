@@ -72,7 +72,7 @@ export function createOpenFileAction(
           scratch.editorItemIsPreview,
           scratch.editorItemTargetGroupId,
           options?.selection,
-          { index: options?.groupIndex }
+          options?.groupIndex
         )
       ) ?? scratch.editorItemFileId
     const settled: { ran: boolean; result: EditorOpenResult | null } = { ran: false, result: null }

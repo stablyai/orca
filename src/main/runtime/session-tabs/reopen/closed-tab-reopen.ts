@@ -68,13 +68,6 @@ export async function recordingLayoutClose(
   command: WindowLayoutCommand,
   apply: () => Promise<LayoutApplyReply>
 ): Promise<LayoutApplyReply> {
-  if (command.type === 'openEditorTab' && command.retainedFromTabId) {
-    const reply = await apply()
-    if (reply.ok) {
-      host.stack.forgetRetainedEditor(command)
-    }
-    return reply
-  }
   if (command.type !== 'closeTabs' || command.recordClose !== 'user') {
     return apply()
   }

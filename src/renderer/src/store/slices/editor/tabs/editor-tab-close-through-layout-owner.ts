@@ -8,7 +8,6 @@ import {
   markPendingCloseCleansFile,
   pendingCloseCleansFile
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import { editorContentIsReferenced, openFileIndex } from './workspace-editor-files'
@@ -17,8 +16,12 @@ import { openWorkspaceEditorItem } from './workspace-editor-item'
 import { editorTabContentTypeForMode, isEditorTabContentType } from './editor-tab-content-type'
 
 /** The editor remains writable until the layout owner acknowledges a close. */
-export function keepNewEditorEdits(before: AppState, current: AppState, tab: Tab): boolean {
-  const id = tab.entityId
+export function keepNewEditorEdits(
+  before: AppState,
+  current: AppState,
+  id: string,
+  workspaceId: string
+): boolean {
   const live = openFileIndex(current.openFiles).get(id)
   const draft = current.editorDrafts[id]
   if (!live || (!live.isDirty && draft === undefined)) {
@@ -42,13 +45,12 @@ export function keepNewEditorEdits(before: AppState, current: AppState, tab: Tab
   openWorkspaceEditorItem(
     current,
     id,
-    tab.worktreeId,
-    tab.label,
+    workspaceId,
+    live.relativePath,
     editorTabContentTypeForMode(live.mode),
     false,
-    tab.groupId,
-    'none',
-    { retainedFromTabId: tab.id }
+    undefined,
+    'none'
   )
   return true
 }
@@ -82,13 +84,11 @@ export function closeFileTabsThroughLayoutOwner(
       Object.values(get().unifiedTabsByWorktree)
         .flat()
         .some((tab) => tab.entityId === file.fileId)
-    if (reopened || outcomes.some((outcome) => outcome === null)) {
-      return
-    }
-    const previous = before.unifiedTabsByWorktree[file.worktreeId]?.find(
-      (tab) => tab.entityId === file.fileId
-    )
-    if (!previous || !keepNewEditorEdits(before, get(), previous)) {
+    if (
+      outcomes.every((outcome) => outcome !== null) &&
+      !reopened &&
+      !keepNewEditorEdits(before, get(), file.fileId, file.worktreeId)
+    ) {
       cleanUp()
     }
   })
