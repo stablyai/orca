@@ -29129,7 +29129,7 @@
     "wslMoveInstallHeld": "项目正在移到其 WSL 主机。移动完成后再安装更新",
     "wslMoveUndoInstallHeld": "项目正在从其 WSL 主机移回。完成后再安装更新",
     "failure": {
-      "automaticInstallTerminalBusy": "重启会结束部分终端会话。Orca 会在之后检查更新时重试",
+      "automaticInstallTerminalBusy": "现在重启会中断正在进行的工作。Orca 会在之后检查更新时重试。",
       "macStagingTimeout": "macOS 仍在准备更新。如果长时间停留在此状态，请退出并重新打开 Orca",
       "automaticInstallCheckpointFailed": "Orca 无法在重启前保存当前窗口。请重试安装更新",
       "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查",

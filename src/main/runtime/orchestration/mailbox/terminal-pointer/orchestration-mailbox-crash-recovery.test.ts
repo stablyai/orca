@@ -1,4 +1,5 @@
 import { settledWriteStub } from '../../../../providers/testing/settled-pty-write-stub'
+import { hasAutomaticInstallBlockingWork } from '../../../../updater/lifecycle/automatic-install-blocking-work'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +14,7 @@ import {
   temporaryDirectories,
   TERMINAL_HANDLE
 } from './orchestration-mailbox-notification-test-harness'
-import { checkBoundMailbox } from './orchestration-mailbox-check.test-fixture'
+import { checkBoundMailbox, dispatchMailboxCheck } from './orchestration-mailbox-check.test-fixture'
 
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
@@ -54,6 +55,40 @@ describe('orchestration mailbox crash recovery', () => {
     vi.restoreAllMocks()
     for (const directory of temporaryDirectories.splice(0)) {
       rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('holds an automatic restart until a coordinator receives its worker message', async () => {
+    const db = new OrchestrationDb(':memory:')
+    const { runtime } = await createRuntime(db)
+    await runtime.listTerminals()
+    const run = createBoundRun(db, 'Update during a mailbox wait')
+    const wait = runtime.waitForMessage.bind(runtime)
+    const mailbox = `run:${run.id}`
+    const report = 'Worker finished'
+    vi.spyOn(runtime, 'waitForMessage').mockImplementationOnce((address, options) => {
+      expect(address).toBe(mailbox)
+      expect(hasAutomaticInstallBlockingWork()).toBe(true)
+      const pending = wait(address, options)
+      db.insertMessage({
+        runId: run.id,
+        from: 'term_worker',
+        to: mailbox,
+        type: 'status',
+        subject: report
+      })
+      runtime.notifyMessageArrived(mailbox, 'status')
+      return pending
+    })
+    try {
+      const receipt = await dispatchMailboxCheck(runtime, { wait: true })
+      expect(receipt).toMatchObject({
+        ok: true,
+        result: { count: 1, messages: [{ subject: report }] }
+      })
+      expect(hasAutomaticInstallBlockingWork()).toBe(false)
+    } finally {
+      db.close()
     }
   })
 
