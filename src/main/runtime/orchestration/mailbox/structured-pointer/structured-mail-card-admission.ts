@@ -102,7 +102,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       }
     }
     if (canRetryStart()) {
-      ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId)
+      ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId, false, members)
     }
     return 'park'
   }
@@ -289,7 +289,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
         }
       }
       if (canRetryStart()) {
-        ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId, 'final' in outcome)
+        ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId, 'final' in outcome, card)
       }
       return 'park'
     }

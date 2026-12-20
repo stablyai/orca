@@ -52,7 +52,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     failed: (mailbox) => this.forgetSettled(mailbox)
   })
   readonly afterPass = this.passes.afterPass
-  readonly noteArrival = this.passes.noteArrival
+  readonly noteArrival = (mailbox: string): void => this.startRetry.timers.noteArrival(mailbox)
   readonly hasArrival = this.passes.hasArrival
   private readonly hold = new StructuredMailWorkingHold(() => this.admission, this.parking)
 
@@ -65,7 +65,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       return 'park' as const
     }
     this.overdue = new StructuredMailOverdue(recheck, getDb)
-    this.startRetry = new StructuredMailStartRetry(recheck, delays, host, getDb, this.passes)
+    this.startRetry = new StructuredMailStartRetry(recheck, delays, host, deps, this.passes)
     this.admission = {
       deps,
       authority: this.authority,
@@ -204,6 +204,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   }
 
   private async pass(mailboxHandle: string, reservedTypes?: ReadonlySet<string>): Promise<void> {
+    this.startRetry.timers.beginPass(mailboxHandle, reservedTypes)
     const senderSnapshot = this.deps.senderSnapshotReader?.() ?? this.deps.senderSnapshot
     let currentReservedTypes = reservedTypes
     // Each message is offered to each owner once per pass; one it no longer owes waits for an edge.
