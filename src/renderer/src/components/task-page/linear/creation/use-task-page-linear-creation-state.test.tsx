@@ -227,6 +227,7 @@ it('clears bodyTouched when the form completes or hands off to another runtime',
     labelIds: [],
     retirement: null
   }
+  expect(linearIssueFormSignature(form).bodyTouched).toBe(true)
   expect(
     completeLinearIssueForm(form, 'local', 'local', linearIssueFormSignature(form))
   ).toMatchObject({ open: false, body: '', bodyTouched: false })
@@ -236,6 +237,54 @@ it('clears bodyTouched when the form completes or hands off to another runtime',
     body: '',
     bodyTouched: false
   })
+})
+
+it('preserves erased-body intent in the retired draft across an open-form runtime handoff', async () => {
+  states.set('A', Promise.resolve([todo('a-todo')]))
+  const runtimeRef = { current: 'local' }
+  const hookModel = (runtime: string) => ({
+    ...model,
+    providerRuntimeContextKey: runtime,
+    providerRuntimeContextKeyRef: runtimeRef
+  })
+  const { result, rerender } = renderHook(
+    ({ runtime }: { runtime: string }) =>
+      useTaskPageLinearIssueCreation({
+        ...hookModel(runtime),
+        ...useTaskPageLinearCreationState(hookModel(runtime))
+      }),
+    { initialProps: { runtime: 'local' } }
+  )
+  act(() => {
+    result.current.setNewLinearIssueOpen(true)
+    result.current.setNewLinearIssueTitle('Fix it')
+    result.current.setNewLinearIssueBody('draft')
+    result.current.setNewLinearIssueBody('')
+  })
+  await waitFor(() => expect(result.current.newLinearIssueStateId).toBe('a-todo'))
+  expect(result.current.newLinearIssueBodyTouched).toBe(true)
+
+  runtimeRef.current = 'remote'
+  rerender({ runtime: 'remote' })
+  // The next field action hands the open form off, resetting the active form.
+  act(() => result.current.setNewLinearIssueBody(''))
+  expect(result.current.newLinearIssueOpen).toBe(false)
+  expect(result.current.newLinearIssueBody).toBe('')
+  expect(result.current.newLinearIssueBodyTouched).toBe(false)
+
+  const retired = result.current.captureNewLinearIssueDraft()
+  expect(retired.signature).toMatchObject({ title: 'Fix it', body: '', bodyTouched: true })
+  expect(retired.draft).toMatchObject({ title: 'Fix it', body: '', bodyTouched: true })
+
+  act(() => {
+    result.current.setNewLinearIssueTitle(retired.draft.title)
+    result.current.setNewLinearIssueBody(retired.draft.body)
+    result.current.syncNewLinearIssueBodyTouched(retired.draft.bodyTouched)
+    result.current.setNewLinearIssueOpen(true)
+  })
+  expect(result.current.newLinearIssueBodyTouched).toBe(true)
+  await act(() => result.current.handleCreateNewLinearIssue())
+  expect(sent[0]).toHaveProperty('description', '')
 })
 
 function attributesModel(touched: boolean): TaskPageComposerActionsModel {

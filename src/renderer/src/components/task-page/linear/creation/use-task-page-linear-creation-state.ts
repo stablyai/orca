@@ -13,7 +13,8 @@ import {
   linearIssueFormSignature as signatureOf,
   completeLinearIssueForm as completeForm,
   handoffLinearIssueForm as handoff,
-  newLinearIssueFormContributors
+  newLinearIssueFormContributors,
+  linearIssueFormDraftSnapshot as draftOf
 } from '@/components/task-page/creation/use-task-creation-draft-retention'
 import { useNewLinearIssueProjects } from './use-new-linear-issue-projects'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
@@ -39,10 +40,7 @@ export function useLinearIssueCreationForm(
     open: form.open,
     signature: form.open ? form : (form.retirement ?? form),
     sameSignature,
-    draft: {
-      title: (form.open ? form : (form.retirement ?? form)).title,
-      body: (form.open ? form : (form.retirement ?? form)).body
-    },
+    draft: draftOf(form.open ? form : (form.retirement ?? form)),
     writeDraft: writeNewLinearIssueDraft
   })
   const commands = useMemo(() => {
@@ -83,6 +81,7 @@ export function useLinearIssueCreationForm(
       setNewLinearIssueOpen: field('open'),
       setNewLinearIssueTitle: field('title'),
       setNewLinearIssueBody: field('body'),
+      syncNewLinearIssueBodyTouched: field('bodyTouched'),
       setNewLinearIssueStateId: field('stateId', { stateIdTouched: true }),
       syncNewLinearIssueStateId: field('stateId', { stateIdTouched: false }),
       setNewLinearIssueAssigneeId: field('assigneeId'),

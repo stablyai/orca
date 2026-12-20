@@ -45,7 +45,7 @@ export function writeNewLinearIssueDraft(
   if (expected && state.newLinearIssueDraft !== expected) {
     return
   }
-  if (draft && isTaskCreationDraftContentful(draft)) {
+  if (draft && isTaskCreationDraftContentful({ title: draft.title, body: draft.body })) {
     state.setNewLinearIssueDraft(draft)
   } else {
     state.clearNewLinearIssueDraft()

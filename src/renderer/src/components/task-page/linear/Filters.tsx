@@ -59,6 +59,7 @@ export function TaskPageLinearFilters({
     setNewLinearIssueOpen,
     setNewLinearIssueTitle,
     setNewLinearIssueBody,
+    syncNewLinearIssueBodyTouched,
     setNewLinearIssueTeamId,
     setNewLinearIssueProjectId
   } = model
@@ -125,6 +126,7 @@ export function TaskPageLinearFilters({
           const issueDraft = useAppStore.getState().newLinearIssueDraft
           setNewLinearIssueTitle(issueDraft?.title ?? '')
           setNewLinearIssueBody(issueDraft?.body ?? '')
+          syncNewLinearIssueBodyTouched(issueDraft?.bodyTouched ?? false)
           const projectTeamId =
             selectedLinearProject?.teams?.[0]?.id ??
             availableTeams.find((team) => team.workspaceId === selectedLinearProject?.workspaceId)
