@@ -24,6 +24,8 @@ export type NativeChatStructuredComposerTransport = {
   capturePresentation: CaptureStructuredAgentSessionPresentation
   /** A group addresses a quoted reply before the composer adds its quote. */
   addressReply?: (text: string, botId?: string) => { text: string } | { error: string }
+  /** Whether a staged automation-result quote's message a later committed /clear left unread. */
+  automationCleared?: (messageId: string) => boolean
   conversationCommands?: readonly AgentSessionConversationCommand[]
   compactInstructions?: boolean
   send: (

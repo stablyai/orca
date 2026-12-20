@@ -21,6 +21,8 @@ export type NativeChatReplyTarget = {
   readonly groupBotId?: string
   /** The workspace whose chat this is, so removing the workspace forgets the reply. */
   readonly owner?: NativeChatComposerDraftOwner
+  /** An automation result's quote: a committed /clear that leaves it unread revokes it. */
+  readonly automationResult?: true
   /** What the strip shows and the quote carries; the agent already holds the full message. */
   readonly excerpt: string
 }
@@ -62,12 +64,30 @@ export function createNativeChatReplyTarget(message: NativeChatReplySource): Nat
     author: message.author,
     agentLabel: message.botName,
     groupBotId: message.botId,
+    ...(message.automationResult ? { automationResult: true as const } : null),
     excerpt: nativeChatReplyExcerpt(message.text)
   }
 }
 
 export function readNativeChatReplyTarget(scopeKey: string): NativeChatReplyTarget | null {
   return targets.get(scopeKey) ?? null
+}
+
+/** The reply a send may quote: a staged automation quote its `automationResultCleared` reports
+ *  revoked (a committed /clear left it unread) goes instead; any other reply is read as-is. */
+export function readNativeChatSendReplyTarget(
+  scopeKey: string,
+  automationResultCleared?: (messageId: string) => boolean
+): NativeChatReplyTarget | null {
+  const reply = targets.get(scopeKey) ?? null
+  if (
+    reply?.automationResult &&
+    automationResultCleared?.(reply.messageId) &&
+    clearNativeChatAutomationResultReplyTarget(scopeKey, reply.messageId)
+  ) {
+    return null
+  }
+  return reply
 }
 
 /** `ephemeral`: the scope lives only while an editor is open, so its reply is never saved. */
@@ -209,6 +229,24 @@ export function clearNativeChatReplyTarget(scopeKey: string, id?: string): boole
   if (!current || (id !== undefined && current.id !== id)) {
     return false
   }
+  cancelled.delete(scopeKey)
+  targets.delete(scopeKey)
+  notify(scopeKey)
+  return true
+}
+
+/** Revokes a staged automation-result quote once a committed /clear leaves its message unread:
+ *  the excerpt must not ride as user text into the new context. Deciding custody keeps a refused
+ *  send from restoring it. Only that message's automation quote goes; any other reply stays. */
+export function clearNativeChatAutomationResultReplyTarget(
+  scopeKey: string,
+  messageId: string
+): boolean {
+  const current = targets.get(scopeKey)
+  if (!current?.automationResult || current.messageId !== messageId) {
+    return false
+  }
+  decide(scopeKey)
   cancelled.delete(scopeKey)
   targets.delete(scopeKey)
   notify(scopeKey)

@@ -23,6 +23,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { clearedAutomationResultIds } from '../../../../../../shared/bots/bot-automation-result-marks'
 
 function nativeChatSessionAttachmentNotReadyNotice(
   agent: AgentType,
@@ -170,6 +171,9 @@ export function useNativeChatStructuredComposerTransport(args: {
       mcpPanel,
       fork: nativeChatForkCommand({ fork, sideChat }, controller.isWorking, props.agent),
       capturePresentation: controller.capturePresentation,
+      // Over the raw journal, not the floor-cut transcript: the cleared note is past the floor.
+      automationCleared: (messageId: string) =>
+        clearedAutomationResultIds(controller.liveJournalItems).has(messageId),
       ...(sideChat ? { sideChat } : {}),
       send: (text, attachments, ...request) => {
         if (sendBlockedReason !== null) {

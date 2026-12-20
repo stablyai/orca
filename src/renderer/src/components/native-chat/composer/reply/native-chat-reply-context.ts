@@ -9,6 +9,8 @@ export type NativeChatReplySource = {
   /** A group member's answer: the reply addresses that bot and quotes it by name. */
   botId?: string
   botName?: string
+  /** An automation result: a later committed /clear can leave it unread, revoking the quote. */
+  automationResult?: true
 }
 
 /** A Reply's bot: `botId` is absent until the catalog resolves the chat's bot (an automation result still quotes its recorded name). */

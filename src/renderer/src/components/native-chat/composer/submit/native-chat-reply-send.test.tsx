@@ -18,11 +18,15 @@ import { useNativeChatPtyComposerSend } from './use-native-chat-pty-composer-sen
 import type { NativeChatResolvedTarget } from './native-chat-composer-target'
 import {
   cancelNativeChatReplyTarget,
+  createNativeChatReplyTarget,
   nativeChatReplyTargetFromSentText,
   readNativeChatReplyTarget,
   resetNativeChatReplyTargetsForTests,
   setNativeChatReplyTarget
 } from '../reply/native-chat-reply-target'
+import { clearedAutomationResultIds } from '../../../../../../shared/bots/bot-automation-result-marks'
+import { automationResultNoteBody } from '../../../../../../shared/bots/bot-automation-result-note'
+import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
 import { classifyNativeChatSend } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import { updateNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
@@ -39,6 +43,42 @@ const target = {
   excerpt: 'Updated the three cards.\nThe Continue button is blue now.'
 }
 
+/** The journal as the host holds it: the unread automation note, then a /clear divider only
+ *  once the host commits the clear. A refused /clear lands no divider. */
+const automationJournal = (cleared: boolean): AgentJournalRenderItem[] => [
+  {
+    itemId: 'automation-1',
+    sequence: 1,
+    revision: 1,
+    observedAt: 1,
+    body: automationResultNoteBody({
+      automationId: 'automation-a',
+      automationName: 'Weekly digest',
+      botName: 'Sage',
+      runId: 'run-1',
+      trigger: 'schedule',
+      outcome: 'finished',
+      result: 'Digest ready.',
+      at: 1
+    })
+  },
+  ...(cleared
+    ? [
+        {
+          itemId: 'clear-1',
+          sequence: 2,
+          revision: 1,
+          observedAt: 2,
+          body: {
+            kind: 'status' as const,
+            text: 'Cleared',
+            contextClear: { operationId: 'clear-1', afterFence: 0, clearedAt: 2 }
+          }
+        } satisfies AgentJournalRenderItem
+      ]
+    : [])
+]
+
 /** Commands the picker lists: `/ship` is the agent's own, handled by the agent rather than the chat;
  *  `/plan` is listed too, as a catalog that names the plan-mode skill does. */
 const AGENT_COMMANDS = [{ name: 'compact' }, { name: 'ship' }, { name: 'plan' }]
@@ -53,12 +93,16 @@ function fixture(
   options: {
     interactionMode?: boolean
     setOption?: (id: string, value: string | boolean) => Promise<boolean>
+    automationResultReplyCleared?: (messageId: string) => boolean
   } = {}
 ) {
   const snapshot = options.interactionMode ? INTERACTION_MODE_SNAPSHOT : []
   const setOption = vi.fn(options.setOption ?? (async () => true))
   const transport: NativeChatStructuredComposerTransport = {
     capturePresentation: () => () => true,
+    ...(options.automationResultReplyCleared
+      ? { automationCleared: options.automationResultReplyCleared }
+      : null),
     send: vi.fn(() => (typeof accept === 'function' ? accept() : accept)),
     dispatchCommand: vi.fn((text, onSent, cmdOptions) =>
       dispatchStructuredAgentSessionComposerCommand(
@@ -142,6 +186,57 @@ describe('replying to a message from a structured chat', () => {
       await send('Why blue?')
     })
     expect(readNativeChatReplyTarget(scope)?.id).toBe('reply-1')
+  })
+
+  it('sends no staged automation quote once a committed /clear leaves its result unread', async () => {
+    // Staged while eligible: no divider yet, so the result is not cleared.
+    let journal = automationJournal(false)
+    setNativeChatReplyTarget(
+      scope,
+      createNativeChatReplyTarget({
+        messageId: 'automation-1',
+        author: 'agent',
+        text: 'Digest ready.',
+        automationResult: true
+      })
+    )
+    expect(readNativeChatReplyTarget(scope)?.automationResult).toBe(true)
+    // The /clear commits: its divider lands after the unread note.
+    journal = automationJournal(true)
+    const { transport, send } = fixture(true, {
+      automationResultReplyCleared: (messageId) =>
+        clearedAutomationResultIds(journal).has(messageId)
+    })
+    await act(async () => {
+      await send('Why blue?')
+    })
+    // The ordinary words go alone; the excerpt never rides as user text into the new context.
+    expect(vi.mocked(transport.send).mock.calls.map((call) => call[0])).toEqual(['Why blue?'])
+    expect(readNativeChatReplyTarget(scope)).toBeNull()
+  })
+
+  it('still sends a staged automation quote when /clear is refused and its result stays eligible', async () => {
+    const journal = automationJournal(false)
+    setNativeChatReplyTarget(
+      scope,
+      createNativeChatReplyTarget({
+        messageId: 'automation-1',
+        author: 'agent',
+        text: 'Digest ready.',
+        automationResult: true
+      })
+    )
+    const { transport, send } = fixture(true, {
+      automationResultReplyCleared: (messageId) =>
+        clearedAutomationResultIds(journal).has(messageId)
+    })
+    await act(async () => {
+      await send('Why blue?')
+    })
+    expect(vi.mocked(transport.send).mock.calls.map((call) => call[0])).toEqual([
+      '> Replying to the earlier message from Codex:\n> Digest ready.\n\nWhy blue?'
+    ])
+    expect(readNativeChatReplyTarget(scope)).toBeNull()
   })
 
   it('keeps a newer reply picked while the send was in flight', async () => {

@@ -98,7 +98,11 @@ export function readNativeChatContextMenuTarget(
               messageId,
               author,
               text: messageText,
-              ...(author === 'agent' ? messageList?.messageReplyBot?.(messageId) : null)
+              ...(author === 'agent' ? messageList?.messageReplyBot?.(messageId) : null),
+              // An automation result's quote is revocable by a later committed /clear.
+              ...(messageRow?.hasAttribute('data-native-chat-automation-result')
+                ? { automationResult: true as const }
+                : null)
             },
             from: element
           }
