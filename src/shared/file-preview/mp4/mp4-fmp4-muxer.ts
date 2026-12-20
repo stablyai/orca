@@ -1,5 +1,6 @@
 // ISO BMFF fragmented MP4 (fMP4) init + media segment builder for MSE / ManagedMediaSource.
 
+import { lowerBound } from './mp4-sample-lookup'
 import type { Mp4Movie, Mp4Segment, Mp4Track } from './mp4-movie-parser'
 
 function box(type: string, ...parts: Uint8Array[]): Uint8Array {
@@ -206,20 +207,6 @@ export function segmentByteSpans(
 type TrackFragment = { track: Mp4Track; startIdx: number; endIdx: number; payloadBytes: number }
 
 /** First index in sorted `arr` whose value >= `target` (O(log K), zero allocations). */
-function lowerBound(arr: Uint32Array, target: number): number {
-  let lo = 0
-  let hi = arr.length
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1
-    if (arr[mid]! < target) {
-      lo = mid + 1
-    } else {
-      hi = mid
-    }
-  }
-  return lo
-}
-
 function trafByteLength({ track, startIdx, endIdx }: TrackFragment): number {
   const fieldsPerSample = 2 + (track.kind === 'video' ? 1 : 0) + (track.sampleCtts !== null ? 1 : 0)
   // traf header(8) + tfhd(16) + tfdt v1(20) + trun(12 + 8 + count * fieldsPerSample * 4)
@@ -306,21 +293,22 @@ export function buildFmp4MediaSegment(
   if (moofSize + 8 + totalMdatPayload > 0x7fffffff) {
     throw new Error('Media segment exceeds 32-bit MP4 offset limit.')
   }
+  const out = new Uint8Array(moofSize + 8 + totalMdatPayload)
+  const view = new DataView(out.buffer)
+  view.setUint32(0, moofSize, false)
+  out.set([0x6d, 0x6f, 0x6f, 0x66], 4) // moof
+  out.set(mfhd, 8)
+  let headerCursor = 8 + mfhd.byteLength
   let mdatCursor = moofSize + 8
-  const moof = box(
-    'moof',
-    mfhd,
-    ...fragments.map((f) => {
-      const traf = buildTraf(f, mdatCursor)
-      mdatCursor += f.payloadBytes
-      return traf
-    })
-  )
-  const out = new Uint8Array(moof.byteLength + 8 + totalMdatPayload)
-  out.set(moof, 0)
-  new DataView(out.buffer).setUint32(moof.byteLength, 8 + totalMdatPayload, false)
-  out.set([0x6d, 0x64, 0x61, 0x74], moof.byteLength + 4)
-  let writeAt = moof.byteLength + 8
+  for (const fragment of fragments) {
+    const traf = buildTraf(fragment, mdatCursor)
+    out.set(traf, headerCursor)
+    headerCursor += traf.byteLength
+    mdatCursor += fragment.payloadBytes
+  }
+  view.setUint32(moofSize, 8 + totalMdatPayload, false)
+  out.set([0x6d, 0x64, 0x61, 0x74], moofSize + 4)
+  let writeAt = moofSize + 8
   for (const f of fragments) {
     for (let i = f.startIdx; i < f.endIdx; i += 1) {
       const size = f.track.sampleSizes[i]!

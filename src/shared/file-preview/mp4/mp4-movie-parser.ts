@@ -1,5 +1,6 @@
 // Movie-level ISO BMFF / QuickTime parser and keyframe-indexed segment planner.
 
+import { tickLessThan, trackEndSec } from './mp4-sample-lookup'
 import { ascii4, findBox, iterateBoxes, readU64Safe, type Mp4BoxSlice } from './mp4-boxes'
 import { parseAudioSampleEntry, parseEditList, parseVideoSampleEntry } from './mp4-sample-entries'
 import { parseTrackSampleTable } from './mp4-sample-tables'
@@ -194,21 +195,6 @@ export function parseMp4Movie(moovBytes: Uint8Array, fileSize: number): Mp4Movie
     audio,
     tracks
   }
-}
-
-function tickLessThan(aTick: number, aScale: number, bTick: number, bScale: number): boolean {
-  const left = Math.round(aTick) * bScale
-  const right = Math.round(bTick) * aScale
-  if (Number.isSafeInteger(left) && Number.isSafeInteger(right)) {
-    return left < right
-  }
-  return BigInt(Math.round(aTick)) * BigInt(bScale) < BigInt(Math.round(bTick)) * BigInt(aScale)
-}
-
-function trackEndSec(track: Mp4Track, end: number): number {
-  return end < track.sampleCount
-    ? track.sampleDts[end]! / track.timescale
-    : (track.sampleDts[end - 1]! + track.sampleDurations[end - 1]!) / track.timescale
 }
 
 /** Splits the movie into byte-bounded, keyframe-indexed segments for instant startup and seeking. */
