@@ -2,12 +2,10 @@
 // every mounted row and chip, plus notice tracking for folded legacy asks that still depend on status.
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { isBotItemViewOpen } from '@/components/bots/items/use-bot-item-view'
-import { showBotItem } from '@/components/bots/items/use-bot-items'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { reconcileBotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
 import { hasBotItemAskEnded } from '../../../../../shared/bots/bot-item-question-answers'
 import { botItemsNoticeParts } from '../../../../../shared/bots/bot-items-notice-parts'
+import { readItemForRows } from './bot-item-row-read'
 
 type LiveItem = {
   item: BotItem | null
@@ -165,29 +163,24 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
   entry.running = true
   entry.current = true
   try {
-    // After a first read, only the events since its newest: the row needs the item, not its Activity.
-    const after = entry.item?.lastEventId
-    const page = await showBotItem(bot, uid, after ? { after } : { newest: true })
+    const key = liveItemKey(bot, uid)
+    const item = await readItemForRows(bot, uid, key, entry.item?.lastEventId)
     if (isWatchedLegacyItem(bot, uid)) {
-      readLegacyKeys.add(liveItemKey(bot, uid))
-    }
-    // An open view of the item does this with its own read, so a sent comment never blinks out of it.
-    if (!isBotItemViewOpen(bot, uid)) {
-      reconcileBotItemPendingComments(liveItemKey(bot, uid), page.events)
+      readLegacyKeys.add(key)
     }
     for (const askId of entry.taken.keys()) {
-      if (hasBotItemAskEnded(page.item, askId)) {
+      if (hasBotItemAskEnded(item, askId)) {
         entry.taken.delete(askId)
       }
     }
-    const changed = !sameForRows(entry.item, page.item)
+    const changed = !sameForRows(entry.item, item)
     // Not when a newer read is due, or the row left during this one: it may be out of date already.
     const refreshed = !entry.again && entry.fresh !== entry.current
     if (refreshed) {
       entry.fresh = entry.current
     }
     if (changed) {
-      entry.item = page.item
+      entry.item = item
     }
     if (changed || refreshed) {
       notifyRows(entry)

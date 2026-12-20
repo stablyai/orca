@@ -124,6 +124,7 @@ function itemAsking(uid: string, ask: BotItemEvent): BotItem {
 // Item uids differ per test: the views' last-read cache outlives a mount.
 const items = new Map<string, { item: BotItem; events: BotItemEvent[] }>()
 let readFails = false
+const PAGE = 50
 const reads = (uid: string): number =>
   host.showBotItem.mock.calls.filter(([, read]) => read === uid).length
 
@@ -146,7 +147,13 @@ beforeEach(() => {
       }
       const { item, events } = items.get(uid)!
       const after = page.after ? Number(page.after.slice(1)) : -1
-      return { item, events: events.filter(({ id }) => Number(id.slice(1)) >= after) }
+      const later = events.filter(({ id }) => Number(id.slice(1)) > after)
+      const shownNow = later.slice(0, PAGE)
+      return {
+        item,
+        events: shownNow,
+        ...(page.after && later.length > PAGE ? { nextCursor: shownNow.at(-1)!.id } : {})
+      }
     }
   )
   host.commentOnBotItem.mockImplementation(
@@ -335,30 +342,81 @@ it("tells the ask's chat row its answer was taken when the item's read shows it 
   leave()
 })
 
-it("clears a chat row's answer the host stored though its reply was lost, by the row's own read", async () => {
-  const uid = 'lost-reply'
+const ownerComment = (id: string, requestId?: string): BotItemEvent => ({
+  id,
+  kind: 'commented',
+  actor: { kind: 'owner' },
+  data: { text: 'Yes', ...(requestId ? { requestId } : {}) },
+  at: NOW
+})
+
+// A chat row's answer, posted and waiting for the host's reply, with its line's draft still kept.
+async function answerInFlight(uid: string) {
   hostAsks(uid, askEvent('e2', 'Merge PR #22?'))
   const leave = subscribeLiveItem(bot, uid, () => {})
   await waitFor(() => expect(reads(uid)).toBe(1))
   const drafts = botItemOtherDraftsScope(bot, uid, 'e2')
-  writeNativeChatDraftCache(drafts, writeBotItemLineDrafts(YES_NO, [{ words: 'Yes' }]))
+  const type = (words: string): void =>
+    writeNativeChatDraftCache(drafts, writeBotItemLineDrafts(YES_NO, [{ words }]))
+  const draft = (): string =>
+    readBotItemLineDrafts(YES_NO, readNativeChatDraftCache(drafts))[0]?.words ?? ''
+  type('Yes')
   const row = renderHook(() => useBotItemPendingComments(bot, uid, null))
   act(() => row.result.current.send('Yes', [], 'e2', 'e2', false, [], [], yesTo('e2')))
   await waitFor(() => expect(host.commentOnBotItem).toHaveBeenCalledTimes(1))
+  const requestId = String(host.commentOnBotItem.mock.calls[0]?.[4])
+  const hostStores = (...events: BotItemEvent[]): void => {
+    const now = items.get(uid)!
+    now.events.push(...events)
+    now.item = { ...now.item, lastEventId: events.at(-1)!.id }
+  }
+  return { row, leave, type, draft, requestId, hostStores }
+}
+
+it("clears a chat row's answer the host stored though its reply was lost, by the row's own read", async () => {
+  const uid = 'lost-reply'
+  const { row, leave, draft, requestId, hostStores } = await answerInFlight(uid)
   await act(async () => settle!.refuse('unavailable'))
   expect(row.result.current.shown[0]?.failed).toBe(true)
-
-  const requestId = String(host.commentOnBotItem.mock.calls[0]?.[4])
-  items.get(uid)!.events.push({
-    id: 'e3',
-    kind: 'commented',
-    actor: { kind: 'owner' },
-    data: { text: 'Yes', requestId },
-    at: NOW
-  })
+  // Found past the first page too, since the next read starts after all of them.
+  const others = Array.from({ length: PAGE + 5 }, (_, index) => ownerComment(`e${index + 3}`))
+  hostStores(...others, ownerComment(`e${PAGE + 8}`, requestId), ownerComment(`e${PAGE + 9}`))
   act(() => rereadLiveItem(bot, uid))
   await waitFor(() => expect(row.result.current.shown).toEqual([]))
-  expect(readNativeChatDraftCache(drafts)).toBe('')
+  expect(draft()).toBe('')
+  leave()
+})
+
+it("keeps the row's confirmation when the item's view closes before its own read", async () => {
+  const uid = 'view-closes'
+  const { row, leave, draft, requestId, hostStores } = await answerInFlight(uid)
+  const item = openItem(uid)
+  await shown(item, (view) => view.eventsRead)
+  hostStores(ownerComment('e3', requestId))
+  act(() => rereadLiveItem(bot, uid))
+  // Still shown for the open view, as taken.
+  await waitFor(() => expect(row.result.current.shown[0]?.eventId).toBe('e3'))
+  expect(draft()).toBe('')
+  await act(async () => settle!.refuse('unavailable'))
+  expect(row.result.current.shown[0]?.failed).toBe(false)
+  item.unmount()
+  act(() => rereadLiveItem(bot, uid))
+  await waitFor(() => expect(row.result.current.shown).toEqual([]))
+  leave()
+})
+
+it('keeps words typed between the read that confirms an answer and its reply', async () => {
+  const uid = 'typed-between'
+  let reply: (result: unknown) => void = () => {}
+  host.commentOnBotItem.mockImplementation(() => new Promise((resolve) => (reply = resolve)))
+  const { row, leave, type, draft, requestId, hostStores } = await answerInFlight(uid)
+  hostStores(ownerComment('e3', requestId))
+  act(() => rereadLiveItem(bot, uid))
+  await waitFor(() => expect(row.result.current.shown).toEqual([]))
+  expect(draft()).toBe('')
+  type('Wait for CI')
+  await act(async () => reply({ eventId: 'e3' }))
+  expect(draft()).toBe('Wait for CI')
   leave()
 })
 

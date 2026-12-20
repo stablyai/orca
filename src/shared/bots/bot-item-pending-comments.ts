@@ -125,11 +125,15 @@ function deliver(
     }
     try {
       const eventId = hostEventId(await delivery.post(toPost))
-      delivery.delivered?.(toPost)
+      toPost.delivered?.(toPost)
       // No event: the host had nothing to add, so nothing waits to show.
       const waits = eventId !== null && delivery.showsTaken?.() !== false
       update(key, id, waits ? { eventId, failed: false } : null)
     } catch (error: unknown) {
+      if (read(key).find((candidate) => candidate.event.id === id)?.eventId) {
+        // Only the reply was lost: a read showed the host has it.
+        return
+      }
       const replaced = toPost.questionId !== null && hostCode(error) === 'item_changed'
       delivery.failed(error, replaced)
       if (replaced) {
@@ -171,14 +175,46 @@ function dropShownByRead(
   )
 }
 
-/** For a read of the item outside its view: the sent comments its events show are the host's now. */
+/** For a read of the item outside its view, up to `readTo`: the sent comments it shows are the host's
+ *  now. With a view open they stay, as taken, until that view's own read shows them. */
 export function reconcileBotItemPendingComments(
   key: string,
-  events: readonly BotItemEvent[]
+  events: readonly BotItemEvent[],
+  readTo: string | null,
+  viewOpen: boolean
 ): void {
-  const shown = botItemPendingCommentsShownByRead(read(key), events)
-  if (shown.done.size > 0) {
+  const shown = botItemPendingCommentsShownByRead(read(key), events, readTo)
+  if (!viewOpen) {
     dropShownByRead(key, shown)
+    return
+  }
+  write(key, (prev) =>
+    prev.map((entry) => {
+      const eventId = shown.confirmed.get(entry.event.id)
+      if (!eventId || entry.eventId) {
+        return entry
+      }
+      entry.delivered?.(entry)
+      return { ...entry, eventId, failed: false }
+    })
+  )
+}
+
+/** Whether a sent comment still waits to be matched with the host's event. */
+export function hasUnmatchedBotItemPendingComments(key: string): boolean {
+  return read(key).some((entry) => entry.eventId === null)
+}
+
+// A read can confirm a comment before its post returns; what the owner typed since is not its answer.
+function runOnce(
+  delivered: NonNullable<BotItemPendingComment['delivered']>
+): NonNullable<BotItemPendingComment['delivered']> {
+  let ran = false
+  return (entry) => {
+    if (!ran) {
+      ran = true
+      delivered(entry)
+    }
   }
 }
 
@@ -244,7 +280,7 @@ export function createBotItemPendingCommentsHook({
             ? { skipped }
             : {}),
           ...(intent ? { intent } : {}),
-          ...(delivery.delivered ? { delivered: delivery.delivered } : {}),
+          ...(delivery.delivered ? { delivered: runOnce(delivery.delivered) } : {}),
           failed: false
         }
         const upload = delivery.prepareAttachments?.(entry) ?? null
@@ -277,7 +313,7 @@ export function createBotItemPendingCommentsHook({
         discardBotItemPendingUpload(id)
         // It may be on the host: what it answered isn't offered to send again.
         if (entry?.mayHaveArrived) {
-          delivery.delivered?.(entry)
+          entry.delivered?.(entry)
         }
         update(key, id, null)
       }

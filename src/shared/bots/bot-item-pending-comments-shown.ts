@@ -11,15 +11,20 @@ export function botItemPendingCommentText(entry: BotItemPendingComment): string 
  *  (a timeout) by the owner's next comment after it with the same text and image count, never one
  *  another comment's answer named. A comment's event is the floor
  *  only for comments sent after it: `floors` holds that floor for each one still pending. `confirmed`:
- *  those the read names by the host's event or request id, not by their words. */
+ *  those the read names by the host's event or request id, not by their words, each with that event.
+ *  `readTo`: the item's newest event, when the read goes further than `events`. */
 export function botItemPendingCommentsShownByRead(
   entries: readonly BotItemPendingComment[],
-  events: readonly BotItemEvent[]
-): { done: Set<string>; confirmed: Set<string>; floors: Map<string, number> } {
-  const newest = Math.max(0, ...events.map((event) => parseBotItemEventId(event.id) ?? 0))
+  events: readonly BotItemEvent[],
+  readTo?: string | null
+): { done: Set<string>; confirmed: Map<string, string>; floors: Map<string, number> } {
+  const newest = Math.max(
+    (readTo && parseBotItemEventId(readTo)) || 0,
+    ...events.map((event) => parseBotItemEventId(event.id) ?? 0)
+  )
   const answered = new Set(entries.flatMap((entry) => (entry.eventId ? [entry.eventId] : [])))
   const done = new Set<string>()
-  const confirmed = new Set<string>()
+  const confirmed = new Map<string, string>()
   const floors = new Map<string, number>()
   let floor = 0
   for (const entry of entries) {
@@ -28,7 +33,7 @@ export function botItemPendingCommentsShownByRead(
       // At or before the read's newest event: on this page, or on one not loaded.
       if ((parseBotItemEventId(entry.eventId) ?? Number.POSITIVE_INFINITY) <= newest) {
         done.add(entry.event.id)
-        confirmed.add(entry.event.id)
+        confirmed.set(entry.event.id, entry.eventId)
         floor = Math.max(floor, parseBotItemEventId(entry.eventId) ?? 0)
       } else {
         floors.set(entry.event.id, after)
@@ -53,7 +58,7 @@ export function botItemPendingCommentsShownByRead(
     if (match) {
       done.add(entry.event.id)
       if (entry.requestId) {
-        confirmed.add(entry.event.id)
+        confirmed.set(entry.event.id, match.id)
       }
       floor = Math.max(floor, parseBotItemEventId(match.id) ?? 0)
     } else {
