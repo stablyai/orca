@@ -700,6 +700,7 @@
       "waiting": "Masaüstü geri geldiğinde gönderilecek",
       "behind": "Bekliyor — öndeki bir mesajın ilgilenilmesi gerekiyor",
       "closed": "Orca kapanmadan önce gönderilmedi",
+      "agentGone": "Gönderilmedi: ajan durmuştu. Şimdi göndermek için Gönder'e dokunun",
       "waitingForAgent": "Ajan yeniden çalışınca gönderilir"
     },
     "receipt": {

@@ -4139,6 +4139,7 @@
       "waiting": "Sends when the desktop is back",
       "behind": "Waiting — a message ahead needs attention",
       "closed": "Not sent before Orca closed",
+      "agentGone": "Not sent: the agent had stopped. Tap Send to send it now",
       "waitingForAgent": "Sends when the agent is running again"
     },
     "sessionOptionPickers": {

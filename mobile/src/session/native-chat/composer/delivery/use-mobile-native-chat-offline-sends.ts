@@ -153,7 +153,9 @@ export function useMobileNativeChatOfflineQueue(args: {
         files: [...files],
         skills: own ? [...own.skills] : readMobileNativeChatPickedSkills(scope),
         skillOrigin: own ? own.skillOrigin : readMobileNativeChatSkillOrigin(scope),
-        ...(targetSelection ? { targetSelection } : {})
+        ...(targetSelection ? { targetSelection } : {}),
+        // The agent may come back in a new conversation, so it goes only when the person sends it there.
+        ...(inputLockReason === 'agent-exited' ? { paused: 'agent-gone' as const } : {})
       })
       if (!own) {
         updateMobileNativeChatDraftInputs(scope, (current) => ({
@@ -167,7 +169,7 @@ export function useMobileNativeChatOfflineQueue(args: {
       recordTerminalInputHistory(text, 'chat')
       return true
     },
-    [holding, readTargetSelection, scope, send]
+    [holding, inputLockReason, readTargetSelection, scope, send]
   )
 
   const sendNow = useCallback(

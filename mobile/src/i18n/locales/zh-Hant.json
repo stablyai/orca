@@ -706,6 +706,7 @@
       "waiting": "電腦恢復連線後傳送",
       "behind": "等待中 — 前面的訊息需要處理",
       "closed": "Orca 關閉前未傳送",
+      "agentGone": "未傳送：代理已停止。點按傳送即可立即傳送",
       "waitingForAgent": "代理再次執行後送出"
     },
     "receipt": {

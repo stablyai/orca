@@ -28,8 +28,9 @@ export type MobileNativeChatOfflineSend = {
   readonly skills: readonly AgentJournalSkillRef[]
   readonly skillOrigin: string | null
   readonly targetSelection?: StructuredAgentSessionTargetSelection
-  /** Set once it may only go on a tap: its send didn't go through, or Orca closed before it went. */
-  readonly paused?: 'failed' | 'closed'
+  /** Set once it may only go on a tap: its send didn't go through, Orca closed before it went, or it was typed
+   *  while the chat's agent was gone, which may come back in another conversation. */
+  readonly paused?: 'failed' | 'closed' | 'agent-gone'
   /** On its way: it keeps its place until the send settles, but takes no new action. */
   readonly sending?: true
   readonly editKey?: string

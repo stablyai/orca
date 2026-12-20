@@ -706,6 +706,7 @@
       "waiting": "Wird gesendet, wenn der Desktop wieder erreichbar ist",
       "behind": "Wartet – eine Nachricht davor braucht Aufmerksamkeit",
       "closed": "Nicht gesendet, bevor Orca geschlossen wurde",
+      "agentGone": "Nicht gesendet: Der Agent war beendet. Tippe auf Senden, um sie jetzt zu senden",
       "waitingForAgent": "Wird gesendet, sobald der Agent wieder läuft"
     },
     "receipt": {

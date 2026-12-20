@@ -715,6 +715,7 @@
       "waiting": "Sera envoyé au retour de l'ordinateur",
       "behind": "En attente — un message précédent requiert votre attention",
       "closed": "Non envoyé avant la fermeture d'Orca",
+      "agentGone": "Non envoyé : l'agent s'était arrêté. Touchez Envoyer pour l'envoyer maintenant",
       "waitingForAgent": "Envoyé quand l'agent fonctionne de nouveau"
     },
     "receipt": {

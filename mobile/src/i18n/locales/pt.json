@@ -715,6 +715,7 @@
       "waiting": "Será enviada quando o computador voltar",
       "behind": "Aguardando — uma mensagem anterior precisa de atenção",
       "closed": "Não enviada antes de o Orca fechar",
+      "agentGone": "Não enviada: o agente tinha parado. Toque em Enviar para enviá-la agora",
       "waitingForAgent": "Envia quando o agente voltar a rodar"
     },
     "receipt": {
