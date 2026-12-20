@@ -12,7 +12,8 @@ export type ClaimService = {
   heartbeat: (actor: Actor, ref: ClaimRef) => Promise<Claim>
   /** Heartbeat that also revives a lapsed lease nobody has claimed over. */
   renew: (actor: Actor, ref: ClaimRef) => Promise<Claim>
-  release: (actor: Actor, ref: ClaimRef) => Promise<void>
+  /** `swept` marks a claim dropped for having lapsed, so its run may still take it back. */
+  release: (actor: Actor, ref: ClaimRef, swept?: boolean) => Promise<void>
   /** Check-before-push. */
   holds: (actor: Actor, ref: ClaimRef) => Promise<boolean>
   get: (actor: Actor, ticketId: Id) => Promise<Claim | null>

@@ -181,7 +181,7 @@ export function createClaimService(
         throw error
       }),
 
-    release: (actor, ref) =>
+    release: (actor, ref, swept) =>
       context.db.transaction(async (tx) => {
         // Ticket before claim, as claim() locks them: the event's foreign key needs the ticket.
         await tx.query('SELECT 1 FROM tickets WHERE id = $1 FOR KEY SHARE', [ref.ticketId])
@@ -191,7 +191,7 @@ export function createClaimService(
         if (!held || !(actor.kind === 'engine' || live)) {
           throw lost(ref)
         }
-        await tx.query('DELETE FROM claims WHERE ticket_id = $1', [ref.ticketId])
+        // Recorded first: a runner may write on a ticket only under its claim.
         await context.events.append(tx, {
           ticketId: ref.ticketId,
           author: actor,
@@ -201,9 +201,10 @@ export function createClaimService(
             machineId: held.machine_id,
             claimNumber: held.claim_number,
             leaseId: held.lease_id,
-            lapsed: !live
+            lapsed: swept || !live
           }
         })
+        await tx.query('DELETE FROM claims WHERE ticket_id = $1', [ref.ticketId])
       }),
 
     holds: async (actor, ref) => {
