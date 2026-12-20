@@ -54,7 +54,7 @@ export function ConflictBadge({ entry }: { entry: GitStatusEntry }): React.JSX.E
             aria-label={conflictBadgeAriaLabel(isUnresolvedConflict, conflictKindLabel, t)}
             className={cn(
               'inline-flex shrink-0 items-center',
-              isUnresolvedConflict ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-400'
+              isUnresolvedConflict ? 'text-destructive' : 'text-status-success'
             )}
           >
             <Icon className="size-3.5" aria-hidden="true" />
