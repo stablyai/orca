@@ -14,6 +14,7 @@ import type { CoordinatorChatPermission } from './worker-chat-permission'
 import type { WorkerStartMutation } from './worker-start-mutation'
 import type { WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 import type { z } from 'zod'
+import type { WorkerAgentFallbackRecord } from '../../../../../../../shared/orchestration/workers/worker-agent-fallback'
 import type { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 
 export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
@@ -29,6 +30,8 @@ export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
   inheritedCustomAcpAgent?: boolean
   /** Set internally when `forQuestion` is the caller's only open question, never supplied by callers. */
   questionInferred?: boolean
+  /** Set internally when Orca moves a Task to the next fallback agent, never supplied by callers. */
+  agentFallbackFrom?: WorkerAgentFallbackRecord
 }
 
 export type LocalWorkerStartRequest = {
