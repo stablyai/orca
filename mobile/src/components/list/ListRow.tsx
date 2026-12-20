@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useState } from 'react'
 import {
   Pressable,
   Text,
@@ -151,6 +152,9 @@ export function ListRow({
 }: ListRowProps) {
   const colors = useMobileColors()
   const listRowStyles = useThemedStyles(listRowStylesSheet)
+  // A scrolling title animates only while its row is picked or pressed, like a highlighted desktop row.
+  const [titleActive, setTitleActive] = useState(false)
+  const scrollTitleActive = selected === true || titleActive
   const inertState = { disabled: disabled || busy, ...(busy && { busy }) }
   const rowStyle = [
     listRowStyles.row,
@@ -173,6 +177,7 @@ export function ListRow({
         <ScrollingText
           text={title}
           textStyle={titleStyle}
+          active={scrollTitleActive}
           reduceMotionWrap
           wrapLines={titleLines}
         />
@@ -254,6 +259,9 @@ export function ListRow({
     return (
       <View
         style={rowStyle}
+        onTouchStart={scrollTitle ? () => setTitleActive(true) : undefined}
+        onTouchEnd={scrollTitle ? () => setTitleActive(false) : undefined}
+        onTouchCancel={scrollTitle ? () => setTitleActive(false) : undefined}
         accessible={accessible}
         accessibilityLabel={accessible ? accessibilityLabel : undefined}
         accessibilityState={accessible && disabled ? { disabled: true } : undefined}
@@ -284,6 +292,8 @@ export function ListRow({
       }
       delayLongPress={onLongPress ? 400 : undefined}
       disabled={inertState.disabled}
+      onPressIn={() => setTitleActive(true)}
+      onPressOut={() => setTitleActive(false)}
       accessibilityRole={accessibilityRole ?? (selected === undefined ? 'button' : 'radio')}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}

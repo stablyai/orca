@@ -22,20 +22,24 @@ const PROBE_WIDTH = 10_000
 
 /**
  * One line of text that scrolls back and forth while it overflows its box, so a long model name
- * (custom provider prefix included) can be read in full on a narrow phone. When it fits, it stays
- * a plain truncated line; with Reduce Motion on it keeps the one-line ellipsis, or wraps when
- * `reduceMotionWrap` is set (the model-row fallback that keeps the whole name readable).
+ * (custom provider prefix included) can be read in full on a narrow phone. When it fits, or when
+ * `active` is off, it stays a plain truncated line; with Reduce Motion on it keeps the one-line
+ * ellipsis, or wraps when `reduceMotionWrap` is set (the model-row fallback that keeps the whole
+ * name readable). Row callers pass their row's activity as `active`; standalone pills leave it on.
  * It replaces the Text for that line, so `textStyle` carries the surrounding type and colour.
  */
 export function ScrollingText({
   text,
   textStyle,
+  active = true,
   reduceMotionWrap = false,
   wrapLines
 }: {
   text: string
   /** Type and colour for the label, as the Text it replaces would take. */
   textStyle?: StyleProp<TextStyle>
+  /** Whether the label may scroll; false keeps the truncated line (e.g. an inactive list row). */
+  active?: boolean
   /** With Reduce Motion on, wrap the label instead of cutting it to one line. */
   reduceMotionWrap?: boolean
   /** Most lines the wrapped label may take; undefined lets it wrap freely. */
@@ -45,7 +49,7 @@ export function ScrollingText({
   const [boxWidth, setBoxWidth] = useState(0)
   const [contentWidth, setContentWidth] = useState(0)
   const progress = useRef(new Animated.Value(0)).current
-  const scrolling = !reduceMotion && boxWidth > 0 && contentWidth > boxWidth + 1
+  const scrolling = active && !reduceMotion && boxWidth > 0 && contentWidth > boxWidth + 1
   const distance = scrolling ? contentWidth - boxWidth : 0
   const travelMs = scrollingTextTravelMs(distance)
 
@@ -55,6 +59,8 @@ export function ScrollingText({
       progress.setValue(0)
       return undefined
     }
+    // A new label starts from the left edge instead of the offset the old one stopped at.
+    progress.setValue(0)
     const useNativeDriver = Platform.OS !== 'web'
     const loop = Animated.loop(
       Animated.sequence([
@@ -78,7 +84,7 @@ export function ScrollingText({
     )
     loop.start()
     return () => loop.stop()
-  }, [progress, scrolling, travelMs])
+  }, [progress, scrolling, text, travelMs])
 
   const translateX = progress.interpolate({ inputRange: [0, 1], outputRange: [0, -distance] })
   const onBoxLayout = (event: LayoutChangeEvent): void =>
