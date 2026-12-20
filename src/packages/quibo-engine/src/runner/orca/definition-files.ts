@@ -1,7 +1,7 @@
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Definition } from '../../contracts'
-import { nameSchema } from '../../definitions'
+import { loadableContent, nameSchema } from '../../definitions'
 
 // A folder carrying this ignores itself, so git never sees it; only such a folder is ever replaced.
 const OWNED = '# Written by quibo-engine; replaced on every run.\n*\n'
@@ -75,7 +75,7 @@ export async function writeDefinitions(
     for (const { name, content } of skills) {
       const folder = join(skillsFolder, name)
       if (await claim(folder)) {
-        await writeFile(join(folder, 'SKILL.md'), content, { flag: 'wx' })
+        await writeFile(join(folder, 'SKILL.md'), loadableContent(name, content), { flag: 'wx' })
       }
     }
   }
@@ -92,7 +92,7 @@ export async function writeDefinitions(
     }
     if (added.length > 0 && (await claim(folder))) {
       for (const { name, content } of added) {
-        await writeFile(join(folder, `${name}.md`), content, { flag: 'wx' })
+        await writeFile(join(folder, `${name}.md`), loadableContent(name, content), { flag: 'wx' })
       }
     }
   }

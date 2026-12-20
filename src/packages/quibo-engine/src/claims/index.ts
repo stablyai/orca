@@ -61,6 +61,20 @@ export function createClaimService(
   const lost = (ref: ClaimRef): EngineError =>
     new EngineError('claim-lost', `Claim ${ref.claimNumber} on ${ref.ticketId} is no longer held`)
 
+  const extend = (actor: Actor, ref: ClaimRef, expiredToo: boolean): Promise<Claim> =>
+    context.db.transaction(async (tx) => {
+      // A newer claim replaces the lease, so a row that still matches was never superseded.
+      const held = await find(tx, actor, ref)
+      if (!held || !(expiredToo || (await isLive(tx, held)))) {
+        throw lost(ref)
+      }
+      const [row] = await tx.query<ClaimRow>(
+        `UPDATE claims SET expires_at = $2 WHERE ticket_id = $1 RETURNING ${COLUMNS}`,
+        [ref.ticketId, leaseEnd(await readNow(tx))]
+      )
+      return toClaim(row)
+    })
+
   return {
     claim: (actor, ticketId, machineId) => {
       if (!mayActFor(actor, machineId)) {
@@ -136,18 +150,8 @@ export function createClaimService(
       })
     },
 
-    heartbeat: (actor, ref) =>
-      context.db.transaction(async (tx) => {
-        const held = await find(tx, actor, ref)
-        if (!held || !(await isLive(tx, held))) {
-          throw lost(ref)
-        }
-        const [row] = await tx.query<ClaimRow>(
-          `UPDATE claims SET expires_at = $2 WHERE ticket_id = $1 RETURNING ${COLUMNS}`,
-          [ref.ticketId, leaseEnd(await readNow(tx))]
-        )
-        return toClaim(row)
-      }),
+    heartbeat: (actor, ref) => extend(actor, ref, false),
+    renew: (actor, ref) => extend(actor, ref, true),
 
     release: (actor, ref) =>
       context.db.transaction(async (tx) => {

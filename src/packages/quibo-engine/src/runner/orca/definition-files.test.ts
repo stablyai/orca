@@ -53,8 +53,8 @@ it('adds definitions git never sees and leaves project files and other folders a
 
   expect(await read('skills/mine/SKILL.md')).toBe('project skill')
   expect(await read('agents/mine.md')).toBe('project agent')
-  expect(await read('skills/deploy/SKILL.md')).toBe('org deploy')
-  expect(await read('agents/quibo-org/triage.md')).toBe('org triage')
+  expect(await read('skills/deploy/SKILL.md')).toContain('org deploy')
+  expect(await read('agents/quibo-org/triage.md')).toContain('org triage')
   expect((await readdir(join(repo, '.claude/agents/quibo-org'))).sort()).toEqual([
     '.gitignore',
     'triage.md'
@@ -66,6 +66,15 @@ it('adds definitions git never sees and leaves project files and other folders a
   await writeDefinitions(repo, [])
   expect(await readdir(join(repo, '.claude/skills'))).toEqual(['mine'])
   expect(await readdir(join(repo, '.claude/agents'))).toEqual(['mine.md'])
+})
+
+it('fills the blank frontmatter that would stop an agent from loading a file', async () => {
+  const blank = '---\nname: \ndescription: \n---\n\nReview the diff.\n'
+  await writeDefinitions(repo, [{ ...definition('agent', 'reviewer'), content: blank }])
+
+  expect(await read('agents/quibo-org/reviewer.md')).toBe(
+    '---\nname: reviewer\ndescription: Review the diff.\n---\n\nReview the diff.\n'
+  )
 })
 
 it('never writes through a symlinked folder', async () => {

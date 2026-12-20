@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TEST_DSN_ENV, type Actor, type EngineContext } from '../contracts'
 import {
@@ -50,6 +51,17 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('budget', () => {
       reason: 'The project budget is used up: 0.3 spent of 0.3'
     })
     await expect(budget.list(owner)).resolves.toMatchObject([{ spent: 0.3, limit: 0.3 }])
+  })
+
+  it('counts a run cost once when the write is retried after a lost reply', async () => {
+    const budget = service()
+    const spend = { ticketId: 't', machineId: 'm2', amount: 2, uid: randomUUID() }
+    await budget.record(owner, spend)
+    await budget.record(owner, spend)
+
+    await expect(temp.db.query(`SELECT sum(amount)::float AS total FROM spend`)).resolves.toEqual([
+      { total: 2 }
+    ])
   })
 
   it('refuses a claim on a machine that reported a subscription limit', async () => {

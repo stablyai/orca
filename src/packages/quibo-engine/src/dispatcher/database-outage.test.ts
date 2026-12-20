@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { EngineError, TEST_DSN_ENV, type Actor, type EngineContext } from '../contracts'
+import {
+  CLAIM_HEARTBEAT_MS,
+  CLAIM_LEASE_MS,
+  EngineError,
+  TEST_DSN_ENV,
+  type Actor,
+  type EngineContext
+} from '../contracts'
 import { createClaimService } from '../claims'
+import { createRecovery } from '../recovery'
 import {
   createTemporaryDatabase,
   type TemporaryDatabase
@@ -12,6 +20,13 @@ import { createWorkflowService } from '../workflows'
 import { createDispatcher } from '.'
 
 const owner: Actor = { kind: 'person', memberId: 'owner', machineId: null, role: 'owner' }
+
+type Launched = {
+  context: EngineContext
+  dispatcher: ReturnType<typeof createDispatcher>
+  ticket: { id: string }
+  started: () => number
+}
 
 describe.skipIf(!process.env[TEST_DSN_ENV])('a database outage while an agent runs', () => {
   let temporary: TemporaryDatabase
@@ -28,12 +43,14 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a database outage while an agent ru
   })
 
   afterEach(async () => {
+    vi.useRealTimers()
     await temporary.drop()
   })
 
-  it('keeps the result and does not run the agent again', async () => {
+  async function launchAgent() {
     let down = false
     let refused = 0
+    let now = Date.parse('2026-01-01T00:00:00Z')
     const reach = <T>(work: () => Promise<T>): Promise<T> => {
       if (!down) {
         return work()
@@ -43,7 +60,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a database outage while an agent ru
     }
     const partial = {
       config: { options: { dispatcher: { machineId: 'host', intervalMs: 20 } } },
-      clock: { now: () => new Date('2026-01-01T00:00:00Z') },
+      clock: { now: () => new Date(now) },
       db: {
         ...temporary.db,
         query: (sql: string, params?: unknown[]) => reach(() => temporary.db.query(sql, params)),
@@ -63,12 +80,17 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a database outage while an agent ru
     context.claims = createClaimService(context)
     const runner = createFakeRunner(context)
     let started = 0
+    let stopped = 0
     let finishAgent = () => {}
     context.runner = {
       ...runner,
       start: (request) => {
         started += 1
         return runner.start(request)
+      },
+      stop: (session) => {
+        stopped += 1
+        return runner.stop(session)
       },
       outcome: () =>
         new Promise((resolve) => {
@@ -80,18 +102,75 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a database outage while an agent ru
     const ticket = await context.tickets.create(owner, { projectId: 'p', title: 'T' })
     await dispatcher.launch(owner, ticket.id)
     await vi.waitFor(() => expect(started).toBe(1))
-    down = true
-    finishAgent()
-    await vi.waitFor(() => expect(refused).toBeGreaterThan(5))
-    down = false
+    return {
+      context,
+      dispatcher,
+      ticket,
+      started: () => started,
+      stopped: () => stopped,
+      finishAgent: () => finishAgent(),
+      goDown: () => (down = true),
+      comeBack: () => (down = false),
+      outlastLease: () => (now += CLAIM_LEASE_MS + 1),
+      refused: () => refused
+    }
+  }
 
+  async function expectKept({ context, dispatcher, ticket, started }: Launched) {
     await vi.waitFor(async () =>
       expect((await context.tickets.get(owner, ticket.id)).status).toBe('done')
     )
     await vi.waitFor(async () =>
       expect(await temporary.db.query('SELECT ticket_id FROM claims')).toEqual([])
     )
-    expect(started).toBe(1)
+    expect(started()).toBe(1)
     await dispatcher.stop()
+  }
+
+  it('keeps the result and does not run the agent again', async () => {
+    const run = await launchAgent()
+    run.goDown()
+    run.finishAgent()
+    await vi.waitFor(() => expect(run.refused()).toBeGreaterThan(5))
+    run.comeBack()
+    await expectKept(run)
+  })
+
+  it('keeps it when recovery sweeps first after an outage longer than the lease', async () => {
+    const run = await launchAgent()
+    run.goDown()
+    run.finishAgent()
+    await vi.waitFor(() => expect(run.refused()).toBeGreaterThan(0))
+    run.outlastLease()
+    run.comeBack()
+    const recovery = createRecovery(run.context)
+    await recovery.reconcile()
+    recovery.stop()
+    await expectKept(run)
+  })
+
+  it('leaves the agent working when the heartbeat fires after the lease ran out', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const run = await launchAgent()
+    run.goDown()
+    run.outlastLease()
+    run.comeBack()
+    let beat: Promise<unknown> | undefined
+    for (const how of ['heartbeat', 'renew'] as const) {
+      const send = run.context.claims[how]
+      run.context.claims[how] = (actor, ref) => {
+        const sent = send(actor, ref)
+        beat = sent.catch(() => {})
+        return sent
+      }
+    }
+    await vi.advanceTimersByTimeAsync(CLAIM_HEARTBEAT_MS)
+    await beat
+    const recovery = createRecovery(run.context)
+    await recovery.reconcile()
+    recovery.stop()
+    expect(run.stopped()).toBe(0)
+    run.finishAgent()
+    await expectKept(run)
   })
 })

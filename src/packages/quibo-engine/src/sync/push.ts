@@ -103,7 +103,9 @@ async function updateTicket(tx: Queryable, before: Row, after: Row): Promise<Syn
 
 /** Events keep their ids, but carry the number and version the central database holds. */
 async function addEvent(tx: Queryable, event: Row): Promise<void> {
-  const [added] = await tx.query<{ type: string; data: Row }>(
+  // RETURNING needs read access, which a runner lacks once its claim is gone.
+  const toggles = event.type === 'machine.run-agents'
+  const [added] = await tx.query<{ data: Row }>(
     `INSERT INTO events (id, ticket_id, author, type, data, created_at)
      SELECT e.id, e.ticket_id, e.author, e.type,
        CASE e.type
@@ -114,11 +116,11 @@ async function addEvent(tx: Queryable, event: Row): Promise<void> {
        e.created_at
      FROM jsonb_populate_record(NULL::events, $1) e LEFT JOIN tickets t ON t.id = e.ticket_id
      WHERE NOT EXISTS (SELECT 1 FROM events WHERE id = e.id)
-     RETURNING type, data`,
+     ${toggles ? 'RETURNING data' : ''}`,
     [JSON.stringify(event)]
   )
   // The machine row never carries the flag: only a new toggle may change the central one.
-  if (added?.type === 'machine.run-agents') {
+  if (added) {
     await tx.query('UPDATE machines SET run_agents = $2 WHERE id = $1', [
       added.data.machineId,
       added.data.runAgents
