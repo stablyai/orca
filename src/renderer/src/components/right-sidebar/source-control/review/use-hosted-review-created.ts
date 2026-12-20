@@ -16,9 +16,11 @@ import type {
   HostedReviewCreatedContext
 } from './hosted-review-creation-state'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 
 export function useSourceControlHostedReviewCreated({
   activeRepo,
+  activeWorktree,
   activeWorktreeId,
   branchName,
   fallbackGitHubPRNumber,
@@ -35,6 +37,7 @@ export function useSourceControlHostedReviewCreated({
   updateWorktreeMeta
 }: {
   activeRepo: SourceControlWorktreeContext['activeRepo']
+  activeWorktree: SourceControlWorktreeContext['activeWorktree']
   activeWorktreeId: string | null
   branchName: string
   fallbackGitHubPRNumber: SourceControlLinkedReviews['fallbackGitHubPRNumber']
@@ -73,7 +76,8 @@ export function useSourceControlHostedReviewCreated({
         const createdLink = resolveCreatedHostedReviewLink(
           result.provider,
           result.number,
-          result.url
+          result.url,
+          getWorkspaceAttachments(activeWorktree)
         )
         if (worktreeId && result.provider !== 'unsupported') {
           await updateWorktreeMeta(worktreeId, createdLink.worktree)
@@ -140,6 +144,7 @@ export function useSourceControlHostedReviewCreated({
     [
       checksTab,
       activeRepo,
+      activeWorktree,
       activeWorktreeId,
       branchName,
       fallbackGitHubPRNumber,

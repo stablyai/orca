@@ -59,6 +59,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
 
   const hostedReviewCreated = useSourceControlHostedReviewCreated({
     activeRepo,
+    activeWorktree,
     activeWorktreeId,
     branchName,
     fallbackGitHubPRNumber,

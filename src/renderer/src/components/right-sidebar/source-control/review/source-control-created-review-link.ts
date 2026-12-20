@@ -1,4 +1,5 @@
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 
 type WorktreeReviewLink = Partial<{
   linkedPR: number
@@ -6,7 +7,7 @@ type WorktreeReviewLink = Partial<{
   linkedBitbucketPR: number
   linkedAzureDevOpsPR: number
   linkedGiteaPR: number
-  linkedItems: { provider: 'gitcode'; type: 'pr'; number: number; url: string }[]
+  linkedItems: WorkspaceAttachment[]
 }>
 
 type HostedReviewLookupLink = Partial<{
@@ -26,7 +27,8 @@ export type CreatedHostedReviewLink = {
 export function resolveCreatedHostedReviewLink(
   provider: HostedReviewProvider,
   number: number,
-  url?: string
+  url?: string,
+  existingLinkedItems: readonly WorkspaceAttachment[] = []
 ): CreatedHostedReviewLink {
   switch (provider) {
     case 'github':
@@ -45,7 +47,15 @@ export function resolveCreatedHostedReviewLink(
     case 'gitcode':
       return url
         ? {
-            worktree: { linkedItems: [{ provider: 'gitcode', type: 'pr', number, url }] },
+            worktree: {
+              linkedItems: [
+                ...existingLinkedItems.filter(
+                  (item) =>
+                    item.provider !== 'gitcode' || (item.url !== url && item.number !== number)
+                ),
+                { provider: 'gitcode', type: 'pr', number, url }
+              ]
+            },
             lookup: { linkedGitCodePRUrl: url }
           }
         : { worktree: {}, lookup: {} }
