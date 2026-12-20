@@ -34,19 +34,26 @@ afterEach(() => {
   vi.mocked(runProcess).mockReset()
 })
 
-it('requires explicit setup to restore a disconnected connector after a stale provider save', () => {
-  const project = buildStandaloneProjectRecord([], {
-    displayName: 'Demo',
-    config: { secretConnectors: connectors }
-  })
-  const config = {
-    secretConnectors: { ...connectors, onepassword: { enabled: true } }
+it('preserves each host’s Proton Pass decision across stale saves in either direction', () => {
+  const primary = buildStandaloneProjectRecord([], { displayName: 'Primary' })
+  const sibling = buildStandaloneProjectRecord([], { displayName: 'Sibling' })
+  const other = { onepassword: { enabled: true } }
+  const both = { ...other, ...connectors }
+  applyProjectRecordUpdates(sibling, { enableProtonPass: true }, () => {})
+  for (const secretConnectors of [both, other]) {
+    const config = { secretConnectors }
+    applyProjectRecordUpdates(primary, { config }, () => {})
+    applyProjectRecordUpdates(sibling, { config: primary.config }, () => {})
+    expect(primary.config?.secretConnectors).toEqual(other)
+    expect(sibling.config?.secretConnectors).toEqual(both)
   }
-  applyProjectRecordUpdates(project, { config: {} }, () => {})
-  applyProjectRecordUpdates(project, { config }, () => {})
-  expect(project.config?.secretConnectors).toEqual({ onepassword: { enabled: true } })
-  applyProjectRecordUpdates(project, { config, enableProtonPass: true }, () => {})
-  expect(project.config?.secretConnectors?.protonPass).toEqual({ enabled: true })
+  for (const host of [primary, sibling]) {
+    applyProjectRecordUpdates(host, { enableProtonPass: true }, () => {})
+    expect(host.config?.secretConnectors).toEqual(both)
+    applyProjectRecordUpdates(host, { enableProtonPass: false }, () => {})
+    applyProjectRecordUpdates(host, { config: { secretConnectors: both } }, () => {})
+    expect(host.config?.secretConnectors).toEqual(other)
+  }
 })
 
 it.each([
@@ -245,9 +252,9 @@ it.each(['disconnect', 'reconnect', 'replace', 'delete'])(
             connectors
           )
         } else {
-          applyProjectRecordUpdates(project, { config: {} }, () => {})
+          applyProjectRecordUpdates(project, { enableProtonPass: false }, () => {})
           if (change === 'reconnect') {
-            applyProjectRecordUpdates(project, { config, enableProtonPass: true }, () => {})
+            applyProjectRecordUpdates(project, { enableProtonPass: true }, () => {})
           }
         }
         return success

@@ -159,7 +159,7 @@ export const ProjectUpdate = lazyZodSchema(() =>
       shortCode: OptionalString,
       members: z.array(ProjectMemberRpc).max(128).optional(),
       config: ProjectConfigRpc.optional(),
-      enableProtonPass: z.literal(true).optional(),
+      enableProtonPass: z.boolean().optional(),
       localWindowsRuntimePreference: LocalWindowsRuntimePreference.optional()
     })
   })

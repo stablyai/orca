@@ -296,18 +296,7 @@ export function ProjectSecretConnectorsSection({
           key={project.id}
           enabled={protonEnabled}
           onClose={() => setOpenProvider(null)}
-          onChange={async (enabled) => {
-            const secretConnectors = { ...connectors }
-            if (enabled) {
-              secretConnectors.protonPass = { enabled: true }
-            } else {
-              delete secretConnectors.protonPass
-            }
-            return updateProject(project.id, {
-              config: { ...project.config, secretConnectors },
-              ...(enabled ? { enableProtonPass: true } : {})
-            })
-          }}
+          onChange={async (enabled) => updateProject(project.id, { enableProtonPass: enabled })}
         />
       ) : null}
 
