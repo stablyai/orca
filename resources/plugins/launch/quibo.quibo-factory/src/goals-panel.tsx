@@ -15,6 +15,7 @@ import {
   Table,
   Text
 } from 'orca'
+import { watchOrganisation } from './org-switch'
 import type { GoalChange, GoalSummary, GoalsView } from './goals-protocol'
 import { SampleNotice } from './sample-notice'
 
@@ -59,6 +60,12 @@ async function save(change: GoalChange, used: string[]): Promise<void> {
 }
 
 export function setup(): void {
+  watchOrganisation(() => {
+    set(view, null)
+    set(fields, {})
+    set(failure, '')
+    return load()
+  })
   void load()
 }
 

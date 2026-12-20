@@ -13,6 +13,7 @@ import {
   Stack,
   Text
 } from 'orca'
+import { watchOrganisation } from './org-switch'
 import type { MemberChange, MemberRole, MembersView, MemberSummary } from './members-protocol'
 
 const ROLES: MemberRole[] = ['owner', 'admin', 'member', 'viewer', 'cloud-runner']
@@ -67,6 +68,13 @@ function save(change: MemberChange, done?: () => void): void {
 }
 
 export function setup(): void {
+  watchOrganisation(() => {
+    set(view, null)
+    set(name, '')
+    set(removing, null)
+    set(failure, '')
+    return load()
+  })
   void attempt(load)
 }
 
