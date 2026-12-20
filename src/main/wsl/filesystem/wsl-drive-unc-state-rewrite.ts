@@ -8,6 +8,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/executio
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { LocalWindowsRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
 import type { Project } from '../../../shared/project/project-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import {
   getRepoMainWorktreeId,
@@ -73,7 +74,7 @@ export function rewriteWslDriveUncState(
   }
   next.projects = sameIfUnchanged(
     next.projects,
-    withWindowsGit(next.projects, repoIds, scope.distro)
+    withWindowsGit(next.projects, next.repos, repoIds, scope.distro)
   )
   next.projectGroups = sameIfUnchanged(
     next.projectGroups,
@@ -216,14 +217,17 @@ function worktreePathOf(worktreeId: string): string[] {
  */
 function withWindowsGit(
   projects: Project[],
+  repos: readonly Repo[],
   repoIds: ReadonlySet<string>,
   distro: string
 ): Project[] {
+  // Another host's repo never follows this computer's runtime, so it neither converts nor splits.
+  const remote = new Set(repos.filter((repo) => !isLocalRepo(repo)).map((repo) => repo.id))
   return projects.map((project) => {
     if (!project.sourceRepoIds.some((id) => repoIds.has(id))) {
       return project
     }
-    if (!project.sourceRepoIds.every((id) => repoIds.has(id))) {
+    if (!project.sourceRepoIds.every((id) => repoIds.has(id) || remote.has(id))) {
       throw new Error('wsl_drive_unc_project_split')
     }
     const preference = windowsGitPreference(project.localWindowsRuntimePreference, distro)

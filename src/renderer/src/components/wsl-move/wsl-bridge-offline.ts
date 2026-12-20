@@ -71,9 +71,12 @@ export function wslBridgeOfflineMappedDistro(
   return unc ? wslHostMovableDistroOfPath(unc) : null
 }
 
-/** Every repo of the projects holding `repoIds`: D1c refuses converting part of a project. */
+/**
+ * Every local repo of the projects holding `repoIds`: D1c refuses converting part of a project;
+ * another host's repo never follows this computer's runtime, so it is left out.
+ */
 export function wslBridgeOfflineProjectRepoIds(
-  state: Pick<AppState, 'projects'>,
+  state: Pick<AppState, 'projects' | 'repos'>,
   repoIds: readonly string[]
 ): string[] {
   const ids = new Set(repoIds)
@@ -82,7 +85,12 @@ export function wslBridgeOfflineProjectRepoIds(
       project.sourceRepoIds.forEach((id) => ids.add(id))
     }
   }
-  return [...ids]
+  const remote = new Set(
+    state.repos
+      .filter((repo) => getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID)
+      .map((repo) => repo.id)
+  )
+  return [...ids].filter((id) => !remote.has(id))
 }
 
 /** A group's rows on a Windows drive seen through `distro`, read when the user picks the drive path. */

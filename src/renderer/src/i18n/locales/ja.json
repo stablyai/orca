@@ -29717,6 +29717,7 @@
     "offline": {
       "wslWorktrees": "WSL Git がこれらのワークスペースを Windows ドライブの外に作成したため、Git for Windows では使用できません: {{paths}}。このプロジェクトは Orca から削除できます。ファイルはそのまま残ります。",
       "projectSplit": "このプロジェクトには Windows ドライブ上にないリポジトリも含まれているため、{{drivePath}} で開けません。Orca から削除できます。ファイルはそのまま残ります。",
+      "projectSplitNamed": "このプロジェクトには Windows ドライブ上にない {{names}} も含まれているため、{{drivePath}} でプロジェクトを開けません。残りを {{drivePath}} で開くには、先に Orca から {{names}} を削除するか、このプロジェクトを削除してください。ファイルはそのまま残ります。",
       "mixed": "このプロジェクトの一部のフォルダーが Windows ドライブ上ではなく WSL 内にあるため、{{drivePath}} で開けません。Orca から削除できます。ファイルはそのまま残ります。",
       "notDriveMount": "{{distro}} では、このフォルダーは {{drivePath}} からマウントされていないため、そこで開けません。Orca から削除できます。ファイルはそのまま残ります。"
     },

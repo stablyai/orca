@@ -35099,6 +35099,7 @@
     "offline": {
       "wslWorktrees": "WSL Git 在 Windows 驱动器之外创建了这些工作区，Git for Windows 无法使用它们：{{paths}}。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
       "projectSplit": "此项目还包含不在 Windows 驱动器上的仓库，因此 Orca 无法在 {{drivePath}} 打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。",
+      "projectSplitNamed": "此项目还包含不在 Windows 驱动器上的 {{names}}，因此 Orca 无法在 {{drivePath}} 打开此项目。请先从 Orca 中移除 {{names}}，即可在 {{drivePath}} 打开其余部分；或移除此项目。你的文件会保留在原处。",
       "mixed": "此项目的部分文件夹位于 WSL 内，而不在 Windows 驱动器上，因此 Orca 无法在 {{drivePath}} 打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。",
       "notDriveMount": "在 {{distro}} 中，此文件夹不是从 {{drivePath}} 挂载的，因此 Orca 无法在那里打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。"
     },

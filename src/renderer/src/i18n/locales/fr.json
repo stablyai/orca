@@ -30298,6 +30298,7 @@
     "offline": {
       "wslWorktrees": "WSL Git a créé ces espaces de travail hors d’un lecteur Windows, donc Git pour Windows ne peut pas les utiliser : {{paths}}. Vous pouvez retirer ce projet d’Orca. Vos fichiers restent où ils sont.",
       "projectSplit": "Ce projet contient aussi un dépôt qui n’est pas sur un lecteur Windows, donc Orca ne peut pas l’ouvrir à {{drivePath}}. Vous pouvez le retirer d’Orca. Vos fichiers restent où ils sont.",
+      "projectSplitNamed": "Ce projet contient aussi {{names}}, qui n’est pas sur un lecteur Windows, donc Orca ne peut pas ouvrir le projet à {{drivePath}}. Retirez d’abord {{names}} d’Orca pour ouvrir le reste à {{drivePath}}, ou retirez ce projet. Vos fichiers restent où ils sont.",
       "mixed": "Certains dossiers de ce projet sont dans WSL, pas sur un lecteur Windows, donc Orca ne peut pas l’ouvrir à {{drivePath}}. Vous pouvez le retirer d’Orca. Vos fichiers restent où ils sont.",
       "notDriveMount": "Dans {{distro}}, ce dossier n’est pas monté depuis {{drivePath}}, donc Orca ne peut pas l’y ouvrir. Vous pouvez le retirer d’Orca. Vos fichiers restent où ils sont."
     },

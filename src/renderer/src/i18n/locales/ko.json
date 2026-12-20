@@ -29717,6 +29717,7 @@
     "offline": {
       "wslWorktrees": "WSL Git이 이 작업 공간을 Windows 드라이브 밖에 만들어 Git for Windows에서 사용할 수 없습니다: {{paths}}. 이 프로젝트는 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "projectSplit": "이 프로젝트에는 Windows 드라이브에 없는 저장소도 있어 Orca가 {{drivePath}}에서 열 수 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
+      "projectSplitNamed": "이 프로젝트에는 Windows 드라이브에 없는 {{names}}도 있어 Orca가 {{drivePath}}에서 프로젝트를 열 수 없습니다. 나머지를 {{drivePath}}에서 열려면 먼저 Orca에서 {{names}}을(를) 제거하거나, 이 프로젝트를 제거하세요. 파일은 그대로 남아 있습니다.",
       "mixed": "이 프로젝트의 일부 폴더가 Windows 드라이브가 아닌 WSL 안에 있어 Orca가 {{drivePath}}에서 열 수 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "notDriveMount": "{{distro}}에서 이 폴더는 {{drivePath}}에서 마운트되지 않아 Orca가 그곳에서 열 수 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다."
     },

@@ -30136,6 +30136,7 @@
     "offline": {
       "wslWorktrees": "WSL Git created these workspaces outside a Windows drive, so Git for Windows can’t use them: {{paths}}. You can remove this project from Orca. Your files stay where they are.",
       "projectSplit": "This project also holds a repository that isn’t on a Windows drive, so Orca can’t open it at {{drivePath}}. You can remove it from Orca. Your files stay where they are.",
+      "projectSplitNamed": "This project also holds {{names}}, which isn’t on a Windows drive, so Orca can’t open the project at {{drivePath}}. Remove {{names}} from Orca first to open the rest at {{drivePath}}, or remove this project. Your files stay where they are.",
       "mixed": "Some of this project’s folders are inside WSL, not on a Windows drive, so Orca can’t open it at {{drivePath}}. You can remove it from Orca. Your files stay where they are.",
       "notDriveMount": "In {{distro}}, this folder isn’t mounted from {{drivePath}}, so Orca can’t open it there. You can remove it from Orca. Your files stay where they are."
     },

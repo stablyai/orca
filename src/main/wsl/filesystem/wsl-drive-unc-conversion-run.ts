@@ -145,17 +145,46 @@ function checkScope(
   | { blockers: WslDriveUncConversionBlocker[] } {
   const scope = collectWslDriveUncScope(state, request.distro, mounts)
   const blockers: WslDriveUncConversionBlocker[] = []
-  const pick = (ids: readonly string[], allowed: readonly string[]): string[] =>
+  // A local repo off any distro drive path shares the project's runtime, so it splits the project.
+  const splitBy: string[] = []
+  const reposById = new Map(state.repos.map((repo) => [repo.id, repo]))
+  const pick = (ids: readonly string[], allowed: readonly string[], repos: boolean): string[] =>
     ids.filter((id) => {
       if (allowed.includes(id)) {
         return true
       }
       const reason = scope.refused.find((entry) => entry.id === id)?.reason ?? 'not-in-scope'
-      blockers.push({ kind: 'not-convertible', id, reason })
+      const repo = repos ? reposById.get(id) : undefined
+      if (reason === 'not-in-scope' && repo && isLocalRepo(repo)) {
+        splitBy.push(id)
+      } else {
+        blockers.push({ kind: 'not-convertible', id, reason })
+      }
       return false
     })
-  const repoIds = pick(request.repoIds, scope.repoIds)
-  const folderWorkspaceIds = pick(request.folderWorkspaceIds ?? [], scope.folderWorkspaceIds)
+  // Another host's repo of the project ignores this computer's runtime, so it is left as is.
+  const requested = request.repoIds.filter((id) => {
+    const repo = reposById.get(id)
+    return !repo || isLocalRepo(repo)
+  })
+  const repoIds = pick(requested, scope.repoIds, true)
+  const folderWorkspaceIds = pick(request.folderWorkspaceIds ?? [], scope.folderWorkspaceIds, false)
+  if (splitBy.length > 0 && repoIds.length + folderWorkspaceIds.length > 0) {
+    blockers.push({
+      kind: 'state-conflict',
+      detail: 'wsl_drive_unc_project_split',
+      cause: 'project-split',
+      repoIds: splitBy
+    })
+  } else {
+    blockers.push(
+      ...splitBy.map((id) => ({
+        kind: 'not-convertible' as const,
+        id,
+        reason: 'not-in-scope' as const
+      }))
+    )
+  }
   if (repoIds.length + folderWorkspaceIds.length === 0 && blockers.length === 0) {
     blockers.push({ kind: 'not-convertible', id: '', reason: 'not-in-scope' })
   }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import type {
   WslDriveUncConversionRequest,
   WslDriveUncConversionResult
@@ -66,7 +67,12 @@ export function useWslDriveUncConversion(
       // Two repos refused alike read as one line.
       messages: [
         ...new Set(
-          wslDriveUncConversionMessages(result, drivePath, { distro: request.distro, offline })
+          wslDriveUncConversionMessages(result, drivePath, {
+            distro: request.distro,
+            offline,
+            repoName: (id) =>
+              useAppStore.getState().repos.find((repo) => repo.id === id)?.displayName ?? id
+          })
         )
       ],
       retry: wslDriveUncConversionRetryable(result)
