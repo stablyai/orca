@@ -89,3 +89,21 @@ export async function removeBotGroupHome(
     console.warn('[bot-groups] could not remove group home folder', err)
   )
 }
+
+/** Syncs a group's home folder display name without changing its path; failures stay non-fatal. */
+export async function syncBotGroupHomeFolderName(
+  runtime: {
+    updateFolderWorkspace?: (id: string, updates: { name: string }) => Promise<unknown>
+  },
+  folderWorkspaceId: string,
+  name: string
+): Promise<void> {
+  if (typeof runtime.updateFolderWorkspace !== 'function') {
+    return
+  }
+  await runtime
+    .updateFolderWorkspace(folderWorkspaceId, { name })
+    .catch((error: unknown) =>
+      console.warn('[bot-groups] could not sync group home folder name', error)
+    )
+}

@@ -23418,9 +23418,16 @@
         "stagedReadFailed": "Orca 无法读取此文件。它可能已被移动或更改。请重新附加。"
       },
       "composerWorkspace": {
+        "cancelRenameFolder": "取消",
         "copyFailed": "复制失败",
+        "copyFolderName": "复制名称",
         "copyIdentity": "复制 {{value0}}",
         "detachedCommit": "提交 {{head}}（非分支）",
+        "folderNameLabel": "文件夹名称",
+        "renameFolderAria": "重命名文件夹 {{value0}}",
+        "renameFolderFailed": "无法重命名文件夹",
+        "renameFolderPathHint": "仅更改显示名称，文件夹路径保持不变。",
+        "saveRenameFolder": "保存",
         "turnWorking": "请等待此聊天回合完成"
       },
       "explicitChatWindows": "此智能体的聊天暂不支持 Windows。请改为在终端中打开",
