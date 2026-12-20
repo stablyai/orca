@@ -32,6 +32,7 @@ import { BranchBaseRow, renderCommitRow } from './MobileCommitListRows'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { MobileNextStepButtonBar } from '../panel/next-step-bar-frame'
+import { isNewReadAsk } from '../../query/host-read-intent'
 
 export type MobileGitHistoryListProps = {
   client: RpcClient | null
@@ -98,6 +99,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   const [ranHere, setRanHere] = useState(false)
   const [pushBarHeight, setPushBarHeight] = useState(0)
   const generation = useRef(0)
+  const askedRef = useRef<string | null>(null)
   // Paging waits for a first-page reload: its skip would count pages that reload is replacing.
   const reloadingFirstPage = useRef(false)
 
@@ -116,6 +118,8 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     }
     const current = ++generation.current
     reloadingFirstPage.current = true
+    // Opening the list, Refresh and Retry ask anew; a reconnect or a moved HEAD does not.
+    const wake = isNewReadAsk(askedRef, `${worktreeId}:${reloadNonce}:${refreshNonce}`)
     void (async () => {
       try {
         // The base PRs and rebases target; without one the host lists HEAD's whole history.
@@ -123,7 +127,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
         const baseRef = await (
           await resolveMobileBranchBaseRefs(client, worktreeId)
         ).readEffectiveBaseRef()
-        const result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 })
+        const result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 }, wake)
         if (generation.current === current) {
           reloadingFirstPage.current = false
           setPulling(false)

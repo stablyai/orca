@@ -23,6 +23,7 @@ import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError } from '../../platform/haptics/haptics'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { isNewReadAsk } from '../../query/host-read-intent'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { gitCommitCompareRead, gitRemoteCommitUrlRead } from '../git/mobile-git-read-operations'
 import type { MobileGitChangedFile } from '../branches/git-compare-reply-schema'
@@ -71,6 +72,8 @@ export function MobileCommitDetailPage({
   const [files, setFiles] = useState<FilesState>({ files: null, error: null })
   const [filesReload, setFilesReload] = useState(0)
   const [webUrl, setWebUrl] = useState<string | null>(null)
+  const askedFilesRef = useRef<string | null>(null)
+  const askedUrlRef = useRef<string | null>(null)
   const locale = useMobileUiLocale()
   const detail = useMemo(
     () => buildMobileCommitDetail(commit, t, intlLocaleFor(locale)),
@@ -84,8 +87,13 @@ export function MobileCommitDetailPage({
     }
     let stale = false
     setFiles((prev) => ({ files: prev.files, error: null }))
+    const wake = isNewReadAsk(askedFilesRef, `${worktreeId}:${commit.id}:${filesReload}`)
     void gitCommitCompareRead
-      .request(client, { worktree: `id:${worktreeId}`, commitId: commit.id })
+      .request(client, {
+        worktree: `id:${worktreeId}`,
+        commitId: commit.id,
+        ...(wake ? { wakeWslDistro: true } : {})
+      })
       .then((reply) => {
         const compared = gitCommitCompareRead.interpret(reply)
         if (!stale) {
@@ -116,8 +124,13 @@ export function MobileCommitDetailPage({
       return
     }
     let stale = false
+    const wake = isNewReadAsk(askedUrlRef, `${worktreeId}:${commit.id}`)
     void gitRemoteCommitUrlRead
-      .request(client, { worktree: `id:${worktreeId}`, sha: commit.id })
+      .request(client, {
+        worktree: `id:${worktreeId}`,
+        sha: commit.id,
+        ...(wake ? { wakeWslDistro: true } : {})
+      })
       .then((reply) => {
         const url = gitRemoteCommitUrlRead.interpret(reply)
         if (!stale) {

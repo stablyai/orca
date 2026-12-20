@@ -55,7 +55,8 @@ export async function loadMobilePrCreateDraft(
     ...getMobilePrEligibilityReadiness(input.status)
   })
   // A failed history read still leaves the branch-name seed.
-  const history = await fetchMobileGitHistory(client, worktreeId).catch(() => null)
+  // Opening Create PR is a user act.
+  const history = await fetchMobileGitHistory(client, worktreeId, undefined, true).catch(() => null)
   const commits = history
     ? branchCommitsSinceBase(history, input.commitsAhead)
         .toReversed()

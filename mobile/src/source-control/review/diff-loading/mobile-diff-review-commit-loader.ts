@@ -8,11 +8,14 @@ import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-
 export async function loadMobileDiffReviewCommitSnapshot(
   client: RpcClient,
   worktreeId: string,
-  commitOid: string
+  commitOid: string,
+  /** Opening this commit's review or Retry may start a stopped WSL distro (E9). */
+  wakeWslDistro = false
 ): Promise<ReviewScreenState> {
   const reply = await gitCommitCompareRead.request(client, {
     worktree: `id:${worktreeId}`,
-    commitId: commitOid
+    commitId: commitOid,
+    ...(wakeWslDistro ? { wakeWslDistro: true } : {})
   })
   let compared
   try {

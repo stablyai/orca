@@ -53,16 +53,17 @@ export type MobileGitHistoryPageRequest = {
 export async function fetchMobileGitHistory(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  page?: MobileGitHistoryPageRequest
+  page?: MobileGitHistoryPageRequest,
+  /** A user act (opening the list, Refresh, Retry) may start a stopped WSL distro (E9). */
+  wakeWslDistro = false
 ): Promise<MobileGitHistoryResult> {
-  const params = page
-    ? {
-        worktree: `id:${worktreeId}`,
-        limit: MOBILE_GIT_HISTORY_PAGE_SIZE,
-        skip: page.skip,
-        ...(page.baseRef ? { baseRef: page.baseRef, branchOnly: true } : {})
-      }
-    : { worktree: `id:${worktreeId}`, limit: MOBILE_GIT_HISTORY_PAGE_SIZE }
+  const params = {
+    worktree: `id:${worktreeId}`,
+    limit: MOBILE_GIT_HISTORY_PAGE_SIZE,
+    ...(page ? { skip: page.skip } : {}),
+    ...(page?.baseRef ? { baseRef: page.baseRef, branchOnly: true } : {}),
+    ...(wakeWslDistro ? { wakeWslDistro: true } : {})
+  }
   // Transport rejection must escape as its original error object.
   const reply = await gitHistoryRead.request(client, params)
   try {

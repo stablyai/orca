@@ -33,6 +33,8 @@ export type MobileHostedReviewEligibilityInput = {
   behind?: number
   linkedGitHubPR?: number | null
   linkedGitLabMR?: number | null
+  /** Opening or submitting Create PR may start a stopped WSL distro (E9). */
+  wakeWslDistro?: boolean
 }
 
 export async function fetchMobileHostedReviewEligibility(
@@ -52,7 +54,8 @@ export async function fetchMobileHostedReviewEligibility(
     ...(input.ahead !== undefined ? { ahead: input.ahead } : {}),
     ...(input.behind !== undefined ? { behind: input.behind } : {}),
     linkedGitHubPR: input.linkedGitHubPR ?? null,
-    linkedGitLabMR: input.linkedGitLabMR ?? null
+    linkedGitLabMR: input.linkedGitLabMR ?? null,
+    ...(input.wakeWslDistro ? { wakeWslDistro: true } : {})
   })
   const eligibility = hostedReviewEligibilityRead.interpret(reply)
   return eligibility.accepted ? eligibility.value : null
@@ -101,7 +104,9 @@ export async function resolveMobileHostedReviewPrefill(
       hasUncommittedChanges: args.hasUncommittedChanges,
       hasUpstream: args.hasUpstream,
       ahead: args.ahead,
-      behind: args.behind
+      behind: args.behind,
+      // Only Create PR asks for a prefill, a user act.
+      wakeWslDistro: true
     })
     if (!eligibility) {
       // Unresolved eligibility is not canCreate: false; use unavailable copy instead of claiming the branch is unready.
