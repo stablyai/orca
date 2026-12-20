@@ -26,11 +26,11 @@ import type { Board, TicketCard } from './protocol'
 import { startLiveReload } from './live-reload'
 import { closeNewTicket, NewTicket, newTicketOpen, openNewTicket } from './new-ticket'
 import { SampleNotice } from './sample-notice'
-import { openTicket, closeTicket, openTicketId, TicketDrawer } from './ticket-detail'
+import { openTicket, closeTicket, openTicketId, TicketPage } from './ticket-detail'
 import { forgetTicketActions, watchTicketActions } from './worker-controls'
 import { OutageBanner, watchOutage } from './outage-banner'
 import { WatchButton } from './watch-button'
-import { openWorktree, WorktreeButton } from './worktree-button'
+import { WorktreeButton } from './worktree-button'
 
 const POLL_MS = 10_000
 // Keeps the rendered tree small; a column says how many it left out.
@@ -82,14 +82,6 @@ export function setup(): void {
   startLiveReload(load, () => plugin.request('tickets-revision', null), POLL_MS)
 }
 
-// A review card goes straight to its diff; without a workspace it still opens the ticket.
-async function reviewTicket(id: string): Promise<void> {
-  const { status } = await openWorktree(id, true)
-  if (status === 'none') {
-    await openTicket(id)
-  }
-}
-
 type CardProps = {
   card: TicketCard
   organisation: string
@@ -104,7 +96,7 @@ function Card({ card, organisation, showPhase, review }: CardProps) {
   return (
     <Box border radius="md" padding="xs" gap="xs" background="card">
       <List label={card.id}>
-        <ListItem onPress={() => void (review ? reviewTicket : openTicket)(card.id)}>
+        <ListItem onPress={() => void openTicket(card.id)}>
           <Row justify="between" wrap gap="xs">
             <Text size="sm" weight="semibold">
               {card.id}
@@ -274,7 +266,7 @@ function Columns({ columns, unmapped, labels, organisation }: ColumnsProps) {
 export default function Panel() {
   const current = read(board)
   if (openTicketId() !== null) {
-    return <TicketDrawer />
+    return <TicketPage />
   }
   return (
     <Stack gap="md">

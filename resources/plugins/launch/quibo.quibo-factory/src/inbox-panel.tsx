@@ -21,7 +21,7 @@ import { startLiveReload } from './live-reload'
 import { openThread, Threads } from './inbox-threads'
 import { forgetTicketActions, watchTicketActions } from './worker-controls'
 import { RouterStatus, watchRouter } from './router-status'
-import { closeTicket, openTicketId, TicketDrawer } from './ticket-detail'
+import { closeTicket, openTicketId, TicketPage } from './ticket-detail'
 import type { NeedsOmar } from './needs-omar-protocol'
 import { NeedsOmarQueue } from './needs-omar-queue'
 import { SampleNotice } from './sample-notice'
@@ -103,7 +103,7 @@ export default function InboxPanel() {
   )
   // The catalog has no sheet, so the drawer takes the panel's place.
   if (openTicketId() !== null) {
-    return <TicketDrawer />
+    return <TicketPage />
   }
   return (
     <Stack gap="md">
