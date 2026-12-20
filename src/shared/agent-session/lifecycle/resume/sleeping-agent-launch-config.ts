@@ -63,40 +63,35 @@ function beforeTerminator(command: string, option: string): string {
     : `${command.slice(0, at)}${option} ${command.slice(at)}`
 }
 
-/** Where the first bare or quoted `--` word of a shell-quoted command starts; -1 when there is none. */
+/** Where the first `'--'` word starts, the only form Orca records an agent's `--` in; -1 when there is none.
+ *  A bare `--` is a wrapper's own (`env -- codex`), before the agent's arguments. */
 function terminatorIndex(command: string): number {
   let start = -1
-  let word = ''
   let quote: '"' | "'" | null = null
   for (let i = 0; i <= command.length; i++) {
     const ch = command[i]
-    if (ch === '\\' && !quote && i + 1 < command.length) {
-      // A POSIX escape outside quotes, as in `'it'\''s'`: the next character is literal and opens no quote.
+    if (ch === '\\' && quote !== "'" && i + 1 < command.length) {
+      // A POSIX escape, as in `'it'\''s'` or `"x\" y"`: the next character opens or closes no quote.
       start = start === -1 ? i : start
-      word += ch + command[++i]
+      i++
       continue
     }
     if (quote) {
       if (ch === quote) {
         quote = null
-      } else if (ch !== undefined) {
-        word += ch
       }
       continue
     }
     if (ch === undefined || ch === ' ') {
-      if (start !== -1 && word === '--') {
+      if (start !== -1 && command.slice(start, i) === "'--'") {
         return start
       }
       start = -1
-      word = ''
       continue
     }
     start = start === -1 ? i : start
     if (ch === '"' || ch === "'") {
       quote = ch
-    } else {
-      word += ch
     }
   }
   return -1

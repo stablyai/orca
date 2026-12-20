@@ -49,4 +49,11 @@ describe('a restored model goes before a recorded --', () => {
       "codex 'it'\\''s -- ok' '-m' 'gpt-5.4' '--' 'go'"
     )
   })
+
+  it("leaves a wrapper's -- and one inside an escaped double quote alone", () => {
+    const wrapped = { ...launchedWithModel(), agentCommand: 'env -- codex' }
+    expect(withLaunchModelArgs(wrapped)?.agentCommand).toBe("env -- codex '-m' 'gpt-5.4'")
+    const noted = { ...launchedWithModel(), agentCommand: 'NOTE="x\\" -- y" codex' }
+    expect(withLaunchModelArgs(noted)?.agentCommand).toBe(`NOTE="x\\" -- y" codex '-m' 'gpt-5.4'`)
+  })
 })
