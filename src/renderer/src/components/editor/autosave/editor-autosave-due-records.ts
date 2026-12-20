@@ -26,7 +26,7 @@ export function editorAutoSaveDueRecords(
       file.isDirty &&
       draft !== undefined &&
       // Why: suspension holds until the user picks a side via the banner (or saves manually).
-      !isAutosaveSuspendedForFile(file) &&
+      !isAutosaveSuspendedForFile(file, state) &&
       !isHeld(state, file)
     ) {
       due.set(key, { file, draft })
