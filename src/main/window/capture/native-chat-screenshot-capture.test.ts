@@ -66,19 +66,22 @@ describe('captureNativeChatScreenshot', () => {
     expect(events).toEqual(['temp', 'hide', 'settled', 'capture', 'restore', 'cleanup'])
   })
 
-  it('refuses denied screen access before hiding windows or creating files', async () => {
+  it('lets native capture prompt when preflight is denied, then reports the denied result', async () => {
     const { environment, events } = captureEnvironment({ screenPermission: () => 'denied' })
     await expect(captureNativeChatScreenshot(environment)).resolves.toEqual({
       status: 'permission-denied'
     })
-    expect(events).toEqual([])
+    expect(events).toEqual(['temp', 'hide', 'settled', 'capture', 'restore', 'cleanup'])
   })
 
   it('recognizes permission revoked by the native prompt, and reports other process failures', async () => {
-    let permissionReads = 0
+    let permission = 'granted'
     const revoked = captureEnvironment({
-      screenPermission: () => (permissionReads++ === 0 ? 'granted' : 'denied'),
-      runCapture: async () => ({ code: 1, stderr: 'screen capture unavailable' })
+      screenPermission: () => permission,
+      runCapture: async () => {
+        permission = 'denied'
+        return { code: 1, stderr: 'screen capture unavailable' }
+      }
     })
     await expect(captureNativeChatScreenshot(revoked.environment)).resolves.toEqual({
       status: 'permission-denied'
@@ -95,6 +98,18 @@ describe('captureNativeChatScreenshot', () => {
     })
     expect(failed.events.at(-2)).toBe('restore')
     expect(failed.events.at(-1)).toBe('cleanup')
+  })
+
+  it('does not return PNG bytes when its temporary copy cannot be removed', async () => {
+    const { environment } = captureEnvironment({
+      removeTempDir: async () => {
+        throw new Error('disk cleanup failed')
+      }
+    })
+    await expect(captureNativeChatScreenshot(environment)).resolves.toEqual({
+      status: 'failed',
+      detail: 'Could not remove temporary screenshot files: disk cleanup failed'
+    })
   })
 
   it('does not invoke native macOS capture on other platforms', async () => {
@@ -143,6 +158,7 @@ describe('withOrcaWindowsHidden', () => {
           isFocused: () => state.focused,
           hide: () => {
             state.visible = false
+            state.focused = false
           },
           showInactive: () => {
             state.visible = true
