@@ -33,6 +33,7 @@ export class GraphInstallSettlement {
   ) {}
 
   finish(incoming: IncomingWindowGraph, outcome: GraphInstallOutcome): void {
+    const focusWasReadable = this.desktopSessionFocus.isReadable()
     this.lifecycle.markGraphReady(incoming.windowId)
     this.publishInventory(incoming, outcome)
     const statusEpoch = this.deps.window.graphAuthority.recordGeneration(
@@ -43,7 +44,8 @@ export class GraphInstallSettlement {
     this.desktopSessionFocus.commitRendererFocus(
       incoming.windowId,
       incoming.rendererGeneration,
-      incoming.rendererGraph
+      incoming.rendererGraph,
+      focusWasReadable
     )
     this.reconcileRendererStatus(incoming, outcome, statusEpoch)
     this.republishTitles(incoming, outcome)

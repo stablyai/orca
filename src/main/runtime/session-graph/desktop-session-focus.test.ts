@@ -53,18 +53,18 @@ describe('desktop session focus publication', () => {
       rendererGeneration: 'renderer:before-loss',
       activeSessionIdsByWorkspace: { [WORKSPACE]: 'codex_A' }
     })
-    const fence = runtime.markRendererReloading(1)
+    const fence = runtime.graphLifecycle.markRendererReloading(1)
     expect(fence).not.toBeNull()
-    expect(runtime.markRendererReloadCancelled(1, fence!)).toBe(true)
-    runtime.markGraphReloadFailed(1, 'renderer-process-gone')
+    expect(runtime.graphLifecycle.markRendererReloadCancelled(1, fence!)).toBe(true)
+    runtime.graphLifecycle.markGraphReloadFailed(1, 'renderer-process-gone')
     await runtime.syncWindowGraph(1, {
       tabs: [],
       leaves: [],
       rendererGeneration: 'renderer:after-loss',
       activeSessionIdsByWorkspace: { [WORKSPACE]: 'claude_B' }
     })
-    runtime.markGraphUnavailable(2)
-    runtime.markGraphUnavailable(1)
+    runtime.graphLifecycle.markGraphUnavailable(2)
+    runtime.graphLifecycle.markGraphUnavailable(1)
     expect(seen).toEqual(['codex_A', undefined, 'codex_A', undefined, 'claude_B', undefined])
     stop()
   })
@@ -88,14 +88,45 @@ describe('desktop session focus publication', () => {
     await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
     expect(runtime.readActiveSessionId(WORKSPACE)).toBe('codex_A')
 
-    runtime.markGraphReloadFailed(1, 'renderer-process-gone')
+    runtime.graphLifecycle.markGraphReloadFailed(1, 'renderer-process-gone')
     expect(runtime.readActiveSessionId(WORKSPACE)).toBeUndefined()
     await main('renderer:main-recovered', 'claude_B')
     await runtime.syncWindowGraph(2, popOut)
     expect(runtime.readActiveSessionId(WORKSPACE)).toBe('claude_B')
 
-    runtime.markGraphUnavailable(2)
+    runtime.graphLifecycle.markGraphUnavailable(2)
     expect(runtime.readActiveSessionId(WORKSPACE)).toBe('claude_B')
+  })
+
+  it("notifies subscribers when main's own reinstall makes a reloading main window ready again", async () => {
+    const runtime = new OrcaRuntimeService()
+    const seen: (string | null | undefined)[] = []
+    const folders: (string | undefined)[] = []
+    const stop = runtime.onActiveSessionChanged(() => {
+      seen.push(runtime.readActiveSessionId(WORKSPACE))
+      folders.push(runtime.readActiveSessionFolder(WORKSPACE))
+    })
+    runtime.attachWindow(1)
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'renderer:main',
+      activeSessionIdsByWorkspace: { [WORKSPACE]: 'codex_A' },
+      activeSessionFoldersByWorkspace: { [WORKSPACE]: '/work/a' }
+    })
+    runtime.attachWindow(2)
+    await runtime.syncWindowGraph(2, { tabs: [], leaves: [], rendererGeneration: 'renderer:pop' })
+    expect(seen).toEqual(['codex_A'])
+    seen.length = 0
+    folders.length = 0
+
+    expect(runtime.graphLifecycle.markRendererReloading(1)).not.toBeNull()
+    expect(seen).toEqual([undefined])
+    await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+
+    expect(seen).toEqual([undefined, 'codex_A'])
+    expect(folders).toEqual([undefined, '/work/a'])
+    stop()
   })
 
   it('does not expose headless focus intentions or malformed identities as desktop selection', async () => {

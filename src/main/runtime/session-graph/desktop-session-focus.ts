@@ -31,6 +31,11 @@ export class DesktopSessionFocus {
       : undefined
   }
 
+  isReadable(isCurrentPublisher: (windowId: number, generation: string) => boolean): boolean {
+    const focus = this.publication
+    return !!focus && isCurrentPublisher(focus.windowId, focus.generation)
+  }
+
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener)
     return () => {
@@ -44,16 +49,17 @@ export class DesktopSessionFocus {
     }
   }
 
+  /** Returns whether it notified subscribers. */
   publish(
     windowId: number,
     generation: string | null | undefined,
     ids: RuntimeSyncWindowGraph['activeSessionIdsByWorkspace'],
     folders: RuntimeSyncWindowGraph['activeSessionFoldersByWorkspace']
-  ): void {
+  ): boolean {
     const previous = this.publication
     // Main's own reinstalls carry no generation, and popped-out windows publish no selection.
     if (typeof generation !== 'string' || (!ids && previous?.windowId !== windowId)) {
-      return
+      return false
     }
     const next = ids && {
       windowId,
@@ -71,6 +77,8 @@ export class DesktopSessionFocus {
       JSON.stringify([...(previous?.folders ?? [])]) !== JSON.stringify([...(next?.folders ?? [])])
     ) {
       this.notify()
+      return true
     }
+    return false
   }
 }
