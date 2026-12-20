@@ -1,5 +1,8 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import {
   readBotHostIds,
@@ -9,7 +12,10 @@ import {
 import type { NativeChatBotMentionTarget } from '../native-chat/native-chat-room-context'
 import { BotAvatar } from './BotAvatar'
 import { botMentionServerHost } from './bot-mention-server'
-import { usePairedServerClientHosts } from './use-paired-server-client-mentions'
+import {
+  usePairedServerClientHosts,
+  usePairedServerOutboundHosts
+} from './use-paired-server-client-mentions'
 
 const listedHosts = (): string => readBotHostIds().filter(readBotHostListed).join('\n')
 
@@ -25,12 +31,16 @@ export function useBotMentionTargets(
   // The hosts that have answered their bot list, so a bot missing from one is gone.
   const listed = useSyncExternalStore(subscribeToBotChanges, listedHosts, listedHosts)
   const clientHosts = usePairedServerClientHosts(hostId)
+  const outboundHosts = usePairedServerOutboundHosts(hostId)
   return useCallback(
     (id: string, server?: string, client?: string) => {
       const host = client
         ? ([...clientHosts].find(([, installation]) => installation === client)?.[0] ?? null)
         : server
-          ? botMentionServerHost(server)
+          ? hostId === LOCAL_EXECUTION_HOST_ID
+            ? botMentionServerHost(server)
+            : ([...outboundHosts].find(([, environmentId]) => environmentId === server)?.[0] ??
+              null)
           : hostId
       if (!enabled || host === null) {
         return undefined
@@ -45,6 +55,6 @@ export function useBotMentionTargets(
         avatar: <BotAvatar bot={bot} className="size-full rounded-sm text-3xs" />
       }
     },
-    [bots, enabled, hostId, listed, clientHosts]
+    [bots, enabled, hostId, listed, clientHosts, outboundHosts]
   )
 }

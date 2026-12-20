@@ -1,6 +1,9 @@
 // Which of this app's agent hosts a paired server's agents can reach: each host keeps its own pairings,
 // so a server is matched across hosts by its host key, never by one host's environment id.
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { PairedServerListItem } from '../../../../shared/rpc-contract/paired-server-asks-params'
 
 /** What one agent host says about itself: its installation id and the servers it is paired to. */
@@ -49,4 +52,48 @@ export function hostWithInstallation(
     }
   }
   return null
+}
+
+/** The other servers that `serverHost` is paired to outbound, mapped from this app's host id
+ *  (`runtime:<desktopEnvId>`) to `serverHost`'s own environment id for `--on <server>`. */
+export function outboundServersOfHost(
+  local: PairedServerHostRead | undefined,
+  serverHost: PairedServerHostRead | undefined,
+  serverHostId: ExecutionHostId
+): ReadonlyMap<ExecutionHostId, string> {
+  if (!local || !serverHost) {
+    return new Map()
+  }
+  const selfKey =
+    local.servers.find((entry) => toRuntimeExecutionHostId(entry.environmentId) === serverHostId)
+      ?.serverKey ?? null
+  const outboundByKey = new Map<string, string>()
+  for (const entry of serverHost.servers) {
+    if (!entry.serverKey || !entry.environmentId || entry.sharedAgentName) {
+      continue
+    }
+    if (!outboundByKey.has(entry.serverKey)) {
+      outboundByKey.set(entry.serverKey, entry.environmentId)
+    }
+  }
+  const outbound = new Map<ExecutionHostId, string>()
+  for (const entry of local.servers) {
+    if (
+      !entry.serverKey ||
+      !entry.environmentId ||
+      entry.sharedAgentName ||
+      (selfKey !== null && entry.serverKey === selfKey)
+    ) {
+      continue
+    }
+    const desktopHostId = toRuntimeExecutionHostId(entry.environmentId)
+    if (desktopHostId === serverHostId) {
+      continue
+    }
+    const remoteEnvironmentId = outboundByKey.get(entry.serverKey)
+    if (remoteEnvironmentId) {
+      outbound.set(desktopHostId, remoteEnvironmentId)
+    }
+  }
+  return outbound
 }

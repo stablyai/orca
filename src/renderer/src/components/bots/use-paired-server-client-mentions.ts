@@ -18,6 +18,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { botMentionServer } from './bot-mention-server'
 import {
   hostsPairedToServer,
+  outboundServersOfHost,
   pairedServerKeyOf,
   type PairedServerHostRead
 } from './paired-server-host-match'
@@ -190,5 +191,27 @@ export function usePairedServerClientHosts(
     // This app reaches the chat's server under its own pairing, which names the server's host key.
     const serverKey = pairedServerKeyOf(reads.get(LOCAL_EXECUTION_HOST_ID), environmentId)
     return serverKey ? hostsPairedToServer(reads, serverKey, hostId) : NO_CLIENTS
+  }, [reads, hostId, environmentId])
+}
+
+const NO_OUTBOUND: ReadonlyMap<ExecutionHostId, string> = new Map()
+
+/** For a chat on a paired server: the other servers that server is paired to outbound, mapped from
+ *  this app's host id to that server's own environment id. Empty for a chat on this computer. */
+export function usePairedServerOutboundHosts(
+  hostId: ExecutionHostId | null
+): ReadonlyMap<ExecutionHostId, string> {
+  const environmentId = hostId ? botMentionServer(hostId) : null
+  const reads = usePairedServerHosts(environmentId !== null)
+  return useMemo(() => {
+    if (!hostId || !environmentId) {
+      return NO_OUTBOUND
+    }
+    const outbound = outboundServersOfHost(
+      reads.get(LOCAL_EXECUTION_HOST_ID),
+      reads.get(hostId),
+      hostId
+    )
+    return outbound.size > 0 ? outbound : NO_OUTBOUND
   }, [reads, hostId, environmentId])
 }

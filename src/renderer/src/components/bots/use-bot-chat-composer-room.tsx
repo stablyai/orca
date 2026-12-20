@@ -10,7 +10,10 @@ import type { Bot } from '../../../../shared/bot-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { botClientMentionToken, botMentionToken } from '../../../../shared/bots/bot-mention-context'
-import { usePairedServerClientHosts } from './use-paired-server-client-mentions'
+import {
+  usePairedServerClientHosts,
+  usePairedServerOutboundHosts
+} from './use-paired-server-client-mentions'
 import {
   NativeChatBotChatTitleContext,
   NativeChatMentionEveryoneContext,
@@ -41,8 +44,8 @@ import { botMentionServer } from './bot-mention-server'
  *  chats, where chats can be picked. A chat on this computer lists its paired servers' bots too, after
  *  its own, with the server's pill, named `(bot:<id>@<server>)`, which this computer reaches with
  *  `--on`; a server that is down dims its bots in place. A chat on a server lists that server's, then
- *  those of each host here paired to it (this computer, WSL, other servers), named for that host.
- *  Paused bots show but can't be picked. */
+ *  those of servers it is paired to outbound (named by its own server id for `--on`) and of each host
+ *  here paired to it inbound (named by that host's installation id). Paused bots show but can't be picked. */
 export function useBotChatComposerRoom(
   workspaceId: string | undefined,
   hostId: ExecutionHostId | null,
@@ -54,6 +57,7 @@ export function useBotChatComposerRoom(
   const bots = useBots(useBotsEnabled() && workspaceId !== undefined && hostId !== null)
   // On a paired server: the bots of every host here its agents can message list after its own.
   const clientHosts = usePairedServerClientHosts(hostId)
+  const outboundServers = usePairedServerOutboundHosts(hostId)
   const listed = useMemo(() => {
     const here = bots.filter((bot) => bot.hostId === hostId)
     const own = self ? here.find((bot) => isSameBot(bot, self)) : undefined
@@ -62,10 +66,13 @@ export function useBotChatComposerRoom(
     if (hostId === LOCAL_EXECUTION_HOST_ID) {
       return [...first, ...bots.filter(isOnPairedServer)]
     }
-    return clientHosts.size > 0
-      ? [...first, ...bots.filter((bot) => clientHosts.has(bot.hostId))]
+    return clientHosts.size > 0 || outboundServers.size > 0
+      ? [
+          ...first,
+          ...bots.filter((bot) => clientHosts.has(bot.hostId) || outboundServers.has(bot.hostId))
+        ]
       : first
-  }, [bots, self, hostId, selfChats, clientHosts])
+  }, [bots, self, hostId, selfChats, clientHosts, outboundServers])
   const live = useSyncExternalStore(subscribeToBotChanges, readLiveBotHostIds, readLiveBotHostIds)
   const hostLabels = useBotHostLabels(
     listed.flatMap((bot) => (bot.hostId === hostId ? [] : [bot.hostId]))
@@ -124,16 +131,34 @@ export function useBotChatComposerRoom(
         if (bot.hostId === hostId) {
           return botMentionToken(bot)
         }
+        // Prefer direct outbound `--on` over inbound `--on-client` when paired both ways.
+        const outboundServer = outboundServers.get(bot.hostId)
+        if (outboundServer) {
+          return botMentionToken(bot, undefined, outboundServer)
+        }
         // Names the agent so the server's agent can address it; delivery follows the server's switch.
         const clientInstallation = clientHosts.get(bot.hostId)
         if (clientInstallation) {
           return botClientMentionToken(bot, clientInstallation)
         }
-        return botMentionToken(bot, undefined, botMentionServer(bot.hostId) ?? undefined)
+        return hostId === LOCAL_EXECUTION_HOST_ID
+          ? botMentionToken(bot, undefined, botMentionServer(bot.hostId) ?? undefined)
+          : undefined
       },
       placeholder: t('bots.chat.mentionPlaceholder', 'Ask anything, @ or /')
     }
-  }, [listed, purposes, self, hostId, live, hostLabels, localLabel, t, clientHosts])
+  }, [
+    listed,
+    purposes,
+    self,
+    hostId,
+    live,
+    hostLabels,
+    localLabel,
+    t,
+    clientHosts,
+    outboundServers
+  ])
 }
 
 const isOnPairedServer = (bot: Bot): boolean => botMentionServer(bot.hostId) !== null
