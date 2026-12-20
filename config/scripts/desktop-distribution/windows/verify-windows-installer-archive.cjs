@@ -6,11 +6,13 @@ const {
 const {
   isOrcadTemplateRequired
 } = require('../../orcad-distribution/template/packaged-orcad-template.cjs')
+const { isBundledBunAotRuntimeRequired } = require('../../../bundled-bun-aot-runtime.cjs')
 const {
   listOrcadTemplateResourcePaths
 } = require('../../orcad-distribution/template/verify-packaged-orcad-template.cjs')
 
 const ORCAD_TEMPLATE_MANIFEST_ARCHIVE_PATH = `resources/orcad-template/${ORCAD_TEMPLATE_MANIFEST_FILENAME}`
+const BUNDLED_BUN_AOT_ARCHIVE_PATH = 'resources/runtime/bun-aot/orca-runtime.exe'
 
 // Codecs compiled into nsis-resources 3.4.1's nsis7z.dll (excludes 7-Zip 23+ ARM64/RISCV).
 const NSIS_DECODABLE_7Z_CODECS = new Set([
@@ -135,6 +137,11 @@ async function verifyWindowsInstallerArchive(installerPath, options = {}) {
   }
 
   const fileByPath = new Map(fileEntries.map((entry) => [entry.path, entry]))
+  if (isBundledBunAotRuntimeRequired(env) && !fileByPath.has(BUNDLED_BUN_AOT_ARCHIVE_PATH)) {
+    throw new Error(
+      `[verify-windows-installer-archive] ${basename(installerPath)} is missing ${BUNDLED_BUN_AOT_ARCHIVE_PATH}`
+    )
+  }
   const manifestEntry = fileByPath.get(ORCAD_TEMPLATE_MANIFEST_ARCHIVE_PATH)
   let checkedTemplatePaths = 0
   if (!manifestEntry) {

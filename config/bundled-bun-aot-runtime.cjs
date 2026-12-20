@@ -1,0 +1,141 @@
+const { spawnSync } = require('node:child_process')
+const { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, rmSync } = require('node:fs')
+const { dirname, join, resolve } = require('node:path')
+const { verifyNativeBinaryFormat } = require('./scripts/native-build/native-binary-format.mjs')
+
+// Relative path inside packaged resources dir shared by main runtime resolver and CLI launchers.
+const BUNDLED_BUN_AOT_RESOURCE_SEGMENTS = ['runtime', 'bun-aot']
+// Why: afterPack signs the bundled Bun AOT Mach-O with app entitlements before outer app signing.
+const BUNDLED_BUN_AOT_MAC_SIGN_IGNORE = ['/Contents/Resources/runtime/bun-aot/orca-runtime$']
+
+function bundledBunAotBinaryName(platform) {
+  return platform === 'win32' ? 'orca-runtime.exe' : 'orca-runtime'
+}
+
+function isBundledBunAotRuntimeRequired(env = process.env) {
+  return env.ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME === '1'
+}
+
+function resolveConfiguredBundledBunAotSourcePath(env = process.env) {
+  const configured = env.ORCA_BUNDLED_BUN_AOT_RUNTIME?.trim()
+  return configured ? resolve(configured) : null
+}
+
+function binaryFormatOptions(platform) {
+  return platform === 'linux' ? { libc: 'glibc' } : {}
+}
+
+/**
+ * Validates that any configured or required Bun AOT binary exists as a regular file matching the
+ * target platform/arch binary format before electron-builder spends time packing the app.
+ */
+function assertBundledBunAotRuntimeReady(platform, arch, env = process.env) {
+  const required = isBundledBunAotRuntimeRequired(env)
+  const sourcePath = resolveConfiguredBundledBunAotSourcePath(env)
+  if (!sourcePath) {
+    if (required) {
+      throw new Error(
+        'ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME=1 but ORCA_BUNDLED_BUN_AOT_RUNTIME is unset; ' +
+          'build orca-runtime for this target first and pass its path.'
+      )
+    }
+    return null
+  }
+  if (arch === 'universal') {
+    throw new Error(
+      `Bundled Bun AOT runtime is not supported for universal ${platform} slices; package single-arch slices.`
+    )
+  }
+  if (!existsSync(sourcePath)) {
+    throw new Error(`Bundled Bun AOT runtime source does not exist: ${sourcePath}`)
+  }
+  if (!lstatSync(sourcePath).isFile()) {
+    throw new Error(`Bundled Bun AOT runtime source must be a regular file: ${sourcePath}`)
+  }
+  verifyNativeBinaryFormat(sourcePath, platform, arch, binaryFormatOptions(platform))
+  return sourcePath
+}
+
+/**
+ * Copies the verified Bun AOT binary into `resources/runtime/bun-aot/orca-runtime[.exe]`.
+ * Returns the staged binary path, or null when bundling is not enabled for this build.
+ */
+function stageBundledBunAotRuntime({ resourcesDir, platform, arch, env = process.env }) {
+  const sourcePath = assertBundledBunAotRuntimeReady(platform, arch, env)
+  if (!sourcePath) {
+    console.log('[bundled-bun-aot-runtime] skipped: ORCA_BUNDLED_BUN_AOT_RUNTIME not set')
+    return null
+  }
+  const destPath = join(
+    resourcesDir,
+    ...BUNDLED_BUN_AOT_RESOURCE_SEGMENTS,
+    bundledBunAotBinaryName(platform)
+  )
+  mkdirSync(dirname(destPath), { recursive: true })
+  rmSync(destPath, { force: true })
+  copyFileSync(sourcePath, destPath)
+  if (platform !== 'win32') {
+    chmodSync(destPath, 0o755)
+  }
+  verifyNativeBinaryFormat(destPath, platform, arch, binaryFormatOptions(platform))
+  console.log(`[bundled-bun-aot-runtime] staged ${destPath} (${platform}/${arch})`)
+  return destPath
+}
+
+function buildSmokeEnv(env) {
+  const next = { ...env }
+  delete next.ORCA_DISABLE_BUN_AOT_RUNTIME
+  delete next.ORCA_DESKTOP_BUN_AOT_RUNTIME
+  return next
+}
+
+/**
+ * Smoke-tests the staged (and on macOS, already-signed) bundled Bun AOT binary on host-runnable
+ * slices to catch broken signing, truncated copies, or incompatible host ABI before shipping.
+ */
+function verifyBundledBunAotRuntimeSmoke(
+  stagedPath,
+  { platform, arch, canExecuteTargetArch, expectedVersion, env = process.env }
+) {
+  if (!stagedPath) {
+    return
+  }
+  if (!canExecuteTargetArch || platform !== process.platform) {
+    console.log(
+      `[bundled-bun-aot-runtime] skipped smoke probe on cross-target slice (${platform}/${arch} on ${process.platform}/${process.arch})`
+    )
+    return
+  }
+  const result = spawnSync(stagedPath, ['--orca-internal-child', 'cli', '--version'], {
+    encoding: 'utf8',
+    timeout: 15_000,
+    env: buildSmokeEnv(env)
+  })
+  if (result.error || result.status !== 0) {
+    throw new Error(
+      `[bundled-bun-aot-runtime] staged binary smoke failed (${platform}/${arch}, ` +
+        `status=${result.status}, signal=${result.signal ?? 'none'}, ` +
+        `error=${result.error?.message ?? 'none'}): ${(result.stderr || result.stdout || '').trim()}`
+    )
+  }
+  const actualVersion = (result.stdout || '').trim()
+  if (expectedVersion && actualVersion !== expectedVersion) {
+    throw new Error(
+      `[bundled-bun-aot-runtime] staged binary version mismatch: expected ${expectedVersion}, got "${actualVersion}"`
+    )
+  }
+  console.log(
+    `[bundled-bun-aot-runtime] OK — staged binary verified (${platform}/${arch}, cli ${actualVersion})`
+  )
+}
+
+module.exports = {
+  BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
+  BUNDLED_BUN_AOT_RESOURCE_SEGMENTS,
+  assertBundledBunAotRuntimeReady,
+  bundledBunAotBinaryName,
+  isBundledBunAotRuntimeRequired,
+  resolveConfiguredBundledBunAotSourcePath,
+  stageBundledBunAotRuntime,
+  verifyBundledBunAotRuntimeSmoke
+}
