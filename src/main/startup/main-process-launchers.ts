@@ -142,6 +142,7 @@ export function installMainProcessLaunchers(): void {
         const pid = liveWorkerRootPid(child)
         if (
           pid &&
+          typeof child.creationTimeMs === 'number' &&
           canSignalNumericPid({ pid, creationTimeMs: child.creationTimeMs }, 'shell-probe-exit')
         ) {
           try {

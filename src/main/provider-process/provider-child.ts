@@ -33,6 +33,8 @@ export type ProviderChild = Pick<
     readonly leaderExited?: boolean
     /** Lost outcome or retirement revokes unvalidated numeric signals without proving exit. */
     readonly numericIdentityRetired?: boolean
+    /** Instance-bound Windows tree termination for children whose OS handle lives off-thread. */
+    readonly terminateWindowsTree?: (site: string) => Promise<boolean>
     /** Detaches an inherited output pipe so surviving descendants never get EPIPE or retain this child. */
     detachInheritedStream?: (stream: 'stdout' | 'stderr') => void
   }

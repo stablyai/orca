@@ -827,3 +827,18 @@ it('does not rerun taskkill on main when worker dies before spawn and worker roo
 
   expect(spawn).not.toHaveBeenCalled()
 })
+
+it('refuses abandoned-worker numeric taskkill when creationTimeMs was never bound', async () => {
+  const realRoot = await startRoot()
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const workerChild = new WorkerThreadChildProcess(21, () => false)
+  workerChild.receive({ type: 'spawn', id: 21, pid: realRoot.pid })
+  expect(workerChild.creationTimeMs).toBeUndefined()
+
+  vi.mocked(spawn).mockClear()
+  vi.mocked(spawnProcessOnWorkerThread).mockClear()
+  await expect(killAbandonedWorkerChildTree(workerChild)).resolves.toBe(false)
+  expect(spawn).not.toHaveBeenCalled()
+  expect(spawnProcessOnWorkerThread).not.toHaveBeenCalled()
+  expect(realRoot.exitCode ?? realRoot.signalCode).toBeNull()
+})

@@ -58,7 +58,12 @@ export function killAbandonedWorkerChildTree(
   if (started) {
     return started.settled
   }
-  const target: TrackedWindowsPidTarget = { pid, creationTimeMs: readBoundCreationTime(child) }
+  const creationTimeMs = readBoundCreationTime(child)
+  // After worker loss, no live handle proves this PID still names our child unless spawn bound its creation time.
+  if (typeof creationTimeMs !== 'number') {
+    return Promise.resolve(false)
+  }
+  const target: TrackedWindowsPidTarget = { pid, creationTimeMs }
   // Pre-filter gone or mismatched PIDs synchronously; batchTaskkill performs the single own-Chromium admission right before dispatch.
   if (!processIsLive(pid) || !matchesBoundWindowsIdentity(pid, target.creationTimeMs)) {
     return Promise.resolve(false)

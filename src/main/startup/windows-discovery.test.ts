@@ -20,6 +20,7 @@ import {
 import { invalidateMiseTools, miseShimTarget } from '../agent-cli-update/agent-cli-mise-tool'
 import { initializeAntigravityAcp } from '../antigravity/antigravity-acp-runtime-probe'
 import { AgentModelCatalogProbeError } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import * as windowsTreeKill from '../pty/process-retirement/windows-process-tree-kill'
 import { terminateProviderProcessTree } from '../provider-process/provider-process-teardown'
 import { runWindowsAntigravityProbe } from '../rate-limits/providers/antigravity/antigravity-usage-windows'
 import {
@@ -528,4 +529,84 @@ it('forwards onChildTerminated and waits for abandoned-root confirmation in wind
   expect(abandonedTerminated).not.toHaveBeenCalled()
   expect(await runOutcome).toBe('ERR_ORCA_WORKER_CHILD_ABANDONED')
   await vi.waitFor(() => expect(abandonedTerminated).toHaveBeenCalledTimes(1), { timeout: 2_000 })
+})
+
+it('binds Windows ACP piped-child teardown to the worker root instance and refuses stale or abandoned kills', async () => {
+  const bareKill = vi.spyOn(windowsTreeKill, 'terminateWindowsProcessTree')
+  const admitTreeKill = vi.fn(() => true)
+
+  // 1. Live worker root with bound creation time dispatches worker-hosted taskkill with treeRoot.
+  const liveChild = wrapWorkerThreadChildAsPipedChildProcess(
+    spawnProcessOnWorkerThread({ program: 'C:\\tools\\agy.exe', args: ['acp'], cwd: 'C:\\work' }),
+    { admitTreeKill }
+  )
+  const liveId = latest('spawn').id
+  send({ type: 'spawn', id: liveId, pid: 5151, creationTimeMs: 1_700_000_001_000 })
+  const liveVerdict = terminateProviderProcessTree(liveChild, {
+    site: 'test-acp-bound-live',
+    platform: 'win32'
+  })
+  const liveKill = latest('spawn')
+  expect(liveKill.spec.program).toMatch(/System32\\taskkill\.exe$/i)
+  expect(liveKill.spec.args).toEqual(['/pid', '5151', '/T', '/F'])
+  expect(liveKill.spec.treeRoot).toEqual({
+    id: liveId,
+    pid: 5151,
+    creationTimeMs: 1_700_000_001_000
+  })
+  send({ type: 'close', id: liveKill.id, code: 0, signal: null })
+  expect(await liveVerdict).toEqual({ tree: 'exited', killDelivered: true })
+  expect(bareKill).not.toHaveBeenCalled()
+
+  // 2. Worker rejects stale handle before main hears exit ('Tree root identity changed').
+  const staleChild = wrapWorkerThreadChildAsPipedChildProcess(
+    spawnProcessOnWorkerThread({ program: 'C:\\tools\\agy.exe', args: ['acp'], cwd: 'C:\\work' }),
+    { admitTreeKill }
+  )
+  const staleId = latest('spawn').id
+  send({ type: 'spawn', id: staleId, pid: 5252, creationTimeMs: 1_700_000_002_000 })
+  const staleVerdict = terminateProviderProcessTree(staleChild, {
+    site: 'test-acp-bound-stale',
+    platform: 'win32'
+  })
+  const staleKill = latest('spawn')
+  send({
+    type: 'spawn-error',
+    id: staleKill.id,
+    error: { message: 'Tree root identity changed' }
+  })
+  expect(await staleVerdict).toBe('unverifiable')
+  expect(bareKill).not.toHaveBeenCalled()
+
+  // 3. Worker dies mid-close grace while taskkill is in flight.
+  const dyingChild = wrapWorkerThreadChildAsPipedChildProcess(
+    spawnProcessOnWorkerThread({ program: 'C:\\tools\\agy.exe', args: ['acp'], cwd: 'C:\\work' }),
+    { admitTreeKill }
+  )
+  const dyingId = latest('spawn').id
+  send({ type: 'spawn', id: dyingId, pid: 5353, creationTimeMs: 1_700_000_003_000 })
+  const dyingVerdict = terminateProviderProcessTree(dyingChild, {
+    site: 'test-acp-bound-abandoned',
+    platform: 'win32'
+  })
+  transport.emit('exit', 1)
+  expect(await dyingVerdict).toBe('unverifiable')
+  expect(bareKill).not.toHaveBeenCalled()
+
+  // 4. Admission guard refusal dispatches nothing and falls back nowhere.
+  const spawnCountBeforeRefusal = launches().length
+  const refusedChild = wrapWorkerThreadChildAsPipedChildProcess(
+    spawnProcessOnWorkerThread({ program: 'C:\\tools\\agy.exe', args: ['acp'], cwd: 'C:\\work' }),
+    { admitTreeKill: () => false }
+  )
+  const refusedId = latest('spawn').id
+  send({ type: 'spawn', id: refusedId, pid: 5454, creationTimeMs: 1_700_000_004_000 })
+  const refusedVerdict = terminateProviderProcessTree(refusedChild, {
+    site: 'test-acp-bound-refused',
+    platform: 'win32'
+  })
+  expect(await refusedVerdict).toBe('unverifiable')
+  expect(launches()).toHaveLength(spawnCountBeforeRefusal + 1)
+  expect(bareKill).not.toHaveBeenCalled()
+  bareKill.mockRestore()
 })

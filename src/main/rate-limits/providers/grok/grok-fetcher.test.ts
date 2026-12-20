@@ -342,19 +342,67 @@ it('records cooldown and fences overlapping Grok session refreshes after worker 
   expect(await refreshGrokCliSession(sessionA, opts)).toBe(false)
   expect(sessionsCalls).toBe(1)
 
-  // A different token waits for the abandoned process's termination proof before launching.
-  const abortB = new AbortController()
-  const blockedB = refreshGrokCliSession(sessionB, { ...opts, signal: abortB.signal })
-  await Promise.resolve()
-  expect(sessionsCalls).toBe(1)
-  abortB.abort()
-  expect(await blockedB).toBe(false)
+  // A different token returns false immediately without stalling or launching while termination is unverified.
+  expect(await refreshGrokCliSession(sessionB, opts)).toBe(false)
   expect(sessionsCalls).toBe(1)
 
-  const queuedB = refreshGrokCliSession(sessionB, opts)
-  await Promise.resolve()
-  expect(sessionsCalls).toBe(1)
   releaseAbandoned?.()
-  expect(await queuedB).toBe(true)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(await refreshGrokCliSession(sessionB, opts)).toBe(true)
+  expect(sessionsCalls).toBe(2)
+})
+
+it('records cooldown and fences overlapping Grok session refreshes after an unsettled stop return', async () => {
+  const baseSession = {
+    userId: null,
+    email: null,
+    teamId: null,
+    expiresAtMs: NOW - 1_000,
+    oidcClientId: null
+  }
+  const sessionA = { ...baseSession, accessToken: 'token-unsettled-a' }
+  const sessionB = { ...baseSession, accessToken: 'token-unsettled-b' }
+  let sessionsCalls = 0
+  let releaseUnsettled: (() => void) | undefined
+  const runCommand = vi.fn(
+    async (spec: { args?: readonly string[]; onChildTerminated?: () => void }) => {
+      if (spec.args?.[0] === '--help') {
+        return {
+          code: 0,
+          signal: null,
+          stdout: GROK_HELP_WITH_USAGE_AND_SESSIONS,
+          stderr: '',
+          timedOut: false
+        }
+      }
+      sessionsCalls += 1
+      if (sessionsCalls === 1) {
+        releaseUnsettled = spec.onChildTerminated
+        return { code: null, signal: null, stdout: '', stderr: '', timedOut: true }
+      }
+      spec.onChildTerminated?.()
+      return { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
+    }
+  )
+  const opts = {
+    resolveEnvironment: async () => ({}),
+    resolveCommand: async () => '/usr/local/bin/grok',
+    resolveCwd: () => grokHome,
+    runCommand
+  }
+
+  expect(await refreshGrokCliSession(sessionA, opts)).toBe(false)
+  expect(sessionsCalls).toBe(1)
+  expect(releaseUnsettled).toBeDefined()
+
+  expect(await refreshGrokCliSession(sessionB, opts)).toBe(false)
+  expect(sessionsCalls).toBe(1)
+
+  releaseUnsettled?.()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(await refreshGrokCliSession(sessionA, opts)).toBe(false)
+  expect(sessionsCalls).toBe(1)
+
+  expect(await refreshGrokCliSession(sessionB, opts)).toBe(true)
   expect(sessionsCalls).toBe(2)
 })

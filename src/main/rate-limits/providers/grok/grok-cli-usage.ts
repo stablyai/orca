@@ -31,14 +31,14 @@ type RunSlot<T> = { current: SharedRun<T> | null }
 const usageRunSlot: RunSlot<GrokCliUsageOutcome> = { current: null }
 const refreshRunSlot: RunSlot<boolean> = { current: null }
 const refreshCooldownUntil = new Map<string, number>()
-let pendingAbandonedRefresh: Promise<void> | null = null
+let pendingRefreshTermination: Promise<void> | null = null
 
 export function resetGrokCliUsageCachesForTests(): void {
   resetGrokBinaryCacheForTests()
   usageRunSlot.current = null
   refreshRunSlot.current = null
   refreshCooldownUntil.clear()
-  pendingAbandonedRefresh = null
+  pendingRefreshTermination = null
 }
 
 async function joinSharedRun<T>(
@@ -182,7 +182,10 @@ export async function refreshGrokCliSession(
   }
   const tokenHash = createHash('sha256').update(session.accessToken).digest('hex')
   // Join an in-flight refresh BEFORE checking cooldown so concurrent callers wait for the active refresh.
-  if (!refreshRunSlot.current && (refreshCooldownUntil.get(tokenHash) ?? 0) > Date.now()) {
+  if (
+    !refreshRunSlot.current &&
+    (pendingRefreshTermination !== null || (refreshCooldownUntil.get(tokenHash) ?? 0) > Date.now())
+  ) {
     return false
   }
   return joinSharedRun(refreshRunSlot, options.signal, false, async (signal) => {
@@ -190,12 +193,20 @@ export async function refreshGrokCliSession(
       terminated: null,
       settled: false
     }
-    try {
-      if (pendingAbandonedRefresh) {
-        await waitForPromiseWithSignal(pendingAbandonedRefresh, signal)
-        if (signal.aborted) {
-          return false
+    const fenceUnsettledRefresh = (): void => {
+      if (!attempt.terminated || attempt.settled) {
+        return
+      }
+      const tracked = attempt.terminated.finally(() => {
+        if (pendingRefreshTermination === tracked) {
+          pendingRefreshTermination = null
         }
+      })
+      pendingRefreshTermination = tracked
+    }
+    try {
+      if (pendingRefreshTermination) {
+        return false
       }
       if ((refreshCooldownUntil.get(tokenHash) ?? 0) > Date.now()) {
         return false
@@ -221,19 +232,20 @@ export async function refreshGrokCliSession(
         { ...resolved, args: ['sessions', 'list'], timeoutMs: GROK_CLI_TIMEOUT_MS },
         signal
       )
-      if (!signal.aborted) {
+      const unsettledStop =
+        !attempt.settled &&
+        (signal.aborted || proc.timedOut || (proc.code === null && proc.signal === null))
+      if (unsettledStop) {
+        fenceUnsettledRefresh()
+      }
+      if (!signal.aborted || unsettledStop) {
         recordRefreshCooldown(tokenHash, Date.now())
       }
-      return !signal.aborted && !proc.timedOut && !proc.signal
+      return !signal.aborted && !proc.timedOut && !proc.signal && !unsettledStop
     } catch (error) {
       if (attempt.terminated && !attempt.settled && isAbandonedWorkerChildError(error)) {
         recordRefreshCooldown(tokenHash, Date.now())
-        const tracked = attempt.terminated.finally(() => {
-          if (pendingAbandonedRefresh === tracked) {
-            pendingAbandonedRefresh = null
-          }
-        })
-        pendingAbandonedRefresh = tracked
+        fenceUnsettledRefresh()
       }
       return false
     }
