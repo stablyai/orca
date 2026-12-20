@@ -1,8 +1,12 @@
-import { readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { BOT_AVATAR_SIZE, MAX_BOT_AVATAR_SIZE } from '../../shared/bot-avatar'
 import { BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../shared/bot-types'
+import {
+  NodeFileNotRegularError,
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '../../shared/file-content/node-bounded-file-reader'
 import { readPngDimensions } from '../../shared/file-preview/raster-image-dimensions'
 import { pairedRequestFileBudget } from '../../shared/remote-runtime/paired-request-budget'
 import type { HandlerContext } from '../dispatch/dispatch'
@@ -107,17 +111,20 @@ export function botAvatarUploadParams(
 
 export async function readBotAvatarFile(path: string): Promise<Uint8Array> {
   const absolute = resolve(path)
-  let size: number
   try {
-    size = (await stat(absolute)).size
-  } catch {
+    const { buffer } = await readNodeFileWithinLimit(absolute, BOT_AVATAR_CLI_MAX_BYTES, {
+      regularFileOnly: true
+    })
+    return buffer
+  } catch (error) {
+    if (error instanceof NodeFileReadTooLargeError) {
+      throw tooBig(error.observedBytes)
+    }
+    if (error instanceof NodeFileNotRegularError) {
+      throw invalid(`${absolute} is not a regular file.`)
+    }
     throw invalid(`Can't read ${absolute}`)
   }
-  // Checked before reading, so a huge file is never loaded.
-  if (size > BOT_AVATAR_CLI_MAX_BYTES) {
-    throw tooBig(size)
-  }
-  return new Uint8Array(await readFile(absolute))
 }
 
 /** Uploads the picture, refused with a clear message if the bot's picture changed since `bot` was read. */
