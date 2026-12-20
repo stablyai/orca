@@ -31,6 +31,7 @@ export type BotChatCloseRefusal =
   | 'open-items'
   | 'queued'
   | 'subscriber'
+  | 'teammate-held'
   | 'uncertain'
   | 'unfinished-work'
   | 'wrong-bot'
@@ -45,6 +46,13 @@ const refused = (chatId: string, reason: BotChatCloseRefusal): BotChatCloseOutco
   status: 'refused',
   reason
 })
+
+function hasTeammateHold(runtime: OrcaRuntimeService, sessionId: string): boolean {
+  return (
+    runtime.teammateChatTabSessionIds?.().has(sessionId) ??
+    runtime.chatTabPeople(sessionId).some((person) => person !== 'owner')
+  )
+}
 
 /** Owner-approved manual archive with per-chat reasons; completed items are not required. */
 export async function closeBotChatForArchive(
@@ -111,6 +119,9 @@ export async function closeBotChatForArchive(
   if (host.reads.subscriberCount(sessionId) > 0) {
     return refused(chatId, 'subscriber')
   }
+  if (hasTeammateHold(runtime, sessionId)) {
+    return refused(chatId, 'teammate-held')
+  }
   const automations = runtime.listAutomations?.() ?? []
   if (sideChatBoundAutomations(automations, bot.id, matchIds).length > 0) {
     return refused(chatId, 'automation-linked')
@@ -144,6 +155,7 @@ export async function closeBotChatForArchive(
       !isBotBackgroundRun(runtime.lookAround, live.record) &&
       sessionTabPlaceCheck(store)(sessionId) !== 'closed' &&
       host.reads.subscriberCount(sessionId) === 0 &&
+      !hasTeammateHold(runtime, sessionId) &&
       runtime.botItems?.itemWrites?.value === itemsRev &&
       !isThreadLinkedChat(runtime, chatIds) &&
       sideChatBoundAutomations(runtime.listAutomations?.() ?? [], liveBot.id, matchIds).length ===

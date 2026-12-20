@@ -6,6 +6,7 @@ import {
   type BotChatCloseOutcome
 } from '../../../bots/bot-chat-archive-close'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../core'
 import { botNamed, namedOrCallerBot } from './bots-caller-bot'
@@ -24,6 +25,13 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
   handler: async (params, context) => {
     assertBotChatsCloseCaller(context)
     const { runtime } = context
+    if (
+      context.pairedDeviceId === undefined &&
+      params.callerSessionId &&
+      runtime.lookAround.botOfLook(params.callerSessionId)
+    ) {
+      throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
+    }
     const { bot } = params.bot
       ? { bot: botNamed(runtime, params.bot) }
       : namedOrCallerBot(params, context)

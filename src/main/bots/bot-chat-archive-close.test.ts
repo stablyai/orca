@@ -113,6 +113,7 @@ describe('closeBotChatForArchive', () => {
       runtime,
       automations,
       bots,
+      tabPeople,
       setLinked: (ids: string[]) => {
         linkedSessions = new Set(ids)
       },
@@ -306,6 +307,37 @@ describe('closeBotChatForArchive', () => {
       expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
     }
   )
+
+  it('rejects a read-only Look Around caller at the runtime boundary', async () => {
+    const { bot, runtime, setLook } = await setup()
+    setLook([TASK_CHAT])
+    const closeMethod = BOT_CHATS_METHODS.find((method) => method.name === 'bots.chats.close')!
+
+    await expect(
+      closeMethod.handler(
+        { bot: bot.name, callerSessionId: TASK_CHAT, chatIds: [HOME] },
+        asStub<RpcContext>({
+          runtime,
+          caller: { kind: 'local-cli' },
+          callerScope: { kind: 'host' }
+        })
+      )
+    ).rejects.toThrow('Looking around can only read.')
+  })
+
+  it('preserves a teammate-held saved tab and returns a per-ID refusal', async () => {
+    const { rig: r, bot, runtime, tabPeople } = await setup()
+    tabPeople.set(TASK_CHAT, ['owner', 'teammate:finish-bot:acct-2'])
+
+    expect(await closeBotChatForArchive(runtime, bot.id, TASK_CHAT)).toEqual({
+      chatId: TASK_CHAT,
+      status: 'refused',
+      reason: 'teammate-held'
+    })
+    expect(r.host.hasSession(TASK_CHAT)).toBe(true)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
+    expect(tabPeople.get(TASK_CHAT)).toEqual(['owner', 'teammate:finish-bot:acct-2'])
+  })
 
   it('admits only owner-workspace caller classes', async () => {
     const { bot, runtime } = await setup()
