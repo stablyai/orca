@@ -1,9 +1,11 @@
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
+import type {
+  HostedReviewCreationEligibility,
+  HostedReviewProvider
+} from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { HostedReviewCreationProvider } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { getEnterpriseGitHubRepoSlug } from '../github/repositories/github-enterprise-repository'
 import { acquire, release } from '../github/execution/github-operation-slots'
-import { extractExecError } from '../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../git/command-runner/hosted-cli/gh-exec-file'
 import { glabExecFileAsync } from '../git/command-runner/hosted-cli/glab-exec-file'
 import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
@@ -24,20 +26,13 @@ async function isGitHubAuthenticated(
   await acquire()
   try {
     // Scope rate-limit breaker to the probed github.com host, independent of GH_HOST.
-    const execOptions = connectionId
-      ? { host: 'github.com' }
-      : { cwd: repoPath, ...getHostedReviewLocalGitOptions(options), host: 'github.com' }
-    try {
-      await ghExecFileAsync(['auth', 'status', '--hostname', 'github.com', '--active'], execOptions)
-      return true
-    } catch (error) {
-      const { stderr } = extractExecError(error)
-      if (/unknown flag:\s*--active/i.test(stderr)) {
-        await ghExecFileAsync(['auth', 'status', '--hostname', 'github.com'], execOptions)
-        return true
-      }
-      return false
-    }
+    await ghExecFileAsync(
+      ['auth', 'status', '--hostname', 'github.com'],
+      connectionId
+        ? { host: 'github.com' }
+        : { cwd: repoPath, ...getHostedReviewLocalGitOptions(options), host: 'github.com' }
+    )
+    return true
   } catch {
     return false
   } finally {
@@ -55,7 +50,7 @@ async function isGitLabAuthenticated(
     { acquire: acquireGlab, release: releaseGlab },
     { glabRepoExecOptions }
   ] = await Promise.all([
-    import('../gitlab/projects/gitlab-project-slug'),
+    import('../gitlab/merge-requests/merge-request-lookup'),
     import('../gitlab/requests/glab-request-admission'),
     import('../gitlab/projects/gitlab-project-ref-resolution')
   ])
@@ -83,6 +78,14 @@ export function reviewCopy(provider: HostedReviewProvider): {
   providerName: string
   authInstruction: string
 } {
+  if (provider === 'gitcode') {
+    return {
+      shortLabel: 'PR',
+      reviewLabel: 'pull request',
+      providerName: 'GitCode',
+      authInstruction: 'Run gc auth login'
+    }
+  }
   if (provider === 'gitlab') {
     return {
       shortLabel: 'MR',
@@ -123,11 +126,48 @@ export function reviewCopy(provider: HostedReviewProvider): {
   }
 }
 
-export async function isProviderAuthenticated(
+export async function getProviderAuthBlock(
   provider: HostedReviewCreationProvider,
   repoPath: string,
   executionHostId: ExecutionHostId,
-  options: HostedReviewExecutionOptions = {}
+  options: HostedReviewExecutionOptions
+): Promise<
+  | (Pick<
+      HostedReviewCreationEligibility,
+      'canCreate' | 'blockedReason' | 'nextAction' | 'gitCodeAccessFailure'
+    > &
+      Partial<Pick<HostedReviewCreationEligibility, 'reviewLookupOutcome'>>)
+  | null
+> {
+  if (provider === 'gitcode') {
+    const { gitCodeRequest } = await import('../gitcode/api-request')
+    try {
+      await gitCodeRequest('user', undefined, { repoPath, executionHostId, ...options })
+      return null
+    } catch (error) {
+      const { gitCodeAccessFailure } = await import('../gitcode/connection-status')
+      const failure = gitCodeAccessFailure(error)
+      if (failure !== 'unauthorized') {
+        return {
+          canCreate: false,
+          blockedReason: null,
+          nextAction: null,
+          gitCodeAccessFailure: failure,
+          reviewLookupOutcome: 'unavailable'
+        }
+      }
+    }
+  } else if (await isProviderAuthenticated(provider, repoPath, executionHostId, options)) {
+    return null
+  }
+  return { canCreate: false, blockedReason: 'auth_required', nextAction: 'authenticate' }
+}
+
+async function isProviderAuthenticated(
+  provider: Exclude<HostedReviewCreationProvider, 'gitcode'>,
+  repoPath: string,
+  executionHostId: ExecutionHostId,
+  options: HostedReviewExecutionOptions
 ): Promise<boolean> {
   if (provider === 'azure-devops') {
     return (
