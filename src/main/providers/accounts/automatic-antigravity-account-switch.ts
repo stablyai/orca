@@ -6,7 +6,7 @@ import {
 } from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
-import { profileBackups } from '../../antigravity/profiles/agy-profile-service'
+import * as profiles from '../../antigravity/profiles/agy-profile-service'
 import { readAgySwitchBackups } from '../../antigravity/agy-quota-group'
 import { antigravityChatSignIn } from '../../antigravity/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
@@ -103,7 +103,9 @@ export async function switchAntigravityAfterLimit(
     const paused = readPausedAccountIds(settings, 'antigravity')
     const managed = agyProfileRoutingEnabled()
     const profile = managed
-      ? await bound(profileBackups(paused, now, () => deps.now() < deadlineAt && stillValid()))
+      ? await bound(
+          profiles.profileBackups(paused, now, () => deps.now() < deadlineAt && stillValid())
+        )
       : undefined
     const snapshot = managed
       ? profile
@@ -113,21 +115,25 @@ export async function switchAntigravityAfterLimit(
           )
         )
     const env = snapshot && stillValid() ? await bound(deps.launchEnvironment(settings)) : undefined
-    if (!snapshot || !env || !stillValid()) {
+    const roster = managed && !snapshot ? await bound(profiles.profileIds()) : undefined
+    if ((!roster && !env) || !stillValid()) {
       return run.settle()
     }
-    const homePath = resolveAntigravityHostHome(env, process.platform)
+    const homePath = resolveAntigravityHostHome(env ?? {}, process.platform)
     const hostHome = profile?.home ?? antigravityHostAccountHome(homePath)
     // Record verified source cooldowns independently of current selection, backups, or switch outcome.
     settings = recordAgySourceCooldowns(
       eligibleCuts,
       automaticAccountSwitchAfter(settings, 'antigravity'),
       now,
-      snapshot.accountIds,
-      profile?.sourceHome ?? hostHome,
+      snapshot?.accountIds ?? new Set(roster?.keys()),
+      managed ? profiles.sourceHome : hostHome,
       input.isCurrent,
       deps
     )
+    if (!snapshot || !env) {
+      return run.settle()
+    }
     const pickCandidate = quotaCuts.createAgyCandidatePicker(
       snapshot.backups,
       settings.accountCooldowns?.antigravity,

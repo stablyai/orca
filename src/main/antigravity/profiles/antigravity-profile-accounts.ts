@@ -18,14 +18,9 @@ import * as auth from './antigravity-profile-login'
 import { profileCredential } from './antigravity-profile-credential'
 import * as paths from './antigravity-profile-paths'
 
-import {
-  profileIndex,
-  type ProfileAccounts,
-  row,
-  metadata,
-  selectedRow,
-  limit
-} from './agy-profile-index'
+import * as index from './agy-profile-index'
+const { profileIndex, row, metadata, selectedRow, limit } = index
+type ProfileAccounts = index.ProfileAccounts
 export { type ProfileAccounts, selectedRow } from './agy-profile-index'
 export class ProfileWriteError extends Error {}
 const URL = 'https://openidconnect.googleapis.com/v1/userinfo'
@@ -71,6 +66,10 @@ export function profileAccounts(data = getProfileUserDataPath()) {
     try {
       const parent = await privateEntry(dir)
       ensure(!parent || parent.isDirectory(), 'Unsafe vault directory.')
+      if (!(await privateEntry(join(dir, 'vault')))) {
+        const pointer = await paths.readAntigravityHostPointer(data)
+        ensure(pointer.kind === 'system-default', 'Missing index.')
+      }
       const legacy = createEncryptedAntigravityAccountStore(join(dir, 'vault'), decode)
       const vault = orderedAntigravityVault(await legacy.read({ upgrade: true }), true)
       return metadata.parse({
@@ -88,6 +87,8 @@ export function profileAccounts(data = getProfileUserDataPath()) {
   ) {
     await paths.profileContext(data)
     await paths.privateDirectory(root, true)
+    await paths.profileDirectoryIdentity(root)
+    await paths.privateDirectory(join(root, '.locks'), true)
     return withProfileLock(root, lock, async () => {
       await paths.profileDirectoryIdentity(root)
       const existing = await load()
@@ -109,10 +110,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
           if (invalidate && existing) {
             await publish(existing).catch(() => sel.note(existing))
           }
-          throw new ProfileWriteError(
-            error instanceof Error ? error.message : 'Account write failed.',
-            { cause: error }
-          )
+          throw new ProfileWriteError(String(error), { cause: error })
         }
       }
       const force = !existing || invalidate || selected?.needsReauth !== prev?.needsReauth
@@ -123,14 +121,8 @@ export function profileAccounts(data = getProfileUserDataPath()) {
         return state
       }
       const publication = publish(state, force, changed)
-      const retry = (cause: unknown) => {
-        if (!changed) {
-          throw cause
-        }
-        sel.note(state)
-        return publish(state)
-      }
-      await publication.catch(retry).catch((cause: unknown) => {
+      const retry = () => (sel.note(state), publish(state))
+      await (changed ? publication.catch(retry) : publication).catch((cause: unknown) => {
         throw new auth.ProfilePublicationError('Antigravity pointer publication failed.', { cause })
       })
       const repaired = selected && prev?.id === selected.id && selected.updatedAt !== prev.updatedAt
@@ -180,11 +172,8 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       }
     }
   }
-  async function edit(
-    change: (
-      s: ProfileAccounts
-    ) => Partial<Pick<ProfileAccounts, 'accounts' | 'selectedAccountId'>> | undefined
-  ) {
+  type Edit = Partial<Pick<ProfileAccounts, 'accounts' | 'selectedAccountId'>>
+  function edit(change: (s: ProfileAccounts) => Edit | undefined) {
     return tx(async (state) => {
       const updates = change(state)
       return updates ? metadata.parse({ ...state, ...updates, revision: randomUUID() }) : state

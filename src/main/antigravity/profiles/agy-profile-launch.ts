@@ -34,13 +34,8 @@ export async function pinnedProfile(data: string, id: string, home: string) {
 export async function selectedAgyProfile(data: string, userHome = homedir()) {
   if (agyProfileRoutingEnabled()) {
     const accountId = await launchSelection(data, userHome)
-    return accountId
-      ? {
-          kind: 'managed' as const,
-          accountId,
-          profileDir: await pinnedProfile(data, accountId, userHome)
-        }
-      : null
+    const profileDir = accountId && (await pinnedProfile(data, accountId, userHome))
+    return profileDir && accountId ? { kind: 'managed' as const, accountId, profileDir } : null
   }
   const selection = await readAntigravityHostPointer(data, { userHome })
   if (selection.kind === 'invalid') {

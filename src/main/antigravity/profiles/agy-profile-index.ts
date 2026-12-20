@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
+import assert from 'node:assert/strict'
 import { withFileTransactionLock } from '../../filesystem/file-transaction-lock'
 import { AGY_HOST_SELECTION as sel } from '../agy-account-selection'
 import { generationCache, privateEntry } from '../antigravity-private-file'
@@ -42,7 +43,7 @@ export const limit = 4 * 1024 * 1024
 
 export function profileIndex(data: string) {
   const [root, ptr] = [paths.antigravityProfilesRoot(data), paths.antigravityHostPointerPath(data)]
-  const [file, lock] = [join(root, '.accounts.json'), join(root, '.accounts')]
+  const [file, lock] = [join(root, '.accounts.json'), join(root, '.locks', 'accounts')]
   const parse = (e: NonNullable<Awaited<ReturnType<typeof privateEntry>>>) =>
     cache(file, e, async () => metadata.parse(JSON.parse(await paths.readPrivate(file, e, limit))))
   const load = () => privateEntry(file).then((e) => (e ? parse(e) : null))
@@ -69,44 +70,37 @@ export function profileIndex(data: string) {
       )
     }
     await writePtr(dir, selected?.needsReauth)
-    if (!(await matches())) {
-      throw new Error('Incorrect host pointer.')
-    }
+    assert(await matches(), 'Incorrect host pointer.')
     sel.note(state)
   }
-  return { root, ptr, file, lock, load, publish, writePtr }
+  async function locked<T>(run: () => Promise<T>) {
+    await paths.privateDirectory(root, true)
+    await paths.profileDirectoryIdentity(root)
+    const dir = join(root, '.locks')
+    await paths.privateDirectory(dir, true)
+    const keys = () => Promise.all([root, dir].map(paths.profileDirectoryIdentity))
+    const expected = await keys()
+    const checkParent = async () => assert.deepEqual(await keys(), expected)
+    return withFileTransactionLock(lock, run, { checkParent })
+  }
+  return { root, ptr, file, lock, load, locked, publish, writePtr }
 }
 
 // The standalone launcher cannot open or upgrade the desktop's encrypted vault.
 export function launchSelection(data: string, userHome: string) {
-  const { root, file, lock, load, publish, ptr } = profileIndex(data)
+  const { file, locked, load, publish, ptr } = profileIndex(data)
   return launches.run(file, async () => {
     await paths.profileContext(data, userHome)
-    await paths.privateDirectory(root, true)
-    const identity = await paths.profileDirectoryIdentity(root)
-    const checkParent = async () => {
-      if ((await paths.profileDirectoryIdentity(root)) !== identity) {
-        throw new Error('Antigravity profile root changed.')
-      }
-    }
-    return withFileTransactionLock(
-      lock,
-      async () => {
-        await checkParent()
-        const state = await load()
-        if (!state) {
-          if (
-            (await privateEntry(ptr)) ||
-            (await privateEntry(join(data, 'antigravity-accounts', 'vault')))
-          ) {
-            throw new Error('Waiting for Antigravity account recovery.')
-          }
-          return null
-        }
+    return locked(async () => {
+      const state = await load()
+      if (state) {
         await publish(state)
         return state.selectedAccountId
-      },
-      { checkParent }
-    )
+      }
+      const vault = join(data, 'antigravity-accounts', 'vault')
+      const prior = (await privateEntry(ptr)) ?? (await privateEntry(vault))
+      assert(!prior, 'Account recovery required.')
+      return null
+    })
   })
 }

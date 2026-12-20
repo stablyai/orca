@@ -18,7 +18,7 @@ import { readAntigravityAppSettings } from '../antigravity-cli-settings'
 import { copyProfileLogin } from './antigravity-slot-credentials'
 import { agySessionModelDiscovery } from '../agy-session-model-discovery'
 import { homedir } from 'node:os'
-import { copyFile, mkdir, rm } from 'node:fs/promises'
+import { copyFile, mkdir, rm, lstat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import {
   isLegacyAgentSessionAccountHome,
@@ -92,6 +92,19 @@ export async function profileHistorySource(
   assertCurrent?: () => void
 ) {
   const canonical = profiles.antigravityProfileAppDataDir(profile)
+  let best = canonical
+  let newest = -1n
+  const consider = async (source: string) => {
+    if (await slots.hasCommittedAntigravityConversationDb(source, id)) {
+      const db = join(source, 'conversations', `${id}.db`)
+      const time = (await lstat(db, { bigint: true })).mtimeNs
+      if (time > newest || (time === newest && source < best)) {
+        newest = time
+        best = source
+      }
+    }
+    return null
+  }
   for (const source of [
     canonical,
     ...new Set([user, homedir()].map((home) => join(home, '.gemini', 'antigravity-cli'))),
@@ -100,45 +113,38 @@ export async function profileHistorySource(
     join(data, ANTIGRAVITY_CHAT_HOME_FOLDER, ANTIGRAVITY_ACP_HOME)
   ]) {
     assertCurrent?.()
-    if (await slots.hasCommittedAntigravityConversationDb(source, id)) {
-      return source
-    }
+    await consider(source)
   }
-  const find = (root: string) =>
-    slots.findAntigravitySlotForConversation(root, id, { userHome: user, assertCurrent })
-  const existing = (await find(profile)) ?? (await find(data))
+  for (const base of [profile, data]) {
+    await slots.findInAntigravitySlots(base, consider, { userHome: user, assertCurrent })
+  }
   const chat = basename(previousSlot)
-  if (existing || !agyProfileRoutingEnabled() || !isNativeChatScratchFolderName(chat)) {
-    return existing ?? canonical
+  if (!agyProfileRoutingEnabled() || !isNativeChatScratchFolderName(chat)) {
+    return best
   }
-  // A removed login leaves its private chat slots available for copy-only resume.
   const { root, load } = profileIndex(data)
   const live = await load()
   if (live) {
     for await (const entry of await openDirectory(root)) {
       assertCurrent?.()
-      if (
-        !entry.isDirectory() ||
-        !profiles.isValidAntigravityAccountId(entry.name) ||
-        live.byId.has(entry.name)
-      ) {
+      const { name } = entry
+      const saved = live.byId.has(name)
+      if (!entry.isDirectory() || saved || !profiles.isValidAntigravityAccountId(name)) {
         continue
       }
-      const retired = join(root, entry.name)
+      const retired = join(root, name)
       const parent = antigravitySessionSlotsRoot(retired)
       const slot = join(parent, chat)
       const safe = async () => {
         for (const dir of [retired, parent, slot, join(slot, 'conversations')]) {
           await profiles.privateDirectory(dir, false)
         }
-        return slots.hasCommittedAntigravityConversationDb(slot, id)
+        return consider(slot)
       }
-      if (await safe().catch(() => false)) {
-        return slot
-      }
+      await safe().catch(() => null)
     }
   }
-  return canonical
+  return best
 }
 
 export function profileAcpSpec(

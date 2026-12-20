@@ -1,3 +1,4 @@
+import { InFlightPromiseDedupe } from '../../shared/concurrency/in-flight-promise-dedupe'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -86,8 +87,7 @@ function notingSelection(store: AntigravityAccountStore): AntigravityAccountStor
 // A chat start reads the selection before any account work did.
 AGY_HOST_SELECTION.readWith(async () => {
   if (agyProfileRoutingEnabled()) {
-    await repairAgyHostPointer()
-    return
+    return repairAgyHostPointer()
   }
   if (await credentialFileExists(getAntigravityAccountVaultPath())) {
     await (await getAntigravityAccountService({ runtime: 'host' })).readSelection()
@@ -165,22 +165,14 @@ export async function getAntigravityAccountService(
   return service
 }
 
-let repair: Promise<void> | undefined
-
+const repair = new InFlightPromiseDedupe<void>(0)
+const restore = () =>
+  import('./profiles/agy-profile-retirement').then((m) => m.recoverRetirements())
 export function repairAgyHostPointer() {
   if (!agyProfileRoutingEnabled()) {
     return
   }
-  return (repair ??= import('./profiles/antigravity-profile-accounts')
-    .then(async ({ profileAccounts }) => {
-      const state = await profileAccounts().rebuildPointer()
-      const { recoverRetirements } = await import('./profiles/agy-profile-retirement')
-      await recoverRetirements(state)
-    })
-    .catch((error: unknown) =>
-      console.warn('[antigravity] Could not restore the account pointer', error)
-    )
-    .finally(() => {
-      repair = undefined
-    }))
+  return repair.run('host', () =>
+    restore().catch((e: unknown) => console.warn('Pointer repair failed', e))
+  )
 }

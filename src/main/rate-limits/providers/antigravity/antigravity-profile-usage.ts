@@ -77,6 +77,7 @@ async function verifyBearer(
 }
 
 const challenges = new Map<string, number>()
+export const forgetChallenge = (dir: string) => challenges.delete(dir)
 export const profileChallenged = (dir: string, updatedAt: number) =>
   challenges.get(dir) === updatedAt
 type Run = {

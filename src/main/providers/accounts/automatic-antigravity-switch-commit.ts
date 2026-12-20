@@ -187,7 +187,7 @@ export function commitAgySwitchSelection(args: {
       isAgyCredentialSignedIn(chosen.parsed, at)
     let selectP: ReturnType<typeof applyAntigravityAccountSelection> | undefined
     try {
-      selectP = profiles.selectAfterLimit(args.profileRevision)(
+      selectP = profiles.selectAfterLimit(group, deps.now, args.profileRevision)(
         deps.runtime,
         service,
         { target: hostTarget, accountId: candidate.accountId, movesRunningSessions: true },
