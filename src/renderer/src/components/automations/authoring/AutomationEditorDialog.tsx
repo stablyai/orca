@@ -34,6 +34,7 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { closeUnfocusedMonacoFindOrPreventDialogDismiss } from '@/components/editor/monaco/monaco-find-widget'
+import { botTargetError } from './automation-validation'
 import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictNotice'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
@@ -340,9 +341,22 @@ export function AutomationEditorDialog({
           onOpenChange={requestOpenChange}
           onSave={() => {
             setAttempted(true)
-            if (draft.prompt.trim()) {
-              onSave()
+            const missingWorkspace =
+              isCreateMode && !draft.bot && draft.workspaceMode === 'existing' && !draft.workspaceId
+            if (
+              !draft.prompt.trim() ||
+              (draft.bot && botTargetError(draft.bot)) ||
+              missingWorkspace
+            ) {
+              requestAnimationFrame(() => {
+                const field =
+                  dialogContentRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
+                field?.scrollIntoView({ block: 'center' })
+                field?.focus({ preventScroll: true })
+              })
+              return
             }
+            onSave()
           }}
         />
         {decision && (

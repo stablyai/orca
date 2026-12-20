@@ -4107,7 +4107,6 @@
         "ba8e329d92": "Desmarcar visto",
         "3f79ffc8b7": "Abre los detalles del PR para ver los revisores actuales.",
         "5c1c973855": "Eliminar revisor",
-        "commentTooLarge": "El comentario es demasiado grande para enviarlo de forma segura.",
         "timeline": {
           "someone": "alguien",
           "activity": "Actividad",
@@ -4221,7 +4220,6 @@
         "3a051b8ade": "Work item",
         "32f8bef818": "Sin salida de registro.",
         "4168eb2c51": "Resolver",
-        "commentTooLarge": "El comentario es demasiado grande para enviarlo de forma segura.",
         "gitlabActionFailed": "La acción de GitLab falló.",
         "approvalsRemainingOfRequired_one": "Falta {{count}} aprobación de las {{required}} requeridas",
         "approvalsRemainingOfRequired_other": "Faltan {{count}} aprobaciones de las {{required}} requeridas",
@@ -4254,8 +4252,7 @@
         "fa132c8aed": "No se pudo agregar el comentario.",
         "ea21952aa3": "No se pudo actualizar el issue de Jira.",
         "666cfdd835": "Desconocido",
-        "ef21405c6d": "Issue de Jira",
-        "commentTooLarge": "El comentario es demasiado grande para enviarlo de forma segura."
+        "ef21405c6d": "Issue de Jira"
       },
       "Landing": {
         "f9eaa9e12d": "Agregar proyecto",
@@ -4377,7 +4374,6 @@
         "39883467f4": "Issue de Linear",
         "fda549766e": "{{value0}} para comentar",
         "d71cd3003e": "+ Asignado",
-        "commentTooLarge": "El comentario es demasiado grande para enviarlo de forma segura.",
         "openAttachedWorkspace": "Abrir el espacio de trabajo vinculado al issue",
         "openWorkspace": "Abrir espacio de trabajo",
         "moreWorkspaceActions": "Más acciones del espacio de trabajo del issue",
@@ -4600,7 +4596,6 @@
         "19628e058d": "No se pudo agregar el comentario de revisión.",
         "56ec6eafb7": "Abre los detalles del PR para ver los revisores actuales.",
         "7f964a365a": "Eliminar revisor",
-        "commentTooLarge": "El comentario es demasiado grande para enviarlo de forma segura.",
         "checkActionRequiredHint": "Requiere una acción manual en GitHub (por ejemplo, aprobar la ejecución) para desbloquear la fusión.",
         "71a3c0f9d2": "Iniciar espacio de trabajo",
         "filesUnavailable": "No se pudieron cargar los archivos modificados.",
@@ -5310,8 +5305,7 @@
                 "c3e829b4d9": "Guardar",
                 "463d030ae4": "Eliminar",
                 "8564f58542": "Editar",
-                "5f104bf855": "Aún no hay comentarios.",
-                "commentTooLarge": "El comentario es demasiado grande para enviarlo de forma segura."
+                "5f104bf855": "Aún no hay comentarios."
               },
               "LabelsEditor": {
                 "34dd57d6c8": "Cargando…",
@@ -19782,7 +19776,6 @@
             "2b3ce6d394": "Cancelar",
             "e05063cfc1": "Línea {{value0}}",
             "c845170b3b": "Líneas {{value0}}-{{value1}}",
-            "commentTooLarge": "El comentario es demasiado grande para enviarlo de forma segura.",
             "f6c449191e": "Agregar nota para la IA",
             "5fa4bfebaa": "Agregar nota",
             "5e9b3d0c2e": "Agregando..."
@@ -36657,6 +36650,8 @@
     "folderLinkUpdateRequired": "Actualiza Orca en este host para vincular proyectos de carpeta."
   },
   "forms": {
+    "commentLeadingWhitespace": "Elimina los espacios o las líneas en blanco que sobran al principio del comentario.",
+    "positiveInteger": "Introduce un número entero mayor que cero.",
     "required": "Este campo es obligatorio.",
     "port": "Introduce un puerto entre 1 y 65535."
   }

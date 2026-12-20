@@ -4024,7 +4024,6 @@
         "ba8e329d92": "取消标记已查看",
         "3f79ffc8b7": "打开 PR 详情以查看当前评审人",
         "5c1c973855": "移除评审人",
-        "commentTooLarge": "评论过长，无法安全提交",
         "timeline": {
           "someone": "某人",
           "activity": "活动",
@@ -4136,7 +4135,6 @@
         "3a051b8ade": "工作项",
         "32f8bef818": "无日志输出",
         "4168eb2c51": "解决",
-        "commentTooLarge": "评论过长，无法安全提交，",
         "gitlabActionFailed": "GitLab 操作失败",
         "approvalsRemainingOfRequired_other": "共需 {{required}} 个批准，还差 {{count}} 个",
         "approvalsRemaining_other": "还需 {{count}} 个批准",
@@ -4167,8 +4165,7 @@
         "fa132c8aed": "添加评论失败",
         "ea21952aa3": "无法更新 Jira 议题",
         "666cfdd835": "未知",
-        "ef21405c6d": "Jira 议题",
-        "commentTooLarge": "评论过长，无法安全提交"
+        "ef21405c6d": "Jira 议题"
       },
       "Landing": {
         "f9eaa9e12d": "添加项目",
@@ -4290,7 +4287,6 @@
         "39883467f4": "Linear 议题",
         "fda549766e": "{{value0}} 发表评论",
         "d71cd3003e": "+ 负责人",
-        "commentTooLarge": "评论过长，无法安全提交",
         "openAttachedWorkspace": "打开关联到议题的工作区",
         "openWorkspace": "打开工作区",
         "moreWorkspaceActions": "更多议题工作区操作",
@@ -4513,7 +4509,6 @@
         "19628e058d": "无法添加评论",
         "56ec6eafb7": "打开 PR 详情以查看当前评审人",
         "7f964a365a": "移除评审人",
-        "commentTooLarge": "评论过长，无法安全提交",
         "checkActionRequiredHint": "需要在 GitHub 上执行手动操作（例如批准运行）才能解除合并阻止",
         "71a3c0f9d2": "启动工作区",
         "filesUnavailable": "无法加载变更的文件",
@@ -5212,8 +5207,7 @@
                 "c3e829b4d9": "保存",
                 "463d030ae4": "删除",
                 "8564f58542": "编辑",
-                "5f104bf855": "还没有评论",
-                "commentTooLarge": "评论过长，无法安全提交"
+                "5f104bf855": "还没有评论"
               },
               "LabelsEditor": {
                 "34dd57d6c8": "加载中…",
@@ -19477,7 +19471,6 @@
             "2b3ce6d394": "取消",
             "e05063cfc1": "行 {{value0}}",
             "c845170b3b": "行 {{value0}}-{{value1}}",
-            "commentTooLarge": "评论过长，无法安全提交",
             "f6c449191e": "为 AI 添加注释",
             "5fa4bfebaa": "添加备注",
             "5e9b3d0c2e": "添加…"
@@ -35980,6 +35973,8 @@
     "folderLinkUpdateRequired": "请更新此主机上的 Orca 以关联文件夹项目"
   },
   "forms": {
+    "commentLeadingWhitespace": "请删除评论开头多余的空格或空行。",
+    "positiveInteger": "请输入大于零的整数。",
     "required": "此项为必填项。",
     "port": "请输入 1 到 65535 之间的端口号。"
   }

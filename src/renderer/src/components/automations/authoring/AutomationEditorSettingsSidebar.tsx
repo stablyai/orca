@@ -211,6 +211,7 @@ export function AutomationEditorSettingsSidebar({
           />
         ) : null}
         <AutomationBotTargetFields
+          attempted={attempted}
           target={botTarget}
           bot={targetBot}
           agentField={
@@ -267,6 +268,7 @@ export function AutomationEditorSettingsSidebar({
         {targetPicker}
         <div className="mb-4">
           <AutomationWorkspaceField
+            required={attempted && !isEditing}
             draft={draft}
             worktrees={worktrees}
             repoMap={repoMap}

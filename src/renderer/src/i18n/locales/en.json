@@ -5118,7 +5118,6 @@
         "ba8e329d92": "Unmark viewed",
         "3f79ffc8b7": "Open the PR details to view current reviewers.",
         "5c1c973855": "Remove reviewer",
-        "commentTooLarge": "Comment is too large to submit safely.",
         "timeline": {
           "someone": "someone",
           "activity": "Activity",
@@ -5227,7 +5226,6 @@
         "3a051b8ade": "Work item",
         "32f8bef818": "No log output.",
         "4168eb2c51": "Resolve",
-        "commentTooLarge": "Comment is too large to submit safely.",
         "gitlabActionFailed": "GitLab action failed.",
         "approvalsRemainingOfRequired_one": "{{count}} approval remaining of {{required}} required",
         "approvalsRemainingOfRequired_other": "{{count}} approvals remaining of {{required}} required",
@@ -5258,8 +5256,7 @@
         "fa132c8aed": "Failed to add comment.",
         "ea21952aa3": "Failed to update Jira issue.",
         "666cfdd835": "Unknown",
-        "ef21405c6d": "Jira issue",
-        "commentTooLarge": "Comment is too large to submit safely."
+        "ef21405c6d": "Jira issue"
       },
       "Landing": {
         "f9eaa9e12d": "Add project",
@@ -5381,7 +5378,6 @@
         "39883467f4": "Linear issue",
         "fda549766e": "{{value0}} to comment",
         "d71cd3003e": "+ Assignee",
-        "commentTooLarge": "Comment is too large to submit safely.",
         "openAttachedWorkspace": "Open workspace attached to issue",
         "openWorkspace": "Open workspace",
         "moreWorkspaceActions": "More issue workspace actions",
@@ -5607,7 +5603,6 @@
         "19628e058d": "Failed to add review comment.",
         "56ec6eafb7": "Open the PR details to view current reviewers.",
         "7f964a365a": "Remove reviewer",
-        "commentTooLarge": "Comment is too large to submit safely.",
         "checkActionRequiredHint": "Needs a manual action on GitHub (e.g. approving the run) to unblock merging.",
         "6b1d5ee3e4": "No inline details are available for this check.",
         "e04c027d98": "Failed to load check details.",
@@ -6319,8 +6314,7 @@
                 "c3e829b4d9": "Save",
                 "463d030ae4": "Delete",
                 "8564f58542": "Edit",
-                "5f104bf855": "No comments yet.",
-                "commentTooLarge": "Comment is too large to submit safely."
+                "5f104bf855": "No comments yet."
               },
               "LabelsEditor": {
                 "34dd57d6c8": "Loading…",
@@ -20589,7 +20583,6 @@
             "2b3ce6d394": "Cancel",
             "e05063cfc1": "Line {{value0}}",
             "c845170b3b": "Lines {{value0}}-{{value1}}",
-            "commentTooLarge": "Comment is too large to submit safely.",
             "f6c449191e": "Add note for the AI",
             "5fa4bfebaa": "Add note",
             "5e9b3d0c2e": "Adding..."
@@ -36000,6 +35993,8 @@
     "folderLinkUpdateRequired": "Update Orca on this host to link folder projects."
   },
   "forms": {
+    "commentLeadingWhitespace": "Remove extra spaces or blank lines at the start of the comment.",
+    "positiveInteger": "Enter a whole number greater than zero.",
     "required": "This field is required.",
     "port": "Enter a port from 1 to 65535."
   }
