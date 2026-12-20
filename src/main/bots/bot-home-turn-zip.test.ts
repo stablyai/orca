@@ -635,7 +635,8 @@ it.skipIf(process.platform === 'win32')(
         worktree: { path: harness.realHome },
         executionHostId: 'local' as const
       })
-    }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test runtime providing only the fields readConfinedBotHomeZip accesses.
+    } as unknown as Pick<OrcaRuntimeService, 'bots' | 'resolveRuntimeFileTarget'>
 
     // 1. Parent-directory swap during read leaves the opened handle's inode/size/mtime/ctime/nlink unchanged.
     const realOpen = localRegularFileRead.openLocalRegularFile
@@ -691,7 +692,8 @@ it.skipIf(process.platform === 'win32')(
         }
         return { worktree: { path: harness.realHome }, executionHostId: 'local' as const }
       }
-    }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test runtime providing only the fields readConfinedBotHomeZip accesses.
+    } as unknown as Pick<OrcaRuntimeService, 'bots' | 'resolveRuntimeFileTarget'>
     try {
       const preOpen = await readConfinedBotHomeZip(swapBeforeOpenRuntime, harness.bot, archive)
       expect(preOpen).toEqual({ ok: false, reason: 'failed' })
@@ -753,6 +755,7 @@ it('skips recording a ZIP failure notice if /clear or epoch-replace lands betwee
         journal,
         reply,
         epoch,
+        floor: await journal.reads.contextFloor(),
         history: await harness.rig.host.history({ sessionId: CHAT, direction: 'tail', limit: 50 })
       }
     } finally {
@@ -770,9 +773,7 @@ it('skips recording a ZIP failure notice if /clear or epoch-replace lands betwee
       }
     })
   )
-  expect((await cleared.journal.reads.contextFloor())!.sequence).toBeGreaterThan(
-    cleared.reply.sequence
-  )
+  expect(cleared.floor!.sequence).toBeGreaterThan(cleared.reply.sequence)
   expect(cleared.history.ok).toBe(true)
   expect(
     (cleared.history.ok ? cleared.history.page.items : []).filter(

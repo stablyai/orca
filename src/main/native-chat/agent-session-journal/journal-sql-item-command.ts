@@ -54,7 +54,6 @@ export function applyJournalSqlItemCommand(
         {
           cursor,
           publicCursor: { ...cursor, epoch: publicEpoch },
-          outcome: { kind: 'committed', wrote: false },
           items: [],
           receipts: [],
           cards: [],
