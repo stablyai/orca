@@ -173,11 +173,18 @@ export function ActivityInboxList({
     }
     const onFocusIn = (event: FocusEvent): void => markMovedOn(event.target)
     const onPointerDown = (event: PointerEvent): void => markMovedOn(event.target)
-    document.addEventListener('focusin', onFocusIn)
-    document.addEventListener('pointerdown', onPointerDown)
+    const onWindowBlur = (): void => {
+      movedOnGroupFocusRef.current = true
+    }
+    // Capture phase, so a descendant stopping propagation cannot hide the gesture. Window blur covers
+    // focus leaving the document entirely (e.g. Tab past the last control), which fires no focusin.
+    document.addEventListener('focusin', onFocusIn, true)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('blur', onWindowBlur)
     return () => {
-      document.removeEventListener('focusin', onFocusIn)
-      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('focusin', onFocusIn, true)
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('blur', onWindowBlur)
     }
   }, [pendingGroupKey])
   const renderRow = useCallback(

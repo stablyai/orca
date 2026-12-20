@@ -85,6 +85,9 @@ function Harness(): React.JSX.Element {
       <button type="button" data-testid="other-control">
         Other
       </button>
+      <div data-testid="stopped-target" onPointerDown={(event) => event.stopPropagation()}>
+        Stopped
+      </div>
       <ActivityInboxList
         listRows={listRows}
         collapsedGroups={collapsedGroups}
@@ -300,6 +303,39 @@ describe('ActivityInboxList group header focus', () => {
     late.blur()
     expect(document.activeElement).toBe(document.body)
     view.rerender(<Harness />)
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('does not steal focus when the moved-on pointerdown is stopped by a descendant', () => {
+    const { view, scroller, setScrollerHeight } = renderPendingExpansion()
+    fireEvent.pointerDown(view.getByTestId('stopped-target'))
+    expect(document.activeElement).toBe(document.body)
+
+    setScrollerHeight(600)
+    triggerScrollerResize(scroller)
+
+    const late = headerButton(view.container, BOT_A)
+    if (!late) {
+      throw new Error('Bot A header did not mount after the resize')
+    }
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('does not steal focus when focus leaves the document before the delayed mount', () => {
+    const { view, scroller, setScrollerHeight } = renderPendingExpansion()
+    // Tabbing past the last control leaves the document (window blur in Chromium/Electron) and fires
+    // no focusin; happy-dom cannot traverse to browser chrome, so blur stands in for that exit.
+    act(() => {
+      window.dispatchEvent(new Event('blur'))
+    })
+
+    setScrollerHeight(600)
+    triggerScrollerResize(scroller)
+
+    const late = headerButton(view.container, BOT_A)
+    if (!late) {
+      throw new Error('Bot A header did not mount after the resize')
+    }
     expect(document.activeElement).toBe(document.body)
   })
 })
