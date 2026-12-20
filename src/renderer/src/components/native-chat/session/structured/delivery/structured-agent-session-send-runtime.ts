@@ -1,3 +1,4 @@
+import { holdAudioForRetry } from './structured-agent-session-audio-retry'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -32,6 +33,7 @@ export type StructuredAgentSessionSendSettlement = {
 }
 
 type SendRuntime = {
+  redispatch?: (entry: StructuredAgentSessionPendingSend) => Promise<void>
   activity: ReturnType<ReturnType<typeof getStructuredAgentSessionReadOwner>['trackSend']>
   target: RuntimeClientTarget
   abort: AbortController
@@ -44,6 +46,8 @@ export type PendingSendReservation = {
   stop: (reason?: 'dismiss' | 'stop') => void
   drop: () => void
   settlement: Promise<StructuredAgentSessionSendSettlement>
+  /** A held recording settles through this when the journal or a discard decides it. */
+  resolveHeld?: (settlement: StructuredAgentSessionSendSettlement) => void
   retry?: () => void
   cancel?: (reason: 'dismiss' | 'stop' | 'drop') => void
 }
@@ -141,6 +145,12 @@ export function finish(
     clearTimeout(runtime.deadline)
     runtimes.delete(entry.clientMessageId)
     runtime.resolve({ outcome, ...(disposition ? { disposition } : {}) })
+  } else {
+    const held = reservations.get(entry.clientMessageId)
+    if (held?.resolveHeld) {
+      reservations.delete(entry.clientMessageId)
+      held.resolveHeld({ outcome, ...(disposition ? { disposition } : {}) })
+    }
   }
   updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, keep ?? null)
 }
@@ -170,6 +180,9 @@ export function handBack(
   notice: readonly AgentSessionWriteNoticePart[] | null,
   expiredUploadIds?: ReadonlySet<string>
 ): void {
+  if (entry.audio && holdAudioForRetry({ runtimes, reservations, beginSend }, entry, notice)) {
+    return
+  }
   try {
     if (entry.callerKeepsText) {
       return
@@ -271,7 +284,8 @@ export type StructuredAgentSessionSent = {
 export function beginSend(
   entry: StructuredAgentSessionPendingSend,
   target: RuntimeClientTarget,
-  budgetMs = STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS
+  budgetMs = STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS,
+  redispatch?: SendRuntime['redispatch']
 ): StructuredAgentSessionSent {
   const { clientMessageId, sessionId } = entry
   const owner = getStructuredAgentSessionReadOwner(sessionId, target)
@@ -289,6 +303,7 @@ export function beginSend(
   const { promise: settlement, resolve } =
     Promise.withResolvers<StructuredAgentSessionSendSettlement>()
   runtimes.set(clientMessageId, {
+    redispatch,
     activity,
     target,
     abort: new AbortController(),

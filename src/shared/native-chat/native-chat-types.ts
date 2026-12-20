@@ -246,6 +246,7 @@ export type NativeChatBlock =
   | NativeChatToolCallBlock
   | NativeChatToolResultBlock
   | NativeChatImageRefBlock
+  | { type: 'audio'; dataUrl: string }
   | NativeChatSubagentGroupBlock
   | NativeChatSubagentBlock
   | NativeChatBackgroundTaskBlock

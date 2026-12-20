@@ -1,4 +1,8 @@
 import * as z from 'zod'
+import {
+  isNativeChatWav,
+  MAX_AUDIO_DATA_URL_BYTES
+} from '../../native-chat/media/native-chat-audio'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-session-record'
 import { measureUtf8ByteLength } from '../../text/utf8-byte-limits'
@@ -35,11 +39,21 @@ export const SendImageRefBlock = lazyZodSchema(() =>
     )
 )
 
+export const SendAudioBlock = lazyZodSchema(() =>
+  z
+    .object({
+      type: z.literal('audio'),
+      dataUrl: z.string().refine(isNativeChatWav, 'Invalid WAV audio')
+    })
+    .strict()
+)
+
 /** Clients may author only user turns; provider-owned assistant/tool content must never be forged into another client’s timeline. */
 export const SendBlock = lazyZodSchema(() =>
   z.discriminatedUnion('type', [
     z.object({ type: z.literal('text'), text: z.string() }).strict(),
-    SendImageRefBlock
+    SendImageRefBlock,
+    SendAudioBlock
   ])
 )
 
@@ -69,8 +83,26 @@ export function structuredAgentSessionBlocksByteLength(blocks: readonly unknown[
 }
 
 export function structuredAgentSessionBlocksTooLarge(blocks: readonly unknown[]): boolean {
-  return measureUtf8ByteLength(JSON.stringify(blocks), { stopAfterBytes: MAX_PROMPT_BYTES })
-    .exceededLimit
+  let audioBytes = 0
+  for (const block of blocks) {
+    if (
+      block &&
+      typeof block === 'object' &&
+      'type' in block &&
+      block.type === 'audio' &&
+      'dataUrl' in block &&
+      typeof block.dataUrl === 'string'
+    ) {
+      audioBytes += block.dataUrl.length
+      if (audioBytes > MAX_AUDIO_DATA_URL_BYTES) {
+        return true
+      }
+    }
+  }
+  // Validated WAV URLs are ASCII. All keys, delimiters, text and images still use the prompt budget.
+  return measureUtf8ByteLength(JSON.stringify(blocks), {
+    stopAfterBytes: MAX_PROMPT_BYTES + audioBytes
+  }).exceededLimit
 }
 
 // Buffer-free: phones parse sends too.

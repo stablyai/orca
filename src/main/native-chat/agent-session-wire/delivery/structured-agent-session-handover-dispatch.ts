@@ -41,6 +41,9 @@ export async function dispatchSafely(
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
   try {
+    if (body.blocks.some((block) => block.type === 'audio') && ctx.record()?.provider !== 'codex') {
+      refuseLiveInput()
+    }
     const outcome = await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
       clientMessageId,

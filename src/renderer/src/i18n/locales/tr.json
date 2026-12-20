@@ -24228,6 +24228,8 @@
         "accept": "Öneriyi kullan"
       },
       "queuedMessages": {
+        "audioHeld": "Başka bir mesaj göndermeden önce kaydı göndermeyi yeniden deneyin veya kaydı silin.",
+        "audioModelUnsupported": "Ses girişini destekleyen bir modele geçip tekrar deneyin.",
         "steer": "Yönlendir",
         "send": "Gönder",
         "steerHint": "Ajan çalışmaya devam ederken şimdi gönder",
@@ -26048,6 +26050,13 @@
         },
         "pageDescription": "Her bölmede yazmak yerine konuşun.",
         "dictation": {
+          "nativeAudioLabel": "Yerel ses desteğini tercih et",
+          "nativeAudioDescription": "Bu özelliği destekleyen Codex sohbetlerinde dikte durduğunda Orca kaydı doğrudan Codex’e gönderir. Ses hızını ayarlayabilir ve uzun sessizlikleri kısaltabilirsiniz. Diğer durumlarda Orca konuşmayı metne dönüştürür.",
+          "nativeAudioSpeed": "Ses hızı",
+          "nativeAudioSpeedDescription": "Otomatik mod konuşma hızınıza uyum sağlar. Yüksek hızlar doğruluğu azaltabilir.",
+          "nativeAudioAuto": "Otomatik",
+          "nativeAudioMaxSpeed": "En yüksek hız",
+          "trimNativeAudioSilence": "Uzun sessizlikleri kısalt",
           "label": "Dikte",
           "ready": "Herhangi bir bölmede {{shortcut}} tuşuna basın.",
           "off": "Her bölmede {{shortcut}} ile dikte etmek için açın.",

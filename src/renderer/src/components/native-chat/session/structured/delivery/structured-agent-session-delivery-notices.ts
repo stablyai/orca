@@ -91,7 +91,18 @@ export function structuredAgentSessionDeliveryNotices(args: {
         onDismiss: () => dismissStructuredAgentSessionPendingSend(entry.clientMessageId)
       })
       if (uploadNotice) {
-        notices.set(id, uploadNotice)
+        notices.set(
+          id,
+          entry.audio && entry.uploadState === 'failed'
+            ? {
+                ...uploadNotice,
+                text: translate(
+                  'components.native-chat.queuedMessages.couldNotSend',
+                  "Couldn't send"
+                )
+              }
+            : uploadNotice
+        )
       } else {
         notices.set(
           id,

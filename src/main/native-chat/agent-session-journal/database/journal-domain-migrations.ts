@@ -1,3 +1,5 @@
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { audioDisplayBlocks } from '../../../../shared/native-chat/media/native-chat-audio'
 import type Database from '../../../sqlite/sync-database'
 import { runJournalTransaction } from './journal-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
@@ -11,11 +13,21 @@ import { ensureJournalQueueHoldColumns } from './journal-queue-hold-columns'
 import { ensureAgentSessionBackgroundTable } from '../../../runtime/agent-session/records/agent-session-background-meta'
 
 export const JOURNAL_DOMAIN_SCHEMA_VERSION = 2
+// Version 3 adds a delivery requirement, with no DDL. Publish it only when
+// recording audio in the writer transaction. Version 2 readers otherwise open
+// the same journal and can publish raw WAVs or dispatch a partial message.
+export const AUDIO_JOURNAL_VERSION = 3
+
+export function protectAudioJournal(db: Database.Database): void {
+  if (Number(db.pragma('user_version', { simple: true })) < AUDIO_JOURNAL_VERSION) {
+    db.pragma(`user_version = ${AUDIO_JOURNAL_VERSION}`)
+  }
+}
 
 /** The domain database starts at one frozen schema; shipped source formats import separately. */
 export function migrateJournalDomainSchema(db: Database.Database): void {
   const stored = Number(db.pragma('user_version', { simple: true }))
-  if (stored > JOURNAL_DOMAIN_SCHEMA_VERSION) {
+  if (stored > AUDIO_JOURNAL_VERSION) {
     throw new Error('journal domain schema is newer than this writer')
   }
   if (stored < JOURNAL_DOMAIN_SCHEMA_VERSION) {
@@ -57,4 +69,16 @@ function ensureJournalAdditiveColumns(db: Database.Database): void {
       db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
     }
   }
+}
+
+export function protectAudioBody(
+  db: Database.Database,
+  body: AgentJournalMessageItem
+): AgentJournalMessageItem {
+  const blocks = audioDisplayBlocks(body.blocks)
+  if (blocks === body.blocks) {
+    return body
+  }
+  protectAudioJournal(db)
+  return { ...body, blocks }
 }

@@ -36,6 +36,8 @@ type StartAudioCaptureOptions = {
   onAudioLimitReached?: () => void
   /** Sees every 16 kHz frame as it's captured, before any buffering */
   onFrame?: (samples: Float32Array) => void
+  /** Deliver only to onFrame when the composer consumes audio directly. */
+  captureOnly?: boolean
 }
 
 // Holds everything said while the model loads, for as long as the host waits for it to load.
@@ -208,7 +210,9 @@ export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
           }
           capturedChunkCountRef.current += 1
           options.onFrame?.(data.samples)
-          deliverFrame(data.samples, options.onAudioLimitReached)
+          if (!options.captureOnly) {
+            deliverFrame(data.samples, options.onAudioLimitReached)
+          }
         }
 
         source.connect(processor)

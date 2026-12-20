@@ -1,6 +1,7 @@
+import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+import { SendAudioBlock } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -125,7 +126,7 @@ export async function prepareCodexMessageDispatch(
 }
 
 export function turnInputFor(
-  host: CodexTurnHost,
+  host: Pick<CodexTurnHost, 'skillReport'>,
   body: AgentJournalMessageItem,
   /** Leads the person's words, as the first text Codex reads. */
   mcpAppContext?: string
@@ -134,10 +135,15 @@ export function turnInputFor(
     ? [{ type: 'text', text: mcpAppContext }]
     : []
   let text = ''
-  for (const block of body.blocks as NativeChatBlock[]) {
+  for (const block of body.blocks) {
     if (block.type === 'text' && block.text.length > 0) {
       input.push({ type: 'text', text: block.text })
       text += `${block.text}\n`
+    } else if (block.type === 'audio') {
+      if (!SendAudioBlock.safeParse(block).success) {
+        refuseLiveInput()
+      }
+      input.push({ type: 'audio', url: block.dataUrl })
     } else if (block.type === 'image-ref' && block.path) {
       input.push({ type: 'localImage', path: block.path })
     } else if (block.type === 'image-ref' && block.url) {

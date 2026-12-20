@@ -25,7 +25,15 @@ export type StructuredAgentSessionPendingSend = {
   phase: 'sending' | 'recorded' | 'unconfirmed'
   /** Set when `phase === 'recorded'`: whether the host held it as a queued card or dispatched it directly. */
   recordedDisposition?: 'queued' | 'dispatched'
-  /** Waiting on this send's staged attachment uploads before dispatching. */
+  /** A native recording: refused before the host accepts it, it stays here (in memory) for Retry or Discard. */
+  audio?: true
+  /** Read live on Retry: whether the chat's selected model still takes audio. Fails closed. */
+  audioAdmitted?: () => boolean
+  audioSelection?: () => Pick<
+    StructuredAgentSessionPendingSend,
+    'options' | 'selection' | 'optionsAgent'
+  >
+  /** Waiting on this send's staged attachment uploads before dispatching (or, for a recording, failed and held). */
   uploadState?: 'uploading' | 'failed'
   /** Why an upload failed, when more specific than the generic failure notice. */
   uploadFailureReason?: StructuredAgentSessionUploadFailureReason
@@ -47,7 +55,10 @@ export type StructuredAgentSessionPendingSend = {
   replyCustody?: () => number | null
 }
 
+type AudioReaders = Pick<StructuredAgentSessionPendingSend, 'audioAdmitted' | 'audioSelection'>
+
 type SessionSends = {
+  audioReaders?: AudioReaders
   entries: readonly StructuredAgentSessionPendingSend[]
   /** Why the last message went back to the composer; cleared by the next send. */
   notice: string | null
@@ -121,6 +132,24 @@ export function structuredAgentSessionSendOut(sessionId: string): boolean {
       (entry) => entry.phase === 'sending' && entry.uploadState === undefined
     )
   )
+}
+
+export function attachAudioReaders(sessionId: string, readers: AudioReaders): () => void {
+  const state = sessionSends(sessionId)
+  state.audioReaders = readers
+  return () => {
+    if (state.audioReaders === readers) {
+      delete state.audioReaders
+    }
+  }
+}
+
+export function currentAudioReaders(entry: StructuredAgentSessionPendingSend): AudioReaders {
+  return sessions.get(entry.sessionId)?.audioReaders ?? entry
+}
+
+export function hasFailedRecording(entries: readonly StructuredAgentSessionPendingSend[]): boolean {
+  return entries.some((entry) => entry.audio && entry.uploadState === 'failed')
 }
 
 export function structuredAgentSessionSendsHeld(sessionId: string): boolean {

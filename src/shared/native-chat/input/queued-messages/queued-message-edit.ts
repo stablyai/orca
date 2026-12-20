@@ -47,7 +47,9 @@ export function queuedMessageEditableText(body: AgentJournalMessageItem): string
   if (
     body.command ||
     body.origin === 'automation-run' ||
-    body.blocks.some((b) => b.type !== 'text' && b.type !== 'image-ref')
+    body.blocks.some((b) =>
+      b.type === 'text' ? b.presentation === 'audio' : b.type !== 'image-ref'
+    )
   ) {
     return null
   }

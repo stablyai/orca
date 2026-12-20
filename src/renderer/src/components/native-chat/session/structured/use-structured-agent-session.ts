@@ -139,7 +139,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     historyLoaded: transportEnabled && state.status === 'ready',
     isWorking: transportState.isWorking,
     stopping: stopControl.stopping,
-    sendSelection: useStructuredAgentSessionSendOptions(args, options.sendSource)
+    sendSelection: useStructuredAgentSessionSendOptions(args, options.sendSource),
+    audioAdmitted: options.audioAdmitted
   })
 
   const usage = useStructuredAgentSessionContextUsage(
@@ -157,7 +158,6 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     enabled: providerVisible && args.readRailOutline !== false
   })
 
-  const agentName = structuredAgentLabel(agent)
   const sending = sends.pending.some((entry) => entry.phase === 'sending')
   // What the host refuses a rewind behind; a command's own hold is the runner's below.
   const conversationBusy = transportState.conversationBusy || prompts.length > 0 || sending
@@ -178,7 +178,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     target,
     sessionId,
     epoch: state.epoch,
-    agentName,
+    agentName: structuredAgentLabel(agent),
     live: {
       chat: transportState,
       sends: sends.pending,
@@ -238,7 +238,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     accountUsage: options.accountUsage,
     compactInstructions: options.compactInstructions,
     ...structuredConversationCommandRunner({
-      agentName,
+      agentName: structuredAgentLabel(agent),
       pending: commandPending,
       // A /compact waits in line only where its card renders.
       commandsWait:
@@ -319,6 +319,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     respond: (item: StructuredPromptItem, response: AgentSessionPromptResponse) =>
       respondToStructuredAgentSessionPrompt({ item, response, action: admit() }),
     optionSnapshot: options.optionSnapshot,
+    audioModel: sends.audioHeld ? undefined : options.audioModel,
     optionSurface: options.optionSurface,
     sessionCommands: transportEnabled ? (state.commands ?? undefined) : undefined,
     ...commandMenu,

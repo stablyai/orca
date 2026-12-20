@@ -246,6 +246,7 @@ export function observeCodexRewindActivity(
   }
   if (turnId && method === 'turn/completed') {
     session.activeTurnIds?.delete(turnId)
+    session.activeTurnModels?.delete(turnId)
     session.abortedTurnIds?.delete(turnId)
   }
 }

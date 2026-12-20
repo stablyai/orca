@@ -21,7 +21,6 @@ import { resolveHandover } from '../operations/structured-agent-session-operatio
 import { tellPickedMessageAdmitted } from '../operations/structured-agent-session-message-admitted'
 import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   handOverStructuredAgentSessionCommand,
   structuredAgentSessionHandoverOrigin
@@ -56,7 +55,7 @@ export async function beginSubmissionHandover(
   isBound: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   const { clientMessageId, liveTurnId } = submission
-  const body = await ctx.journal.reads.itemBody(agentJournalSubmissionKey(clientMessageId))
+  const body = await ctx.journal.reads.submissionBody(clientMessageId)
   if (body?.kind !== 'message') {
     await ctx.journal.resolveDispatch({
       clientMessageId,

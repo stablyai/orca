@@ -1,7 +1,7 @@
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
-import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
+import * as Notices from './controls/use-native-chat-composer-notice'
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
-import { forwardRef, useCallback, useContext, useLayoutEffect, useRef } from 'react'
+import { forwardRef, useCallback, useContext, useRef } from 'react'
 import { NativeChatMarkdownImageOwnerContext } from '../media/images/native-chat-markdown-image-owner'
 import { useNativeChatComposerCaret } from './editor/use-native-chat-composer-caret'
 import { useNativeChatComposerInterrupt } from './submit/use-native-chat-composer-interrupt'
@@ -86,7 +86,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setDraft,
       setCaret
     })
-    const { notices, setNotice } = useNativeChatComposerNotice(
+    const { notices, setNotice } = Notices.useNativeChatComposerNotice(
       chatNotices,
       useNativeChatMobileHoldNotice(structuredTransport ? null : targetPtyId, canSend),
       draftScopeKey,
@@ -366,15 +366,15 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const workspace = { terminalTabId, structuredTransport, isWorking }
     const workspaceFooter =
       editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
-    const dict = Dictation.useNativeChatDictation(textareaRef, disabled)
+    const dict = Dictation.useNativeChatDictation(
+      textareaRef,
+      disabled,
+      root,
+      editSession || inputOwnedByCard ? undefined : structuredTransport
+    )
     const contextUsage = useNativeChatContextUsageSummary(structuredTransport)
     const hasNotices = up.notices.length > 0
-    useLayoutEffect(() => {
-      const sibling = root.current?.parentElement
-      if (sibling?.hasAttribute('data-native-chat-composer-dock-sibling')) {
-        sibling.toggleAttribute('data-composer-has-notices', hasNotices)
-      }
-    }, [hasNotices])
+    Notices.useComposerDockNotices(root, hasNotices)
     return (
       <div
         ref={root}

@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type {
   SpeechModelManifest,
   SpeechModelState,
@@ -10,12 +11,13 @@ import {
 } from '../../../../../shared/speech/dictation/dictation-shortcut-mode'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useShortcutKeyDetails, useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { localizeUnassignedDisplay } from '@/i18n/unassigned-label'
 import { Button } from '../../ui/button'
+import { Checkbox } from '../../ui/checkbox'
 import { Switch } from '../../ui/switch'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
 import { speechModelLabel } from './speech-model-label'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
@@ -82,6 +84,14 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
   const shortcut = localizeUnassignedDisplay(useShortcutLabel('voice.dictation'))
   const shortcutKeys = useShortcutKeyDetails('voice.dictation')
   const mode = dictationShortcutMode(voiceSettings)
+  const nativeAudioId = useId()
+  const nativeAudioDescriptionId = `${nativeAudioId}-description`
+  const speedLabelId = useId()
+  const maxSpeedLabelId = useId()
+  const audioSpeed = voiceSettings.nativeAudioSpeed ?? 'auto'
+  const speedDescriptionId = useId()
+  const trimSilenceId = useId()
+  const locale = useIntlLocale()
   const dictationLabel = t('components.settings.voice.dictation.label', 'Dictation')
   const modeLabel = t('components.settings.voice.mode.label', 'Mode')
   const modeDescription = {
@@ -160,6 +170,93 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
           />
         }
       />
+      <SettingsRow
+        id={VOICE_SETTING_ANCHORS.nativeAudio}
+        htmlFor={nativeAudioId}
+        label={t('components.settings.voice.dictation.nativeAudioLabel', 'Prefer native audio')}
+        descriptionId={nativeAudioDescriptionId}
+        description={t(
+          'components.settings.voice.dictation.nativeAudioDescription',
+          'In supported Codex chats, stopping dictation sends the recording directly to Codex. You can adjust the audio speed and shorten long pauses. Elsewhere, dictation produces text.'
+        )}
+        control={
+          <Checkbox
+            id={nativeAudioId}
+            aria-describedby={nativeAudioDescriptionId}
+            checked={voiceSettings.preferNativeAudio === true}
+            onCheckedChange={(checked) =>
+              onUpdateVoiceSettings({ preferNativeAudio: checked === true })
+            }
+          />
+        }
+      />
+      {voiceSettings.preferNativeAudio && (
+        <SettingsGroupNestedRows>
+          <SettingsRow
+            labelId={speedLabelId}
+            label={t('components.settings.voice.dictation.nativeAudioSpeed', 'Audio speed')}
+            descriptionId={speedDescriptionId}
+            description={t(
+              'components.settings.voice.dictation.nativeAudioSpeedDescription',
+              'Auto adjusts to your speaking pace. Higher speeds may reduce accuracy.'
+            )}
+            control={
+              <SettingsSegmentedControl<NonNullable<VoiceSettings['nativeAudioSpeed']>>
+                size="sm"
+                ariaLabelledBy={speedLabelId}
+                ariaDescribedBy={speedDescriptionId}
+                wrap
+                value={audioSpeed}
+                onChange={(nativeAudioSpeed) => onUpdateVoiceSettings({ nativeAudioSpeed })}
+                options={[
+                  {
+                    value: 'auto',
+                    label: t('components.settings.voice.dictation.nativeAudioAuto', 'Auto')
+                  },
+                  ...([1, 1.5, 2, 2.5] as const).map((value) => ({
+                    value,
+                    label: `${value.toLocaleString(locale)}×`
+                  }))
+                ]}
+              />
+            }
+          />
+          {audioSpeed === 'auto' && (
+            <SettingsRow
+              labelId={maxSpeedLabelId}
+              label={t('components.settings.voice.dictation.nativeAudioMaxSpeed', 'Maximum speed')}
+              control={
+                <SettingsSegmentedControl<NonNullable<VoiceSettings['nativeAudioMaxSpeed']>>
+                  size="sm"
+                  ariaLabelledBy={maxSpeedLabelId}
+                  value={voiceSettings.nativeAudioMaxSpeed ?? 1.5}
+                  onChange={(nativeAudioMaxSpeed) => onUpdateVoiceSettings({ nativeAudioMaxSpeed })}
+                  options={([1.5, 2, 2.5] as const).map((value) => ({
+                    value,
+                    label: `${value.toLocaleString(locale)}×`
+                  }))}
+                />
+              }
+            />
+          )}
+          <SettingsRow
+            htmlFor={trimSilenceId}
+            label={t(
+              'components.settings.voice.dictation.trimNativeAudioSilence',
+              'Shorten long pauses'
+            )}
+            control={
+              <Checkbox
+                id={trimSilenceId}
+                checked={voiceSettings.trimNativeAudioSilence ?? true}
+                onCheckedChange={(checked) =>
+                  onUpdateVoiceSettings({ trimNativeAudioSilence: checked === true })
+                }
+              />
+            }
+          />
+        </SettingsGroupNestedRows>
+      )}
     </SettingsGroup>
   )
 }

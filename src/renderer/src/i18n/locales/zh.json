@@ -22987,6 +22987,8 @@
         "showLess": "收起"
       },
       "queuedMessages": {
+        "audioHeld": "请先重试发送或丢弃录音，再发送其他消息。",
+        "audioModelUnsupported": "请切换到支持音频输入的模型后重试。",
         "alreadySent": "此消息已发送",
         "listLabel": "排队的消息",
         "steer": "立即发送",
@@ -24965,6 +24967,13 @@
         },
         "pageDescription": "在任意面板中用说话代替打字",
         "dictation": {
+          "nativeAudioLabel": "优先使用原生音频",
+          "nativeAudioDescription": "在支持原生音频的 Codex 聊天中，停止听写后会将录音直接发送给 Codex。你可以调整音频倍速，也可以缩短较长的静音片段。其他场景仍会将语音转为文字。",
+          "nativeAudioSpeed": "音频倍速",
+          "nativeAudioSpeedDescription": "智能模式会根据说话节奏调整倍速。倍速过高可能降低识别准确率。",
+          "nativeAudioAuto": "智能",
+          "nativeAudioMaxSpeed": "最高倍速",
+          "trimNativeAudioSilence": "缩短较长的静音片段",
           "label": "听写",
           "ready": "在任意面板中按 {{shortcut}}",
           "off": "开启后，可在任意面板中按 {{shortcut}} 听写",

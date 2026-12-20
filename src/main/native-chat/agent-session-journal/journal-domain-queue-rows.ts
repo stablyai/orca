@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { protectAudioBody } from './database/journal-domain-migrations'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -56,7 +57,11 @@ function commandTurnItemId(card: QueuedMessageRow): string | null {
     : null
 }
 
-function payloadAndOwner(card: QueuedMessageRow): { payload: string; ownerJson: string | null } {
+function payloadAndOwner(
+  db: Database.Database,
+  card: QueuedMessageRow
+): { payload: string; ownerJson: string | null } {
+  protectAudioBody(db, card.body)
   const extracted = extractJournalQueueCardOwner(card)
   const {
     messageId: _id,
@@ -73,7 +78,7 @@ export function insertJournalDomainQueueRow(
   target: Target,
   card: QueuedMessageRow
 ): void {
-  const stored = payloadAndOwner(card)
+  const stored = payloadAndOwner(db, card)
   db.prepare(`INSERT INTO journal_queue_cards(session_id,epoch,message_id,revision,state,position,
       command_turn_item_id,payload_json,item_owner_json) VALUES(?,?,?,1,?,?,?,?,?)`).run(
     target.sessionId,
@@ -97,7 +102,7 @@ export function replaceJournalDomainQueueRow(
   if (prior.card.messageId !== card.messageId || prior.card.position !== card.position) {
     throw new Error('journal queue replacement must keep its card and placement')
   }
-  const stored = payloadAndOwner(card)
+  const stored = payloadAndOwner(db, card)
   const replaced = db
     .prepare(`UPDATE journal_queue_cards SET revision=revision+1, state=?, command_turn_item_id=?,
       payload_json=?, item_owner_json=? WHERE session_id=? AND epoch=? AND message_id=? AND revision=?`)

@@ -25,6 +25,8 @@ import { UPLOAD_STALL_TIMEOUT_MS } from '@/components/native-chat/session/struct
 import type { StructuredAgentSessionAttachmentPreparationControls } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-slot'
 import {
   reserveStructuredAgentSessionSend,
+  retryStructuredAgentSessionPendingSend,
+  dismissStructuredAgentSessionPendingSend,
   resetStructuredAgentSessionSendsForTests,
   sendStructuredAgentSessionMessage,
   settleStructuredAgentSessionSendsFromJournal,
@@ -360,6 +362,50 @@ describe('structured agent session message sender', () => {
       expect(sendCalls()).toBe(1)
     }
   )
+
+  it('keeps refused audio through a model change and retries exactly once with the same id', async () => {
+    let supported = true
+    mocks.call.mockResolvedValueOnce(refusedSend)
+    const sent = sendStructuredAgentSessionMessage({
+      sessionId: SESSION,
+      target,
+      text: '',
+      audioDataUrl: 'data:audio/wav;base64,AAAA',
+      audioAdmitted: () => supported
+    })!
+    const id = sent.clientMessageId
+    await flush()
+    expect(getStructuredAgentSessionPendingSends(SESSION)[0]).toMatchObject({
+      uploadState: 'failed',
+      body: { blocks: [{ type: 'audio', dataUrl: 'data:audio/wav;base64,AAAA' }] }
+    })
+    supported = false
+    retryStructuredAgentSessionPendingSend(id)
+    await flush()
+    expect(sendCalls()).toBe(1)
+    supported = true
+    mocks.call.mockResolvedValueOnce(okSubmission(id, 'accepted'))
+    retryStructuredAgentSessionPendingSend(id)
+    retryStructuredAgentSessionPendingSend(id)
+    await expect(sent.outcome).resolves.toBe('recorded')
+    expect(sendCalls()).toBe(2)
+    expect(mocks.handBack).not.toHaveBeenCalled()
+  })
+
+  it('allows discarding a recording blocked before sending', async () => {
+    const sent = sendStructuredAgentSessionMessage({
+      sessionId: SESSION,
+      target,
+      text: '',
+      audioDataUrl: 'data:audio/wav;base64,AAAA',
+      audioAdmitted: () => false
+    })!
+    await flush()
+    dismissStructuredAgentSessionPendingSend(sent.clientMessageId)
+    await expect(sent.outcome).resolves.toBe('dropped')
+    expect(sendCalls()).toBe(0)
+    expect(getStructuredAgentSessionPendingSends(SESSION)).toHaveLength(0)
+  })
 
   it('frees the chat and answers the caller when putting the text back throws', async () => {
     const report = vi.spyOn(console, 'error').mockImplementation(() => {})

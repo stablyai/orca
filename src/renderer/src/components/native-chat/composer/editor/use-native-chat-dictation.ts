@@ -1,10 +1,16 @@
-import { useCallback, useState, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useState, type RefObject } from 'react'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { useTranslate } from '@/i18n/use-translate'
+import { registerNativeAudioTarget } from '../../../dictation/native-audio-target'
+import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { dispatchDictationControl } from '../../../dictation/dictation-control-events'
 
 export function useNativeChatDictation(
   textareaRef: RefObject<{ focus: () => void } | null>,
-  disabled: boolean
+  disabled: boolean,
+  root?: RefObject<HTMLElement | null>,
+  transport?: NativeChatStructuredComposerTransport
 ): {
   dictationDisabled: boolean
   isDictating: boolean
@@ -14,8 +20,41 @@ export function useNativeChatDictation(
   stopHoldDictation: () => void
 } {
   const [dictationPressed, setDictationPressed] = useState(false)
+  const t = useTranslate()
   const dictationState = useAppStoreKey('dictationState')
   const voiceSettings = useAppStoreKey('settings', (settings) => settings?.voice)
+  const audioModel =
+    voiceSettings?.enabled &&
+    voiceSettings.preferNativeAudio &&
+    !disabled &&
+    transport?.runtime === 'local' &&
+    !transport.sessionPending &&
+    !transport.pendingCreationId &&
+    !transport.sendBlockedReason &&
+    !transport.sendOut
+      ? transport.audioModel
+      : undefined
+  const nativeAudioEnabled = Boolean(audioModel)
+  const sessionId = transport?.sessionId
+  const sendRecording = useLatestHandler(async (audioDataUrl: string) => {
+    if (!audioModel || !transport) {
+      return
+    }
+    const reveal = transport.captureAdmittedReveal?.()
+    const sent = await transport.send('', [], { audioDataUrl })
+    if (sent) {
+      transport.onSubmitted?.()
+      reveal?.()
+    } else {
+      transport.onError(t('components.native-chat.queuedMessages.couldNotSend', "Couldn't send"))
+    }
+  })
+  useLayoutEffect(() => {
+    if (root?.current && nativeAudioEnabled && sessionId) {
+      return registerNativeAudioTarget(root.current, sendRecording)
+    }
+    return undefined
+  }, [root, nativeAudioEnabled, sessionId, sendRecording])
   const isDictating =
     dictationPressed ||
     dictationState === 'starting' ||

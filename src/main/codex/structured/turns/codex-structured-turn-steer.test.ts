@@ -1,3 +1,4 @@
+import { structuredAgentSessionSendBody } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import {
@@ -60,6 +61,61 @@ function compactingHost() {
   }
   return { host, methods, endCompaction, exitChild }
 }
+
+describe('native audio delivery', () => {
+  const recording = {
+    body: structuredAgentSessionSendBody(
+      '',
+      [],
+      [],
+      'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQIAAAAAAA=='
+    ),
+    clientMessageId: 'voice',
+    sessionId: 'chat'
+  }
+
+  it('rejects a steer when the selected model differs from the running one', async () => {
+    const { host, methods } = compactingHost()
+    host.options.set('model', 'voice')
+    host.activeTurnModels = new Map([['compact-turn', 'text']])
+    await expect(dispatchCodexTurn(host, recording, undefined)).rejects.toBeInstanceOf(
+      StructuredAgentSessionInputNotAdmitted
+    )
+    expect(methods).toEqual([])
+  })
+
+  it.each([true, false])(
+    'checks model/list before a new turn, supports audio = %s',
+    async (supported) => {
+      const { host, endCompaction } = compactingHost()
+      endCompaction()
+      host.options.set('model', 'voice')
+      const request = vi.fn(async (method: string) =>
+        method === 'model/list'
+          ? {
+              data: [
+                {
+                  id: 'voice',
+                  model: 'voice',
+                  displayName: 'Voice',
+                  inputModalities: supported ? ['audio'] : ['text']
+                }
+              ],
+              nextCursor: null
+            }
+          : { turn: { id: 'new' } }
+      )
+      host.connection = { request }
+      const result = dispatchCodexTurn(host, recording, undefined)
+      await (supported
+        ? result
+        : expect(result).rejects.toBeInstanceOf(StructuredAgentSessionInputNotAdmitted))
+      expect(request.mock.calls.map(([method]) => method)).toEqual(
+        supported ? ['model/list', 'turn/start'] : ['model/list']
+      )
+    }
+  )
+})
 
 describe('sending while a Codex compaction turn runs', () => {
   afterEach(() => {

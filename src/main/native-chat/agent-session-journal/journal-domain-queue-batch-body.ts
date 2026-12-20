@@ -1,3 +1,4 @@
+import { MAX_AUDIO_DATA_URL_BYTES } from '../../../shared/native-chat/media/native-chat-audio'
 import { typedOnAnotherDevice } from '../../bots/bot-typed-in-orca'
 import {
   personTypistOf,
@@ -30,6 +31,7 @@ export function combinedQueueBody(
   const blocks: AgentJournalMessageItem['blocks'] = []
   const skills: NonNullable<AgentJournalMessageItem['skills']> = []
   let remaining = MAX_PROMPT_BYTES - 2 // Array brackets
+  let remainingAudio = MAX_AUDIO_DATA_URL_BYTES
   const spend = (bytes: number) => {
     remaining -= bytes
     if (remaining < 0) {
@@ -74,6 +76,13 @@ export function combinedQueueBody(
         }
       } else {
         flushText()
+        if (block.type === 'audio') {
+          remainingAudio -= block.dataUrl.length
+          if (remainingAudio < 0) {
+            refuseBatch('limits')
+          }
+          remaining += block.dataUrl.length
+        }
         spend(Buffer.byteLength(JSON.stringify(block)) + Number(blocks.length > 0))
         blocks.push(block)
         adjacentText = false

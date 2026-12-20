@@ -16,6 +16,7 @@ import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/a
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
 import { recordMobileChatSend } from '../../../../../telemetry/mobile-client-telemetry'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
+import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
 /** Older clients wait past acceptance until handoff/rejection because they cannot show later failure.
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
@@ -29,6 +30,16 @@ export async function sendStructuredAgentSessionForClient(
     throw new Error('Send through the group conversation to preserve its audience and provenance.')
   }
   const host = requireStructuredSessionHost(context, params.envelope.sessionId)
+  if (params.body.blocks.some((block) => block.type === 'audio')) {
+    // Paired desktops also report userClient=desktop. Only trust the local transport.
+    const local = context.caller?.kind === 'desktop' && context.callerScope?.kind !== 'bot-share'
+    const voice = local ? context.runtime.requireStore().getSettings().voice : undefined
+    if (!voice?.enabled || !voice.preferNativeAudio) {
+      throw agentSessionRefusalError('agent_session_operation_invalid', {
+        reason: 'requestMalformed'
+      })
+    }
+  }
   // A pick names the agent the chat will run next, so this client must be able to use it.
   if (params.targetSelection && isAgentSessionProviderSwitchReleased()) {
     requireStructuredAgentAudience(context, params.targetSelection.agent)

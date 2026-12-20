@@ -5,6 +5,7 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const VOICE_SETTING_ANCHORS = {
   mode: 'voice-dictation-mode',
+  nativeAudio: 'voice-dictation-native-audio',
   language: 'voice-dictation-language',
   speechModel: 'voice-speech-model'
 } as const
@@ -94,6 +95,21 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword(
         'auto.components.settings.voice.pane.search.931b1a9e53',
         'push to talk'
+      )
+    ]
+  },
+  {
+    targetSectionId: VOICE_SETTING_ANCHORS.nativeAudio,
+    title: translate('components.settings.voice.dictation.nativeAudioLabel', 'Prefer native audio'),
+    description: translate(
+      'components.settings.voice.dictation.nativeAudioDescription',
+      'In supported Codex chats, stopping dictation sends the recording directly to Codex. You can adjust the audio speed and shorten long pauses. Elsewhere, dictation produces text.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
+      ...translateSearchKeyword(
+        'auto.components.settings.voice.pane.search.089d31a45b',
+        'dictation'
       )
     ]
   },
