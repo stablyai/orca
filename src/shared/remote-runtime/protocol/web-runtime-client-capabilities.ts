@@ -4,6 +4,7 @@ import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../git/commands/git-co
 import { GIT_GRAPH_TAB_CAPABILITY } from '../../source-control/runtime/git-graph-capabilities'
 import { STRUCTURED_AGENT_SESSION_RENDERER_CLIENT_CAPABILITIES } from '../../agent-session/capabilities/structured-agent-session-renderer-client-capabilities'
 import { AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY } from '../../agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../agent-launch/contracts/agent-launch-runtime-capability'
 import {
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,
@@ -36,6 +37,8 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   GIT_REVERT_CONFLICT_CLIENT_CAPABILITY,
   // The desktop's chat, over the same `agentSession.*` calls.
   ...STRUCTURED_AGENT_SESSION_RENDERER_CLIENT_CAPABILITIES,
+  // Shared renderer calls agent.launchReplay; without it the host throws agent_launch_replay_unsupported.
+  AGENT_LAUNCH_RUNTIME_CAPABILITY,
   SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,
   SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY,
   SESSION_TABS_RETIREMENT_PROOF_DELTA_RUNTIME_CAPABILITY,
