@@ -1,4 +1,10 @@
 import type {
+  NotionGetTaskArgs,
+  NotionGetTaskResult,
+  NotionListTasksArgs,
+  NotionListTasksResult
+} from '../../../shared/notion/notion-tasks'
+import type {
   NotionConnectArgs,
   NotionConnectionStatus,
   NotionConnectResult
@@ -19,6 +25,8 @@ export type NotionApi = {
   readStatus: () => Promise<NotionConnectionStatus>
   testConnection: () => Promise<NotionConnectResult>
   listDataSources: () => Promise<NotionListDataSourcesResult>
+  listTasks: (args: NotionListTasksArgs) => Promise<NotionListTasksResult>
+  getTask: (args: NotionGetTaskArgs) => Promise<NotionGetTaskResult>
   getDataSourceSchema: (
     args: NotionGetDataSourceSchemaArgs
   ) => Promise<NotionDataSourceSchemaResult>

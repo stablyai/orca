@@ -786,6 +786,8 @@ import {
 import {
   Connect as ConnectOfNotionParams,
   GetDataSourceSchema,
+  GetTask,
+  ListTasks,
   SetTaskMapping
 } from './notion/notion-params'
 import {
@@ -2259,8 +2261,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'notion.connect': ConnectOfNotionParams,
   'notion.disconnect': null,
   'notion.getDataSourceSchema': GetDataSourceSchema,
+  'notion.getTask': GetTask,
   'notion.getTaskMappings': null,
   'notion.listDataSources': null,
+  'notion.listTasks': ListTasks,
   'notion.readStatus': null,
   'notion.setTaskMapping': SetTaskMapping,
   'notion.status': null,

@@ -5,6 +5,8 @@ import type {
 } from '../../../shared/notion/notion-task-source'
 import { connect, disconnect, getStatus, testConnection } from '../../notion/client'
 import { getDataSourceSchema, listDataSources } from '../../notion/data-sources'
+import { getTask, listTasks } from '../../notion/tasks'
+import type { NotionGetTaskArgs, NotionListTasksArgs } from '../../../shared/notion/notion-tasks'
 import { readNotionTaskMappings, setNotionTaskMapping } from '../../notion/task-mapping-store'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
@@ -21,6 +23,8 @@ export function registerNotionHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle('notion:readStatus', () => getStatus())
   ipc.handle('notion:testConnection', () => testConnection())
   ipc.handle('notion:listDataSources', () => listDataSources())
+  ipc.handle('notion:listTasks', (_event, args: NotionListTasksArgs) => listTasks(args))
+  ipc.handle('notion:getTask', (_event, args: NotionGetTaskArgs) => getTask(args))
   ipc.handle('notion:getDataSourceSchema', (_event, args: NotionGetDataSourceSchemaArgs) =>
     getDataSourceSchema(String(args?.dataSourceId))
   )

@@ -1,0 +1,77 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+import { setMainHttpClient } from '../network/http-client'
+import { connect } from './client'
+import { createFakeNotionApi, FAKE_NOTION_TOKEN } from './fake-notion-api.test-fixture'
+import { setNotionTaskMapping } from './task-mapping-store'
+import { getTask } from './tasks'
+
+// Every block claims children, so only the request budget can end the walk.
+const endlessNotion = (pathname: string): unknown => {
+  if (pathname.startsWith('/v1/pages/')) {
+    return { id: 'page-1', properties: {} }
+  }
+  return pathname.startsWith('/v1/blocks/')
+    ? { results: [{ id: 'block-1', type: 'toggle', has_children: true, toggle: {} }] }
+    : undefined
+}
+
+const flip = (bytes: Buffer): Buffer => Buffer.from(bytes.map((byte) => byte ^ 0x5a))
+
+describe('Notion task detail', () => {
+  let home: string
+  let api: ReturnType<typeof createFakeNotionApi>
+
+  beforeEach(async () => {
+    home = mkdtempSync(join(tmpdir(), 'orca-notion-tasks-'))
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('USERPROFILE', home)
+    // Stands in for safeStorage so no test reaches the OS keychain.
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      encryptString: (plain) => flip(Buffer.from(plain)),
+      decryptString: (cipher) => flip(cipher).toString(),
+      describeProtectionGap: () => null
+    })
+    api = createFakeNotionApi({ route: endlessNotion })
+    setMainHttpClient(api.client)
+    await connect({ token: FAKE_NOTION_TOKEN })
+    await setNotionTaskMapping({
+      repoId: null,
+      mapping: {
+        dataSourceId: 'source-1',
+        dataSourceName: 'Tasks',
+        statusPropertyId: null,
+        assigneePropertyId: null,
+        priorityPropertyId: null,
+        statusBuckets: {}
+      }
+    })
+    api.requests.length = 0
+  })
+
+  afterEach(() => {
+    setMainHttpClient(null)
+    _resetSecretStoreForTests()
+    vi.unstubAllEnvs()
+    rmSync(home, { recursive: true, force: true })
+  })
+
+  it('refuses a page id that would reach another endpoint', async () => {
+    const result = await getTask({ pageId: '../users/me', repoId: null })
+
+    expect(result.ok).toBe(false)
+    expect(api.requests).toEqual([])
+  })
+
+  it('bounds the block requests one page can spend', async () => {
+    const result = await getTask({ pageId: 'page-1', repoId: null })
+
+    expect(result).toMatchObject({ ok: true, truncated: true })
+    // One page read plus at most MAX_BLOCK_DEPTH + 1 nested block reads.
+    expect(api.requests).toHaveLength(10)
+  })
+})
