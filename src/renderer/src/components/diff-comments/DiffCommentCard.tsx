@@ -284,6 +284,7 @@ export function DiffCommentCard({
               ref={textareaRef}
               className="orca-diff-comment-popover-textarea"
               value={draft}
+              readOnly={submitting}
               onChange={(e) => {
                 setDraft(e.target.value)
                 // Why: rich-review layout measures every note; skip it when this card stayed put.
@@ -294,6 +295,9 @@ export function DiffCommentCard({
               onKeyDown={(e) => {
                 if (e.key === 'Escape') {
                   e.preventDefault()
+                  if (submitting) {
+                    return
+                  }
                   handleCancel()
                   return
                 }

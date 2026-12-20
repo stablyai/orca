@@ -246,7 +246,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       this.host.refuse(frame)
       return
     }
-    dispatchCodexLeaseFrame(this.handlers, frame, (error) => this.fail(error, true))
+    dispatchCodexLeaseFrame(this, this.handlers, frame, (error) => this.fail(error, true))
   }
 
   /** The server is up and this chat may use it; a rejection from onSpawned ends the lease. */
@@ -257,8 +257,14 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     }
   }
 
+  get authRetired(): boolean {
+    return this.host.authRetired === true
+  }
   markOutdated = (): void => {
     this.host.draining = true
+  }
+  markAuthRetired = (): void => {
+    this.host.draining = this.host.authRetired = true
   }
 
   close(): Promise<boolean> {
