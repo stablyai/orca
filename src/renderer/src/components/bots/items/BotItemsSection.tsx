@@ -104,7 +104,8 @@ export function BotItemsSection({
         </p>
       ) : (
         // Icon and title on one row, the body below: all flush on the rows' and section headers' left rail.
-        <div className="flex flex-col gap-2 px-2 py-12 text-left text-xs text-muted-foreground">
+        // Why -mt-3.5: the empty list above keeps its gap, so this sits one section gap under the header, as loading does.
+        <div className="-mt-3.5 flex flex-col gap-2 px-2 py-1.5 text-left text-xs text-muted-foreground">
           <div className="flex items-center gap-2">
             <ListChecks className="size-4 shrink-0" />
             <b className="text-[13px] font-medium text-foreground">
