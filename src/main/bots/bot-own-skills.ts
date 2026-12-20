@@ -30,7 +30,11 @@ import {
   trySyncScopedOwnSkillCopies,
   type CoalescedLinkRequest
 } from './bot-own-skills-scoped-sync'
-import { isBotHomeOwnSkillsSyncSuspended } from './bot-own-skills-suspend'
+import {
+  isBotHomeOwnSkillsSyncSuspended,
+  normalizeBotHomeSuspendKey,
+  registerBotOwnSkillsSuspendListener
+} from './bot-own-skills-suspend'
 import { type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
 
 export type LinkBotOwnSkillsOptions = {
@@ -184,7 +188,14 @@ export async function linkBotOwnSkills(
   if (isBotHomeOwnSkillsSyncSuspended(home, platform)) {
     return
   }
-  const realHome = await realpath(home)
+  // The per-home link queue only sees this pass after realpath resolves.
+  const lookup = realpath(home)
+  const unregister = registerBotOwnSkillsSuspendListener(async (_botId, keys) => {
+    if (keys.includes(normalizeBotHomeSuspendKey(home, platform))) {
+      await lookup
+    }
+  })
+  const realHome = await lookup.finally(unregister)
   if (isBotHomeOwnSkillsSyncSuspended(realHome, platform)) {
     return
   }
