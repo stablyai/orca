@@ -91,7 +91,7 @@ export async function commitWatchHostRefresh(input: {
 
 export function watchLiveSources(input: {
   activity: Iterable<WatchHostActivity>
-  hosts: Iterable<{ hostId: string; client: RpcClient }>
+  hosts: Iterable<{ hostId: string; client?: RpcClient }>
   rows: Map<string, WatchWorktreeRow[]>
   prompts: Map<string, WatchStoredPrompt[]>
   feed: WatchFeedItem[]
@@ -99,7 +99,9 @@ export function watchLiveSources(input: {
 }) {
   const entries = [...input.activity]
   const live = assembleWatchSources({
-    hosts: input.hosts,
+    hosts: [...input.hosts].flatMap((host) =>
+      host.client ? [{ hostId: host.hostId, client: host.client }] : []
+    ),
     rows: input.rows,
     prompts: input.prompts,
     feed: input.feed

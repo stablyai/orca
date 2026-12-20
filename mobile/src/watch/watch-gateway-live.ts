@@ -30,7 +30,7 @@ import { boundWatchThreadPage, readWatchThreadHistory } from './watch-thread-his
 import { sendWatchItemReply } from './watch-item-reply'
 import { controlWatchAgent } from './watch-agent-control'
 
-export type WatchLiveHost = WatchHost & { client: RpcClient }
+export type WatchLiveHost = WatchHost & { client?: RpcClient }
 
 export function startWatchGateway(options: {
   now?: () => number
@@ -160,7 +160,7 @@ export function startWatchGateway(options: {
     controller.handleCommand(command)
   )
 
-  function watchHost(host: WatchLiveHost): () => void {
+  function watchHost(host: WatchHost & { client: RpcClient }): () => void {
     let stopped = false
     let refreshQueued = false
     let refreshing = false
@@ -258,6 +258,16 @@ export function startWatchGateway(options: {
     )
   })
 
+  function clearHostState(hostId: string) {
+    stops.get(hostId)?.()
+    stops.delete(hostId)
+    rows.delete(hostId)
+    prompts.delete(hostId)
+    usage.delete(hostId)
+    activity.delete(hostId)
+    worktreesReady.delete(hostId)
+  }
+
   return {
     setHosts(next: readonly WatchLiveHost[]) {
       const seen = new Set<string>()
@@ -266,25 +276,18 @@ export function startWatchGateway(options: {
         const previous = hosts.get(host.hostId)
         hosts.set(host.hostId, host)
         if (previous?.client !== host.client) {
-          stops.get(host.hostId)?.()
-          rows.delete(host.hostId)
-          prompts.delete(host.hostId)
-          usage.delete(host.hostId)
-          activity.delete(host.hostId)
-          worktreesReady.delete(host.hostId)
-          stops.set(host.hostId, watchHost(host))
+          clearHostState(host.hostId)
+          if (host.client) {
+            stops.set(host.hostId, watchHost({ ...host, client: host.client }))
+          }
+        } else if (previous?.connection !== host.connection || previous?.name !== host.name) {
+          controller.publish()
         }
       }
       for (const hostId of hosts.keys()) {
         if (!seen.has(hostId)) {
-          stops.get(hostId)?.()
-          stops.delete(hostId)
+          clearHostState(hostId)
           hosts.delete(hostId)
-          rows.delete(hostId)
-          prompts.delete(hostId)
-          activity.delete(hostId)
-          usage.delete(hostId)
-          worktreesReady.delete(hostId)
           feed = feed.filter((item) => item.hostId !== hostId)
         }
       }

@@ -356,7 +356,7 @@ export const searchNoMatch = defineFixture({
 
 export const expandedPage = defineFixture({
   width: 520,
-  render: () => <SidebarShell activeSectionId="experimental" />
+  render: () => <SidebarShell activeSectionId="advanced" />
 })
 
 function assertNoBotRows(frame: HTMLElement): void {

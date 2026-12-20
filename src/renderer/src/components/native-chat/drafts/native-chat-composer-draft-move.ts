@@ -13,6 +13,7 @@ import type {
   NativeChatComposerDraftOwner
 } from './native-chat-composer-draft-storage'
 import { moveNativeChatPendingAttachments } from '../attachments/chips/native-chat-pending-attachment-cache'
+import { moveDictationDraft } from '../../dictation/dictation-composer-registry'
 import { nativeChatPastedTextOperations } from '../paste/native-chat-pasted-text-reference'
 import {
   moveNativeChatStagedFiles,
@@ -32,6 +33,7 @@ export function moveNativeChatComposerDraft(
   const source = readNativeChatComposerDraft(sourceScope)
   moveNativeChatStagedFiles(sourceScope, destinationScope)
   moveNativeChatPendingAttachments(sourceScope, destinationScope)
+  moveDictationDraft(sourceScope, destinationScope)
   for (const operation of nativeChatPastedTextOperations.values()) {
     if (operation.scopeKey === sourceScope) {
       operation.scopeKey = destinationScope

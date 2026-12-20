@@ -34,6 +34,7 @@ import {
   resolveKeyedFolderWorkspace,
   type WorkspaceSelectorOptions
 } from '../workspaces/catalog/workspace-selector-candidates'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import { isFloatingWorkspaceSelector } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
 
@@ -218,7 +219,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
         // Background work holds with Start, before any physical folder check.
         const blocked = await blockedWslDistroForPath(workspace.folderPath)
         if (blocked?.state === 'offline') {
-          throw new WslBridgeOfflineError(blocked.distro)
+          throw new WslBridgeOfflineError(blocked.distro, blocked.drive)
         }
         if (blocked) {
           throw new Error(wslDistroHoldMessage(blocked.distro, blocked.state))
@@ -267,6 +268,9 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   }
 
   protected async resolveEmulatorWorkspaceId(selector: string): Promise<string> {
+    if (isFloatingWorkspaceSelector(selector)) {
+      return FLOATING_TERMINAL_WORKTREE_ID
+    }
     const key = selector.startsWith('id:') ? selector.slice(3) : selector
     const parsed = parseWorkspaceKey(key)
     // Emulator association needs a unique folder identity, not a physical launch host.

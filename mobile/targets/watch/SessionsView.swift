@@ -8,22 +8,14 @@ struct SessionsView: View {
     let sessions = model.lists.sessions
     VStack(spacing: 0) {
       WatchPageHeader(model: model, title: "Sessions", symbol: "bubble.left.and.bubble.right")
-      if model.snapshot == nil {
-        VStack(spacing: 8) {
-          Text("Open Orca on iPhone")
-            .font(.headline)
-            .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else if model.snapshot?.hosts.isEmpty == true {
-        Text("Connect a computer in Orca on iPhone")
-          .font(.headline)
-          .multilineTextAlignment(.center)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else if sessions.isEmpty {
-        Text("No sessions")
-          .foregroundStyle(palette.mutedForeground)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      if let empty = model.emptyState {
+        WatchEmptyState(
+          title: empty.title,
+          symbol: model.snapshot == nil
+            ? "iphone"
+            : (WatchHostAvailability.of(model.snapshot) == .connected ? "bubble.left.and.bubble.right" : "wifi.slash"),
+          detail: empty.detail
+        )
       } else {
         WatchOrderedList(rows: sessions, id: \.key) { session in
           NavigationLink {

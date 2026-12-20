@@ -1,11 +1,17 @@
-import { describe, expect, it } from 'vitest'
-import type { WatchHost } from './watch-contract'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
+vi.mock('expo-notifications', () => ({}))
+vi.mock('../host-credentials/pairing-keychain', () => ({}))
+
+import type { WatchHost, WatchSnapshot } from './watch-contract'
 import {
   createWatchGatewayController,
   watchSendOutcomeFromHost,
   type WatchGatewayHandlers,
   type WatchSendOutcome
 } from './watch-gateway'
+import { startWatchGateway } from './watch-gateway-live'
 import type { WatchSnapshotChat, WatchSnapshotTerminal } from './watch-snapshot'
 
 function chat(): WatchSnapshotChat {
@@ -466,5 +472,26 @@ describe('watch command routing', () => {
         sessionKey: 'host-2|chat|session-1'
       })
     ).toEqual({ v: 1, id: 'other', ok: false, reason: 'not_found' })
+  })
+
+  it('publishes offline paired hosts even when no RPC client is open', () => {
+    const pushed: WatchSnapshot[] = []
+    const gateway = startWatchGateway({
+      now: () => 50_000,
+      push: (snapshot) => pushed.push(snapshot),
+      sendReply: () => {},
+      subscribeCommands: () => () => {},
+      openSession: () => {}
+    })
+    try {
+      gateway.setHosts([{ hostId: 'host-1', name: 'MacBook', connection: 'offline' }])
+      expect(pushed).toHaveLength(1)
+      expect(pushed[0]?.hosts).toEqual([
+        { hostId: 'host-1', name: 'MacBook', connection: 'offline' }
+      ])
+      expect(pushed[0]?.sessions).toEqual([])
+    } finally {
+      gateway.stop()
+    }
   })
 })

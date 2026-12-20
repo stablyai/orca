@@ -12,7 +12,7 @@ struct StatusLine: View {
       if let line = phase ?? reachability {
         HStack(spacing: 4) {
           if phase == nil {
-            Image(systemName: "iphone.slash")
+            Image(systemName: reachability == "iPhone not reachable" ? "iphone.slash" : "wifi.slash")
               .accessibilityHidden(true)
           }
           Text(line)
