@@ -83,6 +83,7 @@ export function useHostTerminalLayoutReconciliation({
     }
     let requestedPaneId: number | null = null
     let ownSplitPaneId: number | null = null
+    let ownSplitSourceLeafIds: readonly string[] = []
     const insertPanes = (): boolean => {
       let appliedInsertion = false
       for (const insertion of insertions) {
@@ -114,6 +115,7 @@ export function useHostTerminalLayoutReconciliation({
             requestedPaneId = createdPane.id
           } else if (takeOwnSplitPane(tabId, insertion.sourceLeafIds)) {
             ownSplitPaneId = createdPane.id
+            ownSplitSourceLeafIds = insertion.sourceLeafIds
           }
         }
       }
@@ -141,13 +143,19 @@ export function useHostTerminalLayoutReconciliation({
       persistLayoutSnapshot()
     }
     // Why re-activate: a later pane of the same frame may have taken the activation from the user's own
-    // split; the frame's active leaf is the pre-split one.
+    // split; the frame's active leaf is the pre-split one. A frame whose active leaf is another pane means
+    // the user moved there before the frame arrived: keep it, as in a frame without an own split.
+    const ownSplitActivePaneId =
+      ownSplitPaneId !== null && ownSplitSourceLeafIds.includes(restoredLayout.activeLeafId ?? '')
+        ? ownSplitPaneId
+        : null
     const activePaneId = restoredLayout.activeLeafId
       ? manager.getNumericIdForLeaf(restoredLayout.activeLeafId)
       : null
     const fallbackActivePaneId = manager.getActivePane()?.id ?? manager.getPanes()[0]?.id ?? null
     // The server frame can still carry this client's selection from before its drop or split.
-    const nextActivePaneId = requestedPaneId ?? ownSplitPaneId ?? activePaneId ?? fallbackActivePaneId
+    const nextActivePaneId =
+      requestedPaneId ?? ownSplitActivePaneId ?? activePaneId ?? fallbackActivePaneId
     if (nextActivePaneId !== null) {
       manager.setActivePane(nextActivePaneId, { focus: isActive })
     }

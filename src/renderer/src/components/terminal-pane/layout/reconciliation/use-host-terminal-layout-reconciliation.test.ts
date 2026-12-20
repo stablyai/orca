@@ -30,6 +30,7 @@ const { expectOwnSplitPane } =
 const LEAF_A = '11111111-1111-4111-8111-111111111111'
 const LEAF_B = '22222222-2222-4222-8222-222222222222'
 const LEAF_C = '33333333-3333-4333-8333-333333333333'
+const LEAF_D = '44444444-4444-4444-8444-444444444444'
 const TAB = 'tab-1'
 
 const userPane: TerminalLayoutSnapshot = {
@@ -71,6 +72,28 @@ const splitFrameWithForeignPane: TerminalLayoutSnapshot = {
     [LEAF_A]: 'remote:server-1@@pty-a',
     [LEAF_B]: 'remote:server-1@@pty-b',
     [LEAF_C]: 'remote:server-1@@pty-c'
+  }
+}
+
+/** The frame of the user's own split once they had already moved to another of their panes; it keeps that pane active. */
+const ownSplitFrameAfterUserMoved: TerminalLayoutSnapshot = {
+  root: {
+    type: 'split',
+    direction: 'vertical',
+    first: {
+      type: 'split',
+      direction: 'vertical',
+      first: { type: 'leaf', leafId: LEAF_A },
+      second: { type: 'leaf', leafId: LEAF_B }
+    },
+    second: { type: 'leaf', leafId: LEAF_D }
+  },
+  activeLeafId: LEAF_D,
+  expandedLeafId: null,
+  ptyIdsByLeafId: {
+    [LEAF_A]: 'remote:server-1@@pty-a',
+    [LEAF_B]: 'remote:server-1@@pty-b',
+    [LEAF_D]: 'remote:server-1@@pty-d'
   }
 }
 
@@ -146,5 +169,20 @@ describe('panes a paired server adds to the tab the user is typing in', () => {
     expect(manager.getPanes().map((pane) => pane.leafId)).toEqual([LEAF_A, LEAF_B, LEAF_C])
     expect(manager.getActivePane()?.leafId).toBe(LEAF_B)
     expect(typingIn()).toBe(LEAF_B)
+  })
+
+  it("keeps the pane the user moved to active when their own split's frame arrives after", () => {
+    const paneD = manager.splitPane(manager.getPanes()[0].id, 'horizontal', { leafId: LEAF_D })
+    if (paneD === null) {
+      throw new Error('the second pane was not created')
+    }
+    expectOwnSplitPane(TAB, LEAF_A)
+    manager.setActivePane(paneD.id)
+
+    mountTab()(ownSplitFrameAfterUserMoved)
+
+    expect(manager.getPanes().map((pane) => pane.leafId)).toEqual([LEAF_A, LEAF_D, LEAF_B])
+    expect(manager.getActivePane()?.leafId).toBe(LEAF_D)
+    expect(typingIn()).toBe(LEAF_D)
   })
 })
