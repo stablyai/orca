@@ -9,6 +9,9 @@ import {
   removeInstalledPlugin
 } from './plugin-install'
 import { PluginService } from '../plugin-service'
+import { PluginMarketplaceInstaller } from '../catalog/plugin-marketplace-installer'
+import { PluginMarketplaceService } from '../catalog/plugin-marketplace-service'
+import { updatePluginFromCli } from '../cli/plugin-cli-update'
 import { listPluginsForClients } from '../discovery/plugin-client-list'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
 import { installStagedPluginTree } from './plugin-install-staging'
@@ -272,6 +275,52 @@ describe('installPluginFromLocalPath', () => {
   })
 })
 
+describe('updatePluginFromCli', () => {
+  it('refuses to install a different plugin when an update source changes its id', async () => {
+    const userDataPath = await tempRoot('orca-plugin-update-')
+    const sourcePath = await tempRoot('orca-plugin-source-')
+    const pluginsDir = join(userDataPath, 'plugins')
+    const hostVersion = '1.4.0'
+    await writePluginSource(sourcePath)
+    const installed = await installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion })
+    expect(installed).toMatchObject({ ok: true, pluginKey: 'samples.demo' })
+    const before = await readPluginLockfile(pluginsDir)
+    await writePluginSource(sourcePath, { id: 'other' })
+
+    const service = new PluginService({
+      userDataPath,
+      hostVersion,
+      isPluginSystemEnabled: () => true,
+      getDisabledPlugins: () => [],
+      getPluginConsents: () => ({}),
+      getDevPluginPaths: () => []
+    })
+    const marketplace = new PluginMarketplaceService({ pluginsDataDir: userDataPath })
+    const installer = new PluginMarketplaceInstaller({
+      userDataPath,
+      hostVersion,
+      marketplace,
+      revokeConsent: () => async () => {}
+    })
+    try {
+      await service.initialize()
+      const deps = {
+        service,
+        catalogs: { marketplace, installer },
+        applyConsent: async () => {},
+        executionHost: 'local',
+        caller: undefined
+      }
+      await expect(updatePluginFromCli(deps, 'samples.demo', undefined)).rejects.toThrow(
+        /samples\.demo.*samples\.other/
+      )
+      expect(await readPluginLockfile(pluginsDir)).toEqual(before)
+    } finally {
+      await service.dispose()
+    }
+  })
+})
+
 describe('removeInstalledPlugin', () => {
   it('blocks development folders under team rules and keeps the installed required plugin discoverable', async () => {
     const userDataPath = await tempRoot('orca-dev-policy-')
@@ -516,5 +565,33 @@ describe('removeInstalledPlugin', () => {
     })
     expect(observed).toEqual(['installed'])
     await expect(readFile(join(pluginsDir, key, 'content'))).rejects.toThrow()
+  })
+
+  it('recovers plugin lockfile in memory without mutating disk when persistRecovery is false', async () => {
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    const lockPath = join(pluginsDir, 'plugins.lock.json')
+    const staleLock = JSON.stringify(
+      {
+        version: 1,
+        plugins: {
+          'samples.missing': {
+            pluginKey: 'samples.missing',
+            version: '1.0.0',
+            source: { kind: 'local-path', path: '/tmp/missing' },
+            resolvedCommit: null,
+            contentHash: 'a'.repeat(64),
+            consentFingerprint: 'fp',
+            installedAt: 1
+          }
+        }
+      },
+      null,
+      2
+    )
+    await writeFile(lockPath, staleLock)
+
+    const recovered = await readPluginLockfile(pluginsDir, { persistRecovery: false })
+    expect(recovered).toEqual({ version: 1, plugins: {} })
+    await expect(readFile(lockPath, 'utf8')).resolves.toBe(staleLock)
   })
 })

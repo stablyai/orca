@@ -136,6 +136,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
           pairingRevision: pairingRevision(environment),
           runtimeId: environment.runtimeId,
           ...(environment.pairedDeviceId ? { pairedDeviceId: environment.pairedDeviceId } : {}),
+          ...(environment.installationId ? { installationId: environment.installationId } : {}),
           ...desktopWslHostFlags(relayableById.get(environment.id)?.reach ?? null)
         })),
         statusByEnvironmentId

@@ -106,6 +106,7 @@ on:
       - 'config/scripts/mobile-web/check-entry/run-mobile-ci-tests.mjs'
       # Mobile typechecks run through the root compiler selection.
       - 'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
+      - 'config/scripts/typecheck/project-execution/bun-typecheck-cache.mjs'
       - 'config/scripts/typecheck/project-execution/tsrs-typecheck-compiler.mjs'
       - 'config/scripts/tool-invocation/pinned-bun-executable.mjs'
       - 'config/oxlint-code-quality-native-plugins.json'
@@ -227,6 +228,7 @@ on:
       - 'config/mobile-ci.vitest.config.mjs'
       - 'config/scripts/mobile-web/check-entry/run-mobile-ci-tests.mjs'
       - 'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
+      - 'config/scripts/typecheck/project-execution/bun-typecheck-cache.mjs'
       - 'config/scripts/typecheck/project-execution/tsrs-typecheck-compiler.mjs'
       - 'config/scripts/tool-invocation/pinned-bun-executable.mjs'
       - 'config/.bun-version'

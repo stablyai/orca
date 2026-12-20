@@ -281,6 +281,41 @@ describe('useNewWorkspaceRepositories default-host selection (STA-25557)', () =>
     expect(harness.catalog().selectedRepo?.id).toBe('repo-a-local')
   })
 
+  it('keeps a manual target across a missing listing, even with a same-id desktop copy', async () => {
+    const serverId = 'runtime:build'
+    const desktopRepo = makeRepo('app', 'app')
+    const serverRepo = makeRepo('app', 'app', serverId)
+    const harness = mountModalHooks({
+      hostId: nextHostId(),
+      desktopClient: createFakeRpcClient(),
+      cachedDesktopRepos: [desktopRepo]
+    })
+    await harness.mount()
+
+    async function listServer() {
+      const server = createFakeRpcClient()
+      await harness.updateServerClients(new Map([[serverId, server]]))
+      const request = server.requests.find((req) => req.method === 'repo.list')!
+      await act(async () => {
+        request.resolve(rpcSuccess('server-repos', { repos: [serverRepo] }))
+        await flushBridge()
+      })
+    }
+
+    await listServer()
+    await act(async () => harness.catalog().setSelectedRepo(serverRepo))
+    expect(harness.catalog().selectedRepo?.executionHostId).toBe(serverId)
+    await harness.updateServerClients(new Map())
+    expect(harness.catalog().selectedRepo).toBeNull()
+    await listServer()
+    expect(harness.catalog().selectedRepo?.executionHostId).toBe(serverId)
+
+    await harness.updateServerClients(new Map())
+    await act(async () => harness.catalog().setSelectedRepo(desktopRepo))
+    await listServer()
+    expect(harness.catalog().selectedRepo).toEqual(desktopRepo)
+  })
+
   it('does not yank back to a default server after it drops mid-form and reconnects', async () => {
     const hostId = nextHostId()
     const serverHostId: ExecutionHostId = 'runtime:srv-1'
