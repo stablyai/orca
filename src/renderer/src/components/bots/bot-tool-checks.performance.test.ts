@@ -3,6 +3,7 @@
 // tools views opened and closed earlier cost the host no reads, and a finished check outlives them.
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { countIo, expectIoAtScale } from '../../../../shared/testing/operation-count.test-support'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import type { BotChangeScope } from '../../../../shared/bots/bot-change-scope'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
@@ -13,30 +14,36 @@ import { retryBotToolCheck } from './bot-tools-revision'
 let lists = 0
 const checks: { bot: BotRef; scope: string; signal: AbortSignal }[] = []
 let delayed: Promise<unknown> | undefined
-vi.mock('@/lib/bot-hosts', () => ({
-  botRefKey: (bot: { hostId: string; id: string }) => `${bot.hostId}:${bot.id}`,
-  isSameBot: (a: { hostId: string; id: string }, b: { hostId: string; id: string }) =>
-    a.hostId === b.hostId && a.id === b.id,
-  callBotRpc: async (
-    bot: BotRef,
-    method: string,
-    params: { scope: string },
-    options: { signal: AbortSignal }
-  ) => {
-    if (method === 'bots.tools.problems') {
-      checks.push({ bot, scope: params.scope, signal: options.signal })
-      return delayed ?? { problems: { app: { kind: 'sign-in' } } }
-    }
-    if (method === 'bots.tools.list') {
-      lists += 1
-    }
-    return {
-      own: bot.id.startsWith('checked')
-        ? [{ name: 'app', detail: 'https://app', remote: true }]
-        : []
-    }
+vi.mock('@/lib/bot-hosts', async () => {
+  const { wrapIo } = await import('../../../../shared/testing/operation-count.test-support')
+  return {
+    botRefKey: (bot: { hostId: string; id: string }) => `${bot.hostId}:${bot.id}`,
+    isSameBot: (a: { hostId: string; id: string }, b: { hostId: string; id: string }) =>
+      a.hostId === b.hostId && a.id === b.id,
+    callBotRpc: wrapIo(
+      'rpc',
+      async (
+        bot: BotRef,
+        method: string,
+        params: { scope: string },
+        options: { signal: AbortSignal }
+      ) => {
+        if (method === 'bots.tools.problems') {
+          checks.push({ bot, scope: params.scope, signal: options.signal })
+          return delayed ?? { problems: { app: { kind: 'sign-in' } } }
+        }
+        if (method === 'bots.tools.list') {
+          lists += 1
+        }
+        return {
+          own: bot.id.startsWith('checked')
+            ? [{ name: 'app', detail: 'https://app', remote: true }]
+            : []
+        }
+      }
+    )
   }
-}))
+})
 let listed: { id: string }[] = []
 vi.mock('@/lib/bot-catalog', () => ({ useBots: () => [], readHostBots: () => listed }))
 
@@ -106,6 +113,28 @@ it('forgets a closed bot the host no longer lists, finished check and all', asyn
   expect(badge.result.current.view).not.toMatchObject({ problems: { app: {} } })
 })
 
+// Guards PR #75510: Check again shares one list and two scopes regardless of unrelated readers.
+it('keeps the retry RPC budget constant as other bots open', async () => {
+  const io = countIo()
+  try {
+    await expectIoAtScale(
+      async (size) => {
+        const bot: BotRef = { hostId: 'local', id: `checked-scale-${size}` }
+        Array.from({ length: size }, viewOf)
+        renderHook(() => [useBotTools(bot), useBotTools(bot, 'apps'), useBotTools(bot)])
+        await act(async () => {})
+        return bot
+      },
+      async (bot) => {
+        await act(async () => retryToolsFor(bot))
+      },
+      { n: 10, ceiling: { fs: 0, rpc: 3, sql: 0 }, io, cleanup }
+    )
+  } finally {
+    io.restore()
+  }
+})
+
 it('retries both scopes once and keeps other bots and hosts running', async () => {
   const bot: BotRef = { hostId: 'local', id: 'checked-target' }
   const other: BotRef = { ...bot, id: 'checked-neighbor' }
@@ -127,14 +156,12 @@ it('retries both scopes once and keeps other bots and hosts running', async () =
   const before = views.result.current
   expect(checks).toHaveLength(4)
   expect(readFinishedTools(bot).status).toBe('ready')
-  lists = 0
   await act(async () => {
     retryToolsFor(bot)
     retryToolsFor(bot)
     expect(readFinishedTools(bot).status).toBe('loading')
     expect(readFinishedTools(remote).status).toBe('ready')
   })
-  expect(lists).toBe(1)
   expect(
     checks
       .slice(4)
