@@ -2830,7 +2830,6 @@
       "add": "추가"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "모바일에서 {{name}} 사용 불가",
       "loadFolderFailed": "폴더를 불러올 수 없습니다.",
       "loadedOfTotal": "{{total}}개 중 {{loaded}}개",
       "loading": "로드 중…",

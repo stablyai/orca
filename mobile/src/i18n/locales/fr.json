@@ -2905,7 +2905,6 @@
       "add": "Ajouter"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} indisponible sur mobile",
       "loadFolderFailed": "Impossible de charger le dossier",
       "loadedOfTotal": "{{loaded}} sur {{total}}",
       "loading": "Chargement…",

@@ -69,7 +69,10 @@ export function NativeChatLinkPeek({
         )
       : null
   }, [href, opener])
-  const urlBody = useUrlPeekBody(filePath ? undefined : href, githubFallback, githubFailedFallback)
+  const urlBody = useUrlPeekBody(filePath ? undefined : href, {
+    githubFallback,
+    githubFailedFallback
+  })
   const body =
     opener && filePath ? <FileDestinationBody opener={opener} filePath={filePath} /> : urlBody
   if (!body && !imageFile) {

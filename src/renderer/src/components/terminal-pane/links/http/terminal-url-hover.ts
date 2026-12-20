@@ -2,6 +2,7 @@ import type { ILink, Terminal } from '@xterm/xterm'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export type TerminalUrlPreview = {
+  contentRef: React.RefObject<HTMLDivElement | null>
   href: string
   hostId: ExecutionHostId
   runtimeEnvironmentId: string | null

@@ -3035,6 +3035,10 @@
           "bots": "bots",
           "items": "éléments"
         }
+      },
+      "threadsView": {
+        "title": "Vue des fils",
+        "description": "Afficher dans la barre latérale les conversations avec les agents de tous les espaces de travail."
       }
     },
     "recoverServer": {
@@ -4766,7 +4770,6 @@
         "ba8e329d92": "Ne plus marquer comme consulté",
         "3f79ffc8b7": "Ouvrez les détails de la PR pour voir les reviewers actuels.",
         "5c1c973855": "Retirer le reviewer",
-        "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque.",
         "timeline": {
           "someone": "quelqu'un",
           "activity": "Activité",
@@ -4877,7 +4880,6 @@
         "3a051b8ade": "Élément de travail",
         "32f8bef818": "Aucune sortie de log.",
         "4168eb2c51": "Résoudre",
-        "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque.",
         "gitlabActionFailed": "L'action GitLab a échoué.",
         "approvalsRemainingOfRequired_one": "Il reste {{count}} approbation sur les {{required}} requises",
         "approvalsRemainingOfRequired_other": "Il reste {{count}} approbations sur les {{required}} requises",
@@ -4910,8 +4912,7 @@
         "fa132c8aed": "Échec de l'ajout du commentaire.",
         "ea21952aa3": "Échec de la mise à jour du ticket Jira.",
         "666cfdd835": "Inconnu",
-        "ef21405c6d": "Ticket Jira",
-        "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque."
+        "ef21405c6d": "Ticket Jira"
       },
       "Landing": {
         "f9eaa9e12d": "Ajouter un projet",
@@ -5033,7 +5034,6 @@
         "39883467f4": "Ticket Linear",
         "fda549766e": "{{value0}} pour commenter",
         "d71cd3003e": "+ Assigné",
-        "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque.",
         "openAttachedWorkspace": "Ouvrir l'espace de travail associé à l'issue",
         "openWorkspace": "Ouvrir l'espace de travail",
         "moreWorkspaceActions": "Plus d'actions d'espace de travail pour l'issue",
@@ -5259,7 +5259,6 @@
         "19628e058d": "Échec de l'ajout du commentaire de review.",
         "56ec6eafb7": "Ouvrez les détails de la PR pour voir les reviewers actuels.",
         "7f964a365a": "Retirer le reviewer",
-        "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque.",
         "checkActionRequiredHint": "Nécessite une action manuelle sur GitHub (par exemple, approuver l'exécution) pour débloquer le merge.",
         "6b1d5ee3e4": "Aucun détail en ligne n'est disponible pour cette vérification.",
         "e04c027d98": "Échec du chargement des détails de la vérification.",
@@ -5966,8 +5965,7 @@
                 "c3e829b4d9": "Enregistrer",
                 "463d030ae4": "Supprimer",
                 "8564f58542": "Édition",
-                "5f104bf855": "Aucun commentaire pour le moment.",
-                "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque."
+                "5f104bf855": "Aucun commentaire pour le moment."
               },
               "LabelsEditor": {
                 "34dd57d6c8": "Chargement…",
@@ -19482,7 +19480,6 @@
                 "agent": {
                   "setup": {
                     "state": {
-                      "35dea1ae12": "Le contrôle des agents est prêt.",
                       "c94ff11e91": "Impossible de revérifier l'état de la configuration.",
                       "skillNotInstalled": "La skill Orca CLI n'est pas encore installée."
                     }
@@ -20439,7 +20436,6 @@
             "2b3ce6d394": "Annuler",
             "e05063cfc1": "Ligne {{value0}}",
             "c845170b3b": "Lignes {{value0}}-{{value1}}",
-            "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque.",
             "f6c449191e": "Ajouter une note pour l'IA",
             "5fa4bfebaa": "Ajouter une note",
             "5e9b3d0c2e": "Ajout..."
@@ -27706,6 +27702,9 @@
       "botRemoved": "Bot supprimé",
       "botUnavailable": "Impossible de charger le bot",
       "workspaceRemoved": "Espace de travail source supprimé"
+    },
+    "threadsSplit": {
+      "resize": "Redimensionner la section des fils"
     }
   },
   "editor": {
@@ -28046,6 +28045,8 @@
       },
       "enableSourceControlAi": "Activez l’IA du contrôle de code source dans Paramètres -> Git.",
       "chooseBaseBranch": "Choisissez une branche de base avant de générer.",
+      "savedDraftRepo": "Le brouillon précédent a été enregistré pour ce dépôt.",
+      "savedDraftGlobal": "Le brouillon précédent a été enregistré comme valeur par défaut globale.",
       "savedCommitRecipeRepo": "Recette de message de commit enregistrée pour ce dépôt.",
       "savedCommitRecipeGlobal": "Recette de message de commit enregistrée comme valeur par défaut globale.",
       "savedReviewRecipeRepo": "Recette de revue hébergée enregistrée pour ce dépôt.",
@@ -30212,6 +30213,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "Orca exécute Git sous Windows pour ce projet. Les terminaux et les agents s'exécutent toujours dans {{distro}}.",
+    "convertedWslWorktrees": "Git for Windows ne peut pas lire ces espaces de travail, liés par Git dans WSL : {{paths}}. Sélectionnez « Réparer » pour les faire pointer vers des chemins Windows : ceux sur le même lecteur que le projet continuent de fonctionner avec git dans les terminaux WSL, et ceux sur un autre lecteur ne fonctionnent ensuite qu’avec Git for Windows. Le nettoyage des worktrees de Git dans WSL peut ensuite les supprimer. Ou supprimez-en un avec git worktree remove dans un terminal WSL.",
     "checkFailed": "Orca n'a pas pu vérifier ce projet.",
     "convertFailed": "Orca n'a pas pu changer de Git.",
     "description": "Ce projet se trouve sur un lecteur Windows, où Git dans WSL est lent et ne voit pas les modifications faites sous Windows. Utilisez plutôt Git pour Windows ; les terminaux et les agents restent dans {{distro}}.",
@@ -30297,7 +30299,8 @@
     },
     "offline": {
       "wslWorktrees": "WSL Git a créé ces espaces de travail hors d’un lecteur Windows, donc Git pour Windows ne peut pas les utiliser : {{paths}}. Vous pouvez retirer ce projet d’Orca. Vos fichiers restent où ils sont.",
-      "projectSplit": "Ce projet contient aussi un dépôt qui n’est pas sur un lecteur Windows, donc Orca ne peut pas l’ouvrir à {{drivePath}}. Vous pouvez le retirer d’Orca. Vos fichiers restent où ils sont.",
+      "projectSplit": "Ce projet contient aussi un autre dépôt qu’Orca ne peut pas ouvrir avec lui à {{drivePath}}. Vous pouvez retirer le projet d’Orca. Vos fichiers restent où ils sont.",
+      "projectSplitNamed": "Orca ne peut pas ouvrir tout ce projet à {{drivePath}}. Il contient aussi {{paths}}, qu’Orca n’ouvre pas via {{distro}}. Retirez d’abord d’Orca ce qui est listé pour ouvrir le reste à {{drivePath}}, ou retirez ce projet. Vos fichiers restent où ils sont.",
       "mixed": "Certains dossiers de ce projet sont dans WSL, pas sur un lecteur Windows, donc Orca ne peut pas l’ouvrir à {{drivePath}}. Vous pouvez le retirer d’Orca. Vos fichiers restent où ils sont.",
       "notDriveMount": "Dans {{distro}}, ce dossier n’est pas monté depuis {{drivePath}}, donc Orca ne peut pas l’y ouvrir. Vous pouvez le retirer d’Orca. Vos fichiers restent où ils sont."
     },
@@ -36657,7 +36660,55 @@
     "folderLinkUpdateRequired": "Mettez à jour Orca sur cet hôte pour lier des projets de dossier."
   },
   "forms": {
+    "commentLeadingWhitespace": "Supprimez les espaces ou les lignes vides en trop au début du commentaire.",
+    "positiveInteger": "Saisissez un nombre entier supérieur à zéro.",
     "required": "Ce champ est obligatoire.",
     "port": "Saisissez un port entre 1 et 65535."
+  },
+  "threads": {
+    "untitled": "Nouveau fil",
+    "error": "Impossible de démarrer le fil",
+    "reopenError": "Impossible de rouvrir le fil",
+    "new": "Nouveau fil",
+    "title": "Fils",
+    "expand": "Développer les fils",
+    "collapse": "Réduire les fils",
+    "reopen": "Rouvrir le fil",
+    "markDone": "Marquer comme terminé",
+    "delete": "Supprimer le fil",
+    "deleteTitle": "Supprimer le fil « {{title}} » ?",
+    "deleteClosed": "Le fil sera retiré de la barre latérale. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
+    "deleteOpen": "Le volet sera fermé, tout agent en cours sera arrêté et le fil sera retiré de la barre latérale. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
+    "changed": "Le fil a changé. Réessayez.",
+    "stopUnconfirmed": "Impossible de confirmer l’arrêt de l’agent. Réessayez de supprimer le fil.",
+    "closeError": "Impossible de fermer le fil.",
+    "deleteError": "Impossible de supprimer le fil.",
+    "doneError": "Impossible d’enregistrer l’état du fil.",
+    "closed": "Fermé",
+    "open": "Ouvert",
+    "done": "Terminés",
+    "location": "Nouveau fil dans…",
+    "search": "Rechercher un espace de travail…",
+    "noMatch": "Aucun espace de travail correspondant",
+    "home": "Accueil",
+    "currentLabel": "Actuel",
+    "noResume": "Cet agent de terminal n’a fourni aucune conversation pouvant être reprise.",
+    "findOlder": "Rechercher dans tout l’historique des sessions ?",
+    "findOlderDescription": "Ce fil ne figure pas dans les résultats récents. La recherche dans toutes les sessions de son hôte peut prendre du temps.",
+    "findAll": "Rechercher dans toutes les sessions",
+    "missing": "Cette conversation n’est pas disponible dans l’historique des sessions.",
+    "unavailable": "Cet espace de travail est indisponible. Choisissez-en un autre.",
+    "loading": "Attendez le chargement des paramètres, puis réessayez.",
+    "host": "L’accueil n’est pas disponible sur cet hôte. Démarrez le fil dans un espace de travail ouvert.",
+    "homeError": "Impossible d’ouvrir l’accueil.",
+    "noAgent": "Pour démarrer un fil, choisissez un agent par défaut disponible dans les paramètres.",
+    "moved": "L’hôte de l’espace de travail a changé. Réessayez.",
+    "display": "Affichage des fils",
+    "projectBadge": "Badge du projet",
+    "workspaceName": "Nom de l’espace de travail",
+    "projectName": "Nom du projet",
+    "agentIcon": "Icône de l’agent",
+    "timestamp": "Heure de la dernière activité",
+    "status": "Indicateur d’état"
   }
 }

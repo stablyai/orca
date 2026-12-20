@@ -2326,6 +2326,10 @@
           "bots": "봇",
           "items": "항목"
         }
+      },
+      "threadsView": {
+        "title": "스레드 보기",
+        "description": "여러 워크스페이스의 에이전트 대화를 사이드바에 표시합니다."
       }
     },
     "recoverServer": {
@@ -4027,7 +4031,6 @@
         "ba8e329d92": "본 것으로 표시 해제",
         "3f79ffc8b7": "현재 리뷰어를 보려면 PR 세부 정보를 엽니다.",
         "5c1c973855": "리뷰어 삭제",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
         "timeline": {
           "someone": "누군가",
           "activity": "활동",
@@ -4136,7 +4139,6 @@
         "3a051b8ade": "작업 항목",
         "32f8bef818": "로그 출력이 없습니다.",
         "4168eb2c51": "해결",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
         "gitlabActionFailed": "GitLab 작업이 실패했습니다.",
         "approvalsRemainingOfRequired_one": "필요한 승인 {{required}}개 중 {{count}}개 남음",
         "approvalsRemainingOfRequired_other": "필요한 승인 {{required}}개 중 {{count}}개 남음",
@@ -4167,8 +4169,7 @@
         "fa132c8aed": "댓글을 추가하지 못했습니다.",
         "ea21952aa3": "Jira 이슈를 업데이트하지 못했습니다.",
         "666cfdd835": "알 수 없음",
-        "ef21405c6d": "Jira 이슈",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다."
+        "ef21405c6d": "Jira 이슈"
       },
       "Landing": {
         "f9eaa9e12d": "프로젝트 추가",
@@ -4290,7 +4291,6 @@
         "39883467f4": "Linear 이슈",
         "fda549766e": "댓글을 달려면 {{value0}}",
         "d71cd3003e": "+ 담당자",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
         "openAttachedWorkspace": "이슈에 연결된 워크스페이스 열기",
         "openWorkspace": "워크스페이스 열기",
         "moreWorkspaceActions": "이슈 워크스페이스 작업 더 보기",
@@ -4513,7 +4513,6 @@
         "19628e058d": "리뷰 댓글을 추가하지 못했습니다.",
         "56ec6eafb7": "현재 리뷰어를 보려면 PR 세부 정보를 엽니다.",
         "7f964a365a": "리뷰어 삭제",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
         "checkActionRequiredHint": "병합 차단을 해제하려면 GitHub에서 수동 작업(예: 실행 승인)이 필요합니다.",
         "71a3c0f9d2": "워크스페이스 시작",
         "filesUnavailable": "변경된 파일을 불러오지 못했습니다.",
@@ -5212,8 +5211,7 @@
                 "c3e829b4d9": "저장",
                 "463d030ae4": "삭제",
                 "8564f58542": "편집",
-                "5f104bf855": "아직 댓글이 없습니다.",
-                "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다."
+                "5f104bf855": "아직 댓글이 없습니다."
               },
               "LabelsEditor": {
                 "34dd57d6c8": "로드 중…",
@@ -18533,7 +18531,6 @@
                 "agent": {
                   "setup": {
                     "state": {
-                      "35dea1ae12": "에이전트 제어가 준비되었습니다.",
                       "c94ff11e91": "설정 상태를 다시 확인할 수 없습니다.",
                       "skillNotInstalled": "Orca CLI 스킬이 아직 설치되지 않았습니다."
                     }
@@ -19478,7 +19475,6 @@
             "2b3ce6d394": "취소",
             "e05063cfc1": "{{value0}}줄",
             "c845170b3b": "{{value0}}-{{value1}}줄",
-            "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
             "f6c449191e": "AI에게 전달할 메모 추가",
             "5fa4bfebaa": "메모 추가",
             "5e9b3d0c2e": "추가 중..."
@@ -26987,6 +26983,9 @@
       "botRemoved": "봇 삭제됨",
       "botUnavailable": "봇을 불러올 수 없음",
       "workspaceRemoved": "원본 워크스페이스 제거됨"
+    },
+    "threadsSplit": {
+      "resize": "스레드 영역 높이 조절"
     }
   },
   "editor": {
@@ -27524,6 +27523,8 @@
       },
       "enableSourceControlAi": "설정 -> Git에서 소스 제어 AI를 활성화하세요.",
       "chooseBaseBranch": "생성하기 전에 기준 브랜치를 선택하세요.",
+      "savedDraftRepo": "이전 초안을 이 저장소에 저장했습니다.",
+      "savedDraftGlobal": "이전 초안을 전역 기본값으로 저장했습니다.",
       "savedCommitRecipeRepo": "이 저장소의 커밋 메시지 레시피를 저장했습니다.",
       "savedCommitRecipeGlobal": "커밋 메시지 레시피를 전역 기본값으로 저장했습니다.",
       "savedReviewRecipeRepo": "이 저장소의 호스팅 리뷰 레시피를 저장했습니다.",
@@ -29631,6 +29632,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "Orca가 이 프로젝트에서 Windows의 Git을 실행합니다. 터미널과 에이전트는 계속 {{distro}}에서 실행됩니다.",
+    "convertedWslWorktrees": "WSL Git이 연결한 다음 워크스페이스를 Git for Windows가 읽을 수 없습니다: {{paths}}. ‘복구’를 선택하면 Windows 경로를 가리키도록 바뀝니다. 프로젝트와 같은 드라이브에 있는 워크스페이스는 WSL 터미널의 git에서 계속 사용할 수 있고, 다른 드라이브에 있는 워크스페이스는 이후 Git for Windows에서만 사용할 수 있습니다. 이후 WSL Git 자체의 worktree 정리로 제거될 수 있습니다. 또는 WSL 터미널에서 git worktree remove로 제거하세요.",
     "checkFailed": "Orca가 이 프로젝트를 확인할 수 없습니다.",
     "convertFailed": "Orca가 Git을 전환할 수 없습니다.",
     "description": "이 프로젝트는 Windows 드라이브에 있어 WSL의 Git이 느리고 Windows에서 변경한 내용을 놓칩니다. 대신 Git for Windows를 사용하세요. 터미널과 에이전트는 {{distro}}에 그대로 남습니다.",
@@ -29716,7 +29718,8 @@
     },
     "offline": {
       "wslWorktrees": "WSL Git이 이 작업 공간을 Windows 드라이브 밖에 만들어 Git for Windows에서 사용할 수 없습니다: {{paths}}. 이 프로젝트는 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
-      "projectSplit": "이 프로젝트에는 Windows 드라이브에 없는 저장소도 있어 Orca가 {{drivePath}}에서 열 수 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
+      "projectSplit": "이 프로젝트에는 Orca가 함께 {{drivePath}}에서 열 수 없는 다른 저장소도 있습니다. 프로젝트를 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
+      "projectSplitNamed": "Orca가 이 프로젝트 전체를 {{drivePath}}에서 열 수 없습니다. Orca가 {{distro}}를 통해 열지 않는 {{paths}}도 포함되어 있습니다. 나머지를 {{drivePath}}에서 열려면 먼저 나열된 항목을 Orca에서 제거하거나, 이 프로젝트를 제거하세요. 파일은 그대로 남아 있습니다.",
       "mixed": "이 프로젝트의 일부 폴더가 Windows 드라이브가 아닌 WSL 안에 있어 Orca가 {{drivePath}}에서 열 수 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "notDriveMount": "{{distro}}에서 이 폴더는 {{drivePath}}에서 마운트되지 않아 Orca가 그곳에서 열 수 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다."
     },
@@ -35980,7 +35983,55 @@
     "folderLinkUpdateRequired": "폴더 프로젝트를 연결하려면 이 호스트의 Orca를 업데이트하세요."
   },
   "forms": {
+    "commentLeadingWhitespace": "댓글 시작 부분의 불필요한 공백이나 빈 줄을 삭제하세요.",
+    "positiveInteger": "0보다 큰 정수를 입력하세요.",
     "required": "필수 입력 항목입니다.",
     "port": "1에서 65535 사이의 포트 번호를 입력하세요."
+  },
+  "threads": {
+    "untitled": "새 스레드",
+    "error": "스레드를 시작할 수 없습니다",
+    "reopenError": "스레드를 다시 열 수 없습니다",
+    "new": "새 스레드",
+    "title": "스레드",
+    "expand": "스레드 펼치기",
+    "collapse": "스레드 접기",
+    "reopen": "스레드 다시 열기",
+    "markDone": "완료로 표시",
+    "delete": "스레드 삭제",
+    "deleteTitle": "‘{{title}}’ 스레드를 삭제할까요?",
+    "deleteClosed": "사이드바에서 스레드가 제거됩니다. 저장된 세션과 작업 공간 파일은 유지됩니다.",
+    "deleteOpen": "창을 닫고 실행 중인 에이전트를 중지한 후 사이드바에서 스레드를 제거합니다. 저장된 세션과 작업 공간 파일은 유지됩니다.",
+    "changed": "스레드가 변경되었습니다. 다시 시도하세요.",
+    "stopUnconfirmed": "에이전트가 중지되었는지 확인할 수 없습니다. 스레드 삭제를 다시 시도하세요.",
+    "closeError": "스레드를 닫을 수 없습니다.",
+    "deleteError": "스레드를 삭제할 수 없습니다.",
+    "doneError": "스레드 상태를 저장할 수 없습니다.",
+    "closed": "닫힘",
+    "open": "열림",
+    "done": "완료",
+    "location": "새 스레드를 시작할 위치…",
+    "search": "워크스페이스 검색…",
+    "noMatch": "일치하는 워크스페이스가 없습니다",
+    "home": "홈",
+    "currentLabel": "현재",
+    "noResume": "이 터미널 에이전트가 재개할 수 있는 대화를 제공하지 않았습니다.",
+    "findOlder": "전체 세션 기록을 검색할까요?",
+    "findOlderDescription": "최근 결과에서 이 스레드를 찾지 못했습니다. 해당 호스트의 모든 세션을 검색하는 데 시간이 걸릴 수 있습니다.",
+    "findAll": "모든 세션 검색",
+    "missing": "세션 기록에서 이 대화를 열 수 없습니다.",
+    "unavailable": "이 워크스페이스를 사용할 수 없습니다. 다른 워크스페이스를 선택하세요.",
+    "loading": "설정을 모두 불러온 후 다시 시도하세요.",
+    "host": "이 호스트에서는 홈을 사용할 수 없습니다. 열려 있는 워크스페이스에서 스레드를 시작하세요.",
+    "homeError": "홈을 열 수 없습니다.",
+    "noAgent": "스레드를 시작하려면 설정에서 사용 가능한 기본 에이전트를 선택하세요.",
+    "moved": "워크스페이스 호스트가 변경되었습니다. 다시 시도하세요.",
+    "display": "스레드 표시 설정",
+    "projectBadge": "프로젝트 배지",
+    "workspaceName": "워크스페이스 이름",
+    "projectName": "프로젝트 이름",
+    "agentIcon": "에이전트 아이콘",
+    "timestamp": "마지막 활동 시간",
+    "status": "상태 표시기"
   }
 }

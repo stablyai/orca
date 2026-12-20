@@ -2326,6 +2326,10 @@
           "bots": "ボット",
           "items": "アイテム"
         }
+      },
+      "threadsView": {
+        "title": "スレッド表示",
+        "description": "各ワークスペースの Agent との会話をサイドバーに表示します。"
       }
     },
     "recoverServer": {
@@ -4027,7 +4031,6 @@
         "ba8e329d92": "閲覧済みのマークを外す",
         "3f79ffc8b7": "PR の詳細を開いて、現在のレビュアーを表示します。",
         "5c1c973855": "レビュアーを削除",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "timeline": {
           "someone": "誰か",
           "activity": "アクティビティ",
@@ -4136,7 +4139,6 @@
         "3a051b8ade": "作業項目",
         "32f8bef818": "ログは出力されません。",
         "4168eb2c51": "解決",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "gitlabActionFailed": "GitLab 操作が失敗しました。",
         "approvalsRemainingOfRequired_other": "必要な承認 {{required}} 件のうち残り {{count}} 件",
         "approvalsRemaining_other": "残り {{count}} 件の承認",
@@ -4167,8 +4169,7 @@
         "fa132c8aed": "コメントの追加に失敗しました。",
         "ea21952aa3": "Jira Issue を更新できませんでした。",
         "666cfdd835": "不明",
-        "ef21405c6d": "Jira Issue",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。"
+        "ef21405c6d": "Jira Issue"
       },
       "Landing": {
         "f9eaa9e12d": "プロジェクトを追加",
@@ -4290,7 +4291,6 @@
         "39883467f4": "Linear Issue",
         "fda549766e": "コメントするには{{value0}}",
         "d71cd3003e": "+ 担当者",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "openAttachedWorkspace": "Issue にリンクされたワークスペースを開く",
         "openWorkspace": "ワークスペースを開く",
         "moreWorkspaceActions": "Issue ワークスペースのその他の操作",
@@ -4513,7 +4513,6 @@
         "19628e058d": "レビューコメントの追加に失敗しました。",
         "56ec6eafb7": "PR の詳細を開いて、現在のレビュアーを表示します。",
         "7f964a365a": "レビュアーを削除",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "checkActionRequiredHint": "マージのブロックを解除するには、GitHub 上での手動操作（例: 実行の承認）が必要です。",
         "71a3c0f9d2": "ワークスペースを開始",
         "filesUnavailable": "変更されたファイルを読み込めませんでした。",
@@ -5212,8 +5211,7 @@
                 "c3e829b4d9": "保存",
                 "463d030ae4": "削除",
                 "8564f58542": "編集",
-                "5f104bf855": "コメントはまだありません。",
-                "commentTooLarge": "コメントが大きすぎるため安全に送信できません。"
+                "5f104bf855": "コメントはまだありません。"
               },
               "LabelsEditor": {
                 "34dd57d6c8": "読み込み中…",
@@ -18533,7 +18531,6 @@
                 "agent": {
                   "setup": {
                     "state": {
-                      "35dea1ae12": "Agent 制御の準備ができました。",
                       "c94ff11e91": "セットアップ状況を再確認できませんでした。",
                       "skillNotInstalled": "Orca CLI スキルはまだインストールされていません。"
                     }
@@ -19478,7 +19475,6 @@
             "2b3ce6d394": "キャンセル",
             "e05063cfc1": "{{value0}} 行目",
             "c845170b3b": "行 {{value0}}-{{value1}}",
-            "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
             "f6c449191e": "AI 向けのメモを追加",
             "5fa4bfebaa": "メモを追加",
             "5e9b3d0c2e": "追加中…"
@@ -26987,6 +26983,9 @@
       "botRemoved": "ボットは削除されました",
       "botUnavailable": "ボットを読み込めません",
       "workspaceRemoved": "元のワークスペースは削除されました"
+    },
+    "threadsSplit": {
+      "resize": "スレッド欄の高さを調整"
     }
   },
   "editor": {
@@ -27524,6 +27523,8 @@
       },
       "enableSourceControlAi": "設定 -> Git でソース管理 AI を有効にしてください。",
       "chooseBaseBranch": "生成する前にベースブランチを選択してください。",
+      "savedDraftRepo": "変更前の下書きをこのリポジトリ用に保存しました。",
+      "savedDraftGlobal": "変更前の下書きをグローバルの既定値として保存しました。",
       "savedCommitRecipeRepo": "このリポジトリのコミットメッセージレシピを保存しました。",
       "savedCommitRecipeGlobal": "コミットメッセージレシピをグローバルの既定値として保存しました。",
       "savedReviewRecipeRepo": "このリポジトリのホスト型レビューレシピを保存しました。",
@@ -29631,6 +29632,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "このプロジェクトでは、Orca は Windows 上で Git を実行します。ターミナルと Agent は引き続き {{distro}} で実行されます。",
+    "convertedWslWorktrees": "これらのワークスペースは WSL の Git でリンクされたため、Git for Windows では読み取れません: {{paths}}。「修復」を選ぶと、Windows のパスを参照するようになります。プロジェクトと同じドライブにあるものは WSL ターミナルの git で引き続き使えますが、別のドライブにあるものはその後 Git for Windows でしか使えません。その後、WSL の Git 自身の worktree のクリーンアップで削除される場合があります。または、WSL ターミナルで git worktree remove を使って削除してください。",
     "checkFailed": "このプロジェクトを確認できませんでした。",
     "convertFailed": "Git を切り替えられませんでした。",
     "description": "このプロジェクトは Windows ドライブ上にあります。ここでは WSL の Git は遅く、Windows で行われた変更を見落とします。代わりに Git for Windows を使用してください。ターミナルと Agent は {{distro}} のままです。",
@@ -29716,7 +29718,8 @@
     },
     "offline": {
       "wslWorktrees": "WSL Git がこれらのワークスペースを Windows ドライブの外に作成したため、Git for Windows では使用できません: {{paths}}。このプロジェクトは Orca から削除できます。ファイルはそのまま残ります。",
-      "projectSplit": "このプロジェクトには Windows ドライブ上にないリポジトリも含まれているため、{{drivePath}} で開けません。Orca から削除できます。ファイルはそのまま残ります。",
+      "projectSplit": "このプロジェクトには、一緒に {{drivePath}} で開けない別のリポジトリも含まれています。プロジェクトを Orca から削除できます。ファイルはそのまま残ります。",
+      "projectSplitNamed": "このプロジェクト全体を {{drivePath}} で開くことはできません。Orca が {{distro}} 経由では開かない {{paths}} も含まれています。残りを {{drivePath}} で開くには、先に一覧の項目を Orca から削除するか、このプロジェクトを削除してください。ファイルはそのまま残ります。",
       "mixed": "このプロジェクトの一部のフォルダーが Windows ドライブ上ではなく WSL 内にあるため、{{drivePath}} で開けません。Orca から削除できます。ファイルはそのまま残ります。",
       "notDriveMount": "{{distro}} では、このフォルダーは {{drivePath}} からマウントされていないため、そこで開けません。Orca から削除できます。ファイルはそのまま残ります。"
     },
@@ -35980,7 +35983,55 @@
     "folderLinkUpdateRequired": "フォルダープロジェクトをリンクするには、このホストの Orca を更新してください。"
   },
   "forms": {
+    "commentLeadingWhitespace": "コメントの先頭にある余分なスペースや空行を削除してください。",
+    "positiveInteger": "正の整数を入力してください。",
     "required": "この項目は必須です。",
     "port": "1 から 65535 までのポート番号を入力してください。"
+  },
+  "threads": {
+    "untitled": "新規スレッド",
+    "error": "スレッドを開始できませんでした",
+    "reopenError": "スレッドを再度開けませんでした",
+    "new": "新規スレッド",
+    "title": "スレッド",
+    "expand": "スレッドを展開",
+    "collapse": "スレッドを折りたたむ",
+    "reopen": "スレッドを再度開く",
+    "markDone": "完了にする",
+    "delete": "スレッドを削除",
+    "deleteTitle": "スレッド「{{title}}」を削除しますか？",
+    "deleteClosed": "サイドバーからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+    "deleteOpen": "ペインを閉じ、実行中の Agent を停止し、サイドバーからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+    "changed": "スレッドが変更されました。もう一度お試しください。",
+    "stopUnconfirmed": "Agent の停止を確認できませんでした。スレッドの削除をもう一度お試しください。",
+    "closeError": "スレッドを閉じられませんでした。",
+    "deleteError": "スレッドを削除できませんでした。",
+    "doneError": "スレッドの状態を保存できませんでした。",
+    "closed": "閉じています",
+    "open": "開いています",
+    "done": "完了",
+    "location": "新規スレッドの作成先…",
+    "search": "ワークスペースを検索…",
+    "noMatch": "一致するワークスペースがありません",
+    "home": "ホーム",
+    "currentLabel": "現在",
+    "noResume": "このターミナルの Agent には再開できる会話がありません。",
+    "findOlder": "すべてのセッション履歴を検索しますか？",
+    "findOlderDescription": "最近の検索結果にこのスレッドはありません。ホスト上の全セッションの検索には時間がかかる場合があります。",
+    "findAll": "全セッションを検索",
+    "missing": "セッション履歴からこの会話を開けません。",
+    "unavailable": "このワークスペースは利用できません。別のワークスペースを選択してください。",
+    "loading": "設定の読み込みが完了してから、もう一度お試しください。",
+    "host": "このホストではホームを利用できません。開いているワークスペースでスレッドを開始してください。",
+    "homeError": "ホームを開けませんでした。",
+    "noAgent": "スレッドを開始するには、設定で利用可能なデフォルトの Agent を選択してください。",
+    "moved": "ワークスペースのホストが変更されました。もう一度お試しください。",
+    "display": "スレッドの表示設定",
+    "projectBadge": "プロジェクトバッジ",
+    "workspaceName": "ワークスペース名",
+    "projectName": "プロジェクト名",
+    "agentIcon": "Agent アイコン",
+    "timestamp": "最終アクティビティの時刻",
+    "status": "ステータス表示"
   }
 }

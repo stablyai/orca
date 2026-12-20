@@ -2834,7 +2834,6 @@
       "add": "Ekle"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} mobilde kullanılamıyor",
       "ignored": ".gitignore tarafından yok sayılıyor",
       "loadFolderFailed": "Klasör yüklenemedi",
       "loadedOfTotal": "{{loaded}} / {{total}}",

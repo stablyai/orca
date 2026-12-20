@@ -386,6 +386,9 @@
       "botRemoved": "機器人已刪除",
       "botUnavailable": "無法載入機器人",
       "workspaceRemoved": "來源工作區已移除"
+    },
+    "threadsSplit": {
+      "resize": "調整討論串區域的高度"
     }
   },
   "app": {
@@ -3392,6 +3395,10 @@
           "bots": "機器人",
           "items": "項目"
         }
+      },
+      "threadsView": {
+        "title": "討論串檢視",
+        "description": "在側邊欄顯示各工作區的代理程式對話。"
       }
     },
     "recoverServer": {
@@ -5093,7 +5100,6 @@
         "ba8e329d92": "取消標記已檢視",
         "3f79ffc8b7": "開啟 PR 詳情以檢視目前審查人。",
         "5c1c973855": "移除審查人",
-        "commentTooLarge": "留言過長，無法安全提交。",
         "timeline": {
           "someone": "某人",
           "activity": "活動",
@@ -5202,7 +5208,6 @@
         "3a051b8ade": "工作項目",
         "32f8bef818": "無日誌輸出。",
         "4168eb2c51": "解決",
-        "commentTooLarge": "留言過長，無法安全提交。",
         "gitlabActionFailed": "GitLab 操作失敗。",
         "approvalsRemainingOfRequired_other": "共需 {{required}} 次核准，還差 {{count}} 次",
         "approvalsRemaining_other": "還需 {{count}} 次核准",
@@ -5233,8 +5238,7 @@
         "fa132c8aed": "新增留言失敗。",
         "ea21952aa3": "無法更新 Jira 議題。",
         "666cfdd835": "未知",
-        "ef21405c6d": "Jira 議題",
-        "commentTooLarge": "留言過長，無法安全提交。"
+        "ef21405c6d": "Jira 議題"
       },
       "Landing": {
         "f9eaa9e12d": "新增專案",
@@ -5356,7 +5360,6 @@
         "39883467f4": "Linear 議題",
         "fda549766e": "按 {{value0}} 留言",
         "d71cd3003e": "+ 負責人",
-        "commentTooLarge": "留言過長，無法安全提交。",
         "openAttachedWorkspace": "開啟關聯到議題的工作區",
         "openWorkspace": "開啟工作區",
         "moreWorkspaceActions": "更多議題工作區操作",
@@ -5582,7 +5585,6 @@
         "19628e058d": "無法新增審查留言。",
         "56ec6eafb7": "開啟 PR 詳情以檢視目前審查人。",
         "7f964a365a": "移除審查人",
-        "commentTooLarge": "留言過長，無法安全提交。",
         "checkActionRequiredHint": "需要在 GitHub 上手動操作（例如核准工作流程執行），才能進行合併。",
         "6b1d5ee3e4": "此檢查沒有可用的行內詳細資訊。",
         "e04c027d98": "載入檢查詳細資訊失敗。",
@@ -6293,8 +6295,7 @@
                 "c3e829b4d9": "儲存",
                 "463d030ae4": "刪除",
                 "8564f58542": "編輯",
-                "5f104bf855": "還沒有留言。",
-                "commentTooLarge": "留言過長，無法安全提交。"
+                "5f104bf855": "還沒有留言。"
               },
               "LabelsEditor": {
                 "34dd57d6c8": "載入中…",
@@ -19614,7 +19615,6 @@
                 "agent": {
                   "setup": {
                     "state": {
-                      "35dea1ae12": "代理程式控制已就緒。",
                       "skillNotInstalled": "Orca CLI 技能尚未安裝。",
                       "c94ff11e91": "無法重新檢查設定狀態。"
                     }
@@ -20559,7 +20559,6 @@
             "2b3ce6d394": "取消",
             "e05063cfc1": "行 {{value0}}",
             "c845170b3b": "行 {{value0}}-{{value1}}",
-            "commentTooLarge": "備註過長，無法安全送出。",
             "f6c449191e": "為 AI 新增備註",
             "5fa4bfebaa": "新增備註",
             "5e9b3d0c2e": "新增..."
@@ -27542,6 +27541,8 @@
       },
       "enableSourceControlAi": "請在「設定 -> Git」中啟用原始碼控制 AI。",
       "chooseBaseBranch": "產生前請先選擇基礎分支。",
+      "savedDraftRepo": "已為此存放庫儲存先前的草稿。",
+      "savedDraftGlobal": "已將先前的草稿儲存為全域預設值。",
       "savedCommitRecipeRepo": "已為此存放庫儲存提交訊息動作範本。",
       "savedCommitRecipeGlobal": "已將提交訊息動作範本儲存為全域預設值。",
       "savedReviewRecipeRepo": "已為此存放庫儲存託管審查動作範本。",
@@ -29733,6 +29734,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "Orca 會在 Windows 上為此專案執行 Git。終端機與代理程式仍在 {{distro}} 中執行。",
+    "convertedWslWorktrees": "這些工作區由 WSL Git 連結，Git for Windows 無法讀取：{{paths}}。選擇「修復」可讓它們改為指向 Windows 路徑：與專案位於同一磁碟機的工作區仍可在 WSL 終端機中用 git 使用，位於其他磁碟機的則之後只能用 Git for Windows。之後 WSL Git 自身的 worktree 清理可能會將它們刪除。或在 WSL 終端機中用 git worktree remove 移除其中一個。",
     "checkFailed": "Orca 無法檢查此專案。",
     "convertFailed": "Orca 無法切換 Git。",
     "description": "此專案位於 Windows 磁碟機上，WSL 中的 Git 在此處速度很慢，而且會漏掉在 Windows 中所做的變更。請改用 Git for Windows；終端機與代理程式仍會留在 {{distro}} 中。",
@@ -29813,7 +29815,8 @@
     },
     "offline": {
       "wslWorktrees": "WSL Git 在 Windows 磁碟機之外建立了這些工作區，Git for Windows 無法使用它們：{{paths}}。你可以從 Orca 中移除此專案。你的檔案會保留在原處。",
-      "projectSplit": "此專案還包含不在 Windows 磁碟機上的儲存庫，因此 Orca 無法在 {{drivePath}} 開啟它。你可以將其從 Orca 中移除。你的檔案會保留在原處。",
+      "projectSplit": "此專案還包含另一個 Orca 無法與它一起在 {{drivePath}} 開啟的儲存庫。你可以將此專案從 Orca 中移除。你的檔案會保留在原處。",
+      "projectSplitNamed": "Orca 無法在 {{drivePath}} 開啟整個專案。此專案還包含 {{paths}}，Orca 不會透過 {{distro}} 開啟它們。請先從 Orca 中移除列出的項目，即可在 {{drivePath}} 開啟其餘部分；或移除此專案。你的檔案會保留在原處。",
       "mixed": "此專案的部分資料夾位於 WSL 內，而不在 Windows 磁碟機上，因此 Orca 無法在 {{drivePath}} 開啟它。你可以將其從 Orca 中移除。你的檔案會保留在原處。",
       "notDriveMount": "在 {{distro}} 中，此資料夾不是從 {{drivePath}} 掛載的，因此 Orca 無法在那裡開啟它。你可以將其從 Orca 中移除。你的檔案會保留在原處。"
     },
@@ -35980,7 +35983,55 @@
     "folderLinkUpdateRequired": "請先更新這台主機上的 Orca，才能連結資料夾專案。"
   },
   "forms": {
+    "commentLeadingWhitespace": "請移除留言開頭多餘的空格或空白行。",
+    "positiveInteger": "請輸入大於零的整數。",
     "required": "此欄位為必填。",
     "port": "請輸入 1 到 65535 之間的連接埠號碼。"
+  },
+  "threads": {
+    "untitled": "新討論串",
+    "error": "無法建立討論串",
+    "reopenError": "無法重新開啟討論串",
+    "new": "新討論串",
+    "title": "討論串",
+    "expand": "展開討論串",
+    "collapse": "收合討論串",
+    "reopen": "重新開啟討論串",
+    "markDone": "標示為已完成",
+    "delete": "刪除討論串",
+    "deleteTitle": "要刪除討論串「{{title}}」嗎？",
+    "deleteClosed": "這會從側邊欄移除討論串。已儲存的工作階段和工作區檔案會保留。",
+    "deleteOpen": "這會關閉窗格、停止執行中的代理程式，並從側邊欄移除討論串。已儲存的工作階段和工作區檔案會保留。",
+    "changed": "討論串已變更，請再試一次。",
+    "stopUnconfirmed": "無法確認代理程式是否已停止。請再次選擇「刪除對話」。",
+    "closeError": "無法關閉討論串。",
+    "deleteError": "無法刪除討論串。",
+    "doneError": "無法儲存討論串狀態。",
+    "closed": "已關閉",
+    "open": "已開啟",
+    "done": "已完成",
+    "location": "選擇新討論串的位置…",
+    "search": "搜尋工作區…",
+    "noMatch": "找不到相符的工作區",
+    "home": "首頁",
+    "currentLabel": "目前",
+    "noResume": "此終端機代理程式未提供可繼續的對話。",
+    "findOlder": "搜尋所有工作階段記錄？",
+    "findOlderDescription": "最近的結果中沒有這個對話。搜尋所在主機上的所有工作階段可能需要一些時間。",
+    "findAll": "搜尋所有工作階段",
+    "missing": "工作階段歷史中找不到此對話。",
+    "unavailable": "此工作區無法使用。請選擇其他工作區。",
+    "loading": "請等設定載入完成後再試一次。",
+    "host": "此主機無法使用首頁。請在已開啟的工作區中建立討論串。",
+    "homeError": "無法開啟首頁。",
+    "noAgent": "請在設定中選擇可用的預設代理程式，再建立討論串。",
+    "moved": "工作區的主機已變更，請再試一次。",
+    "display": "討論串顯示選項",
+    "projectBadge": "專案徽章",
+    "workspaceName": "工作區名稱",
+    "projectName": "專案名稱",
+    "agentIcon": "代理程式圖示",
+    "timestamp": "上次活動時間",
+    "status": "狀態指示器"
   }
 }

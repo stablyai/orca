@@ -1,6 +1,7 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { shouldSuppressTerminalModifierKeyboardEvent } from '../../input/keyboard/xterm-bypass-policy'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { resolveTerminalHttpLinkSourceOwner } from './terminal-http-link-source-owner'
 import { terminalUrlHovers, type TerminalUrlPreview } from './terminal-url-hover'
@@ -22,6 +23,7 @@ export function TerminalUrlHover({
   worktreeId: string
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
 }): React.ReactNode {
+  const contentRef = useRef<HTMLDivElement>(null)
   const [preview, setPreview] = useState<TerminalUrlPreview | null>(null)
   useEffect(() => {
     let timer: number | undefined
@@ -35,8 +37,46 @@ export function TerminalUrlHover({
       overCard = false
       setPreview(null)
     }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (shouldSuppressTerminalModifierKeyboardEvent(event)) {
+        return
+      }
+      const content = contentRef.current
+      const target = event.target
+      const tab = event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey
+      if (content && target instanceof Node) {
+        const inside = content.contains(target)
+        if (inside && !tab && event.key !== 'Escape') {
+          return
+        }
+        // Radix removes hover card controls from the tab order. Leave shell completion
+        // alone unless this terminal's card has a control or something to scroll.
+        if (tab && !event.shiftKey && (target === content || terminal.element?.contains(target))) {
+          const button = content.querySelector<HTMLButtonElement>('button:enabled')
+          const destination =
+            button ?? (content.scrollHeight > content.clientHeight ? content : null)
+          if (destination && destination !== target) {
+            event.preventDefault()
+            event.stopPropagation()
+            cancelTimer()
+            destination.focus({ preventScroll: true })
+            return
+          }
+        }
+        if (inside) {
+          event.preventDefault()
+          event.stopPropagation()
+          terminal.focus()
+        }
+      }
+      dismiss()
+    }
     terminalUrlHovers.set(terminal, {
       hover(event, href, range) {
+        // Moving focus into the card redraws xterm, replaying the last hover.
+        if (contentRef.current?.matches(':focus-within')) {
+          return
+        }
         dismiss()
         // xterm replays its last event after output changes. Only a live move signals intent.
         if (
@@ -55,7 +95,7 @@ export function TerminalUrlHover({
         signal.addEventListener('abort', () => scroll.dispose())
         window.addEventListener('blur', dismiss, { signal })
         window.addEventListener('resize', dismiss, { signal })
-        window.addEventListener('keydown', dismiss, { signal, capture: true })
+        window.addEventListener('keydown', onKeyDown, { signal, capture: true })
         const { clientX } = event
         timer = window.setTimeout(() => {
           const screen = terminal.element?.querySelector('.xterm-screen')?.getBoundingClientRect()
@@ -75,6 +115,7 @@ export function TerminalUrlHover({
           }
           const rowHeight = screen.height / terminal.rows
           setPreview({
+            contentRef,
             href,
             left: clientX,
             top: screen.top + first * rowHeight,
@@ -94,7 +135,7 @@ export function TerminalUrlHover({
       },
       leave() {
         // React pointer enter can precede xterm's mouse leave on a direct move to the card.
-        if (!current || overCard) {
+        if (!current || overCard || contentRef.current?.matches(':focus-within')) {
           return
         }
         cancelTimer()

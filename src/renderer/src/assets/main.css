@@ -3995,6 +3995,11 @@ html.native-shell body > .status-bar-change-notice-card {
   animation: none;
 }
 
+/* Review SVGs have no text to shimmer. Zero iterations keep animationstart for the shared clock. */
+svg.stale-review-shimmer {
+  animation-iteration-count: 0;
+}
+
 /* Six steps per half-second fade keep the worker wave on the spinner's 12 Hz clock. */
 @keyframes worker-dock-dot-wave {
   0%,
@@ -6068,6 +6073,11 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 .dark .orca-diff-comment-popover-textarea:focus {
   border-color: color-mix(in srgb, var(--ring) 70%, var(--border));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 12%, transparent);
+}
+
+.orca-diff-comment-popover-textarea[aria-invalid='true'],
+.dark .orca-diff-comment-popover-textarea[aria-invalid='true'] {
+  border-color: var(--destructive);
 }
 
 .orca-diff-comment-popover-textarea::-webkit-scrollbar {
