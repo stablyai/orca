@@ -1,4 +1,4 @@
-import { publishSettingsUpdate } from './settings-update-effects'
+import { guardRequireOsBackedCookieSave, publishSettingsUpdate } from './settings-update-effects'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -97,13 +97,7 @@ export function updateSettings(
   if ('artifactSharingEnabled' in updates) {
     sanitizedUpdates.artifactSharingEnabled = updates.artifactSharingEnabled === true
   }
-  // Malformed input must not silently disable an effective requirement: keep the current value.
-  if ('requireOsBackedCredentialProtection' in updates) {
-    sanitizedUpdates.requireOsBackedCredentialProtection =
-      typeof updates.requireOsBackedCredentialProtection === 'boolean'
-        ? updates.requireOsBackedCredentialProtection
-        : operations.state.settings.requireOsBackedCredentialProtection === true
-  }
+  guardRequireOsBackedCookieSave(operations.state.settings, updates, sanitizedUpdates)
   if ('agentSkillSharingEnabled' in updates) {
     sanitizedUpdates.agentSkillSharingEnabled = updates.agentSkillSharingEnabled === true
   }

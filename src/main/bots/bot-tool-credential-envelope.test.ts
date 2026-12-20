@@ -45,6 +45,39 @@ describe('refuseUnsealedSecrets OS-backed requirement', () => {
     expect(() => refuseUnsealedSecrets(false)).not.toThrow()
   })
 
+  it('passes secretless metadata under the requirement without sealing it as plaintext on a sealing host', () => {
+    installStore(true, { kind: 'host-key', warning: 'host-held key' })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    const decision = refuseUnsealedSecrets(false)
+    expect(decision?.refusal).toBeNull()
+    const sealed = sealEntry(
+      'folder',
+      'entry-1',
+      {
+        kind: 'oauth',
+        url: 'https://example.test',
+        grant: 1,
+        revision: 1,
+        record: { resource: 'x' }
+      },
+      decision
+    )
+    expect(sealed.envelope.startsWith('sealed:')).toBe(true)
+  })
+
+  it('passes secretless metadata as plaintext only where nothing can seal', () => {
+    installStore(false, { kind: 'none', reason: 'no OS keyring' })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    const decision = refuseUnsealedSecrets(false)
+    const sealed = sealEntry(
+      'folder',
+      'entry-1',
+      { kind: 'headers', url: 'https://example.test', headers: {} },
+      decision
+    )
+    expect(sealed.envelope.startsWith('plain:')).toBe(true)
+  })
+
   it('never seals plaintext when the probe flips available-then-unavailable after approval', () => {
     let probes = 0
     setSecretStore({

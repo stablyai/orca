@@ -1,5 +1,8 @@
 import { chmod, stat } from 'node:fs/promises'
-import { resolveCredentialSaveSealing } from '../../shared/secure-storage/credential-protection-requirement'
+import {
+  CredentialProtectionRefusedError,
+  resolveCredentialSaveSealing
+} from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
 import { isSecretUnavailableError } from './protected-secret-async-cache'
@@ -44,7 +47,7 @@ export async function writeEncryptedCredential(
 ): Promise<void> {
   const decision = resolveCredentialSaveSealing('electron-sync')
   if (decision.refusal) {
-    throw new Error(decision.refusal)
+    throw new CredentialProtectionRefusedError(decision.refusal)
   }
   const store = getSecretStore()
   if (decision.seal) {

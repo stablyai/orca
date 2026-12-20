@@ -155,6 +155,25 @@ describe('BrowserPasswordStore', () => {
     expect(reopened.getPassword(bankId)).toEqual({ ok: true, value: 'bank-pw' })
   })
 
+  it('keeps mock-saved passwords readable when the requirement is later enabled, while saves refuse', () => {
+    installFakeSecretStore({ mockKeychain: true })
+    const added = newStore().add({
+      origin: 'https://a.test',
+      username: 'u',
+      password: 'saved-pw'
+    })
+    expect(added.ok).toBe(true)
+    const id = added.ok ? added.value.entry.id : ''
+
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    const reopened = newStore()
+    expect(reopened.list().ok).toBe(true)
+    expect(reopened.getPassword(id)).toEqual({ ok: true, value: 'saved-pw' })
+    expect(
+      reopened.add({ origin: 'https://b.test', username: 'u', password: 'new-pw' })
+    ).toMatchObject({ ok: false, reason: 'unavailable' })
+  })
+
   it('refuses to save under a mock keychain only when OS-backed protection is required', () => {
     installFakeSecretStore({ mockKeychain: true })
     setRequireOsBackedCredentialProtectionResolver(() => true)

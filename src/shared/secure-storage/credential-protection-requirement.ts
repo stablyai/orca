@@ -32,6 +32,14 @@ export function _resetRequireOsBackedCredentialProtectionForTests(): void {
 export const CREDENTIAL_PROTECTION_REFUSAL_PREFIX =
   'Cannot save credential: OS-backed protection is required'
 
+/** A save refused because OS-backed protection is required but unavailable; message carries the prefix above. */
+export class CredentialProtectionRefusedError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'CredentialProtectionRefusedError'
+  }
+}
+
 /** True for errors this module refused a save with, including IPC-wrapped copies, so callers can show the cause. */
 export function isCredentialProtectionRefusal(error: unknown): boolean {
   return credentialProtectionRefusalCause(error) !== null
@@ -189,8 +197,13 @@ export function isWeakSyncSealing(store: SecretStore): boolean {
 export function assertCredentialSaveAllowed(format?: SecretStoreFormat): void {
   const decision = resolveCredentialSaveSealing(format)
   if (decision.refusal) {
-    throw new Error(decision.refusal)
+    throw new CredentialProtectionRefusedError(decision.refusal)
   }
+}
+
+/** The refusal text for a save blocked because required OS-backed sealing is unavailable. */
+export function credentialProtectionRefusalMessage(detail: string): string {
+  return refusalMessage(detail)
 }
 
 function refusalMessage(detail: string): string {

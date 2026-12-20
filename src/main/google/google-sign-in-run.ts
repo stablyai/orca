@@ -17,6 +17,7 @@ import {
 } from '../orca-profiles/cloud-auth/loopback-callback'
 import { createOrcaCloudPkceSecrets } from '../orca-profiles/cloud-auth/profile-cloud-pkce'
 import { checkGoogleClientKey } from './google-client-check'
+import { CredentialProtectionRefusedError } from '../../shared/secure-storage/credential-protection-requirement'
 import { exchangeFailureCategory, signInFailure } from './google-sign-in-failures'
 import { checkGoogleServices } from './google-readiness'
 import {
@@ -313,7 +314,11 @@ async function finishGoogleSignIn(
     checkedAt: now,
     connectedAt: now
   }
-  await saveGoogleAccount(record).catch(() => {
+  await saveGoogleAccount(record).catch((error) => {
+    // A protection refusal keeps its reason; only other failures collapse to save_failed.
+    if (error instanceof CredentialProtectionRefusedError) {
+      throw error
+    }
     throw signInFailure('save', 'save_failed')
   })
   return record

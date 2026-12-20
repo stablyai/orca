@@ -123,12 +123,20 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
 const PROTECTION_UNAVAILABLE_ERROR =
   'Protected secret storage is unavailable; Antigravity accounts were not changed.'
 
+/** Sync sealing able to decrypt an existing vault; the OS-backed write policy does not gate reads. */
+function canReadWithSyncSealing(secrets: SecretStore): boolean {
+  const sealing = secrets.describeSealing?.()
+  return secrets.isEncryptionAvailable() && !!sealing && sealing.kind !== 'none'
+}
+
 async function ensureVaultProtection(
   secrets: SecretStore,
-  timeoutMs: number
+  timeoutMs: number,
+  forWrite: boolean
 ): Promise<AsyncSecretProtectionAdapter | null> {
-  // The mock exclusion precedes the async adapter too: a mock keychain must refuse either path.
-  if (isMockKeychainRefusal(secrets)) {
+  // The mock exclusion precedes the async adapter too: a mock keychain must refuse writes either
+  // path, but a vault saved under a mock stays readable when the policy is later turned on.
+  if (forWrite && isMockKeychainRefusal(secrets)) {
     throw new Error(PROTECTION_UNAVAILABLE_ERROR)
   }
   if (process.platform === 'darwin' && secrets.asyncProtection) {
@@ -148,7 +156,7 @@ async function ensureVaultProtection(
   // browser-password-vault-file.ts refuses on any gap. Kind `none` is the Electron `basic_text`
   // backend, whose built-in key leaves the file readable — and a store that cannot describe its
   // seal is treated as unsealed, per the SecretStore contract.
-  if (isWeakSyncSealing(secrets)) {
+  if (forWrite ? isWeakSyncSealing(secrets) : !canReadWithSyncSealing(secrets)) {
     throw new Error(PROTECTION_UNAVAILABLE_ERROR)
   }
   return null
@@ -166,7 +174,7 @@ export function createEncryptedAntigravityAccountStore(
           return { accounts: [], selectedAccountId: null }
         }
         const secrets = getSecretStore()
-        const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs)
+        const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs, false)
         let stage: 'file access' | 'decryption' | 'JSON parsing' | 'account validation' =
           'file access'
         try {
@@ -293,7 +301,7 @@ export function createEncryptedAntigravityAccountStore(
     async write(vault) {
       return inCredentialFileOrder(`${path}.mutation`, async () => {
         const secrets = getSecretStore()
-        const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs)
+        const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs, true)
         await mkdir(dirname(path), { recursive: true, mode: 0o700 })
         try {
           const serialized = JSON.stringify(vault)

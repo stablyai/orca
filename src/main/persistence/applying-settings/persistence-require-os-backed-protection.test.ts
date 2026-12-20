@@ -11,6 +11,13 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { CredentialProtectionRefusedError } from '../../../shared/secure-storage/credential-protection-requirement'
+import {
+  _resetSecretStoreForTests,
+  getSecretStore,
+  hasSecretStore,
+  setSecretStore
+} from '../../../shared/secure-storage/secret-store'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -52,6 +59,39 @@ describe('requireOsBackedCredentialProtection settings sanitization', () => {
 
     store.updateSettings({ requireOsBackedCredentialProtection: false })
     expect(store.getSettings().requireOsBackedCredentialProtection).toBe(false)
+  })
+
+  it('refuses a new OpenCode session cookie under the requirement without trusted sealing', async () => {
+    const store = await createStore()
+    store.updateSettings({ requireOsBackedCredentialProtection: true })
+    const previous = hasSecretStore() ? getSecretStore() : null
+    const sealingStore = (kind: 'host-key' | 'os-keychain') => ({
+      isEncryptionAvailable: () => true,
+      describeSealing: () =>
+        kind === 'host-key' ? ({ kind, warning: 'host-held key' } as const) : ({ kind } as const),
+      describeProtectionGap: () => null,
+      encryptString: (plaintext: string) => Buffer.from(plaintext, 'utf-8'),
+      decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8')
+    })
+    try {
+      setSecretStore(sealingStore('host-key'))
+      expect(() => store.updateSettings({ opencodeSessionCookie: 'synthetic-cookie' })).toThrow(
+        CredentialProtectionRefusedError
+      )
+      expect(store.getSettings().opencodeSessionCookie).toBe('')
+      // Clearing a cookie is not a save and stays allowed.
+      store.updateSettings({ opencodeSessionCookie: '' })
+
+      setSecretStore(sealingStore('os-keychain'))
+      store.updateSettings({ opencodeSessionCookie: 'synthetic-cookie' })
+      expect(store.getSettings().opencodeSessionCookie).toBe('synthetic-cookie')
+    } finally {
+      if (previous) {
+        setSecretStore(previous)
+      } else {
+        _resetSecretStoreForTests()
+      }
+    }
   })
 
   it('never lets malformed input silently disable an effective requirement', async () => {

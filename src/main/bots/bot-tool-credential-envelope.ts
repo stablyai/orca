@@ -85,7 +85,15 @@ function unseal(envelope: string): string {
 /** Without an OS keyring a sealed value would sit in plaintext the bot's agent can read: refuse it. */
 export function refuseUnsealedSecrets(hasSecret: boolean): CredentialSaveSealingDecision | null {
   if (!hasSecret) {
-    return null
+    // Secretless metadata needs no refusal, but still seals wherever sealing exists: a decision
+    // is returned (never null) so seal() does not re-probe and refuse metadata-only records.
+    const decision = resolveCredentialSaveSealing()
+    return {
+      ...decision,
+      refusal: null,
+      seal: decision.seal || canSeal(),
+      persistOsSealed: false
+    }
   }
   // One decision for approval: a changing probe must never downgrade to the plaintext path below.
   const decision = resolveCredentialSaveSealing()

@@ -116,6 +116,34 @@ describe('Antigravity vault OS-backed credential requirement', () => {
     expect(readFileSync(path).equals(before)).toBe(true)
   })
 
+  it('keeps a mock-saved vault readable when the requirement is later enabled, while writes refuse', async () => {
+    const h = harness()
+    await h.service.addCurrentAccount()
+    const path = join(dir, 'vault')
+    await createEncryptedAntigravityAccountStore(path).write(h.getVault())
+    // Same reversible sealing, now reported as a mock keychain: reads must not be policy-gated.
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      describeProtectionGap: () => null,
+      describeSealing: () => ({ kind: 'os-keychain' }),
+      mockKeychain: () => true,
+      encryptString: (value) => Buffer.from(`sealed:${Buffer.from(value).toString('base64')}`),
+      decryptString: (value) => {
+        if (!value.toString().startsWith('sealed:')) {
+          throw new Error('synthetic decrypt failure')
+        }
+        return Buffer.from(value.toString().slice(7), 'base64').toString()
+      }
+    })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+
+    const read = await createEncryptedAntigravityAccountStore(path).read()
+    expect(read.accounts).toHaveLength(h.getVault().accounts.length)
+    await expect(
+      createEncryptedAntigravityAccountStore(path).write({ accounts: [], selectedAccountId: null })
+    ).rejects.toThrow('Protected secret storage')
+  })
+
   it('refuses host-key sealing in the sync branch only when OS-backed protection is required', async () => {
     const h = harness()
     await h.service.addCurrentAccount()

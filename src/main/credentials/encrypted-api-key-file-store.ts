@@ -128,16 +128,17 @@ export function createEncryptedApiKeyFileStore({
 
   async function readEnvelopeSnapshot(): Promise<{
     missing: boolean
+    /** Read failed for a reason other than absence: presence is indeterminate, not configured. */
+    unreadable: boolean
     envelope: ApiKeyEnvelope | null
   }> {
     try {
-      return { missing: false, envelope: parseEnvelopeOrNull(await readFile(getApiKeyPath())) }
+      const envelope = parseEnvelopeOrNull(await readFile(getApiKeyPath()))
+      return { missing: false, unreadable: false, envelope }
     } catch (error) {
       const missing = ['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')
-      if (missing) {
-        cachedApiKey = null
-      }
-      return { missing, envelope: null }
+      cachedApiKey = null
+      return { missing, unreadable: !missing, envelope: null }
     }
   }
 
@@ -300,7 +301,11 @@ export function createEncryptedApiKeyFileStore({
   // One read parsed once: presence, protection, and provenance cannot mix across an
   // external clear/replace from another process sharing this file.
   async function status() {
-    const { missing, envelope } = await readEnvelopeSnapshot()
+    const { missing, unreadable, envelope } = await readEnvelopeSnapshot()
+    if (unreadable) {
+      // An indeterminate read must not report a saved key; callers show status unavailable.
+      throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`)
+    }
     if (missing) {
       return { configured: false, protection: null, osSealed: false }
     }

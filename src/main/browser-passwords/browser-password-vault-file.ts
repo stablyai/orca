@@ -70,8 +70,14 @@ export function browserPasswordVaultDeleted(): BrowserPasswordStoreFailure {
   )
 }
 
-/** Null when sealing is real; otherwise the reason, with the protection gap verbatim for Settings. */
-export function browserPasswordProtectionFailure(): BrowserPasswordStoreFailure | null {
+/**
+ * Null when sealing is real; otherwise the reason, with the protection gap verbatim for Settings.
+ * The mock-keychain policy refusal applies to saves only (`forSave`): passwords saved under a
+ * mock keychain with the requirement off stay readable when it is later turned on.
+ */
+export function browserPasswordProtectionFailure(
+  forSave = false
+): BrowserPasswordStoreFailure | null {
   if (!hasSecretStore()) {
     return browserPasswordsUnavailable(
       translateMain('browser.passwords.vault.storageNotReady', 'Secure storage is not ready.')
@@ -85,7 +91,7 @@ export function browserPasswordProtectionFailure(): BrowserPasswordStoreFailure 
   if (gap !== null) {
     return browserPasswordsUnavailable(gap)
   }
-  if (isOsBackedCredentialProtectionRequired() && store.mockKeychain?.() === true) {
+  if (forSave && isOsBackedCredentialProtectionRequired() && store.mockKeychain?.() === true) {
     return browserPasswordsUnavailable(
       translateMain(
         'browser.passwords.vault.mockKeychain',
@@ -259,6 +265,10 @@ export function writeBrowserPasswordVault(
   filePath: string,
   state: BrowserPasswordVaultState
 ): BrowserPasswordStoreResult<true> {
+  const failure = browserPasswordProtectionFailure(true)
+  if (failure) {
+    return failure
+  }
   try {
     const persisted: PersistedVault = {
       version: 1,

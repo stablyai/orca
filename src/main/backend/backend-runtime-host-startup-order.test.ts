@@ -43,8 +43,17 @@ vi.mock('./core-runtime-activation', () => ({
   }) => {
     calls.push('activate')
     const fakeStore = {
-      getSettings: () => ({ requireOsBackedCredentialProtection: true }) as GlobalSettings
-    } as Store
+      getSettings: () =>
+        ({
+          requireOsBackedCredentialProtection: true,
+          terminalWindowsShell: 'powershell.exe',
+          terminalWindowsPowerShellImplementation: 'auto'
+        }) as GlobalSettings,
+      // Windows preparation subscribes to settings changes; supply it so the fixture reaches
+      // the expected activation error instead of failing during unrelated preparation.
+      onSettingsChanged: () => () => {}
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Activation is mocked, so no control call is made.
+    } as unknown as Store
     await host.prepareFirstRunEducation?.(fakeStore)
     // Still inside activation: RPC start, connector/relay, and readiness publication happen
     // later in real activation, so the resolver must already be live at this point.

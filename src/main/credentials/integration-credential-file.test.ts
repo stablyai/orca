@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   _resetRequireOsBackedCredentialProtectionForTests,
+  CredentialProtectionRefusedError,
   setRequireOsBackedCredentialProtectionResolver
 } from '../../shared/secure-storage/credential-protection-requirement'
 import {
@@ -179,6 +180,9 @@ describe('integration-credential-file async secret sealing', () => {
     await expect(writeEncryptedCredential('Jira', tokenPath, 'jira_new_token')).rejects.toThrow(
       'OS-backed protection is required'
     )
+    await expect(
+      writeEncryptedCredential('Jira', tokenPath, 'jira_new_token')
+    ).rejects.toBeInstanceOf(CredentialProtectionRefusedError)
     expect(readFileSync(tokenPath)).toEqual(before)
 
     setRequireOsBackedCredentialProtectionResolver(() => false)
