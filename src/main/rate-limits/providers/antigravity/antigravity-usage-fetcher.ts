@@ -1,6 +1,5 @@
-import { agyProfileRoutingEnabled } from '../../../../shared/shell/launch/agents/agy-shell-function'
-import { profileUsage } from './antigravity-profile-usage'
 import type { runProcess } from '@orca/process-host'
+import type { ProcessResult } from '@orca/process-host/process-spec'
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
@@ -42,7 +41,6 @@ import {
 } from './antigravity-usage-credential-gate'
 import {
   prepareHostAntigravityRunner,
-  type AntigravityVersionProbeResult,
   type HostAntigravityRunner
 } from './antigravity-usage-host-program'
 import { prepareWslAntigravityRunner } from './antigravity-usage-wsl-program'
@@ -92,7 +90,12 @@ export type FetchAntigravityRateLimitsOptions = AntigravityUsageDependencies & {
   refreshProxy?: boolean
 }
 
-type AgyResult = AntigravityVersionProbeResult & { environmentResolved?: boolean }
+type AgyResult = Pick<ProcessResult, 'code' | 'stdout' | 'stderr' | 'timedOut'> & {
+  signal?: ProcessResult['signal']
+  environmentResolved?: boolean
+  proxyError?: string
+  sawModelTurn?: boolean
+}
 type AgyRun = (args: readonly string[], timeoutMs: number) => Promise<AgyResult>
 
 // Read agy’s weekly Antigravity pools, not Gemini’s 60-minute per-model quota mislabeled as Antigravity (#9122,#22511); no Gemini CLI dependency.
@@ -179,11 +182,15 @@ async function readAntigravityUsage(
       return wslBlocked
     }
     const wslRunner = prepareWslAntigravityRunner({
-      ...options,
       command,
       distro: wslDistro,
       runWsl,
       cacheKeyRunner: options.runWslCommand,
+      resolveEnvironment: options.resolveEnvironment,
+      networkProxySettings: options.networkProxySettings,
+      refreshProxy: options.refreshProxy,
+      platform: options.platform,
+      signal: options.signal,
       now
     })
     run = wslRunner.runUsage
@@ -196,14 +203,10 @@ async function readAntigravityUsage(
     if (!hostRunner) {
       return notFound()
     }
-    if (agyProfileRoutingEnabled()) {
-      const result = await profileUsage(hostRunner, options.signal)
-      if (result) {
-        return classifyUsage(result, runtimeKey, now, options.signal)
-      }
-    }
     const hostBlocked = await checkHostAntigravityUsageCredentials({
-      ...hostRunner,
+      homePath: hostRunner.homePath,
+      env: hostRunner.env,
+      platform: hostRunner.platform,
       checkCredentialPresence: options.checkCredentialPresence,
       onSlot: (slot, keyringBypassed) => {
         activeSlot = slot
@@ -274,25 +277,16 @@ async function readAntigravityUsage(
     ANTIGRAVITY_USAGE_TIMEOUT_MS
   )
 
-  return classifyUsage(result, runtimeKey, now, options.signal, wsl ? wslLabel : undefined)
-}
-function classifyUsage(
-  result: AgyResult,
-  runtimeKey: string,
-  now: () => number,
-  signal?: AbortSignal,
-  wslLabel?: string
-) {
   const reading = parseAntigravityUsageStdout(result.stdout)
   // Check valid reading before model-turn evidence (even on timeout/abort) so a billed turn latches unsupported immediately.
   if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
     unsupportedUsageRuntimes.add(runtimeKey)
     return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
   }
-  if (signal?.aborted) {
+  if (options.signal?.aborted) {
     return cancelled(now())
   }
-  if (wslLabel && result.environmentResolved === false) {
+  if (wsl && result.environmentResolved === false) {
     return wslLoginEnvUnavailable(wslLabel, now())
   }
   if (result.proxyError) {

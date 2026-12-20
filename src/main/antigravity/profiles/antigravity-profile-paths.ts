@@ -1,5 +1,6 @@
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { constants, type BigIntStats } from 'node:fs'
+import { generationCache, readPrivateBytes } from '../antigravity-private-file'
+import type { BigIntStats } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -9,17 +10,13 @@ import {
   isDescendantOrEqualExact as within,
   isENOENT
 } from '../../filesystem/local-file-io/filesystem-path-containment'
-import {
-  LOCAL_READ_OPEN_FLAGS,
-  readLocalFileBounded
-} from '../../filesystem/local-file-io/local-regular-file-read'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 
 export const ANTIGRAVITY_PROFILES_DIR_NAME = 'antigravity-profiles'
 export const ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME = 'antigravity-cli'
 export const ANTIGRAVITY_HOST_POINTER_FILE = 'selected-host'
 const ACCOUNT_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/
-const SYSTEM_DEFAULT = 'system-default\n'
+export const SYSTEM_DEFAULT = 'system-default\n'
 const MAX_HOST_POINTER_BYTES = 4096
 
 export class AntigravityProfilePathError extends Error {}
@@ -53,29 +50,17 @@ function assertPrivate(info: BigIntStats, directory: boolean) {
   }
 }
 
-async function readPointer(pointer: string, entry: BigIntStats) {
+export async function readPrivate(
+  path: string,
+  entry: BigIntStats,
+  limit = MAX_HOST_POINTER_BYTES
+) {
   assertPrivate(entry, false)
-  const handle = await fs.open(pointer, LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0))
-  try {
-    const info = await handle.stat({ bigint: true })
-    assertPrivate(info, false)
-    if (
-      entry.size !== info.size ||
-      entry.dev !== info.dev ||
-      entry.ino !== info.ino ||
-      info.size > BigInt(MAX_HOST_POINTER_BYTES)
-    ) {
-      fail('Changed or oversized host pointer')
-    }
-    const bytes = await readLocalFileBounded(handle, MAX_HOST_POINTER_BYTES, Number(info.size))
-    if (bytes.length !== Number(info.size)) {
-      fail('Incomplete host pointer')
-    }
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
-  } finally {
-    await handle.close()
-  }
+  const bytes = await readPrivateBytes(path, entry, limit)
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
 }
+
+const names = generationCache<Set<string>>()
 
 // Only missing components may be projected. A dangling link has an entry but no real path.
 async function canonicalPath(target: string) {
@@ -150,7 +135,7 @@ export async function profileContext(userDataDir: string, userHome?: string) {
   return { root, pointer: antigravityHostPointerPath(userDataDir) }
 }
 
-async function privateDirectory(path: string, create: boolean) {
+export async function privateDirectory(path: string, create: boolean) {
   const entry = await lstatIfPresent(path)
   if (create && !entry) {
     await fs.mkdir(path, { recursive: true, mode: 0o700 })
@@ -171,7 +156,10 @@ async function validateProfile(root: string, profileDir: string, create = false)
     fail('Invalid managed profile path')
   }
   await privateDirectory(profileDir, create)
-  if (!(await fs.readdir(root)).includes(accountId)) {
+  const info = await fs.lstat(root, { bigint: true })
+  assertPrivate(info, true)
+  const entries = await names(root, info, async () => new Set((await fs.readdir(root)).sort()))
+  if (!entries.has(accountId)) {
     fail('Aliased profile name')
   }
   await privateDirectory(antigravityProfileAppDataDir(profileDir), create)
@@ -228,7 +216,7 @@ export async function readAntigravityHostPointer(
   try {
     const { root, pointer } = await profileContext(userDataDir, options?.userHome)
     const entry = await lstatIfPresent(pointer)
-    const profileDir = entry ? await readPointer(pointer, entry) : SYSTEM_DEFAULT
+    const profileDir = entry ? await readPrivate(pointer, entry) : SYSTEM_DEFAULT
     if (profileDir === SYSTEM_DEFAULT) {
       return { kind: 'system-default' }
     }
@@ -258,7 +246,7 @@ export async function profileDirectoryIdentity(dir: string) {
 export async function hasPendingCommit(dir: string, id: string) {
   const path = join(dir, '.orca-pending-commit.json')
   const entry = await lstatIfPresent(path)
-  return entry && JSON.parse(await readPointer(path, entry))?.accountId === id
+  return entry && JSON.parse(await readPrivate(path, entry))?.accountId === id
 }
 
 let cursor: DirectoryHandle | undefined

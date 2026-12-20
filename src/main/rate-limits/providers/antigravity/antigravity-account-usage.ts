@@ -1,5 +1,3 @@
-import { agyProfileRoutingEnabled } from '../../../../shared/shell/launch/agents/agy-shell-function'
-import { profileRecorder } from './antigravity-profile-recorder'
 import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/local-account-runtime'
 import type {
   AntigravityAccountUsage,
@@ -133,10 +131,6 @@ export function createAntigravityAccountUsageRecorderForService(
 
 /** Prompt-free recorder for the target’s native login and saved accounts. */
 export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsageRecorder {
-  const legacy = legacyRecorder()
-  return agyProfileRoutingEnabled() ? profileRecorder(legacy) : legacy
-}
-function legacyRecorder(): AntigravityAccountUsageRecorder {
   if (process.platform !== 'win32') {
     void sweepStaleInactiveAntigravityHomes().catch(() => {})
   }

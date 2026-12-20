@@ -32,7 +32,15 @@ async function generation(path: string) {
   return { dev, ino, ctimeNs, mtimeNs, size }
 }
 
-export async function profileCredential(dir: string, recover = false) {
+export function profileCredential(dir: string) {
+  return readProfileCredential(dir, false).then((entry) => {
+    if (!entry.login) {
+      throw new Error('Antigravity did not save a private login.')
+    }
+    return { ...entry, login: entry.login }
+  })
+}
+export async function readProfileCredential(dir: string, recover: boolean) {
   const app = antigravityProfileAppDataDir(dir)
   const marker = join(app, slots.ANTIGRAVITY_UNIFIED_SESSION_FILE)
   const location = async () => ({
@@ -47,9 +55,6 @@ export async function profileCredential(dir: string, recover = false) {
     await files.createAntigravityFileCredentialBackend(path).read()
   }
   const version = await generation(path)
-  if (!version) {
-    throw new Error('Antigravity did not save a private login.')
-  }
   const assertLocation = async () => {
     if (!isDeepStrictEqual(await location(), original)) {
       conflict()
@@ -60,6 +65,9 @@ export async function profileCredential(dir: string, recover = false) {
     if (!isDeepStrictEqual(await generation(path), version)) {
       conflict()
     }
+  }
+  if (!version) {
+    return { login: null, dir, path, unified, assertCurrent, assertLocation }
   }
   const bytes = await readBoundedUserFile(path, version)
   await assertCurrent()
@@ -82,12 +90,12 @@ export async function profileCredential(dir: string, recover = false) {
   if (login.unified !== unified) {
     conflict()
   }
-  return { login, dir, path, assertCurrent, assertLocation }
+  return { login, dir, path, unified, assertCurrent, assertLocation }
 }
 
 export async function publishProfileCredential(
   staged: Awaited<ReturnType<typeof profileCredential>>,
-  live?: Awaited<ReturnType<typeof profileCredential>>
+  live?: Awaited<ReturnType<typeof readProfileCredential>>
 ) {
   const { contents } = staged.login
   await staged.assertCurrent()
@@ -109,9 +117,12 @@ export async function publishProfileCredential(
     await destination.assertCurrent()
     const app = live ? antigravityProfileAppDataDir(pinned.dirPath) : pinned.dirPath
     const path = join(app, basename(destination.path))
-    if (!live || process.platform === 'win32') {
+    if (!live?.login || process.platform === 'win32') {
       const guard = async () => {
-        if (live && (await files.readAntigravityCredentialFile(path)) !== live.login.contents) {
+        if (
+          live &&
+          (await files.readAntigravityCredentialFile(path)) !== (live.login?.contents ?? null)
+        ) {
           conflict()
         }
         await destination.assertCurrent()

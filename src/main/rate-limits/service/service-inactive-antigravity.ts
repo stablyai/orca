@@ -11,7 +11,7 @@ import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/nati
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
   fetchInactiveAntigravityAccountUsage,
-  isEligibleInactiveAntigravityCredential as eligibleCredential,
+  isEligibleInactiveAntigravityCredential,
   sweepStaleInactiveAntigravityHomes,
   toInactiveAntigravityRecordInput
 } from '../providers/antigravity/antigravity-inactive-account-usage'
@@ -208,7 +208,7 @@ async function runInactiveAntigravityPass(
       if (account.id === skipActiveId || AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
         return false
       }
-      if (!account.profileRevision && !eligibleCredential(account.credentials)) {
+      if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
         unsupportedSignIns.push(account.id)
         return false
       }

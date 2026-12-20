@@ -94,7 +94,9 @@ export function createAgySignInHost(
     },
     signedIn: async (completedIntent) => {
       if (profile) {
-        void loginChange.refreshAntigravityUsageAfterSignIn(runtime, null)
+        if (!profile.inactive) {
+          void loginChange.refreshAntigravityUsageAfterSignIn(runtime, null)
+        }
         return
       }
       const outgoing = completedIntent === 'changeAccount' ? selection.readReplacing() : null

@@ -1,8 +1,5 @@
 import { agyProfileRoutingEnabled } from '../../../../../shared/shell/launch/agents/agy-shell-function'
-import {
-  profileAccounts,
-  profileAccountState
-} from '../../../../antigravity/profiles/antigravity-profile-accounts'
+import * as profiles from '../../../../antigravity/profiles/antigravity-profile-accounts'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { AntigravityAccountSelectParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
@@ -43,12 +40,14 @@ export async function selectAntigravityAccount(
 ): Promise<AntigravityAccountSelectResult> {
   const { target, accountId, answersAsk } = params
   if (target.runtime === 'host' && agyProfileRoutingEnabled() && !answersAsk) {
-    const state = profileAccountState(await profileAccounts().select(accountId))
-    void runtime
-      .getUsageRateLimits?.()
-      ?.refreshForAntigravityAccountChange(target)
-      .catch(() => {})
-    return withAntigravityChatBackend(runtime, target, state)
+    const { state, changed } = await profiles.profileAccounts().select(accountId)
+    if (changed) {
+      void runtime
+        .getUsageRateLimits?.()
+        ?.refreshForAntigravityAccountChange(target)
+        .catch(() => {})
+    }
+    return withAntigravityChatBackend(runtime, target, profiles.profileAccountState(state))
   }
   if (accountId === null) {
     throw new Error('System Default selection is unavailable.')

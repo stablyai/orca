@@ -1,4 +1,14 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  symlink,
+  rename,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -6,7 +16,6 @@ import {
   setSecretStore,
   _resetSecretStoreForTests
 } from '../../../shared/secure-storage/secret-store'
-import * as gate from '../../../shared/shell/launch/agents/agy-shell-function'
 import {
   AntigravityAccountSelectParams,
   AntigravityChatSignInStartParams
@@ -14,14 +23,8 @@ import {
 import * as roots from '../../orca-profiles/profile-storage-paths'
 import { credential } from '../native-account-test-fixtures'
 import { createEncryptedAntigravityAccountStore } from '../native-account-store'
-import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
-import { fetchAntigravityRateLimits } from '../../rate-limits/providers/antigravity/antigravity-usage-fetcher'
-import { okUsageEnvelope } from '../../rate-limits/providers/antigravity/antigravity-usage-fetcher.test-fixture'
-import {
-  fetchInactiveAntigravityAccountUsage,
-  toInactiveAntigravityRecordInput
-} from '../../rate-limits/providers/antigravity/antigravity-inactive-account-usage'
-import type { HostAntigravityRunner } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
+import * as durable from '../../filesystem/durable-file-write'
+import { runProfileLogin, type ProfileLogin } from './antigravity-profile-login'
 import * as capabilities from './agy-isolation-capability'
 import {
   ensureAntigravityProfileDir,
@@ -31,19 +34,13 @@ import { profileAccounts, profileAccountState } from './antigravity-profile-acco
 
 let data: string
 const target = { runtime: 'host' as const, wslDistro: null }
-const limits = {
-  provider: 'antigravity' as const,
-  status: 'ok' as const,
-  session: null,
-  weekly: null,
-  updatedAt: 1234,
-  error: null
-}
-const result = { stdout: okUsageEnvelope(), stderr: '', code: 0, signal: null, timedOut: false }
+const root = () => join(data, 'antigravity-profiles')
+const pointer = () => join(root(), 'selected-host')
+const metadata = () => join(root(), '.accounts.json')
+const token = (dir: string) => join(dir, 'antigravity-cli', 'antigravity-oauth-token')
 beforeEach(async () => {
   data = await mkdtemp(join(tmpdir(), 'agy-accounts-'))
   vi.spyOn(roots, 'getProfileUserDataPath').mockReturnValue(data)
-  vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   vi.spyOn(capabilities, 'probeAgyIsolationCapability').mockResolvedValue({
     status: 'supported',
     binaryPath: await realpath(process.execPath),
@@ -61,7 +58,7 @@ async function signIn(id: string, reauth = false) {
   const store = profileAccounts()
   const flow = await store.login(reauth ? id : undefined)
   const { profileDir, appDataDir } = await ensureAntigravityProfileDir(data, id)
-  await writeFile(join(appDataDir, 'antigravity-oauth-token'), credential(id))
+  await writeFile(join(appDataDir, 'antigravity-oauth-token'), credential(id), { mode: 0o600 })
   await flow.save(
     {
       id,
@@ -103,6 +100,16 @@ it.skipIf(process.platform === 'win32')(
     })
     const bytes = await readFile(file)
     const store = profileAccounts()
+    const directory = join(data, 'antigravity-accounts')
+    await chmod(directory, 0)
+    try {
+      await expect(store.read()).rejects.toThrow('recovery')
+      for (const path of [metadata(), pointer()]) {
+        await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' })
+      }
+    } finally {
+      await chmod(directory, 0o700)
+    }
     const state = profileAccountState(await store.read())
     expect(state.accounts.map((a) => [a.id, a.displayName, a.needsReauth])).toEqual([
       ['b', 'B', true],
@@ -135,99 +142,141 @@ it('preserves unreadable legacy data for recovery', async () => {
   expect(await readFile(join(dir, 'vault'), 'utf8')).toBe('unreadable')
 })
 
-it('reads active and inactive profiles directly and drops results crossing a switch, restart or reauth', async () => {
-  const a = await signIn('a')
-  const b = await signIn('b')
-  const store = profileAccounts()
-  await store.select('a')
-  const recorder = createAntigravityAccountUsageRecorder()
-  const start = await recorder.readSnapshot(target)
-  const seen: string[][] = []
-  const active = await fetchAntigravityRateLimits({
-    resolveEnvironment: async () => ({ HOME: data, AGY_ADC_AUTH: '1', GEMINI_API_KEY: 'secret' }),
-    resolveCommand: async () => process.execPath,
-    runCommand: async ({ args, env }) => {
-      expect(env?.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1')
-      expect(env?.AGY_ADC_AUTH).toBeUndefined()
-      expect(env?.GEMINI_API_KEY).toBeUndefined()
-      seen.push([...(args ?? [])])
-      return result
-    }
-  })
-  expect(active.status).toBe('ok')
-  expect((await recorder.finish(target, start.login!, active))?.account?.id).toBe('a')
-  const candidates = await recorder.readInactiveCandidates!(target)
-  const other = candidates.accounts.find((x) => x.id === 'b')!
-  const runner: HostAntigravityRunner & { verifiedVersion: string } = {
-    program: process.execPath,
-    homePath: data,
-    env: {},
-    platform: 'linux',
-    verifiedVersion: '1.5.24',
-    verifyVersion: async () => ({ supported: true, version: '1.5.24' }),
-    run: async (args, _, options) => {
-      expect(options?.env?.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1')
-      seen.push([...args])
-      return result
-    }
+it.skipIf(process.platform === 'win32')(
+  'rejects dangling links to the legacy vault or its parent',
+  async () => {
+    const parent = join(data, 'antigravity-accounts')
+    await symlink(join(data, 'missing'), parent)
+    await expect(profileAccounts().read()).rejects.toThrow('recovery')
+    await rm(parent)
+    await mkdir(parent)
+    await symlink(join(data, 'missing'), join(parent, 'vault'))
+    await expect(profileAccounts().read()).rejects.toThrow('recovery')
+    await expect(readFile(metadata())).rejects.toMatchObject({ code: 'ENOENT' })
   }
-  for (const platform of ['darwin', 'win32'] as const) {
-    expect(await fetchInactiveAntigravityAccountUsage(other, { ...runner, platform })).toEqual({
-      kind: 'skipped'
-    })
-  }
-  const outcome = await fetchInactiveAntigravityAccountUsage(other, runner)
-  expect(seen).toEqual(
-    [a, b].map((dir) => [
-      '--gemini_dir',
-      dir,
-      '--app_data_dir',
-      'antigravity-cli',
-      'usage',
-      '--output-format',
-      'json'
-    ])
+)
+
+function complete(flow: ProfileLogin, subject = 'a') {
+  return runProfileLogin(
+    {
+      ...flow,
+      verifyIdentity: async () => ({
+        issuer: 'https://accounts.google.com',
+        email: `${subject}@example.invalid`,
+        subject
+      })
+    },
+    { command: 'agy', env: { HOME: data, USERPROFILE: data } },
+    new AbortController().signal,
+    async (_, __, dir) => {
+      await writeFile(token(dir), credential(subject, 2), { mode: 0o600 })
+      return null
+    },
+    () => {}
   )
-  expect(await readAntigravityHostPointer(data)).toMatchObject({ accountId: 'a' })
-  const input = toInactiveAntigravityRecordInput(other, outcome)!
-  expect(input.refreshedCredentials).toBeNull()
-  expect(
-    (await recorder.recordInactiveReadings!(target, [input]))?.find((x) => x.accountId === 'b')
-      ?.rateLimits?.status
-  ).toBe('ok')
-  expect(
-    (await createAntigravityAccountUsageRecorder().finish(target, start.login!, limits))?.switched
-  ).toBe(true)
-  await store.select('b')
-  expect(await readAntigravityHostPointer(data)).toMatchObject({ accountId: 'b' })
-  await store.select('a')
-  expect((await recorder.finish(target, start.login!, limits))?.switched).toBe(true)
-  const stale = await store.login('a')
-  await store.select('b')
-  await store.select('a')
-  await expect(stale.save(stale.account!, stale.account)).rejects.toThrow('changed')
-  const next = await recorder.readSnapshot(target)
-  await signIn('a', true)
-  expect((await recorder.finish(target, next.login!, limits))?.switched).toBe(true)
-  await signIn('b', true)
-  expect(
-    (await recorder.recordInactiveReadings!(target, [input]))?.find((x) => x.accountId === 'b')
-      ?.rateLimits
-  ).toBeNull()
+}
+
+it.skipIf(process.platform === 'win32')(
+  'requires the saved grant even with a matching identity and repairs a missing login',
+  async () => {
+    const dir = await signIn('a')
+    const store = profileAccounts()
+    await store.select(null)
+    await writeFile(token(dir), credential('a', 2))
+    await expect(store.select('a')).rejects.toThrow('login changed')
+    await rm(token(dir))
+    await expect(store.select('a')).rejects.toThrow('private login')
+    expect(await readAntigravityHostPointer(data)).toEqual({ kind: 'system-default' })
+    const flow = await store.login('a')
+    expect(flow.inactive).toBe(true)
+    expect(await complete(flow)).toBeNull()
+    expect((await store.read()).selectedAccountId).toBeNull()
+    expect((await store.select('a')).changed).toBe(true)
+  }
+)
+
+it('restores the previous pointer on a failed switch and repairs a missing pointer without changing revision', async () => {
+  const dir = await signIn('a')
+  const store = profileAccounts()
+  const before = await store.read()
+  const write = durable.writeFileDurable
+  vi.spyOn(durable, 'writeFileDurable').mockImplementation(async (...args) => {
+    if (args[1] === metadata()) {
+      throw new Error('disk full')
+    }
+    return write(...args)
+  })
+  await expect(store.select(null)).rejects.toThrow('disk full')
+  expect(await readFile(pointer(), 'utf8')).toBe(dir)
+  await rm(pointer())
+  expect((await store.select('a')).changed).toBe(false)
+  expect(await readFile(pointer(), 'utf8')).toBe(dir)
+  expect((await store.read()).revision).toBe(before.revision)
 })
 
-it('blocks a changed identity before launching a background usage command', async () => {
-  const dir = await signIn('a')
-  await writeFile(join(dir, 'antigravity-cli', 'antigravity-oauth-token'), credential('b'))
-  let launched = false
-  const reading = await fetchAntigravityRateLimits({
-    resolveCommand: async () => process.execPath,
-    resolveEnvironment: async () => ({ HOME: data }),
-    runCommand: async () => {
-      launched = true
-      return result
+it.skipIf(process.platform === 'win32')(
+  'reports publication failure after a committed login and preserves the new grant',
+  async () => {
+    const store = profileAccounts()
+    const flow = await store.login()
+    const write = durable.writeFileDurable
+    const spy = vi.spyOn(durable, 'writeFileDurable').mockImplementation(async (...args) => {
+      if (args[1] === pointer() && args[2] !== 'sign-in-required') {
+        throw new Error('disk full')
+      }
+      return write(...args)
+    })
+    await expect(complete(flow)).rejects.toThrow('pointer publication')
+    spy.mockRestore()
+    const state = await store.read()
+    const id = state.selectedAccountId!
+    expect(await readFile(pointer(), 'utf8')).toBe('sign-in-required')
+    expect(await readFile(token(join(root(), id)), 'utf8')).toBe(credential('a', 2))
+    expect((await store.select(id)).changed).toBe(false)
+    expect(await readAntigravityHostPointer(data)).toMatchObject({ accountId: id })
+  }
+)
+
+it.skipIf(process.platform === 'win32').each([true, false])(
+  'retains a pending marker on an ambiguous save (reauth %s)',
+  async (reauth) => {
+    if (reauth) {
+      await signIn('a')
     }
-  })
-  expect(launched).toBe(false)
-  expect(reading.status).not.toBe('ok')
+    const flow = await profileAccounts().login(reauth ? 'a' : undefined)
+    let pending = ''
+    const read = flow.read
+    flow.read = async (id) => {
+      if (pending) {
+        throw new Error('offline')
+      }
+      return read(id)
+    }
+    flow.save = async (account) => {
+      pending = account.id
+      throw new Error('interrupted')
+    }
+    await expect(complete(flow)).rejects.toThrow('interrupted')
+    const dir = join(root(), pending)
+    expect(JSON.parse(await readFile(join(dir, '.orca-pending-commit.json'), 'utf8'))).toEqual({
+      accountId: pending
+    })
+    expect(await readFile(token(dir), 'utf8')).toBe(credential('a', 2))
+  }
+)
+
+it('invalidates cached rows on external replacement and rejects a stale sign-in', async () => {
+  await signIn('a')
+  const store = profileAccounts()
+  const stale = await store.login('a')
+  const state = JSON.parse(await readFile(metadata(), 'utf8'))
+  const next = join(root(), '.replacement')
+  await writeFile(
+    next,
+    JSON.stringify({ ...state, revision: 'external', selectedAccountId: null }),
+    { mode: 0o600 }
+  )
+  await rename(next, metadata())
+  expect((await store.read()).selectedAccountId).toBeNull()
+  await expect(stale.save(stale.account!, stale.account)).rejects.toThrow('changed')
 })

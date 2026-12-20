@@ -1,8 +1,5 @@
 import { agyProfileRoutingEnabled } from '../../../../../shared/shell/launch/agents/agy-shell-function'
-import {
-  profileAccounts,
-  profileAccountState
-} from '../../../../antigravity/profiles/antigravity-profile-accounts'
+import * as profiles from '../../../../antigravity/profiles/antigravity-profile-accounts'
 import { defineMethod, defineStreamingMethod, type RpcContext, notShared } from '../../core'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -148,7 +145,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     params: paramsSchema.AntigravityAccountListParams,
     handler: async (params, ctx) => {
       if (params.runtime === 'host' && agyProfileRoutingEnabled()) {
-        const state = profileAccountState(await profileAccounts().read())
+        const state = profiles.profileAccountState(await profiles.profileAccounts().read())
         return chatBackend.withAntigravityChatBackend(ctx.runtime, params, state)
       }
       return accountsAnswer((service) => service.listAccounts(), 'sync')(params, ctx)
@@ -204,12 +201,9 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     handler: async ({ intent, accountId }, ctx) => {
       const owner = signInOwner(ctx)
       if (agyProfileRoutingEnabled()) {
-        const profile = await profileAccounts().login(accountId)
-        return chatSignIn.startAntigravityChatSignIn(
-          agySignInHost(ctx.runtime, intent, profile),
-          owner,
-          intent
-        )
+        const profile = await profiles.profileAccounts().login(accountId)
+        const host = agySignInHost(ctx.runtime, intent, profile)
+        return chatSignIn.startAntigravityChatSignIn(host, owner, intent)
       }
       if (accountId) {
         throw new Error('Antigravity profile sign-in is unavailable.')
