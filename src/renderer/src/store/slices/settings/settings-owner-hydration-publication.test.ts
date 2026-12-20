@@ -100,7 +100,7 @@ describe('owner worktree visibility hydration', () => {
     })
   })
 
-  it('keeps the newest HTTPS-only toggle when an older reply lands last', async () => {
+  it('ignores a stale HTTPS-only reply after the newer toggle already landed', async () => {
     const initial = { ...getDefaultSettings('/Users/test') }
     let main = { ...initial }
     let releaseHttpsOnly!: () => void
@@ -111,11 +111,12 @@ describe('owner worktree visibility hydration', () => {
         settings: {
           get: async () => main,
           set: async (updates: Partial<GlobalSettings>) => {
+            main = { ...main, ...updates }
+            const snapshot = { ...main }
             if ('runtimePairingHttpsOnly' in updates && ++httpsOnlyWrites === 1) {
               await held
             }
-            main = { ...main, ...updates }
-            return { ...main }
+            return snapshot
           }
         }
       }
@@ -132,6 +133,100 @@ describe('owner worktree visibility hydration', () => {
     releaseHttpsOnly()
     await olderWrite
 
+    expect(main.runtimePairingHttpsOnly).toBe(false)
     expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).toBe(false)
+  })
+
+  it('reconciles to the committed first toggle when the newer toggle fails', async () => {
+    const initial = { ...getDefaultSettings('/Users/test') }
+    let main = { ...initial }
+    let releaseHttpsOnly!: () => void
+    const held = new Promise<void>((resolve) => (releaseHttpsOnly = resolve))
+    vi.stubGlobal('window', {
+      api: {
+        settings: {
+          get: async () => main,
+          set: async (updates: Partial<GlobalSettings>) => {
+            if (updates.runtimePairingHttpsOnly === false) {
+              throw new Error('save failed')
+            }
+            if ('runtimePairingHttpsOnly' in updates) {
+              await held
+            }
+            main = { ...main, ...updates }
+            return { ...main }
+          }
+        }
+      }
+    })
+    useAppStore.setState({
+      settings: initial,
+      runtimeEnvironmentCatalogHydrated: true,
+      hydrateRuntimeEnvironmentStatuses: vi.fn(async () => {}),
+      fetchAllWorktrees: vi.fn(async () => [])
+    })
+
+    const committedWrite = useAppStore.getState().updateSettings({ runtimePairingHttpsOnly: true })
+    await useAppStore.getState().updateSettings({ runtimePairingHttpsOnly: false })
+    releaseHttpsOnly()
+    await committedWrite
+
+    expect(main.runtimePairingHttpsOnly).toBe(true)
+    expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).toBe(true)
+  })
+
+  it('reconciles a committed local toggle from a combined update whose remote defaults fail', async () => {
+    const initial: GlobalSettings = {
+      ...getDefaultSettings('/Users/test'),
+      activeRuntimeEnvironmentId: 'env-a'
+    }
+    let main: GlobalSettings = { ...initial }
+    let releaseLocalWrite!: () => void
+    const held = new Promise<void>((resolve) => (releaseLocalWrite = resolve))
+    let localWriteEntered = false
+    vi.stubGlobal('window', {
+      api: {
+        settings: {
+          get: async () => main,
+          set: async (updates: Partial<GlobalSettings>) => {
+            if ('runtimePairingHttpsOnly' in updates) {
+              localWriteEntered = true
+              await held
+            }
+            main = { ...main, ...updates }
+            return { ...main }
+          }
+        }
+      }
+    })
+    callRuntimeRpcMock.mockImplementation(async () => {
+      throw new Error('remote defaults failed')
+    })
+    useAppStore.setState({
+      settings: initial,
+      runtimeEnvironmentCatalogHydrated: true,
+      hydrateRuntimeEnvironmentStatuses: vi.fn(async () => {}),
+      fetchAllWorktrees: vi.fn(async () => []),
+      worktreeVisibilityDefaultsByHost: { 'runtime:env-a': { external: 'hide' } },
+      worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+      worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: 'env-a'
+    })
+
+    const combinedWrite = useAppStore.getState().updateSettingsOrThrow({
+      worktreeVisibilityDefaults: { external: 'hide' },
+      runtimePairingHttpsOnly: true
+    })
+    await vi.waitFor(() => expect(localWriteEntered).toBe(true))
+    await useAppStore.getState().updateSettings({ theme: 'light' })
+    expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).not.toBe(true)
+
+    releaseLocalWrite()
+    await expect(combinedWrite).rejects.toThrow('remote defaults failed')
+
+    expect(main.runtimePairingHttpsOnly).toBe(true)
+    expect(useAppStore.getState().settings).toMatchObject({
+      theme: 'light',
+      runtimePairingHttpsOnly: true
+    })
   })
 })

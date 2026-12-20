@@ -33,7 +33,7 @@ export async function handleSettingsSet(
   agentAwakeService: AgentAwakeService | undefined,
   event: { sender: Pick<IpcMainInvokeEvent['sender'], 'id'> },
   args: Partial<GlobalSettings>,
-  pendingRailSaves?: Set<Promise<GlobalSettings>>
+  pendingDurableSaves?: Set<Promise<GlobalSettings>>
 ): Promise<{
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
@@ -175,11 +175,11 @@ export async function handleSettingsSet(
           return !superseded
         }
       })
-      pendingRailSaves?.add(save)
+      pendingDurableSaves?.add(save)
       try {
         result = await save
       } finally {
-        pendingRailSaves?.delete(save)
+        pendingDurableSaves?.delete(save)
       }
     } finally {
       unsubscribe()
@@ -193,7 +193,14 @@ export async function handleSettingsSet(
     // A browser-link security preference must be durable before its reply can confirm it.
     'runtimePairingHttpsOnly' in sanitizedArgs
   ) {
-    result = await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
+    const save = store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
+    // Settled reads must wait out this save too, or they publish the tentative value.
+    pendingDurableSaves?.add(save)
+    try {
+      result = await save
+    } finally {
+      pendingDurableSaves?.delete(save)
+    }
   } else {
     result = store.updateSettings(sanitizedArgs, updateOptions)
   }

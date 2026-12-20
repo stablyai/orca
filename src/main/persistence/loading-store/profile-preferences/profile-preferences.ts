@@ -163,7 +163,8 @@ export class ProfilePreferences {
             }
           }
         },
-        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
+        rollbackOnIndeterminate:
+          'agentCliUpdateMode' in updates || 'runtimePairingHttpsOnly' in updates || enablingRail
       }
     })
     publishLiveChanges(options.originWebContentsId)

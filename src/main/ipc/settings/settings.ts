@@ -56,11 +56,11 @@ export function registerSettingsHandlers(
     }
   })
 
-  // A paired enable is visible in memory before the writer can confirm or roll it back.
-  const pendingRailSaves = new Set<Promise<GlobalSettings>>()
+  // Paired enables are visible in memory before the writer can confirm or roll them back.
+  const pendingDurableSaves = new Set<Promise<GlobalSettings>>()
   const readSettledSettings = async (): Promise<GlobalSettings> => {
-    while (pendingRailSaves.size) {
-      await Promise.allSettled(pendingRailSaves)
+    while (pendingDurableSaves.size) {
+      await Promise.allSettled(pendingDurableSaves)
     }
     return withEffectiveSharedCodexServersSetting(store.getSettings())
   }
@@ -115,7 +115,7 @@ export function registerSettingsHandlers(
       agentAwakeService,
       event,
       args,
-      pendingRailSaves
+      pendingDurableSaves
     )
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')

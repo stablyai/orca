@@ -33,7 +33,16 @@ export function recordSwitchWrites(writes: SwitchWrites, updates: Partial<Global
 
 /** Restores the keys a failed flush wrote unless a later write already replaced them. */
 export function createSettingsFlushRollback(
-  runtime: { state: { settings: GlobalSettings } },
+  runtime: {
+    state: { settings: GlobalSettings }
+    settingsChangeListeners: Set<
+      (
+        updates: Partial<GlobalSettings>,
+        settings: GlobalSettings,
+        originWebContentsId?: number
+      ) => void
+    >
+  },
   switchWrites: SwitchWrites,
   previous: GlobalSettings,
   next: GlobalSettings,
@@ -79,6 +88,19 @@ export function createSettingsFlushRollback(
       restoredSettings
     )
     runtime.state.settings = restoredSettings
+    // A settled read may have published the tentative value; broadcast the restored policy.
+    if ('runtimePairingHttpsOnly' in restoredUpdates) {
+      try {
+        for (const listener of runtime.settingsChangeListeners) {
+          listener(
+            { runtimePairingHttpsOnly: restoredSettings.runtimePairingHttpsOnly },
+            restoredSettings
+          )
+        }
+      } catch (error) {
+        console.error('[preferences] Settings rollback listener failed:', error)
+      }
+    }
     retireAtRestCommandSettings(updateKeys)
   }
 }

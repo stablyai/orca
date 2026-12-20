@@ -13,8 +13,10 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { AppState } from '../../types'
 import type { SettingsStateSetter } from './settings-owner-hydration-publication'
 
-// Issue-order guard so a superseded HTTPS-only reply cannot overwrite a newer toggle.
-let latestRuntimePairingHttpsOnlyWrite = 0
+// HTTPS-only replies are claimed only in issue order, so an older committed reply arriving
+// first still reconciles after a failed newer toggle, while a stale reply never overwrites.
+let httpsOnlyWriteGeneration = 0
+let processedHttpsOnlyGeneration = 0
 
 function writeRuntimeWorktreeVisibilityDefaults(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
@@ -104,6 +106,25 @@ export async function persistVisibilityAwareSettings(args: {
   } = args
   // Why: the write lands on the default scope host whose defaults the store mirrors.
   const target = defaultScopeHost(currentSettings)
+  const httpsOnlyGeneration =
+    'runtimePairingHttpsOnly' in normalizedUpdates ? ++httpsOnlyWriteGeneration : null
+  const claimHttpsOnlyProcessing = (): boolean => {
+    if (httpsOnlyGeneration === null || httpsOnlyGeneration <= processedHttpsOnlyGeneration) {
+      return false
+    }
+    processedHttpsOnlyGeneration = httpsOnlyGeneration
+    return true
+  }
+  // Why: main already committed this policy, so a fenced-out reply must still reconcile it here.
+  const reconcileHttpsOnly = (committed: GlobalSettings | null | undefined): void => {
+    if (!committed || !claimHttpsOnlyProcessing()) {
+      return
+    }
+    const value = committed.runtimePairingHttpsOnly
+    set((state) =>
+      state.settings ? { settings: { ...state.settings, runtimePairingHttpsOnly: value } } : state
+    )
+  }
   if ('worktreeVisibilityDefaults' in normalizedUpdates && target.kind === 'environment') {
     const { worktreeVisibilityDefaults, ...localUpdates } = normalizedUpdates
     if (target.environmentId !== supportedRuntimeEnvironmentId) {
@@ -127,7 +148,10 @@ export async function persistVisibilityAwareSettings(args: {
       try {
         result = await writeRuntimeWorktreeVisibilityDefaults(target, worktreeVisibilityDefaults)
       } catch (error) {
-        if (localSettings && shouldPublish()) {
+        if (localSettings && !shouldPublish()) {
+          reconcileHttpsOnly(localSettings)
+        } else if (localSettings && shouldPublish()) {
+          claimHttpsOnlyProcessing()
           set((state) => {
             const currentTarget = defaultScopeHost(state.settings)
             const stillFocused =
@@ -156,8 +180,10 @@ export async function persistVisibilityAwareSettings(args: {
       onAcknowledged?.(nextSettings)
     }
     if (!shouldPublish()) {
+      reconcileHttpsOnly(nextSettings)
       return
     }
+    claimHttpsOnlyProcessing()
     set((state) => {
       const currentTarget = defaultScopeHost(state.settings)
       const stillFocused =
@@ -177,26 +203,13 @@ export async function persistVisibilityAwareSettings(args: {
     })
     return
   }
-  const httpsOnlyGeneration =
-    'runtimePairingHttpsOnly' in normalizedUpdates ? ++latestRuntimePairingHttpsOnlyWrite : null
   const nextSettings = await writeLocalSettings(normalizedUpdates)
   onAcknowledged?.(nextSettings)
   if (!shouldPublish()) {
-    // Why: main already committed this policy, so a fenced-out reply must still reconcile it here.
-    if (
-      httpsOnlyGeneration !== null &&
-      httpsOnlyGeneration === latestRuntimePairingHttpsOnlyWrite &&
-      nextSettings
-    ) {
-      const committedHttpsOnly = nextSettings.runtimePairingHttpsOnly
-      set((state) =>
-        state.settings
-          ? { settings: { ...state.settings, runtimePairingHttpsOnly: committedHttpsOnly } }
-          : state
-      )
-    }
+    reconcileHttpsOnly(nextSettings)
     return
   }
+  claimHttpsOnlyProcessing()
   set((state) => ({
     settings: (() => {
       const persisted = nextSettings

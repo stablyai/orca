@@ -9,9 +9,27 @@ import {
   testState
 } from '../../persistence/persistence-test-harness'
 import { ProfileStateSqliteAuthority } from '../../persistence/profile-state/profile-state-sqlite-authority'
+import { ProfileStateWriterError } from '../../persistence/profile-state/writer/profile-state-writer-errors'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { handleSettingsSet } from './settings-set-handler'
+import { registerSettingsHandlers } from './settings'
 
-vi.mock('electron', () => ({ nativeTheme: {} }))
+type IpcHandler = (event: { sender: { id: number } }, ...args: unknown[]) => Promise<GlobalSettings>
+
+const { ipcHandlers } = vi.hoisted(() => ({ ipcHandlers: new Map<string, IpcHandler>() }))
+
+vi.mock('electron', () => ({
+  nativeTheme: {},
+  app: { getPath: () => tmpdir() },
+  BrowserWindow: { getAllWindows: () => [] },
+  ipcMain: {
+    handle: (channel: string, handler: IpcHandler) => {
+      ipcHandlers.set(channel, handler)
+    },
+    on: () => undefined,
+    removeHandler: () => undefined
+  }
+}))
 vi.mock('./settings-update-side-effects', () => ({
   applySettingsUpdateSideEffects: async () => {}
 }))
@@ -58,4 +76,152 @@ it('rolls HTTPS-only back when the durable save fails', async () => {
   await store.flushPendingOrThrowAsync()
   await closeTestStores()
   expect(createStore().getSettings().runtimePairingHttpsOnly).not.toBe(true)
+})
+
+it('keeps HTTPS-only live when disabling it fails indeterminately', async () => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'https-only-settings-'))
+  const store = createStore()
+  await handleSettingsSet(
+    store,
+    undefined,
+    { sender: { id: 7 } },
+    { runtimePairingHttpsOnly: true }
+  )
+  await store.flushPendingOrThrowAsync()
+  const failure = new ProfileStateWriterError('worker-exited', 'writer exited', 'indeterminate')
+  const write = vi
+    .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
+    .mockImplementationOnce(() => {
+      throw failure
+    })
+  try {
+    await expect(
+      handleSettingsSet(store, undefined, { sender: { id: 7 } }, { runtimePairingHttpsOnly: false })
+    ).rejects.toThrow(failure.message)
+  } finally {
+    write.mockRestore()
+  }
+
+  expect(store.getSettings().runtimePairingHttpsOnly).toBe(true)
+  await store.flushPendingOrThrowAsync()
+  await closeTestStores()
+  expect(createStore().getSettings().runtimePairingHttpsOnly).toBe(true)
+})
+
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void
+  const promise = new Promise<void>((done) => (resolve = done))
+  return { promise, resolve }
+}
+
+function gateNextDurableMutation(store: ReturnType<typeof createStore>, failAfterRelease = false) {
+  const gate = deferred()
+  let entered!: () => void
+  const enteredPromise = new Promise<void>((done) => (entered = done))
+  const original = store.runDurableMutation.bind(store)
+  let gated = true
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate forwards mutate/options unchanged to the real durable mutation after release.
+  store.runDurableMutation = (async (...args: unknown[]) => {
+    if (gated) {
+      gated = false
+      entered()
+      await gate.promise
+      if (failAfterRelease) {
+        throw new Error('settings write failed')
+      }
+    }
+    return Reflect.apply(original, store, args)
+  }) as typeof store.runDurableMutation
+  return { gate, enteredPromise }
+}
+
+async function flushMacrotask(): Promise<void> {
+  await new Promise<void>((resolve) => setImmediate(resolve))
+}
+
+function registerIpc(store: ReturnType<typeof createStore>) {
+  ipcHandlers.clear()
+  registerSettingsHandlers(store)
+  const set = ipcHandlers.get('settings:set')
+  const get = ipcHandlers.get('settings:get')
+  if (!set || !get) {
+    throw new Error('settings IPC handlers were not registered')
+  }
+  return { set, get }
+}
+
+it('does not settle a concurrent settings read until the HTTPS-only save completes', async () => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'https-only-settings-'))
+  const store = createStore()
+  const { set, get } = registerIpc(store)
+  const gated = gateNextDurableMutation(store)
+
+  const writePromise = set({ sender: { id: 7 } }, { runtimePairingHttpsOnly: true })
+  await gated.enteredPromise
+  let readSettled = false
+  const readPromise = get({ sender: { id: 8 } }).then((settings) => {
+    readSettled = true
+    return settings
+  })
+  await flushMacrotask()
+  expect(readSettled).toBe(false)
+
+  gated.gate.resolve()
+  await expect(writePromise).resolves.toMatchObject({ runtimePairingHttpsOnly: true })
+  await expect(readPromise).resolves.toMatchObject({ runtimePairingHttpsOnly: true })
+})
+
+it('does not confirm an unrelated write with the tentative value when the HTTPS-only save fails', async () => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'https-only-settings-'))
+  const store = createStore()
+  const { set } = registerIpc(store)
+  const gated = gateNextDurableMutation(store, true)
+
+  const writePromise = set({ sender: { id: 7 } }, { runtimePairingHttpsOnly: true })
+  const writeExpectation = expect(writePromise).rejects.toThrow('settings write failed')
+  await gated.enteredPromise
+  let unrelatedSettled = false
+  const unrelatedPromise = set({ sender: { id: 9 } }, { theme: 'light' }).then((settings) => {
+    unrelatedSettled = true
+    return settings
+  })
+  await flushMacrotask()
+  expect(unrelatedSettled).toBe(false)
+
+  gated.gate.resolve()
+  await writeExpectation
+  const reply = await unrelatedPromise
+  expect(reply).toMatchObject({ theme: 'light' })
+  expect(reply.runtimePairingHttpsOnly).not.toBe(true)
+})
+
+it('broadcasts the restored HTTPS-only value when a durable save rolls back', async () => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'https-only-settings-'))
+  const store = createStore()
+  await handleSettingsSet(
+    store,
+    undefined,
+    { sender: { id: 7 } },
+    { runtimePairingHttpsOnly: true }
+  )
+  await store.flushPendingOrThrowAsync()
+  const notified: Partial<GlobalSettings>[] = []
+  store.onSettingsChanged((updates) => {
+    notified.push(updates)
+  })
+  const write = vi
+    .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
+    .mockImplementationOnce(() => {
+      throw new Error('settings write failed')
+    })
+  try {
+    await expect(
+      handleSettingsSet(store, undefined, { sender: { id: 7 } }, { runtimePairingHttpsOnly: false })
+    ).rejects.toThrow('settings write failed')
+  } finally {
+    write.mockRestore()
+  }
+
+  expect(store.getSettings().runtimePairingHttpsOnly).toBe(true)
+  expect(notified).toContainEqual(expect.objectContaining({ runtimePairingHttpsOnly: true }))
 })
