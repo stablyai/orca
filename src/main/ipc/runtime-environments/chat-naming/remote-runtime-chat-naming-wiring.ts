@@ -2,7 +2,8 @@
 import { ipcMain } from 'electron'
 import {
   getPreferredPairedRuntimeConnection,
-  isListedRemoteServer
+  isListedRemoteServer,
+  type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   listEnvironments,
@@ -89,9 +90,37 @@ export function createChatNamingPushPersist(
     if (typeof store.updateSettingsAndFlush !== 'function') {
       throw new Error('This device cannot durably save chat naming push state.')
     }
-    await store.updateSettingsAndFlush({
-      remoteHostChatNamingPushState: serializeRemoteRuntimeHostChatNamingPushState(state)
-    })
+    await store.updateSettingsAndFlush(
+      {
+        remoteHostChatNamingPushState: serializeRemoteRuntimeHostChatNamingPushState(state)
+      },
+      { notifyListeners: true }
+    )
+  }
+}
+
+function isReadyListedEnvironment(environment: KnownRuntimeEnvironment): boolean {
+  try {
+    return isRemoteRuntimeConnectionReady(
+      environment.id,
+      getPreferredPairedRuntimeConnection(environment)
+    )
+  } catch {
+    return false
+  }
+}
+
+/** The same listed-and-ready gate the push triggers use, applied to one environment id. */
+export async function isReadyListedRemoteServer(
+  environmentId: string,
+  resolve: (environmentId: string) => Promise<KnownRuntimeEnvironment>,
+  isReady: (environment: KnownRuntimeEnvironment) => boolean
+): Promise<boolean> {
+  try {
+    const environment = await resolve(environmentId)
+    return isListedRemoteServer(environment) && isReady(environment)
+  } catch {
+    return false
   }
 }
 
@@ -115,9 +144,12 @@ export function registerRemoteRuntimeChatNamingPush(args: {
     args.store.getSettings().remoteHostChatNamingPushState ?? {},
     () => {
       try {
-        args.store.updateSettings?.({
-          remoteHostChatNamingPushState: serializeRemoteRuntimeHostChatNamingPushState(state)
-        })
+        args.store.updateSettings?.(
+          {
+            remoteHostChatNamingPushState: serializeRemoteRuntimeHostChatNamingPushState(state)
+          },
+          { notifyListeners: true }
+        )
       } catch (error) {
         console.warn('[remote-hosts] Could not save chat naming push state:', error)
       }
@@ -158,25 +190,21 @@ export function registerRemoteRuntimeChatNamingPush(args: {
   ipcMain.handle(
     'runtimeEnvironments:reconcileChatNamingPush',
     async (_event, request: { environmentId: string }) => {
+      const ready = await isReadyListedRemoteServer(
+        request.environmentId,
+        (environmentId) => resolveEnvironment(args.getUserDataPath(), environmentId),
+        isReadyListedEnvironment
+      )
+      if (!ready) {
+        throw new Error('Select a connected remote host to resync chat naming.')
+      }
       await reconcileRemoteRuntimeChatNamingPush(request.environmentId)
     }
   )
   const pushToReadyListed = async (): Promise<void> => {
     const environments = await listEnvironments(args.getUserDataPath()).catch(() => [])
     for (const environment of environments) {
-      if (!isListedRemoteServer(environment)) {
-        continue
-      }
-      let ready = false
-      try {
-        ready = isRemoteRuntimeConnectionReady(
-          environment.id,
-          getPreferredPairedRuntimeConnection(environment)
-        )
-      } catch {
-        continue
-      }
-      if (ready) {
+      if (isListedRemoteServer(environment) && isReadyListedEnvironment(environment)) {
         pushTo(environment.id)
       }
     }

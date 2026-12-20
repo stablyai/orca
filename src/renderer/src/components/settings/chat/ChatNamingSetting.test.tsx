@@ -235,4 +235,47 @@ describe('ChatNamingSetting host scope', () => {
     expect(updateLocalSettings).toHaveBeenCalledWith({ antigravityChatNaming: true })
     expect(rpcCallMock).not.toHaveBeenCalled()
   })
+
+  it('shows the paused resync row only while the selected host sync is uncertain', async () => {
+    rpcCallMock.mockResolvedValue({ settings: { nativeChatAutoName: true } })
+    const reconcileChatNamingPush = vi.fn(async () => {})
+    vi.stubGlobal('api', {
+      ...window.api,
+      runtimeEnvironments: {
+        ...window.api?.runtimeEnvironments,
+        reconcileChatNamingPush
+      }
+    })
+    const renderWith = (uncertain: boolean) =>
+      render(
+        <ChatNamingSetting
+          settings={{
+            ...baseSettings(),
+            remoteHostChatNamingPushState: { 'ssh-berlin': uncertain ? { uncertain: true } : {} }
+          }}
+          updateSettings={vi.fn()}
+          writeSourceControlAiSettings={async () => {}}
+          hostScope={{
+            target: { kind: 'environment', environmentId: 'ssh-berlin' },
+            available: true
+          }}
+          forceVisible
+        />
+      )
+    try {
+      const { unmount } = renderWith(true)
+      expect(screen.getByText('Naming sync paused')).toBeDefined()
+      fireEvent.click(screen.getByRole('button', { name: 'Resync now' }))
+      await waitFor(() =>
+        expect(reconcileChatNamingPush).toHaveBeenCalledWith({ environmentId: 'ssh-berlin' })
+      )
+      unmount()
+
+      const { unmount: unmountUnpaused } = renderWith(false)
+      expect(screen.queryByText('Naming sync paused')).toBeNull()
+      unmountUnpaused()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

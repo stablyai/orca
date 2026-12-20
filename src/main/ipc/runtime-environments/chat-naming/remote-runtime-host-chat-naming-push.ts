@@ -2,6 +2,7 @@
 import { HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { resolveHostOwnedSetting } from '../../../../shared/settings/host-owned-settings'
 import {
   createWslOrcadHostPushQueue,
@@ -160,6 +161,104 @@ async function readKnownHostValue(push: RemoteRuntimeHostChatNamingPush): Promis
   return hostValue
 }
 
+function createPushAttempt(
+  push: RemoteRuntimeHostChatNamingPush,
+  readNaming: () => RemoteRuntimeHostChatNaming,
+  state: RemoteRuntimeHostChatNamingPushState
+): () => Promise<void> {
+  return async () => {
+    // A host edited in its own Settings keeps its value; divergence is sticky, also across restarts.
+    if (state.divergentHosts.has(push.environmentId)) {
+      return
+    }
+    const verdict = await push.hostSupports(HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY)
+    if (verdict === 'unknown') {
+      // Unknown capabilities are not proof of an old host; fail so the push retries.
+      throw new Error('The host did not report its capabilities.')
+    }
+    if (verdict === 'unsupported') {
+      // An older host refuses a key it doesn't know (settings.update is strict).
+      return
+    }
+    const hostValue = await readKnownHostValue(push)
+    const pending = state.pendingIntents.get(push.environmentId)
+    if (pending !== undefined) {
+      const agreed = state.snapshots.get(push.environmentId) ?? HOST_FALLBACK
+      if (hostValue === agreed) {
+        // The earlier push never landed, or the host returned to the agreed value: resume.
+        clearPending(state, push.environmentId)
+        clearUncertain(state, push.environmentId)
+      } else if (hostValue === pending) {
+        // Ambiguous: our uncertain update applied, or the host was edited to the same value.
+        // The boolean setting offers no third value to tell them apart, so pause sync here.
+        markUncertain(state, push.environmentId)
+        return
+      } else {
+        adoptDivergent(state, push.environmentId, hostValue)
+        clearPending(state, push.environmentId)
+        clearUncertain(state, push.environmentId)
+        return
+      }
+    }
+    if (isDivergent(state, push.environmentId, hostValue)) {
+      adoptDivergent(state, push.environmentId, hostValue)
+      clearPending(state, push.environmentId)
+      clearUncertain(state, push.environmentId)
+      return
+    }
+    // settings.update has no conditional/revision write, so re-read right before sending and
+    // read back after. That narrows the race but cannot close it: a host edit landing between
+    // the final re-read and the host applying this update is already overwritten by then, and
+    // only later mismatches are detected. No atomicity is claimed for that narrow window.
+    const recheck = await readKnownHostValue(push)
+    if (recheck !== hostValue) {
+      if (isDivergent(state, push.environmentId, recheck)) {
+        adoptDivergent(state, push.environmentId, recheck)
+      } else {
+        recordSnapshot(state, push.environmentId, recheck)
+      }
+      clearPending(state, push.environmentId)
+      clearUncertain(state, push.environmentId)
+      return
+    }
+    const antigravityChatNaming = readNaming().antigravityChatNaming
+    recordPending(state, push.environmentId, antigravityChatNaming)
+    // The intent must be durable before the host can apply the update; a failed save aborts
+    // the push here, before any RPC, so a crash cannot lose track of an applied update.
+    await state.persist?.()
+    let response: RuntimeRpcResponse<unknown>
+    try {
+      response = await push.call('settings.update', { antigravityChatNaming })
+    } catch (error) {
+      // Uncertain outcome: keep the intent and pause until the host returns to the agreed value.
+      markUncertain(state, push.environmentId)
+      throw error
+    }
+    if (!response.ok) {
+      markUncertain(state, push.environmentId)
+      throw new Error(response.error.message)
+    }
+    recordSnapshot(state, push.environmentId, antigravityChatNaming)
+    // The confirmed snapshot must be durable before this push counts as synced; a failed
+    // flush keeps the intent uncertain instead of silently scheduling the save.
+    try {
+      await state.persist?.()
+    } catch (error) {
+      markUncertain(state, push.environmentId)
+      throw error
+    }
+    clearPending(state, push.environmentId)
+    clearUncertain(state, push.environmentId)
+    const after = await push.readHostNaming().catch(() => undefined)
+    if (after !== undefined && after !== antigravityChatNaming) {
+      console.warn(
+        `[remote-hosts] ${push.environmentId} changed its chat naming switch during a push; leaving the host value in place.`
+      )
+      adoptDivergent(state, push.environmentId, after)
+    }
+  }
+}
+
 /** Reads the switch when sent, so quick toggles end on the latest value. */
 export function pushRemoteRuntimeHostChatNaming(
   push: RemoteRuntimeHostChatNamingPush,
@@ -170,99 +269,7 @@ export function pushRemoteRuntimeHostChatNaming(
   return pushToWslOrcadHostWithRetry(
     queue,
     push.environmentId,
-    async () => {
-      // A host edited in its own Settings keeps its value; divergence is sticky, also across restarts.
-      if (state.divergentHosts.has(push.environmentId)) {
-        return
-      }
-      const verdict = await push.hostSupports(
-        HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY
-      )
-      if (verdict === 'unknown') {
-        // Unknown capabilities are not proof of an old host; fail so the push retries.
-        throw new Error('The host did not report its capabilities.')
-      }
-      if (verdict === 'unsupported') {
-        // An older host refuses a key it doesn't know (settings.update is strict).
-        return
-      }
-      const hostValue = await readKnownHostValue(push)
-      const pending = state.pendingIntents.get(push.environmentId)
-      if (pending !== undefined) {
-        const agreed = state.snapshots.get(push.environmentId) ?? HOST_FALLBACK
-        if (hostValue === agreed) {
-          // The earlier push never landed, or the host returned to the agreed value: resume.
-          clearPending(state, push.environmentId)
-          clearUncertain(state, push.environmentId)
-        } else if (hostValue === pending) {
-          // Ambiguous: our uncertain update applied, or the host was edited to the same value.
-          // The boolean setting offers no third value to tell them apart, so pause sync here.
-          markUncertain(state, push.environmentId)
-          return
-        } else {
-          adoptDivergent(state, push.environmentId, hostValue)
-          clearPending(state, push.environmentId)
-          clearUncertain(state, push.environmentId)
-          return
-        }
-      }
-      if (isDivergent(state, push.environmentId, hostValue)) {
-        adoptDivergent(state, push.environmentId, hostValue)
-        clearPending(state, push.environmentId)
-        clearUncertain(state, push.environmentId)
-        return
-      }
-      // settings.update has no conditional/revision write, so re-read right before sending and
-      // read back after. That narrows the race but cannot close it: a host edit landing between
-      // the final re-read and the host applying this update is already overwritten by then, and
-      // only later mismatches are detected. No atomicity is claimed for that narrow window.
-      const recheck = await readKnownHostValue(push)
-      if (recheck !== hostValue) {
-        if (isDivergent(state, push.environmentId, recheck)) {
-          adoptDivergent(state, push.environmentId, recheck)
-        } else {
-          recordSnapshot(state, push.environmentId, recheck)
-        }
-        clearPending(state, push.environmentId)
-        clearUncertain(state, push.environmentId)
-        return
-      }
-      const antigravityChatNaming = readNaming().antigravityChatNaming
-      recordPending(state, push.environmentId, antigravityChatNaming)
-      // The intent must be durable before the host can apply the update; a failed save aborts
-      // the push here, before any RPC, so a crash cannot lose track of an applied update.
-      await state.persist?.()
-      let response: RuntimeRpcResponse<unknown>
-      try {
-        response = await push.call('settings.update', { antigravityChatNaming })
-      } catch (error) {
-        // Uncertain outcome: keep the intent and pause until the host returns to the agreed value.
-        markUncertain(state, push.environmentId)
-        throw error
-      }
-      if (!response.ok) {
-        markUncertain(state, push.environmentId)
-        throw new Error(response.error.message)
-      }
-      recordSnapshot(state, push.environmentId, antigravityChatNaming)
-      // The confirmed snapshot must be durable before this push counts as synced; a failed
-      // flush keeps the intent uncertain instead of silently scheduling the save.
-      try {
-        await state.persist?.()
-      } catch (error) {
-        markUncertain(state, push.environmentId)
-        throw error
-      }
-      clearPending(state, push.environmentId)
-      clearUncertain(state, push.environmentId)
-      const after = await push.readHostNaming().catch(() => undefined)
-      if (after !== undefined && after !== antigravityChatNaming) {
-        console.warn(
-          `[remote-hosts] ${push.environmentId} changed its chat naming switch during a push; leaving the host value in place.`
-        )
-        adoptDivergent(state, push.environmentId, after)
-      }
-    },
+    createPushAttempt(push, readNaming, state),
     (error) => {
       console.warn(`[remote-hosts] Could not copy chat naming to ${push.environmentId}:`, error)
     },
@@ -277,45 +284,47 @@ export function pushRemoteRuntimeHostChatNaming(
  * host value is a divergent per-host edit and is adopted sticky. Nothing here confirms a
  * timed-out push by value equality alone — only this deliberate action settles the ambiguity.
  */
-export async function reconcileRemoteRuntimeHostChatNamingPush(
+export function reconcileRemoteRuntimeHostChatNamingPush(
   push: RemoteRuntimeHostChatNamingPush,
   readNaming: () => RemoteRuntimeHostChatNaming,
-  state: RemoteRuntimeHostChatNamingPushState = defaultState,
-  retryDelaysMs: readonly number[] = WSL_HOST_PUSH_RETRY_DELAYS_MS
+  state: RemoteRuntimeHostChatNamingPushState = defaultState
 ): Promise<void> {
   const { environmentId } = push
-  if (state.divergentHosts.has(environmentId)) {
-    return
-  }
-  const pending = state.pendingIntents.get(environmentId)
-  const uncertain = state.uncertainHosts.has(environmentId)
-  if (pending === undefined && !uncertain) {
-    return pushRemoteRuntimeHostChatNaming(push, readNaming, retryDelaysMs, state)
-  }
-  const verdict = await push.hostSupports(HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY)
-  if (verdict === 'unknown') {
-    throw new Error('The host did not report its capabilities.')
-  }
-  if (verdict === 'unsupported') {
-    return
-  }
-  const hostValue = await readKnownHostValue(push)
-  const agreed = state.snapshots.get(environmentId) ?? HOST_FALLBACK
-  if (hostValue === agreed) {
+  // Same per-host queue as pushes, so a resync never races an in-flight update to this host.
+  return runKeyedSerializedOperation(queue.pending, environmentId, async () => {
+    if (state.divergentHosts.has(environmentId)) {
+      return
+    }
+    const pending = state.pendingIntents.get(environmentId)
+    const uncertain = state.uncertainHosts.has(environmentId)
+    if (pending === undefined && !uncertain) {
+      return createPushAttempt(push, readNaming, state)()
+    }
+    const verdict = await push.hostSupports(HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY)
+    if (verdict === 'unknown') {
+      throw new Error('The host did not report its capabilities.')
+    }
+    if (verdict === 'unsupported') {
+      return
+    }
+    const hostValue = await readKnownHostValue(push)
+    const agreed = state.snapshots.get(environmentId) ?? HOST_FALLBACK
+    if (hostValue === agreed) {
+      clearPending(state, environmentId)
+      clearUncertain(state, environmentId)
+      await state.persist?.()
+      return createPushAttempt(push, readNaming, state)()
+    }
+    if (pending !== undefined && hostValue === pending) {
+      recordSnapshot(state, environmentId, hostValue)
+      clearPending(state, environmentId)
+      clearUncertain(state, environmentId)
+      await state.persist?.()
+      return
+    }
+    adoptDivergent(state, environmentId, hostValue)
     clearPending(state, environmentId)
     clearUncertain(state, environmentId)
     await state.persist?.()
-    return pushRemoteRuntimeHostChatNaming(push, readNaming, retryDelaysMs, state)
-  }
-  if (pending !== undefined && hostValue === pending) {
-    recordSnapshot(state, environmentId, hostValue)
-    clearPending(state, environmentId)
-    clearUncertain(state, environmentId)
-    await state.persist?.()
-    return
-  }
-  adoptDivergent(state, environmentId, hostValue)
-  clearPending(state, environmentId)
-  clearUncertain(state, environmentId)
-  await state.persist?.()
+  })
 }

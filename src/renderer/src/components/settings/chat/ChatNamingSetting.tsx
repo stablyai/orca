@@ -260,7 +260,7 @@ export function ChatNamingSetting({
           onChange={() => void antigravityNaming.update(!antigravityEnabled)}
         />
       ) : null}
-<      {namingPushPaused ? (
+      {namingPushPaused ? (
         <SettingsRow
           label={t('settings.chat.names.uncertainLabel', 'Naming sync paused')}
           description={t(

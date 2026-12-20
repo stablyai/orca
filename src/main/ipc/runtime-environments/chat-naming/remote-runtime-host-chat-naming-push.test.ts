@@ -574,6 +574,62 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     expect(order).toEqual(['persist-start', 'persist-end', 'rpc', 'persist-start', 'persist-end'])
   })
 
+  it('serializes reconcile behind an in-flight push to the same host', async () => {
+    const events: string[] = []
+    let hostValue = false
+    let releaseUpdate: (() => void) | undefined
+    const updateGate = new Promise<void>((resolve) => {
+      releaseUpdate = resolve
+    })
+    const call = vi.fn(async (_method: string, params: unknown) => {
+      events.push('rpc-start')
+      await updateGate
+      hostValue = (params as { antigravityChatNaming: boolean }).antigravityChatNaming
+      events.push('rpc-end')
+      return {
+        id: 'push',
+        ok: true as const,
+        result: {},
+        _meta: { runtimeId: 'remote-serialized' }
+      }
+    })
+    const state = createRemoteRuntimeHostChatNamingPushState()
+    const pushPromise = pushRemoteRuntimeHostChatNaming(
+      {
+        environmentId: 'remote-serialized',
+        call,
+        readHostNaming: async () => hostValue,
+        hostSupports: async () => 'supported'
+      },
+      () => ({ antigravityChatNaming: true }),
+      [],
+      state
+    )
+    await vi.waitFor(() => expect(events).toContain('rpc-start'))
+
+    const reconcilePromise = reconcileRemoteRuntimeHostChatNamingPush(
+      {
+        environmentId: 'remote-serialized',
+        call,
+        readHostNaming: async () => hostValue,
+        hostSupports: async () => {
+          events.push('reconcile-capability')
+          return 'supported'
+        }
+      },
+      () => ({ antigravityChatNaming: true }),
+      state
+    )
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(events).not.toContain('reconcile-capability')
+
+    releaseUpdate?.()
+    await pushPromise
+    await reconcilePromise
+    expect(events.indexOf('reconcile-capability')).toBeGreaterThan(events.indexOf('rpc-end'))
+  })
+
   it('keeps the intent uncertain when the post-ack flush fails, then resumes on retry', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     let hostValue = false

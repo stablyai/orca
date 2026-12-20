@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createChatNamingPushPersist, readHostNaming } from './remote-runtime-chat-naming-wiring'
+import {
+  createChatNamingPushPersist,
+  isReadyListedRemoteServer,
+  readHostNaming
+} from './remote-runtime-chat-naming-wiring'
 import { createRemoteRuntimeHostChatNamingPushState } from './remote-runtime-host-chat-naming-push'
 
 const succeed = (result: unknown) => async () => ({
@@ -58,11 +62,14 @@ describe('createChatNamingPushPersist', () => {
     const updateSettingsAndFlush = vi.fn(async () => ({}))
     const persist = createChatNamingPushPersist({ updateSettingsAndFlush } as never, state)
     await persist()
-    expect(updateSettingsAndFlush).toHaveBeenCalledWith({
-      remoteHostChatNamingPushState: {
-        'remote-x': { snapshot: false, pending: true, uncertain: true }
-      }
-    })
+    expect(updateSettingsAndFlush).toHaveBeenCalledWith(
+      {
+        remoteHostChatNamingPushState: {
+          'remote-x': { snapshot: false, pending: true, uncertain: true }
+        }
+      },
+      { notifyListeners: true }
+    )
   })
 
   it('propagates flush failures instead of scheduling silently', async () => {
@@ -72,5 +79,52 @@ describe('createChatNamingPushPersist', () => {
     })
     const persist = createChatNamingPushPersist({ updateSettingsAndFlush } as never, state)
     await expect(persist()).rejects.toThrow('flush failed')
+  })
+})
+
+describe('isReadyListedRemoteServer', () => {
+  const listed = { id: 'remote-x' } as never
+  const wslListed = { id: 'wsl-x', orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' } } as never
+
+  it('allows a listed ready remote server', async () => {
+    await expect(
+      isReadyListedRemoteServer(
+        'remote-x',
+        async () => listed,
+        () => true
+      )
+    ).resolves.toBe(true)
+  })
+
+  it('refuses an unlisted environment even when ready', async () => {
+    await expect(
+      isReadyListedRemoteServer(
+        'wsl-x',
+        async () => wslListed,
+        () => true
+      )
+    ).resolves.toBe(false)
+  })
+
+  it('refuses a listed server that is not ready', async () => {
+    await expect(
+      isReadyListedRemoteServer(
+        'remote-x',
+        async () => listed,
+        () => false
+      )
+    ).resolves.toBe(false)
+  })
+
+  it('refuses when the environment cannot be resolved', async () => {
+    await expect(
+      isReadyListedRemoteServer(
+        'gone',
+        async () => {
+          throw new Error('unknown environment')
+        },
+        () => true
+      )
+    ).resolves.toBe(false)
   })
 })
