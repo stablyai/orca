@@ -32,13 +32,13 @@ import { appStoreActions } from '@/store/actions'
 export function useStatusBarController(
   floatingTerminalOpen: boolean,
   /** The rail rings and composer meters open the Usage popover even with the status bar hidden. */
-  options?: { ignoreVisibility?: boolean }
+  options?: { ignoreVisibility?: boolean; followFocusedOwner?: boolean }
 ) {
   const t = useTranslate()
   const floatingTerminalShortcut = useFloatingWorkspaceShortcutLabel('floatingTerminal.toggle')
   const localRateLimits = useAppStoreKey('rateLimits')
   // Why: with a remote account owner the agents run there, so its usage is the one to show.
-  const usageMachine = useUsageMachine()
+  const usageMachine = useUsageMachine(true, options?.followFocusedOwner)
   const ownerUsage = useOwnerUsageRateLimits(localRateLimits, usageMachine.pickedHostId)
   const { rateLimits, remoteOwner, refreshRemote } = ownerUsage
   const remoteOwned = remoteOwner !== null

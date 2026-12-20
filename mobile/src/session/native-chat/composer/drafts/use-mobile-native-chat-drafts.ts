@@ -255,7 +255,7 @@ export function useMobileNativeChatDrafts(args: {
     [hasPending, messages]
   )
   useEffect(() => {
-    if (!pendingKey) {
+    if (!pendingKey || pendingCounterRef.current === 0) {
       return
     }
     setImagePreviewsBySession((previous) =>

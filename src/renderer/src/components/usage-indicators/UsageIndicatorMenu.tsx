@@ -26,9 +26,11 @@ type Side = 'top' | 'right' | 'bottom' | 'left'
 export function UsageIndicatorMenu({
   side,
   align,
+  followFocusedOwner,
   children
 }: {
   side: Side
+  followFocusedOwner?: boolean
   align: 'start' | 'center' | 'end'
   /** The trigger; it receives the menu's open state and handlers. */
   children: React.ReactElement
@@ -39,7 +41,12 @@ export function UsageIndicatorMenu({
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
       {/* Mounted only while open: the controller reads every provider's state. */}
       {open ? (
-        <UsageIndicatorMenuBody side={side} align={align} onClose={() => setOpen(false)} />
+        <UsageIndicatorMenuBody
+          side={side}
+          align={align}
+          followFocusedOwner={followFocusedOwner}
+          onClose={() => setOpen(false)}
+        />
       ) : null}
     </DropdownMenu>
   )
@@ -48,13 +55,15 @@ export function UsageIndicatorMenu({
 function UsageIndicatorMenuBody({
   side,
   align,
+  followFocusedOwner,
   onClose
 }: {
   side: Side
+  followFocusedOwner?: boolean
   align: 'start' | 'center' | 'end'
   onClose: () => void
 }): React.JSX.Element | null {
-  const controller = useStatusBarController(false, { ignoreVisibility: true })
+  const controller = useStatusBarController(false, { ignoreVisibility: true, followFocusedOwner })
   if (!controller) {
     return null
   }

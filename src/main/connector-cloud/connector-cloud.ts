@@ -256,6 +256,7 @@ export class ConnectorCloud {
       this.events = new ConnectorTurnEvents(this.options.userDataPath, account, undefined, {
         journal: () => this.options.replyJournal?.() ?? null,
         onOwed: () => this.reconcile(),
+        onRepliesSettled: this.options.onRepliesSettled,
         // This account's own transport, fenced at the wire: never another account's.
         post: async (body) =>
           this.activeAccount() === account
@@ -330,17 +331,14 @@ export class ConnectorCloud {
     this.connectionWanted === false && !this.client && (this.events?.owed ?? 0) === 0
 
   /** What the cloud's last hello answer listed; null until one arrives or while no client runs. */
-  cloudFeatures(): ReadonlySet<string> | null {
-    return this.client?.cloudFeatures ?? null
-  }
+  readonly cloudFeatures = (): ReadonlySet<string> | null => this.client?.cloudFeatures ?? null
 
   /** The signed-in Orca account's name, as a mirrored Slack post names its author. */
   readonly orcaAccountName = (): string => connectorAccountName(this.options.userDataPath)
 
   /** Whether a rule's run can answer in its event's thread; an older cloud would bind none and drop the post. */
-  takesThreadReplies(): boolean {
-    return this.cloudFeatures()?.has('triggers.inThread' satisfies ConnectorCloudFeature) === true
-  }
+  readonly takesThreadReplies = (): boolean =>
+    this.cloudFeatures()?.has('triggers.inThread' satisfies ConnectorCloudFeature) === true
 
   /** Rules and results name places by ref only once the cloud takes refs; null keeps the older names. */
   refResolver(): ConnectorRefResolver | null {
@@ -356,14 +354,20 @@ export class ConnectorCloud {
   }
 
   /** Rows were filled: send them with whatever client runs, or connect for them. */
-  repliesFilled(): void {
-    void this.events?.drainReplies()
-  }
+  readonly repliesFilled = (): void => void this.events?.drainReplies()
 
   /** Whether a turn's end still waits for the cloud to take it, after a restart too. */
-  turnEndPending(conversation: ConnectorConversation, turnId: number): boolean {
-    return this.events?.turnEndPending(conversation, turnId) ?? false
-  }
+  readonly turnEndPending = (conversation: ConnectorConversation, turnId: number): boolean =>
+    this.events?.turnEndPending(conversation, turnId) ?? false
+
+  /** Whether any reply or turn-end for `conversation` still waits for the cloud to take it. */
+  readonly replyOrTurnEndPending = (conversation: {
+    source: string
+    externalId: string
+  }): boolean => this.events?.replyOrTurnEndPending(conversation) ?? false
+
+  /** Delivery ids of replies refused as invalid under the current hello. */
+  readonly setAsideReplyIds = (): readonly string[] => this.events?.setAsideReplyIds() ?? []
 
   /** Null while no client runs: signed out, no bot the cloud can reach, or Orca quitting. */
   reply(

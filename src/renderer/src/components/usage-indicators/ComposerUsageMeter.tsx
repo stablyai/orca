@@ -46,7 +46,7 @@ export function ComposerUsageMeter({
     t
   })
   return (
-    <UsageIndicatorMenu side="top" align="end">
+    <UsageIndicatorMenu side="top" align="end" followFocusedOwner>
       <button
         type="button"
         aria-label={label}

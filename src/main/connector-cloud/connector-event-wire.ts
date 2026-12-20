@@ -183,3 +183,57 @@ export function answerFor(
   }
   return event
 }
+
+/** Unique Slack externalIds whose reply or turn-end settled in `events`. */
+export const settledSlackExternalIds = (events: readonly ConnectorEvent[]): string[] => [
+  ...new Set(
+    events
+      .filter(
+        (e): e is Extract<ConnectorEvent, { kind: 'reply' | 'turn-ended' }> =>
+          (e.kind === 'reply' || e.kind === 'turn-ended') && e.conversation.source === 'slack'
+      )
+      .map((e) => e.conversation.externalId)
+  )
+]
+
+/** Whether `event` is a reply or turn-end belonging to `conversation`. */
+export const isReplyOrTurnEndFor = (
+  event: ConnectorEvent,
+  conversation: { source: string; externalId: string }
+): boolean =>
+  (event.kind === 'reply' || event.kind === 'turn-ended') &&
+  event.conversation.source === conversation.source &&
+  event.conversation.externalId === conversation.externalId
+
+const MAX_SENT_PENDING = 2_000
+
+/** Records accepted reply delivery ids, commits `journal.sent()`, and retries on failure or null journal. */
+export async function flushPendingSentReplies(
+  account: string,
+  ids: readonly string[],
+  sentPending: Set<string>,
+  journal: { sent(keys: readonly { account: string; deliveryId: string }[]): Promise<void> } | null,
+  retired: () => boolean,
+  retry: () => void
+): Promise<void> {
+  for (const id of ids) {
+    sentPending.add(id)
+    if (sentPending.size > MAX_SENT_PENDING) {
+      sentPending.delete(sentPending.values().next().value ?? '')
+    }
+  }
+  if (retired() || sentPending.size === 0) {
+    return
+  }
+  if (!journal) {
+    return retry()
+  }
+  const pending = [...sentPending]
+  try {
+    await journal.sent(pending.map((deliveryId) => ({ account, deliveryId })))
+    pending.forEach((id) => sentPending.delete(id))
+  } catch (error: unknown) {
+    console.warn('[connector] could not mark replies sent', error)
+    retry()
+  }
+}

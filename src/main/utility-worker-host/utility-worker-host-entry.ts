@@ -191,12 +191,17 @@ function host(
   }
   workers.set(id, worker)
   heaps.workersChanged()
-  worker.on('error', (error) =>
-    budget.after(id, () => send(port, { type: 'error', error: failure(error) }))
-  )
+  worker.on('error', (error) => {
+    if (!shuttingDown) {
+      budget.after(id, () => send(port, { type: 'error', error: failure(error) }))
+    }
+  })
   // The consumer closes the port once it reads this, so the frame is never cut off.
   worker.once('exit', (code) => {
     workers.delete(id)
+    if (shuttingDown) {
+      return
+    }
     heaps.workersChanged()
     budget.after(id, () => {
       budget.forget(id)
@@ -240,4 +245,24 @@ parent.on('message', ({ data, ports: transferred }) => {
     host(data, port)
   }
 })
+let shuttingDown = false
 parent.postMessage({ type: 'ready' })
+if (isIpcParent) {
+  const shutdownHost = (signal: NodeJS.Signals): void => {
+    if (shuttingDown) {
+      return
+    }
+    shuttingDown = true
+    const exitCode = signal === 'SIGINT' ? 130 : 143
+    const deadline = setTimeout(() => process.exit(exitCode), 1_000)
+    deadline.unref?.()
+    void Promise.allSettled([...workers.values()].map((worker) => worker.terminate())).finally(
+      () => {
+        clearTimeout(deadline)
+        process.exit(exitCode)
+      }
+    )
+  }
+  process.on('SIGTERM', () => shutdownHost('SIGTERM'))
+  process.on('SIGINT', () => shutdownHost('SIGINT'))
+}

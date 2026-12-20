@@ -128,7 +128,12 @@ export const UsageRing = React.forwardRef<
         </span>
       </span>
       <span
-        className="pointer-events-none absolute inset-x-0 text-center text-[9px] font-semibold leading-[11px] text-foreground tabular-nums"
+        className={cn(
+          'pointer-events-none absolute inset-x-0 text-center text-[9px] font-semibold leading-[11px] tabular-nums',
+          shown === 0 && window.usedPercent >= 100
+            ? USAGE_PACE_BAND_TEXT_CLASS[band]
+            : 'text-foreground'
+        )}
         style={{ top: USAGE_RING_SIZE - STROKE / 2 - 6 }}
         aria-hidden
       >
