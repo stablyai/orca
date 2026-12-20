@@ -4031,7 +4031,6 @@
         "ba8e329d92": "閲覧済みのマークを外す",
         "3f79ffc8b7": "PR の詳細を開いて、現在のレビュアーを表示します。",
         "5c1c973855": "レビュアーを削除",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "timeline": {
           "someone": "誰か",
           "activity": "アクティビティ",
@@ -4140,7 +4139,6 @@
         "3a051b8ade": "作業項目",
         "32f8bef818": "ログは出力されません。",
         "4168eb2c51": "解決",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "gitlabActionFailed": "GitLab 操作が失敗しました。",
         "approvalsRemainingOfRequired_other": "必要な承認 {{required}} 件のうち残り {{count}} 件",
         "approvalsRemaining_other": "残り {{count}} 件の承認",
@@ -4171,8 +4169,7 @@
         "fa132c8aed": "コメントの追加に失敗しました。",
         "ea21952aa3": "Jira Issue を更新できませんでした。",
         "666cfdd835": "不明",
-        "ef21405c6d": "Jira Issue",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。"
+        "ef21405c6d": "Jira Issue"
       },
       "Landing": {
         "f9eaa9e12d": "プロジェクトを追加",
@@ -4294,7 +4291,6 @@
         "39883467f4": "Linear Issue",
         "fda549766e": "コメントするには{{value0}}",
         "d71cd3003e": "+ 担当者",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "openAttachedWorkspace": "Issue にリンクされたワークスペースを開く",
         "openWorkspace": "ワークスペースを開く",
         "moreWorkspaceActions": "Issue ワークスペースのその他の操作",
@@ -4517,7 +4513,6 @@
         "19628e058d": "レビューコメントの追加に失敗しました。",
         "56ec6eafb7": "PR の詳細を開いて、現在のレビュアーを表示します。",
         "7f964a365a": "レビュアーを削除",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "checkActionRequiredHint": "マージのブロックを解除するには、GitHub 上での手動操作（例: 実行の承認）が必要です。",
         "71a3c0f9d2": "ワークスペースを開始",
         "filesUnavailable": "変更されたファイルを読み込めませんでした。",
@@ -5216,8 +5211,7 @@
                 "c3e829b4d9": "保存",
                 "463d030ae4": "削除",
                 "8564f58542": "編集",
-                "5f104bf855": "コメントはまだありません。",
-                "commentTooLarge": "コメントが大きすぎるため安全に送信できません。"
+                "5f104bf855": "コメントはまだありません。"
               },
               "LabelsEditor": {
                 "34dd57d6c8": "読み込み中…",
@@ -19481,7 +19475,6 @@
             "2b3ce6d394": "キャンセル",
             "e05063cfc1": "{{value0}} 行目",
             "c845170b3b": "行 {{value0}}-{{value1}}",
-            "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
             "f6c449191e": "AI 向けのメモを追加",
             "5fa4bfebaa": "メモを追加",
             "5e9b3d0c2e": "追加中…"
@@ -27530,6 +27523,8 @@
       },
       "enableSourceControlAi": "設定 -> Git でソース管理 AI を有効にしてください。",
       "chooseBaseBranch": "生成する前にベースブランチを選択してください。",
+      "savedDraftRepo": "変更前の下書きをこのリポジトリ用に保存しました。",
+      "savedDraftGlobal": "変更前の下書きをグローバルの既定値として保存しました。",
       "savedCommitRecipeRepo": "このリポジトリのコミットメッセージレシピを保存しました。",
       "savedCommitRecipeGlobal": "コミットメッセージレシピをグローバルの既定値として保存しました。",
       "savedReviewRecipeRepo": "このリポジトリのホスト型レビューレシピを保存しました。",
@@ -35988,6 +35983,8 @@
     "folderLinkUpdateRequired": "フォルダープロジェクトをリンクするには、このホストの Orca を更新してください。"
   },
   "forms": {
+    "commentLeadingWhitespace": "コメントの先頭にある余分なスペースや空行を削除してください。",
+    "positiveInteger": "正の整数を入力してください。",
     "required": "この項目は必須です。",
     "port": "1 から 65535 までのポート番号を入力してください。"
   },

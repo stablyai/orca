@@ -4031,7 +4031,6 @@
         "ba8e329d92": "본 것으로 표시 해제",
         "3f79ffc8b7": "현재 리뷰어를 보려면 PR 세부 정보를 엽니다.",
         "5c1c973855": "리뷰어 삭제",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
         "timeline": {
           "someone": "누군가",
           "activity": "활동",
@@ -4140,7 +4139,6 @@
         "3a051b8ade": "작업 항목",
         "32f8bef818": "로그 출력이 없습니다.",
         "4168eb2c51": "해결",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
         "gitlabActionFailed": "GitLab 작업이 실패했습니다.",
         "approvalsRemainingOfRequired_one": "필요한 승인 {{required}}개 중 {{count}}개 남음",
         "approvalsRemainingOfRequired_other": "필요한 승인 {{required}}개 중 {{count}}개 남음",
@@ -4171,8 +4169,7 @@
         "fa132c8aed": "댓글을 추가하지 못했습니다.",
         "ea21952aa3": "Jira 이슈를 업데이트하지 못했습니다.",
         "666cfdd835": "알 수 없음",
-        "ef21405c6d": "Jira 이슈",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다."
+        "ef21405c6d": "Jira 이슈"
       },
       "Landing": {
         "f9eaa9e12d": "프로젝트 추가",
@@ -4294,7 +4291,6 @@
         "39883467f4": "Linear 이슈",
         "fda549766e": "댓글을 달려면 {{value0}}",
         "d71cd3003e": "+ 담당자",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
         "openAttachedWorkspace": "이슈에 연결된 워크스페이스 열기",
         "openWorkspace": "워크스페이스 열기",
         "moreWorkspaceActions": "이슈 워크스페이스 작업 더 보기",
@@ -4517,7 +4513,6 @@
         "19628e058d": "리뷰 댓글을 추가하지 못했습니다.",
         "56ec6eafb7": "현재 리뷰어를 보려면 PR 세부 정보를 엽니다.",
         "7f964a365a": "리뷰어 삭제",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
         "checkActionRequiredHint": "병합 차단을 해제하려면 GitHub에서 수동 작업(예: 실행 승인)이 필요합니다.",
         "71a3c0f9d2": "워크스페이스 시작",
         "filesUnavailable": "변경된 파일을 불러오지 못했습니다.",
@@ -5216,8 +5211,7 @@
                 "c3e829b4d9": "저장",
                 "463d030ae4": "삭제",
                 "8564f58542": "편집",
-                "5f104bf855": "아직 댓글이 없습니다.",
-                "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다."
+                "5f104bf855": "아직 댓글이 없습니다."
               },
               "LabelsEditor": {
                 "34dd57d6c8": "로드 중…",
@@ -19481,7 +19475,6 @@
             "2b3ce6d394": "취소",
             "e05063cfc1": "{{value0}}줄",
             "c845170b3b": "{{value0}}-{{value1}}줄",
-            "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
             "f6c449191e": "AI에게 전달할 메모 추가",
             "5fa4bfebaa": "메모 추가",
             "5e9b3d0c2e": "추가 중..."
@@ -27530,6 +27523,8 @@
       },
       "enableSourceControlAi": "설정 -> Git에서 소스 제어 AI를 활성화하세요.",
       "chooseBaseBranch": "생성하기 전에 기준 브랜치를 선택하세요.",
+      "savedDraftRepo": "이전 초안을 이 저장소에 저장했습니다.",
+      "savedDraftGlobal": "이전 초안을 전역 기본값으로 저장했습니다.",
       "savedCommitRecipeRepo": "이 저장소의 커밋 메시지 레시피를 저장했습니다.",
       "savedCommitRecipeGlobal": "커밋 메시지 레시피를 전역 기본값으로 저장했습니다.",
       "savedReviewRecipeRepo": "이 저장소의 호스팅 리뷰 레시피를 저장했습니다.",
@@ -35988,6 +35983,8 @@
     "folderLinkUpdateRequired": "폴더 프로젝트를 연결하려면 이 호스트의 Orca를 업데이트하세요."
   },
   "forms": {
+    "commentLeadingWhitespace": "댓글 시작 부분의 불필요한 공백이나 빈 줄을 삭제하세요.",
+    "positiveInteger": "0보다 큰 정수를 입력하세요.",
     "required": "필수 입력 항목입니다.",
     "port": "1에서 65535 사이의 포트 번호를 입력하세요."
   },

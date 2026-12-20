@@ -6075,6 +6075,11 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 12%, transparent);
 }
 
+.orca-diff-comment-popover-textarea[aria-invalid='true'],
+.dark .orca-diff-comment-popover-textarea[aria-invalid='true'] {
+  border-color: var(--destructive);
+}
+
 .orca-diff-comment-popover-textarea::-webkit-scrollbar {
   width: 12px;
 }
