@@ -73,7 +73,7 @@ function managedPackageOf(
 function detectedPackageManagerPrefix(cli: OwnAgentCli, platform: NodeJS.Platform): string | null {
   if (cli.packageManager) {
     const path = platform === 'win32' ? win32 : posix
-    const binDir = path.dirname(cli.packageManager.link)
+    const binDir = cli.packageManager.folder ?? path.dirname(cli.packageManager.link)
     const prefix = path.dirname(binDir)
     return prefix && prefix !== '.' && prefix !== binDir ? prefix : null
   }

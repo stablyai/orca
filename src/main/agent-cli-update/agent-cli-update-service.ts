@@ -1,7 +1,9 @@
 // Finds and runs updates for the user's own agent CLIs on this host.
 
+import { realpath } from 'node:fs/promises'
 import { installedVersion, forgetInstalledVersion } from './agent-cli-installed-version'
 import { homedir } from 'node:os'
+import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import {
   getActiveAgentCliPolicy,
   captureAgentCliPolicy
@@ -67,24 +69,17 @@ type AutoUpdate = {
 }
 type Run = { manual?: AgentCliUpdateSettings; auto?: AutoUpdate; started: boolean }
 const runs = new Map<AgentCliUpdateAgent, { run: Run; result: Promise<AgentCliUpdateRunResult> }>()
+type Answering = { agents: readonly AgentCliUpdateAgent[]; updated: Set<AgentCliUpdateAgent> }
 // Calls of checkAgentCliUpdates not yet answered, with the agents whose update ended while they were out.
-const answering = new Set<{
-  agents: readonly AgentCliUpdateAgent[]
-  updated: Set<AgentCliUpdateAgent>
-}>()
+const answering = new Set<Answering>()
 
-async function readReleaseState(
-  agent: AgentCliUpdateAgent,
-  cli: OwnAgentCli,
-  recheck: boolean
-): Promise<{ version: string; latest: string; behind: boolean } | null> {
+async function readReleaseState(agent: AgentCliUpdateAgent, cli: OwnAgentCli, recheck: boolean) {
   const version = await installedVersion(agent, cli, recheck)
   // Which release line is latest can depend on the installed major and installation channel.
   const latest = version ? await latestReleaseFor(agent, cli, version) : null
-  if (!version || !latest) {
-    return null
-  }
-  return { version, latest, behind: compareAppVersions(version, latest) < 0 }
+  return version && latest
+    ? { version, latest, behind: compareAppVersions(version, latest) < 0 }
+    : null
 }
 
 async function readAgentCliUpdate(
@@ -137,13 +132,12 @@ export async function checkAgentCliUpdates(
     options?.signal?.aborted === true ||
     fence !== captureAgentCliPolicy() ||
     effectiveAgentCliUpdateMode(settings, getActiveAgentCliPolicy()) === 'off'
-  if (stopped()) {
-    return { updates: [], current: [] }
-  }
-  const agents = [...new Set(requested)].filter(
-    (agent): agent is AgentCliUpdateAgent =>
-      isAgentCliUpdateAgent(agent) && isTuiAgentEnabled(agent, settings.disabledTuiAgents)
-  )
+  const agents = stopped()
+    ? []
+    : [...new Set(requested)].filter(
+        (agent): agent is AgentCliUpdateAgent =>
+          isAgentCliUpdateAgent(agent) && isTuiAgentEnabled(agent, settings.disabledTuiAgents)
+      )
   if (agents.length === 0) {
     return { updates: [], current: [] }
   }
@@ -263,13 +257,21 @@ async function updateAgentCli(
     const updated = (await findOwnAgentCli(agent, settings).catch(() => null)) ?? cli
     const verified = plan.runner && updated.program !== cli.program ? cli : updated
     forgetInstalledVersion(cli)
-    const after = await installedVersion(agent, verified, 'fresh')
+    const prefix = plan.runner ? plan.prefix : undefined
+    const inPrefix =
+      !prefix ||
+      (updated.program === cli.program
+        ? isPathInsideOrEqual(prefix, updated.realPath)
+        : await realpath(cli.program).then(
+            async (real) => isPathInsideOrEqual(await realpath(prefix).catch(() => prefix), real),
+            () => true
+          ))
+    const after = inPrefix ? await installedVersion(agent, verified, 'fresh') : null
     const target = run.auto?.targetVersion
     if (target) {
-      if (!after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0) {
-        return { ok: false, output: "Couldn't verify update", command }
-      }
-      return { ok: true }
+      return !after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0
+        ? { ok: false, output: "Couldn't verify update", command }
+        : { ok: true }
     }
     const latest = after ? await latestReleaseFor(agent, verified, after, true) : null
     return await manualUpdateResult(agent, verified, after, latest, result, command, npm, {

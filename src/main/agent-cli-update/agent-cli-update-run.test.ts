@@ -1,7 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import {
+  quoteCmdDoubleQuoted,
+  quotePosixShellUnlessPlain
+} from '../../shared/shell/launch/shell-argument-quoting'
 import {
   announceAgentCliUpdatesFinished,
   onAgentCliUpdateFinished
@@ -518,6 +522,13 @@ describe('runAgentCliUpdate', () => {
       expect.anything()
     )
 
+    const quotePrefix = (value: string) =>
+      process.platform === 'win32'
+        ? /^[a-zA-Z0-9_./@:\\-]+$/.test(value)
+          ? value
+          : quoteCmdDoubleQuoted(value)
+        : quotePosixShellUnlessPlain(value)
+    const expectedPrefix = quotePrefix(root)
     onDisk.set(dshProgram, '0.2.2')
     runProcess.mockResolvedValueOnce({
       code: 1,
@@ -528,11 +539,46 @@ describe('runAgentCliUpdate', () => {
     const failed = await runAgentCliUpdate('dsh', {})
     expect(failed).toMatchObject({
       ok: false,
-      command: `npm install -g --prefix ${root} @deepseek-ai/dsh@latest`
+      command: `npm install -g --prefix ${expectedPrefix} @deepseek-ai/dsh@latest`
     })
     expect(failed.ok ? '' : failed.output).toContain('npm error E404 Not Found')
 
+    // Quotes fallback command when the detected prefix contains spaces.
+    const spacedRoot = join(root, 'my tools')
+    const spacedBin = join(spacedRoot, 'bin')
+    await mkdir(spacedBin, { recursive: true })
+    await writeFile(join(spacedBin, process.platform === 'win32' ? 'npm.cmd' : 'npm'), '', {
+      mode: 0o755
+    })
+    const spacedProgram = join(spacedBin, 'dsh')
+    const spacedCli = {
+      ...dshCli,
+      program: spacedProgram,
+      realPath: join(spacedRoot, 'lib', 'node_modules', '@deepseek-ai', 'dsh', 'bin', 'dsh'),
+      env: { PATH: spacedBin },
+      packageManager: {
+        kind: 'npm',
+        link: spacedProgram,
+        folder: spacedBin,
+        commandOnPath: true,
+        managerOnPath: true
+      }
+    }
+    findOwnAgentCli.mockResolvedValueOnce(spacedCli).mockResolvedValueOnce(spacedCli)
+    onDisk = new Map([[spacedProgram, '0.2.2']])
+    runProcess.mockResolvedValueOnce({
+      code: 1,
+      stdout: '',
+      stderr: 'npm error E404 Not Found',
+      timedOut: false
+    })
+    expect(await runAgentCliUpdate('dsh', {})).toMatchObject({
+      ok: false,
+      command: `npm install -g --prefix ${quotePrefix(spacedRoot)} @deepseek-ai/dsh@latest`
+    })
+
     // Fails when exit 0 cannot verify the intended install's version.
+    onDisk = new Map([[dshProgram, '0.2.2']])
     update = () => {
       onDisk.delete(dshProgram)
     }
@@ -555,6 +601,19 @@ describe('runAgentCliUpdate', () => {
     const shadowed = await runAgentCliUpdate('dsh', {})
     expect(shadowed).toMatchObject({ ok: false })
     expect(shadowed.ok ? '' : shadowed.output).toContain(dshProgram)
+
+    // Fails when the launcher at cli.program is retargeted to a binary outside plan.prefix.
+    const outsideRealPath = join(dirname(root), 'outside-dsh', 'bin', 'dsh')
+    onDisk = new Map([[dshProgram, '0.2.2']])
+    findOwnAgentCli.mockResolvedValueOnce(dshCli).mockResolvedValueOnce({
+      ...dshCli,
+      realPath: outsideRealPath
+    })
+    update = () => {
+      onDisk.set(dshProgram, '2.0.0')
+    }
+    const retargeted = await runAgentCliUpdate('dsh', {})
+    expect(retargeted).toMatchObject({ ok: false })
   })
 })
 

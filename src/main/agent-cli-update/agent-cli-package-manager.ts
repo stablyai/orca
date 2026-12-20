@@ -9,6 +9,8 @@ export type AgentCliPackageManager = {
   kind: 'npm' | 'bun'
   /** The link it made for the command, in its bin folder. */
   link: string
+  /** The realpath-resolved owning bin folder containing the manager's link. */
+  folder?: string
   /** PATH finds the command through that link. */
   commandOnPath: boolean
   /** The manager PATH finds installs into that folder; assumed of a folder without npm (a custom prefix). */
@@ -103,6 +105,7 @@ export async function agentCliPackageManager(
     return {
       kind,
       link,
+      folder,
       commandOnPath: command !== null && (await realpath(dirname(command))) === folder,
       managerOnPath: await leadsToManager(kind, folder, pathEnv)
     }

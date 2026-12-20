@@ -1,6 +1,6 @@
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, delimiter, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, posix, resolve, win32 } from 'node:path'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { normalizePathEntry } from '../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -21,6 +21,7 @@ import type { AgentCliUpdatePlan } from './agent-cli-update-agents'
 // Codex takes a binary for a standalone install, which `codex update` reinstalls, only under this folder of `$CODEX_HOME`.
 const CODEX_STANDALONE_RELEASES = /^(.*)\/packages\/standalone\/releases\//
 const CODEX_STANDALONE_RELEASES_WINDOWS = /^(.*)[\\/]packages[\\/]standalone[\\/]releases[\\/]/i
+const PLAIN_WIN_CMD_ARG = /^[a-zA-Z0-9_./@:\\-]+$/
 
 /** The home a standalone Codex at `realPath` was installed into, unless its updater already sees that one. */
 async function codexUpdaterHome(
@@ -93,7 +94,12 @@ export async function agentCliUpdaterLaunch(
   const pathEnv =
     !manager || (manager.commandOnPath && manager.managerOnPath)
       ? env
-      : { ...env, [pathKey]: [dirname(program), env[pathKey]].filter(Boolean).join(delimiter) }
+      : {
+          ...env,
+          [pathKey]: [manager.folder ?? dirname(manager.link), env[pathKey]]
+            .filter(Boolean)
+            .join(delimiter)
+        }
   if (!plan?.runnable || !plan.runner) {
     return { program, env: pathEnv }
   }
@@ -113,7 +119,7 @@ export async function agentCliUpdaterLaunch(
 
 function quoteRunnerArg(arg: string): string {
   if (process.platform === 'win32') {
-    return /\s/.test(arg) ? quoteCmdDoubleQuoted(arg) : arg
+    return PLAIN_WIN_CMD_ARG.test(arg) ? arg : quoteCmdDoubleQuoted(arg)
   }
   return quotePosixShellUnlessPlain(arg)
 }
@@ -124,18 +130,19 @@ export function agentCliUpdateCommand(
   plan: AgentCliUpdatePlan
 ): string {
   const manager = cli.packageManager
+  const managerFolder = manager && (manager.folder ?? dirname(manager.link))
   if (plan.runnable && plan.runner) {
     const command = [plan.runner, ...plan.args.map(quoteRunnerArg)].join(' ')
     const prefixes: string[] = []
-    if (manager && !manager.managerOnPath) {
-      prefixes.push(`PATH=${quotePosixShellUnlessPlain(dirname(manager.link))}:"$PATH"`)
+    if (manager && !manager.managerOnPath && managerFolder) {
+      prefixes.push(`PATH=${quotePosixShellUnlessPlain(managerFolder)}:"$PATH"`)
     }
-    if (plan.runner === 'bun' && plan.prefix && plan.prefix !== join(homedir(), '.bun')) {
+    if (plan.runner === 'bun' && plan.prefix) {
       prefixes.push(`BUN_INSTALL=${quotePosixShellUnlessPlain(plan.prefix)}`)
     }
     return prefixes.length > 0 ? `${prefixes.join(' ')} ${command}` : command
   }
-  if (!manager) {
+  if (!manager || !managerFolder) {
     return plan.runnable ? [cli.command, ...plan.args].join(' ') : plan.command
   }
   const command = plan.runnable
@@ -146,7 +153,5 @@ export function agentCliUpdateCommand(
   const found = plan.runnable
     ? manager.commandOnPath && manager.managerOnPath
     : manager.managerOnPath || !command.startsWith(`${manager.kind} `)
-  return found
-    ? command
-    : `PATH=${quotePosixShellUnlessPlain(dirname(manager.link))}:"$PATH" ${command}`
+  return found ? command : `PATH=${quotePosixShellUnlessPlain(managerFolder)}:"$PATH" ${command}`
 }

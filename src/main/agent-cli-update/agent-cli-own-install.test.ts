@@ -291,6 +291,13 @@ describe.skipIf(process.platform === 'win32')('a CLI mise installed', () => {
   })
   afterEach(() => rm(dir, { recursive: true, force: true }))
 
+  const listTool = (tool: string, version: string, install_path: string) =>
+    answer(
+      'ls.out',
+      JSON.stringify({
+        [tool]: [{ version, requested_version: 'latest', install_path, active: true }]
+      })
+    )
   const listCodexAs = (requested: string) =>
     answer(
       'ls.out',
@@ -369,19 +376,7 @@ describe.skipIf(process.platform === 'win32')('a CLI mise installed', () => {
       await mkdir(dirname(upgraded), { recursive: true })
       await writeFile(upgraded, '')
       await answer('which.out', `${upgraded}\n`)
-      await answer(
-        'ls.out',
-        JSON.stringify({
-          'npm:@openai/codex': [
-            {
-              version: '0.177.4',
-              requested_version: 'latest',
-              install_path: join(dir, 'installs/npm-openai-codex/0.177.4'),
-              active: true
-            }
-          ]
-        })
-      )
+      await listTool('npm:@openai/codex', '0.177.4', join(dir, 'installs/npm-openai-codex/0.177.4'))
 
       const next = await find(shim)
       expect(next.realPath).toBe(upgraded)
@@ -401,19 +396,7 @@ describe.skipIf(process.platform === 'win32')('a CLI mise installed', () => {
     const upgraded = join(dir, 'installs/npm-openai-codex/0.177.4/node_modules/.bin/codex')
     await mkdir(dirname(upgraded), { recursive: true })
     await writeFile(upgraded, '')
-    await answer(
-      'ls.out',
-      JSON.stringify({
-        'npm:@openai/codex': [
-          {
-            version: '0.177.4',
-            requested_version: 'latest',
-            install_path: join(dir, 'installs/npm-openai-codex/0.177.4'),
-            active: true
-          }
-        ]
-      })
-    )
+    await listTool('npm:@openai/codex', '0.177.4', join(dir, 'installs/npm-openai-codex/0.177.4'))
 
     const next = await find(upgraded)
     expect(next.managedPackage?.installedVersion).toBe('0.177.4')
@@ -438,19 +421,7 @@ describe.skipIf(process.platform === 'win32')('a CLI mise installed', () => {
       await symlink(dirname(oldTarball), oldInstallLink)
       await symlink(join(dir, 'bin/mise'), shim)
       await answer('which.out', `${oldTarget}\n`)
-      await answer(
-        'ls.out',
-        JSON.stringify({
-          grok: [
-            {
-              version: '1.0.0',
-              requested_version: 'latest',
-              install_path: oldInstallLink,
-              active: true
-            }
-          ]
-        })
-      )
+      await listTool('grok', '1.0.0', oldInstallLink)
 
       resolveCliCommandAsync.mockImplementation(async (command: string) =>
         command === 'mise' ? join(dir, 'bin/mise') : shim
@@ -466,19 +437,7 @@ describe.skipIf(process.platform === 'win32')('a CLI mise installed', () => {
       await writeFile(newTarball, '')
       await symlink(dirname(newTarball), newInstallLink)
       await answer('which.out', `${newTarget}\n`)
-      await answer(
-        'ls.out',
-        JSON.stringify({
-          grok: [
-            {
-              version: '1.0.1',
-              requested_version: 'latest',
-              install_path: newInstallLink,
-              active: true
-            }
-          ]
-        })
-      )
+      await listTool('grok', '1.0.1', newInstallLink)
 
       const next = await findOwnAgentCli('grok', {})
       expect(next?.realPath).toBe(newTarball)
@@ -520,19 +479,7 @@ describe.skipIf(process.platform === 'win32')('a CLI mise installed', () => {
     expect(mtimesAfter).toEqual(mtimesBefore)
 
     await answer('which.out', `${versionB}\n`)
-    await answer(
-      'ls.out',
-      JSON.stringify({
-        'npm:@openai/codex': [
-          {
-            version: '0.177.4',
-            requested_version: 'latest',
-            install_path: join(dir, 'installs/npm-openai-codex/0.177.4'),
-            active: true
-          }
-        ]
-      })
-    )
+    await listTool('npm:@openai/codex', '0.177.4', join(dir, 'installs/npm-openai-codex/0.177.4'))
 
     const next = await find(shim)
     expect(next.realPath).toBe(versionB)
@@ -892,3 +839,41 @@ it('gates dsh updatePlan and pins detected npm/bun prefixes', () => {
   expect(r({ ...b, packageManager: npm, managedPackage: m })).toEqual(no(m.upgradeCommand))
   expect(r({ ...b, program: '/r/node_modules/.bin/dsh' })).toEqual(no(`npm install -g ${pkg}`))
 })
+
+it.skipIf(process.platform === 'win32')(
+  'resolves symlinked bin directories to the actual owning prefix for dsh updatePlan',
+  async () => {
+    const actual = await vi.importActual<{ resolveCliCommandAsync: (name: string) => unknown }>(
+      '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+    )
+    resolveCliCommandAsync.mockImplementation(actual.resolveCliCommandAsync)
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-symbin-')))
+    const savedPath = launchEnv.PATH
+    try {
+      const actualRoot = join(dir, 'actual')
+      const actualBin = join(actualRoot, 'bin')
+      const dshFile = join(actualRoot, 'lib', 'node_modules', '@deepseek-ai', 'dsh', 'bin', 'dsh')
+      const aliasRoot = join(dir, 'alias')
+      const aliasBin = join(aliasRoot, 'bin')
+      await mkdir(actualBin, { recursive: true })
+      await mkdir(dirname(dshFile), { recursive: true })
+      await mkdir(aliasRoot, { recursive: true })
+      await writeFile(dshFile, '', { mode: 0o755 })
+      await symlink('../lib/node_modules/@deepseek-ai/dsh/bin/dsh', join(actualBin, 'dsh'))
+      await symlink(actualBin, aliasBin)
+
+      launchEnv.PATH = aliasBin
+      const cli = await findOwnAgentCli('dsh', {})
+      expect(cli?.packageManager?.folder).toBe(actualBin)
+      expect(cli && updatePlan('dsh', cli, '0.2.2')).toEqual({
+        runnable: true,
+        runner: 'npm',
+        prefix: actualRoot,
+        args: ['install', '-g', '--prefix', actualRoot, '@deepseek-ai/dsh@latest']
+      })
+    } finally {
+      launchEnv.PATH = savedPath
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+)
