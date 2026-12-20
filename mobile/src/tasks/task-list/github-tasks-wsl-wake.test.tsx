@@ -26,6 +26,13 @@ const REPO: RepoSummary = {
   kind: 'git'
 }
 
+const OTHER_REPO: RepoSummary = {
+  id: 'repo-2',
+  displayName: 'other',
+  path: 'C:\\src\\other',
+  kind: 'git'
+}
+
 const WORK_ITEM = {
   id: 'issue:42',
   type: 'issue' as const,
@@ -57,7 +64,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-function mountTasksHarness() {
+function mountTasksHarness(repos: RepoSummary[] = [REPO]) {
   const sent: RecordedRequest[] = []
   let distroRunning = false
   const client: RpcClient = {
@@ -72,7 +79,7 @@ function mountTasksHarness() {
             error: { code: 'runtime_error', message: STOPPED_WSL_ERROR }
           }
         }
-        if (record?.wakeWslDistro === true) {
+        if (record?.wakeWslDistro === true && repos.length === 1) {
           distroRunning = true
         }
         return {
@@ -105,9 +112,8 @@ function mountTasksHarness() {
 
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const noop = () => {}
-  const selectedRepoIds = new Set([REPO.id])
+  const selectedRepoIds = new Set(repos.map((repo) => repo.id))
   const selectedLinearTeamIds = new Set<string>()
-  const repos = [REPO]
   const repoListEnsureLoaded = async () => repos
   const repoListReload = async () => repos
   const jiraConnection = { connected: false, sites: [], selection: null, credentialError: null }
@@ -338,4 +344,31 @@ it('keeps passive reads passive and wakes a stopped WSL distro on Retry and Refr
   expect(harness.sent).toHaveLength(1)
   expect(harness.sent[0].params).not.toHaveProperty('wakeWslDistro')
   expect(harness.isDistroRunning()).toBe(false)
+})
+
+it('scopes issue-source banner Retry wake permission to the retried repository only', async () => {
+  const harness = mountTasksHarness([REPO, OTHER_REPO])
+
+  await act(async () => {
+    await harness.model().retryGitHubIssueSourceFetch(REPO.path)
+  })
+  await flush()
+
+  const listForRetried = harness.sent.find(
+    (req) => req.method === 'github.listWorkItems' && req.params?.repo === `id:${REPO.id}`
+  )
+  const listForOther = harness.sent.find(
+    (req) => req.method === 'github.listWorkItems' && req.params?.repo === `id:${OTHER_REPO.id}`
+  )
+  const countForRetried = harness.sent.find(
+    (req) => req.method === 'github.countWorkItems' && req.params?.repo === `id:${REPO.id}`
+  )
+  const countForOther = harness.sent.find(
+    (req) => req.method === 'github.countWorkItems' && req.params?.repo === `id:${OTHER_REPO.id}`
+  )
+
+  expect(listForRetried?.params).toMatchObject({ wakeWslDistro: true })
+  expect(listForOther?.params).not.toHaveProperty('wakeWslDistro')
+  expect(countForRetried?.params).toMatchObject({ wakeWslDistro: true })
+  expect(countForOther?.params).not.toHaveProperty('wakeWslDistro')
 })

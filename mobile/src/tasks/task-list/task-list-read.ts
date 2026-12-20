@@ -22,7 +22,10 @@ import {
 } from '../item-detail/mobile-tasks-item-mapping'
 import { sortLinearIssues } from '../item-detail/mobile-tasks-reviewer-linear'
 import type { TaskListSnapshot } from '../screen-state/task-queries'
-import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-actions'
+import type {
+  ProviderLoadActionsModel,
+  TasksWslWake
+} from './use-mobile-tasks-provider-load-actions'
 
 export type TaskListReadInput = Pick<
   ProviderLoadActionsModel,
@@ -41,7 +44,7 @@ export type TaskListReadInput = Pick<
   client: RpcClient
   // GitHub and GitLab only: the hosted repos the filter covers, already resolved.
   repos: RepoSummary[]
-  wakeWslDistro?: boolean
+  wakeWslDistro?: TasksWslWake
 }
 
 /** One list read for the current filter. Stops before the next repo once `signal` aborts (a newer read replaced it). */
@@ -111,7 +114,7 @@ export async function readTaskListRows(
       repos,
       0,
       live,
-      input.wakeWslDistro ? { wakeWslDistro: true } : undefined
+      input.wakeWslDistro ? { wakeWslDistro: input.wakeWslDistro } : undefined
     )
     if (page.failedCount === repos.length) {
       throw new Error(
