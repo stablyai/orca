@@ -9,9 +9,14 @@ export type DiffCommentActions = {
   comments: DiffComment[]
   sendingCommentIds: ReadonlySet<string>
   busy: boolean
-  onAdd: (filePath: string, lineNumber: number, body: string) => Promise<boolean>
+  onAdd: (
+    filePath: string,
+    lineNumber: number,
+    body: string,
+    onUnspoken: (message: string) => void
+  ) => Promise<boolean>
   onDelete: (commentId: string) => Promise<void>
-  onCopyAll: () => Promise<void>
+  onCopyAll: () => Promise<boolean>
   onSendAll: () => void
 }
 

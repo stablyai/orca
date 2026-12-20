@@ -167,6 +167,17 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
+      threadsView: {
+        title: translate('settings.experimental.threadsView.title', 'Threads view'),
+        description: translate(
+          'settings.experimental.threadsView.description',
+          'Show agent conversations across workspaces in the sidebar.'
+        ),
+        keywords: translateSearchKeyword(
+          'auto.components.settings.experimental.search.0d24759f14',
+          'experimental'
+        )
+      },
       appRail: getAppRailSearchEntry(),
       activityCenter: getActivityCenterSearchEntry(),
       ephemeralVms: getEphemeralVmsSearchEntry(),

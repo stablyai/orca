@@ -143,12 +143,12 @@ export class UsageHistoryRecorder {
    *  Waits for the file so a reading that arrived while it was loading is kept with the saved samples. */
   async flush(): Promise<void> {
     await this.loaded
-    if (this.saveTimer) {
-      clearTimeout(this.saveTimer)
-      this.saveTimer = null
-      this.dirty = true
-    }
-    while (this.saving || this.dirty) {
+    while (this.saveTimer || this.saving || this.dirty) {
+      if (this.saveTimer) {
+        clearTimeout(this.saveTimer)
+        this.saveTimer = null
+        this.dirty = true
+      }
       if (this.saving) {
         await this.saving
       } else {
