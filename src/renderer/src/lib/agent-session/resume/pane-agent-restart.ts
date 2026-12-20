@@ -141,16 +141,13 @@ function resolveRestartSource(
   const entry = state.agentStatusByPaneKey.get(request.paneKey)
   const sleeping = state.sleepingAgentSessionsByPaneKey[request.paneKey]
   const remembered = lastRunningByPaneKey.get(request.paneKey)
-  // A named resume belongs to the requested agent, even if the pane has since started another.
-  // A fresh start with no live row runs what the caller showed exited, not an older agent the pane remembers.
+  // A named resume and a fresh start run the requested agent, as the host's own restart does, even if the pane
+  // has since started another.
   const agent =
-    request.mode === 'resume' && request.sessionId
+    (request.mode === 'resume' && request.sessionId) ||
+    (request.mode === 'fresh' && isTuiAgent(request.agent))
       ? request.agent
-      : (entry?.agentType ??
-        (request.mode === 'fresh' && isTuiAgent(request.agent) ? request.agent : undefined) ??
-        sleeping?.agent ??
-        remembered?.agent ??
-        request.agent)
+      : (entry?.agentType ?? sleeping?.agent ?? remembered?.agent ?? request.agent)
   if (!isTuiAgent(agent)) {
     return null
   }
