@@ -99,6 +99,14 @@ export function applyProjectRecordUpdates(
   if ('config' in updates) {
     if (updates.config === undefined) {
       delete project.config
+    } else if (
+      updates.config.secretConnectors?.protonPass?.enabled &&
+      !project.config?.secretConnectors?.protonPass?.enabled &&
+      !updates.enableProtonPass
+    ) {
+      const secretConnectors = { ...updates.config.secretConnectors }
+      delete secretConnectors.protonPass
+      project.config = { ...updates.config, secretConnectors }
     } else {
       project.config = updates.config
     }

@@ -158,8 +158,17 @@ export async function handleEphemeralVmProvision(
       projectId: args.projectId,
       principal: { kind: 'user-terminal' },
       stage: 'build',
+      signal: controller?.signal,
       timeoutMs: 5_000
+    }).catch((error: unknown) => {
+      if (controller?.signal.aborted) {
+        return null
+      }
+      throw error
     })
+    if (!projectCtx || controller?.signal.aborted) {
+      return provisionFailure(ephemeralVmFailure('provisionCancelled'))
+    }
     const result = await provisionEphemeralVmRuntime({
       userDataPath: app.getPath('userData'),
       repoPath: repo.repo.path,
@@ -260,7 +269,7 @@ export async function handleEphemeralVmProvision(
       warnings: getEphemeralVmRecipeResultWarnings(result.start.result)
     }
   } finally {
-    if (args.provisionId) {
+    if (args.provisionId && activeProvisionControllers.get(args.provisionId) === controller) {
       activeProvisionControllers.delete(args.provisionId)
     }
   }

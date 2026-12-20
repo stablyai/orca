@@ -303,7 +303,10 @@ export function ProjectSecretConnectorsSection({
             } else {
               delete secretConnectors.protonPass
             }
-            return updateProject(project.id, { config: { ...project.config, secretConnectors } })
+            return updateProject(project.id, {
+              config: { ...project.config, secretConnectors },
+              ...(enabled ? { enableProtonPass: true } : {})
+            })
           }}
         />
       ) : null}

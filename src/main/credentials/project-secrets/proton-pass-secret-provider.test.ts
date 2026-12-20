@@ -34,17 +34,42 @@ afterEach(() => {
   vi.mocked(runProcess).mockReset()
 })
 
-it.each([false, true])(
-  'cancels abandoned field reads only after the last launch leaves (shared=%s)',
-  async (shared) => {
+it('requires explicit setup to restore a disconnected connector after a stale provider save', () => {
+  const project = buildStandaloneProjectRecord([], {
+    displayName: 'Demo',
+    config: { secretConnectors: connectors }
+  })
+  const config = {
+    secretConnectors: { ...connectors, onepassword: { enabled: true } }
+  }
+  applyProjectRecordUpdates(project, { config: {} }, () => {})
+  applyProjectRecordUpdates(project, { config }, () => {})
+  expect(project.config?.secretConnectors).toEqual({ onepassword: { enabled: true } })
+  applyProjectRecordUpdates(project, { config, enableProtonPass: true }, () => {})
+  expect(project.config?.secretConnectors?.protonPass).toEqual({ enabled: true })
+})
+
+it.each([
+  { shared: false, cancel: false },
+  { shared: true, cancel: false },
+  { shared: false, cancel: true },
+  { shared: true, cancel: true }
+])(
+  'isolates a build leaving a Proton Pass lookup (shared=$shared, cancel=$cancel)',
+  async ({ shared, cancel }) => {
     vi.useFakeTimers()
-    const declarations = [{ name: 'TOKEN' }, { name: 'NEXT' }]
+    const declarations = [
+      { name: 'TOKEN', required: false },
+      { name: 'NEXT', required: true },
+      { name: 'PACKAGE_KEY', required: true },
+      { name: 'UNBOUND', required: true }
+    ].map((decl) => ({ ...decl, stage: 'build' as const }))
     const project = buildStandaloneProjectRecord([], {
       id: 'demo',
       displayName: 'Demo',
       config: { secretDeclarations: declarations }
     })
-    const resolver = new ProjectSecretResolver({ readHostVaultSecret: async () => null })
+    const resolver = new ProjectSecretResolver({ readHostVaultSecret: async () => 'package' })
     const gate = Promise.withResolvers<void>()
     const reads: string[] = []
     let cancelled = false
@@ -56,7 +81,7 @@ it.each([false, true])(
       await gate.promise
       return success
     })
-    const launch = (timeoutMs?: number) =>
+    const launch = (timeoutMs?: number, signal?: AbortSignal) =>
       resolveProjectRuntimeContext({
         store: {
           getProjects: () => [project],
@@ -65,28 +90,48 @@ it.each([false, true])(
         },
         projectId: project.id,
         principal: { kind: 'user-terminal' },
+        stage: 'build',
+        signal,
         timeoutMs,
         resolveSecrets: (params) =>
           resolver.resolve({
             ...params,
-            bindings: declarations.map(({ name }) => ({
+            bindings: ['TOKEN', 'NEXT', 'PACKAGE_KEY'].map((name) => ({
               projectId: project.id,
               hostId: 'local',
               name,
               updatedAt: 1,
-              value: { kind: 'proton-pass', reference: `pass://Team/Service/${name}` }
+              value:
+                name === 'PACKAGE_KEY'
+                  ? { kind: 'host-vault', sealedRef: 'package' }
+                  : { kind: 'proton-pass', reference: `pass://Team/Service/${name}` }
             }))
           })
       })
-    const short = launch(10)
+    const controller = new AbortController()
     const other = shared ? launch() : undefined
-    await vi.advanceTimersByTimeAsync(11)
-    expect((await short).timedOut).toBe(true)
+    await vi.advanceTimersByTimeAsync(0)
+    const short = launch(10, controller.signal)
+    await vi.advanceTimersByTimeAsync(0)
+    if (cancel) {
+      controller.abort()
+      await expect(short).rejects.toMatchObject({ name: 'AbortError' })
+    } else {
+      await vi.advanceTimersByTimeAsync(11)
+      const result = await short
+      expect(result.timedOut).toBe(true)
+      expect(result.env).toEqual({ PACKAGE_KEY: 'package' })
+      expect(result.missingRequiredSecrets).toEqual(['UNBOUND'])
+      expect(result.failedRequiredSecrets).toEqual([
+        { name: 'NEXT', error: 'Proton Pass lookup timed out.' }
+      ])
+    }
     expect(cancelled).toBe(!shared)
     gate.resolve()
     await vi.advanceTimersByTimeAsync(0)
     if (other) {
       expect((await other).env).toEqual({
+        PACKAGE_KEY: 'package',
         TOKEN: '  fixture\nvalue\n\r',
         NEXT: '  fixture\nvalue\n\r'
       })
@@ -202,7 +247,7 @@ it.each(['disconnect', 'reconnect', 'replace', 'delete'])(
         } else {
           applyProjectRecordUpdates(project, { config: {} }, () => {})
           if (change === 'reconnect') {
-            applyProjectRecordUpdates(project, { config }, () => {})
+            applyProjectRecordUpdates(project, { config, enableProtonPass: true }, () => {})
           }
         }
         return success

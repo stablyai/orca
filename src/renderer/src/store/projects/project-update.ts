@@ -90,15 +90,19 @@ export function createProjectUpdateActions(
           )
           if (siblingHostIds.size > 0) {
             const siblingList = [...siblingHostIds]
+            const mirrored = {
+              config: updates.config,
+              enableProtonPass: updates.enableProtonPass
+            }
             const mirrorResults = await Promise.allSettled(
               siblingList.map((siblingHostId) => {
                 const siblingTarget = getProjectSetupRuntimeTarget(siblingHostId)
                 return siblingTarget.kind === 'local'
-                  ? window.api.projects.update({ projectId, updates: { config: updates.config } })
+                  ? window.api.projects.update({ projectId, updates: mirrored })
                   : callRuntimeRpc<{ project: Project }>(
                       siblingTarget,
                       'project.update',
-                      { projectId, updates: { config: updates.config } },
+                      { projectId, updates: mirrored },
                       { timeoutMs: 10_000, background: true }
                     )
               })

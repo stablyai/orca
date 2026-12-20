@@ -1,4 +1,10 @@
-import { sharedSecretRun, type SecretRun } from './shared-secret-run'
+import {
+  copyResult,
+  sharedSecretRun,
+  recordPendingProtonPass,
+  type SecretRunOptions,
+  type SecretRun
+} from './shared-secret-run'
 import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
 import {
   isProtonPassReference,
@@ -51,14 +57,6 @@ function matchesAllowedPrefixes(
   return allowedPrefixes.some((prefix) => value.startsWith(prefix))
 }
 
-function copyResult(result: ProjectSecretReadinessResult): ProjectSecretReadinessResult {
-  return {
-    ready: result.ready,
-    entries: result.entries.map((entry) => ({ ...entry })),
-    resolvedEnv: { ...result.resolvedEnv }
-  }
-}
-
 /** Fail-closed host-side secret resolver for Project secret declarations.
  * Resolves built-in host vault, AWS Secrets Manager, 1Password CLI, Proton Pass CLI, and host env bindings locally. */
 export class ProjectSecretResolver {
@@ -92,18 +90,19 @@ export class ProjectSecretResolver {
     }
   }
 
-  async resolve(args: {
-    projectId: string
-    declarations: readonly ProjectSecretDeclaration[]
-    bindings: readonly HostProjectSecretBinding[]
-    /** Execution stage filter: 'build' excludes runtime-only secrets so snapshots never bake them. */
-    stage?: 'build' | 'runtime' | 'all'
-    protonPassEnabled?: () => boolean
-    signal?: AbortSignal
-    bindingGeneration?: string
-    cacheSalt?: string
-    fresh?: boolean
-  }): Promise<ProjectSecretReadinessResult> {
+  async resolve(
+    args: SecretRunOptions & {
+      projectId: string
+      declarations: readonly ProjectSecretDeclaration[]
+      bindings: readonly HostProjectSecretBinding[]
+      /** Execution stage filter: 'build' excludes runtime-only secrets so snapshots never bake them. */
+      stage?: 'build' | 'runtime' | 'all'
+      protonPassEnabled?: () => boolean
+      bindingGeneration?: string
+      cacheSalt?: string
+      fresh?: boolean
+    }
+  ): Promise<ProjectSecretReadinessResult> {
     const stage = args.stage ?? 'runtime'
     const activeDeclarations = args.declarations.filter((decl) => {
       return stage === 'all' || decl.stage === 'both' || (decl.stage ?? 'runtime') === stage
@@ -122,8 +121,8 @@ export class ProjectSecretResolver {
     const startGeneration = args.bindingGeneration ?? this.generationFor(args.projectId)
     const enabled = () =>
       this.generationFor(args.projectId) === startGeneration && (args.protonPassEnabled?.() ?? true)
-    const run = async (signal?: AbortSignal) => {
-      const result = await this.resolveUncached(bindingByName, activeDeclarations, enabled, signal)
+    const run = async (options: SecretRunOptions) => {
+      const result = await this.resolveUncached(bindingByName, activeDeclarations, enabled, options)
       // Never cache failures so recovering auth (e.g. `aws sso login` / `op signin`) works immediately,
       // and never re-seed the cache if `invalidate()` ran while this resolve was in flight.
       if (
@@ -144,9 +143,9 @@ export class ProjectSecretResolver {
     // A failed run reports each caller's required flags (bots force them on), so only callers
     // that agree on them may share one; the cache holds fully resolved results, where they agree.
     const runKey = `${cacheKey}\u0000${startGeneration}\u0000${activeDeclarations.map((d) => Number(d.required !== false)).join('')}`
-    const signal = hasProton ? args.signal : undefined
+    const options = hasProton ? args : {}
     const result = copyResult(
-      await (args.fresh ? run(signal) : sharedSecretRun(this.inFlight, runKey, run, signal))
+      await (args.fresh ? run(options) : sharedSecretRun(this.inFlight, runKey, run, options))
     )
     if (hasProton && !enabled()) {
       withholdProtonPassFields(result)
@@ -158,7 +157,7 @@ export class ProjectSecretResolver {
     bindingByName: ReadonlyMap<string, HostProjectSecretBinding>,
     activeDeclarations: readonly ProjectSecretDeclaration[],
     protonPassEnabled: () => boolean,
-    signal?: AbortSignal
+    { signal, progress }: SecretRunOptions
   ): Promise<ProjectSecretReadinessResult> {
     const entries: ProjectSecretCheckEntry[] = []
     const resolvedEnv: Record<string, string> = {}
@@ -317,6 +316,7 @@ export class ProjectSecretResolver {
       )
     }
     if (protonQueries.length > 0) {
+      recordPendingProtonPass(progress, entries, resolvedEnv, protonQueries)
       const batch = await resolveProtonPassBatch(protonQueries, protonPassEnabled, signal)
       collectBatch('proton-pass', protonQueries, batch)
     }

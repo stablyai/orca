@@ -21,6 +21,7 @@ import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/s
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { captureProtonPassAccess } from './proton-pass-secret-provider'
 import { ProjectSecretResolver } from './project-secret-resolver'
+import type { SecretRunOptions } from './shared-secret-run'
 import { foldBitbucketSshBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
 import {
   sealProjectSecretString,
@@ -251,7 +252,7 @@ export class HostProjectSecretBindingStore {
 
   /** Resolve secret values on the executing host. Never send the returned env across IPC. */
   async resolveEnv(
-    args: SecretCheckArgs & { stage?: 'build' | 'runtime' | 'all'; signal?: AbortSignal }
+    args: SecretCheckArgs & SecretRunOptions & { stage?: 'build' | 'runtime' | 'all' }
   ): Promise<ProjectSecretReadinessResult> {
     if (args.declarations.length === 0) {
       return { ready: true, resolvedEnv: {}, entries: [] }
