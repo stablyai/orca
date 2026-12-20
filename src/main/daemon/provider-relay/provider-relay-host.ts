@@ -16,10 +16,7 @@ import { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-fron
 import { readProviderRelayDetachPolicy } from './provider-relay-idle-stop'
 import * as spawnSpec from './provider-relay-spawn-spec'
 import { observeProviderRelaySpawn } from './provider-relay-spawn-outcome'
-import {
-  prepareProviderRelayDirectory,
-  type ProviderRelayDirectory as Prepared
-} from './provider-relay-directory'
+import * as relayDir from './provider-relay-directory'
 import { ProviderRelayWindowsJobs } from './provider-relay-windows-jobs'
 import { readProviderRelayAckFlags } from './provider-relay-ack-flags'
 import { providerRelayProcessOptions } from './provider-relay-process-options'
@@ -37,7 +34,7 @@ type RelayHostOptions = {
   /** Holds a tool relay front (only where the relay protocol is advertised). */
   toolRelayFront?: boolean
   platform?: NodeJS.Platform
-  prepareDirectory?: (runtimeDir: string) => Promise<Prepared>
+  prepareDirectory?: (runtimeDir: string) => Promise<relayDir.ProviderRelayDirectory>
   acceptsWork: () => boolean
   onLiveCountChanged: () => void
   log: (event: string, details?: Record<string, unknown>) => void
@@ -58,7 +55,7 @@ export class ProviderRelayHost {
   readonly windowsJobs: ProviderRelayWindowsJobs
   /** Windows relays only where a kill-on-close job can tie each agent's tree to this daemon. */
   readonly supported: boolean
-  private ready: Promise<Prepared> | null = null
+  private ready: Promise<relayDir.ProviderRelayDirectory> | null = null
   private disposed = false
   private disposing: Promise<void> | null = null
   /** The loopback address this start holds for the agents it keeps; null where none relays. */
@@ -113,7 +110,8 @@ export class ProviderRelayHost {
       chatKey,
       live,
       this.spawnFence,
-      this.daemonInstance
+      this.daemonInstance,
+      () => this.disposed
     )
     if (!guard.held() && (!this.supported || !acceptsWork())) {
       return guard.unavailable(!this.supported ? 'daemon-unsupported' : 'daemon-not-accepting')
@@ -341,9 +339,11 @@ export class ProviderRelayHost {
     void (this.registered(relay) && this.retention.schedule(relay))
   }
 
-  private prepare(): Promise<Prepared> {
-    return (this.ready ??= (this.options.prepareDirectory ?? prepareProviderRelayDirectory)(
-      this.options.runtimeDir
-    ).catch((error: unknown) => ((this.ready = null), Promise.reject(error))))
+  private prepare(): Promise<relayDir.ProviderRelayDirectory> {
+    return (this.ready ??= (
+      this.options.prepareDirectory ?? relayDir.prepareProviderRelayDirectory
+    )(this.options.runtimeDir).catch(
+      (error: unknown) => ((this.ready = null), Promise.reject(error))
+    ))
   }
 }

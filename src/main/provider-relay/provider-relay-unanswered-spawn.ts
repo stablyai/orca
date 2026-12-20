@@ -134,6 +134,31 @@ function spawnMayHaveStarted(error: unknown): boolean {
   )
 }
 
+function samePreparedInstance(
+  client: ProviderRelayChannel['client'],
+  preparedOn: string | undefined
+): boolean {
+  if (!preparedOn) {
+    return true
+  }
+  const live = client.getDaemonIdentity()?.launchNonce ?? null
+  if (live !== null) {
+    return live === preparedOn
+  }
+  return (client.getLastHelloDaemonIdentity?.()?.launchNonce ?? null) === preparedOn
+}
+
+function isDisconnectedOnPreparedInstance(
+  client: ProviderRelayChannel['client'],
+  preparedOn: string
+): boolean {
+  return (
+    client.getDaemonIdentity() === null &&
+    client.isConnected?.() === false &&
+    (client.getLastHelloDaemonIdentity?.()?.launchNonce ?? null) === preparedOn
+  )
+}
+
 /** A spawn whose reply is lost refuses the chat's starts until its window ends; see `settle`. */
 export async function spawnSettlingUnanswered(
   channel: ProviderRelayChannel,
@@ -148,7 +173,9 @@ export async function spawnSettlingUnanswered(
     ? { daemonInstance: daemon.launchNonce, daemonPid: daemon.pid }
     : {}
   if (preparedOn && instance !== preparedOn) {
-    return { refused: 'unavailable' }
+    return isDisconnectedOnPreparedInstance(channel.client, preparedOn)
+      ? { refused: 'unavailable', noSpawn: 'no-control-socket' }
+      : { refused: 'unavailable' }
   }
   const finish = beginProviderRelaySpawn(instance)
   try {
@@ -160,13 +187,8 @@ export async function spawnSettlingUnanswered(
     }
     finish(false)
     if ('refused' in reply && reply.refused === 'unavailable') {
-      const currentInstance = channel.client.getDaemonIdentity()?.launchNonce ?? null
-      const sameInstance = !(
-        preparedOn &&
-        currentInstance !== null &&
-        currentInstance !== preparedOn
-      )
-      return sameInstance && isProviderRelayDaemonNoSpawnReason(reply.noSpawn)
+      return samePreparedInstance(channel.client, preparedOn) &&
+        isProviderRelayDaemonNoSpawnReason(reply.noSpawn)
         ? { refused: 'unavailable', noSpawn: reply.noSpawn }
         : { refused: 'unavailable' }
     }
@@ -176,13 +198,10 @@ export async function spawnSettlingUnanswered(
     finish(unanswered)
     // A daemon's own refusal, or a request never sent, started nothing: the chat starts as before.
     if (!unanswered) {
-      const currentInstance = channel.client.getDaemonIdentity()?.launchNonce ?? null
-      const sameInstance = !(
-        preparedOn &&
-        currentInstance !== null &&
-        currentInstance !== preparedOn
-      )
-      if (sameInstance && error instanceof DaemonRequestNotWrittenError) {
+      if (
+        samePreparedInstance(channel.client, preparedOn) &&
+        error instanceof DaemonRequestNotWrittenError
+      ) {
         return { refused: 'unavailable', noSpawn: error.reason }
       }
       return { refused: 'unavailable' }

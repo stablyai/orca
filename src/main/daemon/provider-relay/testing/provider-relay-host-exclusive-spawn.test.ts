@@ -11,7 +11,7 @@ import { ProviderRelayHost } from '../provider-relay-host'
 type Exit = { code: number | null; signal: NodeJS.Signals | null }
 
 /** An agent that runs until its close, which proves root and tree gone. */
-function runningAgent(): ManagedProviderProcess {
+function runningAgent(waitBeforeExit?: Promise<void>): ManagedProviderProcess {
   const child = Object.assign(new EventEmitter(), {
     pid: 42_420,
     stdin: new PassThrough(),
@@ -45,6 +45,9 @@ function runningAgent(): ManagedProviderProcess {
     stderrTail: () => '',
     onExit: (listener: (exit: Exit) => void) => void listeners.push(listener),
     close: async () => {
+      if (waitBeforeExit) {
+        await waitBeforeExit
+      }
       if (!exitStatus) {
         exitStatus = { code: 0, signal: null }
         child.stdout.end()
@@ -67,7 +70,7 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
     await rm(dir, { recursive: true, force: true })
   })
 
-  async function start(): Promise<{
+  async function start(waitBeforeExit?: Promise<void>): Promise<{
     spawn: (chatKey: string, exclusive?: true) => ReturnType<ProviderRelayHost['spawn']>
     started: () => number
     stopAccepting: () => void
@@ -88,7 +91,7 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
         directory: dir,
         spawn: () => {
           started += 1
-          return runningAgent()
+          return runningAgent(waitBeforeExit)
         },
         reaper: () => ({
           capture: async () => {},
@@ -153,6 +156,24 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
       refused: 'unavailable',
       noSpawn: 'daemon-not-accepting'
     })
+  })
+
+  it('omits noSpawn once disposal starts even while a closing relay is still exiting', async () => {
+    let releaseClose = (): void => {}
+    const waitBeforeExit = new Promise<void>((resolve) => {
+      releaseClose = resolve
+    })
+    const { spawn, relays } = await start(waitBeforeExit)
+    expect(await spawn('chat-a', true)).toHaveProperty('relayId')
+
+    const disposing = relays.dispose()
+    try {
+      expect(await spawn('chat-a', true)).toEqual({ refused: 'unavailable' })
+      expect(await spawn('chat-b', true)).toEqual({ refused: 'unavailable' })
+    } finally {
+      releaseClose()
+      await disposing
+    }
   })
 
   it('starts again once the chat’s agent has ended', async () => {

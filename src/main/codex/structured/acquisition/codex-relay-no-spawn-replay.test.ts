@@ -48,15 +48,33 @@ afterEach(async () => {
 
 function relayClient(options: {
   instance?: () => string | null
+  connected?: () => boolean
+  lastHelloInstance?: () => string | null
   onSpawn: (payload: unknown) => Promise<ProviderRelaySpawnResult>
   onList?: () => Promise<unknown>
   onClose?: (payload: unknown) => Promise<unknown>
 }): DaemonClient {
   const getInstance = options.instance ?? (() => INSTANCE)
+  const getConnected = options.connected ?? (() => getInstance() !== null)
+  const getLastHello =
+    options.lastHelloInstance ??
+    (() => {
+      const launchNonce = getInstance()
+      if (launchNonce) {
+        lastSeen = launchNonce
+      }
+      return lastSeen
+    })
+  let lastSeen: string | null = getInstance()
   const fake = {
     ensureConnectedWithin: async () => {},
+    isConnected: () => getConnected(),
     getDaemonIdentity: () => {
       const launchNonce = getInstance()
+      return launchNonce ? { providerRelay: true, pid: 101, launchNonce } : null
+    },
+    getLastHelloDaemonIdentity: () => {
+      const launchNonce = getLastHello()
       return launchNonce ? { providerRelay: true, pid: 101, launchNonce } : null
     },
     getAuthenticatedConnectionGeneration: () => 1,
@@ -131,9 +149,14 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
     const attempts: number[] = []
     const settledFences: number[] = []
     let releaseSeen = 0
+    let connected = true
     installRoute(
       relayClient({
+        instance: () => (connected ? INSTANCE : null),
+        connected: () => connected,
+        lastHelloInstance: () => INSTANCE,
         onSpawn: async () => {
+          connected = false
           throw new DaemonRequestNotWrittenError('no-control-socket')
         }
       })
@@ -611,5 +634,95 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
         noSpawnReason: 'no-control-socket'
       })
     )
+  })
+
+  it('returns no-control-socket only when disconnected on the prepared instance', async () => {
+    const spawnCalls: number[] = []
+    const disconnectedSame = new ProviderRelayChannel(
+      relayClient({
+        instance: () => null,
+        connected: () => false,
+        lastHelloInstance: () => INSTANCE,
+        onSpawn: async () => {
+          spawnCalls.push(1)
+          return { refused: 'unavailable' }
+        }
+      })
+    )
+    expect(
+      await spawnSettlingUnanswered(
+        disconnectedSame,
+        'chat-disconnected-same',
+        async () => {
+          spawnCalls.push(1)
+          return { refused: 'unavailable' }
+        },
+        undefined,
+        INSTANCE
+      )
+    ).toEqual({ refused: 'unavailable', noSpawn: 'no-control-socket' })
+    expect(spawnCalls).toEqual([])
+
+    const disconnectedNewGen = new ProviderRelayChannel(
+      relayClient({
+        instance: () => null,
+        connected: () => false,
+        lastHelloInstance: () => 'daemon-start-2',
+        onSpawn: async () => ({ refused: 'unavailable' })
+      })
+    )
+    expect(
+      await spawnSettlingUnanswered(
+        disconnectedNewGen,
+        'chat-disconnected-new-gen',
+        async () => ({ refused: 'unavailable' }),
+        undefined,
+        INSTANCE
+      )
+    ).toEqual({ refused: 'unavailable' })
+
+    const disconnectedNoHello = new ProviderRelayChannel(
+      relayClient({
+        instance: () => null,
+        connected: () => false,
+        lastHelloInstance: () => null,
+        onSpawn: async () => ({ refused: 'unavailable' })
+      })
+    )
+    expect(
+      await spawnSettlingUnanswered(
+        disconnectedNoHello,
+        'chat-disconnected-no-hello',
+        async () => ({ refused: 'unavailable' }),
+        undefined,
+        INSTANCE
+      )
+    ).toEqual({ refused: 'unavailable' })
+
+    let currentInstance: string | null = INSTANCE
+    let lastHello: string | null = INSTANCE
+    const liveChangesGenDuringSpawn = new ProviderRelayChannel(
+      relayClient({
+        instance: () => currentInstance,
+        connected: () => currentInstance !== null,
+        lastHelloInstance: () => lastHello,
+        onSpawn: async () => {
+          throw new DaemonRequestNotWrittenError('no-control-socket')
+        }
+      })
+    )
+    expect(
+      await spawnSettlingUnanswered(
+        liveChangesGenDuringSpawn,
+        'chat-catch-new-gen',
+        async () => {
+          currentInstance = null
+          lastHello = 'daemon-start-2'
+          throw new DaemonRequestNotWrittenError('no-control-socket')
+        },
+        undefined,
+        INSTANCE
+      )
+    ).toEqual({ refused: 'unavailable' })
   })
 })
