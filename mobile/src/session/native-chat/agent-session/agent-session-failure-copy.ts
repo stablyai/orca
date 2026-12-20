@@ -17,6 +17,12 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
           'session.failure.antigravityAuthUnreachable',
           "Antigravity couldn't reach Google to verify your sign-in."
         ),
+      piExtensionFailed: (values) =>
+        t(
+          'session.failure.piExtensionFailed',
+          AGENT_SESSION_FAILURE_COPY.piExtensionFailed,
+          values
+        ),
       mcpServerFailed: (values) =>
         t('session.failure.mcpServerFailed', AGENT_SESSION_FAILURE_COPY.mcpServerFailed, values),
       forkOriginalMissing: (values) =>
