@@ -14,11 +14,12 @@ import {
 } from '../native-chat/drafts/native-chat-composer-draft-load'
 import { resetNativeChatComposerDraftPersistenceForTests } from '../native-chat/drafts/native-chat-composer-draft-persistence'
 
-const host = vi.hoisted(() => ({
+const host = vi.hoisted(() => {
   /** Answers each pick still being saved, in the order they were made. */
-  answers: [] as ((ok: boolean) => void)[],
-  posts: [] as string[]
-}))
+  const answers: ((ok: boolean) => void)[] = []
+  const posts: string[] = []
+  return { answers, posts }
+})
 
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
   callStructuredAgentSession: () =>
