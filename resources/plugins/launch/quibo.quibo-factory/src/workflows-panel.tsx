@@ -177,6 +177,11 @@ function Editor({ data }: { data: WorkflowsView }) {
         value={current.secrets}
         onChange={(secrets) => change({ secrets })}
       />
+      <Switch
+        label="Disabled: tickets cannot be given this workflow or start it"
+        checked={current.disabled ?? false}
+        onChange={(disabled) => change({ disabled })}
+      />
       {read(failure) ? <Callout tone="danger" title={read(failure)} /> : null}
       <Row gap="sm">
         <Button
@@ -219,6 +224,11 @@ function List({ data }: { data: WorkflowsView }) {
       {data.workflows.map((workflow) => (
         <Card key={workflow.name} title={workflow.name}>
           <Stack gap="xs">
+            {workflow.disabled ? (
+              <Row>
+                <Badge tone="warning">Disabled</Badge>
+              </Row>
+            ) : null}
             {numbered(workflow.steps).map((step) => (
               <Row key={step.label} gap="sm" wrap>
                 <Text size="sm">{step.label}</Text>

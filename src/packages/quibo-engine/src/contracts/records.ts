@@ -96,6 +96,8 @@ export type Workflow = {
   steps: WorkflowStep[]
   runner: RunnerRule
   requiredSecrets: string[]
+  /** No ticket may be given or start it. Omitted on save keeps the stored value. */
+  disabled?: boolean
 }
 
 export type BudgetScope = { kind: 'ticket' | 'machine' | 'project' | 'global'; id: Id | null }

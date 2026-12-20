@@ -110,9 +110,15 @@ async function checkFields(db: Queryable, fields: TicketChanges): Promise<void> 
     }
   }
   if (fields.workflowName != null) {
-    const rows = await db.query('SELECT 1 FROM workflows WHERE name = $1', [fields.workflowName])
-    if (rows.length === 0) {
+    const [workflow] = await db.query<{ disabled: boolean }>(
+      'SELECT disabled FROM workflows WHERE name = $1',
+      [fields.workflowName]
+    )
+    if (!workflow) {
       throw new EngineError('invalid', 'No such workflow')
+    }
+    if (workflow.disabled) {
+      throw new EngineError('invalid', `Workflow ${fields.workflowName} is disabled`)
     }
   }
 }

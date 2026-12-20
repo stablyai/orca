@@ -120,7 +120,9 @@ export function createMcpServer(client: McpEngine, options: McpServerOptions = {
   }))
 
   tool('workflows_list', 'read', 'List workflow names.', {}, async () => ({
-    data: (await client.workflows.list()).map(({ name }) => ({ name }))
+    data: (await client.workflows.list())
+      .filter((workflow) => !workflow.disabled)
+      .map(({ name }) => ({ name }))
   }))
 
   tool(
