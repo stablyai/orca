@@ -203,18 +203,17 @@ export function readCrewApprovals(
     .array()
     .parse(
       db.db
-        .prepare(`WITH reports AS (
-          SELECT id, payload, created_at, sequence, json_extract(payload, '$.approval.approvalId') AS approval_id
+        .prepare(`WITH newest AS (
+          SELECT MAX(sequence) AS sequence, MIN(created_at) AS asked_at, MIN(sequence) AS asked_sequence
           FROM messages WHERE to_handle IN (SELECT value FROM json_each(?))
             AND id LIKE 'msg\\_stop\\_%' ESCAPE '\\' AND payload LIKE '%"approval":%' AND json_valid(payload)
             AND json_type(payload, '$.approval') = 'object'
-        ), newest AS (SELECT approval_id, MAX(sequence) AS sequence, MIN(created_at) AS asked_at,
-            MIN(sequence) AS asked_sequence
-          FROM reports GROUP BY approval_id)
+          GROUP BY json_extract(payload, '$.approval.approvalId'))
         SELECT reports.id, reports.payload, reports.created_at, newest.asked_at, newest.asked_sequence,
           ${approvalEnded} AS ended,
           COALESCE(d.completed_at, rd.updated_at, reports.created_at) AS ended_at
-        FROM reports JOIN newest ON newest.sequence = reports.sequence
+        -- CROSS JOIN keeps newest as the outer loop; stale stats once nested it inside the report scan.
+        FROM newest CROSS JOIN messages reports ON reports.sequence = newest.sequence
         LEFT JOIN dispatch_contexts d ON d.id = json_extract(reports.payload, '$.approval.worker.dispatchId')
         LEFT JOIN remote_dispatches rd ON rd.dispatch_id = json_extract(reports.payload, '$.approval.worker.dispatchId')
         LEFT JOIN remote_run_links rl ON rl.conversation_id = rd.conversation_id

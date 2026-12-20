@@ -55,6 +55,8 @@ import { listOtherWindowTabsOf } from './window-hidden-tabs-overview'
 import { tabWindowTabsOf, type TabWindowTabs } from './window-tab-window-tabs'
 import { layoutReaderOf } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
+import type { MainHeldPtyInputSegment } from '../../ipc/pty/delivery/pty-window-holder-bridge'
+import { deliverLateHeldPtyInput } from './window-ownership-pty-binding'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
 
@@ -102,6 +104,21 @@ export class WindowGroupOwnership {
     return ownerOfTab(this.state, (key) => this.read(key), ws, tabId)
   }
 
+  deliverLateHeldInput(
+    ptyId: string,
+    segs: readonly MainHeldPtyInputSegment[],
+    allowed: ReadonlySet<WorkspaceIdentity>
+  ): void {
+    deliverLateHeldPtyInput(
+      this.state,
+      this.ports(),
+      (id) => this.ownerOfPty(id),
+      ptyId,
+      segs,
+      allowed
+    )
+  }
+
   /** The window drawing the browser tab that shows a page (R4: the extension's page lookup). */
   ownerOfBrowserPage(ws: WorkspaceIdentity, browserPageId: string): string {
     const layout = this.state.appliedGroups.has(ws) ? this.read(ws) : undefined
@@ -125,6 +142,14 @@ export class WindowGroupOwnership {
   /** True while some group of the workspace is in a tab window. */
   isSplitWorkspace(ws: WorkspaceIdentity): boolean {
     return this.state.appliedGroups.has(ws)
+  }
+
+  hasNonMainClaim(ws: WorkspaceIdentity): boolean {
+    return this.state.applied.has(ws) || this.state.appliedGroups.has(ws)
+  }
+
+  nonMainWorkspaceKeySets(): readonly Iterable<WorkspaceIdentity>[] {
+    return [this.state.applied.keys(), this.state.appliedGroups.keys()]
   }
 
   /** A tab window's tabs and the one it shows (the Window menu's Move Tab needs more than one). */
