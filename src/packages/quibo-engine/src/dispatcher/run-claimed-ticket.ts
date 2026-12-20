@@ -50,9 +50,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
   }, CLAIM_HEARTBEAT_MS)
 
   const finish = async (status: Ticket['status'], reason: string) => {
-    if (!claimLost) {
-      await setTicketStatusWhileClaimed(context, actor, claim, status, reason)
-    }
+    return !claimLost && setTicketStatusWhileClaimed(context, actor, claim, status, reason)
   }
 
   try {
@@ -72,9 +70,9 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
           return
         }
       }
-      await finish('running', '')
+      const ours = await finish('running', '')
       const current = await context.tickets.get(actor, ticket.id)
-      if (claimLost || current.status !== 'running') {
+      if (!ours || current.status !== 'running') {
         return
       }
       session = await context.runner.start({
@@ -101,8 +99,8 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         await context.tickets.comment(actor, ticket.id, outcome.summary)
       }
     }
-    await finish('done', '')
-    if (session && !claimLost) {
+    // Another machine's ticket now: keep our workspace, its work was never accepted.
+    if ((await finish('done', '')) && session) {
       await context.runner.cleanup(session)
     }
   } catch (error) {
@@ -148,9 +146,15 @@ async function awaitApproval(
   run.setAwaitingApproval(true)
   try {
     while (approval.decision === 'pending') {
-      await setTicketStatusWhileClaimed(context, actor, claim, 'needs-approval', '')
+      const ours = await setTicketStatusWhileClaimed(context, actor, claim, 'needs-approval', '')
       const { status } = await context.tickets.get(actor, ticket.id)
-      if (run.isStopping() || claimLost() || status === 'stopping' || status === 'cancelled') {
+      if (
+        run.isStopping() ||
+        claimLost() ||
+        !ours ||
+        status === 'stopping' ||
+        status === 'cancelled'
+      ) {
         return 'abandoned'
       }
       await sleep(run.pollMs)
