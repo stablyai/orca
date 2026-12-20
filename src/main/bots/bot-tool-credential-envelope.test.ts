@@ -66,6 +66,35 @@ describe('refuseUnsealedSecrets OS-backed requirement', () => {
     ).toThrow('OS-backed protection is required')
   })
 
+  it('threads the approval decision into sealEntry so a later flip cannot change the outcome', () => {
+    let probes = 0
+    setSecretStore({
+      isEncryptionAvailable: () => {
+        probes += 1
+        return probes === 1
+      },
+      encryptString: (plaintext) => Buffer.from(`sealed:${plaintext}`, 'utf8'),
+      decryptString: (ciphertext) => ciphertext.toString('utf8'),
+      describeProtectionGap: () => null,
+      describeSealing: () => ({ kind: 'os-keychain' })
+    })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+
+    const decision = refuseUnsealedSecrets(true)
+    const sealed = sealEntry(
+      'folder',
+      'entry-1',
+      {
+        kind: 'headers',
+        url: 'https://example.test',
+        headers: { Authorization: 'Bearer fixture' }
+      },
+      decision
+    )
+    expect(sealed.envelope.startsWith('sealed:')).toBe(true)
+    expect(probes).toBe(1)
+  })
+
   it('never seals plaintext when the probe flips unavailable-then-available', () => {
     let available = false
     setSecretStore({

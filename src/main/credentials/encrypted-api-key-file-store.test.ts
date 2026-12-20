@@ -295,4 +295,50 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     expect(await store.protection()).toBeNull()
     warnSpy.mockRestore()
   })
+
+  it('persists per-file OS-sealed status at save time instead of inferring it from the current keyring', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const store = createStoreInstance()
+    const sealedStore = {
+      isEncryptionAvailable: () => true,
+      encryptString: (plaintext: string) => Buffer.from(`sealed:${plaintext}`, 'utf8'),
+      decryptString: (ciphertext: Buffer) => ciphertext.toString('utf8').slice('sealed:'.length),
+      describeProtectionGap: () => null
+    }
+
+    // Saved under a real OS keychain: recorded os-sealed at write time.
+    setSecretStore({ ...sealedStore, describeSealing: () => ({ kind: 'os-keychain' as const }) })
+    await store.save('sk-ossealed-001')
+    expect(await store.osSealed()).toBe(true)
+    expect(await store.protection()).toBe('sealed')
+
+    // The keyring later disappears: the persisted status still reflects how it was saved.
+    setSecretStore({
+      ...sealedStore,
+      isEncryptionAvailable: () => false,
+      describeSealing: () => ({ kind: 'none' as const, reason: 'keyring locked' })
+    })
+    expect(await store.osSealed()).toBe(true)
+
+    // Saved under host-key sealing: generic ciphertext, never OS-sealed.
+    setSecretStore({
+      ...sealedStore,
+      describeSealing: () => ({ kind: 'host-key' as const, warning: 'host-held key' })
+    })
+    await store.save('sk-hostkey-002')
+    expect(await store.osSealed()).toBe(false)
+    expect(await store.protection()).toBe('sealed')
+    expect(await store.read()).toBe('sk-hostkey-002')
+
+    // A legacy generic encrypted envelope is not upgraded by a later OS keychain.
+    writeFileSync(
+      store.envelopeFile().path,
+      `orca-deepseek-api-key:v1:encrypted:${Buffer.from('sealed:sk-legacy-001', 'utf8').toString('base64')}`,
+      'utf8'
+    )
+    setSecretStore({ ...sealedStore, describeSealing: () => ({ kind: 'os-keychain' as const }) })
+    expect(await store.osSealed()).toBe(false)
+    expect(await store.read()).toBe('sk-legacy-001')
+    warnSpy.mockRestore()
+  })
 })

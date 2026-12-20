@@ -106,7 +106,7 @@ export function assessSecretProtection(): SecretProtectionAssessment {
     }
   }
   // An unknown or failed Linux backend probe must never be mislabeled as OS-keychain protection.
-  if (process.platform === 'linux' && linuxBackend === null) {
+  if (process.platform === 'linux' && (linuxBackend === null || linuxBackend === 'unknown')) {
     return {
       level: 'unavailable',
       gap: 'Orca could not determine which keyring backend this system uses, so secrets are not confirmed OS-keyring protected. Install and unlock gnome-keyring or kwallet, then restart Orca.'

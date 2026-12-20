@@ -51,6 +51,10 @@ export type CredentialSaveSealingDecision = {
   seal: boolean
   /** Refuse the save before any file is touched; null when the save may proceed. */
   refusal: string | null
+  /** Sealing captured at decision time; null when unknown or the store is missing/failed. */
+  sealing: SecretSealing | null
+  /** The seal is via an explicit trusted OS keychain now, so status can persist it per file. */
+  osSealed: boolean
 }
 
 /**
@@ -70,7 +74,9 @@ export function resolveCredentialSaveSealing(
       seal: false,
       refusal: required
         ? refusalMessage('Host secret storage is not initialized')
-        : 'SecretStore not initialized — call setSecretStore() during startup before reading or writing secrets'
+        : 'SecretStore not initialized — call setSecretStore() during startup before reading or writing secrets',
+      sealing: null,
+      osSealed: false
     }
   }
   const store = getSecretStore()
@@ -82,17 +88,33 @@ export function resolveCredentialSaveSealing(
       error instanceof Error && error.message
         ? error.message
         : 'secret store availability check failed'
-    return { seal: false, refusal: required ? refusalMessage(detail) : detail }
+    return {
+      seal: false,
+      refusal: required ? refusalMessage(detail) : detail,
+      sealing: null,
+      osSealed: false
+    }
   }
+  let sealing: SecretSealing | null = null
+  try {
+    sealing = store.describeSealing?.() ?? null
+  } catch {
+    sealing = null
+  }
+  const trustedOsSealed =
+    available && sealing?.kind === 'os-keychain' && store.mockKeychain?.() !== true
   if (!required) {
-    return { seal: available, refusal: null }
+    return { seal: available, refusal: null, sealing, osSealed: trustedOsSealed }
   }
-  const sealing = store.describeSealing?.()
-  const trusted = available && sealing?.kind === 'os-keychain' && store.mockKeychain?.() !== true
-  if (trusted) {
-    return { seal: true, refusal: null }
+  if (trustedOsSealed) {
+    return { seal: true, refusal: null, sealing, osSealed: true }
   }
-  return { seal: false, refusal: refusalMessage(untrustedSealingDetail(store, available, sealing)) }
+  return {
+    seal: false,
+    refusal: refusalMessage(untrustedSealingDetail(store, available, sealing ?? undefined)),
+    sealing,
+    osSealed: false
+  }
 }
 
 function untrustedSealingDetail(

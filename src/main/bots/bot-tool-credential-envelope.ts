@@ -6,7 +6,8 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import {
   isOsBackedCredentialProtectionRequired,
-  resolveCredentialSaveSealing
+  resolveCredentialSaveSealing,
+  type CredentialSaveSealingDecision
 } from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
 
@@ -55,9 +56,9 @@ export type StoredFile = {
 
 const canSeal = (): boolean => hasSecretStore() && getSecretStore().isEncryptionAvailable()
 
-function seal(value: string): string {
-  // One authoritative decision per seal: never re-probe availability after approval.
-  const decision = resolveCredentialSaveSealing()
+function seal(value: string, captured?: CredentialSaveSealingDecision | null): string {
+  // One authoritative decision per save: approval captures it, sealing reuses it without re-probing.
+  const decision = captured ?? resolveCredentialSaveSealing()
   if (decision.refusal && isOsBackedCredentialProtectionRequired()) {
     throw new Error(decision.refusal)
   }
@@ -82,9 +83,9 @@ function unseal(envelope: string): string {
 }
 
 /** Without an OS keyring a sealed value would sit in plaintext the bot's agent can read: refuse it. */
-export function refuseUnsealedSecrets(hasSecret: boolean): void {
+export function refuseUnsealedSecrets(hasSecret: boolean): CredentialSaveSealingDecision | null {
   if (!hasSecret) {
-    return
+    return null
   }
   // One decision for approval: a changing probe must never downgrade to the plaintext path below.
   const decision = resolveCredentialSaveSealing()
@@ -96,10 +97,16 @@ export function refuseUnsealedSecrets(hasSecret: boolean): void {
       'Orca can’t lock saved tool values on this computer because it has no system keyring, so it won’t save them.'
     )
   }
+  return decision
 }
 
-export function sealEntry(folder: string, id: string, entry: Entry): Slot {
-  return { envelope: seal(JSON.stringify({ folder: resolve(folder), id, entry })), entry }
+export function sealEntry(
+  folder: string,
+  id: string,
+  entry: Entry,
+  decision?: CredentialSaveSealingDecision | null
+): Slot {
+  return { envelope: seal(JSON.stringify({ folder: resolve(folder), id, entry }), decision), entry }
 }
 
 const parseJson = (text: string): unknown => {

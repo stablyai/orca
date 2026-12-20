@@ -57,6 +57,12 @@ describe('assessSecretProtection Linux backend determination', () => {
     expect(new ElectronSecretStore().describeSealing()).toEqual({ kind: 'os-keychain' })
   })
 
+  it('never labels the literal unknown Linux backend as OS protected', () => {
+    backendState.backend = 'unknown'
+    expect(assessSecretProtection().level).toBe('unavailable')
+    expect(new ElectronSecretStore().describeSealing().kind).toBe('none')
+  })
+
   it('keeps basic_text obfuscated, not OS protected', () => {
     backendState.backend = 'basic_text'
     expect(assessSecretProtection().level).toBe('obfuscated')

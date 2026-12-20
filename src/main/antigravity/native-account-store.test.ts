@@ -3,10 +3,6 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  _resetRequireOsBackedCredentialProtectionForTests,
-  setRequireOsBackedCredentialProtectionResolver
-} from '../../shared/secure-storage/credential-protection-requirement'
-import {
   _resetSecretStoreForTests,
   getSecretStore,
   setSecretStore,
@@ -45,7 +41,6 @@ afterEach(() => {
   vi.unstubAllEnvs()
   resetWindowsSecurityLoadForTests()
   rmSync(dir, { recursive: true, force: true })
-  _resetRequireOsBackedCredentialProtectionForTests()
   _resetSecretStoreForTests()
 })
 
@@ -464,39 +459,6 @@ describe('protected Antigravity account snapshots', () => {
       createEncryptedAntigravityAccountStore(path).write({ accounts: [], selectedAccountId: null })
     ).rejects.toThrow('Protected secret storage')
     expect(readFileSync(path).equals(before)).toBe(true)
-  })
-
-  it('refuses a mock keychain only when OS-backed protection is required', async () => {
-    const h = harness()
-    await h.service.addCurrentAccount()
-    const path = join(dir, 'vault')
-    await createEncryptedAntigravityAccountStore(path).write(h.getVault())
-    const before = readFileSync(path)
-    setSecretStore({
-      isEncryptionAvailable: () => true,
-      describeProtectionGap: () => null,
-      describeSealing: () => ({ kind: 'os-keychain' }),
-      mockKeychain: () => true,
-      encryptString: () => {
-        throw new Error('must not encrypt')
-      },
-      decryptString: () => {
-        throw new Error('must not decrypt')
-      }
-    })
-
-    setRequireOsBackedCredentialProtectionResolver(() => true)
-    await expect(
-      createEncryptedAntigravityAccountStore(path).write({ accounts: [], selectedAccountId: null })
-    ).rejects.toThrow('Protected secret storage')
-    expect(readFileSync(path).equals(before)).toBe(true)
-
-    // With the requirement off the mock guard no longer refuses; the write now reaches the
-    // encrypt call (which this fake makes throw), proving the refusal above was the requirement's.
-    setRequireOsBackedCredentialProtectionResolver(() => false)
-    await expect(
-      createEncryptedAntigravityAccountStore(path).write({ accounts: [], selectedAccountId: null })
-    ).rejects.toThrow('could not be saved')
   })
 
   it('keeps the selected account launchable across refreshes and a local email-matched grant rotation without calling fetch', async () => {

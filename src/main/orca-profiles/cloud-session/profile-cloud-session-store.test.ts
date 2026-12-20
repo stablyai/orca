@@ -103,6 +103,25 @@ describe('saveOrcaCloudSession OS-backed requirement', () => {
     expect(readFileSync(path, 'utf8')).not.toContain('dev-plaintext')
   })
 
+  it('refuses requireSealed saves from the captured decision without a second-probe override into dev plaintext', () => {
+    let probes = 0
+    setSecretStore({
+      isEncryptionAvailable: () => {
+        probes += 1
+        return probes > 1
+      },
+      encryptString: (value) => Buffer.from(`sealed:${value}`, 'utf8'),
+      decryptString: (cipher) => cipher.toString(),
+      describeProtectionGap: () => 'no OS keyring',
+      describeSealing: () => ({ kind: 'none', reason: 'no OS keyring' })
+    })
+
+    expect(() =>
+      saveOrcaCloudSession('profile-1', userDataPath, session, { requireSealed: true })
+    ).toThrow('no OS keyring')
+    expect(existsSync(getOrcaCloudSessionPath('profile-1', userDataPath))).toBe(false)
+  })
+
   it('keeps the dev plaintext branch when the requirement is off', () => {
     installStore(
       () => false,

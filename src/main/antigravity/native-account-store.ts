@@ -138,6 +138,10 @@ async function ensureVaultProtection(
   secrets: SecretStore,
   timeoutMs: number
 ): Promise<AsyncSecretProtectionAdapter | null> {
+  // The mock exclusion precedes the async adapter too: a mock keychain must refuse either path.
+  if (isOsBackedCredentialProtectionRequired() && secrets.mockKeychain?.() === true) {
+    throw new Error(PROTECTION_UNAVAILABLE_ERROR)
+  }
   if (process.platform === 'darwin' && secrets.asyncProtection) {
     const available = await withVaultCryptoDeadline(
       secrets.asyncProtection.isProtectedAsync(),
@@ -160,7 +164,8 @@ async function ensureVaultProtection(
     !secrets.isEncryptionAvailable() ||
     sealing?.kind === 'none' ||
     !sealing ||
-    (isOsBackedCredentialProtectionRequired() && secrets.mockKeychain?.() === true)
+    (isOsBackedCredentialProtectionRequired() &&
+      (sealing?.kind === 'host-key' || secrets.mockKeychain?.() === true))
   ) {
     throw new Error(PROTECTION_UNAVAILABLE_ERROR)
   }

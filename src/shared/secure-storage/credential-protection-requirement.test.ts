@@ -63,7 +63,12 @@ describe('resolveCredentialSaveSealing trust taxonomy', () => {
 
   it('seals with explicit OS-keychain sealing when required', () => {
     install(fakeStore(), { kind: 'os-keychain' }, true)
-    expect(resolveCredentialSaveSealing()).toEqual({ seal: true, refusal: null })
+    expect(resolveCredentialSaveSealing()).toEqual({
+      seal: true,
+      refusal: null,
+      sealing: { kind: 'os-keychain' },
+      osSealed: true
+    })
   })
 
   it('refuses host-key sealing when required but seals with it when not required', () => {
@@ -75,7 +80,12 @@ describe('resolveCredentialSaveSealing trust taxonomy', () => {
     expect(refused.refusal).toContain('host-held key warning')
 
     install(fakeStore(), hostKey, false)
-    expect(resolveCredentialSaveSealing()).toEqual({ seal: true, refusal: null })
+    expect(resolveCredentialSaveSealing()).toEqual({
+      seal: true,
+      refusal: null,
+      sealing: hostKey,
+      osSealed: false
+    })
   })
 
   it('refuses unknown sealing (no describeSealing) when required', () => {
@@ -121,7 +131,12 @@ describe('resolveCredentialSaveSealing trust taxonomy', () => {
 
   it('keeps legacy availability-only behavior when the requirement is off', () => {
     install(fakeStore({ isEncryptionAvailable: () => false }), { kind: 'none', reason: 'x' }, false)
-    expect(resolveCredentialSaveSealing()).toEqual({ seal: false, refusal: null })
+    expect(resolveCredentialSaveSealing()).toEqual({
+      seal: false,
+      refusal: null,
+      sealing: { kind: 'none', reason: 'x' },
+      osSealed: false
+    })
   })
 
   it('fails closed on availability probe exceptions whether or not the requirement is on', () => {

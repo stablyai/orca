@@ -106,11 +106,19 @@ export class PluginSecretsStore {
       }
     }
     // Why: Linux basic_text seals with a built-in key, which is plaintext to anyone reading the file.
-    if (pluginSecretsProtection().level === 'obfuscated') {
+    const protectionLevel = pluginSecretsProtection().level
+    if (protectionLevel === 'obfuscated') {
       return {
         ok: false,
         error:
           'OS keyring is unavailable (Linux basic_text backend); secret not stored. Install and unlock gnome-keyring or kwallet, then restart Orca.'
+      }
+    }
+    if (protectionLevel === 'unavailable') {
+      return {
+        ok: false,
+        error:
+          'OS keyring backend could not be confirmed; secret not stored. Install and unlock gnome-keyring or kwallet, then restart Orca.'
       }
     }
     const file = this.read()

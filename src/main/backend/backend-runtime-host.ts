@@ -133,6 +133,8 @@ export async function startDesktopBackendRuntimeHost(args: {
         )
       },
       prepareFirstRunEducation: async (store) => {
+        // Register the credential policy during activation, before RPC/connector/readiness below.
+        registerCleanup(desktopBackendSecrets.registerBackendOsBackedCredentialRequirement(store))
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
@@ -160,7 +162,6 @@ export async function startDesktopBackendRuntimeHost(args: {
   const store = activatedStore
   setNetworkProxySettingsSource(() => store.getSettings())
   registerCleanup(() => setNetworkProxySettingsSource(null))
-  registerCleanup(desktopBackendSecrets.registerBackendOsBackedCredentialRequirement(store))
   registerCleanup(installBackendJiraBridge(control, abortSignal))
   // Main's Chromium session runs relayed integration HTTP but starts from default settings in this mode.
   const { httpProxyUrl, httpProxyBypassRules } = store.getSettings()

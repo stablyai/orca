@@ -5,10 +5,7 @@ import { englishTranslate } from '../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { resolveCredentialSaveSealing } from '../../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../../shared/secure-storage/secret-store'
-import {
-  OrcaCloudSessionStorageRefusedError,
-  sealedStorageRefusal
-} from './profile-cloud-session-sealing'
+import { OrcaCloudSessionStorageRefusedError } from './profile-cloud-session-sealing'
 import { isUnreadableError, writeSecureJsonFile } from '../../../shared/secure-storage/secure-file'
 import type {
   OrcaCloudCapabilities,
@@ -92,7 +89,15 @@ function writeOrcaCloudSession(
   // Checked at write time: the store can change while a remote sign-in waits on the browser.
   // The captured decision also selects the branch below; never re-probe between approval and write.
   const decision = resolveCredentialSaveSealing()
-  const refusal = decision.refusal ?? (requireSealed ? sealedStorageRefusal(secrets) : null)
+  const refusal =
+    decision.refusal ??
+    (requireSealed
+      ? decision.sealing?.kind === 'none'
+        ? decision.sealing.reason
+        : !decision.sealing || !decision.seal
+          ? 'this host cannot seal credentials.'
+          : null
+      : null)
   if (refusal) {
     throw new OrcaCloudSessionStorageRefusedError(refusal)
   }

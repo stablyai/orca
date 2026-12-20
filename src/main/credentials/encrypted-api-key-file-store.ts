@@ -19,6 +19,8 @@ type EncryptedApiKeyFileStore = {
   /** Envelope location and prefix used by orcad's plaintext migration. */
   envelopeFile: () => { path: string; envelopePrefix: string }
   protection: () => Promise<SecretAtRestProtection | null>
+  /** Persisted per-file OS-sealed status recorded at save time; legacy envelopes read false. */
+  osSealed: () => Promise<boolean>
   has: () => Promise<boolean>
   save: (key: string) => Promise<void>
   read: () => Promise<string | null>
@@ -46,7 +48,7 @@ export function createEncryptedApiKeyFileStore({
   let warnedStatusHardenFailure = false
 
   type ApiKeyEnvelope = {
-    kind: 'encrypted' | 'plaintext'
+    kind: 'encrypted' | 'plaintext' | 'os-sealed'
     payload: Buffer
   }
 
@@ -101,7 +103,7 @@ export function createEncryptedApiKeyFileStore({
       throw new Error(`${providerLabel} API key could not be decrypted`)
     }
     const kind = rest.slice(0, separator)
-    if (kind !== 'encrypted' && kind !== 'plaintext') {
+    if (kind !== 'encrypted' && kind !== 'plaintext' && kind !== 'os-sealed') {
       throw new Error(`${providerLabel} API key could not be decrypted`)
     }
     return {
@@ -168,7 +170,10 @@ export function createEncryptedApiKeyFileStore({
     if (decision.seal) {
       await stageCredentialFile(
         getApiKeyPath(),
-        encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed)),
+        encodeApiKeyEnvelope(
+          decision.osSealed ? 'os-sealed' : 'encrypted',
+          getSecretStore().encryptString(trimmed)
+        ),
         { durable: true, createDirectory: true }
       )
       return
@@ -260,6 +265,18 @@ export function createEncryptedApiKeyFileStore({
     return null
   }
 
+  async function osSealed(): Promise<boolean> {
+    const path = getApiKeyPath()
+    if (!(await credentialFileExists(path))) {
+      return false
+    }
+    try {
+      return decodeApiKeyEnvelope(await readFile(path)).kind === 'os-sealed'
+    } catch {
+      return false
+    }
+  }
+
   async function clear(): Promise<void> {
     cachedApiKey = null
     await rm(getApiKeyPath(), { force: true })
@@ -271,6 +288,7 @@ export function createEncryptedApiKeyFileStore({
     read: () => inCredentialFileOrder(getApiKeyPath(), read),
     clear: () => inCredentialFileOrder(getApiKeyPath(), clear),
     protection: () => inCredentialFileOrder(getApiKeyPath(), protection),
+    osSealed: () => inCredentialFileOrder(getApiKeyPath(), osSealed),
     envelopeFile: () => ({ path: getApiKeyPath(), envelopePrefix })
   }
 }

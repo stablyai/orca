@@ -82,6 +82,21 @@ describe('PluginSecretsStore', () => {
     })
   })
 
+  it.skipIf(process.platform !== 'linux')(
+    'refuses when the assessed backend is unavailable even though availability probed true',
+    async () => {
+      const root = await tempRoot()
+      storageMocks.backend = 'unknown'
+      const store = new PluginSecretsStore(root, 'acme.demo')
+
+      expect(store.set('token', 'fixture-secret')).toMatchObject({ ok: false })
+      expect(storageMocks.encryptString).not.toHaveBeenCalled()
+      await expect(readFile(join(root, 'acme.demo', 'secrets.json.enc'))).rejects.toMatchObject({
+        code: 'ENOENT'
+      })
+    }
+  )
+
   it('refuses to store under a mock keychain only when OS-backed protection is required', async () => {
     const root = await tempRoot()
     storageMocks.mockKeychain = true

@@ -12,4 +12,5 @@ export const saveOpenCodeGoApiKey = store.save
 export const readOpenCodeGoApiKey = store.read
 export const clearOpenCodeGoApiKey = store.clear
 export const getOpenCodeGoApiKeyProtection = store.protection
+export const getOpenCodeGoApiKeyOsSealed = store.osSealed
 export const openCodeGoApiKeyEnvelopeFile = store.envelopeFile
