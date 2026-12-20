@@ -1,9 +1,32 @@
-import { atom, Badge, Button, Heading, plugin, read, Row, set, Stack, Table, Text } from 'orca'
-import type { GoalSummary, GoalsView } from './goals-protocol'
+import {
+  atom,
+  Badge,
+  Button,
+  Callout,
+  Card,
+  Heading,
+  Input,
+  plugin,
+  read,
+  Row,
+  Select,
+  set,
+  Stack,
+  Table,
+  Text
+} from 'orca'
+import type { GoalChange, GoalSummary, GoalsView } from './goals-protocol'
 import { SampleNotice } from './sample-notice'
 
 const view = atom<GoalsView | null>(null)
 const note = atom('')
+const failure = atom('')
+const busy = atom(false)
+// Unsaved field text, keyed by field.
+const fields = atom<Record<string, string>>({})
+
+const field = (key: string) => read(fields)[key] ?? ''
+const type = (key: string) => (value: string) => set(fields, { ...read(fields), [key]: value })
 
 async function load(): Promise<void> {
   try {
@@ -11,6 +34,27 @@ async function load(): Promise<void> {
     set(note, '')
   } catch {
     set(note, 'The plugin worker did not answer')
+  }
+}
+
+async function save(change: GoalChange, used: string[]): Promise<void> {
+  const organisation = read(view)?.organisation
+  if (!organisation || read(busy)) {
+    return
+  }
+  set(busy, true)
+  try {
+    const { error } = await plugin.request('goalSave', { ...change, organisation })
+    set(failure, error ?? '')
+    if (!error) {
+      const kept = Object.entries(read(fields)).filter(([key]) => !used.includes(key))
+      set(fields, Object.fromEntries(kept))
+      await load()
+    }
+  } catch {
+    set(failure, 'The plugin worker did not answer')
+  } finally {
+    set(busy, false)
   }
 }
 
@@ -22,6 +66,98 @@ const COLUMNS = [
   { key: 'title', label: 'Milestone' },
   { key: 'tickets', label: 'Tickets done' }
 ]
+
+function textField(key: string, label: string, placeholder?: string) {
+  return <Input label={label} placeholder={placeholder} value={field(key)} onChange={type(key)} />
+}
+
+function saveButton(label: string, change: () => GoalChange, used: string[]) {
+  return (
+    <Button
+      variant="outline"
+      disabled={read(busy) || used.some((key) => !field(key).trim())}
+      onPress={() => void save(change(), used)}
+    >
+      {label}
+    </Button>
+  )
+}
+
+function goalEditor(goal: GoalSummary) {
+  const current = `current:${goal.id}`
+  const milestone = `milestone:${goal.id}`
+  const linkTo = `linkTo:${goal.id}`
+  const ticket = `ticket:${goal.id}`
+  return (
+    <Card>
+      <Stack gap="xs">
+        {textField(current, `New value for ${goal.metric}`)}
+        {saveButton(
+          'Update value',
+          () => ({ action: 'measure', goalId: goal.id, current: field(current) }),
+          [current]
+        )}
+        {textField(milestone, 'New milestone')}
+        {saveButton(
+          'Add milestone',
+          () => ({ action: 'addMilestone', goalId: goal.id, title: field(milestone) }),
+          [milestone]
+        )}
+        {goal.milestones.length > 0 ? (
+          <Stack gap="xs">
+            <Select
+              label="Milestone"
+              value={field(linkTo)}
+              options={goal.milestones.map(({ id, title }) => ({ value: id, label: title }))}
+              onChange={type(linkTo)}
+            />
+            <Select
+              label="Ticket"
+              value={field(ticket)}
+              options={(read(view)?.tickets ?? []).map(({ id, title }) => ({
+                value: id,
+                label: title.slice(0, 200)
+              }))}
+              onChange={type(ticket)}
+            />
+            {saveButton(
+              'Link ticket',
+              () => ({ action: 'link', milestoneId: field(linkTo), ticketId: field(ticket) }),
+              [linkTo, ticket]
+            )}
+          </Stack>
+        ) : null}
+      </Stack>
+    </Card>
+  )
+}
+
+function newGoal() {
+  return (
+    <Card>
+      <Stack gap="xs">
+        <Heading>New goal</Heading>
+        {textField('title', 'Title')}
+        {textField('metric', 'Metric')}
+        {textField('target', 'Target')}
+        {textField('budget', 'Budget (USD)')}
+        {textField('deadline', 'Deadline', 'YYYY-MM-DD')}
+        {saveButton(
+          'Create goal',
+          () => ({
+            action: 'create',
+            title: field('title'),
+            metric: field('metric'),
+            target: field('target'),
+            budget: field('budget'),
+            deadline: field('deadline')
+          }),
+          ['title', 'metric', 'target', 'budget', 'deadline']
+        )}
+      </Stack>
+    </Card>
+  )
+}
 
 function goalSection(goal: GoalSummary) {
   return (
@@ -43,6 +179,7 @@ function goalSection(goal: GoalSummary) {
         }))}
         emptyText="No milestones yet"
       />
+      {read(view)?.organisation ? goalEditor(goal) : null}
     </Stack>
   )
 }
@@ -66,7 +203,9 @@ export default function Panel() {
       {current?.configured && !current.error && current.goals.length === 0 ? (
         <Text muted>No goals yet</Text>
       ) : null}
+      {read(failure) ? <Callout tone="danger">{read(failure)}</Callout> : null}
       {current?.goals.map(goalSection)}
+      {current?.organisation ? newGoal() : null}
     </Stack>
   )
 }

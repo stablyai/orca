@@ -23,6 +23,7 @@ import { registerEngineActions } from './engine-actions.mjs'
 import { startEngineConnectionStatus } from './engine-connection-status.mjs'
 import { registerMachineLabels } from './engine-machine-labels.mjs'
 import { registerGoals } from './engine-goals.mjs'
+import { registerMembers } from './engine-members.mjs'
 import { registerMachines } from './engine-machines.mjs'
 import { registerEngineSession } from './engine-session.mjs'
 import { registerWorkflows } from './engine-workflows.mjs'
@@ -52,6 +53,7 @@ export default async function activate(orca) {
   registerMachineLabels(orca, engine)
   registerMachines(orca, engine)
   registerGoals(orca, engine)
+  registerMembers(orca, engine)
   startEngineConnectionStatus(orca, engine)
   registerEngineActions(orca, engine)
   registerEngineSession(orca, engine)

@@ -18,8 +18,8 @@ Member database logins can read goals. Only an owner or admin member's login can
 
 ## Create a goal
 
-The app can only show goals. There is no CLI command, MCP tool or edit screen, so you create them
-through the engine API. This helper uses the token file from [Engine setup](./ENGINE-SETUP.md):
+You can create and update goals in the factory **Goals** panel (see below). There is no CLI command or MCP
+tool; to script it, call the engine API. This helper uses the token file from [Engine setup](./ENGINE-SETUP.md):
 
 ```sh
 rpc() {
@@ -43,3 +43,6 @@ add to it. There is no operation to edit or delete a goal or milestone.
 Open the factory **Goals** panel. It needs the engine URL and token file in the plugin settings.
 It shows each goal's progress, spending, deadline and milestones, with an **On track** or
 **Off track** label. Use **Refresh** to reload.
+
+Owners and admins can also create a goal, update its value, add milestones and link tickets to them.
+Goals and milestones cannot be edited or deleted.
