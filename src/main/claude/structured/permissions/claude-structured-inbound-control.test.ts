@@ -1,13 +1,16 @@
 import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
 import { REPLY_ONLY_REFUSAL, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { AGENT_SESSION_ATTACHMENT_PART_FILE } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { claudeDiscoveryOptions } from '../launch/claude-discovery-options'
-import type { ClaudeAttachmentReadStore } from './claude-attachment-read-access'
+import {
+  isClaudeSessionClaimedAttachmentRead,
+  type ClaudeAttachmentReadStore
+} from './claude-attachment-read-access'
 import { ClaudePromptRegistry } from './claude-prompt-registry'
 import { claudeLaunchPermissions } from './claude-structured-inbound-control'
 
@@ -145,7 +148,17 @@ describe('Claude per-session attachment isolation (#53896)', () => {
         {
           sessionId: 's1',
           toolName: 'Read',
-          filePath: join(sharedDir, '..', otherUploadId, 'other.txt')
+          filePath: `${sharedDir}${sep}..${sep}${sharedUploadId}${sep}shared.txt`
+        },
+        {
+          sessionId: 's1',
+          toolName: 'Read',
+          filePath: `${sharedDir}/../${sharedUploadId}/shared.txt`
+        },
+        {
+          sessionId: 's1',
+          toolName: 'Read',
+          filePath: `${sharedDir}${sep}..${sep}${otherUploadId}${sep}other.txt`
         },
         { sessionId: 's1', toolName: 'Read', filePath: partFile },
         { sessionId: 's1', toolName: 'Read', filePath: storeRoot },
@@ -167,6 +180,14 @@ describe('Claude per-session attachment isolation (#53896)', () => {
         controller.abort()
         expect(await check.result).toBeNull()
       }
+
+      expect(
+        await isClaudeSessionClaimedAttachmentRead(
+          `${sharedDir}/../${sharedUploadId}/shared.txt`,
+          's1',
+          store
+        )
+      ).toBe(false)
 
       // Symlinks escaping to another session's upload or outside the store must prompt when OS permits symlinks.
       const otherLink = join(sharedDir, 'link-other.txt')
@@ -253,10 +274,10 @@ describe('Claude per-session attachment isolation (#53896)', () => {
       })
       await vi.waitFor(() => expect(gate.release).toBeTypeOf('function'))
       controller.abort()
-      gate.release?.(['s1'])
       expect(await check.result).toBeNull()
       expect(check.prompted()).toBe(false)
       expect(check.cancelled()).toBe(false)
+      gate.release?.(['s1'])
     } finally {
       await rm(tempDir, { recursive: true, force: true })
     }

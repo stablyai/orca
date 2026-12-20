@@ -71,6 +71,33 @@ function denySafeResult(toolUseId: string | undefined): PermissionResult {
   }
 }
 
+function raceWithAbort<T>(
+  promise: Promise<T>,
+  signal: AbortSignal
+): Promise<{ aborted: true } | { aborted: false; value: T }> {
+  if (signal.aborted) {
+    return Promise.resolve({ aborted: true })
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = (): void => resolve({ aborted: true })
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(signal.aborted ? { aborted: true } : { aborted: false, value })
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        if (signal.aborted) {
+          resolve({ aborted: true })
+        } else {
+          reject(error)
+        }
+      }
+    )
+  })
+}
+
 const DECLINED: ElicitationResult = { action: 'decline' }
 
 /** Shows the registered card and waits for its answer. Undefined when no card could be registered;
@@ -156,17 +183,18 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
       const store = (deps.attachmentStore ?? defaultClaudeAttachmentReadStore)()
       const attachmentPath = candidateSessionAttachmentReadPath(toolName, input, store)
       if (attachmentPath && store) {
-        return isClaudeSessionClaimedAttachmentRead(attachmentPath, deps.sessionId, store).then(
-          (allowed) => {
-            if (options.signal.aborted) {
-              return null
-            }
-            if (allowed) {
-              return { behavior: 'allow', updatedInput: input, ...echoed }
-            }
-            return promptPerson()
+        return raceWithAbort(
+          isClaudeSessionClaimedAttachmentRead(attachmentPath, deps.sessionId, store),
+          options.signal
+        ).then((outcome) => {
+          if (outcome.aborted || options.signal.aborted) {
+            return null
           }
-        )
+          if (outcome.value) {
+            return { behavior: 'allow', updatedInput: input, ...echoed }
+          }
+          return promptPerson()
+        })
       }
     }
     return promptPerson()
