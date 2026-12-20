@@ -125,6 +125,7 @@ export function MarkdownPreviewAnnotationComposer({
       <DiffCommentQuote quote={quote} />
       <ImeTextarea
         ref={focusTextareaRef}
+        readOnly={submitting}
         className="orca-diff-comment-popover-textarea"
         placeholder={t('auto.components.editor.MarkdownPreview.d737791433', 'Add note for the AI')}
         value={body}
@@ -137,6 +138,9 @@ export function MarkdownPreviewAnnotationComposer({
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.preventDefault()
+            if (submitting) {
+              return
+            }
             onCancel()
             return
           }

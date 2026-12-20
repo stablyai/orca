@@ -134,6 +134,9 @@ export function DiffCommentCard({
   }
 
   const handleCancel = (): void => {
+    if (submitting) {
+      return
+    }
     scheduleContentResizeAfterClose()
     setEditing(false)
     setDraft(body)
@@ -273,6 +276,7 @@ export function DiffCommentCard({
           <div className="flex flex-col gap-2 mt-1">
             <ImeTextarea
               ref={textareaRef}
+              readOnly={submitting}
               className="orca-diff-comment-popover-textarea"
               value={draft}
               onChange={(e) => {
