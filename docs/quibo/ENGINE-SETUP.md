@@ -98,25 +98,15 @@ Good to know:
 
 ## 5. Members and logins
 
-This needs the central database. There is no CLI command or screen for it yet, so call the engine API from the owner's computer. Define this once:
+This needs the central database. On the owner's computer, add a member, then create their login:
 
 ```sh
-qrpc() {
-  printf 'authorization: Bearer %s\n' "$(cat ~/.quibo-engine-token)" |
-    curl -s http://127.0.0.1:7741/rpc -H @- -H 'x-quibo-protocol: 1' -d "$1"
-  echo
-}
+quibo-engine member add Sam member
+quibo-engine member login Sam
+quibo-engine members
 ```
 
-Add a member, then create their login with the `id` from the first answer:
-
-```sh
-qrpc '{"method":"members.add","args":["Sam","member"]}'
-qrpc '{"method":"members.createLogin","args":["MEMBER_ID"]}'
-qrpc '{"method":"members.list","args":[]}'
-```
-
-Roles are in [organizations and roles](./ORGS-AND-ROLES.md). The answer to `createLogin` holds a `login` and `password`: send them to the member privately. Running it again replaces the password.
+Roles are in [organizations and roles](./ORGS-AND-ROLES.md). `member login` prints a `login` and `password` once: send them to the member privately. Running it again replaces the password.
 
 The member follows steps 1 to 3 on their computer, with a new local database and this central URL:
 
@@ -128,14 +118,14 @@ Members can use the shared projects, but only an owner or admin can add projects
 
 ## 6. Budgets
 
-An owner or admin sets budgets through the API (`qrpc` above; no CLI command yet). `scope.kind` is `global`, `project`, `ticket` or `machine`; `id` is `null` for `global`. `limit` and `tiers` are amounts you choose, and `tiers` are the warning levels:
+An owner or admin sets budgets with `budget set global`, or `budget set project|machine|ticket <name>`. `--limit` and `--tiers` are amounts you choose, and the tiers are the warning levels:
 
 ```sh
-qrpc '{"method":"budget.set","args":[{"scope":{"kind":"global","id":null},"tiers":[5,8],"limit":10}]}'
-qrpc '{"method":"budget.list","args":[]}'                 # shows the amount spent too
+quibo-engine budget set global --limit 10 --tiers 5,8
+quibo-engine budgets                    # shows the amount spent too
 ```
 
-All fields are required. Budgets on your own computers are soft: they warn but do not block work. Only cloud machines are stopped at the limit.
+Budgets on your own computers are soft: they warn but do not block work. Only cloud machines are stopped at the limit.
 
 ## Back up and restore
 

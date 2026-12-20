@@ -70,6 +70,7 @@ async function updateTicket(tx: Queryable, before: Row, after: Row): Promise<Syn
     'SELECT to_jsonb(t) AS row FROM tickets t WHERE id = $1 FOR UPDATE',
     [ticketId]
   )
+  // Missing too when central refused the ticket's creation.
   const current = lockable(found)
   const conflicts: SyncConflict[] = []
   const staleClaim = Number(after.claim_number) < Number(current.row.claim_number)

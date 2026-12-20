@@ -24,11 +24,39 @@ const HELP = [
     )
     return `  ${[usage, ...flags].join(' ')}`
   }),
+  'First setup: `quibo-engine-service run` creates the owner and token (docs/quibo/ENGINE-SETUP.md).',
   'Connection: QUIBO_ENGINE_URL with QUIBO_ENGINE_TOKEN or QUIBO_ENGINE_TOKEN_FILE.',
-  'init uses QUIBO_ENGINE_DSN.'
+  'init is only for a database with no owner yet: it needs QUIBO_ENGINE_DSN, --owner and --computer.'
 ].join('\n')
 
+/** Words people try that are named differently here. */
+const SAME_AS: Record<string, string> = {
+  run: 'launch <ticket>',
+  status: 'list, or show <ticket>',
+  task: 'create <title>',
+  ticket: 'create <title>, or list',
+  org: 'init, or members',
+  project: 'project list, or project add <name>'
+}
+
+function helpFor(argv: string[]): number {
+  const [word] = argv
+  const asked = !word || word === 'help' || argv.includes('--help') || argv.includes('-h')
+  console.log(printable(HELP))
+  if (asked) {
+    return 0
+  }
+  const hint = Object.hasOwn(SAME_AS, word) ? `. Try: ${SAME_AS[word]}` : ''
+  console.error(printable(`Unknown command: ${word}${hint}`))
+  return 2
+}
+
 async function dispatch(argv: string[]): Promise<number> {
+  const end = argv.indexOf('--')
+  const flags = end === -1 ? argv : argv.slice(0, end)
+  if (flags.includes('--help') || flags.includes('-h')) {
+    return helpFor(flags)
+  }
   for (const command of COMMANDS) {
     const parts = command.usage.split(' ')
     const words = parts.filter((part) => !part.startsWith('<'))
@@ -45,9 +73,7 @@ async function dispatch(argv: string[]): Promise<number> {
     }
     return (await command.run(positionals, values)) ?? 0
   }
-  const asked = argv.length === 0 || ['help', '--help', '-h'].includes(argv[0])
-  console.log(printable(HELP))
-  return asked ? 0 : 2
+  return helpFor(argv)
 }
 
 /** Resolves to the process exit code. */

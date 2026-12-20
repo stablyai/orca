@@ -119,4 +119,26 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync after a role was lowered while
       ARRAY(SELECT id FROM events WHERE id IN ('e', 'en')) AS events`
     expect(await local.query(rows)).toEqual([{ tickets: ['t'], messages: [], events: ['e'] }])
   })
+
+  it('refuses later changes to a ticket central never took instead of wedging', async () => {
+    await central.query(`INSERT INTO goals (id, title, metric, target, budget, deadline, created_at)
+      VALUES ('cg', 'G', 'm', 1, 1, now(), now())`)
+    await central.query(`INSERT INTO milestones (id, goal_id, title) VALUES ('ms', 'cg', 'M')`)
+    await sync()
+    // A member may file the ticket but not link it, so the whole change is refused.
+    await lower('member')
+    await local.transaction(async (tx) => {
+      await tx.query(`INSERT INTO tickets (id, project_id, title) VALUES ('n', 'p', 'N')`)
+      await tx.query(`INSERT INTO milestone_tickets (ticket_id, milestone_id) VALUES ('n', 'ms')`)
+    })
+    await local.query(`UPDATE tickets SET title = 'renamed' WHERE id = 'n'`)
+    await local.query(`INSERT INTO messages (id, ticket_id, body) VALUES ('m', 'n', 'hi')`)
+
+    await sync()
+
+    expect(await local.query('SELECT 1 FROM outbox')).toEqual([])
+    expect(await local.query(`SELECT id FROM tickets`)).toEqual([{ id: 't' }])
+    expect(await local.query(`SELECT id FROM messages`)).toEqual([])
+    expect(await central.query(`SELECT id FROM tickets`)).toEqual([{ id: 't' }])
+  })
 })
