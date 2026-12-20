@@ -21,7 +21,7 @@ export type AiReviewRunRequest = {
   origin?: string
   /** Cancel the workspace's running review and start this one, e.g. for a newer agent turn. */
   supersede?: boolean
-  /** Return the latest run unchanged when it reviewed the same diff with the same reviewers, reviewer commands, prompt and origin. */
+  /** Return the latest run unchanged when it reviewed the same diff and live files with the same reviewers, reviewer commands, prompt and origin. */
   skipIfSameDiff?: boolean
 }
 
@@ -29,6 +29,7 @@ export type AiReviewStartResult = { run: AiReviewRunStatus; skipped?: true }
 
 // A snapshot's tree alone does not fix its diff: a base such as HEAD can move, so the patch is hashed
 // too. The prompt and the reviewer commands are part of it: a run under others reviewed differently.
+// A live-checkout review also keys on the files the reviewer can read there (`liveState`).
 function diffHash(
   diff: AiReviewDiff,
   range: AiReviewRange,
@@ -39,6 +40,8 @@ function diffHash(
     .update(JSON.stringify([range, diff.files, diff.untracked, prompt ?? null, reviewerConfig]))
     .update('\0')
     .update(diff.untrackedBlobs ?? '')
+    .update('\0')
+    .update(diff.liveState ?? '')
     .update('\0')
     .update(diff.patch)
     .digest('hex')

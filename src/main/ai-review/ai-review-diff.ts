@@ -19,6 +19,8 @@ export type AiReviewDiff = {
   treeOid?: string
   /** Blob ids of the untracked files, so edits to them change the run's diff hash. */
   untrackedBlobs?: string
+  /** The live checkout a reviewer can read beyond the patch: HEAD, and for a branch review its uncommitted state. */
+  liveState?: string
 }
 
 export class AiReviewDiffError extends Error {}
@@ -90,7 +92,25 @@ async function uncommittedDiff(cwd: string, options: GitRuntimeOptions): Promise
     files: paths(names),
     untracked,
     patch,
-    untrackedBlobs: await hashUntracked(cwd, untracked, options)
+    untrackedBlobs: await hashUntracked(cwd, untracked, options),
+    liveState: await headState(cwd, options)
+  }
+}
+
+// Unreadable state gets a unique value, so the review runs instead of reusing an earlier one.
+async function headState(cwd: string, options: GitRuntimeOptions): Promise<string> {
+  return (await hasHead(cwd, options).catch(() => null)) === false
+    ? 'unborn'
+    : git(cwd, ['rev-parse', '--verify', 'HEAD'], options).catch(() => `unread:${randomUUID()}`)
+}
+
+// A branch reviewer runs in the live checkout, so its uncommitted and untracked files are evidence too.
+async function branchLiveState(cwd: string, options: GitRuntimeOptions): Promise<string> {
+  try {
+    const live = await uncommittedDiff(cwd, options)
+    return JSON.stringify([live.liveState, live.patch, live.untracked, live.untrackedBlobs])
+  } catch {
+    return `unread:${randomUUID()}`
   }
 }
 
@@ -110,7 +130,13 @@ async function branchDiff(
     git(cwd, ['diff', ...DIFF_FLAGS, mergeBase, 'HEAD'], options),
     git(cwd, ['diff', '--name-only', '-z', ...DIFF_FLAGS, mergeBase, 'HEAD'], options)
   ])
-  return { files: paths(names), untracked: [], patch, scope: 'branch' }
+  return {
+    files: paths(names),
+    untracked: [],
+    patch,
+    scope: 'branch',
+    liveState: await branchLiveState(cwd, options)
+  }
 }
 
 async function snapshotDiff(

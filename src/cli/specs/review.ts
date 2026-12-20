@@ -24,7 +24,7 @@ export const REVIEW_COMMAND_SPECS: CommandSpec[] = [
       'Reviewers run headless on the host that owns the workspace: claude (Claude Code), codex (Codex), coderabbit (CodeRabbit CLI), or custom:<id> from Settings. `orca review reviewers` lists what is installed there.',
       'Without --reviewer, every installed one of claude and codex runs.',
       '--range defaults to uncommitted (working tree and index against HEAD). --range branch compares the branch with --base, which it requires. --range snapshot reviews the commit or tree --snapshot <oid> (against its parent, or HEAD for a tree, unless --base) in a temporary checkout, never the live working tree.',
-      '--supersede cancels a review already running in the workspace instead of failing; --skip-if-same-diff returns the latest run when it reviewed the same diff with the same reviewers, prompt and origin.',
+      '--supersede cancels a review already running in the workspace instead of failing; --skip-if-same-diff returns the latest run when it reviewed the same diff, with the same live files for uncommitted and branch ranges, the same reviewers, prompt and origin.',
       'Findings land as notes in the diff, tagged with the reviewer and severity; a re-run replaces that reviewer’s unsent findings. Send them to the agent from the diff or the notes list.',
       'The command waits until every reviewer finishes and prints a summary; --no-wait returns the run id at once.',
       '--origin labels who asked (letters, digits, and : . _ -, e.g. bot:review); it is kept on the run and on each finding.'
