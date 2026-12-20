@@ -26,7 +26,6 @@ import {
   WSL_DIRECT_GIT_FORWARDED_ENV,
   type ResolvedCommand
 } from './wsl-command-resolution'
-import { resolveCommandAsync } from './wsl-command-resolution-async'
 import type { GitExecOptions } from '../git-exec-options'
 
 function spawnGitArgs(args: string[], options: GitExecOptions): string[] {
@@ -147,11 +146,11 @@ export function pendingWslDirectGitReadEnvironment(
   )
 }
 
-export function resolveGitCommandWithoutProbe(
+function buildGitCommandWithoutProbe(
   args: string[],
   options: GitExecOptions,
-  captureLoginShellOutput = false,
-  skipWindowsPathResolution = false
+  captureLoginShellOutput: boolean,
+  skipWindowsPathResolution: boolean
 ): ResolvedCommand {
   return resolveCommand('git', wslGitArgs(args, options), options.cwd, options.wslDistro, {
     useWslLoginShell: Boolean(options.wslDistro),
@@ -162,17 +161,33 @@ export function resolveGitCommandWithoutProbe(
   })
 }
 
-export function resolveGitCommandWithoutProbeAsync(
+export function resolveGitCommandWithoutProbe(
+  args: string[],
+  options: GitExecOptions,
+  captureLoginShellOutput = false,
+  skipWindowsPathResolution = false
+): ResolvedCommand {
+  return buildGitCommandWithoutProbe(
+    args,
+    options,
+    captureLoginShellOutput,
+    skipWindowsPathResolution
+  )
+}
+
+export async function resolveGitCommandWithoutProbeAsync(
   args: string[],
   options: GitExecOptions,
   captureLoginShellOutput = false
 ): Promise<ResolvedCommand> {
-  return resolveCommandAsync('git', wslGitArgs(args, options), options.cwd, options.wslDistro, {
-    useWslLoginShell: Boolean(options.wslDistro),
-    captureLoginShellOutput,
-    env: options.env,
-    terminationBarrier: Boolean(options.terminationBarrier)
-  })
+  const resolved = buildGitCommandWithoutProbe(args, options, captureLoginShellOutput, true)
+  if (process.platform !== 'win32' || resolved.wsl !== null) {
+    return resolved
+  }
+  return {
+    ...resolved,
+    binary: await resolveWindowsPathExecutableAsync('git', options.env)
+  }
 }
 
 function isDirectWslGitNotFound(error: unknown, resolved: ResolvedCommand): boolean {

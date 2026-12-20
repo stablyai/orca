@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   spawnCommandCapture: vi.fn()
 }))
 
-vi.mock('../host-routing/wsl-command-resolution-async', () => ({
+vi.mock('../host-routing/wsl-command-resolution', () => ({
   resolveCommandAsync: mocks.resolveCommandAsync
 }))
 

@@ -2,8 +2,7 @@ import { resolveWindowsPathExecutableIfPresentAsync } from '@orca/process-host/w
 import { isWindowsBatchScript } from '../../../../shared/shell/launch/windows-batch-spawn'
 import { resolveWindowsCommandAsync } from '../../../windows/windows-command-paths'
 import { isMissingCommandBinaryError } from './exec-error'
-import type { ResolvedCommand } from '../host-routing/wsl-command-resolution'
-import { resolveCommandAsync } from '../host-routing/wsl-command-resolution-async'
+import { resolveCommandAsync, type ResolvedCommand } from '../host-routing/wsl-command-resolution'
 import { execFileCapture } from './exec-file-capture'
 import { spawnCommandCapture, type CommandExecOptions } from './spawn-command-capture'
 

@@ -10,8 +10,7 @@ import {
   type GhRateLimitBucket
 } from './gh-rate-limit-breaker'
 import { extractExecError, parseRetryAfterMs } from '../process-capture/exec-error'
-import type { ResolvedCommand } from '../host-routing/wsl-command-resolution'
-import { resolveCommandAsync } from '../host-routing/wsl-command-resolution-async'
+import { resolveCommandAsync, type ResolvedCommand } from '../host-routing/wsl-command-resolution'
 import { resolveDefaultWslCliFallback } from './default-wsl-cli-fallback'
 import {
   canFallBackToHostGitHubCli,

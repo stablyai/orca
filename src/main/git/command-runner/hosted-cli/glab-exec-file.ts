@@ -1,7 +1,7 @@
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { withConfiguredProxyEnv } from '../../../network/configured-proxy-child-env'
 import { extractExecError, parseRetryAfterMs } from '../process-capture/exec-error'
-import { resolveCommandAsync } from '../host-routing/wsl-command-resolution-async'
+import { resolveCommandAsync } from '../host-routing/wsl-command-resolution'
 import { resolveDefaultWslCliFallback } from './default-wsl-cli-fallback'
 import { isHostCommandMissing } from './github-cli-host-fallback'
 import { execFileCaptureToTermination } from '../process-capture/exec-file-capture'

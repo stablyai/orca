@@ -4,14 +4,17 @@ import { join } from 'node:path'
 import type * as WindowsPathExecutableModule from '@orca/process-host/windows-path-executable'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const winLookup = vi.hoisted(() => ({
-  override: null as
-    | null
-    | ((
-        program: string,
-        actual: typeof WindowsPathExecutableModule
-      ) => Promise<WindowsPathExecutableModule.WindowsPathExecutableAsyncResult>)
-}))
+const winLookup = vi.hoisted(() => {
+  const state: {
+    override:
+      | null
+      | ((
+          program: string,
+          actual: typeof WindowsPathExecutableModule
+        ) => Promise<WindowsPathExecutableModule.WindowsPathExecutableAsyncResult>)
+  } = { override: null }
+  return state
+})
 
 vi.mock('@orca/process-host/windows-path-executable', async (importOriginal) => {
   const actual = await importOriginal<typeof WindowsPathExecutableModule>()
