@@ -72,3 +72,23 @@ it('drops the wake of a Retry whose search the picker closed before it ran', asy
   await waitFor(() => expect(search).toHaveBeenCalled())
   expect(search.mock.calls.every(([, , , , options]) => !options.wakeWslDistro)).toBe(true)
 })
+
+it('sends no wake on a search typed after a Retry that already ran', async () => {
+  running = false
+  const picker = renderHook((props: typeof pickerArgs) => useCreateFromPickerRefs(props), {
+    initialProps: { ...pickerArgs, repoId: 'repo-c' }
+  })
+  await waitFor(() => expect(picker.result.current.refusedWslDistro).not.toBeNull())
+  await waitFor(() => expect(picker.result.current.isSearching).toBe(false))
+
+  running = true
+  act(() => picker.result.current.retryStartingWslDistro())
+  await waitFor(() => expect(search.mock.calls.at(-1)?.[4]).toEqual({ wakeWslDistro: true }))
+  search.mockClear()
+  picker.rerender({ ...pickerArgs, repoId: 'repo-c', query: 'wt' })
+
+  await waitFor(() => expect(search).toHaveBeenCalled())
+  expect(
+    search.mock.calls.every(([, , query, , options]) => query === 'wt' && !options.wakeWslDistro)
+  ).toBe(true)
+})
