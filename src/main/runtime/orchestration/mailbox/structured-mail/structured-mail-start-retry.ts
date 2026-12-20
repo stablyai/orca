@@ -2,7 +2,7 @@ import type { StructuredMailPasses } from '../structured-pointer/structured-mail
 import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
-import { restoredMailNeedsRunningAgent } from '../structured-pointer/restored-mail-admission'
+import * as admission from '../structured-pointer/restored-mail-admission'
 
 /** Bounded exponential backoff for transient start/transport rejections (0 steady-idle wakeups once settled or capped). */
 export const DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS: readonly number[] = [
@@ -33,17 +33,14 @@ export class StructuredMailStartRetry {
   private readonly readySessions = new Map<string, number>()
   /** Mailboxes each session held as final, so a status edge visits only its own. */
   private readonly finalMailboxes = new Map<string, Set<string>>()
-  private readonly delays: readonly number[]
 
   constructor(
     private readonly recheck: (mailboxHandle: string) => void,
-    delaysMs: readonly number[] = DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS,
+    private readonly delays = DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS,
     private readonly host?: Pick<StructuredMailboxPointerHost, 'mailHeld' | 'agentReady'>,
     private readonly getDb?: MailDatabaseOwner,
     private readonly passes?: Pick<StructuredMailPasses, 'hasArrival' | 'noteArrival'>
-  ) {
-    this.delays = delaysMs
-  }
+  ) {}
 
   /** Whether a transiently rejected send is due to resend now; schedules the next backoff if not yet due. */
   due(row: StructuredMailSendRow, now = Date.now()): boolean {
@@ -124,11 +121,6 @@ export class StructuredMailStartRetry {
     state.mode = 'refused'
     this.armTimer(mailboxHandle, state.deadline, now)
     return true
-  }
-
-  /** A transient refusal can move a new message from a pass to a timer and back. */
-  hasArrival(mailbox: string): boolean {
-    return this.passes?.hasArrival(mailbox) === true || this.timers.get(mailbox)?.arrival === true
   }
 
   /** Clear pending retry deadline once a fresh send is admitted, preserving non-zero attempt budget until acceptance. */
@@ -252,7 +244,7 @@ export class StructuredMailStartRetry {
 
   /** Settlement hooks bound to one mailbox pass; returns undefined for restored mailboxes that must not auto-start. */
   forMailbox(mailboxHandle: string, owner: string | null) {
-    if (restoredMailNeedsRunningAgent(mailboxHandle)) {
+    if (admission.restoredMailNeedsRunningAgent(mailboxHandle)) {
       return undefined
     }
     const mailHeld = this.host?.mailHeld
@@ -321,12 +313,18 @@ export class StructuredMailStartRetry {
   }
 
   private armTimer(mailboxHandle: string, deadline: number, now = Date.now()): void {
-    const arrival = this.hasArrival(mailboxHandle)
+    const arrival =
+      this.passes?.hasArrival(mailboxHandle) === true ||
+      this.timers.get(mailboxHandle)?.arrival === true
     this.clearTimer(mailboxHandle)
     const cancel = scheduleMailRecheck(
       Math.max(0, deadline - now),
       () => {
         this.timers.delete(mailboxHandle)
+        // A recovery pass during backoff must not turn a fresh reply’s retry into startup mail.
+        if (arrival) {
+          admission.offerMailToAnyAgent(mailboxHandle)
+        }
         this.recheck(mailboxHandle)
         if (arrival) {
           this.passes?.noteArrival(mailboxHandle)

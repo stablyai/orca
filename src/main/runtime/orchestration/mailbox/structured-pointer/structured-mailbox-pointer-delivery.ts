@@ -53,7 +53,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   })
   readonly afterPass = this.passes.afterPass
   readonly noteArrival = this.passes.noteArrival
-  readonly hasArrival = (mailbox: string): boolean => this.startRetry.hasArrival(mailbox)
+  readonly hasArrival = this.passes.hasArrival
   private readonly hold = new StructuredMailWorkingHold(() => this.admission, this.parking)
 
   constructor(private readonly deps: StructuredPointerDeliveryDependencies<TWaiter>) {

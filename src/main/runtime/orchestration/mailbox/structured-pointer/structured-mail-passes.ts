@@ -46,7 +46,9 @@ export class StructuredMailPasses {
     const previous = this.tails.get(mailbox)
     const pending = (async () => {
       await previous?.catch(() => {})
-      await this.whenIdle(mailbox)
+      while (this.inFlight.has(mailbox)) {
+        await this.whenIdle(mailbox)
+      }
       return run()
     })()
     this.tails.set(mailbox, pending)

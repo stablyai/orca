@@ -66,13 +66,11 @@ export class OrchestrationMailboxNotificationCoordinator<
     }
     // Recovery must neither interrupt a new message nor inherit its permission to start the chat.
     const db = this.deps.getDb()
-    return delivery.afterPass(handle, async () => {
+    return delivery.afterPass(handle, () => {
       if (!db || db.isClosed || db !== this.deps.getDb() || isHostShuttingDown()) {
-        return
+        return Promise.resolve()
       }
-      if (!delivery.hasArrival(handle)) {
-        await restore()
-      }
+      return restore()
     })
   }
 
