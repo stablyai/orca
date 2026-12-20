@@ -101,7 +101,7 @@ function PendingCreationSurface(props: {
 }
 
 function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
-  const { activeView, hasActiveWorktree, activePendingCreationId, creationLayoutActive } = layout
+  const { activeView, activePendingCreationId, creationLayoutActive } = layout
   return (
     <>
       {activeView === 'settings' ? <Settings /> : null}
@@ -120,13 +120,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
           reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
         />
       ) : null}
-      {activeView === 'terminal' &&
-      !hasActiveWorktree &&
-      !creationLayoutActive &&
-      !layout.workspaceWindowMode &&
-      !layout.botWindowMode ? (
-        <Landing />
-      ) : null}
+      {layout.showLanding ? <Landing /> : null}
     </>
   )
 }
