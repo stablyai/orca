@@ -5,6 +5,7 @@ import type { AgentSessionTurnCompletion } from '../../../../shared/agent-sessio
 import { withBotStorageLock } from './bot-storage-lock'
 import {
   chatUnreadCount,
+  mergeUnsavedReplies,
   readReplies,
   readRoomReplies,
   receiveReplies,
@@ -16,7 +17,8 @@ const prefix = 'orca.bot-unread.v1:'
 const keyOf = (host: string, session: string) => prefix + JSON.stringify([host, session])
 const chats = new Map<string, ChatUnread>()
 const frontiers = new Map<string, AgentJournalCursor>()
-const unsaved = new Set<string>()
+// Keep the last shared snapshot until the local changes have actually been written.
+const unsavedBase = new Map<string, ChatUnread | undefined>()
 const totals = new Map<string, number>()
 const roomTotals = new Map<string, number>()
 const roomKey = (row: string, room: string) => JSON.stringify([row, room])
@@ -89,7 +91,9 @@ function load(): void {
       }
     }
     window.addEventListener('storage', (event) => {
-      if (event.key?.startsWith(prefix)) {
+      if (event.key && unsavedBase.has(event.key)) {
+        editChat(event.key, (chat) => chat)
+      } else if (event.key?.startsWith(prefix)) {
         update(event.key, decode(window.localStorage.getItem(event.key)))
       }
     })
@@ -100,22 +104,32 @@ function load(): void {
 
 // The owner and a sidebar in another window may both edit this chat before either storage event.
 function editChat(key: string, edit: (chat?: ChatUnread) => ChatUnread | undefined): void {
-  const commit = () => {
-    let current = chats.get(key)
+  let ran = false
+  const commit = (locked = true) => {
+    ran = true
+    const local = chats.get(key)
+    const dirty = unsavedBase.has(key)
+    let stored = dirty ? unsavedBase.get(key) : local
     try {
-      if (!unsaved.has(key)) {
-        current = decode(window.localStorage.getItem(key)) ?? current
-      }
+      stored = decode(window.localStorage.getItem(key)) ?? stored
     } catch {
-      // Use the in-memory record when access to storage is restricted.
+      // Don't overwrite a record we couldn't read.
+      locked = false
     }
+    const current =
+      dirty && local && stored
+        ? mergeUnsavedReplies(unsavedBase.get(key), local, stored)
+        : (stored ?? local)
     const next = edit(current)
-    if (next && next !== current) {
-      try {
-        window.localStorage.setItem(key, JSON.stringify(next))
-        unsaved.delete(key)
-      } catch {
-        unsaved.add(key)
+    if (next && (dirty || next !== current)) {
+      unsavedBase.set(key, stored)
+      if (locked) {
+        try {
+          window.localStorage.setItem(key, JSON.stringify(next))
+          unsavedBase.delete(key)
+        } catch {
+          // Reconcile with other windows on the next edit or storage event.
+        }
       }
     }
     update(key, next)
@@ -125,7 +139,12 @@ function editChat(key: string, edit: (chat?: ChatUnread) => ChatUnread | undefin
     commit()
     return
   }
-  void withBotStorageLock(key, commit).catch(() => update(key, edit(chats.get(key))))
+  void withBotStorageLock(key, () => commit()).catch(() => {
+    // An IndexedDB transaction can also abort after the callback has already run.
+    if (!ran) {
+      commit(false)
+    }
+  })
 }
 
 export function recordBotReplies(
@@ -166,7 +185,7 @@ export function readBotChat(
   if (!prior || (prior.epoch === cursor.epoch ? cursor.sequence > prior.sequence : current)) {
     frontiers.set(key, cursor)
   }
-  if (chat && readReplies(chat, cursor, current) !== chat) {
+  if (!chat || readReplies(chat, cursor, current) !== chat) {
     editChat(key, (latest) =>
       latest && !latest.room ? readReplies(latest, cursor, current) : latest
     )

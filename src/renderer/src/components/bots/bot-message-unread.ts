@@ -95,3 +95,40 @@ export function readRoomReplies(
   })
   return pending.length === chat.pending.length ? chat : { ...chat, pending }
 }
+
+/** Reconcile a failed write with another window's edits since the last shared snapshot. */
+export function mergeUnsavedReplies(
+  base: ChatUnread | undefined,
+  local: ChatUnread,
+  stored: ChatUnread
+): ChatUnread {
+  if (local.epoch !== stored.epoch) {
+    return local.retired?.includes(stored.epoch) ? local : stored
+  }
+  const latest = local.last > stored.last ? local : stored
+  const through = Math.max(local.through, stored.through)
+  // Room reads remove individual turns without advancing through. A reply present in the
+  // base but missing on either side was read there. New replies may have arrived on just one side.
+  const original = base?.epoch === local.epoch ? base.pending.map((item) => item.sequence) : []
+  const pending = new Map<number, Pending>()
+  for (const item of [...local.pending, ...stored.pending]) {
+    if (item.sequence > through) {
+      pending.set(item.sequence, item)
+    }
+  }
+  for (const side of [local, stored]) {
+    // Each side has also observed its own last completion, even if it wasn't in the base.
+    const removed = new Set([...original, side.last])
+    for (const item of side.pending) {
+      removed.delete(item.sequence)
+    }
+    for (const sequence of removed) {
+      pending.delete(sequence)
+    }
+  }
+  return {
+    ...latest,
+    through,
+    pending: [...pending.values()].sort((a, b) => a.sequence - b.sequence)
+  }
+}

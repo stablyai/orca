@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest'
 import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
-import { chatUnreadCount, readReplies, readRoomReplies, receiveReplies } from './bot-message-unread'
+import {
+  chatUnreadCount,
+  mergeUnsavedReplies,
+  readReplies,
+  readRoomReplies,
+  receiveReplies
+} from './bot-message-unread'
 
 function reply(sequence: number, botReplyCount: number): AgentSessionTurnCompletion {
   return {
@@ -78,4 +84,29 @@ it('requires both the observed member cursor and the loaded room turn', () => {
     chatUnreadCount(readRoomReplies(both, { ...cursor, sequence: 12 }, new Set(['turn-7'])))
   ).toBe(3)
   expect(chatUnreadCount(readRoomReplies(both, { ...cursor, sequence: 12 }, shown))).toBe(0)
+})
+
+it('reconciles an unsaved read and reply with later deliveries without replaying either', () => {
+  const base = receiveReplies(undefined, 'row', undefined, reply(7, 2))!
+  const local = receiveReplies(readReplies(base), 'row', undefined, reply(12, 3))!
+  const stored = receiveReplies(base, 'row', undefined, reply(15, 1))!
+  const merged = mergeUnsavedReplies(base, local, stored)
+  expect(merged.through).toBe(7)
+  expect(merged.last).toBe(15)
+  expect(chatUnreadCount(merged)).toBe(4)
+  expect(mergeUnsavedReplies(base, local, merged)).toEqual(merged)
+  expect(chatUnreadCount(mergeUnsavedReplies(base, local, readReplies(stored)))).toBe(0)
+})
+
+it('preserves separate room reads and a shared completion across a failed write', () => {
+  const first = receiveReplies(undefined, 'row', 'room', reply(7, 2))!
+  const base = receiveReplies(first, 'row', 'room', reply(12, 3))!
+  const cursor = { epoch: 'first', sequence: 12 }
+  const side = (turn: string) =>
+    receiveReplies(readRoomReplies(base, cursor, new Set([turn])), 'row', 'room', reply(15, 1))!
+  const merged = mergeUnsavedReplies(base, side('turn-7'), side('turn-12'))
+  expect(merged.pending).toEqual([{ sequence: 15, count: 1, turn: 'turn-15' }])
+  const reset = readReplies(base, { epoch: 'next', sequence: 1 }, true)
+  expect(mergeUnsavedReplies(base, merged, reset)).toBe(reset)
+  expect(mergeUnsavedReplies(base, reset, merged)).toBe(reset)
 })

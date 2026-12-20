@@ -108,8 +108,9 @@ export function BotGroupChat({
     [loaded, data?.replies]
   )
   const readers = useBotGroupReaders(group, bots, messages)
+  const canRead = isVisible && isFocusedGroup && readCurrent
   useEffect(() => {
-    if (!isVisible || !readCurrent || !unreadMessages || !placeGroup) {
+    if (!canRead || !unreadMessages || !placeGroup) {
       return
     }
     const mark = () => {
@@ -139,7 +140,7 @@ export function BotGroupChat({
     mark()
     window.addEventListener('focus', mark)
     return () => window.removeEventListener('focus', mark)
-  }, [readCurrent, isVisible, roomId, unreadMessages, placeGroup, readers, sessions])
+  }, [canRead, roomId, unreadMessages, placeGroup, readers, sessions])
   const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
   const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
     roomScope,
