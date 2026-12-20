@@ -28,7 +28,7 @@ export type EngineOperations = {
   claims: Remote<Omit<ClaimService, 'expired'>>
   machines: Remote<MachineService>
   workflows: Remote<Omit<WorkflowService, 'eligibility'>>
-  definitions: Remote<DefinitionService>
+  definitions: Remote<Omit<DefinitionService, 'enabled'>>
   approvals: Remote<ApprovalService>
   budget: Remote<BudgetService>
   doctor: Remote<DoctorSettingsService>
