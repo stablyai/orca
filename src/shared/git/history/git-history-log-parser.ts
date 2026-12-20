@@ -135,11 +135,11 @@ export function parseGitHistoryLog(stdout: string): GitHistoryItem[] {
     }
 
     let messageStart = 0
-    const field = (): string => {
+    const field = (skip = false): string => {
       const start = messageStart
       const newline = record.indexOf('\n', start)
       messageStart = newline === -1 ? record.length : newline + 1
-      return record.slice(start, newline === -1 ? record.length : newline)
+      return skip ? '' : record.slice(start, newline === -1 ? record.length : newline)
     }
     const hash = field().trim()
     if (!/^[0-9a-fA-F]{40,64}$/.test(hash)) {
@@ -149,11 +149,11 @@ export function parseGitHistoryLog(stdout: string): GitHistoryItem[] {
     const authorName = field()
     const authorEmail = field()
     const authorDateSeconds = Number.parseInt(field(), 10)
-    field() // committer timestamp
+    field(true) // committer timestamp
     const parents = field().trim()
     const decorateField = field()
     const isLegacyGit = decorateField === UNEXPANDED_DECORATE_PLACEHOLDER
-    const legacyDecorations = field()
+    const legacyDecorations = field(!isLegacyGit)
     const decorations = isLegacyGit ? legacyDecorations : decorateField
     const message = record.slice(messageStart).replace(/\n$/, '')
 
