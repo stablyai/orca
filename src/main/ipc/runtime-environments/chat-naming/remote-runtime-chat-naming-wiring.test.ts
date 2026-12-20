@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   createChatNamingPushPersist,
+  createRecoveredPausePublisher,
   isReadyListedRemoteServer,
   readHostNaming,
   registerRemoteRuntimeChatNamingPush
@@ -225,5 +226,77 @@ describe('registerRemoteRuntimeChatNamingPush load publish', () => {
     await Promise.resolve()
     expect(store.updateSettingsAndFlush).not.toHaveBeenCalled()
     expect(store.updateSettings).not.toHaveBeenCalled()
+  })
+})
+
+describe('createRecoveredPausePublisher', () => {
+  function setup() {
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const persist = vi.fn(async () => {})
+    const serve = vi.fn()
+    let current = true
+    const publisher = createRecoveredPausePublisher({
+      isCurrent: () => current,
+      persist,
+      serve,
+      warn: (error) => warn(error)
+    })
+    return {
+      persist,
+      serve,
+      publisher,
+      supersede: () => {
+        current = false
+      },
+      restore: () => {
+        vi.useRealTimers()
+        warn.mockRestore()
+      }
+    }
+  }
+
+  it('does not resurrect a pause cleared by reconciliation when timers fire', async () => {
+    const { persist, publisher, restore } = setup()
+    persist.mockRejectedValueOnce(new Error('flush failed'))
+    publisher.publish()
+    await vi.advanceTimersByTimeAsync(0)
+    publisher.markFlushed()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(persist).toHaveBeenCalledTimes(1)
+    restore()
+  })
+
+  it('does not flush after the publisher was superseded by a new registration', async () => {
+    const { persist, publisher, supersede, restore } = setup()
+    persist.mockRejectedValueOnce(new Error('flush failed'))
+    publisher.publish()
+    await vi.advanceTimersByTimeAsync(0)
+    supersede()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(persist).toHaveBeenCalledTimes(1)
+    restore()
+  })
+
+  it('stops retrying after a piggyback flush succeeds', async () => {
+    const { persist, publisher, restore } = setup()
+    persist.mockRejectedValueOnce(new Error('flush failed')).mockResolvedValueOnce(undefined)
+    publisher.publish()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(persist).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(persist).toHaveBeenCalledTimes(2)
+    restore()
+  })
+
+  it('cancels pending timers on cancel', async () => {
+    const { persist, publisher, restore } = setup()
+    persist.mockRejectedValueOnce(new Error('flush failed'))
+    publisher.publish()
+    await vi.advanceTimersByTimeAsync(0)
+    publisher.cancel()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(persist).toHaveBeenCalledTimes(1)
+    restore()
   })
 })

@@ -30,12 +30,8 @@ const CHAT_NAMING_PUSH_TIMEOUT_MS = 15_000
 const STARTUP_PUBLISH_RETRY_DELAYS_MS = [5_000, 30_000] as const
 
 function capabilitiesOf(result: unknown): readonly string[] | null {
-  if (typeof result !== 'object' || result === null || !('capabilities' in result)) {
-    return null
-  }
-  const { capabilities } = result
-  return Array.isArray(capabilities)
-    ? capabilities.filter((entry): entry is string => typeof entry === 'string')
+  return isRecord(result) && 'capabilities' in result && Array.isArray(result.capabilities)
+    ? result.capabilities.filter((entry): entry is string => typeof entry === 'string')
     : null
 }
 
@@ -128,6 +124,76 @@ export async function isReadyListedRemoteServer(
 
 let stopPrevious: (() => void) | null = null
 let activeReconcile: ((environmentId: string) => Promise<void>) | null = null
+let recoveredPublishGeneration = 0
+
+export type RecoveredPausePublisher = {
+  publish: () => void
+  /** A flush landed through some other path (push, reconcile, piggyback): stop retrying. */
+  markFlushed: () => void
+  cancel: () => void
+}
+
+/**
+ * Serves crash-recovered pause rows synchronously, then flushes them durably with bounded
+ * retries. Timers are cancelled on success or replacement, and every attempt revalidates
+ * that this publisher is still current and still needed before flushing live state.
+ */
+export function createRecoveredPausePublisher(args: {
+  isCurrent: () => boolean
+  persist: () => Promise<void>
+  serve: () => void
+  warn: (error: unknown) => void
+  delaysMs?: readonly number[]
+}): RecoveredPausePublisher {
+  const delays = args.delaysMs ?? STARTUP_PUBLISH_RETRY_DELAYS_MS
+  let pending = true
+  let disposed = false
+  let timers: ReturnType<typeof setTimeout>[] = []
+  const cancelTimers = (): void => {
+    timers.forEach(clearTimeout)
+    timers = []
+  }
+  const attempt = (index: number): void => {
+    if (disposed || !pending || !args.isCurrent()) {
+      return
+    }
+    void args
+      .persist()
+      .then(() => {
+        pending = false
+        cancelTimers()
+      })
+      .catch((error) => {
+        args.warn(error)
+        if (disposed || !pending || !args.isCurrent()) {
+          return
+        }
+        const delay = delays[index]
+        if (delay !== undefined) {
+          const timer = setTimeout(() => {
+            timers = timers.filter((candidate) => candidate !== timer)
+            attempt(index + 1)
+          }, delay)
+          timer.unref?.()
+          timers.push(timer)
+        }
+      })
+  }
+  return {
+    publish: () => {
+      args.serve()
+      attempt(0)
+    },
+    markFlushed: () => {
+      pending = false
+      cancelTimers()
+    },
+    cancel: () => {
+      disposed = true
+      cancelTimers()
+    }
+  }
+}
 
 /** User-initiated resync for one host paused by an uncertain push; see the core reconcile doc. */
 export async function reconcileRemoteRuntimeChatNamingPush(environmentId: string): Promise<void> {
@@ -160,36 +226,36 @@ export function registerRemoteRuntimeChatNamingPush(args: {
   // Awaited around the update RPC: a crash after the host applies must not lose the intent,
   // and a confirmed snapshot counts as synced only once this flush has landed.
   const flushState = createChatNamingPushPersist(args.store, state)
-  let recoveredPublishPending = state.promotedUncertainHosts.length > 0
+  const generation = ++recoveredPublishGeneration
+  let recoveredPublisher: RecoveredPausePublisher | null = null
   state.persist = async () => {
     await flushState()
-    recoveredPublishPending = false
+    recoveredPublisher?.markFlushed()
   }
   // Publish crash-recovered pauses before any settings snapshot can be served: the synchronous
   // update makes the served settings include the promoted rows right away, then the durable
   // flush lands with bounded retries (later persist calls also flush the full current state).
-  if (recoveredPublishPending) {
-    try {
-      args.store.updateSettings?.(
-        {
-          remoteHostChatNamingPushState: serializeRemoteRuntimeHostChatNamingPushState(state)
-        },
-        { notifyListeners: true }
-      )
-    } catch (error) {
-      console.warn('[remote-hosts] Could not publish recovered chat naming pause state:', error)
-    }
-    const publishRecovered = (attempt: number): void => {
-      void state.persist?.().catch((error) => {
-        console.warn('[remote-hosts] Could not publish recovered chat naming pause state:', error)
-        const delay = STARTUP_PUBLISH_RETRY_DELAYS_MS[attempt]
-        if (delay !== undefined && recoveredPublishPending) {
-          const timer = setTimeout(() => publishRecovered(attempt + 1), delay)
-          timer.unref?.()
+  if (state.promotedUncertainHosts.length > 0) {
+    recoveredPublisher = createRecoveredPausePublisher({
+      isCurrent: () => generation === recoveredPublishGeneration,
+      persist: () => flushState(),
+      serve: () => {
+        try {
+          args.store.updateSettings?.(
+            {
+              remoteHostChatNamingPushState: serializeRemoteRuntimeHostChatNamingPushState(state)
+            },
+            { notifyListeners: true }
+          )
+        } catch (error) {
+          console.warn('[remote-hosts] Could not serve recovered chat naming pause state:', error)
         }
-      })
-    }
-    publishRecovered(0)
+      },
+      warn: (error) => {
+        console.warn('[remote-hosts] Could not publish recovered chat naming pause state:', error)
+      }
+    })
+    recoveredPublisher.publish()
   }
   const depsFor = (environmentId: string) => {
     const call = (method: string, params: unknown) =>
@@ -259,6 +325,7 @@ export function registerRemoteRuntimeChatNamingPush(args: {
       .catch(() => {})
   })
   stopPrevious = () => {
+    recoveredPublisher?.cancel()
     offSettings()
     offReady()
   }
