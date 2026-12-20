@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import {
+  mapWithConcurrencyUntilFailure,
+  settleAllOrThrowFirst
+} from '../../../../shared/concurrency/map-with-concurrency'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   BACKGROUND_WORKTREE_FS_CONCURRENCY,
@@ -56,8 +59,7 @@ function decodeTrimmedUtf8(buf: Buffer): string {
   const text = buf.toString('utf8', start, end)
   return buf[start] >= 0x80 || buf[end - 1] >= 0x80 ? text.trim() : text
 }
-// Bound per-repo filesystem probes through the shared background semaphore so large repos cannot saturate libuv.
-const LINKED_WORKTREE_PROBE_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
+
 // Above this threshold, per-worktree stat/readFile probing (5+ ops/worktree) costs more than Git itself and
 // risks timing out into `null` anyway; rely on native watchers + adaptive TTL instead.
 const MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES = 512
@@ -162,18 +164,19 @@ export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promis
     if (names.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES) {
       return null
     }
-    const [mainHead, mainExists, packedRefs, reftable] = await Promise.all([
+    // Keep the per-repo probe registered until every started read settles, even if a sibling fails.
+    const [mainHead, mainExists, packedRefs, reftable] = await settleAllOrThrowFirst([
       readHeadStamp(commonDir, commonDir),
       readExistenceStamp(repoPath),
       // A tip whose loose ref file was packed away still moves these.
       readFileStamp(path.join(commonDir, 'packed-refs')),
       readFileStamp(path.join(commonDir, 'reftable'))
     ])
-    const linked = await mapWithConcurrency(
+    const linked = await mapWithConcurrencyUntilFailure(
       names,
-      LINKED_WORKTREE_PROBE_CONCURRENCY,
-      async (name) =>
-        await withBackgroundWorktreeFsSlot(
+      BACKGROUND_WORKTREE_FS_CONCURRENCY,
+      (name) =>
+        withBackgroundWorktreeFsSlot(
           () => readLinkedWorktreeStamp(commonDir, adminDir, name, reftable !== MISSING),
           { scopeKey: commonDir }
         )
