@@ -12,6 +12,7 @@ type Props = {
   autoConnectHostIds: readonly string[]
   hostAttempts: Readonly<Record<string, number>>
   unreachableHosts: ReadonlySet<string>
+  hostCatalogLoaded: boolean
 }
 
 const roots: Root[] = []
@@ -40,7 +41,8 @@ function mount(initial: Props) {
       props.agentList,
       props.autoConnectHostIds,
       props.hostAttempts,
-      props.unreachableHosts
+      props.unreachableHosts,
+      props.hostCatalogLoaded
     )
     latest.activePending = result.activePending
     latest.activeKeys = result.activeAgents.map((row) => row.key)
@@ -102,16 +104,33 @@ function loaded(hostId: string, agents: readonly HomeAgentEntry[] = []): HostWor
 }
 
 function props(overrides: Partial<AgentListInput> & Partial<Omit<Props, 'agentList'>>): Props {
-  const { autoConnectHostIds, hostAttempts, unreachableHosts, ...list } = overrides
+  const { autoConnectHostIds, hostAttempts, unreachableHosts, hostCatalogLoaded, ...list } =
+    overrides
   return {
     agentList: { hosts, hostStates: {}, worktreeInfo: {}, now: Date.now(), ...list },
     autoConnectHostIds: autoConnectHostIds ?? ['a', 'b'],
     hostAttempts: hostAttempts ?? {},
-    unreachableHosts: unreachableHosts ?? new Set()
+    unreachableHosts: unreachableHosts ?? new Set(),
+    hostCatalogLoaded: hostCatalogLoaded ?? true
   }
 }
 
 describe('useHomeActiveAgents', () => {
+  it('does not settle on the empty list before the catalog loads', () => {
+    const { latest, render } = mount(props({ hosts: [], hostCatalogLoaded: false }))
+    expect(latest.activePending).toBe(false)
+    render(props({ hostStates: { a: 'connecting', b: 'connecting' } }))
+    expect(latest.activePending).toBe(true)
+  })
+
+  it('settles once the catalog loads with no paired computers', () => {
+    const { latest, render } = mount(props({ hosts: [], hostCatalogLoaded: false }))
+    render(props({ hosts: [] }))
+    expect(latest.activePending).toBe(false)
+    render(props({ hostStates: { a: 'connecting', b: 'connecting' } }))
+    expect(latest.activePending).toBe(false)
+  })
+
   it('stays pending while every computer is on its first dial and none has loaded', () => {
     const { latest } = mount(props({ hostStates: { a: 'connecting', b: 'handshaking' } }))
     expect(latest.activePending).toBe(true)

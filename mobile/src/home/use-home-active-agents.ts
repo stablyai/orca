@@ -33,7 +33,9 @@ export function useHomeActiveAgents(
   agentList: AgentListInput,
   autoConnectHostIds: readonly string[],
   hostAttempts: Readonly<Record<string, number>>,
-  unreachableHosts: ReadonlySet<string>
+  unreachableHosts: ReadonlySet<string>,
+  /** Until the catalog read lands, an empty host list says nothing, so Active can't settle on it. */
+  hostCatalogLoaded: boolean
 ): { activeAgents: ReturnType<typeof selectActiveAgents>; activePending: boolean } {
   const { hostStates, hosts, worktreeInfo } = agentList
   const activeAgents = useMemo(
@@ -80,7 +82,7 @@ export function useHomeActiveAgents(
   )
   // Settled for the mount: a computer the grace let go that then connects must not reopen the room.
   const [settled, setSettled] = useState(false)
-  if (!holding && !settled) {
+  if (hostCatalogLoaded && !holding && !settled) {
     setSettled(true)
   }
   return { activeAgents, activePending: holding && !settled }
