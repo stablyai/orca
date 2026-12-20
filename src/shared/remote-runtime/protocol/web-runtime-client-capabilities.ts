@@ -23,7 +23,10 @@ import {
   TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY
 } from '../../terminal/quick-commands/terminal-quick-command-capabilities'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../../google/google-connect-types'
-import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '../../bot-runtime-capabilities'
+import {
+  BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
+  BOTS_ITEM_WAITING_CAPABILITY
+} from '../../bot-runtime-capabilities'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../orchestration/orchestration-runtime-capabilities'
 
 /** What the browser client advertises in its handshake with the host it is paired to. */
@@ -53,5 +56,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // Browser window driven by the user: worker approvals and dock owner actions count as a person.
   ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY,
   // Renders Discord/Telegram/Lark/iMessage chat origins; without it the host sends `side`.
-  BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY
+  BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
+  // Shared Bots UI lists Waiting items; without it the host sends them as In progress.
+  BOTS_ITEM_WAITING_CAPABILITY
 ] as const
