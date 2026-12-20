@@ -104,17 +104,23 @@ const WORKER_ENTRY_FILENAME = 'port-scan-command-worker-entry.js'
 
 export type { WorkerEntryLayout }
 
-export function resolveWorkerEntryPath(layout: WorkerEntryLayout): string {
+export function resolveWorkerEntryPath(
+  layout: WorkerEntryLayout = currentWorkerEntryLayout(__dirname)
+): string {
   return resolveWorkerThreadEntryPath(layout, WORKER_ENTRY_FILENAME)
 }
 
-export function createPortScanWorker(): Worker {
-  const workerPath = resolveWorkerEntryPath(currentWorkerEntryLayout(__dirname))
+export function createPortScanWorker(workerPath = resolveWorkerEntryPath()): Worker {
+  return spawnWorkerThread(workerPath, { name: 'orca-port-scan' })
+}
+
+function defaultWorkerFactory(): Worker {
+  const workerPath = resolveWorkerEntryPath()
   // Fail synchronously when no built entry exists rather than await an impossible worker reply.
   if (!existsSync(workerPath)) {
     throw new Error(`Port scan command worker entry not found: ${workerPath}`)
   }
-  return spawnWorkerThread(workerPath, { name: 'orca-port-scan' })
+  return createPortScanWorker(workerPath)
 }
 
 let sharedClient: PortScanCommandClient | null = null
@@ -126,6 +132,6 @@ export function runPortScanCommand(
   linuxSocketInodes?: number[],
   deadline?: number
 ): Promise<PortScanCommandResult> {
-  sharedClient ??= new PortScanCommandClient({ workerFactory: createPortScanWorker })
+  sharedClient ??= new PortScanCommandClient({ workerFactory: defaultWorkerFactory })
   return sharedClient.run(command, args, darwinOperation, linuxSocketInodes, deadline)
 }
