@@ -35,3 +35,19 @@ describe('chat inline math beside currency', () => {
     expect(inlineMath(source)).toEqual(expected)
   })
 })
+
+describe('chat inline math beside `$` in filenames and links', () => {
+  it.each([
+    // One `$` per path: no closer exists, so the paths stay text.
+    ['Updated src/routes/users.$userId.tsx and src/routes/posts.$postId.tsx.', []],
+    // The two `$` sit across a link's `](`; the label and URL keep their file link.
+    [
+      'Updated [users.$userId.tsx:42](file:///Users/dev/my-app/src/routes/_authenticated/users.$userId.tsx#L42).',
+      []
+    ],
+    // Word-glued closers are no math: `$x$y` has no boundary to close at.
+    ['$x$y', []]
+  ])('%s', (source, expected) => {
+    expect(inlineMath(source)).toEqual(expected)
+  })
+})

@@ -107,13 +107,14 @@ export function dollarAmountWordScanner(): (char: string) => boolean {
 const isDigit = (code: number): boolean => code >= 48 && code <= 57
 const isAsciiLetter = (code: number): boolean => (code | 32) >= 97 && (code | 32) <= 122
 
-/** A single `$` closer after whitespace (`$5 + tax $`) or before a digit (`$3$4`) is no closer, so
- *  the opener stays text. Shell variables and prices (`$HOME and $PATH`) stay as written. */
+/** A single `$` closer after whitespace (`$5 + tax $`) or glued to a word on the far side (`$3$4`,
+ *  `$x$y`, the second `$` in `users.$userId.tsx`) is no closer, so the opener stays text. Shell
+ *  variables, prices (`$HOME and $PATH`) and `$`-named files stay as written. */
 export function rejectsSingleDollarClose(
   previous: string | undefined,
   next: string | undefined
 ): boolean {
-  return isMathDelimiterSpace(previous) || (next !== undefined && next >= '0' && next <= '9')
+  return isMathDelimiterSpace(previous) || (next !== undefined && /^[0-9A-Za-z_]$/.test(next))
 }
 
 /** `\[1, 2\]` is an escaped citation, not display math. */
