@@ -18,7 +18,7 @@ import {
 import type { AgentLaunchProfileSettings } from '../choices/tui-agent-launch-defaults'
 import { readLaunchPermissionChoice } from '../permissions/tui-agent-permission-choice'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
-import { insertBeforeTerminator, placeLaunchModel } from './launch-model-placement'
+import { insertBeforeTerminator, launchModelRecipe } from './launch-model-placement'
 import { getTuiAgentLaunchCommand, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import {
   quoteStartupArg,
@@ -78,6 +78,7 @@ export type ResolvedAgentLaunchCommand =
         agentArgs?: string
         launchModelArgs?: string
         launchModelCommand?: string
+        launchModelAgentArgs?: string
       }
       appliedSessionOptions: Record<string, SessionOptionValue>
       startupEnv?: Readonly<Record<string, string>>
@@ -187,25 +188,27 @@ export function resolveAgentLaunchCommand(args: {
   ]
   const resumeTokens = insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs)
   const resumeArgs = render(resumeTokens)
-  // Most agents' resume leaves the model out; a pane restart takes this command with it placed among their args.
-  const placedModel = placeLaunchModel(args.agent, resolvedOptions.args, resumeTokens)
+  const recordsArgs =
+    keptTokens.length !== rawTokens.length ||
+    keptTokens.some((token, index) => token !== rawTokens[index]) ||
+    Boolean(resolvedOptions.permissionArgs) ||
+    resumeOptionArgs.length > 0
+  // Most agents' resume leaves the model out; a pane restart puts it back from this record.
+  const placedModel = launchModelRecipe({
+    agent: args.agent,
+    launchArgs: resolvedOptions.args,
+    resumeTokens,
+    render,
+    withArgs,
+    rawArgs: recordsArgs ? null : { ...trailingTokens, text: args.agentArgs?.trim() ?? '' }
+  })
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
     resumeLaunch: {
       agentCommand: withArgs(resumeArgs),
-      ...(keptTokens.length !== rawTokens.length ||
-      keptTokens.some((token, index) => token !== rawTokens[index]) ||
-      resolvedOptions.permissionArgs ||
-      resumeOptionArgs.length > 0
-        ? { agentArgs: resumeArgs }
-        : {}),
-      ...(placedModel
-        ? {
-            launchModelArgs: render(placedModel.model),
-            launchModelCommand: withArgs(render(placedModel.placed))
-          }
-        : {})
+      ...(recordsArgs ? { agentArgs: resumeArgs } : {}),
+      ...placedModel
     },
     appliedSessionOptions: resolvedOptions.appliedValues,
     ...(args.suppressStartupUpdatePrompt && STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent]

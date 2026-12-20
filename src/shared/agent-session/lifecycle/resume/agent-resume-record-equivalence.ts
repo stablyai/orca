@@ -15,6 +15,7 @@ export function launchConfigsEqual(
     a.ompResumeFilePath !== b.ompResumeFilePath ||
     a.launchModelArgs !== b.launchModelArgs ||
     a.launchModelCommand !== b.launchModelCommand ||
+    a.launchModelAgentArgs !== b.launchModelAgentArgs ||
     a.forkParentSessionId !== b.forkParentSessionId
   ) {
     return false

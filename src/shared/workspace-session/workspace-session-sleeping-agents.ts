@@ -101,6 +101,11 @@ export const sleepingAgentLaunchConfigBaseSchema = lazyZodSchema(() =>
       .min(1)
       .max(32 * 1024)
       .optional(),
+    launchModelAgentArgs: z
+      .string()
+      .min(1)
+      .max(32 * 1024)
+      .optional(),
     forkParentSessionId: forkParentSessionIdSchema.optional()
   })
 )

@@ -12,15 +12,42 @@ export function insertBeforeTerminator(
   return [...tokens.slice(0, terminator), ...inserted, ...tokens.slice(terminator)]
 }
 
-/** The launch's model and the resume words with it placed, which a pane restart resumes with; null when the
- *  resume already names a model or the launch chose none. */
-export function placeLaunchModel(
-  agent: TuiAgent,
-  launchArgs: readonly string[],
+export type LaunchModelRecipe = {
+  launchModelArgs: string
+  launchModelCommand: string
+  launchModelAgentArgs: string
+}
+
+/** What a pane restart resumes with to keep the launch's model: the resume command and the recorded args, each
+ *  with the model in the same place, so a resume can still take the launch's permission flag out of both. Null
+ *  when the resume already names a model or the launch chose none. */
+export function launchModelRecipe(input: {
+  agent: TuiAgent
+  launchArgs: readonly string[]
   resumeTokens: readonly string[]
-): { model: string[]; placed: string[] } | null {
-  const model = agent === 'antigravity' ? [] : findSessionModelArgs(launchArgs, true)
-  return model.length > 0 && !findSessionModelArgs(resumeTokens, true).length
-    ? { model, placed: insertBeforeTerminator(agent, resumeTokens, model) }
-    : null
+  render: (tokens: readonly string[]) => string
+  withArgs: (suffix: string) => string
+  /** The caller's own args text, which the recipe keeps when the launch records no rendered args. */
+  rawArgs: { text: string; tokens: readonly string[]; spans: readonly { start: number }[] } | null
+}): LaunchModelRecipe | null {
+  const { agent, resumeTokens, render, rawArgs } = input
+  const model = agent === 'antigravity' ? [] : findSessionModelArgs(input.launchArgs, true)
+  if (!model.length || findSessionModelArgs(resumeTokens, true).length) {
+    return null
+  }
+  const modelText = render(model)
+  const placed = insertBeforeTerminator(agent, resumeTokens, model)
+  let placedArgs = render(placed)
+  if (rawArgs) {
+    const at = rawArgs.spans[agentArgTerminatorIndex(agent, rawArgs.tokens)]?.start
+    placedArgs =
+      at === undefined
+        ? [rawArgs.text, modelText].filter(Boolean).join(' ')
+        : `${rawArgs.text.slice(0, at)}${modelText} ${rawArgs.text.slice(at)}`
+  }
+  return {
+    launchModelArgs: modelText,
+    launchModelCommand: input.withArgs(render(placed)),
+    launchModelAgentArgs: placedArgs
+  }
 }
