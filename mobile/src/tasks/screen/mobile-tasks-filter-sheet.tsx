@@ -44,6 +44,7 @@ function FilterSheetContent({
     onPress: () => setShowFilterSheet(false)
   }
   const connected =
+    provider !== 'notion' &&
     !(provider === 'linear' && !model.linearConnected) &&
     !(provider === 'jira' && !model.jiraConnection.connected)
   const page = pager.page ? (

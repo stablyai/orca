@@ -63,6 +63,17 @@ export function renderMobileTasksListSurface(
         })
       }}
     />
+  ) : provider === 'notion' ? (
+    <MobileStateView
+      iconElement={<TaskProviderLogo provider="notion" size={24} color={colors.textMuted} />}
+      title={t('tasks.listSurface.notionNotConnectedTitle', 'Notion is not connected')}
+      message={t(
+        'tasks.listSurface.notionNotConnectedMessage',
+        'Connecting Notion is not available yet.'
+      )}
+      action={null}
+      bottomInset={bottomBarHeight}
+    />
   ) : provider === 'linear' && !linearConnected ? (
     <MobileStateView
       iconElement={<TaskProviderLogo provider="linear" size={24} color={colors.textMuted} />}

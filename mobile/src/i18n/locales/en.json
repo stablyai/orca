@@ -5958,7 +5958,8 @@
       "assignedSubtitle": "Unresolved issues assigned to you",
       "reportedSubtitle": "Unresolved issues you reported",
       "allSubtitle": "Unresolved issues across the selected sites",
-      "doneSubtitle": "Your recently resolved issues"
+      "doneSubtitle": "Your recently resolved issues",
+      "noNotionTasks": "No Notion tasks"
     },
     "tasksCreateDrawers": {
       "repository": "Repository",
@@ -6130,7 +6131,9 @@
       "connectLinearTitle": "Connect your Linear account",
       "connectLinearMessage": "Browse and start work on your assigned Linear issues directly from Tasks.",
       "connectLinearButton": "Connect Linear",
-      "needsNewerOrca": "Tasks needs a newer version."
+      "needsNewerOrca": "Tasks needs a newer version.",
+      "notionNotConnectedTitle": "Notion is not connected",
+      "notionNotConnectedMessage": "Connecting Notion is not available yet."
     },
     "options": {
       "githubDescription": "Issues and pull requests",
@@ -6184,7 +6187,8 @@
       "updatedSortDescription": "Newest activity first",
       "repository": "Repository",
       "repositorySortDescription": "Group by repository, then newest activity",
-      "pullRequestsKind": "Pull requests"
+      "pullRequestsKind": "Pull requests",
+      "notionDescription": "Database tasks"
     },
     "projectComments": {
       "comments_one": "{{count}} comment",
