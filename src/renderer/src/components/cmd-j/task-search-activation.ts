@@ -20,6 +20,7 @@ import {
 } from '../../../../shared/work-items/task-source-context'
 import type { CmdJTaskSearchResult } from './task-search-results'
 import { getJiraIssueWorkspaceSeed } from '../task-page/task-page-source-context'
+import { armGitHubItemOpenWake } from '@/lib/work-items/github/github-item-open-wake'
 
 function sourceMatches(source: TaskSourceContext, target: TaskSourceContext): boolean {
   if (source.provider !== target.provider || source.hostId !== target.hostId) {
@@ -103,6 +104,9 @@ export function openCmdJTask(result: CmdJTaskSearchResult, createWorkspace = fal
       })
     )
     return
+  }
+  if (task.provider === 'github') {
+    armGitHubItemOpenWake(task.issue)
   }
   const common = {
     taskSource: task.provider,

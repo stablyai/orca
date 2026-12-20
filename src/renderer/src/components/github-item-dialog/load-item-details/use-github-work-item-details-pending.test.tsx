@@ -10,6 +10,7 @@ import type {
 import { setRendererUiLanguage, translate } from '@/i18n/i18n'
 import { touchWorkItemDetailsCache, workItemDetailsCache } from './work-item-details-cache'
 import { useGitHubWorkItemDetails } from './use-github-work-item-details'
+import { armGitHubItemOpenWake } from '@/lib/work-items/github/github-item-open-wake'
 import {
   resolveWorkItemDetailsError,
   settleWorkItemDetailsFetch
@@ -200,12 +201,31 @@ describe('useGitHubWorkItemDetails WSL wake (E9)', () => {
 
   it("wakes an opened item's first read only", async () => {
     loadDetails.mockResolvedValue(details('Sample description'))
+    armGitHubItemOpenWake(item)
     await mount(true)
     await act(async () => rereads.invalidate())
     expect(wakes()).toEqual([true, false])
   })
 
-  it('does not keep an open that started no read armed for a later re-read', async () => {
+  it('keeps the PR page passive even after an open act', async () => {
+    loadDetails.mockResolvedValue(details('Sample description'))
+    armGitHubItemOpenWake(item)
+    await mount(false)
+    expect(wakes()).toEqual([false])
+  })
+
+  it('reads passively when a remount finds its open token already taken', async () => {
+    loadDetails.mockResolvedValue(details('Sample description'))
+    armGitHubItemOpenWake(item)
+    await mount(true)
+    act(() => root.unmount())
+    workItemDetailsCache.clear()
+    root = createRoot(container)
+    await mount(true)
+    expect(wakes()).toEqual([true, false])
+  })
+
+  it('ends a warm open with its first pass, so a later mutation re-read does not wake', async () => {
     loadDetails.mockReturnValue(new Promise(() => {}))
     await mount()
     const key = commits[0]!.detailsCacheKey!
@@ -219,6 +239,7 @@ describe('useGitHubWorkItemDetails WSL wake (E9)', () => {
       fetchedAt: 1_000_000,
       pending: undefined
     })
+    armGitHubItemOpenWake(item)
     await mount(true)
     expect(loadDetails).not.toHaveBeenCalled()
     await act(async () => rereads.invalidate())

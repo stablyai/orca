@@ -179,7 +179,7 @@ export function useGitHubWorkItemDetails({
     if (invalidOpenedItem) {
       return
     }
-    const openWake = claimOpenWake(detailsCacheKey)
+    const openWake = claimOpenWake()
     ensureWorkItemDetailsFetch(
       detailsCacheKey,
       () =>

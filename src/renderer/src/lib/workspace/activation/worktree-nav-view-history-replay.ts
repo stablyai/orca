@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store/index'
 import type { WorktreeNavHistoryViewEntry } from '@/store/slices/ui/workspace-navigation-history'
+import { armGitHubItemOpenWake } from '@/lib/work-items/github/github-item-open-wake'
 
 // Replay via setActiveView: open*Page would mutate previousViewBefore* or duplicate history (navigateToIndex).
 export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): void {
@@ -40,6 +41,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     return
   }
   if (entry.source === 'github') {
+    armGitHubItemOpenWake(entry.workItem)
     useAppStore.setState((state) => ({
       activeView: 'tasks',
       taskPageData: {
