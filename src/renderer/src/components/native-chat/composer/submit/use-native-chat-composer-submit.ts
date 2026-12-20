@@ -60,8 +60,8 @@ export function useNativeChatComposerSubmit(args: {
   disabled: boolean
   /** The draft names a bot chat that can't take it (or isn't checked yet): Enter keeps it. */
   held?: boolean
-  /** The chat's agent is gone: a send is kept for it, not typed into the shell. */
-  agentGone?: boolean
+  /** The PTY can't take a send now (its agent is gone, or an option command is in flight): the draft stays. */
+  sendPaused?: boolean
   /** Reason shown on Enter when a picked bot chat holds Send. */
   heldReason?: string
   /** An optional-prompt action still passes the shared paste and attachment admission. */
@@ -79,11 +79,11 @@ export function useNativeChatComposerSubmit(args: {
   orcaCommand: boolean
 } {
   const { caret, disabled, draft, draftScopeKey, imageAttachments, heldReason } = args
-  const { agentGone = false, sendPty, sendStructured, agent, orcaCommands, setCaret } = args
+  const { sendPaused = false, sendPty, sendStructured, agent, orcaCommands, setCaret } = args
   const { setDraft, structuredTransport, submitEmpty, textareaRef } = args
   const held = args.held === true
-  // A restart's history prompt, kept while the agent was gone, goes once it is back.
-  useDeliverNativeChatHeldSends(draftScopeKey, agentGone || disabled, sendPty)
+  // A restart's history prompt goes once nothing pauses the PTY send; each end of a pause is its retry.
+  useDeliverNativeChatHeldSends(draftScopeKey, sendPaused || disabled, sendPty)
   const reportedMentionHold = useRef(false)
   useEffect(() => {
     if (!held && reportedMentionHold.current) {
@@ -255,8 +255,8 @@ export function useNativeChatComposerSubmit(args: {
           setGoal(intent)
         }
       } else if (!structuredTransport) {
-        // While the agent is gone the draft stays in the composer, images and pasted files with it.
-        if (!agentGone) {
+        // While the send is paused the draft stays in the composer, images and pasted files with it.
+        if (!sendPaused) {
           sendPty()
         }
       } else if (!disabled && draft.trim() === '' && imageAttachments.length === 0) {
@@ -271,7 +271,7 @@ export function useNativeChatComposerSubmit(args: {
     },
     [
       active,
-      agentGone,
+      sendPaused,
       submitEmpty,
       orcaCommands,
       disabled,

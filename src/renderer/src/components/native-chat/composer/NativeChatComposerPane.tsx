@@ -273,7 +273,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       disabled,
       ...mentions.submitHold,
-      agentGone: sendBlocked,
+      sendPaused: sendBlocked || sessionOptions.ptyCommandRouting.isDispatchingSessionOption,
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
