@@ -1,5 +1,6 @@
 import type Database from '../../sqlite/sync-database'
 import type { JournalDomainMaintenanceResult } from './journal-domain-maintenance'
+import { forgottenJournalChatBounds } from './journal-forgotten-chats'
 
 // Worker-only: the journal SQL writer runs this, and an event-loop import would bring it under the main-blocking ratchet.
 
@@ -31,5 +32,19 @@ export function reclaimJournalDomainPage(db: Database.Database): JournalDomainMa
     db.exec('PRAGMA incremental_vacuum(1)')
     excess--
   }
-  return { kind: 'page-reclaim', more: excess > 0 }
+  return { kind: 'page-reclaim', more: excess > 0, sweepEmpty: excess <= 0 && sweepEmpty(db) }
+}
+
+function sweepEmpty(db: Database.Database): boolean {
+  try {
+    return (
+      db.prepare('SELECT 1 FROM journal_retire_pending LIMIT 1').get() === undefined &&
+      db
+        .prepare('SELECT 1 FROM agent_session_store_meta WHERE key>? AND key<? LIMIT 1')
+        .get(...forgottenJournalChatBounds(null)) === undefined
+    )
+  } catch {
+    // Leave schema and read failures to the regular sweep.
+    return false
+  }
 }

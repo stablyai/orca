@@ -16,6 +16,8 @@ export type RuntimeDesktopHostPorts = {
   sendTerminalSideEffects?: (batch: TerminalSideEffectBatch) => void
   attachBrowserHost?: (runtime: OrcaRuntimeService) => void
   systemAppearance?: RuntimeSystemAppearancePort
+  /** Electron `orca serve` runs with no desktop app, so it is a headless server like orcad. */
+  headlessServer?: boolean
 }
 
 export type RuntimeAccountsHostPort = Pick<

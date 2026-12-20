@@ -2,6 +2,7 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import { useEffect, useRef } from 'react'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
+import { needsUpstreamStatusFollowUp } from '../../../../../../shared/git/remotes/git-publish-target-status'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -232,11 +233,8 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
         }
         let freshRemoteStatus = status.upstreamStatus
         if (
-          activeWorktreePushTarget ||
           !freshRemoteStatus ||
-          (freshRemoteStatus.ahead > 0 &&
-            freshRemoteStatus.behind > 0 &&
-            freshRemoteStatus.behindCommitsArePatchEquivalent === undefined)
+          needsUpstreamStatusFollowUp(freshRemoteStatus, activeWorktreePushTarget, 'fast')
         ) {
           freshRemoteStatus = await getRuntimeGitUpstreamStatus(
             context,

@@ -18,7 +18,11 @@ import {
   type PreflightRuntimeContext
 } from '../ipc/preflight/preflight-runtime-target'
 import { defaultWslCliDistroAsync } from '../git/command-runner/host-routing/wsl-command-resolution'
-import { isGhAuthenticated, isGlabAuthenticated } from './hosted-cli-auth-probe'
+import {
+  isGhAuthenticated,
+  isGlabAuthenticated,
+  probeGhAuthentication
+} from './hosted-cli-auth-probe'
 
 export type { PreflightRuntimeContext }
 import { refreshAgentCommandSearchPath } from '../ipc/command-path/agent-detection-shell-path'
@@ -157,7 +161,7 @@ export async function refreshShellPathAndDetectAgents(
 
 async function readProviderCliStatus(
   command: 'gh' | 'glab',
-  isAuthenticated: (probe: CommandRuntime) => Promise<boolean>,
+  isAuthenticated: (probe: CommandRuntime) => ReturnType<typeof probeGhAuthentication>,
   context: PreflightRuntimeContext | undefined,
   previous: ProviderCliStatus | undefined
 ): Promise<{ status: ProviderCliStatus; absent?: boolean }> {
@@ -166,10 +170,11 @@ async function readProviderCliStatus(
     return { status: previous }
   }
   const probe = await detectCommandRuntime(command, context)
+  const auth = probe.installed && (await isAuthenticated(probe))
   return {
     status: {
       installed: probe.installed,
-      authenticated: probe.installed && (await isAuthenticated(probe))
+      ...(typeof auth === 'boolean' ? { authenticated: auth } : auth)
     },
     absent: probe.absent
   }
@@ -177,7 +182,7 @@ async function readProviderCliStatus(
 
 export async function runPreflightCheck(
   force = false,
-  context?: PreflightRuntimeContext
+  context?: PreflightRuntimeContext & { reuseWslHostedCli?: boolean }
 ): Promise<PreflightStatus> {
   const status = await readPreflightStatus(force, context)
   const nativeAbsent = nativeAbsentClis.get(status)
@@ -194,7 +199,7 @@ export async function runPreflightCheck(
     status,
     nativeAbsent,
     distro,
-    force,
+    force && !context?.reuseWslHostedCli,
     fullEntry
   )
   return { ...status, ...hosted }
@@ -301,7 +306,10 @@ async function executePreflightCheck(
     previousLocalStatus?.git ?? detectCommandRuntime('git', context),
     readProviderCliStatus(
       'gh',
-      (probe) => isGhAuthenticated(probe, previousGhAuthenticated),
+      (probe) =>
+        probe.wslTarget
+          ? probeGhAuthentication(probe, previousGhAuthenticated)
+          : isGhAuthenticated(probe, previousGhAuthenticated),
       context,
       previousLocalStatus?.gh
     ),
