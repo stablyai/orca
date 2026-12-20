@@ -9,6 +9,8 @@ export type DiffCommentDeliverySnapshot = Pick<
 export type DiffCommentBaseMutation = {
   diffCommentsBase?: DiffComment[]
   deliveredDiffCommentSnapshots?: readonly DiffCommentDeliverySnapshot[]
+  /** Set for writers who do not own the host's notes: each note keeps the review tag it has here. */
+  keepStoredReviewTags?: true
 }
 
 export function matchesDeliveredDiffComment(
@@ -111,6 +113,19 @@ function copyField<K extends keyof DiffComment>(to: DiffComment, from: DiffComme
   to[key] = from[key]
 }
 
+// A joined reviewer promoted to its own note (`${id}:${reviewerId}`) is no longer part of a kept old note.
+function withoutMovedContributions(notes: DiffComment[]): DiffComment[] {
+  const ids = new Set(notes.map((note) => note.id))
+  return notes.map((note) => {
+    const tag = note.aiReview
+    const also = tag?.also?.filter((entry) => !ids.has(`${note.id}:${entry.reviewerId}`))
+    if (!tag || !also || also.length === tag.also?.length) {
+      return note
+    }
+    return { ...note, aiReview: { ...tag, also: also.length > 0 ? also : undefined } }
+  })
+}
+
 // Why: a writer's list can predate another device's edits, so apply only what it changed since its base.
 export function mergeDiffCommentMutation(
   base: readonly DiffComment[],
@@ -155,7 +170,22 @@ export function mergeDiffCommentMutation(
     const before = baseById.get(comment.id)
     return !before || comment.updatedAt !== before.updatedAt
   })
-  return [...retained, ...added]
+  return withoutMovedContributions([...retained, ...added])
+}
+
+function withStoredReviewTags(
+  notes: readonly DiffComment[],
+  stored: readonly DiffComment[]
+): DiffComment[] {
+  const tags = new Map(stored.map((note) => [note.id, note.aiReview]))
+  return notes.map((note) => {
+    const tag = tags.get(note.id)
+    if (note.aiReview === tag) {
+      return note
+    }
+    const { aiReview: _claimed, ...rest } = note
+    return tag ? { ...rest, aiReview: tag } : rest
+  })
 }
 
 /** The list a write leaves; with a base, only the writer's edit applies, so a stale writer keeps others' notes. */
@@ -164,14 +194,17 @@ export function applyDiffCommentWrite(
   {
     diffComments,
     diffCommentsBase,
-    deliveredDiffCommentSnapshots
+    deliveredDiffCommentSnapshots,
+    keepStoredReviewTags
   }: { diffComments?: DiffComment[] } & DiffCommentBaseMutation
 ): DiffComment[] | undefined {
-  const merged = diffComments
+  const written = diffComments
     ? diffCommentsBase
       ? mergeDiffCommentMutation(diffCommentsBase, current ?? [], diffComments)
       : diffComments
     : undefined
+  const merged =
+    written && keepStoredReviewTags ? withStoredReviewTags(written, current ?? []) : written
   if (deliveredDiffCommentSnapshots) {
     const expected = new Map(deliveredDiffCommentSnapshots.map((note) => [note.id, note]))
     return (merged ?? current)?.filter((note) => {

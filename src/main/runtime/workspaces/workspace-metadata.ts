@@ -114,7 +114,14 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
-    const updates = ownsHostReadMarks(writer) ? requested : { ...requested, isUnread: undefined }
+    // A teammate cannot mark notes as the host's AI findings or strip that mark from them.
+    const updates = ownsHostReadMarks(writer)
+      ? requested
+      : {
+          ...requested,
+          isUnread: undefined,
+          ...(requested.diffComments ? { keepStoredReviewTags: true as const } : {})
+        }
     // A folder workspace's only lineage is its workspace link; other fields stay git-only as before.
     const { lineage, handedOverBotOwner, ...rest } = updates
     const folder =

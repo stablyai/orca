@@ -21,17 +21,22 @@ export type AiReviewRunRequest = {
   origin?: string
   /** Cancel the workspace's running review and start this one, e.g. for a newer agent turn. */
   supersede?: boolean
-  /** Return the latest run unchanged when it reviewed the same diff with the same reviewers, prompt and origin. */
+  /** Return the latest run unchanged when it reviewed the same diff with the same reviewers, reviewer commands, prompt and origin. */
   skipIfSameDiff?: boolean
 }
 
 export type AiReviewStartResult = { run: AiReviewRunStatus; skipped?: true }
 
 // A snapshot's tree alone does not fix its diff: a base such as HEAD can move, so the patch is hashed
-// too. The prompt is part of it, since a run under another prompt reviewed for something else.
-function diffHash(diff: AiReviewDiff, range: AiReviewRange, prompt: string | undefined): string {
+// too. The prompt and the reviewer commands are part of it: a run under others reviewed differently.
+function diffHash(
+  diff: AiReviewDiff,
+  range: AiReviewRange,
+  prompt: string | undefined,
+  reviewerConfig: unknown
+): string {
   return createHash('sha256')
-    .update(JSON.stringify([range, diff.files, diff.untracked, prompt ?? null]))
+    .update(JSON.stringify([range, diff.files, diff.untracked, prompt ?? null, reviewerConfig]))
     .update('\0')
     .update(diff.untrackedBlobs ?? '')
     .update('\0')
@@ -77,7 +82,12 @@ export async function startAiReview(
   }
   const diff = await collectAiReviewDiff(target.cwd, request.range, target.gitOptions)
   const promptTemplate = request.promptTemplate ?? target.hostSettings?.promptTemplate
-  const hash = diffHash(diff, request.range, promptTemplate)
+  // Custom command reviewers come only from the host's own settings, never from a caller.
+  const customReviewers = readHostCustomReviewers(target.hostSettings?.customReviewers)
+  const hash = diffHash(diff, request.range, promptTemplate, [
+    customReviewers,
+    target.agentCmdOverrides ?? null
+  ])
   const latest = getLatestAiReviewRun(target.worktreeId)
   if (
     request.skipIfSameDiff &&
@@ -99,8 +109,6 @@ export async function startAiReview(
     cancelAiReviewRun(active.runId, target.worktreeId)
   }
   const reviewTarget = snapshot ? { ...target, cwd: snapshot.dir } : target
-  // Custom command reviewers come only from the host's own settings, never from a caller.
-  const customReviewers = readHostCustomReviewers(target.hostSettings?.customReviewers)
   const runId = randomUUID()
   let canceled = false
   const laneId = (reviewerId: string): string => `${runId}:${reviewerId}`
@@ -137,6 +145,11 @@ export async function startAiReview(
     isCanceled: () => canceled,
     laneId
   }
-  void executeAiReviewRun(ctx, reviewerIds, diff, promptTemplate).finally(() => snapshot?.dispose())
+  void executeAiReviewRun(ctx, reviewerIds, diff, promptTemplate).finally(() =>
+    // A failed cleanup only leaves a temporary folder behind; it must not reject this detached run.
+    snapshot
+      ?.dispose()
+      .catch((error: unknown) => console.error('[ai-review] snapshot cleanup failed', error))
+  )
   return { run: status }
 }

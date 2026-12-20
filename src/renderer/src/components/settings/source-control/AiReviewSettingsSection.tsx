@@ -61,22 +61,21 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
   const [draft, setDraft] = useState({ label: '', command: '' })
   const custom = saved.customReviewers ?? []
   // Saves run one at a time, each built from the settings the previous one left, so quick edits
-  // never undo each other. Every save carries the prompt as typed; a failed one is reported and
-  // the typed values stay for a retry.
+  // never undo each other. Only a prompt edit writes the prompt; a failed save is reported and the
+  // typed values stay for a retry.
   const write = (
     change: (latest: AiReviewSettingsValue) => Partial<AiReviewSettingsValue>
   ): Promise<boolean> => {
-    const promptTemplate = template.trim() ? template : undefined
     const run = saveQueue
       .then(() => {
         const latest = latestAiReviewSettings()
+        const storedAtStart = useAppStore.getState().settings?.aiReview
         return appStoreActions.updateSettingsOrThrow(
-          { aiReview: { ...latest, promptTemplate, ...change(latest) } },
+          { aiReview: { ...latest, ...change(latest) } },
           (saved) => {
-            acknowledged = {
-              value: saved.aiReview ?? {},
-              stored: useAppStore.getState().settings?.aiReview
-            }
+            // Another client's change that reached the store meanwhile is newer than this reply.
+            const stored = useAppStore.getState().settings?.aiReview
+            acknowledged = stored === storedAtStart ? { value: saved.aiReview ?? {}, stored } : null
           }
         )
       })
@@ -111,7 +110,10 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
           rows={6}
           variant="code"
           onChange={(event) => setTemplate(event.target.value)}
-          onBlur={() => void write(() => ({}))}
+          onBlur={() => {
+            const promptTemplate = template.trim() ? template : undefined
+            void write(() => ({ promptTemplate }))
+          }}
         />
       </div>
       <div className="space-y-1.5">
