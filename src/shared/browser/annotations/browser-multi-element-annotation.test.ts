@@ -118,6 +118,27 @@ describe('multi-element browser annotations and clipboard format', () => {
     expect(markdown).toContain('**Feedback:** Swap the order of [1] and [2]')
   })
 
+  it('does not strand a surrogate pair when an element label is clipped', () => {
+    const payload = makePayload('div', 'div.card', `${'a'.repeat(59)}😀tail`)
+    payload.target.accessibility.accessibleName = ''
+    const annotation: BrowserPageAnnotation = {
+      id: 'ann-emoji',
+      browserPageId: 'page-1',
+      comment: 'Adjust spacing',
+      intent: 'change',
+      priority: 'important',
+      createdAt: '2026-12-02T00:00:00.000Z',
+      payload
+    }
+
+    const markdown = formatBrowserAnnotationsAsMarkdown([annotation])
+    expect(markdown).toContain(`### 1. PricingCard > Action div "${'a'.repeat(59)}"`)
+
+    const clipped = makePayload('div', 'div.card', `${'a'.repeat(56)}😀tail`)
+    const formatted = formatGrabPayloadsForClipboard([clipped, clipped])
+    expect(formatted).toContain(`[1] <div> "${'a'.repeat(56)}..."`)
+  })
+
   it('validates selection and multi-target viewport bridge markers', () => {
     const rect = { x: 10, y: 20, width: 100, height: 30 }
     expect(

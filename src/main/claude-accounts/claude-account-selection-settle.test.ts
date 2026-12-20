@@ -48,7 +48,9 @@ it('tells chat checks only when a selection settles, and none while it is uncert
       userConfigDir: () => join(root, 'personal'),
       systemDefaultHome: () => join(root, 'personal'),
       copiedLoginIntoSystemDefault: () => false,
-      coveredBySystemDefault: () => false
+      coveredBySystemDefault: () => false,
+      userHome: '/unused',
+      systemDefaultLoginAsync: async () => null
     },
     syncForCurrentSelection: vi.fn(async () => {}),
     publishAll: vi.fn(async () => {}),
@@ -102,13 +104,15 @@ it('tells chat checks only when a selection settles, and none while it is uncert
 })
 
 it.each([false, true])(
-  'returns the committed login and order on the first read (listener throws: %s)',
+  'returns the committed same-identity metadata and order on the first read (listener throws: %s)',
   (listenerThrows) => {
     const root = mkdtempSync(join(tmpdir(), 'claude-observed-login-'))
     roots.push(root)
     writeFileSync(
       claudeStateFile(root),
-      JSON.stringify({ oauthAccount: { emailAddress: 'replacement@example.test' } })
+      JSON.stringify({
+        oauthAccount: { emailAddress: 'A@example.test', organizationName: 'Acme Corp' }
+      })
     )
     let settings: GlobalSettings = {
       ...getDefaultSettings('/tmp'),
@@ -151,7 +155,11 @@ it.each([false, true])(
       const { accounts } = selection.list()
       const observed = accounts.find(({ id }) => id === 'a')
       expect(observed).not.toHaveProperty('needsSignIn', true)
-      expect(observed).toMatchObject({ email: 'replacement@example.test', updatedAt: 100 })
+      expect(observed).toMatchObject({
+        email: 'A@example.test',
+        organizationName: 'Acme Corp',
+        updatedAt: 100
+      })
       expect(accounts.map(({ id }) => id)).toEqual(['a', 'newer'])
       expect(selection.list().accounts).toEqual(accounts)
     } finally {

@@ -131,7 +131,8 @@ export async function resolveSimulatorUdid(
   return deviceOrName
 }
 
-export async function ensureSimulatorBooted(udid: string): Promise<void> {
+/** True only when this call's `simctl boot` actually starts the boot. */
+export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
   if (platform() !== 'darwin') {
     throw new EmulatorError('emulator_not_macos', emulatorFailureText('requiresMacosXcode'))
   }
@@ -144,27 +145,15 @@ export async function ensureSimulatorBooted(udid: string): Promise<void> {
     )
   }
   if (device.state === 'Booted') {
-    return
+    return false
   }
 
-  try {
-    await new Promise<void>((resolve, reject) => {
-      execFile('xcrun', ['simctl', 'boot', udid], { timeout: 45_000 }, (error, _stdout, stderr) => {
-        if (error) {
-          const message = error.message.toLowerCase()
-          if (message.includes('booted') || message.includes('current state')) {
-            resolve()
-            return
-          }
-          reject(mapSimctlError(error, stderr))
-          return
-        }
-        resolve()
-      })
+  const startedBoot = await new Promise<boolean>((resolve) => {
+    execFile('xcrun', ['simctl', 'boot', udid], { timeout: 45_000 }, (error) => {
+      // Boot can already be in progress or finished; the poll below is the source of truth.
+      resolve(!error)
     })
-  } catch {
-    // Boot can already be in progress; the poll below is the source of truth.
-  }
+  })
 
   const deadline = Date.now() + 22_000
   while (Date.now() < deadline) {
@@ -172,12 +161,13 @@ export async function ensureSimulatorBooted(udid: string): Promise<void> {
     try {
       const fresh = await listSimulatorDevices()
       if (fresh.find((candidate) => candidate.udid === udid)?.state === 'Booted') {
-        return
+        return startedBoot
       }
     } catch {
       // Ignore transient simctl failures while CoreSimulator is booting.
     }
   }
+  return startedBoot
 }
 
 export async function shutdownSimulatorDevice(udid: string): Promise<void> {

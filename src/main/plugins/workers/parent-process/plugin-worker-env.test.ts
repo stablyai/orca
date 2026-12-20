@@ -88,16 +88,18 @@ describe('buildPluginWorkerEnv', () => {
     })
   })
 
-  it('passes Windows profile folders so a worker can run the orca CLI', () => {
+  it('passes Windows profile and ProgramData folders whatever the key casing', () => {
     const env = buildPluginWorkerEnv(
       {
         AppData: 'C:\\Users\\ada\\AppData\\Roaming',
-        LOCALAPPDATA: 'C:\\Users\\ada\\AppData\\Local'
+        LOCALAPPDATA: 'C:\\Users\\ada\\AppData\\Local',
+        ProgramData: 'D:\\System data'
       },
       'win32'
     )
     expect(env.APPDATA).toBe('C:\\Users\\ada\\AppData\\Roaming')
     expect(env.LOCALAPPDATA).toBe('C:\\Users\\ada\\AppData\\Local')
+    expect(env.PROGRAMDATA).toBe('D:\\System data')
   })
 
   it("points a worker's orca CLI at the profile Orca runs from", () => {

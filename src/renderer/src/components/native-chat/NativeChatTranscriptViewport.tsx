@@ -29,6 +29,7 @@ export function NativeChatTranscriptViewport({
   overlays,
   label,
   memoryKey,
+  deferToolRunMount = false,
   children
 }: {
   scrollRef: Ref<HTMLDivElement>
@@ -44,17 +45,20 @@ export function NativeChatTranscriptViewport({
   label?: string
   /** This transcript within its chat tab, for disclosures that outlive a released view. */
   memoryKey?: string
+  /** A single room turn can keep thousands of collapsed tool runs on screen. */
+  deferToolRunMount?: boolean
   children: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const disclosures = useNativeChatDisclosures(memoryKey)
+  const disclosures = useNativeChatDisclosures(memoryKey, deferToolRunMount)
   return (
     <NativeChatDisclosureContext.Provider value={disclosures}>
       <NativeChatForwardedGestureContext.Provider value={forwardedGesture}>
-        {/* Never shorter than the worker chip that sits on its end (0 without one). */}
+        {/* Never shorter than the worker chip that sits on its end (0 without one). An inline-size
+            container, so the scroller's 100cqi is its own outer width in every host. */}
         <div
           onCopy={copyNativeChatTranscriptSelection}
-          className="relative min-h-[var(--native-chat-worker-chip-room,0px)] flex-1"
+          className="relative min-h-[var(--native-chat-worker-chip-room,0px)] flex-1 [container-type:inline-size]"
         >
           <div
             ref={scrollRef}
@@ -63,7 +67,7 @@ export function NativeChatTranscriptViewport({
             data-native-chat-scroll
             aria-label={label ?? t('components.native-chat.transcriptLabel', 'Conversation')}
             // Browser anchoring would add unattributed movement beside the follow policy's anchor.
-            className="scrollbar-sleek relative h-full overflow-x-hidden overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:outline-none"
+            className="scrollbar-sleek scrollbar-sleek-contained relative h-full overflow-x-hidden overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:outline-none"
           >
             <NativeChatTranscriptScrollContext.Provider value={toolRunScroll}>
               {children}

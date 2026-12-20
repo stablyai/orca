@@ -1,3 +1,4 @@
+import { journalChatEpoch } from './journal-sql-read-transaction'
 import type Database from '../../sqlite/sync-database'
 import { readPRWatchStorage } from '../../github/pr-watch/pr-watch-storage'
 import { readRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
@@ -20,7 +21,13 @@ import {
   readOwedJournalConnectorReplies
 } from './connector-replies/journal-connector-replies-read'
 import { prepareOversizedStoredOutputRow } from './journal-stored-output-oversized'
-import { readJournalSqlUsageLimitChats } from './journal-sql-usage-limit-lookup'
+import {
+  readJournalSqlRunningRootChats,
+  readJournalSqlUsageLimitChats
+} from './journal-sql-usage-limit-lookup'
+import { readJournalSqlBotPeer } from './journal-sql-bot-peer-reads'
+import { journalRowSizeExpression } from './journal-domain-import-discard'
+import { JOURNAL_EPOCH_TABLES } from './journal-domain-maintenance'
 import type {
   JournalSqlDatabaseRead,
   JournalSqlDatabaseReadResult
@@ -86,7 +93,16 @@ function read(
     case 'connector-replies':
       return {
         kind: 'connector-replies',
-        rows: readJournalConnectorReplies(db, operation.sessionId)
+        rows: readJournalConnectorReplies(
+          db,
+          operation.sessionId,
+          operation.keys !== undefined || operation.unfilledOnly
+            ? {
+                ...(operation.keys === undefined ? {} : { keys: operation.keys }),
+                ...(operation.unfilledOnly ? { unfilledOnly: true as const } : {})
+              }
+            : undefined
+        )
       }
     case 'connector-reply-unsent':
       return {
@@ -95,7 +111,15 @@ function read(
           db,
           operation.sessionId,
           operation.conversation,
-          operation.turnStartedAt
+          operation.turnStartedAt,
+          operation.account !== undefined || operation.excludeDeliveryIds?.length
+            ? {
+                ...(operation.account === undefined ? {} : { account: operation.account }),
+                ...(operation.excludeDeliveryIds?.length
+                  ? { excludeDeliveryIds: operation.excludeDeliveryIds }
+                  : {})
+              }
+            : undefined
         )
       }
     case 'connector-replies-owed':
@@ -109,16 +133,7 @@ function read(
         )
       }
     case 'epoch':
-      return {
-        kind: 'epoch',
-        epoch:
-          db
-            .prepare(
-              'SELECT epoch FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL'
-            )
-            .get(operation.sessionId)
-            ?.epoch?.toString() ?? null
-      }
+      return { kind: 'epoch', epoch: journalChatEpoch(db, operation.sessionId) }
     case 'legacy-compares':
       return {
         kind: 'legacy-compares',
@@ -136,14 +151,20 @@ function read(
         operation.after === null
           ? db
               .prepare(
-                `SELECT session_id FROM journal_chat_state c WHERE ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`
+                `SELECT session_id,epoch FROM journal_chat_state c WHERE ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`
               )
               .all()
           : db
-              .prepare(`SELECT session_id FROM journal_chat_state c
+              .prepare(`SELECT session_id,epoch FROM journal_chat_state c
                 WHERE session_id>? AND ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`)
               .all(operation.after)
-      return { kind: 'sessions', sessionIds: rows.map((row) => String(row.session_id)) }
+      return {
+        kind: 'sessions',
+        sessions: rows.map((row) => ({
+          sessionId: String(row.session_id),
+          epoch: row.epoch == null ? null : String(row.epoch)
+        }))
+      }
     }
     case 'retired-heads': {
       // A pass ends at the highest key pending when it began, so later arrivals can't extend it.
@@ -217,6 +238,8 @@ function read(
       return { kind: 'deleted-chats', chats: readDeletedChats(db) }
     case 'message-chats':
       return { kind: 'message-chats', sessionIds: readMessageChats(db, operation.messageId) }
+    case 'chat-bytes':
+      return { kind: 'chat-bytes', bytes: readJournalDomainChatBytes(db, operation.sessionIds) }
     case 'stored-output-prepare-oversized':
       return prepareOversizedStoredOutputRow(db, operation.rowid)
     case 'usage-limit-chats':
@@ -224,7 +247,51 @@ function read(
         kind: 'usage-limit-chats',
         sessionIds: readJournalSqlUsageLimitChats(db, operation.sessionIds)
       }
+    case 'running-root-chats':
+      return {
+        kind: 'running-root-chats',
+        sessionIds: readJournalSqlRunningRootChats(db, operation.sessionIds)
+      }
+    case 'turn-overlaps':
+    case 'turns-ran-since':
+    case 'bot-memory-sources-batch':
+      return readJournalSqlBotPeer(db, operation)
   }
+}
+
+/** Measures the same rows as background discard without reading their overflow payload pages. */
+function readJournalDomainChatBytes(
+  db: Database.Database,
+  sessionIds: readonly string[]
+): [string, number][] {
+  const totals = new Map(sessionIds.map((sessionId) => [sessionId, 0]))
+  // NULL cannot match an ID here. Bucketing 1–32 IDs keeps all 15 tables within the statement cache.
+  let width = 1
+  while (width < sessionIds.length) {
+    width *= 2
+  }
+  const ids =
+    width === sessionIds.length
+      ? sessionIds
+      : [...sessionIds, ...Array<null>(width - sessionIds.length).fill(null)]
+  const parameters = ids.map(() => '?').join(',')
+  for (const { name, key, payload } of JOURNAL_EPOCH_TABLES) {
+    const sizes = journalRowSizeExpression([
+      'session_id',
+      'epoch',
+      ...(key ? key.split(',') : []),
+      ...(payload ?? [])
+    ])
+    const rows = db
+      .prepare(`SELECT session_id,SUM(${sizes}) AS bytes FROM ${name}
+        WHERE session_id IN (${parameters}) GROUP BY session_id`)
+      .all(...ids)
+    for (const row of rows) {
+      const id = String(row.session_id)
+      totals.set(id, (totals.get(id) ?? 0) + Number(row.bytes))
+    }
+  }
+  return [...totals]
 }
 
 /** Chats whose current history holds a message by this id, sent or queued. No index leads with it:

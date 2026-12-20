@@ -145,7 +145,7 @@ async function loadSecret(options: { force?: boolean }): Promise<BitbucketStored
     return null
   }
   try {
-    const token = readStoredCredentialToken('Bitbucket', await readFile(path))
+    const token = await readStoredCredentialToken('Bitbucket', await readFile(path))
     if (!token) {
       return null
     }

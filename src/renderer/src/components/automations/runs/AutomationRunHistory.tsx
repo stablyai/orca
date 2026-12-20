@@ -6,6 +6,7 @@ import type { AutomationRun } from '../../../../../shared/automations/history/au
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { getAutomationUsageStatusLabel } from './automation-usage-model'
 import {
+  AUTOMATION_RUN_OCCURRENCE_LINE_PX,
   AUTOMATION_RUN_TABLE_GRID_CLASS,
   AutomationRunIdentityCell,
   AutomationRunResultCell,
@@ -13,7 +14,7 @@ import {
   AutomationRunTableHeaderCells,
   AutomationRunWorkspaceCell
 } from './AutomationRunTableCells'
-import { automationRunOccurrenceLabel, isAutomationRunFolded } from './automation-run-occurrences'
+import { isAutomationRunFolded } from './automation-run-occurrences'
 import { getAutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
 import { useRevealAutomationRun } from './use-reveal-automation-run'
 import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictNotice'
@@ -28,7 +29,6 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 // Base height covers date/workspace/padding; only folded occurrence text adds a line.
 const RUN_ROW_HEIGHT_PX = 57
-const RUN_ROW_OCCURRENCE_LINE_PX = 20
 const RUN_ROW_OVERSCAN = 10
 // Seed viewport geometry because first paint and happy-dom report zero height, which would mount no rows.
 const RUNS_VIEWPORT_INITIAL_RECT = { width: 1024, height: 600 }
@@ -96,7 +96,7 @@ export function AutomationRunHistory({
       const run = runs[index]
       // Check folding without formatting labels/dates for every unmounted run.
       return run && isAutomationRunFolded(run)
-        ? RUN_ROW_HEIGHT_PX + RUN_ROW_OCCURRENCE_LINE_PX
+        ? RUN_ROW_HEIGHT_PX + AUTOMATION_RUN_OCCURRENCE_LINE_PX
         : RUN_ROW_HEIGHT_PX
     },
     [runs]
@@ -115,7 +115,8 @@ export function AutomationRunHistory({
     getItemKey: getRunRowKey,
     scrollMargin,
     // Inset top-aligned rows below the sticky header.
-    scrollPaddingStart: scrollMargin
+    scrollPaddingStart: scrollMargin,
+    useFlushSync: false
   })
 
   useRevealAutomationRun(
@@ -270,7 +271,6 @@ export function AutomationRunHistory({
                 t
               )
               const usageLabel = getAutomationUsageStatusLabel(run.usage, t, intlLocale)
-              const occurrenceLabel = automationRunOccurrenceLabel(run, t, intlLocale)
               return (
                 <div
                   key={virtualRow.key}
@@ -297,20 +297,7 @@ export function AutomationRunHistory({
                       onOpenRun(run)
                     }}
                   >
-                    <AutomationRunIdentityCell
-                      run={run}
-                      extra={
-                        // The row's own date is the first occurrence; only this line says it recurred.
-                        occurrenceLabel ? (
-                          <div
-                            data-testid="automation-run-occurrences"
-                            className="mt-1 truncate text-xs text-foreground"
-                          >
-                            {occurrenceLabel}
-                          </div>
-                        ) : null
-                      }
-                    />
+                    <AutomationRunIdentityCell run={run} />
                     <AutomationRunResultCell status={run.status} />
                     <AutomationRunWorkspaceCell display={workspaceLabel} />
                     <AutomationRunSpendCell

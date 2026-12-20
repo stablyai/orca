@@ -13,6 +13,8 @@ import type { RuntimeSubscriptionRegistry } from '../client/runtime-subscription
 import type { NotificationAttentionAcknowledgement } from '../../../shared/notifications/notification-settings-types'
 import { ownsHostReadMarks } from '../../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
+import type { StructuredAttentionState } from '../../../shared/agent-session/view/agent-session-attention'
+import { notifyRuntimeListeners } from '../events/runtime-listener-delivery'
 
 export type RuntimeServiceCommandSurface = {
   listAiVaultSessions: RuntimeAiVaultCommands['list']
@@ -49,6 +51,8 @@ export type RuntimeServiceCommandSurface = {
     reader: RpcCallerScope | undefined
   ): void
   reconcileStructuredPromptAttention: RuntimeMobileNotificationController['reconcileStructuredPromptAttention']
+  /** Hears each prompt settlement: the local host's pending prompts, or a remote session's settle. */
+  onStructuredPromptsSettled(listener: (state: StructuredAttentionState) => void): () => void
   dispatchPluginNotification: RuntimeMobileNotificationController['dispatchPlugin']
   dispatchOwnerNotice: RuntimeMobileNotificationController['dispatchOwnerNotice']
   setMobilePushRegistrar: RuntimeMobileNotificationController['setPushRegistrar']
@@ -130,6 +134,7 @@ export function installRuntimeServiceCommandSurface(
   const speechOwners = owners.mobileSpeechOwners
   const browsers = owners.browserDrivers
   const waiters = owners.messageWaiters
+  const promptSettlementListeners = new Set<(state: StructuredAttentionState) => void>()
   Object.assign(target, {
     listAiVaultSessions: vault.list.bind(vault),
     resolveAiVaultSessionTitles: vault.resolveTitles.bind(vault),
@@ -170,8 +175,18 @@ export function installRuntimeServiceCommandSurface(
       notifications.acknowledgeAttention(acknowledgement)
       events.emit({ type: 'notificationAttentionAcknowledged', acknowledgement })
     },
-    reconcileStructuredPromptAttention:
-      notifications.reconcileStructuredPromptAttention.bind(notifications),
+    reconcileStructuredPromptAttention: (state: StructuredAttentionState) => {
+      notifications.reconcileStructuredPromptAttention(state)
+      notifyRuntimeListeners(
+        promptSettlementListeners,
+        (listener) => listener(state),
+        'structured prompt settlement'
+      )
+    },
+    onStructuredPromptsSettled: (listener: (state: StructuredAttentionState) => void) => {
+      promptSettlementListeners.add(listener)
+      return () => promptSettlementListeners.delete(listener)
+    },
     dispatchPluginNotification: notifications.dispatchPlugin.bind(notifications),
     dispatchOwnerNotice: notifications.dispatchOwnerNotice.bind(notifications),
     setMobilePushRegistrar: notifications.setPushRegistrar.bind(notifications),
