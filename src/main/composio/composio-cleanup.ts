@@ -64,6 +64,11 @@ export class ComposioCleanup {
     const done = new Set<string>()
     for (const entry of this.pending()) {
       if (live(entry.botId)) {
+        // A crashed delete, or a bot registered again before its cleanup ran: say so instead of
+        // sitting on the entry silently, so a stuck pending file can be told from a working one.
+        console.warn(
+          `[composio] bot ${entry.botId} is still registered; keeping its pending cleanup entry`
+        )
         continue
       }
       try {
