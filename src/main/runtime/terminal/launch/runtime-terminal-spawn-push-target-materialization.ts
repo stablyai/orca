@@ -1,6 +1,6 @@
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitPushTarget, Worktree } from '../../../../shared/worktree/types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
@@ -21,7 +21,8 @@ export function triggerTerminalSpawnPushTargetMaterialization(
   repo: Repo | null | undefined,
   store: TerminalPushTargetStore | null | undefined,
   repoId?: string,
-  worktreeId?: string
+  worktreeId?: string,
+  { wslUserStart = false }: { wslUserStart?: boolean } = {}
 ): void {
   // A server's own `runtime:` stamp runs here too; only an `ssh:` row's git runs elsewhere.
   const hostId = repo ? getRepoExecutionHostId(repo) : LOCAL_EXECUTION_HOST_ID
@@ -35,7 +36,10 @@ export function triggerTerminalSpawnPushTargetMaterialization(
   const gitOptions = localGitOptionsForTerminalSpawn(store, repo)
   const worktree = worktreeId ? hostWorktreeTarget({ id: worktreeId, hostId }) : undefined
   // A restore's spawn is no user act (E9): a stopped distro skips it; remoteCreated stays false, so a later spawn retries.
-  void blockedWslDistroForPath(worktreePath, gitOptions.wslDistro)
+  const blockedDistro = wslUserStart
+    ? Promise.resolve(null)
+    : blockedWslDistroForPath(worktreePath, gitOptions.wslDistro)
+  void blockedDistro
     .then(async (blocked) => {
       if (blocked) {
         return
@@ -58,6 +62,24 @@ export function triggerTerminalSpawnPushTargetMaterialization(
         error
       )
     })
+}
+
+/** A runtime launch's trigger: a read never prepares the push target, and only a user act may start a stopped distro. */
+export function triggerWorktreeLaunchPushTargetMaterialization(
+  worktree: Pick<Worktree, 'path' | 'pushTarget' | 'repoId' | 'id'>,
+  repo: Repo | null | undefined,
+  store: TerminalPushTargetStore | null | undefined,
+  options: { wslUserAct?: boolean; readOnly?: boolean }
+): void {
+  triggerTerminalSpawnPushTargetMaterialization(
+    worktree.path,
+    options.readOnly ? undefined : worktree.pushTarget,
+    repo,
+    store,
+    worktree.repoId,
+    worktree.id,
+    { wslUserStart: options.wslUserAct === true }
+  )
 }
 
 function localGitOptionsForTerminalSpawn(

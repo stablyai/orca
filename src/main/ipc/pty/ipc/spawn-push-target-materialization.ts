@@ -48,7 +48,8 @@ export function triggerPtySpawnPushTargetMaterialization(
       repo,
       deps.store,
       parsed.repoId,
-      args.worktreeId
+      args.worktreeId,
+      { wslUserStart: args.wslPassiveRestore !== true }
     )
   } catch (error) {
     console.warn(
