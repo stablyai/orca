@@ -106,6 +106,7 @@ function weeklyWindow(usedPercent: number, resetsInDays: number): RateLimitWindo
 }
 
 function usageFor(account: SampleAccount, weeklyOnly = false): ProviderRateLimits {
+  const missingLogin = account.weekly === null && !account.error
   return {
     provider: 'codex',
     session:
@@ -119,17 +120,19 @@ function usageFor(account: SampleAccount, weeklyOnly = false): ProviderRateLimit
           },
     weekly: account.weekly === null ? null : weeklyWindow(account.weekly, account.resetsInDays),
     updatedAt: NOW - 60_000,
-    error: account.weekly === null ? (account.error ?? 'Not signed in') : null,
-    status: account.weekly === null ? 'error' : 'ok',
-    usageMetadata: account.error
-      ? {
-          authFailureAccount: {
-            accountId: account.id,
-            runtime: account.wslDistro ? 'wsl' : 'host',
-            wslDistro: account.wslDistro ?? null
+    error: account.weekly === null ? (account.error ?? 'Codex not signed in') : null,
+    status: missingLogin ? 'unavailable' : account.weekly === null ? 'error' : 'ok',
+    usageMetadata:
+      missingLogin || account.error
+        ? {
+            ...(missingLogin ? { failureKind: 'missing-credentials' } : {}),
+            authFailureAccount: {
+              accountId: account.id,
+              runtime: account.wslDistro ? 'wsl' : 'host',
+              wslDistro: account.wslDistro ?? null
+            }
           }
-        }
-      : undefined
+        : undefined
   }
 }
 
@@ -342,6 +345,12 @@ const revokedAccounts = [
   ...BASE_ACCOUNTS.slice(1, 5),
   { ...BASE_ACCOUNTS[5], error: revokedUsageError }
 ]
+
+export const missingLogin = switcherFixture(
+  [BASE_ACCOUNTS[5], ...BASE_ACCOUNTS.slice(0, 3)],
+  false,
+  true
+)
 
 export const revokedActiveSignIn = switcherFixture(revokedAccounts, false, true)
 export const revokedRemoteSignIn = switcherFixture(revokedAccounts, false, false, false, true)

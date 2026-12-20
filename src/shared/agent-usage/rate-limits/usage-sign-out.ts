@@ -6,7 +6,7 @@ import type { ProviderRateLimits } from './rate-limit-types'
 export function readingNeedsSignIn(reading: ProviderRateLimits): boolean {
   const failure = reading.usageMetadata?.failureKind
   return reading.provider === 'codex'
-    ? reading.status === 'error' && failure !== 'stale-token' && isCodexUsageSignInRequired(reading)
+    ? failure !== 'stale-token' && isCodexUsageSignInRequired(reading)
     : failure === 'missing-credentials'
 }
 

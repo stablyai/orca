@@ -7,6 +7,7 @@ import {
   markLiveCodexSessionsForRestart,
   resolveCodexRestartPromptAccountLabel
 } from '@/lib/agent-session/accounts/codex/codex-session-restart'
+import { isCodexAccountCancellation } from '@/lib/provider-accounts/provider-account-action-errors'
 import { getRuntimeSentenceLabel } from '@/lib/provider-accounts/account-runtime-label'
 import { getCodexStatusActiveId } from './status-bar-codex-accounts'
 import {
@@ -83,8 +84,13 @@ export async function signInCodexAccount(
         owner: { kind: 'local' },
         target
       })
-    } else if (ownerMountedRef.current && menuOpenRef.current) {
-      await fetchInactiveCodexAccountUsage()
+    } else if (
+      accountId !== nextActiveAccountId &&
+      ownerMountedRef.current &&
+      menuOpenRef.current
+    ) {
+      // A fresh login bypasses the preview debounce. Don't hold the menu busy for the whole roster.
+      void fetchInactiveCodexAccountUsage(true)
     }
     toast.success(
       translate(
@@ -94,6 +100,9 @@ export async function signInCodexAccount(
       )
     )
   } catch (error) {
+    if (isCodexAccountCancellation(error)) {
+      return
+    }
     console.error('Failed to re-authenticate Codex account from status bar:', error)
     toast.error(
       translate(

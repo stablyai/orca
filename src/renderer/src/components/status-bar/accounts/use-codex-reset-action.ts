@@ -60,8 +60,7 @@ export function useCodexResetAction(
   )
   const updateSettings = appStoreActions.updateSettings
   const consumeLocalResetCredit = appStoreActions.consumeCodexRateLimitResetCredit
-  const resetBlocked =
-    codex.status === 'fetching' || (codex.status === 'error' && isCodexUsageSignInRequired(codex))
+  const resetBlocked = codex.status === 'fetching' || isCodexUsageSignInRequired(codex)
   const offerCount = codex.rateLimitResetCredits?.availableCount ?? 0
   // Why: a confirmation names the offer it was opened for; a refresh that changes it must not spend.
   const offerKey = `${offerCount}:${codex.rateLimitResetCredits?.nextExpiresAt ?? ''}`

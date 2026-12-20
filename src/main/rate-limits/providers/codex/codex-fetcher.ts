@@ -161,10 +161,13 @@ async function readCodexRateLimits(
     return abortedCodexRateLimitResult()
   }
   if (authPresence !== 'present') {
-    return codexUnavailable(
-      codexAuthPresenceFailureMessage(authPresence),
-      authPresence === 'absent' ? 'unavailable' : 'error'
-    )
+    const message = codexAuthPresenceFailureMessage(authPresence)
+    return authPresence === 'absent'
+      ? {
+          ...codexUnavailable(message, 'unavailable'),
+          usageMetadata: { failureKind: 'missing-credentials' }
+        }
+      : codexUnavailable(message, 'error')
   }
 
   if (options?.backendUsageOnly) {

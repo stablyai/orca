@@ -39,15 +39,29 @@ export function isCodexAuthError(error: string | null | undefined): boolean {
 /** A Codex usage failure that only signing in to the same account again can fix. */
 export function isCodexUsageSignInRequired(limits: {
   provider: string
+  status?: string
   error: string | null
   usageMetadata?: { failureKind?: string; unverifiableOwner?: boolean }
 }): boolean {
   const { error, usageMetadata } = limits
-  if (limits.provider !== 'codex' || !error || usageMetadata?.unverifiableOwner) {
+  if (limits.provider !== 'codex' || usageMetadata?.unverifiableOwner) {
+    return false
+  }
+  if (limits.status && limits.status !== 'error' && limits.status !== 'unavailable') {
     return false
   }
   if (usageMetadata?.failureKind) {
-    return usageMetadata.failureKind === 'stale-token'
+    return (
+      usageMetadata.failureKind === 'missing-credentials' ||
+      usageMetadata.failureKind === 'stale-token'
+    )
+  }
+  // The auth presence probe reports a missing auth.json as unavailable, unlike an RPC rejection.
+  if (/^(?:Codex )?not signed in$/i.test(error?.trim() ?? '')) {
+    return true
+  }
+  if (!error || limits.status === 'unavailable') {
+    return false
   }
   return (
     isCodexAuthError(error) ||

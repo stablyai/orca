@@ -3,9 +3,7 @@ import type React from 'react'
 import { signInToClaudeAccount } from '@/lib/provider-accounts/claude-account-sign-in'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
-import { TriangleAlert } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { AccountCardSignedOut } from './AccountCardSignedOut'
 import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -97,49 +95,12 @@ export function claudeAccountCardSignIn({
     return undefined
   }
   return (
-    <ClaudeAccountCardSignedOut
+    <AccountCardSignedOut
       accountLabel={target.label}
       isSigningIn={signingInId === accountId}
       disabled={disabled || signingInId !== null}
       onSignIn={() => onSignIn(accountId)}
     />
-  )
-}
-
-function ClaudeAccountCardSignedOut({
-  accountLabel,
-  isSigningIn,
-  disabled,
-  onSignIn
-}: {
-  accountLabel: string
-  isSigningIn: boolean
-  disabled: boolean
-  onSignIn: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const message = t(
-    'accounts.claude.usageSignInMessage',
-    'This account needs you to sign in again.'
-  )
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <div role="status" className="flex min-w-0 items-center gap-1.5" title={message}>
-        <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-status-warning-text" />
-        <span className="truncate text-[13px] font-medium">
-          {t('auto.components.status.bar.StatusBar.signedOutAccounts', 'Signed out')}
-        </span>
-        <span className="sr-only">{message}</span>
-      </div>
-      <InlineUsageSignInAction
-        accountLabel={accountLabel}
-        isSigningIn={isSigningIn}
-        disabled={disabled}
-        onSignIn={onSignIn}
-        showBusyLabel
-        filled
-      />
-    </div>
   )
 }
 

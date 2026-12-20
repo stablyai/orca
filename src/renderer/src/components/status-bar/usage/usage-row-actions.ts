@@ -115,7 +115,7 @@ export function canOfferReset(
   }
   if (p.provider === 'codex') {
     return (
-      !(p.status === 'error' && isCodexUsageSignInRequired(p)) &&
+      !isCodexUsageSignInRequired(p) &&
       (p.rateLimitResetCredits?.availableCount ?? 0) > 0 &&
       hasExhaustedUsageWindow(p)
     )

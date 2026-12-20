@@ -71,12 +71,7 @@ export function scopeCodexAuthFailure(
 ): ProviderRateLimits {
   const account = limits.usageMetadata?.authFailureAccount
   // Settings and usage can arrive separately during an account switch.
-  if (
-    account &&
-    account.accountId !== activeAccountId &&
-    limits.status === 'error' &&
-    isCodexUsageSignInRequired(limits)
-  ) {
+  if (account && account.accountId !== activeAccountId && isCodexUsageSignInRequired(limits)) {
     return {
       provider: 'codex',
       session: null,

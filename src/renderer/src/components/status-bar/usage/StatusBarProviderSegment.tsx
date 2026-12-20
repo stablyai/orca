@@ -1,3 +1,4 @@
+import { readingNeedsSignIn } from '../../../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { resolveStatusBarUsageTemplate } from '../../../../../shared/status-bar/status-bar-usage-format'
 import {
@@ -318,6 +319,19 @@ export function ProviderSegment({
       <span className={chipClass} title={measuring ? undefined : title.filter(Boolean).join('\n')}>
         <ProviderIcon provider={provider} size={12} />
         <span>{compact ? chatBilling.short : chatBilling.name}</span>
+      </span>
+    )
+  }
+
+  if (p.usageMetadata?.authFailureAccount && readingNeedsSignIn(p)) {
+    return (
+      <span className={chipClass} title={chipTitle}>
+        <ProviderIcon provider={provider} size={12} />
+        {compact ? (
+          <UsageErrorAlert label={description ?? statusLabel} />
+        ) : (
+          <span className="text-status-warning-text">{statusLabel}</span>
+        )}
       </span>
     )
   }

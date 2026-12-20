@@ -6,6 +6,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { getCodexAccountDisplayDetail } from '../../../../../../shared/agent-accounts/codex-account-display-label'
 import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { signInCodexAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
+import { readingNeedsSignIn } from '../../../../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { isCodexUsageSignInRequired } from '../../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { getCodexAccountAuthWarning } from '../../../../../../shared/agent-accounts/codex/codex-account-auth-warning'
 import {
@@ -79,9 +80,9 @@ export function renderCodexAccountRow(
     : getObservedAccountUsage(codexAccountUsage, { accountId: account.id, ...accountRuntimeView })
   const rowNeedsSignIn =
     needsReauthentication ||
-    (observedReading !== null &&
-      observedReading.status === 'error' &&
-      isCodexUsageSignInRequired(observedReading))
+    (observedReading !== null && isCodexUsageSignInRequired(observedReading))
+  const signedOut =
+    needsReauthentication || (observedReading !== null && readingNeedsSignIn(observedReading))
   const reading = rowNeedsSignIn ? null : observedReading
   const plan = getObservedCodexAccountPlan(codexAccountUsage, account, accountRuntimeView)
   const accountLabel = getManagedAccountPrimaryLabel(account)
@@ -163,20 +164,19 @@ export function renderCodexAccountRow(
       getProviderAccountRuntime(account)
     )
 
-  const selectAccount =
-    rowNeedsSignIn && observedReading?.usageMetadata?.failureKind !== 'stale-token'
-      ? undefined
-      : () => {
-          void runCodexAccountAction(
-            `select:${account.id}`,
-            () =>
-              selectCodexProviderAccount(accountOwner, {
-                accountId: account.id,
-                ...accountRuntimeView
-              }),
-            accountRuntimeView
-          )
-        }
+  const selectAccount = signedOut
+    ? undefined
+    : () => {
+        void runCodexAccountAction(
+          `select:${account.id}`,
+          () =>
+            selectCodexProviderAccount(accountOwner, {
+              accountId: account.id,
+              ...accountRuntimeView
+            }),
+          accountRuntimeView
+        )
+      }
 
   return (
     <AccountCard
@@ -203,9 +203,16 @@ export function renderCodexAccountRow(
       label={identity}
       selecting={codexAction === `select:${account.id}`}
       tags={
-        accountRuntimeView.runtime === 'wsl' ? (
-          <AccountCardTag tone="runtime">{runtimeLabel}</AccountCardTag>
-        ) : undefined
+        <>
+          {accountRuntimeView.runtime === 'wsl' ? (
+            <AccountCardTag tone="runtime">{runtimeLabel}</AccountCardTag>
+          ) : null}
+          {signedOut && !needsReauthentication ? (
+            <AccountCardTag tone="attention">
+              {t('accounts.codex.usageSignInLabel', 'Signed out')}
+            </AccountCardTag>
+          ) : null}
+        </>
       }
       active={isActive}
       paused={isPaused}

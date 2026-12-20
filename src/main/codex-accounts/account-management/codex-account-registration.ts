@@ -159,7 +159,10 @@ export class CodexAccountRegistration {
       this.dependencies.runtimeHome.clearLastWrittenAuthJson(accountId)
       this.dependencies.runtimeHome.syncForCurrentSelection(accountTarget)
     } finally {
-      // Reauthentication can change identity, so refresh quota without reusing the old account cache.
+      // The selection refresh only replaces the active reading. Drop the repaired login's old failure too.
+      if (!activateAfterLogin && selectedAccountId !== accountId) {
+        this.dependencies.rateLimits.evictInactiveCodexCache(accountId)
+      }
       this.startQuotaRefresh(undefined, accountTarget)
     }
     return this.dependencies.selection.snapshot()

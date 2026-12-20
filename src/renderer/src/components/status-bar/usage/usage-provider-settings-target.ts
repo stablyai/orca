@@ -37,10 +37,15 @@ export function getUsageProviderAccountsSectionId(
 /** Whether a signed-out usage row is a Sign in shortcut to Settings instead of the provider's menu. */
 export function usageRowSignInOpensSettings(
   provider: ProviderRateLimits['provider'],
-  settings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId' | 'claudeManagedAccounts'> | null
+  settings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId' | 'claudeManagedAccounts'> | null,
+  localCodex: ProviderRateLimits | null
 ): boolean {
   if (getUsageProviderAccountsSectionId(provider) === null) {
     return false
+  }
+  // Only a failure attributed to a saved account can offer inline Codex sign-in.
+  if (provider === 'codex') {
+    return !localCodex?.usageMetadata?.authFailureAccount
   }
   // Saved local Claude accounts offer inline sign-in; remote rosters are absent from local settings and keep the shortcut.
   return !(
