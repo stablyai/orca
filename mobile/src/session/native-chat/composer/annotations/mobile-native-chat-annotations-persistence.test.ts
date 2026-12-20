@@ -235,11 +235,9 @@ describe('isolated versioned annotation persistence (legacy & device store)', ()
     // Simulate an older (merge-base) client reading and rewriting the main draft row (dropping pureTab & any unknown keys).
     const mainKey = workspaceScopedKey('orca:terminalDrafts:', hostId, worktreeId)
     const olderMainRaw = await memoryStorage.getItem(mainKey)
-    const olderMainParsed = JSON.parse(olderMainRaw ?? '{}') as {
-      chatDrafts?: Record<string, Record<string, unknown>>
-    }
-    expect(olderMainParsed.chatDrafts?.['tab-pure']).toBeUndefined()
-    expect(olderMainParsed.chatDrafts?.['tab-mixed']?.annotations).toBeUndefined()
+    const olderMainParsed: unknown = JSON.parse(olderMainRaw ?? '{}')
+    expect(olderMainParsed).not.toHaveProperty('chatDrafts.tab-pure')
+    expect(olderMainParsed).not.toHaveProperty('chatDrafts.tab-mixed.annotations')
     await memoryStorage.setItem(
       mainKey,
       JSON.stringify({

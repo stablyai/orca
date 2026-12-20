@@ -138,7 +138,7 @@ vi.mock('../field/MobileNativeChatComposerPromptSuggestionSurface', () => ({
       value={value}
       ref={(el) => {
         if (ref && typeof ref === 'object' && 'current' in ref) {
-          ;(ref as { current: { focus: () => void } | null }).current = el
+          ref.current = el
             ? {
                 focus: () => {
                   mainFocusSpy()
@@ -187,9 +187,11 @@ import {
   setMobileNativeChatDraftText,
   useMobileNativeChatDraft
 } from '../drafts/mobile-native-chat-draft-store'
-import { readMobileNativeChatDraftInputs } from '../drafts/mobile-native-chat-draft-inputs'
+import {
+  mobileNativeChatDraftDestination,
+  readMobileNativeChatDraftInputs
+} from '../drafts/mobile-native-chat-draft-inputs'
 import { beginMobileNativeChatInFlightSend } from '../delivery/mobile-native-chat-in-flight-sends'
-import { mobileNativeChatDraftDestination } from '../drafts/mobile-native-chat-draft-inputs'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
 
 const roots: Root[] = []
@@ -362,9 +364,8 @@ describe('MobileNativeChatAnnotations end-to-end flow', () => {
     // Step 3: Open review sheet, edit #2, add a 3rd then delete #1, and Send all.
     click(container.querySelector('[data-testid="annotations-tray-open"]'))
     expect(container.querySelector('[data-testid="annotations-review-sheet"]')).not.toBeNull()
-    const footer = container.querySelector('[data-testid="annotations-sheet-footer"]')
-    expect(footer).not.toBeNull()
-    expect((footer as HTMLElement).style.paddingBottom).toBe('50px')
+    const footer = container.querySelector<HTMLElement>('[data-testid="annotations-sheet-footer"]')
+    expect(footer?.style.paddingBottom).toBe('50px')
     expect(container.querySelector('[data-testid="annotation-item-0"]')?.textContent).toContain(
       'Verify no table locks.'
     )
@@ -662,9 +663,7 @@ describe('MobileNativeChatAnnotations end-to-end flow', () => {
       click(container.querySelector('[data-testid="annotation-edit-0"]'))
       // Review drawer closing for Edit must not trigger Keyboard.dismiss().
       expect(keyboardDismiss).not.toHaveBeenCalled()
-      const editInput = container.querySelector(
-        '[data-testid="annotation-editor-input"]'
-      ) as HTMLElement | null
+      const editInput = container.querySelector('[data-testid="annotation-editor-input"]')
       expect(editInput).not.toBeNull()
       expect(document.activeElement).toBe(editInput)
 

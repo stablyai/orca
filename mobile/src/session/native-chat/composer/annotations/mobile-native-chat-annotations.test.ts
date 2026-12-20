@@ -241,15 +241,10 @@ describe('saved draft parsing, persistence retention, and command exemption', ()
       queued: []
     })
     expect(mainDraft).not.toBeNull()
-    const encodedMain = savedDraftsValue(new Map([['tab-1', mainDraft!]])) as {
-      chatDrafts: Record<string, Record<string, unknown>>
-    }
-    expect('annotations' in encodedMain.chatDrafts['tab-1']!).toBe(false)
-    const persistedInFlight = (
-      encodedMain.chatDrafts['tab-1']!.inFlight as Record<string, unknown>[]
-    )[0]!
-    expect('annotations' in persistedInFlight).toBe(false)
-    expect('composerText' in persistedInFlight).toBe(false)
+    const encodedMain = savedDraftsValue(new Map([['tab-1', mainDraft!]]))
+    expect(encodedMain).not.toHaveProperty('chatDrafts.tab-1.annotations')
+    expect(encodedMain).not.toHaveProperty('chatDrafts.tab-1.inFlight.0.annotations')
+    expect(encodedMain).not.toHaveProperty('chatDrafts.tab-1.inFlight.0.composerText')
 
     const emptyMain: MobileNativeChatSavedDraft = {
       text: '',

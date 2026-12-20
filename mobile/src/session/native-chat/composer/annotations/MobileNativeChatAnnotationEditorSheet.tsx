@@ -188,16 +188,14 @@ function AnnotationEditorBody({
           textAlignVertical="top"
           style={styles.input}
           onKeyPress={(event) => {
-            const nativeEvent = event.nativeEvent as {
-              key?: string
-              metaKey?: boolean
-              ctrlKey?: boolean
-              isComposing?: boolean
-            }
+            const { nativeEvent } = event
+            const modified =
+              ('metaKey' in nativeEvent && nativeEvent.metaKey === true) ||
+              ('ctrlKey' in nativeEvent && nativeEvent.ctrlKey === true)
             if (
               nativeEvent.key === 'Enter' &&
-              (nativeEvent.metaKey || nativeEvent.ctrlKey) &&
-              !nativeEvent.isComposing
+              modified &&
+              !('isComposing' in nativeEvent && nativeEvent.isComposing)
             ) {
               event.preventDefault?.()
               handleSave()
