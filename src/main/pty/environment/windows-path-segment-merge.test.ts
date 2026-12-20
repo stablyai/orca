@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { mergeWindowsPathSegments } from './windows-path-segment-merge'
 import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 
@@ -54,4 +54,49 @@ it('scrubs inherited and Registry shims before fitting without consuming cleanup
   expect(env.Path.length).toBe(30_720)
   expect(env.KEEP).toBe('yes')
   expect(source.ORCA_ATTRIBUTION_SHIM_DIR).toBe(custom)
+})
+
+it('recovers only its own budget-discarded seeds while respecting later PATH and Registry edits', () => {
+  vi.stubEnv('FNM_DIR', 'C:\\orca-test-fnm')
+  try {
+    const seed = join('C:\\orca-test-fnm', 'aliases', 'default')
+    const saved = ['C:\\base', 'x'.repeat(30_592)]
+    const base = saved.join(';')
+    const oversized = [...saved, `C:\\temporary\\${'x'.repeat(180)}`]
+    const initial = `${base};${seed}`
+    const cold = { PATH: `${seed};${oversized.join(';')}` }
+    mergeWindowsPathSegments(cold, [], 'win32', {})
+    expect(cold.PATH).toBe(`${seed};${base}`)
+    const env = { PATH: initial }
+    mergeWindowsPathSegments(env, oversized, 'win32', {})
+    expect(env.PATH).toBe(base)
+    const unrelated = { ...env }
+    mergeWindowsPathSegments(env, oversized, 'win32', {})
+    expect(env.PATH).toBe(base)
+    mergeWindowsPathSegments(unrelated, saved, 'win32', env)
+    expect(unrelated.PATH).toBe(base)
+    mergeWindowsPathSegments(env, saved, 'win32', {})
+    expect(env.PATH).toBe(initial)
+    const child = { ...env }
+    expect(boundWindowsPathEnv(child, { platform: 'win32' })).toBe(false)
+
+    env.PATH = base
+    mergeWindowsPathSegments(env, saved, 'win32', {})
+    expect(env.PATH).toBe(base)
+    const edited = { PATH: initial }
+    mergeWindowsPathSegments(edited, oversized, 'win32', {})
+    edited.PATH += ';C:\\explicit'
+    mergeWindowsPathSegments(edited, saved, 'win32', {})
+    expect(edited.PATH).toBe(`C:\\explicit;${base}`)
+
+    for (const spelling of [seed, `"${seed.replaceAll('\\', '/').toUpperCase()}/"`]) {
+      const registryOwned = { PATH: initial }
+      mergeWindowsPathSegments(registryOwned, oversized, 'win32', {})
+      mergeWindowsPathSegments(registryOwned, [...oversized, spelling], 'win32', {})
+      mergeWindowsPathSegments(registryOwned, saved, 'win32', {})
+      expect(registryOwned.PATH).toBe(base)
+    }
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })
