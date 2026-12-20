@@ -274,11 +274,8 @@ it('uses the effective IPC pin despite foreign HOME, ADC and a competing launch 
     createdAt: 1,
     updatedAt: 1
   }
-  writeFileSync(
-    join(dir, 'antigravity-profiles', '.accounts.json'),
-    JSON.stringify({ revision: '1', selectedAccountId: null, accounts: [account] }),
-    { mode: 0o600 }
-  )
+  const data = JSON.stringify({ revision: '1', selectedAccountId: null, accounts: [account] })
+  writeFileSync(join(dir, 'antigravity-profiles', '.accounts.json'), data, { mode: 0o600 })
   const deps = {
     ...makeRuntimePtySpawnTestDeps(),
     getSettings: () => ({ ...getDefaultSettings(dir), agentWorkspaceTrustEnabled: true }),
@@ -308,12 +305,10 @@ it('uses the effective IPC pin despite foreign HOME, ADC and a competing launch 
   expect(ctx.launchCommand).toContain('id:acct-b')
   expect(ctx.antigravityLaunchAccountId).toBe('acct-b')
   expect(await agyTerminalIsForeign(PANE_KEY)).toBe(false)
-  expect(JSON.parse(readFileSync(join(app, 'settings.json'), 'utf8')).trustedWorkspaces).toEqual([
-    ws
-  ])
-  expect(() => readFileSync(join(dir, '.gemini', 'antigravity-cli', 'settings.json'))).toThrow(
-    /ENOENT/
-  )
+  const settings = JSON.parse(readFileSync(join(app, 'settings.json'), 'utf8'))
+  expect(settings.trustedWorkspaces).toEqual([ws])
+  const external = join(dir, '.gemini', 'antigravity-cli', 'settings.json')
+  expect(() => readFileSync(external)).toThrow(/ENOENT/)
 })
 
 it('restores only the matching managed incarnation after a competing plan', async () => {
@@ -335,12 +330,8 @@ it('restores only the matching managed incarnation after a competing plan', asyn
   expect(peekTerminalPaneAccount(PTY_ID)).toMatchObject({ provider: 'antigravity', accountId: 'b' })
   for (const incarnationId of ['other', 'new']) {
     const result = { id: PTY_ID, isReattach: true, incarnationId }
-    publishSpawnAccount(
-      { ...state, result, antigravityLaunchAccountId: 'c' },
-      PANE_KEY,
-      false,
-      route
-    )
+    const reattach = { ...state, result, antigravityLaunchAccountId: 'c' }
+    publishSpawnAccount(reattach, PANE_KEY, false, route)
   }
   expect(noted).toEqual(['b', 'b'])
 })

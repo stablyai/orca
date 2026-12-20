@@ -4,10 +4,8 @@ import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-pro
 import assert from 'node:assert/strict'
 import { profileAccounts } from './antigravity-profile-accounts'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { agyHomeCanAuthWithoutGoogleLogin } from '../agy-non-google-auth'
-import { agyDiscoveryHomeArgs } from '../agy-discovery-home'
-import { decodeUtf8CredentialBytes } from '../native-file-credential-stage'
 import * as credentials from '../native-credential-codec'
+import { decodeUtf8CredentialBytes } from '../native-file-credential-stage'
 import { privateEntry, readPrivateBytes } from '../antigravity-private-file'
 import { pinAgyWorkerPath } from './agy-worker-path'
 import { antigravityUserHome } from '../antigravity-chat-user-skills'
@@ -230,8 +228,9 @@ export async function resolveAgyProfileLaunch(
 const avatarIdentity = (profile: string) =>
   Promise.all([profile, antigravityProfileAppDataDir(profile)].map(profileDirectoryIdentity))
 
+type Login = credentials.AntigravityNativeCredential
 export async function resolveAgyAvatarSource(
-  readSystem: (home: string) => Promise<credentials.AntigravityNativeCredential | null>,
+  system: (user: string, folder: string, env: NodeJS.ProcessEnv) => Promise<Login | undefined>,
   launch: Awaited<ReturnType<typeof resolveAgyProfileLaunch>> | null,
   inherited: NodeJS.ProcessEnv = process.env,
   signal?: AbortSignal
@@ -252,13 +251,13 @@ export async function resolveAgyAvatarSource(
     assert(result.status === 'supported')
     program = result.binaryPath
   }
-  return async function stage(folder: string, args: string[]) {
+  return async function stage(folder: string, args: string[], runId: string) {
     const home = join(folder, '.gemini')
-    const auth: NodeJS.ProcessEnv = { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
-    auth.GEMINI_HOME = home
+    const auth: NodeJS.ProcessEnv = { GEMINI_HOME: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
     const target = join(home, app)
     const put = (name: string, bytes: Buffer | string) =>
       writeFile(join(target, name), bytes, { mode: 0o600, flag: 'wx' })
+    await mkdir(target, { recursive: true, mode: 0o700 })
     let login
     if (profile) {
       await check()
@@ -276,18 +275,12 @@ export async function resolveAgyAvatarSource(
       login = credentials.parseAntigravityNativeCredential(decodeUtf8CredentialBytes(token))
       assert.equal(login.unified, unified)
       await check()
-      await mkdir(target, { recursive: true, mode: 0o700 })
       await put('installation_id', id)
       if (settings) {
         await put('settings.json', settings)
       }
     } else {
-      // Request only configuration from discovery. Never let it select a disk token.
-      await agyDiscoveryHomeArgs(folder, join(userHome, '.gemini'), { env: { AGY_ADC_AUTH: '1' } })
-      if (!(await agyHomeCanAuthWithoutGoogleLogin(folder, env))) {
-        login = await readSystem(userHome)
-        assert(login)
-      }
+      login = await system(userHome, folder, env)
     }
     if (login) {
       auth.AGY_UNIFIED_LOGIN = String(login.unified)
@@ -296,8 +289,10 @@ export async function resolveAgyAvatarSource(
         await put(ANTIGRAVITY_UNIFIED_SESSION_FILE, '')
       }
     }
+    const homeId = await profileDirectoryIdentity(home)
+    const current = (path: string) => profileDirectoryIdentity(path).catch(() => null)
     return {
-      home,
+      valid: async () => (await current(folder)) === runId && (await current(home)) === homeId,
       program,
       args: ['--gemini_dir', home, '--app_data_dir', app, ...args],
       env: overlayEnvironmentVariables(env, auth, process.platform)

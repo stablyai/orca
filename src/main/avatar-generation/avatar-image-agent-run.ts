@@ -23,12 +23,14 @@ import {
   readOwnedAntigravityAvatarImage
 } from './antigravity-avatar-conversation-cleanup'
 import {
-  resolveVerifiedAntigravityRoots,
+  resolveVerifiedAntigravityRoots as roots,
+  resolveContainedAntigravityConversationDir as conversation,
   ownedAntigravityConversationIds,
   snapshotAntigravityPreRun,
   type AntigravityPreRunSnapshot
 } from './antigravity-avatar-conversation-containment'
 import {
+  containedAvatarImagesIn,
   containedAvatarImagesInDirectory,
   isStrictDescendant,
   readContainedAvatarImage
@@ -42,8 +44,7 @@ import {
 } from './avatar-image-agent-output'
 
 import { agentArgs, PROMPT_FILE } from './avatar-image-agent-args'
-import { readSystemAgyLogin } from '../antigravity/native-account-host'
-import { privateFile } from '../antigravity/profiles/antigravity-history-destination'
+import { systemAvatarInputs, readIsolatedAvatar } from '../antigravity/native-account-host'
 import { agyDiscoveryFolder } from '../antigravity/agy-discovery-home'
 import { resolveAgyAvatarSource } from '../antigravity/profiles/agy-profile-launch'
 import { profileDirectoryIdentity as directoryId } from '../antigravity/profiles/antigravity-profile-paths'
@@ -118,13 +119,21 @@ async function readGeneratedImage(
   }
   if (agent === 'antigravity') {
     if (antigravitySnapshot?.ok && agyProfileRoutingEnabled()) {
-      const brain = (await resolveVerifiedAntigravityRoots(antigravitySnapshot))?.brain
-      assert(brain)
+      const start = antigravitySnapshot.startedAtMs
+      const root = (await roots(antigravitySnapshot))?.brain
+      assert(root)
       for (const id of antigravityOwnedIds) {
-        for (const file of await containedAvatarImagesInDirectory(join(brain.realPath, id))) {
-          assert(await privateFile(file.path))
+        const dir = await conversation(root.realPath, id, start)
+        for (const file of dir ? await containedAvatarImagesIn(dir.realPath, start) : []) {
+          const image = await readIsolatedAvatar(file).catch(() => null)
+          if (image) {
+            assert.deepEqual((await roots(antigravitySnapshot))?.brain, root)
+            assert.deepEqual(await conversation(root.realPath, id, start), dir)
+            return image
+          }
         }
       }
+      return null
     }
     return antigravitySnapshot
       ? readOwnedAntigravityAvatarImage(antigravitySnapshot, antigravityOwnedIds)
@@ -153,8 +162,7 @@ export async function runAvatarImageAgent(input: {
     return { ok: false, error: 'canceled' }
   }
   const cwd = await mkdtemp(join(tmpdir(), 'orca-avatar-'))
-  let run: Awaited<ReturnType<typeof agyDiscoveryFolder>> | undefined
-  let runId: string | undefined
+  let run, runId, managed
   let cleanup: string[] = []
   let antigravitySnapshot: AntigravityPreRunSnapshot | null = null
   let antigravityOwnedIds: string[] = []
@@ -164,22 +172,14 @@ export async function runAvatarImageAgent(input: {
       await writeFile(join(cwd, PROMPT_FILE), prompt, 'utf-8')
     }
     const args = agentArgs(agent, cwd, prompt)
-    let managed
     if (agent === 'antigravity') {
       try {
         if (agyProfileRoutingEnabled()) {
           const resolved = await managedAgyHeadlessLaunch('agy', args, env, signal)
-          const stage = await resolveAgyAvatarSource(readSystemAgyLogin, resolved, env, signal)
+          const stage = await resolveAgyAvatarSource(systemAvatarInputs, resolved, env, signal)
           run = await agyDiscoveryFolder(getProfileUserDataPath())
           runId = await directoryId(run.path)
-          const { home, ...launch } = await stage(run.path, args)
-          const homeId = await directoryId(home)
-          managed = {
-            valid: async () =>
-              (await directoryId(run!.path).catch(() => null)) === runId &&
-              (await directoryId(home).catch(() => null)) === homeId,
-            ...launch
-          }
+          managed = await stage(run.path, args, runId)
         }
       } catch {
         return { ok: false, error: signal.aborted ? 'canceled' : 'failed' }
@@ -293,7 +293,7 @@ export async function runAvatarImageAgent(input: {
       antigravitySnapshot,
       antigravityOwnedIds
     ).catch(() => null)
-    if (image) {
+    if (image && (!managed || (await managed.valid()))) {
       return { ok: true, image }
     }
     const errorText = `${agentErrorText(exit.stdout)}\n${exit.stderr}`

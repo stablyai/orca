@@ -30,7 +30,7 @@ function deleteEnvKeys(
 }
 
 function mergeLaunchEnv(
-  args: TerminalLaunch,
+  args: Parameters<typeof prepareAntigravityAccountForTerminalLaunch>[0],
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = args.envIsComplete ? {} : { ...process.env }
@@ -201,7 +201,9 @@ export async function restoreSelectedAntigravityAccount(
   return login
 }
 
-type TerminalLaunch = {
+/** Terminal launch path: records pane authority and restores the selected account on a best-effort
+ *  basis, matching chats so account state never aborts terminal spawn. */
+export async function prepareAntigravityAccountForTerminalLaunch(args: {
   launchAgent?: string
   command?: string
   connectionId?: string | null
@@ -211,13 +213,7 @@ type TerminalLaunch = {
   envToDelete?: readonly string[]
   inlineEnv?: NodeJS.ProcessEnv
   resolvedRoute?: AgyTerminalRoute
-}
-
-/** Terminal launch path: records pane authority and restores the selected account on a best-effort
- *  basis, matching chats so account state never aborts terminal spawn. */
-export async function prepareAntigravityAccountForTerminalLaunch(
-  args: TerminalLaunch
-): Promise<AgyPreparedLogin | { foreign: true } | undefined> {
+}): Promise<AgyPreparedLogin | { foreign: true } | undefined> {
   // Client snapshots never select accounts for a relay or a client-selected distro.
   if (args.connectionId || args.isWsl) {
     return undefined
@@ -292,13 +288,19 @@ export function antigravityTerminalAccountNotice(
 }
 
 /** Runs terminal Antigravity preparation once during spawn assembly and marks local handoff. */
-export async function prepareAntigravityAccountForSpawnOptions(
-  args: TerminalLaunch & {
-    isDaemonHostSpawn: boolean
-    spawnOptions: { antigravityAccountPrepared?: true }
-    onAccountPrepared?: (accountId: string, selectionRevision: number) => void
-  }
-): Promise<AntigravityTerminalAccountNotice | undefined> {
+export async function prepareAntigravityAccountForSpawnOptions(args: {
+  launchAgent?: string
+  command?: string
+  connectionId?: string | null
+  isWsl?: boolean
+  env?: NodeJS.ProcessEnv
+  envToDelete?: readonly string[]
+  inlineEnv?: NodeJS.ProcessEnv
+  resolvedRoute?: AgyTerminalRoute
+  isDaemonHostSpawn: boolean
+  spawnOptions: { antigravityAccountPrepared?: true }
+  onAccountPrepared?: (accountId: string, selectionRevision: number) => void
+}): Promise<AntigravityTerminalAccountNotice | undefined> {
   const prepared = await prepareAntigravityAccountForTerminalLaunch(args)
   if (!args.connectionId && !args.isDaemonHostSpawn) {
     args.spawnOptions.antigravityAccountPrepared = true

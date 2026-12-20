@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_BOT_AVATAR_SOURCE_BYTES } from '../../shared/bot-avatar'
+import * as images from './avatar-image-file-read'
 import * as gate from '../../shared/shell/launch/agents/agy-shell-function'
 import { antigravityConversationIds } from './avatar-image-agent-output'
 import { credential } from '../antigravity/native-account-test-fixtures'
@@ -479,9 +480,9 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
     profileDir = managed ? join(home, 'antigravity-profiles', 'a') : undefined
     const app = join(profileDir ?? join(home, '.gemini'), 'antigravity-cli')
     await mkdir(app, { recursive: true, mode: 0o700 })
-    profileIdentity = profileDir
-      ? await Promise.all([profileDir, app].map(profileDirectoryIdentity))
-      : undefined
+    if (profileDir) {
+      profileIdentity = await Promise.all([profileDir, app].map(profileDirectoryIdentity))
+    }
     readLogin.mockResolvedValue({ contents: credential('a'), unified: false })
     await writeFile(join(app, 'installation_id'), id, { mode: 0o600 })
     const token = join(app, 'antigravity-oauth-token')
@@ -516,15 +517,27 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
     readLogin.mockResolvedValue(null)
     expect(await run()).toEqual({ ok: false, error: 'failed' })
   })
-  it('rejects an external hard link in an owned conversation', async () => {
+  it('rejects oversized custom settings before staging settings or a login', async () => {
     const { run, app } = await isolated()
+    const path = await makeTempDir('avatar-stage-')
+    vi.spyOn(discovery, 'agyDiscoveryFolder').mockResolvedValue({ path, remove: async () => {} })
+    await writeFile(join(app, 'settings.json'), '{"modelProvider":"custom"}'.padEnd(1048577))
+    expect(await run()).toEqual({ ok: false, error: 'failed' })
+    expect(readdirSync(join(path, '.gemini', 'antigravity-cli'))).toEqual([])
+  })
+  it('rejects a hard link arriving as the owned images are listed', async () => {
+    const { run, app } = await isolated()
+    const external = join(app, 'external.png')
+    await writeFile(external, PNG_BYTES)
     nextRunAction = async ({ env }) => {
-      const { brainDir } = await seedConversation(join(env!.GEMINI_HOME!, 'antigravity-cli'), id)
-      const external = join(app, 'x.png')
-      await writeFile(external, PNG_BYTES)
-      linkSync(external, join(brainDir, 'avatar.png'))
+      await seedConversation(join(env!.GEMINI_HOME!, 'antigravity-cli'), id)
       return { stdout: agyResultLine(id) }
     }
+    const { containedAvatarImagesIn: list } = images
+    vi.spyOn(images, 'containedAvatarImagesIn').mockImplementationOnce((dir, start) => {
+      linkSync(external, join(dir, 'avatar.png'))
+      return list(dir, start)
+    })
     expect(await run()).toEqual({ ok: false, error: 'no-image' })
   })
   it('cleans up after failure and cancellation', async () => {
