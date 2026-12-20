@@ -75,6 +75,7 @@ export function BunAotRuntimeExperimentalSetting({
   }
 
   const enabled = settings.experimentalBunAotRuntime === true
+  const activeInSession = status?.activeInSession ?? runtimeApi.activeInSession === true
   const isBusy =
     status?.state === 'downloading' || status?.state === 'stalled' || status?.state === 'verifying'
   const progressPercent =
@@ -106,7 +107,7 @@ export function BunAotRuntimeExperimentalSetting({
       return
     }
     await updateSettings({ experimentalBunAotRuntime: false })
-    if (status?.activeInSession) {
+    if (activeInSession) {
       setDialogMode('disable')
       setDialogOpen(true)
     }
@@ -132,8 +133,7 @@ export function BunAotRuntimeExperimentalSetting({
   }
 
   const restartPending =
-    (enabled && !status?.activeInSession && status?.state === 'ready') ||
-    (!enabled && status?.activeInSession === true)
+    (enabled && !activeInSession && status?.state === 'ready') || (!enabled && activeInSession)
 
   return (
     <>
@@ -156,7 +156,7 @@ export function BunAotRuntimeExperimentalSetting({
                 'Download Bun AOT (~88 MB) to start background helpers faster and use less memory. Restart to apply. Turn off to switch back to Electron.'
               )}
             </p>
-            {status?.activeInSession ? (
+            {activeInSession ? (
               <p className="text-xs text-status-success">
                 {t('settings.experimental.bunAotRuntime.active', 'Active in this session.')}
               </p>

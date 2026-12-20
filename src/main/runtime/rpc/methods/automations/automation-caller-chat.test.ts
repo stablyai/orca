@@ -78,6 +78,7 @@ it('saves a caller-bound wait by the stable chat ID using only keyed record read
       getRuntimeId: () => 'test-runtime',
       ensureStructuredAgentSessionHost: async () => {},
       getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db,
       getExternalConversationSeam: () => ({
         conversationTurn: (_host: unknown, id: string) => id === CLEARED_THREAD
       }),

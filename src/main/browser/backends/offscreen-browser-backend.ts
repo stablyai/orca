@@ -7,7 +7,6 @@ import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
 import type { AgentBrowserBridge } from '../agent-browser/agent-browser-bridge'
 import { BrowserError } from '../browser-error'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
-import { whenBrowserExtensionsStartFor } from '../extensions/profile-sessions/browser-extension-page-start'
 import type { ServeBrowserPageState } from '../../runtime/browser/headless/serve-browser-tab-layout'
 import {
   abortAllOffscreenUnloadProbes,
@@ -23,8 +22,8 @@ import {
   createOffscreenPageWindow,
   endDebuggerSessions,
   joinPendingOffscreenCreate,
-  needsOffscreenSessionInit,
   observeOffscreenPageNavigation,
+  prepareOffscreenProfile,
   resolveOffscreenCreateProfile,
   schedulePendingOffscreenCreate,
   startOffscreenPageLoad,
@@ -68,17 +67,21 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     )
   }
 
-  async createTab(params: BrowserBackendCreateTab): Promise<{ browserPageId: string }> {
+  private assertCanCreate(browserPageId: string): void {
     if (this.shutdownStarted) {
       throw new Error('Offscreen browser backend is shutting down')
     }
-    const browserPageId = params.browserPageId ?? randomUUID()
     if (this.windowsByPageId.has(browserPageId)) {
       throw new Error(`Browser page ${browserPageId} already exists`)
     }
+  }
+
+  async createTab(params: BrowserBackendCreateTab): Promise<{ browserPageId: string }> {
+    const browserPageId = params.browserPageId ?? randomUUID()
+    this.assertCanCreate(browserPageId)
     const profile = resolveOffscreenCreateProfile(params.profileId)
     const identity = {
-      partition: profile.partition,
+      profile,
       worktreeId: params.worktreeId,
       url: params.url
     }
@@ -86,20 +89,11 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     if (joined) {
       return joined
     }
-    // Only yield when the target profile actually needs lazy initialization; already-ready profiles stay atomic.
-    if (needsOffscreenSessionInit(profile.partition)) {
-      return schedulePendingOffscreenCreate(this.pendingCreates, browserPageId, identity, () => {
-        if (this.shutdownStarted) {
-          throw new Error('Offscreen browser backend is shutting down')
-        }
-        if (this.windowsByPageId.has(browserPageId)) {
-          throw new Error(`Browser page ${browserPageId} already exists`)
-        }
-        const current = resolveOffscreenCreateProfile(params.profileId, profile.partition)
-        return this.createTabSynchronously(browserPageId, params, current)
-      })
-    }
-    return this.createTabSynchronously(browserPageId, params, profile)
+    return schedulePendingOffscreenCreate(this.pendingCreates, browserPageId, identity, () => {
+      this.assertCanCreate(browserPageId)
+      const current = resolveOffscreenCreateProfile(profile.id, profile.partition)
+      return this.createTabSynchronously(browserPageId, params, current)
+    })
   }
 
   private createTabSynchronously(
@@ -107,12 +101,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     params: BrowserBackendCreateTab,
     profile: BrowserSessionProfile
   ): { browserPageId: string } {
-    const { partition } = profile
-    // A server page starts its profile's extensions, as a desktop tab does.
-    browserSessionRegistry.attachExtensions(profile.id)
-    const extensionsReady = whenBrowserExtensionsStartFor(profile.id)
-
-    const win = createOffscreenPageWindow(partition)
+    const win = createOffscreenPageWindow(profile.partition)
     this.windowsByPageId.set(browserPageId, win)
     requestedUrlByWindow.set(win, params.url)
 
@@ -165,7 +154,6 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       win,
       requestedUrl: params.url,
       freed,
-      extensionsReady,
       requestedUrlByWindow
     })
 
@@ -181,22 +169,37 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     if (!targetProfile) {
       throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
     }
-    // Only yield when the target profile actually needs lazy initialization; always revalidate before handoff.
-    if (needsOffscreenSessionInit(targetProfile.partition)) {
-      await browserSessionRegistry.ensureSessionInitialized?.(targetProfile.partition)
+    const contents = win.webContents
+    const closed = Promise.withResolvers<never>()
+    const cancel = (): void => closed.reject(new Error(`Browser page ${browserPageId} was closed`))
+    contents.once('destroyed', cancel)
+    try {
+      await prepareOffscreenProfile(targetProfile, closed, () =>
+        this.switchTabProfile(browserPageId, win, targetProfile)
+      )
+    } finally {
+      contents.off('destroyed', cancel)
     }
+  }
+
+  private async switchTabProfile(
+    browserPageId: string,
+    win: BrowserWindow,
+    targetProfile: BrowserSessionProfile
+  ): Promise<void> {
+    const contents = win.webContents
     assertOffscreenProfileSwitchValid({
       shutdownStarted: this.shutdownStarted,
       browserPageId,
       expectedWin: win,
       currentWin: this.windowsByPageId.get(browserPageId),
-      profileId,
+      profileId: targetProfile.id,
       expectedPartition: targetProfile.partition
     })
-    const previousWebContentsId = win.webContents.id
+    const previousWebContentsId = contents.id
     const worktreeId = this.browserManager.getWorktreeIdForTab(browserPageId)
-    // A page still holding its first load for extensions has no URL yet.
-    const url = win.webContents.getURL() || (requestedUrlByWindow.get(win) ?? '')
+    // A page whose first load hasn't committed has no URL yet.
+    const url = contents.getURL() || (requestedUrlByWindow.get(win) ?? '')
     // Hand the id over in one synchronous step so no command finds the page missing in between.
     abortOffscreenUnloadProbe(this.unloadProbes, browserPageId)
     this.windowsByPageId.delete(browserPageId)
@@ -206,7 +209,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       // Synchronous handoff guarantees getWebContentsId sees the new guest even if a proxy retry failed.
       this.createTabSynchronously(
         browserPageId,
-        { browserPageId, url, worktreeId, profileId },
+        { browserPageId, url, worktreeId, profileId: targetProfile.id },
         targetProfile
       )
       const nextWebContentsId = this.getWebContentsId(browserPageId)
