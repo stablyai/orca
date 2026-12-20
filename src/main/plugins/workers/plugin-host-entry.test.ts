@@ -94,6 +94,75 @@ export default function activate() {
 }
 `
 
+const WINDOWS_HIDE_PLUGIN = `
+import { spawn, spawnSync, exec, execSync, execFile, execFileSync, fork } from 'node:child_process'
+import { tracingChannel } from 'node:diagnostics_channel'
+import { writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+
+const require = createRequire(import.meta.url)
+const cjsChildProcess = require('child_process')
+const execAsync = promisify(exec)
+const execFileAsync = promisify(execFile)
+
+export default async function activate() {
+  const seen = []
+  const channel = tracingChannel('child_process.spawn').start
+  const onStart = (message) => {
+    seen.push({ file: message.options.file, windowsHide: message.options.windowsHide })
+  }
+  channel.subscribe(onStart)
+  try {
+    const exe = process.execPath
+    const okArgs = ['-e', 'process.stdout.write("ok")']
+    await new Promise((resolve) => {
+      const child = spawn(exe, okArgs, { stdio: 'ignore' })
+      child.once('exit', resolve)
+    })
+    await new Promise((resolve) => exec('echo ok', () => resolve()))
+    await new Promise((resolve) => execFile(exe, okArgs, () => resolve()))
+    await new Promise((resolve) => cjsChildProcess.execFile(exe, okArgs, () => resolve()))
+    const promisedExec = await execAsync('echo ok')
+    const promisedExecFile = await execFileAsync(exe, okArgs)
+    const forkChild = fork(join(process.env.PLUGIN_DIR, 'child.mjs'), [], {
+      execArgv: [],
+      stdio: 'ignore'
+    })
+    await new Promise((resolve) => forkChild.once('exit', resolve))
+
+    const syncSpawnOut = spawnSync(exe, okArgs, { encoding: 'utf8' }).stdout
+    const syncExecOut = execSync('echo ok', { encoding: 'utf8' }).trim()
+    const syncExecFileOut = execFileSync(exe, okArgs, { encoding: 'utf8' })
+
+    // Use a nonexistent binary so explicit windowsHide: false never spawns a console window.
+    const missing = '__nonexistent_orca_windows_hide_probe__'
+    await new Promise((resolve) => {
+      const child = spawn(missing, [], { windowsHide: false })
+      child.once('error', () => resolve())
+    })
+    await new Promise((resolve) => {
+      execFile(missing, [], { windowsHide: false }, () => resolve())
+    })
+
+    writeFileSync(
+      process.env.RESULT_MARKER,
+      JSON.stringify({
+        seen,
+        promisedExec: promisedExec.stdout.trim(),
+        promisedExecFile: promisedExecFile.stdout,
+        syncSpawnOut,
+        syncExecOut,
+        syncExecFileOut
+      })
+    )
+  } finally {
+    channel.unsubscribe(onStart)
+  }
+}
+`
+
 function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0)
@@ -124,12 +193,14 @@ describe('plugin host entry after its parent dies', () => {
   async function startReadyWorker(pluginSource: string) {
     dir = await mkdtemp(join(tmpdir(), 'orca-plugin-host-entry-'))
     await writeFile(join(dir, 'index.mjs'), pluginSource)
+    await writeFile(join(dir, 'child.mjs'), 'process.exit(0)\n')
     await writeFile(join(dir, 'parent.mjs'), PARENT_SOURCE)
     const markers = {
       blocked: join(dir, 'blocked-marker'),
       cleanup: join(dir, 'cleanup-marker'),
       exit: join(dir, 'exit-marker'),
-      parentKilled: join(dir, 'parent-killed')
+      parentKilled: join(dir, 'parent-killed'),
+      result: join(dir, 'result-marker')
     }
     const intermediate = fork(
       join(dir, 'parent.mjs'),
@@ -140,7 +211,9 @@ describe('plugin host entry after its parent dies', () => {
           BLOCKED_MARKER: markers.blocked,
           CLEANUP_MARKER: markers.cleanup,
           EXIT_MARKER: markers.exit,
-          PARENT_KILLED: markers.parentKilled
+          PARENT_KILLED: markers.parentKilled,
+          RESULT_MARKER: markers.result,
+          PLUGIN_DIR: dir
         },
         stdio: ['ignore', 'ignore', 'ignore', 'ipc']
       }
@@ -242,6 +315,44 @@ describe('plugin host entry after its parent dies', () => {
       )
       // Hard-killed by the watchdog while blocked, so JS exit listeners never ran.
       expect(await readFile(markers.exit, 'utf8').catch(() => null)).toBeNull()
+    }
+  )
+
+  it.runIf(process.platform === 'win32')(
+    'defaults windowsHide for static ESM, CJS, and promisified child_process calls while preserving explicit false',
+    async () => {
+      const { markers } = await startReadyWorker(WINDOWS_HIDE_PLUGIN)
+      const raw = await vi.waitFor(
+        async () => {
+          const text = await readFile(markers.result, 'utf8')
+          if (text === '') {
+            throw new Error('result marker not written yet')
+          }
+          return text
+        },
+        { timeout: 10_000 }
+      )
+      const parsed: {
+        seen: { file: string; windowsHide: boolean | undefined }[]
+        promisedExec: string
+        promisedExecFile: string
+        syncSpawnOut: string
+        syncExecOut: string
+        syncExecFileOut: string
+      } = JSON.parse(raw)
+      const missing = '__nonexistent_orca_windows_hide_probe__'
+      const defaulted = parsed.seen.filter((entry) => entry.file !== missing)
+      const explicitFalse = parsed.seen.filter((entry) => entry.file === missing)
+
+      expect(defaulted).toHaveLength(7)
+      expect(defaulted.every((entry) => entry.windowsHide === true)).toBe(true)
+      expect(explicitFalse).toHaveLength(2)
+      expect(explicitFalse.every((entry) => entry.windowsHide === false)).toBe(true)
+      expect(parsed.promisedExec).toBe('ok')
+      expect(parsed.promisedExecFile).toBe('ok')
+      expect(parsed.syncSpawnOut).toBe('ok')
+      expect(parsed.syncExecOut).toBe('ok')
+      expect(parsed.syncExecFileOut).toBe('ok')
     }
   )
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPluginWorkerEnv } from './plugin-worker-env'
+import { buildPluginWorkerEnv, pluginWorkerForkOptions } from './plugin-worker-env'
 
 describe('buildPluginWorkerEnv', () => {
   const sessionEnv = {
@@ -110,5 +110,22 @@ describe('buildPluginWorkerEnv', () => {
       buildPluginWorkerEnv({ ...sessionEnv, ORCA_USER_DATA_PATH: '/tmp/profile' }, 'linux')
         .ORCA_USER_DATA_PATH
     ).toBe('/tmp/profile')
+  })
+})
+
+describe('pluginWorkerForkOptions', () => {
+  it('sets windowsHide on win32 for Electron and non-Electron forks and keeps it unset elsewhere', () => {
+    const env = { PATH: 'C:\\Windows' }
+    const winElectron = pluginWorkerForkOptions(env, true, 'win32')
+    expect(winElectron.windowsHide).toBe(true)
+    expect(winElectron.detached).toBe(true)
+    expect(winElectron.stdio).toEqual(['ignore', 'pipe', 'pipe', 'ipc', 'overlapped'])
+
+    const winNode = pluginWorkerForkOptions(env, false, 'win32')
+    expect(winNode.windowsHide).toBe(true)
+    expect(winNode.detached).toBeUndefined()
+
+    expect(pluginWorkerForkOptions(env, true, 'linux')).not.toHaveProperty('windowsHide')
+    expect(pluginWorkerForkOptions(env, true, 'darwin')).not.toHaveProperty('windowsHide')
   })
 })

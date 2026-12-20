@@ -28,15 +28,20 @@ export const pluginWorkerStdio = ['ignore', 'pipe', 'pipe', 'ipc'] satisfies Spa
 
 export function pluginWorkerForkOptions(
   env: NodeJS.ProcessEnv,
-  electron = process.versions.electron !== undefined
+  electron = process.versions.electron !== undefined,
+  platform: NodeJS.Platform = process.platform
 ): ForkOptions {
-  if (process.platform !== 'win32' || !electron) {
+  if (platform !== 'win32') {
     return { env, stdio: pluginWorkerStdio }
+  }
+  if (!electron) {
+    return { env, stdio: pluginWorkerStdio, windowsHide: true }
   }
   // Electron workers can leave libuv's job without detaching a hidden Windows console.
   // Overlapped gives the watchdog an async pipe handle so normal worker exit does not cancel a blocking read.
   return {
     detached: true,
+    windowsHide: true,
     stdio: [...pluginWorkerStdio, 'overlapped'],
     env: { ...env, [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: '1' }
   }
