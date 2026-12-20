@@ -21,6 +21,7 @@ import {
 } from './codex-legacy-session-copy-marker'
 import {
   bridgeSystemCodexSessionFile,
+  normalizeMarkerName,
   readManagedDirectorySnapshot,
   type ManagedDirectorySnapshot
 } from './codex-session-bridge-target'
@@ -100,7 +101,8 @@ export async function syncSystemCodexSessionsIntoManagedHomeIncrementally(
       const fileName = basename(targetPath)
       const hasMarker =
         hasLegacyCopies &&
-        (currentDir.markerNames === null || currentDir.markerNames.has(`${fileName}.json`))
+        (currentDir.markerNames === null ||
+          currentDir.markerNames.has(normalizeMarkerName(fileName)))
       const bridged = await bridgeSystemCodexSessionFile({
         managedHome,
         sourcePath,

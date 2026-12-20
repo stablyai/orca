@@ -6,6 +6,14 @@ import { linkCodexSessionFileAsync } from '../rollouts/codex-session-link'
 import { settleLegacySessionCopyName } from './codex-legacy-session-copy'
 import { legacySessionCopyMarkerPath } from './codex-legacy-session-copy-marker'
 import { lstatIfPresent, unlinkIfPresent } from './codex-legacy-session-copy-name-ops'
+import { runAloneForCopy } from './codex-legacy-session-copy-turns'
+
+const CASE_INSENSITIVE_FS = process.platform === 'win32' || process.platform === 'darwin'
+
+export function normalizeMarkerName(fileName: string): string {
+  const markerName = `${fileName}.json`
+  return CASE_INSENSITIVE_FS ? markerName.toLowerCase() : markerName
+}
 
 type ManagedEntryKind = 'file' | 'symlink' | 'unknown'
 
@@ -56,7 +64,8 @@ export async function readManagedDirectorySnapshot(
   if (hasLegacyCopies) {
     const markerDir = join(managedHome, '.orca-session-copies', relativeDir)
     try {
-      markerNames = new Set(await readdir(markerDir))
+      const names = await readdir(markerDir)
+      markerNames = new Set(CASE_INSENSITIVE_FS ? names.map((name) => name.toLowerCase()) : names)
     } catch (error) {
       if (isDefinitiveAbsence(error)) {
         markerNames = new Set()
@@ -154,8 +163,27 @@ async function probeExistingTarget(
 }
 
 async function replaceSymlinkSessionBridgeWithHardlink(ctx: BridgeFileContext): Promise<boolean> {
+  let replaced = false
+  // Serialize with legacy-copy settle/swap so the win32 rm->rename gap cannot interleave.
+  await runAloneForCopy(ctx.targetPath, 'settle', async () => {
+    replaced = await replaceSymlinkWithHardlinkLocked(ctx)
+    return 'none'
+  })
+  return replaced
+}
+
+async function replaceSymlinkWithHardlinkLocked(ctx: BridgeFileContext): Promise<boolean> {
   try {
-    const linkTarget = await readlink(ctx.targetPath)
+    let linkTarget: string
+    try {
+      linkTarget = await readlink(ctx.targetPath)
+    } catch (error) {
+      const code = errorCode(error)
+      if (code === 'EINVAL' || code === 'ENOENT' || code === 'ENOTDIR') {
+        return false
+      }
+      throw error
+    }
     const absoluteTarget = isAbsolute(linkTarget)
       ? linkTarget
       : join(dirname(ctx.targetPath), linkTarget)
@@ -205,8 +233,11 @@ async function replaceSymlinkSessionBridgeWithHardlink(ctx: BridgeFileContext): 
   return false
 }
 
+function errorCode(error: unknown): unknown {
+  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+}
+
 function isUnsupportedHardlinkError(error: unknown): boolean {
-  const code =
-    typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+  const code = errorCode(error)
   return code === 'EXDEV' || code === 'ENOTSUP' || code === 'EOPNOTSUPP' || code === 'ENOSYS'
 }
