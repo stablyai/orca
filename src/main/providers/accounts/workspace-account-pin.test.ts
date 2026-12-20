@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   assertHostAccountPinUpdates,
   assertRepoAccountPinUpdates,
+  installWorkspaceAccountPinStore,
   pinnedAccountIdForLaunch,
   workspaceRunsOwnAccount,
   workspaceSavedHostAccountId,
@@ -130,5 +131,16 @@ describe('assertRepoAccountPinUpdates', () => {
     expect(() =>
       assertRepoAccountPinUpdates('ssh:devbox', { codexAccountId: null }, {})
     ).not.toThrow()
+  })
+
+  it('refuses a removed account on a local row with nothing stored yet', () => {
+    installWorkspaceAccountPinStore(store({}))
+    try {
+      expect(() =>
+        assertRepoAccountPinUpdates('local', { claudeAccountId: 'claude-removed' }, undefined)
+      ).toThrow(/no longer saved/)
+    } finally {
+      installWorkspaceAccountPinStore(undefined)
+    }
   })
 })

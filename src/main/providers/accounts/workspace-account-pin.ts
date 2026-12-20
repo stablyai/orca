@@ -168,7 +168,8 @@ export function assertNoSshAccountPin(
   }
 }
 
-/** A pin write's check by host: SSH refuses, this computer judges its own, another host its own. */
+/** A pin write's check by host: SSH refuses, this computer judges its own, another host its own.
+ *  A row with nothing stored yet (`undefined`) holds no pin, so a removed account is refused there too. */
 export function assertRepoAccountPinUpdates(
   hostId: ExecutionHostId,
   updates: PinUpdates,
@@ -176,7 +177,7 @@ export function assertRepoAccountPinUpdates(
 ): void {
   assertNoSshAccountPin(hostId, updates)
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
-    assertHostAccountPinUpdates(updates, stored)
+    assertHostAccountPinUpdates(updates, stored ?? {})
   }
 }
 
