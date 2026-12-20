@@ -39,7 +39,7 @@ function opensCoordination(message: NativeChatMessage): boolean {
     message.role === 'user' &&
     message.from !== undefined &&
     // Mail finishing a connector conversation answers the person who asked there.
-    !(senders.length > 0 && senders.every((sender) => sender.toConversation))
+    !senders.some((sender) => sender.toConversation)
   )
 }
 
@@ -75,14 +75,26 @@ function isCoordinationRow(slot: NativeChatMessageSlot): boolean {
   )
 }
 
+/** A connector conversation's report or wait run: it answers the person who asked there. */
+function answersConnectorThread(message: NativeChatMessage): boolean {
+  return (
+    message.automationRun?.toConversation === true ||
+    message.from?.senders.some((sender) => sender.toConversation) === true
+  )
+}
+
 function keepsInHiddenTurn(slot: NativeChatMessageSlot): boolean {
-  if (slot.needsYou?.length) {
+  if (slot.needsYou?.length || answersConnectorThread(slot.message)) {
     return true
   }
   const kind = nativeChatBotChatRowKind(slot.message)
   // Background updates, and resolved asks folded with them, are the coordination noise.
   if (kind === 'update' || slot.botUpdateKey !== undefined) {
     return false
+  }
+  // Cards that ask the owner to act (connector offers, setup, import plans) stay.
+  if (kind === 'kept' && slot.message.role === 'system') {
+    return true
   }
   if (kind === 'ask' || kind === 'hidden') {
     // An ask draws as its Needs you card unless resolved; item bookkeeping never draws.
@@ -155,7 +167,13 @@ export function nativeChatMyConversationSlots(
     if (turn === undefined || !hidden.has(turn)) {
       // Coordination rows that landed inside a person's turn (a steer into a worker's turn, mail
       // folded across turns) still leave the view.
-      if (slot.kind === 'message' && isCoordinationRow(slot) && !slot.needsYou?.length) {
+      if (
+        slot.kind === 'message' &&
+        isCoordinationRow(slot) &&
+        !slot.needsYou?.length &&
+        !answersConnectorThread(slot.message) &&
+        !slotMessages(slot).some((row) => anchoredMessageIds?.has(row.id))
+      ) {
         touched.add(turn ?? slot.message.id)
         continue
       }
