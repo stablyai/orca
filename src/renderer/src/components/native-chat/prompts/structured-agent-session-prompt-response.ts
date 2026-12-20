@@ -5,39 +5,14 @@ import {
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import {
   agentSessionPromptQuestions,
+  foldAgentSessionPickIntoNote,
+  isAgentSessionPickWithNote,
   legacyAgentSessionSelectedOptionId,
-  type AgentSessionPromptResponse,
-  type AgentSessionQuestionAnswer
+  type AgentSessionPromptResponse
 } from '../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import type { AgentJournalQuestion } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { nativeChatQuestionOptionLabel } from '../../../../../shared/native-chat/input/questions/native-chat-question-option-label'
 import type { AgentSessionPromptResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import type { StructuredAgentSessionAction } from '../session/structured/writes/use-structured-agent-session-mutate'
-
-function isPickWithNote(
-  question: AgentJournalQuestion | undefined,
-  answer: AgentSessionQuestionAnswer
-): boolean {
-  return !question?.multiSelect && answer.optionIds.length > 0 && Boolean(answer.other?.trim())
-}
-
-/** The shape every host takes: a single pick and its note as one typed answer. */
-function foldPickIntoNote(
-  questions: readonly AgentJournalQuestion[],
-  answers: readonly AgentSessionQuestionAnswer[]
-): AgentSessionQuestionAnswer[] {
-  return answers.map((answer) => {
-    const question = questions.find((entry) => entry.id === answer.questionId)
-    if (!isPickWithNote(question, answer)) {
-      return answer
-    }
-    const label = question?.options.find((option) => option.id === answer.optionIds[0])?.label
-    const picked =
-      label === undefined ? answer.optionIds[0] : nativeChatQuestionOptionLabel(label).shown
-    return { ...answer, optionIds: [], other: `${picked}, ${answer.other}` }
-  })
-}
 
 export async function respondToStructuredAgentSessionPrompt({
   item,
@@ -69,7 +44,7 @@ export async function respondToStructuredAgentSessionPrompt({
       (await supportsStructuredAgentSessionQuestionAnswers(action.target))
     const questions = body.kind === 'question' ? agentSessionPromptQuestions(body) : []
     const pickedWithNote = answers.some((answer) =>
-      isPickWithNote(
+      isAgentSessionPickWithNote(
         questions.find((entry) => entry.id === answer.questionId),
         answer
       )
@@ -79,7 +54,7 @@ export async function respondToStructuredAgentSessionPrompt({
       pickedWithNote &&
       structured &&
       (await supportsStructuredAgentSessionQuestionAnswerNotes(action.target))
-    const sent = keepsNote ? answers : foldPickIntoNote(questions, answers)
+    const sent = keepsNote ? answers : foldAgentSessionPickIntoNote(questions, answers)
     if (structured) {
       fields = { ...promptTarget, answers: sent }
     } else {

@@ -206,3 +206,41 @@ it('answers a retry of typed words saved before answers were kept, spaces and al
   const retry = { itemId, expectedRevision: 1, kind: 'question' as const, answers }
   expect((await performPrompt(ctx, retry)).ok).toBe(true)
 })
+
+it('answers a retry that sends the saved pick and note folded or apart', async () => {
+  const split = { questionId: 'q1', optionIds: ['main'], other: 'wider' }
+  const folded = { questionId: 'q1', optionIds: [], other: 'main, wider' }
+  const retry = (stored: typeof split | typeof folded, sent: typeof split | typeof folded) => {
+    const saved: AgentJournalRenderItem = {
+      ...card,
+      body: {
+        kind: 'question',
+        question: 'Which branch?',
+        options: [{ id: 'main', label: 'main' }],
+        freeTextQuestionId: 'q1',
+        resolution: {
+          state: 'resolved',
+          selectedOptionId: stored.optionIds[0] ?? `q1:${encodeURIComponent(stored.other)}`,
+          answers: [stored],
+          resolvedBy: 'client',
+          resolvedAt: 1
+        }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the retry path reads only these fields.
+    const ctx = {
+      sessionId: 's',
+      fence: 1,
+      resolvedBy: 'client',
+      now: () => 2,
+      logger: { warn: () => {}, error: () => {} },
+      readWork: async () => ({ current: true }),
+      journal: { reads: { item: async () => saved } }
+    } as unknown as AgentSessionTurnContext
+    const input = { itemId, expectedRevision: 1, kind: 'question' as const, answers: [sent] }
+    return performPrompt(ctx, input)
+  }
+  expect((await retry(split, folded)).ok).toBe(true)
+  expect((await retry(folded, split)).ok).toBe(true)
+  expect((await retry(split, { ...folded, other: 'main, narrower' })).ok).toBe(false)
+})

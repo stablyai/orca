@@ -245,7 +245,32 @@ export function isValidAgentSessionQuestionAnswers(
   )
 }
 
-/** No provider's reply carries a file: each path joins the typed text, a single pick's label first. */
+export function isAgentSessionPickWithNote(
+  question: Pick<AgentJournalQuestion, 'multiSelect'> | undefined,
+  answer: AgentSessionQuestionAnswer
+): boolean {
+  return !question?.multiSelect && answer.optionIds.length > 0 && Boolean(answer.other?.trim())
+}
+
+/** The shape every host takes: a single pick and its note as one typed answer. */
+export function foldAgentSessionPickIntoNote(
+  questions: readonly AgentJournalQuestion[],
+  answers: readonly AgentSessionQuestionAnswer[]
+): AgentSessionQuestionAnswer[] {
+  return answers.map((answer) => {
+    const question = questions.find((entry) => entry.id === answer.questionId)
+    if (!isAgentSessionPickWithNote(question, answer)) {
+      return answer
+    }
+    const label = question?.options.find((option) => option.id === answer.optionIds[0])?.label
+    const picked =
+      label === undefined ? answer.optionIds[0] : nativeChatQuestionOptionLabel(label).shown
+    return { ...answer, optionIds: [], other: `${picked}, ${answer.other}` }
+  })
+}
+
+/** No provider's reply carries a file: each path joins the typed text, a single pick's label first.
+ *  A pick with a note stays picked, and its files join the note. */
 export function agentSessionProviderQuestionAnswers(
   questions: readonly AgentJournalQuestion[],
   answers: readonly AgentSessionQuestionAnswer[]
@@ -256,7 +281,7 @@ export function agentSessionProviderQuestionAnswers(
     }
     const question = questions.find((entry) => entry.id === answer.questionId)
     const picked =
-      question && !question.multiSelect
+      question && !question.multiSelect && !isAgentSessionPickWithNote(question, answer)
         ? answer.optionIds.flatMap((id) => {
             const label = question.options.find((option) => option.id === id)?.label
             return label === undefined ? [] : [nativeChatQuestionOptionLabel(label).shown]
