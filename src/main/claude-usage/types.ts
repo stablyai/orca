@@ -102,6 +102,8 @@ export type ClaudeUsagePersistedFile = ClaudeUsageProcessedFile & {
   parseResumeState?: ClaudeUsageParseResumeState | null
   /** Reparse when the scanner can no longer reuse this projection. */
   projectionVersion?: number
+  /** Mixed-model attribution corresponds to this checkpoint, or a complete small file. */
+  modelBreakdownFor?: string
 }
 
 export type ClaudeUsageParsedTurn = {

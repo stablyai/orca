@@ -42,10 +42,9 @@ export function serializeDeferredTokenMaxima(
   ])
 }
 
-function mergeAppliedDeferredMaxima(
-  existingRows: readonly ClaudeUsageDeferredTokenMax[] | undefined,
-  updates: ReadonlyMap<string, ClaudeUsageTokenTotals>
-): Map<string, ClaudeUsageTokenTotals> | null {
+export function deserializeDeferredTokenMaxima(
+  existingRows: readonly ClaudeUsageDeferredTokenMax[] | undefined
+): Map<string, ClaudeUsageTokenTotals> {
   const combined = new Map<string, ClaudeUsageTokenTotals>()
   for (const row of existingRows ?? []) {
     if (isValidDeferredTokenMax(row)) {
@@ -58,6 +57,14 @@ function mergeAppliedDeferredMaxima(
       })
     }
   }
+  return combined
+}
+
+function mergeAppliedDeferredMaxima(
+  existingRows: readonly ClaudeUsageDeferredTokenMax[] | undefined,
+  updates: ReadonlyMap<string, ClaudeUsageTokenTotals>
+): Map<string, ClaudeUsageTokenTotals> | null {
+  const combined = deserializeDeferredTokenMaxima(existingRows)
   let increased = false
   for (const [key, t] of updates) {
     const prev = combined.get(key)
@@ -185,6 +192,14 @@ export function applyDeferredClaudeTokenMaxima(
   const sessions = new Map<string, ClaudeUsageSession>()
   const daily = new Map<string, ClaudeUsageDailyAggregate>()
   mergeClaudeSessions(sessions, owner.sessions)
+  const attributed =
+    owner.modelBreakdownFor !== undefined &&
+    owner.modelBreakdownFor === owner.parseResumeState.projectionIntegrity
+  if (!attributed) {
+    for (const session of sessions.values()) {
+      delete session.locationModelBreakdown
+    }
+  }
   mergeClaudeDailyAggregates(daily, owner.dailyAggregates)
   const owned = createClaudeUsageTokenCheckpoint(owner)
   for (const [key, totals] of updates) {
@@ -211,6 +226,9 @@ export function applyDeferredClaudeTokenMaxima(
     }
   }
   updated.parseResumeState!.projectionIntegrity = buildClaudeUsageProjectionIntegrity(updated)
+  if (attributed) {
+    updated.modelBreakdownFor = updated.parseResumeState!.projectionIntegrity
+  }
   return updated
 }
 

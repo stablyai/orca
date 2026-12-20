@@ -2,6 +2,7 @@ import type {
   ClaudeUsageAttributedTurn,
   ClaudeUsageDailyAggregate,
   ClaudeUsagePersistedFile,
+  ClaudeUsageProcessedFile,
   ClaudeUsageSession,
   ClaudeUsageTokenTotals
 } from './types'
@@ -16,24 +17,48 @@ import { attributeClaudeUsageTurns, type ClaudeUsageWorktreeRef } from './worktr
 import {
   applyTokenCorrection,
   createClaudeUsageTokenCheckpoint,
+  maximaTotals,
   restoreEncounterOrder
 } from './transcript-token-checkpoint'
 import { buildClaudeUsageProjectionIntegrity } from './transcript-projection-integrity'
-import { isValidDeferredTokenMax, serializeDeferredTokenMaxima } from './deferred-token-maxima'
+import {
+  deserializeDeferredTokenMaxima,
+  serializeDeferredTokenMaxima
+} from './deferred-token-maxima'
 
 /** Bump when a change to projected rows needs saved files reparsed. */
-const CLAUDE_USAGE_PROJECTION_VERSION = 4
+const CLAUDE_USAGE_PROJECTION_VERSION = 3
+
+function hasMultipleModels(file: ClaudeUsagePersistedFile): boolean {
+  return file.dailyAggregates.some((row) => row.model !== file.dailyAggregates[0].model)
+}
 
 export function claudeUsageProjectionMode(
   file: ClaudeUsagePersistedFile
 ): 'reuse' | 'upgrade' | 'rebuild' {
-  // v3 already has exact per-session totals when every turn in this file used the same model.
-  if (CLAUDE_USAGE_PROJECTION_VERSION === 4 && file.projectionVersion === 3) {
-    return file.dailyAggregates.some((row) => row.model !== file.dailyAggregates[0].model)
-      ? 'upgrade'
-      : 'reuse'
+  if (file.projectionVersion !== CLAUDE_USAGE_PROJECTION_VERSION) {
+    return 'rebuild'
   }
-  return file.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION ? 'reuse' : 'rebuild'
+  // An older app can still reuse v3, but may have updated the counts without updating model prices.
+  return file.modelBreakdownFor !== (file.parseResumeState?.projectionIntegrity ?? 'complete') &&
+    hasMultipleModels(file)
+    ? 'upgrade'
+    : 'reuse'
+}
+
+export function sameClaudeSource(
+  previous: ClaudeUsagePersistedFile,
+  fileInfo: Omit<ClaudeUsageProcessedFile, 'lineCount'>
+): boolean {
+  const previousId = previous.physicalFileId ?? previous.parseResumeState?.physicalFileId
+  return Boolean(
+    previous.physicalFileId !== undefined &&
+    typeof previous.ctimeMs === 'number' &&
+    previous.mtimeMs === fileInfo.mtimeMs &&
+    previous.size === fileInfo.size &&
+    previous.ctimeMs === fileInfo.ctimeMs &&
+    (!previousId || !fileInfo.physicalFileId || previousId === fileInfo.physicalFileId)
+  )
 }
 
 export function projectedClaudeSessions(file: ClaudeUsagePersistedFile): ClaudeUsageSession[] {
@@ -110,6 +135,19 @@ function maxTurnTokens(
   }
 }
 
+// A duplicate that raised the owner's totals may no longer be on disk.
+function priorTokenMaxima(file: ClaudeUsagePersistedFile): Map<string, ClaudeUsageTokenTotals> {
+  const rows = file.parseResumeState?.ownedTokenMaxima
+  if (!rows || !file.parseResumeState?.projectionIntegrity) {
+    return deserializeDeferredTokenMaxima(file.appliedDeferredMaxima)
+  }
+  const maxima = new Map<string, ClaudeUsageTokenTotals>()
+  for (const [index, key] of file.ownedDedupeKeys.entries()) {
+    maxima.set(key, maximaTotals(rows[index]))
+  }
+  return maxima
+}
+
 export async function projectClaudeUsageScanFile(
   read: ClaudeUsageScanFile,
   worktreeLookup: Map<string, ClaudeUsageWorktreeRef>,
@@ -117,6 +155,15 @@ export async function projectClaudeUsageScanFile(
   previous?: ClaudeUsagePersistedFile,
   deferredMaxima?: ReadonlyMap<string, ClaudeUsageTokenTotals>
 ): Promise<ClaudeUsagePersistedFile> {
+  if (
+    previous &&
+    !deferredMaxima &&
+    (read.reprojectedPrefix ||
+      (sameClaudeSource(previous, read.processedFile) &&
+        claudeUsageProjectionMode(previous) === 'upgrade'))
+  ) {
+    deferredMaxima = priorTokenMaxima(previous)
+  }
   const retained = read.resumed ? previous : undefined
   const sessions = new Map<string, ClaudeUsageSession>()
   const daily = new Map<string, ClaudeUsageDailyAggregate>()
@@ -130,19 +177,7 @@ export async function projectClaudeUsageScanFile(
     ]) ?? []
   )
   let hasDeferredClaims = retained?.hasDeferredClaims ?? false
-  const deferredMap = new Map<string, ClaudeUsageTokenTotals>()
-  for (const row of retained?.deferredTokenMaxima ?? []) {
-    if (!isValidDeferredTokenMax(row)) {
-      continue
-    }
-    deferredMap.set(row[0], {
-      inputTokens: row[1],
-      outputTokens: row[2],
-      cacheReadTokens: row[3],
-      cacheWriteTokens: row[4],
-      cacheWrite1hTokens: row[5]
-    })
-  }
+  const deferredMap = deserializeDeferredTokenMaxima(retained?.deferredTokenMaxima)
   const newTurns: ClaudeUsageParsedSourceTurn[] = []
   for (const rawTurn of read.turns) {
     if (rawTurn.dedupeKey && !claimKey(rawTurn.dedupeKey)) {
@@ -216,6 +251,9 @@ export async function projectClaudeUsageScanFile(
   }
   if (projected.parseResumeState) {
     projected.parseResumeState.projectionIntegrity = buildClaudeUsageProjectionIntegrity(projected)
+  }
+  if (hasMultipleModels(projected)) {
+    projected.modelBreakdownFor = projected.parseResumeState?.projectionIntegrity ?? 'complete'
   }
   return projected
 }

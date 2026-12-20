@@ -175,20 +175,23 @@ export type ClaudeUsageScanFile = {
   processedFile: ClaudeUsageProcessedFile
   turns: ClaudeUsageParsedSourceTurn[]
   resumed: boolean
+  reprojectedPrefix: boolean
   checkpoint: JsonlFileCheckpoint | null
   committedLineCount: number
 }
 
 export async function readClaudeUsageScanFile(
   filePath: string,
-  resume?: ClaudeUsageParseResumeState | null
+  resume?: ClaudeUsageParseResumeState | null,
+  reproject = false
 ): Promise<ClaudeUsageScanFile> {
   let candidate = resume
   while (true) {
     const reader = await openJsonlFileReader(filePath)
     try {
-      const verifiedResume =
-        candidate && (await resolveJsonlFileCheckpoint(filePath, candidate, reader))
+      const prefix = candidate && (await resolveJsonlFileCheckpoint(filePath, candidate, reader))
+      // Model upgrades need the original turns, but an intact prefix still owns its token maxima.
+      const verifiedResume = reproject ? null : prefix
       const startOffset = verifiedResume?.parsedBytes ?? 0
       let lineCount = verifiedResume && candidate ? candidate.lineCount : 0
       let committedLineCount = lineCount
@@ -218,7 +221,7 @@ export async function readClaudeUsageScanFile(
       const checkpoint = partialTailProducedTurn
         ? null
         : await buildJsonlFileCheckpoint(filePath, parsedBytes, null, reader)
-      if (!(await validateJsonlFileReader(reader, verifiedResume))) {
+      if (!(await validateJsonlFileReader(reader, prefix))) {
         candidate = null
         continue
       }
@@ -233,6 +236,7 @@ export async function readClaudeUsageScanFile(
         },
         turns,
         resumed: Boolean(verifiedResume),
+        reprojectedPrefix: reproject && Boolean(prefix),
         checkpoint,
         committedLineCount
       }

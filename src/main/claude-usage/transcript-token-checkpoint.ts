@@ -127,7 +127,7 @@ export function createClaudeUsageTokenCheckpoint(
   }
 }
 
-function maximaTotals(row: Readonly<ClaudeUsageTokenMaxima>): ClaudeUsageTokenTotals {
+export function maximaTotals(row: Readonly<ClaudeUsageTokenMaxima>): ClaudeUsageTokenTotals {
   return {
     inputTokens: row[0],
     outputTokens: row[1],

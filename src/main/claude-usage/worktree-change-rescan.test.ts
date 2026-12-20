@@ -73,6 +73,32 @@ it('retains the latest session model and separate subagent prices in the saved r
   expect(usage.estimatedCostUsd).toBeCloseTo(0.024, 8)
 })
 
+it('keeps promoted token counts when a mixed-model cache outlives its duplicate', async () => {
+  const owner = join(directory, 'a-owner.jsonl')
+  const duplicate = join(directory, 'b-fork.jsonl')
+  const opus = turn('lead', 2, 25).replace('claude-sonnet-4-6', 'claude-opus-4-6')
+  await writeFile(owner, turn('lead', 1, 2, 10) + opus)
+  await writeFile(duplicate, turn('fork', 1, 2, 3080))
+  vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([owner, duplicate])
+  const { processedFiles } = await scanClaudeUsageFiles([])
+
+  // Earlier v3 caches retained duplicate maxima without per-model session totals.
+  const cached = processedFiles[0]
+  cached.projectionVersion = 3
+  delete cached.modelBreakdownFor
+  delete cached.sessions[0].locationModelBreakdown
+  await unlink(duplicate)
+  vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([owner])
+
+  const { sessions } = await scanClaudeUsageFiles([], processedFiles)
+  expect(sessions[0].totalOutputTokens).toBe(3080)
+  expect(sessions[0].locationModelBreakdown).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ model: 'claude-sonnet-4-6', outputTokens: 3080 })
+    ])
+  )
+})
+
 class WorkerStopped extends Error {}
 
 // Fork `b` copies owner `a`'s turn; `a` owns it and `b` defers it until `a` disappears.

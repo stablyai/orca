@@ -18,6 +18,7 @@ import {
 } from './usage-aggregation'
 import {
   claudeUsageProjectionMode,
+  sameClaudeSource,
   projectedClaudeSessions,
   projectClaudeUsageScanFile
 } from './transcript-usage-projection'
@@ -39,6 +40,7 @@ type ClaudeUsageFilePlan = {
   previous: ClaudeUsagePersistedFile | undefined
   mode: ReturnType<typeof claudeUsageProjectionMode>
   resume: ClaudeUsageParseResumeState | null
+  reproject: boolean
   /** Bytes a changed file's read covers: its unread suffix when resumed. */
   readBytes: number
 }
@@ -50,27 +52,19 @@ async function planClaudeUsageFile(
 ): Promise<ClaudeUsageFilePlan> {
   const fileInfo = await getClaudeUsageProcessedFileStat(filePath)
   const projection = previous ? claudeUsageProjectionMode(previous) : 'rebuild'
-  const previousId = previous?.physicalFileId ?? previous?.parseResumeState?.physicalFileId
-  const reusable = Boolean(
-    previous &&
-    projection !== 'rebuild' &&
-    previous.physicalFileId !== undefined &&
-    typeof previous.ctimeMs === 'number' &&
-    previous.mtimeMs === fileInfo.mtimeMs &&
-    previous.size === fileInfo.size &&
-    previous.ctimeMs === fileInfo.ctimeMs &&
-    (!previousId || !fileInfo.physicalFileId || previousId === fileInfo.physicalFileId)
-  )
+  const reusable = previous && projection !== 'rebuild' && sameClaudeSource(previous, fileInfo)
   const mode = reusable ? projection : 'rebuild'
   const resumeState =
-    previous && projection === 'reuse' && fileInfo.size > previous.size && resumable.has(previous)
+    previous && projection !== 'rebuild' && fileInfo.size > previous.size && resumable.has(previous)
       ? (previous.parseResumeState ?? null)
       : null
+  const skipped = projection === 'reuse' ? (resumeState?.parsedBytes ?? 0) : 0
   return {
     previous,
     mode,
     resume: resumeState,
-    readBytes: mode === 'reuse' ? 0 : fileInfo.size - (resumeState?.parsedBytes ?? 0)
+    reproject: projection === 'upgrade',
+    readBytes: mode === 'reuse' ? 0 : fileInfo.size - skipped
   }
 }
 
@@ -183,7 +177,7 @@ export async function scanClaudeUsageFiles(
       batch.map(async (path) => {
         const plan = plans.get(path)!
         try {
-          return await readClaudeUsageScanFile(path, plan.resume)
+          return await readClaudeUsageScanFile(path, plan.resume, plan.reproject)
         } catch (error) {
           // An optional upgrade may retain the old projection only while the file is unchanged.
           if (plan.mode === 'upgrade') {
