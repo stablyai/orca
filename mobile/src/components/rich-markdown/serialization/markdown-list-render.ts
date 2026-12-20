@@ -1,12 +1,25 @@
 import { openingFence } from './markdown-code-fence'
-import { renderInline } from './markdown-inline-render'
+import {
+  BLANK_BEFORE_ATTRIBUTE,
+  ITEM_BLOCKS_ATTRIBUTE,
+  renderInline,
+  SOURCE_BREAK_ATTRIBUTE,
+  WRAP_INDENT_ATTRIBUTE
+} from './markdown-inline-render'
 import { listKind, type ParsedListItem } from './markdown-list-parse'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
+
+/** An item's inline markup, its source line breaks and `<br>` tags marked so each saves as written. */
+export function renderItemInline(markdown: string, wrapIndent = 0): string {
+  return renderInline(markdown, true)
+    .replaceAll('<br />', `<br ${SOURCE_BREAK_ATTRIBUTE}="" />`)
+    .replace(/\n/g, `<br ${WRAP_INDENT_ATTRIBUTE}="${wrapIndent}" />`)
+}
 
 // The leading lines stay one inline paragraph so block syntax on the marker line (`- # Title`) reads as text.
 function itemContent(item: ParsedListItem, renderBlocks: (markdown: string) => string): string {
   if (item.blockSource === undefined) {
-    return `<p>${renderInline(item.text, true)}</p>`
+    return `<p>${renderItemInline(item.text, item.wrapIndent)}</p>`
   }
   const lines = item.blockSource.split('\n')
   let lead = 0
@@ -15,7 +28,7 @@ function itemContent(item: ParsedListItem, renderBlocks: (markdown: string) => s
   }
   const paragraph = lines.slice(0, lead).join('\n')
   return (
-    (paragraph ? `<p>${renderInline(paragraph, true).replace(/\n/g, '<br />')}</p>` : '') +
+    (paragraph ? `<p>${renderItemInline(paragraph)}</p>` : '') +
     renderBlocks(lines.slice(lead).join('\n'))
   )
 }
@@ -47,10 +60,15 @@ export function renderListItems(
         const children = item.children.length
           ? renderListItems(scope, item.children, renderBlocks)
           : ''
+        const blockAttrs =
+          (item.blockSource === undefined ? '' : ` ${ITEM_BLOCKS_ATTRIBUTE}=""`) +
+          (item.blankBefore ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : '')
         if (kind === 'task') {
           const checked = item.task === true
+          const numberAttr =
+            item.orderedNumber === null ? '' : ` data-list-number="${item.orderedNumber}"`
           return (
-            `<li data-checked="${String(checked)}"><label contenteditable="false">` +
+            `<li data-checked="${String(checked)}"${numberAttr}${blockAttrs}><label contenteditable="false">` +
             `<input type="checkbox" ${checked ? 'checked ' : ''}${scope.editable ? '' : 'disabled '}/>` +
             `</label><div>${itemContent(item, renderBlocks)}${children}</div></li>`
           )
@@ -59,7 +77,7 @@ export function renderListItems(
           kind === 'ol' && item.orderedNumber !== null
             ? ` value="${item.orderedNumber}" data-list-number="${item.orderedNumber}"`
             : ''
-        return `<li${orderedAttrs}>${itemContent(item, renderBlocks)}${children}</li>`
+        return `<li${orderedAttrs}${blockAttrs}>${itemContent(item, renderBlocks)}${children}</li>`
       })
       .join('')
     html.push(`<${tag}${attrs}>${rendered}</${tag}>`)

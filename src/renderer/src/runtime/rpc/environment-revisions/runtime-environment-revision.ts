@@ -1,3 +1,5 @@
+import { sharedBotHostFor } from '../../hosts/shared-bot-hosts/shared-bot-host-catalog'
+
 export type RuntimeEnvironmentRegistration = Readonly<{ revision: number }>
 
 const registrations = new Map<string, RuntimeEnvironmentRegistration>()
@@ -5,6 +7,11 @@ const registrations = new Map<string, RuntimeEnvironmentRegistration>()
 const continuedRevisionsByEnvironmentId = new Map<string, Map<number, number>>()
 // Re-pairs whose host identity is not decided yet: id → the pairing they may continue.
 const pendingContinuationByEnvironmentId = new Map<string, number>()
+type EnvironmentLifetime = {
+  signal: AbortSignal
+  firstRegistration?: RuntimeEnvironmentRegistration
+}
+const lifetimes = new Map<string, EnvironmentLifetime & { retire: () => void }>()
 const retirementListeners = new Set<(environmentIds: readonly string[]) => void>()
 const revisionChangeListeners = new Set<(environmentIds: readonly string[]) => void>()
 const publicationListeners = new Set<() => void>()
@@ -30,11 +37,15 @@ export function replaceRuntimeEnvironmentRevisions(
   ])
   for (const id of retired) {
     continuedRevisionsByEnvironmentId.delete(id)
+    lifetimes.get(id)?.retire()
   }
   // Fence old transports before publishing replacement credentials so retries cannot authenticate to another machine.
   if (retired.size > 0) {
     for (const listener of retirementListeners) {
       listener([...retired])
+    }
+    for (const id of retired) {
+      lifetimes.delete(id)
     }
   }
   for (const { id, fromRevision, toRevision } of continuity.sameHost) {
@@ -56,12 +67,15 @@ export function replaceRuntimeEnvironmentRevisions(
     const { id } = environment
     const previousRegistration = previous.get(id)
     const revision = environment.pairingRevision ?? environment.createdAt
-    registrations.set(
-      id,
+    const registration =
       previousRegistration?.revision === revision && !retired.has(id)
         ? previousRegistration
         : { revision }
-    )
+    registrations.set(id, registration)
+    const lifetime = lifetimes.get(id)
+    if (lifetime) {
+      lifetime.firstRegistration ??= registration
+    }
   }
   const changed = [...previous].flatMap(([id, { revision }]) =>
     retired.has(id) || registrations.get(id)?.revision === revision ? [] : [id]
@@ -80,6 +94,17 @@ export function onRuntimeEnvironmentRevisionsPublished(listener: () => void): ()
   return () => publicationListeners.delete(listener)
 }
 
+/** Spans initial hydration and proved rotations, even for operations without an active listener. */
+export function runtimeEnvironmentLifetime(id: string): Readonly<EnvironmentLifetime> {
+  let lifetime = lifetimes.get(id)
+  if (!lifetime) {
+    const controller = new AbortController()
+    lifetime = { signal: controller.signal, retire: () => controller.abort() }
+    lifetimes.set(id, lifetime)
+  }
+  return lifetime
+}
+
 /** Fires, before the new revisions are published, with ids removed or now naming another machine. */
 export function onRuntimeEnvironmentsRetired(
   listener: (environmentIds: readonly string[]) => void
@@ -96,8 +121,31 @@ export function onRuntimeEnvironmentRevisionsChanged(
   return () => revisionChangeListeners.delete(listener)
 }
 
+// A shared agent's host has no saved pairing to fence: main routes it over its share, whatever the
+// revision, and it is gone when the share is.
+const SHARED_BOT_HOST_REVISION = 0
+
 export function getRuntimeEnvironmentRevision(environmentId: string): number | undefined {
-  return registrations.get(environmentId)?.revision
+  return (
+    registrations.get(environmentId)?.revision ??
+    (sharedBotHostFor({ kind: 'environment', environmentId })
+      ? SHARED_BOT_HOST_REVISION
+      : undefined)
+  )
+}
+
+/** A host's revision as its catalog row gives it, or a shared agent's host's (which has no row). */
+export function listedRuntimeEnvironmentRevision(
+  environment: { createdAt: number; pairingRevision?: number } | undefined,
+  environmentId: string,
+  isSharedHost: (environmentId: string) => boolean = (id) =>
+    sharedBotHostFor({ kind: 'environment', environmentId: id }) !== null
+): number | undefined {
+  return environment
+    ? (environment.pairingRevision ?? environment.createdAt)
+    : isSharedHost(environmentId)
+      ? SHARED_BOT_HOST_REVISION
+      : undefined
 }
 
 /** Identity survives equal-revision publications, but never removal or a pairing transition. */
@@ -168,3 +216,6 @@ export function captureRuntimeEnvironmentRequestRevision(
   // Why: callers capture before awaits so a same-id re-pair cannot retarget their request.
   return expectedRevision ?? getRuntimeEnvironmentRevision(environmentId)
 }
+
+/** The pairing a host was checked under; a write is not sent to a host re-paired since. */
+export type IntegrationHostWritePin = { expectedEnvironmentPairingRevision: number | undefined }

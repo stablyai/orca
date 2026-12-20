@@ -1,6 +1,6 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { GitHubIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
@@ -14,10 +14,10 @@ import {
   getGitHubRepoConnectionId,
   type GitHubRepoScopedArgs
 } from './github-repo-routing'
-import { broadcastGitHubWorkItemMutation } from './github-work-item-mutation-events'
+import { broadcastGitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
-export function registerGitHubIssueMutationHandlers(store: Store): void {
-  ipcMain.handle(
+export function registerGitHubIssueMutationHandlers(store: Store, ipc: IpcHandleRegistrar): void {
+  ipc.handle(
     'gh:updateIssue',
     async (
       event,
@@ -53,7 +53,7 @@ export function registerGitHubIssueMutationHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:addIssueComment',
     async (
       event,
@@ -99,43 +99,33 @@ export function registerGitHubIssueMutationHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:listLabels',
     (
       _event,
       args: GitHubRepoScopedArgs & {
         ownerRepo?: GitHubOwnerRepo
         expectedGhAccount?: GhAccountBinding | null
+        includeColors?: boolean
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
       const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)
       const connectionId = getGitHubRepoConnectionId(repo)
       const expectedGhAccount = OptionalGhAccountExpectation.parse(args.expectedGhAccount)
-      if (expectedGhAccount !== undefined) {
-        return listLabels(
-          repo.path,
-          repo.issueSourcePreference,
-          connectionId,
-          localGitOptions[0],
-          args.ownerRepo,
-          expectedGhAccount
-        )
-      }
-      if (args.ownerRepo) {
-        return listLabels(
-          repo.path,
-          repo.issueSourcePreference,
-          connectionId,
-          localGitOptions[0],
-          args.ownerRepo
-        )
-      }
-      return listLabels(repo.path, repo.issueSourcePreference, connectionId, ...localGitOptions)
+      return listLabels(
+        repo.path,
+        repo.issueSourcePreference,
+        connectionId,
+        localGitOptions[0],
+        args.ownerRepo,
+        expectedGhAccount,
+        args.includeColors === true
+      )
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:listAssignableUsers',
     (
       _event,

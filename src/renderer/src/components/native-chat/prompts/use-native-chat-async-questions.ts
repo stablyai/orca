@@ -1,5 +1,16 @@
 import { useNativeChatPaneLifetimeEffect } from '../pane/ownership/native-chat-pane-lifetime'
-import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore
+} from 'react'
+import {
+  isNativeChatViewTabOpenAnywhere,
+  NativeChatViewTabContext
+} from '../pane/ownership/native-chat-view-memory'
 import {
   aggregateAsyncQuestions,
   newestShownAsyncQuestionRow,
@@ -10,6 +21,34 @@ import { nativeChatPromptDismissals as dismissals } from './native-chat-prompt-d
 import { shownStructuredAgentSessionAsyncQuestions } from '../../../../../shared/agent-session/view/structured-agent-session-async-questions'
 import type { StructuredAgentSessionAsyncQuestionSkip } from './use-structured-agent-session-async-question-skip'
 import { projectionBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { heldSteerQueuedCards } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+
+const NO_HELD_STEERS: ReturnType<typeof heldSteerQueuedCards> = []
+
+// Skips a released view left behind, by tab, so closing the tab sweeps them; a rewind leaves old scopes, so few are kept.
+const KEPT_ASYNC_SCOPES_PER_TAB = 8
+const keptAsyncScopesByTab = new Map<string, Set<string>>()
+
+function keepAsyncScopeForTab(tabId: string, scopeKey: string): void {
+  if (dismissals.readAsync(scopeKey).size === 0) {
+    return
+  }
+  const scopes = keptAsyncScopesByTab.get(tabId) ?? new Set<string>()
+  scopes.delete(scopeKey)
+  scopes.add(scopeKey)
+  for (const stale of [...scopes].slice(0, Math.max(0, scopes.size - KEPT_ASYNC_SCOPES_PER_TAB))) {
+    scopes.delete(stale)
+    dismissals.forgetAsync(stale)
+  }
+  keptAsyncScopesByTab.set(tabId, scopes)
+}
+
+export function forgetNativeChatAsyncSkipsForTabs(tabIds: Iterable<string>): void {
+  for (const tabId of tabIds) {
+    keptAsyncScopesByTab.get(tabId)?.forEach((scopeKey) => dismissals.forgetAsync(scopeKey))
+    keptAsyncScopesByTab.delete(tabId)
+  }
+}
 
 export function useNativeChatAsyncQuestions({
   paneKey,
@@ -32,7 +71,10 @@ export function useNativeChatAsyncQuestions({
   /** The host's saved Skip, on a host that keeps one for every device. */
   skip?: StructuredAgentSessionAsyncQuestionSkip
 }) {
-  const scopeKey = `${paneKey}:async:${sourceKey}`
+  const viewTab = useContext(NativeChatViewTabContext)
+  const scopeKey = viewTab
+    ? JSON.stringify([viewTab.tabId, paneKey, sourceKey])
+    : `${paneKey}:async:${sourceKey}`
   const owner = useMemo(() => ({ scopeKey, viewKey }), [scopeKey, viewKey])
   const active = useRef<object | null>(null)
   useLayoutEffect(() => {
@@ -41,13 +83,36 @@ export function useNativeChatAsyncQuestions({
       active.current = null
     }
   }, [owner])
+  // A released view of an open tab keeps its skips, a tab moved to another workspace included; closing the tab sweeps them with the tab's other dismissals.
   useNativeChatPaneLifetimeEffect(
-    useCallback(() => () => dismissals.forgetAsync(scopeKey), [scopeKey])
+    useCallback(
+      () => () => {
+        if (viewTab && isNativeChatViewTabOpenAnywhere(viewTab)) {
+          keepAsyncScopeForTab(viewTab.tabId, scopeKey)
+        } else {
+          dismissals.forgetAsync(scopeKey)
+        }
+      },
+      [scopeKey, viewTab]
+    )
   )
   const hidden = useSyncExternalStore(dismissals.subscribe, () => dismissals.readAsync(scopeKey))
   // Asks are tool calls and answers are sends, so a streamed reply's text revision keeps the scan.
   const structure = projectionBesideStreamedText(messages)
   const scan = useMemo(() => (settled ? scanPendingAsks(structure) : null), [structure, settled])
+  // A steer the host still holds stands for its queue card: it holds the questions it quotes, one
+  // shown from the host's waiting state included, and its answer stays queued until handed off.
+  const heldSteers = useMemo(() => {
+    const held = heldSteerQueuedCards(structure)
+    return held.length > 0 ? held : NO_HELD_STEERS
+  }, [structure])
+  const answerTexts = useMemo(
+    () =>
+      heldSteers.length > 0
+        ? [...(queuedTexts ?? []), ...heldSteers.map((card) => card.text)]
+        : queuedTexts,
+    [queuedTexts, heldSteers]
+  )
   const skippedThrough = skip?.skippedThrough
   const awaiting = skip?.awaiting
   const contributors = useMemo(
@@ -63,8 +128,8 @@ export function useNativeChatAsyncQuestions({
     [scan, awaiting, settled, structure, skippedThrough]
   )
   const prompt = useMemo(
-    () => aggregateAsyncQuestions(contributors, sourceScope, hidden, queuedTexts),
-    [contributors, sourceScope, hidden, queuedTexts]
+    () => aggregateAsyncQuestions(contributors, sourceScope, hidden, answerTexts),
+    [contributors, sourceScope, hidden, answerTexts]
   )
   const save = skip?.save
   const dismiss = useCallback(() => {
@@ -82,6 +147,7 @@ export function useNativeChatAsyncQuestions({
   return {
     prompt,
     answerPending: scan?.answerPending === true,
+    heldSteers,
     blocking: scan?.blocking ?? null,
     dismiss,
     ownerKey: JSON.stringify([scopeKey, viewKey])

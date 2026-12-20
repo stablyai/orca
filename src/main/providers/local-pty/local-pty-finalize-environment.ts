@@ -4,10 +4,7 @@ import { expandWindowsPathEnvironmentVariables } from '../../../shared/shell/lau
 import { dropInheritedOrcaFishHistory } from '../../pty/history/fish-history-session'
 import { dropIncoherentCondaActivationEnv } from '../../pty/shell-startup/conda-activation-env'
 import { stripLegacyTerminalShimEnv } from '../../pty/shell-startup/legacy-terminal-shim-dir'
-import {
-  POWERLEVEL10K_WIZARD_DISABLE_ENV,
-  seedPowerlevel10kWizardEnv
-} from '../../pty/shell-startup/powerlevel10k-wizard-env'
+import { seedStartupPromptSuppressionEnv } from '../../pty/shell-startup/shell-startup-prompt-suppression-env'
 import {
   POSIX_SHELL_STARTUP_COMMAND_ENV,
   supportsPosixShellStartupCommand
@@ -39,14 +36,11 @@ export function finalizeLocalPtySpawnEnvironment(args: {
   if (process.platform === 'win32') {
     finalizeWindowsLocalPtySpawnEnvironment({ spawn, plan, env })
   }
-  seedPowerlevel10kWizardEnv(env, { envToDelete: spawn.envToDelete })
-  if (
-    env[POWERLEVEL10K_WIZARD_DISABLE_ENV] !== undefined &&
-    process.platform === 'win32' &&
-    pathWin32.basename(plan.shellPath).toLowerCase() === 'wsl.exe'
-  ) {
-    addWslEnvKeys(env, [POWERLEVEL10K_WIZARD_DISABLE_ENV])
-  }
+  seedStartupPromptSuppressionEnv(env, {
+    hasStartupCommand: Boolean(spawn.command),
+    shellPath: plan.shellPath,
+    envToDelete: spawn.envToDelete
+  })
   const requestedEnv = spawn.env
   expandWindowsPathEnvironmentVariables(env)
   promoteAgentTeamsShimPath(

@@ -73,7 +73,7 @@ export async function parseCodexSessionFile(
     input.destroy()
   }
 }
-type CodexSessionParseState = {
+export type CodexSessionParseState = {
   accumulator: SessionAccumulator
   previousTotals: CodexUsageSnapshot | null
   // Non-user origin excludes worker and internal transcripts stored alongside user sessions.
@@ -83,7 +83,7 @@ type CodexSessionParseState = {
   // Metadata titles outrank raw prompts; the name index wins at finalization.
   titleSource: 'meta' | 'user' | null
 }
-function createCodexParseState(
+export function createCodexParseState(
   file: FileWithMtime,
   messages?: TranscriptMessageSink
 ): CodexSessionParseState {
@@ -101,7 +101,7 @@ function createCodexParseState(
     titleSource: null
   }
 }
-function cloneCodexParseState(state: CodexSessionParseState): CodexSessionParseState {
+export function cloneCodexParseState(state: CodexSessionParseState): CodexSessionParseState {
   return {
     // previousTotals snapshots are replaced, never mutated, so sharing is safe.
     ...state,
@@ -166,6 +166,14 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
   }
 
   if (record.type !== 'event_msg') {
+    return
+  }
+
+  if (payload.type === 'thread_settings_applied') {
+    // A resume can change folders before the next turn. Forks may carry their parent's settings.
+    if (payload.thread_id == null || payload.thread_id === accumulator.sessionId) {
+      accumulator.cwd = extractString(asRecord(payload.thread_settings)?.cwd) ?? accumulator.cwd
+    }
     return
   }
 
@@ -249,19 +257,7 @@ async function finalizeCodexParseState(
   })
 }
 
-export function createCodexSessionResumeState(
-  file: FileWithMtime,
-  codexHome: string | null,
-  messages?: TranscriptMessageSink
-): ResumableSessionParseState {
-  return codexResumeStateFromParseState(
-    createCodexParseState(file, messages),
-    codexHome,
-    (sessionId) => readCodexSessionIndexTitle(file.path, codexHome, sessionId)
-  )
-}
-
-function codexResumeStateFromParseState(
+export function codexResumeStateFromParseState(
   state: CodexSessionParseState,
   codexHome: string | null,
   titleReader: (sessionId: string) => Promise<string | null>

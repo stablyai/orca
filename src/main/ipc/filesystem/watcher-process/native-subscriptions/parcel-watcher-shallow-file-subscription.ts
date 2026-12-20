@@ -1,6 +1,8 @@
 import { statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Event as ParcelWatcherEvent } from '@parcel/watcher'
+import { WATCHER_ROOT_DELETED } from '../parcel-watcher-process-failure'
 import type { ShallowWatcherSubscription } from './parcel-watcher-shallow-subscription'
 import { watchFileAcrossReplacement, type RebindingFileWatch } from './rebinding-file-watch'
 
@@ -34,9 +36,9 @@ export function startShallowFileWatcher(
     reportError(error)
   }
 
-  const emitUpdate = (path: string): void => {
+  const emitChange = (type: 'create' | 'update' | 'delete', path: string): void => {
     if (!disposed) {
-      onEvents([{ type: 'update', path }])
+      onEvents([{ type, path }])
     }
   }
 
@@ -62,8 +64,8 @@ export function startShallowFileWatcher(
       path,
       watchFileAcrossReplacement(
         path,
-        () => {
-          emitUpdate(path)
+        (type) => {
+          emitChange(type, path)
           // Git writes sibling metadata together; use the event to discover newly created files.
           refreshAll(true)
         },
@@ -72,17 +74,49 @@ export function startShallowFileWatcher(
     )
   }
 
-  const sweepTimer = setInterval(() => {
-    if (!disposed) {
-      refreshAll(false)
+  const checkRootExists = async (): Promise<boolean> => {
+    try {
+      if ((await stat(rootPath)).isDirectory()) {
+        return true
+      }
+      reportError(new Error(WATCHER_ROOT_DELETED))
+      return false
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error ? error.code : null
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        reportError(new Error(WATCHER_ROOT_DELETED))
+        return false
+      }
+      return true
     }
-  }, REBIND_SWEEP_INTERVAL_MS)
+  }
+
+  // Overlapping timers share one stat, and a full rebind always wins.
+  let pendingSweep: 'missing' | 'all' | undefined
+  const sweep = async (kind: 'missing' | 'all'): Promise<void> => {
+    if (disposed) {
+      return
+    }
+    if (pendingSweep) {
+      if (kind === 'all') {
+        pendingSweep = 'all'
+      }
+      return
+    }
+    pendingSweep = kind
+    try {
+      if ((await checkRootExists()) && !disposed) {
+        refreshAll(pendingSweep === 'missing')
+      }
+    } finally {
+      pendingSweep = undefined
+    }
+  }
+
+  const sweepTimer = setInterval(() => void sweep('all'), REBIND_SWEEP_INTERVAL_MS)
   sweepTimer.unref?.()
-  const missingFileTimer = setInterval(() => {
-    if (!disposed) {
-      refreshAll(true)
-    }
-  }, MISSING_FILE_SWEEP_INTERVAL_MS)
+  const missingFileTimer = setInterval(() => void sweep('missing'), MISSING_FILE_SWEEP_INTERVAL_MS)
   missingFileTimer.unref?.()
 
   return {

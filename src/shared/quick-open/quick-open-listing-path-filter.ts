@@ -1,14 +1,35 @@
 import { shouldExcludeQuickOpenRelPath, shouldIncludeQuickOpenPath } from './quick-open-filter'
+import { composeQuickOpenText, NON_ASCII } from './quick-open-path-search'
 import { quickOpenRecentCandidateSet } from './quick-open-recent-candidates'
+
+export function quickOpenCandidateMatcher(
+  candidates: Iterable<string>,
+  { foldsUnicodeSpellings }: { foldsUnicodeSpellings: boolean }
+): (path: string) => boolean {
+  const exact = new Set(candidates)
+  const composed = new Set(
+    foldsUnicodeSpellings
+      ? [...exact].filter((path) => NON_ASCII.test(path)).map((path) => path.normalize('NFC'))
+      : []
+  )
+  if (composed.size === 0) {
+    return (path) => exact.has(path)
+  }
+  return (path) => exact.has(path) || composed.has(composeQuickOpenText(path))
+}
 
 export function quickOpenListingPathFilter(
   excluded: readonly string[],
   candidatePaths?: readonly string[]
 ): (path: string) => boolean {
-  const candidates =
-    candidatePaths === undefined ? undefined : quickOpenRecentCandidateSet(candidatePaths)
+  const isCandidate =
+    candidatePaths === undefined
+      ? undefined
+      : quickOpenCandidateMatcher(quickOpenRecentCandidateSet(candidatePaths), {
+          foldsUnicodeSpellings: process.platform === 'darwin'
+        })
   return (path) =>
     shouldIncludeQuickOpenPath(path) &&
     !shouldExcludeQuickOpenRelPath(path, excluded) &&
-    (!candidates || candidates.has(path))
+    (!isCandidate || isCandidate(path))
 }

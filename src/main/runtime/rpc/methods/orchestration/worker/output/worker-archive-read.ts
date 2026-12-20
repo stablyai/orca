@@ -101,12 +101,17 @@ function readFrozenTranscript(
     snapshot.processIncarnation,
     archive.created_at
   ])
-  if (cursor && (cursor.source !== 'transcript' || cursor.sourceIdentity !== sourceIdentity)) {
+  if (
+    cursor &&
+    (cursor.source !== 'transcript' ||
+      cursor.position > snapshot.messages.length ||
+      cursor.sourceIdentity !== sourceIdentity)
+  ) {
     throw sourceChanged()
   }
   const page = pageWorkerTranscriptMessages({
     messages: snapshot.messages,
-    start: cursor?.position ?? 0,
+    start: cursor?.position,
     limit: args.limit,
     alreadyBounded: true
   })
@@ -114,10 +119,7 @@ function readFrozenTranscript(
   const nextCursor = encodeWorkerOutputCursor(args.dispatchId, 'transcript', sourceIdentity, end)
   const status = archivedStatus(args)
   const snapshotClipping = snapshot.clipping ?? (snapshot.limited ? ['archive_message_limit'] : [])
-  const clipping = [
-    ...(end < snapshot.messages.length ? ['message_limit'] : []),
-    ...snapshotClipping
-  ]
+  const clipping = [...(page.limited ? ['message_limit'] : []), ...snapshotClipping]
   return {
     dispatchId: args.dispatchId,
     source: 'transcript',
@@ -133,7 +135,7 @@ function readFrozenTranscript(
     status,
     fallbackReason: null,
     sourceExact: true,
-    contentComplete: !snapshot.limited && end >= snapshot.messages.length,
+    contentComplete: !(snapshot.limited || page.limited),
     ...(clipping.length > 0 ? { clipping: [...new Set(clipping)] } : {}),
     warnings: [
       ...snapshot.warnings,

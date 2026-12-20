@@ -43,6 +43,10 @@ export type AgentIdleEdgeMeta = TerminalTitleFactMeta & { status?: AgentIdleStat
 
 type TerminalTitleTrackerChunkOptions = {
   titleScanData?: string
+  /** Pre-extracted OSC titles from `titleScanData`; skips re-running `extractAllOscTitleEntries`. */
+  preScannedTitles?: readonly { title: string; end: number }[]
+  /** Pre-computed `data.includes('\x1b]')` check shared with the caller. */
+  containsOscIntroducer?: boolean
   mode2031PendingSubscribe?: boolean
   /** The chunk's OSC 7501 activity changes, offsets in `data`; applied in byte order with its titles. */
   programActivity?: readonly ProgramActivityChange[]
@@ -127,8 +131,6 @@ export function createTerminalTitleTracker(
   let lastEmittedTitle: string | null =
     options.initialTitle !== undefined ? normalizeTerminalTitle(options.initialTitle) : null
   let staleTitleTimer: ReturnType<typeof setTimeout> | null = null
-  // Timer clears are provenance-tagged so silence cannot become a task completion.
-  let applyingStaleWorkingTitleClear = false
   const initialAgentStatusTitle =
     options.initialTitle !== undefined && !isCursorNativeAgentTitle(options.initialTitle)
       ? options.initialTitle
@@ -136,12 +138,7 @@ export function createTerminalTitleTracker(
   const agentTracker =
     onAgentBecameIdle || onAgentBecameWorking || onAgentExited
       ? createAgentStatusTracker(
-          (title, status) => {
-            onAgentBecameIdle?.(title, {
-              status,
-              ...(applyingStaleWorkingTitleClear ? { staleWorkingTitleClear: true } : {})
-            })
-          },
+          onAgentBecameIdle,
           onAgentBecameWorking,
           onAgentExited,
           initialAgentStatusTitle
@@ -179,14 +176,16 @@ export function createTerminalTitleTracker(
   function handleChunk(data: string, options: TerminalTitleTrackerChunkOptions = {}): void {
     const titleScanData = options.titleScanData ?? data
     // Why: hot path — scan for the OSC introducer once and share it with the bell detector's fast-path gate.
-    const containsOscIntroducer = data.includes('\x1b]')
+    const containsOscIntroducer = options.containsOscIntroducer ?? data.includes('\x1b]')
     // Feed every contiguous chunk to preserve OSC state; suppressed bytes may be gapped.
     const containsBell =
       bellDetector && !transientFactScanningSuppressed
         ? bellDetector.chunkContainsBell(data, { containsOscIntroducer })
         : false
     // Process every title in byte order or coalescing hides working → idle transitions (#1083).
-    const titles = titleScanData.includes('\x1b]') ? extractAllOscTitleEntries(titleScanData) : []
+    const titles =
+      options.preScannedTitles ??
+      (titleScanData.includes('\x1b]') ? extractAllOscTitleEntries(titleScanData) : [])
     // Title ends move into `data`'s offsets: titleScanData is the previous scan tail plus `data`.
     const tailLength = titleScanData.length - data.length
     const activity = options.programActivity
@@ -224,13 +223,8 @@ export function createTerminalTitleTracker(
           const cleared = clearWorkingIndicators(lastEmittedTitle)
           lastEmittedTitle = cleared
           // Why: tag timer-synthesized facts so downstream distinguishes a merely-paused agent from a genuine working→idle completion.
-          applyingStaleWorkingTitleClear = true
-          try {
-            onTitle?.(cleared, cleared, { staleWorkingTitleClear: true })
-            agentTracker?.handleTitle(cleared)
-          } finally {
-            applyingStaleWorkingTitleClear = false
-          }
+          onTitle?.(cleared, cleared, { staleWorkingTitleClear: true })
+          agentTracker?.handleTitle(cleared, true)
         }
       }, STALE_WORKING_TITLE_TIMEOUT_MS)
     }

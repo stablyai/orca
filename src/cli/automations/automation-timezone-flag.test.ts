@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { RuntimeClientError } from '../runtime/connection/types'
 import { getTimezoneFlags } from './automation-timezone-flag'
 
 describe('automations --timezone', () => {
@@ -10,6 +11,12 @@ describe('automations --timezone', () => {
     expect(getTimezoneFlags(new Map())).toEqual({})
     expect(() => getTimezoneFlags(new Map([['timezone', 'Mars/Olympus']]))).toThrow(
       /Unknown time zone "Mars\/Olympus"/
+    )
+  })
+
+  it.each(['', '   '])('rejects a blank --timezone %j', (value) => {
+    expect(() => getTimezoneFlags(new Map([['timezone', value]]))).toThrowError(
+      new RuntimeClientError('invalid_argument', 'Missing value for --timezone')
     )
   })
 })

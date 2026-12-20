@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { AppState } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -41,7 +42,7 @@ export function useLiveWorktreeName({
   routeName,
   worktreeId
 }: Params): LiveWorktreeName {
-  useMobileTranslation()
+  const t = useMobileTranslation()
   // Floating workspaces have no worktree record; probing would keep fallback polling forever.
   const isFloatingWorkspace = isFloatingWorkspaceWorktreeId(worktreeId)
   const routeNameHint = routeName?.trim() ?? ''
@@ -162,10 +163,12 @@ export function useLiveWorktreeName({
         if (stale || fallbackInterval !== null) {
           return
         }
-        fallbackInterval = setInterval(
-          () => void refreshWorktreeName(),
-          WORKTREE_NAME_FALLBACK_POLL_MS
-        )
+        fallbackInterval = setInterval(() => {
+          // Skip fallback polling while backgrounded so inactive phones don't wake the radio every 3s.
+          if (AppState.currentState === 'active') {
+            void refreshWorktreeName()
+          }
+        }, WORKTREE_NAME_FALLBACK_POLL_MS)
       }
       const invalidateAndRefresh = (): void => {
         hasSuccessfulRefresh = false
@@ -218,7 +221,7 @@ export function useLiveWorktreeName({
 
   if (isFloatingWorkspace) {
     return {
-      name: getFloatingWorkspaceTitle(),
+      name: getFloatingWorkspaceTitle(t),
       path: null,
       hostId: 'local',
       branch: null,

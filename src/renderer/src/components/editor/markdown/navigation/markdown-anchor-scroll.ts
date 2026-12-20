@@ -4,9 +4,12 @@ import { default as MarkdownHeadingSlugger } from 'github-slugger'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 
 // Match preview suffixes for duplicate headings so anchors resolve to the same heading.
-export function scrollToAnchorInEditor(root: HTMLElement | null, anchor: string): void {
+export function scrollToAnchorInEditor(
+  root: HTMLElement | null,
+  anchor: string
+): HTMLElement | null {
   if (!root || !anchor) {
-    return
+    return null
   }
   let decoded = anchor
   try {
@@ -23,7 +26,8 @@ export function scrollToAnchorInEditor(root: HTMLElement | null, anchor: string)
         behavior: motionSafeScrollBehavior(),
         block: 'start'
       })
-      return
+      return heading
     }
   }
+  return null
 }

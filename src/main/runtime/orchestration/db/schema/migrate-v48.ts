@@ -44,8 +44,10 @@ function allowStatusBotRequests(db: OrchestrationDb): void {
   const live = db.db.prepare('PRAGMA table_info(bot_requests)').all() as { name: string }[]
   const columns = live.map(({ name }) => name).join(', ')
   db.db.exec(`
+    DROP TRIGGER IF EXISTS trg_open_bot_requests_msg_ins;
     ALTER TABLE bot_requests RENAME TO bot_requests_before_status;
     DROP INDEX IF EXISTS idx_bot_requests_one_handoff;
+    DROP INDEX IF EXISTS idx_bot_requests_pair;
     ${BOT_REQUEST_SCHEMA_SQL}
     INSERT INTO bot_requests (${columns}) SELECT ${columns} FROM bot_requests_before_status;
     DROP TABLE bot_requests_before_status;

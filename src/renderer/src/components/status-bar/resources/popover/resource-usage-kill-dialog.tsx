@@ -71,10 +71,16 @@ export function renderResourceUsageKillDialog(
             )}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            {t(
-              'auto.components.status.bar.ResourceUsageStatusSegment.67c4ecda49',
-              "Force-quits this terminal. Any unsaved work in the pane is lost. This can't be undone."
-            )}
+            {killConfirm?.teammateName
+              ? t(
+                  'resourceManager.killTeammateTerminal',
+                  "Force-quits {{name}}'s terminal. Any unsaved work in the pane is lost. This can't be undone.",
+                  { name: killConfirm.teammateName }
+                )
+              : t(
+                  'auto.components.status.bar.ResourceUsageStatusSegment.67c4ecda49',
+                  "Force-quits this terminal. Any unsaved work in the pane is lost. This can't be undone."
+                )}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

@@ -79,6 +79,18 @@ describe('automations watch-pr', () => {
     expect(params.on).toHaveLength(8)
   })
 
+  it('marks a plain chat target for caller binding on older hosts', async () => {
+    const args = [PR, '--bot', 'ranger', '--runs-in']
+    expect(await watchPr([...args, 'chat'])).toMatchObject({
+      bot: { runsIn: 'chat' },
+      runsInDefault: true
+    })
+    expect(await watchPr([...args, 'new'])).not.toHaveProperty('runsInDefault')
+    expect(
+      await watchPr([...args, 'chat:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'])
+    ).not.toHaveProperty('runsInDefault')
+  })
+
   it('takes a pull request tab link, --for or --by, and the caller name and prompt', async () => {
     const forty = await watchPr([
       'http://www.github.com/stablyai/orca/pull/482/checks?x=1',
@@ -99,6 +111,14 @@ describe('automations watch-pr', () => {
     )
     const by = await watchPr([PR, '--bot', 'ranger', '--by', '2030-01-02T00:00:00Z'])
     expect(by.once).toEqual({ by: Date.parse('2030-01-02T00:00:00Z') })
+    for (const tab of ['changes', 'commits/0a1b2c3']) {
+      const link = await watchPr([
+        `https://github.com/stablyai/orca/pull/482/${tab}`,
+        '--bot',
+        'ranger'
+      ])
+      expect(link.on).toMatchObject(rules(['ci_finished', ...OTHER_RULES]))
+    }
   })
 
   it('refuses a bot without GitHub, and what is not one pull request or one deadline', async () => {

@@ -17,9 +17,7 @@ import { filterNativeChatRailItems, nativeChatRailRowDisplay } from './native-ch
 import { nativeChatRailItemLabel } from './native-chat-rail-item-label'
 import type { NativeChatRailListMode } from './use-native-chat-rail-list-open'
 
-const ROW_PX = 28
-const LIST_PAD_TOP_PX = 8
-const LIST_PAD_BOTTOM_PX = 8
+const DEFAULT_ROW_HEIGHT = 28
 const TIME_CLASS = 'text-xs whitespace-nowrap tabular-nums'
 // Bold accent text, not a fill: a translucent fill over the muted row text reads muddy in dark.
 const MARK_CLASS = 'bg-transparent p-0 font-semibold text-theme-accent'
@@ -41,7 +39,7 @@ export function NativeChatRailMessagePanel({
 }: {
   panelRef: React.RefObject<HTMLDivElement | null>
   panelId: string
-  /** Loaded prompts, oldest first. */
+  /** Every prompt, loaded or outline-only, oldest first. */
   items: readonly NativeChatRailItem[]
   /** Each message's place in the whole conversation, as its tick numbers it. */
   positions: ReadonlyMap<string, number>
@@ -65,6 +63,7 @@ export function NativeChatRailMessagePanel({
   const listRef = useRef<HTMLDivElement | null>(null)
   const sizerRef = useRef<HTMLDivElement | null>(null)
   const [timeWidth, setTimeWidth] = useState(0)
+  const [rowHeight, setRowHeight] = useState(DEFAULT_ROW_HEIGHT)
   const alignRef = useRef<'center' | 'auto'>('center')
 
   const results = useMemo(() => filterNativeChatRailItems(items, query), [items, query])
@@ -81,13 +80,19 @@ export function NativeChatRailMessagePanel({
   }, [intlLocale, items, today])
   const distinctTimes = useMemo(() => Array.from(new Set(times.values())), [times])
 
-  // One width for every row's time, measured from the real type, so text columns line up.
+  // Measure the actual h-7 row and its widest time when chat text size or language changes.
   useLayoutEffect(() => {
     const sizer = sizerRef.current
     if (!sizer) {
       return
     }
-    const measure = (): void => setTimeWidth(Math.ceil(sizer.getBoundingClientRect().width))
+    const measure = (): void => {
+      const { width, height } = sizer.getBoundingClientRect()
+      setTimeWidth(Math.ceil(width))
+      if (height > 0) {
+        setRowHeight(height)
+      }
+    }
     measure()
     if (typeof ResizeObserver === 'undefined') {
       return
@@ -105,14 +110,16 @@ export function NativeChatRailMessagePanel({
 
   const optionId = (id: string): string => `${panelId}-opt-${encodeURIComponent(id)}`
 
+  // Scale the two spacing units of list padding with each seven-unit row.
+  const listPadding = (rowHeight * 2) / 7
   const resultIds = useMemo(() => results.map(({ item }) => item.id), [results])
   const { virtualItems, viewportHeight, totalSize, scrollToIndex } = useWindowedCommandVirtualizer({
     itemKeys: resultIds,
     scrollElement: () => listRef.current,
-    estimateSize: () => ROW_PX,
+    estimateSize: () => rowHeight,
     activeIndex: highlightIndex,
     overscan: 10,
-    padding: { start: LIST_PAD_TOP_PX, end: LIST_PAD_BOTTOM_PX }
+    padding: { start: listPadding, end: listPadding }
   })
 
   // Keep the highlight in view when it or the results move; wheel browsing changes neither.
@@ -122,7 +129,7 @@ export function NativeChatRailMessagePanel({
     }
     scrollToIndex(highlightIndex, { align: alignRef.current })
     alignRef.current = 'auto'
-  }, [highlightIndex, results, viewportHeight, scrollToIndex])
+  }, [highlightIndex, results, rowHeight, viewportHeight, scrollToIndex])
 
   // A keyboard open moves focus to the filter, also when hover had already mounted the panel.
   useLayoutEffect(() => {
@@ -168,7 +175,7 @@ export function NativeChatRailMessagePanel({
   const noMatches =
     results.length === 0 ? t('components.native-chat.railNoMatches', 'No messages match') : null
   // The list keeps the full list's height while filtering, so the field never moves.
-  const listHeight = items.length * ROW_PX + LIST_PAD_TOP_PX + LIST_PAD_BOTTOM_PX
+  const listHeight = items.length * rowHeight + listPadding * 2
   const filterLabel = t('components.native-chat.railFilterPlaceholder', 'Filter your messages')
   const listId = `${panelId}-list`
 
@@ -220,7 +227,7 @@ export function NativeChatRailMessagePanel({
       }}
       className={cn(
         MENU_SURFACE_CLASS,
-        'absolute top-1/2 right-[44px] z-20 flex max-h-[60%] w-[300px] -translate-y-1/2 flex-col rounded-[10px] p-0'
+        'absolute top-1/2 right-11 z-20 flex max-h-[min(100%-var(--spacing)*2,max(60%,var(--spacing)*26))] w-75 max-w-[calc(100%-var(--spacing)*14)] -translate-y-1/2 flex-col rounded-[10px] p-0'
       )}
     >
       <div className="relative m-2 mb-0 flex shrink-0 items-center gap-2">
@@ -346,7 +353,7 @@ export function NativeChatRailMessagePanel({
       <div
         ref={sizerRef}
         aria-hidden
-        className="pointer-events-none invisible absolute top-0 left-0 h-0 w-max overflow-hidden"
+        className="pointer-events-none invisible absolute top-0 left-0 h-7 w-max overflow-hidden"
       >
         {distinctTimes.map((time) => (
           <div key={time} className={TIME_CLASS}>

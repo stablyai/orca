@@ -1,7 +1,7 @@
 import React from 'react'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SectionCollapseAllButton } from './SectionCollapseAllButton'
 
 const PROJECTS_TOGGLE_ATTRIBUTES = {
@@ -17,7 +17,10 @@ export function ProjectsCollapseAllButton({
 }): React.JSX.Element {
   const t = useTranslate()
   const shortcut = useShortcutKeyDetails('sidebar.projects.toggleCollapse')
-  const announcing = useAppStore((s) => s.activeContextualTourId === 'projects-collapse-all')
+  const announcing = useAppStoreKey(
+    'activeContextualTourId',
+    (activeContextualTourId) => activeContextualTourId === 'projects-collapse-all'
+  )
   return (
     <SectionCollapseAllButton
       allCollapsed={allCollapsed}
