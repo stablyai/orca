@@ -35,11 +35,13 @@ export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource)
     }
     desktops.add(desktop)
     const hostLabel = hostNames.get(pairedHostId) ?? ''
-    for (const { id, name, folded, keys } of answer.folders.folders) {
+    for (const { id, name, folded, keys, icon, color } of answer.folders.folders) {
       const folder: HomeBotFolder = {
         id: `${pairedHostId}/${id}`,
         name,
         folded,
+        icon,
+        color,
         keys: [],
         hostLabel
       }
