@@ -50,6 +50,9 @@ export function requeueAgentPickerCatalogs(
     queued.catalog.add(index)
     return updateAgentPickerCatalog(next, job, {
       ...(mode === 'invalidate' ? { catalog: { origin: 'unknown' as const } } : {}),
+      ...(mode === 'relist' && view.catalog.waitExpired
+        ? { catalog: { ...view.catalog, waitExpired: undefined } }
+        : {}),
       catalogRead: 'pending'
     })
   }, entries)

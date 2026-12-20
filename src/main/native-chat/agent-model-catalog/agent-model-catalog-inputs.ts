@@ -1,6 +1,9 @@
 import { agentModelCatalogEntry, type AgentModelCatalogEntry } from './agent-model-catalog-entry'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
-import type { AgentModelCatalogListingWaiters } from './agent-model-catalog-listing-waiters'
+import {
+  AGENT_MODEL_CATALOG_PICKER_WAIT_MS,
+  type AgentModelCatalogListingWaiters
+} from './agent-model-catalog-listing-waiters'
 import { retireAgentModelCatalogListing, type InFlightListing } from './agent-model-catalog-lister'
 
 export class AgentModelCatalogInputs {
@@ -67,7 +70,9 @@ export class AgentModelCatalogInputs {
   }
 
   relistScope(fingerprint: string): void {
-    if (!this.state.refreshes.get(fingerprint)?.current()) {
+    const flight = this.state.refreshes.get(fingerprint)
+    // A listing that outlived the picker's wait may be hung; joining it would never answer.
+    if (!flight?.current() || Date.now() - flight.startedAt >= AGENT_MODEL_CATALOG_PICKER_WAIT_MS) {
       this.expireScope(fingerprint)
     }
   }

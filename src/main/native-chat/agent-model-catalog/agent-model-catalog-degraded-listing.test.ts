@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { AgentModelCatalogStore } from './agent-model-catalog-store'
 import { parseAgyModelListing } from '../../antigravity/antigravity-model-listing'
 
@@ -132,4 +132,23 @@ it('a Refresh lists its own catalog again past a failure hold and leaves sibling
   expect(store.shouldRefresh('fp')).toBe(true)
   expect(store.isListing('other-fp')).toBe(true)
   expect(store.retirementRevision('antigravity')).toBe(revision)
+})
+
+it('a Refresh joins a young listing and replaces one that outlived the picker wait', async () => {
+  vi.useFakeTimers()
+  try {
+    const { store } = catalog()
+    const hung = store.refresh('fp', 'antigravity', () => new Promise(() => {}))
+    await vi.advanceTimersByTimeAsync(29_000)
+    store.relistScope('fp')
+    expect(store.isListing('fp')).toBe(true)
+    await vi.advanceTimersByTimeAsync(1_000)
+    store.relistScope('fp')
+    expect(store.isListing('fp')).toBe(false)
+    await expect(hung).resolves.toBeNull()
+    await store.refresh('fp', 'antigravity', async () => ({ models: FULL, origin: 'probe' }))
+    expect(store.get('fp')?.models).toHaveLength(FULL.length)
+  } finally {
+    vi.useRealTimers()
+  }
 })
