@@ -172,7 +172,7 @@ declare module 'orca/host' {
       result: { projects: { id: string; name: string; kind: "git" | "folder"; hostId: string | null; path: string; hidden?: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace needs the desktop app. `sessionId` (an agent's Orca session ID) shows that chat's tab instead, opening it if it is closed, and `messageId` (the chat's own id for a message) jumps to it; both need the desktop app. `message` then says whether the message was `shown`, `not_found`, or `unknown` when Orca could not tell in time. Since host API 1.3; `sessionId` since 1.11; `messageId` since 1.11. */
+    /** Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace needs the desktop app. `sessionId` (an agent's Orca session ID) shows that chat's tab instead, opening it if it is closed, and `messageId` (the chat's own id for a message) jumps to it; both need the desktop app. `message` then says whether the message was `shown`, `not_found`, or `unknown` when Orca could not tell in time or another Orca window took the chat. The session picks the chat; the workspace only says which host has it. Since host API 1.3; `sessionId` since 1.11; `messageId` since 1.11. */
     "workspace.open": {
       params: { workspaceId: string; sessionId?: string; messageId?: string }
       result: { opened: true; message?: "shown" | "not_found" | "unknown" }

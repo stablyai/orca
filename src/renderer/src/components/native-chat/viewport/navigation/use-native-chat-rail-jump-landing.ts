@@ -122,6 +122,7 @@ export function useNativeChatRailJumpLanding({
   const alignRow = useEffectEvent((target: HTMLElement, offset: number | undefined) =>
     scrollMessageToTop(target, 'start', offset)
   )
+  const slotIndexNow = useEffectEvent((id: string) => nativeChatSlotIndexOf(slots, id))
   const notifyScroll = useEffectEvent(() => onScroll?.())
   const complete = useEffectEvent((jump: NativeChatRailJump, landed: boolean) => {
     servicedRef.current = jump.requestId
@@ -149,7 +150,8 @@ export function useNativeChatRailJumpLanding({
       return
     }
     const targetOf = (): HTMLElement | null => {
-      const row = nativeChatTranscriptSlotRow(root, index)
+      // Read now: rows can move between the landing and the check that it is in view.
+      const row = nativeChatTranscriptSlotRow(root, slotIndexNow(railJump.messageId))
       return memberId
         ? (row?.querySelector<HTMLElement>(
             `[data-native-chat-bot-fold-member="${CSS.escape(memberId)}"]`

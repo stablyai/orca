@@ -271,6 +271,20 @@ it('tells who linked an item only once its row is drawn in view', async () => {
   await waitFor(() => expect(settled).toHaveBeenCalledExactlyOnceWith('shown'))
 })
 
+it("never takes the row now in a linked item's old place for the item", async () => {
+  rowTop = 5_000
+  const chat = mountNavigation()
+  const settled = vi.fn()
+  await act(async () => targetBotLinkItem('bot-home', older.id, settled))
+  await act(async () => chat.resolveHistory())
+  await waitFor(() => expect(chat.land).toHaveBeenCalled())
+  // The item leaves before it is in view, and the row after it takes its index.
+  await act(async () => chat.change({ historyLoaded: false }))
+  rowTop = 10
+  await nextFrames()
+  expect(settled).not.toHaveBeenCalled()
+})
+
 it('tells who linked a pending prompt only where its card is drawn', () => {
   const settled = vi.fn()
   targetBotLinkItem('bot-home', 'prompt-1', settled)
