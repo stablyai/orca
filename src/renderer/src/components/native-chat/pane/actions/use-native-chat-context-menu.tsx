@@ -318,6 +318,8 @@ export function useNativeChatContextMenu({
               state.annotation && state.annotation.scope === annotationScopeKey && onAnnotate
                 ? () => {
                     if (state.annotation) {
+                      // Explicit selection must close the menu even during the opening guard.
+                      setState((prev) => ({ ...prev, open: false }))
                       onAnnotate(state.annotation.anchor)
                     }
                   }

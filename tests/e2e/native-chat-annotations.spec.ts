@@ -119,7 +119,9 @@ test('conversation annotations preserve quotes, highlight passages and collect e
 
   await second.click({ clickCount: 3 })
   await second.click({ button: 'right' })
-  await orcaPage.getByRole('menuitem', { name: 'Add annotation', exact: true }).click()
+  const menu = orcaPage.locator('[data-native-chat-context-menu]')
+  await menu.getByRole('menuitem', { name: 'Add annotation', exact: true }).click()
+  await expect(menu).toHaveCount(0)
   await editor
     .getByRole('textbox', { name: 'Comment', exact: true })
     .fill('State the physical units of the estimate.')
