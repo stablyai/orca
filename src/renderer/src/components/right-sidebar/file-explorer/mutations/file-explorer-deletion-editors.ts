@@ -117,18 +117,16 @@ export function closeDeletedEditors(
     const tabs = placements.tabIdsByEntityId.get(id) ?? []
     const shared = (placements.workspacesByEntityId.get(id)?.size ?? 0) > 1
     const workingFile = followsWorkingFileMove(live)
-    const pending = Array.from(tabs).filter(isTabClosePending)
-    if (pending.length === 0 && hasPendingEntityTab(null, id)) {
-      afterPendingEntityTabs(null, id, () => retire(live))
-      return
-    }
-    if (shared && workingFile) {
+    if (hasPendingEntityTab(null, id)) {
+      // One view can be closing while another opens in a different workspace.
+      afterPendingEntityTabs(null, id, () => queueMicrotask(() => retire(live)))
+    } else if (shared && workingFile) {
       state.closeUnifiedTabs([...tabs])
     } else {
       state.closeFile(id, { captureRecentlyClosed: canUndo || !workingFile })
     }
     // A close already in flight can add its record after the file is gone.
-    for (const tabId of canUndo || shared ? tabs : pending) {
+    for (const tabId of tabs) {
       if (isTabClosePending(tabId)) {
         afterPendingTab(tabId, () => queueMicrotask(() => hide(id)))
       }
