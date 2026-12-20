@@ -106,10 +106,10 @@ export function OrgSection() {
       {organisation ? (
         <Row gap="sm" wrap>
           <Button size="sm" variant="outline" onPress={() => create('agent')}>
-            New organisation agent
+            New shared agent
           </Button>
           <Button size="sm" variant="outline" onPress={() => create('skill')}>
-            New organisation skill
+            New shared skill
           </Button>
         </Row>
       ) : null}
@@ -122,12 +122,12 @@ export function OrgSection() {
         ? definitions.map((entry) => (
             <Card key={`${entry.kind}:${entry.name}`} title={entry.name} description={entry.description}>
               <Row justify="between" gap="sm" wrap>
-                <Row gap="sm">
+                <Row gap="sm" wrap>
                   <Badge>{entry.kind}</Badge>
                   {entry.disabled ? <Badge tone="warning">Disabled</Badge> : null}
                   <Text muted size="sm">{`Version ${entry.version}`}</Text>
                 </Row>
-                <Row gap="sm">
+                <Row gap="sm" wrap>
                   <Button
                     size="sm"
                     variant="outline"
