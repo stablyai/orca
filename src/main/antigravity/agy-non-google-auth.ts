@@ -2,12 +2,12 @@
 // an LLM gateway (env, ~/.gemini/config/config.json, or MDM admin_settings.json), a custom
 // modelProvider/auth type in settings.json, or Application Default Credentials (AGY_ADC_AUTH).
 
+import assert from 'node:assert/strict'
 import { BoundedMap } from '../../shared/collections/bounded-map'
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { join, win32 } from 'node:path'
 import {
-  FileTooLargeError,
   openLocalRegularFile,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
@@ -49,8 +49,8 @@ const readField = (record: Record<string, unknown>, key: string): unknown =>
 const isMissingCode = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
 
-const statIdentity = (s: { size: bigint; mtimeNs: bigint; ctimeNs: bigint; ino: bigint }): string =>
-  `${s.size}:${s.mtimeNs}:${s.ctimeNs}:${s.ino}`
+const statIdentity = (s: Record<'dev' | 'ino' | 'size' | 'mtimeNs' | 'ctimeNs', bigint>): string =>
+  `${s.dev}:${s.size}:${s.mtimeNs}:${s.ctimeNs}:${s.ino}`
 
 const isNonEmptyString = (value: unknown): boolean =>
   typeof value === 'string' && value.trim().length > 0
@@ -98,23 +98,29 @@ async function readBoundedAuthSummary(filePath: string): Promise<CachedAuthFile>
   let statKey = 'io-error'
   try {
     statKey = statIdentity(await opened.handle.stat({ bigint: true }))
-    if (opened.stats.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
-      return { statKey, summary: UNUSABLE_SUMMARY }
-    }
+    assert(opened.stats.size <= ANTIGRAVITY_SETTINGS_MAX_BYTES)
     const buffer = await readLocalFileBounded(
       opened.handle,
       ANTIGRAVITY_SETTINGS_MAX_BYTES,
       opened.stats.size
     )
+    assert(statKey === statIdentity(await opened.handle.stat({ bigint: true })))
     return { statKey, summary: parseAuthSummaryBuffer(buffer) }
-  } catch (error) {
-    return {
-      statKey: error instanceof FileTooLargeError ? statKey : 'io-error',
-      summary: UNUSABLE_SUMMARY
-    }
+  } catch {
+    return { statKey: 'io-error', summary: UNUSABLE_SUMMARY }
   } finally {
     await opened.handle.close().catch(() => undefined)
   }
+}
+
+function cacheAuthFile(filePath: string, entry: CachedAuthFile): void {
+  if (!parsedConfigCache.has(filePath) && parsedConfigCache.size >= MAX_CONFIG_CACHE_ENTRIES) {
+    const oldest = parsedConfigCache.keys().next().value
+    if (oldest !== undefined) {
+      parsedConfigCache.delete(oldest)
+    }
+  }
+  parsedConfigCache.set(filePath, entry)
 }
 
 async function readCachedAuthFile(filePath: string): Promise<CachedAuthFile> {
@@ -142,10 +148,7 @@ async function readCachedAuthFile(filePath: string): Promise<CachedAuthFile> {
       if (entry.statKey === 'missing') {
         parsedConfigCache.delete(filePath)
       } else if (entry.statKey !== 'io-error') {
-        parsedConfigCache.set(filePath, entry)
-        if (parsedConfigCache.size > MAX_CONFIG_CACHE_ENTRIES) {
-          parsedConfigCache.delete(parsedConfigCache.keys().next().value!)
-        }
+        cacheAuthFile(filePath, entry)
       }
       return entry
     })
@@ -189,9 +192,9 @@ export function agyAdminSettingsPath(
 
 const staged = new BoundedMap<string, AuthFileSummary>({ maxEntries: MAX_CONFIG_CACHE_ENTRIES })
 export async function stagedNonGoogle(env: EnvMap, settings: Buffer | void, config?: Buffer) {
-  const { readBoundedUserFile } = await import('./antigravity-orca-home-config-sync.js')
-  const policy = await readBoundedUserFile(agyAdminSettingsPath(env))
-  const [login, user, admin] = [settings, config, policy].map((bytes) => {
+  const admin = await readCachedAuthFile(agyAdminSettingsPath(env))
+  assert(admin.statKey !== 'io-error', 'Cannot read admin policy')
+  const [login, user] = [settings, config].map((bytes) => {
     if (!bytes) {
       return EMPTY_SUMMARY
     }
@@ -201,7 +204,7 @@ export async function stagedNonGoogle(env: EnvMap, settings: Buffer | void, conf
     }
     return staged.peek(key)!
   })
-  return login.nonGoogleSettings || resolveEffectiveGatewayActive(admin, user)
+  return login.nonGoogleSettings || resolveEffectiveGatewayActive(admin.summary, user)
 }
 
 const isGatewaySummaryActive = (summary: AuthFileSummary): boolean =>

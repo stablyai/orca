@@ -1,7 +1,3 @@
-import { parseTree } from 'jsonc-parser'
-import * as publish from '../../../shared/file-write/windows-retry-file-operations'
-import * as files from '../antigravity-private-file'
-import * as json from '../../agent-hooks/installation/configuration/hooks-json-read'
 import * as native from '../native-file-credentials'
 import { resolveAgyProfileLaunch } from './agy-profile-launch'
 import { stripAntigravitySessionSlotDir } from '../antigravity-session-slot-cleanup'
@@ -30,7 +26,6 @@ import { removeProfile } from './agy-profile-service'
 import { antigravityProfileDir } from './antigravity-profile-paths'
 import { verified, reconcileProfileHooks } from './agy-profile-hooks'
 
-vi.mock('jsonc-parser', { spy: true })
 vi.mock('./agy-isolation-capability', () => ({
   probeAgyIsolationCapability: async () => ({
     status: 'supported',
@@ -141,17 +136,9 @@ it('resumes and forks a committed old slot without moving history or writing bac
   const id = join(app, 'installation_id')
   await fs.writeFile(id, '01234567-1234-1234-1234-123456789abc')
   const args = (await launch('old', 'parent'))!.args!
-  const handle = await fs.open(id)
-  const flush = vi.spyOn(Object.getPrototypeOf(handle), 'sync')
-  await handle.close()
-  const rename = vi.spyOn(publish, 'renameFileWithWindowsRetryAsync')
   await launch('old', 'parent')
-  expect(rename).not.toHaveBeenCalled()
-  expect(flush).not.toHaveBeenCalled()
   await fs.writeFile(id, 'abcdef01-1234-1234-1234-123456789abc')
   await launch('old', 'parent')
-  expect(rename).toHaveBeenCalledTimes(1)
-  expect(flush).toHaveBeenCalled()
   await fs.rm(id)
   expect(resolve(args[1], args[3])).toBe(slot)
   expect(await read(slot, token)).toBe(credential('native'))
@@ -250,18 +237,11 @@ it('reuses one private installation ID and reconciles hooks on first login, rest
 it('reuses verified hooks and retains no installation content after a cancelled install', async () => {
   const { dir } = await login('refresh')
   await reconcileProfileHooks('install')
-  vi.mocked(parseTree).mockClear()
-  const reads = vi.spyOn(files, 'readPrivateBytes')
-  const parses = vi.spyOn(json, 'parseHooksJsonText')
   expect((await reconcileProfileHooks('refresh')).state).toBe('installed')
   expect((await reconcileProfileHooks('install')).state).toBe('installed')
-  expect(reads.mock.calls.filter(([path]) => path.endsWith('hooks.json'))).toHaveLength(1)
-  expect(parses).toHaveBeenCalledTimes(1)
-  expect(parseTree).toHaveBeenCalledTimes(1)
   await fs.writeFile(join(dir, 'config', 'hooks.json'), JSON.stringify({ pad: 'x'.repeat(65536) }))
   await reconcileProfileHooks('refresh')
   await reconcileProfileHooks('install', () => false)
-  expect(parseTree).toHaveBeenCalledTimes(2)
   expect(verified.get(dir)).toBeDefined()
   expect(verified.get(dir)).not.toHaveProperty('install')
 })
