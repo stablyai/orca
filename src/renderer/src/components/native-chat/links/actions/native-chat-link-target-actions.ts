@@ -12,6 +12,8 @@ import {
 } from '@/components/terminal-pane/links/files/terminal-file-link-actions'
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { useAppStore } from '../../../../store/index'
+import { useCustomEditorViewStore } from '@/store/plugins/file-editors/plugin-custom-editors'
+import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { resolveNativeChatFileLink, type NativeChatResolvedFileLink } from './native-chat-file-link'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import { resolveNativeChatHttpLinkSourceOwner } from './native-chat-http-link-source-owner'
@@ -38,6 +40,17 @@ export function resolveNativeChatHttpLinkRouting(
   }
 }
 
+function preferDrawingEditor(fileId: string): void {
+  const state = useAppStore.getState()
+  const file = firstOpenFileById(state.openFiles, fileId)
+  if (!file || file.readOnly || file.isDirty || state.editorDrafts[fileId] !== undefined) {
+    return
+  }
+  if (file.filePath.toLowerCase().endsWith('.excalidraw')) {
+    useCustomEditorViewStore.getState().clearSourceChoice(fileId)
+  }
+}
+
 /** How a chat file link opens; an underlined link must answer every open, so a miss says why. */
 export function nativeChatFileOpenDeps(
   target: NativeChatResolvedFileLink,
@@ -49,6 +62,7 @@ export function nativeChatFileOpenDeps(
     runtimeEnvironmentId: context.runtimeEnvironmentId,
     hostFileOnly: true,
     sourceTabId: context.sourceTabId,
+    onEditorShown: preferDrawingEditor,
     onOpenFailure: (failure) => showFileLinkOpenFailureToast(target.absolutePath, failure),
     ...(context.openInOwnerWindow ? { openInOwnerWindow: context.openInOwnerWindow } : {})
   }

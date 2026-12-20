@@ -85,13 +85,22 @@ export function resolveCustomEditorChoice(
 type CustomEditorViewState = {
   choices: Record<string, CustomEditorViewChoice>
   setChoice: (fileId: string, choice: CustomEditorViewChoice) => void
+  clearSourceChoice: (fileId: string) => void
 }
 
 /** Why session-only: a pick names a plugin that may be gone next launch; defaults then apply. */
 export const useCustomEditorViewStore = create<CustomEditorViewState>()((set) => ({
   choices: {},
   setChoice: (fileId, choice) =>
-    set((state) => ({ choices: { ...state.choices, [fileId]: choice } }))
+    set((state) => ({ choices: { ...state.choices, [fileId]: choice } })),
+  clearSourceChoice: (fileId) =>
+    set((state) => {
+      if (state.choices[fileId] !== SOURCE_CHOICE) {
+        return state
+      }
+      const { [fileId]: _source, ...choices } = state.choices
+      return { choices }
+    })
 }))
 
 /** Custom editors of enabled plugins, sharing the plugin-list refresh. */

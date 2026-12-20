@@ -50,6 +50,7 @@ export type TerminalFileLinkActionDeps = {
   /** Chat files belong to their host even when this computer has the same path. */
   hostFileOnly?: boolean
   onOpenFailure?: (failure: FileOpenFailure) => void
+  onEditorShown?: TerminalFileOpenDeps['onEditorShown']
   /** The tab that owns the link; editor opens place themselves relative to its group. */
   sourceTabId?: string | null
   /** Chat menus leave out "Open in new tab"; Open file already places the file beside the chat. */

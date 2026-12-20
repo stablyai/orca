@@ -40,6 +40,7 @@ export type TerminalFileOpenDeps = {
   hostFileOnly?: boolean
   /** Reports a path that could not be verified before opening; skipped once a later open supersedes it. */
   onOpenFailure?: (failure: FileOpenFailure) => void
+  onEditorShown?: (fileId: string) => void
   /** The tab that owns the link; editor opens place themselves relative to its group. */
   sourceTabId?: string | null
   /** "Open in new tab": pins the source tab's group at activation, or refuses. */
