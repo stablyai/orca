@@ -19,6 +19,32 @@ import type {
 } from '../../../../agent-launch/agent-launch-surface-factories'
 import { agentLaunchSurfaceFactory } from './agent-launch-surfaces'
 
+describe('agentLaunchSurfaceFactory terminal creation', () => {
+  it('passes the agent copy and selected model to terminal startup', async () => {
+    const runtime = {
+      tabListHolderOf: async () => undefined,
+      createTerminal: vi.fn<RpcContext['runtime']['createTerminal']>().mockResolvedValue({
+        handle: 'term-1',
+        worktreeId: 'repo::wt',
+        title: null
+      })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal creation reads only these runtime members.
+    const surfaces = agentLaunchSurfaceFactory({ runtime } as unknown as RpcContext)
+
+    await surfaces.createTerminalAgent({
+      worktreeId: 'repo::wt',
+      agent: 'codex',
+      options: { agentCopy: 'codex.work', model: 'gpt-5.2' }
+    })
+
+    expect(runtime.createTerminal.mock.lastCall?.[1]?.sessionOptions).toEqual({
+      agentCopy: 'codex.work',
+      model: 'gpt-5.2'
+    })
+  })
+})
+
 describe('agentLaunchSurfaceFactory terminal prompt delivery', () => {
   it('routes a still-starting reuse through the startup path for its Windows proof', async () => {
     const runtime = {

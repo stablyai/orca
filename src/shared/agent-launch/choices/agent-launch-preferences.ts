@@ -7,7 +7,11 @@ import {
   agentPermissionHasTerminalChoice
 } from '../permissions/tui-agent-permission-choice'
 import { isTuiAgent } from '../catalog/tui-agent-config'
-import { AGENT_COPY_OPTION_ID, agentCopyIdFromOptions } from '../catalog/agent-copies'
+import {
+  AGENT_COPY_OPTION_ID,
+  agentCopyIdFromOptions,
+  withAgentCopyOption
+} from '../catalog/agent-copies'
 import {
   composeAgentLaunchModel,
   hasIndependentAgentLaunchOptions
@@ -139,5 +143,8 @@ export function toTerminalSessionOptionValues(
   if (permission && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, permission)) {
     filtered.permissionMode = permission
   }
-  return Object.keys(filtered).length > 0 ? filtered : undefined
+  return withAgentCopyOption(
+    Object.keys(filtered).length > 0 ? filtered : undefined,
+    agentCopyIdFromOptions(values)
+  )
 }
