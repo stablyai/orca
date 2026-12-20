@@ -117,18 +117,24 @@ export function useTaskPageProviderState(
   if (!gitlabFilterIsValid) {
     setGitlabFilter('opened')
   }
-  const gitlabViewPersistReadyRef = useRef(false)
+  const persistedGitlabTaskViewRef = useRef(savedGitlabTaskView)
   useEffect(() => {
-    // Mount state came from storage; write only after the user changes it.
-    if (!gitlabViewPersistReadyRef.current) {
-      gitlabViewPersistReadyRef.current = true
+    // Compare values: StrictMode replays mount effects, so a first-run flag would still write.
+    const persisted = persistedGitlabTaskViewRef.current
+    if (
+      persisted.view === gitlabView &&
+      persisted.filter === activeGitlabFilter &&
+      persisted.mrInvolvement === gitlabMRInvolvement
+    ) {
       return
     }
-    saveGitLabTaskView({
+    const next = {
       view: gitlabView,
       filter: activeGitlabFilter,
       mrInvolvement: gitlabMRInvolvement
-    })
+    }
+    persistedGitlabTaskViewRef.current = next
+    saveGitLabTaskView(next)
   }, [activeGitlabFilter, gitlabMRInvolvement, gitlabView])
   const displayedGitLabItems = useMemo(() => {
     if (gitlabView === 'issues') {
