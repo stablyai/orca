@@ -155,11 +155,8 @@ export function BotItemSnoozeButton({
 }: {
   item: BotItem
   snoozing: BotItemSnoozing
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const t = useTranslate()
-  if (item.status !== 'needs_you') {
-    return null
-  }
   const label = t('bots.items.snooze.menu', 'Snooze')
   return (
     <DropdownMenu>
