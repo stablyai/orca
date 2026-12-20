@@ -14,7 +14,7 @@ export function SampleNotice({ sample, error, reload }: Props) {
       <Row wrap gap="xs">
         <Badge>Sample data</Badge>
         <Text size="xs" muted>
-          Invented examples, not your factory. Messages are not sent.
+          Invented examples, not your factory. Nothing is sent or saved.
         </Text>
         <Button variant="ghost" onPress={() => void turn(false, reload)}>
           Turn off sample data

@@ -1,4 +1,5 @@
 import { organisation, safeMessage } from './engine-workflows.mjs'
+import { SAMPLE_REFUSAL, SAMPLE_BUDGETS } from './sample-factory.mjs'
 import { sampleMode } from './sample-mode.mjs'
 
 const EMPTY = { organisation: null, budgets: [], targets: [], doctor: null, error: null }
@@ -8,11 +9,12 @@ const EMPTY = { organisation: null, budgets: [], targets: [], doctor: null, erro
  * @param {ReturnType<import('./engine.mjs').createEngineSource>} engine
  */
 export function registerBudgets(orca, engine) {
-  const connect = async () => ((await sampleMode(orca)) ? null : engine.client())
-
   orca.panels.handle('budgets', async () => {
     try {
-      const client = await connect()
+      if (await sampleMode(orca)) {
+        return SAMPLE_BUDGETS
+      }
+      const client = await engine.client()
       if (!client) {
         return EMPTY
       }
@@ -48,7 +50,10 @@ export function registerBudgets(orca, engine) {
   // The engine decides who may change these; its refusal is shown as is.
   orca.panels.handle('budgetSave', async (input) => {
     try {
-      const client = await connect()
+      if (await sampleMode(orca)) {
+        return { error: SAMPLE_REFUSAL }
+      }
+      const client = await engine.client()
       if (!client || (await organisation(orca)) !== input?.organisation) {
         return { error: 'The organisation changed. Refresh and try again.' }
       }

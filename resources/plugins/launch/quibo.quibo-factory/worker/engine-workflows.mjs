@@ -1,4 +1,5 @@
 import { isEngineError } from './engine.mjs'
+import { SAMPLE_REFUSAL, SAMPLE_WORKFLOWS } from './sample-factory.mjs'
 import { activeOrganisation, listOrganisations } from './organisations.mjs'
 import { sampleMode } from './sample-mode.mjs'
 
@@ -24,11 +25,12 @@ export const safeMessage = (error) => (isEngineError(error) ? error.message : 'C
  * @param {ReturnType<import('./engine.mjs').createEngineSource>} engine
  */
 export function registerWorkflows(orca, engine) {
-  const connect = async () => ((await sampleMode(orca)) ? null : engine.client())
-
   orca.panels.handle('workflows', async () => {
     try {
-      const client = await connect()
+      if (await sampleMode(orca)) {
+        return SAMPLE_WORKFLOWS
+      }
+      const client = await engine.client()
       if (!client) {
         return EMPTY
       }
@@ -50,7 +52,10 @@ export function registerWorkflows(orca, engine) {
   // The engine validates the workflow and enforces the owner/admin role.
   orca.panels.handle('workflowSave', async (input) => {
     try {
-      const client = await connect()
+      if (await sampleMode(orca)) {
+        return { error: SAMPLE_REFUSAL }
+      }
+      const client = await engine.client()
       if (!client || (await organisation(orca)) !== input?.organisation) {
         return { error: 'The organisation changed. Refresh and try again.' }
       }

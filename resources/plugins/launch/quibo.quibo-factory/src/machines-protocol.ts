@@ -15,6 +15,7 @@ export type Machines = {
   person: boolean
   machines: MachineRow[]
   error: string | null
+  sample?: boolean
 }
 
 export type MachineActionResult = { ok: boolean; error: string | null }

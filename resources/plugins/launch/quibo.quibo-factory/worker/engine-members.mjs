@@ -1,4 +1,5 @@
 import { organisation, safeMessage } from './engine-workflows.mjs'
+import { SAMPLE_REFUSAL, SAMPLE_MEMBERS } from './sample-factory.mjs'
 import { sampleMode } from './sample-mode.mjs'
 
 const EMPTY = { organisation: null, members: [], error: null }
@@ -8,11 +9,12 @@ const EMPTY = { organisation: null, members: [], error: null }
  * @param {ReturnType<import('./engine.mjs').createEngineSource>} engine
  */
 export function registerMembers(orca, engine) {
-  const connect = async () => ((await sampleMode(orca)) ? null : engine.client())
-
   orca.panels.handle('members', async () => {
     try {
-      const client = await connect()
+      if (await sampleMode(orca)) {
+        return SAMPLE_MEMBERS
+      }
+      const client = await engine.client()
       if (!client) {
         return EMPTY
       }
@@ -26,7 +28,10 @@ export function registerMembers(orca, engine) {
   // Roles and owner protections are enforced by the engine; its refusal is shown as is.
   orca.panels.handle('memberSave', async (input) => {
     try {
-      const client = await connect()
+      if (await sampleMode(orca)) {
+        return { error: SAMPLE_REFUSAL }
+      }
+      const client = await engine.client()
       if (!client || (await organisation(orca)) !== input?.organisation) {
         return { error: 'The organisation changed. Refresh and try again.' }
       }
