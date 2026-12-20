@@ -25,6 +25,10 @@ export type WorkspaceCleanupRulesInput = Omit<WorkspaceCleanupRules, 'botWorkspa
   botWorkspaces?: { enabled: boolean }
 }
 
+export type HostWorkspaceCleanupRulesRead =
+  | { supported: false }
+  | { supported: true; rules: WorkspaceCleanupRules; supportsBotWorkspaces: boolean }
+
 export type WorkspaceCleanupPolicySettings = {
   /** Host-owned automatic cleanup rules; read through resolveWorkspaceCleanupPolicy. */
   workspaceCleanupPolicy?: WorkspaceCleanupRules
@@ -113,6 +117,64 @@ function normalizeDays(value: unknown, fallback: number): number {
 
 function includesValue<T extends string>(values: readonly T[], value: unknown): value is T {
   return values.some((entry) => entry === value)
+}
+
+const isStrictBoolRule = (v: unknown): v is Record<string, unknown> & { enabled: boolean } =>
+  isRecord(v) && typeof v.enabled === 'boolean'
+
+const isStrictDays = (v: unknown): v is number =>
+  typeof v === 'number' &&
+  Number.isInteger(v) &&
+  v >= WORKSPACE_CLEANUP_POLICY_MIN_DAYS &&
+  v <= WORKSPACE_CLEANUP_POLICY_MAX_DAYS
+
+/** Omits `botWorkspaces` when talking to an older 5-rule host whose strict schema rejects the new key. */
+export function serializeWorkspaceCleanupRulesForHost(
+  rules: WorkspaceCleanupRules,
+  supportsBotWorkspaces: boolean
+): WorkspaceCleanupRulesInput {
+  if (supportsBotWorkspaces) {
+    return rules
+  }
+  const { botWorkspaces: _omit, ...legacyRules } = rules
+  return legacyRules
+}
+
+/** Validates wire `settings.workspaceCleanupPolicy` strictly; fails closed on absent or malformed values. */
+export function readHostWorkspaceCleanupRules(
+  settings: { workspaceCleanupPolicy?: unknown } | null | undefined
+): HostWorkspaceCleanupRulesRead {
+  const raw = isRecord(settings) ? settings.workspaceCleanupPolicy : undefined
+  if (!isRecord(raw)) {
+    return { supported: false }
+  }
+  const bot = Object.hasOwn(raw, 'botWorkspaces') ? raw.botWorkspaces : undefined
+  const { merged, unchanged, inactive, automationRuns, orchestrationWorkers, keepWhen } = raw
+  if (
+    (bot !== undefined && !isStrictBoolRule(bot)) ||
+    !isStrictBoolRule(merged) ||
+    !isStrictBoolRule(unchanged) ||
+    !isStrictDays(unchanged.afterDays) ||
+    !isStrictBoolRule(inactive) ||
+    !isStrictDays(inactive.afterDays) ||
+    !includesValue(WORKSPACE_CLEANUP_INACTIVE_ACTIONS, inactive.action) ||
+    !isStrictBoolRule(automationRuns) ||
+    !isStrictBoolRule(orchestrationWorkers) ||
+    !includesValue(WORKSPACE_CLEANUP_KEEP_WHEN_VALUES, keepWhen)
+  ) {
+    return { supported: false }
+  }
+  // Keep an older remote host's stored 'archive' action so unrelated saves cannot silently enable deletion.
+  const rules: WorkspaceCleanupRules = {
+    botWorkspaces: { enabled: bot ? bot.enabled : false },
+    merged: { enabled: merged.enabled },
+    unchanged: { enabled: unchanged.enabled, afterDays: unchanged.afterDays },
+    inactive: { enabled: inactive.enabled, afterDays: inactive.afterDays, action: inactive.action },
+    automationRuns: { enabled: automationRuns.enabled },
+    orchestrationWorkers: { enabled: orchestrationWorkers.enabled },
+    keepWhen
+  }
+  return { supported: true, supportsBotWorkspaces: bot !== undefined, rules }
 }
 
 /** Repairs each field on its own; a missing or invalid field takes its default value. */
