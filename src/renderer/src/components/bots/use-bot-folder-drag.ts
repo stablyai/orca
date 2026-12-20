@@ -75,7 +75,9 @@ export function useBotFolderDrag(
     let pointer: PointerEvent | null = null
     let frame: number | undefined
     function scheduleDraw() {
-      frame ??= requestAnimationFrame(draw)
+      if (frame === undefined) {
+        frame = requestAnimationFrame(draw)
+      }
     }
     function draw() {
       frame = undefined

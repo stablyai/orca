@@ -55,9 +55,11 @@ export function BotFolderIconPopover({
           nameRef.current?.focus()
         }}
         // The picker's scrollbar sits in this 20px padding.
-        className="w-[min(24rem,var(--radix-popover-content-available-width))] p-5"
+        className="w-[min(24rem,var(--radix-popover-content-available-width))]"
       >
-        <BotFolderIconPicker {...props} />
+        <div className="p-5">
+          <BotFolderIconPicker {...props} />
+        </div>
       </PopoverContent>
     </Popover>
   )

@@ -58,7 +58,7 @@ export function BotPickFilter({
         density="compact"
         inset={compact ? 'wideLeadingIcon' : 'leadingIcon'}
         focusFeedback={quiet ? 'border' : 'default'}
-        className={cn(compact && 'h-8.5', quiet && 'bg-transparent')}
+        className={cn(compact && 'h-8.5')}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onFocus={onFocus}

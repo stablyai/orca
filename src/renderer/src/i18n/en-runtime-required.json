@@ -1939,6 +1939,12 @@
       "toolValueMissing": "Enter a value for each row, or remove the row.",
       "toolValuesUnmoved": "A tool still holds its saved values. Reopen the bot’s tools to move them."
     },
+    "folders": {
+      "items_one": "{{count}} item",
+      "items_other": "{{count}} items",
+      "size_one": "{{count}} bot",
+      "size_other": "{{count}} bots"
+    },
     "github": {
       "pill": {
         "addedRepositories_one": "Added {{count}} repository",

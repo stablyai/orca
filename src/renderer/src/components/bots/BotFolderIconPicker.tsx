@@ -108,7 +108,6 @@ export function BotFolderIconPicker({
   }
   return (
     <Tabs
-      className="gap-3"
       value={tab}
       onValueChange={(value) => {
         if (value === 'letters' || value === 'icon' || value === 'emoji' || value === 'image') {
@@ -139,8 +138,8 @@ export function BotFolderIconPicker({
       </TabsList>
       {/* One height for every tab, so switching never moves the tabs or the footer. */}
       <div className="h-[248px]">
-        <TabsContent value="icon" className="flex h-full flex-col gap-2">
-          {colors}
+        <TabsContent value="icon" className="flex h-full flex-col">
+          <div className="mb-2">{colors}</div>
           <div className="@container -mr-5 min-h-0 flex-1">
             <div className={cn('h-full', PICKER_SCROLL_CLASS)}>
               <div
@@ -196,15 +195,14 @@ export function BotFolderIconPicker({
             />
           </Suspense>
         </TabsContent>
-        <TabsContent value="letters" className="flex h-full flex-col gap-2">
-          {colors}
+        <TabsContent value="letters" className="flex h-full flex-col">
+          <div className="mb-2">{colors}</div>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
             <Input
               value={draft ?? letters}
-              placeholder="Aa"
+              placeholder={suggestion ?? undefined}
               onFocus={(event) => event.currentTarget.select()}
-              variant="identity"
-              className="size-24 rounded-[22%] bg-(--mark-bg-light) text-center text-4xl text-(--mark-fg-light) placeholder:text-current placeholder:opacity-30 md:text-4xl dark:bg-(--mark-bg-dark) dark:text-(--mark-fg-dark)"
+              variant="monogram"
               style={markColors}
               aria-label={t('auto.components.repo.ProjectPeek.lettersInput', 'Up to 2 letters')}
               onChange={(event) => {

@@ -35684,6 +35684,7 @@
       "items_other": "{{count}} elementos",
       "items_many": "{{count}} elementos",
       "size_other": "{{count}} bots",
+      "size_many": "{{count}} bots",
       "options": "Opciones de {{name}}",
       "newChat": "Nuevo chat de grupo",
       "createMenu": "Nuevo bot, chat de grupo o carpeta",
