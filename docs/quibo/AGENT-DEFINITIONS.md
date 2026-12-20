@@ -110,10 +110,23 @@ The first version took the choice noted on each.
 ## Editing (Q-181)
 
 The Agents panel can create, edit, disable and enable agent and skill files of the selected
-project. These are files, not organisation records: the engine has no storage for them.
+project. The definitions above are files in a project; organisation definitions are described below.
 
 - Disable renames `x.md` to `x.md.disabled`, so agent tools stop loading it.
 - A change targets only a file the configured patterns match. Links, secret-looking names,
   files over 16 KiB (the panel's text limit) and files holding a secret are refused.
 - New files go to the first configured `<folder>/*.md` or `<folder>/*/SKILL.md` pattern.
 - Nothing is committed. Share a change through a pull request.
+
+## Organisation definitions (Q-200)
+
+The engine stores agents and skills for the whole organisation (table `definitions`, migration
+0013), separately from project files. The Agents panel lists them under Organisation when an
+engine URL is set.
+
+- Owners and admins create, edit, disable and enable. Members and viewers read. Agents and
+  machines cannot change them. There is no delete.
+- The same limits as project files apply: slug name, 16 KiB, YAML frontmatter, no secrets.
+- Saving needs the version you opened, so two editors cannot overwrite each other.
+- Local copies receive them through sync and refuse local changes.
+- Runners do not yet write them into a project checkout.
