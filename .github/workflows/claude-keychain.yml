@@ -4,6 +4,7 @@ on:
     paths:
       - 'src/main/macos-keychain/**'
       - 'src/main/claude-accounts/runtime-auth/keychain*.ts'
+      - 'src/main/claude-accounts/sign-in/claude-reauth-*.ts'
       - '.github/workflows/claude-keychain.yml'
 permissions:
   contents: read
@@ -20,4 +21,12 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
-      - run: pnpm test src/main/claude-accounts/runtime-auth/keychain.test.ts --maxWorkers=2
+      - name: Round-trip synthetic logins on a temporary keychain
+        run: |
+          chain="$RUNNER_TEMP/claude-test.keychain-db"
+          security create-keychain -p fixture "$chain"
+          trap 'security delete-keychain "$chain"' EXIT
+          security unlock-keychain -p fixture "$chain"
+          security default-keychain -s "$chain"
+          security list-keychains -s "$chain"
+          ORCA_TEST_TEMP_KEYCHAIN=1 pnpm test src/main/claude-accounts/runtime-auth/keychain.test.ts --maxWorkers=2

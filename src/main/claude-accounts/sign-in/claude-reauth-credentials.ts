@@ -105,6 +105,11 @@ export const writeGuestSecretFile = (distro: string, linuxPath: string, contents
     contents
   )
 
+type CredentialTransfer = {
+  rollback: () => Promise<void>
+  cleanupAliases?: () => Promise<void>
+}
+
 async function transferDarwinCredentials(
   stagingDir: string,
   realDir: string,
@@ -112,7 +117,7 @@ async function transferDarwinCredentials(
   stagingFileRaw: string | null,
   prevCreds: Buffer | null,
   preserveExisting: boolean
-): Promise<(() => Promise<void>) | null> {
+): Promise<CredentialTransfer | null> {
   const stagingKc = await readClaudeKeychainCredentialsAllSpellings(stagingDir)
   if (!stagingKc && !stagingFileRaw) {
     return null
@@ -153,7 +158,6 @@ async function transferDarwinCredentials(
       await writeActiveClaudeKeychainCredentials(realDir, mergedKc, () => {
         kcTouched = true
       })
-      await deleteClaudeKeychainCredentials(realDir, undefined, true)
       fileTouched = true
       await restoreSecretFile(realCredsPath, mergedFile ? Buffer.from(mergedFile, 'utf8') : null)
     } else {
@@ -171,16 +175,20 @@ async function transferDarwinCredentials(
     await restoreBoth()
     throw error
   }
-  return restoreBoth
+  return {
+    rollback: restoreBoth,
+    cleanupAliases: stagingKc
+      ? () => deleteClaudeKeychainCredentials(realDir, undefined, true)
+      : undefined
+  }
 }
 
-/** Copy staged OAuth credentials to `realFolder` and return a rollback closure. */
 export async function transferStagedClaudeCredentials(
   stagingFolder: ClaudeAccountFolder,
   realFolder: ClaudeAccountFolder,
   wslDistro: string | null,
   preserveExisting: boolean
-): Promise<() => Promise<void>> {
+): Promise<CredentialTransfer> {
   const realCredsPath = join(realFolder.readPath, CREDENTIALS_FILE)
   const [stagingCreds, prevCreds] = await Promise.all([
     readFileIfPresent(join(stagingFolder.readPath, CREDENTIALS_FILE)),
@@ -199,13 +207,15 @@ export async function transferStagedClaudeCredentials(
     )
     const guestCreds = posix.join(realFolder.configDir, CREDENTIALS_FILE)
     await writeGuestSecretFile(wslDistro, guestCreds, mergedFile)
-    return () =>
-      prevCreds
-        ? writeGuestSecretFile(wslDistro, guestCreds, prevCreds.toString('utf8'))
-        : runWslClaudeStagingScript(wslDistro, 'rm -f -- "$1"', [guestCreds])
+    return {
+      rollback: () =>
+        prevCreds
+          ? writeGuestSecretFile(wslDistro, guestCreds, prevCreds.toString('utf8'))
+          : runWslClaudeStagingScript(wslDistro, 'rm -f -- "$1"', [guestCreds])
+    }
   }
   if (process.platform === 'darwin') {
-    const rollback = await transferDarwinCredentials(
+    const transfer = await transferDarwinCredentials(
       stagingFolder.configDir,
       realFolder.configDir,
       realCredsPath,
@@ -213,8 +223,8 @@ export async function transferStagedClaudeCredentials(
       prevCreds,
       preserveExisting
     )
-    if (rollback) {
-      return rollback
+    if (transfer) {
+      return transfer
     }
   } else if (stagingFileRaw) {
     const mergedFile = mergeCredentials(
@@ -223,10 +233,10 @@ export async function transferStagedClaudeCredentials(
       preserveExisting
     )
     await writeSecretFileAtomically(realCredsPath, Buffer.from(mergedFile, 'utf8'))
-    return () => restoreSecretFile(realCredsPath, prevCreds)
+    return { rollback: () => restoreSecretFile(realCredsPath, prevCreds) }
   }
   if (await hasSecureStorageOverride()) {
-    return async () => {}
+    return { rollback: async () => {} }
   }
   throw new Error(MISSING_CREDENTIALS_ERROR)
 }

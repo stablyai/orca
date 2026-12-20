@@ -1,12 +1,19 @@
 import { randomUUID } from 'node:crypto'
-import { it, expect, vi } from 'vitest'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { transferStagedClaudeCredentials } from '../sign-in/claude-reauth-credentials'
 import {
   deleteActiveClaudeKeychainCredentials,
   readActiveClaudeKeychainCredentialsStrict,
   writeActiveClaudeKeychainCredentials
 } from './keychain'
 
-it.runIf(process.platform === 'darwin' && process.env.GITHUB_ACTIONS === 'true')(
+const keychainTest = it.runIf(
+  process.platform === 'darwin' && process.env.ORCA_TEST_TEMP_KEYCHAIN === '1'
+)
+
+keychainTest(
   'round-trips a large Claude login through the same Keychain item across re-auth and rollback',
   async () => {
     const dir = `/tmp/orca-${randomUUID()}`
@@ -30,5 +37,27 @@ it.runIf(process.platform === 'darwin' && process.env.GITHUB_ACTIONS === 'true')
     } finally {
       await deleteActiveClaudeKeychainCredentials(dir).finally(() => vi.unstubAllEnvs())
     }
+  }
+)
+
+keychainTest(
+  'a rejected promotion preserves an existing login stored under a home alias',
+  async () => {
+    const folder = (id: string) => {
+      const dir = join(homedir(), id)
+      return { configDir: dir, readPath: dir }
+    }
+    const id = randomUUID()
+    const alias = `$HOME/${id}`
+    const target = folder(id)
+    const staging = folder(randomUUID())
+    const original = JSON.stringify({ claudeAiOauth: { accessToken: 'old' } })
+    const fresh = JSON.stringify({ claudeAiOauth: { accessToken: 'x'.repeat(6900) } })
+    await writeActiveClaudeKeychainCredentials(alias, original)
+    await writeActiveClaudeKeychainCredentials(staging.configDir, fresh)
+    const transfer = await transferStagedClaudeCredentials(staging, target, null, false)
+    await transfer.rollback()
+    expect(await readActiveClaudeKeychainCredentialsStrict(target.configDir)).toBeNull()
+    expect(await readActiveClaudeKeychainCredentialsStrict(alias)).toBe(original)
   }
 )

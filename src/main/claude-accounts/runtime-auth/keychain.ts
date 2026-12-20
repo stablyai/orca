@@ -262,9 +262,10 @@ export async function writeActiveClaudeKeychainCredentials(
   const payload = compactKeychainCredentials(credentials)
   const prefix = `add-generic-password -U -a "${account}" -s "${service}" -X `
   const commandBytes = Buffer.byteLength(prefix) + 2 * Buffer.byteLength(payload) + 1
+  const large = commandBytes > SECURITY_INTERACTIVE_MAX_BYTES
   beforeWrite?.()
   try {
-    if (commandBytes > SECURITY_INTERACTIVE_MAX_BYTES) {
+    if (large) {
       await writeLargeKeychainPassword(service, account, payload, KEYCHAIN_WRITE_TIMEOUT_MS)
     } else {
       const command = `${prefix}${Buffer.from(payload, 'utf8').toString('hex')}\n`
@@ -283,7 +284,8 @@ export async function writeActiveClaudeKeychainCredentials(
   } catch {
     throw new Error('Could not update the macOS Keychain item for the Claude login.')
   }
-  const verified = await readKeychainPassword(service, account)
+  // macOS may ask permission for security to read an item written by another executable.
+  const verified = await readKeychainPassword(service, account, large ? 60_000 : undefined)
   if (!verified || decodeKeychainPasswordText(verified) !== payload) {
     throw new Error('Could not verify the updated macOS Keychain item for the Claude login.')
   }
