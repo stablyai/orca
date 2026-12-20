@@ -192,7 +192,9 @@ describe('existing-profile default cohorts', () => {
         }
       }
     })
-    expect(railAndActivity(createStore())).toEqual([true, true])
+    const secondary = createStore()
+    expect(railAndActivity(secondary)).toEqual([true, true])
+    expect(secondary.getSettings().showPluginsButton).toBe(true)
   })
 
   it('keeps legacy Mobile and Plugins visibility unless the profile saved a choice', async () => {
@@ -794,15 +796,9 @@ describe('existing-profile default cohorts', () => {
 
   it('keeps App rail and Activity Center off for an existing profile after an offline write that spreads defaults', () => {
     writePersistedStateJson(dataFile(), JSON.stringify(legacyProfile({ theme: 'dark' })))
-    updateAgentHookSettingsInProfileState(
-      {
-        dataFile: dataFile(),
-        databaseFile: profileStateDatabaseFile(testState.dir),
-        profileId: 'persistence-test'
-      },
-      true
-    )
+    updateAgentHookSettingsInProfileState(offlineLocation(), true)
     const persisted = readPersistedState().settings
+    expect(Object.hasOwn(persisted, 'showPluginsButton')).toBe(false)
     expect(Object.hasOwn(persisted, 'experimentalAppRail')).toBe(false)
     expect(Object.hasOwn(persisted, 'experimentalActivityCenter')).toBe(false)
     expect(createStore().getSettings()).toMatchObject({
@@ -814,6 +810,7 @@ describe('existing-profile default cohorts', () => {
   it('starts App rail and Activity Center on for a never-loaded profile first written offline', () => {
     updateAgentHookSettingsFromProfileState(offlineLocation(), false)
     expect(readPersistedState().settings).toMatchObject({
+      showPluginsButton: true,
       experimentalAppRail: true,
       experimentalActivityCenter: true
     })
