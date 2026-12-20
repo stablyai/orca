@@ -12,6 +12,7 @@ import { claimChordForPlugin } from '../../../../plugins/commands/plugin-chord-c
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import { matchBrowserPageChord, type BrowserPageChord } from './browser-guest-page-chords'
 import {
+  matchesGuestTabGroupMaximizeShortcut,
   matchesGuestTabShortcut,
   matchesGuestReboundWorktreeChord,
   matchesGuestRightSidebarPanelShortcut
@@ -156,11 +157,7 @@ function sendOrcaAction(
     renderer.send('ui:toggleProjectsCollapse')
     return true
   }
-  if (
-    !mayBeAltGraph(input) &&
-    !textInputOwnsComposition(input) &&
-    keybindingMatchesAction('tabGroup.toggleMaximize', input, process.platform, keybindings)
-  ) {
+  if (matchesGuestTabGroupMaximizeShortcut(input, process.platform, keybindings)) {
     // The renderer owns tab-group layout; name the guest's workspace and browser tab so focus shifts target the invoked split.
     renderer.send('ui:toggleTabGroupMaximize', {
       worktreeId: ctx.resolveWorktreeId?.(ctx.browserTabId) ?? undefined,
@@ -276,9 +273,7 @@ export function forwardGuestShortcutInput(
       dictates ||
       action?.type === 'toggleLeftSidebar' ||
       action?.type === 'openNewWorkspace' ||
-      (!mayBeAltGraph(input) &&
-        !textInputOwnsComposition(input) &&
-        keybindingMatchesAction('tabGroup.toggleMaximize', input, process.platform, keybindings)) ||
+      matchesGuestTabGroupMaximizeShortcut(input, process.platform, keybindings) ||
       replaysInRenderer()
     if (claimsRepeat) {
       event.preventDefault()

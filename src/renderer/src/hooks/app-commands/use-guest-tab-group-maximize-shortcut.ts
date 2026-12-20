@@ -16,11 +16,15 @@ export function useGuestTabGroupMaximizeShortcut(): void {
         if (!targetWorktreeId) {
           return
         }
-        const targetGroupId = browserWorkspaceId
-          ? store.unifiedTabsByWorktree[targetWorktreeId]?.find(
-              (tab) => tab.contentType === 'browser' && tab.entityId === browserWorkspaceId
-            )?.groupId
-          : undefined
+        let targetGroupId: string | undefined
+        if (browserWorkspaceId) {
+          targetGroupId = store.unifiedTabsByWorktree[targetWorktreeId]?.find(
+            (tab) => tab.contentType === 'browser' && tab.entityId === browserWorkspaceId
+          )?.groupId
+          if (!targetGroupId) {
+            return
+          }
+        }
         appStoreActions.toggleTabGroupMaximize(targetWorktreeId, targetGroupId)
       }),
     []
