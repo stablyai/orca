@@ -1,4 +1,5 @@
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
+import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type {
   RuntimeTerminalPromptDelivery,
@@ -13,16 +14,23 @@ const HOOK_OBSERVED_TURN_START_AGENTS = new Set<TerminalAgent>(['antigravity', '
 /** The prompt bytes are written before verification, so this only ever means "not observed". */
 export const AGENT_PROMPT_STALLED_ERROR = 'agent_prompt_stalled'
 
+export type AgentPromptLifecycle = {
+  status: AgentStatus | null
+  workingSequence: number
+  workingStartedAt: number | null
+  updatedAt: number
+}
+
 export type AgentPromptActivity = Readonly<{
   generation: number
   permissionSequence: number
   workingSequence: number
   /** Hook turn start, pinned across same-state pings and available without a window/title. */
   explicitWorkingStartedAt: number | null
-  codexBrief?: { dispatchId: string; startedAt: number; matchesLifecycle?: boolean }
+  codexBrief?: { dispatchId: string; startedAt: number; lifecycleStartedAt?: number }
   /** Post-Enter pane bytes can prove delivery when no turn-start edge is observable. */
   outputSequence: number
-  status: 'working' | 'permission' | 'idle' | null
+  status: AgentStatus | null
 }>
 
 export type AgentPromptWaitTextCache = {
@@ -188,7 +196,7 @@ function agentPromptEffectAccepted(
       acceptTurnStart?.({
         kind: 'lifecycle',
         workingSequence: current.workingSequence,
-        ...(hook?.codexBrief?.matchesLifecycle ? { hook } : {})
+        ...(hook?.codexBrief ? { hook } : {})
       }) ?? true
     )
   }

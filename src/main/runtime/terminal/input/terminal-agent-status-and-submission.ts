@@ -288,9 +288,10 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
         ? {
             codexBrief: {
               ...explicit.codexBrief,
-              matchesLifecycle:
-                nativeLifecycle?.status === 'working' &&
-                nativeLifecycle.updatedAt >= explicit.codexBrief.startedAt
+              lifecycleStartedAt:
+                nativeLifecycle?.status === 'working'
+                  ? (nativeLifecycle.workingStartedAt ?? undefined)
+                  : undefined
             }
           }
         : {}),

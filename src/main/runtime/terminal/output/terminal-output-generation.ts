@@ -43,18 +43,11 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
       this.getPtyTitleDisplayClear(ptyId)
     )?.status
     const updatedAt = Date.now()
-    if (!current) {
-      this.agentPromptLifecycleByPtyId.set(ptyId, {
-        status,
-        workingSequence: status === 'working' ? 1 : 0,
-        updatedAt
-      })
-      return
-    }
+    const started = status === 'working' && previousStatus !== 'working'
     this.agentPromptLifecycleByPtyId.set(ptyId, {
       status,
-      workingSequence:
-        current.workingSequence + (status === 'working' && previousStatus !== 'working' ? 1 : 0),
+      workingSequence: (current?.workingSequence ?? 0) + (started ? 1 : 0),
+      workingStartedAt: started ? updatedAt : (current?.workingStartedAt ?? null),
       updatedAt
     })
   }
@@ -88,11 +81,12 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     if (!current || current.status === status) {
       return
     }
+    const updatedAt = Date.now()
     this.agentPromptLifecycleByPtyId.set(ptyId, {
       status,
-      workingSequence:
-        current.workingSequence + (status === 'working' && current.status !== 'working' ? 1 : 0),
-      updatedAt: Date.now()
+      workingSequence: current.workingSequence + (status === 'working' ? 1 : 0),
+      workingStartedAt: status === 'working' ? updatedAt : current.workingStartedAt,
+      updatedAt
     })
   }
 

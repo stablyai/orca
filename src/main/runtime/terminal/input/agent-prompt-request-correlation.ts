@@ -19,7 +19,7 @@ type TurnStartClaim = {
   /** Hook turn-start timestamp, or the lifecycle working sequence the turn was attributed to. */
   value: number
   requestId: string
-  dispatchId?: string
+  bypass?: { dispatchId: string; sequence: number }
 }
 
 export class AgentPromptRequestCorrelation {
@@ -100,27 +100,42 @@ export class AgentPromptRequestCorrelation {
           isTurnStartAfterBaseline(hook, candidate) &&
           isTurnStartAfterBaseline(evidence, candidate)
       )
+    const first =
+      hook &&
+      requests.find(
+        (candidate) =>
+          candidate.generation === generation && isTurnStartAfterBaseline(hook, candidate)
+      )
+    const bypass = named && named !== first ? named : undefined
+    // A title that started during the paste predates this brief. Its hook is a separate start.
+    const separate =
+      named === request &&
+      brief?.lifecycleStartedAt !== undefined &&
+      request.codexBrief !== undefined &&
+      brief.lifecycleStartedAt < request.codexBrief.enteredAt &&
+      !this.findClaim(ptyId, generation, requestId)
     let claim: TurnStartClaim | null
-    if (evidence.kind === 'lifecycle') {
-      this.reserveNamedLifecycle(ptyId, generation, evidence, named)
+    if (evidence.kind === 'lifecycle' && !separate) {
+      if (brief?.lifecycleStartedAt !== undefined && brief.lifecycleStartedAt >= brief.startedAt) {
+        this.reserveNamedLifecycle(ptyId, generation, evidence, bypass)
+      }
       this.allocateLifecycleClaims(ptyId, generation, evidence)
       claim = this.findClaim(ptyId, generation, requestId)
     } else {
-      const first =
-        named ??
-        requests.find(
-          (candidate) =>
-            candidate.generation === generation && isTurnStartAfterBaseline(evidence, candidate)
-        )
-      if (first && first.requestId !== requestId) {
+      if (!hook || (named ?? first) !== request) {
         return false
       }
+      const sequence =
+        evidence.kind === 'lifecycle' ? evidence.workingSequence : baselineWorkingSequence
       claim = {
         generation,
         kind: 'hook',
-        value: evidence.workingStartedAt,
+        value: hook.workingStartedAt,
         requestId,
-        ...(named && brief ? { dispatchId: brief.dispatchId } : {})
+        // An in-order hook leaves later starts for the next send.
+        ...(bypass && brief
+          ? { bypass: { dispatchId: brief.dispatchId, sequence: sequence + 1 } }
+          : {})
       }
     }
     if (!claim) {
@@ -153,18 +168,23 @@ export class AgentPromptRequestCorrelation {
         claim.kind === 'hook' &&
         claim.value === hook.workingStartedAt
     )
-    if (prior && prior.dispatchId !== hook.codexBrief.dispatchId) {
+    if (
+      prior &&
+      (prior.bypass?.dispatchId !== hook.codexBrief.dispatchId ||
+        prior.bypass.sequence > workingSequence)
+    ) {
       return
     }
+    const sequence = prior?.bypass?.sequence ?? workingSequence
     const requestId = prior?.requestId ?? named?.requestId
     const taken = claims.some(
       (claim) =>
         claim.generation === generation &&
         claim.kind === 'lifecycle' &&
-        (claim.value === workingSequence || claim.requestId === requestId)
+        (claim.value === sequence || claim.requestId === requestId)
     )
     if (requestId && !taken) {
-      this.recordClaim(ptyId, { generation, kind: 'lifecycle', value: workingSequence, requestId })
+      this.recordClaim(ptyId, { generation, kind: 'lifecycle', value: sequence, requestId })
     }
   }
 
