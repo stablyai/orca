@@ -37,7 +37,9 @@ export function runProcess(
       return reject(error)
     }
     if (started.pending) {
-      return resolve(started.pending.then((next) => runProcess(next, outputCapture)))
+      return resolve(
+        started.pending(treeTerminationReporter.report, (next) => runProcess(next, outputCapture))
+      )
     }
     const { child, launched } = started
 

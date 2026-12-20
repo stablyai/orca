@@ -84,21 +84,25 @@ export function resolveGitCommand(
   )
 }
 
+async function withAsyncWindowsGitBinary(
+  resolved: ResolvedCommand,
+  env?: NodeJS.ProcessEnv
+): Promise<ResolvedCommand> {
+  if (process.platform !== 'win32' || resolved.wsl !== null) {
+    return resolved
+  }
+  return { ...resolved, binary: await resolveWindowsPathExecutableAsync('git', env) }
+}
+
 /** Async counterpart of `resolveGitCommand` that avoids main-thread sync PATH probing on Windows. */
-export async function resolveGitCommandAsync(
+export function resolveGitCommandAsync(
   args: string[],
   options: GitExecOptions,
   forceLoginShell = false,
   captureLoginShellOutput = false
 ): Promise<ResolvedCommand> {
   const resolved = resolveGitCommand(args, options, forceLoginShell, captureLoginShellOutput, true)
-  if (process.platform !== 'win32' || resolved.wsl !== null) {
-    return resolved
-  }
-  return {
-    ...resolved,
-    binary: await resolveWindowsPathExecutableAsync('git', options.env)
-  }
+  return withAsyncWindowsGitBinary(resolved, options.env)
 }
 
 /** Infer the direct-read distro from overrides or UNC cwd so plain reads can bypass login rc output. */
@@ -175,19 +179,15 @@ export function resolveGitCommandWithoutProbe(
   )
 }
 
-export async function resolveGitCommandWithoutProbeAsync(
+export function resolveGitCommandWithoutProbeAsync(
   args: string[],
   options: GitExecOptions,
   captureLoginShellOutput = false
 ): Promise<ResolvedCommand> {
-  const resolved = buildGitCommandWithoutProbe(args, options, captureLoginShellOutput, true)
-  if (process.platform !== 'win32' || resolved.wsl !== null) {
-    return resolved
-  }
-  return {
-    ...resolved,
-    binary: await resolveWindowsPathExecutableAsync('git', options.env)
-  }
+  return withAsyncWindowsGitBinary(
+    buildGitCommandWithoutProbe(args, options, captureLoginShellOutput, true),
+    options.env
+  )
 }
 
 function isDirectWslGitNotFound(error: unknown, resolved: ResolvedCommand): boolean {

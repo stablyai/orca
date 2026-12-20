@@ -286,48 +286,29 @@ export async function resolveWindowsPathExecutableDetailedAsync(
   const promise = run()
   if (useCache) {
     inFlightAsync.set(cacheKey, promise)
-    void promise.finally(() => {
+    const cleanup = (): void => {
       if (inFlightAsync.get(cacheKey) === promise) {
         inFlightAsync.delete(cacheKey)
       }
-    })
+    }
+    void promise.then(cleanup, cleanup)
   }
   return promise
 }
 
 /** Async counterpart of `resolveWindowsPathExecutableIfPresent`. */
 export async function resolveWindowsPathExecutableIfPresentAsync(
-  program: string,
-  env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform,
-  isFile: (filePath: string) => Promise<boolean> = defaultIsFileAsync,
-  options?: WindowsPathExecutableAsyncOptions
+  ...args: Parameters<typeof resolveWindowsPathExecutableDetailedAsync>
 ): Promise<string | null> {
-  const { resolved } = await resolveWindowsPathExecutableDetailedAsync(
-    program,
-    env,
-    platform,
-    isFile,
-    options
-  )
-  return resolved
+  return (await resolveWindowsPathExecutableDetailedAsync(...args)).resolved
 }
 
 /** Async counterpart of `resolveWindowsPathExecutable`. */
 export async function resolveWindowsPathExecutableAsync(
-  program: string,
-  env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform,
-  isFile: (filePath: string) => Promise<boolean> = defaultIsFileAsync,
-  options?: WindowsPathExecutableAsyncOptions
+  ...args: Parameters<typeof resolveWindowsPathExecutableDetailedAsync>
 ): Promise<string> {
-  const resolved = await resolveWindowsPathExecutableIfPresentAsync(
-    program,
-    env,
-    platform,
-    isFile,
-    options
+  return (
+    (await resolveWindowsPathExecutableIfPresentAsync(...args)) ??
+    windowsSystem32Binary(args[0], args[1])
   )
-  // Absent from PATH/System32: return a non-bare path so libuv fails with ENOENT instead of searching cwd.
-  return resolved ?? windowsSystem32Binary(program, env)
 }

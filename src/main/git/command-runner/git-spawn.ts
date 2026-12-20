@@ -78,6 +78,19 @@ export async function withGitAdmission(
   const span = startGitSpan({ args, cwd: options.cwd, admissionTier: options.admissionTier })
   let grant: Awaited<ReturnType<typeof acquireGitAdmission>> | null = null
   try {
+    let runSpawn = spawnChild
+    if (!runSpawn) {
+      const resolved = await resolveGitCommandAsync(args, {
+        cwd: options.cwd,
+        ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
+        ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
+        ...(options.env ? { env: options.env } : {})
+      })
+      runSpawn = () => spawnResolvedGit(resolved, options)
+    }
+    if (options.signal?.aborted) {
+      throw createAbortError()
+    }
     grant = await acquireGitAdmission({
       args,
       cwd: options.cwd,
@@ -90,23 +103,11 @@ export async function withGitAdmission(
       span.setAttribute('git.runs_in', predictLocalGitRunsIn(options.cwd, options.wslDistro))
     }
     if (options.signal?.aborted) {
-      grant.release()
-      span.fail(createAbortError())
       throw createAbortError()
     }
     // A WSL read whose distro may have stopped since it began starts no wsl.exe.
     throwIfWslStopTripped()
-    const child = spawnChild
-      ? spawnChild()
-      : spawnResolvedGit(
-          await resolveGitCommandAsync(args, {
-            cwd: options.cwd,
-            ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-            ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
-            ...(options.env ? { env: options.env } : {})
-          }),
-          options
-        )
+    const child = runSpawn()
     let finalized = false
     let liveError: Error | null = null
     // wsl.exe says a distro is missing on stderr; keep a tail so the failure can name it.

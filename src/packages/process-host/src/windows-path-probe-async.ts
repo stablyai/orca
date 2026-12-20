@@ -73,13 +73,21 @@ export async function probeCandidateAsync(
       return 'timeout'
     }
     const active = activeDirectoryProbes.get(dirKey)
-    if (!active) {
-      break
+    if (active) {
+      await active
+      continue
     }
-    await active
-  }
-  if (stalledDirectories.size >= MAX_STALLED_DIRECTORY_PROBES) {
-    return 'timeout'
+    if (stalledDirectories.size >= MAX_STALLED_DIRECTORY_PROBES) {
+      return 'timeout'
+    }
+    if (activeDirectoryProbes.size + stalledDirectories.size >= MAX_STALLED_DIRECTORY_PROBES) {
+      const anyActive = activeDirectoryProbes.values().next().value
+      if (anyActive) {
+        await anyActive
+        continue
+      }
+    }
+    break
   }
   let releaseGate!: () => void
   const gate = new Promise<void>((resolve) => {
@@ -87,19 +95,14 @@ export async function probeCandidateAsync(
   })
   activeDirectoryProbes.set(dirKey, gate)
 
-  let probePromise: Promise<boolean>
-  try {
-    probePromise = Promise.resolve(isFile(filePath))
-  } catch {
-    if (activeDirectoryProbes.get(dirKey) === gate) {
-      activeDirectoryProbes.delete(dirKey)
-    }
-    releaseGate()
-    return 'missing'
-  }
-
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
+    let probePromise: Promise<boolean>
+    try {
+      probePromise = Promise.resolve(isFile(filePath))
+    } catch {
+      return 'missing'
+    }
     return await new Promise<AsyncProbeOutcome>((resolve) => {
       let settled = false
       const finish = (outcome: AsyncProbeOutcome): void => {

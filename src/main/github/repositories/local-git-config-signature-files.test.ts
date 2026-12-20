@@ -9,8 +9,8 @@ const winLookup = vi.hoisted(() => {
     override:
       | null
       | ((
-          program: string,
-          actual: typeof WindowsPathExecutableModule
+          p: string,
+          mod: typeof WindowsPathExecutableModule
         ) => Promise<WindowsPathExecutableModule.WindowsPathExecutableAsyncResult>)
   } = { override: null }
   return state
@@ -22,12 +22,12 @@ vi.mock('@orca/process-host/windows-path-executable', async (importOriginal) => 
     ...actual,
     resolveWindowsPathExecutableDetailedAsync: (
       program: string,
-      ...rest: Parameters<typeof actual.resolveWindowsPathExecutableDetailedAsync> extends [
-        string,
-        ...infer Tail
+      ...rest: [
+        NodeJS.ProcessEnv?,
+        NodeJS.Platform?,
+        ((p: string) => Promise<boolean>)?,
+        WindowsPathExecutableModule.WindowsPathExecutableAsyncOptions?
       ]
-        ? Tail
-        : never
     ) =>
       winLookup.override
         ? winLookup.override(program, actual)
@@ -37,6 +37,22 @@ vi.mock('@orca/process-host/windows-path-executable', async (importOriginal) => 
 
 import { clearWindowsPathExecutableCache } from '@orca/process-host/windows-path-executable'
 import { resolveGlobalAndSystemGitConfigRoots } from './local-git-config-signature-files'
+
+const GIT_CONFIG_ENV_KEYS = [
+  'GIT_DIR',
+  'GIT_COMMON_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_CEILING_DIRECTORIES',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_REPLACE_REF_BASE',
+  'GIT_CONFIG_COUNT',
+  'GIT_CONFIG_PARAMETERS',
+  'GIT_CONFIG_GLOBAL',
+  'GIT_CONFIG_SYSTEM',
+  'GIT_CONFIG_NOSYSTEM'
+] as const
 
 describe.skipIf(process.platform === 'win32')(
   'POSIX git PATH lookup for system config roots',
@@ -60,21 +76,7 @@ describe.skipIf(process.platform === 'win32')(
 
     beforeEach(() => {
       root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-git-path-')))
-      for (const name of [
-        'GIT_DIR',
-        'GIT_COMMON_DIR',
-        'GIT_WORK_TREE',
-        'GIT_INDEX_FILE',
-        'GIT_CEILING_DIRECTORIES',
-        'GIT_OBJECT_DIRECTORY',
-        'GIT_ALTERNATE_OBJECT_DIRECTORIES',
-        'GIT_REPLACE_REF_BASE',
-        'GIT_CONFIG_COUNT',
-        'GIT_CONFIG_PARAMETERS',
-        'GIT_CONFIG_GLOBAL',
-        'GIT_CONFIG_SYSTEM',
-        'GIT_CONFIG_NOSYSTEM'
-      ]) {
+      for (const name of GIT_CONFIG_ENV_KEYS) {
         vi.stubEnv(name, undefined)
       }
       // Every PATH below lives under this fresh root, so the PATH-keyed git lookup never reuses an earlier test's entry.
@@ -145,7 +147,6 @@ describe.skipIf(process.platform === 'win32')(
 
 describe('Windows git PATH lookup for system config roots', () => {
   const originalPlatform = process.platform
-
   afterEach(() => {
     winLookup.override = null
     clearWindowsPathExecutableCache()
@@ -153,59 +154,35 @@ describe('Windows git PATH lookup for system config roots', () => {
     vi.unstubAllEnvs()
   })
 
-  it('returns null conservatively when an earlier PATH entry times out, and signs system config when lookup completes cleanly', async () => {
+  it('returns null conservatively on earlier PATH timeout and signs system config on clean lookup', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32' })
-    for (const name of [
-      'GIT_DIR',
-      'GIT_COMMON_DIR',
-      'GIT_WORK_TREE',
-      'GIT_INDEX_FILE',
-      'GIT_CEILING_DIRECTORIES',
-      'GIT_OBJECT_DIRECTORY',
-      'GIT_ALTERNATE_OBJECT_DIRECTORIES',
-      'GIT_REPLACE_REF_BASE',
-      'GIT_CONFIG_COUNT',
-      'GIT_CONFIG_PARAMETERS',
-      'GIT_CONFIG_GLOBAL',
-      'GIT_CONFIG_SYSTEM',
-      'GIT_CONFIG_NOSYSTEM',
-      'PROGRAMDATA'
-    ]) {
+    for (const name of [...GIT_CONFIG_ENV_KEYS, 'PROGRAMDATA']) {
       vi.stubEnv(name, undefined)
     }
     const env = { PATH: 'Z:\\Slow;C:\\Program Files\\Git\\cmd', SystemRoot: 'C:\\Windows' }
-    const knownLocation = { gitDir: 'C:\\repo\\.git' }
+    const known = { gitDir: 'C:\\repo\\.git' }
+    const isGit = (p: string): boolean => p === 'C:\\Program Files\\Git\\cmd\\git.exe'
+    const opts = { cache: false, probeTimeoutMs: 25 }
 
-    // Clean lookup without timeout derives system gitconfig paths from the resolved Git install.
-    winLookup.override = (program, actual) =>
-      actual.resolveWindowsPathExecutableDetailedAsync(
-        program,
-        env,
-        'win32',
-        async (filePath) => filePath === 'C:\\Program Files\\Git\\cmd\\git.exe',
-        { cache: false, probeTimeoutMs: 25 }
-      )
-    const cleanRoots = await resolveGlobalAndSystemGitConfigRoots('C:\\repo', knownLocation)
-    expect(cleanRoots?.configPaths).toContain('C:\\Program Files\\Git\\etc\\gitconfig')
+    winLookup.override = (p, m) =>
+      m.resolveWindowsPathExecutableDetailedAsync(p, env, 'win32', async (f) => isGit(f), opts)
+    expect((await resolveGlobalAndSystemGitConfigRoots('C:\\repo', known))?.configPaths).toContain(
+      'C:\\Program Files\\Git\\etc\\gitconfig'
+    )
 
-    // Earlier PATH stall: even though later C:\Program Files\Git\cmd\git.exe resolves, signing stays conservative (null).
-    let releaseHungFirst!: (value: boolean) => void
-    const hungFirst = new Promise<boolean>((resolve) => {
-      releaseHungFirst = resolve
+    let releaseHung!: (value: boolean) => void
+    const hung = new Promise<boolean>((resolve) => {
+      releaseHung = resolve
     })
-    winLookup.override = (program, actual) =>
-      actual.resolveWindowsPathExecutableDetailedAsync(
-        program,
+    winLookup.override = (p, m) =>
+      m.resolveWindowsPathExecutableDetailedAsync(
+        p,
         env,
         'win32',
-        async (filePath) =>
-          filePath.startsWith('Z:\\Slow\\')
-            ? hungFirst
-            : filePath === 'C:\\Program Files\\Git\\cmd\\git.exe',
-        { cache: false, probeTimeoutMs: 25 }
+        async (f) => (f.startsWith('Z:\\Slow\\') ? hung : isGit(f)),
+        opts
       )
-    const timedOutRoots = await resolveGlobalAndSystemGitConfigRoots('C:\\repo', knownLocation)
-    expect(timedOutRoots).toBeNull()
-    releaseHungFirst(false)
+    expect(await resolveGlobalAndSystemGitConfigRoots('C:\\repo', known)).toBeNull()
+    releaseHung(false)
   })
 })
