@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { AlertCircle } from 'lucide-react'
+import { AlertCircle, ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -53,11 +53,19 @@ const MinimizedCloneRow = memo(function MinimizedCloneRow({
                 </span>
               )}
             </span>
-            <span className="mt-0.5 flex items-center gap-2 text-2xs font-normal text-muted-foreground">
-              <span className={failed ? 'truncate text-destructive' : 'truncate'}>{label}</span>
-              {progress && <span className="ml-auto tabular-nums">{progress.percent}%</span>}
+            <span className="mt-0.5 flex items-center gap-1">
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2 text-2xs font-normal text-muted-foreground">
+                  <span className={failed ? 'truncate text-destructive' : 'truncate'}>{label}</span>
+                  {progress && <span className="ml-auto tabular-nums">{progress.percent}%</span>}
+                </span>
+                {progress && <Progress aria-hidden value={progress.percent} className="mt-1 h-1" />}
+              </span>
+              <ArrowUpRight
+                aria-hidden
+                className={progress ? 'self-end translate-y-1.5' : undefined}
+              />
             </span>
-            {progress && <Progress aria-hidden value={progress.percent} className="mt-1 h-1" />}
           </span>
         </Button>
       </DialogTrigger>

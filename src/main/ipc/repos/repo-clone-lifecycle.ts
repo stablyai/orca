@@ -30,11 +30,12 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
+import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from './repos-changed-notification'
 import { runWithResolvedClonePathLock } from '../../git/repositories/cloning/clone-path-lock'
-import { emitCloneProgressFromText } from './repo-clone-progress'
+import { emitCloneProgress, emitCloneProgressFromText } from './repo-clone-progress'
 import { resolveClonedFolderConversion } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
@@ -93,10 +94,16 @@ export function registerRepoCloneHandlers(
   )
 
   ipc.handle('repos:clone', async (event, args: DesktopCloneArgs): Promise<Repo> => {
+    // The requesting window may already have closed while the lazy handler loaded.
+    if (event.sender.isDestroyed()) {
+      throw new Error('Clone aborted')
+    }
     const clonePath = deriveValidatedClonePath(args)
     const key = desktopCloneKey(event.sender.id, args.cloneId ?? randomUUID())
     // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
     const pendingController = registerPendingDesktopClone(key)
+    const lifetime = abortWhenRendererGone(event.sender)
+    lifetime.signal.addEventListener('abort', () => abortDesktopClone(key), { once: true })
     let savedPathKeys: string[] = []
     const findSaved = (): Repo | undefined => findLocalSaved(savedPathKeys)
     let repo: Repo
@@ -197,7 +204,10 @@ export function registerRepoCloneHandlers(
 
                 if (err) {
                   reject(new Error(`Clone failed: ${err.message}`))
-                } else if (code === 0 && !signal) {
+                } else if (cloneSucceeded) {
+                  if (args.cloneId) {
+                    emitCloneProgress(event.sender, args.cloneId, { stage: 'adding' })
+                  }
                   resolve()
                 } else if (metadata.abortRequested || signal === 'SIGTERM') {
                   reject(new Error('Clone aborted'))
@@ -275,6 +285,7 @@ export function registerRepoCloneHandlers(
         pendingController.signal
       )
     } finally {
+      lifetime.dispose()
       unregisterDesktopClone(key)
     }
     enqueueMetadata([repo])

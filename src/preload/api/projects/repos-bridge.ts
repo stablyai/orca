@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import type { CloneProgressUpdate } from '../../../shared/git/clone/clone-progress'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   BaseRefDefaultResult,
@@ -46,10 +47,10 @@ export const reposApi = {
   onCloneProgress: (cloneId, callback) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { cloneId?: string; phase: string; percent: number }
+      { cloneId: sourceId, ...update }: CloneProgressUpdate & { cloneId?: string }
     ): void => {
-      if (data.cloneId === cloneId) {
-        callback({ phase: data.phase, percent: data.percent })
+      if (sourceId === cloneId) {
+        callback(update)
       }
     }
     return subscribeToIpc('repos:clone-progress', listener)

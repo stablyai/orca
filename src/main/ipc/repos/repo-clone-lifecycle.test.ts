@@ -4,11 +4,10 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { expect, it, vi } from 'vitest'
+import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { Store } from '../../persistence/loading-store/store'
-import type { IpcHandleListener } from '../lazy-ipc-handle-group'
 import { registerRepoCloneHandlers } from './repo-clone-lifecycle'
 
 vi.mock('electron', () => ({ BrowserWindow: class {}, ipcMain: {} }))
@@ -18,35 +17,14 @@ vi.mock('../../workspaces/creation/worktree-root-preparation', () => ({
   prepareLocalWorktreeRootForRepo: async () => undefined
 }))
 
-function cloneHandlers(
-  store: Store
-): (channel: string, sender: number, ...args: unknown[]) => Promise<unknown> {
-  const handlers = new Map<string, IpcHandleListener>()
-  registerRepoCloneHandlers(null, store, () => undefined, {
-    handle: (channel, listener) => {
-      handlers.set(channel, listener)
-    }
-  })
-  return (channel, sender, ...args) => {
-    const handler = handlers.get(channel)
-    if (!handler) {
-      throw new Error(`Missing clone handler: ${channel}`)
-    }
-    const webContents: Pick<WebContents, 'id' | 'isDestroyed' | 'send'> = {
-      id: sender,
-      isDestroyed: () => false,
-      send: () => undefined
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The handlers use only sender.id, isDestroyed and send.
-    return Promise.resolve(handler({ sender: webContents } as IpcMainInvokeEvent, ...args))
-  }
-}
-
 function git(cwd: string, ...args: string[]): void {
   execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore' })
 }
 
-it('isolates desktop clone cancellation and releases a cleaned target for a real retry', async () => {
+it('isolates explicit cancellation and window loss and releases the target for retry', async () => {
+  const backend = createBackendCoreIpcHost()
+  const invoke = (channel: 'repos:clone' | 'repos:cloneAbort', senderId: number, arg: unknown) =>
+    backend.invoke({ channel, senderId, args: [arg] }, new AbortController().signal)
   const root = await mkdtemp(join(tmpdir(), 'orca-desktop-clone-'))
   const source = join(root, 'source')
   const started = Promise.withResolvers<void>()
@@ -73,7 +51,7 @@ it('isolates desktop clone cancellation and releases a cleaned target for a real
       'initial'
     )
     const store = createSqliteTestStore(Store, { dataFile: join(root, 'profile', 'data.json') })
-    const invoke = cloneHandlers(store)
+    registerRepoCloneHandlers(null, store, () => undefined, backend.registrar)
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject)
       server.listen(0, '127.0.0.1', resolve)
@@ -83,12 +61,13 @@ it('isolates desktop clone cancellation and releases a cleaned target for a real
       throw new Error('Expected a TCP clone server')
     }
     const target = join(root, 'stalled')
-    const clone = invoke('repos:clone', 1, {
+    const stalled = {
       cloneId: 'clone-a',
       url: `http://127.0.0.1:${address.port}/stalled.git`,
       destination: root,
       folderName: 'stalled'
-    })
+    }
+    const clone = invoke('repos:clone', 1, stalled)
     const outcome = clone.catch((error: unknown) => error)
     await Promise.race([
       started.promise,
@@ -97,7 +76,9 @@ it('isolates desktop clone cancellation and releases a cleaned target for a real
       })
     ])
 
+    const waiting = invoke('repos:clone', 2, stalled)
     await invoke('repos:cloneAbort', 2, 'clone-a')
+    await expect(waiting).rejects.toThrow('Clone aborted')
     await invoke('repos:cloneAbort', 1, 'unrelated')
     await invoke('repos:clone', 1, {
       cloneId: 'clone-b',
@@ -108,12 +89,12 @@ it('isolates desktop clone cancellation and releases a cleaned target for a real
     await invoke('repos:cloneAbort', 1, 'clone-b')
     expect((await stat(target)).isDirectory()).toBe(true)
 
-    await invoke('repos:cloneAbort', 1, 'clone-a')
+    backend.cleanupSender(1)
     expect(await outcome).toMatchObject({ message: 'Clone aborted' })
     await disconnected.promise
     await expect(stat(target)).rejects.toMatchObject({ code: 'ENOENT' })
 
-    await invoke('repos:clone', 1, {
+    await invoke('repos:clone', 2, {
       cloneId: 'retry',
       url: pathToFileURL(source).href,
       destination: root,
@@ -130,6 +111,7 @@ it('isolates desktop clone cancellation and releases a cleaned target for a real
       'real checkout'
     )
   } finally {
+    backend.dispose()
     vi.unstubAllEnvs()
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))

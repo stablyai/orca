@@ -1,4 +1,5 @@
 import type { GroupHookCheckResult } from '../../../shared/project/groups/project-group-hooks'
+import type { CloneProgressUpdate } from '../../../shared/git/clone/clone-progress'
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
 import type {
   CloneTargetArgs,
@@ -111,10 +112,7 @@ export type RepositoryApi = {
   }) => Promise<{ repo: Repo } | RepoCreateFailure>
   isGitAvailable: () => Promise<boolean>
   getDefaultCreateProjectParent: () => Promise<string>
-  onCloneProgress: (
-    cloneId: string,
-    callback: (data: { phase: string; percent: number }) => void
-  ) => () => void
+  onCloneProgress: (cloneId: string, callback: (update: CloneProgressUpdate) => void) => () => void
   getBaseRefDefault: (args: {
     repoId: string
     hostId?: ExecutionHostId

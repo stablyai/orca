@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { Translate } from '@/i18n/use-translate'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import type { GitCloneProgress } from '../../../../../../shared/git/clone/clone-progress'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 
 type CloneDetails = {
@@ -11,7 +12,7 @@ type CloneDetails = {
 
 export type CloneTask = CloneDetails & {
   stage: 'cloning' | 'canceling' | 'adding' | 'opening' | 'failed'
-  progress?: { phase: string; percent: number }
+  progress?: GitCloneProgress
   cancel?: () => void
   error?: string
 }
@@ -81,7 +82,15 @@ export function createCloneActivity(
 
   const unsubscribe = local
     ? window.api.repos.onCloneProgress(id, (progress) => {
-        if (settled || activity.stage !== 'cloning') {
+        if (settled) {
+          return
+        }
+        // A successful Git exit wins even if Cancel crossed the final progress event.
+        if ('stage' in progress) {
+          publish({ ...details, stage: progress.stage })
+          return
+        }
+        if (activity.stage !== 'cloning') {
           return
         }
         if (
