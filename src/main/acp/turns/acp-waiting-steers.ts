@@ -1,7 +1,11 @@
 import type { AcpInFlightTurn } from './acp-structured-turn-settlement'
 import type { AcpFlightSteers, AcpTurnFlightContext } from './acp-turn-flight-context'
 
-type AcpWaitingSteersReadPoint = { readonly reached: boolean; cleared(): void }
+type AcpWaitingSteersReadPoint = {
+  readonly reached: boolean
+  readonly readShown: boolean
+  cleared(): void
+}
 
 /** Steers sent behind the active prompt, oldest first. Membership is a set, so routing each answer
  *  stays O(1) however many wait. */
@@ -29,8 +33,8 @@ export class AcpWaitingSteers {
     return newest !== undefined && !newest.settled
   }
 
-  /** Where the agent answers the active prompt only with its steers, reading them ends it; its own
-   *  late answer then changes nothing. */
+  /** Where the agent answers the active prompt only with its steers, its output after reading them
+   *  ends it; its own late answer then changes nothing. */
   readAnswer(
     ctx: AcpTurnFlightContext,
     { active, cancelPromoted }: Omit<AcpFlightSteers, 'waiting'>
@@ -38,7 +42,7 @@ export class AcpWaitingSteers {
     const ends =
       ctx.deps.dialect?.steerReadEndsPrompt === true &&
       this.list.length > 0 &&
-      this.point.reached &&
+      this.point.readShown &&
       active !== null &&
       cancelPromoted === null &&
       ctx.stopCancel() === null &&

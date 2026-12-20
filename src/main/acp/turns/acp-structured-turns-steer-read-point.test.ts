@@ -121,6 +121,28 @@ describe('an agent that answers overlapping prompts only together', () => {
     expect(h.turns.running).toBe(false)
   })
 
+  it('keeps the running turn open until the agent streams after a steer it may still refuse', async () => {
+    const h = await createAgyHarness({ answersEarlier: false, dialect: DROID_ACP_DIALECT })
+    h.send('m1', 'write an essay')
+    await tick()
+    h.reply('Essay.')
+    h.usage()
+    await tick()
+    h.send('m2', 'stop and reply STEERED')
+    await tick()
+    expect(h.endedTurns()).toEqual([])
+
+    h.agent.fail(h.prompts[1]!, -32602, 'Invalid prompt')
+    await tick()
+    expect(h.endedTurns()).toEqual([])
+    expect(h.turns.running).toBe(true)
+    h.reply(' More essay.')
+    h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
+    await tick()
+    expect(h.endedTurns()).toEqual(['m1'])
+    expect(h.replies()).toEqual([{ text: 'Essay. More essay.', turn: 'm1' }])
+  })
+
   it('sends no overlapping prompt to a build that does not advertise it', async () => {
     const advertised = { _meta: { factory: { promptWhileRunning: true } } }
     expect(
