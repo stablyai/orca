@@ -1,6 +1,6 @@
 // ISO BMFF sample size, chunk-offset, duration, ctts, and sync-sample table parsers.
 
-import { findBox, readU64Safe, type Mp4BoxSlice } from './mp4-boxes'
+import { iterateBoxes, readU64Safe, type Mp4BoxSlice } from './mp4-boxes'
 
 const MAX_SAMPLES_PER_TRACK = 1_000_000
 
@@ -16,15 +16,14 @@ export type Mp4SampleTable = {
 }
 
 function parseSampleSizesAndOffsets(
-  bytes: Uint8Array,
+  boxes: readonly Mp4BoxSlice[],
   view: DataView,
-  stbl: Mp4BoxSlice,
   fileSize: number
 ): { sampleCount: number; sampleSizes: Uint32Array; sampleOffsets: Float64Array } | null {
-  const stsz = findBox(bytes, stbl.dataStart, stbl.end, 'stsz')
-  const stsc = findBox(bytes, stbl.dataStart, stbl.end, 'stsc')
-  const co64 = findBox(bytes, stbl.dataStart, stbl.end, 'co64')
-  const stco = co64 ? null : findBox(bytes, stbl.dataStart, stbl.end, 'stco')
+  const stsz = boxes.find((box) => box.type === 'stsz')
+  const stsc = boxes.find((box) => box.type === 'stsc')
+  const co64 = boxes.find((box) => box.type === 'co64')
+  const stco = co64 ? null : boxes.find((box) => box.type === 'stco')
   const chunkBox = co64 ?? stco
   if (!stsz || !stsc || !chunkBox || stsz.end - stsz.dataStart < 12) {
     return null
@@ -116,12 +115,13 @@ export function parseTrackSampleTable(
   fileSize: number,
   edit: { editShift: number; editMediaTime: number }
 ): Mp4SampleTable | null {
-  const sizes = parseSampleSizesAndOffsets(bytes, view, stbl, fileSize)
+  const boxes = iterateBoxes(bytes, stbl.dataStart, stbl.end)
+  const sizes = parseSampleSizesAndOffsets(boxes, view, fileSize)
   if (!sizes) {
     return null
   }
   const { sampleCount } = sizes
-  const stts = findBox(bytes, stbl.dataStart, stbl.end, 'stts')
+  const stts = boxes.find((box) => box.type === 'stts')
   if (!stts || stts.end - stts.dataStart < 8) {
     return null
   }
@@ -151,7 +151,7 @@ export function parseTrackSampleTable(
   }
   let sampleCtts: Int32Array | null = null
   let cttsSigned = false
-  const ctts = findBox(bytes, stbl.dataStart, stbl.end, 'ctts')
+  const ctts = boxes.find((box) => box.type === 'ctts')
   if (ctts && ctts.end - ctts.dataStart >= 8) {
     const cttsVer = bytes[ctts.dataStart]!
     const cttsCount = view.getUint32(ctts.dataStart + 4, false)
@@ -201,7 +201,7 @@ export function parseTrackSampleTable(
   }
   let keyframes = new Uint32Array(0)
   if (kind === 'video') {
-    const stss = findBox(bytes, stbl.dataStart, stbl.end, 'stss')
+    const stss = boxes.find((box) => box.type === 'stss')
     if (stss) {
       if (stss.end - stss.dataStart < 8) {
         return null
