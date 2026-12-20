@@ -35,7 +35,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('database migrations', () => {
     expect(await temp.db.schemaVersion()).toBe(0)
     await Promise.all([temp.db.migrate(), temp.connect().migrate()])
     await temp.db.migrate()
-    expect(await temp.db.schemaVersion()).toBe(2)
+    expect(await temp.db.schemaVersion()).toBe(3)
   })
 
   it('refuses a newer schema', async () => {
