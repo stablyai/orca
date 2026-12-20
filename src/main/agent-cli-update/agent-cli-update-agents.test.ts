@@ -82,6 +82,23 @@ describe('codex release source', () => {
   })
 })
 
+describe('dsh release source', () => {
+  const DSH_NPM = { kind: 'npm', package: '@deepseek-ai/dsh' }
+  it.each([
+    [
+      '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh',
+      { kind: 'bundled', installed: '0.2.2', release: DSH_NPM }
+    ],
+    [
+      'C:\\Users\\a\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd',
+      { kind: 'bundled', installed: '0.2.2', release: DSH_NPM }
+    ],
+    ['/usr/local/lib/node_modules/@deepseek-ai/dsh/bin/dsh', DSH_NPM]
+  ])('%s', (realPath, source) => {
+    expect(agentCliUpdateDefinition('dsh').latest('0.2.2', realPath)).toEqual(source)
+  })
+})
+
 // An install in the agent's own keg is compared with Homebrew; its own update runs only where it drives brew.
 describe('Homebrew-owned installs', () => {
   const BREW = '/home/linuxbrew/.linuxbrew'

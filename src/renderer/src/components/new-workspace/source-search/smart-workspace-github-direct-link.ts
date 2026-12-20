@@ -72,7 +72,9 @@ export async function resolveSmartWorkspaceGithubDirectLink({
   if (!selectedRepo?.path) {
     return { items: [], prompt: null }
   }
-  const selectedSlug = await getRepoSlugCached(selectedRepo, githubSourceContext, repoSlugCache)
+  const selectedSlug = await getRepoSlugCached(selectedRepo, githubSourceContext, repoSlugCache, {
+    wake: true
+  })
   if (!selectedSlug || sameSlug(selectedSlug, directLink.slug)) {
     const item = await lookupSmartGitHubSubmitItem({
       repoPath: selectedRepo.path,

@@ -50,8 +50,9 @@ function resolveRepositorySlugLive(
   runtimeTarget: RuntimeClientTarget,
   repo: Repo
 ): Promise<GitHubRepositoryIdentity | null> {
+  // Only the user's avatar pick reaches this, so it may start a stopped WSL distro.
   return resolveRepositoryIdentityLive(runtimeTarget, repo, 'github.repoSlug', (args) =>
-    window.api.gh.repoSlug(args)
+    window.api.gh.repoSlug({ ...args, wakeWslDistro: true })
   )
 }
 
