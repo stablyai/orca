@@ -1,134 +1,162 @@
-# Engine setup
+# Set up the Quibo engine
 
-The Quibo engine keeps projects, tickets, members and goals in a PostgreSQL database, and runs
-agents on your computers. The desktop app, a CLI and an MCP server are its clients.
+The Quibo engine keeps projects, tickets, members and budgets in a PostgreSQL database, and runs agents on your computers. The desktop app, a CLI and an MCP server are its clients.
 
-Status: the engine is not published or deployed. You build it from this repository. These steps
-were checked by reading the code, not by running them on a clean machine.
+The engine is not published or deployed: you build it from this repository. In the examples, replace `PASSWORD`, `HOST` and similar words. Never commit a real database URL or token.
 
-In the examples, replace `USER`, `PASSWORD` and other capitals with your own values. Never commit
-a real database URL or token.
+## 1. Build and create a database
 
-## Before you start
-
-- A PostgreSQL database for the engine.
-- This repository, with its dependencies installed (`pnpm install`).
-
-## Choose how to run it
-
-### macOS service
-
-Build the engine, then install it as a background service (launchd):
+You need PostgreSQL running (tested with 17) and Node with `pnpm`. From the repository folder:
 
 ```sh
+pnpm install
 pnpm --filter '@quibo/engine...' build
-QUIBO_ENGINE_DSN=postgres://USER:PASSWORD@127.0.0.1:5432/quibo \
-  node src/packages/quibo-engine/dist/service/main.js install
-node src/packages/quibo-engine/dist/service/main.js status
 ```
 
-- Settings: `~/Library/Application Support/Quibo Engine/engine.env` (must be mode 600).
-- Log: `~/Library/Logs/Quibo Engine/engine.log`.
-- `uninstall` removes the service and keeps the database, settings and log.
-- `install`, `uninstall` and `status` work on macOS only.
+The engine creates its tables, but not the database. As a PostgreSQL administrator, run this in `psql`:
 
-### Container (Linux)
+```sql
+create role quibo login createrole password 'PASSWORD';
+create database quibo owner quibo;
+```
+
+`createrole` is only needed to create [member logins](#5-members-and-logins). The database must not be named `factory`.
+
+## 2. Start the engine
+
+Write a settings file. It must be yours, with mode 600:
 
 ```sh
-docker build -f docker/quibo-engine/Dockerfile -t quibo-engine .
-docker run --network host -v quibo-engine-data:/data \
-  -e QUIBO_ENGINE_DSN=postgres://USER:PASSWORD@127.0.0.1:5432/quibo \
-  quibo-engine
+mkdir -p ~/quibo-engine
+(umask 077; echo 'QUIBO_ENGINE_DSN=postgres://quibo:PASSWORD@127.0.0.1:5432/quibo' > ~/quibo-engine/engine.env)
+node src/packages/quibo-engine/dist/service/main.js run --env-file ~/quibo-engine/engine.env
 ```
 
-The engine only listens on a loopback or Tailscale address, so publishing a port with `-p` does
-not work. Settings and the token are in `/data/engine.env`. More in
-[docker/quibo-engine/README.md](../../docker/quibo-engine/README.md).
+It prints `Engine listening on http://127.0.0.1:7741`. Leave it running and use a second terminal. On first start it creates the tables, an owner named after your OS user, this computer, and a token, which it saves in the settings file as `QUIBO_ENGINE_TOKEN`.
 
-## What happens on first start
+| Setting                      | Default         | Meaning                                                               |
+| ---------------------------- | --------------- | --------------------------------------------------------------------- |
+| `QUIBO_ENGINE_DSN`           | required        | Database URL                                                          |
+| `QUIBO_ENGINE_CENTRAL_DSN`   | off             | Shared database, see [central database](#4-central-database-optional) |
+| `QUIBO_ENGINE_HOST`, `_PORT` | 127.0.0.1, 7741 | Listen address (loopback or Tailscale only)                           |
+| `QUIBO_ENGINE_RUNNER`        | `orca`          | `orca` or `fake` (for trying things out)                              |
 
-The engine updates the database schema. If there is no owner yet, it creates one named after your
-operating system user, registers this computer as a machine and writes its token to the settings
-file as `QUIBO_ENGINE_TOKEN`. Run agents is off after an install or upgrade.
+### Or run it as a service
 
-## Settings
+These two options use the same settings. They have **not been tested** for this guide.
 
-| Variable                    | Meaning                                                 | Default     |
-| --------------------------- | ------------------------------------------------------- | ----------- |
-| `QUIBO_ENGINE_DSN`          | Database URL                                            | required    |
-| `QUIBO_ENGINE_CENTRAL_DSN`  | Shared central database, see below                      | off         |
-| `QUIBO_ENGINE_HOST`         | Listen address                                          | `127.0.0.1` |
-| `QUIBO_ENGINE_PORT`         | Listen port                                             | `7741`      |
-| `QUIBO_ENGINE_RUNNER`       | `orca` or `fake`                                        | `orca`      |
-| `QUIBO_ENGINE_SECRET_NAMES` | See `src/packages/quibo-engine/src/service/env-file.ts` |             |
-| `QUIBO_ENGINE_OPTIONS`      | Extra options, JSON                                     | `{}`        |
+- macOS: `QUIBO_ENGINE_DSN=... node src/packages/quibo-engine/dist/service/main.js install`. Settings are in `~/Library/Application Support/Quibo Engine/engine.env`, the log in `~/Library/Logs/Quibo Engine/engine.log`. `uninstall` keeps the database, settings and log.
+- Linux container: see [docker/quibo-engine](../../docker/quibo-engine/README.md).
 
-## Connect the desktop app
+## 3. Use it
 
-1. Put the token alone in a file only you can read. On macOS:
+Save the token to its own file and point the CLI at the engine:
 
-   ```sh
-   (umask 077; sed -n 's/^QUIBO_ENGINE_TOKEN=//p' \
-     "$HOME/Library/Application Support/Quibo Engine/engine.env" > "$HOME/.quibo-engine-token")
-   ```
+```sh
+(umask 077; sed -n 's/^QUIBO_ENGINE_TOKEN=//p' ~/quibo-engine/engine.env > ~/.quibo-engine-token)
+export QUIBO_ENGINE_URL=http://127.0.0.1:7741
+export QUIBO_ENGINE_TOKEN_FILE="$HOME/.quibo-engine-token"
+alias quibo-engine="node $PWD/src/packages/quibo-engine/dist/cli/main.js"
 
-2. In the factory plugin settings, set **Engine URL** to `http://127.0.0.1:7741` and
-   **Engine token file** to that file.
+quibo-engine project add "My project" --folder /path/to/project
+quibo-engine create "My first ticket" --body "What to do"
+quibo-engine list
+quibo-engine machines
+```
 
-The Kanban and ticket views then read engine tickets. The status bar shows whether the engine is
-connected. Its computer name and "0 to sync" count are fixed placeholder text for now.
+For the desktop app (not tested for this guide), open the Quibo factory plugin settings and set **Engine URL** to `http://127.0.0.1:7741` and **Engine token file** to the file above.
 
-## Approvals and Run agents
+### Approvals and Run agents
 
-Only a person can approve, reject or change machines. A computer's token counts as a person while
-Run agents is off for it. Turning Run agents on lets agents run there, and those agents can read the
-token, so the engine treats it as a runner's token from then on.
-
-Before you turn it on for the computer you approve from, set up another computer to approve from:
+Only a person can approve or reject work and change machines. Your computer's token counts as a person while **Run agents** is off. Turn it on and agents can read that token, so keep a second one somewhere agents cannot reach:
 
 ```sh
 quibo-engine machine add laptop
 quibo-engine token issue laptop
 ```
 
-Keep that token on the other computer only, with Run agents off, and never on a computer that runs
-agents. It must be able to reach the engine (`QUIBO_ENGINE_HOST`, or a tunnel). If you have already
-turned Run agents on and have no other person token, install or upgrade the engine service again:
-that turns Run agents off.
+## 4. Central database (optional)
 
-## Use the CLI
+Use this to share projects between computers. Each computer keeps a local copy and syncs with one central database every few seconds.
 
-The CLI is `src/packages/quibo-engine/dist/cli/main.js`.
+1. Create the central database as in step 1, on a server every computer can reach. Configuring PostgreSQL for network access is not covered here.
+2. On each computer, create a **new, empty** local database. A database you already used gives `Only an empty database can become a local copy`, and its projects and tickets are not moved to the central one.
+3. Add the central URL to the settings file, keep `QUIBO_ENGINE_DSN` on the new local database, and restart the engine:
+
+   ```sh
+   QUIBO_ENGINE_CENTRAL_DSN=postgres://quibo:PASSWORD@HOST:5432/quibo
+   ```
+
+4. A new local database gets a new token: repeat the `sed` command from step 3.
+
+Good to know:
+
+- The first start needs the central database. After that the engine also starts while it is unreachable.
+- A ticket not yet synced shows a temporary number such as `#-1`; the central database gives it the real one. Other computers see it about 10 seconds later.
+- Create projects and members in the central database, not in the local copy.
+- After updating Quibo, start a computer that connects as the database owner first: a member login cannot upgrade the central database. Until then, a member's engine does not start. It logs that the database owner needs to update first, shows the same reason in the app for a minute, then exits so its service restarts it and tries again.
+
+## 5. Members and logins
+
+This needs the central database. There is no CLI command or screen for it yet, so call the engine API from the owner's computer. Define this once:
 
 ```sh
-export QUIBO_ENGINE_URL=http://127.0.0.1:7741
-export QUIBO_ENGINE_TOKEN_FILE="$HOME/.quibo-engine-token"
-alias quibo-engine="node $PWD/src/packages/quibo-engine/dist/cli/main.js"
-
-quibo-engine project add "My project" --folder /path/to/project
-quibo-engine project list
-quibo-engine create "My first ticket" --body "What to do"
-quibo-engine list
-quibo-engine machines
+qrpc() {
+  printf 'authorization: Bearer %s\n' "$(cat ~/.quibo-engine-token)" |
+    curl -s http://127.0.0.1:7741/rpc -H @- -H 'x-quibo-protocol: 1' -d "$1"
+  echo
+}
 ```
 
-`quibo-engine init --owner NAME --computer NAME` (with `QUIBO_ENGINE_DSN` set) creates the first
-owner by hand on an empty database and prints a token. You do not need it if you already started
-the service.
+Add a member, then create their login with the `id` from the first answer:
 
-## Central database (optional)
+```sh
+qrpc '{"method":"members.add","args":["Sam","member"]}'
+qrpc '{"method":"members.createLogin","args":["MEMBER_ID"]}'
+qrpc '{"method":"members.list","args":[]}'
+```
 
-To share one organisation between computers, set `QUIBO_ENGINE_CENTRAL_DSN`. `QUIBO_ENGINE_DSN`
-then holds a local synced copy.
+Roles are in [organizations and roles](./ORGS-AND-ROLES.md). The answer to `createLogin` holds a `login` and `password`: send them to the member privately. Running it again replaces the password.
 
-- The local database must start empty.
-- The first start needs the central database to be reachable.
-- Create projects and members in the central database, not in the local copy.
-- A member login never upgrades the central schema. After updating Quibo, start a computer that
-  connects as the database owner first. Until then, a member's engine does not start: it logs that
-  the database owner needs to update first, shows the same reason in the app for a minute, then
-  exits so its service restarts it and tries again.
+The member follows steps 1 to 3 on their computer, with a new local database and this central URL:
+
+```sh
+QUIBO_ENGINE_CENTRAL_DSN=postgres://LOGIN:PASSWORD@HOST:5432/quibo
+```
+
+Members can use the shared projects, but only an owner or admin can add projects or members.
+
+## 6. Budgets
+
+An owner or admin sets budgets through the API (`qrpc` above; no CLI command yet). `scope.kind` is `global`, `project`, `ticket` or `machine`; `id` is `null` for `global`. `limit` and `tiers` are amounts you choose, and `tiers` are the warning levels:
+
+```sh
+qrpc '{"method":"budget.set","args":[{"scope":{"kind":"global","id":null},"tiers":[5,8],"limit":10}]}'
+qrpc '{"method":"budget.list","args":[]}'                 # shows the amount spent too
+```
+
+All fields are required. Budgets on your own computers are soft: they warn but do not block work. Only cloud machines are stopped at the limit.
 
 ## Back up and restore
 
 See [ENGINE-BACKUP-RESTORE.md](./ENGINE-BACKUP-RESTORE.md).
+
+## Common errors
+
+| Message                                                    | What to do                                                                 |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `... must be owned by you with mode 600`                   | `chmod 600` the settings file                                              |
+| `env file: QUIBO_ENGINE_DSN is required`                   | Add `QUIBO_ENGINE_DSN` to the settings file                                |
+| `connect ECONNREFUSED ...`                                 | PostgreSQL is not running there; check host and port                       |
+| `password authentication failed for user ...`              | Fix the password in the URL (or the member login was replaced)             |
+| `database "..." does not exist`                            | Create it (step 1)                                                         |
+| `listen EADDRINUSE: address already in use ...`            | An engine is already running, or set `QUIBO_ENGINE_PORT`                   |
+| `offline: No Quibo engine answered at ...`                 | Start the engine; check `QUIBO_ENGINE_URL`                                 |
+| `invalid: Set QUIBO_ENGINE_URL and QUIBO_ENGINE_TOKEN ...` | Run the `export` lines in step 3                                           |
+| `unauthorized: A valid token is required`                  | Copy the token again (step 3)                                              |
+| `forbidden: Only an owner or admin can ...`                | Your role does not allow it                                                |
+| `forbidden: Creating logins needs CREATEROLE ...`          | Give the database role `createrole` (step 1)                               |
+| `Only an empty database can become a local copy: ...`      | Point `QUIBO_ENGINE_DSN` at a new database (step 4); data is not moved     |
+| `[sync] central sync failed (...)` in the log              | The central database is unreachable or refused the login; work stays local |
+| `Database versions differ; update Quibo`                   | Update Quibo on this computer                                              |
+| `The database owner needs to update first. ...`            | Start an owner's updated computer, then restart this one                   |
