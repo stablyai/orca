@@ -55,7 +55,12 @@ export function listManagedProfileHomes(
     if (files.error) {
       // A stray non-directory entry (or a missing wanted home) has no plugin to manage; a real
       // home whose marker files cannot be read may carry one, so report it instead of skipping.
-      if (isDirectory(home)) {
+      // A home that cannot be inspected at all (stat fails for a reason other than missing)
+      // may also be such a home, so report that too instead of dropping it silently.
+      const inspection = inspectDirectory(home)
+      if (inspection.failure) {
+        failures.push(`Could not inspect Hermes home ${home}: ${inspection.failure}`)
+      } else if (inspection.isDirectory) {
         failures.push(
           `Could not read Hermes plugin files for profile ${home}: ${files.detail ?? 'unknown error'}`
         )
@@ -70,11 +75,17 @@ export function listManagedProfileHomes(
   return { homes, failures }
 }
 
-function isDirectory(path: string): boolean {
+function inspectDirectory(path: string): { isDirectory: boolean; failure: string | null } {
   try {
-    return statSync(path).isDirectory()
-  } catch {
-    return false
+    return { isDirectory: statSync(path).isDirectory(), failure: null }
+  } catch (error) {
+    const missing =
+      isNoEntryError(error) ||
+      (error instanceof Error && 'code' in error && error.code === 'ENOTDIR')
+    return {
+      isDirectory: false,
+      failure: missing ? null : error instanceof Error ? error.message : String(error)
+    }
   }
 }
 

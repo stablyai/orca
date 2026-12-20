@@ -218,7 +218,7 @@ export class HermesHookService {
     }
     reloadStaleGateway(dirname(configPath))
     // A root's chats and bots run its active profile, which loads only its own plugins.
-    updateManagedProfiles(
+    const profileFailures = updateManagedProfiles(
       homes,
       refreshProfileOrcaStatusContent,
       {
@@ -227,6 +227,17 @@ export class HermesHookService {
       },
       new Set(launchedHomes.flatMap((home) => (home ? [home] : [])))
     )
+    // A skipped profile still lacks its refreshed copy, so install is not proven complete
+    // until every managed profile was updated (mirrors remove()).
+    if (profileFailures.length > 0) {
+      return {
+        agent: 'hermes',
+        state: 'error',
+        configPath,
+        managedHooksPresent: true,
+        detail: profileFailures.join('; ')
+      }
+    }
     return this.getStatus()
   }
 
