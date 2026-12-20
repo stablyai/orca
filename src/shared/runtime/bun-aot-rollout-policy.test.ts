@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { validateBunAotPolicyChange } from '../../../config/scripts/release/check-bun-aot-policy.mjs'
 import {
   evaluateBunAotRolloutDecision,
   parseBunAotRolloutPolicy,
@@ -51,6 +52,31 @@ describe('parseBunAotRolloutPolicy', () => {
       const parsed = parseBunAotRolloutPolicy(raw)
       expect(parsed.ok).toBe(true)
     }
+  })
+
+  it('requires incrementing revision whenever policy behavior changes', () => {
+    const baseRaw = JSON.stringify({ revision: 1, rolloutPercent: 0 })
+    expect(() =>
+      validateBunAotPolicyChange({
+        channel: 'stable',
+        baseRaw,
+        candidateRaw: JSON.stringify({ revision: 1, killSwitch: true, rolloutPercent: 0 })
+      })
+    ).toThrow(/without incrementing revision/)
+    expect(() =>
+      validateBunAotPolicyChange({
+        channel: 'stable',
+        baseRaw: JSON.stringify({ revision: 2, rolloutPercent: 10 }),
+        candidateRaw: JSON.stringify({ revision: 1, rolloutPercent: 10 })
+      })
+    ).toThrow(/regressed revision/)
+    expect(
+      validateBunAotPolicyChange({
+        channel: 'stable',
+        baseRaw,
+        candidateRaw: JSON.stringify({ revision: 2, killSwitch: true, rolloutPercent: 0 })
+      })
+    ).toEqual({ revision: 2, killSwitch: true, rolloutPercent: 0 })
   })
 })
 
