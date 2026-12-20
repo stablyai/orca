@@ -8,7 +8,7 @@ import {
   type BotChangeKind,
   type BotChangeScope
 } from '../../../../shared/bots/bot-change-scope'
-import { notifyToolReaders, toolsRevision } from './bot-tools-revision'
+import { nextToolsRevision, notifyToolReaders, toolsRevision } from './bot-tools-revision'
 
 type Problems = Record<string, BotToolProblem>
 
@@ -42,6 +42,7 @@ function fetchToolList(bot: BotRef): ToolList {
 type BotToolReads = {
   bot: BotRef
   revision: number
+  requestedRevision?: number
   /** The agent the host checked with: sign-ins live in each agent's own CLI. */
   agent: string | null
   tools: ToolList
@@ -131,10 +132,29 @@ function checksChanged(): void {
   notifyToolReaders()
 }
 
+export function toolRevisionFor(key: string): number {
+  const read = reads.get(key)
+  return Math.max(toolsRevision(), read?.requestedRevision ?? read?.revision ?? 0)
+}
+
+export function retryToolsFor(bot: BotRef): void {
+  const key = botRefKey(bot)
+  const read = reads.get(key)
+  if (!read) {
+    return
+  }
+  read.requestedRevision = nextToolsRevision()
+  // Keep the request recent while mixed readers unsubscribe and rejoin at the closed cache limit.
+  reads.delete(key)
+  reads.set(key, read)
+  notifyToolReaders()
+}
+
 export function readsFor(bot: BotRef, agent: string | null): BotToolReads {
   const key = botRefKey(bot)
   const cached = reads.get(key)
-  if (cached?.revision === toolsRevision() && cached.agent === agent) {
+  const revision = toolRevisionFor(key)
+  if (cached?.revision === revision && cached.agent === agent) {
     if (cached.stale) {
       cached.stale = false
       cached.tools = fetchToolList(cached.bot)
@@ -150,7 +170,7 @@ export function readsFor(bot: BotRef, agent: string | null): BotToolReads {
   const ref = { hostId: bot.hostId, id: bot.id }
   const fresh: BotToolReads = {
     bot: ref,
-    revision: toolsRevision(),
+    revision,
     agent,
     tools: fetchToolList(ref),
     checks: {}
@@ -227,8 +247,9 @@ function finishedCheck(read: BotToolReads): Problems | null {
 }
 
 // A mounted reader keeps its last good list during refresh. New readers only see the current list.
-export function finishedToolList(bot: BotRef, agent: string | null, revision: number) {
+export function finishedToolList(bot: BotRef, agent: string | null, snapshotRevision?: number) {
   const key = botRefKey(bot)
+  const revision = snapshotRevision ?? toolRevisionFor(key)
   const current = () => {
     const read = reads.get(key)
     return read?.revision === revision && read.agent === agent && !read.stale ? read : null

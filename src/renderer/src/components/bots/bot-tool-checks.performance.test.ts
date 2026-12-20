@@ -5,16 +5,27 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import type { BotChangeScope } from '../../../../shared/bots/bot-change-scope'
-import { useBotTools } from './bot-tool-checks'
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { readFinishedTools, useBotTools } from './bot-tool-checks'
+import { retryToolsFor, toolRevisionFor } from './bot-tool-reads'
+import { retryBotToolCheck } from './bot-tools-revision'
 
 let lists = 0
+const checks: { bot: BotRef; scope: string; signal: AbortSignal }[] = []
+let delayed: Promise<unknown> | undefined
 vi.mock('@/lib/bot-hosts', () => ({
   botRefKey: (bot: { hostId: string; id: string }) => `${bot.hostId}:${bot.id}`,
   isSameBot: (a: { hostId: string; id: string }, b: { hostId: string; id: string }) =>
     a.hostId === b.hostId && a.id === b.id,
-  callBotRpc: async (bot: { id: string }, method: string) => {
+  callBotRpc: async (
+    bot: BotRef,
+    method: string,
+    params: { scope: string },
+    options: { signal: AbortSignal }
+  ) => {
     if (method === 'bots.tools.problems') {
-      return { problems: { app: { kind: 'sign-in' } } }
+      checks.push({ bot, scope: params.scope, signal: options.signal })
+      return delayed ?? { problems: { app: { kind: 'sign-in' } } }
     }
     if (method === 'bots.tools.list') {
       lists += 1
@@ -93,4 +104,100 @@ it('forgets a closed bot the host no longer lists, finished check and all', asyn
   const badge = await closeCheckedBot('checked-then-deleted', false)
   await waitFor(() => expect(badge.result.current.view).toMatchObject({ problems: {} }))
   expect(badge.result.current.view).not.toMatchObject({ problems: { app: {} } })
+})
+
+it('retries both scopes once and keeps other bots and hosts running', async () => {
+  const bot: BotRef = { hostId: 'local', id: 'checked-target' }
+  const other: BotRef = { ...bot, id: 'checked-neighbor' }
+  const remote: BotRef = { ...bot, hostId: 'ssh:other' }
+  const old = Promise.withResolvers<unknown>()
+  delayed = old.promise
+  checks.length = 0
+  const views = renderHook(() => ({
+    tools: useBotTools(bot),
+    duplicate: useBotTools(bot),
+    apps: useBotTools(bot, 'apps'),
+    badge: useBotTools(bot, 'finished'),
+    list: useBotTools(bot, 'none'),
+    neighbor: useBotTools(other),
+    remote: useBotTools(remote)
+  }))
+  await act(async () => {})
+  delayed = undefined
+  const before = views.result.current
+  expect(checks).toHaveLength(4)
+  expect(readFinishedTools(bot).status).toBe('ready')
+  lists = 0
+  await act(async () => {
+    retryToolsFor(bot)
+    retryToolsFor(bot)
+    expect(readFinishedTools(bot).status).toBe('loading')
+    expect(readFinishedTools(remote).status).toBe('ready')
+  })
+  expect(lists).toBe(1)
+  expect(
+    checks
+      .slice(4)
+      .map(({ scope }) => scope)
+      .sort()
+  ).toEqual(['all', 'remote'])
+  for (const check of checks.slice(0, 4)) {
+    expect(check.signal.aborted).toBe(botRefKey(check.bot) === botRefKey(bot))
+  }
+  expect(views.result.current.neighbor.view).toBe(before.neighbor.view)
+  expect(views.result.current.remote.view).toBe(before.remote.view)
+  await act(async () => old.resolve({ problems: {} }))
+  const after = views.result.current
+  expect(after.badge.view).toMatchObject({ problems: { app: { kind: 'sign-in' } } })
+  expect(after.tools.view).toMatchObject({ problems: { app: { kind: 'sign-in' } } })
+  expect(after.tools.view).toEqual(after.duplicate.view)
+  expect(after.neighbor.view).toMatchObject({ problems: {} })
+  expect(after.remote.view).toMatchObject({ problems: {} })
+
+  lists = 0
+  await act(async () => retryBotToolCheck())
+  expect(lists).toBe(3)
+})
+
+it('keeps the requested revision through mixed cleanup at capacity and forgets evicted reads', async () => {
+  const bot: BotRef = { hostId: 'local', id: 'checked-oldest' }
+  const key = botRefKey(bot)
+  const mixed = renderHook(() => [useBotTools(bot), useBotTools(bot, 'finished')])
+  await act(async () => {})
+  const closed = Array.from({ length: 64 }, viewOf)
+  await act(async () => {})
+  for (const view of closed) {
+    view.unmount()
+  }
+  lists = 0
+  let requested = 0
+  await act(async () => {
+    retryToolsFor(bot)
+    requested = toolRevisionFor(key)
+  })
+  expect(toolRevisionFor(key)).toBe(requested)
+  expect(lists).toBe(1)
+  mixed.unmount()
+  retryToolsFor(bot)
+  expect(readFinishedTools(bot).status).toBe('loading')
+  expect(lists).toBe(1)
+  const badge = renderHook(() => useBotTools(bot, 'finished'))
+  await act(async () => {})
+  expect(lists).toBe(2)
+  expect(badge.result.current.view).toMatchObject({ problems: {} })
+  badge.unmount()
+  const newer = Array.from({ length: 64 }, viewOf)
+  await act(async () => {})
+  for (const view of newer) {
+    view.unmount()
+  }
+  lists = 0
+  const coldRevision = toolRevisionFor(key)
+  retryToolsFor(bot)
+  expect(toolRevisionFor(key)).toBe(coldRevision)
+  expect(readFinishedTools(bot).status).toBe('loading')
+  expect(lists).toBe(0)
+  renderHook(() => useBotTools(bot, 'none'))
+  await act(async () => {})
+  expect(lists).toBe(1)
 })

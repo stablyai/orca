@@ -11,7 +11,7 @@ import { botAgentLabel } from '../bot-presentation'
 import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/bot-tool-labels'
 import { botToolErrorMessage, removeBotTool } from '../bot-tools-client'
 import { useBotToolSignInAction } from '../bot-tool-sign-in-action'
-import { retryBotToolCheck } from '../bot-tools-revision'
+import { retryToolsFor } from '../bot-tool-reads'
 import { BotConnectorDetails, BotConnectorRowFrame, type BotConnectorFix } from '../BotConnectorRow'
 import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 import type { BotConnectorTitle } from '../bot-connector-titles'
@@ -75,7 +75,7 @@ export function BotToolAppRow({
   }
   const checkAgain: BotConnectorFix = {
     label: t('bots.toolApp.checkAgain', 'Check again'),
-    onClick: retryBotToolCheck,
+    onClick: () => retryToolsFor(bot),
     disabled: busy
   }
   const owned = tool.signIn
