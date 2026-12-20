@@ -1,4 +1,4 @@
-import { flattenRetainedSlice } from '../../../shared/text/flatten-retained-slice'
+import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
@@ -148,7 +148,7 @@ function appendNormalizedString(
     !isWhitespaceCode(value.charCodeAt(0))
   ) {
     // Keep one extra unit for truncation without retaining the entire message.
-    const head = flattenRetainedSlice(value.slice(0, builder.limit + 1))
+    const head = ownRetainedString(value.slice(0, builder.limit + 1))
     if (SINGLE_SPACED_TEXT.test(head)) {
       appendVisibleText(builder, head)
       return
