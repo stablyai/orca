@@ -2,39 +2,52 @@ import { basename } from 'node:path'
 import { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
-import {
-  isChatZipAttachmentPath,
-  nativeChatAttachmentPaths
-} from '../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { formatNativeChatFileReference } from '../../shared/native-chat/input/composer/agent-image-paste'
-import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/journal-turn-opener-rows'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/host/structured-agent-session-provider-child'
-import {
-  readTurnEndedItems,
-  type TurnEndedRows
-} from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
+import { readTurnEndedItems } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botHomeRootOf } from './bot-home-chat-name'
 import {
+  clearBotHomeZipNotices,
+  clearBotHomeZipPendingSafely,
   findEligibleHomeZipReply,
+  hasStoredChatZipAttachment,
   markBotHomeZipKey,
+  parseZipPendingItemId,
+  readBotHomeZipFailure,
   recordBotHomeZipFailure,
+  recordBotHomeZipPending,
   type ZipFailureReason,
   type ZipHost
 } from './bot-home-turn-zip-notice'
-import {
-  readConfinedBotHomeZip,
-  resolveBotHomeWorkspaceZipRelativePath,
-  type BotHomeZipReadResult
-} from './bot-home-turn-zip-read'
+import { readConfinedBotHomeZip, type BotHomeZipReadResult } from './bot-home-turn-zip-read'
 import { botOfSession } from './bot-session-tabs'
 
-const RESTORED_TURN_WINDOW = 8
 const inFlightByHost = new WeakMap<object, Map<string, Promise<void>>>()
 const checkedByHost = new WeakMap<object, Set<string>>()
 const restoredInFlightByHost = new WeakMap<object, Map<string, Promise<void>>>()
 const restoredCheckedByHost = new WeakMap<object, Set<string>>()
+
+function runOnceByKey(
+  store: WeakMap<object, Map<string, Promise<void>>>,
+  host: object,
+  key: string,
+  task: () => Promise<void>
+): Promise<void> {
+  let inFlight = store.get(host)
+  if (!inFlight) {
+    inFlight = new Map()
+    store.set(host, inFlight)
+  }
+  const existing = inFlight.get(key)
+  if (existing) {
+    return existing
+  }
+  const run = task().finally(() => inFlight!.delete(key))
+  inFlight.set(key, run)
+  return run
+}
 
 export function attachBotHomeTurnZip(
   runtime: Pick<OrcaRuntimeService, 'bots' | 'resolveRuntimeFileTarget'>,
@@ -46,20 +59,9 @@ export function attachBotHomeTurnZip(
   if (checkedByHost.get(host)?.has(key)) {
     return Promise.resolve()
   }
-  let inFlight = inFlightByHost.get(host)
-  if (!inFlight) {
-    inFlight = new Map()
-    inFlightByHost.set(host, inFlight)
-  }
-  const existing = inFlight.get(key)
-  if (existing) {
-    return existing
-  }
-  const run = attachBotHomeTurnZipOnce(runtime, host, sessionId, turnId, key).finally(() => {
-    inFlight.delete(key)
-  })
-  inFlight.set(key, run)
-  return run
+  return runOnceByKey(inFlightByHost, host, key, () =>
+    attachBotHomeTurnZipOnce(runtime, host, sessionId, turnId, key)
+  )
 }
 
 async function attachBotHomeTurnZipOnce(
@@ -83,6 +85,12 @@ async function attachBotHomeTurnZipOnce(
   }
   const { reply, zip, blockIndex } = found
   if (!reply?.turnScope || reply.body.kind !== 'message' || !zip) {
+    if (reply && hasStoredChatZipAttachment(reply)) {
+      if (await clearBotHomeZipNotices(host, journal, sessionId, reply.itemId)) {
+        markBotHomeZipKey(checkedByHost, host, checkedKey)
+      }
+      return
+    }
     markBotHomeZipKey(checkedByHost, host, checkedKey)
     return
   }
@@ -109,9 +117,25 @@ async function attachBotHomeTurnZipOnce(
         return false
       }
     )
-    if (recorded) {
+    if (recorded && (await clearBotHomeZipPendingSafely(host, journal, sessionId, reply.itemId))) {
       markBotHomeZipKey(checkedByHost, host, checkedKey)
     }
+  }
+  const pendingRecorded = await recordBotHomeZipPending(
+    host,
+    journal,
+    epoch,
+    sessionId,
+    reply.itemId,
+    reply.turnScope,
+    zip.path,
+    reply.sequence
+  ).catch((error: unknown) => {
+    console.warn('[bots] could not record pending Home Chat ZIP note', error)
+    return false
+  })
+  if (!pendingRecorded) {
+    return
   }
   const read = await readConfinedBotHomeZip(runtime, bot, zip.path).catch(
     (): BotHomeZipReadResult => ({ ok: false, reason: 'failed' })
@@ -122,6 +146,7 @@ async function attachBotHomeTurnZipOnce(
   }
   const block = reply.body.blocks[blockIndex]
   if (block?.type !== 'text') {
+    await clearBotHomeZipPendingSafely(host, journal, sessionId, reply.itemId)
     markBotHomeZipKey(checkedByHost, host, checkedKey)
     return
   }
@@ -146,44 +171,30 @@ async function attachBotHomeTurnZipOnce(
         body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: reference }] }
       }
     )
-    markBotHomeZipKey(checkedByHost, host, checkedKey)
+    if (await clearBotHomeZipNotices(host, journal, sessionId, reply.itemId)) {
+      markBotHomeZipKey(checkedByHost, host, checkedKey)
+    }
   } catch {
     const latest = await journal.reads.item(reply.itemId).catch(() => null)
-    const alreadyAttached =
-      latest?.body.kind === 'message' &&
-      latest.body.blocks.some(
-        (entry) =>
-          entry.type === 'text' &&
-          nativeChatAttachmentPaths(entry.text).some(isChatZipAttachmentPath)
-      )
-    if (alreadyAttached) {
-      markBotHomeZipKey(checkedByHost, host, checkedKey)
-    } else {
+    if (hasStoredChatZipAttachment(latest)) {
+      if (await clearBotHomeZipNotices(host, journal, sessionId, reply.itemId)) {
+        markBotHomeZipKey(checkedByHost, host, checkedKey)
+      }
+    } else if (journal.cursor().epoch === epoch) {
       await fail(zip.path)
     }
   }
 }
 
-/** Fail closed on reopened sessions: never reread unverified workspace ZIP paths from disk after restart; record one turn-scoped notice per interrupted turn. */
+/** Retry only replies with recorded delivery intent on reopened sessions; leave historical references untouched. */
 export function reportInterruptedBotHomeTurnZips(
   runtime: Pick<OrcaRuntimeService, 'bots' | 'resolveRuntimeFileTarget'>,
   host: ZipHost,
   sessionId: string
 ): Promise<void> {
-  let inFlight = restoredInFlightByHost.get(host)
-  if (!inFlight) {
-    inFlight = new Map()
-    restoredInFlightByHost.set(host, inFlight)
-  }
-  const existing = inFlight.get(sessionId)
-  if (existing) {
-    return existing
-  }
-  const run = reportInterruptedBotHomeTurnZipsOnce(runtime, host, sessionId).finally(() => {
-    inFlight.delete(sessionId)
-  })
-  inFlight.set(sessionId, run)
-  return run
+  return runOnceByKey(restoredInFlightByHost, host, sessionId, () =>
+    reportInterruptedBotHomeTurnZipsOnce(runtime, host, sessionId)
+  )
 }
 
 async function reportInterruptedBotHomeTurnZipsOnce(
@@ -201,64 +212,91 @@ async function reportInterruptedBotHomeTurnZipsOnce(
   if (restoredCheckedByHost.get(host)?.has(sessionKey)) {
     return
   }
-  const { snapshot } = await journal.reads.operationWindow({
-    latestTurns: RESTORED_TURN_WINDOW,
-    anchorsOnly: true,
-    withoutToolOutput: true
-  })
-  const rows: TurnEndedRows = {
-    ...(await readJournalTurnOpenerRows(journal.reads, snapshot.items)),
-    head: snapshot.cursor.sequence
-  }
-  const turnIds = new Set<string>()
-  for (const item of rows.items) {
-    if (
-      item.body.kind === 'turn' &&
-      item.body.state === 'completed' &&
-      item.body.outcome === 'success' &&
-      isRootAgentJournalItem(item) &&
-      journal.wroteBeforeOpen(item.sequence)
-    ) {
-      turnIds.add(item.body.turnId)
+  const floor = await journal.reads.contextFloor()
+  const pending: { pendingItemId: string; replyItemId: string; turnItemId?: string }[] = []
+  await journal.reads.visitItems(
+    { kinds: ['status'], outputs: 'preview' },
+    (itemId, sequence, _body, attribution) => {
+      const replyItemId =
+        (floor === null || sequence > floor.sequence) && journal.wroteBeforeOpen(sequence)
+          ? parseZipPendingItemId(itemId)
+          : null
+      if (replyItemId) {
+        pending.push({
+          pendingItemId: itemId,
+          replyItemId,
+          turnItemId:
+            attribution.turnScope?.kind === 'turn' ? attribution.turnScope.turnItemId : undefined
+        })
+      }
+    }
+  )
+  let allSettled = true
+  const settlePending = async (
+    entry: (typeof pending)[number],
+    turnKey?: string,
+    label?: string,
+    clearNotices = false
+  ) => {
+    const ok = clearNotices
+      ? await clearBotHomeZipNotices(
+          host,
+          journal,
+          sessionId,
+          entry.replyItemId,
+          entry.pendingItemId
+        )
+      : await clearBotHomeZipPendingSafely(
+          host,
+          journal,
+          sessionId,
+          entry.replyItemId,
+          entry.pendingItemId,
+          label
+        )
+    if (!ok) {
+      allSettled = false
+    } else if (turnKey) {
+      markBotHomeZipKey(checkedByHost, host, turnKey)
     }
   }
-  let allSettled = true
-  for (const turnId of turnIds) {
+  for (const entry of pending) {
+    const turnItem = entry.turnItemId ? await journal.reads.item(entry.turnItemId) : null
+    if (
+      !turnItem ||
+      turnItem.body.kind !== 'turn' ||
+      turnItem.body.state !== 'completed' ||
+      turnItem.body.outcome !== 'success' ||
+      !isRootAgentJournalItem(turnItem)
+    ) {
+      await settlePending(entry, undefined, 'orphaned pending Home Chat ZIP note')
+      continue
+    }
+    if (!journal.wroteBeforeOpen(turnItem.sequence)) {
+      continue
+    }
+    const turnId = turnItem.body.turnId
     const turnKey = `${sessionId}\0${turnId}`
     if (checkedByHost.get(host)?.has(turnKey) || inFlightByHost.get(host)?.has(turnKey)) {
       continue
     }
-    const found = findEligibleHomeZipReply(rows, turnId)
-    if (!found?.reply?.turnScope || !found.zip) {
-      markBotHomeZipKey(checkedByHost, host, turnKey)
-      continue
-    }
-    // Only flag unattached paths syntactically inside this bot's workspace without touching the ZIP on disk.
-    const located = await resolveBotHomeWorkspaceZipRelativePath(runtime, bot, found.zip.path)
-    if (!located) {
-      markBotHomeZipKey(checkedByHost, host, turnKey)
-      continue
-    }
-    const recorded = await recordBotHomeZipFailure(
-      host,
-      journal,
-      epoch,
-      sessionId,
-      found.reply.itemId,
-      found.reply.turnScope,
-      found.zip.path,
-      'interrupted',
-      found.reply.sequence
-    ).then(
-      () => true,
-      (error: unknown) => {
-        console.warn('[bots] could not record interrupted Home Chat ZIP failure note', error)
-        return false
-      }
+    const existingFailure = await readBotHomeZipFailure(journal, entry.replyItemId).catch(
+      () => null
     )
-    if (recorded) {
-      markBotHomeZipKey(checkedByHost, host, turnKey)
-    } else {
+    if (existingFailure) {
+      await settlePending(entry, turnKey)
+      continue
+    }
+    const reply = await journal.reads.item(entry.replyItemId).catch(() => null)
+    if (hasStoredChatZipAttachment(reply)) {
+      await settlePending(entry, turnKey, undefined, true)
+      continue
+    }
+    await attachBotHomeTurnZip(runtime, host, sessionId, turnId).catch((error: unknown) => {
+      allSettled = false
+      console.warn('[bots] could not retry interrupted Home Chat ZIP', error)
+    })
+    if (!checkedByHost.get(host)?.has(turnKey)) {
       allSettled = false
     }
   }

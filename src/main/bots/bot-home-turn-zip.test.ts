@@ -70,7 +70,6 @@ async function createBotHomeZipHarness(options?: {
     ensureStructuredAgentSessionHost: async () => rig.host
   } as unknown as OrcaRuntimeService
   const hooks = botSessionHooks(runtime)
-  let liveRepliedEnabled = true
   const install = async (subscribe = options?.subscribe !== false) => {
     setStructuredAgentSessionHost(rig.host)
     installAgentSessionAttachments({
@@ -82,20 +81,13 @@ async function createBotHomeZipHarness(options?: {
     if (subscribe) {
       subscribeTurnContextFeeds(
         rig.host,
-        {
-          turnReplied: (sessionId, turnId) => {
-            if (liveRepliedEnabled) {
-              hooks.turnReplied(sessionId, turnId)
-            }
-          },
-          turnRestored: hooks.turnRestored
-        },
+        { turnReplied: hooks.turnReplied, turnRestored: hooks.turnRestored },
         async () => {}
       )
     }
   }
   let turnSeq = 0
-  const completeTurnWithText = async (text: string) => {
+  const completeTurnWithText = async (text: string, outcome: 'success' | null = 'success') => {
     turnSeq += 1
     const turnId = `zip-turn-${turnSeq}`
     const requestId = await rig.workingSend({ personsMessage: true })
@@ -139,7 +131,7 @@ async function createBotHomeZipHarness(options?: {
       {
         ...turnBody,
         state: 'completed',
-        outcome: 'success',
+        ...(outcome === null ? {} : { outcome }),
         completedAt: HOST_TEST_NOW + turnSeq * 10 + 1
       },
       { turnScope: AGENT_JOURNAL_THREAD_SCOPE, lifecycle: true }
@@ -148,8 +140,8 @@ async function createBotHomeZipHarness(options?: {
     await rig.host.flushStreamedEvents(CHAT)
     return { turnItemId: agentJournalItemKey(turn), replyItemId: agentJournalItemKey(reply) }
   }
-  const completeTurnWithPath = (zipPath: string) =>
-    completeTurnWithText(`Here is the ZIP.\n\n${formatNativeChatFileReference(zipPath)}`)
+  const completeTurnWithPath = (zipPath: string, outcome: 'success' | null = 'success') =>
+    completeTurnWithText(`Here is the ZIP.\n\n${formatNativeChatFileReference(zipPath)}`, outcome)
   const attachmentPath = async (replyItemId: string) => {
     const row = await (await rig.host.journalReads(CHAT)).item(replyItemId)
     return row?.body.kind === 'message'
@@ -158,6 +150,13 @@ async function createBotHomeZipHarness(options?: {
         )[0]
       : undefined
   }
+  const pendingNoticeRow = async (replyItemId: string) =>
+    (await rig.host.journalReads(CHAT)).item(
+      agentJournalItemKey({
+        provider: 'orca',
+        clientMessageId: `bot-home-zip-pending:${replyItemId}`
+      })
+    )
   const failureNoticeRow = async (replyItemId: string) =>
     (await rig.host.journalReads(CHAT)).item(
       agentJournalItemKey({
@@ -169,6 +168,7 @@ async function createBotHomeZipHarness(options?: {
     const row = await failureNoticeRow(replyItemId)
     return row?.body.kind === 'status' ? row.body.text : undefined
   }
+  const storedEntries = () => readdir(join(rig.root, 'agent-session-attachments')).catch(() => [])
   const downloadBytes = async (botId: string, path: string) => {
     const dispatcher = new RpcDispatcher({
       runtime,
@@ -209,14 +209,13 @@ async function createBotHomeZipHarness(options?: {
     realHome,
     registeredHome,
     install,
-    setLiveRepliedEnabled: (enabled: boolean) => {
-      liveRepliedEnabled = enabled
-    },
     completeTurnWithPath,
     completeTurnWithText,
     attachmentPath,
+    pendingNoticeRow,
     failureNotice,
     failureNoticeRow,
+    storedEntries,
     downloadBytes,
     dispose
   }
@@ -270,10 +269,7 @@ it('rejects hard-linked outside ZIPs before storing bytes and records a failure 
       )
     )
     expect(await harness.attachmentPath(replyItemId)).toBe(hardlink)
-    const storedEntries = await readdir(join(harness.rig.root, 'agent-session-attachments')).catch(
-      () => []
-    )
-    expect(storedEntries).toEqual([])
+    expect(await harness.storedEntries()).toEqual([])
   } finally {
     await harness.dispose()
   }
@@ -321,10 +317,7 @@ it.skipIf(process.platform === 'win32')(
         )
       )
       expect(await harness.attachmentPath(internalTurn.replyItemId)).toBe(internalSymlink)
-      const storedEntries = await readdir(
-        join(harness.rig.root, 'agent-session-attachments')
-      ).catch(() => [])
-      expect(storedEntries).toEqual([])
+      expect(await harness.storedEntries()).toEqual([])
     } finally {
       await harness.dispose()
     }
@@ -373,16 +366,16 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it('fails closed on restart without rereading a replaced ZIP and avoids duplicate notices across restarts', async () => {
+it('leaves historical replies without recorded delivery intent untouched on reopen', async () => {
   const harness = await createBotHomeZipHarness({ subscribe: false })
   const archive = join(harness.realHome, 'release notes.zip')
   const replacement = Buffer.from('replaced-secret-zip-bytes')
   await writeFile(archive, ZIP)
   try {
-    // Turn completes and persists, then the host stops before capture runs and the file is replaced on disk.
+    // Turn completes and persists without initiating ZIP delivery (simulates a pre-upgrade reply).
     await harness.install(false)
     await harness.rig.host.setSessionTabVisibility(CHAT, true)
-    const { turnItemId, replyItemId } = await harness.completeTurnWithPath(archive)
+    const { replyItemId } = await harness.completeTurnWithPath(archive)
     expect(await harness.attachmentPath(replyItemId)).toBe(archive)
     await writeFile(archive, replacement)
 
@@ -390,23 +383,14 @@ it('fails closed on restart without rereading a replaced ZIP and avoids duplicat
     await harness.install(true)
     const reopened = await harness.rig.host.history({ sessionId: CHAT, direction: 'tail' })
     expect(reopened.ok).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 100))
 
-    const expectedText =
-      'Could not attach release notes.zip to this chat because delivery was interrupted before it finished.'
-    await eventually(async () =>
-      expect(await harness.failureNotice(replyItemId)).toBe(expectedText)
-    )
-    expect((await harness.failureNoticeRow(replyItemId))?.turnScope).toEqual({
-      kind: 'turn',
-      turnItemId
-    })
+    expect(await harness.failureNotice(replyItemId)).toBeUndefined()
+    expect(await harness.pendingNoticeRow(replyItemId)).toBeNull()
     expect(await harness.attachmentPath(replyItemId)).toBe(archive)
-    const storedEntries = await readdir(join(harness.rig.root, 'agent-session-attachments')).catch(
-      () => []
-    )
-    expect(storedEntries).toEqual([])
+    expect(await harness.storedEntries()).toEqual([])
 
-    // A second restart must not duplicate the interrupted notice or reread the replacement file.
+    // A second restart also writes nothing and leaves the historical reference intact.
     await harness.rig.crashRestartHostFromDisk()
     await harness.install(true)
     const reopenedAgain = await harness.rig.host.history({
@@ -415,27 +399,42 @@ it('fails closed on restart without rereading a replaced ZIP and avoids duplicat
       limit: 50
     })
     expect(reopenedAgain.ok).toBe(true)
-    const notices = (reopenedAgain.ok ? reopenedAgain.page.items : []).filter(
-      (item) => item.body.kind === 'status' && item.body.text === expectedText
-    )
-    expect(notices).toHaveLength(1)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(await harness.failureNotice(replyItemId)).toBeUndefined()
+    expect(await harness.pendingNoticeRow(replyItemId)).toBeNull()
     expect(await harness.attachmentPath(replyItemId)).toBe(archive)
   } finally {
     await harness.dispose()
   }
 })
 
-it('flags an earlier interrupted ZIP after a later turn without rereading disk or overwriting existing live failure notices on restart', async () => {
+function pauseNextOpen() {
+  const baseOpen = localRegularFileRead.openLocalRegularFile
+  let release: (() => void) | undefined
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const spy = vi
+    .spyOn(localRegularFileRead, 'openLocalRegularFile')
+    .mockImplementationOnce(async (filePath, options) => {
+      await gate
+      return baseOpen(filePath, options)
+    })
+  return {
+    restore: () => spy.mockRestore(),
+    release: () => release?.()
+  }
+}
+
+it('recovers an interrupted older turn with recorded delivery intent across more than 8 later turns while preserving existing live failure notices', async () => {
   const harness = await createBotHomeZipHarness({ subscribe: false })
   const firstArchive = join(harness.realHome, 'first.zip')
   const outside = join(harness.rig.root, 'outside-secret.zip')
   const hardlink = join(harness.realHome, 'leak.zip')
-  await writeFile(firstArchive, ZIP)
-  await writeFile(outside, ZIP)
+  await Promise.all([writeFile(firstArchive, ZIP), writeFile(outside, ZIP)])
   await link(outside, hardlink)
+  let paused: ReturnType<typeof pauseNextOpen> | undefined
   try {
-    // Turn 1 finishes with a live failure notice (hard-linked ZIP), Turn 2 is interrupted before capture,
-    // and Turn 3 completes after Turn 2 so Turn 3 is latestRequest on reopen.
     await harness.install(true)
     await harness.rig.host.setSessionTabVisibility(CHAT, true)
     const liveFailedTurn = await harness.completeTurnWithPath(hardlink)
@@ -444,39 +443,108 @@ it('flags an earlier interrupted ZIP after a later turn without rereading disk o
         'Could not attach leak.zip to this chat.'
       )
     )
-
-    harness.setLiveRepliedEnabled(false)
+    paused = pauseNextOpen()
     const interruptedTurn = await harness.completeTurnWithPath(firstArchive)
-    await harness.completeTurnWithText('Follow-up summary without any archive.')
-    harness.setLiveRepliedEnabled(true)
-
-    await harness.rig.crashRestartHostFromDisk()
-    await harness.install(true)
-    const reopened = await harness.rig.host.history({
-      sessionId: CHAT,
-      direction: 'tail',
-      limit: 50
-    })
-    expect(reopened.ok).toBe(true)
-
-    const interruptedText =
-      'Could not attach first.zip to this chat because delivery was interrupted before it finished.'
     await eventually(async () =>
-      expect(await harness.failureNotice(interruptedTurn.replyItemId)).toBe(interruptedText)
+      expect(await harness.pendingNoticeRow(interruptedTurn.replyItemId)).not.toBeNull()
     )
-    expect((await harness.failureNoticeRow(interruptedTurn.replyItemId))?.turnScope).toEqual({
-      kind: 'turn',
-      turnItemId: interruptedTurn.turnItemId
-    })
-    // Existing live failure notice is preserved verbatim without duplication.
+    for (let i = 1; i <= 9; i += 1) {
+      await harness.completeTurnWithText(`Follow-up summary ${i} without any archive.`)
+    }
+    expect(await harness.attachmentPath(interruptedTurn.replyItemId)).toBe(firstArchive)
+    await harness.rig.crashRestartHostFromDisk()
+    paused.restore()
+    await harness.install(true)
+    expect(
+      (await harness.rig.host.history({ sessionId: CHAT, direction: 'tail', limit: 50 })).ok
+    ).toBe(true)
+    await eventually(async () =>
+      expect(await harness.attachmentPath(interruptedTurn.replyItemId)).toContain(
+        'agent-session-attachments'
+      )
+    )
+    const { bytes } = await harness.downloadBytes(
+      harness.bot.id,
+      (await harness.attachmentPath(interruptedTurn.replyItemId))!
+    )
+    expect(bytes.equals(ZIP)).toBe(true)
+    await eventually(async () =>
+      expect(await harness.pendingNoticeRow(interruptedTurn.replyItemId)).toBeNull()
+    )
+    expect(await harness.failureNotice(interruptedTurn.replyItemId)).toBeUndefined()
     expect(await harness.failureNotice(liveFailedTurn.replyItemId)).toBe(
       'Could not attach leak.zip to this chat.'
     )
-    expect(await harness.attachmentPath(interruptedTurn.replyItemId)).toBe(firstArchive)
-    const storedEntries = await readdir(join(harness.rig.root, 'agent-session-attachments')).catch(
-      () => []
+    await harness.rig.crashRestartHostFromDisk()
+    await harness.install(true)
+    await harness.rig.host.history({ sessionId: CHAT, direction: 'tail', limit: 50 })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(await harness.pendingNoticeRow(interruptedTurn.replyItemId)).toBeNull()
+    expect(await harness.failureNotice(liveFailedTurn.replyItemId)).toBe(
+      'Could not attach leak.zip to this chat.'
     )
-    expect(storedEntries).toEqual([])
+  } finally {
+    paused?.release()
+    paused?.restore()
+    await harness.dispose()
+  }
+})
+
+it('records one failure notice and clears pending intent when an interrupted ZIP is missing on restart', async () => {
+  const harness = await createBotHomeZipHarness({ subscribe: false })
+  const archive = join(harness.realHome, 'vanished.zip')
+  await writeFile(archive, ZIP)
+  let paused: ReturnType<typeof pauseNextOpen> | undefined
+  try {
+    await harness.install(true)
+    await harness.rig.host.setSessionTabVisibility(CHAT, true)
+    paused = pauseNextOpen()
+    const { replyItemId } = await harness.completeTurnWithPath(archive)
+    await eventually(async () => expect(await harness.pendingNoticeRow(replyItemId)).not.toBeNull())
+    await unlink(archive)
+    expect(await harness.attachmentPath(replyItemId)).toBe(archive)
+    await harness.rig.crashRestartHostFromDisk()
+    paused.restore()
+    await harness.install(true)
+    await harness.rig.host.history({ sessionId: CHAT, direction: 'tail', limit: 50 })
+    await eventually(async () =>
+      expect(await harness.failureNotice(replyItemId)).toBe(
+        'Could not attach vanished.zip to this chat.'
+      )
+    )
+    await eventually(async () => expect(await harness.pendingNoticeRow(replyItemId)).toBeNull())
+    await harness.rig.crashRestartHostFromDisk()
+    await harness.install(true)
+    const page = await harness.rig.host.history({ sessionId: CHAT, direction: 'tail', limit: 50 })
+    expect(page.ok).toBe(true)
+    expect(
+      (page.ok ? page.page.items : []).filter(
+        (item) =>
+          item.body.kind === 'status' &&
+          item.body.text === 'Could not attach vanished.zip to this chat.'
+      )
+    ).toHaveLength(1)
+  } finally {
+    paused?.release()
+    paused?.restore()
+    await harness.dispose()
+  }
+})
+
+it('skips ZIP capture and records no notices when a completed turn omits its outcome', async () => {
+  const harness = await createBotHomeZipHarness()
+  const archive = join(harness.realHome, 'unknown-outcome.zip')
+  await writeFile(archive, ZIP)
+  try {
+    await harness.install()
+    await harness.rig.host.setSessionTabVisibility(CHAT, true)
+    const { replyItemId } = await harness.completeTurnWithPath(archive, null)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+
+    expect(await harness.attachmentPath(replyItemId)).toBe(archive)
+    expect(await harness.pendingNoticeRow(replyItemId)).toBeNull()
+    expect(await harness.failureNotice(replyItemId)).toBeUndefined()
+    expect(await harness.storedEntries()).toEqual([])
   } finally {
     await harness.dispose()
   }
@@ -540,10 +608,7 @@ it('turns rejected post-read handle stat and close into a single visible failure
         item.body.text === 'Could not attach release notes.zip to this chat.'
     )
     expect(notices).toHaveLength(2)
-    const storedEntries = await readdir(join(harness.rig.root, 'agent-session-attachments')).catch(
-      () => []
-    )
-    expect(storedEntries).toEqual([])
+    expect(await harness.storedEntries()).toEqual([])
   } finally {
     openSpy.mockRestore()
     await harness.dispose()
@@ -638,122 +703,93 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it('skips recording a ZIP failure notice if /clear or epoch-replace lands between lookup and journal write', async () => {
-  // 1. /clear divider lands between lookup and appendItem (cursor epoch stays unchanged, context floor advances).
-  const clearHarness = await createBotHomeZipHarness({ subscribe: false })
-  const clearArchive = join(clearHarness.realHome, 'cleared.zip')
-  await writeFile(clearArchive, ZIP)
-  try {
-    await clearHarness.install(false)
-    await clearHarness.rig.host.setSessionTabVisibility(CHAT, true)
-    const { turnItemId, replyItemId } = await clearHarness.completeTurnWithPath(clearArchive)
-    const { journal } = await clearHarness.rig.host.conversation(CHAT)
-    const reply = await journal.reads.item(replyItemId)
-    expect(reply).not.toBeNull()
-    const epoch = journal.cursor().epoch
-    const fence = structuredAgentSessionConversationFence(clearHarness.rig.host.deps.store, CHAT)
-
-    const realItem = journal.reads.item.bind(journal.reads)
-    let clearPromise: Promise<unknown> | undefined
-    const itemSpy = vi.spyOn(journal.reads, 'item').mockImplementationOnce(async (itemId) => {
-      const row = await realItem(itemId)
-      clearPromise = journal.write({
-        kind: 'context-clear',
-        boundary: {
-          operationId: 'clear-epoch-race',
-          afterFence: fence,
-          clearedAt: HOST_TEST_NOW + 1000
-        }
-      })
-      return row
-    })
+  const runRace = async (
+    name: string,
+    enqueue: (
+      journal: Awaited<
+        ReturnType<
+          Awaited<ReturnType<typeof createBotHomeZipHarness>>['rig']['host']['conversation']
+        >
+      >['journal'],
+      fence: number
+    ) => Promise<unknown>
+  ) => {
+    const harness = await createBotHomeZipHarness({ subscribe: false })
+    const archive = join(harness.realHome, name)
+    await writeFile(archive, ZIP)
     try {
-      await recordBotHomeZipFailure(
-        clearHarness.rig.host,
+      await harness.install(false)
+      await harness.rig.host.setSessionTabVisibility(CHAT, true)
+      const { turnItemId, replyItemId } = await harness.completeTurnWithPath(archive)
+      const { journal } = await harness.rig.host.conversation(CHAT)
+      const reply = (await journal.reads.item(replyItemId))!
+      const epoch = journal.cursor().epoch
+      const fence = structuredAgentSessionConversationFence(harness.rig.host.deps.store, CHAT)
+      const realItem = journal.reads.item.bind(journal.reads)
+      let racePromise: Promise<unknown> | undefined
+      const spy = vi.spyOn(journal.reads, 'item').mockImplementationOnce(async (id) => {
+        const row = await realItem(id)
+        racePromise = enqueue(journal, fence)
+        return row
+      })
+      try {
+        await recordBotHomeZipFailure(
+          harness.rig.host,
+          journal,
+          epoch,
+          CHAT,
+          replyItemId,
+          { kind: 'turn', turnItemId },
+          archive,
+          'failed',
+          reply.sequence
+        )
+        await racePromise
+      } finally {
+        spy.mockRestore()
+      }
+      expect(await harness.failureNotice(replyItemId)).toBeUndefined()
+      return {
         journal,
+        reply,
         epoch,
-        CHAT,
-        replyItemId,
-        { kind: 'turn', turnItemId },
-        clearArchive,
-        'failed',
-        reply!.sequence
-      )
-      await clearPromise
+        history: await harness.rig.host.history({ sessionId: CHAT, direction: 'tail', limit: 50 })
+      }
     } finally {
-      itemSpy.mockRestore()
+      await harness.dispose()
     }
+  }
 
-    const floor = await journal.reads.contextFloor()
-    expect(floor).not.toBeNull()
-    expect(floor!.sequence).toBeGreaterThan(reply!.sequence)
-    expect(await clearHarness.failureNotice(replyItemId)).toBeUndefined()
-    const history = await clearHarness.rig.host.history({
-      sessionId: CHAT,
-      direction: 'tail',
-      limit: 50
+  const cleared = await runRace('cleared.zip', (journal, fence) =>
+    journal.write({
+      kind: 'context-clear',
+      boundary: {
+        operationId: 'clear-epoch-race',
+        afterFence: fence,
+        clearedAt: HOST_TEST_NOW + 1000
+      }
     })
-    expect(history.ok).toBe(true)
-    const notices = (history.ok ? history.page.items : []).filter(
+  )
+  expect((await cleared.journal.reads.contextFloor())!.sequence).toBeGreaterThan(
+    cleared.reply.sequence
+  )
+  expect(cleared.history.ok).toBe(true)
+  expect(
+    (cleared.history.ok ? cleared.history.page.items : []).filter(
       (item) => item.body.kind === 'status' && item.body.text.includes('cleared.zip')
     )
-    expect(notices).toEqual([])
-  } finally {
-    await clearHarness.dispose()
-  }
+  ).toEqual([])
 
-  // 2. epoch-replace lands between lookup and appendItem (public context epoch advances).
-  const replaceHarness = await createBotHomeZipHarness({ subscribe: false })
-  const replaceArchive = join(replaceHarness.realHome, 'replaced.zip')
-  await writeFile(replaceArchive, ZIP)
-  try {
-    await replaceHarness.install(false)
-    await replaceHarness.rig.host.setSessionTabVisibility(CHAT, true)
-    const { turnItemId, replyItemId } = await replaceHarness.completeTurnWithPath(replaceArchive)
-    const { journal } = await replaceHarness.rig.host.conversation(CHAT)
-    const reply = await journal.reads.item(replyItemId)
-    expect(reply).not.toBeNull()
-    const epoch = journal.cursor().epoch
-    const fence = structuredAgentSessionConversationFence(replaceHarness.rig.host.deps.store, CHAT)
-
-    const realItem = journal.reads.item.bind(journal.reads)
-    let replacePromise: Promise<unknown> | undefined
-    const itemSpy = vi.spyOn(journal.reads, 'item').mockImplementationOnce(async (itemId) => {
-      const row = await realItem(itemId)
-      replacePromise = journal.write({
-        kind: 'epoch-replace',
-        reason: 'session_created',
-        fence,
-        items: [],
-        providerHandle: {
-          kind: 'claude',
-          sessionId: `${HOST_TEST_THREAD}-replaced`,
-          leafUuid: null
-        }
-      })
-      return row
+  const replaced = await runRace('replaced.zip', (journal, fence) =>
+    journal.write({
+      kind: 'epoch-replace',
+      reason: 'session_created',
+      fence,
+      items: [],
+      providerHandle: { kind: 'claude', sessionId: `${HOST_TEST_THREAD}-replaced`, leafUuid: null }
     })
-    try {
-      await recordBotHomeZipFailure(
-        replaceHarness.rig.host,
-        journal,
-        epoch,
-        CHAT,
-        replyItemId,
-        { kind: 'turn', turnItemId },
-        replaceArchive,
-        'failed',
-        reply!.sequence
-      )
-      await replacePromise
-    } finally {
-      itemSpy.mockRestore()
-    }
-
-    expect(journal.cursor().epoch).not.toBe(epoch)
-    expect(await replaceHarness.failureNotice(replyItemId)).toBeUndefined()
-  } finally {
-    await replaceHarness.dispose()
-  }
+  )
+  expect(replaced.journal.cursor().epoch).not.toBe(replaced.epoch)
 })
 
 it('invokes turnRestored only at historical/open boundaries and not on live prompt removal', async () => {
