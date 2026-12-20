@@ -6,7 +6,10 @@ const BUDGET_MS = 250
 const YIELD_MS = 5
 
 function canSkip(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException)?.code
+  if (typeof error !== 'object' || error === null || !('code' in error)) {
+    return false
+  }
+  const { code } = error
   return code === 'ENOENT' || code === 'ESRCH' || code === 'EACCES' || code === 'EPERM'
 }
 
