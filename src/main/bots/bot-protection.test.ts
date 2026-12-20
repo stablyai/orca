@@ -93,4 +93,42 @@ describe('protected bots', () => {
     await expect(bots.delete({ botId: 'bot-1' })).resolves.toEqual({ deleted: true })
     expect(removeBot).toHaveBeenCalledOnce()
   })
+
+  it('runs pre-delete cleanup in the queue, so a protection saved first stops it', async () => {
+    const { bots, removeBot } = controllerWith(makeTestBot({ id: 'bot-1', name: 'Reviewer' }))
+    const cleanup = vi.fn(async () => undefined)
+
+    const protect = bots.update('bot-1', { protected: true })
+    const deletion = bots.delete({ botId: 'bot-1' }, false, cleanup)
+
+    await expect(protect).resolves.toMatchObject({ protected: true })
+    await expect(deletion).rejects.toThrow('is protected from deletion')
+    expect(cleanup).not.toHaveBeenCalled()
+    expect(removeBot).not.toHaveBeenCalled()
+  })
+
+  it('holds a protecting update until a started delete has finished', async () => {
+    const { bots, records, removeBot } = controllerWith(
+      makeTestBot({ id: 'bot-1', name: 'Reviewer' })
+    )
+    let finishCleanup = () => {}
+    const cleanup = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishCleanup = resolve
+        })
+    )
+
+    const deletion = bots.delete({ botId: 'bot-1' }, false, cleanup)
+    await vi.waitFor(() => expect(cleanup).toHaveBeenCalledOnce())
+    const protect = bots.update('bot-1', { protected: true })
+    finishCleanup()
+
+    await expect(deletion).resolves.toEqual({ deleted: true })
+    await expect(protect).rejects.toThrow()
+    expect(cleanup.mock.invocationCallOrder[0]).toBeLessThan(
+      removeBot.mock.invocationCallOrder[0] ?? 0
+    )
+    expect(records).toHaveLength(0)
+  })
 })

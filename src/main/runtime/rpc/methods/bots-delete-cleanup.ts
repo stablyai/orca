@@ -137,15 +137,17 @@ export async function deleteBotHandler(
 ): Promise<{ deleted: boolean }> {
   const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
   if (bot) {
+    // Refuses early with the owner's message; the controller checks again from the saved record.
     assertBotNotProtected(bot)
   }
   const sessionIds = bot ? collectBotSessionIds(bot) : []
-  if (bot) {
-    refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
-    await composioBotsOf(runtime).willDelete(bot.id)
-    await forgetDeletedBotTools(runtime, bot)
-  }
-  const deleted = await runtime.bots.delete(params)
+  // In the controller's queue, after its protection check, so a refused delete leaves the bot's
+  // tools and sign-ins as they were.
+  const deleted = await runtime.bots.delete(params, false, async (stored) => {
+    refuseUnsavedFolderDrafts(runtime.requireStore(), stored.folderWorkspaceId)
+    await composioBotsOf(runtime).willDelete(stored.id)
+    await forgetDeletedBotTools(runtime, stored)
+  })
   if (bot) {
     releaseDeletedBotLinks(runtime, bot)
     await composioBotsOf(runtime).forget(bot.id)
