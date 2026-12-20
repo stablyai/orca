@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto'
 import type { ProviderRelayKeepSpec } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { readClaudeReportedPermissionMode } from '../structured/startup/claude-structured-init-proof'
-import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
+import type { McpServerConfig, Options } from '@anthropic-ai/claude-agent-sdk'
 import { mcpServerSetKey, type McpServerIdentity } from '../../mcp-servers/mcp-server-set-key'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
 
@@ -26,7 +27,7 @@ export const CLAUDE_RELAY_KEEP: ProviderRelayKeepSpec = {
 
 /** The note a relay launched with no permission flag carries: Claude runs the user's own settings. */
 const OWN_SETTINGS_NOTE = 'own-settings'
-/** The note's word for the key of the MCP servers the agent launched with. */
+/** The note's word for the key of the MCP servers and hooks the agent launched with. */
 const TOOLS_NOTE = 'tools='
 
 /** The keep spec for a launch's arguments and MCP-set key, noting a launch that left the mode to
@@ -51,17 +52,35 @@ export function claudeRelayKeepFor(
 const noteWords = (child: RelayedProviderChild): string[] =>
   child.attachResult?.launchNote?.split(' ') ?? []
 
-/** The key of the MCP servers a Claude launch gives its agent (none: 'none'). */
-export function claudeLaunchToolsKey(
-  servers: Readonly<Record<string, McpServerConfig>> | undefined
-): Promise<string> {
-  const identities = Object.entries(servers ?? {}).map(([name, config]): McpServerIdentity => ({
-    name,
-    ...(config.type ? { type: config.type } : {}),
-    ...('url' in config ? { url: config.url, headers: config.headers } : {}),
-    ...('command' in config ? { command: config.command, args: config.args, env: config.env } : {})
-  }))
-  return mcpServerSetKey(identities)
+export type ClaudeKeptLaunchOptions = {
+  mcpServers?: Readonly<Record<string, McpServerConfig>>
+  settings?: Options['settings']
+}
+
+/** Keep the existing key for hook-free launches so ordinary chats still reattach. */
+export async function claudeLaunchToolsKey(launch?: ClaudeKeptLaunchOptions): Promise<string> {
+  const identities = Object.entries(launch?.mcpServers ?? {}).map(
+    ([name, config]): McpServerIdentity => ({
+      name,
+      ...(config.type ? { type: config.type } : {}),
+      ...('url' in config ? { url: config.url, headers: config.headers } : {}),
+      ...('command' in config
+        ? { command: config.command, args: config.args, env: config.env }
+        : {})
+    })
+  )
+  const tools = await mcpServerSetKey(identities)
+  const settings = launch?.settings
+  if (typeof settings !== 'object' || !settings?.hooks) {
+    return tools
+  }
+  // A kept agent cannot add, replace or revoke launch-time hooks. Record only a digest,
+  // so the daemon note contains no paths and stays a single space-delimited word.
+  const hooks = createHash('sha256')
+    .update(JSON.stringify(settings.hooks))
+    .digest('hex')
+    .slice(0, 16)
+  return `${tools}.${hooks}`
 }
 
 /** The kept agent launched with other MCP servers than `currentKey` names; one whose note keys
@@ -141,11 +160,11 @@ export type ClaudeKeptLaunchOutgrown = (
  *  (bounded) for the reattach's replay to be acked; until then an owed one is `pending`. */
 export async function claudeKeptLaunchOutgrown(
   child: RelayedProviderChild,
-  launch: { mcpServers?: Readonly<Record<string, McpServerConfig>> },
+  launch: ClaudeKeptLaunchOptions,
   appBound?: true
 ): Promise<ClaudeKeptLaunchOutgrown> {
   // A key that can't be made matches no note: a fresh agent is owed.
-  const key = await claudeLaunchToolsKey(launch.mcpServers).catch(() => '')
+  const key = await claudeLaunchToolsKey(launch).catch(() => '')
   const owed = appBound === true || claudeKeptToolsOutgrown(child, key)
   return async (toolsOutdated, owesWork) => {
     if (!owed && !toolsOutdated) {

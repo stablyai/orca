@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 import type { ClaudeStructuredSdkOptions } from './claude-structured-launch-types'
 
@@ -6,14 +7,14 @@ import type { ClaudeStructuredSdkOptions } from './claude-structured-launch-type
  * Never take these paths from the session environment or a project setting.
  * Use the 0.6.0 hook directly so no plugin MCP server or global hooks are installed.
  */
-export function claudeThrongVerification(
+export async function claudeThrongVerification(
   cwd: string,
   env: NodeJS.ProcessEnv,
   readOnly: boolean,
   extraArgs: Record<string, string | null>
-): Pick<ClaudeStructuredSdkOptions, 'settings'> {
+): Promise<Pick<ClaudeStructuredSdkOptions, 'settings'>> {
   const root = env.ORCA_THRONG_WORKTREE
-  if (!root || readOnly || !isAbsolute(root) || resolve(root) !== resolve(cwd)) {
+  if (!root || readOnly || !isAbsolute(root) || !(await sameWorktree(root, cwd))) {
     return {}
   }
   const command = env.ORCA_THRONG_NODE
@@ -42,5 +43,27 @@ export function claudeThrongVerification(
         ]
       }
     }
+  }
+}
+
+// On a case-sensitive volume, differently cased paths may be separate repositories.
+// Only ask the filesystem when two otherwise identical paths differ in case.
+async function sameWorktree(root: string, cwd: string): Promise<boolean> {
+  const selected = resolve(root)
+  const current = resolve(cwd)
+  if (selected === current) {
+    return true
+  }
+  if (selected.toLowerCase() !== current.toLowerCase()) {
+    return false
+  }
+  try {
+    const [a, b] = await Promise.all([
+      stat(selected, { bigint: true }),
+      stat(current, { bigint: true })
+    ])
+    return a.isDirectory() && b.isDirectory() && a.ino !== 0n && a.dev === b.dev && a.ino === b.ino
+  } catch {
+    return false
   }
 }

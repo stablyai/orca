@@ -5,6 +5,8 @@ import { claudeStructuredPermissionOptions } from '../structured/launch/claude-s
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import {
   CLAUDE_RELAY_KEEP,
+  claudeKeptLaunchOutgrown,
+  claudeLaunchToolsKey,
   claudeRelayKeepFor,
   feedClaudeKeptModeLines
 } from './claude-relay-kept-mode'
@@ -77,4 +79,26 @@ describe('a kept Claude agent and "your Claude settings"', () => {
       }
     }
   })
+})
+
+it('retires a kept agent when launch hooks are changed or revoked', async () => {
+  const launch = (command: string) => ({
+    settings: { hooks: { Stop: [{ hooks: [{ type: 'command' as const, command }] }] } }
+  })
+  const initial = launch('trusted path/one')
+  const key = await claudeLaunchToolsKey(initial)
+  const note = claudeRelayKeepFor([], key).note
+  expect(note).not.toContain('trusted')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: already acknowledged, so only the note and replay state are read
+  const child = {
+    attachResult: { launchNote: note },
+    replayAcked: () => true
+  } as unknown as RelayedProviderChild
+  const unchanged = await claudeKeptLaunchOutgrown(child, initial)
+  expect(await unchanged(false, async () => false)).toBeUndefined()
+  for (const next of [{}, launch('trusted path/two')]) {
+    const outgrown = await claudeKeptLaunchOutgrown(child, next)
+    expect(await outgrown(false, async () => true)).toBe(false)
+    expect(await outgrown(false, async () => false)).toBe(true)
+  }
 })

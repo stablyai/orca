@@ -31,7 +31,8 @@ Throng plugin. This setup loads only its two hooks.
    `--settings` must keep only one source of launch settings.
 
 Unset `ORCA_THRONG_WORKTREE` and restart with a fresh chat to disable the
-hooks. No project or account settings are written. Read-only sessions,
+hooks. When an existing chat reconnects, Orca replaces a kept agent whose
+hooks changed after it finishes pending work. No project or account settings are written. Read-only sessions,
 other directories and terminal launches are unchanged.
 
 [Free setup help](https://throng.tensorust.com/start?source=integration)

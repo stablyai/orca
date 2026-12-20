@@ -3,7 +3,6 @@ import { awaitProviderChildSpawn, type ProviderChild } from '../../provider-proc
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
 import type {
   CanUseTool,
-  McpServerConfig,
   OnElicitation,
   SpawnOptions as ClaudeAgentSdkSpawnOptions
 } from '@anthropic-ai/claude-agent-sdk'
@@ -22,7 +21,11 @@ import {
   spawnWithProviderAdmission
 } from '../../provider-relay/provider-relay-route'
 import { CLAUDE_RELAY_WORK_MARKERS } from '../relay/claude-relay-markers'
-import { claudeLaunchToolsKey, claudeRelayKeepFor } from '../relay/claude-relay-kept-mode'
+import {
+  claudeLaunchToolsKey,
+  claudeRelayKeepFor,
+  type ClaudeKeptLaunchOptions
+} from '../relay/claude-relay-kept-mode'
 import { ClaudeRelaySpawnStandIn } from '../relay/claude-relay-spawn-stand-in'
 import { relayedClaudeChildTree } from '../relay/claude-relayed-child-tree'
 import { claudeRelaySdkRecordTaking } from '../relay/claude-relay-sdk-record-taking'
@@ -100,7 +103,7 @@ export function createClaudeCodeProcessSpawn(
     /** The chat whose agent should run under the terminal daemon, so it outlives a restart. */
     relayChatKey?: string
     /** Its MCP servers, keyed in the relay's note so a reattach knows the set it launched with. */
-    options?: { mcpServers?: Readonly<Record<string, McpServerConfig>> }
+    options?: ClaudeKeptLaunchOptions
   },
   onStdout?: (chunk: Buffer | string) => void
 ): ClaudeCodeProcessSpawn {
@@ -153,7 +156,7 @@ export function createClaudeCodeProcessSpawn(
               markers: CLAUDE_RELAY_WORK_MARKERS,
               keep: claudeRelayKeepFor(
                 args,
-                await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => '')
+                await claudeLaunchToolsKey(launch?.options).catch(() => '')
               ),
               inheritedEnv,
               only: 'spawn',
