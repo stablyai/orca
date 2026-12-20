@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { inspectSetupScriptPromptState } from '@/runtime/repo-hooks/setup-script-prompt'
 import {
   checkRuntimeHooks,
@@ -34,7 +34,7 @@ export function useSetupScriptPromptInspection(input: {
   settings: GlobalSettings | null
   inspectionRetryKey: number
   setPromptState: (state: SetupScriptPromptState | null) => void
-  setSetupDraftEdit: (edit: SetupScriptDraftEdit | null) => void
+  setSetupDraftEdit: Dispatch<SetStateAction<SetupScriptDraftEdit | null>>
 }): void {
   const {
     activeRepo,
@@ -62,19 +62,21 @@ export function useSetupScriptPromptInspection(input: {
     if (activeRepo && (waitingForWorktree || isDismissed)) {
       invalidateCachedSetupScriptPromptState(getRepoHostIdentity(activeRepo))
     }
-    if (!sidebarOpen || !activeRepo || !isGitRepoKind(activeRepo) || isDismissed) {
+    if (!sidebarOpen || !activeRepo || !isGitRepoKind(activeRepo)) {
       setPromptState(null)
       setSetupDraftEdit(null)
-      return
-    }
-    if (waitingForWorktree) {
-      // Visiting a single-checkout repo must preserve another repo's unsaved draft.
-      setPromptState(null)
       return
     }
 
     const repo = activeRepo
     const repoHostIdentity = getRepoHostIdentity(repo)
+    if (isDismissed || waitingForWorktree) {
+      setPromptState(null)
+      if (isDismissed) {
+        setSetupDraftEdit((edit) => (edit?.repoHostIdentity === repoHostIdentity ? null : edit))
+      }
+      return
+    }
     const fingerprint = getSetupScriptPromptRepoFingerprint(repo, repoConnectionGeneration)
     const forceReinspect = retryChanged || settingsChanged
 

@@ -30718,6 +30718,7 @@
     }
   },
   "setupScriptPrompt": {
+    "choiceFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuch es erneut.",
     "candidateLabels": {
       "codexEnvironment": "Codex-Umgebung",
       "packageManager": "Paketverwaltung"

@@ -30692,6 +30692,7 @@
     }
   },
   "setupScriptPrompt": {
+    "choiceFailed": "無法儲存你的選擇。請再試一次。",
     "candidateLabels": {
       "codexEnvironment": "Codex 環境",
       "packageManager": "套件管理員"

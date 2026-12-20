@@ -30674,6 +30674,7 @@
     }
   },
   "setupScriptPrompt": {
+    "choiceFailed": "无法保存你的选择。请重试。",
     "candidateLabels": {
       "codexEnvironment": "Codex 环境",
       "packageManager": "包管理器"

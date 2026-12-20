@@ -1,5 +1,11 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
+import {
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { getRepoHostIdentityForParts } from '../../../../../shared/repository/repo-host-identity'
+import { splitWorktreeId } from '../../../../../shared/worktree/id'
 import type { EphemeralVmRuntimeRecord } from '../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import {
   getEphemeralVmHostState,
@@ -11,9 +17,11 @@ import type { EphemeralVmFailure } from '../../../../../shared/remote-runtime/ep
 /** The lifecycle facts the UI reads; recipe results (pairing codes, keys) never enter the store. */
 export type EphemeralVmWorkspaceRuntime = Pick<
   EphemeralVmRuntimeRecord,
-  'id' | 'status' | 'runtimeEnvironmentId'
+  'id' | 'status' | 'runtimeEnvironmentId' | 'sshTargetId'
 > & {
   workspaceId: string
+  /** The local project that launched this recipe, distinct from the VM checkout. */
+  sourceRepoId?: string
   /** Why the VM is in resume_failed / failed, as persisted on the record. */
   failure?: EphemeralVmFailure
   /** False when the recipe snapshot has no suspend step, so Suspend VM would do nothing. */
@@ -72,6 +80,8 @@ export function projectEphemeralVmWorkspaceRuntimes(
       id: record.id,
       workspaceId: record.workspaceId,
       status: record.status,
+      ...(hasResult && record.repoId ? { sourceRepoId: record.repoId } : {}),
+      ...(record.sshTargetId ? { sshTargetId: record.sshTargetId } : {}),
       ...(record.runtimeEnvironmentId ? { runtimeEnvironmentId: record.runtimeEnvironmentId } : {}),
       ...(failure ? { failure } : {}),
       // Records without a snapshot resolve the recipe from the repo at suspend time.
@@ -80,6 +90,19 @@ export function projectEphemeralVmWorkspaceRuntimes(
     }
   }
   return byWorkspaceId
+}
+
+export function getEphemeralVmCheckoutIdentity(vm: EphemeralVmWorkspaceRuntime): string | null {
+  const repoId = splitWorktreeId(vm.workspaceId)?.repoId
+  if (!repoId) {
+    return null
+  }
+  if (vm.runtimeEnvironmentId) {
+    return getRepoHostIdentityForParts(repoId, toRuntimeExecutionHostId(vm.runtimeEnvironmentId))
+  }
+  return vm.sshTargetId
+    ? getRepoHostIdentityForParts(repoId, toSshExecutionHostId(vm.sshTargetId))
+    : null
 }
 
 function sameRuntimes(
@@ -97,6 +120,8 @@ function sameRuntimes(
       right !== undefined &&
       left.id === right.id &&
       left.status === right.status &&
+      left.sourceRepoId === right.sourceRepoId &&
+      left.sshTargetId === right.sshTargetId &&
       left.runtimeEnvironmentId === right.runtimeEnvironmentId &&
       left.canSuspend === right.canSuspend &&
       left.failure?.error === right.failure?.error &&
@@ -114,7 +139,7 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
   [],
   [],
   EphemeralVmLifecycleSlice
-> = (set) => ({
+> = (set, get) => ({
   ephemeralVmRuntimesByWorkspaceId: {},
   wakingEphemeralVmWorkspaceIds: {},
   refreshEphemeralVmRuntimes: () => {
@@ -130,11 +155,10 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
       if (sequence !== refreshSequence) {
         return latestRefresh
       }
-      set((state) =>
-        sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
-          ? state
-          : { ephemeralVmRuntimesByWorkspaceId: next }
-      )
+      if (!sameRuntimes(get().ephemeralVmRuntimesByWorkspaceId, next)) {
+        set({ ephemeralVmRuntimesByWorkspaceId: next })
+      }
+      get().resolvePendingSetupScriptDismissals()
     })()
     latestRefresh = refresh
     return refresh

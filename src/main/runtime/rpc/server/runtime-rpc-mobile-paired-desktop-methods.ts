@@ -54,6 +54,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'linkPreview.image',
   'diagnostics.memory',
   'stats.summary',
+  'ui.addSetupScriptPromptDismissals',
   'ui.get',
   'ui.mutateOrcaHookTrust',
   'ui.recordFeatureInteraction',

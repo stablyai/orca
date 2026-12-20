@@ -104,6 +104,15 @@ export function mergeHostWebUIState(
   return {
     ...mergeWebUIState(local, incoming),
     ...pinned,
+    osc52ClipboardDefaultOnNoticePending: mergeOsc52ClipboardNoticePending(local, incoming),
+    featureInteractions: mergeFeatureInteractionState(
+      local.featureInteractions,
+      incoming.featureInteractions
+    ),
+    contextualToursSeenIds: mergeContextualTourSeenIds(
+      local.contextualToursSeenIds,
+      incoming.contextualToursSeenIds
+    ),
     // Old hosts omit these fields; cached false values must not misclassify them or make strict ui.set reject writes.
     statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false,
     onboardingSettled: incoming.onboardingSettled !== false,
@@ -111,7 +120,7 @@ export function mergeHostWebUIState(
   }
 }
 
-export function mergeFeatureInteractionState(
+function mergeFeatureInteractionState(
   current: PersistedUIState['featureInteractions'],
   incoming: PersistedUIState['featureInteractions']
 ): FeatureInteractionState {
@@ -137,7 +146,7 @@ export function mergeFeatureInteractionState(
   return merged
 }
 
-export function mergeContextualTourSeenIds(
+function mergeContextualTourSeenIds(
   current: PersistedUIState['contextualToursSeenIds'],
   incoming: PersistedUIState['contextualToursSeenIds']
 ): ContextualTourId[] {
@@ -148,7 +157,7 @@ export function mergeContextualTourSeenIds(
   return [...merged]
 }
 
-export function mergeOsc52ClipboardNoticePending(
+function mergeOsc52ClipboardNoticePending(
   current: PersistedUIState,
   incoming: PairedUiState
 ): boolean {

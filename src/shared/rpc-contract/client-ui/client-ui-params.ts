@@ -1,3 +1,4 @@
+import { SETUP_SCRIPT_PROMPT_DISMISSAL_PREFIX } from '../../workspace-setup/setup-script-prompt-dismissals'
 import { GitHistoryRefName } from '../source-control/git-params'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -34,6 +35,12 @@ import {
 export const NullableString = lazyZodSchema(() => z.string().nullable())
 
 export const StringArray = lazyZodSchema(() => z.array(z.string()))
+
+export const UiAddSetupScriptPromptDismissals = lazyZodSchema(() =>
+  z
+    .object({ keys: z.array(z.string().startsWith(SETUP_SCRIPT_PROMPT_DISMISSAL_PREFIX)).min(1) })
+    .strict()
+)
 
 export const FeatureTipIds = lazyZodSchema(() =>
   z.array(z.custom(isFeatureTipSeenId, { message: 'Unknown feature tip id' }))

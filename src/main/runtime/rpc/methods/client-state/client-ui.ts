@@ -1,3 +1,4 @@
+import { ADD_SETUP_SCRIPT_PROMPT_DISMISSALS } from './setup-script-prompt-dismissals'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
 import { JiraQuickFilterStateParam } from '../../../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import {
@@ -232,6 +233,7 @@ export const CLIENT_UI_METHODS = [
       return { ok: true as const }
     }
   }),
+  ADD_SETUP_SCRIPT_PROMPT_DISMISSALS,
   defineMethod({
     name: 'ui.get',
     permission: 'workspace',
@@ -293,12 +295,8 @@ export const CLIENT_UI_METHODS = [
       } else {
         delete next[worktreeId]
       }
-      return {
-        ui: uiForCaller(
-          context.runtime.updateUIState({ notificationsMutedByWorktree: next }),
-          context
-        )
-      }
+      const ui = context.runtime.updateUIState({ notificationsMutedByWorktree: next })
+      return { ui: uiForCaller(ui, context) }
     }
   }),
   defineMethod({

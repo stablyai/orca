@@ -30796,6 +30796,7 @@
     }
   },
   "setupScriptPrompt": {
+    "choiceFailed": "Couldn't save your choice. Try again.",
     "candidateLabels": {
       "codexEnvironment": "Codex environment",
       "packageManager": "package manager"

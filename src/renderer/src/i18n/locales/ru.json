@@ -31898,6 +31898,7 @@
     }
   },
   "setupScriptPrompt": {
+    "choiceFailed": "Не удалось сохранить ваш выбор. Попробуйте ещё раз.",
     "candidateLabels": {
       "codexEnvironment": "Окружение Codex",
       "packageManager": "менеджер пакетов"

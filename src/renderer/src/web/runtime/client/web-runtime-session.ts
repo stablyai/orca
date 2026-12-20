@@ -228,7 +228,7 @@ function pairingRevisionOf(environment: StoredWebRuntimeEnvironment): number {
 }
 
 /** Re-pairing the same server keeps its id, so only the revision tells the pairings apart. */
-function isActivePairing(environment: StoredWebRuntimeEnvironment): boolean {
+export function isActivePairing(environment: StoredWebRuntimeEnvironment): boolean {
   const active = webRuntimeState.activeEnvironment
   return (
     active?.id === environment.id && pairingRevisionOf(active) === pairingRevisionOf(environment)

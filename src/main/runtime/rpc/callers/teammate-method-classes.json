@@ -1318,6 +1318,7 @@
     "terminalDaemon.restartSevered",
     "terminalDaemon.setLimit",
     "terminalDaemon.severedStatus",
+    "ui.addSetupScriptPromptDismissals",
     "ui.get",
     "ui.getJiraQuickFilters",
     "ui.getJiraSavedFilters",

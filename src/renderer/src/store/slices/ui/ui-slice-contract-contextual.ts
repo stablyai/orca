@@ -171,7 +171,8 @@ export type UISliceContextual = {
     options?: { silent?: boolean; pairing?: PairedHookTrustPairing }
   ) => Promise<PersistedTrustedOrcaHooks | null> | undefined
   setupScriptPromptDismissedRepoIds: readonly string[]
-  dismissSetupScriptPrompt: (repoHostIdentity: string) => void
+  dismissSetupScriptPrompt: (repoHostIdentity: string, workspaceId?: string) => void
+  resolvePendingSetupScriptDismissals: () => void
   setupGuideSidebarDismissed: boolean
   setSetupGuideSidebarDismissed: (dismissed: boolean) => void
   setupGuideBrowserMilestoneMigrated: boolean

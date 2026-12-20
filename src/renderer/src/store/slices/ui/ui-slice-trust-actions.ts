@@ -1,22 +1,12 @@
 import { findLastVisitedLiveWorkspaceId } from './workspace-navigation-history'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import { getSetupScriptPromptDismissalKey } from '../../../runtime/repo-hooks/setup-script-prompt'
+import { createSetupScriptPromptDismissalActions } from './setup-script-prompt-dismissal-actions'
 import { createOrcaHookTrustActions } from './ui-slice-orca-hook-trust-actions'
 
 export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
     ...createOrcaHookTrustActions(set, get),
-    setupScriptPromptDismissedRepoIds: [],
-    dismissSetupScriptPrompt: (repoHostIdentity) =>
-      set((s) => {
-        const dismissalKey = getSetupScriptPromptDismissalKey(repoHostIdentity)
-        if (!repoHostIdentity || s.setupScriptPromptDismissedRepoIds.includes(dismissalKey)) {
-          return s
-        }
-        const next = [...s.setupScriptPromptDismissedRepoIds, dismissalKey]
-        window.api.ui.set({ setupScriptPromptDismissedRepoIds: next }).catch(console.error)
-        return { setupScriptPromptDismissedRepoIds: next }
-      }),
+    ...createSetupScriptPromptDismissalActions(set, get),
     setupGuideSidebarDismissed: false,
     setSetupGuideSidebarDismissed: (dismissed) =>
       set((s) => {
