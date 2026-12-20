@@ -237,6 +237,7 @@ export type PtyTransport = {
   sendInput: (data: string, inputKind: TerminalInputKind) => boolean
   // Send query replies immediately, after flushing earlier input in order; debounce can miss raw-mode reads and leak replies at shell prompts (#7329).
   sendInputImmediate: (data: string, options?: { suppressWhenHostOwnsQueries?: boolean }) => boolean
+  sendHiddenQueryReplies?: (data: string) => boolean
   sendInputAccepted?: (
     data: string,
     inputKind: TerminalInputKind,

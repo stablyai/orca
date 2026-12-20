@@ -1,5 +1,9 @@
 import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
-import type { PtyInputWriteQueue } from '../input/pty-input-write-queue-contract'
+import {
+  PTY_INPUT_WRITE_QUEUE_MAX_PENDING_REPLIES,
+  PTY_INPUT_WRITE_QUEUE_MAX_PENDING_REPLY_CODE_UNITS,
+  type PtyInputWriteQueue
+} from '../input/pty-input-write-queue-contract'
 import type { PtyPreconnectInputBuffer } from '../input/pty-preconnect-input-buffer'
 import type { IpcPtyTransportOptions, PtyTransport } from '../pty-transport-types'
 
@@ -14,7 +18,11 @@ type IpcPtyInputMethodDeps = {
 
 type IpcPtyInputMethods = Pick<
   PtyTransport,
-  'sendInput' | 'sendInputImmediate' | 'sendInputAccepted' | 'sendInputBatchAccepted'
+  | 'sendInput'
+  | 'sendInputImmediate'
+  | 'sendHiddenQueryReplies'
+  | 'sendInputAccepted'
+  | 'sendInputBatchAccepted'
 >
 
 export function createIpcPtyInputMethods(deps: IpcPtyInputMethodDeps): IpcPtyInputMethods {
@@ -43,13 +51,44 @@ export function createIpcPtyInputMethods(deps: IpcPtyInputMethodDeps): IpcPtyInp
       : false
   }
 
+  let hiddenBatches = 0
+  let hiddenChars = 0
+  function sendHiddenQueryReplies(data: string): boolean {
+    const ptyId = getPtyId()
+    // A single bounded read batch may expand past 4 KiB. Keep it atomic without evicting replies.
+    if (
+      !ptyId ||
+      isDestroyed() ||
+      !isConnected() ||
+      preconnectInputBuffer?.isBuffering() ||
+      hiddenBatches >= PTY_INPUT_WRITE_QUEUE_MAX_PENDING_REPLIES ||
+      (hiddenBatches > 0 &&
+        hiddenChars + data.length > PTY_INPUT_WRITE_QUEUE_MAX_PENDING_REPLY_CODE_UNITS)
+    ) {
+      return false
+    }
+    if (!inputWriteQueue.enqueue(ptyId, data, 'query-reply')) {
+      return false
+    }
+    hiddenChars += data.length
+    hiddenBatches += 1
+    if (hiddenBatches === 1) {
+      void inputWriteQueue.waitForDrain().then(() => {
+        hiddenBatches = 0
+        hiddenChars = 0
+      })
+    }
+    return true
+  }
+
   if (opts.connectionId) {
-    return { sendInput, sendInputImmediate }
+    return { sendInput, sendInputImmediate, sendHiddenQueryReplies }
   }
 
   return {
     sendInput,
     sendInputImmediate,
+    sendHiddenQueryReplies,
     async sendInputAccepted(data: string, inputKind: TerminalInputKind): Promise<boolean> {
       const ptyId = getPtyId()
       if (!isDestroyed() && inputKind === 'driving') {

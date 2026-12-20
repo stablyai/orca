@@ -1,3 +1,4 @@
+import { discardPendingPtyRendererQueries } from '../delivery/pty-model-restore-channel'
 import { clearPreHandlerPtyState, drainPreHandlerPtyData } from '../delivery/pty-pre-handler-buffer'
 import type { PtyDataMeta } from '../delivery/pty-dispatcher'
 import { PtyShutdownOutputQueue, type PtyShutdownOutputEvent } from './pty-shutdown-output-queue'
@@ -55,6 +56,7 @@ export function unregisterPtyDataHandlers(ptyIds: string[]): PtyDataHandlerShutd
         lifecycleHandler: ptyShutdownLifecycleHandlers.get(id)
       }
       pendingPtyHandlerShutdowns.set(id, pending)
+      discardPendingPtyRendererQueries(id)
       pending.lifecycleHandler?.pause()
     }
     let settled = false

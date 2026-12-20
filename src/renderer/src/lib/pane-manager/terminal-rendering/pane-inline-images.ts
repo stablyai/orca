@@ -33,6 +33,13 @@ export function terminalRendersInlineImages(terminal: Terminal): boolean {
   return terminalsRenderingInlineImages.has(terminal)
 }
 
+export function discardDeferredSixelReads(terminal: Terminal): void {
+  const waiting = panesAwaitingImageAddon.get(terminal)
+  if (waiting?.reads) {
+    waiting.reads = undefined
+  }
+}
+
 export function answerSixelReadQueries(
   terminal: Terminal,
   data: string,

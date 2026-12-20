@@ -1,4 +1,7 @@
-import { answerSixelReadQueries } from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
+import {
+  answerSixelReadQueries,
+  discardDeferredSixelReads
+} from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
 import * as unhideCoverage from '../output-restore/hidden-unhide-snapshot-coverage'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
@@ -8,6 +11,7 @@ import {
   ownsPtyRendererQueries,
   registerPtyModelRestoreNeededHandler
 } from '../../pty-transport/delivery/pty-model-restore-channel'
+import { isPtyDataHandlerShutdownPending } from '../../pty-transport/shutdown/pty-shutdown-data-suspension'
 import type { PtyModelRestoreNeededEvent } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { replayHiddenOutputTail } from '../output-restore/hidden-output-tail-replay'
@@ -111,6 +115,7 @@ export function bindModelRestoreNeededSubscription(
       const answer = (data: string): void => {
         if (
           !ownsPtyRendererQueries(ptyId, answer) ||
+          isPtyDataHandlerShutdownPending(ptyId) ||
           !ownsView(ptyId) ||
           !session.canSendDesktopQueryReply()
         ) {
@@ -125,15 +130,14 @@ export function bindModelRestoreNeededSubscription(
           session.hiddenSixelReplies = undefined
         }
         if (replies.length) {
-          // A full batch can exceed the immediate queue and evict unrelated replies.
-          session.transport.sendInput(replies.join(''), 'query-reply')
+          session.transport.sendHiddenQueryReplies?.(replies.join(''))
         }
       }
       session.unregisterModelRestoreNeeded = registerPtyModelRestoreNeededHandler(
         ptyId,
         handleModelRestoreNeededMarker,
         () => session.agentCompletionCoordinator.observeHiddenOutputActivity(),
-        answer
+        { answer, discard: () => discardDeferredSixelReads(session.pane.terminal) }
       )
     }
   }

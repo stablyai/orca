@@ -1,11 +1,9 @@
 /** Route main’s drop markers outside transport data: empty chunks are ambiguous after OSC stripping, and remote-runtime streams never use main’s gate. */
 import type { PtyModelRestoreNeededEvent } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
 
-import { isPtyDataHandlerShutdownPending } from '../shutdown/pty-shutdown-data-suspension'
-
 type PaneHandlers = {
   restore: (event: PtyModelRestoreNeededEvent) => void
-  query?: (data: string) => void
+  query?: { answer: (data: string) => void; discard: () => void }
 }
 
 const ptyModelRestoreNeededHandlers = new Map<string, PaneHandlers>()
@@ -16,14 +14,16 @@ function dispatchPtyModelRestoreNeeded(event: PtyModelRestoreNeededEvent): void 
 }
 
 export function dispatchPtyRendererQuery(id: string, data: string): void {
-  ptyModelRestoreNeededHandlers.get(id)?.query?.(data)
+  ptyModelRestoreNeededHandlers.get(id)?.query?.answer(data)
 }
 
-// An addon can finish loading after a different pane takes over or shutdown starts.
+export function discardPendingPtyRendererQueries(id: string): void {
+  ptyModelRestoreNeededHandlers.get(id)?.query?.discard()
+}
+
+// An addon can finish loading after a different pane takes over.
 export function ownsPtyRendererQueries(id: string, handler: (data: string) => void): boolean {
-  return (
-    ptyModelRestoreNeededHandlers.get(id)?.query === handler && !isPtyDataHandlerShutdownPending(id)
-  )
+  return ptyModelRestoreNeededHandlers.get(id)?.query?.answer === handler
 }
 
 function ensureModelRestoreNeededChannel(): void {
@@ -47,7 +47,7 @@ export function registerPtyModelRestoreNeededHandler(
   ptyId: string,
   handler: (event: PtyModelRestoreNeededEvent) => void,
   onHiddenOutputActivity?: () => void,
-  query?: (data: string) => void
+  query?: PaneHandlers['query']
 ): () => void {
   ensureModelRestoreNeededChannel()
   const owner = { restore: handler, query }
