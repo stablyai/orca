@@ -13,7 +13,19 @@ export type PendingExplorerReveal = {
   }
 }
 
+/** A linked folder outside its workspace, listed in the Files panel until the next sidebar route. */
+export type LinkedExplorerFolder = {
+  worktreeId: string
+  worktreePath: string
+  runtimeEnvironmentId?: string | null
+  folderPath: string
+}
+
 export type ExplorerDirState = {
+  linkedExplorerFolder:
+    | (LinkedExplorerFolder & { shownInWorktreeId: string | null; routeRequestId: number })
+    | null
+  showLinkedFolderInExplorer: (folder: LinkedExplorerFolder) => void
   expandedDirs: Record<string, Set<string>>
   collapseAllDirs: (worktreeId: string) => void
   collapseDirSubtree: (worktreeId: string, dirPath: string) => void
@@ -30,6 +42,22 @@ export type ExplorerDirState = {
 export function createExplorerDirState(set: EditorSet, _get: EditorGet): ExplorerDirState {
   return {
     expandedDirs: {},
+    linkedExplorerFolder: null,
+    showLinkedFolderInExplorer: (folder) =>
+      set((s) => {
+        const routeRequestId = s.rightSidebarRouteRequestId + 1
+        return {
+          rightSidebarOpen: true,
+          rightSidebarTab: 'explorer',
+          rightSidebarExplorerView: 'files',
+          rightSidebarRouteRequestId: routeRequestId,
+          linkedExplorerFolder: {
+            ...folder,
+            shownInWorktreeId: s.activeWorktreeId,
+            routeRequestId
+          }
+        }
+      }),
     collapseAllDirs: (worktreeId) =>
       set((s) => {
         const current = s.expandedDirs[worktreeId]
