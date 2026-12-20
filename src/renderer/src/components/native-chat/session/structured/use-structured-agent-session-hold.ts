@@ -1,10 +1,19 @@
-// Older hosts need surface hold/release to retire providers on close/hide; chain release after hold to avoid leaking late holds. Keep until the minimum host version ignores both.
+// Older hosts need surface hold/release to retire providers on close/hide; chain release after hold to avoid leaking late holds. Skip both once the host is verified to advertise subscribe-installs-host.v1.
 
 import { useEffect, useRef } from 'react'
+import { AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { structuredAgentSessionHolderId } from '../../../../../../shared/agent-session/view/structured-agent-session-holder'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  isRuntimeHostContactRevoked,
+  lastVerifiedRuntimeStatus
+} from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
+import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+
+type HoldPolicy = 'hold' | 'skip'
 
 export function useStructuredAgentSessionHold(args: {
   sessionId: string
@@ -16,13 +25,37 @@ export function useStructuredAgentSessionHold(args: {
   // Key by value: callers build targets inline, so identity dependencies would churn holds on every render.
   const targetKey = target.kind === 'local' ? 'local' : `environment:${target.environmentId}`
   const targetRef = useRef(target)
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  // Observe cached remote status with zero extra probes: skip only when proven modern or revoked,
+  // and keep legacy hold/release conservatively while a valid host's status is still unknown.
+  const remotePolicy = useRuntimeHostStatusViewSelector(
+    enabled ? environmentId : null,
+    (entry): HoldPolicy => {
+      if (isRuntimeHostContactRevoked(entry)) {
+        return 'skip'
+      }
+      const status = lastVerifiedRuntimeStatus(entry)
+      return status?.capabilities?.includes(
+        AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY
+      )
+        ? 'skip'
+        : 'hold'
+    }
+  )
+  const localSupport = useStructuredAgentSessionHostCapabilityState(
+    enabled && target.kind === 'local' ? target : null,
+    AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
+    true
+  )
+  const holdPolicy: HoldPolicy =
+    environmentId !== null ? remotePolicy : localSupport === 'supported' ? 'skip' : 'hold'
   // Commit the target before holding; discarded renders must not leak targets into later commits.
   useEffect(() => {
     targetRef.current = target
   }, [target])
   useEffect(() => {
-    // A host new enough to take shares ignores holds, and its share doesn't take them.
-    if (!enabled || answersAsTeammateDevice(targetRef.current)) {
+    // Modern hosts install the structured host on subscribe, and shared/revoked hosts take no hold.
+    if (!enabled || holdPolicy === 'skip' || answersAsTeammateDevice(targetRef.current)) {
       return
     }
     const runtimeTarget = targetRef.current
@@ -42,5 +75,5 @@ export function useStructuredAgentSessionHold(args: {
         }).catch(() => undefined)
       )
     }
-  }, [enabled, sessionId, surface, targetKey])
+  }, [enabled, holdPolicy, sessionId, surface, targetKey])
 }
