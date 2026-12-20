@@ -118,6 +118,32 @@ it('reads NO_REPLY-sandwiched self-correction leaks as quiet without catching re
     ['NO_REPLY suppresses output; only emit NO_REPLY', 'suppresses output; only emit NO_REPLY'],
     ['NO_REPLY Checked it. Done.NO_REPLY', 'Checked it. Done.'],
     [
+      'NO_REPLY output rules:\n1) Emit NO_REPLY when nothing changed.\nNO_REPLY',
+      'output rules:\n1) Emit NO_REPLY when nothing changed.'
+    ],
+    [
+      'NO_REPLY rules\n---\nEmit NO_REPLY when idle.\nNO_REPLY',
+      'rules\n---\nEmit NO_REPLY when idle.'
+    ],
+    [
+      '    NO_REPLY Wait — strictly output NO_REPLY.NO_REPLY',
+      '    NO_REPLY Wait — strictly output NO_REPLY.NO_REPLY'
+    ],
+    [
+      '\tNO_REPLY Wait — strictly output NO_REPLY.NO_REPLY',
+      '\tNO_REPLY Wait — strictly output NO_REPLY.NO_REPLY'
+    ],
+    ['    NO_REPLY output NO_REPLY.NO_REPLY', '    NO_REPLY output NO_REPLY.NO_REPLY'],
+    ['NO_REPLY output NO_REPLY.NO_REPLY', 'output NO_REPLY.'],
+    [
+      'NO_REPLY means stay silent when nothing changed.NO_REPLY',
+      'means stay silent when nothing changed.'
+    ],
+    [
+      'NO_REPLY output rules: emit NO_REPLY when idle.NO_REPLY',
+      'output rules: emit NO_REPLY when idle.'
+    ],
+    [
       `NO_REPLY минимал Wait — ${'x'.repeat(600)} NO_REPLY.NO_REPLY`,
       `минимал Wait — ${'x'.repeat(600)} NO_REPLY.`
     ]

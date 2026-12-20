@@ -168,11 +168,26 @@ describe('formatAgentSessionHandoffState', () => {
         timestamp: 4,
         source: 'transcript',
         blocks: [{ type: 'text', text: 'Build results are recorded.\n\nNO_REPLY' }]
+      },
+      {
+        id: 'a-3',
+        role: 'assistant',
+        timestamp: 5,
+        source: 'transcript',
+        blocks: [
+          {
+            type: 'text',
+            text: 'NO_REPLY output rules:\n1) Emit NO_REPLY when nothing changed.\nNO_REPLY'
+          }
+        ]
       }
     ]
     const excerpt = buildAgentSessionHandoffContext(messages)
     expect(excerpt).toContain('[assistant] NO_REPLY')
     expect(excerpt).not.toContain('минимал')
     expect(excerpt).toContain('[assistant] Build results are recorded.\n\nNO_REPLY')
+    expect(excerpt).toContain(
+      '[assistant] NO_REPLY output rules:\n1) Emit NO_REPLY when nothing changed.\nNO_REPLY'
+    )
   })
 })
