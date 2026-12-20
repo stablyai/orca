@@ -133,7 +133,9 @@ export function refreshAntigravityUsage(
       useAppStore.getState().rateLimits.antigravityTarget?.runtime !== 'host' &&
       useAppStore.getState().rateLimits.antigravityTarget
     ) {
-      void requestHostAntigravityTarget(true).catch(() => {})
+      void requestHostAntigravityTarget(true).catch((error: unknown) => {
+        console.error('Failed to refresh host Antigravity usage:', error)
+      })
       return
     }
     void appStoreActions.refreshProviderUsage('antigravity')

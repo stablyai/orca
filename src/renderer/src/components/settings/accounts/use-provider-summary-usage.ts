@@ -109,6 +109,7 @@ export function useProviderSummaryUsage(
     [isHostTargeted]
   )
   const hostEntry = useSyncExternalStore(subscribeHost, readHost, readHost)
+  const hostEntryLoaded = hostEntry !== null
   const hostEntryRef = useRef(hostEntry)
   hostEntryRef.current = hostEntry
   // Retries chain on settle: attempt N+1 is scheduled only after attempt N settles without
@@ -142,7 +143,7 @@ export function useProviderSummaryUsage(
       cancelled = true
       clearTimeout(timer)
     }
-  }, [isHostTargeted])
+  }, [isHostTargeted, hostEntryLoaded])
   const targetedReading =
     targetedKey && targetedEntry?.usage.kind === 'read' ? targetedEntry.usage.reading : null
   const agyTarget = isRemoteAccountScope ? remoteRateLimits?.antigravityTarget : localAgyTarget

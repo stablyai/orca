@@ -26,6 +26,10 @@ vi.mock('@/store/actions', () => ({
 vi.mock('@/store/index', () => ({
   useAppStore: { getState: () => ({ rateLimits: mocks.rateLimits }) }
 }))
+vi.mock('@/store/use-app-store-keys', () => ({
+  useAppStoreKey: (_key: string, selector: (value: typeof mocks.rateLimits) => unknown) =>
+    selector(mocks.rateLimits)
+}))
 vi.mock('@/components/status-bar/usage/use-wsl-antigravity-owner-usage', () => ({
   isAntigravityDistroTarget: mocks.isLiveDistro
 }))
@@ -43,6 +47,10 @@ vi.mock('./agy-account-list-store', async (original) => {
 })
 vi.mock('../observations/wsl-antigravity-owner-usage-store', () => ({
   requestWslAntigravityOwnerUsage: mocks.requestWsl,
+  isWslAntigravitySwitchRetryPending: () => false,
+  readWslAntigravityOwnerUsage: () => null,
+  subscribeWslAntigravityOwnerUsage: () => () => undefined,
+  wslAntigravityOwnerKey: (distro: string) => distro,
   invalidateWslAntigravityOwnerUsage: mocks.invalidateWsl,
   clearWslAntigravityDistroCache: (distro: string | null | undefined) => {
     mocks.clearWsl(distro)
@@ -54,7 +62,7 @@ vi.mock('../observations/wsl-antigravity-owner-usage-store', () => ({
   updateWslAntigravityAccountDisplayName: vi.fn()
 }))
 
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import type * as AgyAccountListStore from './agy-account-list-store'
 import {
   callAntigravityAccounts,
@@ -66,6 +74,7 @@ import {
   requestHostAntigravityTarget
 } from './refresh-antigravity-usage'
 import { refreshAgyAccountList, useAgyAccountList } from './agy-account-list-store'
+import { useProviderSummaryUsage } from '@/components/settings/accounts/use-provider-summary-usage'
 
 const LOCAL = { kind: 'local' } as const
 const REMOTE = { kind: 'environment', environmentId: 'env-1' } as const
@@ -84,6 +93,49 @@ beforeEach(() => {
 })
 
 describe('refreshAntigravityUsage routing', () => {
+  it.each([true, false])('recovers from a forced host failure (recovery: %s)', async (recovers) => {
+    vi.useFakeTimers()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    const oldReading = { session: { usedPercent: 1 } }
+    const freshReading = { session: { usedPercent: 9 } }
+    mocks.readHostTarget.mockResolvedValueOnce({ reading: oldReading, accounts: [] })
+    await act(async () => requestHostAntigravityTarget(true))
+    const hook = renderHook(() =>
+      useProviderSummaryUsage({ runtime: 'host', label: 'host' }, false, null)
+    )
+    expect(hook.result.current.antigravity.limits).toBe(oldReading)
+    const forced = Promise.withResolvers<never>()
+    mocks.readHostTarget.mockReturnValueOnce(forced.promise)
+    mocks.readHostTarget.mockResolvedValue(null)
+    if (recovers) {
+      mocks.readHostTarget.mockResolvedValueOnce(null).mockResolvedValueOnce({
+        reading: freshReading,
+        accounts: []
+      })
+    }
+    await act(async () => {
+      refreshAntigravityUsage(LOCAL, HOST)
+      await Promise.resolve()
+    })
+    expect(hook.result.current.antigravity.limits).toBeNull()
+    await act(async () => {
+      forced.reject(new Error('forced failed'))
+      await Promise.resolve()
+    })
+    expect(logged).toHaveBeenCalledWith(
+      'Failed to refresh host Antigravity usage:',
+      expect.any(Error)
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000)
+    })
+    expect(hook.result.current.antigravity.limits).toBe(recovers ? freshReading : null)
+    expect(mocks.readHostTarget).toHaveBeenCalledTimes(recovers ? 4 : 5)
+    hook.unmount()
+    logged.mockRestore()
+    vi.useRealTimers()
+  })
   it('refreshes the global provider lane for a local host section', () => {
     refreshAntigravityUsage(LOCAL, HOST)
     expect(mocks.refreshProviderUsage).toHaveBeenCalledWith('antigravity')
@@ -502,7 +554,7 @@ describe('refreshAgyAccountList coalesced invalidation', () => {
     await Promise.resolve()
     const joined = refreshAgyAccountList(LOCAL, WSL, { fresh: true, invalidateWslCache: true })
     first.reject(new Error('list failed'))
-    await Promise.all([started, joined])
+    await expect(Promise.all([started, joined])).resolves.toEqual([null, null])
     await vi.waitFor(() => expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2))
     await Promise.resolve()
     expect(mocks.invalidateWsl).not.toHaveBeenCalled()
