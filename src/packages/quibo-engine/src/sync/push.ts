@@ -44,6 +44,12 @@ const EDITABLE = [
 
 const ENGINE: Actor = { kind: 'engine', memberId: null, machineId: null, role: 'member' }
 
+// What connecting a computer writes about itself; a person's "run agents" toggle is not among them.
+const CONNECT_EVENTS = new Set(['machine.registered', 'machine.token-issued', 'machine.blocked'])
+
+const isMachineUpkeep = ({ table_name: table, new_row: row }: Change): boolean =>
+  table === 'machines' || (table === 'events' && CONNECT_EVENTS.has(String(row.type)))
+
 /** Row security hides a row from `FOR UPDATE` instead of raising. */
 function lockable<T>(found: T | undefined): T {
   if (!found) {
@@ -204,7 +210,8 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[] |
   const [{ role }] = await tx.query<{ role: string | null }>('SELECT quibo_role() AS role')
   // A viewer may still heartbeat its own machine; everything else is refused as one change.
   if (role === 'viewer' && changes.some((change) => change.table_name !== 'machines')) {
-    return record(tx, ENGINE, await refusals(tx, changes))
+    // Central has no machine for a viewer, so dropping its upkeep loses nothing worth reporting.
+    return changes.every(isMachineUpkeep) ? [] : record(tx, ENGINE, await refusals(tx, changes))
   }
   return unlessRefused(
     tx,
