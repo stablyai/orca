@@ -25,10 +25,12 @@ import {
   buildPaneAgentResumeStartup,
   type PaneAgentRestartStartup
 } from '../accounts/agent-account-restart-startup'
-import type {
-  PaneAgentRestartRefusal,
-  PaneAgentRestartRequest,
-  PaneAgentRestartResult
+import {
+  paneHoldsRestartTerminal,
+  type PaneAgentRestartRefusal,
+  type PaneAgentRestartRequest,
+  type PaneAgentRestartResult,
+  type PaneAgentRestartTarget
 } from '../../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
 
 type PaneAgentRestartSource = {
@@ -46,7 +48,8 @@ type PaneAgentRestartExecutor = {
   /** Restarts one of a tab's panes in place; false when that pane is not mounted here. */
   run: (leafId: string, startup: PaneAgentRestartStartup) => boolean
   hostTerminal: (leafId: string) => PaneHostTerminal | null
-  ptyId: (leafId: string) => string | null
+  /** The pane as it is now, for refusing a restart meant for a terminal it no longer runs. */
+  terminal: (leafId: string) => PaneAgentRestartTarget
 }
 
 const executors = new Map<string, PaneAgentRestartExecutor>()
@@ -227,9 +230,8 @@ export async function restartPaneAgent(
   if (!pane || !executor || !tabEntry?.tab) {
     return refuse('pane_unavailable')
   }
-  // The pane's terminal was replaced after the host resolved it: restarting would stop the newer one.
-  const ptyId = request.expectedPtyId ? executor.ptyId(pane.leafId) : null
-  if (ptyId && ptyId !== request.expectedPtyId) {
+  // The pane moved on from the terminal the request was meant for: restarting would stop the newer one.
+  if (!paneHoldsRestartTerminal(request.expectedTerminal, executor.terminal(pane.leafId))) {
     return refuse('failed')
   }
   // Phones see no exit code, so a suspended agent's resume is refused here, where the pane is known.

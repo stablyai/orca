@@ -18,8 +18,8 @@ export type PaneAgentRestartRefusal =
 
 export type PaneAgentRestartRequest = {
   paneKey: string
-  /** The terminal the host resolved for this pane; a window whose pane now runs another one refuses. */
-  expectedPtyId?: string
+  /** The terminal the restart was meant for; absent from older hosts, which restart whatever the pane runs. */
+  expectedTerminal?: PaneAgentRestartTerminal
   mode: PaneAgentRestartMode
   /** The agent the chat showed; used when the pane's own status no longer names one. */
   agent: string
@@ -33,3 +33,31 @@ export type PaneAgentRestartResult = { ok: true } | { ok: false; reason: PaneAge
 
 /** What the host renderer answers a relayed restart with. */
 export type PaneAgentRestartReply = { requestId: string; result: PaneAgentRestartResult }
+
+/** A pane's terminal when its restart was asked for: its pty, or null for one that verifiably ended. */
+export type PaneAgentRestartTerminal = { ptyId: string | null }
+
+/** The pane as the restarter finds it right before stopping anything. */
+export type PaneAgentRestartTarget = {
+  /** The pty the pane reports, or null when it reports none. */
+  ptyId: string | null
+  /** A shell is running in the pane. */
+  live: boolean
+  /** A restart of the pane's own has not got its new terminal yet. */
+  restartPending: boolean
+}
+
+/** Whether the pane still holds the terminal the restart was meant for. A pane whose own restart is still
+ *  pending, that runs another pty, or that runs one again after the meant one ended, does not. */
+export function paneHoldsRestartTerminal(
+  expected: PaneAgentRestartTerminal | undefined,
+  pane: PaneAgentRestartTarget
+): boolean {
+  if (!expected) {
+    return true
+  }
+  if (pane.restartPending) {
+    return false
+  }
+  return expected.ptyId === null ? !pane.live : !pane.ptyId || pane.ptyId === expected.ptyId
+}

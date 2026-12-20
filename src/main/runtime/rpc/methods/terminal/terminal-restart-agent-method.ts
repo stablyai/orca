@@ -6,7 +6,8 @@ import {
 import { getRuntimeDesktopSurface } from '../../../construction/runtime-desktop-surface'
 import type {
   PaneAgentRestartReply,
-  PaneAgentRestartResult
+  PaneAgentRestartResult,
+  PaneAgentRestartTerminal
 } from '../../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
 import type { ChatAgentWatchdogState } from '../../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 
@@ -51,12 +52,22 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     share: 'not-shared',
     params: TerminalRestartAgent,
     handler: async (params, { runtime }): Promise<{ restart: PaneAgentRestartResult }> => {
-      // A pane its window keeps after the shell's verified exit still restarts there.
+      // A pane its window keeps after the shell's verified exit still restarts there. The terminal is taken with
+      // the pane, before any await: the restart is for this one, not whatever runs there once it acts.
+      const livePaneKey = runtime.getLiveTerminalPaneKey(params.terminal)
+      const livePtyId = livePaneKey
+        ? runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId
+        : null
       const paneKey =
-        runtime.getLiveTerminalPaneKey(params.terminal) ??
+        livePaneKey ??
         (runtime.getTerminalLivenessVerdict(params.terminal)?.status === 'exited'
           ? runtime.getTerminalPaneKey(params.terminal)
           : null)
+      const expectedTerminal: PaneAgentRestartTerminal | null = livePaneKey
+        ? livePtyId
+          ? { ptyId: livePtyId }
+          : null
+        : { ptyId: null }
       // The user's own Resume or Start new replaces any automatic resume still waiting to run.
       await runtime.cancelChatAgentAutoRestart(params.terminal)
       if (!paneKey) {
@@ -75,7 +86,8 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
         transcriptPath: params.transcriptPath,
         ...(saved?.launchConfig && (params.mode === 'fresh' || saved.state.sessionId === sessionId)
           ? { launchConfig: saved.launchConfig }
-          : {})
+          : {}),
+        ...(expectedTerminal ? { expectedTerminal } : {})
       }
       let windowId: number | null = null
       try {
@@ -84,13 +96,12 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
         // A serve host has no window: it restarts the pane itself.
       }
       if (windowId !== null) {
-        const expectedPtyId = runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId
         const reply = await getRuntimeDesktopSurface().requestRenderer<PaneAgentRestartReply>(
           windowId,
           {
             channel: 'terminal:requestPaneAgentRestart',
             replyChannel: 'terminal:paneAgentRestartReply',
-            payload: { paneKey, ...request, ...(expectedPtyId ? { expectedPtyId } : {}) },
+            payload: { paneKey, ...request },
             timeoutMs: PANE_AGENT_RESTART_TIMEOUT_MS,
             timeoutMessage: 'Agent restart timed out'
           }

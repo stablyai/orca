@@ -10,10 +10,11 @@ import { isAiVaultAgent } from '../../../../shared/ai-vault/contracts/ai-vault-t
 import { pickPaneAgentRestartSession } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-session'
 import type { AgentPaneRestartRefusal } from './restart-agent-pane-in-place'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type {
-  PaneAgentRestartRefusal,
-  PaneAgentRestartRequest,
-  PaneAgentRestartResult
+import {
+  paneHoldsRestartTerminal,
+  type PaneAgentRestartRefusal,
+  type PaneAgentRestartRequest,
+  type PaneAgentRestartResult
 } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
 
 export const HOST_RESTART_REFUSALS: Record<AgentPaneRestartRefusal, PaneAgentRestartRefusal> = {
@@ -38,6 +39,14 @@ export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRunti
       return { ok: false, reason: 'no_launch_command' }
     }
     const pty = this.getLivePtyForHandle(handle)?.pty
+    const target = {
+      ptyId: pty?.ptyId ?? null,
+      live: Boolean(pty?.connected),
+      restartPending: false
+    }
+    if (!paneHoldsRestartTerminal(request.expectedTerminal, target)) {
+      return { ok: false, reason: 'failed' }
+    }
     if (!pty?.connected) {
       return { ok: false, reason: 'pane_unavailable' }
     }

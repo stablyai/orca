@@ -1,6 +1,8 @@
 import { useCallback, useEffect } from 'react'
 import { registerPaneAgentRestartExecutor } from '@/lib/agent-session/resume/pane-agent-restart'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { isPaneResumingInPlace } from '../session-restore/spawn-deferral/pane-spawn-deferral-registry'
 import { usePaneAccountRestartStartup } from '../account-restart/use-pane-account-restart-startup'
 import { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
 import { useExitedPaneActions } from '../process-exit/use-exited-pane-actions'
@@ -131,9 +133,14 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
             ? { environmentId: remote.environmentId, handle: remote.handle }
             : null
         },
-        ptyId: (leafId) => {
+        terminal: (leafId) => {
           const pane = findPane(leafId)
-          return (pane ? paneTransportsRef.current.get(pane.id)?.getPtyId() : null) ?? null
+          const transport = pane ? paneTransportsRef.current.get(pane.id) : undefined
+          return {
+            ptyId: transport?.getPtyId() ?? null,
+            live: transport?.isConnected() ?? false,
+            restartPending: isPaneResumingInPlace(makePaneKey(tabId, leafId))
+          }
         }
       }),
     [findPane, handleRestartPane, paneTransportsRef, tabId]

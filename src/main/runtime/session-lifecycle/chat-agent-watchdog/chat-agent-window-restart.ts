@@ -1,6 +1,7 @@
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type {
   PaneAgentRestartReply,
+  PaneAgentRestartRequest,
   PaneAgentRestartResult
 } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
 import type { ChatAgentWatchdogPane, ChatAgentWatchdogRecord } from './chat-agent-watchdog-types'
@@ -23,8 +24,10 @@ export async function requestChatAgentRestartInWindow(
         agent: pane.agent,
         sessionId: record.state.sessionId,
         transcriptPath: record.state.transcriptPath ?? null,
-        ...(record.launchConfig ? { launchConfig: record.launchConfig } : {})
-      },
+        ...(record.launchConfig ? { launchConfig: record.launchConfig } : {}),
+        // The terminal the watchdog found its agent gone in; a pane that moved on since is not resumed.
+        expectedTerminal: { ptyId: pane.ptyId }
+      } satisfies PaneAgentRestartRequest,
       timeoutMs: WINDOW_RESTART_TIMEOUT_MS,
       timeoutMessage: 'Agent restart timed out'
     })
