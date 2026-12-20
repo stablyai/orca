@@ -4,19 +4,19 @@ import { assertPairedRuntimeBrowserFrameOwnerAvailable } from '../../../lib/work
 import { subscribeLinkOpenRequests } from '../../../lib/links/link-open-request'
 import { useAppStore } from '../../../store/index'
 import { subscribeAppStoreKeys } from '../../../store/use-app-store-keys'
-import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { isFrameDrawnServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { resolveSessionTabsFrameOwnerConflict } from '../../web-session-tabs-sync/identity/session-tabs-frame-owner'
-import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
-import { pendingEmptyGroupCreation } from '../../workspace-layout/commands/empty-group-layout-owner'
+import {
+  acknowledgedEmptyGroupOwner,
+  pendingEmptyGroupCreation,
+  type EmptyGroupCreationOutcome
+} from '../../workspace-layout/commands/empty-group-layout-owner'
 import { afterLayoutFrame } from '../../workspace-layout/frames/layout-frame-position'
 import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
-import { readBrowserTabCloseResult } from './web-runtime-browser-create-replies'
 import { hasMaterializedWebRuntimeBrowserPage } from './web-runtime-browser-materialization'
 import {
   discardStagedWebRuntimeBrowserTab,
   isStagedWebRuntimeBrowserTabLive,
-  reconcileClosedRemoteBrowserPageLocally,
   resolveStagedWebRuntimeBrowserTabGroupId,
   StagedWebRuntimeBrowserTabCancelledError
 } from './web-runtime-browser-tab-staging'
@@ -30,8 +30,23 @@ import type { BrowserTabCreateResult } from '../../../../../shared/browser/runti
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 export type FrameDrawnTargetGroupState = {
-  pending: Promise<boolean> | null
+  pending: Promise<EmptyGroupCreationOutcome> | null
   createdOnServer: boolean
+  /** Exact paired runtime that acknowledged `createEmptyGroup`, if known. */
+  acknowledgedEnvironmentId: string | null
+  outcome: EmptyGroupCreationOutcome | null
+}
+
+function applyEmptyGroupOutcome(
+  targetGroup: FrameDrawnTargetGroupState,
+  outcome: EmptyGroupCreationOutcome,
+  frameDrawn: boolean,
+  environmentId: string
+): void {
+  targetGroup.outcome = outcome
+  targetGroup.acknowledgedEnvironmentId = outcome.created ? outcome.ownerEnvironmentId : null
+  targetGroup.createdOnServer =
+    frameDrawn && outcome.created && outcome.ownerEnvironmentId === environmentId
 }
 
 /** Captures an in-flight or already-applied `createEmptyGroup` for a caller-created split target. */
@@ -39,16 +54,42 @@ export function captureFrameDrawnTargetGroup(
   context: Pick<WebRuntimeBrowserCreationContext, 'frameDrawn' | 'environmentId' | 'args'>
 ): FrameDrawnTargetGroupState {
   const { frameDrawn, environmentId, args } = context
-  if (!frameDrawn || !args.clientTargetGroupCreated || !args.clientTargetGroupId) {
-    return { pending: null, createdOnServer: false }
+  if (!args.clientTargetGroupCreated || !args.clientTargetGroupId) {
+    return { pending: null, createdOnServer: false, acknowledgedEnvironmentId: null, outcome: null }
   }
   const pending = pendingEmptyGroupCreation(args.worktreeId, args.clientTargetGroupId)
+  if (pending) {
+    const targetGroup: FrameDrawnTargetGroupState = {
+      pending,
+      createdOnServer: false,
+      acknowledgedEnvironmentId: null,
+      outcome: null
+    }
+    void pending.then((outcome) => {
+      applyEmptyGroupOutcome(targetGroup, outcome, frameDrawn, environmentId)
+    })
+    return targetGroup
+  }
+  const acknowledgedOwner = acknowledgedEmptyGroupOwner(args.worktreeId, args.clientTargetGroupId)
+  if (acknowledgedOwner) {
+    return {
+      pending: null,
+      createdOnServer: frameDrawn && acknowledgedOwner === environmentId,
+      acknowledgedEnvironmentId: acknowledgedOwner,
+      outcome: { created: true, ownerEnvironmentId: acknowledgedOwner }
+    }
+  }
   const createdOnServer =
-    pending === null &&
+    frameDrawn &&
     serverLayoutApplyRoute(environmentId, args.worktreeId)
       ?.serverLayout?.()
       ?.groups.some((group) => group.id === args.clientTargetGroupId) === true
-  return { pending, createdOnServer }
+  return {
+    pending: null,
+    createdOnServer,
+    acknowledgedEnvironmentId: createdOnServer ? environmentId : null,
+    outcome: createdOnServer ? { created: true, ownerEnvironmentId: environmentId } : null
+  }
 }
 
 export async function awaitFrameDrawnTargetGroup(
@@ -65,7 +106,7 @@ export async function awaitFrameDrawnTargetGroup(
     }
   }
   checkActive()
-  const pending = targetGroup.pending
+  const pending = context.frameDrawn ? targetGroup.pending : null
   if (!pending) {
     return
   }
@@ -103,8 +144,8 @@ export async function awaitFrameDrawnTargetGroup(
       return
     }
     void pending.then(
-      (created) => {
-        targetGroup.createdOnServer = created
+      (outcome) => {
+        applyEmptyGroupOutcome(targetGroup, outcome, context.frameDrawn, context.environmentId)
         done()
       },
       () => done()
@@ -158,24 +199,6 @@ function serverLayoutAdoptsBrowserPage(
   return (
     matchingBrowserTabIds.size > 0 &&
     layout.tabs.some((tab) => tab.kind === 'browser' && matchingBrowserTabIds.has(tab.entityId))
-  )
-}
-
-export function shouldWaitForFrameDrawnClose(
-  context: Pick<WebRuntimeBrowserCreationContext, 'frameDrawn' | 'environmentId' | 'args'>
-): boolean {
-  return (
-    context.frameDrawn &&
-    isFrameDrawnServerWorkspace(context.environmentId, context.args.worktreeId)
-  )
-}
-
-export function canRefreshOwnerSessionTabsOnCleanup(
-  environmentId: string,
-  worktreeId: string
-): boolean {
-  return (
-    resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), environmentId, worktreeId) === null
   )
 }
 
@@ -252,47 +275,4 @@ export async function settleFrameDrawnBrowserCreate(
 
 export function waitForLayoutFrame(frameSeq: number | undefined, environmentId: string) {
   return new Promise<void>((resolve) => afterLayoutFrame(frameSeq, resolve, environmentId))
-}
-
-export async function closeUnreconciledBrowserTab(
-  context: WebRuntimeBrowserCreationContext,
-  cleanupPageId: string
-): Promise<void> {
-  const { environmentId, args } = context
-  const closeResult = readBrowserTabCloseResult(
-    await context.callEnvironment({
-      method: 'browser.tabClose',
-      params: {
-        worktree: toRuntimeWorktreeSelector(args.worktreeId),
-        page: cleanupPageId
-      },
-      timeoutMs: 15_000
-    })
-  )
-  if (!closeResult.closed) {
-    throw new Error('The paired runtime did not close the unreconciled browser tab.')
-  }
-  if (shouldWaitForFrameDrawnClose(context)) {
-    // The hold ends after the frame without the tab, so the closed placeholder never redraws.
-    await waitForLayoutFrame(closeResult.frameSeq, environmentId)
-  }
-  if (canRefreshOwnerSessionTabsOnCleanup(environmentId, args.worktreeId)) {
-    await refreshWebRuntimeSessionTabsSnapshot(environmentId, args.worktreeId, {
-      expectedEnvironmentPairingRevision: context.intentOwner.pairingRevision,
-      afterCurrentInFlight: true,
-      errorMode: 'throw'
-    })
-  } else {
-    reconcileClosedRemoteBrowserPageLocally(environmentId, args.worktreeId, cleanupPageId)
-  }
-  if (
-    hasMaterializedWebRuntimeBrowserPage(
-      useAppStore.getState(),
-      environmentId,
-      args.worktreeId,
-      cleanupPageId
-    )
-  ) {
-    throw new Error('The closed browser tab remained materialized in the client.')
-  }
 }

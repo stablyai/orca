@@ -166,7 +166,7 @@ export type TabsSlice = {
     options?: { freshId?: boolean }
   ) => string
   focusGroup: (worktreeId: string, groupId: string) => void
-  closeEmptyGroup: (worktreeId: string, groupId: string) => boolean
+  closeEmptyGroup: (worktreeId: string, groupId: string, options?: { localOnly?: true }) => boolean
   createEmptySplitGroup: (
     worktreeId: string,
     sourceGroupId: string,

@@ -22,6 +22,7 @@ import {
 import type { CreateWebRuntimeSessionBrowserTabArgs } from './web-runtime-browser-creation-context'
 import { browserCreateErrorForLog } from './web-runtime-browser-create-failure-code'
 import {
+  closeUnreconciledBrowserTab,
   finishWebRuntimeBrowserCreationFailure,
   prepareWebRuntimeBrowserCreationFailure
 } from './web-runtime-browser-creation-failure'
@@ -32,7 +33,6 @@ import { readBrowserTabCreateResult } from './web-runtime-browser-create-replies
 import {
   awaitFrameDrawnTargetGroup,
   captureFrameDrawnTargetGroup,
-  closeUnreconciledBrowserTab,
   frameDrawnCreatePlace,
   settleFrameDrawnBrowserCreate
 } from './web-runtime-browser-frame-drawn-create'
@@ -286,7 +286,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         }
       }
     }
-    return finishWebRuntimeBrowserCreationFailure(context, failure, error)
+    return finishWebRuntimeBrowserCreationFailure(context, failure, error, targetGroup)
   } finally {
     context.releaseDrawn?.()
   }

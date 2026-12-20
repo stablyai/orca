@@ -10,6 +10,7 @@ import {
 import { publishWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutModel } from '../../../../../shared/workspace-layout/workspace-layout-model'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { _resetEmptyGroupLayoutOwnerForTests } from '../../workspace-layout/commands/empty-group-layout-owner'
 import { provideServerLayoutApplyRoutes } from '../../workspace-layout/server/server-layout-apply-routes'
 import {
   _resetLayoutFramePositionForTests,
@@ -39,6 +40,7 @@ type Harness = {
   onBrowserTabClose:
     | ((params: Record<string, unknown>) => Promise<{ closed: boolean; frameSeq?: number }>)
     | null
+  layoutApplyCalls: { target: { kind: string; environmentId?: string }; command: LayoutCommand }[]
   sessionTabsListCalls: number
 }
 
@@ -47,6 +49,7 @@ const harness = vi.hoisted((): Harness => ({
   onLayoutApply: null,
   onBrowserTabCreate: null,
   onBrowserTabClose: null,
+  layoutApplyCalls: [],
   sessionTabsListCalls: 0
 }))
 
@@ -128,7 +131,8 @@ vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
     params: { command: LayoutCommand }
   ) => {
     if (method === 'layout.apply') {
-      if (target.kind === 'local' && params.command.type === 'closeEmptyGroup') {
+      harness.layoutApplyCalls.push({ target, command: params.command })
+      if (target.kind === 'local') {
         return { ok: false, code: 'workspace_not_found' }
       }
       expect(target).toEqual({ kind: 'environment', environmentId: ENV })
@@ -141,13 +145,14 @@ vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
 import { resolveWebRuntimeBrowserClientTargetGroup } from './web-runtime-browser-client-target-group'
 import { createWebRuntimeSessionBrowserTabOnHost } from './web-runtime-browser-creation'
 import { createWebRuntimeBrowserCreationContext } from './web-runtime-browser-creation-context'
-import { closeUnreconciledBrowserTab } from './web-runtime-browser-frame-drawn-create'
+import { closeUnreconciledBrowserTab } from './web-runtime-browser-creation-failure'
 
 describe('frame-drawn remote split browser tab creation', () => {
   const cleanups: (() => void)[] = []
 
   beforeEach(() => {
     resetWebSessionBrowserPlacementsForTests()
+    _resetEmptyGroupLayoutOwnerForTests()
     _resetLayoutFramePositionForTests()
     beginLayoutFramePositions(ENV)
     setFrameDrawnServerWorkspaces(ENV, new Set([WT]))
@@ -188,11 +193,13 @@ describe('frame-drawn remote split browser tab creation', () => {
       stop()
     }
     setFrameDrawnServerWorkspaces(ENV, new Set())
+    _resetEmptyGroupLayoutOwnerForTests()
     _resetLayoutFramePositionForTests()
     resetWebSessionBrowserPlacementsForTests()
     harness.onLayoutApply = null
     harness.onBrowserTabCreate = null
     harness.onBrowserTabClose = null
+    harness.layoutApplyCalls = []
     harness.sessionTabsListCalls = 0
   })
 
@@ -204,6 +211,26 @@ describe('frame-drawn remote split browser tab creation', () => {
         'repo-1': [makeWorktree({ id: WT, repoId: 'repo-1', hostId: 'local' }), ...existing]
       }
     })
+  }
+
+  function registerServerLayoutRoute(
+    getModel: () => WorkspaceLayoutModel,
+    holdsEmptyGroups = true
+  ): void {
+    cleanups.push(
+      provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+        worktreeId === WT
+          ? {
+              environmentId: ENV,
+              serverTabId: (id) => id,
+              desktopTabId: (id) => id,
+              redraw: () => {},
+              holdsEmptyGroups,
+              serverLayout: () => publishWorkspaceLayout(getModel().workspaces[WT]!, HOST_ID)
+            }
+          : null
+      )
+    )
   }
 
   function seedSingleGroupWorkspace(): { model: WorkspaceLayoutModel; leftGroupId: string } {
@@ -243,20 +270,7 @@ describe('frame-drawn remote split browser tab creation', () => {
     let frameSeq = 1
     noteLayoutFramePosition(frameSeq, ENV)
 
-    cleanups.push(
-      provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
-        worktreeId === WT
-          ? {
-              environmentId: ENV,
-              serverTabId: (id) => id,
-              desktopTabId: (id) => id,
-              redraw: () => {},
-              holdsEmptyGroups: true,
-              serverLayout: () => publishWorkspaceLayout(model.workspaces[WT]!, HOST_ID)
-            }
-          : null
-      )
-    )
+    registerServerLayoutRoute(() => model)
 
     const order: string[] = []
     let releaseCreateEmptyGroup: (() => void) | null = null
@@ -348,20 +362,7 @@ describe('frame-drawn remote split browser tab creation', () => {
     let frameSeq = 1
     noteLayoutFramePosition(frameSeq, ENV)
 
-    cleanups.push(
-      provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
-        worktreeId === WT
-          ? {
-              environmentId: ENV,
-              serverTabId: (id) => id,
-              desktopTabId: (id) => id,
-              redraw: () => {},
-              holdsEmptyGroups: false,
-              serverLayout: () => publishWorkspaceLayout(model.workspaces[WT]!, HOST_ID)
-            }
-          : null
-      )
-    )
+    registerServerLayoutRoute(() => model, false)
 
     let receivedTargetGroupId: unknown = 'unset'
     harness.onBrowserTabCreate = async (params) => {
@@ -410,20 +411,7 @@ describe('frame-drawn remote split browser tab creation', () => {
     const { model, leftGroupId } = seedSingleGroupWorkspace()
     noteLayoutFramePosition(1, ENV)
 
-    cleanups.push(
-      provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
-        worktreeId === WT
-          ? {
-              environmentId: ENV,
-              serverTabId: (id) => id,
-              desktopTabId: (id) => id,
-              redraw: () => {},
-              holdsEmptyGroups: true,
-              serverLayout: () => publishWorkspaceLayout(model.workspaces[WT]!, HOST_ID)
-            }
-          : null
-      )
-    )
+    registerServerLayoutRoute(() => model)
 
     let releaseCreateEmptyGroup: (() => void) | null = null
     const createEmptyGroupStarted = new Promise<void>((resolve) => {
@@ -477,20 +465,7 @@ describe('frame-drawn remote split browser tab creation', () => {
     let frameSeq = 1
     noteLayoutFramePosition(frameSeq, ENV)
 
-    cleanups.push(
-      provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
-        worktreeId === WT
-          ? {
-              environmentId: ENV,
-              serverTabId: (id) => id,
-              desktopTabId: (id) => id,
-              redraw: () => {},
-              holdsEmptyGroups: true,
-              serverLayout: () => publishWorkspaceLayout(model.workspaces[WT]!, HOST_ID)
-            }
-          : null
-      )
-    )
+    registerServerLayoutRoute(() => model)
 
     let createdPageId = ''
     harness.onBrowserTabCreate = async (params) => {
@@ -540,20 +515,7 @@ describe('frame-drawn remote split browser tab creation', () => {
     let frameSeq = 1
     noteLayoutFramePosition(frameSeq, ENV)
 
-    cleanups.push(
-      provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
-        worktreeId === WT
-          ? {
-              environmentId: ENV,
-              serverTabId: (id) => id,
-              desktopTabId: (id) => id,
-              redraw: () => {},
-              holdsEmptyGroups: true,
-              serverLayout: () => publishWorkspaceLayout(model.workspaces[WT]!, HOST_ID)
-            }
-          : null
-      )
-    )
+    registerServerLayoutRoute(() => model)
 
     let createdPageId = ''
     harness.onBrowserTabCreate = async (params) => {
@@ -587,34 +549,31 @@ describe('frame-drawn remote split browser tab creation', () => {
     expect(state.browserTabsByWorktree[WT] ?? []).toEqual([])
   })
 
-  it('rejects before browser.tabCreate when a host twin appears while createEmptyGroup is pending', async () => {
-    const { model, leftGroupId } = seedSingleGroupWorkspace()
-    noteLayoutFramePosition(1, ENV)
+  it('rejects before browser.tabCreate and closes the empty split on the acknowledged paired owner when a host twin appears while createEmptyGroup is pending', async () => {
+    let { model, leftGroupId } = seedSingleGroupWorkspace()
+    const ctx = testContext()
+    let frameSeq = 1
+    noteLayoutFramePosition(frameSeq, ENV)
 
-    cleanups.push(
-      provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
-        worktreeId === WT
-          ? {
-              environmentId: ENV,
-              serverTabId: (id) => id,
-              desktopTabId: (id) => id,
-              redraw: () => {},
-              holdsEmptyGroups: true,
-              serverLayout: () => publishWorkspaceLayout(model.workspaces[WT]!, HOST_ID)
-            }
-          : null
-      )
-    )
+    registerServerLayoutRoute(() => model)
 
     let releaseCreateEmptyGroup: (() => void) | null = null
     const createEmptyGroupStarted = new Promise<void>((resolve) => {
-      harness.onLayoutApply = async () => {
-        resolve()
-        await new Promise<void>((done) => {
-          releaseCreateEmptyGroup = done
-        })
-        noteLayoutFramePosition(2, ENV)
-        return { ok: true, frameSeq: 2, result: {} }
+      harness.onLayoutApply = async (command) => {
+        if (command.type === 'createEmptyGroup') {
+          resolve()
+          await new Promise<void>((done) => {
+            releaseCreateEmptyGroup = done
+          })
+        }
+        const applied = applyLayoutCommand(model, command, ctx)
+        expect(applied.ok).toBe(true)
+        if (applied.ok) {
+          model = applied.model
+        }
+        frameSeq += 1
+        noteLayoutFramePosition(frameSeq, ENV)
+        return { ok: true, frameSeq, result: applied.ok ? applied.result : {} }
       }
     })
     const browserTabCreateCalled = vi.fn()
@@ -636,6 +595,7 @@ describe('frame-drawn remote split browser tab creation', () => {
       },
       ENV
     )
+    const splitGroupId = targetArgs.clientTargetGroupId!
 
     const creating = createWebRuntimeSessionBrowserTabOnHost(
       {
@@ -653,14 +613,200 @@ describe('frame-drawn remote split browser tab creation', () => {
     releaseCreateEmptyGroup!()
 
     await expect(creating).rejects.toMatchObject({ code: 'browser_owner_unavailable' })
+    await Promise.resolve()
     expect(browserTabCreateCalled).not.toHaveBeenCalled()
     expect(browserTabCloseCalled).not.toHaveBeenCalled()
+    expect(harness.layoutApplyCalls).toEqual([
+      {
+        target: { kind: 'environment', environmentId: ENV },
+        command: expect.objectContaining({
+          type: 'createEmptyGroup',
+          workspace: WT,
+          groupId: splitGroupId
+        })
+      },
+      {
+        target: { kind: 'environment', environmentId: ENV },
+        command: { type: 'closeEmptyGroup', workspace: WT, groupId: splitGroupId }
+      }
+    ])
+    expect(model.workspaces[WT]!.groups.map((g) => g.id)).toEqual([leftGroupId])
     const state = harness.store!.getState()
+    expect((state.groupsByWorktree[WT] ?? []).map((g) => g.id)).toEqual([leftGroupId])
     expect(state.remoteBrowserPageHandlesByPageId).toEqual({})
     expect(state.browserTabsByWorktree[WT] ?? []).toEqual([])
     expect(
       (state.unifiedTabsByWorktree[WT] ?? []).filter((t) => t.contentType === 'browser')
     ).toEqual([])
+  })
+
+  it('keeps the acknowledged split group on the paired owner when a tab landed in it before compensation arrives', async () => {
+    let { model, leftGroupId } = seedSingleGroupWorkspace()
+    const ctx = testContext()
+    let frameSeq = 1
+    noteLayoutFramePosition(frameSeq, ENV)
+
+    registerServerLayoutRoute(() => model)
+
+    let releaseCreateEmptyGroup: (() => void) | null = null
+    const createEmptyGroupStarted = new Promise<void>((resolve) => {
+      harness.onLayoutApply = async (command) => {
+        if (command.type === 'createEmptyGroup') {
+          resolve()
+          await new Promise<void>((done) => {
+            releaseCreateEmptyGroup = done
+          })
+          const applied = applyLayoutCommand(model, command, ctx)
+          expect(applied.ok).toBe(true)
+          if (applied.ok) {
+            model = applied.model
+          }
+          // Another tab lands in the split on the paired owner before compensation arrives.
+          const occupied = applyLayoutCommand(
+            model,
+            {
+              type: 'createTerminalTab',
+              workspace: WT,
+              tabId: 'other-tab',
+              groupId: command.groupId
+            },
+            ctx
+          )
+          expect(occupied.ok).toBe(true)
+          if (occupied.ok) {
+            model = occupied.model
+          }
+          frameSeq += 1
+          noteLayoutFramePosition(frameSeq, ENV)
+          return { ok: true, frameSeq, result: applied.ok ? applied.result : {} }
+        }
+        const applied = applyLayoutCommand(model, command, ctx)
+        expect(applied.ok).toBe(true)
+        if (applied.ok) {
+          model = applied.model
+        }
+        frameSeq += 1
+        noteLayoutFramePosition(frameSeq, ENV)
+        return { ok: true, frameSeq, result: applied.ok ? applied.result : {} }
+      }
+    })
+    harness.onBrowserTabCreate = async () => ({ browserPageId: 'unused', frameSeq: 2 })
+
+    const targetArgs = resolveWebRuntimeBrowserClientTargetGroup(
+      harness.store!.getState(),
+      {
+        workspaceId: WT,
+        split: { sourceGroupId: leftGroupId, splitDirection: 'right' }
+      },
+      ENV
+    )
+    const splitGroupId = targetArgs.clientTargetGroupId!
+
+    const creating = createWebRuntimeSessionBrowserTabOnHost(
+      {
+        worktreeId: WT,
+        url: 'https://github.com/stablyai/orca/issues/72894',
+        placementPreference: 'server',
+        selectWorktree: false,
+        ...targetArgs
+      },
+      ENV
+    )
+
+    await createEmptyGroupStarted
+    introduceLocalTwin()
+    releaseCreateEmptyGroup!()
+
+    await expect(creating).rejects.toMatchObject({ code: 'browser_owner_unavailable' })
+    await Promise.resolve()
+    expect(harness.layoutApplyCalls).toContainEqual({
+      target: { kind: 'environment', environmentId: ENV },
+      command: { type: 'closeEmptyGroup', workspace: WT, groupId: splitGroupId }
+    })
+    expect(harness.layoutApplyCalls.filter((call) => call.target.kind === 'local')).toEqual([])
+    const splitGroup = model.workspaces[WT]!.groups.find((g) => g.id === splitGroupId)
+    expect(splitGroup?.tabOrder).toEqual(['other-tab'])
+  })
+
+  it('still compensates on the acknowledged paired owner when the local twin already removed the split from renderer groups', async () => {
+    let { model, leftGroupId } = seedSingleGroupWorkspace()
+    const ctx = testContext()
+    let frameSeq = 1
+    noteLayoutFramePosition(frameSeq, ENV)
+
+    registerServerLayoutRoute(() => model)
+
+    let releaseCreateEmptyGroup: (() => void) | null = null
+    const createEmptyGroupStarted = new Promise<void>((resolve) => {
+      harness.onLayoutApply = async (command) => {
+        if (command.type === 'createEmptyGroup') {
+          resolve()
+          await new Promise<void>((done) => {
+            releaseCreateEmptyGroup = done
+          })
+        }
+        const applied = applyLayoutCommand(model, command, ctx)
+        expect(applied.ok).toBe(true)
+        if (applied.ok) {
+          model = applied.model
+        }
+        frameSeq += 1
+        noteLayoutFramePosition(frameSeq, ENV)
+        return { ok: true, frameSeq, result: applied.ok ? applied.result : {} }
+      }
+    })
+    harness.onBrowserTabCreate = async () => ({ browserPageId: 'unused', frameSeq: 2 })
+
+    const targetArgs = resolveWebRuntimeBrowserClientTargetGroup(
+      harness.store!.getState(),
+      {
+        workspaceId: WT,
+        split: { sourceGroupId: leftGroupId, splitDirection: 'right' }
+      },
+      ENV
+    )
+    const splitGroupId = targetArgs.clientTargetGroupId!
+
+    const creating = createWebRuntimeSessionBrowserTabOnHost(
+      {
+        worktreeId: WT,
+        url: 'https://github.com/stablyai/orca/issues/72894',
+        placementPreference: 'server',
+        selectWorktree: false,
+        ...targetArgs
+      },
+      ENV
+    )
+
+    await createEmptyGroupStarted
+    introduceLocalTwin()
+    // Simulate a local twin frame already replacing renderer groups before failure cleanup runs.
+    harness.store!.setState({
+      groupsByWorktree: {
+        [WT]: [{ id: leftGroupId, worktreeId: WT, activeTabId: 'chat-tab', tabOrder: ['chat-tab'] }]
+      },
+      layoutByWorktree: { [WT]: { type: 'leaf', groupId: leftGroupId } },
+      activeGroupIdByWorktree: { [WT]: leftGroupId }
+    })
+    releaseCreateEmptyGroup!()
+
+    await expect(creating).rejects.toMatchObject({ code: 'browser_owner_unavailable' })
+    await Promise.resolve()
+    expect(harness.layoutApplyCalls).toEqual([
+      {
+        target: { kind: 'environment', environmentId: ENV },
+        command: expect.objectContaining({
+          type: 'createEmptyGroup',
+          workspace: WT,
+          groupId: splitGroupId
+        })
+      },
+      {
+        target: { kind: 'environment', environmentId: ENV },
+        command: { type: 'closeEmptyGroup', workspace: WT, groupId: splitGroupId }
+      }
+    ])
+    expect(model.workspaces[WT]!.groups.map((g) => g.id)).toEqual([leftGroupId])
   })
 
   it('reconciles a materialized paired page locally without throwing when an owner conflict skips refresh', async () => {
