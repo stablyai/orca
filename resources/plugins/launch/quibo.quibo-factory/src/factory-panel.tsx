@@ -68,6 +68,8 @@ function openSub(group: typeof orgView, value: string): void {
 export function setup(): void {
   pill = hostOrgSwitcher()
   start('board')
+  // The tab's count is needed before the tab is opened.
+  start('inbox')
 }
 
 function content(view: View, active: string) {
@@ -84,11 +86,11 @@ export default function FactoryPanel() {
     <Stack gap="md">
       {Pill ? <Pill /> : null}
       <Tabs label="Factory" value={active} onChange={openTop}>
+        <Tab value="inbox" label="Needs you" count={inbox.waitingCount()}>
+          {content('inbox', active)}
+        </Tab>
         <Tab value="board" label="Board">
           {content('board', active)}
-        </Tab>
-        <Tab value="inbox" label="Inbox">
-          {content('inbox', active)}
         </Tab>
         <Tab value="workers" label="Workers">
           {content('workers', active)}

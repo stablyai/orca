@@ -188,7 +188,13 @@ export function ticketFailure(): { ticketId: string; text: string } | null {
 }
 
 /** Launch, approve and allow once. Renders nothing without an engine. */
-export function TicketActions({ ticketId }: { ticketId: string }) {
+export function TicketActions({
+  ticketId,
+  approveLabel = 'Approve'
+}: {
+  ticketId: string
+  approveLabel?: string
+}) {
   const state = read(engineActions)
   const actions = state?.tickets[ticketId]
   const failed = read(ticketError)
@@ -217,7 +223,7 @@ export function TicketActions({ ticketId }: { ticketId: string }) {
         ) : null}
         {approvalId ? (
           <Button disabled={disabled} onPress={() => decide(true)}>
-            Approve
+            {approveLabel}
           </Button>
         ) : null}
         {approvalId ? (

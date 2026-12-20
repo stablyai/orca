@@ -26,7 +26,14 @@ const tabsProps = lazyZodSchema(() =>
 )
 const tabProps = lazyZodSchema(() =>
   z
-    .object({ value: requiredLabel, label: requiredLabel, icon: icon.optional(), disabled: flag })
+    .object({
+      value: requiredLabel,
+      label: requiredLabel,
+      icon: icon.optional(),
+      disabled: flag,
+      /** Shown as a badge beside the label; hidden at zero. */
+      count: z.number().int().min(0).optional()
+    })
     .strict()
 )
 const collapsibleProps = lazyZodSchema(() =>

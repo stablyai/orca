@@ -16,8 +16,9 @@ import {
 } from 'orca'
 import type { TicketDetail, TicketDetailResult } from './detail-protocol'
 import { TicketActions } from './worker-controls'
+import { WorktreeButton } from './worktree-button'
 
-// The catalog has no sheet, so the drawer takes the panel's place while a ticket is open.
+// The ticket page takes the panel's place while a ticket is open.
 type Open = { id: string; result: TicketDetailResult | null }
 
 const open = atom<Open | null>(null)
@@ -38,7 +39,7 @@ export async function openTicket(id: string): Promise<void> {
   } catch {
     result = { ticket: null, error: 'The plugin worker did not answer' }
   }
-  // A slow answer must not reopen a closed drawer or replace a newer ticket.
+  // A slow answer must not reopen a closed page or replace a newer ticket.
   if (read(open)?.id === id) {
     set(open, { id, result })
   }
@@ -46,7 +47,7 @@ export async function openTicket(id: string): Promise<void> {
 
 function PullRequests({ prs }: { prs: TicketDetail['prs'] }) {
   if (prs.length === 0) {
-    return <Text muted>No pull requests</Text>
+    return <Text muted>No pull request recorded</Text>
   }
   return (
     <Stack gap="xs">
@@ -62,7 +63,7 @@ function PullRequests({ prs }: { prs: TicketDetail['prs'] }) {
 
 function Events({ ticket }: { ticket: TicketDetail }) {
   if (ticket.events.length === 0) {
-    return <Text muted>No events</Text>
+    return <Text muted>No agent activity recorded</Text>
   }
   return (
     <Stack gap="xs">
@@ -93,36 +94,41 @@ function Events({ ticket }: { ticket: TicketDetail }) {
 }
 
 function Body({ ticket }: { ticket: TicketDetail }) {
+  // The engine's pending approval is the spec's only while the ticket is in its spec phase.
+  const approveLabel = /spec/i.test(ticket.phase) ? 'Approve spec' : 'Approve'
   return (
     <Stack gap="md">
       <Stack gap="xs">
         {ticket.title ? <Text weight="semibold">{ticket.title}</Text> : null}
-        <Row wrap gap="sm">
+        <Row justify="start" wrap gap="sm">
           {ticket.workflow ? <Badge>{ticket.workflow}</Badge> : null}
           {ticket.phase ? <Text size="xs" muted>{`Phase: ${ticket.phase}`}</Text> : null}
+          <Text size="xs" muted>{`Agent: ${ticket.worker || 'Unassigned'}`}</Text>
         </Row>
       </Stack>
+      <WorktreeButton id={ticket.id} />
       <Stack gap="xs">
-        <Heading level={3}>Spec summary</Heading>
-        {ticket.spec ? <Markdown content={ticket.spec} /> : <Text muted>No spec summary</Text>}
+        <Heading level={3}>Spec</Heading>
+        {ticket.spec ? <Markdown content={ticket.spec} /> : <Text muted>No spec recorded</Text>}
+        <TicketActions ticketId={ticket.id} approveLabel={approveLabel} />
       </Stack>
       <Stack gap="xs">
-        <Heading level={3}>Pull requests</Heading>
+        <Heading level={3}>Pull request</Heading>
         <PullRequests prs={ticket.prs} />
       </Stack>
       <Stack gap="xs">
-        <Heading level={3}>Assigned agent</Heading>
-        {ticket.worker ? <Text size="sm">{ticket.worker}</Text> : <Text muted>Unassigned</Text>}
+        <Heading level={3}>CI and tests</Heading>
+        <Text muted>No CI or test results recorded</Text>
       </Stack>
       <Stack gap="xs">
-        <Heading level={3}>Events</Heading>
+        <Heading level={3}>Agent log</Heading>
         <Events ticket={ticket} />
       </Stack>
     </Stack>
   )
 }
 
-export function TicketDrawer() {
+export function TicketPage() {
   const current = read(open)
   if (!current) {
     return null
@@ -130,14 +136,16 @@ export function TicketDrawer() {
   const { id, result } = current
   return (
     <Stack gap="md">
-      <Row justify="between">
-        <Heading>{id}</Heading>
-        <Row gap="xs">
-          <Button variant="ghost" onPress={() => void openTicket(id)}>
-            Refresh
+      <Row justify="between" wrap gap="xs">
+        <Row justify="start" gap="sm">
+          <Button variant="ghost" onPress={closeTicket}>
+            Back
           </Button>
-          <Button onPress={() => set(open, null)}>Close</Button>
+          <Heading>{id}</Heading>
         </Row>
+        <Button variant="ghost" onPress={() => void openTicket(id)}>
+          Refresh
+        </Button>
       </Row>
       {result === null ? <Text muted>Loading ticket</Text> : null}
       {result?.error ? <Text muted>{result.error}</Text> : null}
@@ -146,7 +154,6 @@ export function TicketDrawer() {
           <Badge>Sample data</Badge>
         </Row>
       ) : null}
-      {result?.ticket ? <TicketActions ticketId={id} /> : null}
       {result?.ticket ? <Body ticket={result.ticket} /> : null}
     </Stack>
   )

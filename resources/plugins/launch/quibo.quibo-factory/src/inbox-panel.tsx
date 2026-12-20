@@ -21,7 +21,7 @@ import { startLiveReload } from './live-reload'
 import { openThread, Threads } from './inbox-threads'
 import { forgetTicketActions, watchTicketActions } from './worker-controls'
 import { RouterStatus, watchRouter } from './router-status'
-import { closeTicket, openTicketId, TicketDrawer } from './ticket-detail'
+import { closeTicket, openTicketId, TicketPage } from './ticket-detail'
 import type { NeedsOmar } from './needs-omar-protocol'
 import { NeedsOmarQueue } from './needs-omar-queue'
 import { SampleNotice } from './sample-notice'
@@ -45,6 +45,8 @@ async function loadQueue(): Promise<void> {
     set(queue, { items: [], total: 0, warnings: ['The plugin worker did not answer'] })
   }
 }
+
+export const waitingCount = (): number => read(queue)?.total ?? 0
 
 async function loadBudget(): Promise<void> {
   try {
@@ -103,7 +105,7 @@ export default function InboxPanel() {
   )
   // The catalog has no sheet, so the drawer takes the panel's place.
   if (openTicketId() !== null) {
-    return <TicketDrawer />
+    return <TicketPage />
   }
   return (
     <Stack gap="md">
@@ -120,7 +122,7 @@ export default function InboxPanel() {
       <BudgetBanner budget={spend} />
       <Outbox />
       <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
-      <Switch label="Needs Omar only" checked={onlyQueue} onChange={(on) => set(queueOnly, on)} />
+      <Switch label="Needs you only" checked={onlyQueue} onChange={(on) => set(queueOnly, on)} />
       {needs ? (
         <NeedsOmarQueue
           queue={needs}
