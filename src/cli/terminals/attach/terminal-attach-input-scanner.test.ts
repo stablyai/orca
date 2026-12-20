@@ -57,4 +57,16 @@ it('keeps a paste end marker and a reply fragment whole across the flush delay, 
   expect(split.scan('\u001b[1;4').parts).toEqual([])
   expect(split.scan('', true).parts).toEqual([])
   expect(split.scan('0R').parts).toEqual([reply('\u001b[1;40R')])
+
+  const csiSplit = new AttachInputScanner()
+  expect(csiSplit.scan('\u001b[').parts).toEqual([])
+  expect(csiSplit.holding).toBe(false)
+  expect(csiSplit.scan('', true).parts).toEqual([])
+  expect(csiSplit.scan('12;40R').parts).toEqual([reply('\u001b[12;40R')])
+
+  expect(new AttachInputScanner().scan('\u001b[92;5u\u001b[113u').detach).toBe(true)
+  expect(new AttachInputScanner().scan('\u001b[113u')).toEqual({
+    parts: [keys('\u001b[113u')],
+    detach: false
+  })
 })

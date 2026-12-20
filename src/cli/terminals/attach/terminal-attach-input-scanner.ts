@@ -19,6 +19,8 @@ const UNFINISHED_SEQUENCE_RE = new RegExp(
 const MAX_HELD = 512
 // A lone Escape or Alt with one key; anything longer held came from the terminal in one read.
 const LONGEST_TYPED_ESCAPE = 2
+// A reply split right after its CSI looks like Alt-[, which therefore waits for the next read too.
+const CSI = '\u001b['
 /** How long an unfinished sequence waits for the next read; a lone Escape goes out after this, as with tmux's escape-time. */
 export const HELD_INPUT_FLUSH_MS = 10
 
@@ -34,7 +36,7 @@ export class AttachInputScanner {
 
   /** Whether held input may be a typed Escape and needs a `final` scan after the flush delay. */
   get holding(): boolean {
-    return !this.pasting && this.held !== '' && this.held.length <= LONGEST_TYPED_ESCAPE
+    return !this.pasting && mayBeTypedEscape(this.held)
   }
 
   /** `final` sends a held lone Escape or Alt key as typed keys; longer fragments keep waiting for their rest. */
@@ -113,12 +115,16 @@ export class AttachInputScanner {
       return { kind: 'reply', text: text.slice(index, replyEnd) }
     }
     const rest = text.slice(index)
-    return (!final || rest.length > LONGEST_TYPED_ESCAPE) &&
+    return (!final || !mayBeTypedEscape(rest)) &&
       rest.length <= MAX_HELD &&
       UNFINISHED_SEQUENCE_RE.test(rest)
       ? null
       : { kind: 'key', text: ESC }
   }
+}
+
+function mayBeTypedEscape(held: string): boolean {
+  return held !== '' && held.length <= LONGEST_TYPED_ESCAPE && held !== CSI
 }
 
 /** Length of the longest tail of `text` (from `start`) that could begin the paste end marker. */
