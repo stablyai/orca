@@ -5,7 +5,10 @@ import {
 } from '../../../filesystem/path-availability-watch'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { windowsFsPathAnyDriveCase } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
-import { wslBridgeDistroOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import {
+  wslBridgeDistroOfPath,
+  wslBridgeOfflineDistroOfPath
+} from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS } from '../../../../shared/file-watch/runtime-file-watch-limits'
 import type { WatchedRoot } from './filesystem-watched-root'
 import { WatcherChildCapacityError } from '../watcher-process/child-lifecycle/parcel-watcher-child-registry'
@@ -85,11 +88,14 @@ export async function installLocalWatcher(
   // Watching never runs in a WSL distro. A project opened through the retired bridge (a
   // `\\wsl.localhost` folder, or a drive mapped to one) is offline: no probe, no 9P stat, no
   // wsl.exe, and nothing waits to retry it. A distro's drive mount is a Windows folder, watched
-  // through its drive (`C:\x`) with events reported in the requested spelling.
+  // through its drive (`C:\x`) with events reported in the requested spelling, unless the policy
+  // has taken that project offline too (Convert or Remove).
   const watchPath = windowsFsPathAnyDriveCase(rootPath)
   if (
     process.platform === 'win32' &&
-    (wslBridgeDistroOfPath(worktreePath) || parseWslPath(watchPath))
+    (wslBridgeDistroOfPath(worktreePath) ||
+      wslBridgeOfflineDistroOfPath(worktreePath) ||
+      parseWslPath(watchPath))
   ) {
     rememberUnwatchableRoot(rootKey)
     return 'unavailable'

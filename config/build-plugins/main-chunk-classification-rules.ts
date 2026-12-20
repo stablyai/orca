@@ -58,12 +58,7 @@ export const DESKTOP_BROWSER_MODULE_PATHS = [
 export const WSL_STARTUP_ROOT_SUFFIXES = [
   '/src/main/cli/wsl/wsl-cli-registration-reconciliation.ts',
   '/src/main/persistence/moving-wsl-projects/startup/wsl-move-main-startup.ts',
-  '/src/main/telemetry/wsl-usage-reporter.ts',
-  // A restored WSL editor starts its watcher before any workspace command.
-  '/src/main/ipc/filesystem/watchers/filesystem-watcher-wsl.ts',
-  '/src/main/ipc/filesystem/watchers/filesystem-watcher-wsl-root-stat-retry.ts',
-  '/src/main/ipc/filesystem/watchers/wsl-watcher-process-exit.ts',
-  '/src/main/ipc/filesystem/watchers/wsl-watcher-spawn.ts'
+  '/src/main/telemetry/wsl-usage-reporter.ts'
 ] as const
 
 export const DESKTOP_BOOT_ROOT_SUFFIXES = [

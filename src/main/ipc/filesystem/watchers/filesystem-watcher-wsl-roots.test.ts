@@ -126,6 +126,22 @@ describe("watching a distro's drive mount", () => {
     expect(root.batch.events).toEqual([{ type: 'update', path: `${DRIVE_MOUNT_ROOT}\\a.ts` }])
   })
 
+  it('leaves a drive-mount project the policy took offline unwatched', async () => {
+    setWslBridgeOfflineProjectRoots(() => [DRIVE_MOUNT_ROOT])
+    noteWslBridgeOffline(true)
+    const scheduleRetry = vi.fn()
+    expect(
+      await installLocalWatcher(
+        key(DRIVE_MOUNT_ROOT),
+        DRIVE_MOUNT_ROOT,
+        DRIVE_MOUNT_ROOT,
+        token(),
+        scheduleRetry
+      )
+    ).toBe('unavailable')
+    expectNothingTouched(scheduleRetry)
+  })
+
   it('watches an uppercase drive mount through its drive too', async () => {
     const upper = '\\\\wsl.localhost\\Ubuntu\\mnt\\C\\src\\proj'
     expect(await installLocalWatcher(key(upper), upper, upper, token(), vi.fn())).toBe('installed')
