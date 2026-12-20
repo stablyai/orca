@@ -1,4 +1,5 @@
 import { translate, type Translate } from '../../i18n/mobile-i18n'
+import { userOpenKey } from '../../query/user-open-intent'
 import { formatCommitTime } from './mobile-commit-time'
 import { formatEventTime } from '../../i18n/event-time-format'
 import type {
@@ -49,6 +50,9 @@ export type MobileGitHistoryPageRequest = {
   baseRef: string | null
   skip: number
 }
+
+/** The key a tap opening Commits (or a route pushed to it) notes for the list's first read (E9). */
+export const gitHistoryOpenKey = (worktreeId: string) => userOpenKey('git-history', worktreeId)
 
 export async function fetchMobileGitHistory(
   client: UnvalidatedRpcRequestPort,

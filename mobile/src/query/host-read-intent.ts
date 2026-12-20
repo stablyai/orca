@@ -41,13 +41,3 @@ export function hostReadIntent(
   }
   return recentlyForegrounded() ? 'foreground' : 'background'
 }
-
-/**
- * For a screen's own effect read: true when `ask` (its target plus Retry/Refresh counters) differs
- * from the last one, a user act that may start a stopped WSL distro. A reconnect repeats it (E9).
- */
-export function isNewReadAsk(last: { current: string | null }, ask: string): boolean {
-  const fresh = last.current !== ask
-  last.current = ask
-  return fresh
-}

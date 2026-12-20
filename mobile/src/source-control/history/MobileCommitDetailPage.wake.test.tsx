@@ -1,11 +1,17 @@
-// Opening a commit may start the host's stopped WSL distro; a reconnect's re-read must not (E9).
+// Tapping a commit may start the host's stopped WSL distro; a shell remount of the same page, or a
+// reconnect's re-read, must not (E9).
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { translate } from '../../i18n/mobile-i18n'
 import { createFakeRpcClient } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import { MobileCommitDetailPage } from './MobileCommitDetailPage'
+import { noteUserOpen } from '../../query/user-open-intent'
+import {
+  commitFilesOpenKey,
+  commitUrlOpenKey,
+  MobileCommitDetailPage
+} from './MobileCommitDetailPage'
 
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
@@ -57,14 +63,16 @@ afterEach(() => {
   }
 })
 
-it('wakes the distro when the commit opens, not when the connection comes back', async () => {
+it('wakes the distro for the tap that opened the commit, not a remount or a reconnect', async () => {
   const client = createFakeRpcClient()
+  const worktreeId = 'repo-1::/src/app'
+  const sha = 'a'.repeat(40)
   const page = (connState: ConnectionState) =>
     createElement(MobileCommitDetailPage, {
       client,
       connState,
-      worktreeId: 'repo-1::/src/app',
-      commit: { id: 'a'.repeat(40), parentIds: [] },
+      worktreeId,
+      commit: { id: sha, parentIds: [] },
       bottomInset: 0,
       onBack: () => {}
     })
@@ -76,12 +84,18 @@ it('wakes the distro when the commit opens, not when the connection comes back',
         return typeof params === 'object' && params !== null && 'wakeWslDistro' in params
       })
 
+  noteUserOpen(commitFilesOpenKey(worktreeId, sha))
+  noteUserOpen(commitUrlOpenKey(worktreeId, sha))
+  await act(async () => {
+    renderer = create(page('connected'))
+  })
+  await act(async () => renderer!.unmount())
   await act(async () => {
     renderer = create(page('connected'))
   })
   await act(async () => renderer!.update(page('disconnected')))
   await act(async () => renderer!.update(page('connected')))
 
-  expect(wakes('git.commitCompare')).toEqual([true, false])
-  expect(wakes('git.remoteCommitUrl')).toEqual([true, false])
+  expect(wakes('git.commitCompare')).toEqual([true, false, false])
+  expect(wakes('git.remoteCommitUrl')).toEqual([true, false, false])
 })

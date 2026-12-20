@@ -11,7 +11,6 @@ import {
 } from '../../changes/mobile-git-status-query'
 import { useUserOpenRead } from '../../../query/user-open-intent'
 import { refetchFailedReviewDiffs } from './mobile-diff-review-failed-diff-refetch'
-import { isNewReadAsk } from '../../../query/host-read-intent'
 import { useMobileSourceControlSettings } from '../../settings/mobile-source-control-settings'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
@@ -51,7 +50,6 @@ type SnapshotInput = {
 export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
   const { client, connState, hostId, worktreeId, commitOid, filter, setActionError } = input
   const loadGenerationRef = useRef(0)
-  const askedCommitRef = useRef<string | null>(null)
   const [screenState, setScreenState] = useState<ReviewScreenState>({ kind: 'loading' })
   // When the status read behind the shown queue landed; a worktree diff is reused only for the same read.
   const [statusRevision, setStatusRevision] = useState(0)
@@ -155,7 +153,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
             client,
             worktreeId,
             commitOid,
-            isNewReadAsk(askedCommitRef, `${worktreeId}:${commitOid}:${reloadNonce}`)
+            reloadNonce
           )
           if (isCurrent()) {
             setScreenState(nextState)
