@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
@@ -93,6 +94,9 @@ export async function dispatchPiRpcMessage(
       }
     }
   } while (session.turns.compaction.running)
+  if (session.backgroundCompaction) {
+    await waitForPromiseWithSignal(session.backgroundCompaction.beforeTurnOrCompact(), input.signal)
+  }
   input.signal?.throwIfAborted()
   if (!isCurrent() || session.connection.closed) {
     return exited()

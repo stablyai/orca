@@ -10,6 +10,7 @@ import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
 } from '../../shared/file-access/cross-platform-path'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { createAgentCliCachedLookup, type AgentCliCachedLookup } from './agent-cli-cached-lookup'
 import {
   getStampedLookup,
@@ -53,16 +54,20 @@ const toolsSchema = lazyZodSchema(() =>
 const outdatedSchema = lazyZodSchema(() => z.record(z.string(), z.object({ latest: z.string() })))
 
 // mise links its shims to its own binary, and on Windows writes .exe or .cmd files.
-export const isMiseBinary = (path: string): boolean => basename(path) === 'mise'
+export const isMiseBinary = (path: string, platform: NodeJS.Platform = process.platform): boolean =>
+  platform === 'win32' ? /^mise(?:\.exe)?$/i.test(basename(path)) : basename(path) === 'mise'
 
 export function isMiseShim(
   program: string,
   realPath: string,
-  env: Record<string, string>
+  env: Record<string, string>,
+  platform: NodeJS.Platform = process.platform
 ): boolean {
-  const shims = env.MISE_SHIMS_DIR ?? (env.MISE_DATA_DIR && join(env.MISE_DATA_DIR, 'shims'))
+  const dataDir = readEnvironmentVariable(env, 'MISE_DATA_DIR', platform)
+  const shims =
+    readEnvironmentVariable(env, 'MISE_SHIMS_DIR', platform) ?? (dataDir && join(dataDir, 'shims'))
   return (
-    isMiseBinary(realPath) ||
+    isMiseBinary(realPath, platform) ||
     /[/\\]mise[/\\]shims[/\\][^/\\]+$/i.test(program) ||
     Boolean(shims && isPathInsideOrEqual(shims, program))
   )
@@ -131,7 +136,7 @@ export async function miseShimTarget(
   const key = [mise, envKey, program].join('\n')
   const [shimInfo, configStamp] = await Promise.all([
     statStamp(program, true),
-    miseConfigStamp(env)
+    miseConfigStamp(env, envKey)
   ])
   const command = basename(program).replace(/\.(?:exe|cmd)$/i, '')
   const entry = getStampedLookup(
@@ -284,7 +289,7 @@ export async function miseToolFor(
   const entry = getStampedLookup(
     inventories,
     [mise, envKey].join('\n'),
-    await miseConfigStamp(env),
+    await miseConfigStamp(env, envKey),
     `mise tools from ${mise}`,
     (): InventoryExtra => ({ missed: new Map() }),
     () => () => listMiseTools(mise, env)
