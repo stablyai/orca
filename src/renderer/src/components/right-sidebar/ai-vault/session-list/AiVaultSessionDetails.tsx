@@ -19,12 +19,6 @@ import {
   type AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { translate } from '@/i18n/i18n'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import {
-  adoptsCliConversations,
-  CLI_CONVERSATION_ADOPTING_AGENTS
-} from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { FirstPromptCard } from './ai-vault-first-prompt-card'
 import { ResumeInNewCliTooltipText } from '../session-actions/ai-vault-session-cli-fork-copy'
@@ -65,6 +59,7 @@ export function SessionInlineDetails({
   onResumeInNewTab,
   subagentResume,
   onContinueInNewSession,
+  chatFirst = false,
   onResumeInNewChat,
   onResumeInNewCli,
   onOpenLog,
@@ -82,6 +77,7 @@ export function SessionInlineDetails({
   onResumeInNewTab: () => void
   subagentResume?: AiVaultSubagentResumeActions | null
   onContinueInNewSession?: () => void
+  chatFirst?: boolean
   onResumeInNewChat?: () => void
   onResumeInNewCli?: () => void
   onOpenLog?: () => void
@@ -104,14 +100,6 @@ export function SessionInlineDetails({
   const promptPreview = sessionPromptPreview(session)
   const detailTurns = sessionDetailConversationTurns(session, 3)
   const accountLabel = useAiVaultSessionAccount(session)
-  // Chat first where chat is the default for a chat that can take the row over; buttons keep their surface.
-  const adopters = adoptsCliConversations(session.agent)
-    ? CLI_CONVERSATION_ADOPTING_AGENTS[session.agent]
-    : []
-  const chatFirst =
-    useAppStoreKey('settings', (settings) =>
-      adopters.some((agent) => nativeChatPreferenceFor(settings, agent))
-    ) && onResumeInNewChat !== undefined
   const resumeInNewChatButton = onResumeInNewChat ? (
     <ResumeInNewChatButton primary={chatFirst} onResume={onResumeInNewChat} />
   ) : null
@@ -151,7 +139,7 @@ export function SessionInlineDetails({
               className="h-7 shrink-0 px-2.5 text-[11px]"
             >
               <Play className="size-3.5" />
-              {referenceSession
+              {referenceSession || chatFirst
                 ? t('aiVault.continueInCli', 'Continue in CLI')
                 : aiVaultResumeInSessionWorkspaceLabel(resumeActions.worktree.worktreeId, t)}
             </Button>
@@ -170,7 +158,7 @@ export function SessionInlineDetails({
               className="h-7 shrink-0 px-2.5 text-[11px]"
             >
               <Play className="size-3.5" />
-              {referenceSession
+              {referenceSession || chatFirst
                 ? t('aiVault.continueInCliNewTab', 'Continue in CLI tab')
                 : t(
                     'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewTab',

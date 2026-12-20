@@ -6,6 +6,7 @@ import {
   MessageSquarePlus,
   PanelTopOpen,
   Play,
+  SquareTerminal,
   Trash2
 } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
@@ -22,6 +23,7 @@ export function SessionActionMenuItems({
   resumeHidden = false,
   onResume,
   onContinueInNewSession,
+  chatFirst = false,
   onResumeInNewChat,
   onResumeInNewCli,
   onJumpToOriginalPane,
@@ -44,6 +46,7 @@ export function SessionActionMenuItems({
   resumeHidden?: boolean
   onResume: () => void
   onContinueInNewSession?: () => void
+  chatFirst?: boolean
   onResumeInNewChat?: () => void
   // Offered only on rows native chat owns, where it forks: see ai-vault-session-cli-fork.
   onResumeInNewCli?: () => void
@@ -77,6 +80,15 @@ export function SessionActionMenuItems({
     onCopyResume
   )
   const deleteLabel = t('auto.components.right.sidebar.AiVaultSessionRow.delete', 'Delete')
+  const surfaceActions = (
+    <AiVaultSessionSurfaceSwitchMenuItems
+      action="resume"
+      menuKind={menuKind}
+      tooltipSide={menuKind === 'context' ? 'right' : 'left'}
+      onResumeInNewChat={onResumeInNewChat}
+      onResumeInNewCli={onResumeInNewCli}
+    />
+  )
   return (
     <>
       {onJumpToOriginalPane ? (
@@ -102,19 +114,19 @@ export function SessionActionMenuItems({
               )}
         </Item>
       ) : null}
+      {chatFirst ? surfaceActions : null}
       {!resumeHidden ? (
         <Item disabled={resumeDisabled} onSelect={onResume}>
-          <Play className="size-3.5" />
-          {resumeLabel}
+          {chatFirst ? <SquareTerminal className="size-3.5" /> : <Play className="size-3.5" />}
+          {chatFirst
+            ? t(
+                'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCli',
+                'Resume in New Terminal'
+              )
+            : resumeLabel}
         </Item>
       ) : null}
-      <AiVaultSessionSurfaceSwitchMenuItems
-        action="resume"
-        menuKind={menuKind}
-        tooltipSide={menuKind === 'context' ? 'right' : 'left'}
-        onResumeInNewChat={onResumeInNewChat}
-        onResumeInNewCli={onResumeInNewCli}
-      />
+      {chatFirst ? null : surfaceActions}
       {onCopyResume ? (
         <Item onSelect={onCopyResume}>
           <Copy className="size-3.5" />

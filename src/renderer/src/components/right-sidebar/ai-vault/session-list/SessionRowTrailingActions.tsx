@@ -52,6 +52,7 @@ export function SessionRowTrailingActions({
   onJumpToWorktree,
   onResume,
   onContinueInNewSession,
+  chatFirst = false,
   onResumeInNewChat,
   onResumeInNewCli,
   onCopyResume,
@@ -79,7 +80,7 @@ export function SessionRowTrailingActions({
   onJumpToWorktree?: () => void
   onResume: () => void
   onContinueInNewSession?: () => void
-  /** Passed through to the overflow menu only; the resting row keeps its two-icon budget. */
+  chatFirst?: boolean
   onResumeInNewChat?: () => void
   onResumeInNewCli?: () => void
   onCopyResume?: () => void
@@ -95,6 +96,13 @@ export function SessionRowTrailingActions({
   actionsHidden?: boolean
 }) {
   const t = useTranslate()
+  const playLabel = chatFirst
+    ? t(
+        'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewNativeChat',
+        'Resume in New Chat'
+      )
+    : resumeLabel
+  const play = chatFirst && onResumeInNewChat ? onResumeInNewChat : onResume
   const jumpToWorktreeTooltip = aiVaultWorktreeJumpTooltip(worktreeInfo, t)
   const [menuOpen, setMenuOpen] = useState(false)
 
@@ -173,12 +181,12 @@ export function SessionRowTrailingActions({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={resumeLabel}
+                  aria-label={playLabel}
                   disabled={resumeDisabled}
                   draggable={false}
                   onClick={(event) => {
                     event.stopPropagation()
-                    onResume()
+                    play()
                   }}
                   data-testid="ai-vault-session-resume"
                   // Gate hover hit targets with visibility while keeping touch controls tappable.
@@ -188,7 +196,7 @@ export function SessionRowTrailingActions({
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
-                {resumeLabel}
+                {playLabel}
               </TooltipContent>
             </Tooltip>
           ) : null}
@@ -285,6 +293,7 @@ export function SessionRowTrailingActions({
               resumeLabel={resumeLabel}
               onResume={onResume}
               onContinueInNewSession={onContinueInNewSession}
+              chatFirst={chatFirst}
               onResumeInNewChat={onResumeInNewChat}
               onResumeInNewCli={onResumeInNewCli}
               onJumpToOriginalPane={onJumpToOriginalPane}

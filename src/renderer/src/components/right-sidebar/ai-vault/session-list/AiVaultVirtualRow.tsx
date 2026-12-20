@@ -1,3 +1,7 @@
+import {
+  nativeChatPreferenceFor,
+  type NativeChatDefaultSettings
+} from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { memo } from 'react'
 import { shallow } from '@/store/shallow'
@@ -42,7 +46,14 @@ export type AiVaultListRow =
   | { type: 'group'; group: AiVaultSessionGroup }
   | { type: 'session'; groupKey: string; session: AiVaultSession }
 
-type AiVaultVirtualRowProps = {
+export type AiVaultRowResumeProps = {
+  getSessionResumeState: (session: AiVaultSession) => AiVaultSessionResumeState
+  getSessionResumeActions: (session: AiVaultSession) => AiVaultSessionResumeActions
+  resumePreferences: NativeChatDefaultSettings | null
+  getSessionResumeInChat: (session: AiVaultSession) => AiVaultResumeInChatEligibility
+}
+
+type AiVaultVirtualRowProps = AiVaultRowResumeProps & {
   row: AiVaultListRow | undefined
   index: number
   start: number
@@ -56,9 +67,6 @@ type AiVaultVirtualRowProps = {
   isStructuredSessionOpen: (session: AiVaultSession) => boolean
   getSessionLiveState: (session: AiVaultSession) => AgentDotState | null
   getWorktreeInfo: (session: AiVaultSession) => AiVaultSessionWorktreeInfo | null
-  getSessionResumeState: (session: AiVaultSession) => AiVaultSessionResumeState
-  getSessionResumeActions: (session: AiVaultSession) => AiVaultSessionResumeActions
-  getSessionResumeInChat: (session: AiVaultSession) => AiVaultResumeInChatEligibility
   onToggleGroup: (key: string) => void
   onToggleSessionDetails: (sessionId: string) => void
   onJumpToOriginalPane: (session: AiVaultSession) => void
@@ -108,6 +116,7 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   getWorktreeInfo,
   getSessionResumeState,
   getSessionResumeActions,
+  resumePreferences,
   getSessionResumeInChat,
   onToggleGroup,
   onToggleSessionDetails,
@@ -239,6 +248,10 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
           vaultScope={vaultScope}
           detailsExpanded={detailsExpanded}
           resumeDisabled={resumeDisabled}
+          chatFirst={Boolean(
+            resumeInNewChatWorkspaceId &&
+            nativeChatPreferenceFor(resumePreferences, row.session.agent)
+          )}
           resumeLabel={resumeLabel}
           resumeActions={visibleResumeActions}
           onToggleDetails={() => {

@@ -372,6 +372,7 @@ export default function AiVaultPanel({
             resumeHere={resumeHere}
             onJumpToWorktree={paneActions.jumpToWorktree}
             onResume={launchActions.handleResume}
+            resumePreferences={resumeTargetState.settings}
             getSessionResumeInChat={getSessionResumeInChat}
             onContinueInNewSession={launchActions.handleContinueInNewSession}
             onResumeInNewChat={launchActions.handleResumeInNewChat}
