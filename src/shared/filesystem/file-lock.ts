@@ -96,7 +96,7 @@ async function tryAcquireDirectory(
   staleMs: number,
   guard?: ReturnType<typeof privateDirectoryLock>
 ): Promise<boolean> {
-  const acquire = guard ? guard.acquire : () => mkdir(lockPath)
+  const acquire = guard ? () => guard.acquire(staleMs) : () => mkdir(lockPath)
   try {
     await acquire()
     return true

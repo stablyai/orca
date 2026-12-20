@@ -5,36 +5,27 @@ import {
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
 
-export async function privateEntry(path: string) {
-  try {
-    return await lstat(path, { bigint: true })
-  } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-      throw error
+export const privateEntry = (path: string) =>
+  lstat(path, { bigint: true }).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return undefined
     }
-    return undefined
-  }
-}
-
-function generation({ dev, ino, size, mtimeNs, ctimeNs }: BigIntStats) {
-  return [dev, ino, size, mtimeNs, ctimeNs].join('-')
-}
-
+    throw error
+  })
+const generation = ({ dev, ino, size, mtimeNs, ctimeNs }: BigIntStats) =>
+  [dev, ino, size, mtimeNs, ctimeNs].join('-')
 export async function readPrivateBytes(path: string, entry: BigIntStats, limit: number) {
   if (!entry.isFile() || entry.nlink !== 1n || entry.size > limit) {
     throw new Error('Unsafe private file.')
   }
   const handle = await open(path, LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0))
   try {
-    const key = generation(entry)
+    const [key, len] = [generation(entry), Number(entry.size)]
     if (generation(await handle.stat({ bigint: true })) !== key) {
       throw new Error('Private file changed before reading.')
     }
-    const bytes = await readLocalFileBounded(handle, limit, Number(entry.size))
-    if (
-      bytes.length !== Number(entry.size) ||
-      generation(await lstat(path, { bigint: true })) !== key
-    ) {
+    const bytes = await readLocalFileBounded(handle, limit, len)
+    if (bytes.length !== len || generation(await lstat(path, { bigint: true })) !== key) {
       throw new Error('Private file changed while reading.')
     }
     return bytes
@@ -42,7 +33,6 @@ export async function readPrivateBytes(path: string, entry: BigIntStats, limit: 
     await handle.close()
   }
 }
-
 export function generationCache<T>() {
   const cache = new Map<string, { key: string; value: Promise<T> }>()
   return (path: string, entry: BigIntStats, load: () => Promise<T>) => {

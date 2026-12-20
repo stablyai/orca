@@ -96,17 +96,19 @@ type AccountService = Awaited<ReturnType<typeof getAntigravityAccountService>>
 
 type ListTarget = Parameters<typeof getAntigravityAccountService>[0] & { usageMenu?: true }
 
+const isReduced = (ctx: RpcContext, runtime: ListTarget['runtime'], usageMenu?: true) =>
+  ctx.clientId === 'desktop-renderer' &&
+  usageMenu === true &&
+  process.platform === 'darwin' &&
+  runtime === 'host'
+
 const accountsAnswer =
   (
     operation: (service: AccountService) => ReturnType<AccountService['listAccounts']>,
     mode: 'read' | 'sync' | 'remove' = 'read'
   ) =>
   async ({ usageMenu, ...target }: ListTarget, ctx: RpcContext) => {
-    const reduced =
-      ctx.clientId === 'desktop-renderer' &&
-      usageMenu === true &&
-      process.platform === 'darwin' &&
-      target.runtime === 'host'
+    const reduced = isReduced(ctx, target.runtime, usageMenu)
     const run = () => getAntigravityAccountService(target).then(operation)
     const state = await (reduced ? withStrictMacOSProbeRunner(run) : run())
     if (target.runtime === 'host' && (mode === 'remove' || state.accounts.length > 0)) {
@@ -146,7 +148,9 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     handler: async (params, ctx) => {
       if (params.runtime === 'host' && agyProfileRoutingEnabled()) {
         const state = profiles.profileAccountState(await profiles.profileAccounts().read())
-        return chatBackend.withAntigravityChatBackend(ctx.runtime, params, state)
+        return isReduced(ctx, params.runtime, params.usageMenu)
+          ? state
+          : chatBackend.withAntigravityChatBackend(ctx.runtime, params, state)
       }
       return accountsAnswer((service) => service.listAccounts(), 'sync')(params, ctx)
     }

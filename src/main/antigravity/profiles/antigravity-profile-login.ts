@@ -147,21 +147,16 @@ export function runProfileLogin(
         const previous = await paths.pendingCommit(prior ?? dir, id)
         const marker = paths.pendingPath(prior ?? dir)
         const pending = paths.pendingPath(target)
-        await writeFileDurable(
-          durableWriteTempPath(marker),
-          marker,
-          JSON.stringify({
-            accountId: id,
-            mode: account ? 'reauth' : 'add',
-            stagedGrantDigest: digest(grant.contents),
-            previousGrantDigest: live?.login && digest(live.login.contents)
-          }),
-          0o600
-        )
-        const restoreMarker = () =>
-          previous
-            ? writeFileDurable(durableWriteTempPath(pending), pending, previous, 0o600)
-            : rm(pending)
+        const writeMarker = (p: string, body: string) =>
+          writeFileDurable(durableWriteTempPath(p), p, body, 0o600)
+        const payload = JSON.stringify({
+          accountId: id,
+          mode: account ? 'reauth' : 'add',
+          stagedGrantDigest: digest(grant.contents),
+          previousGrantDigest: live?.login && digest(live.login.contents)
+        })
+        await writeMarker(marker, payload)
+        const restoreMarker = () => (previous ? writeMarker(pending, previous) : rm(pending))
         try {
           await publishProfileCredential(staged, live)
         } catch (error) {

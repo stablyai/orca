@@ -5,26 +5,22 @@ import { openPinnedSubdirectory } from '../antigravity-orca-home-config-sync'
 import { profileDirectoryIdentity } from './antigravity-profile-paths'
 
 export async function withProfileLock<T>(root: string, file: string, run: () => Promise<T>) {
-  const parent = dirname(file)
-  const identity = await profileDirectoryIdentity(root)
+  const [parent, identity] = [dirname(file), await profileDirectoryIdentity(root)]
   const checkRoot = async () => {
     if ((await profileDirectoryIdentity(root)) !== identity) {
       throw new Error('Profile root changed.')
     }
   }
-  const options = { create: false, rejectLinks: true }
-  const segments = [basename(root)]
-  if (parent !== root) {
-    segments.push(basename(parent))
-  }
+  const segments = parent === root ? [basename(root)] : [basename(root), basename(parent)]
   await checkRoot()
-  const pinned = await openPinnedSubdirectory(dirname(root), segments, options)
+  const opts = { create: false, rejectLinks: true }
+  const pinned = await openPinnedSubdirectory(dirname(root), segments, opts)
   if (!pinned) {
     throw new Error('Missing lock parent.')
   }
   try {
-    const info = await stat(pinned.dirPath, { bigint: true })
-    const expected = [info.dev, info.ino, info.birthtimeNs].join('-')
+    const { dev, ino, birthtimeNs } = await stat(pinned.dirPath, { bigint: true })
+    const expected = [dev, ino, birthtimeNs].join('-')
     const checkParent = async () => {
       await checkRoot()
       await pinned.assertStillContained()
@@ -37,7 +33,5 @@ export async function withProfileLock<T>(root: string, file: string, run: () => 
     await pinned.close()
   }
 }
-
-export function withCredentialLock<T>(dir: string, run: () => Promise<T>) {
-  return withProfileLock(dirname(dir), join(dir, '.credential'), run)
-}
+export const withCredentialLock = <T>(dir: string, run: () => Promise<T>) =>
+  withProfileLock(dirname(dir), join(dir, '.credential'), run)
