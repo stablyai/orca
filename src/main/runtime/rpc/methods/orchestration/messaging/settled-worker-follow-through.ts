@@ -10,7 +10,8 @@ import {
 } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { FOLLOW_UP_MESSAGE_TYPES } from '../../../../orchestration/db/dispatch-context/worker-follow-up-plan'
 import { createHash } from 'node:crypto'
-import { followUpSender } from './follow-up-sender'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { followUpSender, oldestMailSender } from './follow-up-sender'
 import { escalateWorkerFailure } from '../../../../orchestration/workers/reports/worker-failure-escalation'
 import { bounceStoppedWorkerUnreadMail } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 import { armRestoredHeldDispatchMail } from './send-delivery-hold'
@@ -110,20 +111,31 @@ async function continueUnreadMail(
   let outcome: WorkerFollowUpOutcome | undefined
   try {
     plan = planWorkerFollowUp(db, dispatchId, first.type)
-    const sender = followUpSender(db, unread)
-    outcome =
-      plan?.kind === 'start'
-        ? await startWorkerFollowUp({
-            ctx: { runtime, orchestrationCaller: sender.caller },
-            db,
-            plan,
-            from: sender.from,
-            message: receivesMailWhole(plan.latest.assignee_handle)
-              ? CHAT_FOLLOW_UP_TASK
-              : FOLLOW_UP_TASK,
-            takesMailOf: dispatchId
-          })
-        : plan
+    if (plan?.kind === 'start') {
+      const startPlan = plan
+      const startAs = (sender: ReturnType<typeof followUpSender>) =>
+        startWorkerFollowUp({
+          ctx: { runtime, orchestrationCaller: sender.caller },
+          db,
+          plan: startPlan,
+          from: sender.from,
+          message: receivesMailWhole(startPlan.latest.assignee_handle)
+            ? CHAT_FOLLOW_UP_TASK
+            : FOLLOW_UP_TASK,
+          takesMailOf: dispatchId
+        })
+      const sender = followUpSender(db, unread)
+      const oldest = oldestMailSender(db, unread)
+      outcome = await startAs(sender).catch((error: unknown) => {
+        // A coordinator no longer admitted started nothing, so the oldest mail's own sender may still continue it.
+        if (oldest.from !== sender.from && refusedWithoutEffects(error)) {
+          return startAs(oldest)
+        }
+        throw error
+      })
+    } else {
+      outcome = plan
+    }
   } catch (error) {
     // The mail stays unread and marked, so the next start, report replay or send retries it.
     noticeUnreadMailNotContinued(
@@ -308,4 +320,16 @@ export function continueAllUnreadWorkerMail(
     // A database closed before this ran (shutdown, tests) has nothing left to continue.
     console.warn('[orchestration] restored worker mail was not scanned', error)
   }
+}
+function refusedWithoutEffects(error: unknown): boolean {
+  return (
+    error instanceof OrchestrationError &&
+    error.code === 'consumer_fenced' &&
+    !(
+      typeof error.data === 'object' &&
+      error.data !== null &&
+      'effectsApplied' in error.data &&
+      error.data.effectsApplied === true
+    )
+  )
 }

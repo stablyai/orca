@@ -27,10 +27,18 @@ export function followUpSender(
   const answer = unread.find((message) => recordedRunAnswer(db, message))
   const run = answer && db.getRun(answer.run_id)
   const coordinator = run ? mailboxAddressOf(runCoordinatorKey(run)) : null
-  // Without a coordinator to act as, the oldest mail's sender continues the worker, as for any other mail.
-  const message = (coordinator && answer) || unread[0]
-  const from = coordinator ?? message.from_handle
-  return { from, caller: senderCaller(db, { ...message, from_handle: from }) }
+  if (!coordinator || !answer) {
+    return oldestMailSender(db, unread)
+  }
+  return { from: coordinator, caller: senderCaller(db, { ...answer, from_handle: coordinator }) }
+}
+
+/** The oldest mail's sender continues the worker as itself, as for any other mail. */
+export function oldestMailSender(
+  db: OrchestrationDb,
+  unread: readonly UnreadMail[]
+): { from: string; caller: OrchestrationEntryCaller | undefined } {
+  return { from: unread[0].from_handle, caller: senderCaller(db, unread[0]) }
 }
 
 // Only the recorded answer passed the consumer check; a plain reply from `run:` (or Orca's own

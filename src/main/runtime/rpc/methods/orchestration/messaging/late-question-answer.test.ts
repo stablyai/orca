@@ -1,6 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { getFollowUpDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
-import { createWorkerReleaseFixture } from '../worker/release/worker-release.test-fixture'
+import {
+  createWorkerReleaseFixture,
+  isStartReceipt,
+  workerPaneKey
+} from '../worker/release/worker-release.test-fixture'
 import { workerAskNotices } from './worker-ask-notices'
 
 afterEach(() => vi.restoreAllMocks())
@@ -168,6 +172,79 @@ it.each([
 
     await expect(answer()).rejects.toMatchObject({ code: 'dispatch_inactive' })
     expect(getFollowUpDispatch(db, dispatchId)).toBeUndefined()
+  } finally {
+    db.close()
+  }
+})
+it('continues the worker as the older sender when the answering coordinator is no longer admitted', async () => {
+  const fixture = createWorkerReleaseFixture()
+  const { db, runtime, call } = fixture
+  const parentPane = 'tab_parent:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  const parentIncarnation = 'pty-parent:22222222-2222-4222-8222-222222222222'
+  const pane = vi.mocked(runtime.getTerminalPaneKey).getMockImplementation()
+  const incarnation = vi.mocked(runtime.getTerminalProcessIncarnation).getMockImplementation()
+  const authority = vi.mocked(runtime.getOrchestrationDispatchAuthority).getMockImplementation()
+  vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    handle === 'term_parent' ? parentPane : (pane?.(handle) ?? null)
+  )
+  vi.mocked(runtime.getTerminalProcessIncarnation).mockImplementation((handle) =>
+    handle === 'term_parent' ? parentIncarnation : (incarnation?.(handle) ?? null)
+  )
+  vi.mocked(runtime.getOrchestrationDispatchAuthority).mockImplementation((handle) =>
+    handle === 'term_parent'
+      ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies only the authority fields worker start reads.
+        ({
+          terminalHandle: handle,
+          paneKey: parentPane,
+          processIncarnation: parentIncarnation,
+          hostScope: { kind: 'local', hostId: 'local' }
+        } as never)
+      : (authority?.(handle) ?? null)
+  )
+  vi.mocked(runtime.createTerminal).mockResolvedValueOnce({
+    handle: 'term_parent',
+    worktreeId: 'repo::worktree',
+    title: 'parent'
+  })
+  try {
+    await fixture.startWorker()
+    const started: unknown = await call('orchestration.workerStart', {
+      spec: 'helper task',
+      from: 'term_parent',
+      agent: 'codex'
+    })
+    const dispatchId = isStartReceipt(started) ? started.dispatchId : ''
+    const taskId = db.getDispatchContextById(dispatchId)?.task_id
+    await call('orchestration.send', {
+      from: 'term_parent',
+      to: `dispatch:${dispatchId}`,
+      subject: 'Also',
+      body: 'Check the logs too.'
+    })
+    const asked = await call('orchestration.ask', {
+      from: 'term_worker',
+      question: 'Which bucket?',
+      wait: false
+    })
+    const questionId =
+      asked && typeof asked === 'object' && 'messageId' in asked ? String(asked.messageId) : ''
+    await call('orchestration.reply', { from: 'term_coord', id: questionId, body: ANSWER })
+    // The coordinator's terminal is gone, so worker-start no longer admits it.
+    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+      handle === 'term_parent' ? parentPane : handle === 'term_worker' ? workerPaneKey : null
+    )
+    await call('orchestration.send', {
+      from: 'term_worker',
+      subject: 'Completed',
+      type: 'worker_done',
+      payload: JSON.stringify({ taskId, dispatchId, outcome: 'succeeded' })
+    })
+
+    await vi.waitFor(() => expect(getFollowUpDispatch(db, dispatchId)).toBeDefined())
+    const followUp = getFollowUpDispatch(db, dispatchId)
+    expect(
+      followUp && db.getAllMessages(`dispatch:${followUp.id}`).map(({ body }) => body)
+    ).toContain(ANSWER)
   } finally {
     db.close()
   }
