@@ -13,6 +13,8 @@ export type NativeChatLineDecoder = ((
 ) => NativeChatMessage | null) & {
   /** Seed forward dedup from a reverse snapshot's boundary; stateless decoders omit it. */
   primeFromSnapshot?: (messages: readonly NativeChatMessage[]) => void
+  /** Clear per-scan dedup state before an independent reverse snapshot reuses this decoder. */
+  resetState?: () => void
 }
 
 // Keep worker-transcript-capability's agent set in step with these decoders.

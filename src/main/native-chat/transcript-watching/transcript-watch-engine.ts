@@ -89,10 +89,13 @@ export async function installTranscriptWatcher(
   }
 
   async function readSnapshot(limit: number) {
+    const snapshotDecode = createSnapshotDecode?.() ?? decode
+    // Why: a reused decoder carries primed forward dedup state that would discard this scan's answer.
+    snapshotDecode.resetState?.()
     return readNativeChatTranscriptTailFile(
       filePath,
       limit,
-      createSnapshotDecode?.() ?? decode,
+      snapshotDecode,
       false,
       undefined,
       decodeLifecycle,

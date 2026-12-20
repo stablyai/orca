@@ -302,6 +302,40 @@ describe('decodeCopilotTranscriptLine', () => {
     expect(appendDecode(complete, 'line-2')).toBeNull()
   })
 
+  it('resetting a primed decoder before a reverse rescan retains the answer', () => {
+    const user = line({
+      type: 'user.message',
+      id: 'u-1',
+      timestamp: '2026-11-27T21:36:45.000Z',
+      data: { content: 'Fix the build' }
+    })
+    const assistant = line({
+      type: 'assistant.message',
+      id: 'a-1',
+      timestamp: '2026-11-27T21:36:46.000Z',
+      data: { content: 'Build fixed by pinning the dependency.' }
+    })
+    const complete = line({
+      type: 'session.task_complete',
+      id: 'tc-1',
+      timestamp: '2026-11-27T21:36:48.000Z',
+      data: { summary: 'Build fixed by pinning the dependency.' }
+    })
+    // Replacement rescan reuses the primed forward decoder: without a reset, the primed
+    // assistant text suppresses the completion and the completion suppresses the assistant.
+    const decode = createCopilotTranscriptDecoder()
+    decode.primeFromSnapshot([decodeCopilotTranscriptLine(assistant, 'line-p')!])
+    decode.resetState()
+    const rescanned = [complete, assistant, user]
+      .map((entry, i) => decode(entry, `line-${i}`))
+      .filter((entry) => entry !== null)
+    const flushed = decode('', 'line-flush')
+    if (flushed) {
+      rescanned.push(flushed)
+    }
+    expect(rescanned.map((entry) => entry.id)).toEqual(['line-0:tc-1', 'line-2:u-1'])
+  })
+
   it('a reverse summary-only completion surfaces when the scan flushes at its end', () => {
     const user = line({
       type: 'user.message',

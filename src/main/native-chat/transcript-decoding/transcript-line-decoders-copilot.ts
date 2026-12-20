@@ -37,6 +37,7 @@ export function createCopilotTranscriptDecoder(scanDirection: 'forward' | 'rever
   fallbackId: string
 ) => NativeChatMessage | null) & {
   primeFromSnapshot: (messages: readonly NativeChatMessage[]) => void
+  resetState: () => void
 } {
   let assistantText: string | null = null
   let taskCompleteText: string | null = null
@@ -113,6 +114,12 @@ export function createCopilotTranscriptDecoder(scanDirection: 'forward' | 'rever
     return queued.shift() ?? null
   }
   return Object.assign(decode, {
+    resetState: (): void => {
+      assistantText = null
+      taskCompleteText = null
+      pendingComplete = null
+      queued.length = 0
+    },
     primeFromSnapshot: (messages: readonly NativeChatMessage[]): void => {
       const lastAssistant = messages.toReversed().find((message) => message.role === 'assistant')
       const text = lastAssistant?.blocks
