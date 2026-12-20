@@ -3,11 +3,6 @@ import type {
   DiffReviewScope
 } from '../../../../../src/shared/file-review/diff-comment-types'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
-import {
-  mobileDiffReviewCommentMatchesItem,
-  type MobileDiffReviewQueueItem
-} from '../diff-state/mobile-diff-review-queue'
-import { isMobileDiffReviewCommentStale } from '../diff-state/mobile-diff-review-state'
 
 export type CreateMobileDiffCommentInput = {
   worktreeId: string
@@ -164,30 +159,4 @@ export function sendableMobileDiffComments(
   sendingIds: ReadonlySet<string>
 ): DiffComment[] {
   return comments.filter((comment) => !comment.sentAt && !sendingIds.has(comment.id))
-}
-
-/** The open file's notes by line, and which were written against an older version of its diff. */
-export function mobileDiffReviewNotesForItem(
-  comments: readonly DiffComment[],
-  item: MobileDiffReviewQueueItem | null,
-  readUnstagedDiffContentId?: () => string
-): { commentsByLine: Map<number, DiffComment[]>; staleCommentIds: Set<string> } {
-  const commentsByLine = new Map<number, DiffComment[]>()
-  const staleCommentIds = new Set<string>()
-  if (!item) {
-    return { commentsByLine, staleCommentIds }
-  }
-  for (const comment of comments) {
-    if (!mobileDiffReviewCommentMatchesItem(comment, item)) {
-      continue
-    }
-    commentsByLine.set(comment.lineNumber, [
-      ...(commentsByLine.get(comment.lineNumber) ?? []),
-      comment
-    ])
-    if (isMobileDiffReviewCommentStale(comment, item.diffIdentity, readUnstagedDiffContentId)) {
-      staleCommentIds.add(comment.id)
-    }
-  }
-  return { commentsByLine, staleCommentIds }
 }

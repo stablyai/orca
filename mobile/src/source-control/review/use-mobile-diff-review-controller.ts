@@ -26,7 +26,7 @@ import { resolveMobileAgentLaunchAvailability } from '../../session/agent-launch
 import { useMobilePrSidebarController } from './pull-request/use-mobile-pr-sidebar-controller'
 import { useMobileDiffReviewGitHub } from './diff-actions/use-mobile-diff-review-github'
 import { mobileDiffReviewThreadsForItem } from './diff-actions/mobile-diff-review-github'
-import { mobileDiffReviewNotesForItem } from './review-notes/mobile-diff-comments'
+import { mobileDiffReviewNotesForItem } from './review-notes/mobile-diff-review-notes-for-item'
 import { useMobileDiffReviewNoteDraft } from './review-notes/use-mobile-diff-review-note-draft'
 import { workspaceDraftRowKey } from '../../drafts/durable-draft-rows'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'

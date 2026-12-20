@@ -1,11 +1,8 @@
 import { expect, it } from 'vitest'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
 import { buildMobileDiffReviewQueue } from '../diff-state/mobile-diff-review-queue'
-import {
-  addMobileDiffComment,
-  mobileDiffReviewNotesForItem,
-  normalizeMobileDiffComments
-} from './mobile-diff-comments'
+import { addMobileDiffComment, normalizeMobileDiffComments } from './mobile-diff-comments'
+import { mobileDiffReviewNotesForItem } from './mobile-diff-review-notes-for-item'
 
 it('keeps an unstaged note tied to its diff content after a host round trip', () => {
   const item = buildMobileDiffReviewQueue({

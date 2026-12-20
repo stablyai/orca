@@ -1,5 +1,4 @@
 import type {
-  DiffComment,
   DiffReviewScope,
   MobileDiffReviewFileState,
   MobileDiffReviewState
@@ -174,22 +173,6 @@ export function didMobileDiffReviewFileChangeSinceReview(
     fileState?.reviewedAt !== undefined &&
     fileState.reviewDiffIdentity !== undefined &&
     fileState.reviewDiffIdentity !== diffIdentity
-  )
-}
-
-/** A note is stale when the file's status identity or its loaded unstaged content changed since it was written. */
-export function isMobileDiffReviewCommentStale(
-  comment: DiffComment,
-  diffIdentity: string,
-  readUnstagedDiffContentId?: () => string
-): boolean {
-  if (comment.diffIdentity !== undefined && comment.diffIdentity !== diffIdentity) {
-    return true
-  }
-  return (
-    comment.unstagedDiffContentId !== undefined &&
-    readUnstagedDiffContentId !== undefined &&
-    comment.unstagedDiffContentId !== readUnstagedDiffContentId()
   )
 }
 

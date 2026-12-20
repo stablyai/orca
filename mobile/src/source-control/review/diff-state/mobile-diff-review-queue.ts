@@ -19,7 +19,6 @@ import type { MobileGitStatusEntry } from '../../git/git-status-reply-schema'
 import {
   buildMobileDiffIdentity,
   didMobileDiffReviewFileChangeSinceReview,
-  isMobileDiffReviewCommentStale,
   isMobileDiffReviewFileReviewed
 } from './mobile-diff-review-state'
 
@@ -180,7 +179,7 @@ function queueNoteCounts(
       unsentNoteCount += 1
     }
     // The list has no file contents, so it leaves out the open file's content staleness.
-    if (isMobileDiffReviewCommentStale(comment, item.diffIdentity)) {
+    if (comment.diffIdentity !== undefined && comment.diffIdentity !== item.diffIdentity) {
       staleNoteCount += 1
     }
   }
