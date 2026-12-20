@@ -306,7 +306,7 @@ jobs:
         continue-on-error: true
         run: swift build --build-tests --package-path native/computer-use-macos
 
-      # Install only host + target optional natives for this architecture leg.
+      # Older refs keep their original install and target selection.
       - name: Install dependencies
         id: mac-dependencies
         background: true
@@ -315,7 +315,12 @@ jobs:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile --cpu=current,${{ matrix.arch }}
+          command: |
+            if [ -f .github/scripts/install-desktop-dependencies.sh ]; then
+              bash .github/scripts/install-desktop-dependencies.sh
+            else
+              pnpm install --frozen-lockfile --cpu=current,${{ matrix.arch }}
+            fi
 
       - name: Cache the pinned Node runtime
         uses: actions/cache@v5
@@ -368,7 +373,7 @@ jobs:
           # Unset dev identity so official-only stable/rc telemetry stays silent.
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
 
-      # Keep the standalone runtime outside the app tree while the signed package builds.
+      # Keep the standalone runtime outside the app tree for the separate upload.
       - name: Build Bun AOT runtime asset (macOS ${{ matrix.arch }})
         id: bun-aot
         background: true

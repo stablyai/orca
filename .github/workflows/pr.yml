@@ -76,6 +76,9 @@ jobs:
             /.github/scripts/check-pull-request-job-timeouts.mjs
             /.github/workflows/
             /config/.bun-version
+            /config/bun-aot-policy/
+            /config/scripts/release/check-bun-aot-policy.mjs
+            /src/shared/runtime/bun-aot-rollout-policy.ts
             /config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
             /config/scripts/workflow/source-routing/pr-code-change-scope.mjs
             /config/scripts/workflow/source-routing/pr-xterm-patch-prefixes.mjs
@@ -110,6 +113,13 @@ jobs:
 
       - name: Check PR job time limits
         run: bun .github/scripts/check-pull-request-job-timeouts.mjs
+
+      - name: Validate Bun AOT rollout policy files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          DIFF_BASE="$(node config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs "$BASE_SHA")"
+          bun config/scripts/release/check-bun-aot-policy.mjs "$DIFF_BASE"
 
       # Readiness changes eligibility for advisory tests, not the already-tested source.
       - name: Find identical successful required checks
@@ -1131,7 +1141,6 @@ jobs:
 
       - wait: shutdown-fixture-cache
 
-      # The ~60s container gate overlaps the remaining package checks.
       - name: Verify headless serve signal shutdown
         if: '!cancelled()'
         id: headless-serve-shutdown
@@ -1170,10 +1179,11 @@ jobs:
           if dpkg-deb --fsys-tarfile "$deb" | tar -t | grep '/resources/node-runtime' >/dev/null; then
             echo "The deb must not carry the AppImage's Node"; exit 1
           fi
-          if rpm2cpio "$rpm" | cpio --quiet -t | grep '/resources/node-runtime' >/dev/null; then
+          rpm_files="$(rpm2cpio "$rpm" | cpio --quiet -t)"
+          if grep '/resources/node-runtime' <<< "$rpm_files" >/dev/null; then
             echo "The rpm must not carry the AppImage's Node"; exit 1
           fi
-          if rpm2cpio "$rpm" | cpio --quiet -t | grep -F 'usr/lib/.build-id' >/dev/null; then
+          if grep -F 'usr/lib/.build-id' <<< "$rpm_files" >/dev/null; then
             echo "The rpm must not carry /usr/lib/.build-id links; they clash with other Electron RPMs (#53086)"; exit 1
           fi
           appimage_root="$(mktemp -d)"

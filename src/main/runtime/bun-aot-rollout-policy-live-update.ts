@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { MAIN_RELEASE_REPO } from '../../shared/updater/release-channel'
 import {
   BUN_AOT_POLICY_MAX_BYTES,
   parseBunAotRolloutPolicy,
@@ -15,10 +16,11 @@ import {
   type ReleaseAssetPolicySpec
 } from '../remote-policies/release-asset-policy-live-update'
 
+// Every released app reads these raw repo paths, so keep config/bun-aot-policy/{next,stable}.json in place.
 const BUN_AOT_ROLLOUT_POLICY_SPEC: ReleaseAssetPolicySpec<BunAotRolloutPolicy> = {
   name: 'bun-aot-policy',
-  releaseTag: (channel) => `bun-aot-policy-${channel}`,
-  assetName: 'bun-aot-policy.json',
+  assetUrl: (channel) =>
+    `https://raw.githubusercontent.com/${MAIN_RELEASE_REPO}/main/config/bun-aot-policy/${channel}.json`,
   maxBytes: BUN_AOT_POLICY_MAX_BYTES,
   parse: parseBunAotRolloutPolicy
 }
