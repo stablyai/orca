@@ -26968,7 +26968,7 @@
           "uncommittedFiles_many": "{{count}} arquivos não confirmados",
           "couldntCheck": "Não foi possível verificar alterações",
           "unreachableReconnectOnly": "Não é possível alcançar {{host}}. Reconecte para excluir.",
-          "wslStopped": "Não é possível verificar o estado do Git enquanto a distribuição WSL estiver indisponível. Atualize para tentar novamente."
+          "wslStopped": "Não é possível verificar o estado do Git enquanto a distribuição WSL estiver indisponível."
         },
         "group": {
           "nothingLocal": "Nada local"

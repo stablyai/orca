@@ -25502,7 +25502,7 @@
           "uncommittedFiles_many": "{{count}} fichiers non commités",
           "couldntCheck": "Impossible de vérifier les modifications",
           "unreachableReconnectOnly": "Impossible de joindre {{host}}. Reconnectez-vous pour supprimer.",
-          "wslStopped": "Impossible de vérifier son état Git tant que sa distribution WSL est indisponible. Actualisez pour réessayer."
+          "wslStopped": "Impossible de vérifier son état Git tant que sa distribution WSL est indisponible."
         },
         "group": {
           "nothingLocal": "Rien en local"

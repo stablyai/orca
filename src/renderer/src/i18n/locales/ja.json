@@ -24528,7 +24528,7 @@
           "couldntCheck": "変更を確認できませんでした",
           "unreachableReconnectOnly": "{{host}} に接続できません。削除するには再接続してください。",
           "uncommittedFiles_one": "未コミットのファイル {{count}} 個",
-          "wslStopped": "WSL ディストリビューションを利用できないため、Git の状態を確認できません。更新して再試行してください。"
+          "wslStopped": "WSL ディストリビューションを利用できないため、Git の状態を確認できません。"
         },
         "group": {
           "nothingLocal": "ローカルの変更なし"

@@ -25618,7 +25618,7 @@
           "uncommittedFiles_other": "{{count}} commit edilmemiş dosya",
           "couldntCheck": "Değişiklikler kontrol edilemedi",
           "unreachableReconnectOnly": "{{host}} ile bağlantı kurulamıyor. Silmek için yeniden bağlanın.",
-          "wslStopped": "WSL dağıtımı kullanılamadığı sürece Git durumu kontrol edilemez. Yeniden denemek için yenileyin."
+          "wslStopped": "WSL dağıtımı kullanılamadığı sürece Git durumu kontrol edilemez."
         },
         "group": {
           "nothingLocal": "Yerel bir şey yok"

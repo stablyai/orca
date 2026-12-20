@@ -216,17 +216,14 @@ export function WorkspaceCleanupPickStep({
         {loading && candidates.length === 0 ? (
           <WorkspaceCleanupSkeletonRows />
         ) : shown.length === 0 ? (
-          // Locked rows exist when only the footer count can show them; never call that empty.
-          rows.length === 0 && lockedCount > 0 ? null : (
-            <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-              {rows.length === 0
-                ? t('components.workspace.cleanup.browse.noWorkspaces', 'No workspaces found.')
-                : t(
-                    'components.workspace.cleanup.browse.noMatches',
-                    'No workspaces match these filters.'
-                  )}
-            </p>
-          )
+          <p className="px-4 py-10 text-center text-sm text-muted-foreground">
+            {rows.length === 0
+              ? t('components.workspace.cleanup.browse.noWorkspaces', 'No workspaces found.')
+              : t(
+                  'components.workspace.cleanup.browse.noMatches',
+                  'No workspaces match these filters.'
+                )}
+          </p>
         ) : (
           <WorkspaceCleanupCandidateList
             rows={shown}

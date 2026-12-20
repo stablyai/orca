@@ -25638,7 +25638,7 @@
           "uncommittedFiles_one": "{{count}} uncommitted file",
           "uncommittedFiles_other": "{{count}} uncommitted files",
           "couldntCheck": "Couldn't check for changes",
-          "wslStopped": "Can't check its Git state while its WSL distro is unavailable. Refresh to try again."
+          "wslStopped": "Can't check its Git state while its WSL distro is unavailable."
         },
         "group": {
           "nothingLocal": "Nothing local"
