@@ -173,7 +173,7 @@ export function NativeChatPaneHeader({
             </span>
           </TooltipContent>
         </Tooltip>
-        <NativeChatSettingsButton />
+        <NativeChatSettingsButton botChat={onBotPage} />
       </div>
     </div>
   )
