@@ -38,7 +38,13 @@ it.each<[source: string, math: string[]]>([
   [
     String.raw`max KKT $4.3 \times 10^{-8}$ mol/L, genuine ~$180/t upside`,
     [String.raw`4.3 \times 10^{-8}`]
-  ]
+  ],
+  [
+    'Updated [users.$userId.tsx:42](file:///Users/dev/my-app/src/routes/_authenticated/users.$userId.tsx#L42).',
+    []
+  ],
+  ['Updated src/routes/users.$userId.tsx and src/routes/posts.$postId.tsx.', []],
+  ['$x$ and users.$userId.tsx', ['x']]
 ])('%j', (source, math) => {
   expect(openAndSave(source)).toEqual({ math, saved: source })
 })

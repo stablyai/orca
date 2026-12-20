@@ -17,7 +17,13 @@ describe('mobile inline math beside currency', () => {
     ],
     ['$5 and $10', []],
     ['$5 for x_1 and ($y$)', ['y']],
-    ['Pay $5,000 now, was 6,000$', []]
+    ['Pay $5,000 now, was 6,000$', []],
+    [
+      'Updated [users.$userId.tsx:42](file:///Users/dev/my-app/src/routes/_authenticated/users.$userId.tsx#L42).',
+      []
+    ],
+    ['Updated src/routes/users.$userId.tsx and src/routes/posts.$postId.tsx.', []],
+    ['$x$ and users.$userId.tsx', ['x']]
   ])('%s', (source, expected) => {
     expect(inlineMath(source)).toEqual(expected)
   })

@@ -68,6 +68,7 @@ function construct(flow: boolean, singleDollar = false): Construct {
     let candidate: Token
     let closeSize = 0
     let closePrevious: string | undefined
+    let openerPrevious: string | undefined
     let isPriceProse: ((char: string) => boolean) | undefined
     const continuation: Construct = {
       partial: true,
@@ -104,6 +105,7 @@ function construct(flow: boolean, singleDollar = false): Construct {
     return start
 
     function start(code: Code): State | undefined {
+      openerPrevious = previousChar()
       token = effects.enter(names.math)
       effects.enter(names.marker)
       effects.consume(code)
@@ -142,7 +144,7 @@ function construct(flow: boolean, singleDollar = false): Construct {
     }
     function afterOpen(code: Code): State | undefined {
       if (opener === '$') {
-        if (rejectsSingleDollarOpen(charOf(code))) {
+        if (rejectsSingleDollarOpen(openerPrevious, charOf(code))) {
           return nok(code)
         }
         isPriceProse = dollarAmountWordScanner()

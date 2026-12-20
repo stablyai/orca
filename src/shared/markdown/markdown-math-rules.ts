@@ -23,9 +23,13 @@ export function isMathDelimiterSpace(char: string | undefined): boolean {
   return char === undefined || /^[ \t\r\n]$/.test(char)
 }
 
-/** A single `$` followed by whitespace (`$ 5`) never opens math. */
-export function rejectsSingleDollarOpen(next: string | undefined): boolean {
-  return isMathDelimiterSpace(next)
+/** A single `$` glued to a word or path before it (`x$y`, `users.$userId`), or before whitespace
+ *  (`$ 5`), never opens math. */
+export function rejectsSingleDollarOpen(
+  previous: string | undefined,
+  next: string | undefined
+): boolean {
+  return isMathDelimiterSpace(next) || (previous !== undefined && /[A-Za-z0-9_.]/.test(previous))
 }
 
 /** A number ending at a space or `!):;?` is a price when a bare word follows (`$5 for`), or when a
@@ -107,13 +111,18 @@ export function dollarAmountWordScanner(): (char: string) => boolean {
 const isDigit = (code: number): boolean => code >= 48 && code <= 57
 const isAsciiLetter = (code: number): boolean => (code | 32) >= 97 && (code | 32) <= 122
 
-/** A single `$` closer after whitespace (`$5 + tax $`) or before a digit (`$3$4`) is no closer, so
- *  the opener stays text. Shell variables and prices (`$HOME and $PATH`) stay as written. */
+/** A single `$` closer after whitespace (`$5 + tax $`), or glued to a word or digit on either
+ *  side (`$3$4`, `$x$y`), is no closer, so the opener stays text. Shell variables, prices and
+ *  `$`-bearing paths stay as written. */
 export function rejectsSingleDollarClose(
   previous: string | undefined,
   next: string | undefined
 ): boolean {
-  return isMathDelimiterSpace(previous) || (next !== undefined && next >= '0' && next <= '9')
+  return (
+    isMathDelimiterSpace(previous) ||
+    (next !== undefined && next >= '0' && next <= '9') ||
+    (next !== undefined && /[A-Za-z0-9_]/.test(next))
+  )
 }
 
 /** `\[1, 2\]` is an escaped citation, not display math. */

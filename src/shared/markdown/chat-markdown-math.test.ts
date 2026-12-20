@@ -35,3 +35,17 @@ describe('chat inline math beside currency', () => {
     expect(inlineMath(source)).toEqual(expected)
   })
 })
+
+describe('chat inline math and `$`-bearing file names', () => {
+  it.each([
+    [
+      'Updated [users.$userId.tsx:42](file:///Users/dev/my-app/src/routes/_authenticated/users.$userId.tsx#L42).',
+      []
+    ],
+    ['Updated src/routes/users.$userId.tsx and src/routes/posts.$postId.tsx.', []],
+    ['routes/$userId.tsx routes/$postId.tsx routes/$fallback.tsx', []],
+    ['$x$ and users.$userId.tsx', ['x']]
+  ])('%s', (source, expected) => {
+    expect(inlineMath(source)).toEqual(expected)
+  })
+})
