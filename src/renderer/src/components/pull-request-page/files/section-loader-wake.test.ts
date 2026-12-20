@@ -57,7 +57,8 @@ it.each([
   refs.sectionsRef.current = [{ ...section, collapsed: false }]
   act(() => result.current.loadSection(0))
 
-  expect(loadPRFileContents).toHaveBeenCalledTimes(1)
-  expect(loadPRFileContents.mock.calls[0]?.[0].wakeWslDistro).toBeUndefined()
+  const passiveLoad = loadPRFileContents.mock.calls[0]?.[0]
+  expect(passiveLoad).toMatchObject({ file, headSha: 'h' })
+  expect(passiveLoad).not.toHaveProperty('wakeWslDistro')
   vi.unstubAllGlobals()
 })
