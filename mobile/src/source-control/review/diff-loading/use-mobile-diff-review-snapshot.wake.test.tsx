@@ -29,6 +29,42 @@ afterEach(() => {
   }
 })
 
+it("Retry after a remount's refused read wakes", async () => {
+  const client = createFakeRpcClient()
+  const queryClient = new QueryClient()
+  let retry: () => Promise<void> = async () => {}
+  function Review() {
+    retry = useMobileDiffReviewSnapshot({
+      client,
+      connState: 'connected',
+      hostId: 'host-1',
+      worktreeId: 'repo-1::/src/app',
+      commitOid: null,
+      filter: 'all',
+      setActionError: () => {}
+    }).loadReviewData
+    return null
+  }
+  const statusReads = () => client.requests.filter((request) => request.method === 'git.status')
+  await act(async () => {
+    renderer = create(
+      createElement(QueryClientProvider, { client: queryClient }, createElement(Review))
+    )
+  })
+  await vi.waitFor(() => expect(statusReads().length).toBeGreaterThan(0))
+  await act(async () => statusReads()[0]!.reject(new Error('stopped')))
+  await act(async () => void retry())
+
+  await vi.waitFor(() =>
+    expect(
+      statusReads().map((request) => {
+        const params = request.args[1]
+        return typeof params === 'object' && params !== null && 'wakeWslDistro' in params
+      })
+    ).toEqual([false, true])
+  )
+})
+
 it('a shell remount, the compare setting arriving and a reconnect all read status passively', async () => {
   const client = createFakeRpcClient()
   const queryClient = new QueryClient()

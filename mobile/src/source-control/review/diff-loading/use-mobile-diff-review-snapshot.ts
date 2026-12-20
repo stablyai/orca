@@ -10,6 +10,7 @@ import {
   type GitStatusRead
 } from '../../changes/mobile-git-status-query'
 import { useUserOpenRead } from '../../../query/user-open-intent'
+import { refetchFailedReviewDiffs } from './mobile-diff-review-failed-diff-refetch'
 import { useMobileSourceControlSettings } from '../../settings/mobile-source-control-settings'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
@@ -54,6 +55,8 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
   const [statusRevision, setStatusRevision] = useState(0)
   // Bumped by an explicit reload whose status read came back unchanged, so the notes and compare are read again.
   const [reloadNonce, setReloadNonce] = useState(0)
+  // A Retry or write with no status copy: the rebuild it causes reads status as a user act.
+  const retryBuildRef = useRef(false)
   const { compareAgainstUpstream } = useMobileSourceControlSettings(
     hostId,
     client,
@@ -154,26 +157,33 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
         return
       }
       // Without a cached read, join the one the status query is making; the compare base starts alongside it.
-      // A regular read, not an action's: an effect runs this build, so only a noted open may wake (E9).
+      // A regular read, not an action's: an effect runs this build, so only a noted open or Retry may wake (E9).
+      const retried = retryBuildRef.current
+      retryBuildRef.current = false
       builtFromRef.current = status ?? AWAITING
       const statusInput = status
         ? Promise.resolve(status)
-        : queryClient
-            .fetchQuery(hostQueryOptions(gitStatusQuery, client, hostId, target, NO_INPUT))
-            .then(
-              (read) => {
-                if (isCurrent()) {
-                  builtFromRef.current = queryClient.getQueryData<GitStatusRead>(statusKey) ?? read
-                }
-                return read
-              },
-              (err: unknown) => {
-                if (isCurrent()) {
-                  builtFromRef.current = undefined
-                }
-                throw err
+        : (retried
+            ? readHostQueryLive(queryClient, gitStatusQuery, { hostId, client }, target, NO_INPUT, {
+                replace: true
+              })
+            : queryClient.fetchQuery(
+                hostQueryOptions(gitStatusQuery, client, hostId, target, NO_INPUT)
+              )
+          ).then(
+            (read) => {
+              if (isCurrent()) {
+                builtFromRef.current = queryClient.getQueryData<GitStatusRead>(statusKey) ?? read
               }
-            )
+              return read
+            },
+            (err: unknown) => {
+              if (isCurrent()) {
+                builtFromRef.current = undefined
+              }
+              throw err
+            }
+          )
       // Once this build's files show, a later compare goes onto the screen, keeping note edits made since.
       // Without a compare (null) the shown one holds until the new one lands.
       let shownBuild = false
@@ -292,33 +302,17 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     }
   }, [compareAgainstUpstream])
 
-  // A diff that failed (or fell back to `deleted`) is read again; a branch or commit diff's key would not change on its own.
-  const retryFailedDiff = useCallback(() => {
-    void queryClient.refetchQueries({
-      queryKey: ['orca', hostId, 'git.diff', target],
-      type: 'active',
-      // A worktree diff is re-keyed by the rebuild's status read instead.
-      predicate: (query) => {
-        const params = query.queryKey[4]
-        const data: unknown = query.state.data
-        const standIn =
-          typeof data === 'object' && data !== null && 'kind' in data && data.kind === 'deleted'
-        return (
-          (query.state.status === 'error' || standIn) &&
-          typeof params === 'object' &&
-          params !== null &&
-          'statusRevision' in params &&
-          params.statusRevision === null
-        )
-      }
-    })
-  }, [hostId, queryClient, target])
+  const retryFailedDiff = useCallback(
+    () => refetchFailedReviewDiffs(queryClient, hostId, target),
+    [hostId, queryClient, target]
+  )
 
   // After a write or Retry: read status live so Changes and this screen both see it, then rebuild.
   const loadReviewData = useCallback(async () => {
     const before = queryClient.getQueryData<GitStatusRead>(statusKey)
-    // With no rows yet the rebuild reads status itself.
+    // With no rows yet the rebuild reads status itself, as this Retry's live read.
     if (!client || !worktreeReview || before === undefined) {
+      retryBuildRef.current = worktreeReview && client !== null
       setReloadNonce((nonce) => nonce + 1)
       retryFailedDiff()
       return
