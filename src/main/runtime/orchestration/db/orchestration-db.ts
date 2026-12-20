@@ -19,6 +19,7 @@ import {
   createRunCoordinatorAddressTriggers,
   rememberCurrentRunCoordinatorHandles
 } from './runs/run-coordinator-mail-routing'
+import { reconcileTakenOverLegacyCoordinatorMail } from './runs/legacy-coordinator-mail-takeover'
 import { createTables } from './schema/create-tables'
 import { createPeerRunQueueTriggers } from './peer-runs/peer-run-queue-sql'
 import { migrate } from './schema/migrate'
@@ -139,7 +140,8 @@ class OrchestrationDbCore {
     migrate.call(this as unknown as OrchestrationDb)
     migratePairedServerAccessFromAllowances(this.db)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attached schema methods are installed before any DB instance is constructed.
-    installWorkerDockSchema.call(this as unknown as OrchestrationDb)
+    const self = this as unknown as OrchestrationDb
+    installWorkerDockSchema.call(self)
     this.workerDockSources = new WorkerDockSourcePresence(this.db)
     refreshOutstandingDeliveryTrigger(this.db)
     installWorkerTerminalPriorOwnerIndex(this)
@@ -155,8 +157,10 @@ class OrchestrationDbCore {
     installUnreadWorkerReportDispatchesSchema(this.db)
     installOpenBotRequestsSchema(this.db)
     reconcileSettledWorkerDispatches(this.db)
-    createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
-    rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
+    createCoordinatorMailRoutingTrigger.call(self)
+    rememberCurrentRunCoordinatorHandles.call(self)
+    // Reconcile any legacy_direct mail written during a downgrade before legacy workers resume.
+    reconcileTakenOverLegacyCoordinatorMail.call(self)
     installOrchestrationCacheRevisions(this.db)
     installWorkerStatusNotice(
       this.db,

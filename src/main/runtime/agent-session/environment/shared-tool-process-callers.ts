@@ -3,7 +3,11 @@
 // which hands it back to a restarted app. Any other token from a closed chat or an earlier run names
 // no one.
 import { createHash, randomBytes } from 'node:crypto'
-import { BOT_TOOLS_TOKEN_ENV } from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  BOT_TOOLS_TOKEN_ENV,
+  ORCA_AGENT_SESSION_CALLER_TOKEN_ENV,
+  ORCA_AGENT_SESSION_ID_ENV
+} from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   sharedToolProcessSessionEnv,
   type PublishSharedToolProcessSessionEnv
@@ -117,7 +121,15 @@ export class SharedToolProcessSession {
     }
     const { tools } = sharedToolProcessSessionEnv(sealed, kept.token, visualsPrompt)
     const key = hashToken(kept.token)
-    callers.set(key, kept.caller)
+    // Refresh only the process-local caller token so reattached agents regain authority after restart.
+    const freshCallerToken = sealed[ORCA_AGENT_SESSION_CALLER_TOKEN_ENV]
+    const caller =
+      freshCallerToken !== undefined &&
+      kept.caller[ORCA_AGENT_SESSION_ID_ENV] === sealed[ORCA_AGENT_SESSION_ID_ENV]
+        ? { ...kept.caller, [ORCA_AGENT_SESSION_CALLER_TOKEN_ENV]: freshCallerToken }
+        : kept.caller
+    keptCallers.set(chatKey, { ...kept, caller })
+    callers.set(key, caller)
     const session = new SharedToolProcessSession(
       kept.token,
       key,

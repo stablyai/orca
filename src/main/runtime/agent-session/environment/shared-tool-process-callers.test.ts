@@ -1,10 +1,20 @@
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { SharedToolProcessSession, sharedToolProcessCaller } from './shared-tool-process-callers'
+import {
+  deriveAgentSessionCallerToken,
+  verifyAgentSessionCallerToken
+} from './session-caller-token'
+import {
+  SharedToolProcessSession,
+  forgetKeptSharedToolChat,
+  restoreKeptSharedToolCaller,
+  sharedToolProcessCaller
+} from './shared-tool-process-callers'
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
 
 const SEALED = {
   PATH: '/usr/bin',
   ORCA_AGENT_SESSION_ID: 'chat-a',
+  ORCA_AGENT_SESSION_CALLER_TOKEN: 'caller-a-secret',
   ORCA_TERMINAL_HANDLE: 'structworker_a',
   ORCA_BOT_TOOLS_TOKEN: 'bot-a-secret',
   ORCA_STRUCTURED_SESSION: '1',
@@ -42,6 +52,7 @@ describe('SharedToolProcessSession', () => {
     // The shared process's own copy of any chat's identity is unset, and none reaches it.
     expect(tools).toMatchObject({
       ORCA_AGENT_SESSION_ID: null,
+      ORCA_AGENT_SESSION_CALLER_TOKEN: null,
       ORCA_TERMINAL_HANDLE: null,
       ORCA_BOT_TOOLS_TOKEN: null,
       ORCA_STRUCTURED_SESSION: '1',
@@ -50,10 +61,12 @@ describe('SharedToolProcessSession', () => {
       ORCA_ENVIRONMENT: ''
     })
     expect(Object.values(tools)).not.toContain('bot-a-secret')
+    expect(Object.values(tools)).not.toContain('caller-a-secret')
     expect(tools.PATH).toBeUndefined()
     const token = tools.ORCA_AGENT_SESSION_TOOL_TOKEN!
     expect(sharedToolProcessCaller(token)).toEqual({
       ORCA_AGENT_SESSION_ID: 'chat-a',
+      ORCA_AGENT_SESSION_CALLER_TOKEN: 'caller-a-secret',
       ORCA_TERMINAL_HANDLE: 'structworker_a',
       ORCA_BOT_TOOLS_TOKEN: 'bot-a-secret'
     })
@@ -113,5 +126,64 @@ describe('SharedToolProcessSession', () => {
     expect(noVisualsWrites[0].ORCA_CHAT_SCRATCH_DIR).toBeNull()
     expect(noVisualsWrites[0].orcaVisualsPrompt).toBeUndefined()
     noVisuals.end()
+  })
+
+  it('refreshes only ORCA_AGENT_SESSION_CALLER_TOKEN on reattach when the session ID matches', () => {
+    const keptToken = 'kept-tool-token'
+    const chatKey = 'chat-reattach'
+    const staleToken = 'stale-token-from-prior-runtime'
+    const freshToken = deriveAgentSessionCallerToken('chat-a', 'spawn-reattach')
+    const spec = { sharedToolProcess: { publishSessionEnv: async () => async () => {} } }
+    restoreKeptSharedToolCaller(chatKey, {
+      owner: 'owner-a',
+      token: keptToken,
+      caller: {
+        ORCA_AGENT_SESSION_ID: 'chat-a',
+        ORCA_AGENT_SESSION_CALLER_TOKEN: staleToken,
+        ORCA_TERMINAL_HANDLE: 'structworker_a',
+        ORCA_BOT_TOOLS_TOKEN: 'bot-a-secret'
+      }
+    })
+    expect(
+      verifyAgentSessionCallerToken(
+        'chat-a',
+        'spawn-reattach',
+        sharedToolProcessCaller(keptToken)?.ORCA_AGENT_SESSION_CALLER_TOKEN
+      )
+    ).toBe(false)
+
+    const mismatched = SharedToolProcessSession.reattached(
+      spec,
+      {
+        ...SEALED,
+        ORCA_AGENT_SESSION_ID: 'chat-other',
+        ORCA_AGENT_SESSION_CALLER_TOKEN: deriveAgentSessionCallerToken('chat-other', 'spawn-other')
+      },
+      chatKey
+    )!
+    expect(sharedToolProcessCaller(keptToken)?.ORCA_AGENT_SESSION_CALLER_TOKEN).toBe(staleToken)
+
+    const matched = SharedToolProcessSession.reattached(
+      spec,
+      { ...SEALED, ORCA_AGENT_SESSION_CALLER_TOKEN: freshToken },
+      chatKey
+    )!
+    expect(sharedToolProcessCaller(keptToken)).toEqual({
+      ORCA_AGENT_SESSION_ID: 'chat-a',
+      ORCA_AGENT_SESSION_CALLER_TOKEN: freshToken,
+      ORCA_TERMINAL_HANDLE: 'structworker_a',
+      ORCA_BOT_TOOLS_TOKEN: 'bot-a-secret'
+    })
+    expect(
+      verifyAgentSessionCallerToken(
+        'chat-a',
+        'spawn-reattach',
+        sharedToolProcessCaller(keptToken)?.ORCA_AGENT_SESSION_CALLER_TOKEN
+      )
+    ).toBe(true)
+
+    mismatched.end()
+    matched.end()
+    forgetKeptSharedToolChat(chatKey)
   })
 })

@@ -18,4 +18,43 @@ describe('the session a connector call names', () => {
       ).toBeUndefined()
     }
   })
+
+  it('sends sessionCallerToken only on local orchestration calls, not remote calls or non-orchestration calls', () => {
+    const evidence = new OrchestrationRequestEvidence({
+      ORCA_AGENT_SESSION_ID: CHAT,
+      ORCA_AGENT_SESSION_CALLER_TOKEN: 'secret-caller-token'
+    })
+    expect(
+      evidence.envelopeFor('orchestration.runUse', {
+        remote: false,
+        mutation: true,
+        requestId: 'req-1'
+      }).orchestrationCompatibilityEvidence
+    ).toEqual({
+      agentSessionId: CHAT,
+      sessionCallerToken: 'secret-caller-token'
+    })
+    expect(
+      evidence.envelopeFor('orchestration.runUse', {
+        remote: true,
+        mutation: true,
+        requestId: 'req-remote-mut'
+      }).orchestrationCompatibilityEvidence
+    ).toEqual({
+      agentSessionId: CHAT
+    })
+    expect(
+      evidence.envelopeFor('orchestration.taskList', {
+        remote: true,
+        mutation: false,
+        requestId: 'req-2'
+      }).orchestrationCompatibilityEvidence
+    ).toBeUndefined()
+    for (const method of ['connector.act', 'browser.open', 'terminal.create']) {
+      expect(
+        evidence.envelopeFor(method, { remote: false, mutation: true, requestId: undefined })
+          .orchestrationCompatibilityEvidence
+      ).toEqual({ agentSessionId: CHAT })
+    }
+  })
 })

@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  readInjectedAgentSessionCallerToken,
+  readInjectedAgentSessionId
+} from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { readOrchestrationCompatibilityEvidence } from '../../../shared/orchestration/orchestration-compatibility-evidence'
 import {
   BOT_ITEM_READ_METHOD_NAMES,
@@ -14,9 +17,12 @@ export function createOrchestrationCompatibilityEnvelope(
   const evidence = readOrchestrationCompatibilityEvidence(env)
   // Only local environment session ids can identify a session on this host.
   const agentSessionId = readInjectedAgentSessionId(env)
+  const sessionCallerToken = agentSessionId ? readInjectedAgentSessionCallerToken(env) : undefined
   return {
     compatibilityInvocationId: randomUUID(),
-    orchestrationCompatibilityEvidence: agentSessionId ? { ...evidence, agentSessionId } : evidence
+    orchestrationCompatibilityEvidence: agentSessionId
+      ? { ...evidence, agentSessionId, ...(sessionCallerToken ? { sessionCallerToken } : {}) }
+      : evidence
   }
 }
 
@@ -54,14 +60,22 @@ function namesChatCaller(method: string): boolean {
 /** The caller evidence one request carries, read from this process's environment once. */
 export class OrchestrationRequestEvidence {
   private readonly orchestration: RuntimeOrchestrationEnvelope
+  // Never send the local process-bound caller token off-host or on non-orchestration calls.
+  private readonly remoteMutation: RuntimeOrchestrationEnvelope
   // A chat's session id means nothing on another server, so reads there go like a shell's.
   private readonly remoteRead: RuntimeOrchestrationEnvelope
   private readonly chatCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
 
   constructor(env: NodeJS.ProcessEnv) {
     this.orchestration = createOrchestrationCompatibilityEnvelope(env)
-    const { agentSessionId: _session, ...shell } =
+    const { sessionCallerToken: _callerToken, ...withoutCallerToken } =
       this.orchestration.orchestrationCompatibilityEvidence ?? {}
+    this.remoteMutation = {
+      ...this.orchestration,
+      orchestrationCompatibilityEvidence:
+        Object.keys(withoutCallerToken).length > 0 ? withoutCallerToken : undefined
+    }
+    const { agentSessionId: _session, ...shell } = withoutCallerToken
     this.remoteRead = {
       ...this.orchestration,
       orchestrationCompatibilityEvidence: Object.keys(shell).length > 0 ? shell : undefined
@@ -74,7 +88,11 @@ export class OrchestrationRequestEvidence {
     request: { remote: boolean; mutation: boolean; requestId: string | undefined }
   ): RuntimeOrchestrationEnvelope {
     if (method.startsWith('orchestration.')) {
-      const base = request.remote && !request.mutation ? this.remoteRead : this.orchestration
+      const base = request.remote
+        ? request.mutation
+          ? this.remoteMutation
+          : this.remoteRead
+        : this.orchestration
       return {
         ...base,
         compatibilityInvocationId: request.requestId ?? base.compatibilityInvocationId
@@ -83,7 +101,7 @@ export class OrchestrationRequestEvidence {
     // A worker's own terminal or chat names itself, so the terminal it creates closes with it.
     if ((method === 'terminal.create' || method === 'terminal.split') && !request.remote) {
       return {
-        orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
+        orchestrationCompatibilityEvidence: this.remoteMutation.orchestrationCompatibilityEvidence
       }
     }
     // An item read names its chat, or its worker's terminal, so it reaches only what that caller may.

@@ -68,6 +68,13 @@ export function commitLegacyCompatibilityPrincipal(
       )
       .get(params.role, params.runId, dispatchId) as LegacyCompatibilityPrincipalRow | undefined
     if (existing) {
+      if (existing.status === 'revoked') {
+        throw new OrchestrationError(
+          'legacy_read_only',
+          `The ${params.role} compatibility principal has been revoked. No effects were applied.`,
+          { effectsApplied: false }
+        )
+      }
       const same =
         existing.host_scope === params.hostScope &&
         existing.terminal_handle === params.terminalHandle &&
@@ -78,13 +85,6 @@ export function commitLegacyCompatibilityPrincipal(
         throw new OrchestrationError(
           'request_mismatch',
           `The ${params.role} compatibility principal is already committed to different proof.`
-        )
-      }
-      if (existing.status === 'revoked') {
-        throw new OrchestrationError(
-          'legacy_read_only',
-          `The ${params.role} compatibility principal has been revoked. No effects were applied.`,
-          { effectsApplied: false }
         )
       }
       this.db.exec('COMMIT')

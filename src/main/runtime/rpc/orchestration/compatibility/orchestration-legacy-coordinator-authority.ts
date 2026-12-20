@@ -1,7 +1,14 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
-import type { LegacyCompatibilityPrincipalRow } from '../../../orchestration/db/orchestration-records'
+import {
+  hasRunBindingKey,
+  runCoordinatorKey
+} from '../../../orchestration/addressing/orchestration-caller-identity'
+import type {
+  LegacyCompatibilityPrincipalRow,
+  RunRow
+} from '../../../orchestration/db/orchestration-records'
 import type { LegacyCoordinatorAuthorityProof, RpcRequest } from '../../core'
 import {
   resolveAttestedLegacyPrincipal,
@@ -43,7 +50,10 @@ export class LegacyCoordinatorAuthority {
       const run = db.getRun(adoption.adopted_run_id)
       const principal = db.getLegacyCoordinatorPrincipal(adoption.adopted_run_id)
       // An unclaimed adopted Run has no coordinator to fence, including a revoked principal.
-      if (!run?.coordinator_pane_key && principal?.status !== 'committed') {
+      if (
+        (!run || !hasRunBindingKey(runCoordinatorKey(run))) &&
+        principal?.status !== 'committed'
+      ) {
         return undefined
       }
       const caller = this.runtime.verifyOrchestrationCompatibilityCaller(evidence)
@@ -156,13 +166,11 @@ export class LegacyCoordinatorAuthority {
     }
   }
 
-  private bindingMatches(
-    run: { coordinator_handle: string | null; coordinator_pane_key: string | null },
-    candidate: LegacyPrincipalCandidate
-  ): boolean {
+  private bindingMatches(run: RunRow, candidate: LegacyPrincipalCandidate): boolean {
     return (
-      !run.coordinator_pane_key ||
-      (run.coordinator_handle === candidate.terminalHandle &&
+      !hasRunBindingKey(runCoordinatorKey(run)) ||
+      (run.coordinator_pane_key !== null &&
+        run.coordinator_handle === candidate.terminalHandle &&
         equivalentLegacyPaneKey(run.coordinator_pane_key, candidate.paneKey))
     )
   }

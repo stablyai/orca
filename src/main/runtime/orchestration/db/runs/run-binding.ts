@@ -125,7 +125,7 @@ export function bindRun(
       ? this.getLegacyCoordinatorPrincipal(params.runId)
       : undefined
     const retainedCoordinatorHandle =
-      coordinatorPrincipal?.terminal_handle ??
+      (coordinatorPrincipal?.terminal_handle || null) ??
       run.coordinator_handle ??
       this.getUniqueLegacyCoordinatorHandle(params.runId)
     const takeoverAlreadyApplied = Boolean(
@@ -228,8 +228,17 @@ export function bindRun(
         repointUnreadRunMail(this, params.runId)
       }
       if (params.takeoverLegacy || replacesLegacyCoordinator) {
-        this.promoteLegacyCoordinatorMailForTakeover(params.runId, retainedCoordinatorHandle)
+        if (retainedCoordinatorHandle !== null) {
+          this.rememberRunCoordinatorHandle(params.runId, retainedCoordinatorHandle)
+        }
+        this.reconcileTakenOverLegacyCoordinatorMail(params.runId, retainedCoordinatorHandle)
         movedLegacyMail = true
+      } else if (adoptedRun && !provenLegacyBinding) {
+        if (
+          this.reconcileTakenOverLegacyCoordinatorMail(params.runId, retainedCoordinatorHandle) > 0
+        ) {
+          movedLegacyMail = true
+        }
       }
     } else if (previous.orcaSessionId !== coordinator.orcaSessionId) {
       // Same consumer: backfill the session id omitted by an older writer.
@@ -242,6 +251,20 @@ export function bindRun(
            WHERE id = ?`
         )
         .run(coordinator.orcaSessionId, params.runId)
+    }
+    if (!movedLegacyMail && params.takeoverLegacy && adoptedRun) {
+      if (
+        retainedCoordinatorHandle !== null &&
+        this.rememberRunCoordinatorHandle(params.runId, retainedCoordinatorHandle)
+      ) {
+        changed.add(runMailbox).add(retainedCoordinatorHandle)
+      }
+      if (
+        this.reconcileTakenOverLegacyCoordinatorMail(params.runId, retainedCoordinatorHandle) > 0
+      ) {
+        changed.add(runMailbox)
+        movedLegacyMail = true
+      }
     }
     this.db.exec('COMMIT')
   } catch (error) {

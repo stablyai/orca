@@ -1,4 +1,5 @@
 import { readCallerPaneKey } from '../agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { ORCA_AGENT_SESSION_CALLER_TOKEN_ENV } from '../agent-session/lifecycle/launch/agent-session-caller-env'
 
 const MAX_EVIDENCE_FIELD_LENGTH = 4_096
 
@@ -30,15 +31,19 @@ export type OrchestrationCompatibilityEvidence = {
   host?: OrchestrationCompatibilityHostStamp
   /** Injected Orca session identity is authoritative when present; dispatch resolves it and validates any declared handle against it. */
   agentSessionId?: string
+  /** Per-launch HMAC proving a local session RPC originated from the session's live owner process. */
+  sessionCallerToken?: string
 }
 
 const SECRET_KEYS = new Set([
   'launchToken',
+  'sessionCallerToken',
   'connectionIncarnation',
   'attachmentId',
   'compatibilityEvidence',
   'orchestrationCompatibilityEvidence',
   'ORCA_AGENT_LAUNCH_TOKEN',
+  ORCA_AGENT_SESSION_CALLER_TOKEN_ENV,
   ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV,
   ORCHESTRATION_COMPATIBILITY_ATTACHMENT_ENV
 ])
