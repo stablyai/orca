@@ -45,9 +45,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const routes = createBridgeHostRoute({
     opened: options.route,
     refused: routeGrantsIssue !== null,
-    sendInit: () => {
-      sendInit()
-    },
+    sendInit: () => sendInit(),
     onRefused: (issue) => options.onDiagnostic?.({ kind: 'route-update-refused', issue }),
     ...(options.safeAreaInsets === undefined ? {} : { safeAreaInsets: options.safeAreaInsets }),
     ...(options.keyboardInset === undefined ? {} : { keyboardInset: options.keyboardInset }),
@@ -162,6 +160,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     readClientIdentity: () => options.readClientIdentity(),
     serveNative: createNativeVerbServer({
       granted,
+      route: () => routes.current(),
       serveVerb: (verb, params) => options.serveNativeVerb(verb, params)
     })
   })

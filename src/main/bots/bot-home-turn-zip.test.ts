@@ -262,17 +262,21 @@ it('rejects hard-linked outside ZIPs before storing bytes and records a failure 
 })
 
 it.skipIf(process.platform === 'win32')(
-  'rejects no-follow symlink opens and symlinked parent directories before reading bytes',
+  'rejects no-follow symlink opens, internal workspace symlinks, and symlinked parent directories before reading bytes',
   async () => {
     const harness = await createBotHomeZipHarness()
     const outsideDir = join(harness.rig.root, 'outside-dir')
     const outside = join(outsideDir, 'outside-secret.zip')
     const symlinkPath = join(harness.realHome, 'link.zip')
     const symlinkParent = join(harness.realHome, 'escaped')
+    const internalTarget = join(harness.realHome, 'internal-target.zip')
+    const internalSymlink = join(harness.realHome, 'internal-link.zip')
     await mkdir(outsideDir)
     await writeFile(outside, ZIP)
+    await writeFile(internalTarget, ZIP)
     await symlink(outside, symlinkPath)
     await symlink(outsideDir, symlinkParent, 'dir')
+    await symlink(internalTarget, internalSymlink)
     try {
       if (typeof constants.O_NOFOLLOW === 'number') {
         await expect(
@@ -291,6 +295,18 @@ it.skipIf(process.platform === 'win32')(
         )
       )
       expect(await harness.attachmentPath(replyItemId)).toBe(escapedZip)
+
+      const internalTurn = await harness.completeTurnWithPath(internalSymlink)
+      await eventually(async () =>
+        expect(await harness.failureNotice(internalTurn.replyItemId)).toBe(
+          'Could not attach internal-link.zip to this chat.'
+        )
+      )
+      expect(await harness.attachmentPath(internalTurn.replyItemId)).toBe(internalSymlink)
+      const storedEntries = await readdir(
+        join(harness.rig.root, 'agent-session-attachments')
+      ).catch(() => [])
+      expect(storedEntries).toEqual([])
     } finally {
       await harness.dispose()
     }

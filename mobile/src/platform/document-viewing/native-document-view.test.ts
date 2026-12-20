@@ -127,6 +127,7 @@ import { servedHere } from '../../navigation/route-handoff.web'
 import { createNativeFileSharer } from '../file-sharing/native-file-share'
 import { downloadMobileFileMedia } from '../../files/media/mobile-file-media-download'
 import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
+import { createNativeVerbServer } from '../../mobile-web-shell/native-capabilities/bridge-host-native-verbs'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import type { MobileFilePreviewRpcSender } from '../../files/preview/mobile-file-preview-operations'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -463,7 +464,7 @@ it('stages the exact ZIP bytes under the attachment basename for the native shar
   expect(Buffer.concat(fsState.files.get(uri) ?? []).equals(zip)).toBe(true)
 })
 
-it('separates route authorization from shell compatibility across host-area navigation and preview contexts', () => {
+it('separates route authorization from shell compatibility across host-area navigation and preview contexts', async () => {
   const zipAttachment =
     '/profile/agent-session-attachments/12345678-1234-1234-1234-123456789abc/release notes.zip'
   // Shell compatibility is per-route via MOBILE_WEB_SHELL_GRANTS, never globally granted to every page.
@@ -614,4 +615,34 @@ it('separates route authorization from shell compatibility across host-area navi
       })
     ).toMatchObject({ ok: false, refusal: 'invalid-params' })
   }
+
+  // Native server binds attachmentPath to the exact chatAttachment route opened by the shell.
+  let activeRoute: { params?: Readonly<Record<string, string>> } | null = {
+    params: { source: 'chatAttachment', absolutePath: zipAttachment }
+  }
+  const serveVerb = vi.fn(async () => ({}))
+  const serveNative = createNativeVerbServer({
+    granted: chatAttachmentPreviewGranted,
+    route: () => activeRoute,
+    serveVerb
+  })
+  await expect(
+    serveNative('req-1', 'native.file.share', { action: 'open', attachmentPath: zipAttachment })
+  ).resolves.toEqual({ id: 'req-1', ok: true, result: {} })
+  expect(serveVerb).toHaveBeenCalledTimes(1)
+
+  const otherZipAttachment =
+    '/profile/agent-session-attachments/12345678-1234-1234-1234-123456789abc/other.zip'
+  await expect(
+    serveNative('req-2', 'native.file.share', {
+      action: 'open',
+      attachmentPath: otherZipAttachment
+    })
+  ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
+
+  activeRoute = { params: { source: 'worktree', relativePath: 'release notes.zip' } }
+  await expect(
+    serveNative('req-3', 'native.file.share', { action: 'open', attachmentPath: zipAttachment })
+  ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
+  expect(serveVerb).toHaveBeenCalledTimes(1)
 })

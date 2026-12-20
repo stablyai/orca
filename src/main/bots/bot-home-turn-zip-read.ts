@@ -118,14 +118,16 @@ export async function readConfinedBotHomeZip(
   if (!relativePath) {
     return { ok: false, reason: 'failed' }
   }
+  const requestedRelativePath = relativePath.split(/[\\/]/).filter(Boolean).join('/')
   const params = { worktree, relativePath }
   const scope = { botId: bot.id }
   const confined = await confineBotShareFolderRead(runtime, scope, params).catch(() => null)
-  if (!confined?.relativePath) {
+  // Reject internal workspace symlinks instead of following confinement's realpath resolution.
+  if (!confined?.relativePath || confined.relativePath !== requestedRelativePath) {
     return { ok: false, reason: 'failed' }
   }
-  const source = join(confined.realRoot, confined.relativePath)
-  const opened = await openConfinedZipNoFollow(confined.realRoot, confined.relativePath)
+  const source = join(confined.realRoot, requestedRelativePath)
+  const opened = await openConfinedZipNoFollow(confined.realRoot, requestedRelativePath)
   if (!opened) {
     return { ok: false, reason: 'failed' }
   }
@@ -143,7 +145,7 @@ export async function readConfinedBotHomeZip(
     if (
       !current ||
       current.realRoot !== confined.realRoot ||
-      current.relativePath !== confined.relativePath
+      current.relativePath !== requestedRelativePath
     ) {
       return { ok: false, reason: 'failed' }
     }

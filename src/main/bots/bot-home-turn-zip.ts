@@ -4,6 +4,7 @@ import {
   parseAgentJournalItemKey
 } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../shared/agent-session/journal/agent-session-turn-notice'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import {
@@ -20,10 +21,6 @@ import {
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/host/structured-agent-session-provider-child'
-import {
-  removeStructuredAgentSessionOrcaNote,
-  writeStructuredAgentSessionOrcaNote
-} from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { readTurnEndedItems } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botHomeRootOf } from './bot-home-chat-name'
@@ -46,11 +43,15 @@ function zipFailureNoteId(replyItemId: string): string {
 async function recordZipFailure(
   host: ZipHost,
   journal: ZipJournal,
+  epoch: string,
   sessionId: string,
   replyItemId: string,
   zipPath: string,
   reason: ZipFailureReason = 'failed'
 ): Promise<void> {
+  if (journal.cursor().epoch !== epoch) {
+    return
+  }
   const name = basename(zipPath)
   const text =
     reason === 'too-large'
@@ -60,31 +61,49 @@ async function recordZipFailure(
   const existing = await journal.reads.item(
     agentJournalItemKey({ provider: 'orca', clientMessageId })
   )
+  // Re-check after awaiting reads so a concurrent /clear or rewind does not inherit a stale notice.
+  if (journal.cursor().epoch !== epoch) {
+    return
+  }
   if (existing?.body.kind === 'status' && existing.body.text === text) {
     return
   }
-  await writeStructuredAgentSessionOrcaNote(host, sessionId, clientMessageId, {
-    kind: 'status',
-    text,
-    tone: 'notice',
-    presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
-  })
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId },
+    {
+      kind: 'status',
+      text,
+      tone: 'notice',
+      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+    },
+    {
+      fence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
+  )
 }
 
 async function clearZipFailure(
   host: ZipHost,
   journal: ZipJournal,
+  epoch: string,
   sessionId: string,
   replyItemId: string
 ): Promise<void> {
+  if (journal.cursor().epoch !== epoch) {
+    return
+  }
   const clientMessageId = zipFailureNoteId(replyItemId)
   const existing = await journal.reads.item(
     agentJournalItemKey({ provider: 'orca', clientMessageId })
   )
-  if (!existing) {
+  if (!existing || journal.cursor().epoch !== epoch) {
     return
   }
-  await removeStructuredAgentSessionOrcaNote(host, sessionId, clientMessageId)
+  await journal.appendTombstone(
+    { provider: 'orca', clientMessageId },
+    { fence: structuredAgentSessionConversationFence(host.deps.store, sessionId) }
+  )
 }
 
 function markTurnChecked(host: object, key: string): void {
@@ -178,6 +197,7 @@ async function attachBotHomeTurnZipOnce(
     const recorded = await recordZipFailure(
       host,
       journal,
+      epoch,
       sessionId,
       reply.itemId,
       zipPath,
@@ -239,7 +259,7 @@ async function attachBotHomeTurnZipOnce(
           body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: reference }] }
         }
       )
-      const cleared = await clearZipFailure(host, journal, sessionId, reply.itemId).then(
+      const cleared = await clearZipFailure(host, journal, epoch, sessionId, reply.itemId).then(
         () => true,
         () => false
       )
@@ -256,7 +276,7 @@ async function attachBotHomeTurnZipOnce(
             nativeChatAttachmentPaths(entry.text).some(isChatZipAttachmentPath)
         )
       if (alreadyAttached) {
-        const cleared = await clearZipFailure(host, journal, sessionId, reply.itemId).then(
+        const cleared = await clearZipFailure(host, journal, epoch, sessionId, reply.itemId).then(
           () => true,
           () => false
         )
@@ -274,7 +294,7 @@ async function attachBotHomeTurnZipOnce(
       entry.type === 'text' && nativeChatAttachmentPaths(entry.text).some(isChatZipAttachmentPath)
   )
   if (hasStoredZip) {
-    const cleared = await clearZipFailure(host, journal, sessionId, reply.itemId).then(
+    const cleared = await clearZipFailure(host, journal, epoch, sessionId, reply.itemId).then(
       () => true,
       () => false
     )

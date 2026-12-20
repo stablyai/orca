@@ -12,6 +12,7 @@ import {
 
 export type NativeVerbServerDeps = {
   granted: readonly string[]
+  route?: () => { params?: Readonly<Record<string, string>> } | null
   serveVerb: (verb: BridgeNativeVerb, params: unknown) => Promise<unknown>
 }
 
@@ -39,6 +40,25 @@ export function createNativeVerbServer(
         BRIDGE_NATIVE_VERB_REFUSAL_CODES[call.refusal],
         call.detail
       )
+    }
+    // Bind chat-attachment sharing to the exact attachment opened by the shell's preview route.
+    if (
+      call.verb === 'native.file.share' &&
+      typeof call.params === 'object' &&
+      call.params !== null &&
+      'attachmentPath' in call.params &&
+      deps.route
+    ) {
+      const route = deps.route()
+      if (
+        route?.params?.source !== 'chatAttachment' ||
+        route.params.absolutePath !== call.params.attachmentPath
+      ) {
+        throw new BridgeNativeVerbRefusedError(
+          BRIDGE_NATIVE_VERB_REFUSAL_CODES.ungranted,
+          'native.file.share attachmentPath does not match the active chat attachment route'
+        )
+      }
     }
     const answered = await serve(call.verb, call.params)
     // Validate the result before the page renders it; the verb table is an enforced contract.

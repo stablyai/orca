@@ -236,7 +236,7 @@ export function bridgeSessionGrants(
   ownsHostArea: boolean
 ): string[] {
   const scoped =
-    !ownsHostArea && route.params?.source === 'chatAttachment'
+    !ownsHostArea && route.params?.source === 'chatAttachment' && Boolean(route.params.absolutePath)
       ? routeGrants
       : routeGrants.filter((grant) => grant !== BRIDGE_ATTACHMENT_FILE_SHARE_GRANT)
   return [...BRIDGE_SHELL_GRANTS, ...scoped]
