@@ -240,13 +240,15 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
 
   // Pointer events reach target handlers before the compat mousedown, so a mouse/pen
   // press that cancels must be claimed here or transcript/annotation pointer handlers act first.
+  // A session-less press is a new gesture, not a cancelling follow-up: it drops stale ownership.
   const onPointerDown = (event: PointerEvent): void => {
-    if (!session || event.pointerType === 'touch') {
-      return
+    if (session && event.pointerType !== 'touch') {
+      cancelMiddleClickAutoscroll()
+      cancellingButton = event.button
+      consumeCancellingEvent(event, false)
+    } else if (!session && event.pointerType !== 'touch') {
+      cancellingButton = null
     }
-    cancelMiddleClickAutoscroll()
-    cancellingButton = event.button
-    consumeCancellingEvent(event, false)
   }
 
   const onPointerUp = (event: PointerEvent): void => {
@@ -295,10 +297,8 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
 
   // Click/auxclick/contextmenu: cancelling follow-up, or the initiating middle release on auxclick.
   const onClickLike = (event: MouseEvent): void => {
-    if (consumeCancellingEvent(event, event.type !== 'contextmenu')) {
-      return
-    }
-    if (event.type === 'auxclick' && event.button === 1 && session) {
+    const consumed = consumeCancellingEvent(event, event.type !== 'contextmenu')
+    if (!consumed && event.type === 'auxclick' && event.button === 1 && session) {
       event.preventDefault()
       event.stopPropagation()
     }

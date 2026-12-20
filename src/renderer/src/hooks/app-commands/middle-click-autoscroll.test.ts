@@ -133,6 +133,76 @@ describe('cancelling gesture', () => {
     expect(seen).toEqual([])
   })
 
+  it('releases stale right-button cancellation on the next press so a fresh right-click reaches its target', () => {
+    const { button, seen } = setup()
+    for (const type of ['pointerdown', 'pointerup'] as const) {
+      button.addEventListener(type, () => {
+        seen.push(type)
+      })
+    }
+    const firePointer = (type: string, buttonNumber: number): PointerEvent => {
+      const event = new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: buttonNumber,
+        pointerType: 'mouse'
+      })
+      button.dispatchEvent(event)
+      return event
+    }
+
+    // A pointerdown-claimed right press cancels: its compat mousedown and every
+    // follow-up of that gesture stay consumed (no intervening pointerdown).
+    expect(firePointer('pointerdown', 2).defaultPrevented).toBe(true)
+    expect(indicator()).toBeNull()
+    expect(fire(button, 'mousedown', 2).defaultPrevented).toBe(true)
+    expect(fire(button, 'contextmenu', 2).defaultPrevented).toBe(true)
+    expect(firePointer('pointerup', 2).defaultPrevented).toBe(true)
+    expect(fire(button, 'mouseup', 2).defaultPrevented).toBe(true)
+    expect(fire(button, 'auxclick', 2).defaultPrevented).toBe(true)
+    expect(seen).toEqual([])
+
+    // A fresh right press has no session: its pointerdown releases the stale
+    // cancellation, so mousedown/contextmenu reach the target again.
+    expect(firePointer('pointerdown', 2).defaultPrevented).toBe(false)
+    expect(fire(button, 'mousedown', 2).defaultPrevented).toBe(false)
+    expect(fire(button, 'contextmenu', 2).defaultPrevented).toBe(false)
+    expect(firePointer('pointerup', 2).defaultPrevented).toBe(false)
+    expect(fire(button, 'mouseup', 2).defaultPrevented).toBe(false)
+    expect(fire(button, 'auxclick', 2).defaultPrevented).toBe(false)
+    expect(seen).toEqual([
+      'pointerdown',
+      'mousedown',
+      'contextmenu',
+      'pointerup',
+      'mouseup',
+      'auxclick'
+    ])
+  })
+
+  it('releases stale right-button cancellation from a mousedown canceller on the next pointerdown', () => {
+    const { button, seen } = setup()
+
+    expect(fire(button, 'mousedown', 2).defaultPrevented).toBe(true)
+    expect(indicator()).toBeNull()
+    expect(fire(button, 'contextmenu', 2).defaultPrevented).toBe(true)
+    expect(fire(button, 'mouseup', 2).defaultPrevented).toBe(true)
+    expect(fire(button, 'auxclick', 2).defaultPrevented).toBe(true)
+    expect(seen).toEqual([])
+
+    const down = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      pointerType: 'mouse'
+    })
+    button.dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(false)
+    expect(fire(button, 'mousedown', 2).defaultPrevented).toBe(false)
+    expect(fire(button, 'contextmenu', 2).defaultPrevented).toBe(false)
+    expect(seen).toEqual(['mousedown', 'contextmenu'])
+  })
+
   it('keeps the session armed on the initiating middle release, then consumes a cancelling middle press', () => {
     const { scroller, button, seen } = setup()
 
