@@ -90,7 +90,8 @@ async function discoverMarked(
   const probed = await Promise.all(
     paths.map(async (path) => {
       try {
-        return { path, marked: await hasMarker(path, marker), error: null as string | null }
+        const error: string | null = null
+        return { path, marked: await hasMarker(path, marker), error }
       } catch (error) {
         return {
           path,
