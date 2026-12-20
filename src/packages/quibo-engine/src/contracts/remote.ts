@@ -25,7 +25,7 @@ export type Remote<Service> = {
 export type EngineOperations = {
   tickets: Remote<TicketService>
   members: Remote<MemberService>
-  claims: Remote<Omit<ClaimService, 'expired'>>
+  claims: Remote<Omit<ClaimService, 'expired' | 'renew'>>
   machines: Remote<MachineService>
   workflows: Remote<Omit<WorkflowService, 'eligibility'>>
   definitions: Remote<Omit<DefinitionService, 'enabled'>>

@@ -314,6 +314,7 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       return notStarted
     },
 
+    isRunning: (ticketId) => inFlight.has(ticketId),
     async waitingToSync() {
       const [row] = await context.db.query<{ waiting: number }>(
         `SELECT ((SELECT count(DISTINCT change_id) FROM outbox)

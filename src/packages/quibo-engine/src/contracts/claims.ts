@@ -10,6 +10,8 @@ export type ClaimService = {
   claim: (actor: Actor, ticketId: Id, machineId: Id) => Promise<Claim | null>
   /** Throws `claim-lost` once a newer claim number exists. */
   heartbeat: (actor: Actor, ref: ClaimRef) => Promise<Claim>
+  /** Heartbeat that also revives a lapsed lease nobody has claimed over. */
+  renew: (actor: Actor, ref: ClaimRef) => Promise<Claim>
   release: (actor: Actor, ref: ClaimRef) => Promise<void>
   /** Check-before-push. */
   holds: (actor: Actor, ref: ClaimRef) => Promise<boolean>

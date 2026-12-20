@@ -70,7 +70,11 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
 
   /** A `running` ticket nobody heartbeats: queue it again only if no agent can be left. */
   const requeue = async (stale: Ticket) => {
-    if (await context.claims.get(engineActor(), stale.id)) {
+    // Our own run renews a lease that an outage expired, and records its result.
+    if (
+      context.dispatcher.isRunning(stale.id) ||
+      (await context.claims.get(engineActor(), stale.id))
+    ) {
       return
     }
     const ticket = await stillIn(stale)

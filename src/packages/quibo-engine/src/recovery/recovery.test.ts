@@ -16,6 +16,7 @@ import { createMachineService } from '../machines'
 import { createFakeRunner } from '../runner/fake'
 import { createEventStore, createMemberService, createTicketService } from '../tickets'
 import { createWorkflowService } from '../workflows'
+import { createDispatcher } from '../dispatcher'
 import { createRecovery } from '.'
 
 const START = new Date('2026-01-01T00:00:00Z')
@@ -63,6 +64,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('recovery', () => {
     context.machines = createMachineService(context)
     context.workflows = createWorkflowService(context)
     context.runner = createFakeRunner(context)
+    context.dispatcher = createDispatcher(context)
     recovery = createRecovery(context)
   })
 

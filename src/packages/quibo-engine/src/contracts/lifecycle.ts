@@ -5,6 +5,8 @@ export type Dispatcher = {
   start: () => Promise<void>
   /** Claims nothing further; running work finishes. */
   stop: () => Promise<void>
+  /** Whether this engine still has a run open for the ticket. */
+  isRunning: (ticketId: Id) => boolean
   /** "Launch": run this ticket now. Returns why nothing new started, or null. */
   launch: (actor: Actor, ticketId: Id) => Promise<string | null>
   /** Local changes and launches the central database has not received yet. */
