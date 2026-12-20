@@ -17,7 +17,7 @@ export function shortGitHash(hash: string): string {
 
 function commitSubject(message: string): string {
   const newline = message.indexOf('\n')
-  const firstLine = (newline < 0 ? message : message.slice(0, newline)).trim()
+  const firstLine = (newline === -1 ? message : message.slice(0, newline)).trim()
   return firstLine || '(no commit message)'
 }
 
@@ -126,7 +126,9 @@ function takeLeadingShortstat(record: string, previous: GitHistoryItem | undefin
 export function parseGitHistoryLog(stdout: string): GitHistoryItem[] {
   const items: GitHistoryItem[] = []
   for (const rawRecord of iterateNulDelimitedFields(stdout)) {
-    if (!rawRecord) continue
+    if (!rawRecord) {
+      continue
+    }
     const line = rawRecord.startsWith('\n') ? rawRecord.replace(/^\n+/, '') : rawRecord
     const record =
       line.startsWith(' ') || /^[0-9]/.test(line) ? takeLeadingShortstat(line, items.at(-1)) : line

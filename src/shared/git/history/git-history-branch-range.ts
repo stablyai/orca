@@ -57,6 +57,10 @@ export async function resolveBranchRange(
         unpushedIds: null
       }
     }
+    // Excluding HEAD leaves nothing.
+    if (headOid === upstreamOid) {
+      return { range: { baseRef, ahead, behind, unpushed: 0 }, unpushedIds: new Set<string>() }
+    }
     // Bounded by the branch's own commits, since the base is excluded too.
     const unpushedOut = await git(['rev-list', headOid, `^${upstreamOid}`, `^${baseOid}`], cwd)
     const unpushedIds = new Set(unpushedOut.stdout.split(/\s+/).filter(Boolean))

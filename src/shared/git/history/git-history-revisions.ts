@@ -2,7 +2,16 @@ import type { GitHistoryExecutor, GitHistoryItemRef, GitHistoryRefs } from './gi
 import { gitHistoryRefFromFullName } from './git-history-log-parser'
 
 export function isGitHistoryRefName(name: string): boolean {
-  return /^refs\/(heads|remotes|tags)\/[^\s~^:?*[\\]+$/.test(name) && !/[\x00-\x1f\x7f]/.test(name)
+  if (!/^refs\/(heads|remotes|tags)\/[^\s~^:?*[\\]+$/.test(name)) {
+    return false
+  }
+  for (let i = 0; i < name.length; i++) {
+    const code = name.charCodeAt(i)
+    if (code <= 32 || code === 127) {
+      return false
+    }
+  }
+  return true
 }
 
 export function validateHistoryRefs(refs: GitHistoryRefs): void {
@@ -37,9 +46,13 @@ export async function loadGitHistoryRefs(
     const end = stdout.indexOf('\0\n', start)
     const row = stdout.slice(start, end === -1 ? stdout.length : end).split('\0')
     start = end === -1 ? stdout.length : end + 2
-    if (row[4] || !row[5] || (search && !row[5].toLowerCase().includes(search))) continue
+    if (row[4] || !row[5] || (search && !row[5].toLowerCase().includes(search))) {
+      continue
+    }
     rows.push(row)
-    if (row[3] === 'tag') nested.add(row[0]!)
+    if (row[3] === 'tag') {
+      nested.add(row[0]!)
+    }
   }
   const peeled = new Map<string, string>()
   if (nested.size) {
