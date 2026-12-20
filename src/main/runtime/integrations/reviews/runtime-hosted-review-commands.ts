@@ -217,9 +217,8 @@ export class RuntimeHostedReviewCommands {
       linkedGiteaPR: args.linkedGiteaPR ?? null,
       ...executionOptions
     })
-    const review = read.review
-    if (review?.provider === 'github') {
-      this.deps.recordCreated(repo.id, review.number, review.url)
+    if (read.review?.provider === 'github') {
+      this.deps.recordCreated(repo.id, read.review.number, read.review.url)
     }
     return hostedReviewForBranchReply(read, args.reportReadOutcome)
   }
