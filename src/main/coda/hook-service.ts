@@ -233,23 +233,19 @@ export class CodaHookService {
         }
       }
       // A skipped malformed event is user data we did not install into, so the install is incomplete.
-      const incompleteEvents = [...edited.userOwnedEvents, ...edited.skippedMalformedEvents]
+      // Preserved user-owned handlers are informational: every managed hook was installed.
+      const detailParts = [
+        edited.userOwnedEvents.length > 0 &&
+          `User-owned hooks kept for events: ${edited.userOwnedEvents.join(', ')}`,
+        edited.skippedMalformedEvents.length > 0 &&
+          `Malformed events skipped: ${edited.skippedMalformedEvents.join(', ')}`
+      ].filter(Boolean)
       return {
         agent: 'coda',
-        state: incompleteEvents.length > 0 ? 'partial' : 'installed',
+        state: edited.skippedMalformedEvents.length > 0 ? 'partial' : 'installed',
         configPath: remoteConfigPath,
         managedHooksPresent: true,
-        detail:
-          incompleteEvents.length > 0
-            ? [
-                edited.userOwnedEvents.length > 0 &&
-                  `User-owned hooks kept for events: ${edited.userOwnedEvents.join(', ')}`,
-                edited.skippedMalformedEvents.length > 0 &&
-                  `Malformed events skipped: ${edited.skippedMalformedEvents.join(', ')}`
-              ]
-                .filter(Boolean)
-                .join('; ')
-            : null
+        detail: detailParts.length > 0 ? detailParts.join('; ') : null
       }
     } catch (error) {
       return {

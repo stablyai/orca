@@ -38,14 +38,20 @@ export function normalizeCodaEvent(
 
   // The POSIX script backgrounds PreToolUse, so a delayed request can arrive
   // after the same turn's Stop and would replace done with working. Track the
-  // newest turn per pane and drop detached tool events from closed turns.
+  // newest turn per pane and drop detached tool events from closed turns. A
+  // turn we never observed (listener restart) stays open: the surviving Coda
+  // process keeps sending tool events and Stop still closes the turn.
   const sessionId = readString(hookPayload, 'session_id')
   if (eventName === 'UserPromptSubmit') {
     state.codaActiveTurnByPaneKey.set(paneKey, sessionId ? { sessionId } : {})
   } else if (eventName === 'Stop' || eventName === 'SessionEnd') {
-    state.codaActiveTurnByPaneKey.delete(paneKey)
-  } else if (!state.codaActiveTurnByPaneKey.has(paneKey)) {
-    return null
+    const observed = state.codaActiveTurnByPaneKey.get(paneKey)
+    state.codaActiveTurnByPaneKey.set(paneKey, { ...observed, closed: true })
+  } else {
+    const turn = state.codaActiveTurnByPaneKey.get(paneKey)
+    if (turn?.closed) {
+      return null
+    }
   }
 
   const resetOnNewTurn = isNewTurnEvent('coda', eventName)

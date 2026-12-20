@@ -114,7 +114,7 @@ export type HookListenerState = {
   codaActiveTurnByPaneKey: Map<string, CodaActiveTurn>
 }
 
-export type CodaActiveTurn = { sessionId?: string }
+export type CodaActiveTurn = { sessionId?: string; closed?: boolean }
 
 export type GrokActiveTurn = { promptId?: string; sessionId?: string }
 

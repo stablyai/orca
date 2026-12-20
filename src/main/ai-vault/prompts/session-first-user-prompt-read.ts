@@ -86,7 +86,8 @@ async function parseSessionForFullFirstUserPrompt(args: {
     agent === 'opencode2' ||
     agent === 'zcode' ||
     agent === 'hermes' ||
-    agent === 'devin'
+    agent === 'devin' ||
+    agent === 'coda'
   ) {
     // Legacy OpenCode JSON and Devin exports use the file parser, even with a session ID.
     const sqlite =

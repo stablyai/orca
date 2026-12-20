@@ -10,9 +10,12 @@ export function installCodaSessionTitleWatcher(core: DesktopCore, store: Store):
       agentHookServer.getProviderSessionSourceRowsForSessionId(sessionId),
     getWorktreeMeta: (worktreeId) => store.getWorktreeMeta(worktreeId),
     setWorktreeMeta: (target, meta) => store.setWorktreeMeta(target, meta),
-    notifyWorktreesChanged: (repoId) =>
+    notifyWorktreesChanged: (repoId) => {
+      // Readers must not serve the stale resolved-worktree snapshot for the new title.
+      core.runtime?.invalidateResolvedWorktreeCache()
       // Metadata-only update: the full desktop path without Git-scan invalidation.
-      core.runtime?.notifyWorktreesChanged(repoId, { invalidateGitScans: false }),
+      core.runtime?.notifyWorktreesChanged(repoId, { invalidateGitScans: false })
+    },
     getFolderWorkspace: (folderWorkspaceId) => store.getFolderWorkspace?.(folderWorkspaceId),
     updateFolderWorkspace: (folderWorkspaceId, meta) =>
       store.updateFolderWorkspace?.(folderWorkspaceId, meta),

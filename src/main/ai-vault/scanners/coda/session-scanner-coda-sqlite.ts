@@ -241,17 +241,35 @@ export function parseCodaSqliteSession(args: {
         return null
       }
       const includeTools = Boolean(args.messages?.active)
-      const rows = readCodaRows(
-        db,
-        `SELECT id, role, content, created_at, application_position
-         FROM messages WHERE session_id = ? ORDER BY application_position ASC, created_at ASC
-         LIMIT ?`,
-        [args.sessionId, includeTools ? OPENCODE_CAPTURE_RECORD_LIMIT + 1 : 50]
+      const totalRow = asRecord(
+        db
+          .prepare(
+            `SELECT COUNT(*) AS total FROM messages
+             WHERE session_id = ? AND role IN ('user', 'assistant')`
+          )
+          .get(args.sessionId)
       )
+      const totalMessages = totalRow && typeof totalRow.total === 'number' ? totalRow.total : 0
+      const rows = includeTools
+        ? readCodaRows(
+            db,
+            `SELECT id, role, content, created_at, application_position
+             FROM messages WHERE session_id = ? ORDER BY application_position ASC, created_at ASC
+             LIMIT ?`,
+            [args.sessionId, OPENCODE_CAPTURE_RECORD_LIMIT + 1]
+          )
+        : readCodaRows(
+            db,
+            `SELECT id, role, content, created_at, application_position
+             FROM messages WHERE session_id = ?
+             ORDER BY application_position DESC, created_at DESC
+             LIMIT 12`,
+            [args.sessionId]
+          )
       if (includeTools && rows.length > OPENCODE_CAPTURE_RECORD_LIMIT) {
         throw new Error('Coda transcript exceeds capture limits; no partial read was published')
       }
-      const shown = includeTools ? rows : rows.slice(-12)
+      const shown = includeTools ? rows : rows.toReversed()
       const accumulator = createAccumulator({
         agent: 'coda',
         file: {
@@ -278,7 +296,8 @@ export function parseCodaSqliteSession(args: {
       for (const row of shown) {
         consumeCodaRow(accumulator, row)
       }
-      if (!includeTools && rows.length > shown.length) {
+      accumulator.messageCount = totalMessages
+      if (!includeTools && totalMessages > shown.length) {
         accumulator.previewMessagesTruncated = true
       }
       return finalizeSession(accumulator, args.platform)

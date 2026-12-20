@@ -10,9 +10,10 @@ export function codaDatabaseDiscoveries(
   limit: number,
   issues: AiVaultScanIssue[]
 ): Promise<SessionFileDiscovery>[] {
+  const codaHome = process.env.CODA_HOME?.trim() || join(homedir(), '.coda')
   const paths = options.codaDbPath
     ? [options.codaDbPath]
-    : [homedir(), ...wslHomeDirs].map((home) => join(home, '.coda', 'coda.db'))
+    : [join(codaHome, 'coda.db'), ...wslHomeDirs.map((home) => join(home, '.coda', 'coda.db'))]
   return paths.map((dbPath) =>
     discoverStandaloneSqliteSessions('coda', dbPath, options, limit, issues)
   )
