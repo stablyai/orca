@@ -47,7 +47,13 @@ export async function syncDelegatedPhoneGrants(
   // Runs once the server can mint phones, before the sync that may mint one goes out.
   beforeSync: () => Promise<void> = async () => {}
 ): Promise<DelegatedPhoneGrants> {
-  const status = await hosts.call(host, 'status.get', undefined)
+  // Both calls are held to the pairing the link resolved: a re-pair between the probe and the
+  // roster refuses the roster instead of sending it with the successor's credentials.
+  const pinned =
+    host.pairingRevision === undefined
+      ? {}
+      : { expected: { pairingRevision: host.pairingRevision, runtimeId: null } }
+  const status = await hosts.call(host, 'status.get', undefined, pinned)
   if (!status.ok) {
     throw new RemoteRuntimeClientError('remote_runtime_unavailable', status.error.message)
   }
@@ -73,7 +79,7 @@ export async function syncDelegatedPhoneGrants(
     },
     // This desktop's own bookkeeping, run on every link open and client exit: never a person's call,
     // so it neither resets a status probe's wake allowance nor holds the host awake (E9).
-    { background: true }
+    { background: true, ...pinned }
   )
   if (!response.ok) {
     throw new RemoteRuntimeClientError('remote_runtime_unavailable', response.error.message)

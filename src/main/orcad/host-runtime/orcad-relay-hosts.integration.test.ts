@@ -9,7 +9,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   addEnvironmentFromPairingCode,
-  removeEnvironment
+  removeEnvironment,
+  updateEnvironmentFromPairingCode
 } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   encodePairingOffer,
@@ -255,5 +256,56 @@ describe('a headless hub relays its phones to the servers it saved', () => {
     expect(
       namesakeServer['deviceRegistry']!.listDevices().filter((device) => device.parentDeviceId)
     ).toEqual([])
+  })
+
+  it('never sends a roster to the successor of a server paired again during the sync', async () => {
+    const first = await startServer()
+    const successor = await startServer()
+    const offerFrom = (server: OrcaRuntimeRpcServer) => {
+      const offer = server.createPairingOffer({
+        address: '127.0.0.1',
+        name: 'Hub',
+        scope: 'runtime'
+      })
+      if (!offer.available) {
+        throw new Error('pairing unavailable')
+      }
+      return offer.pairingUrl
+    }
+    const registry = mkdtempSync(join(tmpdir(), 'orcad-relay-registry-'))
+    const saved = await addEnvironmentFromPairingCode(registry, {
+      name: 'Build box',
+      pairingCode: offerFrom(first)
+    })
+    cleanups.push(() => closeRemoteRuntimeRequestConnection(saved.id))
+    const hosts = {
+      ...createPairedServerRelayHosts({
+        userDataPath: registry,
+        listRelayable: async () => [],
+        findRelayable: async (id) =>
+          id === saved.id ? { environment: saved, reach: null } : undefined
+      }),
+      hostsBrowserPage: () => false,
+      onEnvironmentRetired: () => () => {}
+    }
+    const host = (await hosts.resolve(saved.id))!
+    const outcome = await syncDelegatedPhoneGrants(
+      hosts,
+      host,
+      [{ phoneKey: 'phone-1', name: 'Pixel' }],
+      // The same saved id paired again, to another server, while the sync's bookkeeping ran.
+      async () =>
+        void (await updateEnvironmentFromPairingCode(registry, saved.id, {
+          pairingCode: offerFrom(successor)
+        }))
+    ).then(
+      () => 'synced',
+      (error: Error) => error.message
+    )
+    expect(outcome).not.toBe('synced')
+    const children = (server: OrcaRuntimeRpcServer) =>
+      server['deviceRegistry']!.listDevices().filter((device) => device.parentDeviceId)
+    expect(children(successor)).toEqual([])
+    expect(children(first)).toEqual([])
   })
 })
