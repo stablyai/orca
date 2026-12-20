@@ -155,11 +155,17 @@ class SnapshotTest(unittest.TestCase):
         self.assertNotIn(field.value, "\n".join(lines))
 
     def test_row_includes_depth_limit_and_later_sibling_without_descending_into_link(self):
-        link = node("link", "Edge")
-        # A named link is a rendering leaf. The snippet walk must also stop here at depth 3.
+        link = node("link", "Edge", node("label", "Inside"))
+        sibling = node("label", "Next")
+        # Only the snippet walk sees the child of a named link, here at depth 3.
+        shallow = node("row", "", node("image", "", link), sibling)
+        _, shallow_lines, _ = runtime.render_accessibility_tree(shallow, [])
+        self.assertEqual(shallow_lines[0], "0 row, Text: Edge Inside Next")
+
+        # Move the link to depth 3. Enumerating its children must now be unnecessary.
         del link.get_child_count
         branch = node("image", "", link, node("image", "", node("label", "Deeper")))
-        row = node("row", "", node("image", "", branch), node("label", "Next"))
+        row = node("row", "", node("image", "", branch), sibling)
         records, lines, _ = runtime.render_accessibility_tree(row, [])
         self.assertEqual(lines[0], "0 row, Text: Edge Next")
         self.assertIn("Deeper", [item["name"] for item in records])
