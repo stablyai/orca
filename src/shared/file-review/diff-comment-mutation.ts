@@ -3,8 +3,25 @@ import { withAlso } from '../ai-review/ai-review-note-merge'
 
 export type DiffCommentDeliverySnapshot = Pick<
   DiffComment,
-  'body' | 'filePath' | 'id' | 'lineNumber' | 'selectedText' | 'source' | 'startLine' | 'updatedAt'
+  | 'aiReview'
+  | 'body'
+  | 'filePath'
+  | 'id'
+  | 'lineNumber'
+  | 'selectedText'
+  | 'source'
+  | 'startLine'
+  | 'updatedAt'
 >
+
+// Key order differs once a tag has crossed a schema, so tags compare by sorted keys.
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, inner: unknown) =>
+    inner && typeof inner === 'object' && !Array.isArray(inner)
+      ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : inner
+  )
+}
 
 /** Mutation-only snapshot; never persisted with workspace metadata. */
 export type DiffCommentBaseMutation = {
@@ -14,7 +31,7 @@ export type DiffCommentBaseMutation = {
   keepStoredReviewTags?: true
 }
 
-export function matchesDeliveredDiffComment(
+function sameNoteText(
   comment: DiffCommentDeliverySnapshot,
   snapshot: DiffCommentDeliverySnapshot
 ): boolean {
@@ -27,6 +44,19 @@ export function matchesDeliveredDiffComment(
     comment.selectedText === snapshot.selectedText &&
     comment.source === snapshot.source &&
     comment.updatedAt === snapshot.updatedAt
+  )
+}
+
+export function matchesDeliveredDiffComment(
+  comment: DiffCommentDeliverySnapshot,
+  snapshot: DiffCommentDeliverySnapshot
+): boolean {
+  // The sent text includes the review tag, so a reviewer that joined since makes it another note.
+  // Older clients send no tag and keep matching as before.
+  return (
+    sameNoteText(comment, snapshot) &&
+    (snapshot.aiReview === undefined ||
+      stableJson(comment.aiReview) === stableJson(snapshot.aiReview))
   )
 }
 
@@ -166,11 +196,7 @@ export function mergeDiffCommentMutation(
         ? [comment]
         : []
     }
-    if (
-      editedSinceBase &&
-      after.updatedAt === before.updatedAt &&
-      !matchesDeliveredDiffComment(after, before)
-    ) {
+    if (editedSinceBase && after.updatedAt === before.updatedAt && !sameNoteText(after, before)) {
       return [comment]
     }
     const beforeJson = JSON.stringify(before)

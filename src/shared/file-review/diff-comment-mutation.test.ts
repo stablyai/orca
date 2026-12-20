@@ -71,4 +71,24 @@ describe('mergeDiffCommentMutation', () => {
     })
     expect(written).toEqual([note({ body: 'edited', aiReview: tag }), note({ id: 'new' })])
   })
+
+  it('keeps a delivered note a reviewer joined after it was captured for sending', () => {
+    const tag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't'
+    } as const
+    const captured = note({ aiReview: tag })
+    const joined = note({
+      aiReview: {
+        ...tag,
+        also: [{ reviewerId: 'y', reviewerLabel: 'Y', severity: 'nit', title: 'u', body: 'b' }]
+      }
+    })
+    const write = { deliveredDiffCommentSnapshots: [captured] }
+    expect(applyDiffCommentWrite([joined], write)).toEqual([joined])
+    expect(applyDiffCommentWrite([captured], write)).toEqual([])
+  })
 })
