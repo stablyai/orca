@@ -315,10 +315,13 @@ export function buildPtyHostEnv(
       ? getWslCliCommandName(opts.isPackaged)
       : resolveTerminalBrowserCommand(cliLauncher)
   }
-  // Browser-relayed and SSH-managed headless hosts both have viewers on another machine.
+  // Browser-relayed, headless, and paired desktop hosts can all have viewers on another machine (#74772).
   applyRemoteViewerClipboardEnv(baseEnv, {
     launchAgent: opts.launchAgent,
-    viewerIsRemote: opts.routeBrowserOpensToClient === true
+    viewerIsRemote: opts.routeBrowserOpensToClient === true,
+    hasPairedRemoteClients: opts.hasPairedRemoteClients,
+    hostAllowsOsc52Clipboard: opts.hostAllowsOsc52Clipboard,
+    shellPath: opts.shellPath
   })
 
   // Scrub after prepends: sparse daemon env may make them reread unsanitized ambient PATH.

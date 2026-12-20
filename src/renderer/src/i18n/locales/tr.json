@@ -3196,6 +3196,8 @@
         "notSetUp": "Kurulmadı",
         "manage": "Yönet",
         "setUp": "Kur",
+        "saveFailed": "Sağlayıcı ayarları kaydedilemedi. Tekrar deneyin.",
+        "disconnectFailed": "Sağlayıcı bağlantısı kesilemedi. Tekrar deneyin.",
         "cloudSandboxesConnect": "Bulut sanal alanları:"
       },
       "env": {
@@ -3371,6 +3373,7 @@
           "disableTitle": "Standart çalışma zamanına dönmek için yeniden başlatın",
           "readyTitle": "Bun AOT çalışma zamanı hazır",
           "downloadTitle": "Bun AOT çalışma zamanı indiriliyor",
+          "pausedTitle": "Bun AOT çalışma zamanı duraklatıldı",
           "disableDesc": "Orca yeniden başlatıldığında standart Electron yardımcı çalışma zamanına geri dönecektir.",
           "readyDesc": "Arka plan yardımcılarını derlenmiş Bun AOT çalışma zamanıyla başlatmak için Orca'yı yeniden başlatın.",
           "downloadDesc": "Makineniz için yerel Bun AOT yardımcı ikili dosyası indiriliyor. Standart çalışma zamanında kalmak için istediğiniz zaman iptal edebilirsiniz."
@@ -3383,6 +3386,10 @@
         "later": "Daha sonra yeniden başlat",
         "escapeHatch": "İptal et ve standart çalışma zamanını kullan",
         "retry": "İndirmeyi yeniden dene",
+        "bundledCopy": "Arka plan yardımcılarını daha hızlı başlatmak ve daha az bellek kullanmak için pakete dahil olan yerel Bun AOT çalışma zamanını kullanın. Uygulamak için yeniden başlatın. Electron'a dönmek için kapatın.",
+        "killSwitched": "Uzaktan uygulanan bir güvenlik ilkesi nedeniyle geçici olarak duraklatıldı. Orca standart Electron çalışma zamanını kullanacak.",
+        "disabledAfterFailure": "Bir yardımcı işlem başlatılamadığı için bu sürümde otomatik olarak duraklatıldı. Yeniden denemek için tekrar açın.",
+        "stayOnStandard": "Standart çalışma zamanını kullanmaya devam et",
         "kw": {
           "bun": "bun",
           "aot": "aot",
@@ -15065,6 +15072,10 @@
           "plainClickLabel": "Düz tıklama",
           "plainClickDescriptionV2": "Tıklamanın ne yapacağını seçin. Cmd/Ctrl+tıklama bağlantıyı her zaman doğrudan açar.",
           "plainClickAriaLabelV2": "Düz tıklama bağlantı davranışı",
+          "requireCmdClickForFilesLabel": "Dosyaları açmak için ⌘+tıklamayı zorunlu kıl",
+          "requireCtrlClickForFilesLabel": "Dosyaları açmak için Ctrl+tıklamayı zorunlu kıl",
+          "plainClickNoneWebLinkHintMac": "Terminaldeki web bağlantıları için de ⌘+tıklama gerekir. Sohbetlerdeki web bağlantıları tek tıklamayla açılmaya devam eder.",
+          "plainClickNoneWebLinkHintNonMac": "Terminaldeki web bağlantıları için de Ctrl+tıklama gerekir. Sohbetlerdeki web bağlantıları tek tıklamayla açılmaya devam eder.",
           "middleClickLabel": "Orta tık",
           "middleClickDescription": "Tespit edilen bir terminal URL'sinde fare tekerleği tıklamasının ne yapacağını seçin.",
           "middleClickAriaLabel": "Orta tık",
@@ -25580,7 +25591,8 @@
           "botWorkActiveBlocker": "Botun işi sürüyor",
           "botWorkspaceSharedBlocker": "Bir bot için gerekli",
           "botStorageUnverifiedBlocker": "Bot durumu doğrulanmadı",
-          "openPrBlocker": "Açık pull request"
+          "openPrBlocker": "Açık pull request",
+          "wslStoppedBlocker": "WSL dağıtımı kullanılamıyor"
         },
         "confirm": {
           "title_one": "{{count}} çalışma alanı silinsin mi?",
@@ -25614,7 +25626,8 @@
           "uncommittedFiles_one": "{{count}} commit edilmemiş dosya",
           "uncommittedFiles_other": "{{count}} commit edilmemiş dosya",
           "couldntCheck": "Değişiklikler kontrol edilemedi",
-          "unreachableReconnectOnly": "{{host}} ile bağlantı kurulamıyor. Silmek için yeniden bağlanın."
+          "unreachableReconnectOnly": "{{host}} ile bağlantı kurulamıyor. Silmek için yeniden bağlanın.",
+          "wslStopped": "WSL dağıtımı kullanılamadığı sürece Git durumu kontrol edilemez."
         },
         "group": {
           "nothingLocal": "Yerel bir şey yok"
@@ -31670,7 +31683,6 @@
         "place": "{{index}} / {{total}}",
         "deleted": "Bu öğe silindi.",
         "loading": "Öğe yükleniyor…",
-        "subWhere": "Öğe {{number}} · {{chat}}",
         "moreLinks": "{{count}} bağlantı daha"
       },
       "activity": {
@@ -36042,5 +36054,9 @@
     "agentIcon": "Ajan simgesi",
     "timestamp": "Son etkinlik zamanı",
     "status": "Durum göstergesi"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL dağıtımı '{{distro}}' çalışmıyor.",
+    "startAndRetry": "Başlat ve yeniden dene"
   }
 }

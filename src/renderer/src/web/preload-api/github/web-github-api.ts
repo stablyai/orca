@@ -25,11 +25,10 @@ export function createGitHubApi(): WebGitHubApi {
     callRuntimeResult<Result>(method, mapRepoPathArg(args))
   const githubApi = {
     viewer: () => Promise.resolve(null),
-    repoSlug: ({ wakeWslDistro: _wake, ...args }) =>
-      route<WebGitHubResult<'repoSlug'>>(GITHUB_WEB_RPC_METHODS.repoSlug, args),
+    repoSlug: (args) => route<WebGitHubResult<'repoSlug'>>(GITHUB_WEB_RPC_METHODS.repoSlug, args),
     repoUpstream: (args) =>
       route<WebGitHubResult<'repoUpstream'>>(GITHUB_WEB_RPC_METHODS.repoUpstream, args),
-    prForBranch: ({ wakeWslDistro: _wake, ...args }) =>
+    prForBranch: (args) =>
       route<WebGitHubResult<'prForBranch'>>(GITHUB_WEB_RPC_METHODS.prForBranch, args),
     refreshPRNow: async ({ candidate, reason, userRefresh }) => {
       const acceptMergedFallbackPR = shouldAcceptMergedFallbackPR(candidate)
@@ -43,6 +42,7 @@ export function createGitHubApi(): WebGitHubApi {
         currentHeadOid: candidate.currentHeadOid ?? null,
         ...(reason ? { reason } : {}),
         ...(userRefresh === true ? { userRefresh: true } : {}),
+        ...(reason === 'manual' ? { wakeWslDistro: true } : {}),
         ...(acceptMergedFallbackPR ? { acceptMergedFallbackPR: true } : {})
       })
       return pr
@@ -85,18 +85,17 @@ export function createGitHubApi(): WebGitHubApi {
       route<WebGitHubResult<'listIssues'>>(GITHUB_WEB_RPC_METHODS.listIssues, args),
     createIssue: (args) =>
       route<WebGitHubResult<'createIssue'>>(GITHUB_WEB_RPC_METHODS.createIssue, args),
-    countWorkItems: ({ wakeWslDistro: _wake, ...args }) =>
+    // The host honors a user act's wake for these reads (E9); older hosts drop it.
+    countWorkItems: (args) =>
       route<WebGitHubResult<'countWorkItems'>>(GITHUB_WEB_RPC_METHODS.countWorkItems, args),
-    listWorkItems: ({ wakeWslDistro: _wake, ...args }) =>
+    listWorkItems: (args) =>
       route<WebGitHubResult<'listWorkItems'>>(GITHUB_WEB_RPC_METHODS.listWorkItems, args),
-    // The host gates its own WSL reads; the wake hint is for local IPC only.
-    prChecks: ({ wakeWslDistro: _wake, ...args }) =>
-      route<WebGitHubResult<'prChecks'>>(GITHUB_WEB_RPC_METHODS.prChecks, args),
-    prCheckDetails: ({ wakeWslDistro: _wake, ...args }) =>
+    prChecks: (args) => route<WebGitHubResult<'prChecks'>>(GITHUB_WEB_RPC_METHODS.prChecks, args),
+    prCheckDetails: (args) =>
       route<WebGitHubResult<'prCheckDetails'>>(GITHUB_WEB_RPC_METHODS.prCheckDetails, args),
     rerunPRChecks: (args) =>
       route<WebGitHubResult<'rerunPRChecks'>>(GITHUB_WEB_RPC_METHODS.rerunPRChecks, args),
-    prComments: ({ wakeWslDistro: _wake, ...args }) =>
+    prComments: (args) =>
       route<WebGitHubResult<'prComments'>>(GITHUB_WEB_RPC_METHODS.prComments, args),
     setPRCommentReaction: (args) =>
       route<WebGitHubResult<'setPRCommentReaction'>>(
