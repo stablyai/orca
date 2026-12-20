@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TEST_DSN_ENV, type Actor, type ClaimService, type EngineContext } from '../contracts'
 import { createDatabase } from '../db'
+import { createMachineService } from '../machines'
 import { setTicketStatusWhileClaimed } from '../dispatcher/ticket-status'
 import {
   createTemporaryDatabase,
@@ -80,6 +81,22 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims on the central database', ()
     expect(await copy()).toEqual([{ lease_id: mine.leaseId }])
     await a.claims.release(owner, mine)
     expect(await copy()).toEqual([])
+  })
+
+  it('keeps "run agents" off when central turned it off, until the machine sets it again', async () => {
+    await a.db.query(
+      `INSERT INTO machines (id, owner_id, name, kind, run_agents)
+       VALUES ('c', 'owner', 'C', 'computer', true)`
+    )
+    const asC = () => a.claims.claim(owner, ticketId, 'c')
+    await a.claims.release(owner, (await asC())!)
+    await central.db.query(`UPDATE machines SET run_agents = false WHERE id = 'c'`)
+    await expect(asC()).rejects.toMatchObject({ code: 'forbidden' })
+
+    const machines = createMachineService(a)
+    await machines.setRunAgents(owner, 'c', false)
+    await machines.setRunAgents(owner, 'c', true)
+    expect(await asC()).not.toBeNull()
   })
 
   it('leases by central time and fences the machine that lost the claim', async () => {
