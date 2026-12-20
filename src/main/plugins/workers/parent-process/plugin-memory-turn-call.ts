@@ -3,6 +3,7 @@ import {
   WORKER_METHODS,
   type PluginMemoryTurnResult
 } from '../../../../shared/plugins/workers/plugin-host-protocol'
+import type { BotMemoryChatScope } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
 
 type SendWorkerRequest = (
   method: string,
@@ -16,11 +17,12 @@ export async function requestPluginMemoryTurn(
   phase: 'beforeTurn' | 'afterTurn',
   botId: string,
   text: string,
-  timeoutMs: number
+  timeoutMs: number,
+  chatScope?: BotMemoryChatScope
 ): Promise<PluginMemoryTurnResult> {
   const raw = await send(
     WORKER_METHODS.memoryTurn,
-    { phase, botId, text },
+    { phase, botId, text, ...chatScope },
     timeoutMs,
     WORKER_METHODS.memoryTurn
   )

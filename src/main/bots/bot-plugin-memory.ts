@@ -13,6 +13,12 @@ import { getPluginServiceForRpc } from '../runtime/rpc/methods/plugins/plugin-rp
 import { isUntaggedUserMessage } from './bot-turn-rows'
 import type { BotTurnContext } from './bot-turn-context-types'
 import { createMemoryRetainer, type RetainResult } from './bot-plugin-memory-retains'
+import {
+  botMemoryChatScopeAllowsProvider,
+  providerSupportsSharedChannelIsolation,
+  unknownBotMemoryChatScope,
+  type BotMemoryChatScope
+} from '../../shared/bots/bot-memory-chat-scope'
 
 function privateMemoryText(message: AgentJournalMessageItem): string | null {
   if (
@@ -32,13 +38,29 @@ function privateMemoryText(message: AgentJournalMessageItem): string | null {
   return text ? sliceAtCodeUnitLimit(redactSecretLike(text), 8000) : null
 }
 
-function privateProvider(bot: Bot | undefined, sessionId: string) {
-  return bot?.chatSessionId === sessionId && !bot.shares?.length && !bot.members.length
-    ? bot.memoryPlugin
-    : null
+function chatMemoryText(message: AgentJournalMessageItem): string | null {
+  const hostTyped = isUntaggedUserMessage(message) && message.typedBy?.by === 'host'
+  const connector = message.origin === 'connector' && Boolean(message.asker)
+  if (
+    message.role !== 'user' ||
+    (!hostTyped && !connector) ||
+    message.from ||
+    message.memorySource ||
+    message.automationRun ||
+    message.quoted?.length ||
+    message.blocks.some((block) => block.type !== 'text')
+  ) {
+    return null
+  }
+  const text = message.blocks
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('\n')
+    .trim()
+  return text ? sliceAtCodeUnitLimit(redactSecretLike(text), 8000) : null
 }
 
 type BotLookup = (id: string) => Bot | undefined
+export type BotMemoryChatScopeLookup = (botId: string, sessionId: string) => BotMemoryChatScope
 type ReadItems = (since: number | null) => Promise<TurnEndedRows>
 
 const RECALL_TIMEOUT_MS = 1_500
@@ -59,10 +81,12 @@ function bindProvider(
   botId: string,
   sessionId: string,
   botById: BotLookup,
-  context: BotTurnContext
+  context: BotTurnContext,
+  chatScopeOf: BotMemoryChatScopeLookup
 ) {
-  const key = privateProvider(botById(botId), sessionId)
-  if (!key) {
+  const bot = botById(botId)
+  const key = bot?.memoryPlugin
+  if (!bot || !key) {
     return null
   }
   const service = getPluginServiceForRpc()
@@ -77,11 +101,41 @@ function bindProvider(
   ) {
     return null
   }
-  const current = () =>
-    context.botIdForSession(sessionId) === botId &&
-    privateProvider(botById(botId), sessionId) === key &&
-    getPluginServiceForRpc() === service &&
-    service.findApprovedPlugin(key) === plugin
+  const supportsSharedChannel = providerSupportsSharedChannelIsolation(plugin.manifest)
+  const scope = safeScope(chatScopeOf, botId, sessionId)
+  if (!botMemoryChatScopeAllowsProvider(scope, supportsSharedChannel)) {
+    return null
+  }
+  const allowedScope = (): BotMemoryChatScope | null => {
+    const liveBot = botById(botId)
+    if (!liveBot || liveBot.memoryPlugin !== key || liveBot.chatSessionId !== bot.chatSessionId) {
+      return null
+    }
+    const live = safeScope(chatScopeOf, botId, sessionId)
+    if (!botMemoryChatScopeAllowsProvider(live, supportsSharedChannel)) {
+      return null
+    }
+    if (
+      live.chatVisibility === 'private-home' &&
+      (liveBot.chatSessionId !== sessionId ||
+        Boolean(liveBot.shares?.length) ||
+        liveBot.members.length > 0)
+    ) {
+      return null
+    }
+    return live
+  }
+  const currentScope = (): BotMemoryChatScope | null => {
+    if (context.botIdForSession(sessionId) !== botId) {
+      return null
+    }
+    if (getPluginServiceForRpc() !== service || service.findApprovedPlugin(key) !== plugin) {
+      return null
+    }
+    const live = allowedScope()
+    return live && live.chatVisibility === scope.chatVisibility ? live : null
+  }
+  const current = () => currentScope() !== null
   const workerFor = async (deadline: number) => {
     if (!current()) {
       return null
@@ -104,11 +158,12 @@ function bindProvider(
   const recall = async (text: string, deadline: number): Promise<string | null> => {
     const memoryTurn = await workerFor(deadline)
     const remaining = deadline - Date.now()
-    if (!memoryTurn || remaining <= 0 || !current()) {
+    const turnScope = memoryTurn && remaining > 0 ? currentScope() : null
+    if (!memoryTurn || remaining <= 0 || !turnScope) {
       return null
     }
     try {
-      const result = await memoryTurn('beforeTurn', botId, text, remaining)
+      const result = await memoryTurn('beforeTurn', botId, text, remaining, turnScope)
       return result.status === 'handled' ? result.note : null
     } catch {
       return null
@@ -127,11 +182,12 @@ function bindProvider(
       return 'stopped'
     }
     const left = deadline - Date.now()
-    if (!worker || left <= 0 || typeof worker.memoryTurn !== 'function') {
+    const turnScope = currentScope()
+    if (!worker || left <= 0 || !turnScope || typeof worker.memoryTurn !== 'function') {
       return 'retryable'
     }
     try {
-      const result = await worker.memoryTurn('afterTurn', botId, text, left)
+      const result = await worker.memoryTurn('afterTurn', botId, text, left, turnScope)
       return result.status === 'handled' ? 'retained' : 'retryable'
     } catch (error) {
       if (!current()) {
@@ -144,13 +200,34 @@ function bindProvider(
       return 'failed'
     }
   }
-  return { current, recall, retain }
+  return {
+    current,
+    recall,
+    retain,
+    textOf: scope.chatVisibility === 'private-home' ? privateMemoryText : chatMemoryText
+  }
 }
 
 type Binding = NonNullable<ReturnType<typeof bindProvider>>
 
-export function withBotPluginMemory(context: BotTurnContext, botById: BotLookup): BotTurnContext {
-  const retainer = createMemoryRetainer(privateMemoryText)
+function safeScope(
+  chatScopeOf: BotMemoryChatScopeLookup,
+  botId: string,
+  sessionId: string
+): BotMemoryChatScope {
+  try {
+    return chatScopeOf(botId, sessionId)
+  } catch {
+    return unknownBotMemoryChatScope()
+  }
+}
+
+export function withBotPluginMemory(
+  context: BotTurnContext,
+  botById: BotLookup,
+  chatScopeOf: BotMemoryChatScopeLookup = () => unknownBotMemoryChatScope()
+): BotTurnContext {
+  const retainer = createMemoryRetainer()
   const finishTurn = (
     sessionId: string,
     turnId: string,
@@ -182,8 +259,8 @@ export function withBotPluginMemory(context: BotTurnContext, botById: BotLookup)
       if (!botId || !clientMessageId) {
         return pending
       }
-      const binding = bindProvider(botId, sessionId, botById, context)
-      const text = binding && privateMemoryText(message)
+      const binding = bindProvider(botId, sessionId, botById, context, chatScopeOf)
+      const text = binding && binding.textOf(message)
       if (!binding || !text) {
         return pending
       }

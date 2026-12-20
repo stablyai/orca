@@ -257,8 +257,8 @@ export async function startPluginWorker(
     },
     runHook: (event, payload, timeoutMs) =>
       call(WORKER_METHODS.runHook, { event, payload }, timeoutMs, `hook ${event}`),
-    memoryTurn: (phase, botId, text, timeoutMs) =>
-      requestPluginMemoryTurn(call, phase, botId, text, timeoutMs),
+    memoryTurn: (phase, botId, text, timeoutMs, chatScope) =>
+      requestPluginMemoryTurn(call, phase, botId, text, timeoutMs, chatScope),
     notifyDataChanged(change) {
       if (!exited && !disposed) {
         sendToChild(pluginEvent(WORKER_EVENTS.dataChanged, change))

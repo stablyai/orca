@@ -41,4 +41,20 @@ describe('runMemoryTurn', () => {
     expect(result).toEqual({ status: 'handled', note: null })
     expect(afterTurn).toHaveBeenCalledWith({ botId: 'bot-1', text: 'hello' }, signal)
   })
+
+  it('forwards the host-verified chat scope to the provider input', async () => {
+    const beforeTurn = vi.fn(async () => null)
+    const provider: BotMemoryProvider = { beforeTurn }
+    const scope = {
+      chatVisibility: 'shared-channel' as const,
+      isSharedChannel: true,
+      externalWorkspaceId: 'T1',
+      externalChannelId: 'C1',
+      requesterId: 'U2',
+      isOwnerRequester: false,
+      personalMemoryAllowed: false
+    }
+    await runMemoryTurn(provider, { ...params('beforeTurn', 'hello'), ...scope }, signal)
+    expect(beforeTurn).toHaveBeenCalledWith({ botId: 'bot-1', text: 'hello', ...scope }, signal)
+  })
 })

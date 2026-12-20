@@ -10,11 +10,12 @@ export type RetainResult = 'retained' | 'retryable' | 'stopped' | 'failed'
 export type RetainBinding = {
   current: () => boolean
   retain: (text: string, deadline: number) => Promise<RetainResult>
+  textOf: (message: AgentJournalMessageItem) => string | null
 }
 
 type MemoryEntry = { itemId: string; binding: RetainBinding }
 type OpenerLookup =
-  | { kind: 'opener'; itemId: string; text: string | null }
+  | { kind: 'opener'; itemId: string; message: AgentJournalMessageItem }
   | { kind: 'none' }
   | { kind: 'retryable' }
 type ReadItems = (since: number | null) => Promise<TurnEndedRows>
@@ -22,7 +23,7 @@ type ReadItems = (since: number | null) => Promise<TurnEndedRows>
 const RETAIN_TIMEOUT_MS = 5_000
 const MAX_RETAIN_ATTEMPTS = 3
 
-export function createMemoryRetainer(textOf: (message: AgentJournalMessageItem) => string | null) {
+export function createMemoryRetainer() {
   const entries = new BoundedMap<string, MemoryEntry>({ maxEntries: 2000 })
   const retainedTurns = new BoundedMap<string, boolean>({ maxEntries: 4000 })
   const uncertainTurns = new BoundedMap<string, boolean>({ maxEntries: 4000 })
@@ -85,7 +86,7 @@ export function createMemoryRetainer(textOf: (message: AgentJournalMessageItem) 
     if (opener?.body.kind !== 'message') {
       return { kind: 'none' }
     }
-    return { kind: 'opener', itemId: opener.itemId, text: textOf(opener.body) }
+    return { kind: 'opener', itemId: opener.itemId, message: opener.body }
   }
 
   const retainOnce = async (
@@ -110,11 +111,12 @@ export function createMemoryRetainer(textOf: (message: AgentJournalMessageItem) 
       entries.delete(entryKey)
       return 'stopped'
     }
-    if (!lookup.text) {
+    const text = entry.binding.textOf(lookup.message)
+    if (!text) {
       entries.delete(entryKey)
       return 'retained'
     }
-    const result = await entry.binding.retain(lookup.text, deadline)
+    const result = await entry.binding.retain(text, deadline)
     if (result === 'retained' || result === 'stopped') {
       entries.delete(entryKey)
     }

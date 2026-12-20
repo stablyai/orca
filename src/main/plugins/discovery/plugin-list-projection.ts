@@ -276,6 +276,9 @@ export async function buildPluginList(
         ...(plugin.manifest.manifestVersion === 2 && plugin.manifest.botMemoryProvider
           ? { botMemoryProvider: true }
           : {}),
+        ...(plugin.manifest.manifestVersion === 2 && plugin.manifest.sharedChannelIsolation
+          ? { sharedChannelIsolation: true }
+          : {}),
         mcpServers: plugin.manifest.contributes.mcpServers.map(pluginMcpServerListing),
         vmRecipes: service.contentPacks.vmRecipes.preview(plugin.pluginKey).map(({ recipe }) => ({
           id: recipe.id,

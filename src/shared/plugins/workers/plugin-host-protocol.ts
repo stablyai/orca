@@ -9,6 +9,7 @@ import { PLUGIN_CAPABILITY_KINDS } from '../capabilities/plugin-capabilities'
 import { pluginEvent, type PluginEvent } from '../frames/plugin-protocol'
 import { pluginWorkerPanelPostSchema } from './plugin-panel-bridge-protocol'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { BOT_MEMORY_CHAT_VISIBILITIES } from '../../bots/bot-memory-chat-scope'
 
 /**
  * The worker fork channel, on the shared envelope (plugin-protocol.ts). Validate both sides:
@@ -47,7 +48,14 @@ export const pluginMemoryTurnSchema = lazyZodSchema(() =>
   z.strictObject({
     phase: z.enum(['beforeTurn', 'afterTurn']),
     botId: z.string().min(1).max(256),
-    text: z.string().min(1).max(8000)
+    text: z.string().min(1).max(8000),
+    chatVisibility: z.enum(BOT_MEMORY_CHAT_VISIBILITIES).optional(),
+    isSharedChannel: z.boolean().optional(),
+    externalWorkspaceId: z.string().min(1).max(256).optional(),
+    externalChannelId: z.string().min(1).max(256).optional(),
+    requesterId: z.string().min(1).max(256).optional(),
+    isOwnerRequester: z.boolean().optional(),
+    personalMemoryAllowed: z.boolean().optional()
   })
 )
 

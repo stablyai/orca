@@ -11,6 +11,7 @@ import type {
   PluginWorkerPanelPost
 } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import type { PluginMemoryTurnResult } from '../../../../shared/plugins/workers/plugin-host-protocol'
+import type { BotMemoryChatScope } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
 
 /** A worker answer that failed, with the code the worker (or the host) gave. */
 export type PluginWorkerRequestError = Error & { code: PluginErrorCode; dispatched?: boolean }
@@ -45,7 +46,8 @@ export type PluginWorkerHandle = {
     phase: 'beforeTurn' | 'afterTurn',
     botId: string,
     text: string,
-    timeoutMs: number
+    timeoutMs: number,
+    chatScope?: BotMemoryChatScope
   ): Promise<PluginMemoryTurnResult>
   /** Fire-and-forget: the worker's `storage`/`settings` `onDidChange` listeners. */
   notifyDataChanged(change: PluginDataChanged): void

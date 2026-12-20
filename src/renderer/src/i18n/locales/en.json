@@ -33867,6 +33867,7 @@
       "memoryPlugin": "Memory plugin",
       "memoryPluginDetail": "The plugin can store or forward text you type in private Home Chat on this computer. Messages with attachments are skipped.",
       "memoryPluginShared": "Paused while this bot is shared or has other members.",
+      "memoryPluginSharedIsolated": "Shared chats use isolation-capable memory plugins only; private Home Chat memory stays separate.",
       "memoryPluginUnavailable": "Paused until this plugin is available and approved.",
       "memoryPluginOff": "Off",
       "soulAndMemory": "Soul and memory",

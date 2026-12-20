@@ -132,6 +132,28 @@ describe('startPluginWorker memory turns', () => {
       (error: unknown) => error
     )
     expect(rejected).toMatchObject({ code: 'unavailable' })
-    expect((rejected as { dispatched?: boolean }).dispatched).toBeUndefined()
+    expect(rejected).not.toHaveProperty('dispatched')
+  })
+
+  it('forwards the host-verified chat scope to the worker memory turn', async () => {
+    const { handle, child, deliveries } = await startReadyWorker()
+    const scope = {
+      chatVisibility: 'shared-channel' as const,
+      isSharedChannel: true,
+      externalWorkspaceId: 'T1',
+      externalChannelId: 'C1',
+      requesterId: 'U2',
+      isOwnerRequester: false,
+      personalMemoryAllowed: false
+    }
+    const pending = handle.memoryTurn!('beforeTurn', 'bot-1', 'hello', 5_000, scope)
+    expect(deliveries()[0]?.params).toEqual({
+      phase: 'beforeTurn',
+      botId: 'bot-1',
+      text: 'hello',
+      ...scope
+    })
+    child.emit('message', pluginResult(deliveries()[0]!.id, { status: 'handled', note: 'fact' }))
+    await expect(pending).resolves.toEqual({ status: 'handled', note: 'fact' })
   })
 })

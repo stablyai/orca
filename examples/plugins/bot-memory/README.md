@@ -10,6 +10,10 @@ One provider per trusted worker. The worker SDK exports `BotMemoryProvider` and 
 
 Only ordinary text messages typed in the host's desktop window qualify. Messages from paired devices (including mobile and remote clients), agents, connectors, automations or unknown senders are skipped. A message with attachments skips both recall and retention, including its accompanying text. A provider selected midway through a turn cannot retain that turn's opener.
 
-Both callbacks receive the bot ID and up to 8,000 characters of the owner's message text. Secret-like text is redacted on a best-effort basis. Assume the worker can read and forward anything you type. Enable only plugins you trust. No files, tools or assistant transcripts are passed.
+Both callbacks receive the bot ID and up to 8,000 characters of the message text. Secret-like text is redacted on a best-effort basis. Assume the worker can read and forward anything you type. Enable only plugins you trust. No files, tools or assistant transcripts are passed.
 
 `beforeTurn(input, signal)` returns a note or null. The host quotes up to 4,000 characters as untrusted data and waits at most 1.5 seconds. Optional `afterTurn(input, signal)` receives the opening message of a successful turn. Make writes idempotent. A timeout or plugin failure leaves chat available. Native memory is independent. Disconnecting does not erase data a plugin already stored.
+
+## Shared channels and non-owner chats
+
+By default a provider is called only for the owner's unshared private Home Chat. To opt into shared-channel and non-owner chats, also declare `"sharedChannelIsolation": true` in the version 2 manifest. The host then skips unknown or conflicting chats and passes the verified read-only scope fields on `BotMemoryInput`: `chatVisibility` (`private-home`, `shared-channel`, `non-owner`, or `unknown`), `isSharedChannel`, optional `externalWorkspaceId`, `externalChannelId` and `requesterId`, `isOwnerRequester`, and `personalMemoryAllowed` (true only for `private-home`). Providers must keep shared-channel and requester data isolated from owner personal memory. Without this capability, shared-channel and non-owner recalls and retains are skipped.

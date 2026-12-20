@@ -19,6 +19,7 @@ type V2RuleSubject = {
   execution: PluginExecutionProfile
   pluginApi?: number
   botMemoryProvider?: true
+  sharedChannelIsolation?: boolean
   capabilities: readonly PluginCapability[]
 }
 
@@ -39,6 +40,13 @@ export function validatePluginManifestV2Rules(manifest: V2RuleSubject, ctx: Refi
       code: 'custom',
       path: ['botMemoryProvider'],
       message: 'Only a trusted worker can provide bot memory'
+    })
+  }
+  if (manifest.sharedChannelIsolation && !manifest.botMemoryProvider) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['sharedChannelIsolation'],
+      message: 'sharedChannelIsolation requires botMemoryProvider'
     })
   }
   manifest.capabilities.forEach((capability, index) => {

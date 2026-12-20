@@ -5,6 +5,7 @@ import type { BotAgent } from '../../shared/bot-types'
 import { createChatOrcaSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
+import { readBotMemoryChatScope } from '../bots/bot-memory-chat-scope'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
@@ -96,7 +97,17 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
         pairedBotRosters: this.pairedBotRosters.read,
         clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
-        scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent)
+        scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent),
+        botMemoryChatScope: (botId, sessionId) =>
+          readBotMemoryChatScope(
+            {
+              getBot: (id) => this.wiredBotLookup.byId(id),
+              getLinkStore: () => store(),
+              getOrchestrationDb: () => this.getExistingOrchestrationDb(),
+              rootOfSession: (id) => createChatOrcaSessionIdResolver()(id)
+            },
+            { botId, sessionId }
+          )
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),

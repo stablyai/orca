@@ -11,8 +11,18 @@ import {
   type PluginPanelCaller,
   type PluginWorkerPanelPost
 } from './plugin-panel-bridge-protocol'
+import type { BotMemoryChatVisibility } from '../../bots/bot-memory-chat-scope'
 
-export type BotMemoryInput = { botId: string; text: string }
+export type BotMemoryChatScope = {
+  chatVisibility?: BotMemoryChatVisibility
+  isSharedChannel?: boolean
+  externalWorkspaceId?: string
+  externalChannelId?: string
+  requesterId?: string
+  isOwnerRequester?: boolean
+  personalMemoryAllowed?: boolean
+}
+export type BotMemoryInput = { botId: string; text: string } & BotMemoryChatScope
 export type BotMemoryProvider = {
   beforeTurn(input: BotMemoryInput, signal: AbortSignal): Promise<string | null>
   afterTurn?(input: BotMemoryInput, signal: AbortSignal): Promise<void>

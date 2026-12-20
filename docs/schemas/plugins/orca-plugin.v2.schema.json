@@ -37,6 +37,11 @@
       "type": "boolean",
       "const": true
     },
+    "sharedChannelIsolation": {
+      "description": "Allow the memory provider to be called for shared-channel and non-owner bot chats. It receives host-verified chat scope context and never owner personal memory. Requires `botMemoryProvider: true`.",
+      "x-orca-since": "1.4.311",
+      "type": "boolean"
+    },
     "id": {
       "type": "string",
       "maxLength": 64,
