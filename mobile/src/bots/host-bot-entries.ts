@@ -264,10 +264,11 @@ export function drawHostBotEntries(
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue
     }
+    const listedLines = listsUnder ? shownLines : []
     drawn.push({
       entry,
-      items: [botRow, ...(listsUnder ? shownLines : [])],
-      ...(nameQuery && shownLines.length > 0 ? { lineMatched: true } : {}),
+      items: [botRow, ...listedLines],
+      ...(nameQuery && listedLines.length > 0 ? { lineMatched: true } : {}),
       // Every listed workspace counts, nested ones too: Hide bot workspaces lists them under this bot alone.
       live:
         !offline &&

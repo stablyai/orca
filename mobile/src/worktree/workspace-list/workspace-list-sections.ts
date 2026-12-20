@@ -147,146 +147,133 @@ export function buildMobileWorkspacePlan(
       (!query ||
         groupSearch.matchesRepoName(repo) ||
         (repo.projectGroupId != null && groupSearch.matchedGroupIds.has(repo.projectGroupId)))
-    return { query, groupSearch, filtered, listsPlaceholder }
+    return { query, filtered, listsPlaceholder }
   }
   const repoMap = buildSectionRepoMap(projectCatalog.repos, worktrees, t)
   const projectIndex = buildProjectGroupingIndex(projectCatalog.grouping ?? undefined)
-  const exactQuery = nameSearch.prepareNameSearchQuery(search)
-  const exactPass = searchWith(exactQuery)
-  // Typo recovery only once rows, groups and the empty projects that would list all missed exactly,
-  // as one list; empty projects list only by project, and with no rows as below.
-  const typoQuery =
-    exactQuery &&
-    exactPass.filtered.length === 0 &&
-    exactPass.groupSearch.matchedGroupIds.size === 0 &&
-    !(
-      groupMode === 'repo' &&
-      withoutUnlistedHostPlaceholders(
-        projectCatalog.repos.filter(exactPass.listsPlaceholder),
-        [],
-        (w) => w.repoId,
-        projectCatalog.unlistedHostIds,
-        (repoId) => getProjectGroupingForRepo(repoId, repoMap, projectIndex).key
-      ).length > 0
-    )
-      ? nameSearch.withNameSearchTypos(exactQuery)
-      : null
-  const { query, filtered, listsPlaceholder } = typoQuery ? searchWith(typoQuery) : exactPass
-  const hiddenRows = phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)
-  const sorted = sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees))
-  const visibleRows = hiddenProjects.any
-    ? keepHiddenRowsBelowFolders({
-        rows: sorted,
-        folderRows: filtered.filter((w) => w.workspaceKind === 'folder-workspace'),
-        childrenByParentIdentity,
-        identityOf: getWorktreeRowIdentity,
-        ...hiddenRows
-      })
-    : sorted
-  let groupTreePlacements = new Map<string, GroupTreePlacement>()
-  const occurrencePlan = buildWorktreeOccurrencePlan({
-    rows: visibleRows,
-    childrenByParentIdentity,
-    identityOf: getWorktreeRowIdentity,
-    isPinned: (worktree) => isWorktreePinned(worktree, pinnedIds),
-    duplicatePinned: showPinnedInGroups,
-    owningSectionOf: (worktree) =>
-      getProjectGroupingForRepo(worktree.repoId, repoMap, projectIndex),
-    projectIdOf: (worktree) => worktree.repoId,
-    sectionsOf: ({ pinned, natural: canonicalGroupWorktrees, displayRootByIdentity }) => {
-      const sections: PlannedSection[] = []
-      if (pinned.length > 0) {
-        sections.push(makeSection('pinned', groupLabels.pinned, pinned, { icon: 'pin' }))
-      }
-      if (groupMode === 'none') {
-        if (canonicalGroupWorktrees.length > 0) {
-          sections.push(
-            makeSection('all', groupLabels.all, withFolderWorkspacesLast(canonicalGroupWorktrees))
-          )
-        }
-      } else if (groupMode === 'repo') {
-        const folderLane = bindGroupFolderRows(
-          canonicalGroupWorktrees,
-          projectCatalog.projectGroups,
-          (w) => displayRootByIdentity.get(getWorktreeRowIdentity(w)) ?? w,
+  const planWith = ({ query, filtered, listsPlaceholder }: ReturnType<typeof searchWith>) => {
+    const hiddenRows = phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)
+    const sorted = sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees))
+    const visibleRows = hiddenProjects.any
+      ? keepHiddenRowsBelowFolders({
+          rows: sorted,
+          folderRows: filtered.filter((w) => w.workspaceKind === 'folder-workspace'),
           childrenByParentIdentity,
-          hiddenRows.isHidden
-        )
-        const placeholderRepoIds = withoutUnlistedHostPlaceholders(
-          projectCatalog.repos.filter(listsPlaceholder),
-          folderLane.projectRows,
-          (w) => folderLane.groupingRootOf(w).repoId,
-          projectCatalog.unlistedHostIds,
-          (repoId) => getProjectGroupingForRepo(repoId, repoMap, projectIndex).key
-        ).map((repo) => repo.id)
-        const projectSections = buildProjectSections({
-          items: folderLane.projectRows,
-          repoIdOf: (w) => w.repoId,
-          displayRepoIdOf: (w) => folderLane.groupingRootOf(w).repoId,
-          repoMap,
-          projectIndex,
-          placeholderRepoIds,
-          repoOrder: projectCatalog.repoOrder,
-          projectOrderBy: projectCatalog.projectOrderBy
+          identityOf: getWorktreeRowIdentity,
+          ...hiddenRows
         })
-        const projectSection = ([
-          key,
-          { label, items, repo }
-        ]: (typeof projectSections)[number]) => {
-          const shown = items.filter((w) => !folderLane.bound.has(w))
-          return {
-            ...makeSection(key, label, orderMainWorktreeFirst(shown, sortMode), { repo }),
-            ...(shown.length < items.length ? { count: items.length } : {})
+      : sorted
+    let groupTreePlacements = new Map<string, GroupTreePlacement>()
+    const occurrencePlan = buildWorktreeOccurrencePlan({
+      rows: visibleRows,
+      childrenByParentIdentity,
+      identityOf: getWorktreeRowIdentity,
+      isPinned: (worktree) => isWorktreePinned(worktree, pinnedIds),
+      duplicatePinned: showPinnedInGroups,
+      owningSectionOf: (worktree) =>
+        getProjectGroupingForRepo(worktree.repoId, repoMap, projectIndex),
+      projectIdOf: (worktree) => worktree.repoId,
+      sectionsOf: ({ pinned, natural: canonicalGroupWorktrees, displayRootByIdentity }) => {
+        const sections: PlannedSection[] = []
+        if (pinned.length > 0) {
+          sections.push(makeSection('pinned', groupLabels.pinned, pinned, { icon: 'pin' }))
+        }
+        if (groupMode === 'none') {
+          if (canonicalGroupWorktrees.length > 0) {
+            sections.push(
+              makeSection('all', groupLabels.all, withFolderWorkspacesLast(canonicalGroupWorktrees))
+            )
+          }
+        } else if (groupMode === 'repo') {
+          const folderLane = bindGroupFolderRows(
+            canonicalGroupWorktrees,
+            projectCatalog.projectGroups,
+            (w) => displayRootByIdentity.get(getWorktreeRowIdentity(w)) ?? w,
+            childrenByParentIdentity,
+            hiddenRows.isHidden
+          )
+          const placeholderRepoIds = withoutUnlistedHostPlaceholders(
+            projectCatalog.repos.filter(listsPlaceholder),
+            folderLane.projectRows,
+            (w) => folderLane.groupingRootOf(w).repoId,
+            projectCatalog.unlistedHostIds,
+            (repoId) => getProjectGroupingForRepo(repoId, repoMap, projectIndex).key
+          ).map((repo) => repo.id)
+          const projectSections = buildProjectSections({
+            items: folderLane.projectRows,
+            repoIdOf: (w) => w.repoId,
+            displayRepoIdOf: (w) => folderLane.groupingRootOf(w).repoId,
+            repoMap,
+            projectIndex,
+            placeholderRepoIds,
+            repoOrder: projectCatalog.repoOrder,
+            projectOrderBy: projectCatalog.projectOrderBy
+          })
+          const projectSection = ([
+            key,
+            { label, items, repo }
+          ]: (typeof projectSections)[number]) => {
+            const shown = items.filter((w) => !folderLane.bound.has(w))
+            return {
+              ...makeSection(key, label, orderMainWorktreeFirst(shown, sortMode), { repo }),
+              ...(shown.length < items.length ? { count: items.length } : {})
+            }
+          }
+          const tree = planProjectGroupTree({
+            entries: projectSections,
+            catalog: projectCatalog,
+            folderRowsByGroupId: folderLane.folderRowsByGroupId,
+            narrowed: query !== null || listedFilterIds.length > 0,
+            projectSection,
+            groupSection: (key, title, rows) =>
+              makeSection(key, title, withFolderWorkspacesLast(rows))
+          })
+          groupTreePlacements = tree.placements
+          sections.push(...tree.sections)
+        } else if (groupMode === 'workspace-status') {
+          for (const lane of workspaceStatusLanes(canonicalGroupWorktrees, workspaceStatuses)) {
+            const title = translateWorkspaceStatusLabel(lane.status, t)
+            sections.push(makeSection(lane.key, title, withFolderWorkspacesLast(lane.items)))
+          }
+        } else if (groupMode === 'pr-status') {
+          for (const lane of prStatusLanes(canonicalGroupWorktrees)) {
+            const title = groupLabels[lane.group]
+            sections.push(makeSection(lane.key, title, withFolderWorkspacesLast(lane.items)))
           }
         }
-        const tree = planProjectGroupTree({
-          entries: projectSections,
-          catalog: projectCatalog,
-          folderRowsByGroupId: folderLane.folderRowsByGroupId,
-          narrowed: query !== null || listedFilterIds.length > 0,
-          projectSection,
-          groupSection: (key, title, rows) =>
-            makeSection(key, title, withFolderWorkspacesLast(rows))
-        })
-        groupTreePlacements = tree.placements
-        sections.push(...tree.sections)
-      } else if (groupMode === 'workspace-status') {
-        for (const lane of workspaceStatusLanes(canonicalGroupWorktrees, workspaceStatuses)) {
-          const title = translateWorkspaceStatusLabel(lane.status, t)
-          sections.push(makeSection(lane.key, title, withFolderWorkspacesLast(lane.items)))
-        }
-      } else if (groupMode === 'pr-status') {
-        for (const lane of prStatusLanes(canonicalGroupWorktrees)) {
-          const title = groupLabels[lane.group]
-          sections.push(makeSection(lane.key, title, withFolderWorkspacesLast(lane.items)))
-        }
+        return sections.map((section): PlannedSection & WorktreeOccurrenceSection<Worktree> => ({
+          ...section,
+          items: section.data,
+          placement: section.key === 'pinned' ? 'pinned' : 'natural'
+        }))
       }
-      return sections.map((section): PlannedSection & WorktreeOccurrenceSection<Worktree> => ({
-        ...section,
-        items: section.data,
-        placement: section.key === 'pinned' ? 'pinned' : 'natural'
-      }))
-    }
-  })
-  return {
-    occurrencePlan,
-    render: (
-      collapsed: ReadonlySet<string>,
-      hostContextOf: WorktreeHostContextOf = NO_WORKTREE_HOST_CONTEXT
-    ): Section[] => {
-      // Search expands collapsed project groups and lineage trees so matching items remain visible.
-      const eff = query ? EMPTY_COLLAPSED_GROUPS : collapsed
-      return occurrencePlan.sections.flatMap(({ items: _i, placement: _p, ...section }) => {
-        const data = getMobileOccurrenceRows(occurrencePlan, section.key, eff, hostContextOf)
-        const listed = placeInProjectGroupTree(
-          { ...section, data },
-          groupTreePlacements.get(section.key),
-          eff
-        )
-        return listed ? [listed] : []
-      })
+    })
+    return {
+      occurrencePlan,
+      render: (
+        collapsed: ReadonlySet<string>,
+        hostContextOf: WorktreeHostContextOf = NO_WORKTREE_HOST_CONTEXT
+      ): Section[] => {
+        // Search expands collapsed project groups and lineage trees so matching items remain visible.
+        const eff = query ? EMPTY_COLLAPSED_GROUPS : collapsed
+        return occurrencePlan.sections.flatMap(({ items: _i, placement: _p, ...section }) => {
+          const data = getMobileOccurrenceRows(occurrencePlan, section.key, eff, hostContextOf)
+          const listed = placeInProjectGroupTree(
+            { ...section, data },
+            groupTreePlacements.get(section.key),
+            eff
+          )
+          return listed ? [listed] : []
+        })
+      }
     }
   }
+  const exactQuery = nameSearch.prepareNameSearchQuery(search)
+  const exactPlan = planWith(searchWith(exactQuery))
+  // Typo recovery only once the exact search lists nothing: rows, groups and empty projects as drawn.
+  return !exactQuery || exactPlan.render(EMPTY_COLLAPSED_GROUPS).length > 0
+    ? exactPlan
+    : planWith(searchWith(nameSearch.withNameSearchTypos(exactQuery)))
 }
 
 export function buildSections(...args: Parameters<typeof buildMobileWorkspacePlan>): Section[] {

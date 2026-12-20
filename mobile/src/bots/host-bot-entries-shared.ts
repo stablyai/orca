@@ -59,7 +59,7 @@ export type DrawnBotEntry = {
   activity: BotSidebarEntryActivity
   /** Its agents or any workspace it lists are working or asking now, so a capped list keeps it. */
   live: boolean
-  /** A workspace under it matched the search by name. */
+  /** A workspace listed under it matched the search by name. */
   lineMatched?: boolean
 }
 
