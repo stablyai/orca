@@ -6,7 +6,10 @@ import { useMobileNativeChatScopedOpenKeys } from './use-mobile-native-chat-scop
 import { foldBotItemNotes } from '../../../../../../src/shared/bots/bot-item-note-runs'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
-import { mobileLiveLineGate } from './mobile-native-chat-live-line-gate'
+import {
+  mobileLiveLineGate,
+  mobileNativeChatLiveLineView
+} from './mobile-native-chat-live-line-gate'
 import { nativeChatLiveLine } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
 import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { nativeChatTurnMembership } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
@@ -22,7 +25,7 @@ import { useMobileNativeChatTurnStatus } from './use-mobile-native-chat-turn-sta
 import { useMobileNativeChatQuietTurns } from './mobile-native-chat-quiet-turns'
 import { useMobileNativeChatQuietAnswers } from './use-mobile-native-chat-quiet-answers'
 import { mobileNativeChatLiveLinePlacement } from './mobile-native-chat-live-line-placement'
-import { mobileNativeChatReplyActionIndices } from './mobile-native-chat-reply-actions'
+import { mobileNativeChatSettledReplyActions } from './mobile-native-chat-reply-actions'
 import { structuredAgentTurnOpeningSendPending } from '../../../../../../src/shared/agent-session/view/structured-agent-session-turn-timing'
 import type {
   MobileNativeChatLiveLine,
@@ -149,9 +152,10 @@ export function useMobileNativeChatTurnDisclosure({
     ]
   )
   const liveReasoningId = line?.reasoning?.message.id
+  // Copy and ⋯ mark the end of the agent's work: none on its newest reply while it still works.
   const replyActionIndices = useMemo(
-    () => mobileNativeChatReplyActionIndices(rows, turnKeys, inLiveWorkingTurn),
-    [rows, turnKeys, inLiveWorkingTurn]
+    () => mobileNativeChatSettledReplyActions(rows, turnKeys, inLiveWorkingTurn, isWorking),
+    [isWorking, rows, turnKeys, inLiveWorkingTurn]
   )
   const { fold, trailingRunIndex, workRuns, rowGaps, turnLines, turnSummaries } =
     useMobileNativeChatTranscriptRows({
@@ -176,20 +180,16 @@ export function useMobileNativeChatTurnDisclosure({
     listMessages: waiting.listMessages,
     liveRun: { trailingRunIndex, inLiveWorkingTurn }
   })
-  const liveLine = useMemo<MobileNativeChatLiveLine | null>(
+  const liveLine = useMemo(
     () =>
-      line && {
-        ...line,
+      mobileNativeChatLiveLineView(line, {
         awaitsAgent: gate.awaitsAgent,
-        // A bare "Working…" or "Waiting for <agent>…" right under the turn line repeats it, so the
-        // turn line spins in its place; a step the live run's header names repeats that run. Either
-        // way the line stays mounted, empty, so TalkBack hears its next step.
-        hidden: linePlacement === 'merged' || linePlacement === 'repeats',
-        reasoningExpanded:
-          line.reasoning !== null &&
-          expandedReasoning.has(nativeChatReasoningDisclosureKey(line.reasoning.message.id))
-      },
-    [expandedReasoning, gate.awaitsAgent, line, linePlacement]
+        placement: linePlacement,
+        expandedReasoning,
+        rows,
+        listMessages: waiting.listMessages
+      }),
+    [expandedReasoning, gate.awaitsAgent, line, linePlacement, rows, waiting.listMessages]
   )
   const footerGap = useMemo(
     () => mobileNativeChatFooterGap(waiting.listMessages, waiting.indexById, rowGaps.bottoms),

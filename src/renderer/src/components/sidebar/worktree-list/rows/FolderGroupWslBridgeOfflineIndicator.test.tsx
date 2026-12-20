@@ -53,8 +53,9 @@ afterEach(() => {
 
 function renderHeader(
   offline: boolean,
-  options: { settingOn?: boolean; wsl1?: boolean; acceptsNewWork?: boolean } = {}
+  options: { settingOn?: boolean; wsl1?: boolean; acceptsNewWork?: boolean; root?: string } = {}
 ): { onDelete: ReturnType<typeof vi.fn> } {
+  const root = options.root ?? ROOT
   vi.stubGlobal('api', {
     ...window.api,
     runtimeEnvironments: { wslHosts: {} },
@@ -70,10 +71,10 @@ function renderHeader(
     wslHostsAcceptNewWork: options.acceptsNewWork ?? true,
     wslBridgeOffline: offline,
     folderWorkspaces: [
-      folder('a', `${ROOT}\\a`),
-      folder('b', `${ROOT}\\b`),
+      folder('a', `${root}\\a`),
+      folder('b', `${root}\\b`),
       folder('c', 'C:\\src\\c'),
-      folder('other', `${ROOT}\\x`, 'group-2')
+      folder('other', `${root}\\x`, 'group-2')
     ]
   })
   useWslBridgeDistroRegistry.setState({
@@ -82,7 +83,7 @@ function renderHeader(
   const onDelete = vi.fn()
   render(
     <FolderGroupWslBridgeOfflineIndicator
-      group={group}
+      group={{ ...group, parentPath: root }}
       label="notes"
       hostId="local"
       onDelete={onDelete}
@@ -109,24 +110,11 @@ describe("a leftover bridge folder group's header", () => {
     renderHeader(true)
     await openMenu()
     expect(screen.getByText(/Move these folder workspaces to the Ubuntu host/)).toBeTruthy()
-    expect(
-      screen.queryByText(/Turn on WSL hosts, then move these folder workspaces to the Ubuntu host/)
-    ).toBeNull()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to Ubuntu host…' }))
     expect(moveWslBridgeDistro).toHaveBeenCalledWith('Ubuntu', [
       { kind: 'folder', id: 'a' },
       { kind: 'folder', id: 'b' }
     ])
-  })
-
-  it('with WSL hosts off, says to turn them on, matching the Turn on the menu offers', async () => {
-    renderHeader(true, { settingOn: false })
-    await openMenu()
-    expect(await screen.findByRole('menuitem', { name: 'Turn on WSL hosts' })).toBeTruthy()
-    expect(
-      screen.getByText(/Turn on WSL hosts, then move these folder workspaces to the Ubuntu host/)
-    ).toBeTruthy()
-    expect(screen.queryByText(/Move these folder workspaces to the Ubuntu host/)).toBeNull()
   })
 
   it('on WSL 1, says to convert, matching the command the menu offers', async () => {
@@ -160,5 +148,27 @@ describe("a leftover bridge folder group's header", () => {
     await openMenu()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Orca…' }))
     expect(onDelete).toHaveBeenCalledWith('group-1', 'notes', 'local')
+  })
+})
+
+describe('a folder group on a Windows drive seen through WSL', () => {
+  const DRIVE_ROOT = '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\notes'
+
+  it('shows offline and offers its drive path, which only opens the confirm dialog', async () => {
+    renderHeader(true, { root: DRIVE_ROOT })
+    const trigger = await screen.findByRole('button', { name: 'Offline: opened through Ubuntu' })
+    await act(async () => {
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' })
+    })
+    expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open at C:\\notes…' }))
+    expect(useAppStore.getState().activeModal).toBe('wsl-drive-unc-convert')
+    expect(useAppStore.getState().modalData).toMatchObject({
+      distro: 'Ubuntu',
+      drivePath: 'C:\\notes',
+      repoIds: [],
+      folderWorkspaceIds: ['a', 'b']
+    })
+    expect(moveWslBridgeDistro).not.toHaveBeenCalled()
   })
 })

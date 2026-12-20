@@ -1,4 +1,6 @@
 import { botA2aService } from '../bots/a2a/bot-a2a-services'
+import type { RestoredMailRedrive } from './orchestration/mailbox/notifications/restored-mail-redrive'
+import { restoredMailNeedsRunningAgent } from './orchestration/mailbox/structured-pointer/restored-mail-admission'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import type { BotAgent } from '../../shared/bot-types'
 import { createChatOrcaSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -14,8 +16,9 @@ import { noteBotHomePermissionPicked } from '../bots/bot-home-permission-sync'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
+import { isOwnerWorkSession } from '../bots/team-share/work-person'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
-import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
+import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime-registry'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -31,6 +34,24 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   > | null
 
   protected abstract scrubBotToolSecrets(bot: WiredBot, agent?: BotAgent): Promise<void>
+
+  protected abstract readonly restoredMailRedrive: RestoredMailRedrive
+
+  redriveVerifiedGroupMail(sessionId: string, handles: ReadonlySet<string>): void {
+    const restored: string[] = []
+    const delivery = this.orchestrationStructuredMailboxPointerDelivery
+    for (const handle of handles) {
+      // An active pass owns its admission slot until all its queued reruns settle.
+      if (restoredMailNeedsRunningAgent(handle) && !delivery.handingOver(handle)) {
+        restored.push(handle)
+      } else if (this.resolveStructuredMailboxTarget(handle)?.sessionId === sessionId) {
+        void delivery.deliverRestoredForHandle(handle)
+      }
+    }
+    if (restored.length) {
+      this.restoredMailRedrive.start(restored)
+    }
+  }
 
   /** A bot session's gate on a queued message; the runtime overrides it. */
   protected assertStructuredQueuedMessageAllowed(_sessionId: string, _messageId: string): void {}
@@ -144,6 +165,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       readBotGroupRoom: (sessionId: string) => this.botSessions.groupRoomOf(sessionId),
       isBotHome: (workspaceId: string) =>
         this.wiredBotLookup.byHome(physicalWorkspaceOf(workspaceId)) !== null,
+      isOwnerSession: (sessionId: string) => isOwnerWorkSession(this, sessionId),
       repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id)
     }
   }

@@ -1780,6 +1780,35 @@ body[data-modal-overlay-open]
   overflow: hidden;
 }
 
+@media (pointer: coarse) {
+  html.web-shell :is([data-main-settings], [data-settings-navigation-sheet]) {
+    /* Rounded displays can report zero insets. Use some of the empty title row for clearance. */
+    --settings-safe-top: max(2 * var(--spacing), env(safe-area-inset-top, 0px));
+    --settings-safe-bottom: max(2 * var(--spacing), env(safe-area-inset-bottom, 0px));
+    --settings-safe-left: env(safe-area-inset-left, 0px);
+    --settings-safe-right: env(safe-area-inset-right, 0px);
+  }
+
+  html.web-shell [data-main-settings] {
+    padding: var(--settings-safe-top) var(--settings-safe-right) var(--settings-safe-bottom)
+      var(--settings-safe-left);
+    background-color: var(--shell-frame);
+  }
+
+  /* Main web Settings has its own header. Hidden workspace tabs can still be mounted here. */
+  html.web-shell [data-main-settings] .titlebar {
+    display: none;
+  }
+
+  /* The navigation sheet is portaled outside .app-layout. */
+  html.web-shell [data-settings-navigation-sheet] {
+    top: var(--settings-safe-top);
+    bottom: var(--settings-safe-bottom);
+    left: var(--settings-safe-left);
+    max-width: calc(100% - var(--settings-safe-left) - var(--settings-safe-right));
+  }
+}
+
 /* An app theme's image (lib/theme-background.ts): one static layer, veiled toward --background by its opacity. */
 :root[data-theme-background] body {
   --orca-theme-background-veil: color-mix(
@@ -2107,8 +2136,8 @@ body[data-modal-overlay-open]
 }
 
 /* Window material and theme backgrounds show through the seams and translucent bodies, so the frame and the
-   canvas panel paint nothing there. The chrome that otherwise borrows the frame's fill paints it itself, and the
-   inset shadow fills the frame's right padding. */
+   terminal workbench card paint nothing there; opaque pages keep their card fill. The chrome that otherwise
+   borrows the frame's fill paints it itself, and the inset shadow fills the frame's right padding. */
 :root:is([data-window-material], [data-theme-background]) .app-shell-frame[data-shell-card] {
   background-color: transparent;
   box-shadow: inset calc(-1 * var(--shell-card-inset)) 0 0 var(--shell-frame);
@@ -2116,11 +2145,17 @@ body[data-modal-overlay-open]
 
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
-  [data-workspace-shell-content],
+  [data-workspace-shell-content]:not([data-shell-card-page]),
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
-  [data-workspace-shell-content][data-shell-card-below-header]::before {
+  [data-workspace-shell-content][data-shell-card-below-header]:not([data-shell-card-page])::before {
   background-color: transparent;
+}
+
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-settings] {
+  background-color: var(--shell-frame);
 }
 
 :root:is([data-window-material], [data-theme-background])
@@ -2256,6 +2291,18 @@ html.native-shell body,
 html.native-shell #root,
 html.native-shell .app-layout {
   height: 100%;
+}
+
+/* On Landing, keep the status bar's stacking order without allocating a separate layer. */
+html.native-shell .app-layout[data-landing] > [data-orca-status-bar] {
+  will-change: auto;
+  isolation: isolate;
+}
+
+/* Sharing the page's tiles relies on a non-scrolling native shell with no positioned ancestors. */
+html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-terminal-toggle],
+html.native-shell body > .status-bar-change-notice-card {
+  position: absolute;
 }
 
 /* Tab-group split resize handle — wide hit area, visible center line. */
@@ -3089,10 +3136,14 @@ html.native-shell .app-layout {
   }
 }
 
+.palette-skeleton-bar,
+.palette-skeleton-static {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
 .palette-skeleton-bar {
   position: relative;
   overflow: hidden;
-  background: color-mix(in srgb, var(--foreground) 7%, transparent);
 }
 
 .palette-skeleton-bar::after {
@@ -3119,21 +3170,39 @@ html.native-shell .app-layout {
 [data-file-explorer-row][data-selected='true'] {
   /* Why: flat bg-accent ≈ panel background in light mode, so selection mixes
      foreground into accent and adds an inset ring to stay legible in both themes. */
-  background: color-mix(in srgb, var(--foreground) 8%, var(--accent));
-  box-shadow: inset 0 0 0 1px var(--border);
   color: var(--accent-foreground);
 }
 
-[data-file-explorer-row][data-selected='true']:hover {
+[data-file-explorer-row][data-selected='true']::before {
+  background: color-mix(in srgb, var(--foreground) 8%, var(--accent));
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+[data-file-explorer-row][data-flashing='true']::before {
+  background: color-mix(in srgb, var(--status-warning) 20%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warning) 70%, transparent);
+}
+
+[data-file-explorer-row][data-selected='true']:hover::before {
   background: color-mix(in srgb, var(--foreground) 10%, var(--accent));
 }
 
-.dark [data-file-explorer-row][data-selected='true'] {
+.dark [data-file-explorer-row][data-selected='true']::before {
   background: color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
-.dark [data-file-explorer-row][data-selected='true']:hover {
+.dark [data-file-explorer-row][data-selected='true']:hover::before {
   background: color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+[data-file-explorer-row][data-drop-target='true']::before,
+[data-file-explorer-row][data-drop-target='true']:hover::before {
+  background: var(--border);
+}
+
+.dark [data-file-explorer-row][data-drop-target='true']::before,
+.dark [data-file-explorer-row][data-drop-target='true']:hover::before {
+  background: var(--border);
 }
 
 .sidebar {
@@ -4359,6 +4428,11 @@ html.native-shell .app-layout {
 .settings-view-shell > :not(aside) button[role='combobox'] {
   min-height: 28px;
   height: 28px;
+}
+
+/* Small segmented controls match the 28px selects and buttons beside them (2px inset + 1px border). */
+.settings-view-shell > :not(aside) [data-slot='segmented-control'][data-size='sm'] > button {
+  min-height: 22px;
 }
 
 .settings-view-shell > :not(aside) [data-settings-row]:not(:has([data-settings-row])) {
@@ -6012,6 +6086,8 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 
 .orca-diff-comment-popover-footer {
   display: flex;
+  /* Why: longer translations don't fit narrow cards; wrap instead of spilling past the left edge. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
@@ -6201,4 +6277,15 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 /* Holding Alt fades the browser annotate palette so the page under it can be picked; its own tooltips go too. */
 :root[data-browser-annotate-see-through] [data-annotate-palette-tooltip] {
   display: none;
+}
+
+[data-bot-folder-drop='inside'] {
+  background: var(--worktree-sidebar-accent);
+  border-radius: var(--radius-md);
+}
+[data-bot-folder-drop='before'] {
+  box-shadow: inset 0 2px var(--ring);
+}
+[data-bot-folder-drop='after'] {
+  box-shadow: inset 0 -2px var(--ring);
 }

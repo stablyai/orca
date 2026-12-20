@@ -13,6 +13,7 @@ import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import type { botEffectiveLaunchOptions } from './bot-start-options'
+import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
@@ -68,7 +69,8 @@ export function botStructuredSessionWiring(
     store: () => {
       getBots?: () => readonly Bot[]
       getRepos: () => readonly Repo[]
-      getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0]
+      getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
+        NewChatPermissionSettings
     } & BotProjectRuntimeEnvStore
     /** First-run setup's end, each bot's MEMORY.md, and owner Home Chat composer-switch default sync. */
     bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome'>
@@ -161,7 +163,7 @@ export function botStructuredSessionWiring(
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null
+    (botId) => botById(botId) ?? null
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {
@@ -284,9 +286,7 @@ export function botStructuredSessionWiring(
     turnContext: {
       ...turnContext,
       mentions,
-      beforeHandover: ownSkills.beforeHandover,
       handedOver: (sessionId, message) => {
-        ownSkills.handedOver(sessionId)
         deps.work.handedOver(sessionId, message)
         turnContext.handedOver?.(sessionId, message)
       },
@@ -299,7 +299,8 @@ export function botStructuredSessionWiring(
         ownSkills.turnReplied(sessionId)
         turnContext.turnReplied?.(sessionId, turnId, readItems)
         deps.turnReplied(sessionId, turnId)
-      }
+      },
+      dispose: ownSkills.dispose
     },
     readOnlySession,
     quietTurnEnd: (id, outcome, usageLimited) =>

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { piRpcLaunchPart } from '../../pi/rpc/launch/rpc-launch-resolution'
 import { buildPiRpcLaunch, type PiRpcLaunchOptions } from '../../pi/rpc/launch/rpc-launch'
+import { piLaunchKey } from '../../pi/rpc/relay/pi-relay-launch'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
@@ -81,6 +82,7 @@ it('refuses unverified Pi capabilities and inherited launch resources at both bo
     const widened: Partial<PiRpcLaunchOptions>[] = [
       { prefixArgs: ['--extension', '/private/plugin'] },
       { extraArgs: ['--tools', 'read'] },
+      { backgroundCompactionExtension: join(directory, 'background-compaction.ts') },
       { botTools: { extension: '/private/tools', servers: '{}' } },
       { skillDirs: ['/private/skills'] },
       { tools: 'read' },
@@ -92,6 +94,18 @@ it('refuses unverified Pi capabilities and inherited launch resources at both bo
         'refuses inherited Pi launch resources'
       )
     }
+    const relay = { ...valid, previous: null, externalReplyOnly: false }
+    const compactingRelay = {
+      ...relay,
+      backgroundCompactionExtension: join(directory, 'background-compaction.ts')
+    }
+    expect(
+      new Set([
+        piLaunchKey(relay),
+        piLaunchKey(compactingRelay),
+        piLaunchKey({ ...relay, externalReplyOnly: true })
+      ]).size
+    ).toBe(3)
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

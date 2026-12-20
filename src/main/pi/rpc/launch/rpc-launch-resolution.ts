@@ -1,5 +1,4 @@
-import { piConversationFiles } from '../history/rpc-conversation-files'
-import { readPiSessionHeader, samePiDirectory } from './pi-session-header'
+import { piConversationFiles, readPiSessionHeader, samePiDirectory } from './pi-session-header'
 export { readPiSessionHeader, samePiDirectory } from './pi-session-header'
 import { isAbsolute } from 'node:path'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -7,7 +6,6 @@ import {
   agentSessionProviderHandleChainHead,
   type AgentSessionProviderHandleLink
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
@@ -38,6 +36,7 @@ import {
   ensurePiBackgroundWorkBridge,
   type PiBackgroundWorkLaunch
 } from '../background-work/rpc-background-work-bridge'
+import { piBackgroundCompactionLaunchFields } from '../compaction/rpc-background-compaction-extension'
 import { piTitlebarExtensionService } from '../../managed-extensions/titlebar-extension-service'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-roots'
@@ -58,6 +57,8 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   lineage?: readonly string[]
   /** Pi shrinks every image it is sent, including ones queued mid-turn. */
   shrinksImages?: true
+  /** Pi >= 1.0.4 accepts `--no-tools --no-mcp` (used by isolated background-compaction helpers). */
+  supportsLimitedTools?: true
 }
 export type PiRpcLaunchPartDeps = {
   resolveCommand?: typeof resolveCliCommand
@@ -245,6 +246,13 @@ export function piRpcLaunchPart(
               })
             ))
         )()
+    const bgCompaction = await piBackgroundCompactionLaunchFields({
+      tools,
+      hasBackgroundWork: backgroundWork !== null,
+      launchVersion,
+      prefixArgs,
+      logger: deps.logger
+    })
     return {
       launch: {
         command,
@@ -259,6 +267,7 @@ export function piRpcLaunchPart(
         ...(forkFile ? { forkFile } : {}),
         ...(replacement ? { replacement } : {}),
         ...(backgroundWork ? { backgroundWork } : {}),
+        ...bgCompaction,
         ...(instructionsFile ? { instructionsFile } : {}),
         ...(skillDirs.length > 0 ? { skillDirs } : {}),
         ...(tools ? { tools } : {}),
@@ -281,39 +290,5 @@ export function piRpcLaunchPart(
       },
       ...withPiVisualsEnv(withSessionMcpToolsEnv(withoutPiCallerEnv(env), botTools), visuals)
     }
-  }
-}
-
-export function piRpcProviderLink(
-  launch: PiRpcResolvedLaunch,
-  file: string,
-  fence: number,
-  linkId: string,
-  at: number
-): AgentSessionProviderHandleLink {
-  if (!isAbsolute(file)) {
-    throw new Error('Pi did not return an absolute session file')
-  }
-  const previous = launch.previous
-  if (launch.sessionFile && file !== launch.sessionFile) {
-    throw new Error('Pi resumed a different session file')
-  }
-  if (launch.forkFile && file === launch.forkFile) {
-    throw new Error('Pi did not fork the session for its new directory')
-  }
-  const key = previous ? agentSessionProviderHandleKey(previous.handle) : undefined
-  return {
-    linkId,
-    handle: { transport: 'jsonl-rpc', agent: 'pi', nativeId: file },
-    origin: launch.forkFile ? 'forked' : launch.sessionFile ? 'resumed' : 'created',
-    mintedAtFence: fence,
-    observedAt: at,
-    ...(launch.forkFile && key ? { forkedFromKey: key } : {}),
-    ...(launch.replacement === 'unsaved' && key
-      ? { supersedesKey: key, ...(previous?.replaces ? { replaces: previous.replaces } : {}) }
-      : {}),
-    ...(launch.replacement === 'restore-failed' && key
-      ? { replaces: { key, reason: 'restore-failed', replacedAt: at } }
-      : {})
   }
 }

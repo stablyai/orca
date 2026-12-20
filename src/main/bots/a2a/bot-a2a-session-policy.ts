@@ -19,6 +19,7 @@ export type BotSessionWiring = Required<
     | 'prepareSessionLaunch'
     | 'onProviderSwitched'
     | 'resolveDefaultTargetSelection'
+    | 'configuredPermissionMode'
     | 'turnContext'
     | 'readOnlySession'
     | 'quietTurnEnd'
@@ -77,6 +78,8 @@ export function withBotA2aSessionPolicy(
     },
     resolveDefaultTargetSelection: (record) =>
       external(record.sessionId) ? undefined : wiring.resolveDefaultTargetSelection(record),
+    configuredPermissionMode: (agent, record) =>
+      external(record.sessionId) ? null : wiring.configuredPermissionMode(agent, record),
     resolveSessionToolServers: async (...args) =>
       external(args[0].sessionId)
         ? SessionMcpTools.none
@@ -108,8 +111,12 @@ export function withBotA2aSessionPolicy(
         external(id) ? 0 : (wiring.turnContext.compactionGeneration?.(id) ?? 0),
       mentions: async (...args) =>
         external(args[0]) ? null : ((await wiring.turnContext.mentions?.(...args)) ?? null),
-      beforeHandover: (...args) =>
-        external(args[0]) ? null : (wiring.turnContext.beforeHandover?.(...args) ?? null),
+      dispose: () => wiring.turnContext.dispose?.(),
+      turnRunning: (id) => {
+        if (!external(id)) {
+          wiring.turnContext.turnRunning?.(id)
+        }
+      },
       handedOver: (...args) => {
         if (!external(args[0])) {
           wiring.turnContext.handedOver?.(...args)

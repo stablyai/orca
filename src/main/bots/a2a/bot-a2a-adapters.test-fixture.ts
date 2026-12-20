@@ -51,7 +51,6 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   return {
     host,
     directory,
-    logs,
     claudeFrames: async () =>
       (await readFile(frames, 'utf8'))
         .trim()

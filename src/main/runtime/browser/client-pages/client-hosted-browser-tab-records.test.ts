@@ -20,6 +20,7 @@ import { dropUnhostedClientBrowserTabs } from './client-hosted-browser-tab-recor
 import { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
 import { openClientPageTabFirst } from './browser-client-page-tab-record'
 import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
+import { setRuntimeBrowserCommandsFactory } from '../installation/runtime-browser-commands-factory'
 
 vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../ssh/config/ssh-config-parser', () => ({
@@ -30,6 +31,7 @@ vi.mock('../../../ssh/config/ssh-config-parser', () => ({
 const directories: string[] = []
 
 afterEach(async () => {
+  setRuntimeBrowserCommandsFactory(null)
   await closeTrackedTopologyStores()
   for (const directory of directories.splice(0)) {
     rmSync(directory, { recursive: true, force: true })
@@ -246,5 +248,102 @@ describe('the startup sweep', () => {
     const kept = [{ id: 'own-fresh', device: 'a' }]
     expect(savedTabs(restarted)).toEqual(kept)
     expect(savedTabs(await reopenTopologyStore(restarted, directory))).toEqual(kept)
+  })
+})
+
+describe('closing persisted browser tabs when no browser backend is configured', () => {
+  it('retires desktopOnly and headless browser tabs via browserTabClose and closeMobileSessionTab across restart', async () => {
+    setRuntimeBrowserCommandsFactory(null)
+    const { directory, store, runtime } = await openServer()
+    await openOwnTab(store, 'own-no-wt', {
+      browserHostClientId: 'host-a',
+      pairedDeviceId: 'a',
+      savedAt: 1
+    })
+    await openOwnTab(store, 'own-with-wt', {
+      browserHostClientId: 'host-a',
+      pairedDeviceId: 'a',
+      savedAt: 2
+    })
+    expect(
+      (
+        await store.applyLayoutCommand!({
+          type: 'openBrowserTab',
+          workspace: WT,
+          tabId: 'tab-server-pinned',
+          browserTabId: 'br-server-pinned',
+          pageId: 'page-server-pinned'
+        })
+      ).ok
+    ).toBe(true)
+    expect(
+      (
+        await store.applyLayoutCommand!({
+          type: 'setTabProps',
+          workspace: WT,
+          tabId: 'tab-server-pinned',
+          isPinned: true
+        })
+      ).ok
+    ).toBe(true)
+
+    await expect(runtime.browserTabClose({ page: 'own-no-wt-page' })).resolves.toEqual({
+      closed: true
+    })
+    await expect(
+      runtime.browserTabClose({ worktree: `id:${WT}`, page: 'own-with-wt-page' })
+    ).resolves.toEqual({
+      closed: true
+    })
+    await runtime.serveBrowserTabs.closesSettled()
+
+    // Non-user cleanup echoes must not delete a persisted headless browser tab.
+    await expect(
+      runtime.closeMobileSessionTab(`id:${WT}`, 'tab-server-pinned', {
+        person: 'owner',
+        reason: 'cleanup',
+        force: true
+      })
+    ).resolves.toMatchObject({ refused: true })
+    expect(savedTabs(store)).toEqual([{ id: 'br-server-pinned', device: null }])
+
+    // session.tabs.close enforces pin guard unless forced, then retires the persisted headless tab.
+    await expect(
+      runtime.closeMobileSessionTab(`id:${WT}`, 'tab-server-pinned', {
+        person: 'owner',
+        reason: 'user'
+      })
+    ).rejects.toThrow('tab_pinned')
+    const closedPinned = await runtime.closeMobileSessionTab(`id:${WT}`, 'tab-server-pinned', {
+      person: 'owner',
+      reason: 'user',
+      force: true
+    })
+    expect(closedPinned).toMatchObject({ closed: true, retirementConfirmed: true })
+
+    // Closing page 1 of a server-opened multi-page tab keeps page 2 intact without double-closing.
+    await store.applyLayoutCommand!({
+      type: 'openBrowserTab',
+      workspace: WT,
+      tabId: 'mp-1',
+      browserTabId: 'mp-1',
+      pageId: 'mp-1'
+    })
+    await store.applyLayoutCommand!({
+      type: 'openBrowserPage',
+      workspace: WT,
+      browserTabId: 'mp-1',
+      pageId: 'mp-2'
+    })
+    await runtime.closeMobileSessionTab(`id:${WT}`, 'mp-2', { person: 'owner', reason: 'user' })
+    expect(store.getWorkspaceSession().browserTabsByWorktree?.[WT]?.map((t) => t.pageIds)).toEqual([
+      ['mp-1']
+    ])
+    await runtime.closeMobileSessionTab(`id:${WT}`, 'mp-1', { person: 'owner', reason: 'user' })
+
+    expect(savedTabs(store)).toEqual([])
+    const restarted = await reopenTopologyStore(store, directory)
+    expect(savedTabs(restarted)).toEqual([])
+    expect(restarted.getWorkspaceSession().unifiedTabs?.[WT] ?? []).toEqual([])
   })
 })

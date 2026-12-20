@@ -15,7 +15,8 @@ import {
   unpickedSessionConfiguredChoice,
   withLiveCatalogListing
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
-import { piRpcProviderLink, type PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
+import { piRpcProviderLink } from './launch/pi-provider-link'
+import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import { piModelOptionId } from './options/rpc-model-options'
 import { readPiRpcCommands, readPiRpcSessionOptions } from './options/rpc-options'
 import { piRpcStateSchema, type PiRpcState } from './rpc-protocol'

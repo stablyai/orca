@@ -213,6 +213,7 @@ it('enforces the external boundary in final launch resolution without stripping 
       resolveAuthPolicy: () => ({ account: 'system' as const }),
       promptSuggestions: () => true,
       artifactTool: () => true,
+      backgroundCompaction: () => true,
       cliFlags: { check: async () => 'supported' as const },
       hasTranscript: async () => false
     }
@@ -240,6 +241,7 @@ it('enforces the external boundary in final launch resolution without stripping 
       strictMcpConfig: true
     })
     expect(external.launch.options.promptSuggestions).toBeUndefined()
+    expect(external.launch.backgroundCompaction).toBeUndefined()
     expect(external.launch.options.extraArgs).toEqual({
       'replay-user-messages': null,
       'thinking-display': 'summarized'
@@ -255,6 +257,7 @@ it('enforces the external boundary in final launch resolution without stripping 
       { ...basis, readOnly: null, toolFree: false },
       identity
     )
+    expect(local.launch.backgroundCompaction).toBe(true)
     expect(local.launch.options.additionalDirectories).toEqual([
       '/private/files',
       '/private/attachments'
