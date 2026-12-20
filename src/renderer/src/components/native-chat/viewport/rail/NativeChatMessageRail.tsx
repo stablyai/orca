@@ -112,14 +112,15 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   const expanded = open || openerId !== null
   const previewIndex = search ? resultIndex : index
 
+  if (openerId && (!enabled || !positions.has(openerId))) {
+    setSearch(null)
+  }
+
   useLayoutEffect(() => {
-    if (openerId && (!enabled || !positions.has(openerId))) {
-      setSearch(null)
-    }
     if (!open && previewId !== resultId) {
       onPreview(resultId)
     }
-  }, [enabled, openerId, positions, previewId, open, onPreview, resultId])
+  }, [previewId, open, onPreview, resultId])
 
   useLayoutEffect(() => {
     const id = focusRequest.current
