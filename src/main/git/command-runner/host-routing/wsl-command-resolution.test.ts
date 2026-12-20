@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { offlineGitEnv } from '../git-environment/git-process-env'
-import { resolveGitCommand } from './git-command-resolution'
+import { resolveGitCommand, resolveWindowsHostGitAsync } from './git-command-resolution'
+import {
+  invalidateWslLinkedWorktreeGitRouting,
+  prepareWslLinkedWorktreeGitRouting
+} from './wsl-linked-worktree-git-routing'
 import { resolveCommand } from './wsl-command-resolution'
 
 vi.mock('./wsl-git-read-environment', () => ({
@@ -286,5 +290,92 @@ describe('native Windows Git long paths', () => {
 
     Object.defineProperty(process, 'platform', { value: 'linux' })
     expect(resolveCommand('git', status, '/home/dev/repo').args).toEqual(status)
+  })
+})
+
+describe('pre-resolved host binary', () => {
+  it('uses resolvedBinary for the non-WSL route instead of re-resolving PATH', () => {
+    stubWin32Wsl()
+    const resolved = resolveCommand(
+      'git',
+      ['-c', 'core.longpaths=true', 'status'],
+      'C:\\work\\repo',
+      undefined,
+      { resolvedBinary: 'C:\\Custom\\git.exe' }
+    )
+    expect(resolved.binary).toBe('C:\\Custom\\git.exe')
+    expect(resolved.wsl).toBeNull()
+  })
+
+  it('resolveWindowsHostGitAsync returns undefined binary when the run routes into WSL', async () => {
+    stubWin32Wsl()
+    expect(
+      (await resolveWindowsHostGitAsync({ cwd: 'C:\\work\\repo', wslDistro: 'Ubuntu' }))
+        .resolvedBinary
+    ).toBeUndefined()
+    expect(
+      (await resolveWindowsHostGitAsync({ cwd: '\\\\wsl.localhost\\Ubuntu\\repo' })).resolvedBinary
+    ).toBeUndefined()
+  })
+
+  it('preserves the linked-worktree host route after cache invalidation', async () => {
+    stubWin32Wsl()
+    const cwd = 'C:\\work\\linked-preserve'
+    const linkedWorktreeFs = {
+      stat: async () => ({ isDirectory: () => false, isFile: () => true }),
+      readFile: async () => 'gitdir: C:/work/main/.git/worktrees/linked-preserve\n'
+    }
+    invalidateWslLinkedWorktreeGitRouting(cwd)
+    expect(
+      await prepareWslLinkedWorktreeGitRouting(cwd, 'Ubuntu', {
+        platform: 'win32',
+        fileSystem: linkedWorktreeFs
+      })
+    ).toBe(true)
+
+    const hostGit = await resolveWindowsHostGitAsync({
+      cwd,
+      wslDistro: 'Ubuntu',
+      env: { PATH: 'C:\\CustomGit\\cmd', SystemRoot: 'C:\\Windows' }
+    })
+    expect(hostGit.usesHostGitForWslLinkedWorktree).toBe(true)
+
+    invalidateWslLinkedWorktreeGitRouting(cwd)
+    const resolved = resolveGitCommand(['status'], {
+      cwd,
+      wslDistro: 'Ubuntu',
+      ...hostGit
+    })
+    expect(resolved.wsl).toBeNull()
+    expect(resolved.wslMode).toBeNull()
+    expect(resolved.binary).toBe(hostGit.resolvedBinary)
+    invalidateWslLinkedWorktreeGitRouting(cwd)
+  })
+
+  it('keeps WSL routing when usesHostGitForWslLinkedWorktree is false even after cache populates', async () => {
+    stubWin32Wsl()
+    const cwd = 'C:\\work\\linked-no-flip'
+    const linkedWorktreeFs = {
+      stat: async () => ({ isDirectory: () => false, isFile: () => true }),
+      readFile: async () => 'gitdir: C:/work/main/.git/worktrees/linked-no-flip\n'
+    }
+    invalidateWslLinkedWorktreeGitRouting(cwd)
+    const hostGit = await resolveWindowsHostGitAsync({ cwd, wslDistro: 'Ubuntu' })
+    expect(hostGit.usesHostGitForWslLinkedWorktree).toBe(false)
+
+    expect(
+      await prepareWslLinkedWorktreeGitRouting(cwd, 'Ubuntu', {
+        platform: 'win32',
+        fileSystem: linkedWorktreeFs
+      })
+    ).toBe(true)
+
+    const resolved = resolveGitCommand(['status'], {
+      cwd,
+      wslDistro: 'Ubuntu',
+      ...hostGit
+    })
+    expect(resolved.wsl).not.toBeNull()
+    invalidateWslLinkedWorktreeGitRouting(cwd)
   })
 })

@@ -3,7 +3,12 @@ import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
 import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe'
 import { startGitSpan } from '../../observability/instrumentation'
 import { createAbortError } from './process-capture/abort-error'
-import { resolveGitCommand } from './host-routing/git-command-resolution'
+import {
+  resolveGitCommand,
+  resolveWindowsHostGitAsync,
+  type ResolvedWindowsHostGit
+} from './host-routing/git-command-resolution'
+import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
 import { baseGitProcessEnv } from './git-environment/git-process-env'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
@@ -40,33 +45,56 @@ export async function gitSpawnAfterWindowsEnvironmentReady(
   if (lineEndingsReady) {
     await lineEndingsReady
   }
+  const hostPathBeforeEnvReady =
+    process.platform === 'win32' ? (process.env.Path ?? process.env.PATH) : undefined
+  let hostGit = await resolveWindowsHostGitAsync({
+    cwd: options.cwd,
+    wslDistro: options.wslDistro,
+    env: options.env,
+    signal: options.signal
+  })
   const resolved = resolveGitCommand(args, {
     cwd: options.cwd,
     ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-    ...(options.env ? { env: options.env } : {})
+    ...(options.env ? { env: options.env } : {}),
+    ...hostGit
   })
   const env = await (prepareWindowsHostGitEnvironment(resolved, options.env, options.signal) ??
     options.env)
   if (options.signal?.aborted) {
     throw createAbortError()
   }
+  const envChanged = env !== options.env
+  const hostPathChanged =
+    process.platform === 'win32' &&
+    (process.env.Path ?? process.env.PATH) !== hostPathBeforeEnvReady
+  if (envChanged || hostPathChanged) {
+    hostGit = await resolveWindowsHostGitAsync({
+      cwd: options.cwd,
+      wslDistro: options.wslDistro,
+      env,
+      signal: options.signal
+    })
+  }
   const policyEnv =
     classifyGitCommand(args) === 'network'
-      ? (await buildNetworkSshPolicyEnv({ ...options, env }, args)).env
+      ? (await buildNetworkSshPolicyEnv({ ...options, env }, args, hostGit)).env
       : env
   return withGitAdmission(
     args,
-    policyEnv === options.env ? options : { ...options, env: policyEnv }
+    policyEnv === options.env ? options : { ...options, env: policyEnv },
+    undefined,
+    hostGit
   )
 }
 
 export async function withGitAdmission(
   args: string[],
   callerOptions: GitSpawnOptions,
-  spawnChild?: () => ChildProcess
+  spawnChild?: () => ChildProcess,
+  preResolvedHostGit?: ResolvedWindowsHostGit
 ): Promise<ChildProcess> {
   const options = routeLocalGitOptions(callerOptions)
-  const spawnRouted = spawnChild ?? (() => gitSpawn(args, options))
   const admission = admitWslGit(options)
   if (admission) {
     await admission
@@ -82,17 +110,28 @@ export async function withGitAdmission(
       signal: options.signal
     })
     span.setAttribute('git.queue_wait_ms', grant.queueWaitMs)
-    // The same resolution gitSpawn makes, for the span only; only the router can change its answer.
-    if (isLocalGitRuntimeRouterInstalled()) {
-      span.setAttribute(
-        'git.runs_in',
-        gitRunsIn(
-          resolveGitCommand(args, {
-            cwd: options.cwd,
-            ...(options.wslDistro ? { wslDistro: options.wslDistro } : {})
-          })
-        )
-      )
+    // The same resolution gitSpawn makes; only the router can change its answer.
+    let resolved: ResolvedCommand | undefined
+    if (!spawnChild || isLocalGitRuntimeRouterInstalled()) {
+      const hostGit =
+        preResolvedHostGit !== undefined
+          ? preResolvedHostGit
+          : await resolveWindowsHostGitAsync({
+              cwd: options.cwd,
+              wslDistro: options.wslDistro,
+              env: options.env,
+              signal: options.signal
+            })
+      resolved = resolveGitCommand(args, {
+        cwd: options.cwd,
+        ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
+        ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
+        ...(options.env ? { env: options.env } : {}),
+        ...hostGit
+      })
+      if (isLocalGitRuntimeRouterInstalled()) {
+        span.setAttribute('git.runs_in', gitRunsIn(resolved))
+      }
     }
     if (options.signal?.aborted) {
       grant.release()
@@ -101,7 +140,11 @@ export async function withGitAdmission(
     }
     // A WSL read whose distro may have stopped since it began starts no wsl.exe.
     throwIfWslStopTripped()
-    const child = spawnRouted()
+    const child = spawnChild
+      ? spawnChild()
+      : resolved
+        ? spawnResolvedGitCommand(resolved, options)
+        : spawnGitProcess(args, options)
     let finalized = false
     let liveError: Error | null = null
     // wsl.exe says a distro is missing on stderr; keep a tail so the failure can name it.
@@ -159,15 +202,16 @@ export async function withGitAdmission(
   }
 }
 
-export function gitSpawn(args: string[], callerOptions: GitSpawnOptions): ChildProcess {
-  const options = routeLocalGitOptions(callerOptions)
-  const { wslDistro, admissionTier: _admissionTier, hostGit: _hostGit, ...spawnOptions } = options
-  const resolved = resolveGitCommand(args, {
-    cwd: options.cwd,
-    ...(wslDistro ? { wslDistro } : {}),
-    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
-    ...(spawnOptions.env ? { env: spawnOptions.env } : {})
-  })
+export function spawnResolvedGitCommand(
+  resolved: ResolvedCommand,
+  options: GitSpawnOptions
+): ChildProcess {
+  const {
+    wslDistro: _wslDistro,
+    admissionTier: _admissionTier,
+    hostGit: _hostGit,
+    ...spawnOptions
+  } = options
   return spawnNativeProcess(
     resolved.binary,
     resolved.args,
@@ -180,4 +224,18 @@ export function gitSpawn(args: string[], callerOptions: GitSpawnOptions): ChildP
     undefined,
     recordSubprocessSpawn
   )
+}
+
+function spawnGitProcess(args: string[], options: GitSpawnOptions): ChildProcess {
+  const resolved = resolveGitCommand(args, {
+    cwd: options.cwd,
+    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
+    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
+    ...(options.env ? { env: options.env } : {})
+  })
+  return spawnResolvedGitCommand(resolved, options)
+}
+
+export function gitSpawn(args: string[], callerOptions: GitSpawnOptions): ChildProcess {
+  return spawnGitProcess(args, routeLocalGitOptions(callerOptions))
 }

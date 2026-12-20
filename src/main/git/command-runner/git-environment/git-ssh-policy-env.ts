@@ -7,7 +7,11 @@ import {
 } from '../../../../shared/git/commands/git-ssh-policy-env'
 import { findGitSubcommandIndex } from '../../../../shared/git/commands/git-command-classification'
 import { execFileCapture } from '../process-capture/exec-file-capture'
-import { resolveGitCommand } from '../host-routing/git-command-resolution'
+import {
+  resolveGitCommand,
+  resolveWindowsHostGitAsync,
+  type ResolvedWindowsHostGit
+} from '../host-routing/git-command-resolution'
 import { DEFAULT_GIT_MAX_BUFFER, type GitExecOptions } from '../git-exec-options'
 import { promptGuardGitEnv } from './git-process-env'
 import { acquireGitAdmission } from '../admission/git-subprocess-admission'
@@ -18,7 +22,8 @@ const WINDOWS_CORE_SSH_COMMAND_PROBE_TIMEOUT_MS = 10_000
 
 export async function buildNetworkSshPolicyEnv(
   options: GitExecOptions,
-  args: readonly string[] = []
+  args: readonly string[] = [],
+  preResolvedHostGit?: ResolvedWindowsHostGit
 ): Promise<{
   env: NodeJS.ProcessEnv
   mode: GitSshPolicyMode
@@ -31,7 +36,15 @@ export async function buildNetworkSshPolicyEnv(
   // A login-shell banner must not become a configured SSH command.
   const subcommandIndex = findGitSubcommandIndex(args)
   const probeArgs = [...args.slice(0, Math.max(0, subcommandIndex)), ...GIT_SSH_CONFIG_ARGS]
-  const resolved = resolveGitCommand(probeArgs, options, true, true)
+  const hostGit =
+    preResolvedHostGit ??
+    (await resolveWindowsHostGitAsync({
+      cwd: options.cwd,
+      wslDistro: options.wslDistro,
+      env: options.env,
+      signal: options.signal
+    }))
+  const resolved = resolveGitCommand(probeArgs, { ...options, ...hostGit }, true, true)
   const grant = await acquireGitAdmission({
     args: probeArgs,
     cwd: options.cwd,

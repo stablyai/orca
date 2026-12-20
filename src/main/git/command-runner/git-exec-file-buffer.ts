@@ -4,7 +4,8 @@ import type { GitBufferExecOptions } from './git-exec-options'
 import { execFileCapture } from './process-capture/exec-file-capture'
 import {
   pendingWslDirectGitReadEnvironment,
-  resolveGitCommand
+  resolveGitCommand,
+  resolveWindowsHostGitAsync
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
 import { baseGitProcessEnv } from './git-environment/git-process-env'
@@ -37,7 +38,13 @@ async function gitExecFileAsyncBufferInSpan(
     // Fence fallback login-shell output so rc banners cannot become raw blob content.
     const hostPathBeforeEnvReady =
       process.platform === 'win32' ? (process.env.Path ?? process.env.PATH) : undefined
-    let resolved = resolveGitCommand(args, options, false, true)
+    const hostGit = await resolveWindowsHostGitAsync({
+      cwd: options.cwd,
+      wslDistro: options.wslDistro,
+      env: options.env,
+      signal: options.signal
+    })
+    let resolved = resolveGitCommand(args, { ...options, ...hostGit }, false, true)
     const environmentReady = prepareWindowsHostGitEnvironment(resolved, undefined, options.signal)
     if (environmentReady) {
       await environmentReady
@@ -45,7 +52,14 @@ async function gitExecFileAsyncBufferInSpan(
         process.platform === 'win32' &&
         (process.env.Path ?? process.env.PATH) !== hostPathBeforeEnvReady
       ) {
-        resolved = resolveGitCommand(args, options, false, true)
+        // Re-resolve after the host environment refreshed PATH; the first binary may predate it.
+        const updatedHostGit = await resolveWindowsHostGitAsync({
+          cwd: options.cwd,
+          wslDistro: options.wslDistro,
+          env: options.env,
+          signal: options.signal
+        })
+        resolved = resolveGitCommand(args, { ...options, ...updatedHostGit }, false, true)
       }
     }
     const grant = await acquireGitAdmission({

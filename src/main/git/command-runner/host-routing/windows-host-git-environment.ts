@@ -15,7 +15,8 @@ export async function awaitWindowsHostGitEnvironmentReady(options: {
   wslDistro?: string
   signal?: AbortSignal
 }): Promise<void> {
-  const resolved = resolveGitCommand(['--version'], options)
+  // prepareWindowsHostGitEnvironment inspects only resolved.wsl, never resolved.binary.
+  const resolved = resolveGitCommand(['--version'], { ...options, resolvedBinary: 'git' })
   await prepareWindowsHostGitEnvironment(resolved, undefined, options.signal)
 }
 

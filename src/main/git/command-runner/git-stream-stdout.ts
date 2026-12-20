@@ -18,7 +18,8 @@ import {
   disableDirectWslGitAfterSuccessfulFallback,
   invalidateMissingDirectWslGit,
   resolveGitCommand,
-  resolveGitCommandWithoutProbe
+  resolveGitCommandWithoutProbe,
+  resolveWindowsHostGitAsync
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
 import {
@@ -81,7 +82,8 @@ function streamInSpan(
     if (readEnvironmentReady) {
       await readEnvironmentReady
     }
-    let resolved = resolveGitCommand(args, gitOptions)
+    const hostGit = await resolveWindowsHostGitAsync(gitOptions)
+    let resolved = resolveGitCommand(args, { ...gitOptions, ...hostGit })
     const environmentReady = prepareWindowsHostGitEnvironment(
       resolved,
       gitOptions.env,
@@ -89,8 +91,10 @@ function streamInSpan(
     )
     if (environmentReady) {
       gitOptions.env = await environmentReady
+      // Re-resolve after the host environment refreshed PATH; the first binary may predate it.
+      const updatedHostGit = await resolveWindowsHostGitAsync(gitOptions)
+      resolved = resolveGitCommand(args, { ...gitOptions, ...updatedHostGit })
     }
-    resolved = resolveGitCommand(args, gitOptions)
     const grant = await acquireGitAdmission({
       args,
       cwd: options.cwd,

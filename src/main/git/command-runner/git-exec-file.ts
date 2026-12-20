@@ -16,7 +16,8 @@ import {
   isQuietGitControlFlowExit,
   disableDirectWslGitAfterSuccessfulFallback,
   invalidateMissingDirectWslGit,
-  resolveGitCommand
+  resolveGitCommand,
+  resolveWindowsHostGitAsync
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
 import { buildNetworkSshPolicyEnv } from './git-environment/git-ssh-policy-env'
@@ -80,7 +81,15 @@ async function gitExecFileAsyncUnlocked(
           : options
       const hostPathBeforeEnvReady =
         process.platform === 'win32' ? (process.env.Path ?? process.env.PATH) : undefined
-      let resolved = resolveGitCommand(args, effectiveOptions, false, true)
+      // Re-resolve after the host environment refreshes PATH: the first binary may predate the refresh.
+      const resolveHostGit = async (gitOptions: GitExecOptions) => {
+        const hostGit = await resolveWindowsHostGitAsync(gitOptions)
+        return {
+          hostGit,
+          resolved: resolveGitCommand(args, { ...gitOptions, ...hostGit }, false, true)
+        }
+      }
+      let { hostGit, resolved } = await resolveHostGit(effectiveOptions)
       const environmentReady = prepareWindowsHostGitEnvironment(
         resolved,
         effectiveOptions.env,
@@ -96,7 +105,7 @@ async function gitExecFileAsyncUnlocked(
           effectiveOptions = { ...effectiveOptions, env }
         }
         if (envChanged || hostPathChanged) {
-          resolved = resolveGitCommand(args, effectiveOptions, false, true)
+          ;({ hostGit, resolved } = await resolveHostGit(effectiveOptions))
         }
       }
       const isNetworkCommand =
@@ -106,7 +115,7 @@ async function gitExecFileAsyncUnlocked(
         gitEnvRecipe?: GitEnvRecipe
         mode: Awaited<ReturnType<typeof buildNetworkSshPolicyEnv>>['mode']
       } = isNetworkCommand
-        ? await buildNetworkSshPolicyEnv(effectiveOptions, args).then((networkPolicy) =>
+        ? await buildNetworkSshPolicyEnv(effectiveOptions, args, hostGit).then((networkPolicy) =>
             disableOptionalLocks
               ? { ...networkPolicy, env: gitOptionalLocksDisabledEnv(networkPolicy.env) }
               : networkPolicy
@@ -223,7 +232,8 @@ async function gitExecFileAsyncUnlocked(
             if (options.canStart?.() === false || (await options.beforeStart?.()) === false) {
               throw createAbortError()
             }
-            const fallback = resolveGitCommand(args, effectiveOptions, true, true)
+            const fallbackOptions = { ...effectiveOptions, usesHostGitForWslLinkedWorktree: false }
+            const fallback = resolveGitCommand(args, fallbackOptions, true, true)
             result = await capture(fallback)
             // Why: matching failures can be normal Git control flow; only a successful login retry proves the direct environment was insufficient.
             disableDirectWslGitAfterSuccessfulFallback(wasMissing, resolved)

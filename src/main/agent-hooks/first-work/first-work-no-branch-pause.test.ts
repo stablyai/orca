@@ -48,6 +48,10 @@ vi.mock('../../git/command-runner/process-capture/exec-file-capture', () => ({
 vi.mock('../../git/command-runner/host-routing/git-command-resolution', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   pendingWslDirectGitReadEnvironment: () => null,
+  resolveWindowsHostGitAsync: async () => ({
+    resolvedBinary: 'git',
+    usesHostGitForWslLinkedWorktree: false
+  }),
   resolveGitCommand: (args: string[], options: { cwd: string }) => ({
     binary: 'git',
     args,
