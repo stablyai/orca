@@ -94,6 +94,7 @@ function TabButton(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const Icon = props.icon
+  const isMore = props.expanded !== undefined
   const tint = props.selected ? colors.textPrimary : colors.textMuted
   return (
     <Pressable
@@ -101,12 +102,13 @@ function TabButton(props: {
       accessibilityLabel={props.badge > 0 ? `${props.label}, ${props.badge}` : props.label}
       accessibilityState={{
         selected: props.selected,
-        ...(props.expanded !== undefined && { expanded: props.expanded })
+        ...(isMore && { expanded: props.expanded })
       }}
       onPress={props.onPress}
       // A tab is a button, so it dims while held; it never scales.
       style={({ pressed }) => [
         styles.tab,
+        !isMore && styles.beforeNextTab,
         pressFeedbackStyle('button', pressed, { fill: colors.translucentFill, reduceMotion: false })
       ]}
     >
@@ -191,20 +193,23 @@ const stylesSheet = themedStyleSheet((colors) => ({
   bar: {
     flexDirection: 'row',
     paddingTop: 6,
-    paddingHorizontal: spacing.xs,
+    paddingRight: spacing.xs,
     backgroundColor: colors.bgBase,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.borderSubtle
   },
   tab: {
     flex: 1,
+    minWidth: 0,
     minHeight: 44,
     alignItems: 'center',
     gap: 3,
     paddingTop: 2
   },
+  // Distribute the leading inset across the gaps. Keep the trailing inset for the More badge.
+  beforeNextTab: { paddingRight: spacing.xs / (HOME_BAR_SLOTS + 1) },
   icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },
-  label: type.tabLabel,
+  label: { ...type.tabLabel, alignSelf: 'stretch', textAlign: 'center' },
   // The pill starts 3 pt right of the glyph's centre and rises 5 pt over its top, so the glyph stays readable;
   // the anchor offsets the 2 pt ring and runs past the 30 pt icon box so "99+" never wraps.
   badgeAnchor: {
