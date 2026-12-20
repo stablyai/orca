@@ -10,6 +10,8 @@ vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
 import { setLocalGitRuntimeRouter } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import { blockedWslGitForPath } from './wsl-unc-access-gate'
 import { resetWslStoppedDistroHoldsForTests } from './wsl-stopped-distro-hold'
+import { seedWslMappedDriveAnswers } from './wsl-mapped-drive-last-known'
+import { lastKnownWslMappedDrives } from './wsl-mapped-drive-last-known-read'
 
 const platform = process.platform
 
@@ -20,6 +22,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  lastKnownWslMappedDrives.clear()
   setLocalGitRuntimeRouter(null)
   Object.defineProperty(process, 'platform', { value: platform })
 })
@@ -30,5 +33,14 @@ describe('the Git pre-check for a Windows-drive project', () => {
       distro: 'GitRuntimeDistro',
       state: 'stopped'
     })
+  })
+
+  it('never asks the router about a drive mapped into a stopped distro', async () => {
+    seedWslMappedDriveAnswers([{ letter: 'W', share: '\\\\wsl.localhost\\Ubuntu', at: 1 }])
+    const router = vi.fn(() => 'GitRuntimeDistro')
+    setLocalGitRuntimeRouter(router)
+
+    expect(await blockedWslGitForPath('W:\\group')).toEqual({ distro: 'Ubuntu', state: 'stopped' })
+    expect(router).not.toHaveBeenCalled()
   })
 })

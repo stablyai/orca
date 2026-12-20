@@ -99,6 +99,10 @@ export function wslDistrosForPath(path: string, wslDistro?: string | null): stri
  * A path-only gate misses it, since the path names no distro; Git would still boot it (32e804dd6f9).
  */
 export function wslGitRuntimeDistro(path: string): string | null {
+  // A path already in a distro runs its Git there; the router could stat that stopped share.
+  if (parseWslUncPath(path) || wslMappedDriveDistroForPath(path)) {
+    return null
+  }
   return localGitRuntimeDistro(path) ?? null
 }
 
