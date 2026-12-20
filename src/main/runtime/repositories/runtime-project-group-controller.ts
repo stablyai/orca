@@ -277,6 +277,12 @@ export class RuntimeProjectGroupController {
       assertUniqueIdWhenRequired(store, folderWorkspaceId, options)
     }
     const previousPath = existing?.folderPath
+    if (previousPath && updates.folderPath && previousPath !== updates.folderPath) {
+      const { assertFolderWorkspaceSessionPathRebaseReady } = await import(
+        '../session-tabs/chat/migrated-folder-workspace-rekey'
+      )
+      assertFolderWorkspaceSessionPathRebaseReady()
+    }
     const updated = store.updateFolderWorkspace(folderWorkspaceId, updates)
     if (updated) {
       if (previousPath && previousPath !== updated.folderPath) {

@@ -3,7 +3,11 @@ import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/f
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { peekOpenedAgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store-slot'
+import {
+  hasPersistedStructuredAgentSessionStore,
+  peekOpenedAgentSessionRecordStore
+} from '../../agent-session/records/agent-session-record-store-slot'
+import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
 import type {
   AgentSessionLaunchDirectoryRebase,
@@ -44,6 +48,24 @@ export function collectMigratedFolderWorktreePairs(
 
 export function peekActiveAgentSessionRecordStore(): AgentSessionRecordStore | null {
   return getStructuredAgentSessionHost()?.deps.store ?? peekOpenedAgentSessionRecordStore()
+}
+
+/**
+ * Path changes must not be committed before a persisted Native Chat store can adopt them.
+ * A missing store is safe (there is nothing to rebase); an unopened or read-only persisted
+ * store is not safe and must make the caller reject the catalog update.
+ */
+export function assertFolderWorkspaceSessionPathRebaseReady(): void {
+  if (!hasPersistedStructuredAgentSessionStore(getProfileUserDataPath())) {
+    return
+  }
+  const store = peekActiveAgentSessionRecordStore()
+  if (!store) {
+    throw new Error('native_chat_store_not_open_for_folder_workspace_path_rebase')
+  }
+  if (store.readOnly) {
+    throw new Error('native_chat_store_read_only_for_folder_workspace_path_rebase')
+  }
 }
 
 export async function assertPersistedAgentSessionStoreWritable(
@@ -178,8 +200,14 @@ export async function rebaseFolderWorkspaceSessionLaunchDirectories(args: {
     return
   }
   const chatStore = peekActiveAgentSessionRecordStore()
-  if (!chatStore || chatStore.readOnly) {
+  if (!chatStore) {
+    if (hasPersistedStructuredAgentSessionStore(getProfileUserDataPath())) {
+      throw new Error('native_chat_store_not_open_for_folder_workspace_path_rebase')
+    }
     return
+  }
+  if (chatStore.readOnly) {
+    throw new Error('native_chat_store_read_only_for_folder_workspace_path_rebase')
   }
   const workspaceId = folderWorkspaceKey(args.folderWorkspaceId)
   try {
@@ -196,5 +224,6 @@ export async function rebaseFolderWorkspaceSessionLaunchDirectories(args: {
     )
   } catch (error) {
     console.warn('[folder-workspaces] could not rebase native chat launch directories', error)
+    throw error
   }
 }

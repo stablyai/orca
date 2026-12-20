@@ -26,7 +26,10 @@ import {
   shouldDropWslMoveProjectUpdate
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
-import { rebaseFolderWorkspaceSessionLaunchDirectories } from '../../runtime/session-tabs/chat/migrated-folder-workspace-rekey'
+import {
+  assertFolderWorkspaceSessionPathRebaseReady,
+  rebaseFolderWorkspaceSessionLaunchDirectories
+} from '../../runtime/session-tabs/chat/migrated-folder-workspace-rekey'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 
 export function registerFolderWorkspaceHandlers(
@@ -112,6 +115,9 @@ export function registerFolderWorkspaceHandlers(
         assertFolderWorkspacePathUsable(status)
       }
       const previousPath = existing?.folderPath
+      if (previousPath && args.updates.folderPath && previousPath !== args.updates.folderPath) {
+        assertFolderWorkspaceSessionPathRebaseReady()
+      }
       const updated = store.updateFolderWorkspace(args.folderWorkspaceId, args.updates)
       if (updated) {
         if (previousPath && previousPath !== updated.folderPath) {
