@@ -43,6 +43,14 @@ import {
 
 export const ANTIGRAVITY_LIST_TIMEOUT_MS = 20_000
 
+/** Clears only the given distro's cache; an unresolved distro clears nothing (never every cache). */
+function clearWslCache(owner: RuntimeClientTarget, distro: string | null | undefined): void {
+  const trimmed = distro?.trim()
+  if (owner.kind === 'local' && trimmed) {
+    invalidateWslAntigravityOwnerUsage(trimmed)
+  }
+}
+
 export type CallAntigravityAccountsOptions = {
   usageMenu?: boolean
   timeoutMs?: number
@@ -94,12 +102,7 @@ export async function callAntigravityAccounts(
       action === 'Remove' ||
       (action === 'List' && options?.invalidateWslCache === true))
   ) {
-    // Scope the clear to this distro only, for mutations too: unresolved distro clears
-    // nothing rather than guessing a scope (never every cache).
-    const distro = target.wslDistro?.trim() || result.resolvedWslDistro?.trim()
-    if (distro) {
-      invalidateWslAntigravityOwnerUsage(distro)
-    }
+    clearWslCache(owner, target.wslDistro ?? result.resolvedWslDistro)
   }
   return result
 }
@@ -189,9 +192,7 @@ export async function selectAntigravityAccount(
     return result
   } finally {
     // Invalidate even if a post-write check failed so stale account A quota never stays pinned.
-    if (owner.kind === 'local' && target.runtime === 'wsl') {
-      invalidateWslAntigravityOwnerUsage(resolvedDistro)
-    }
+    clearWslCache(owner, target.runtime === 'wsl' ? resolvedDistro : null)
   }
 }
 

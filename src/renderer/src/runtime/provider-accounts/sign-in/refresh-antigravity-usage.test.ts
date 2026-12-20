@@ -38,7 +38,10 @@ vi.mock('../observations/wsl-antigravity-owner-usage-store', () => ({
 
 import { renderHook } from '@testing-library/react'
 import type * as AgyAccountListStore from './agy-account-list-store'
-import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
+import {
+  callAntigravityAccounts,
+  selectAntigravityAccount
+} from './runtime-antigravity-accounts-client'
 import { refreshAntigravityUsage } from './refresh-antigravity-usage'
 import { refreshAgyAccountList, useAgyAccountList } from './agy-account-list-store'
 
@@ -154,6 +157,34 @@ describe('callAntigravityAccounts WSL cache invalidation', () => {
     mocks.callRuntimeRpc.mockResolvedValue({ ...listed, resolvedWslDistro: undefined })
     await callAntigravityAccounts(LOCAL, { runtime: 'wsl', wslDistro: null }, 'AddCurrent')
     expect(mocks.invalidateWsl).not.toHaveBeenCalled()
+  })
+
+  it('clears nothing when select succeeds on an unresolved default distro', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue({ ...listed, resolvedWslDistro: undefined })
+    await selectAntigravityAccount(LOCAL, { runtime: 'wsl', wslDistro: null }, 'acc-1', 'ask')
+    expect(mocks.invalidateWsl).not.toHaveBeenCalled()
+  })
+
+  it('clears nothing when select fails on an unresolved default distro', async () => {
+    mocks.callRuntimeRpc.mockRejectedValue(new Error('select failed'))
+    await expect(
+      selectAntigravityAccount(LOCAL, { runtime: 'wsl', wslDistro: null }, 'acc-1', 'ask')
+    ).rejects.toThrow('select failed')
+    expect(mocks.invalidateWsl).not.toHaveBeenCalled()
+  })
+
+  it('clears only the trimmed resolved distro after select', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue({ ...listed, resolvedWslDistro: ' Ubuntu ' })
+    await selectAntigravityAccount(LOCAL, { runtime: 'wsl', wslDistro: null }, 'acc-1', 'ask')
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu']])
+  })
+
+  it('clears only the target distro when select fails after a resolved target', async () => {
+    mocks.callRuntimeRpc.mockRejectedValue(new Error('select failed'))
+    await expect(selectAntigravityAccount(LOCAL, WSL, 'acc-1', 'ask')).rejects.toThrow(
+      'select failed'
+    )
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu']])
   })
 
   it('does not invalidate the distro cache for a plain full List', async () => {
