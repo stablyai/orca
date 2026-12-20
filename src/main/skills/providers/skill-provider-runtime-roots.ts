@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import path, { isAbsolute, join, posix, resolve } from 'node:path'
+import path, { join, posix, resolve } from 'node:path'
 import { SKILL_INSTALL_PROVIDERS } from '../../../shared/skills/installation/skill-install-providers'
 import { buildWslCapturedLoginShellCommand } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
@@ -7,12 +7,12 @@ import {
   type DefaultHermesHomeInput,
   resolveDefaultHermesHome
 } from '../../hermes/hermes-default-home'
+import { isUsableProviderHome, normalizedRoot, resolveProviderHome } from './skill-provider-home'
 import { expandUnharnessedHome } from '../../unharnessed/unharnessed-home'
 import { qwenTrustConfigDir } from '../../qwen-code/qwen-config-dir'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type { SkillProviderRootOverrides } from './skill-provider-destinations'
 
-const PROVIDER_ROOT_MAX_LENGTH = 32_768
 const WSL_ENV_PROBE_TIMEOUT_MS = 8_000
 const WSL_ENV_PROBE_VALUE_MAX_LENGTH = 4_096
 // Room for rc output ahead of the fence; a clipped fence reads as a failed probe.
@@ -25,34 +25,6 @@ const WSL_PROVIDER_HOMES_PROBE = buildWslCapturedLoginShellCommand(
   `printf '%s\\0' "$HOME" ${PROVIDER_HOME_ENVS.map(({ name }) => `"\${${name}:-}"`).join(' ')}`
 )
 
-type HomePathApi = Pick<typeof posix, 'dirname' | 'isAbsolute' | 'relative' | 'sep'>
-
-/** Apply Kiro's root/home/ancestor rejection to every provider override so unrelated top-level folders cannot become skill roots. */
-function isUsableProviderHome(candidate: string, userHome: string, pathApi: HomePathApi): boolean {
-  if (pathApi.dirname(candidate) === candidate) {
-    return false
-  }
-  const toUserHome = pathApi.relative(candidate, userHome)
-  return (
-    toUserHome === '..' ||
-    toUserHome.startsWith(`..${pathApi.sep}`) ||
-    pathApi.isAbsolute(toUserHome)
-  )
-}
-
-function normalizedRoot(value: string | undefined): string | null {
-  const candidate = value?.trim()
-  if (
-    !candidate ||
-    candidate.length > PROVIDER_ROOT_MAX_LENGTH ||
-    candidate.includes('\0') ||
-    !isAbsolute(candidate)
-  ) {
-    return null
-  }
-  return resolve(candidate)
-}
-
 export function resolveEnvironmentSkillProviderRoots(
   env: NodeJS.ProcessEnv = process.env,
   userHome: string = homedir()
@@ -60,10 +32,11 @@ export function resolveEnvironmentSkillProviderRoots(
   const roots: SkillProviderRootOverrides = {}
   for (const provider of SKILL_INSTALL_PROVIDERS) {
     const value = provider.homeEnv ? env[provider.homeEnv] : undefined
-    const home = normalizedRoot(
-      provider.id === 'unharnessed' ? expandUnharnessedHome(value, userHome) : value
+    const home = resolveProviderHome(
+      provider.id === 'unharnessed' ? expandUnharnessedHome(value, userHome) : value,
+      userHome
     )
-    if (home && isUsableProviderHome(home, resolve(userHome), path)) {
+    if (home) {
       roots[provider.id] = join(home, 'skills')
     }
   }

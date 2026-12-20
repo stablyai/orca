@@ -1,5 +1,7 @@
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { resolveProviderHome } from '../skills/providers/skill-provider-home'
 import { expandUnharnessedHome } from './unharnessed-home'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
@@ -7,6 +9,9 @@ import {
   resumeInvocationFromOptions,
   sessionFileResumeTargetMatches
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+
+const homeVariable = 'UNHARNESSED_CODING_AGENT_DIR'
+const defaultHome = (home: string) => join(home, '.unharnessed')
 
 export const UNHARNESSED_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'unharnessed',
@@ -23,11 +28,17 @@ export const UNHARNESSED_LAUNCH_SPEC: AcpLaunchSpec = {
     return resumeNativeId ? { args: ['--resume', z.uuid().parse(resumeNativeId)] } : undefined
   },
   loginCommand: ['unharnessed'],
-  account: directoryAccountBinding('UNHARNESSED_CODING_AGENT_DIR', (home, env) => {
-    const value = env.UNHARNESSED_CODING_AGENT_DIR
-    const expanded = expandUnharnessedHome(value, home)
-    return expanded && expanded !== value ? expanded : join(home, '.unharnessed')
-  }),
+  account: {
+    ...directoryAccountBinding(homeVariable, defaultHome),
+    async resolve({ launchEnv }) {
+      const home = homedir()
+      const value = homeVariable in launchEnv ? launchEnv[homeVariable] : process.env[homeVariable]
+      return {
+        variable: homeVariable,
+        path: resolveProviderHome(expandUnharnessedHome(value, home), home) ?? defaultHome(home)
+      }
+    }
+  },
   installDirectories: () => [],
   minimumVersions: ['0.0.10'],
   modelDiscovery: {
