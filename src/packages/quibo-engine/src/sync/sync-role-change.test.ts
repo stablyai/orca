@@ -1,0 +1,101 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { TEST_DSN_ENV, type Role } from '../contracts'
+import { createDatabase } from '../db'
+import {
+  createTemporaryDatabase,
+  type TemporaryDatabase
+} from '../db/__fixtures__/temporary-database'
+import { linkLocalDatabase, syncDatabases } from '.'
+
+describe.skipIf(!process.env[TEST_DSN_ENV])('sync after a role was lowered while offline', () => {
+  const temps: TemporaryDatabase[] = []
+  let central: TemporaryDatabase['db']
+  let local: TemporaryDatabase['db']
+  let member: TemporaryDatabase['db']
+  let login: string
+
+  async function database(): Promise<TemporaryDatabase> {
+    const temp = await createTemporaryDatabase()
+    temps.push(temp)
+    await temp.db.migrate()
+    return temp
+  }
+  const sync = () => syncDatabases(local, member)
+
+  beforeEach(async () => {
+    const [centralTemp, localTemp] = [await database(), await database()]
+    central = centralTemp.db
+    local = localTemp.db
+    await central.query(`INSERT INTO members (id, name, role) VALUES ('dana', 'D', 'admin')`)
+    await central.query(`INSERT INTO projects (id, name, folder) VALUES ('p', 'p', '/tmp/p')`)
+    await central.query(`INSERT INTO tickets (id, project_id, title) VALUES ('t', 'p', 'T')`)
+    // Pull follows the history: a ticket without events never reaches the local copy.
+    await central.query(`INSERT INTO events (id, ticket_id, author, type, data)
+      VALUES ('e', 't', '{"type":"system","name":"engine"}', 'ticket.created', '{}')`)
+    await central.query(
+      `INSERT INTO budgets (scope_kind, tiers, limit_amount) VALUES ('global', '[]', 10)`
+    )
+    await central.query(
+      `INSERT INTO approvals (id, ticket_id, step, requested_at) VALUES ('a', 't', 's', now())`
+    )
+    const [created] = await central.query<{ login: string }>(
+      `SELECT quibo_create_login('dana', 'synthetic') AS login`
+    )
+    login = created.login
+    const dsn = new URL(centralTemp.dsn)
+    dsn.username = login
+    dsn.password = 'synthetic'
+    member = createDatabase({ config: { dsn: dsn.toString() } })
+    await linkLocalDatabase(local, member)
+    await sync()
+  })
+
+  afterEach(async () => {
+    await member.close()
+    await central.query(`DROP OWNED BY ${login}`)
+    await central.query(`DROP ROLE ${login}`)
+    for (const temp of temps.splice(0)) {
+      await temp.drop()
+    }
+  })
+
+  async function workOffline(): Promise<void> {
+    await local.query(`INSERT INTO goals (id, title, metric, target, budget, deadline, created_at)
+      VALUES ('g', 'G', 'm', 1, 1, now(), now())`)
+    await local.query(`UPDATE budgets SET limit_amount = 99`)
+    await local.query(`INSERT INTO doctor_settings (max_concurrent, max_per_window, window_minutes)
+      VALUES (9, 9, 60)`)
+    await local.query(
+      `UPDATE approvals SET decision = 'approved', decided_by = 'dana',
+        decided_by_kind = 'person', decided_at = now()`
+    )
+  }
+
+  const onCentral = () =>
+    central.query(`SELECT (SELECT limit_amount::int FROM budgets) AS budget,
+      (SELECT count(*)::int FROM doctor_settings) AS caps,
+      (SELECT count(*)::int FROM goals) AS goals,
+      (SELECT decision FROM approvals) AS decision`)
+  const lower = (role: Role) => central.query(`UPDATE members SET role = $1`, [role])
+
+  it.each([
+    ['member', ['goals', 'budget', 'doctor_settings'], 'approved'],
+    ['viewer', ['goals', 'budgets', 'doctor_settings', 'approvals'], 'pending']
+  ] as const)(
+    'refuses, on the record, what a new %s may not do',
+    async (role, refused, decision) => {
+      await lower(role)
+      await workOffline()
+
+      expect((await sync()).conflicts.map(({ field }) => field)).toEqual(refused)
+
+      expect(await onCentral()).toEqual([{ budget: 10, caps: 0, goals: 0, decision }])
+      expect(await local.query('SELECT 1 FROM outbox')).toEqual([])
+      const logged = `SELECT data->>'field' AS field FROM events
+      WHERE type LIKE '%.conflict' AND author->>'memberId' = 'dana'`
+      expect((await central.query(logged)).map((row) => Object(row).field).sort()).toEqual(
+        [...refused].sort()
+      )
+    }
+  )
+})

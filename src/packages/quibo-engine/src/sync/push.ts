@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Actor, Database, Id, Queryable } from '../contracts'
-import { pushRecord, type RecordTable } from './push-records'
+import { pushRecord, unlessRefused, type RecordTable } from './push-records'
 import { signedAuthor } from './signed-author'
 
 /** Two edits reached the same field; `kept` arrived first. */
@@ -42,6 +42,14 @@ const EDITABLE = [
 ] as const
 
 const ENGINE: Actor = { kind: 'engine', memberId: null, machineId: null, role: 'member' }
+
+/** Row security hides a row from `FOR UPDATE` instead of raising. */
+function lockable<T>(found: T | undefined): T {
+  if (!found) {
+    throw Object.assign(new Error('refused by row security'), { code: '42501' })
+  }
+  return found
+}
 
 async function createTicket(tx: Queryable, ticket: Row): Promise<void> {
   const columns = `id, project_id, title, body, status, priority, version,
@@ -102,10 +110,11 @@ async function saveGoal(tx: Queryable, before: Row | null, after: Row): Promise<
     return []
   }
   const goalId = String(after.id)
-  const [{ row }] = await tx.query<{ row: Row }>(
+  const [found] = await tx.query<{ row: Row }>(
     'SELECT to_jsonb(g) AS row FROM goals g WHERE id = $1 FOR UPDATE',
     [goalId]
   )
+  const { row } = lockable(found)
   const [kept, rejected] = [row.current, after.current]
   if (before.current === rejected || kept === rejected) {
     return []
@@ -141,7 +150,7 @@ async function linkTicket(tx: Queryable, before: Row | null, after: Row): Promis
     'SELECT milestone_id FROM milestone_tickets WHERE ticket_id = $1 FOR UPDATE',
     [ticketId]
   )
-  const [kept, rejected] = [current.milestone_id, after.milestone_id]
+  const [kept, rejected] = [lockable(current).milestone_id, after.milestone_id]
   if (before?.milestone_id === rejected || kept === rejected) {
     return []
   }
@@ -188,6 +197,40 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> 
   if (!fresh) {
     return []
   }
+  const [{ role }] = await tx.query<{ role: string | null }>('SELECT quibo_role() AS role')
+  // A viewer may still heartbeat its own machine; everything else is refused as one change.
+  if (role === 'viewer' && changes.some((change) => change.table_name !== 'machines')) {
+    return record(tx, ENGINE, await refusals(tx, changes))
+  }
+  return unlessRefused(
+    tx,
+    () => replay(tx, changes),
+    async () => record(tx, ENGINE, await refusals(tx, changes))
+  )
+}
+
+/** One conflict per refused row. Events only speak for a change that has no other row. */
+async function refusals(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> {
+  const rows = changes.filter((change) => change.table_name !== 'events')
+  const conflicts: SyncConflict[] = []
+  for (const { table_name: table, new_row: after } of rows.length > 0 ? rows : changes) {
+    // A ticket created offline does not exist on central, so its event cannot point at it.
+    const [ticket] = await tx.query<{ id: Id }>('SELECT id FROM tickets WHERE id = $1', [
+      table === 'tickets' ? after.id : after.ticket_id
+    ])
+    const goalId = table === 'goals' ? after.id : table === 'milestones' ? after.goal_id : null
+    conflicts.push({
+      ticketId: ticket?.id ?? null,
+      ...(goalId ? { goalId: String(goalId) } : {}),
+      field: table,
+      kept: null,
+      rejected: after
+    })
+  }
+  return conflicts
+}
+
+async function replay(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> {
   const conflicts: SyncConflict[] = []
   let author = ENGINE
   for (const { table_name: table, old_row: before, new_row: after } of changes) {
@@ -216,6 +259,14 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> 
     }
   }
   // Last, so the history reads edit first, then what happened to it.
+  return record(tx, author, conflicts)
+}
+
+async function record(
+  tx: Queryable,
+  author: Actor,
+  conflicts: SyncConflict[]
+): Promise<SyncConflict[]> {
   // A goal is no ticket, so its event carries the goal id in `data`. A budget and the doctor's cap have neither.
   for (const { ticketId, ...data } of conflicts) {
     await tx.query(
@@ -239,6 +290,9 @@ function conflictType(ticketId: Id | null, data: { goalId?: Id; field: string })
   }
   if (data.goalId) {
     return 'goal.conflict'
+  }
+  if (data.field === 'tickets' || data.field === 'messages' || data.field === 'events') {
+    return 'ticket.conflict'
   }
   return data.field === 'doctor_settings' ? 'doctor.conflict' : 'budget.conflict'
 }
