@@ -247,9 +247,9 @@ export async function createTranscribeCppRecognizer(
 
   // At stop, or when another dictation needs the model.
   const endLive = async (streamId: string, stream: StreamCoverage) => {
-    const ended = await stream.live?.end(!canceled.has(streamId))
-    if (ended != null && !canceled.has(streamId)) {
-      report(streamId, stream, ended.text, stream.resampledSamples, ended.speech)
+    const text = await stream.live?.end(!canceled.has(streamId))
+    if (text != null && !canceled.has(streamId)) {
+      report(streamId, stream, text, stream.resampledSamples)
     }
   }
 

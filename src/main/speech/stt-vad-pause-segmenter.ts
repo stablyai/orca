@@ -2,14 +2,14 @@ import type * as TranscribeCpp from 'transcribe-cpp'
 import { OfflineAudioChunker } from './stt-offline-audio-chunker'
 
 // Silero's own defaults: a frame at or above this is speech; inside speech, one below the second is silence.
-export const SPEECH_PROBABILITY = 0.5
+const SPEECH_PROBABILITY = 0.5
 export const SILENCE_PROBABILITY = 0.35
 // A pause this long ends the phrase before it, which then decodes for live text; every cut costs a decode.
 export const VAD_PAUSE_SECONDS = 0.6
 // Silence kept ahead of detected speech so a soft first syllable isn't clipped.
 const SPEECH_PREROLL_SECONDS = 0.4
 // Silero's minimum speech: a click or cough alone doesn't end a phrase; it waits for the speech after it, as without a detector.
-export const MIN_PHRASE_SPEECH_SECONDS = 0.25
+const MIN_PHRASE_SPEECH_SECONDS = 0.25
 
 export type VadStream = Pick<TranscribeCpp.VadSession, 'streamFeed' | 'streamFlush'>
 

@@ -1,5 +1,14 @@
 import { EventEmitter } from 'node:events'
 import type { MessagePortMain } from 'electron'
+import {
+  consumeStreamBacklog,
+  replayStreamBacklog,
+  startCpuSpanProbe,
+  type CpuSpanProbeHandle,
+  type Feed,
+  type Open,
+  type StreamBacklog
+} from './stt-cpu-span-probe'
 import { OFFLINE_DECODE_CHUNK_SECONDS } from './stt-offline-audio-chunker'
 import type { SttWorkerProcess, SttWorkerRequest } from './stt-worker-process'
 
@@ -11,8 +20,6 @@ export type SttGpuPolicy = {
   markGpuFailed(): void
 }
 
-type Feed = Extract<SttWorkerRequest, { type: 'feed' }>
-type Open = Extract<SttWorkerRequest, { type: 'open' }>
 type ChildMessage =
   | { type: 'chunk'; streamId: string; text: string; samples: number; speech?: boolean }
   | { type: 'speech-pending'; streamId: string; pending: boolean }
@@ -23,16 +30,6 @@ type ChildMessage =
       error?: string
     }
 
-/** A dictation's audio the GPU has not decoded yet, kept for a CPU replay. */
-type StreamBacklog = {
-  open: Open | null
-  feeds: Feed[]
-  /** Input samples before feeds[0], in the stream's own count. */
-  start: number
-  seconds: number
-  pending: 'stop' | 'discard' | null
-}
-
 // Per load step or decode. Well under the session's 60 s start and stop timeouts, so a CPU replay still fits;
 // covers first-run shader compiles.
 const GPU_STALL_TIMEOUT_MS = 25_000
@@ -40,6 +37,8 @@ const GPU_STALL_TIMEOUT_MS = 25_000
 /**
  * Runs transcribe-cpp on the GPU and, when the GPU fails to load, errors, stalls or crashes the
  * process, moves every dictation to a CPU-only process and replays the audio not yet decoded.
+ * For an empty transcript on VAD-confirmed speech, only that span is checked on CPU; the GPU is
+ * replaced and marked failed only if CPU decodes text for that same span.
  * Session code sees one worker throughout.
  */
 class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
@@ -51,7 +50,7 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
   private exitRequested = false
   private markOnCpuReady = false
   private readonly streams = new Map<string, StreamBacklog>()
-  private readonly emptyGpuSpeechStreams = new Set<string>()
+  private probe: CpuSpanProbeHandle | null = null
   private stallTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(
@@ -75,8 +74,8 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
     } else if ((msg.type === 'stop' || msg.type === 'discard') && this.canFallBack()) {
       this.backlog(msg.streamId).pending = msg.type
     }
-    if (msg.type === 'discard') {
-      this.emptyGpuSpeechStreams.delete(msg.streamId)
+    if (msg.type === 'discard' && this.probe?.streamId === msg.streamId) {
+      this.probe.cancel()
     }
     this.watchForStall(false)
     this.child.postMessage(msg)
@@ -90,6 +89,7 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
   terminate(): Promise<number> {
     this.exitRequested = true
     this.clearStallTimer()
+    this.probe?.cancel()
     return this.child.terminate()
   }
 
@@ -142,30 +142,7 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
       return
     }
     if (message.type === 'chunk') {
-      const { streamId, text, samples, speech } = message
-      if (
-        !text &&
-        speech &&
-        this.canFallBack() &&
-        this.streams.get(streamId)?.pending !== 'discard'
-      ) {
-        // Persist only if the CPU replay produces text, so non-speech noise never disables the GPU.
-        this.emptyGpuSpeechStreams.add(streamId)
-        this.fallBack(false)
-        return
-      }
-      const stream = this.streams.get(streamId)
-      if (stream) {
-        this.trimBacklog(stream, samples)
-      }
-      this.watchForStall(true)
-      if (text) {
-        if (this.emptyGpuSpeechStreams.has(streamId)) {
-          this.emptyGpuSpeechStreams.clear()
-          this.gpu.markGpuFailed()
-        }
-        this.emit('message', { type: 'final', streamId, text })
-      }
+      this.receiveChunk(message)
       return
     }
     if (message.type === 'ready') {
@@ -179,18 +156,111 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
       this.ready = true
       this.watchForStall(true)
     } else if (message.type === 'stopped' && message.streamId) {
+      if (this.probe?.streamId === message.streamId) {
+        this.probe.heldStopped = true
+        return
+      }
       this.streams.delete(message.streamId)
-      this.emptyGpuSpeechStreams.delete(message.streamId)
       this.watchForStall(true)
-    } else if (message.type === 'discarded' && message.streamId) {
-      this.emptyGpuSpeechStreams.delete(message.streamId)
     }
     this.emit('message', message)
+  }
+
+  private receiveChunk(message: Extract<ChildMessage, { type: 'chunk' }>): void {
+    const { streamId, text, samples, speech } = message
+    const stream = this.streams.get(streamId)
+    if (
+      !text &&
+      speech &&
+      this.canFallBack() &&
+      !this.probe &&
+      stream &&
+      stream.pending !== 'discard'
+    ) {
+      const spanFeeds = consumeStreamBacklog(stream, samples, true)
+      this.watchForStall(true)
+      if (spanFeeds.length > 0) {
+        this.launchSpanProbe(streamId, stream.open, spanFeeds)
+      }
+      return
+    }
+    // Keep audio after an active probe's span until the probe decides whether to promote CPU.
+    if (stream && (text || this.probe?.streamId !== streamId)) {
+      consumeStreamBacklog(stream, samples, false)
+    }
+    this.watchForStall(true)
+    if (text) {
+      this.emit('message', { type: 'final', streamId, text })
+    }
+  }
+
+  private launchSpanProbe(streamId: string, open: Open | null, spanFeeds: Feed[]): void {
+    this.probe = startCpuSpanProbe({
+      spawn: this.spawn,
+      init: this.init,
+      streamId,
+      open,
+      spanFeeds,
+      timeoutMs: GPU_STALL_TIMEOUT_MS,
+      onConfirmedText: (text) => {
+        this.gpu.markGpuFailed()
+        this.emit('message', { type: 'final', streamId, text })
+      },
+      onSettled: (settled) => {
+        this.probe = null
+        if (!settled.canceled && !settled.failed && settled.confirmedText) {
+          this.promoteProbeToCpu(settled.child, settled.streamId, settled.heldStopped)
+          return
+        }
+        void settled.child.terminate().catch(() => undefined)
+        if (settled.heldStopped) {
+          this.finishHeldStop(settled.streamId)
+        }
+      }
+    })
+  }
+
+  private promoteProbeToCpu(
+    cpuChild: SttWorkerProcess,
+    streamId: string,
+    heldStopped: boolean
+  ): void {
+    this.clearStallTimer()
+    this.detachChild()
+    void this.child.terminate().catch(() => undefined)
+    this.markOnCpuReady = false
+    this.cpuOnly = true
+    this.attach(cpuChild)
+    const stream = this.streams.get(streamId)
+    const hasRemainder = !!stream && stream.feeds.length > 0 && stream.pending !== 'discard'
+    if (heldStopped && !hasRemainder) {
+      this.finishHeldStop(streamId)
+    }
+    for (const [id, pendingStream] of this.streams) {
+      if (id === streamId && !hasRemainder) {
+        continue
+      }
+      replayStreamBacklog(
+        this.child,
+        id,
+        id === streamId && heldStopped && !pendingStream.pending
+          ? { ...pendingStream, pending: 'stop' }
+          : pendingStream
+      )
+    }
+    this.streams.clear()
+  }
+
+  private finishHeldStop(streamId: string): void {
+    this.streams.delete(streamId)
+    this.watchForStall(true)
+    this.emit('message', { type: 'stopped', streamId })
   }
 
   /** `persist`: the GPU itself failed (crash or load error), not just this audio. */
   private fallBack(persist: boolean): void {
     this.clearStallTimer()
+    this.probe?.cancel()
     this.detachChild()
     void this.child.terminate().catch(() => undefined)
     // Persist only once CPU loads the model: a broken model must not turn the GPU off.
@@ -201,36 +271,9 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
       this.child.postMessage(this.init)
     }
     for (const [streamId, stream] of this.streams) {
-      // A canceled dictation wants no text, so its audio is not replayed.
-      if (stream.pending !== 'discard') {
-        if (stream.open) {
-          this.child.postMessage(stream.open)
-        }
-        for (const feed of stream.feeds) {
-          this.child.postMessage(feed)
-        }
-      }
-      if (stream.pending) {
-        this.child.postMessage({ type: stream.pending, streamId })
-      }
+      replayStreamBacklog(this.child, streamId, stream)
     }
     this.streams.clear()
-  }
-
-  private trimBacklog(stream: StreamBacklog, decodedSamples: number): void {
-    while (stream.feeds.length > 0) {
-      const first = stream.feeds[0]
-      const end = stream.start + first.samples.length
-      const dropped = Math.min(first.samples.length, decodedSamples - stream.start)
-      stream.seconds -= dropped / first.sampleRate
-      if (end > decodedSamples) {
-        stream.feeds[0] = { ...first, samples: first.samples.subarray(dropped) }
-        stream.start = decodedSamples
-        return
-      }
-      stream.feeds.shift()
-      stream.start = end
-    }
   }
 
   /** The GPU owes progress while loading, finishing a stop, or once a full chunk waits undecoded. */
