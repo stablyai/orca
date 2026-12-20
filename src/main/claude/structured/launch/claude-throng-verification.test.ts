@@ -18,7 +18,7 @@ it('limits repository commands to writable launches of the exact host-selected w
     claudeThrongVerification(root, { ...env, ORCA_THRONG_NODE: './node' }, false, {})
   ).rejects.toThrow('absolute paths')
   await expect(
-    claudeThrongVerification(root, env, false, { settings: './policy.json' })
+    claudeThrongVerification(root, env, false, { extraArgs: { settings: './policy.json' } })
   ).rejects.toThrow('--settings')
 })
 
@@ -39,3 +39,21 @@ it.runIf(process.platform === 'win32')(
     expect(options.settings).toBeDefined()
   }
 )
+
+it('rejects either Command settings form only for eligible launches', async () => {
+  const cwd = process.cwd()
+  const env = {
+    ORCA_THRONG_WORKTREE: cwd,
+    ORCA_THRONG_HOOK: resolve('trusted tools', 'throng-stop.mjs'),
+    ORCA_THRONG_NODE: process.execPath
+  }
+  for (const prefixArgs of [['--settings', 'policy.json'], ['--settings=policy.json']]) {
+    await expect(claudeThrongVerification(cwd, env, false, { prefixArgs })).rejects.toThrow(
+      '--settings'
+    )
+    expect(await claudeThrongVerification(cwd, env, true, { prefixArgs })).toEqual({})
+    expect(await claudeThrongVerification(cwd, {}, false, { prefixArgs })).toEqual({})
+  }
+  const args = { prefixArgs: ['--setting-sources=user'] }
+  expect((await claudeThrongVerification(cwd, env, false, args)).settings).toBeDefined()
+})

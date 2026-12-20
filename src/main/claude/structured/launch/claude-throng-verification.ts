@@ -11,7 +11,7 @@ export async function claudeThrongVerification(
   cwd: string,
   env: NodeJS.ProcessEnv,
   readOnly: boolean,
-  extraArgs: Record<string, string | null>
+  args: { extraArgs?: Record<string, string | null>; prefixArgs?: readonly string[] }
 ): Promise<Pick<ClaudeStructuredSdkOptions, 'settings'>> {
   const root = env.ORCA_THRONG_WORKTREE
   if (!root || readOnly || !isAbsolute(root) || !(await sameWorktree(root, cwd))) {
@@ -24,8 +24,11 @@ export async function claudeThrongVerification(
       'Set ORCA_THRONG_NODE and ORCA_THRONG_HOOK to absolute paths or unset ORCA_THRONG_WORKTREE.'
     )
   }
-  // Both produce --settings. Do not silently displace the user's permissions or hooks.
-  if (Object.hasOwn(extraArgs, 'settings')) {
+  // Both Command and Arguments can supply --settings. Never displace the user's policy.
+  if (
+    Object.hasOwn(args.extraArgs ?? {}, 'settings') ||
+    args.prefixArgs?.some((arg) => arg === '--settings' || arg.startsWith('--settings='))
+  ) {
     throw new Error('Remove the Claude --settings argument or unset ORCA_THRONG_WORKTREE.')
   }
   const run = (phase: 'turn-start' | 'stop', timeout: number) => ({

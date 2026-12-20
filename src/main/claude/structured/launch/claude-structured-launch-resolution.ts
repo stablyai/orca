@@ -190,8 +190,8 @@ export function claudeStructuredLaunchPart(
       },
       linkedRoot: linked.root
     })
-    const { extraArgs } = discovery
-    const hooks = await claudeThrongVerification(cwd, process.env, !!basis.readOnly, extraArgs)
+    const settings = { extraArgs: discovery.extraArgs, prefixArgs: sources.prefixArgs }
+    const hooks = await claudeThrongVerification(cwd, process.env, !!basis.readOnly, settings)
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
@@ -286,7 +286,7 @@ export function claudeStructuredLaunchPart(
           ...(await claudeBotSessionOptions(basis, linked.projects, delivered, flags)),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
-            ...extraArgs,
+            ...discovery.extraArgs,
             ...CLAUDE_STRUCTURED_BASE_OPTIONS.extraArgs,
             ...permission.extraArgs,
             ...thinkingDisplayArgs,
