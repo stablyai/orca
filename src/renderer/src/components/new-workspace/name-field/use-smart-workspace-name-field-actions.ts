@@ -212,7 +212,9 @@ export function useSmartWorkspaceNameFieldActions(
       projectId: added.id,
       repo: added
     })
-    const slug = await getRepoSlugCached(added, sourceContext, repoSlugCacheRef.current)
+    const slug = await getRepoSlugCached(added, sourceContext, repoSlugCacheRef.current, {
+      wake: true
+    })
     if (slug && sameSlug(slug, crossRepoPrompt.link.slug)) {
       await acceptGitHubLink(added)
     }
