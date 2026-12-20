@@ -27,10 +27,12 @@ export async function ensureOwner(context: Pick<EngineContext, 'members'>): Prom
 export async function prepareHostMachine(
   context: EngineContext,
   files: { envFile: string; stateFile: string },
-  version: string
+  version: string,
+  centralMemberId?: Id | null
 ): Promise<Machine> {
   const state = readServiceState(files.stateFile)
-  const ownerId = await ensureOwner(context)
+  // A teammate's computer acts as whoever its central login names, not as the first owner.
+  const ownerId = centralMemberId ?? (await ensureOwner(context))
   const actor = engineActor(ownerId)
   const machines = await context.machines.list(actor)
   let machine =

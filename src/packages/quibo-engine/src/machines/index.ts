@@ -26,7 +26,7 @@ type MachineRow = {
 }
 
 const SELECT_MACHINE = `SELECT m.*, o.role AS owner_role
-  FROM machines m JOIN members o ON o.id = m.owner_id`
+  FROM machines m JOIN members o ON o.id = m.owner_id AND o.removed_at IS NULL`
 
 const registrationSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -222,7 +222,7 @@ export function createAuthenticator(context: EngineContext): Authenticator {
       const [row] = await context.db.query<MachineRow>(
         `SELECT m.*, o.role AS owner_role FROM machine_tokens t
          JOIN machines m ON m.id = t.machine_id
-         JOIN members o ON o.id = m.owner_id
+         JOIN members o ON o.id = m.owner_id AND o.removed_at IS NULL
          WHERE t.token_hash = $1`,
         [hashToken(token)]
       )

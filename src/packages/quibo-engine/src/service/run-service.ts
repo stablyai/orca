@@ -31,13 +31,14 @@ export async function runService(files: {
   const engine = createEngine(config)
   try {
     await engine.db.migrate()
-    if (config.centralDsn) {
-      await prepareCentralCopy(engine.db, config, config.centralDsn)
-    }
+    const centralMemberId = config.centralDsn
+      ? await prepareCentralCopy(engine.db, config, config.centralDsn)
+      : null
     const machine = await prepareHostMachine(
       engine,
       { envFile: files.envFile, stateFile },
-      engineVersion()
+      engineVersion(),
+      centralMemberId
     )
     // The dispatcher reads its options when it starts, so the host can be set here.
     dispatcher.machineId = machine.id

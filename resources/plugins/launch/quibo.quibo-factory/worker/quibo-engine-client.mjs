@@ -3907,7 +3907,15 @@ var METHODS = {
     comments: true,
     history: true
   },
-  members: { list: true, add: true, setRole: true, projects: true, addProject: true },
+  members: {
+    list: true,
+    add: true,
+    setRole: true,
+    remove: true,
+    createLogin: true,
+    projects: true,
+    addProject: true
+  },
   claims: { claim: true, heartbeat: true, release: true, holds: true, get: true, list: true },
   machines: {
     list: true,
