@@ -298,6 +298,47 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('database logins for members', () =>
     )
   })
 
+  it('keeps runner rules to owners and admins even in direct SQL', async () => {
+    const member = by('member').db
+    const rule = `INSERT INTO ticket_overrides (ticket_id, runner, set_by) VALUES ($1, '{}', $2)`
+    const allow = `INSERT INTO machine_allowances (ticket_id, machine_id, allowed_by)
+                   VALUES ($1, $2, $3)`
+    await expect(member.query(rule, [ticketId, 'member'])).rejects.toMatchObject(REFUSED)
+    await expect(member.query(allow, [ticketId, 'om', 'member'])).rejects.toMatchObject(REFUSED)
+
+    const manager = by('admin').db
+    await manager.query(rule, [ticketId, 'admin'])
+    await manager.query(allow, [ticketId, 'om', 'admin'])
+    expect(await member.query('DELETE FROM ticket_overrides RETURNING 1 AS x')).toEqual([])
+    expect(await member.query('DELETE FROM machine_allowances RETURNING 1 AS x')).toEqual([])
+    await expect(
+      member.query(`UPDATE machine_allowances SET machine_id = 'rm', used_at = now()`)
+    ).rejects.toMatchObject(REFUSED)
+
+    const spend = 'UPDATE machine_allowances SET used_at = now() RETURNING machine_id'
+    expect(await member.query(spend)).toEqual([{ machine_id: 'om' }])
+    // A spent allowance stays spent.
+    expect(await member.query('UPDATE machine_allowances SET used_at = NULL RETURNING 1')).toEqual(
+      []
+    )
+    await manager.query('UPDATE machine_allowances SET used_at = NULL')
+  })
+
+  it('stops an admin deleting an owner machine or restoring a removed member', async () => {
+    await central.db.query(
+      `INSERT INTO members (id, name, role, removed_at) VALUES ('gone', 'G', 'member', now())`
+    )
+    await central.db.query(
+      `INSERT INTO machines (id, owner_id, name, kind, run_agents)
+       VALUES ('bm', 'boss', 'B', 'computer', false)`
+    )
+    const manager = by('admin').db
+    expect(await manager.query(`DELETE FROM machines WHERE id = 'bm' RETURNING id`)).toEqual([])
+    await expect(
+      manager.query(`UPDATE members SET removed_at = NULL WHERE id = 'gone'`)
+    ).rejects.toMatchObject(REFUSED)
+  })
+
   it('cuts off a removed member: login, open session and machine token', async () => {
     const leaver = by('leaver')
     await leaver.db.query('SELECT 1 FROM tickets')
