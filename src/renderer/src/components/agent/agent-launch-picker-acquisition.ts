@@ -1,14 +1,17 @@
 import {
   advanceAgentPickerJobModel,
   agentPickerCatalogJobs,
+  agentPickerReadSlots,
   AgentPickerCatalogRetries,
   clearAgentPickerJobDemand,
   demandAgentPickerJobModel,
+  nextAgentPickerRead,
   projectAgentPickerEntries,
   requeueAgentPickerCatalogs,
   resetAgentPickerJob,
   updateAgentPickerCatalog,
   type AgentPickerCatalogJob,
+  type AgentPickerReadKind as ReadKind,
   type AgentPickerSupportRead
 } from './agent-picker-catalog-jobs'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -19,7 +22,6 @@ import type {
 
 /** Pending local IPC outlives observers; matching menus must retain its physical owner. */
 const pending = new Map<string, AgentPickerAcquisition>()
-type ReadKind = 'catalog' | 'refresh' | 'support'
 
 class AgentPickerAcquisition {
   readonly observers = new Set<Observer>()
@@ -211,21 +213,19 @@ class AgentPickerAcquisition {
   }
 
   private admit(kind: ReadKind) {
-    while (this.observers.size && this.outstanding[kind] < 2 && this.queued[kind].size) {
-      const usable = [...this.queued[kind]]
-      const priorities = [...this.observers].map((o) => o.selected())
-      const index =
-        usable.find((index) =>
-          priorities.includes(
-            this.entries[kind !== 'support' ? this.jobs[index].index : index].agent
-          )
-        ) ?? usable[0]
+    while (this.observers.size && this.queued[kind].size) {
+      const index = nextAgentPickerRead(kind, this.queued[kind], this.outstanding[kind], {
+        jobs: this.jobs,
+        entries: this.entries,
+        selected: [...this.observers].map((o) => o.selected())
+      })
       if (index === undefined) {
         break
       }
       this.queued[kind].delete(index)
       const outstanding = this.outstanding
-      outstanding[kind]++
+      const slots = agentPickerReadSlots(kind, this.jobs[index])
+      outstanding[kind] += slots
       const entry = this.entries[kind !== 'support' ? this.jobs[index].index : index]
       if (kind === 'support') {
         this.supports.set(index, { state: 'pending' })
@@ -267,7 +267,7 @@ class AgentPickerAcquisition {
           if (kind === 'support') {
             this.outstanding.support--
           } else {
-            outstanding[kind]--
+            outstanding[kind] -= slots
             this.physicalCatalogs--
           }
           this.publish()

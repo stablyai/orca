@@ -134,20 +134,26 @@ it('a Refresh lists its own catalog again past a failure hold and leaves sibling
   expect(store.retirementRevision('antigravity')).toBe(revision)
 })
 
-it('a Refresh joins a young listing and replaces one that outlived the picker wait', async () => {
+it('a Refresh leaves a young listing alone and restarts a hung one for everyone waiting on it', async () => {
   vi.useFakeTimers()
   try {
     const { store } = catalog()
-    const hung = store.refresh('fp', 'antigravity', () => new Promise(() => {}))
-    await vi.advanceTimersByTimeAsync(29_000)
+    let runs = 0
+    const waiting = store.refresh('fp', 'antigravity', (_models, owner) => {
+      runs++
+      return runs === 1
+        ? new Promise((_resolve, reject) =>
+            owner.signal?.addEventListener('abort', () => reject(new Error('stopped')))
+          )
+        : Promise.resolve({ models: FULL, origin: 'probe' })
+    })
+    await vi.advanceTimersByTimeAsync(5_000)
     store.relistScope('fp')
-    expect(store.isListing('fp')).toBe(true)
-    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(runs).toBe(1)
     store.relistScope('fp')
-    expect(store.isListing('fp')).toBe(false)
-    await expect(hung).resolves.toBeNull()
-    await store.refresh('fp', 'antigravity', async () => ({ models: FULL, origin: 'probe' }))
-    expect(store.get('fp')?.models).toHaveLength(FULL.length)
+    expect((await waiting)?.models).toHaveLength(FULL.length)
+    expect(runs).toBe(2)
   } finally {
     vi.useRealTimers()
   }
