@@ -93,6 +93,7 @@ export type JournalSqlMaintenance =
       durable: boolean
       destination?: LegacyDestinationIdentity
     }
+  | { kind: 'bot-switch-barrier' }
   | { kind: 'records-install' }
   | { kind: 'wsl-workspace-rekey'; worktreeIds: readonly (readonly [string, string])[] }
   | JournalForkStageOperation
@@ -147,6 +148,12 @@ export function applyJournalSqlMaintenance(
   operation: JournalSqlMaintenance
 ): JournalSqlMaintenanceResult {
   switch (operation.kind) {
+    case 'bot-switch-barrier':
+      // A real FULL-synchronous commit also flushes all earlier WAL frames.
+      db.prepare(
+        "INSERT OR REPLACE INTO agent_session_store_meta(key,value) VALUES('bot-switch-barrier',hex(randomblob(16)))"
+      ).run()
+      return null
     case 'prompt-eligibility-page':
       return backfillJournalPromptEligibility(db, operation.sessionId)
     case 'legacy-retirement-state': {

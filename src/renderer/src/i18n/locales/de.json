@@ -23295,6 +23295,7 @@
         "shrinkQueue": "Eine Nachricht aus der Warteschlange löschen oder warten, bis eine Nachricht übermittelt wurde, und anschließend erneut versuchen.",
         "messageTooLarge": "Sie überschreitet das Limit von 256 KB pro Nachricht.",
         "shortenMessage": "Die Nachricht kürzen oder aufteilen und anschließend erneut senden.",
+        "botSwitchPending": "Warte, bis der Bot den Anbieter gewechselt hat, und versuche es erneut. Falls das Problem anhält, bitte den Hostbesitzer, die Wiederherstellung zu prüfen und Orca neu zu starten.",
         "optionRejected": "Der Agent hat diese Einstellung nicht angenommen.",
         "goalsUnsupported": "Dieser Agent unterstützt keine Ziele.",
         "goalsDisabled": "Ziele sind in der Konfiguration dieses Agenten deaktiviert. Das Ziel wurde nicht geändert.",
@@ -32122,6 +32123,17 @@
       "replyingIn": "Antwortet in {{place}}",
       "replyingOn": "Antwortet auf {{place}}",
       "waitingCount": "Ausstehende Ereignisse: {{count}}",
+      "switchProvider": "Anbieter wechseln…",
+      "switchInfo": "Ändert den Bot, offene Chats, Gruppen und Automatisierungen. Der neue Anbieter kann bei der nächsten Nachricht den Chatverlauf erhalten.",
+      "switchFailed": "Wechsel nicht bestätigt. Chats prüfen und erneut versuchen.",
+      "switchEmpty": "Keine offenen Chats",
+      "switchRefresh": "Aktualisieren",
+      "switchRetained": "Chats bei diesem Anbieter haben Modell und Denkstufe beibehalten.",
+      "switchPending": "Anbieter gespeichert. Der Chatstatus wird noch aktualisiert.",
+      "switchRecovery": "Starte Orca neu, um den gespeicherten Anbieter vor einem erneuten Versuch wiederherzustellen.",
+      "switchNone": "Keine weiteren geeigneten Anbieter.",
+      "switchSaving": "Speichern… Das Schließen dieses Fensters bricht den Wechsel nicht ab.",
+      "switchBusy": "Warte, bis alle Chats fertig sind.",
       "settings": "Bot-Einstellungen…",
       "waitingFor": "Wartet auf {{label}}",
       "waitingForUntil": "Wartet auf {{label}} · bis {{time}}",
@@ -34950,6 +34962,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Nur dieser Chat",
       "defaultStays": "Der Standard von {{name}} bleibt {{agent}}. Wechsle im Home-Chat, um ihn zu ändern."
+    },
+    "switch": {
+      "cliAll": "Darf die lokale CLI den Standardanbieter dieses Bots und den Anbieter aller Chats einschließlich Gruppenchats ändern?",
+      "cliChat": "Darf die lokale CLI den Anbieter dieses Chats ändern?",
+      "cliAllow": "Einmal erlauben"
     }
   },
   "plugins": {

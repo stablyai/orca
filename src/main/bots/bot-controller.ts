@@ -6,6 +6,7 @@ import {
   type BotHomeAgentUpdate,
   type BotStore,
   findBotDeleteWorkspace,
+  checkedDeleteHome,
   persistBotStore,
   requireBotStore,
   type BotHomeFollowChanges,
@@ -30,7 +31,12 @@ import {
 } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from './bot-offer-creation'
-import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import {
+  type BotHomeFilesystem,
+  botHomeFolder,
+  serializeBotHomeWrite,
+  writeBotHome
+} from './bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
@@ -77,8 +83,6 @@ export type BotControllerDependencies = {
 }
 
 export class BotController {
-  // One change at a time: two creates must never write the same home folder.
-  private tail: Promise<unknown> = Promise.resolve()
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
@@ -322,43 +326,41 @@ export class BotController {
 
   delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {
     const { botId, deleteFolder } = params
-    return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
-      const bot = requireStoredBot(store, botId, includePending)
-      const folderPath = botHomeFolder(bot, this.deps.botsRoot())
-      if (deleteFolder) {
-        await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)
-      }
-      // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
+    return withoutBotHandover(botId, async () => {
+      const check = () => checkedDeleteHome(this.deps, botId, includePending, deleteFolder)
+      const original = await this.serialize(check)
       await this.deps.deleteBotAutomations(botId)
-      // Before its workspace goes, so its group turns freeze and a room it anchored moves.
+      // Group history can wait for recovery on the same Home queue.
       await this.deps.leaveBotGroups?.(botId)
-      // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-      const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
-      if (workspace) {
-        // Stops the workspace's processes, which could otherwise hold the folder open.
-        await this.deps.deleteFolderWorkspace(workspace.id)
-      }
-      await suspendBotOwnSkillsSync(botId, folderPath, async () => {
-        if (deleteFolder) {
-          // Before the record goes, so a failed removal can be retried.
-          await this.deps.filesystem.removeTree(folderPath)
+      return this.serialize(async () => {
+        const { store, bot, folderPath } = await check()
+        if (folderPath !== original.folderPath) {
+          throw new Error('Bot folder changed during deletion')
         }
-        store.removeBot(bot)
+        // Missing after a by-hand removal or an earlier failed delete; either way, go on.
+        const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
+        if (workspace) {
+          // Stops the workspace's processes, which could otherwise hold the folder open.
+          await this.deps.deleteFolderWorkspace(workspace.id)
+        }
+        await suspendBotOwnSkillsSync(botId, folderPath, async () => {
+          if (deleteFolder) {
+            // Before the record goes, so a failed removal can be retried.
+            await this.deps.filesystem.removeTree(folderPath)
+          }
+          store.removeBot(bot)
+        })
+        this.avatarUploads.forget(bot.id)
+        await persistBotStore(store)
+        notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
+        await this.deps.forgetBot?.(bot.id)
+        this.deps.notifyBotsWritten(true)
+        return { deleted: true }
       })
-      this.avatarUploads.forget(bot.id)
-      await persistBotStore(store)
-      notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
-      await this.deps.forgetBot?.(bot.id)
-      this.deps.notifyBotsWritten(true)
-      return { deleted: true }
-    }, botId)
+    })
   }
 
-  private serialize<T>(work: () => Promise<T>, suppressBotId?: string): Promise<T> {
-    const step = suppressBotId ? () => withoutBotHandover(suppressBotId, work) : work
-    const run = this.tail.then(step, step)
-    this.tail = run.catch(() => undefined)
-    return run
+  private serialize<T>(work: () => Promise<T>): Promise<T> {
+    return serializeBotHomeWrite(this.deps.botsRoot(), work)
   }
 }

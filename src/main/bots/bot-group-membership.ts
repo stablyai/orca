@@ -1,3 +1,4 @@
+import { withBotDefaults } from './bot-provider-coordination'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
@@ -43,35 +44,36 @@ export async function createBotGroup(
   groups: BotGroupRuntime,
   input: z.infer<typeof BotGroupCreate>
 ): Promise<BotGroup> {
-  const bots = requireGroupBots(groups, input.botIds)
-  const remoteMembers = await remote.resolveNewGroupRemoteMembers(groups, bots, input)
-  const id = randomUUID()
-  const members = await startMembers(groups, bots)
-  let home: Awaited<ReturnType<typeof groups.runtime.bots.createGroupHome>> | null = null
-  try {
-    home = await groups.runtime.bots.createGroupHome(input.name, bots[0].agent)
-    const group: BotGroup = {
-      id,
-      name: input.name,
-      hostId: 'local',
-      revision: 1,
-      ...home,
-      members,
-      ...(remoteMembers.length > 0 ? { remoteMembers } : {}),
-      replyMode: { kind: 'bot', botId: bots[0].id },
-      createdAt: Date.now()
+  return withBotDefaults(groups.runtime.bots, input.botIds, async () => {
+    const bots = requireGroupBots(groups, input.botIds)
+    const remoteMembers = await remote.resolveNewGroupRemoteMembers(groups, bots, input)
+    const members = await startMembers(groups, bots)
+    let home: Awaited<ReturnType<typeof groups.runtime.bots.createGroupHome>> | null = null
+    try {
+      home = await groups.runtime.bots.createGroupHome(input.name, bots[0].agent)
+      const group: BotGroup = {
+        id: randomUUID(),
+        name: input.name,
+        hostId: 'local',
+        revision: 1,
+        ...home,
+        members,
+        ...(remoteMembers.length > 0 ? { remoteMembers } : {}),
+        replyMode: { kind: 'bot', botId: bots[0].id },
+        createdAt: Date.now()
+      }
+      groups.store.put(group)
+      groups.trackHomeFolderId?.(group.folderWorkspaceId)
+      groups.changed()
+      return group
+    } catch (error) {
+      await closeSessions(groups, members)
+      if (home) {
+        await removeBotGroupHome(groups.runtime, home).catch(() => undefined)
+      }
+      throw error
     }
-    groups.store.put(group)
-    groups.trackHomeFolderId?.(group.folderWorkspaceId)
-    groups.changed()
-    return group
-  } catch (error) {
-    await closeSessions(groups, members)
-    if (home) {
-      await removeBotGroupHome(groups.runtime, home).catch(() => undefined)
-    }
-    throw error
-  }
+  })
 }
 
 export async function updateBotGroup(
@@ -79,59 +81,61 @@ export async function updateBotGroup(
   input: z.infer<typeof BotGroupUpdate>
 ): Promise<BotGroup> {
   const computers = await remote.checkRemoteComputers(groups, input)
-  return runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
-    const previous = groups.store.get(input.groupId)
-    if (previous.revision !== input.revision) {
-      throw new BotFailureError('groupChanged')
-    }
-    const botIds = input.botIds ?? previous.members.map(({ botId }) => botId)
-    const bots = requireGroupBots(groups, botIds)
-    const remoteMembers = remote.resolveRemoteMembers(groups, bots, input, previous, computers)
-    const joiningBots = bots.filter(
-      (bot) => !previous.members.some((member) => member.botId === bot.id)
-    )
-    // A bot that joins gets a session in every room, as each room's members do.
-    const joining: BotGroupMember[][] = []
-    try {
-      if (joiningBots.length > 0) {
-        for (const _room of botGroupRoomMembers(previous)) {
-          joining.push(await startMembers(groups, joiningBots))
+  return withBotDefaults(groups.runtime.bots, input.botIds ?? [], () =>
+    runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
+      const previous = groups.store.get(input.groupId)
+      if (previous.revision !== input.revision) {
+        throw new BotFailureError('groupChanged')
+      }
+      const botIds = input.botIds ?? previous.members.map(({ botId }) => botId)
+
+      const bots = requireGroupBots(groups, botIds)
+      const remoteMembers = remote.resolveRemoteMembers(groups, bots, input, previous, computers)
+      const existing = new Set(previous.members.map((member) => member.botId))
+      const joiningBots = bots.filter((bot) => !existing.has(bot.id))
+      // A bot that joins gets a session in every room, as each room's members do.
+      const joining: BotGroupMember[][] = []
+      try {
+        if (joiningBots.length > 0) {
+          for (const _room of botGroupRoomMembers(previous)) {
+            joining.push(await startMembers(groups, joiningBots))
+          }
         }
+        const roster = (room: readonly BotGroupMember[], fresh: readonly BotGroupMember[]) =>
+          bots.flatMap(
+            (bot) =>
+              room.find((member) => member.botId === bot.id) ??
+              fresh.find((member) => member.botId === bot.id) ??
+              []
+          )
+        const replyMode = input.replyMode ?? previous.replyMode
+        if (
+          replyMode.kind === 'bot' &&
+          input.replyMode &&
+          !bots.some((bot) => bot.id === replyMode.botId)
+        ) {
+          // A remote member answers when mentioned or in "all"; the default stays on this computer.
+          throw new BotFailureError('groupReplierGone')
+        }
+        return await retireMembers(groups, {
+          ...previous,
+          name: input.name ?? previous.name,
+          members: roster(previous.members, joining[0] ?? []),
+          remoteMembers: remoteMembers.length > 0 ? remoteMembers : undefined,
+          ...(previous.threads && {
+            threads: previous.threads.map((thread, index) => ({
+              ...thread,
+              members: roster(thread.members, joining[index + 1] ?? [])
+            }))
+          }),
+          replyMode
+        })
+      } catch (error) {
+        await closeSessions(groups, joining.flat())
+        throw error
       }
-      const roster = (room: readonly BotGroupMember[], fresh: readonly BotGroupMember[]) =>
-        bots.flatMap(
-          (bot) =>
-            room.find((member) => member.botId === bot.id) ??
-            fresh.find((member) => member.botId === bot.id) ??
-            []
-        )
-      const replyMode = input.replyMode ?? previous.replyMode
-      if (
-        replyMode.kind === 'bot' &&
-        input.replyMode &&
-        !bots.some((bot) => bot.id === replyMode.botId)
-      ) {
-        // A remote member answers when mentioned or in "all"; the default stays on this computer.
-        throw new BotFailureError('groupReplierGone')
-      }
-      return await retireMembers(groups, {
-        ...previous,
-        name: input.name ?? previous.name,
-        members: roster(previous.members, joining[0] ?? []),
-        remoteMembers: remoteMembers.length > 0 ? remoteMembers : undefined,
-        ...(previous.threads && {
-          threads: previous.threads.map((thread, index) => ({
-            ...thread,
-            members: roster(thread.members, joining[index + 1] ?? [])
-          }))
-        }),
-        replyMode
-      })
-    } catch (error) {
-      await closeSessions(groups, joining.flat())
-      throw error
-    }
-  })
+    })
+  )
 }
 
 /** A deleted bot leaves every room as a membership removal would. */
@@ -161,32 +165,30 @@ export function createBotGroupThread(
   groups: BotGroupRuntime,
   groupId: string
 ): Promise<{ group: BotGroup; threadId: string }> {
-  return runKeyedSerializedOperation(groups.queues, groupId, async () => {
-    const previous = groups.store.get(groupId)
-    if (previous.members.length === 0) {
-      throw new BotFailureError('groupEmptyBeforeThread')
-    }
-    const members = await startMembers(
-      groups,
-      requireGroupBots(
-        groups,
-        previous.members.map((member) => member.botId)
-      )
-    )
-    const threadId = `bot-group-thread-${randomUUID()}`
-    const group: BotGroup = {
-      ...previous,
-      threads: [...(previous.threads ?? []), { id: threadId, createdAt: Date.now(), members }]
-    }
-    try {
-      groups.store.put(group)
-    } catch (error) {
-      await closeSessions(groups, members)
-      throw error
-    }
-    groups.changed()
-    return { group, threadId }
-  })
+  const before = groups.store.get(groupId)
+  const ids = before.members.map((member) => member.botId)
+  return withBotDefaults(groups.runtime.bots, ids, () =>
+    runKeyedSerializedOperation(groups.queues, groupId, async () => {
+      const previous = groups.store.get(groupId)
+      if (previous.revision !== before.revision) {
+        throw new BotFailureError('groupChanged')
+      }
+      if (!ids.length) {
+        throw new BotFailureError('groupEmptyBeforeThread')
+      }
+      const members = await startMembers(groups, requireGroupBots(groups, ids))
+      const thread = { id: `bot-group-thread-${randomUUID()}`, createdAt: Date.now(), members }
+      const group = { ...previous, threads: [...(previous.threads ?? []), thread] }
+      try {
+        groups.store.put(group)
+      } catch (error) {
+        await closeSessions(groups, members)
+        throw error
+      }
+      groups.changed()
+      return { group, threadId: thread.id }
+    })
+  )
 }
 
 /** Removes the room's rows first, so no queued turn is admitted while its sessions close. */

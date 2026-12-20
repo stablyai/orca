@@ -22095,6 +22095,7 @@
         "shrinkQueue": "请删除一条排队的消息，或等待其送达，然后重试",
         "messageTooLarge": "超过了单条消息 256 KB 的上限",
         "shortenMessage": "请缩短或拆分后再发送",
+        "botSwitchPending": "请等待机器人完成提供商切换，然后重试。 如果问题持续，请让主机所有者检查恢复情况并重启 Orca。",
         "optionRejected": "智能体未接受此设置",
         "goalsUnsupported": "此智能体不支持目标",
         "goalsDisabled": "此智能体的配置中已关闭目标功能，因此未更改目标",
@@ -31905,6 +31906,17 @@
       "markRead": "标记为已读",
       "markUnread": "标记为未读",
       "delete": "删除 bot",
+      "switchProvider": "切换提供商…",
+      "switchInfo": "更新机器人、已打开的聊天、群组和自动化。发送下一条消息时，新提供商可能会收到聊天记录。",
+      "switchFailed": "无法确认切换。请检查聊天后重试。",
+      "switchEmpty": "没有打开的聊天",
+      "switchRefresh": "刷新",
+      "switchRetained": "已使用此提供商的对话保留了原有模型和推理强度。",
+      "switchPending": "已保存提供商。聊天状态仍在更新。",
+      "switchRecovery": "请重启 Orca 恢复已保存的提供商，然后重试。",
+      "switchNone": "没有其他符合条件的提供商。",
+      "switchSaving": "正在保存… 关闭此窗口不会取消切换。",
+      "switchBusy": "请等待所有聊天完成。",
       "settings": "Bot 设置…",
       "share": "共享…",
       "permissionNeeded": "需要权限"
@@ -34983,6 +34995,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",
       "defaultStays": "{{name}} 的默认智能体仍为 {{agent}}。如需更改，请在主聊天中切换。"
+    },
+    "switch": {
+      "cliAll": "允许本地 CLI 更改此机器人的默认提供商及所有聊天（包括群聊）的提供商吗？",
+      "cliChat": "允许本地 CLI 更改此聊天的提供商吗？",
+      "cliAllow": "仅允许一次"
     }
   },
   "speechModelUpdate": {

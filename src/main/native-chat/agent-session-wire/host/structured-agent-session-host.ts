@@ -36,8 +36,7 @@ export class StructuredAgentSessionHost {
     workChanged: (id) => this.runtimeState.refreshActivity(id),
     logger: () => this.deps.logger,
     now: () => this.now(),
-    observeRows: () =>
-      this.rewindCheckpoints.wrapObserveCommittedRows(this.deps.observeCommittedRows)
+    observeRows: () => this.checkpoints.wrapObserveCommittedRows(this.deps.observeCommittedRows)
   })
   private readonly queued = wireQueuedMessages(this.sessions, () => this.mutationContext())
   // Journal publication renews idle activity.
@@ -70,7 +69,7 @@ export class StructuredAgentSessionHost {
   private readonly conversationDelivery: conversation.StructuredAgentSessionConversationDelivery
   readonly eventRecovery: EventRecovery
   private readonly background: Background
-  private readonly rewindCheckpoints = createCheckpoints(() => this.collaborators())
+  private readonly checkpoints = createCheckpoints(() => this.collaborators())
   readonly restartResume: ReturnType<typeof resume.createStructuredAgentSessionRestartResume>
 
   readonly usageLimitContinue: ReturnType<typeof usageLimit.start>
@@ -78,7 +77,7 @@ export class StructuredAgentSessionHost {
   constructor(readonly deps: HostTypes.StructuredAgentSessionHostDeps) {
     // Collaborators share a logger wrapper that cannot fail the operation it reports.
     this.deps = deps = sessionLogger.withNeverThrowingLogger(deps)
-    deps.rewindCheckpoints = this.rewindCheckpoints
+    deps.rewindCheckpoints = this.checkpoints
     this.clientDelivery.watchAtRestCommands(deps.adapter)
     this.background = new Background(
       deps,
@@ -110,7 +109,7 @@ export class StructuredAgentSessionHost {
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
       stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
       clientDelivery: this.clientDelivery,
-      captureTurnBaseline: this.rewindCheckpoints.captureTurnBaseline
+      captureTurnBaseline: this.checkpoints.captureTurnBaseline
     })
     this.startup = createStartupRecovery(deps, this.runtimeState.reconcileLeases, this.runtimeState)
     this.eventRecovery = new EventRecovery({
@@ -281,8 +280,8 @@ export class StructuredAgentSessionHost {
   readOptions = this.mutations.readOptions
 
   rewind = this.mutations.rewind
-  checkRewindCheckpoint = this.rewindCheckpoints.checkRewindCheckpoint
-  deleteSessionCheckpoints = this.rewindCheckpoints.deleteSessionCheckpoints
+  checkRewindCheckpoint = this.checkpoints.checkRewindCheckpoint
+  deleteSessionCheckpoints = this.checkpoints.deleteSessionCheckpoints
 
   conversationCommand = this.conversationCommands.run
   readCommands = this.reads.readCommands
@@ -324,6 +323,7 @@ export class StructuredAgentSessionHost {
   subscribe: Background['subscribe'] = (i) => this.reads.subscribe(i, this.background)
 
   settleLateDispatch = this.mutations.settleLateDispatch
+  publishBotSwitchStatus = (id: string) => this.clientDelivery.publishRecordNotes(id, true)
   publishWorkChanged: (sessionId: string) => void = this.clientDelivery.publishGenerationEnded
   publishBackgroundTasks = (sessionId: string): void => this.background.publish(sessionId)
   commandDetail: Background['commandDetail'] = (...a) => this.background.commandDetail(...a)

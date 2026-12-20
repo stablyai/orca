@@ -231,6 +231,11 @@ function baseWriteNoticeSentences(
       t('session.writeNotice.messageTooLarge', 'It is over the 256 KB limit for one message.'),
     shortenMessage: () =>
       t('session.writeNotice.shortenMessage', 'Shorten or split it, then send it again.'),
+    botSwitchPending: () =>
+      t(
+        'session.writeNotice.botSwitchPending',
+        'Wait for the bot to finish switching providers, then try again. If this persists, ask the host owner to check switch recovery and restart Orca.'
+      ),
     optionRejected: () =>
       t('session.writeNotice.optionRejected', "The agent didn't accept this setting."),
     pickDropsApprovals: () =>

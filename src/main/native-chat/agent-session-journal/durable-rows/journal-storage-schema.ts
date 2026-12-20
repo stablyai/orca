@@ -300,6 +300,7 @@ export const storedSubmission = lazyZodSchema(() =>
         agent: z.string(),
         options: z.record(z.string(), z.string()).optional(),
         permissionMode: z.string().optional(),
+        botChatOnly: z.literal(true).optional(),
         modelLabel: z.string().optional(),
         changedBy: AgentSessionChangeOriginSchema.optional()
       })

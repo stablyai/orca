@@ -23118,6 +23118,7 @@
         "shrinkQueue": "Supprimez un message de la file, ou attendez qu'un message soit transmis, puis réessayez.",
         "messageTooLarge": "Votre message dépasse la limite de 256 Ko.",
         "shortenMessage": "Raccourcissez-le ou divisez-le, puis renvoyez-le.",
+        "botSwitchPending": "Attendez que le bot ait fini de changer de fournisseur, puis réessayez. Si le problème persiste, demandez au propriétaire de vérifier la récupération et de redémarrer Orca.",
         "optionRejected": "L'agent n'a pas accepté ce réglage.",
         "goalsUnsupported": "Cet agent ne prend pas en charge les objectifs.",
         "goalsDisabled": "Les objectifs sont désactivés dans la configuration de cet agent. L’objectif n’a pas été modifié.",
@@ -32751,6 +32752,17 @@
       "replyingIn": "Répond dans {{place}}",
       "replyingOn": "Répond sur {{place}}",
       "waitingCount": "Événements en attente : {{count}}",
+      "switchProvider": "Changer de fournisseur…",
+      "switchInfo": "Met à jour le bot, les discussions ouvertes, les groupes et les automatisations. Le nouveau fournisseur pourra recevoir l’historique au prochain message.",
+      "switchFailed": "Changement non confirmé. Vérifiez les discussions et réessayez.",
+      "switchEmpty": "Aucune discussion ouverte",
+      "switchRefresh": "Actualiser",
+      "switchRetained": "Les chats utilisant déjà ce fournisseur ont conservé leur modèle et leur niveau de raisonnement.",
+      "switchPending": "Fournisseur enregistré. La mise à jour des discussions se poursuit.",
+      "switchRecovery": "Redémarrez Orca pour rétablir le fournisseur enregistré avant de réessayer.",
+      "switchNone": "Aucun autre fournisseur compatible.",
+      "switchSaving": "Enregistrement… Fermer cette fenêtre n’annulera pas le changement.",
+      "switchBusy": "Attendez la fin de toutes les discussions.",
       "settings": "Paramètres du bot…",
       "waitingFor": "Attend {{label}}",
       "waitingForUntil": "Attend {{label}} · jusqu’à {{time}}",
@@ -35724,6 +35736,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Ce chat uniquement",
       "defaultStays": "L’agent par défaut de {{name}} reste {{agent}}. Changez-le dans le Home Chat pour le modifier."
+    },
+    "switch": {
+      "cliAll": "Autoriser la CLI locale à changer le fournisseur par défaut de ce bot et celui de toutes ses discussions, y compris les groupes ?",
+      "cliChat": "Autoriser la CLI locale à changer le fournisseur de cette discussion ?",
+      "cliAllow": "Autoriser une fois"
     }
   },
   "plugins": {

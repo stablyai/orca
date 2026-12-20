@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import type { BotLaunch } from '../../shared/bots/bot-launch'
@@ -13,7 +14,7 @@ import {
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { readBotHomePicture } from './bot-avatar-revision'
-import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
@@ -86,12 +87,28 @@ export async function saveBotHomeChange(
   store: BotStore,
   botId: string,
   of: BotHomeOf,
-  { followedMode, onlyIfSameHomeRoot, ...pointer }: BotHomeSave,
+  {
+    followedMode,
+    onlyIfSameHomeRoot,
+    expectedSetup,
+    switchCommit,
+    switchSignal,
+    ...pointer
+  }: BotHomeSave,
   agentUpdate?: BotHomeAgentUpdate
 ): Promise<{ previous: Bot; next: Bot }> {
   const agent = typeof agentUpdate === 'string' ? agentUpdate : agentUpdate?.agent
   const launch = typeof agentUpdate === 'object' ? agentUpdate.launch : undefined
   const bot = requireStoredBot(store, botId)
+  if (
+    switchSignal?.aborted ||
+    (switchCommit && bot.paused) ||
+    (expectedSetup &&
+      (expectedSetup.agent !== bot.agent ||
+        JSON.stringify(expectedSetup.launch) !== JSON.stringify(bot.launch)))
+  ) {
+    throw new StaleBotSetupError()
+  }
   const previousHome = botHome(bot, of)
   const previousHomeAgent = botHomeAgent(bot, of)
   const homeAgentChanged = previousHomeAgent !== undefined && previousHomeAgent !== pointer.agent
@@ -103,7 +120,14 @@ export async function saveBotHomeChange(
   }
   const agentChanged = of === 'owner' && agent !== undefined && agent !== bot.agent
   const launchChanged = of === 'owner' && launch !== undefined
-  const home = agentChanged || launchChanged ? await readBotHomePicture(deps, bot) : null
+  const home =
+    agentChanged || launchChanged || switchCommit ? await readBotHomePicture(deps, bot) : null
+  if (switchCommit && !home?.known) {
+    const manifest = join(botHomeFolder(bot, deps.botsRoot()), 'bot.json')
+    if (!(await deps.filesystem.fileMissing(manifest))) {
+      throw new Error('bot_home_unverified')
+    }
+  }
   const base = home ? home.bot : bot
   let updatedBot = agentChanged
     ? botOnSetup(withUnrecordedBotHomeAgents(base, base.agent), {
@@ -117,8 +141,10 @@ export async function saveBotHomeChange(
   }
   const now = Date.now()
   const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer, now) }
+  switchSignal?.throwIfAborted()
   const next: Bot = {
     ...placed,
+    ...(switchCommit ? { providerSwitchCommit: switchCommit } : {}),
     homePermissionFollowed: homesFollowed(
       placed,
       placed.permissionMode || previousHome === pointer.sessionId
@@ -127,37 +153,66 @@ export async function saveBotHomeChange(
     ),
     updatedAt: now
   }
-  if (home?.known) {
-    await writeBotHome(deps.filesystem, botHomeFolder(next, deps.botsRoot()), next)
-  }
-  store.saveBot(next)
-  // Recovery and Run handover require any new or replacement Home pointer to be durable on disk first.
-  if (
-    (bot.remoteOfferKickoff && bot.firstRun) ||
-    previousHome !== pointer.sessionId ||
-    homeAgentChanged ||
-    agentChanged ||
-    launchChanged
-  ) {
-    await persistBotStore(store).catch(async (error: unknown) => {
-      store.saveBot(bot)
-      if (home?.known) {
-        await writeBotHome(deps.filesystem, botHomeFolder(base, deps.botsRoot()), base).catch(
-          () => undefined
-        )
-      }
-      await persistBotStore(store).catch(() => undefined)
+  const writeHome = (value: Bot) =>
+    writeBotHome(
+      deps.filesystem,
+      botHomeFolder(value, deps.botsRoot()),
+      value,
+      undefined,
+      !!switchCommit
+    )
+  let savingStore = false
+  try {
+    if (home?.known) {
+      await writeHome(next)
+    }
+    savingStore = true
+    store.saveBot(next)
+    if (
+      switchCommit ||
+      (bot.remoteOfferKickoff && bot.firstRun) ||
+      previousHome !== pointer.sessionId ||
+      homeAgentChanged ||
+      agentChanged ||
+      launchChanged
+    ) {
+      await persistBotStore(store)
+    }
+  } catch (error) {
+    if (!savingStore && !switchCommit) {
       throw error
-    })
+    }
+    const failures: unknown[] = [error]
+    if (home?.known) {
+      await writeHome(base).catch((failure: unknown) => failures.push(failure))
+    }
+    if (savingStore) {
+      try {
+        store.saveBot(bot)
+        await persistBotStore(store)
+      } catch (rollback) {
+        failures.push(rollback)
+      }
+    }
+    if (switchCommit && failures.length > 1) {
+      throw new UncertainBotSwitchError(failures, 'Cannot confirm bot switch rollback')
+    }
+    throw error
   }
   return { previous: bot, next }
 }
 
 type BotHomeFollowEntry = NonNullable<Bot['homePermissionFollowed']>[string]
 
+export class UncertainBotSwitchError extends AggregateError {}
+export class StaleBotSetupError extends Error {}
+
 /** A Home pointer to save, with the entry a Default bot's new Home starts with. */
 export type BotHomeSave = BotHomePointer & {
   followedMode?: BotHomeFollowEntry
+  switchCommit?: string
+  switchSignal?: AbortSignal
+  expectedSetup?: Pick<Bot, 'agent' | 'launch'>
   onlyIfSameHomeRoot?: (sessionId: string) => string
 }
 
@@ -240,4 +295,23 @@ export function findBotDeleteWorkspace(
       ? workspaces.find((entry) => !entry.connectionId && entry.folderPath === folderPath)
       : undefined)
   )
+}
+
+export async function checkedDeleteHome(
+  deps: {
+    getStore: () => RuntimeStore | null
+    botsRoot: () => string
+    filesystem: BotHomeFilesystem
+  },
+  botId: string,
+  includePending: boolean,
+  deleteFolder = false
+) {
+  const store = requireBotStore(deps.getStore())
+  const bot = requireStoredBot(store, botId, includePending)
+  const folderPath = botHomeFolder(bot, deps.botsRoot())
+  if (deleteFolder) {
+    await assertBotOwnsHome(deps.filesystem, folderPath, botId)
+  }
+  return { store, bot, folderPath }
 }

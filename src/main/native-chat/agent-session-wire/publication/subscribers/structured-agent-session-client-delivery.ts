@@ -160,7 +160,7 @@ export class StructuredAgentSessionClientDelivery {
     this.statusFeed.publishSavedGroup(visit)
   publishStatus = (id: string): void => this.statusFeed.publish(id)
   publishConversationName = (id: string): void => this.statusFeed.publishConversationName(id)
-  publishRecordNotes = (id: string): void => this.statusFeed.publishRecordNotes(id)
+  publishRecordNotes = (id: string, must = false) => this.statusFeed.publishRecordNotes(id, must)
 
   private readonly observeTurnCompletion: NonNullable<
     Parameters<StructuredAgentSessionStatusFeed['publish']>[3]

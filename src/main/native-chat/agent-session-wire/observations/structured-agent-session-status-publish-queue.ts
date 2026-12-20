@@ -49,6 +49,18 @@ export class StructuredAgentSessionStatusPublishQueue {
     }
   }
 
+  // Normal reads log failures. Switch admission needs positive confirmation
+  // from the observer after the projection is actually published.
+  async publishRequired(sessionId: string): Promise<void> {
+    let observed = false
+    await this.publish(sessionId, undefined, undefined, () => {
+      observed = true
+    })
+    if (!observed) {
+      throw new Error('Bot switch status was not published')
+    }
+  }
+
   publish(
     sessionId: string,
     journal?: AgentSessionJournal | SqlAgentSessionJournal,

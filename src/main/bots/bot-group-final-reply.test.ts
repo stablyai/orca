@@ -18,6 +18,7 @@ const operationSent = vi.hoisted(() => vi.fn(async () => true))
 vi.mock('./bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
+    deps: { store: {} },
     journalReads: () => ({ operationWindow: journal, operationSent })
   })
 }))
@@ -229,6 +230,8 @@ it('settles both mention reservations when only one journal read finishes during
   operationSent.mockReturnValueOnce(bob.promise).mockReturnValueOnce(eve.promise)
   await noteBotGroupMemberReply(groups.runtime, SESSION, 'original')
   expect(store.pending()).toHaveLength(2)
+  expect(store.pending('bot-group-member-bob')).toHaveLength(1)
+  expect(store.pending(SESSION)).toHaveLength(0)
   markHostQuitPending()
   onTestFinished(clearHostQuitPending)
   bob.resolve(true)

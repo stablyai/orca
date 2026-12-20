@@ -23297,6 +23297,7 @@
         "shrinkQueue": "Kuyruktaki bir mesajı silin veya birinin gönderilmesini bekleyin, ardından yeniden deneyin.",
         "messageTooLarge": "Tek mesaj için 256 KB sınırını aşıyor.",
         "shortenMessage": "Kısaltın veya bölün, ardından yeniden gönderin.",
+        "botSwitchPending": "Botun sağlayıcı değiştirmesini bekleyip tekrar deneyin. Sorun sürerse bilgisayar sahibinden kurtarma durumunu kontrol edip Orca’yı yeniden başlatmasını isteyin.",
         "optionRejected": "Ajan bu ayarı kabul etmedi.",
         "goalsUnsupported": "Bu ajan hedefleri desteklemiyor.",
         "goalsDisabled": "Bu ajanın yapılandırmasında hedefler devre dışı olduğu için hedef değiştirilmedi.",
@@ -31653,6 +31654,17 @@
       "markRead": "Okundu Olarak İşaretle",
       "markUnread": "Okunmadı Olarak İşaretle",
       "delete": "Botu sil",
+      "switchProvider": "Sağlayıcıyı değiştir…",
+      "switchInfo": "Botu, açık sohbetleri, grupları ve otomasyonları günceller. Yeni sağlayıcı sonraki mesajla sohbet geçmişini alabilir.",
+      "switchFailed": "Değişiklik onaylanamadı. Sohbetleri kontrol edip yeniden deneyin.",
+      "switchEmpty": "Açık sohbet yok",
+      "switchRefresh": "Yenile",
+      "switchRetained": "Bu sağlayıcıyı zaten kullanan sohbetlerin modeli ve akıl yürütme düzeyi korundu.",
+      "switchPending": "Sağlayıcı kaydedildi. Sohbet durumu güncelleniyor.",
+      "switchRecovery": "Tekrar denemeden önce kayıtlı sağlayıcıyı geri yüklemek için Orca’yı yeniden başlatın.",
+      "switchNone": "Başka uygun sağlayıcı yok.",
+      "switchSaving": "Kaydediliyor… Bu pencereyi kapatmak geçişi iptal etmez.",
+      "switchBusy": "Tüm sohbetlerin bitmesini bekleyin.",
       "settings": "Bot ayarları…",
       "share": "Paylaş…",
       "permissionNeeded": "İzin gerekiyor"
@@ -34859,6 +34871,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Yalnızca bu sohbet",
       "defaultStays": "{{name}} için varsayılan ajan {{agent}} olarak kalır. Değiştirmek için Ana sohbette geçiş yapın."
+    },
+    "switch": {
+      "cliAll": "Yerel CLI bu botun varsayılan sağlayıcısını ve grup sohbetleri dahil tüm sohbetlerinin sağlayıcısını değiştirebilsin mi?",
+      "cliChat": "Yerel CLI bu sohbetin sağlayıcısını değiştirebilsin mi?",
+      "cliAllow": "Bir kez izin ver"
     }
   },
   "plugins": {

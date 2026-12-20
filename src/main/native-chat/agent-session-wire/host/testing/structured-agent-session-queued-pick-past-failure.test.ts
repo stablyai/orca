@@ -1,3 +1,4 @@
+import { beginBotSwitch, openBotSwitchJournal } from '../../../../bots/bot-switch-journal'
 import { afterEach, expect, it, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -108,6 +109,23 @@ function drained(current: QueuedMessageTestRig): Promise<void> {
 function dispatched(current: QueuedMessageTestRig, text: string) {
   return current.dispatch.mock.calls.filter(([call]) => JSON.stringify(call).includes(text))
 }
+
+it('lets a switch use the lane but waits for the deferred card to be claimed', async () => {
+  const current = await claudeChat()
+  const working = await retryingTurn(current)
+  const pick = await queue(current, 'queued during switch', 'codex')
+  await openBotSwitchJournal(current.store, current.root)
+  await current.host.serialize(SESSION, async () => {})
+  const batch = await beginBotSwitch(current.store, 'bot', [
+    { session: SESSION, provider: 'claude', before: null, planned: null }
+  ])
+  expect(batch).toBeTruthy()
+  await providerTurn(working, 'completed', 'failure')
+  const observed = drained(current).then(() => current.handoff(pick))
+  await current.host.serialize(SESSION, async () => {})
+  await batch!.finish(true)
+  expect((await observed)?.clientMessageId).toBeDefined()
+})
 
 it('hands a pick to its agent once the turn ahead of it fails, with no Resume', async () => {
   const current = await claudeChat()

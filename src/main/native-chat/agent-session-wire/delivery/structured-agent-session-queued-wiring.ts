@@ -1,3 +1,4 @@
+import { enterBotChat, waitForBotSwitch } from '../../../bots/bot-switch-journal'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
@@ -47,6 +48,8 @@ export function wireStructuredAgentSessionQueuedMessages(
   }
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     sessions,
+    reserveChat: (id) => enterBotChat(context().deps.store, id),
+    waitForSwitch: (id) => waitForBotSwitch(context().deps.store, id),
     assertQueuedMessageAllowed: (sessionId, messageId) =>
       context().deps.assertQueuedMessageAllowed?.(sessionId, messageId),
     getRecord: (sessionId) => context().deps.store.getRecord(sessionId),
@@ -116,7 +119,9 @@ export function wireStructuredAgentSessionQueuedMessages(
       /** Refresh, wait for the scheduled drain to claim any ready card, and stay in flight through delivery. */
       andDeliver: async (sessionId: string): Promise<void> => {
         refresh(sessionId)
+        const claim = drain.completion(sessionId)
         await context().serialize(sessionId, async () => {})
+        await claim
         await context().awaitDelivery?.(sessionId)
       }
     }

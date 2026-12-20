@@ -1,3 +1,4 @@
+import { beginBotSwitch, openBotSwitchJournal } from '../../../../bots/bot-switch-journal'
 import { PiRpcTurns } from '../../../../pi/rpc/rpc-turns'
 import { dispatchPiRpcMessage } from '../../../../pi/rpc/rpc-message-dispatch'
 import type { PiRpcSession } from '../../../../pi/rpc/rpc-session'
@@ -100,6 +101,24 @@ async function expectPreviousOrcaOpens(id: string) {
 async function liveBatch(liveTurnId = 'running-turn') {
   return { ...(await snapshot()), liveTurnId }
 }
+
+it('preserves all cards until a pending bot switch releases Send all', async () => {
+  const finish = await seedQueue(['a', 'b'].map(hostTestMessage))
+  await finish()
+  const batch = await snapshot()
+  const current = rig!
+  await openBotSwitchJournal(current.store, current.root)
+  const change = await beginBotSwitch(current.store, 'bot', [
+    { session: SESSION, provider: 'claude', before: null, planned: null }
+  ])
+  expect(await sendAll(batch)).toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'botSwitchPending' } }
+  })
+  expect(await snapshot()).toEqual(batch)
+  await change!.finish(true)
+  expect(await sendAll(batch)).toMatchObject({ ok: true })
+})
 
 it('admits all 51 published cards once and preserves byte-for-byte text order', async () => {
   const texts = Array.from({ length: 51 }, (_, index) => `line ${index + 1}`)

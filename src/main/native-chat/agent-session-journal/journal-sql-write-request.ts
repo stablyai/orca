@@ -115,8 +115,10 @@ export function journalSqlWriteDurability(
   ) {
     return 'retirement'
   }
-  return requests.some(
-    (request) => request.command.type === 'write' && request.command.command.forkInstall
+  return requests.some((request) =>
+    request.command.type === 'maintenance'
+      ? request.command.operation.kind === 'bot-switch-barrier'
+      : request.command.type === 'write' && request.command.command.forkInstall
   )
     ? 'full'
     : 'normal'
