@@ -49,6 +49,21 @@ export async function getRepoSlug(
   )
 }
 
+/**
+ * The slug a view reads to show or match the repo (the new-workspace dialog, link previews): background
+ * Git, so a stopped WSL distro answers unknown instead of starting (E9).
+ */
+export function getRepoSlugForView(
+  repoPath: string,
+  connectionId?: string | null,
+  options: HostedReviewExecutionOptions = {}
+): Promise<GitHubApiRepository | null> {
+  return getRepoSlug(repoPath, connectionId, {
+    ...options,
+    localGitExecOptions: { ...options.localGitExecOptions, admissionTier: 'background' }
+  })
+}
+
 export type RepoUpstreamProbe = {
   // Undefined is unavailable evidence, never a durable non-fork verdict.
   upstream: OwnerRepo | null | undefined

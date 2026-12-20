@@ -37368,5 +37368,9 @@
     "agentIcon": "Значок агента",
     "timestamp": "Время последней активности",
     "status": "Индикатор состояния"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "Дистрибутив WSL «{{distro}}» не запущен.",
+    "startAndRetry": "Запустить и повторить"
   }
 }

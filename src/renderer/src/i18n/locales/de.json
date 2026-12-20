@@ -36039,5 +36039,9 @@
     "agentIcon": "Agentensymbol",
     "timestamp": "Letzte Aktivität",
     "status": "Statusanzeige"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL-Distribution '{{distro}}' läuft nicht.",
+    "startAndRetry": "Starten und erneut versuchen"
   }
 }
