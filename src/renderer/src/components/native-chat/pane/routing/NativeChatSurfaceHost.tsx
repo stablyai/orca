@@ -39,13 +39,14 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
       if (entry.tilePaneId) {
         const host = parseExecutionHostId(owner)
         if (host && onTileFocus && appStoreActions.setActiveWorktree(worktreeId, host.id)) {
+          appStoreActions.activateTab(tab.id, { worktreeId, recordFocus: false })
           onTileFocus(entry.tilePaneId)
         }
       } else {
         focusGroup(worktreeId, targetGroupId)
       }
     },
-    [entry.tilePaneId, focusGroup, onTileFocus, owner, worktreeId]
+    [entry.tilePaneId, focusGroup, onTileFocus, owner, tab.id, worktreeId]
   )
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner), [owner])
   const effectsConnected = isActive || preparingHandoff

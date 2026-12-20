@@ -1,3 +1,7 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { useAppStore } from '@/store'
+import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
+import { isBotHomeTab, isHostedBotChatTab } from '../../../../shared/bots/bot-home-tab'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
@@ -34,11 +38,36 @@ const subscribe = (listener: () => void): (() => void) => {
   return () => listeners.delete(listener)
 }
 const snapshot = (): BotTileWindowState => state
+function tileStorage(): Storage | undefined {
+  try {
+    return isPairedWebClientWindow() ? globalThis.sessionStorage : globalThis.localStorage
+  } catch {
+    return undefined
+  }
+}
+
+export function activateTileHome(bot: Bot): boolean {
+  const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
+  if (!appStoreActions.setActiveWorktree(worktreeId, bot.hostId)) {
+    return false
+  }
+  const snapshot = useAppStore.getState()
+  const local = hostlessChatsAreLocal(snapshot, worktreeId)
+  const home = snapshot.unifiedTabsByWorktree[worktreeId]?.find(
+    (tab) => isHostedBotChatTab(tab, bot, local) && isBotHomeTab(tab, bot)
+  )
+  if (home) {
+    appStoreActions.activateTab(home.id, { worktreeId, recordFocus: false })
+  }
+  return true
+}
+
 function publish(next: BotTileWindowState): void {
   if (next !== state) {
     state = next
-    if (restored && typeof localStorage !== 'undefined') {
-      saveBotTileState(localStorage, currentWindowKey(), state)
+    const storage = restored && tileStorage()
+    if (storage) {
+      saveBotTileState(storage, currentWindowKey(), state)
     }
     listeners.forEach((listener) => listener())
   }
@@ -88,7 +117,7 @@ export function openBotTile(current: Bot, bot: Bot, direction: TabGroupSplitDire
   const existing =
     leaves.length > 1 && leaves.find((leaf) => leaf.hostId === bot.hostId && leaf.botId === bot.id)
   if (existing) {
-    if (appStoreActions.setActiveWorktree(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)) {
+    if (activateTileHome(bot)) {
       focusBotTile(existing.paneId)
     }
     return
@@ -115,7 +144,7 @@ export function openBotTile(current: Bot, bot: Bot, direction: TabGroupSplitDire
     { type: 'leaf', paneId: createNonSecureContextUuid(), botId: bot.id, hostId: bot.hostId },
     direction
   )
-  if (appStoreActions.setActiveWorktree(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)) {
+  if (activateTileHome(bot)) {
     publish(next)
   }
 }
@@ -137,10 +166,7 @@ export function closeBotTile(paneId: string, bots: readonly Bot[]): void {
         ? [{ leaf, bot }]
         : []
     })
-    const chosen =
-      candidates.find(({ bot }) =>
-        appStoreActions.setActiveWorktree(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)
-      ) ?? candidates[0]
+    const chosen = candidates.find(({ bot }) => activateTileHome(bot)) ?? candidates[0]
     if (chosen) {
       next = { ...next, focusedPaneId: chosen.leaf.paneId }
     }
@@ -158,13 +184,13 @@ export function restoreBotTiles(): void {
   if (restored) {
     return
   }
-  const saved =
-    typeof localStorage === 'undefined' ? null : loadBotTileState(localStorage, currentWindowKey())
+  const storage = tileStorage()
+  const saved = storage ? loadBotTileState(storage, currentWindowKey()) : null
   restored = true
   if (!state.root && saved) {
     publish(saved)
-  } else if (state.root && typeof localStorage !== 'undefined') {
-    saveBotTileState(localStorage, currentWindowKey(), state)
+  } else if (state.root && storage) {
+    saveBotTileState(storage, currentWindowKey(), state)
   }
 }
 

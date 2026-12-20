@@ -1,7 +1,7 @@
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { useMemo } from 'react'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { botTileLeaves } from '../../../../shared/bots/bot-tile-layout'
 import { isBotHomeTab } from '../../../../shared/bots/bot-home-tab'
@@ -21,17 +21,16 @@ export function useBotTileSurface(activeWorktreeId: string | null, activeHostId:
   const ownership = useWindowOwnershipIndex()
   useBotTileLifecycle(enabled, bots, layout)
   const leaves = useMemo(() => botTileLeaves(layout.root), [layout.root])
-  const visible =
-    enabled &&
-    leaves.length > 1 &&
-    leaves.some((leaf) => {
-      const bot = bots.find((item) => item.id === leaf.botId && item.hostId === leaf.hostId)
-      return (
-        bot &&
-        folderWorkspaceKey(bot.folderWorkspaceId) === activeWorktreeId &&
-        bot.hostId === activeHostId
-      )
-    })
+  const selectedId = useAppStoreFields(['groupsByWorktree', 'activeGroupIdByWorktree'], (state) => {
+    if (!activeWorktreeId) {
+      return null
+    }
+    const groups = state.groupsByWorktree[activeWorktreeId]
+    return (
+      groups?.find((group) => group.id === state.activeGroupIdByWorktree[activeWorktreeId]) ??
+      groups?.[0]
+    )?.activeTabId
+  })
   const ids = useAppStoreKey(
     'unifiedTabsByWorktree',
     useShallow((byWorktree) =>
@@ -52,6 +51,18 @@ export function useBotTileSurface(activeWorktreeId: string | null, activeHostId:
       })
     )
   )
+  const visible =
+    enabled &&
+    leaves.length > 1 &&
+    leaves.some((leaf, index) => {
+      const bot = bots.find((item) => item.id === leaf.botId && item.hostId === leaf.hostId)
+      return (
+        bot &&
+        (!selectedId || selectedId === ids[index]) &&
+        folderWorkspaceKey(bot.folderWorkspaceId) === activeWorktreeId &&
+        bot.hostId === activeHostId
+      )
+    })
   const targets: NativeChatTileTarget[] = leaves.flatMap((leaf, index) => {
     const bot = bots.find((item) => item.id === leaf.botId && item.hostId === leaf.hostId)
     const homeTabId = ids[index]

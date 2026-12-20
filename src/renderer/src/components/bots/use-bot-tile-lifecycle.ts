@@ -1,8 +1,8 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { appStoreActions } from '@/store/actions'
 import {
   readBotHostIds,
+  readUpdateNeededBotHosts,
   readBotHostListed,
   readBotHostState,
   isBotHostListingHydrated,
@@ -12,11 +12,12 @@ import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ow
 import { botTileLeaves, type BotTileWindowState } from '../../../../shared/bots/bot-tile-layout'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
-import { reconcileBotTiles, restoreBotTiles } from './bot-tile-state'
+import { activateTileHome, reconcileBotTiles, restoreBotTiles } from './bot-tile-state'
 
 function hostCatalogVersion(): string {
   return JSON.stringify([
     isBotHostListingHydrated(),
+    readUpdateNeededBotHosts(),
     readBotHostIds().map((id) => [id, readBotHostState(id), readBotHostListed(id)])
   ])
 }
@@ -41,7 +42,7 @@ export function useBotTileLifecycle(
     const hosts = new Set(readBotHostIds())
     reconcileBotTiles((hostId, botId) => {
       if (!hosts.has(hostId)) {
-        return false
+        return readUpdateNeededBotHosts().includes(hostId)
       }
       if (readBotHostState(hostId) !== 'live' || !readBotHostListed(hostId)) {
         return true
@@ -67,7 +68,7 @@ export function useBotTileLifecycle(
     restoreFocus.current = false
     const workspace = folderWorkspaceKey(bot.folderWorkspaceId)
     if (!getWorkspaceMarkerWindowKey(workspace, bot.hostId)) {
-      appStoreActions.setActiveWorktree(workspace, bot.hostId)
+      activateTileHome(bot)
     }
   }, [enabled, ready, version, bots, layout])
   return version

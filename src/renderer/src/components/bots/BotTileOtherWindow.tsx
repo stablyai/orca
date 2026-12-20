@@ -18,13 +18,19 @@ export function BotTileOtherWindow({
 }): React.JSX.Element {
   const t = useTranslate()
   const focus = (): void => {
-    void focusWindowByKey(windowKey).catch((error: unknown) =>
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t('bots.tiles.focusWindowFailed', 'Could not focus window')
+    void focusWindowByKey(windowKey)
+      .then((focused) => {
+        if (!focused) {
+          toast.error(t('bots.tiles.focusWindowFailed', 'Could not focus window'))
+        }
+      })
+      .catch((error: unknown) =>
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : t('bots.tiles.focusWindowFailed', 'Could not focus window')
+        )
       )
-    )
   }
   const moveBack = (): void => {
     void claimWindowItem(

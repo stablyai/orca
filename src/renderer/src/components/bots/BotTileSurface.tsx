@@ -31,7 +31,8 @@ import {
 } from '../../../../shared/bots/bot-tile-layout'
 import type { TabGroupSplitDirection } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
-  botTileCanSplit,
+  useBotTileCanSplit,
+  activateTileHome,
   closeBotTile,
   focusBotTile,
   openBotTile,
@@ -77,11 +78,7 @@ function TilePane({
     return () => observer.disconnect()
   }, [leaf.paneId])
   const focus = useCallback(() => {
-    if (
-      bot &&
-      !windowKey &&
-      appStoreActions.setActiveWorktree(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)
-    ) {
+    if (bot && !windowKey && activateTileHome(bot)) {
       focusBotTile(leaf.paneId)
     }
   }, [bot, leaf.paneId, windowKey])
@@ -93,7 +90,9 @@ function TilePane({
       data-focused={focused || undefined}
       onPointerDown={focus}
     >
-      {bot && !windowKey && <BotHomeChat workspaceId={folderWorkspaceKey(bot.folderWorkspaceId)} />}
+      {bot && !windowKey && (
+        <BotHomeChat tileBot={bot} workspaceId={folderWorkspaceKey(bot.folderWorkspaceId)} />
+      )}
       <div className="flex h-pane-card-header shrink-0 items-center gap-2 border-b border-border px-2 text-2xs">
         {bot && <BotAvatar bot={bot} className="size-5 rounded text-2xs" />}
         {status && <StatusIndicator status={status} />}
@@ -149,7 +148,7 @@ function SplitPicker({
   const label = right
     ? t('bots.tiles.splitRight', 'Split right')
     : t('bots.tiles.splitBelow', 'Split below')
-  const canSplit = botTileCanSplit(paneId, direction)
+  const canSplit = useBotTileCanSplit(paneId, direction)
   const state = useBotTileState()
   const ownership = useWindowOwnershipIndex()
   const elsewhere = (item: Bot): boolean =>
