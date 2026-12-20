@@ -101,6 +101,7 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
           : error instanceof OAuthFetchRefused
             ? `request refused: ${error.code}`
             : 'network error'
+      transientStatus = true
       throw error
     }
   }

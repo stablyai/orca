@@ -520,6 +520,43 @@ describe('Orca signing in to a bot’s app', () => {
     expect(warnings).toHaveBeenLastCalledWith('[bot-tool-oauth] refresh failed: HTTP 400')
   })
 
+  it('keeps a discovery transport failure over a fallback 404 until metadata is trusted', async () => {
+    await signIn()
+    const entry = stored()
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    let recoverMetadata = false
+    setBotToolOAuthDeps({
+      now: () => clock,
+      fetch: async (url, init) => {
+        const path = new URL(url).pathname
+        if (path === '/.well-known/oauth-authorization-server') {
+          throw new TypeError('network failure')
+        }
+        if (path === '/.well-known/openid-configuration') {
+          return recoverMetadata
+            ? Response.json({
+                ...app.metadata,
+                jwks_uri: `${app.base}/jwks`,
+                subject_types_supported: ['public'],
+                id_token_signing_alg_values_supported: ['RS256']
+              })
+            : new Response('secret fallback endpoint', { status: 404 })
+        }
+        return fetch(url, init)
+      }
+    })
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
+    expect(app.hitsTo('/token')).toHaveLength(1)
+    expect(stored()).toEqual(entry)
+    expect(warnings.mock.calls).toEqual([['[bot-tool-oauth] refresh failed: network error']])
+
+    recoverMetadata = true
+    app.tokenAnswer = async () => [400, { error: 'invalid_grant' }]
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
+    expect(botToolSignInState(key)).toEqual({ state: 'lost' })
+    expect(warnings).toHaveBeenLastCalledWith('[bot-tool-oauth] refresh failed: HTTP 400')
+  })
+
   it('logs untrusted metadata without sending the refresh token to its endpoint', async () => {
     await signIn()
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
