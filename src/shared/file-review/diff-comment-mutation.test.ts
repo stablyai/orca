@@ -100,4 +100,36 @@ describe('mergeDiffCommentMutation', () => {
     const rerun = { ...joined, aiReview: { ...joined.aiReview!, runId: 'r2' } }
     expect(applyDiffCommentWrite([rerun], write)).toEqual([rerun])
   })
+
+  it('keeps no finding twice when a changed source stays next to its successor', () => {
+    const joined = (reviewerId: string) => ({
+      reviewerId,
+      reviewerLabel: reviewerId,
+      severity: 'nit' as const,
+      title: reviewerId,
+      body: reviewerId,
+      runId: 'r',
+      lineNumber: 3
+    })
+    const tag = { runId: 'r', reviewerId: 'x', reviewerLabel: 'X', severity: 'nit', title: 't' }
+    const base = [note({ aiReview: { ...tag, also: [joined('y'), joined('z')] } } as const)]
+    const successor = note({
+      id: 'n:1',
+      body: 'y',
+      aiReview: {
+        ...tag,
+        reviewerId: 'y',
+        title: 'y',
+        also: [joined('z')],
+        handOver: { root: 'n', from: 'n', count: 1, reviewerIds: ['y'] }
+      }
+    })
+    // The host's copy changed meanwhile, so its source stays beside the phone's successor.
+    const changed = note({ aiReview: { ...base[0].aiReview!, title: 'rerun' } })
+    const merged = mergeDiffCommentMutation(base, [changed], [successor])
+    expect(merged.map((n) => [n.id, n.aiReview?.also?.map((e) => e.reviewerId)])).toEqual([
+      ['n', undefined],
+      ['n:1', ['z']]
+    ])
+  })
 })

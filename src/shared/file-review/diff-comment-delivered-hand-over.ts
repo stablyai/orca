@@ -16,7 +16,7 @@ type ContributionHolder = Pick<DiffComment, 'body' | 'lineNumber' | 'startLine'>
   aiReview?: Pick<AiReviewNoteTag, 'runId'>
 }
 
-function contributionKey(entry: Contribution, note: ContributionHolder): string {
+export function contributionKey(entry: Contribution, note: ContributionHolder): string {
   const lineNumber = entry.lineNumber ?? note.lineNumber
   const startLine = entry.lineNumber !== undefined ? entry.startLine : note.startLine
   return JSON.stringify([
@@ -39,6 +39,16 @@ function primaryContribution(note: ContributionHolder, tag: AiReviewNoteTag): Co
     startLine: note.startLine,
     lineNumber: note.lineNumber
   }
+}
+
+/** Every finding a note carries: its own and each joined one. */
+export function contributionKeys(note: DiffComment): string[] {
+  const tag = note.aiReview
+  return tag
+    ? [primaryContribution(note, tag), ...(tag.also ?? [])].map((entry) =>
+        contributionKey(entry, note)
+      )
+    : []
 }
 
 /**

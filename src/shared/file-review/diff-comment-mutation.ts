@@ -1,6 +1,10 @@
 import type { DiffComment } from './diff-comment-types'
 import { withAlso } from '../ai-review/ai-review-note-merge'
-import { applyDeliveredSnapshots } from './diff-comment-delivered-hand-over'
+import {
+  applyDeliveredSnapshots,
+  contributionKey,
+  contributionKeys
+} from './diff-comment-delivered-hand-over'
 
 export type DiffCommentDeliverySnapshot = Pick<
   DiffComment,
@@ -155,13 +159,17 @@ function withoutMovedContributions(notes: DiffComment[]): DiffComment[] {
     const root = tag.handOver?.root ?? note.id
     const count = tag.handOver?.count ?? 0
     const moved = new Set<string>()
+    const movedFindings = new Set<string>()
     for (const other of notes) {
       const handOver = other.aiReview?.handOver
       if (handOver?.root === root && handOver.count > count) {
         handOver.reviewerIds.forEach((id) => moved.add(id))
+        contributionKeys(other).forEach((key) => movedFindings.add(key))
       }
     }
-    const also = tag.also.filter((entry) => !moved.has(entry.reviewerId))
+    const also = tag.also.filter(
+      (entry) => !moved.has(entry.reviewerId) && !movedFindings.has(contributionKey(entry, note))
+    )
     return also.length === tag.also.length ? note : { ...note, aiReview: withAlso(tag, also) }
   })
 }
