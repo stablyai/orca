@@ -36741,7 +36741,7 @@
     "conflicts": "Merge conflicts",
     "clean": "No merge conflicts",
     "conflictUnknown": "Conflict status unknown",
-    "integration": "Integração GitCode",
+    "integration": "Integração do GitCode",
     "viaCli": "Via gc CLI",
     "installCli": "Install the GitCode CLI (gc) on this host.",
     "loginCli": "Run gc auth login on this host.",
