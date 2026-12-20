@@ -1,0 +1,86 @@
+name: Publish Bun AOT rollout policy
+
+# Policy publisher: dispatch main to update bun-aot-policy-{next,stable} in place under the
+# protected `release` environment. Uses GITHUB_TOKEN so release-policy accepts bot-authored
+# prereleases without displacing Latest.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Target policy channel (next for prereleases, stable for production)'
+        required: true
+        type: choice
+        options:
+          - next
+          - stable
+      revision:
+        description: 'Strictly increasing positive integer revision (must exceed currently published revision)'
+        required: true
+        type: string
+      rollout_percent:
+        description: 'Optional global rollout percent (0-100); leave blank to omit'
+        required: false
+        type: string
+        default: ''
+      darwin_percent:
+        description: 'Optional macOS rollout percent override (0-100)'
+        required: false
+        type: string
+        default: ''
+      win32_percent:
+        description: 'Optional Windows rollout percent override (0-100)'
+        required: false
+        type: string
+        default: ''
+      linux_percent:
+        description: 'Optional Linux rollout percent override (0-100)'
+        required: false
+        type: string
+        default: ''
+      kill_switch:
+        description: 'Emergency kill switch: immediately disable Bun AOT across all installs on this channel'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bun-aot-policy-publish-${{ inputs.channel }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publish Bun AOT rollout policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.channel }}
+          REVISION: ${{ inputs.revision }}
+          ROLLOUT_PERCENT: ${{ inputs.rollout_percent }}
+          DARWIN_PERCENT: ${{ inputs.darwin_percent }}
+          WIN32_PERCENT: ${{ inputs.win32_percent }}
+          LINUX_PERCENT: ${{ inputs.linux_percent }}
+          KILL_SWITCH: ${{ inputs.kill_switch }}
+          TARGET_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--channel "$CHANNEL" --revision "$REVISION" --target "$TARGET_SHA" --publish)
+          [[ -n "$ROLLOUT_PERCENT" ]] && args+=(--rollout "$ROLLOUT_PERCENT")
+          [[ -n "$DARWIN_PERCENT" ]] && args+=(--darwin "$DARWIN_PERCENT")
+          [[ -n "$WIN32_PERCENT" ]] && args+=(--win32 "$WIN32_PERCENT")
+          [[ -n "$LINUX_PERCENT" ]] && args+=(--linux "$LINUX_PERCENT")
+          [[ "$KILL_SWITCH" == "true" ]] && args+=(--kill-switch)
+          node config/scripts/release/publish-bun-aot-policy.mjs "${args[@]}"

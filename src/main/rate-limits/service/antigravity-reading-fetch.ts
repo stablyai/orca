@@ -12,7 +12,9 @@ import type {
   AntigravityAccountUsageRecorder,
   AntigravityRecorderSnapshot
 } from '../providers/antigravity/antigravity-account-usage'
+import type { BeforeAntigravityUsageResult } from '../providers/antigravity/antigravity-usage-credential-gate'
 import { withStrictMacOSProbeRunner } from '../../antigravity/native-macos-credentials'
+import { antigravityCredentialSlotOf } from '../../antigravity/native-credential-slot'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
 import { hostShellEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 
@@ -64,6 +66,7 @@ export type AntigravityAccountRead = {
   target: RateLimitRuntimeTarget
   signal: AbortSignal
   isStillValid: () => boolean
+  accounts?: AntigravityAccountUsage[]
   login: AntigravityRecorderSnapshot['login']
   readDirect?: AntigravityRecorderSnapshot['readDirect']
   recorder: AntigravityAccountUsageRecorder
@@ -71,30 +74,54 @@ export type AntigravityAccountRead = {
   snapshotGen: number
 }
 
-export function beforeHostUsage(read: AntigravityAccountRead | null) {
+export function beforeUsage(
+  read: Pick<AntigravityAccountRead, 'readDirect' | 'isStillValid' | 'login' | 'recorder'> | null
+) {
   if (!read?.readDirect) {
     return undefined
   }
   const { readDirect, isStillValid } = read
-  return async () => {
+  return async (target: LocalAccountRuntimeTarget): Promise<BeforeAntigravityUsageResult> => {
     if (!isStillValid()) {
       return false
     }
     let direct
     try {
-      direct = await readDirect()
+      direct = await readDirect(target)
     } catch {
       return isStillValid()
     }
-    if (!isStillValid()) {
+    if (!isStillValid() || !direct) {
       return false
     }
-    if (direct) {
-      read.login = direct.login
-      read.recorder = direct.recorder
-    }
-    return true
+    read.login = direct.login
+    read.recorder = direct.recorder
+    return direct.login?.kind === 'credential'
+      ? { proceed: true, activeSlot: antigravityCredentialSlotOf(direct.login.credential) }
+      : true
   }
+}
+
+export async function finishAccountRead(
+  read: Pick<AntigravityAccountRead, 'accounts' | 'readDirect' | 'login' | 'recorder'>,
+  target: RateLimitRuntimeTarget,
+  limits: ProviderRateLimits,
+  signal: AbortSignal
+) {
+  const { accounts, login, readDirect, recorder } = read
+  const mustVerify =
+    target.runtime === 'wsl' &&
+    readDirect !== undefined &&
+    (login !== null || limits.status === 'ok')
+  let finish: Awaited<ReturnType<AntigravityAccountUsageRecorder['finish']>> = null
+  try {
+    finish = login ? await recorder.finish(target, login, limits, signal) : null
+  } catch (error) {
+    if (!mustVerify) {
+      throw error
+    }
+  }
+  return finish ?? (mustVerify ? { switched: true, account: null, accounts: accounts ?? [] } : null)
 }
 
 /** Best-effort outgoing cache seed followed by a quiet snapshot read during an account switch. */
@@ -181,11 +208,12 @@ export function stampAttributedAntigravityReading(
 }
 
 export function fetchAntigravityReadingForTarget(options: {
-  beforeHostUsage?: () => Promise<boolean | void>
+  beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<BeforeAntigravityUsageResult>
   signal: AbortSignal
   target: LocalAccountRuntimeTarget
   targetKey: string
   networkProxySettings?: NetworkProxySettings
+  refreshProxy?: boolean
   isStillValid: () => boolean
   origin?: AntigravityUsageRefreshOrigin
 }): Promise<ProviderRateLimits | null> {
@@ -198,9 +226,10 @@ export function fetchAntigravityReadingForTarget(options: {
       options.isStillValid()
         ? fetchAntigravityRateLimits({
             signal: options.signal,
-            beforeHostUsage: options.beforeHostUsage,
+            beforeUsage: options.beforeUsage,
             target: options.target,
             networkProxySettings: options.networkProxySettings,
+            refreshProxy: options.refreshProxy,
             ...(reducedDarwinHost
               ? {
                   resolveEnvironment: () => hostShellEnvironment(true),

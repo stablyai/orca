@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { formatResetCreditExpiry } from './provider-usage-panel'
+import { formatResetCreditExpiry } from './provider-usage-labels'
 
 const NOW = 1_765_000_000_000
 
