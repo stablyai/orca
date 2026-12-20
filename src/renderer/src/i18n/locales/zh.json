@@ -2118,7 +2118,9 @@
         "notSetUp": "未设置",
         "manage": "管理",
         "setUp": "设置",
-        "cloudSandboxesConnect": "云沙箱："
+        "cloudSandboxesConnect": "云沙箱：",
+        "saveFailed": "无法保存提供方设置。请重试。",
+        "disconnectFailed": "无法断开提供方连接。请重试。"
       },
       "env": {
         "keyPlaceholder": "ENV_NAME",
@@ -2295,7 +2297,8 @@
           "downloadTitle": "正在下载 Bun AOT 运行时",
           "disableDesc": "Orca 将在重启后切回标准 Electron 辅助运行时。",
           "readyDesc": "重启 Orca 以使用预编译的 Bun AOT 运行时启动后台辅助进程。",
-          "downloadDesc": "正在为你的电脑获取原生 Bun AOT 辅助程序二进制文件。你可以随时取消并继续使用标准运行时。"
+          "downloadDesc": "正在为你的电脑获取原生 Bun AOT 辅助程序二进制文件。你可以随时取消并继续使用标准运行时。",
+          "pausedTitle": "Bun AOT 运行时已暂停"
         },
         "verifying": "正在验证校验和…",
         "stalled": "下载停滞——已 {{seconds}} 秒未收到数据。",
@@ -2312,7 +2315,11 @@
           "memory": "内存",
           "performance": "性能",
           "startup": "启动"
-        }
+        },
+        "bundledCopy": "使用内置的原生 Bun AOT 运行时运行后台辅助进程，以加快启动并降低内存占用。重启后生效。关闭可切回 Electron。",
+        "killSwitched": "已被远程安全策略暂时暂停。Orca 将使用标准 Electron 运行时。",
+        "disabledAfterFailure": "因辅助进程启动失败，已在此版本中自动暂停。重新开启即可重试。",
+        "stayOnStandard": "继续使用标准运行时"
       },
       "slackQuestionCards": {
         "title": "Bots 的 Slack 提问卡片",
@@ -4026,7 +4033,6 @@
         "ba8e329d92": "取消标记已查看",
         "3f79ffc8b7": "打开 PR 详情以查看当前评审人",
         "5c1c973855": "移除评审人",
-        "commentTooLarge": "评论过长，无法安全提交",
         "timeline": {
           "someone": "某人",
           "activity": "活动",
@@ -4138,7 +4144,6 @@
         "3a051b8ade": "工作项",
         "32f8bef818": "无日志输出",
         "4168eb2c51": "解决",
-        "commentTooLarge": "评论过长，无法安全提交，",
         "gitlabActionFailed": "GitLab 操作失败",
         "approvalsRemainingOfRequired_other": "共需 {{required}} 个批准，还差 {{count}} 个",
         "approvalsRemaining_other": "还需 {{count}} 个批准",
@@ -4169,8 +4174,7 @@
         "fa132c8aed": "添加评论失败",
         "ea21952aa3": "无法更新 Jira 议题",
         "666cfdd835": "未知",
-        "ef21405c6d": "Jira 议题",
-        "commentTooLarge": "评论过长，无法安全提交"
+        "ef21405c6d": "Jira 议题"
       },
       "Landing": {
         "f9eaa9e12d": "添加项目",
@@ -4292,7 +4296,6 @@
         "39883467f4": "Linear 议题",
         "fda549766e": "{{value0}} 发表评论",
         "d71cd3003e": "+ 负责人",
-        "commentTooLarge": "评论过长，无法安全提交",
         "openAttachedWorkspace": "打开关联到议题的工作区",
         "openWorkspace": "打开工作区",
         "moreWorkspaceActions": "更多议题工作区操作",
@@ -4515,7 +4518,6 @@
         "19628e058d": "无法添加评论",
         "56ec6eafb7": "打开 PR 详情以查看当前评审人",
         "7f964a365a": "移除评审人",
-        "commentTooLarge": "评论过长，无法安全提交",
         "checkActionRequiredHint": "需要在 GitHub 上执行手动操作（例如批准运行）才能解除合并阻止",
         "71a3c0f9d2": "启动工作区",
         "filesUnavailable": "无法加载变更的文件",
@@ -4921,6 +4923,7 @@
         "gitlabSearchIssues": "搜索 GitLab 议题或 #123",
         "gitlabSearchMrs": "搜索 GitLab 合并请求",
         "blockedBadge": "已阻塞",
+        "blockedByOpenIssues_one": "被 {{count}} 个未关闭的议题阻塞",
         "blockedByOpenIssues_other": "被 {{count}} 个未关闭的议题阻塞"
       },
       "Terminal": {
@@ -5214,8 +5217,7 @@
                 "c3e829b4d9": "保存",
                 "463d030ae4": "删除",
                 "8564f58542": "编辑",
-                "5f104bf855": "还没有评论",
-                "commentTooLarge": "评论过长，无法安全提交"
+                "5f104bf855": "还没有评论"
               },
               "LabelsEditor": {
                 "34dd57d6c8": "加载中…",
@@ -6238,6 +6240,7 @@
           "nativeChatCliFork": {
             "cannotOpenInCli": "无法在 CLI 中打开此会话",
             "queuedPromptsTitle": "排队中的提示词不会移至终端",
+            "queuedPromptsDescription_one": "此聊天有 {{count}} 条排队中的提示词。终端会话无法带走 Orca 的提示词队列，这些提示词会留在聊天中，之后仍可能在聊天中运行。",
             "queuedPromptsDescription_other": "此聊天有 {{count}} 条排队中的提示词。终端会话无法带走 Orca 的提示词队列，这些提示词会留在聊天中，之后仍可能在聊天中运行。",
             "queuedPromptsUnknownDescription": "Orca 无法确认此聊天是否有排队中的提示词。终端会话无法带走 Orca 的提示词队列，排队中的提示词会留在聊天中，之后仍可能在聊天中运行。"
           },
@@ -14388,7 +14391,11 @@
           "middleClickAriaLabel": "中键单击",
           "actionsLabelV2": "显示操作",
           "openLinkLabel": "打开链接",
-          "defaultBehaviorLabel": "使用默认行为"
+          "defaultBehaviorLabel": "使用默认行为",
+          "requireCmdClickForFilesLabel": "文件需要 ⌘+点击",
+          "requireCtrlClickForFilesLabel": "文件需要 Ctrl+点击",
+          "plainClickNoneWebLinkHintMac": "终端中的网页链接同样需要 ⌘+点击。聊天中的网页链接仍可单击打开。",
+          "plainClickNoneWebLinkHintNonMac": "终端中的网页链接同样需要 Ctrl+点击。聊天中的网页链接仍可单击打开。"
         },
         "ReleaseChannelSection": {
           "switchFailed": "无法切换到此版本",
@@ -19479,7 +19486,6 @@
             "2b3ce6d394": "取消",
             "e05063cfc1": "行 {{value0}}",
             "c845170b3b": "行 {{value0}}-{{value1}}",
-            "commentTooLarge": "评论过长，无法安全提交",
             "f6c449191e": "为 AI 添加注释",
             "5fa4bfebaa": "添加备注",
             "5e9b3d0c2e": "添加…"
@@ -19931,7 +19937,9 @@
             "3ccd29d771": "切换到 {{value0}} 配置文件",
             "569bce8eb1": "创建",
             "bf648471c5": "创建中…",
+            "c5f0e4d3b2a1_one": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie",
             "c5f0e4d3b2a1_other": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie",
+            "d6a1f5e4c3b2_one": "已从 {{value1}} 导入 {{value0}} 个 Cookie",
             "d6a1f5e4c3b2_other": "已从 {{value1}} 导入 {{value0}} 个 Cookie",
             "zoom": "缩放",
             "zoomOut": "缩小",
@@ -25027,7 +25035,9 @@
             "save": "保存"
           },
           "saveFailed": "无法保存 AI 整理设置",
-          "noAgent": "没有可运行 AI 整理的智能体，请在下方选择一个",
+          "noAgent": "请在下方选择可用的智能体。",
+          "defaultUnavailable": "默认智能体不可用，已保留当前选择。",
+          "missingCommand": "请输入自定义命令或选择其他智能体。",
           "title": "整理",
           "label": "AI 整理",
           "description": "仅将文本发送给 {{agent}}，从不发送音频，以修正标点、数字和口头更正。",
@@ -26457,6 +26467,7 @@
     "import": {
       "unavailableInWeb": "网页客户端无法导入浏览器数据",
       "menuItem": "导入浏览器数据…",
+      "fileImported_one": "已从文件导入 {{count}} 个 Cookie",
       "fileImported_other": "已从文件导入 {{count}} 个 Cookie",
       "category": {
         "passwords": "已保存的密码",
@@ -26489,10 +26500,13 @@
       },
       "cookieWarning": {
         "undecryptable": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
+        "undecryptable_one": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
         "undecryptable_other": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
         "partitionSkipped": "有 {{count}} 个 Cookie 的站点分区无法读取",
+        "partitionSkipped_one": "有 {{count}} 个 Cookie 的站点分区无法读取。",
         "partitionSkipped_other": "有 {{count}} 个 Cookie 的站点分区无法读取。",
         "writeRejected": "无法将 {{count}} 个 Cookie 写入会话",
+        "writeRejected_one": "无法将 {{count}} 个 Cookie 写入会话。",
         "writeRejected_other": "无法将 {{count}} 个 Cookie 写入会话。"
       },
       "actionShort": "导入",
@@ -26525,12 +26539,16 @@
       "canceled": "导入已取消。",
       "closeBrowserFirst": "请确保 {{browser}} 已完全关闭",
       "cookiesAppBound": "{{count}} 个 Cookie 使用了应用绑定加密，无法解密。",
+      "cookiesAppBound_one": "{{count}} 个 Cookie 使用了应用绑定加密，无法解密。",
       "cookiesAppBound_other": "{{count}} 个 Cookie 使用了应用绑定加密，无法解密。",
       "cookiesKeyringUnavailable": "系统钥匙串不可用，{{count}} 个 Cookie 无法解密。",
+      "cookiesKeyringUnavailable_one": "系统钥匙串不可用，{{count}} 个 Cookie 无法解密。",
       "cookiesKeyringUnavailable_other": "系统钥匙串不可用，{{count}} 个 Cookie 无法解密。",
       "cookiesPartitionSkipped": "{{count}} 个 Cookie 的站点分区无法读取，已跳过。",
+      "cookiesPartitionSkipped_one": "{{count}} 个 Cookie 的站点分区无法读取，已跳过。",
       "cookiesPartitionSkipped_other": "{{count}} 个 Cookie 的站点分区无法读取，已跳过。",
       "cookiesUndecryptable": "{{count}} 个 Cookie 无法解密。请确保浏览器已完全关闭。",
+      "cookiesUndecryptable_one": "{{count}} 个 Cookie 无法解密。请确保浏览器已完全关闭。",
       "cookiesUndecryptable_other": "{{count}} 个 Cookie 无法解密。请确保浏览器已完全关闭。",
       "extensions": {
         "cantImportFromBrowser": "无法从 {{browser}} 导入扩展。",
@@ -26549,6 +26567,7 @@
       "passwordsFailed": "无法导入密码。",
       "passwordsFailedShort": "无法导入密码",
       "passwordsUndecryptableCsvHint": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
+      "passwordsUndecryptableCsvHint_one": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUndecryptableCsvHint_other": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。"
     },
@@ -27528,6 +27547,8 @@
       },
       "enableSourceControlAi": "请在设置 -> Git 中启用源代码控制 AI",
       "chooseBaseBranch": "请先选择基础分支，再生成",
+      "savedDraftRepo": "已为此仓库保存先前的草稿。",
+      "savedDraftGlobal": "已将先前的草稿保存为全局默认值。",
       "savedCommitRecipeRepo": "已为此仓库保存提交消息预设",
       "savedCommitRecipeGlobal": "已将提交消息预设保存为全局默认值",
       "savedReviewRecipeRepo": "已为此仓库保存托管评审预设",
@@ -34962,6 +34983,7 @@
       "down": "下移",
       "one": "1 个需要你",
       "many": "{{count}} 个需要你",
+      "size_one": "{{count}} 个机器人",
       "items_other": "{{count}} 项",
       "items_one": "{{count}} 项",
       "size_other": "{{count}} 个机器人",
@@ -35098,7 +35120,8 @@
     },
     "offline": {
       "wslWorktrees": "WSL Git 在 Windows 驱动器之外创建了这些工作区，Git for Windows 无法使用它们：{{paths}}。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
-      "projectSplit": "此项目还包含不在 Windows 驱动器上的仓库，因此 Orca 无法在 {{drivePath}} 打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。",
+      "projectSplit": "此项目还包含另一个 Orca 无法与它一起在 {{drivePath}} 打开的仓库。你可以将此项目从 Orca 中移除。你的文件会保留在原处。",
+      "projectSplitNamed": "Orca 无法在 {{drivePath}} 打开整个项目。此项目还包含 {{paths}}，Orca 不会通过 {{distro}} 打开它们。请先从 Orca 中移除列出的项目，即可在 {{drivePath}} 打开其余部分；或移除此项目。你的文件会保留在原处。",
       "mixed": "此项目的部分文件夹位于 WSL 内，而不在 Windows 驱动器上，因此 Orca 无法在 {{drivePath}} 打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。",
       "notDriveMount": "在 {{distro}} 中，此文件夹不是从 {{drivePath}} 挂载的，因此 Orca 无法在那里打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。"
     },
@@ -35980,6 +36003,8 @@
     "folderLinkUpdateRequired": "请更新此主机上的 Orca 以关联文件夹项目"
   },
   "forms": {
+    "commentLeadingWhitespace": "请删除评论开头多余的空格或空行。",
+    "positiveInteger": "请输入大于零的整数。",
     "required": "此项为必填项。",
     "port": "请输入 1 到 65535 之间的端口号。"
   },

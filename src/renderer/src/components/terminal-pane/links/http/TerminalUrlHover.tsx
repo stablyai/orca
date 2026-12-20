@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { shouldSuppressTerminalModifierKeyboardEvent } from '../../input/keyboard/xterm-bypass-policy'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { resolveTerminalHttpLinkSourceOwner } from './terminal-http-link-source-owner'
 import { terminalUrlHovers, type TerminalUrlPreview } from './terminal-url-hover'
@@ -37,6 +38,9 @@ export function TerminalUrlHover({
       setPreview(null)
     }
     const onKeyDown = (event: KeyboardEvent) => {
+      if (shouldSuppressTerminalModifierKeyboardEvent(event)) {
+        return
+      }
       const content = contentRef.current
       const target = event.target
       const tab = event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey

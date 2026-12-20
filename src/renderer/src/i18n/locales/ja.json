@@ -2118,6 +2118,8 @@
         "notSetUp": "未設定",
         "manage": "管理",
         "setUp": "設定",
+        "saveFailed": "プロバイダーの設定を保存できませんでした。もう一度お試しください。",
+        "disconnectFailed": "プロバイダーとの接続を解除できませんでした。もう一度お試しください。",
         "cloudSandboxesConnect": "クラウドサンドボックス："
       },
       "env": {
@@ -2293,6 +2295,7 @@
           "disableTitle": "再起動して標準ランタイムに戻す",
           "readyTitle": "Bun AOT ランタイムの準備完了",
           "downloadTitle": "Bun AOT ランタイムをダウンロード中",
+          "pausedTitle": "Bun AOT ランタイムは一時停止中です",
           "disableDesc": "再起動後、標準の Electron ヘルパーランタイムに戻ります。",
           "readyDesc": "Orca を再起動すると、コンパイル済みの Bun AOT ランタイムでバックグラウンドヘルパーが起動します。",
           "downloadDesc": "このマシン用のネイティブ Bun AOT ヘルパーバイナリを取得しています。いつでもキャンセルして標準ランタイムのまま利用できます。"
@@ -2305,6 +2308,10 @@
         "later": "後で再起動",
         "escapeHatch": "キャンセルして標準ランタイムを使用",
         "retry": "ダウンロードを再試行",
+        "bundledCopy": "同梱のネイティブ Bun AOT ランタイムでバックグラウンドヘルパーを実行し、起動を高速化してメモリ使用量を減らします。再起動後に適用されます。オフにすると Electron に戻ります。",
+        "killSwitched": "リモートの安全ポリシーにより一時停止中です。Orca は標準の Electron ランタイムを使用します。",
+        "disabledAfterFailure": "ヘルパーの起動に失敗したため、このバージョンでは自動的に一時停止しました。再試行するにはオンにしてください。",
+        "stayOnStandard": "標準ランタイムを使い続ける",
         "kw": {
           "bun": "bun",
           "aot": "aot",
@@ -4029,7 +4036,6 @@
         "ba8e329d92": "閲覧済みのマークを外す",
         "3f79ffc8b7": "PR の詳細を開いて、現在のレビュアーを表示します。",
         "5c1c973855": "レビュアーを削除",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "timeline": {
           "someone": "誰か",
           "activity": "アクティビティ",
@@ -4138,7 +4144,6 @@
         "3a051b8ade": "作業項目",
         "32f8bef818": "ログは出力されません。",
         "4168eb2c51": "解決",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "gitlabActionFailed": "GitLab 操作が失敗しました。",
         "approvalsRemainingOfRequired_other": "必要な承認 {{required}} 件のうち残り {{count}} 件",
         "approvalsRemaining_other": "残り {{count}} 件の承認",
@@ -4169,8 +4174,7 @@
         "fa132c8aed": "コメントの追加に失敗しました。",
         "ea21952aa3": "Jira Issue を更新できませんでした。",
         "666cfdd835": "不明",
-        "ef21405c6d": "Jira Issue",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。"
+        "ef21405c6d": "Jira Issue"
       },
       "Landing": {
         "f9eaa9e12d": "プロジェクトを追加",
@@ -4292,7 +4296,6 @@
         "39883467f4": "Linear Issue",
         "fda549766e": "コメントするには{{value0}}",
         "d71cd3003e": "+ 担当者",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "openAttachedWorkspace": "Issue にリンクされたワークスペースを開く",
         "openWorkspace": "ワークスペースを開く",
         "moreWorkspaceActions": "Issue ワークスペースのその他の操作",
@@ -4515,7 +4518,6 @@
         "19628e058d": "レビューコメントの追加に失敗しました。",
         "56ec6eafb7": "PR の詳細を開いて、現在のレビュアーを表示します。",
         "7f964a365a": "レビュアーを削除",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "checkActionRequiredHint": "マージのブロックを解除するには、GitHub 上での手動操作（例: 実行の承認）が必要です。",
         "71a3c0f9d2": "ワークスペースを開始",
         "filesUnavailable": "変更されたファイルを読み込めませんでした。",
@@ -5214,8 +5216,7 @@
                 "c3e829b4d9": "保存",
                 "463d030ae4": "削除",
                 "8564f58542": "編集",
-                "5f104bf855": "コメントはまだありません。",
-                "commentTooLarge": "コメントが大きすぎるため安全に送信できません。"
+                "5f104bf855": "コメントはまだありません。"
               },
               "LabelsEditor": {
                 "34dd57d6c8": "読み込み中…",
@@ -14371,6 +14372,10 @@
           "plainClickLabel": "プレーンクリック",
           "plainClickDescriptionV2": "クリック時の動作を選択します。Cmd/Ctrl+クリックでは常にリンクを直接開きます。",
           "plainClickAriaLabelV2": "通常クリック時のリンクの動作",
+          "requireCmdClickForFilesLabel": "ファイルを開く際に ⌘+クリックを必須にする",
+          "requireCtrlClickForFilesLabel": "ファイルを開く際に Ctrl+クリックを必須にする",
+          "plainClickNoneWebLinkHintMac": "ターミナルの Web リンクを開くにも ⌘+クリックが必要です。チャットの Web リンクは引き続き通常のクリックで開けます。",
+          "plainClickNoneWebLinkHintNonMac": "ターミナルの Web リンクを開くにも Ctrl+クリックが必要です。チャットの Web リンクは引き続き通常のクリックで開けます。",
           "middleClickLabel": "中クリック",
           "middleClickDescription": "検出されたターミナル URL 上でマウスホイールクリックが行う動作を選択します。",
           "middleClickAriaLabel": "中クリック",
@@ -19479,7 +19484,6 @@
             "2b3ce6d394": "キャンセル",
             "e05063cfc1": "{{value0}} 行目",
             "c845170b3b": "行 {{value0}}-{{value1}}",
-            "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
             "f6c449191e": "AI 向けのメモを追加",
             "5fa4bfebaa": "メモを追加",
             "5e9b3d0c2e": "追加中…"
@@ -25021,7 +25025,9 @@
             "save": "保存"
           },
           "saveFailed": "AI クリーンアップを保存できませんでした。",
-          "noAgent": "AI クリーンアップを実行できる Agent がありません。以下から選択してください。",
+          "noAgent": "以下から利用可能な Agent を選択してください。",
+          "defaultUnavailable": "既定の Agent は利用できません。選択は変更されていません。",
+          "missingCommand": "カスタムコマンドを入力するか、別の Agent を選択してください。",
           "title": "クリーンアップ",
           "label": "AI クリーンアップ",
           "description": "{{agent}} に音声を送らずテキストのみ送り、句読点、数字、口頭での言い直しを修正します。",
@@ -27528,6 +27534,8 @@
       },
       "enableSourceControlAi": "設定 -> Git でソース管理 AI を有効にしてください。",
       "chooseBaseBranch": "生成する前にベースブランチを選択してください。",
+      "savedDraftRepo": "変更前の下書きをこのリポジトリ用に保存しました。",
+      "savedDraftGlobal": "変更前の下書きをグローバルの既定値として保存しました。",
       "savedCommitRecipeRepo": "このリポジトリのコミットメッセージレシピを保存しました。",
       "savedCommitRecipeGlobal": "コミットメッセージレシピをグローバルの既定値として保存しました。",
       "savedReviewRecipeRepo": "このリポジトリのホスト型レビューレシピを保存しました。",
@@ -29716,7 +29724,8 @@
     },
     "offline": {
       "wslWorktrees": "WSL Git がこれらのワークスペースを Windows ドライブの外に作成したため、Git for Windows では使用できません: {{paths}}。このプロジェクトは Orca から削除できます。ファイルはそのまま残ります。",
-      "projectSplit": "このプロジェクトには Windows ドライブ上にないリポジトリも含まれているため、{{drivePath}} で開けません。Orca から削除できます。ファイルはそのまま残ります。",
+      "projectSplit": "このプロジェクトには、一緒に {{drivePath}} で開けない別のリポジトリも含まれています。プロジェクトを Orca から削除できます。ファイルはそのまま残ります。",
+      "projectSplitNamed": "このプロジェクト全体を {{drivePath}} で開くことはできません。Orca が {{distro}} 経由では開かない {{paths}} も含まれています。残りを {{drivePath}} で開くには、先に一覧の項目を Orca から削除するか、このプロジェクトを削除してください。ファイルはそのまま残ります。",
       "mixed": "このプロジェクトの一部のフォルダーが Windows ドライブ上ではなく WSL 内にあるため、{{drivePath}} で開けません。Orca から削除できます。ファイルはそのまま残ります。",
       "notDriveMount": "{{distro}} では、このフォルダーは {{drivePath}} からマウントされていないため、そこで開けません。Orca から削除できます。ファイルはそのまま残ります。"
     },
@@ -35980,6 +35989,8 @@
     "folderLinkUpdateRequired": "フォルダープロジェクトをリンクするには、このホストの Orca を更新してください。"
   },
   "forms": {
+    "commentLeadingWhitespace": "コメントの先頭にある余分なスペースや空行を削除してください。",
+    "positiveInteger": "正の整数を入力してください。",
     "required": "この項目は必須です。",
     "port": "1 から 65535 までのポート番号を入力してください。"
   },
