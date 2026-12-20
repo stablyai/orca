@@ -12,7 +12,7 @@ export type SttRecognizerInit = {
 
 export type SttRecognizerEvent =
   /** Newly committed text; `samples` counts the stream's input-rate samples it and earlier chunks account for. */
-  | { type: 'chunk'; streamId: string; text: string; samples: number }
+  | { type: 'chunk'; streamId: string; text: string; samples: number; speech?: boolean }
   /** The uncommitted text so far, which may still change; the next chunk replaces it. */
   | { type: 'partial'; streamId: string; text: string }
   /** Pause-cut streams only: speech was heard whose text hasn't arrived yet. */

@@ -2,14 +2,14 @@ import type * as TranscribeCpp from 'transcribe-cpp'
 import { OfflineAudioChunker } from './stt-offline-audio-chunker'
 
 // Silero's own defaults: a frame at or above this is speech; inside speech, one below the second is silence.
-const SPEECH_PROBABILITY = 0.5
+export const SPEECH_PROBABILITY = 0.5
 export const SILENCE_PROBABILITY = 0.35
 // A pause this long ends the phrase before it, which then decodes for live text; every cut costs a decode.
 export const VAD_PAUSE_SECONDS = 0.6
 // Silence kept ahead of detected speech so a soft first syllable isn't clipped.
 const SPEECH_PREROLL_SECONDS = 0.4
 // Silero's minimum speech: a click or cough alone doesn't end a phrase; it waits for the speech after it, as without a detector.
-const MIN_PHRASE_SPEECH_SECONDS = 0.25
+export const MIN_PHRASE_SPEECH_SECONDS = 0.25
 
 export type VadStream = Pick<TranscribeCpp.VadSession, 'streamFeed' | 'streamFlush'>
 
@@ -29,6 +29,7 @@ export class VadPauseSegmenter {
   private speechFrames = 0
   private silentFrames = 0
   private vadFailed = false
+  private returnedSpeech = false
 
   /** `cutsAtPauses` false: phrases end only at the decode bound and at stop, as without a detector. */
   constructor(
@@ -51,6 +52,12 @@ export class VadPauseSegmenter {
   /** At least a phrase's worth of speech not cut yet (a lone click isn't); after a detector error, until stop. */
   get phraseOpen(): boolean {
     return this.inSpeech && (this.vadFailed || this.speechFrames >= this.minSpeechFrames)
+  }
+
+  takeReturnedSpeech(): boolean {
+    const detected = !this.vadFailed && this.returnedSpeech
+    this.returnedSpeech = false
+    return detected
   }
 
   /** Return the phrases that ended (or reached the decode bound) within these samples. */
@@ -80,6 +87,9 @@ export class VadPauseSegmenter {
       }
     }
     const rest = this.inSpeech ? this.phrase.flush() : null
+    if (rest && !this.vadFailed && this.speechFrames >= this.minSpeechFrames) {
+      this.returnedSpeech = true
+    }
     this.inSpeech = false
     this.preroll = []
     this.prerollLength = 0
@@ -90,6 +100,7 @@ export class VadPauseSegmenter {
   private stopSegmenting(error: unknown): Float32Array[] {
     console.warn('[speech] Silero VAD failed mid-dictation; text arrives at stop:', error)
     this.vadFailed = true
+    this.returnedSpeech = false
     this.inSpeech = true
     const ready: Float32Array[] = []
     for (const held of [...this.preroll, this.unscored]) {
@@ -123,9 +134,13 @@ export class VadPauseSegmenter {
         this.holdPreroll(frame)
         continue
       }
-      ready.push(...this.phrase.push(frame))
+      const emitted = this.phrase.push(frame)
+      ready.push(...emitted)
       this.speechFrames += probability >= SPEECH_PROBABILITY ? 1 : 0
       this.silentFrames = probability < SILENCE_PROBABILITY ? this.silentFrames + 1 : 0
+      if (emitted.length > 0 && this.speechFrames >= this.minSpeechFrames) {
+        this.returnedSpeech = true
+      }
       if (
         this.silentFrames >= this.pauseFrames &&
         this.speechFrames >= this.minSpeechFrames &&
@@ -135,6 +150,7 @@ export class VadPauseSegmenter {
         const rest = this.phrase.flush()
         if (rest) {
           ready.push(rest)
+          this.returnedSpeech = true
         }
       }
     }

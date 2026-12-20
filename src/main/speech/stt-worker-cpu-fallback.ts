@@ -14,7 +14,7 @@ export type SttGpuPolicy = {
 type Feed = Extract<SttWorkerRequest, { type: 'feed' }>
 type Open = Extract<SttWorkerRequest, { type: 'open' }>
 type ChildMessage =
-  | { type: 'chunk'; streamId: string; text: string; samples: number }
+  | { type: 'chunk'; streamId: string; text: string; samples: number; speech?: boolean }
   | { type: 'speech-pending'; streamId: string; pending: boolean }
   | {
       type: 'ready' | 'loading' | 'stopped' | 'discarded' | 'error' | 'partial' | 'final'
@@ -51,6 +51,7 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
   private exitRequested = false
   private markOnCpuReady = false
   private readonly streams = new Map<string, StreamBacklog>()
+  private readonly emptyGpuSpeechStreams = new Set<string>()
   private stallTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(
@@ -73,6 +74,9 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
       stream.seconds += msg.samples.length / msg.sampleRate
     } else if ((msg.type === 'stop' || msg.type === 'discard') && this.canFallBack()) {
       this.backlog(msg.streamId).pending = msg.type
+    }
+    if (msg.type === 'discard') {
+      this.emptyGpuSpeechStreams.delete(msg.streamId)
     }
     this.watchForStall(false)
     this.child.postMessage(msg)
@@ -138,13 +142,28 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
       return
     }
     if (message.type === 'chunk') {
-      const { streamId, text, samples } = message
+      const { streamId, text, samples, speech } = message
+      if (
+        !text &&
+        speech &&
+        this.canFallBack() &&
+        this.streams.get(streamId)?.pending !== 'discard'
+      ) {
+        // Persist only if the CPU replay produces text, so non-speech noise never disables the GPU.
+        this.emptyGpuSpeechStreams.add(streamId)
+        this.fallBack(false)
+        return
+      }
       const stream = this.streams.get(streamId)
       if (stream) {
         this.trimBacklog(stream, samples)
       }
       this.watchForStall(true)
       if (text) {
+        if (this.emptyGpuSpeechStreams.has(streamId)) {
+          this.emptyGpuSpeechStreams.clear()
+          this.gpu.markGpuFailed()
+        }
         this.emit('message', { type: 'final', streamId, text })
       }
       return
@@ -161,7 +180,10 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
       this.watchForStall(true)
     } else if (message.type === 'stopped' && message.streamId) {
       this.streams.delete(message.streamId)
+      this.emptyGpuSpeechStreams.delete(message.streamId)
       this.watchForStall(true)
+    } else if (message.type === 'discarded' && message.streamId) {
+      this.emptyGpuSpeechStreams.delete(message.streamId)
     }
     this.emit('message', message)
   }

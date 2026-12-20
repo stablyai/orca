@@ -1,5 +1,10 @@
 import type * as TranscribeCpp from 'transcribe-cpp'
-import { SILENCE_PROBABILITY, type VadStream } from './stt-vad-pause-segmenter'
+import {
+  MIN_PHRASE_SPEECH_SECONDS,
+  SILENCE_PROBABILITY,
+  SPEECH_PROBABILITY,
+  type VadStream
+} from './stt-vad-pause-segmenter'
 
 // Commit once the text has not changed for twice this much decoded audio, covering all but this much:
 // a CPU replay then starts in the quiet, clear of the last word posted and the next one.
@@ -29,8 +34,10 @@ export class LiveDecode {
   private changedAtMs = 0
   /** Silero frames of silence at the end of the audio so far. */
   private silentFrames = 0
+  private speechFrames = 0
 
   private readonly pauseFrames: number
+  private readonly minSpeechFrames: number
 
   /** Without Silero the stream is never known to be at a pause. */
   constructor(
@@ -40,6 +47,9 @@ export class LiveDecode {
     private silero: { vad: VadStream; frameSamples: number } | null
   ) {
     this.pauseFrames = silero ? Math.ceil((PAUSE_SECONDS * modelRate) / silero.frameSamples) : 0
+    this.minSpeechFrames = silero
+      ? Math.ceil((MIN_PHRASE_SPEECH_SECONDS * modelRate) / silero.frameSamples)
+      : 0
   }
 
   /** A running native stream holds the whole model; nothing else can decode until it ends. */
@@ -50,6 +60,10 @@ export class LiveDecode {
   /** The speaker is pausing, so ending the stream now cuts no word in two. */
   get atPause(): boolean {
     return !!this.silero && this.silentFrames >= this.pauseFrames
+  }
+
+  private get hasUncommittedSpeech(): boolean {
+    return !!this.silero && this.speechFrames >= this.minSpeechFrames
   }
 
   /** `position`: stream position (model-rate samples) at the end of `samples`. */
@@ -64,6 +78,7 @@ export class LiveDecode {
       this.text = ''
       this.committed = 0
       this.changedAtMs = 0
+      this.speechFrames = 0
     }
     await this.notePauses(samples)
     const native = this.native
@@ -81,6 +96,10 @@ export class LiveDecode {
     if (update.audioCommittedMs - this.changedAtMs < 2 * QUIET_MARGIN_MS) {
       return null
     }
+    // Keep undecoded speech uncommitted until end() can decide whether the GPU produced nothing for it.
+    if (this.text.slice(this.committed).trim() === '' && this.hasUncommittedSpeech) {
+      return null
+    }
     const quietAt = update.audioCommittedMs - QUIET_MARGIN_MS
     return {
       type: 'quiet',
@@ -90,7 +109,7 @@ export class LiveDecode {
   }
 
   /** Ends the native stream, returning its uncommitted text, or null when none was running; the next feed starts another. */
-  async end(finalize: boolean): Promise<string | null> {
+  async end(finalize: boolean): Promise<{ text: string; speech: boolean } | null> {
     const native = this.native
     if (!native) {
       return null
@@ -104,17 +123,22 @@ export class LiveDecode {
     } finally {
       native.reset()
     }
-    return this.commit()
+    const speech = finalize && this.hasUncommittedSpeech
+    return { text: this.commit(), speech }
   }
 
   private async notePauses(samples: Float32Array): Promise<void> {
     try {
       for (const probability of (await this.silero?.vad.streamFeed(samples))?.probs ?? []) {
+        if (probability >= SPEECH_PROBABILITY) {
+          this.speechFrames += 1
+        }
         this.silentFrames = probability < SILENCE_PROBABILITY ? this.silentFrames + 1 : 0
       }
     } catch (error) {
-      // Optional, as for pause-cut dictation: without it the stream restarts only at the hard bound.
+      // Optional, as for pause-cut dictation: without it the stream restarts only at its bound.
       console.warn('[speech] Silero VAD failed; this dictation restarts only at its bound:', error)
+      this.speechFrames = 0
       this.silero = null
     }
   }
@@ -122,11 +146,13 @@ export class LiveDecode {
   reset(): void {
     this.native?.reset()
     this.native = null
+    this.speechFrames = 0
   }
 
   private commit(): string {
     const text = this.text.slice(this.committed).trim()
     this.committed = this.text.length
+    this.speechFrames = 0
     return text
   }
 }
