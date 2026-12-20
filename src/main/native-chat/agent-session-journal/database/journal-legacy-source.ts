@@ -24,6 +24,8 @@ export function openJournalLegacySourceChecked(
 ): { source: Database.Database; missing: string[] } {
   const source = new Database(filename, { readonly: true, fileMustExist: true, ...options })
   try {
+    // presentCurrentSchema creates TEMP tables for absent older-build tables; keep them off %TEMP%.
+    source.pragma('temp_store = MEMORY')
     return { source, missing: presentCurrentSchema(source) }
   } catch (error) {
     source.close()
