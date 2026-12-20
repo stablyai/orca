@@ -2976,7 +2976,6 @@
       "add": "Добавить"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "Файл {{name}} недоступен на мобильном устройстве",
       "ignored": "Игнорируется в .gitignore",
       "loadFolderFailed": "Не удалось загрузить папку",
       "loadedOfTotal": "{{loaded}} из {{total}}",

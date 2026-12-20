@@ -2379,6 +2379,10 @@
           "bots": "bots",
           "items": "elementos"
         }
+      },
+      "threadsView": {
+        "title": "Vista de hilos",
+        "description": "Mostrar en la barra lateral las conversaciones con agentes de todos los espacios de trabajo."
       }
     },
     "recoverServer": {
@@ -18826,7 +18830,6 @@
                 "agent": {
                   "setup": {
                     "state": {
-                      "35dea1ae12": "El control de agentes está listo.",
                       "c94ff11e91": "No se pudo volver a verificar el estado de la configuración.",
                       "skillNotInstalled": "La skill de Orca CLI aún no está instalada."
                     }
@@ -28263,6 +28266,9 @@
       "botRemoved": "Bot eliminado",
       "botUnavailable": "No se pudo cargar el bot",
       "workspaceRemoved": "Espacio de trabajo de origen eliminado"
+    },
+    "threadsSplit": {
+      "resize": "Ajustar la altura de la sección de hilos"
     }
   },
   "rendererRecovery": {
@@ -30212,6 +30218,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "Orca ejecuta Git en Windows para este proyecto. Los terminales y agentes siguen ejecutándose en {{distro}}.",
+    "convertedWslWorktrees": "Git for Windows no puede leer estos espacios de trabajo, que Git de WSL vinculó: {{paths}}. Selecciona «Reparar» para que apunten a rutas de Windows: los que están en la misma unidad que el proyecto siguen funcionando con git en las terminales de WSL, y los de otra unidad solo funcionarán con Git for Windows. La limpieza de worktrees del propio Git de WSL puede eliminarlos después. O quita uno con git worktree remove en una terminal de WSL.",
     "checkFailed": "Orca no pudo comprobar este proyecto.",
     "convertFailed": "Orca no pudo cambiar Git.",
     "description": "Este proyecto está en una unidad de Windows, donde Git en WSL es lento y no detecta los cambios hechos en Windows. Usa Git para Windows en su lugar; los terminales y agentes se quedan en {{distro}}.",
@@ -30297,7 +30304,8 @@
     },
     "offline": {
       "wslWorktrees": "WSL Git creó estos espacios de trabajo fuera de una unidad de Windows, así que Git para Windows no puede usarlos: {{paths}}. Puedes quitar este proyecto de Orca. Tus archivos se quedan donde están.",
-      "projectSplit": "Este proyecto también contiene un repositorio que no está en una unidad de Windows, así que Orca no puede abrirlo en {{drivePath}}. Puedes quitarlo de Orca. Tus archivos se quedan donde están.",
+      "projectSplit": "Este proyecto también contiene otro repositorio que Orca no puede abrir junto con él en {{drivePath}}. Puedes quitar el proyecto de Orca. Tus archivos se quedan donde están.",
+      "projectSplitNamed": "Orca no puede abrir todo este proyecto en {{drivePath}}. También contiene {{paths}}, que Orca no abre a través de {{distro}}. Quita primero de Orca lo que aparece en la lista para abrir el resto en {{drivePath}}, o quita este proyecto. Tus archivos se quedan donde están.",
       "mixed": "Algunas carpetas de este proyecto están dentro de WSL, no en una unidad de Windows, así que Orca no puede abrirlo en {{drivePath}}. Puedes quitarlo de Orca. Tus archivos se quedan donde están.",
       "notDriveMount": "En {{distro}}, esta carpeta no está montada desde {{drivePath}}, así que Orca no puede abrirla allí. Puedes quitarla de Orca. Tus archivos se quedan donde están."
     },
@@ -36659,5 +36667,51 @@
   "forms": {
     "required": "Este campo es obligatorio.",
     "port": "Introduce un puerto entre 1 y 65535."
+  },
+  "threads": {
+    "untitled": "Nuevo hilo",
+    "error": "No se pudo iniciar el hilo",
+    "reopenError": "No se pudo volver a abrir el hilo",
+    "new": "Nuevo hilo",
+    "title": "Hilos",
+    "expand": "Expandir hilos",
+    "collapse": "Contraer hilos",
+    "reopen": "Volver a abrir el hilo",
+    "markDone": "Marcar como completado",
+    "delete": "Eliminar hilo",
+    "deleteTitle": "¿Eliminar el hilo «{{title}}»?",
+    "deleteClosed": "Se quitará el hilo de la barra lateral. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
+    "deleteOpen": "Se cerrará el panel, se detendrá cualquier agente en ejecución y se quitará el hilo de la barra lateral. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
+    "changed": "El hilo ha cambiado. Inténtalo de nuevo.",
+    "stopUnconfirmed": "No se pudo confirmar que el agente se haya detenido. Vuelve a intentar eliminar el hilo.",
+    "closeError": "No se pudo cerrar el hilo.",
+    "deleteError": "No se pudo eliminar el hilo.",
+    "doneError": "No se pudo guardar el estado del hilo.",
+    "closed": "Cerrado",
+    "open": "Abierto",
+    "done": "Completados",
+    "location": "Nuevo hilo en…",
+    "search": "Buscar espacios de trabajo…",
+    "noMatch": "No hay espacios de trabajo que coincidan",
+    "home": "Inicio",
+    "currentLabel": "Actual",
+    "noResume": "Este agente de terminal no proporcionó una conversación que se pueda reanudar.",
+    "findOlder": "¿Buscar en todo el historial de sesiones?",
+    "findOlderDescription": "Este hilo no aparece en los resultados recientes. Buscar en todas las sesiones de su host puede tardar un poco.",
+    "findAll": "Buscar en todas las sesiones",
+    "missing": "Esta conversación no está disponible en el historial de sesiones.",
+    "unavailable": "Este espacio de trabajo no está disponible. Elige otro.",
+    "loading": "Espera a que se cargue la configuración y vuelve a intentarlo.",
+    "host": "Inicio no está disponible en este host. Inicia el hilo en un espacio de trabajo abierto.",
+    "homeError": "No se pudo abrir Inicio.",
+    "noAgent": "Para iniciar un hilo, elige un agente predeterminado disponible en Configuración.",
+    "moved": "El host del espacio de trabajo ha cambiado. Vuelve a intentarlo.",
+    "display": "Visualización de hilos",
+    "projectBadge": "Insignia del proyecto",
+    "workspaceName": "Nombre del espacio de trabajo",
+    "projectName": "Nombre del proyecto",
+    "agentIcon": "Icono del agente",
+    "timestamp": "Hora de la última actividad",
+    "status": "Indicador de estado"
   }
 }

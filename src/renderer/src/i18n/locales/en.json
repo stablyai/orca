@@ -400,6 +400,9 @@
       "botRemoved": "Bot deleted",
       "botUnavailable": "Unable to load bot",
       "workspaceRemoved": "Source workspace removed"
+    },
+    "threadsSplit": {
+      "resize": "Resize threads"
     }
   },
   "app": {
@@ -3397,6 +3400,10 @@
           "bots": "bots",
           "items": "items"
         }
+      },
+      "threadsView": {
+        "title": "Threads view",
+        "description": "Show agent conversations across workspaces in the sidebar."
       }
     },
     "recoverServer": {
@@ -19654,7 +19661,6 @@
                 "agent": {
                   "setup": {
                     "state": {
-                      "35dea1ae12": "Agent control is ready.",
                       "skillNotInstalled": "The Orca CLI skill is not installed yet.",
                       "c94ff11e91": "Could not re-check setup status."
                     }
@@ -30080,6 +30086,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "Orca runs Git on Windows for this project. Terminals and agents still run in {{distro}}.",
+    "convertedWslWorktrees": "Git for Windows can’t read these workspaces, which WSL Git linked: {{paths}}. Choose Repair to point them at Windows paths: ones on the same drive as the project keep working with git in WSL terminals, and ones on another drive then work only with Git for Windows. WSL Git’s own worktree cleanup may prune them afterwards. Or remove one with git worktree remove in a WSL terminal.",
     "checkFailed": "Orca could not check this project.",
     "convertFailed": "Orca could not switch Git.",
     "description": "This project is on a Windows drive, where Git in WSL is slow and misses changes made in Windows. Use Git for Windows instead; terminals and agents stay in {{distro}}.",
@@ -30165,7 +30172,8 @@
     },
     "offline": {
       "wslWorktrees": "WSL Git created these workspaces outside a Windows drive, so Git for Windows can’t use them: {{paths}}. You can remove this project from Orca. Your files stay where they are.",
-      "projectSplit": "This project also holds a repository that isn’t on a Windows drive, so Orca can’t open it at {{drivePath}}. You can remove it from Orca. Your files stay where they are.",
+      "projectSplit": "This project also holds another repository Orca can’t open at {{drivePath}} together with it. You can remove the project from Orca. Your files stay where they are.",
+      "projectSplitNamed": "Orca can’t open this whole project at {{drivePath}}. It also holds {{paths}}, which Orca doesn’t open through {{distro}}. Remove what’s listed from Orca first to open the rest at {{drivePath}}, or remove this project. Your files stay where they are.",
       "mixed": "Some of this project’s folders are inside WSL, not on a Windows drive, so Orca can’t open it at {{drivePath}}. You can remove it from Orca. Your files stay where they are.",
       "notDriveMount": "In {{distro}}, this folder isn’t mounted from {{drivePath}}, so Orca can’t open it there. You can remove it from Orca. Your files stay where they are."
     },
@@ -36033,5 +36041,51 @@
   "forms": {
     "required": "This field is required.",
     "port": "Enter a port from 1 to 65535."
+  },
+  "threads": {
+    "untitled": "New thread",
+    "error": "Could not start thread",
+    "reopenError": "Could not reopen thread",
+    "new": "New thread",
+    "title": "Threads",
+    "expand": "Expand threads",
+    "collapse": "Collapse threads",
+    "reopen": "Reopen thread",
+    "markDone": "Mark as done",
+    "delete": "Delete thread",
+    "deleteTitle": "Delete thread “{{title}}”?",
+    "deleteClosed": "This removes the thread from the sidebar. Saved sessions and workspace files are kept.",
+    "deleteOpen": "This closes the pane, stops any running agent, and removes the thread from the sidebar. Saved sessions and workspace files are kept.",
+    "changed": "The thread changed. Try again.",
+    "stopUnconfirmed": "Could not confirm the agent stopped. Retry Delete thread.",
+    "closeError": "Could not close the thread.",
+    "deleteError": "Could not delete the thread.",
+    "doneError": "Could not save the thread status.",
+    "closed": "Closed",
+    "open": "Open",
+    "done": "Done",
+    "location": "New thread in…",
+    "search": "Search workspaces…",
+    "noMatch": "No matching workspaces",
+    "home": "Home",
+    "currentLabel": "Current",
+    "noResume": "This terminal agent did not provide a resumable conversation.",
+    "findOlder": "Search all session history?",
+    "findOlderDescription": "This thread was not in recent results. Searching all sessions on its host may take a while.",
+    "findAll": "Search all sessions",
+    "missing": "This conversation is unavailable in Session History.",
+    "unavailable": "That workspace is unavailable. Choose another workspace.",
+    "loading": "Wait for settings to load and try again.",
+    "host": "Home is unavailable on this host. Start in an open workspace instead.",
+    "homeError": "Could not open Home.",
+    "noAgent": "Choose an available default agent in Settings to start a thread.",
+    "moved": "Workspace host changed. Try again.",
+    "display": "Thread display",
+    "projectBadge": "Project badge",
+    "workspaceName": "Workspace name",
+    "projectName": "Project name",
+    "agentIcon": "Agent icon",
+    "timestamp": "Last activity time",
+    "status": "Status indicator"
   }
 }

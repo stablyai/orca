@@ -2,7 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 
 type Announcement = { id: number; message: string }
 
-export function useStatusAnnouncement(durationMs = 4000): {
+export function useStatusAnnouncement(
+  durationMs = 4000,
+  className = 'sr-only'
+): {
   announce: (message: string) => void
   statusRegion: React.JSX.Element
   message: string | undefined
@@ -27,7 +30,7 @@ export function useStatusAnnouncement(durationMs = 4000): {
     message: announcement?.message,
     clear,
     statusRegion: (
-      <span role="status" className="sr-only">
+      <span role="status" className={announcement ? className : 'sr-only'}>
         {announcement && <span key={announcement.id}>{announcement.message}</span>}
       </span>
     )

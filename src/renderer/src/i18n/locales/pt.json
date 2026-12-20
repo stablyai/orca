@@ -947,6 +947,9 @@
       "botRemoved": "Bot excluído",
       "botUnavailable": "Não foi possível carregar o bot",
       "workspaceRemoved": "Espaço de trabalho de origem removido"
+    },
+    "threadsSplit": {
+      "resize": "Ajustar a altura da seção de threads"
     }
   },
   "tray": {
@@ -4505,6 +4508,10 @@
           "bots": "bots",
           "items": "itens"
         }
+      },
+      "threadsView": {
+        "title": "Visualização de threads",
+        "description": "Mostrar na barra lateral as conversas com agentes de todos os espaços de trabalho."
       }
     },
     "recoverServer": {
@@ -22296,7 +22303,6 @@
                 "agent": {
                   "setup": {
                     "state": {
-                      "35dea1ae12": "O controle de agente está pronto.",
                       "c94ff11e91": "Não foi possível verificar novamente o status da configuração.",
                       "skillNotInstalled": "A skill da CLI do Orca ainda não está instalada."
                     }
@@ -35670,6 +35676,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "Orca executa Git no Windows para este projeto. Terminais e agentes ainda funcionam em {{distro}}.",
+    "convertedWslWorktrees": "O Git for Windows não consegue ler estes espaços de trabalho, vinculados pelo Git do WSL: {{paths}}. Selecione “Reparar” para que apontem para caminhos do Windows: os que estão na mesma unidade do projeto continuam funcionando com o git nos terminais do WSL, e os de outra unidade passam a funcionar só com o Git for Windows. A limpeza de worktrees do próprio Git do WSL pode removê-los depois. Ou remova um com git worktree remove em um terminal WSL.",
     "checkFailed": "Orca não pôde verificar este projeto.",
     "convertFailed": "Orca não conseguiu trocar o Git.",
     "description": "Este projeto está em uma unidade do Windows, onde o Git no WSL é lento e perde as alterações feitas no Windows. Use Git para Windows; terminais e agentes ficam em {{distro}}.",
@@ -35748,7 +35755,8 @@
     },
     "offline": {
       "wslWorktrees": "O WSL Git criou estes espaços de trabalho fora de uma unidade do Windows, então o Git para Windows não pode usá-los: {{paths}}. Você pode remover este projeto do Orca. Seus arquivos continuam onde estão.",
-      "projectSplit": "Este projeto também contém um repositório que não está em uma unidade do Windows, então o Orca não pode abri-lo em {{drivePath}}. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
+      "projectSplit": "Este projeto também contém outro repositório que o Orca não pode abrir junto com ele em {{drivePath}}. Você pode remover o projeto do Orca. Seus arquivos continuam onde estão.",
+      "projectSplitNamed": "O Orca não pode abrir este projeto inteiro em {{drivePath}}. Ele também contém {{paths}}, que o Orca não abre pelo {{distro}}. Remova primeiro do Orca o que está listado para abrir o restante em {{drivePath}}, ou remova este projeto. Seus arquivos continuam onde estão.",
       "mixed": "Algumas pastas deste projeto estão dentro do WSL, não em uma unidade do Windows, então o Orca não pode abri-lo em {{drivePath}}. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
       "notDriveMount": "No {{distro}}, esta pasta não é montada a partir de {{drivePath}}, então o Orca não pode abri-la lá. Você pode removê-la do Orca. Seus arquivos continuam onde estão."
     },
@@ -36669,5 +36677,51 @@
   "forms": {
     "required": "Este campo é obrigatório.",
     "port": "Insira uma porta entre 1 e 65535."
+  },
+  "threads": {
+    "untitled": "Nova thread",
+    "error": "Não foi possível iniciar a thread",
+    "reopenError": "Não foi possível reabrir a thread",
+    "new": "Nova thread",
+    "title": "Threads",
+    "expand": "Expandir threads",
+    "collapse": "Recolher threads",
+    "reopen": "Reabrir thread",
+    "markDone": "Marcar como concluída",
+    "delete": "Excluir thread",
+    "deleteTitle": "Excluir a thread “{{title}}”?",
+    "deleteClosed": "A thread será removida da barra lateral. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
+    "deleteOpen": "O painel será fechado, os agentes em execução serão interrompidos e a thread será removida da barra lateral. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
+    "changed": "A thread mudou. Tente novamente.",
+    "stopUnconfirmed": "Não foi possível confirmar se o agente parou. Tente excluir a conversa novamente.",
+    "closeError": "Não foi possível fechar a thread.",
+    "deleteError": "Não foi possível excluir a thread.",
+    "doneError": "Não foi possível salvar o status da thread.",
+    "closed": "Fechada",
+    "open": "Aberta",
+    "done": "Concluídas",
+    "location": "Nova thread em…",
+    "search": "Buscar espaços de trabalho…",
+    "noMatch": "Nenhum espaço de trabalho correspondente",
+    "home": "Início",
+    "currentLabel": "Atual",
+    "noResume": "Este agente do terminal não forneceu uma conversa que possa ser retomada.",
+    "findOlder": "Pesquisar em todo o histórico de sessões?",
+    "findOlderDescription": "Esta conversa não apareceu nos resultados recentes. A pesquisa em todas as sessões do host pode demorar um pouco.",
+    "findAll": "Pesquisar em todas as sessões",
+    "missing": "Esta conversa não está disponível no Histórico de Sessões.",
+    "unavailable": "Este espaço de trabalho está indisponível. Escolha outro.",
+    "loading": "Aguarde o carregamento das configurações e tente novamente.",
+    "host": "O Início não está disponível neste host. Inicie a thread em um espaço de trabalho aberto.",
+    "homeError": "Não foi possível abrir o Início.",
+    "noAgent": "Para iniciar uma thread, escolha um agente padrão disponível nas Configurações.",
+    "moved": "O host do espaço de trabalho mudou. Tente novamente.",
+    "display": "Exibição de threads",
+    "projectBadge": "Emblema do projeto",
+    "workspaceName": "Nome do espaço de trabalho",
+    "projectName": "Nome do projeto",
+    "agentIcon": "Ícone do agente",
+    "timestamp": "Horário da última atividade",
+    "status": "Indicador de status"
   }
 }
