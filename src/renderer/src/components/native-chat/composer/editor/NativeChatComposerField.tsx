@@ -14,6 +14,8 @@ import { useNativeChatComposerDraftUnsaved } from '../../drafts/use-native-chat-
 import { useNativeChatComposerGlow } from '../../native-chat-composer-glow'
 import { nativeChatComposerPlaceholder } from '../controls/native-chat-composer-placeholder'
 import { useTranslate } from '@/i18n/use-translate'
+import { chatAsksNoApprovals } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { BOT_ACCESS_COPY } from '../../../../../../shared/bots/bot-access-copy'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
@@ -93,6 +95,7 @@ export function NativeChatComposerField({
   sideChat
 }: NativeChatComposerFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const sendingAgent = harnessSwitch?.pendingSwitch?.agent ?? agent
   // Save is disabled and so never focused: the box names why too, so Enter doing nothing is explained.
   const saveReasonId = useId()
   const saveReason = editSession && sendButtonDisabled ? editSession.saveBlockedReason : undefined
@@ -278,6 +281,11 @@ export function NativeChatComposerField({
               glowing && 'native-chat-composer-glow'
             )}
           >
+            {sendingAgent && chatAsksNoApprovals(sendingAgent) ? (
+              <p className="w-full px-1 pt-1 text-xs text-chat-warning">
+                {t('bots.access.confirmNoApprovals', BOT_ACCESS_COPY.confirmNoApprovals)}
+              </p>
+            ) : null}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
             {imageAttachments.length > 0 ? (
               <div
