@@ -12,8 +12,11 @@ import {
   type ReadonlyAutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
-import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
-import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
+import {
+  guardAutomationRunUpdate,
+  resultDeliveryFields,
+  resultErrorCodeFields
+} from './automation-run-update-guard'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -243,20 +246,11 @@ export function updateAutomationRun(
         : (result.error ?? null),
     ...resultErrorCodeFields(result, guarded.previous),
     startedAt: current.startedAt ?? now,
-    dispatchedAt:
-      result.status === 'dispatched' ? (result.dispatchedAt ?? now) : current.dispatchedAt,
-    ...(result.handledInTurn ? { handledInTurn: true as const } : {}),
+    ...resultDeliveryFields(result, current, now),
     ...runStartFailureFlags(result, current),
     // Launch evidence is durable: the first recorded dispatch-start time survives later rewrites.
     ...((current.launchedAt ?? result.launchedAt) !== undefined
       ? { launchedAt: current.launchedAt ?? result.launchedAt }
-      : {}),
-    // Later updates (completion) keep the dispatch's note.
-    ...(result.setupSkippedReason === 'setup-changed'
-      ? {
-          setupSkippedReason: result.setupSkippedReason,
-          ...normalizeSetupSkippedContent(result.setupSkippedContent)
-        }
       : {})
   }
   // A late same-status result (e.g. dispatch_failed after cancel) that changes no effective field must

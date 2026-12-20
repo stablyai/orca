@@ -12,10 +12,7 @@ import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import type { BotChatOrigin, BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { HOME_CHAT_TITLE } from '../../shared/bots/bot-chat-tree-model'
 import { botHomeRoots, botHomes, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import {
-  CONNECTOR_SOURCE_NAMES,
-  type ExternalConversationLink
-} from '../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import {
   isOrcaSessionId,
   type OrcaSessionId
@@ -39,6 +36,8 @@ import {
 import { botChatRecordEmpty, botChatRecordRow } from '../runtime/rpc/methods/bots-chats'
 import { automationRuns, type BotActivityHost } from './bot-activity-host'
 import { isBotBackgroundRun, type BotBackgroundRuns } from './bot-background-run-records'
+import { hiddenBotAutomationSessionIds } from './bot-hidden-automation-runs'
+import { collectBotChatOrigins } from './bot-chat-tree-origins'
 import { BotDispatchPlacement } from './bot-chat-dispatches'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { terminalRunChatId } from './bot-chat-tree-rows'
@@ -132,13 +131,17 @@ export type BotChatBaseBuild = {
   rootOf: (sessionId: string) => string
   homeRoots: ReadonlyMap<string, BotHomeOf>
   originBySessionId: ReadonlyMap<string, { origin: BotChatOrigin; label?: string; title?: string }>
+  hiddenRunSessions?: ReadonlySet<string>
 }
 
 type BotChatRecordRow = NonNullable<ReturnType<typeof botChatRecordRow>>
-type BotChatBasePartial = Pick<BotChatBaseBuild, 'rootOf' | 'homeRoots' | 'originBySessionId'>
+type BotChatBasePartial = Pick<
+  BotChatBaseBuild,
+  'rootOf' | 'homeRoots' | 'originBySessionId' | 'hiddenRunSessions'
+>
 
 /** The row a record lists as, or null for none of the bot's (another home, cleared into a successor, a
- *  background run). */
+ *  background run or hidden automation run). */
 function botChatBaseRow(
   ctx: BotChatBaseContext,
   bot: Pick<Bot, 'folderWorkspaceId'>,
@@ -146,7 +149,9 @@ function botChatBaseRow(
   build: BotChatBasePartial
 ): BotChatRecordRow | null {
   return botOfHomeWorkspace([bot], record.location.workspaceId) &&
-    !isBotBackgroundRun(ctx.backgroundRuns, record)
+    !isBotBackgroundRun(ctx.backgroundRuns, record) &&
+    !build.hiddenRunSessions?.has(record.sessionId) &&
+    !build.hiddenRunSessions?.has(build.rootOf(record.sessionId))
     ? botChatRecordRow(record, build.rootOf, build.homeRoots)
     : null
 }
@@ -225,36 +230,23 @@ export function buildBotChatBase(
   const root = store ? createCanonicalOrcaSessionResolver(store) : (id: string) => id
   const rootOf = (id: string): string => (isOrcaSessionId(id) ? root(id) : id)
   const homeRoots = botHomeRoots(inputs.bot, rootOf)
-  const originBySessionId = new Map<
-    string,
-    { origin: BotChatOrigin; label?: string; title?: string }
-  >()
-  for (const run of inputs.runs) {
-    const automation = inputs.automationById.get(run.automationId)
-    if (run.chatSessionId && automation) {
-      originBySessionId.set(rootOf(run.chatSessionId), {
-        origin: 'automation',
-        label: automation.name,
-        title: automation.name
-      })
-    }
-  }
-  for (const link of inputs.links) {
-    const origin: BotChatOrigin = Object.hasOwn(CONNECTOR_SOURCE_NAMES, link.source)
-      ? link.source
-      : 'side'
-    originBySessionId.set(rootOf(link.sessionId), {
-      origin,
-      ...(link.place ? { label: link.place } : {}),
-      ...(link.title ? { title: link.title } : {})
-    })
-  }
+  const originBySessionId = collectBotChatOrigins(
+    inputs.automationById,
+    inputs.runs,
+    inputs.links,
+    rootOf
+  )
+  const hiddenRunSessions = hiddenBotAutomationSessionIds(
+    [...inputs.automationById.values()],
+    inputs.runs,
+    rootOf
+  )
   const homeRecords = records.filter((record) =>
     botOfHomeWorkspace([inputs.bot], record.location.workspaceId)
   )
   const chats = new Map<string, BotChatBaseChat>()
   const sessionOfChat = new Map<string, string>()
-  const partial = { rootOf, homeRoots, originBySessionId }
+  const partial = { rootOf, homeRoots, originBySessionId, hiddenRunSessions }
   if (store) {
     const rows = homeRecords.flatMap((record) => {
       const row = botChatBaseRow(ctx, inputs.bot, record, partial)
@@ -327,7 +319,8 @@ export function buildBotChatBase(
     placement,
     rootOf,
     homeRoots,
-    originBySessionId
+    originBySessionId,
+    hiddenRunSessions
   }
 }
 

@@ -1,9 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { getAgentLabel } from './automation-draft-model'
-import type {
-  Automation,
-  AutomationBotTarget
+import {
+  isNewBotAutomationConversation,
+  type Automation,
+  type AutomationBotTarget
 } from '../../../../../shared/automations/automation-definition'
 
 /** The chat a bot automation runs in when it names one, by the title saved with it. */
@@ -13,7 +14,7 @@ export function botTargetChatTitle(chat: NonNullable<AutomationBotTarget['chat']
 
 /** A run in a chat continues it on that chat's agent, not the automation's saved one. */
 export function runsOnChatAgent(automation: Pick<Automation, 'bot'>): boolean {
-  return automation.bot !== undefined && automation.bot.runsIn !== 'new'
+  return automation.bot !== undefined && !isNewBotAutomationConversation(automation.bot.runsIn)
 }
 
 /** The agent an automation's runs start on, by name. */
@@ -33,7 +34,7 @@ export function botRunsInChatLabel(
   if (target.chat) {
     return botTargetChatTitle(target.chat)
   }
-  if (target.runsIn === 'new' || !botName) {
+  if (isNewBotAutomationConversation(target.runsIn) || !botName) {
     return null
   }
   return translate('automations.botTarget.chat', "{{name}}'s Chat", { name: botName })

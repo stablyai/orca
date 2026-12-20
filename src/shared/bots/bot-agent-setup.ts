@@ -1,6 +1,6 @@
 // The agent and launch a bot automation's new conversations start on, and how a save compares them.
 import * as z from 'zod'
-import type { AutomationBotTarget } from '../automation-bot-target'
+import { isNewBotAutomationConversation, type AutomationBotTarget } from '../automation-bot-target'
 import { BOT_AGENTS, type Bot, type BotAgent } from '../bot-types'
 import { BotLaunchSchema, botLaunchFromChoices } from './bot-launch'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -34,7 +34,9 @@ export function botAutomationSetup(
   target: Pick<AutomationBotTarget, 'runsIn' | 'agentSetup'>,
   bot: Pick<Bot, 'agent' | 'launch'>
 ): BotAgentSetup & { own: boolean } {
-  const own = target.runsIn === 'new' ? BotAgentSetupSchema.safeParse(target.agentSetup) : null
+  const own = isNewBotAutomationConversation(target.runsIn)
+    ? BotAgentSetupSchema.safeParse(target.agentSetup)
+    : null
   if (own?.success) {
     return { ...own.data, own: true }
   }

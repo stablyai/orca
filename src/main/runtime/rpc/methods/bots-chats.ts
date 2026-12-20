@@ -53,6 +53,7 @@ import {
   isBotBackgroundRun,
   type BotBackgroundRuns
 } from '../../../bots/bot-background-run-records'
+import { readHiddenBotAutomationSessions } from '../../../bots/bot-hidden-automation-runs'
 
 const BOT_CHATS_METHOD = defineMethod({
   name: 'bots.chats',
@@ -151,19 +152,25 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_OPEN_METHOD
 ]
 
-/** A bot's chats on this host once the chat host is open; with `all`, its closed ones too. */
+/** A bot's chats on this host once the chat host is open; with `all`, its closed and hidden ones too. */
 export function readBotChatsNow(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'>,
+  runtime: Pick<
+    OrcaRuntimeService,
+    'getOrchestrationDb' | 'lookAround' | 'listAutomations' | 'listAutomationRuns'
+  >,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   all = false
 ): BotChatRow[] {
+  const store = readAgentSessionRecordStore()
+  const hiddenRunSessions = all ? undefined : readHiddenBotAutomationSessions(runtime, store)
   const rows = listBotChats(
-    readAgentSessionRecordStore(),
+    store,
     runtime.getOrchestrationDb(),
     bot,
     callerSessionId,
-    runtime.lookAround
+    runtime.lookAround,
+    hiddenRunSessions
   )
   return all ? rows : rows.filter((row) => !row.closed)
 }
@@ -172,7 +179,11 @@ export function readBotChatsNow(
 export async function readBotChats(
   runtime: Pick<
     OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
+    | 'ensureStructuredAgentSessionHost'
+    | 'getOrchestrationDb'
+    | 'lookAround'
+    | 'listAutomations'
+    | 'listAutomationRuns'
   >,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
@@ -269,7 +280,8 @@ export function listBotChats(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   /** Look around and Tidy-up run as conversations in the bot's home, but are never chats. */
-  backgroundRuns: BotBackgroundRuns
+  backgroundRuns: BotBackgroundRuns,
+  hiddenRunSessions?: ReadonlySet<string>
 ): BotChatRow[] {
   if (!store) {
     return []
@@ -285,7 +297,9 @@ export function listBotChats(
   const rows = (store.listRecordsInWorkspace?.(home) ?? store.listRecords()).flatMap((record) => {
     const row =
       botOfHomeWorkspace([bot], record.location.workspaceId) &&
-      !isBotBackgroundRun(backgroundRuns, record)
+      !isBotBackgroundRun(backgroundRuns, record) &&
+      !hiddenRunSessions?.has(record.sessionId) &&
+      !hiddenRunSessions?.has(rootOfChat(record.sessionId))
         ? botChatRecordRow(record, rootOfChat, homes)
         : null
     const sessionId = record.sessionId

@@ -36,7 +36,7 @@ describe('getBotTargetFlags', () => {
         undefined,
         { dtstart: 0 }
       )
-    ).rejects.toThrow('--runs-in must be new, chat or chat:<id>')
+    ).rejects.toThrow('--runs-in must be new, hidden, chat or chat:<id>')
 
     await expect(
       getBotTargetFlags(

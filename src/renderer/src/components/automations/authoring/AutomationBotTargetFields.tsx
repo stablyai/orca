@@ -46,7 +46,8 @@ export function AutomationBotTargetFields({
   onChange
 }: AutomationBotTargetFieldsProps): React.JSX.Element {
   const t = useTranslate()
-  const threadReady = threadReplies && hasEventThread && target.runsIn === 'new'
+  const threadReady =
+    threadReplies && hasEventThread && (target.runsIn === 'new' || target.runsIn === 'hidden')
   const botName = bot?.name ?? ''
   const chatLabel = t('automations.botTarget.chat', "{{name}}'s Chat", { name: botName })
   const choice = botResultsToChoice(target.resultsTo)
@@ -67,7 +68,7 @@ export function AutomationBotTargetFields({
                 ...rest,
                 runsIn: next,
                 chat: undefined,
-                ...(next === 'new' && agentSetup ? { agentSetup } : {})
+                ...((next === 'new' || next === 'hidden') && agentSetup ? { agentSetup } : {})
               })
             }
           }}
@@ -166,7 +167,7 @@ export function AutomationBotTargetFields({
           />
         ) : null}
         {/* A run in the Chat itself already left its result there for the bot. */}
-        {choice === 'chat' && target.runsIn === 'new' ? (
+        {choice === 'chat' && (target.runsIn === 'new' || target.runsIn === 'hidden') ? (
           <div className="mt-1 flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-0.5">
               <label htmlFor={reactId} className="text-sm">

@@ -5,6 +5,7 @@ import {
   type AutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
+import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
 
 export class AutomationRunNotFoundError extends Error {
   constructor() {
@@ -71,5 +72,34 @@ export function resultErrorCodeFields(
         }
       : {}),
     ...(providerDetail ? { providerDetail } : {})
+  }
+}
+
+export function resultDeliveryFields(
+  result: AutomationDispatchResult,
+  current: AutomationRun,
+  now: number
+): Pick<
+  AutomationRun,
+  | 'dispatchedAt'
+  | 'handledInTurn'
+  | 'deliverOnlyHash'
+  | 'setupSkippedReason'
+  | 'setupSkippedContent'
+> {
+  const deliverOnlyHash = result.deliverOnlyHash ?? current.deliverOnlyHash
+  return {
+    dispatchedAt:
+      result.status === 'dispatched'
+        ? (result.dispatchedAt ?? now)
+        : (result.dispatchedAt ?? current.dispatchedAt),
+    ...(result.handledInTurn ? { handledInTurn: true as const } : {}),
+    ...(deliverOnlyHash ? { deliverOnlyHash } : {}),
+    ...(result.setupSkippedReason === 'setup-changed'
+      ? {
+          setupSkippedReason: result.setupSkippedReason,
+          ...normalizeSetupSkippedContent(result.setupSkippedContent)
+        }
+      : {})
   }
 }

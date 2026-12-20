@@ -26,6 +26,7 @@ import { AwakeDeadlineError, withinAwakeDeadline } from '../../power/awake-deadl
 import { dispatchStep, precheckStep, type AutomationLaunchStep } from './automation-launch-steps'
 import { createAutomationLaunchGate } from '../launch/automation-launch-gate'
 import type { TrackRunCompletion } from '../run-history/run-writer'
+import type { BotDeliverOnlyOutcome } from '../bot-deliver-only'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -48,6 +49,13 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
   onLaunchTimedOut?: () => void
   /** A cancel accepted while the bot turn runs closes the gate, so its result is never delivered. */
   trackCompletion: TrackRunCompletion
+  /** Deliver-only execution for bot automations with `deliverOnly.enabled` (#70732). */
+  deliverOnly?: (input: {
+    automation: Automation
+    run: AutomationRun
+    target: Target
+    precheckResult: AutomationPrecheckResult
+  }) => Promise<BotDeliverOnlyOutcome>
 }
 
 /** Record dispatch refusals as skips. */
@@ -79,9 +87,11 @@ export async function runAutomationLaunch<Target extends RunTarget>(
   let dispatched = false
   // A late wake-up of a timed-out step finds the gate closed, so it never starts, sends or posts.
   const gate = createAutomationLaunchGate(() => dispatched || ctx.isDispatching())
+  const isDeliverOnly = 'bot' in target && automation.bot?.deliverOnly?.enabled === true
   let precheckResult: AutomationPrecheckResult | null
   const precheck =
-    run.trigger === 'scheduled' && automation.precheck
+    (run.trigger === 'scheduled' || (isDeliverOnly && run.trigger === 'manual')) &&
+    automation.precheck
       ? precheckStep(automation.precheck.timeoutSeconds)
       : null
   try {
@@ -107,6 +117,39 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       precheckResult,
       error: formatAutomationPrecheckFailure(precheckResult)
     }).run
+  }
+  if (isDeliverOnly && precheckResult && ctx.deliverOnly) {
+    const deliveredAt = Date.now()
+    const outcome = await ctx.deliverOnly({ automation, run, target, precheckResult })
+    if (outcome.outcome === 'completed') {
+      return ctx.transition({
+        status: 'completed',
+        sessionKind: 'chat',
+        workspaceId: target.workspaceId,
+        workspaceDisplayName: target.bot.name,
+        chatSessionId: null,
+        terminalSessionId: null,
+        dispatchedAt: deliveredAt,
+        precheckResult,
+        outputSnapshot: outcome.outputSnapshot,
+        ...(outcome.deliverOnlyHash ? { deliverOnlyHash: outcome.deliverOnlyHash } : {}),
+        error: null
+      }).run
+    }
+    if (!outcome.allowFallback) {
+      return ctx.transition({
+        status: 'dispatch_failed',
+        sessionKind: 'chat',
+        workspaceId: target.workspaceId,
+        workspaceDisplayName: target.bot.name,
+        chatSessionId: null,
+        terminalSessionId: null,
+        dispatchedAt: deliveredAt,
+        precheckResult,
+        outputSnapshot: outcome.outputSnapshot,
+        error: outcome.error
+      }).run
+    }
   }
   let launch: AutomationLaunch
   // The agent can finish before launch returns.

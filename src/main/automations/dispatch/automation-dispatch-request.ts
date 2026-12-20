@@ -20,6 +20,7 @@ import type {
   AutomationRunTargetResult
 } from '../ownership/run-target-resolution'
 import type { AutomationBotRunTarget } from '../bot-run-target'
+import type { BotDeliverOnlyOutcome } from '../bot-deliver-only'
 import {
   canDispatchTo,
   describeScheduledRefusal,
@@ -49,6 +50,12 @@ type DispatchContext = Pick<
   /** Read at each check: a window graph can close while the claim is acknowledged. */
   launcher(): AutomationLauncher | null
   botDispatcher: AutomationBotLauncher | null
+  botDeliverOnly?: (input: {
+    automation: Automation
+    run: AutomationRun
+    target: AutomationBotRunTarget
+    precheckResult: AutomationPrecheckResult
+  }) => Promise<BotDeliverOnlyOutcome>
   chatDispatcher?: AutomationLauncher | null
   resolveTarget(automation: Automation): AutomationRunTargetResult
   /** A claimed run skipped before launch; repeats of one refusal fold before the claim. */
@@ -174,10 +181,12 @@ export async function requestAutomationDispatch(
   const launchInMain = <Target extends RunTarget>(
     launchTarget: Target,
     dispatcher: AutomationMainLauncher<Target>,
-    sameKind: (latest: RunTarget) => latest is Target
+    sameKind: (latest: RunTarget) => latest is Target,
+    deliverOnly?: AutomationLaunchContext<Target>['deliverOnly']
   ) =>
     runAutomationLaunch({
       ...ctx,
+      ...(deliverOnly ? { deliverOnly } : {}),
       automation,
       run,
       target: launchTarget,
@@ -238,7 +247,8 @@ export async function requestAutomationDispatch(
       ? launchInMain(
           target,
           ctx.botDispatcher,
-          (latest): latest is AutomationBotRunTarget => 'bot' in latest
+          (latest): latest is AutomationBotRunTarget => 'bot' in latest,
+          ctx.botDeliverOnly
         )
       : refuse(automationRunFailure('noDispatchHost'))
   }
@@ -267,7 +277,11 @@ export async function runAutomationRequestPrecheck(
   if (!run) {
     throw new Error('Automation run not found.')
   }
-  if (run.trigger !== 'scheduled' || !automation.precheck) {
+  const deliverOnly = automation.bot?.deliverOnly?.enabled === true
+  if ((!deliverOnly && run.trigger !== 'scheduled') || !automation.precheck) {
+    return null
+  }
+  if (deliverOnly && run.trigger !== 'scheduled' && run.trigger !== 'manual') {
     return null
   }
   const target = resolveTarget(automation)
@@ -277,6 +291,7 @@ export async function runAutomationRequestPrecheck(
   return await runAutomationPrecheck({
     precheck: automation.precheck,
     signal,
+    scrubBotTokens: deliverOnly,
     target:
       automation.executionTargetType === 'ssh'
         ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }

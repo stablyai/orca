@@ -12,6 +12,7 @@ import {
 import { nativeChatReceiptAnswers } from '../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
 import { projectStructuredItemToNativeChat } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { silentChatNoticeOf } from '../../../shared/native-chat/transcript/notices/silent-chat-notice'
 
 function questionInterpretation(body: AgentJournalQuestionItem): string[] {
   if (body.resolution.state !== 'resolved') {
@@ -52,6 +53,9 @@ export function projectSavedChatContextItems(
 ): NativeChatMessage[] {
   return items.flatMap((item): NativeChatMessage[] => {
     const body = item.body
+    if (body.kind === 'status' && silentChatNoticeOf(body) !== null) {
+      return []
+    }
     if (body.kind !== 'question' && body.kind !== 'approval') {
       const message = projectStructuredItemToNativeChat(item)
       return message ? [message] : []

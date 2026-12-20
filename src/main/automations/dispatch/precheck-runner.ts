@@ -17,22 +17,13 @@ import {
   decodeShellOutputTail,
   decodeWindowsShellOutput
 } from '../../windows/windows-shell-output-decoding'
+import { buildPrecheckEnv } from './precheck-env'
 
 type AutomationPrecheckExecutionTarget =
-  | {
-      type: 'local'
-      cwd: string
-    }
-  | {
-      type: 'ssh'
-      cwd: string
-      connectionId: string
-    }
+  | { type: 'local'; cwd: string }
+  | { type: 'ssh'; cwd: string; connectionId: string }
 
-type TailBuffer = {
-  content: string
-  truncated: boolean
-}
+type TailBuffer = { content: string; truncated: boolean }
 
 function appendTail(buffer: TailBuffer, chunk: string): TailBuffer {
   const content = `${buffer.content}${chunk}`
@@ -131,13 +122,14 @@ export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
 
 async function runLocalPrecheck(
   precheck: AutomationPrecheck,
-  target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>
+  target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
+  scrubBotTokens = false
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
   try {
     const runner = await resolveHookCommand(precheck.command, { failFast: false })
     try {
-      return await spawnLocalPrecheck(precheck, target, runner.command, startedAt)
+      return await spawnLocalPrecheck(precheck, target, runner.command, startedAt, scrubBotTokens)
     } finally {
       await runner.cleanup?.()
     }
@@ -150,7 +142,8 @@ function spawnLocalPrecheck(
   precheck: AutomationPrecheck,
   target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
   command: string,
-  startedAt: number
+  startedAt: number,
+  scrubBotTokens = false
 ): Promise<AutomationPrecheckResult> {
   const timeoutMs = precheck.timeoutSeconds * 1000
   return new Promise((resolve) => {
@@ -163,7 +156,7 @@ function spawnLocalPrecheck(
     const child = spawn(command, {
       cwd: target.cwd,
       detached: process.platform !== 'win32',
-      env: process.env,
+      env: scrubBotTokens ? buildPrecheckEnv(process.env, true) : process.env,
       shell: true,
       windowsHide: true
     })
@@ -319,9 +312,10 @@ export async function runAutomationPrecheck(args: {
   precheck: AutomationPrecheck
   target: AutomationPrecheckExecutionTarget
   signal?: AbortSignal
+  scrubBotTokens?: boolean
 }): Promise<AutomationPrecheckResult> {
   if (args.target.type === 'ssh') {
     return await runSshPrecheck(args.precheck, args.target, args.signal)
   }
-  return await runLocalPrecheck(args.precheck, args.target)
+  return await runLocalPrecheck(args.precheck, args.target, args.scrubBotTokens === true)
 }

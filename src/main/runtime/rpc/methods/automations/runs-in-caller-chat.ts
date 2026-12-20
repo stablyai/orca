@@ -1,4 +1,8 @@
-import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
+import type {
+  AutomationBotTarget,
+  AutomationPrecheck
+} from '../../../../../shared/automations/automation-definition'
+import { deliverOnlyValidationError } from '../../../../../shared/automations/deliver-only'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { botGroupRoomChat } from '../../../../bots/bot-group-automation-run'
 import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
@@ -15,6 +19,57 @@ import { botHomeOfChat } from '../../../../bots/bot-conversation-acts-for'
 
 const GROUP_ROOM_SEAT_AUTOMATION_REFUSAL =
   "Only the human owner or that seat's own bot can schedule or edit an automation that runs in a group room seat. Do it in the Orca app as the human owner, or from that bot's own chats."
+
+const DELIVER_ONLY_OWNER_REFUSAL =
+  'Only the human owner can enable or edit deliver-only bot automations.'
+
+/** Enforces owner-only enablement/mutation and fixed-destination/precheck invariants for deliver-only automations (#70732). */
+export function assertDeliverOnlyAutomationPolicy(input: {
+  nextBot: AutomationBotTarget | undefined
+  currentBot?: AutomationBotTarget | undefined
+  hasPrecheck: boolean
+  caller: string | undefined
+  context: Pick<RpcContext, 'caller' | 'plugin'>
+}): void {
+  const { nextBot, currentBot, hasPrecheck, caller, context } = input
+  if (nextBot?.deleteChatAfterRun && nextBot.runsIn === 'chat') {
+    throw new InvalidArgumentError(
+      '--delete-chat-after-run applies only to automations that start a new or hidden chat.'
+    )
+  }
+  const touchesDeliverOnly =
+    nextBot?.deliverOnly?.enabled === true ||
+    currentBot?.deliverOnly?.enabled === true ||
+    nextBot?.deliverOnly !== undefined
+  if (!touchesDeliverOnly) {
+    return
+  }
+  if (
+    context.plugin !== undefined ||
+    caller !== undefined ||
+    (context.caller?.kind === 'paired-device' && context.caller.agent === true) ||
+    context.caller === undefined
+  ) {
+    throw new InvalidArgumentError(DELIVER_ONLY_OWNER_REFUSAL)
+  }
+  if (nextBot?.deliverOnly?.enabled) {
+    const error = deliverOnlyValidationError({
+      deliverOnly: nextBot.deliverOnly,
+      resultsTo: nextBot.resultsTo,
+      hasPrecheck
+    })
+    if (error) {
+      throw new InvalidArgumentError(error)
+    }
+  }
+}
+
+export function effectivePrecheckPresent(
+  next: AutomationPrecheck | null | undefined,
+  current: AutomationPrecheck | null | undefined
+): boolean {
+  return Boolean(next === undefined ? current : next)
+}
 
 /** Group room runs post as the owner, so only the human owner or that seat's own bot may schedule or edit them. */
 export function assertBotGroupRoomAutomationCaller(

@@ -1,5 +1,6 @@
 // Propagate updated bot launch settings to the bot's existing home-workspace chats.
 import type { Bot } from '../../shared/bot-types'
+import { isNewBotAutomationConversation } from '../../shared/automation-bot-target'
 import {
   isExternalStagedTarget,
   type AgentSessionChangeOrigin
@@ -37,7 +38,10 @@ function excludedNonHomeRoots(
   )
   const ownIds = runtime
     .listAutomationsForScope()
-    .automations.filter((a) => a.bot?.botId === botId && a.bot.runsIn === 'new' && a.bot.agentSetup)
+    .automations.filter(
+      (a) =>
+        a.bot?.botId === botId && isNewBotAutomationConversation(a.bot.runsIn) && a.bot.agentSetup
+    )
     .map((a) => a.id)
   for (const runs of ownIds.length ? runtime.listAutomationRunsByAutomation(ownIds).values() : []) {
     for (const run of runs) {

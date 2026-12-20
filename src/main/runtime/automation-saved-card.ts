@@ -1,4 +1,7 @@
-import type { Automation } from '../../shared/automations/automation-definition'
+import {
+  isNewBotAutomationConversation,
+  type Automation
+} from '../../shared/automations/automation-definition'
 import { botAutomationFacts } from '../../shared/bots/bot-automation-rows'
 import { appendOrcaChatCard } from './orca-chat-card'
 
@@ -13,7 +16,9 @@ export function recordAutomationSavedCard(
     change,
     automation: botAutomationFacts(automation),
     ...(automation.bot ? { resultsTo: automation.bot.resultsTo } : {}),
-    ...(automation.bot?.runsIn === 'new' && automation.bot.agentSetup
+    ...(automation.bot &&
+    isNewBotAutomationConversation(automation.bot.runsIn) &&
+    automation.bot.agentSetup
       ? { agentSetup: automation.bot.agentSetup }
       : {})
   }

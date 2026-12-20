@@ -1,0 +1,132 @@
+---
+title: Silent notices, turn origin & deliver-only runs
+description: 'Append display-only Markdown notices to bot chats, sessions, and bot groups without starting turns; verify host-signed turn origins; and run hidden or deliver-only bot automations.'
+keywords:
+  [
+    'bots',
+    'silent notices',
+    'chat append',
+    'turn origin',
+    'group notify',
+    'deliver-only',
+    'automations'
+  ]
+---
+
+Orca supports appending display-only Markdown notices without starting a model turn, verifying who originated each real turn, posting authorized local notices into bot groups, running hidden or ephemeral bot automations, and delivering precheck output directly without invoking an agent.
+
+## 1. Append a silent notice to a bot chat (`orca bot chat append`)
+
+```bash
+orca bot chat append \
+  --bot ranger \
+  --chat home \
+  --role user \
+  --text "Approved deployment in external dashboard" \
+  --id ext-approval-42
+```
+
+- `--chat`: `home` (the owner's Home Chat) or a chat id from `orca bot chats`.
+- `--role`: `user | bot | note` (visual role only).
+- `--text` / `--text-file <path|->`: visible Markdown body.
+- `--id <key>`: idempotency key. Re-sending the same `--id` and payload dedupes cleanly (`deduped: true`); reusing an `--id` with different content is refused.
+- **No turn and no authority**: appended entries never call a model, never enter model prompt or handoff history, never invoke hooks, and never wake the bot on `@mentions`. A `--role user` notice is visually tagged as an external notice and is never treated as the owner's instruction anywhere in Orca. Agents, remote paired-device agents, and plugins cannot append `--role user`.
+
+Matching RPC: `bots.chat.append`.
+
+## 2. Display-only notice in any chat session (`orca chat notice`)
+
+```bash
+orca chat notice \
+  --session orca_session_id:2f9e... \
+  --text "Task **#128** merged" \
+  --id task-128-merged
+```
+
+- Adds a display-only Markdown notice row to the session UI on desktop and mobile without adding to model history or starting a turn.
+- Matching RPC: `agentSession.notice` (usable by scripts, CLI, and plugins).
+
+## 3. Verifiable turn origin for agents and hooks (`orca chat origin`)
+
+Before handing a real turn to an agent, Orca classifies the turn solely from host-written journal and submission metadata into one of:
+
+- `human` (with sender identity such as `owner`, `teammate`, or `paired-device`, and `verified: true` only for turns typed directly on the host window)
+- `bot` (orchestration mail or agent-CLI sends)
+- `automation` (scheduled/event automation runs or host system turns)
+- `webhook` (webhook-triggered automation runs)
+- `connector` (Slack, GitHub, Linear, or other external connector deliveries)
+
+Each turn's origin payload is signed by the host using an in-memory **Ed25519** keypair (the private key never leaves main-process memory and no secret token is exposed). Structured session child processes receive:
+
+- `ORCA_MESSAGE_ORIGIN_FILE`: path to the host-written JSON attestation for the active turn.
+- `ORCA_MESSAGE_ORIGIN_PUBLIC_KEY`: base64 SPKI public key for offline Ed25519 verification.
+
+Hooks and scripts can also query and verify via CLI or RPC:
+
+```bash
+orca chat origin --session "$ORCA_AGENT_SESSION_ID" --verify --json
+```
+
+Matching RPC: `agentSession.turnOrigin`. Silent appended notices never update turn origin and never fire hooks.
+
+## 4. Hidden and ephemeral bot automation runs
+
+Keep background automation run chats out of a bot's chat list, or delete them automatically after result delivery:
+
+```bash
+orca automations create \
+  --name "Nightly digest" \
+  --bot ranger \
+  --trigger daily \
+  --time 08:00 \
+  --runs-in hidden \
+  --delete-chat-after-run \
+  --results-to channel:C0EXAMPLE \
+  --prompt "Summarize overnight alerts"
+```
+
+## 5. Display-only notices in bot groups (`orca group notify`)
+
+1. The group owner enables **Allow local script notices** in the group's settings on desktop or mobile (off by default, revocable at any time per group).
+2. An authorized local script posts a notice:
+
+```bash
+orca group notify \
+  --group ops-inbox \
+  --text "Nightly backup completed (**4.2 GB**)" \
+  --id backup-2026-12-20
+```
+
+- Displayed on desktop and mobile with a **Local automation** label (customizable via `--label`).
+- Starts zero turns even if the text contains `@mentions` or the group normally wakes all members.
+- Excluded from the room history context automatically supplied to bots on later turns.
+- Refuses bot/agent sessions, remote paired-device agents, plugins, and groups where local notices are disabled or revoked.
+
+Matching RPC: `bots.groups.notify`.
+
+## 6. Deliver-only bot automations (zero model calls, including Slack)
+
+Deliver a precheck script's stdout directly to a fixed automation destination without starting an agent or giving the script any Slack or bot tokens:
+
+```bash
+orca automations create \
+  --name "Build status relay" \
+  --bot ranger \
+  --trigger "*/15 * * * *" \
+  --precheck "/usr/local/bin/check-build-status" \
+  --results-to channel:C0EXAMPLE \
+  --deliver-only \
+  --deliver-max-length 2000 \
+  --deliver-max-per-hour 10 \
+  --prompt "Investigate why build status relay failed" \
+  --deliver-fallback-to-agent
+```
+
+Safety controls:
+
+- **Off by default** and **owner-only** to enable or modify.
+- **Fixed destination** in the automation (`chat`, `channel:<channel>`, `linear:<issue>`, or `owner`) — never chosen by the script or message.
+- **No tokens exposed**: sensitive bot/Slack token environment variables are scrubbed from the precheck environment.
+- **Text-only**, ANSI/control-character sanitized, with configurable length limit (`--deliver-max-length`, default `4000`, max `16000`) and hourly rate limit (`--deliver-max-per-hour`, default `10`, max `60`).
+- **Run history & deduplication**: every delivery is recorded in run history with a content+destination hash to prevent duplicate posts.
+- **Optional agent fallback**: `--deliver-fallback-to-agent` falls back to a normal agent run only on delivery errors (never when rate-limited or over length).

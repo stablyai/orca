@@ -3,7 +3,6 @@ import type { Store } from '../persistence/loading-store/store'
 import {
   isFinalAutomationRunStatus,
   type AutomationDispatchResult,
-  type AutomationPrecheckResult,
   type AutomationRun,
   type AutomationRunStarter
 } from '../../shared/automations/history/automation-run'
@@ -196,11 +195,7 @@ export class AutomationService {
     }
   }
 
-  async runPrecheck(
-    automationId: string,
-    runId: string,
-    signal: AbortSignal
-  ): Promise<AutomationPrecheckResult | null> {
+  async runPrecheck(automationId: string, runId: string, signal: AbortSignal) {
     const { runAutomationRequestPrecheck } = await import('./dispatch/automation-dispatch-request')
     return runAutomationRequestPrecheck(this.store, automationId, runId, this.resolveTarget, signal)
   }
@@ -271,13 +266,14 @@ export class AutomationService {
       runs: this.runs,
       wakeGateDelayMs,
       inLane: (automationId, operation) => this.runInAutomationLane(automationId, operation),
-      describeRefusal: (target) => {
-        const canDispatch = canDispatchTo(
-          { repo: Boolean(this.availableLauncher()), bot: Boolean(this.opts.botDispatcher) },
-          target
-        )
-        return describeScheduledTickRefusal(this.store, { target, canDispatch })
-      },
+      describeRefusal: (target) =>
+        describeScheduledTickRefusal(this.store, {
+          target,
+          canDispatch: canDispatchTo(
+            { repo: Boolean(this.availableLauncher()), bot: Boolean(this.opts.botDispatcher) },
+            target
+          )
+        }),
       resolveTarget: this.resolveTarget,
       dispatch: (automation, run, target) =>
         this.requestDispatch(automation, run, target, generation),
@@ -310,6 +306,10 @@ export class AutomationService {
   ): Promise<AutomationRun> {
     return this.runInAutomationLane(automation.id, async () => {
       const { requestAutomationDispatch } = await import('./dispatch/automation-dispatch-request')
+      const chatDispatcher =
+        this.allowRemoteHostScheduling || this.availableLauncher()
+          ? (this.opts.chatDispatcher ?? null)
+          : null
       return requestAutomationDispatch(
         {
           store: this.store,
@@ -317,12 +317,10 @@ export class AutomationService {
           isActive: () => !this.stopped && generation === this.dispatchGeneration,
           launcher: () => this.availableLauncher(),
           botDispatcher: this.opts.botDispatcher ?? null,
-          chatDispatcher:
-            this.allowRemoteHostScheduling || this.availableLauncher()
-              ? (this.opts.chatDispatcher ?? null)
-              : null,
+          botDeliverOnly: this.opts.botDeliverOnly,
+          chatDispatcher,
           resolveTarget: this.resolveTarget,
-          ...(this.opts.onRunRefused ? { onRunRefused: this.opts.onRunRefused } : {}),
+          onRunRefused: this.opts.onRunRefused,
           onLaunchTimedOut: () => this.opts.onRunNotLaunched?.(automation),
           runPrecheck: (signal) => this.runPrecheck(automation.id, run.id, signal),
           markDispatchResult: (result) => this.markDispatchResult(result),

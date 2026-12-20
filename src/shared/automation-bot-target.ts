@@ -1,8 +1,14 @@
 import type { BotAgentSetup } from './bots/bot-agent-setup'
+import type { AutomationBotDeliverOnly } from './automations/deliver-only'
 
-/** 'new': a new conversation in the bot's folder each run; 'chat': continue the bot's Chat, or the
- *  chat the target names. */
-export type AutomationBotRunsIn = 'new' | 'chat'
+/** 'new': a new conversation in the bot's folder each run; 'hidden': a new background conversation
+ *  kept out of the bot's chat list; 'chat': continue the bot's Chat, or the chat the target names. */
+export type AutomationBotRunsIn = 'new' | 'chat' | 'hidden'
+
+/** True when each run opens its own conversation rather than continuing an existing chat. */
+export function isNewBotAutomationConversation(runsIn: AutomationBotRunsIn | undefined): boolean {
+  return runsIn === 'new' || runsIn === 'hidden'
+}
 /**
  * A channel goes through the bot's Slack app; a Linear issue through Orca's Linear app. channel and
  * linearIssue keep the id or key (C0123ABCD, ENG-123) older clients read and save back; where the
@@ -48,4 +54,8 @@ export type AutomationBotTarget = {
   /** Whose Home Chat its "chat" runs and results use, and whom its runs act for: a teammate's account
    *  id; absent is the owner. Host-set only. Older hosts drop it. */
   home?: string
+  /** Deletes the run's own conversation once its turn settles and result is delivered (#46357). */
+  deleteChatAfterRun?: boolean
+  /** Deliver precheck stdout directly to the fixed `resultsTo` destination without starting an agent (#70732). */
+  deliverOnly?: AutomationBotDeliverOnly
 }

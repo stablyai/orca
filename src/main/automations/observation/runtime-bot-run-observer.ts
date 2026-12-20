@@ -1,7 +1,9 @@
 // Reattaches a retained bot automation run after restart so it watches its turn and delivers its result.
-import type {
-  Automation,
-  AutomationBotResultsTo
+import {
+  isNewBotAutomationConversation,
+  type Automation,
+  type AutomationBotResultsTo,
+  type AutomationBotRunsIn
 } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Bot } from '../../../shared/bot-types'
@@ -23,7 +25,7 @@ import type { AutomationRunCompletionObservation } from './run-completion-watche
 import { resolveAutomationChatRunMessageId } from './runtime-chat-run-observer'
 
 export type ReattachedBotRunDeliveryTarget = {
-  runsIn: 'new' | 'chat'
+  runsIn: AutomationBotRunsIn
   resultsTo: AutomationBotResultsTo
   threadPost?: ConversationKey
   ownsConversation: boolean
@@ -38,13 +40,14 @@ export function resolveReattachedBotRunDeliveryTarget(
   linkStore?: ExternalConversationLinkStore
 ): ReattachedBotRunDeliveryTarget {
   const runsIn = automation.bot?.runsIn ?? 'new'
+  const ownsNew = isNewBotAutomationConversation(runsIn)
   const saved = automation.bot?.resultsTo ?? 'chat'
   if (saved !== 'thread') {
-    return { runsIn, resultsTo: saved, ownsConversation: runsIn === 'new' }
+    return { runsIn, resultsTo: saved, ownsConversation: ownsNew }
   }
   const { event } = run
   if (run.trigger !== 'event') {
-    return { runsIn, resultsTo: 'none', ownsConversation: runsIn === 'new' }
+    return { runsIn, resultsTo: 'none', ownsConversation: ownsNew }
   }
   if (runsIn === 'chat' && event?.conversation) {
     return {
@@ -55,7 +58,7 @@ export function resolveReattachedBotRunDeliveryTarget(
     }
   }
   if (
-    runsIn === 'new' &&
+    ownsNew &&
     event?.conversation &&
     event.threadOwner &&
     linkStore &&
@@ -72,7 +75,7 @@ export function resolveReattachedBotRunDeliveryTarget(
     return {
       runsIn,
       resultsTo: { linearIssue: event.subject },
-      ownsConversation: runsIn === 'new'
+      ownsConversation: ownsNew
     }
   }
   const linked =
@@ -82,7 +85,7 @@ export function resolveReattachedBotRunDeliveryTarget(
   return {
     runsIn,
     resultsTo: linked ? 'thread' : 'none',
-    ownsConversation: runsIn === 'new'
+    ownsConversation: ownsNew
   }
 }
 

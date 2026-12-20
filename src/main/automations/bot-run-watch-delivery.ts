@@ -1,6 +1,7 @@
 import type {
   Automation,
-  AutomationBotResultsTo
+  AutomationBotResultsTo,
+  AutomationBotRunsIn
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { Bot } from '../../shared/bot-types'
@@ -14,11 +15,11 @@ export type WatchBotRunDelivery = {
   turns: BotTurnWatch
   send: BotRunSend
   results: Pick<BotRunResults, 'deliver'>
-  sessions: Pick<BotAutomationSessions, 'release'>
+  sessions: Pick<BotAutomationSessions, 'release' | 'deleteRunChat'>
   automation: Automation
   run: AutomationRun
   bot: Bot
-  runsIn: 'new' | 'chat'
+  runsIn: AutomationBotRunsIn
   resultsTo: AutomationBotResultsTo
   threadPost?: ConversationKey
   ownsConversation: boolean
@@ -76,21 +77,25 @@ export async function watchAndDeliverBotRun({
     return delivered
   } finally {
     signal?.removeEventListener('abort', onAbort)
-    // Only a conversation the run started is its own to release.
+    // Only a conversation the run started is its own to release or delete.
     if (ownsConversation && !signal?.aborted) {
-      const reconcile =
-        resultsTo !== 'thread' &&
-        run.trigger !== 'event' &&
-        !automation.on?.length &&
-        completionSucceeded !== undefined
-          ? {
-              automationId: automation.id,
-              bot,
-              scheduledFor: run.scheduledFor,
-              succeeded: completionSucceeded
-            }
-          : undefined
-      void sessions.release(send.sessionId, reconcile)
+      if (automation.bot?.deleteChatAfterRun && sessions.deleteRunChat) {
+        void sessions.deleteRunChat(send.sessionId)
+      } else {
+        const reconcile =
+          resultsTo !== 'thread' &&
+          run.trigger !== 'event' &&
+          !automation.on?.length &&
+          completionSucceeded !== undefined
+            ? {
+                automationId: automation.id,
+                bot,
+                scheduledFor: run.scheduledFor,
+                succeeded: completionSucceeded
+              }
+            : undefined
+        void sessions.release(send.sessionId, reconcile)
+      }
     }
   }
 }

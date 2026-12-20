@@ -1,6 +1,7 @@
 // Use authority-projected owners: stored target fields survive host removal and re-registration.
 
 import type { Automation } from '../../shared/automations/automation-definition'
+import { isNewBotAutomationConversation } from '../../shared/automation-bot-target'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { AutomationListItem } from '../../shared/automations/ownership/automation-list-scope'
 import type { AutomationOwnerPrecondition } from '../../shared/automations/ownership/automation-owner-precondition'
@@ -74,7 +75,7 @@ export function printAutomationResult<
 
 /** "agent: codex · gpt-6.1-terra · effort high (own)", or the bot's when it has none. */
 function formatBotAgent(target: NonNullable<Automation['bot']>): string {
-  if (target.runsIn !== 'new') {
+  if (!isNewBotAutomationConversation(target.runsIn)) {
     return "agent: the chat's (a run continues the chat on its agent)"
   }
   const setup = target.agentSetup

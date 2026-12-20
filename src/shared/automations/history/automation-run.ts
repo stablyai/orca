@@ -192,6 +192,8 @@ export type AutomationRun = {
   setupSkippedContent?: SetupTrustMismatch
   /** Derived on read for non-final runs (never stored); older hosts omit it. */
   waiting?: AutomationRunWaiting
+  /** SHA-256 content+destination hash recorded on completed deliver-only runs for deduplication (#70732). */
+  deliverOnlyHash?: string
 }
 
 export type AutomationRunSetupSkippedReason = 'setup-changed'
@@ -241,6 +243,7 @@ export type AutomationDispatchResult = Pick<
   launchedAt?: number
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: SetupTrustMismatch
+  deliverOnlyHash?: string
 }
 
 /** Merge durable pre-start failure flags onto a run update; late results never flip a cancelled run to retryable. */

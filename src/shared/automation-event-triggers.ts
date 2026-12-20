@@ -1,3 +1,4 @@
+import { isNewBotAutomationConversation } from './automation-bot-target'
 import type { Automation } from './automations/automation-definition'
 import type { AutomationRun } from './automations/history/automation-run'
 import { hookIdOfRule, type WebhookFilters } from './connector-webhook-contract'
@@ -283,7 +284,7 @@ function assertThreadResults(automation: Automation): void {
   if (triggers.some((trigger) => isGoogleTrigger(trigger))) {
     throw refuse('A Gmail or Calendar event has no thread; send its results somewhere else.')
   }
-  if (automation.bot?.runsIn !== 'new') {
+  if (!isNewBotAutomationConversation(automation.bot?.runsIn)) {
     throw refuse(
       "A run that answers in the event's thread needs its own conversation (--runs-in new)."
     )

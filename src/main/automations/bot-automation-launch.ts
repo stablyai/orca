@@ -1,6 +1,8 @@
-import type {
-  Automation,
-  AutomationBotResultsTo
+import {
+  isNewBotAutomationConversation,
+  type Automation,
+  type AutomationBotResultsTo,
+  type AutomationBotRunsIn
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { onceDueAt } from '../../shared/automation-once'
@@ -64,6 +66,8 @@ export type BotAutomationSessions = {
     sessionId: string,
     reconcile?: { automationId: string; bot: Bot; scheduledFor: number; succeeded: boolean }
   ): Promise<void>
+  /** Deletes an ephemeral run's conversation after result delivery when `deleteChatAfterRun` is set. */
+  deleteRunChat?(sessionId: string): Promise<void>
   /** That person's Home Chat, created on first use. */
   sendToChat(bot: Bot, home: BotHomeOf, text: string, run?: BotRunFields): Promise<BotRunSend>
   /** Whose Home an automation's "chat" runs use. */
@@ -113,7 +117,7 @@ type ThreadRoute =
 async function threadRoute(
   threads: BotRunThreads | undefined,
   run: Pick<AutomationRun, 'event' | 'trigger'>,
-  runsIn: 'new' | 'chat'
+  runsIn: AutomationBotRunsIn
 ): Promise<ThreadRoute> {
   const { event } = run
   if (run.trigger !== 'event' || !event?.conversation) {
@@ -236,7 +240,7 @@ export function createBotAutomationDispatcher(
           runsIn,
           resultsTo,
           ...(route.kind === 'take' ? {} : { threadPost: route.conversation }),
-          ownsConversation: route.kind === 'take' && runsIn === 'new',
+          ownsConversation: route.kind === 'take' && isNewBotAutomationConversation(runsIn),
           isOpen: gate.open
         })
       return launch

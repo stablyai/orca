@@ -52,7 +52,9 @@ export const BotGroupUpdate = lazyZodSchema(() =>
     botIds: z.array(z.string().min(1)).min(1).max(32).optional(),
     /** The whole remote roster when present; absent keeps it. */
     remoteBots: RemoteBots.optional(),
-    replyMode: BotGroupReplyMode.optional()
+    replyMode: BotGroupReplyMode.optional(),
+    /** Owner grant/revoke for local script display-only notices (#72294). */
+    localNoticesEnabled: z.boolean().optional()
   })
 )
 
@@ -90,3 +92,15 @@ export const BotGroupRenameThread = lazyZodSchema(() =>
 )
 
 export const BotGroupDelete = GroupId
+
+/** A display-only notice posted to a group by an authorized local script (#72294). */
+export const BotGroupNotify = lazyZodSchema(() =>
+  z.object({
+    groupId: z.string().trim().min(1),
+    threadId: z.string().min(1).optional(),
+    id: z.string().trim().min(1).max(128),
+    text: z.string().trim().min(1).max(32_000),
+    label: z.string().trim().min(1).max(64).optional(),
+    callerSessionId: z.string().min(1).optional()
+  })
+)

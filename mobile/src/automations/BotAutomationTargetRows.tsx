@@ -108,7 +108,7 @@ export function BotAutomationTargetRows(props: {
     ...(target.chat ? [{ value: RUNS_IN_SAVED_CHAT, label: savedChatLabel }] : [])
   ]
 
-  const inChat = target.runsIn !== 'new'
+  const inChat = target.runsIn === 'chat'
   // An agent this build doesn't know can't have a setup of its own read here either.
   const setup = isBotAgent(bot.agent)
     ? botAutomationSetup(target, {
@@ -130,7 +130,10 @@ export function BotAutomationTargetRows(props: {
 
   const choice = botResultsToChoice(target.resultsTo)
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
-  const threadReady = props.threadReplies && props.hasEventThread && target.runsIn === 'new'
+  const threadReady =
+    props.threadReplies &&
+    props.hasEventThread &&
+    (target.runsIn === 'new' || target.runsIn === 'hidden')
   const icon = (Icon: typeof MessageSquare) => () => (
     <Icon size={18} color={colors.textSecondary} strokeWidth={1.8} />
   )
@@ -255,7 +258,7 @@ export function BotAutomationTargetRows(props: {
           }}
         />
         {/* A run in the Chat itself already left its result there for the agent. */}
-        {choice === 'chat' && target.runsIn === 'new' ? (
+        {choice === 'chat' && (target.runsIn === 'new' || target.runsIn === 'hidden') ? (
           <SwitchRow
             label={t('automations.botTarget.letBotReact', 'Let {{name}} react', { name })}
             detail={t(

@@ -453,6 +453,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.mcpAppReadResource',
   'agentSession.mcpAppSetModelContext',
   'agentSession.modelCatalog',
+  'agentSession.notice',
   'agentSession.options',
   'agentSession.queuedMessageDelete',
   'agentSession.queuedMessageEditHold',
@@ -481,6 +482,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.skipAsyncQuestions',
   'agentSession.threadGoal',
   'agentSession.toolCaller',
+  'agentSession.turnOrigin',
   'agentSession.unsubscribe'
 ])
 
