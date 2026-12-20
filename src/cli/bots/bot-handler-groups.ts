@@ -180,7 +180,6 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     name: 'lark',
     keys: [
       'lark find',
-      'lark check',
       'lark read',
       'lark post',
       'lark attach',

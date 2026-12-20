@@ -27,15 +27,6 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         'Pass --workspace with a ref from `orca bot connectors` when the bot has more than one Feishu / Lark app.'
       ]
     },
-    check: {
-      summary: 'Check whether this bot is in a Feishu / Lark group and can read its history',
-      usage: 'orca lark check <place> [--json]',
-      notes: [
-        AS_BOT,
-        PLACE,
-        'Feishu / Lark bots cannot self-join groups; someone in the group must add the bot.'
-      ]
-    },
     read: {
       summary: 'Read recent messages in a Feishu / Lark group chat or thread, oldest first',
       usage: 'orca lark read <place> [--limit <n>] [--before <token>] [--json]',
@@ -54,6 +45,7 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         PLACE,
         TO_PERSON,
         `A message ref replies to that message (in thread where the group allows it). ${CHAT_WOKEN_NOTE}`,
+        'To @mention someone in a post, use `<at user_id="ou_...">Name</at>` with the open_id from `orca lark find @name`.',
         'Prints the message ref so you can reply to it, react, edit, or delete it.',
         CHAT_TEXT_FILE_NOTE
       ]
@@ -75,8 +67,7 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
       notes: [
         AS_BOT,
         PLACE,
-        'Accepts common Unicode emojis (👍 ✅ 🎉), :shortcodes: (:thumbsup:), or Feishu reaction names (THUMBSUP, OnIt).',
-        'In the Feishu / Lark conversation that woke you, `orca bot reply --react` needs no ref.'
+        'Accepts common Unicode emojis (👍 ✅ 🎉), :shortcodes: (:thumbsup:), or Feishu reaction names (THUMBSUP, OnIt).'
       ]
     },
     edit: {

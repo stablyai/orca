@@ -1,16 +1,15 @@
 // LocalChatActions adapter for Feishu / Lark: places, capabilities, find, and verb dispatch.
 import { botLarkApps, type Bot } from '../../shared/bot-types'
-import type { BotConnectorWorkspace } from '../../shared/bots/bot-connectors-view'
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import type {
-  LocalChatActionRuntime,
-  LocalChatActions,
-  LocalChatCapabilitiesView
-} from '../local-connectors/chat-actions'
+  BotConnectorWorkspace,
+  LocalChatConnectorState
+} from '../../shared/bots/bot-connectors-view'
+import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
+import type { LocalChatActionRuntime, LocalChatActions } from '../local-connectors/chat-actions'
 import { listLarkCandidatePeople } from './lark-people-directory'
-import { matchesLarkWakingRef, resolveLarkHost, type LarkActionHost } from './lark-action-context'
+import { resolveLarkHost, type LarkActionHost } from './lark-action-context'
 import { handleLarkDelete, handleLarkEdit, handleLarkReact } from './lark-action-message-ops'
-import { handleLarkCheck, handleLarkRead } from './lark-action-reads'
+import { handleLarkRead } from './lark-action-reads'
 import {
   formatLarkChatRef,
   formatLarkUserRef,
@@ -145,7 +144,6 @@ async function resolveTarget(
 
 export const larkChatActions: LocalChatActions = {
   source: 'lark',
-  supportsWakingReact: true,
 
   async places(bot: Bot): Promise<BotConnectorWorkspace[]> {
     return botLarkApps(bot).map((app) => ({
@@ -158,7 +156,7 @@ export const larkChatActions: LocalChatActions = {
   async capabilities(
     bot: Bot,
     runtime: LocalChatActionRuntime
-  ): Promise<LocalChatCapabilitiesView | null> {
+  ): Promise<LocalChatConnectorState | null> {
     const apps = botLarkApps(bot)
     if (apps.length === 0) {
       return null
@@ -170,30 +168,19 @@ export const larkChatActions: LocalChatActions = {
       states.length > 0 && states.every((s) => s.groupMsgStatus === 'active')
     return {
       source: 'lark',
-      command: 'lark',
-      label: 'Feishu / Lark',
+      tool: 'orca lark',
+      actsAs: 'bot',
       available: hasClient,
       ...(!hasClient
         ? { unavailableReason: 'Feishu / Lark connection is starting or offline.' }
         : {}),
-      verbs: {
-        find: { status: 'yes' },
-        check: { status: 'yes' },
-        read: allGroupReadActive
-          ? { status: 'yes' }
-          : { status: 'partial', reason: 'group read needs im:message.group_msg approval' },
-        post: { status: 'yes' },
-        attach: { status: 'yes' },
-        react: { status: 'yes' },
-        edit: { status: 'yes' },
-        delete: { status: 'yes' }
-      },
-      restrictions: ['find lists groups & known people', 'edit/delete own messages only']
+      verbs: ['find', 'read', 'post', 'attach', 'react', 'edit', 'delete'],
+      restrictions: [
+        'find lists groups & known people',
+        'edit/delete own messages only',
+        ...(!allGroupReadActive ? ['read: group read needs im:message.group_msg approval'] : [])
+      ]
     }
-  },
-
-  matchesWakingTarget(ref, wakingTarget) {
-    return matchesLarkWakingRef(ref, wakingTarget)
   },
 
   async act({ verb, ref, args }, context): Promise<ConnectorActionResponse> {
@@ -223,8 +210,6 @@ export const larkChatActions: LocalChatActions = {
       return target.refusal
     }
     switch (verb) {
-      case 'check':
-        return handleLarkCheck(host, target.dest, args, context)
       case 'read':
         return handleLarkRead(host, target.dest, target.label, args, context)
       case 'post':
@@ -237,6 +222,7 @@ export const larkChatActions: LocalChatActions = {
         return handleLarkEdit(host, target.dest, args, context)
       case 'delete':
         return handleLarkDelete(host, target.dest, context)
+      case 'check':
       case 'set':
       case 'pin':
       case 'canvas':

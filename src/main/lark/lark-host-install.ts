@@ -5,7 +5,6 @@ import {
   type InstalledLocalConnectorHost
 } from '../connector-cloud/local-connector-host-lifecycle'
 import { registerLocalChatActions, type LocalChatActions } from '../local-connectors/chat-actions'
-import { matchesLarkWakingRef } from './lark-action-refs'
 import { defaultLarkCredentialStorePath } from './lark-credential-store'
 import type { LarkHostService, LarkHostServiceDeps } from './lark-host-service'
 export type { LarkHostService } from './lark-host-service'
@@ -26,12 +25,10 @@ function createLazyLarkChatActions(): LocalChatActions {
   const load = () => import('./lark-actions').then((m) => m.larkChatActions)
   return {
     source: 'lark',
-    supportsWakingReact: true,
     places: async (bot, runtime) =>
       botLarkApps(bot).length === 0 ? [] : (await load()).places(bot, runtime),
     capabilities: async (bot, runtime) =>
       botLarkApps(bot).length === 0 ? null : (await load()).capabilities(bot, runtime),
-    matchesWakingTarget: matchesLarkWakingRef,
     act: async (input, context) => (await load()).act(input, context)
   }
 }

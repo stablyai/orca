@@ -52,9 +52,8 @@ export async function handleLarkReact(
       const own = reactions.find(
         (r) =>
           r.emojiType === emojiType &&
-          (r.operatorId === dest.appId ||
-            (Boolean(botOpenId) && r.operatorId === botOpenId) ||
-            r.operatorType === 'app')
+          (!r.operatorType || r.operatorType === 'app') &&
+          (r.operatorId === dest.appId || (Boolean(botOpenId) && r.operatorId === botOpenId))
       )
       if (own) {
         await client.deleteReaction(dest.messageId, own.reactionId)

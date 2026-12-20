@@ -134,16 +134,12 @@ describe('orca bot connectors', () => {
       places: async () => [{ source: 'lark', ref: 'lark:cli_1:workspace', label: 'Acme Corp' }],
       capabilities: async () => ({
         source: 'lark',
-        command: 'lark',
-        label: 'Feishu / Lark',
+        tool: 'orca lark',
+        actsAs: 'bot',
         available: true,
-        verbs: {
-          find: { status: 'yes' },
-          read: { status: 'partial', reason: 'group read needs permission' },
-          post: { status: 'yes' }
-        }
+        verbs: ['find', 'read', 'post'],
+        restrictions: ['read: group read needs permission']
       }),
-      matchesWakingTarget: () => false,
       act: async () => ({ ok: true, result: {} })
     })
     onTestFinished(unregister)

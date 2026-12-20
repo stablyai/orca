@@ -11,6 +11,7 @@ import type { LarkListedMessage } from './lark-rest-types'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
+import { larkActionUuid } from './lark-action-refs'
 import { normalizeLarkEmoji } from './lark-emoji'
 
 const APP_ID = 'cli_test_app'
@@ -77,7 +78,10 @@ function makeFakeRig(overrides: Record<string, unknown> = {}) {
         pageToken: 'tok_next'
       })
     ),
-    sendMessage: vi.fn(async () => ({ messageId: 'om_sent_1', chatId: CHAT_ID })),
+    sendMessage: vi.fn(async (_input?: { msgType?: string }) => ({
+      messageId: 'om_sent_1',
+      chatId: CHAT_ID
+    })),
     replyMessage: vi.fn(async () => ({
       messageId: 'om_reply_1',
       chatId: CHAT_ID,
@@ -130,11 +134,9 @@ function makeFakeRig(overrides: Record<string, unknown> = {}) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test context providing the runtime fields larkChatActions reads.
   const context = {
     bot: TEST_BOT,
-    sessionId: 'sess-1',
     runtime: { larkHost: host },
     wakingTarget: null,
-    actsFor: 'owner',
-    signal: new AbortController().signal
+    actsFor: 'owner'
   } as unknown as LocalActionContext
   return { client, host, context, stateStore }
 }
@@ -350,10 +352,9 @@ describe('Feishu / Lark local actions', () => {
     expect(client.sendMessage).toHaveBeenCalledTimes(2)
   })
 
-  it('registers orca lark specs and refuses cross-app refs before RPC', async () => {
+  it('registers orca lark specs without check and refuses cross-app refs before RPC', async () => {
     expect(LARK_COMMAND_SPECS.map((s) => s.path.join(' '))).toEqual([
       'lark find',
-      'lark check',
       'lark read',
       'lark post',
       'lark attach',
@@ -431,5 +432,241 @@ describe('Feishu / Lark local actions', () => {
         ]
       }
     })
+  })
+
+  it('produces stable <=50 char dedup uuids per postId and step suffix', () => {
+    const longId = `post-${'x'.repeat(80)}`
+    const u1 = larkActionUuid(longId)
+    const u2 = larkActionUuid(longId)
+    const uf = larkActionUuid(longId, 'f')
+    const uc = larkActionUuid(longId, 'c')
+    expect(u1).toBe(u2)
+    expect(u1!.length).toBeLessThanOrEqual(50)
+    expect(uf!.length).toBeLessThanOrEqual(50)
+    expect(uc).not.toBe(uf)
+    expect(larkActionUuid(undefined)).toBeUndefined()
+  })
+
+  it('refuses posting or attaching via user ref into the waking DM, and fails closed when message lookup fails', async () => {
+    const { context, client, stateStore } = makeFakeRig()
+    const dmContext: LocalActionContext = {
+      ...context,
+      wakingTarget: {
+        key: { source: 'lark', externalId: `${APP_ID}:oc_dm_nora` },
+        place: 'Nora',
+        turnId: null,
+        worktreeId: 'wt-1'
+      }
+    }
+    client.listChatMembers.mockResolvedValue({
+      items: [{ openId: 'ou_nora', name: 'Nora' }],
+      hasMore: false
+    })
+    const dmPost = await larkChatActions.act(
+      { verb: 'post', ref: `lark:${APP_ID}:user:ou_nora`, args: { text: 'dup dm' } },
+      dmContext
+    )
+    expect(dmPost).toMatchObject({ ok: false, refusal: 'use_reply' })
+    expect(client.sendMessage).not.toHaveBeenCalled()
+
+    const dir = mkdtempSync(join(tmpdir(), 'lark-attach-wake-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const filePath = join(dir, 'note.txt')
+    writeFileSync(filePath, 'hello')
+    const dmAttach = await larkChatActions.act(
+      { verb: 'attach', ref: `lark:${APP_ID}:user:ou_nora`, args: { filePath } },
+      dmContext
+    )
+    expect(dmAttach).toMatchObject({ ok: false, refusal: 'use_reply' })
+    expect(client.uploadFile).not.toHaveBeenCalled()
+
+    // DM to a different user is allowed.
+    const otherDm = await larkChatActions.act(
+      { verb: 'post', ref: `lark:${APP_ID}:user:ou_alex`, args: { text: 'hi alex' } },
+      dmContext
+    )
+    expect(otherDm).toMatchObject({ ok: true })
+
+    // Message lookup failure in waking group thread must fail closed (refuse, never send).
+    stateStore.upsertThread({
+      appId: APP_ID,
+      threadId: 'omt_wake',
+      rootMessageId: 'om_root',
+      chatId: CHAT_ID,
+      botId: TEST_BOT.id
+    })
+    const threadContext: LocalActionContext = {
+      ...context,
+      wakingTarget: {
+        key: { source: 'lark', externalId: `${APP_ID}:omt_wake` },
+        place: 'Ops',
+        turnId: null,
+        worktreeId: 'wt-1'
+      }
+    }
+    client.authedGet.mockRejectedValueOnce(new Error('network blip'))
+    const failClosed = await larkChatActions.act(
+      { verb: 'post', ref: `lark:${APP_ID}:${CHAT_ID}::om_unknown`, args: { text: 'hi' } },
+      threadContext
+    )
+    expect(failClosed).toMatchObject({ ok: false, refusal: 'refused' })
+    expect(client.replyMessage).not.toHaveBeenCalled()
+  })
+
+  it('sends long-post file first, treats file refusal as failure, and never says Nothing sent after file went out', async () => {
+    const { context, client } = makeFakeRig()
+    const big = 'A'.repeat(28_000)
+
+    // File send fails on card step -> file was sent first; error never says "Nothing sent".
+    const order: string[] = []
+    client.sendMessage.mockImplementation(async (input) => {
+      order.push(input?.msgType ?? '')
+      if (input?.msgType === 'interactive') {
+        throw new LarkApiError({
+          httpStatus: 400,
+          code: 999,
+          apiMessage: 'card failed',
+          path: '/open-apis/im/v1/messages'
+        })
+      }
+      return { messageId: 'om_file_1', chatId: CHAT_ID }
+    })
+    const partial = await larkChatActions.act(
+      { verb: 'post', ref: `lark:${APP_ID}:${CHAT_ID}`, args: { text: big, postId: 'p-big-1' } },
+      context
+    )
+    expect(order).toEqual(['file', 'interactive'])
+    expect(partial).toMatchObject({ ok: false })
+    if (!partial.ok) {
+      expect(partial.message).not.toContain('Nothing sent')
+      expect(partial.message).toContain('file was already sent')
+    }
+
+    // Returned refusal from thread root lookup on file send fails (not ok).
+    client.listMessages.mockResolvedValueOnce({ items: [], hasMore: false })
+    const refusedFile = await larkChatActions.act(
+      {
+        verb: 'post',
+        ref: `lark:${APP_ID}:${CHAT_ID}:omt_missing`,
+        args: { text: big, postId: 'p-big-2' }
+      },
+      context
+    )
+    expect(refusedFile).toMatchObject({ ok: false, refusal: 'not_found' })
+  })
+
+  it('falls back from image to file only on upload/4xx and returns post_uncertain on 5xx/timeout', async () => {
+    const { context, client } = makeFakeRig()
+    const dir = mkdtempSync(join(tmpdir(), 'lark-attach-img-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const pngPath = join(dir, 'shot.png')
+    // Valid PNG magic header so prepareLocalOutboundFile marks isImage=true.
+    writeFileSync(pngPath, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]))
+
+    // 5xx during image send -> post_uncertain, NO file upload fallback!
+    client.sendMessage.mockRejectedValueOnce(
+      new LarkApiError({
+        httpStatus: 503,
+        code: null,
+        apiMessage: 'server error',
+        path: '/open-apis/im/v1/messages'
+      })
+    )
+    const uncertain = await larkChatActions.act(
+      {
+        verb: 'attach',
+        ref: `lark:${APP_ID}:${CHAT_ID}`,
+        args: { filePath: pngPath, postId: 'p-503' }
+      },
+      context
+    )
+    expect(uncertain).toMatchObject({ ok: false, refusal: 'post_uncertain' })
+    expect(client.uploadImage).toHaveBeenCalledTimes(1)
+    expect(client.uploadFile).not.toHaveBeenCalled()
+
+    // Definite 4xx during image send -> falls back to file upload + send.
+    client.sendMessage
+      .mockRejectedValueOnce(
+        new LarkApiError({
+          httpStatus: 400,
+          code: 230001,
+          apiMessage: 'bad image',
+          path: '/open-apis/im/v1/messages'
+        })
+      )
+      .mockResolvedValueOnce({ messageId: 'om_file_ok', chatId: CHAT_ID })
+    const fallback = await larkChatActions.act(
+      {
+        verb: 'attach',
+        ref: `lark:${APP_ID}:${CHAT_ID}`,
+        args: { filePath: pngPath, postId: 'p-400' }
+      },
+      context
+    )
+    expect(fallback).toMatchObject({ ok: true })
+    expect(client.uploadFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('removes only this app’s own reaction and guards same-tenant second app in waking group', async () => {
+    const { context, client, host, stateStore } = makeFakeRig()
+    client.authedGet.mockResolvedValueOnce({
+      data: {
+        items: [
+          {
+            reaction_id: 'rx_other_app',
+            reaction_type: { emoji_type: 'THUMBSUP' },
+            operator: { operator_id: 'cli_other_bot', operator_type: 'app' }
+          },
+          {
+            reaction_id: 'rx_mine',
+            reaction_type: { emoji_type: 'THUMBSUP' },
+            operator: { operator_id: APP_ID, operator_type: 'app' }
+          }
+        ]
+      }
+    })
+    await larkChatActions.act(
+      {
+        verb: 'react',
+        ref: `lark:${APP_ID}:${CHAT_ID}::om_1`,
+        args: { emoji: ':thumbsup:', remove: true }
+      },
+      context
+    )
+    expect(client.deleteReaction).toHaveBeenCalledWith('om_1', 'rx_mine')
+
+    // Second app of the same bot in the same tenant cannot post into the waking group thread.
+    const SECOND_APP = 'cli_second_app'
+    stateStore.upsertThread({
+      appId: APP_ID,
+      threadId: 'omt_shared',
+      rootMessageId: 'om_root',
+      chatId: CHAT_ID,
+      botId: TEST_BOT.id
+    })
+    const dualBot = {
+      ...TEST_BOT,
+      larkApps: [
+        { appId: APP_ID, region: 'feishu' as const, tenantName: 'Acme' },
+        { appId: SECOND_APP, region: 'feishu' as const, tenantName: 'Acme' }
+      ]
+    }
+    const dualHost = { ...host, getRestClient: () => client }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test context for dual-app tenant guard.
+    const dualContext = {
+      bot: dualBot,
+      runtime: { larkHost: dualHost },
+      wakingTarget: {
+        key: { source: 'lark', externalId: `${APP_ID}:omt_shared` },
+        place: 'Ops',
+        worktreeId: 'wt-1'
+      },
+      actsFor: 'owner'
+    } as unknown as LocalActionContext
+    const crossAppWake = await larkChatActions.act(
+      { verb: 'post', ref: `lark:${SECOND_APP}:${CHAT_ID}:omt_shared`, args: { text: 'dup' } },
+      dualContext
+    )
+    expect(crossAppWake).toMatchObject({ ok: false, refusal: 'use_reply' })
   })
 })

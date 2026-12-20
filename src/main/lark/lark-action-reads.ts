@@ -1,4 +1,4 @@
-// Read & check handlers for Feishu / Lark local chat actions.
+// Read handler for Feishu / Lark local chat actions.
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
@@ -7,84 +7,15 @@ import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { getLarkMessage, resolveBotLarkClient, type LarkActionHost } from './lark-action-context'
 import {
   formatLarkChatRef,
-  formatLarkListedMessage,
   formatLarkMessageRef,
   mapLarkActionError,
   type ParsedLarkRef
 } from './lark-action-refs'
+import { formatLarkListedMessage } from './lark-message-text'
+import { lookupLarkSentReply } from './lark-topic-history'
 
 const MAX_LARK_READ_LIMIT = 50
 const DEFAULT_LARK_READ_LIMIT = 20
-
-export async function handleLarkCheck(
-  host: LarkActionHost,
-  dest: ParsedLarkRef,
-  args: ConnectorActionArgs,
-  context: LocalActionContext
-): Promise<ConnectorActionResponse> {
-  if (args.join) {
-    return {
-      ok: false,
-      refusal: 'unsupported',
-      message:
-        'Feishu / Lark bots cannot self-join groups; ask someone to add the bot to the group.'
-    }
-  }
-  if (dest.kind !== 'chat') {
-    return {
-      ok: false,
-      refusal: 'invalid_args',
-      message: 'Pass a Feishu / Lark group chat ref to check.'
-    }
-  }
-  const resolved = resolveBotLarkClient(host, context.bot, dest.appId)
-  if ('error' in resolved) {
-    return { ok: false, refusal: 'not_connected', message: resolved.error }
-  }
-  const states = await host.listAppStates(context.bot.id).catch(() => [])
-  const state = states.find((s) => s.appId === dest.appId)
-  const canRead = state?.groupMsgStatus === 'active'
-  try {
-    const chat = await resolved.client.getChat(dest.chatId)
-    return {
-      ok: true,
-      result: {
-        target: {
-          ref: formatLarkChatRef(dest.appId, dest.chatId),
-          label: chat?.name ?? dest.chatId
-        },
-        access: {
-          member: true,
-          canRead,
-          canPost: true,
-          ...(!canRead
-            ? {
-                howToJoin:
-                  'Group history requires admin approval for im:message.group_msg in Feishu / Lark settings.'
-              }
-            : {})
-        }
-      }
-    }
-  } catch (error) {
-    const mapped = mapLarkActionError(error, { verb: 'check' })
-    if (mapped.refusal === 'not_in_place') {
-      return {
-        ok: true,
-        result: {
-          target: { ref: formatLarkChatRef(dest.appId, dest.chatId), label: dest.chatId },
-          access: {
-            member: false,
-            canRead: false,
-            canPost: false,
-            howToJoin: 'Feishu / Lark bots cannot self-join groups; ask someone to add this bot.'
-          }
-        }
-      }
-    }
-    return mapped
-  }
-}
 
 export async function handleLarkRead(
   host: LarkActionHost,
@@ -140,7 +71,12 @@ export async function handleLarkRead(
         label: msg.messageId,
         author,
         ...(isApp ? { app: true as const } : {}),
-        text: formatLarkListedMessage(msg, botOpenId),
+        text:
+          formatLarkListedMessage(msg, {
+            botOpenId,
+            localCardText: isApp ? lookupLarkSentReply(msg.messageId) : undefined,
+            placeholder: true
+          }) ?? `[${msg.msgType}]`,
         at: Number.isFinite(at) ? at : 0
       }
     })

@@ -1,13 +1,12 @@
 // Thin REST helpers, host/app resolution, ownership verification, and waking-thread checks for `orca lark`.
 import { botLarkApps, type Bot, type BotLarkLink } from '../../shared/bot-types'
-import type { ReplyTarget } from '../external-conversations/external-conversation-types'
 import type { LocalChatActionRuntime } from '../local-connectors/chat-actions'
 import type { LarkHostService } from './lark-host-service'
 import { asLarkRecord, asLarkString } from './lark-http-transport'
-import { parseLarkConversationExternalId, parseLarkOwnerOpenIdContainer } from './lark-message-text'
+import { parseLarkOwnerOpenIdContainer } from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import { decodeLarkMentions } from './lark-ws-events'
-import { parseLarkRef, type ParsedLarkRef } from './lark-action-refs'
+import type { ParsedLarkRef } from './lark-action-refs'
 
 const enc = encodeURIComponent
 
@@ -94,7 +93,12 @@ export async function listLarkReactions(
   return out
 }
 
-export type LarkActionHost = Pick<LarkHostService, 'getRestClient' | 'stateStore' | 'listAppStates'>
+export type LarkActionHost = Pick<
+  LarkHostService,
+  'getRestClient' | 'stateStore' | 'listAppStates'
+> & {
+  readonly bridge?: { readonly replyInThreadDisabled?: Set<string> }
+}
 
 function isLarkActionHost(value: unknown): value is LarkActionHost {
   return (
@@ -150,23 +154,6 @@ export function isOwnLarkMessage(
     return false
   }
   return msg.senderId === appId || (Boolean(botOpenId) && msg.senderId === botOpenId)
-}
-
-/** Fast synchronous waking-target match on a parsed Lark ref (before any network call). */
-export function matchesLarkWakingRef(
-  ref: string,
-  wakingTarget: ReplyTarget,
-  stateStore?: Pick<LarkHostService['stateStore'], 'findThread'>
-): boolean {
-  if (wakingTarget.key.source !== 'lark') {
-    return false
-  }
-  const waking = parseLarkConversationExternalId(wakingTarget.key.externalId)
-  const parsed = parseLarkRef(ref)
-  if (!waking || !parsed || parsed.appId !== waking.appId) {
-    return false
-  }
-  return matchesParsedWaking(parsed, waking.containerId, stateStore, waking.appId)
 }
 
 /** Checks whether a resolved Lark destination targets the exact conversation/thread that woke this run. */

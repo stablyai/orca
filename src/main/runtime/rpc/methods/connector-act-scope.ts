@@ -19,7 +19,7 @@ import {
 import type { BotActingTurn } from '../../../bots/bot-request-asker'
 import { botTurnFor } from '../../../bots/bot-turn-for'
 import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
-import { getLocalChatActions, runLocalChatAction } from '../../../local-connectors/chat-actions'
+import { getLocalChatActions } from '../../../local-connectors/chat-actions'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
 import { ConnectorActError } from './connector-act-error'
@@ -101,7 +101,6 @@ export async function dispatchLocalConnectorAction(
     }
   }
   const { runtime } = context
-  const signal = context.signal ?? new AbortController().signal
   const target =
     runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(input.sessionId)) ?? null
   const actsFor = await botTurnFor(
@@ -110,6 +109,7 @@ export async function dispatchLocalConnectorAction(
     { verifiedSessionId: sessionCallerOf(context.orchestrationCaller)?.sessionId },
     turn
   )
+  // Match Slack's cloud path: posts/replies/attaches carry actsFor; other verbs carry only owner.
   const turnFor =
     input.verb === 'post' ||
     input.verb === 'reply' ||
@@ -117,16 +117,13 @@ export async function dispatchLocalConnectorAction(
     actsFor === 'owner'
       ? actsFor
       : undefined
-  const answer = await runLocalChatAction(
-    adapter,
+  const answer = await adapter.act(
     { verb: input.verb, ref: input.ref, args: input.args },
     {
       bot: input.bot,
-      sessionId: input.sessionId,
       runtime,
       wakingTarget: target,
-      actsFor: turnFor,
-      signal
+      actsFor: turnFor
     }
   )
   if (input.verb === 'post' && answer.ok) {

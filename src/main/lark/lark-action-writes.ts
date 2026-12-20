@@ -1,12 +1,13 @@
-// Post handler and shared outbound delivery helpers for Feishu / Lark local chat actions.
+// Post handler, waking-conversation guard, and outbound delivery for Feishu / Lark local chat actions.
+import { botLarkApps } from '../../shared/bot-types'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
 } from '../../shared/connector-action-contract'
 import { USE_REPLY_REFUSAL, type LocalActionContext } from '../local-connectors/chat-actions'
+import { replyPreferringThread } from './lark-bridge-delivery'
 import { prepareAnswerDelivery } from './lark-cards'
-import { LarkApiError } from './lark-http-transport'
-import { parseLarkConversationExternalId } from './lark-message-text'
+import { parseLarkConversationExternalId, parseLarkOwnerOpenIdContainer } from './lark-message-text'
 import type { LarkMessageResult, LarkRestClient } from './lark-rest-client'
 import { recordLarkSentReply } from './lark-topic-history'
 import {
@@ -19,11 +20,14 @@ import {
   formatLarkMessageRef,
   larkActionUuid,
   mapLarkActionError,
+  stripNothingSent,
   type ParsedLarkRef
 } from './lark-action-refs'
 
-const replyInThreadDisabled = new Set<string>()
+const WAKING_VERIFY_REFUSAL =
+  "Couldn't verify whether that Feishu / Lark destination is the conversation that woke you. Nothing sent."
 
+/** Refuses posting/attaching into the waking Feishu conversation (DM, group thread, or same-tenant second app); fails closed on lookup errors. */
 export async function checkNotLarkWaking(
   host: LarkActionHost,
   client: LarkRestClient,
@@ -35,14 +39,64 @@ export async function checkNotLarkWaking(
     return null
   }
   const parsed = parseLarkConversationExternalId(waking.key.externalId)
-  if (!parsed || parsed.appId !== dest.appId) {
+  if (!parsed) {
+    return null
+  }
+  const sameApp = parsed.appId === dest.appId
+  const apps = botLarkApps(context.bot)
+  const wakingApp = apps.find((a) => a.appId === parsed.appId)
+  const destApp = apps.find((a) => a.appId === dest.appId)
+  const sameTenant = Boolean(
+    wakingApp &&
+    destApp &&
+    wakingApp.region === destApp.region &&
+    (!wakingApp.tenantName || !destApp.tenantName || wakingApp.tenantName === destApp.tenantName)
+  )
+  // User open_ids are app-scoped; group chat/thread/message ids are tenant-scoped.
+  if (!sameApp && (dest.kind === 'user' || !sameTenant)) {
     return null
   }
   if (matchesParsedWaking(dest, parsed.containerId, host.stateStore, parsed.appId)) {
     return { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
   }
+  const wakingThread = host.stateStore.findThread(parsed.appId, { threadId: parsed.containerId })
+  const wakingIsThread = Boolean(wakingThread) || parsed.containerId.startsWith('omt_')
+  // Waking 1:1 DM (non-thread chat_id): a user ref to the DM partner must be refused as use_reply.
+  if (
+    dest.kind === 'user' &&
+    !wakingIsThread &&
+    !parseLarkOwnerOpenIdContainer(parsed.containerId)
+  ) {
+    const wakingClient = host.getRestClient(parsed.appId) ?? client
+    try {
+      const members = await wakingClient.listChatMembers(parsed.containerId, { pageSize: 5 })
+      if (
+        !members.hasMore &&
+        members.items.length === 1 &&
+        members.items[0]!.openId === dest.openId
+      ) {
+        return { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
+      }
+    } catch {
+      return { ok: false, refusal: 'refused', message: WAKING_VERIFY_REFUSAL }
+    }
+    return null
+  }
   if (dest.kind === 'message') {
-    const msg = await getLarkMessage(client, dest.messageId).catch(() => null)
+    const wakingChatId = wakingThread?.chatId ?? (!wakingIsThread ? parsed.containerId : undefined)
+    const couldOverlap = !wakingChatId || !dest.chatId || dest.chatId === wakingChatId
+    if (!couldOverlap) {
+      return null
+    }
+    let msg: Awaited<ReturnType<typeof getLarkMessage>>
+    try {
+      msg = await getLarkMessage(client, dest.messageId)
+    } catch {
+      return { ok: false, refusal: 'refused', message: WAKING_VERIFY_REFUSAL }
+    }
+    if (!msg) {
+      return { ok: false, refusal: 'refused', message: WAKING_VERIFY_REFUSAL }
+    }
     if (matchesParsedWaking(dest, parsed.containerId, host.stateStore, parsed.appId, msg)) {
       return { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
     }
@@ -67,43 +121,6 @@ async function resolveThreadRootId(
     pageSize: 1
   })
   return asc.items[0]?.messageId ?? null
-}
-
-async function replyToMessage(
-  client: LarkRestClient,
-  appId: string,
-  chatId: string,
-  messageId: string,
-  msgType: 'interactive' | 'file' | 'image',
-  content: Record<string, unknown>,
-  uuid: string | undefined
-): Promise<LarkMessageResult> {
-  const key = `${appId}:${chatId}`
-  if (replyInThreadDisabled.has(key)) {
-    return client.replyMessage({ messageId, msgType, content, replyInThread: false, uuid })
-  }
-  try {
-    return await client.replyMessage({ messageId, msgType, content, replyInThread: true, uuid })
-  } catch (error) {
-    if (
-      error instanceof LarkApiError &&
-      error.httpStatus >= 400 &&
-      error.httpStatus < 500 &&
-      error.httpStatus !== 429 &&
-      error.httpStatus !== 401
-    ) {
-      const plain = await client.replyMessage({
-        messageId,
-        msgType,
-        content,
-        replyInThread: false,
-        uuid
-      })
-      replyInThreadDisabled.add(key)
-      return plain
-    }
-    throw error
-  }
 }
 
 export async function sendLarkToDestination(
@@ -133,7 +150,19 @@ export async function sendLarkToDestination(
     })
   }
   if (dest.kind === 'message') {
-    return replyToMessage(client, dest.appId, dest.chatId, dest.messageId, msgType, content, uuid)
+    return replyPreferringThread(
+      (replyInThread) =>
+        client.replyMessage({
+          messageId: dest.messageId,
+          msgType,
+          content,
+          replyInThread,
+          uuid
+        }),
+      host.bridge?.replyInThreadDisabled,
+      dest.appId,
+      dest.chatId
+    )
   }
   if (dest.kind === 'thread') {
     const rootId = await resolveThreadRootId(host, client, dest.appId, dest.threadId)
@@ -144,7 +173,19 @@ export async function sendLarkToDestination(
         message: "Couldn't find the root message of that Feishu / Lark thread. Nothing sent."
       }
     }
-    return replyToMessage(client, dest.appId, dest.chatId, rootId, msgType, content, uuid)
+    return replyPreferringThread(
+      (replyInThread) =>
+        client.replyMessage({
+          messageId: rootId,
+          msgType,
+          content,
+          replyInThread,
+          uuid
+        }),
+      host.bridge?.replyInThreadDisabled,
+      dest.appId,
+      dest.chatId
+    )
   }
   return {
     ok: false,
@@ -192,6 +233,7 @@ export async function handleLarkPost(
       message: 'Pass message text to post. Nothing sent.'
     }
   }
+  let fileAlreadySent = false
   try {
     const delivery = prepareAnswerDelivery({ markdown: text })
     if (delivery.mode === 'card') {
@@ -221,6 +263,19 @@ export async function handleLarkPost(
         message: 'Feishu / Lark refused the long-reply attachment. Nothing sent.'
       }
     }
+    // Send the full file first so a summary card never goes out claiming an attachment that failed.
+    const fileSent = await sendLarkToDestination(
+      host,
+      client,
+      dest,
+      'file',
+      { file_key: uploaded.fileKey },
+      larkActionUuid(args.postId, 'f')
+    )
+    if ('ok' in fileSent) {
+      return fileSent
+    }
+    fileAlreadySent = true
     const cardSent = await sendLarkToDestination(
       host,
       client,
@@ -230,19 +285,22 @@ export async function handleLarkPost(
       larkActionUuid(args.postId, 'c')
     )
     if ('ok' in cardSent) {
-      return cardSent
+      return {
+        ...cardSent,
+        message: `${stripNothingSent(cardSent.message)} The full reply file was already sent; do not resend it.`
+      }
     }
     recordLarkSentReply(cardSent.messageId, text)
-    await sendLarkToDestination(
-      host,
-      client,
-      dest,
-      'file',
-      { file_key: uploaded.fileKey },
-      larkActionUuid(args.postId, 'f')
-    )
     return { ok: true, result: { target: { ref: larkPostedRef(dest, cardSent), label } } }
   } catch (error) {
-    return mapLarkActionError(error, { verb: 'post', label, isWrite: true })
+    const mapped = mapLarkActionError(error, { verb: 'post', label, isWrite: true })
+    if (!fileAlreadySent) {
+      return mapped
+    }
+    const note =
+      mapped.refusal === 'post_uncertain'
+        ? 'The full reply file was already sent; check the chat before retrying the summary.'
+        : 'The full reply file was already sent; do not resend it.'
+    return { ...mapped, message: `${stripNothingSent(mapped.message)} ${note}` }
   }
 }

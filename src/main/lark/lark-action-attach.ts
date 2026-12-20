@@ -1,46 +1,31 @@
-// Attach handler for Feishu / Lark local chat actions (destination & size check before upload).
-import { openAsBlob } from 'node:fs'
-import { open, stat } from 'node:fs/promises'
-import { basename, extname } from 'node:path'
+// Attach handler for Feishu / Lark local chat actions (reuses shared local validation & upload helpers).
+import { basename } from 'node:path'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
 } from '../../shared/connector-action-contract'
-import {
-  detectImageFileSignature,
-  IMAGE_SIGNATURE_BYTES
-} from '../../shared/file-content/image-file-signature'
-import { LOCAL_CONNECTOR_CAPABILITIES } from '../local-connectors/capabilities'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
+import { prepareLocalOutboundFile } from '../local-connectors/outbound-files'
 import { buildAnswerCard } from './lark-cards'
-import { LarkApiError } from './lark-http-transport'
+import { isLarkDefinite4xx, uploadLarkFileKey } from './lark-outbound-files'
 import type { LarkMessageResult } from './lark-rest-client'
 import { resolveBotLarkClient, type LarkActionHost } from './lark-action-context'
-import { larkActionUuid, mapLarkActionError, type ParsedLarkRef } from './lark-action-refs'
+import {
+  larkActionUuid,
+  mapLarkActionError,
+  stripNothingSent,
+  type ParsedLarkRef
+} from './lark-action-refs'
 import { checkNotLarkWaking, larkPostedRef, sendLarkToDestination } from './lark-action-writes'
 
-const FILE_TYPES: Readonly<Record<string, 'opus' | 'mp4' | 'pdf' | 'doc' | 'xls' | 'ppt'>> = {
-  '.opus': 'opus',
-  '.mp4': 'mp4',
-  '.pdf': 'pdf',
-  '.doc': 'doc',
-  '.docx': 'doc',
-  '.xls': 'xls',
-  '.xlsx': 'xls',
-  '.ppt': 'ppt',
-  '.pptx': 'ppt'
-}
-const MB = 1024 * 1024
-
-async function sniffImage(filePath: string): Promise<boolean> {
-  const fh = await open(filePath, 'r')
-  try {
-    const head = Buffer.alloc(IMAGE_SIGNATURE_BYTES)
-    const { bytesRead } = await fh.read(head, 0, IMAGE_SIGNATURE_BYTES, 0)
-    return detectImageFileSignature(head.subarray(0, bytesRead)) !== null
-  } finally {
-    await fh.close()
-  }
+function withCommentAlreadyPosted(
+  failure: Extract<ConnectorActionResponse, { ok: false }>
+): Extract<ConnectorActionResponse, { ok: false }> {
+  const note =
+    failure.refusal === 'post_uncertain'
+      ? 'The comment text was already posted; check the chat before resending the file.'
+      : 'The comment text was already posted; send only the file.'
+  return { ...failure, message: `${stripNothingSent(failure.message)} ${note}` }
 }
 
 export async function handleLarkAttach(
@@ -66,31 +51,18 @@ export async function handleLarkAttach(
       message: 'Pass --file <path> to attach. Nothing sent.'
     }
   }
-  const limits = LOCAL_CONNECTOR_CAPABILITIES.lark.fileOut!
   const fileName = args.upload?.name ?? basename(args.filePath)
-  const info = await stat(args.filePath).catch(() => null)
-  if (!info || !info.isFile()) {
+  const prepared = await prepareLocalOutboundFile('lark', { path: args.filePath, name: fileName })
+  if (!prepared.ok) {
     return {
       ok: false,
-      refusal: 'invalid_args',
-      message: `Can't send ${fileName}: file not found. Nothing sent.`
+      refusal: prepared.refusal,
+      message: `${prepared.message} Nothing sent.`
     }
   }
-  if (info.size === 0) {
-    return {
-      ok: false,
-      refusal: 'invalid_args',
-      message: `Can't send ${fileName}: the file is empty. Nothing sent.`
-    }
-  }
-  if (info.size > limits.maxBytes) {
-    return {
-      ok: false,
-      refusal: 'too_large',
-      message: `Can't send ${fileName}: too large (${(info.size / MB).toFixed(1)} MB); Feishu / Lark accepts files up to ${limits.maxBytes / MB} MB. Nothing sent.`
-    }
-  }
+  const file = prepared.item
   let commentPosted = false
+  let sendAttempted = false
   try {
     const comment = args.text?.trim()
     if (comment) {
@@ -107,57 +79,40 @@ export async function handleLarkAttach(
       }
       commentPosted = true
     }
-    const asImage = info.size <= limits.maxImageBytes && (await sniffImage(args.filePath))
-    const sendFile = async (imageMode: boolean) => {
-      const bytes = await openAsBlob(args.filePath!)
-      if (imageMode) {
-        const up = await client.uploadImage({ fileName, bytes })
-        if (!up.imageKey) {
-          throw new Error('empty_image_key')
+    const sendAs = async (
+      asImage: boolean
+    ): Promise<LarkMessageResult | Extract<ConnectorActionResponse, { ok: false }>> => {
+      let phase: 'upload' | 'send' = 'upload'
+      try {
+        const key = await uploadLarkFileKey(client, file, asImage)
+        if (!key) {
+          throw new Error(asImage ? 'empty_image_key' : 'empty_file_key')
         }
-        return sendLarkToDestination(
+        phase = 'send'
+        sendAttempted = true
+        return await sendLarkToDestination(
           host,
           client,
           dest,
-          'image',
-          { image_key: up.imageKey },
-          larkActionUuid(args.postId, 'i')
+          asImage ? 'image' : 'file',
+          asImage ? { image_key: key } : { file_key: key },
+          larkActionUuid(args.postId, asImage ? 'i' : 'f')
         )
-      }
-      const fileType = FILE_TYPES[extname(fileName).toLowerCase()] ?? 'stream'
-      const up = await client.uploadFile({ fileName, fileType, bytes })
-      if (!up.fileKey) {
-        throw new Error('empty_file_key')
-      }
-      return sendLarkToDestination(
-        host,
-        client,
-        dest,
-        'file',
-        { file_key: up.fileKey },
-        larkActionUuid(args.postId, 'f')
-      )
-    }
-    let sent: LarkMessageResult | Extract<ConnectorActionResponse, { ok: false }>
-    try {
-      sent = await sendFile(asImage)
-    } catch (err) {
-      if (!asImage || !(err instanceof LarkApiError)) {
+      } catch (err) {
+        // Fall back from image to file only on upload failure or a definite 4xx; never on 5xx/timeout after send.
+        if (asImage && (phase === 'upload' || isLarkDefinite4xx(err))) {
+          return sendAs(false)
+        }
         throw err
       }
-      sent = await sendFile(false)
     }
+    const sent = await sendAs(file.isImage)
     if ('ok' in sent) {
-      return sent
+      return commentPosted ? withCommentAlreadyPosted(sent) : sent
     }
     return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
   } catch (error) {
-    const mapped = mapLarkActionError(error, { verb: 'attach', label, isWrite: true })
-    return commentPosted
-      ? {
-          ...mapped,
-          message: `${mapped.message} The comment text was already posted; send only the file.`
-        }
-      : mapped
+    const mapped = mapLarkActionError(error, { verb: 'attach', label, isWrite: sendAttempted })
+    return commentPosted ? withCommentAlreadyPosted(mapped) : mapped
   }
 }

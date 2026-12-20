@@ -1,7 +1,7 @@
 // `orca bot connectors`: what a bot can use where, merged live from desktop connectors and Orca Cloud.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { botLarkApps, botTelegramBots, type Bot } from '../../../../shared/bot-types'
+import { botTelegramBots, type Bot } from '../../../../shared/bot-types'
 import {
   botConnectorServices,
   type BotConnectorWorkspace,
@@ -16,8 +16,7 @@ import { readGoogleDefaultAccount } from '../../../google/google-credential-stor
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import {
   listLocalChatActions,
-  type LocalChatActionRuntime,
-  type LocalChatCapabilitiesView
+  type LocalChatActionRuntime
 } from '../../../local-connectors/chat-actions'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { CONNECTOR_ACT_METHOD } from './connector-act'
@@ -51,25 +50,6 @@ const CapabilitiesResult = lazyZodSchema(() =>
   })
 )
 
-function localStateFromAdapter(caps: LocalChatCapabilitiesView): LocalChatConnectorState {
-  const verbs = Object.entries(caps.verbs)
-    .filter(([, entry]) => entry && (entry.status === 'yes' || entry.status === 'partial'))
-    .map(([verb]) => verb)
-  const partialNotes = Object.entries(caps.verbs)
-    .filter(([, entry]) => entry?.status === 'partial' && entry.reason)
-    .map(([verb, entry]) => `${verb}: ${entry!.reason}`)
-  const restrictions = [...(caps.restrictions ?? []), ...partialNotes]
-  return {
-    source: caps.source,
-    tool: caps.command ? `orca ${caps.command}` : 'orca bot post --to owner',
-    actsAs: caps.source === 'imessage' ? 'owner' : 'bot',
-    available: caps.available,
-    ...(caps.unavailableReason ? { unavailableReason: caps.unavailableReason } : {}),
-    ...(verbs.length > 0 ? { verbs } : {}),
-    ...(restrictions.length > 0 ? { restrictions } : {})
-  }
-}
-
 async function readLocalChatConnectors(
   bot: Bot,
   runtime: LocalChatActionRuntime
@@ -88,32 +68,12 @@ async function readLocalChatConnectors(
   for (const { source, caps, places } of results) {
     if (caps) {
       covered.add(source)
-      services.push(localStateFromAdapter(caps))
+      services.push(caps)
     }
     if (places.length > 0) {
       covered.add(source)
       workspaces.push(...places)
     }
-  }
-  const larkApps = botLarkApps(bot)
-  if (!covered.has('lark') && larkApps.length > 0) {
-    const pairedOwner = larkApps.some((app) => Boolean(app.ownerOpenId))
-    services.push({
-      source: 'lark',
-      tool: pairedOwner ? 'orca bot post --to owner' : 'orca bot reply',
-      actsAs: 'bot',
-      available: true,
-      detail: pairedOwner
-        ? 'replies in waking chats; paired owner DM via `orca bot post --to owner`'
-        : 'replies in waking chats'
-    })
-    workspaces.push(
-      ...larkApps.map((app) => ({
-        source: 'lark',
-        ref: `lark:${encodeURIComponent(app.appId)}:workspace`,
-        label: app.tenantName || app.botName || app.appId
-      }))
-    )
   }
   const telegramBots = botTelegramBots(bot)
   if (!covered.has('telegram') && telegramBots.length > 0) {

@@ -18,7 +18,6 @@ import {
   parseLarkConversationExternalId,
   parseLarkOwnerOpenIdContainer
 } from './lark-message-text'
-import { formatLarkMessageRef } from './lark-action-refs'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -78,12 +77,6 @@ export function buildConnectorAsker(
     ...(name ? { name } : {}),
     role: routed.role,
     text: routed.text,
-    messageRef: formatLarkMessageRef(
-      routed.app.appId,
-      routed.event.chatId,
-      routed.event.messageId,
-      routed.event.threadId
-    ),
     place: { kind: routed.isGroup ? 'channel' : 'direct_message', id: routed.event.chatId },
     context:
       options?.context ??
@@ -102,7 +95,7 @@ const isReplyInThreadRejection = (error: unknown): boolean =>
   error.httpStatus !== 401
 
 /** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */
-async function replyPreferringThread<T>(
+export async function replyPreferringThread<T>(
   reply: (inThread: boolean) => Promise<T>,
   replyInThreadDisabled: Set<string> | undefined,
   appId: string,

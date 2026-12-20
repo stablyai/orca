@@ -1,22 +1,12 @@
-// Canonical Lark ref parsing/formatting, message rendering, and plain-language Feishu error mapping.
+// Canonical Lark ref parsing/formatting, action dedup UUIDs, and plain-language Feishu error mapping.
 import { createHash } from 'node:crypto'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import {
-  asLarkRecord,
-  asLarkString,
   isLarkAuthError,
   isLarkPermissionPendingError,
   isLarkTransientError,
   LarkApiError
 } from './lark-http-transport'
-import {
-  ATTACHMENT_ONLY_MSG_TYPES,
-  extractLarkMessageText,
-  parseLarkConversationExternalId,
-  parseLarkOwnerOpenIdContainer
-} from './lark-message-text'
-import type { ReplyTarget } from '../external-conversations/external-conversation-types'
-import type { LarkListedMessage } from './lark-rest-client'
 
 const enc = encodeURIComponent
 const dec = (segment: string): string => {
@@ -34,57 +24,59 @@ export type ParsedLarkRef =
   | { kind: 'thread'; appId: string; chatId: string; threadId: string }
   | { kind: 'message'; appId: string; chatId: string; threadId?: string; messageId: string }
 
-export const formatLarkWorkspaceRef = (appId: string): string => `lark:${enc(appId)}:workspace`
-export const formatLarkChatRef = (appId: string, chatId: string): string =>
-  `lark:${enc(appId)}:${enc(chatId)}`
-export const formatLarkUserRef = (appId: string, openId: string): string =>
-  `lark:${enc(appId)}:user:${enc(openId)}`
-export const formatLarkThreadRef = (appId: string, chatId: string, threadId: string): string =>
-  `lark:${enc(appId)}:${enc(chatId)}:${enc(threadId)}`
-export const formatLarkMessageRef = (
-  appId: string,
-  chatId: string,
-  messageId: string,
-  threadId?: string
-): string => `lark:${enc(appId)}:${enc(chatId)}:${threadId ? enc(threadId) : ''}:${enc(messageId)}`
-
+/** Parses a canonical `lark:<appId>:...` ref into a typed destination; null for bare names or other apps. */
 export function parseLarkRef(raw: string): ParsedLarkRef | null {
   const trimmed = raw.trim()
   if (!trimmed.startsWith('lark:')) {
     return null
   }
   const parts = trimmed.split(':').map(dec)
-  if (parts.length < 3 || parts[0] !== 'lark' || !parts[1] || !parts[2]) {
+  if (parts.length < 3 || parts[0] !== 'lark' || !parts[1]) {
     return null
   }
-  const [, appId, container, fourth, fifth] = parts
-  if (container === 'workspace' && parts.length === 3) {
+  const appId = parts[1]
+  if (parts.length === 3 && parts[2] === 'workspace') {
     return { kind: 'workspace', appId }
   }
-  if (container === 'user' && parts.length === 4 && fourth) {
-    return { kind: 'user', appId, openId: fourth }
+  if (parts.length === 4 && parts[2] === 'user' && parts[3]) {
+    return { kind: 'user', appId, openId: parts[3] }
   }
-  if (parts.length === 3) {
-    return { kind: 'chat', appId, chatId: container }
+  if (parts.length === 3 && parts[2]) {
+    return { kind: 'chat', appId, chatId: parts[2] }
   }
-  if (parts.length === 4 && fourth) {
-    return fourth.startsWith('om_')
-      ? { kind: 'message', appId, chatId: container, messageId: fourth }
-      : { kind: 'thread', appId, chatId: container, threadId: fourth }
+  if (parts.length === 4 && parts[2] && parts[3]) {
+    return parts[3].startsWith('om_')
+      ? { kind: 'message', appId, chatId: parts[2], messageId: parts[3] }
+      : { kind: 'thread', appId, chatId: parts[2], threadId: parts[3] }
   }
-  if (parts.length === 5 && fifth) {
+  if (parts.length === 5 && parts[2] && parts[4]) {
     return {
       kind: 'message',
       appId,
-      chatId: container,
-      ...(fourth ? { threadId: fourth } : {}),
-      messageId: fifth
+      chatId: parts[2],
+      ...(parts[3] ? { threadId: parts[3] } : {}),
+      messageId: parts[4]
     }
   }
   return null
 }
 
-/** Deterministic <=50 char Feishu dedup uuid derived from a CLI postId. */
+export const formatLarkWorkspaceRef = (appId: string): string => `lark:${enc(appId)}:workspace`
+export const formatLarkUserRef = (appId: string, openId: string): string =>
+  `lark:${enc(appId)}:user:${enc(openId)}`
+export const formatLarkChatRef = (appId: string, chatId: string): string =>
+  `lark:${enc(appId)}:${enc(chatId)}`
+export const formatLarkMessageRef = (
+  appId: string,
+  chatId: string,
+  messageId: string,
+  threadId?: string
+): string =>
+  threadId
+    ? `lark:${enc(appId)}:${enc(chatId)}:${enc(threadId)}:${enc(messageId)}`
+    : `lark:${enc(appId)}:${enc(chatId)}::${enc(messageId)}`
+
+/** Feishu requires `uuid` <= 50 ASCII chars; hashes `postId` with an optional step suffix. */
 export function larkActionUuid(postId: string | undefined, suffix = ''): string | undefined {
   if (!postId) {
     return undefined
@@ -93,88 +85,9 @@ export function larkActionUuid(postId: string | undefined, suffix = ''): string 
   return suffix ? `act:${digest}:${suffix}` : `act:${digest}`
 }
 
-function extractCardInlineText(node: unknown): string {
-  const rec = asLarkRecord(node)
-  if (!rec) {
-    return ''
-  }
-  const direct =
-    asLarkString(rec.content) ??
-    asLarkString(rec.text) ??
-    asLarkString(asLarkRecord(rec.text)?.content)
-  if (direct) {
-    return direct
-  }
-  if (rec.tag === 'at') {
-    const name = asLarkString(rec.user_name) ?? asLarkString(rec.user_id)
-    return name ? `@${name}` : ''
-  }
-  return ''
-}
-
-function extractInteractiveCardText(raw: string | undefined): string {
-  if (!raw) {
-    return '[card]'
-  }
-  try {
-    const parsed = asLarkRecord(JSON.parse(raw))
-    if (!parsed) {
-      return '[card]'
-    }
-    const lines: string[] = []
-    const title =
-      asLarkString(parsed.title) ??
-      asLarkString(asLarkRecord(asLarkRecord(parsed.header)?.title)?.content)
-    if (title?.trim()) {
-      lines.push(title.trim())
-    }
-    const bodyElements = asLarkRecord(parsed.body)?.elements
-    const elements = Array.isArray(bodyElements)
-      ? bodyElements
-      : Array.isArray(parsed.elements)
-        ? parsed.elements
-        : []
-    for (const item of elements) {
-      // Feishu im/v1/messages returns interactive card bodies as a 2D array of inline runs.
-      if (Array.isArray(item)) {
-        const row = item.map(extractCardInlineText).join('').trim()
-        if (row) {
-          lines.push(row)
-        }
-        continue
-      }
-      const text = extractCardInlineText(item).trim()
-      if (text) {
-        lines.push(text)
-      }
-    }
-    return lines.length > 0 ? lines.join('\n') : '[card]'
-  } catch {
-    return '[card]'
-  }
-}
-
-/** Renders a listed Feishu message with mentions decoded, cards extracted, and deleted messages labeled. */
-export function formatLarkListedMessage(msg: LarkListedMessage, botOpenId?: string): string {
-  if (msg.deleted) {
-    return '[deleted message]'
-  }
-  if (msg.msgType === 'interactive') {
-    return extractInteractiveCardText(msg.bodyContent)
-  }
-  if (ATTACHMENT_ONLY_MSG_TYPES.has(msg.msgType)) {
-    return `[${msg.msgType}]`
-  }
-  const mentions = msg.mentions ?? []
-  let text = extractLarkMessageText(msg.msgType, msg.bodyContent ?? '', mentions, botOpenId) ?? ''
-  for (const mention of mentions) {
-    if (mention.name) {
-      const esc = mention.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      text = text.replace(new RegExp(`${esc}(?![A-Za-z0-9_])`, 'g'), `@${mention.name}`)
-    }
-  }
-  text = text.replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1').trim()
-  return text || `[${msg.msgType}]`
+/** Strips any trailing "Nothing sent/changed/deleted." before appending a partial-delivery note. */
+export function stripNothingSent(message: string): string {
+  return message.replace(/\s*Nothing (?:sent|changed|deleted)\.?/gi, '').trim()
 }
 
 const NOT_IN_CHAT_CODES = new Set([230002, 230027])
@@ -187,20 +100,28 @@ export function mapLarkActionError(
   context: { verb: string; label?: string; isWrite?: boolean }
 ): Extract<ConnectorActionResponse, { ok: false }> {
   const place = context.label ? ` ${context.label}` : ' that Feishu / Lark chat'
+  const nothingDone =
+    context.verb === 'read'
+      ? ''
+      : context.verb === 'edit'
+        ? ' Nothing changed.'
+        : context.verb === 'delete'
+          ? ' Nothing deleted.'
+          : ' Nothing sent.'
   if (error instanceof LarkApiError) {
     // Check 230002/230027 before isLarkPermissionPendingError: 230027 means not in group / no chat access.
     if (error.code !== null && NOT_IN_CHAT_CODES.has(error.code)) {
       return {
         ok: false,
         refusal: 'not_in_place',
-        message: `This bot isn't in${place}. Ask someone to add it to the Feishu / Lark group. Nothing sent.`
+        message: `This bot isn't in${place}. Ask someone to add it to the Feishu / Lark group.${nothingDone}`
       }
     }
     if (isLarkPermissionPendingError(error)) {
       const readHint =
         context.verb === 'read'
           ? 'Reading group history in Feishu / Lark needs admin approval for the im:message.group_msg permission. Ask your owner to approve it in Feishu / Lark settings.'
-          : 'Feishu / Lark refused this action because the app is missing an approved permission. Ask your owner to approve it in Feishu / Lark settings. Nothing sent.'
+          : `Feishu / Lark refused this action because the app is missing an approved permission. Ask your owner to approve it in Feishu / Lark settings.${nothingDone}`
       return { ok: false, refusal: 'needs_approval', message: readHint }
     }
     if (error.code !== null && EDIT_LIMIT_CODES.has(error.code)) {
@@ -222,15 +143,14 @@ export function mapLarkActionError(
       return {
         ok: false,
         refusal: 'rate_limited',
-        message: `Feishu / Lark rate-limited this request; nothing sent.${wait}`
+        message: `Feishu / Lark rate-limited this request.${nothingDone}${wait}`
       }
     }
     if (isLarkAuthError(error)) {
       return {
         ok: false,
         refusal: 'no_permission',
-        message:
-          'Feishu / Lark rejected the app credentials or permission. Ask your owner to check the Feishu / Lark app in Orca. Nothing sent.'
+        message: `Feishu / Lark rejected the app credentials or permission. Ask your owner to check the Feishu / Lark app in Orca.${nothingDone}`
       }
     }
   }
@@ -241,35 +161,15 @@ export function mapLarkActionError(
       message: `Feishu / Lark didn't finish answering, so the ${context.verb} may have gone through. Check${place} before trying again.`
     }
   }
-  return {
-    ok: false,
-    refusal: 'refused',
-    message: `Feishu / Lark refused ${context.verb}${place}. Nothing sent.`
-  }
-}
-
-/** Fast synchronous waking-target match on a parsed Lark ref (zero service/WS imports). */
-export function matchesLarkWakingRef(ref: string, wakingTarget: ReplyTarget): boolean {
-  if (wakingTarget.key.source !== 'lark') {
-    return false
-  }
-  const waking = parseLarkConversationExternalId(wakingTarget.key.externalId)
-  const parsed = parseLarkRef(ref)
-  if (!waking || !parsed || parsed.appId !== waking.appId) {
-    return false
-  }
-  const wakingOwner = parseLarkOwnerOpenIdContainer(waking.containerId)
-  if (wakingOwner) {
-    return parsed.kind === 'user' && parsed.openId === wakingOwner
-  }
-  if (parsed.kind === 'thread') {
-    return parsed.threadId === waking.containerId
-  }
-  if (parsed.kind === 'chat') {
-    return parsed.chatId === waking.containerId
-  }
-  if (parsed.kind === 'message') {
-    return parsed.threadId === waking.containerId || parsed.chatId === waking.containerId
-  }
-  return false
+  const fallback =
+    context.verb === 'read'
+      ? `Feishu / Lark refused to read${place}.`
+      : context.verb === 'edit'
+        ? 'Feishu / Lark refused to edit that message. Nothing changed.'
+        : context.verb === 'delete'
+          ? 'Feishu / Lark refused to delete that message. Nothing deleted.'
+          : context.verb === 'react'
+            ? 'Feishu / Lark refused that reaction.'
+            : `Feishu / Lark refused to ${context.verb} in${place}. Nothing sent.`
+  return { ok: false, refusal: 'refused', message: fallback }
 }
