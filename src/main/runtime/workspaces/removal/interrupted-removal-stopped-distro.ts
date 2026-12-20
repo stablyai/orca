@@ -13,9 +13,10 @@ export async function interruptedRemovalStoppedDistro(
   if (!repo) {
     return null
   }
-  const blocked = await blockedWslDistroForPath(
-    repo.path,
-    getLocalProjectWorktreeGitOptions(store, repo).wslDistro
-  )
+  const { wslDistro } = getLocalProjectWorktreeGitOptions(store, repo)
+  // The checkout may live in another distro than its repo; removing it touches both.
+  const blocked =
+    (await blockedWslDistroForPath(repo.path, wslDistro)) ??
+    (await blockedWslDistroForPath(record.worktreePath, wslDistro))
   return blocked?.distro ?? null
 }

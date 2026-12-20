@@ -19,6 +19,7 @@ import {
   type WorkspaceSnapshotPruneTarget,
   type WorkspaceSnapshotPruneTombstone
 } from './workspace-snapshot-prune-index'
+import { withRefusedRepoRowsKept } from './workspace-cleanup-refused-repo-rows'
 
 const SNAPSHOT_FILE_NAME = 'orca-workspace-cleanup-scan.json'
 const SNAPSHOT_VERSION = 3
@@ -224,7 +225,12 @@ export async function persistWorkspaceCleanupScanResult(
           prunePersistedScanTimes()
           return
         }
-        await writeSnapshot(file, filteredResult)
+        await writeSnapshot(
+          file,
+          await withRefusedRepoRowsKept(filteredResult, () =>
+            readWorkspaceCleanupScanSnapshot(snapshotDirectory)
+          )
+        )
         lastPersistedScannedAtByFile.set(file, filteredResult.scannedAt)
         prunePersistedScanTimes()
         clearSupersededPrunes(file, result, true)

@@ -11,6 +11,7 @@ import type {
 import { nativeSkillPathSemantics } from '../../../shared/skills/paths/skill-path-containment'
 import { buildSkillDeletePlan, type ResolvedSkillDeletePlan } from './skill-delete-plan'
 import {
+  readSkillDeleteRecoveryJournal,
   recoverSkillDeleteTransaction,
   skillDeleteJournalPath,
   writeSkillDeleteJournal,
@@ -111,6 +112,9 @@ async function deleteOneSkill(
     return { id: entry.id, name: entry.name, status: 'busy', removedPaths: [] }
   }
   try {
+    if (!(await replayKeptSkillDeleteJournal(input, lockKeyPath))) {
+      return { id: entry.id, name: entry.name, status: 'failed', removedPaths: [] }
+    }
     return await runStagedDeletion(entry, resolved, input, lockKeyPath)
   } catch {
     await recoverSkillDeleteTransaction(input.stateDirectory, lockKeyPath, input.filesystem).catch(
@@ -120,6 +124,26 @@ async function deleteOneSkill(
   } finally {
     await releaseLock()
   }
+}
+
+/**
+ * Finishes a delete journal startup kept for a stopped distro (E9) before this delete reuses its
+ * slot, which would strand that delete's staged folders. False when it could not finish.
+ */
+async function replayKeptSkillDeleteJournal(
+  input: SkillDeleteServiceInput,
+  lockKeyPath: string
+): Promise<boolean> {
+  const kept = await readSkillDeleteRecoveryJournal(input.stateDirectory, lockKeyPath)
+  if (!kept) {
+    return true
+  }
+  if ((kept.wslDistro ?? null) !== (input.wslDistro ?? null)) {
+    return false
+  }
+  input.filesystem.authorizeRoots?.(kept.allowedRoots)
+  await recoverSkillDeleteTransaction(input.stateDirectory, lockKeyPath, input.filesystem)
+  return !(await readSkillDeleteRecoveryJournal(input.stateDirectory, lockKeyPath))
 }
 
 async function runStagedDeletion(

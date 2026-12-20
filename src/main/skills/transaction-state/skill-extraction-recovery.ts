@@ -27,6 +27,8 @@ export type SkillExtractionJournalV1 = {
 export type SkillExtractionRecoveryReport = {
   scanned: number
   recovered: number
+  /** Journals kept for a stopped distro, by distro; they replay once it runs. */
+  deferredDistros: string[]
   failures: { journalKey: string; code: string }[]
   truncated: boolean
 }
@@ -123,6 +125,7 @@ export async function recoverPendingSkillExtractions(
   const report: SkillExtractionRecoveryReport = {
     scanned: 0,
     recovered: 0,
+    deferredDistros: [],
     failures: [],
     truncated: files.length > MAX_PENDING_EXTRACTIONS
   }
@@ -138,8 +141,9 @@ export async function recoverPendingSkillExtractions(
       if (!isJournal(parsed, journalKey)) {
         throw new Error('skill-extraction-journal-invalid')
       }
-      // Startup is no user act (E9): a stopped distro keeps its journal for a later launch.
+      // Startup is no user act (E9): a stopped distro keeps its journal until it runs.
       if (parsed.wslDistro && !(await isWslDistroRunningForBackgroundWork(parsed.wslDistro))) {
+        report.deferredDistros.push(parsed.wslDistro)
         continue
       }
       await finishSkillExtractionRecovery(stateDirectory, parsed, filesystemFor(parsed))
