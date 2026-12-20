@@ -152,22 +152,43 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** The bot's setup run; null until read, or when it has none. A card from a run this window hasn't
- *  seen (a setup started since) reads again, once. */
-export function useGoogleSetupRun(bot: BotRef | null, runId?: string): GoogleSetupRun | null {
+/** The bot's setup run; null until read, or when it has none. A card from a run or copy this
+ *  window hasn't seen (a setup started or card rewritten since) reads again, once. */
+export function useGoogleSetupRun(
+  bot: BotRef | null,
+  runId?: string,
+  cardCopy?: { key: string; copy: number }
+): GoogleSetupRun | null {
   const hostId = bot?.hostId ?? null
   const botId = bot?.id ?? null
   const key = bot ? botRefKey(bot) : null
+  const copyKey = cardCopy?.key
+  const copyNumber = cardCopy?.copy
   useEffect(() => (hostId && botId ? attach({ hostId, id: botId }) : undefined), [hostId, botId])
   const run = useSyncExternalStore(subscribe, () => (key ? entries.get(key)?.run : null) ?? null)
   useEffect(() => {
     const entry = key ? entries.get(key) : undefined
-    if (!entry || !run || !runId || entry.known.has(runId)) {
+    if (!entry || !run || !runId) {
       return
     }
-    entry.known.add(runId)
-    void read(entry.bot)
-  }, [key, runId, run])
+    if (!entry.known.has(runId)) {
+      entry.known.add(runId)
+      void read(entry.bot)
+      return
+    }
+    if (
+      copyKey !== undefined &&
+      copyNumber !== undefined &&
+      run.id === runId &&
+      copyNumber > (run.cardCopies?.[copyKey] ?? 0)
+    ) {
+      const seenKey = `${runId}:${copyKey}:${copyNumber}`
+      if (!entry.known.has(seenKey)) {
+        entry.known.add(seenKey)
+        void read(entry.bot)
+      }
+    }
+  }, [key, runId, run, copyKey, copyNumber])
   return run
 }
 
@@ -230,7 +251,15 @@ export async function startGoogleSetupInChat(
   bot: Pick<Bot, 'id'> & Parameters<typeof openBotHomeTab>[0],
   from: (typeof GOOGLE_SETUP_STARTED_FROM)[number],
   options?: { newApp?: true }
-): Promise<void> {
-  await callBotRpc(bot, 'bots.googleSetup.start', { botId: bot.id, from, ...options })
+): Promise<GoogleSetupRun> {
+  const { run } = await callBotRpc<{ run: GoogleSetupRun }>(bot, 'bots.googleSetup.start', {
+    botId: bot.id,
+    from,
+    ...options
+  })
+  if (entries.has(botRefKey(bot))) {
+    void read(bot)
+  }
   await openBotHomeTab(bot)
+  return run
 }

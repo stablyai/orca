@@ -9,7 +9,8 @@ import {
   googleSetupChoiceLocked,
   googleSetupConnectOpen,
   googleSetupShownStepStatus,
-  googleSetupStepCardView
+  googleSetupStepCardView,
+  googleSetupTakesImportPath
 } from '../../../../shared/google/google-setup-card-view'
 import type { GoogleClientView } from '../../../../shared/google/google-client-config'
 import type { GoogleAccountView } from '../../../../shared/google/google-connect-types'
@@ -579,5 +580,101 @@ describe('a teammate’s Google setup', () => {
     await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
     expect(runs.get(BOT.id)?.home).toBe('owner')
     expect(state.homes).toEqual(['owner'])
+  })
+})
+
+describe('repeated import path and re-opening a waiting setup (#60288)', () => {
+  const readyForConnect = (clientStatus: 'done' | 'skipped' = 'done') => {
+    const started = runs.apply(BOT.id, 'owner', {
+      action: 'start',
+      mode: clientStatus === 'skipped' ? 'unchosen' : 'guide-browser',
+      home: 'owner'
+    })
+    if (clientStatus === 'skipped') {
+      runs.apply(BOT.id, 'owner', { action: 'answer', card: 'path', values: ['import'] })
+      return started
+    }
+    runs.apply(BOT.id, 'owner', { action: 'answer', card: 'path', values: ['guide-browser'] })
+    runs.apply(BOT.id, 'bot', { action: 'step', step: 'account', status: 'done' })
+    runs.apply(BOT.id, 'bot', { action: 'step', step: 'project', status: 'done' })
+    runs.apply(BOT.id, 'owner', { action: 'answer', card: 'step', values: ['done', 'client'] })
+    return started
+  }
+
+  it('re-posts the waiting connect card on start without re-notifying the bot', async () => {
+    const started = readyForConnect('done')
+    state.lines = []
+    state.rewritten = []
+
+    const reply = await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+
+    expect(reply.run.id).toBe(started.id)
+    expect(reply.run.steps.account?.status).toBe('done')
+    expect(reply.run.steps.client?.status).toBe('done')
+    expect(state.rewritten).toEqual(['connect'])
+    expect(state.lines).toEqual([])
+  })
+
+  it('ignores repeated owner import answers once client is done or skipped and re-posts connect', async () => {
+    for (const clientStatus of ['done', 'skipped'] as const) {
+      if (runs.get(BOT.id)) {
+        runs.apply(BOT.id, 'owner', { action: 'cancel' })
+      }
+      readyForConnect(clientStatus)
+      const before = runs.get(BOT.id)
+      expect(before?.steps.client?.status).toBe(clientStatus)
+      state.lines = []
+      state.rewritten = []
+
+      await answer.handler({ botId: BOT.id, card: 'path', values: ['import'] }, context)
+
+      expect(runs.get(BOT.id)).toEqual(before)
+      expect(state.rewritten).toEqual(['connect'])
+      expect(state.lines).toEqual([])
+    }
+  })
+
+  it('preserves done steps when import is applied while client is still active', () => {
+    runs.apply(BOT.id, 'owner', { action: 'start', mode: 'unchosen', home: 'owner' })
+    runs.apply(BOT.id, 'bot', { action: 'step', step: 'account', status: 'done' })
+    runs.apply(BOT.id, 'bot', { action: 'step', step: 'project', status: 'done' })
+    runs.apply(BOT.id, 'bot', { action: 'step', step: 'client', status: 'active' })
+
+    const updated = runs.apply(BOT.id, 'owner', {
+      action: 'answer',
+      card: 'path',
+      values: ['import']
+    })
+
+    expect(updated.steps.account?.status).toBe('done')
+    expect(updated.steps.project?.status).toBe('done')
+    expect(updated.steps.apis?.status).toBe('skipped')
+    expect(updated.steps.client?.status).toBe('skipped')
+  })
+
+  it('allows automatic import only on a fresh unchosen setup awaiting a key', () => {
+    const fresh: GoogleSetupRun = {
+      id: 'r1',
+      botId: BOT.id,
+      state: 'running',
+      mode: 'unchosen',
+      steps: {},
+      answers: {},
+      startedAt: 1,
+      updatedAt: 1,
+      revision: 1
+    }
+    expect(googleSetupTakesImportPath(fresh)).toBe(true)
+    expect(googleSetupTakesImportPath({ ...fresh, steps: { client: { status: 'done' } } })).toBe(
+      false
+    )
+    expect(googleSetupTakesImportPath({ ...fresh, steps: { client: { status: 'skipped' } } })).toBe(
+      false
+    )
+    expect(
+      googleSetupTakesImportPath({ ...fresh, answers: { path: { values: ['import'], at: 2 } } })
+    ).toBe(false)
+    expect(googleSetupTakesImportPath({ ...fresh, newApp: true })).toBe(false)
+    expect(googleSetupTakesImportPath({ ...fresh, state: 'cancelled' })).toBe(false)
   })
 })

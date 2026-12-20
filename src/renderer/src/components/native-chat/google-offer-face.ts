@@ -1,5 +1,8 @@
 // Which Google Connect card a bot's `--offer google` shows, from the host's Google and the bot's toggle.
-import type { GoogleStatusView } from '../../../../shared/google/google-connect-types'
+import type {
+  GoogleAccountView,
+  GoogleStatusView
+} from '../../../../shared/google/google-connect-types'
 import { googleBotConnectState } from '../../../../shared/google/google-bot-connect-state'
 
 export type GoogleOfferFace =
@@ -39,6 +42,30 @@ export function googleOfferFace(
     defaultAccount: fallback.email,
     reconnect: fallback.status === 'reconnect'
   }
+}
+
+export type GoogleOfferConnectAction =
+  | { kind: 'setup' }
+  | { kind: 'sign-in'; account?: GoogleAccountView }
+
+/** What the offer card's Connect Google button does against a freshly read host state. */
+export function googleOfferConnectAction(
+  google: Pick<GoogleStatusView, 'client' | 'accounts'>,
+  allowed: boolean
+): GoogleOfferConnectAction {
+  const { host } = googleBotConnectState({
+    allowed,
+    client: google.client,
+    accounts: google.accounts
+  })
+  if (host === 'signed-out') {
+    return { kind: 'sign-in' }
+  }
+  if (host === 'reconnect') {
+    const account = google.accounts.find((entry) => entry.status === 'reconnect')
+    return account ? { kind: 'sign-in', account } : { kind: 'sign-in' }
+  }
+  return { kind: 'setup' }
 }
 
 /**

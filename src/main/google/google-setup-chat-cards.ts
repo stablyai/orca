@@ -107,6 +107,12 @@ export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef 
   return googleSetupAwaitsPath(run) ? { ...ref, card: 'path' } : null
 }
 
+/** Whether returning to a running setup should bring a non-path waiting card back to the bottom. */
+export function googleSetupResumesWaitingCard(run: GoogleSetupRun): boolean {
+  const waiting = googleSetupWaitingCard(run)
+  return waiting !== null && waiting.card !== 'path'
+}
+
 // The run revision each run's waiting card was last written again at, so a bot that keeps asking
 // before its owner does anything doesn't fill the chat with copies.
 // Keyed by bot, so it holds one entry per bot rather than one per run ever started.

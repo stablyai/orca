@@ -19,6 +19,7 @@ import { useOwnedSlackSetup } from './slack/slack-setup-request'
 import { openTelegramSetup } from './telegram/TelegramSetupMount'
 import type { Bot } from '../../../../shared/bot-types'
 import { googleBotConnectState } from '../../../../shared/google/google-bot-connect-state'
+import { googleSetupTakesImportPath } from '../../../../shared/google/google-setup-card-view'
 
 const IMessageSetupDialog = lazy(() => import('./imessage/IMessageSetupDialog'))
 const BotLinearSetupDialog = lazy(() =>
@@ -57,6 +58,10 @@ export function useConnectorSetup(bot: Bot): {
     }
     if (connector === 'google') {
       void refreshGoogle(botTarget(bot)).then((view) => {
+        if (view.status === 'failed') {
+          toast.error(view.error)
+          return
+        }
         const host =
           view.status === 'ready'
             ? googleBotConnectState({
@@ -72,7 +77,11 @@ export function useConnectorSetup(bot: Bot): {
         } else {
           // The app is here: only the owner's sign-in is left, on the setup's own sign-in card.
           void startGoogleSetupInChat(bot, 'add-connector')
-            .then(() => answerGoogleSetup(bot, 'path', ['import']))
+            .then((run) =>
+              googleSetupTakesImportPath(run)
+                ? answerGoogleSetup(bot, 'path', ['import'])
+                : undefined
+            )
             .catch((error: unknown) => toast.error(botErrorMessage(error)))
         }
       })

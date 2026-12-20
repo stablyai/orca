@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { GoogleAccountView } from '../../../../shared/google/google-connect-types'
-import { googleOfferFace, googleOfferSignedInAnswer } from './google-offer-face'
+import {
+  googleOfferConnectAction,
+  googleOfferFace,
+  googleOfferSignedInAnswer
+} from './google-offer-face'
 
 const account = (email: string, status: GoogleAccountView['status'] = 'connected') => ({
   email,
@@ -88,5 +92,25 @@ describe('telling the chat which account the card signed in', () => {
     expect(googleOfferSignedInAnswer('side@x.com', answered)).toBe('again')
     expect(googleOfferSignedInAnswer('work@x.com', answered)).toBe('again')
     expect(googleOfferSignedInAnswer('me@x.com', answered)).toBeNull()
+  })
+})
+
+describe('googleOfferConnectAction', () => {
+  it('signs in directly when an app is configured and needs sign-in or reconnect', () => {
+    expect(googleOfferConnectAction({ client, accounts: [] }, false)).toEqual({ kind: 'sign-in' })
+    const stale = account('a@x.com', 'reconnect')
+    expect(googleOfferConnectAction({ client, accounts: [stale] }, false)).toEqual({
+      kind: 'sign-in',
+      account: stale
+    })
+  })
+
+  it('delegates to setup when there is no app or an account is already connected', () => {
+    expect(googleOfferConnectAction({ client: null, accounts: [] }, false)).toEqual({
+      kind: 'setup'
+    })
+    expect(googleOfferConnectAction({ client, accounts: [account('a@x.com')] }, false)).toEqual({
+      kind: 'setup'
+    })
   })
 })

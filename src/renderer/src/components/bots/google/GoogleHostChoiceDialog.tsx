@@ -16,6 +16,10 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
+import {
+  googleSetupAwaitsKey,
+  type GoogleSetupRun
+} from '../../../../../shared/google/google-setup-run'
 import { botErrorMessage } from '../bot-presentation'
 import { importGoogleApp } from './google-connect-client'
 import { answerGoogleSetup, startGoogleSetupInChat } from './setup-cards/google-setup-run-store'
@@ -66,7 +70,7 @@ export function GoogleHostChoiceDialog({
   onOpenChange: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const start = (then?: () => Promise<void>): void => {
+  const start = (then?: (run: GoogleSetupRun) => Promise<void> | undefined): void => {
     onOpenChange(false)
     void startGoogleSetupInChat(bot, 'add-connector')
       .then(then)
@@ -75,7 +79,9 @@ export function GoogleHostChoiceDialog({
   // A team's file skips making the app: the chat's setup carries on from it, as its own Import does.
   const file = useGoogleClientFile(async (text) => {
     await importGoogleApp(botTarget(bot), text)
-    start(() => answerGoogleSetup(bot, 'path', ['import']))
+    start((run) =>
+      googleSetupAwaitsKey(run) ? answerGoogleSetup(bot, 'path', ['import']) : undefined
+    )
   })
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

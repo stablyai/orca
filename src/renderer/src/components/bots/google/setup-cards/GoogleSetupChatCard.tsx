@@ -4,6 +4,7 @@ import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import {
+  googleSetupCardKey,
   isNewestGoogleSetupCard,
   type GoogleSetupCardRef
 } from '../../../../../../shared/google/google-setup-card'
@@ -26,7 +27,10 @@ export function GoogleSetupChatCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const bot = useBots().find((entry) => entry.id === card.botId)
-  const run = useGoogleSetupRun(bot ?? null, card.runId)
+  const run = useGoogleSetupRun(bot ?? null, card.runId, {
+    key: googleSetupCardKey(card),
+    copy: card.copy ?? 0
+  })
   if (!bot || !run) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
   }

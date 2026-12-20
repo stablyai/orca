@@ -104,7 +104,9 @@ export function recordAnswer(
         } else {
           // The team's app is in: only the owner's sign-in is left.
           for (const step of IMPORTED_STEPS) {
-            run.steps[step] = { status: 'skipped', at: now }
+            if (run.steps[step]?.status !== 'done') {
+              run.steps[step] = { status: 'skipped', at: now }
+            }
           }
         }
         break

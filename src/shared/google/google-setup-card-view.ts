@@ -38,6 +38,13 @@ export function googleSetupConnectOpen(run: GoogleSetupRun): boolean {
   return run.steps.connect?.status !== 'done' && googleSetupRunActive(run)
 }
 
+/** Whether a newly started setup run can still take the owner's `import` path answer to skip straight to sign-in. */
+export function googleSetupTakesImportPath(
+  run: Pick<GoogleSetupRun, 'state' | 'mode' | 'newApp' | 'answers' | 'steps'>
+): boolean {
+  return googleSetupAwaitsKey(run) && !run.newApp && !run.answers.path && run.mode === 'unchosen'
+}
+
 /** The services the owner picked on the services card, or null before they answered. */
 export function googleSetupAnsweredServices(run: GoogleSetupRun): GoogleServiceChoice[] | null {
   const values = run.answers.services?.values
