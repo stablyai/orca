@@ -15,6 +15,7 @@ import { cloudBudgetRefusal } from '../budget'
 import { countPersonReopens, setTicketStatusWhileClaimed } from './ticket-status'
 import { usageLimitPause } from './usage-limit'
 import { throughOutage, type Outage } from './through-outage'
+import { flagDroppedResult } from '../sync/dropped-result'
 import { keepUnsent, postNotes } from './unsent'
 import { resumePoint } from './resume-point'
 import { recordCost, stepRecordId } from './step-records'
@@ -52,6 +53,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
   let reopenStopped: RunSession | null = null
   /** Forgets the on-disk copy of a result, once the database has it. */
   let sent = () => {}
+  let dropped = false
   // A run that outlives a short database outage keeps the work its agent already did.
   const online = throughOutage(run.pollMs, () => claimLost || run.isStopping())
 
@@ -134,10 +136,13 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
   }, run.pollMs)
 
   // An agent that may still be alive needs a person even if the ticket was reopened.
-  const finish = (status: Ticket['status'], reason: string) =>
-    held(() =>
+  const finish = async (status: Ticket['status'], reason: string) => {
+    const written = await held(() =>
       setTicketStatusWhileClaimed(context, actor, claim, status, reason, shown && !keepClaim)
     )
+    dropped ||= written === false
+    return written
+  }
 
   const requestFor = (current: Ticket, step: WorkflowStep): RunRequest => ({
     ticket: current,
@@ -267,6 +272,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     clearInterval(heartbeat)
     clearInterval(watch)
     run.reportStarted()
+    await flagDroppedResult(context, actor, claim, 'result', claimLost || dropped)
     if (!claimLost && !keepClaim) {
       // Renewed first: only a live claim can be released.
       await online(() =>
