@@ -22,6 +22,27 @@ import type { MobileNativeChatImageSource } from './visual/mobile-native-chat-im
 
 type Target = { terminal: string; followUpTarget: TerminalFollowUpTarget }
 
+type FollowUpDraft = { text: string; sending?: boolean; notice?: string }
+
+// Keep the workspace's unsent text across tab switches, outside native Chat's offline queue.
+export function useMobileFollowUpDrafts() {
+  const [drafts, setDrafts] = useState(() => new Map<string, FollowUpDraft>())
+  return {
+    drafts,
+    update: (key: string, draft: FollowUpDraft) => {
+      setDrafts((previous) => {
+        const next = new Map(previous)
+        if (draft.text) {
+          next.set(key, draft)
+        } else {
+          next.delete(key)
+        }
+        return next
+      })
+    }
+  }
+}
+
 const readiness = defineHostQuery({
   family: 'terminal.follow-up',
   gcTime: 0,
@@ -43,6 +64,7 @@ const readiness = defineHostQuery({
 })
 
 export function MobileNativeChatFollowUp({
+  followUps,
   tab,
   terminal,
   hostId,
@@ -50,6 +72,7 @@ export function MobileNativeChatFollowUp({
   connected,
   clientId
 }: {
+  followUps: ReturnType<typeof useMobileFollowUpDrafts>
   clientId?: string | null
   tab?: MobileSessionTab | null
   terminal?: string | null
@@ -87,18 +110,21 @@ export function MobileNativeChatFollowUp({
       </View>
     )
   }
+  const key = JSON.stringify([
+    hostId,
+    exec,
+    source.worktreeId,
+    current.id,
+    terminal,
+    incarnationId,
+    agent,
+    sessionId
+  ])
   return (
     <FollowUpField
-      key={JSON.stringify([
-        hostId,
-        exec,
-        source.worktreeId,
-        current.id,
-        terminal,
-        incarnationId,
-        agent,
-        sessionId
-      ])}
+      key={key}
+      draftState={followUps.drafts.get(key)}
+      updateDraft={(draft) => followUps.update(key, draft)}
       {...{ hostId, exec, source, connected, clientId, unavailable }}
       target={{ terminal, followUpTarget: { agent, sessionId, incarnationId } }}
     />
@@ -106,6 +132,8 @@ export function MobileNativeChatFollowUp({
 }
 
 function FollowUpField({
+  draftState,
+  updateDraft,
   hostId,
   exec,
   source,
@@ -114,6 +142,8 @@ function FollowUpField({
   clientId,
   unavailable
 }: {
+  draftState?: FollowUpDraft
+  updateDraft: (draft: FollowUpDraft) => void
   clientId: string
   hostId: string
   exec: ExecutionHostId
@@ -136,9 +166,7 @@ function FollowUpField({
       refetchInterval: 3000
     }
   )
-  const [draft, setDraft] = useState('')
-  const [sending, setSending] = useState(false)
-  const [notice, setNotice] = useState('')
+  const { text: draft = '', sending = false, notice } = draftState ?? {}
   const pending = useRef(false)
   const active = useRef(false)
   const ready = shown && connected && !isError && data === 'ready'
@@ -156,8 +184,7 @@ function FollowUpField({
       return
     }
     pending.current = true
-    setSending(true)
-    setNotice('')
+    updateDraft({ text: draft, sending: true })
     let result: ReturnType<typeof readTerminalSendAcknowledgment> = 'unverifiable'
     try {
       const response = await nativeChatTerminalWrite.request(
@@ -178,22 +205,23 @@ function FollowUpField({
           : 'refused'
     } finally {
       pending.current = false
-      setSending(false)
     }
     if (result === 'accepted') {
-      setDraft('')
+      updateDraft({ text: '' })
     } else {
-      setNotice(
-        result === 'refused'
-          ? t(
-              'session.nativeChatToggleAction.refused',
-              'Not sent. Check the active session and input on your Mac.'
-            )
-          : t(
-              'session.nativeChatToggleAction.unknown',
-              'Delivery unknown. Check the terminal before sending again.'
-            )
-      )
+      updateDraft({
+        text: draft,
+        notice:
+          result === 'refused'
+            ? t(
+                'session.nativeChatToggleAction.refused',
+                'Not sent. Check the active session and input on your Mac.'
+              )
+            : t(
+                'session.nativeChatToggleAction.unknown',
+                'Delivery unknown. Check the terminal before sending again.'
+              )
+      })
     }
     if (result !== 'accepted' && active.current) {
       void refetch()
@@ -229,10 +257,7 @@ function FollowUpField({
           inline
           multiline={false}
           value={draft}
-          onChangeText={(text) => {
-            setDraft(text)
-            setNotice('')
-          }}
+          onChangeText={(text) => updateDraft({ text })}
           editable={ready && !sending}
           placeholder={t('session.nativeChatToggleAction.reply', 'Message this session')}
           sendAccessibilityLabel={t('chat.composer.sendMessage', 'Send message')}

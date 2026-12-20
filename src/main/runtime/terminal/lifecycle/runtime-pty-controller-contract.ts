@@ -164,6 +164,7 @@ export type RuntimePtyController = {
   terminalLimit?(update?: TerminalLimitUpdate): Promise<TerminalLimitStatus | null>
   getAutomaticWorkStatus?(): Promise<AutomaticWorkStatusOutcome>
   resumeAutomaticWork?(preview: AutomaticWorkResumePreview): Promise<AutomaticWorkResumeOutcome>
+  hasPendingHeldInput?(ptyId: string): boolean
   write(ptyId: string, data: string, inputKind: TerminalInputKind): boolean
   /** Three-valued settlement; local providers settle synchronously. */
   writeWithSettlement?(

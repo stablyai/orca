@@ -1,7 +1,7 @@
 import { Activity, memo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { MobileSessionTab } from '../tabs/mobile-session-tabs'
-import { MobileNativeChatFollowUp } from './MobileNativeChatFollowUp'
+import { MobileNativeChatFollowUp, useMobileFollowUpDrafts } from './MobileNativeChatFollowUp'
 import { MobileNativeChatTerminalOutput } from './MobileNativeChatTerminalOutput'
 import { useRouteShown } from '../../navigation/route-shown'
 import {
@@ -28,6 +28,7 @@ export function MobileNativeChatOverlay(
 ): React.JSX.Element | null {
   const shown = props.controller.showNativeChat
   const routeShown = useRouteShown()
+  const followUps = useMobileFollowUpDrafts()
   const [mounted, setMounted] = useState(shown)
   if (shown && !mounted) {
     setMounted(true)
@@ -35,6 +36,7 @@ export function MobileNativeChatOverlay(
   const { terminalOutputHandle, hostId, imageSource } = props
   const footer = props.controller.guardedTerminalChat ? (
     <MobileNativeChatFollowUp
+      followUps={followUps}
       tab={props.activeTab}
       clientId={props.clientId}
       hostId={hostId}

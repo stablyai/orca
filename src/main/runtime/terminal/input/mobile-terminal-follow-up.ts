@@ -4,17 +4,15 @@ import { isPtyActivelyTyping } from '../wait/terminal-delivery-hold'
 import { isCurrentCommandReport, isShellInFront } from './terminal-command-paint-record'
 import { selectLatestAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { wrapTerminalBracketedPasteText } from '../../../../shared/terminal/input/terminal-bracketed-paste-text'
-import { isCompleteAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import type { TerminalFollowUpTarget } from '../../../../shared/rpc-contract/terminal/terminal-handle-params'
 
 export abstract class OrcaRuntimeWithMobileFollowUp extends OrcaRuntimeWithCreateAgentPromptRenderGate {
-  async mobileFollowUpState(
-    handle: string,
-    target: TerminalFollowUpTarget,
-    submittedText?: string
-  ) {
+  async mobileFollowUpState(handle: string, target: TerminalFollowUpTarget) {
     const { ptyId, processIncarnation } = this.getTerminalPromptRequestBinding(handle)
-    if (processIncarnation !== target.incarnationId) {
+    if (
+      processIncarnation !== target.incarnationId ||
+      this.getPtyWriteHostPlatform(ptyId) === 'win32'
+    ) {
       return 'unavailable'
     }
     const status = await this.getTerminalAgentStatus(handle)
@@ -51,6 +49,7 @@ export abstract class OrcaRuntimeWithMobileFollowUp extends OrcaRuntimeWithCreat
       return 'unavailable'
     }
     if (
+      this.ptyController?.hasPendingHeldInput?.(ptyId) !== false ||
       this.getDriver(ptyId).kind === 'mobile' ||
       this.isPtyAwaitingUserInput(ptyId) ||
       row.state === 'blocked' ||
@@ -62,16 +61,6 @@ export abstract class OrcaRuntimeWithMobileFollowUp extends OrcaRuntimeWithCreat
     if (typed === null || this.headlessTerminals.get(ptyId)?.emulator.isSynchronizedOutput) {
       return 'unavailable'
     }
-    if (submittedText !== undefined) {
-      const cols = this.getTerminalSize(ptyId)?.cols
-      return isCompleteAgentPromptDraft(
-        typed,
-        submittedText,
-        target.agent === 'claude' && cols ? cols - 4 : undefined
-      )
-        ? 'ready'
-        : 'draft'
-    }
     return typed || isPtyActivelyTyping(this.terminalRunFacts, ptyId) ? 'draft' : 'ready'
   }
 
@@ -82,13 +71,13 @@ export abstract class OrcaRuntimeWithMobileFollowUp extends OrcaRuntimeWithCreat
     signal?: AbortSignal
   ) {
     const { ptyId, generation } = this.getTerminalPromptRequestBinding(handle)
-    const text = wrapTerminalBracketedPasteText(message)
+    // One bounded PTY write keeps desktop keystrokes out of the gap between paste and Enter.
+    const text = `${wrapTerminalBracketedPasteText(message)}\r`
     return this.serializeAgentPromptSubmission(ptyId, generation, signal, async () => {
-      let pasted = false
-      let revision = this.terminalRunFacts.readTypedInputRevision(ptyId)
+      const revision = this.terminalRunFacts.readTypedInputRevision(ptyId)
       return this.sendTerminal(
         handle,
-        { text, enter: true },
+        { text },
         {
           inputKind: 'driving',
           inputSource: 'mobile',
@@ -96,21 +85,23 @@ export abstract class OrcaRuntimeWithMobileFollowUp extends OrcaRuntimeWithCreat
           requireWriteSettlement: true,
           signal,
           beforeWrite: async (id, bytes) => {
-            // Guard both halves of the existing paste/Enter writer. Never clear the Mac composer.
             if (
               id !== ptyId ||
-              bytes !== (pasted ? '\r' : text) ||
-              (await this.mobileFollowUpState(handle, target, pasted ? message : undefined)) !==
-                'ready' ||
-              signal?.aborted ||
-              revision !== this.terminalRunFacts.readTypedInputRevision(ptyId)
+              bytes !== text ||
+              (await this.mobileFollowUpState(handle, target)) !== 'ready'
             ) {
               throw new Error('terminal_guard_not_writable')
             }
           },
-          afterWrite: () => {
-            pasted = true
-            revision = this.terminalRunFacts.readTypedInputRevision(ptyId)
+          reserveWrite: () => {
+            // Synchronous with provider handoff. Never queue an approved send behind a window move.
+            if (
+              signal?.aborted ||
+              revision !== this.terminalRunFacts.readTypedInputRevision(ptyId) ||
+              this.ptyController?.hasPendingHeldInput?.(ptyId) !== false
+            ) {
+              throw new Error('terminal_guard_not_writable')
+            }
           }
         }
       )

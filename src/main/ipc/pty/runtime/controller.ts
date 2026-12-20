@@ -137,6 +137,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       await awaitLocalPtyStartup(null)
       return resumeLocalAutomaticWork(getLocalPtyProvider(), preview)
     },
+    hasPendingHeldInput: (ptyId) => deps.pendingHeldInputWriteByPty?.has(ptyId) ?? false,
     write: (ptyId, data, inputKind) => writePtyFromRuntimeController(deps, ptyId, data, inputKind),
     writeWithSettlement: (ptyId, data, inputKind) =>
       writePtyFromRuntimeController(deps, ptyId, data, inputKind, { waitForSettlement: true }),
