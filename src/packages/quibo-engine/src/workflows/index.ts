@@ -24,7 +24,8 @@ const workflowSchema = z.object({
   name: nameSchema,
   steps: z.array(z.strictObject({ name: nameSchema, needsApproval: z.boolean() })),
   runner: runnerRuleSchema,
-  requiredSecrets: z.array(nameSchema).transform((names) => [...new Set(names)])
+  requiredSecrets: z.array(nameSchema).transform((names) => [...new Set(names)]),
+  disabled: z.boolean().optional()
 })
 
 const DEFAULT_RULE: RunnerRule = { kind: 'local-only' }
@@ -34,6 +35,7 @@ type WorkflowRow = {
   steps: Workflow['steps']
   runner: RunnerRule
   required_secrets: string[]
+  disabled: boolean
 }
 
 type MachineRow = {
@@ -50,7 +52,8 @@ const toWorkflow = (row: WorkflowRow): Workflow => ({
   name: row.name,
   steps: row.steps,
   runner: row.runner,
-  requiredSecrets: row.required_secrets
+  requiredSecrets: row.required_secrets,
+  disabled: row.disabled
 })
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -111,24 +114,29 @@ export function createWorkflowService(context: EngineContext): WorkflowService {
       const workflow = parse(workflowSchema, input)
       return context.db.transaction(async (tx) => {
         await requireMachine(tx, workflow.runner)
-        await tx.query(
-          `INSERT INTO workflows (name, steps, runner, required_secrets) VALUES ($1, $2, $3, $4)
+        const [row] = await tx.query<WorkflowRow>(
+          `INSERT INTO workflows (name, steps, runner, required_secrets, disabled)
+           VALUES ($1, $2, $3, $4, coalesce($5::boolean, false))
            ON CONFLICT (name) DO UPDATE SET steps = excluded.steps, runner = excluded.runner,
-             required_secrets = excluded.required_secrets`,
+             required_secrets = excluded.required_secrets,
+             disabled = coalesce($5::boolean, workflows.disabled)
+           RETURNING *`,
           [
             workflow.name,
             JSON.stringify(workflow.steps),
             JSON.stringify(workflow.runner),
-            workflow.requiredSecrets
+            workflow.requiredSecrets,
+            workflow.disabled ?? null
           ]
         )
+        const saved = toWorkflow(row)
         await context.events.append(tx, {
           ticketId: null,
           author: actor,
           type: 'workflow-saved',
-          data: { workflow }
+          data: { workflow: saved }
         })
-        return workflow
+        return saved
       })
     },
 
@@ -162,6 +170,9 @@ export function createWorkflowService(context: EngineContext): WorkflowService {
 
     eligibility: async (_actor, ticket, machine) => {
       const workflow = ticket.workflowName ? await get(ticket.workflowName) : undefined
+      if (workflow?.disabled) {
+        return { kind: 'waiting', reason: `Workflow ${workflow.name} is disabled` }
+      }
       const [override] = await context.db.query<{ runner: RunnerRule }>(
         'SELECT runner FROM ticket_overrides WHERE ticket_id = $1',
         [ticket.id]

@@ -5,6 +5,7 @@ export type WorkflowView = {
   steps: { name: string; needsApproval: boolean }[]
   runner: { kind: RunnerKind; machineId?: string }
   requiredSecrets: string[]
+  disabled?: boolean
 }
 
 export type WorkflowsView = {

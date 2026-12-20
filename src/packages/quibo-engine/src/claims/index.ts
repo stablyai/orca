@@ -65,8 +65,8 @@ export function createClaimService(
       }
       return context.db.transaction(async (tx) => {
         // The ticket row serialises claimers, including while no claim row exists.
-        const [ticket] = await tx.query<{ status: string }>(
-          'SELECT status FROM tickets WHERE id = $1 FOR UPDATE',
+        const [ticket] = await tx.query<{ status: string; workflow_name: string | null }>(
+          'SELECT status, workflow_name FROM tickets WHERE id = $1 FOR UPDATE',
           [ticketId]
         )
         if (!ticket) {
@@ -74,6 +74,12 @@ export function createClaimService(
         }
         if (['stopping', 'done', 'cancelled'].includes(ticket.status)) {
           throw new EngineError('invalid', `A ${ticket.status} ticket cannot be claimed`)
+        }
+        const disabled = await tx.query('SELECT 1 FROM workflows WHERE name = $1 AND disabled', [
+          ticket.workflow_name
+        ])
+        if (disabled.length > 0) {
+          throw new EngineError('invalid', `Workflow ${ticket.workflow_name} is disabled`)
         }
         const [machine] = await tx.query<{ run_agents: boolean }>(
           'SELECT run_agents FROM machines WHERE id = $1',

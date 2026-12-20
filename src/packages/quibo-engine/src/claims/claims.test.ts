@@ -13,6 +13,7 @@ import {
   createTemporaryDatabase,
   type TemporaryDatabase
 } from '../db/__fixtures__/temporary-database'
+import { createWorkflowService } from '../workflows'
 import { createClaimService } from '.'
 
 const machine = (id: string): Actor => ({
@@ -94,5 +95,17 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims', () => {
 
     await claims.release(machine('b'), next)
     expect((await claims.claim(machine('a'), 't', 'a'))?.claimNumber).toBe(3)
+  })
+
+  it('refuses a disabled workflow, also after a save that omits the flag', async () => {
+    const owner: Actor = { kind: 'person', memberId: 'owner', machineId: null, role: 'owner' }
+    const context = { db: temp.db, events, clock: { now: () => new Date(time) } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: save reads only these three
+    const workflows = createWorkflowService(context as unknown as EngineContext)
+    const workflow = { name: 'w', steps: [], runner: { kind: 'any' as const }, requiredSecrets: [] }
+    await workflows.save(owner, { ...workflow, disabled: true })
+    await workflows.save(owner, workflow)
+    await temp.db.query(`UPDATE tickets SET workflow_name = 'w' WHERE id = 't'`)
+    await expect(service(temp.db).claim(machine('a'), 't', 'a')).rejects.toThrow('disabled')
   })
 })
