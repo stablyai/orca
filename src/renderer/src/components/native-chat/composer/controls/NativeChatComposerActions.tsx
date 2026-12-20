@@ -23,6 +23,7 @@ import { NativeChatComposerPermissionPicker } from '../../session/options/contro
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
+import { NativeChatScreenshotButton } from './NativeChatScreenshotButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
@@ -52,6 +53,9 @@ export type NativeChatComposerActionsProps = {
   isDictating: boolean
   isDictationHoldMode: boolean
   onAttach: () => void
+  onScreenshot?: () => void
+  screenshotDisabled?: boolean
+  isCapturingScreenshot?: boolean
   onDictationToggle: () => void
   onDictationHoldStart: () => void
   onDictationHoldEnd: () => void
@@ -73,7 +77,7 @@ export type NativeChatComposerActionsProps = {
   contextUsage?: NativeChatContextUsageSummary | null
   /** The chat's agent, whose permission modes the picker describes. */
   agent?: string
-  /** A launch prompt: Attach and dictation are its only controls; launching is the panel's. */
+  /** A launch prompt: attachment controls and dictation are its only controls; launching is the panel's. */
   launchPrompt?: boolean
 }
 
@@ -94,6 +98,9 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   isDictating,
   isDictationHoldMode,
   onAttach,
+  onScreenshot,
+  screenshotDisabled = false,
+  isCapturingScreenshot = false,
   onDictationToggle,
   onDictationHoldStart,
   onDictationHoldEnd,
@@ -210,6 +217,13 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   )
 
   const attach = <NativeChatAttachButton disabled={attachDisabled} onAttach={onAttach} />
+  const screenshot = onScreenshot ? (
+    <NativeChatScreenshotButton
+      disabled={screenshotDisabled}
+      capturing={isCapturingScreenshot}
+      onScreenshot={onScreenshot}
+    />
+  ) : null
   const dictation = (
     <NativeChatDictationButton
       disabled={dictationDisabled}
@@ -224,6 +238,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     return (
       <div className="flex items-center text-muted-foreground">
         {attach}
+        {screenshot}
         {dictation}
       </div>
     )
@@ -231,6 +246,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
 
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
+    ...(screenshot ? [{ id: 'screenshot', priority: 6, content: screenshot }] : []),
     ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
     {
       id: 'permissions',
