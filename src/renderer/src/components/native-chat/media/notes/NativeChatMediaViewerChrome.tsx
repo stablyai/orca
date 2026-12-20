@@ -13,9 +13,10 @@ import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-key
 
 /** Floating dock anchored below the image (clamped to the stage bottom): step, zoom, Annotate/Done, Notes, Copy, and Download. */
 export function NativeChatMediaViewerDock({
-  title,
+  downloadName,
   src,
   panZoom,
+  inVideoTab = false,
   annotating,
   canAnnotate,
   panelHidden,
@@ -34,8 +35,9 @@ export function NativeChatMediaViewerDock({
   transport = null,
   notice
 }: {
-  title: string
+  downloadName: string
   src: string | null
+  inVideoTab?: boolean
   panZoom: PanZoomViewport
   annotating: boolean
   canAnnotate: boolean
@@ -90,11 +92,12 @@ export function NativeChatMediaViewerDock({
       action: panZoom.isFitted ? zoomInLabel : fitLabel
     }
   )
-  const annotateLabel = annotating
-    ? t('components.native-chat.notes.done', 'Done')
-    : canAnnotate && notice && !transport
-      ? t('components.native-chat.notes.title', 'Notes')
-      : t('components.native-chat.notes.annotate', 'Annotate')
+  const annotateLabel =
+    annotating && !inVideoTab
+      ? t('components.native-chat.notes.done', 'Done')
+      : !inVideoTab && canAnnotate && notice && !transport
+        ? t('components.native-chat.notes.title', 'Notes')
+        : t('components.native-chat.notes.annotate', 'Annotate')
 
   const dockMargin = aboveSheet ? '0.75rem' : '1rem'
   const followsPicture = notice === undefined
@@ -199,25 +202,27 @@ export function NativeChatMediaViewerDock({
             </Button>
           </>
         ) : null}
-        <Button
-          type="button"
-          variant="media-dock-ghost"
-          size="toolbar"
-          disabled={!canToggleZoom && !zoomLockedReason}
-          aria-disabled={zoomLockedReason ? true : undefined}
-          aria-label={zoomActionLabel}
-          title={zoomLockedReason ?? zoomActionLabel}
-          onClick={() => !zoomLockedReason && toggleZoom()}
-        >
-          {zoomClickZoomsIn ? (
-            <ZoomIn aria-hidden className="size-3.5" />
-          ) : (
-            <ZoomOut aria-hidden className="size-3.5" />
-          )}
-          <span aria-live="polite" className="min-w-7 text-center tabular-nums">
-            {zoomLabel}
-          </span>
-        </Button>
+        {inVideoTab && annotating ? null : (
+          <Button
+            type="button"
+            variant="media-dock-ghost"
+            size="toolbar"
+            disabled={!canToggleZoom && !zoomLockedReason}
+            aria-disabled={zoomLockedReason ? true : undefined}
+            aria-label={zoomActionLabel}
+            title={zoomLockedReason ?? zoomActionLabel}
+            onClick={() => !zoomLockedReason && toggleZoom()}
+          >
+            {zoomClickZoomsIn ? (
+              <ZoomIn aria-hidden className="size-3.5" />
+            ) : (
+              <ZoomOut aria-hidden className="size-3.5" />
+            )}
+            <span aria-live="polite" className="min-w-7 text-center tabular-nums">
+              {zoomLabel}
+            </span>
+          </Button>
+        )}
         {annotateHidden ? null : (
           <Button
             type="button"
@@ -253,12 +258,14 @@ export function NativeChatMediaViewerDock({
             <span className="tabular-nums">{noteCount}</span>
           </Button>
         ) : null}
-        <NativeChatMediaViewerFileActions
-          title={title}
-          src={src}
-          onOpenInEditor={onOpenInEditor}
-          noteCount={noteCount}
-        />
+        {!inVideoTab && (
+          <NativeChatMediaViewerFileActions
+            downloadName={downloadName}
+            src={src}
+            onOpenInEditor={onOpenInEditor}
+            noteCount={noteCount}
+          />
+        )}
       </div>
     </div>
   )

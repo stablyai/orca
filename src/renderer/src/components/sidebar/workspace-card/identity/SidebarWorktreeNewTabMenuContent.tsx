@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef } from 'react'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { NewTabMenuContent } from '@/components/tab-bar/menu-fit/NewTabMenuContent'
-import { TabBarNewTabMenuBody } from '@/components/tab-bar/create-menu/TabBarNewTabMenuBody'
+import { TabBarNewTabMenuBody } from '@/components/tab-bar/create-menu/TabBarNewTabMenuContent'
 import type { TabBarCreateMenuShell } from '@/components/tab-bar/create-menu/use-tab-bar-create-menu-shell'
 import { useTabBarRuntimeModel } from '@/components/tab-bar/model/use-tab-bar-runtime-model'
 import { useTabGroupCreationCommands } from '@/components/tab-group/workspace-model/useTabGroupCreationCommands'
@@ -191,9 +191,12 @@ export function SidebarWorktreeNewTabMenuContent({
       className="w-72 max-w-[calc(100vw-1rem)]"
       onClick={(event) => event.stopPropagation()}
       onCloseAutoFocus={(event) => {
-        const dismissedByEscape = dismissedByEscapeRef.current
+        // Why: Radix would restore focus to the card's "+" and steal it from the new tab; Escape mounts nothing.
+        if (!dismissedByEscapeRef.current) {
+          event.preventDefault()
+        }
         dismissedByEscapeRef.current = false
-        createMenu.handleNewTabMenuCloseAutoFocus(event, dismissedByEscape)
+        createMenu.runPendingNewTabMenuFocusAfterClose()
         advanceAgentSessionsTourPastNewTab()
       }}
     >

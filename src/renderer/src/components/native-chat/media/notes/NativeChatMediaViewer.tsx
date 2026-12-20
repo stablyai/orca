@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { usePanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { useNativeChatImageFrame, useNotedImage } from '../images/native-chat-image-original'
 import { copyableNativeChatImageSrc } from '../images/native-chat-image-copy'
+import { imageDownloadName } from '../images/native-chat-image-download'
 import { nativeChatMediaViewerFit } from './native-chat-media-viewer-insets'
 import { NativeChatMediaViewerPicture } from './NativeChatMediaViewerPicture'
 import {
@@ -100,6 +101,7 @@ function ViewerBody({
   onRetryImage,
   onImageRejected,
   title,
+  source,
   opener,
   initialNotes: notes,
   offset = 0,
@@ -191,7 +193,7 @@ function ViewerBody({
   const notice = panelShown ? undefined : placementReason
   // Focus stays on the viewport for keyboard pan, zoom, stepping, and Escape.
   const focusMedia = useCallback(() => viewportRef.current?.focus({ preventScroll: true }), [])
-  const { close, resumeClose, saveAndReturn } = useNativeChatNotesDelivery({
+  const { close, resumeClose, saveAndReturn, sendNotes } = useNativeChatNotesDelivery({
     opener,
     videoTab,
     loaded,
@@ -311,6 +313,8 @@ function ViewerBody({
       <NativeChatMediaViewerTopBar
         title={title}
         videoContext={videoContext}
+        videoTab={videoTab}
+        sendNotes={sendNotes}
         retryImage={failed ? onRetryImage : undefined}
         editor={editor}
         onClose={videoContext ? saveAndReturn : () => void close()}
@@ -368,9 +372,7 @@ function ViewerBody({
             annotating={placing}
             onPlace={onPlace}
             onOpenNote={(id) => {
-              if (canAnnotate) {
-                setAnnotating(true)
-              }
+              setAnnotating((wanted) => wanted || canAnnotate)
               setPanelHidden(false)
               editor.open(id)
             }}
@@ -381,9 +383,10 @@ function ViewerBody({
           />
         </div>
         <NativeChatMediaViewerDock
-          title={title}
+          downloadName={imageDownloadName(title, source)}
           src={hasUsableOriginal ? originalSrc : null}
           panZoom={panZoom}
+          inVideoTab={!!videoTab}
           annotating={annotating}
           canAnnotate={canAnnotate}
           panelHidden={annotating && panelHidden}

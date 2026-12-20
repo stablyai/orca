@@ -607,7 +607,10 @@
       "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。",
       "verifyGoogleAccount": "驗證 Google 帳戶",
       "googleVerificationHelp": "Google 驗證說明",
-      "harnessSwitched": "已從 {{from}} 切換為 {{to}}"
+      "harnessSwitched": "已從 {{from}} 切換為 {{to}}",
+      "changedFromCli": "已從命令列變更 · {{when}}",
+      "changedInChat": "已在此聊天中變更 · {{when}}",
+      "changedAt": "已變更 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗於",
@@ -934,7 +937,19 @@
       "serverBusyRetryingInAttempts": "伺服器忙碌 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）",
       "serverBusyRetryingIn": "伺服器忙碌 · {{duration}} 後重試",
       "serverBusyRetryingAttempts": "伺服器忙碌 · 正在重試（{{attempt}}/{{maxAttempts}}）",
-      "serverBusyRetrying": "伺服器忙碌 · 正在重試"
+      "serverBusyRetrying": "伺服器忙碌 · 正在重試",
+      "connectionProblemRetryingInAttempts": "連線問題 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）",
+      "connectionProblemRetryingIn": "連線問題 · {{duration}} 後重試",
+      "connectionProblemRetryingAttempts": "連線問題 · 正在重試（{{attempt}}/{{maxAttempts}}）",
+      "connectionProblemRetrying": "連線問題 · 正在重試",
+      "temporaryErrorRetryingInAttempts": "暫時性錯誤 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）",
+      "temporaryErrorRetryingIn": "暫時性錯誤 · {{duration}} 後重試",
+      "temporaryErrorRetryingAttempts": "暫時性錯誤 · 正在重試（{{attempt}}/{{maxAttempts}}）",
+      "temporaryErrorRetrying": "暫時性錯誤 · 正在重試",
+      "temporaryErrorWithHttpStatusRetryingInAttempts": "暫時性錯誤 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
+      "temporaryErrorWithHttpStatusRetryingIn": "暫時性錯誤 · {{duration}} 後重試（HTTP {{httpStatus}}）",
+      "temporaryErrorWithHttpStatusRetryingAttempts": "暫時性錯誤 · 正在重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
+      "temporaryErrorWithHttpStatusRetrying": "暫時性錯誤 · 正在重試（HTTP {{httpStatus}}）"
     },
     "usageLimit": {
       "reached": "{{agent}} 已達用量上限。",
@@ -1619,6 +1634,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "下一則訊息將使用 {{agent}}",
+      "viaCli": "透過 CLI",
       "queuedMessageSwitchesTo": "佇列中的訊息會切換至 {{agent}}",
       "currentAgent": "目前",
       "pillLabelWithModel": "下一則訊息將切換至 {{agent}}，{{model}}",
@@ -2814,7 +2830,6 @@
       "add": "新增"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} 無法在行動版使用",
       "loadFolderFailed": "無法載入資料夾",
       "loadedOfTotal": "{{loaded}} / {{total}}",
       "loading": "載入中…",
@@ -3139,11 +3154,22 @@
     "start": {
       "title": "新建",
       "sideChatWith": "開始旁支聊天",
-      "allBots": "所有 bots"
+      "allBots": "所有 bots",
+      "search": "搜尋",
+      "noBots": "沒有機器人"
     },
     "more": {
       "tasksNeedsComputer": "請先連線電腦，才能查看其任務",
-      "settings": "設定"
+      "settings": "設定",
+      "artifacts": "成品",
+      "artifactsOn": "選擇開啟成品的主機",
+      "alwaysFirst": "固定在最前",
+      "artifactsNeedsComputer": "請先連線支援成品的電腦，才能查看成品",
+      "hostsChanged": "已連線的電腦有變動。請再試一次。",
+      "inMore": "在「更多」中",
+      "reorderExplainer": "拖曳以調整順序。前 3 項會顯示在分頁列中。",
+      "saveFailed": "無法儲存分頁順序，已還原先前的順序。",
+      "resetOrder": "重設"
     }
   },
   "hooks": {
@@ -3625,8 +3651,8 @@
       "mergedHint": "此 PR 已合併",
       "mergedLabel": "已合併",
       "methodMerge": "建立合併提交",
-      "methodRebase": "變基並合併",
-      "methodSquash": "壓縮並合併",
+      "methodRebase": "Rebase 合併",
+      "methodSquash": "Squash 合併",
       "queueStackMessage": "GitHub 會將此 PR 及其下方的每個 PR 新增至合併佇列。",
       "queueThrough_one": "排入佇列到 #{{number}} 為止 · {{count}} 個 PR",
       "queueThrough_other": "排入佇列到 #{{number}} 為止 · {{count}} 個 PR",
@@ -5216,7 +5242,7 @@
   },
   "sourceControl": {
     "actionSheetRunners": {
-      "noBaseBranch": "沒有可供變基的基底分支"
+      "noBaseBranch": "沒有可供重定基底的基底分支"
     },
     "actions": {
       "checkingReviewStatus": "正在檢查審查狀態。",
@@ -5306,10 +5332,10 @@
     "conflictAbort": {
       "abortMerge": "中止合併",
       "abortOperation": "中止 {{operation}}",
-      "confirmRebaseTitle": "要中止變基嗎？",
+      "confirmRebaseTitle": "要中止重定基底嗎？",
       "confirmMergeTitle": "要中止合併嗎？",
       "confirmMessage": "分支會回到先前的狀態，已完成的衝突解決結果將會遺失。",
-      "abortRebase": "中止變基",
+      "abortRebase": "中止重定基底",
       "aborting": "正在中止…"
     },
     "content": {
@@ -5568,11 +5594,11 @@
       "pushAndSetUpstream": "推送此分支，並視需要設定上游分支",
       "pushMayNeedSync": "推送本機提交；git 可能要求先同步",
       "pushToLinkedReview": "將更新推送到已連結的審查分支",
-      "rebaseChooseRemoteBase": "選擇要作為變基基準的遠端分支",
-      "rebaseDirtyHint": "嘗試變基；git 可能要求先提交或儲藏本機變更",
-      "rebaseFromBase": "以基準分支進行變基",
-      "rebaseFromNamedBase": "以 {{baseRef}} 為基準進行變基",
-      "rebaseWithLatestFrom": "使用 {{baseRef}} 的最新提交，對目前分支進行變基",
+      "rebaseChooseRemoteBase": "選擇要用來重定基底的遠端分支",
+      "rebaseDirtyHint": "嘗試重定基底；git 可能要求先提交或儲藏本機變更",
+      "rebaseFromBase": "以基準分支重定基底",
+      "rebaseFromNamedBase": "以 {{baseRef}} 為基準重定基底",
+      "rebaseWithLatestFrom": "使用 {{baseRef}} 的最新提交，對目前分支重定基底",
       "statusUpToDate": "已是最新",
       "statusSetsUpstream": "設定上游",
       "statusNotPublished": "未發布",
@@ -5759,7 +5785,7 @@
     },
     "changesHeader": {
       "merging": "合併中",
-      "rebasing": "變基中",
+      "rebasing": "重定基底中",
       "cherryPicking": "揀選中",
       "notPublished": "未發布",
       "notPushed": "{{count}} 筆未推送",
@@ -5780,7 +5806,8 @@
       "versusBase": "對比 {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... 差異內容已截斷以供行動版預覽 ..."
+      "truncatedPreview": "... 差異內容已截斷以供行動版預覽 ...",
+      "noFinalNewline": "檔案結尾沒有換行符號"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "無法載入工作記錄",
@@ -5798,11 +5825,11 @@
   "tasks": {
     "hostedMerge": {
       "confirmGitHubMerge": "要合併 PR #{{number}} 嗎？",
-      "confirmGitHubSquash": "要將 PR #{{number}} 的提交壓縮後合併嗎？",
-      "confirmGitHubRebase": "要將 PR #{{number}} 變基後合併嗎？",
+      "confirmGitHubSquash": "要 Squash 合併 PR #{{number}} 嗎？",
+      "confirmGitHubRebase": "要 Rebase 合併 PR #{{number}} 嗎？",
       "confirmGitLabMerge": "要合併合併請求 #{{number}} 嗎？",
-      "confirmGitLabSquash": "要將合併請求 #{{number}} 的提交壓縮後合併嗎？",
-      "confirmGitLabRebase": "要將合併請求 #{{number}} 變基後合併嗎？"
+      "confirmGitLabSquash": "要對合併請求 #{{number}} 執行 Squash 合併嗎？",
+      "confirmGitLabRebase": "要對合併請求 #{{number}} 執行 Rebase 合併嗎？"
     },
     "pagination": {
       "pageUnreachable": "第 {{page}} 頁超出 GitHub 搜尋可傳回的範圍。",
@@ -6875,6 +6902,7 @@
       },
       "wslDistroStopped": "WSL 發行版 {{distro}} 已停止，因此這次排程執行沒有啟動它。請啟動該發行版或使用「立即執行」；它執行期間，之後的排程會照常進行。",
       "wslBridgeOffline": "從 Windows 開啟的 {{distro}} 專案已離線。請將它們移到 {{distro}} 主機，或從 Orca 中移除。",
+      "wslBridgeOfflineDrive": "透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
       "botsOff": "設定中已關閉機器人，因此 Orca 略過了這次執行。",
       "botsOffByTeam": "你的團隊已關閉機器人，因此 Orca 略過了這次執行。",
       "botMissing": "執行這個自動化的機器人已不存在。",
@@ -10229,6 +10257,40 @@
       "unread": "未讀"
     }
   },
+  "artifacts": {
+    "checkFailed": "無法檢查成品分享狀態。請再試一次以檢查這台電腦。",
+    "openError": "無法開啟連結",
+    "back": "返回成品",
+    "phone": "使用手機版面",
+    "desktop": "使用電腦版面",
+    "browser": "在瀏覽器中開啟",
+    "previewError": "無法預覽",
+    "previewHint": "請檢查連線，或在瀏覽器中開啟連結。",
+    "retry": "再試一次",
+    "previewLoading": "正在開啟成品…",
+    "results": "搜尋結果",
+    "today": "今天",
+    "week": "過去 7 天",
+    "older": "更早",
+    "close": "關閉成品",
+    "refresh": "重新整理成品",
+    "search": "搜尋成品",
+    "loading": "正在載入成品…",
+    "signIn": "請在電腦上登入",
+    "error": "無法載入成品",
+    "disabled": "這台電腦已關閉成品分享。",
+    "unconfigured": "這台電腦尚未設定成品功能。",
+    "signInHint": "請在 {{host}} 上登入 Orca，然後再試一次。",
+    "noResults": "已載入的成品中沒有符合項目",
+    "clear": "清除搜尋",
+    "empty": "尚無成品",
+    "emptyHint": "你從 Orca 發佈的 HTML 和 Markdown 檔案會顯示在這裡。",
+    "retryMore": "重試載入更多",
+    "more": "載入更多成品",
+    "expired": "連結已過期",
+    "offline": "電腦已中斷連線",
+    "reconnect": "請重新連線電腦，才能查看其成品。"
+  },
   "homeSessions": {
     "search": "搜尋工作階段",
     "noMatches": "沒有符合「{{query}}」的工作階段",
@@ -10252,5 +10314,18 @@
     "clearFilters": "清除篩選",
     "emptyBody": "建立工作區後會顯示在這裡。",
     "search": "搜尋工作區"
+  },
+  "crashReport": {
+    "sent": "已傳送當機報告。",
+    "uiErrorTitle": "Orca 遇到可復原的介面錯誤",
+    "closedTitle": "Orca 意外關閉",
+    "uiErrorDescription": "傳送保護隱私的診斷報告，協助我們了解發生錯誤的介面。",
+    "closedSummary": "傳送保護隱私的報告，協助我們修正問題。",
+    "uiErrorNotesPlaceholder": "選填：介面發生此錯誤前，正在進行什麼操作？",
+    "closedNotesQuestion": "你當時在做什麼？（選填）",
+    "notSent": "當機報告未傳送。請檢查網路連線，然後重試。",
+    "details": "詳情",
+    "sendReport": "傳送報告",
+    "dontSend": "不要傳送"
   }
 }

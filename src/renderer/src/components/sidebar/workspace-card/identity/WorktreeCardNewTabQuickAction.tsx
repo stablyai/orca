@@ -36,7 +36,7 @@ export function WorktreeCardNewTabQuickAction({
     detailsHoverControl
   } = card
   const { setNewTabMenuOpen: reportNewTabMenuOpen } = detailsHoverControl
-  const createMenu = useTabBarCreateMenuShell(worktree.id)
+  const createMenu = useTabBarCreateMenuShell()
   const {
     newTabMenuOpen,
     setNewTabMenuOpen: setCreateMenuOpen,

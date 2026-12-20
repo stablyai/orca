@@ -263,7 +263,8 @@ export function useMobileHomeData() {
     agentList,
     autoConnectHostIds,
     hostAttempts,
-    unreachableHosts
+    unreachableHosts,
+    hostCatalogLoaded
   )
   const bots = useHomeBots({
     homeHosts,

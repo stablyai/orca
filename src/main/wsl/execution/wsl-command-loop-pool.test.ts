@@ -23,7 +23,7 @@ function loopChild(kind: LoopKind, marker: string): ChildProcessWithoutNullStrea
     return spawn('sh', ['-c', WSL_COMMAND_LOOP_SCRIPT, WSL_COMMAND_LOOP_ARGV0, marker])
   }
   return kind === 'silent'
-    ? spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])
+    ? spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'])
     : spawn('sh', ['-c', 'exit 98'])
 }
 
