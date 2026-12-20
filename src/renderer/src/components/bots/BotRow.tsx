@@ -1,3 +1,7 @@
+import { BotTileMenuItems } from './BotTileMenuItems'
+import { useBotTileState } from './bot-tile-state'
+import { botTileLeaves } from '../../../../shared/bots/bot-tile-layout'
+import { Columns2 } from 'lucide-react'
 import React, { useEffect, useId } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
@@ -84,6 +88,11 @@ export function BotRow({
   onBeginRenameConsumed,
   selection
 }: BotRowProps): React.JSX.Element {
+  const tiles = useBotTileState()
+  const inSplit =
+    !isActive &&
+    botTileLeaves(tiles.root).length > 1 &&
+    botTileLeaves(tiles.root).some((leaf) => leaf.botId === bot.id && leaf.hostId === bot.hostId)
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -131,6 +140,8 @@ export function BotRow({
         windowBadge={
           isMarker && windowMarkerKey ? (
             <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" />
+          ) : inSplit ? (
+            <Columns2 className="size-3 text-muted-foreground" aria-label="Visible in split" />
           ) : null
         }
         windowMarkerKey={windowMarkerKey}
@@ -213,12 +224,15 @@ export function BotRow({
           />
         )}
         menuHeader={
-          <BotRowWindowMenuItems
-            bot={bot}
-            home={home}
-            windowKey={windowMarkerKey}
-            offline={offline}
-          />
+          <>
+            <BotTileMenuItems bot={bot} />
+            <BotRowWindowMenuItems
+              bot={bot}
+              home={home}
+              windowKey={windowMarkerKey}
+              offline={offline}
+            />
+          </>
         }
         menuItems={
           shared ? null : (

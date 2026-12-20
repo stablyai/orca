@@ -1,3 +1,4 @@
+import { BotTileMenuItems } from './BotTileMenuItems'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { MoveToBotFolder } from './BotFolderMenu'
 import React from 'react'
@@ -295,7 +296,10 @@ export function BotRowContextMenuBody({
       actionsDisabled={offline || shared}
       onRename={onRename}
       menuHeader={
-        <BotRowWindowMenuItems bot={bot} home={home} windowKey={windowKey} offline={offline} />
+        <>
+          <BotTileMenuItems bot={bot} />
+          <BotRowWindowMenuItems bot={bot} home={home} windowKey={windowKey} offline={offline} />
+        </>
       }
       menuItems={
         shared ? null : (
