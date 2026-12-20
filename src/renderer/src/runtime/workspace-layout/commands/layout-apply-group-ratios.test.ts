@@ -195,7 +195,11 @@ it.each([
       ],
       model
     ).model
-    expect(applyLayoutCommand(changed, wire, ctx).ok).toBe(accepted)
+    const applied = applyLayoutCommand(changed, wire, ctx)
+    expect(applied.ok).toBe(accepted)
+    if (applied.ok) {
+      expect(applied.model.workspaces[WS]!.groupLayout).toMatchObject({ type: 'split', ratio: 0.3 })
+    }
     if (!accepted) {
       const frame = frameOf(changed)
       const late = SetGroupRatiosCommand.parse({
