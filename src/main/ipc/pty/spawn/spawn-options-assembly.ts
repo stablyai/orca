@@ -32,6 +32,7 @@ type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
 export type PtySpawnLaunchOptionsInput = {
   args: {
+    env?: Record<string, string>
     cols: number
     rows: number
     cell?: PtyCellSize
@@ -84,7 +85,6 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   terminalMcp: TerminalMcpPaneLaunch | null
 }> {
   const { args, store } = input
-  const { launchConfig } = args
   const connectionId = args.connectionId ?? undefined
   const launchAgent = isTuiAgent(args.launchAgent) ? args.launchAgent : undefined
   const isLocalHostShell = !connectionId && input.codexRuntime !== 'wsl'
@@ -152,7 +152,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     env: [env, process.env]
   })
   const initial = rootLaunch?.command ?? viewedCommand
-  const launchCommand = await routeAgyTerminal(initial, shell, isLocalHostShell, env, launchConfig)
+  const launchCommand = await routeAgyTerminal(initial, shell, isLocalHostShell, env, args)
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
   const spawnOptions: PtySpawnOptions = {
     cols: args.cols,

@@ -10,46 +10,50 @@ import {
 } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { agyProfileRoutingEnabled, selectedAgyProfile } from './agy-profile-launch'
+import { appAgyLauncher } from './agy-headless-launch'
+import { usableAgyLauncher } from './agy-worker-path'
 
-export function installAgyLauncher(
+export async function installAgyLauncher(
   env: NodeJS.ProcessEnv,
-  data: string,
-  launcher: string | null,
-  wsl?: boolean
+  data?: string,
+  launcher?: string | null
 ) {
-  if (wsl) {
-    stripAgyHostEnvironment(env)
-    return
-  }
   delete env.ORCA_AGY_RESOLVING
   delete env.ORCA_AGY_BINARY
   delete env.ORCA_AGY_UNAVAILABLE
   delete env.ORCA_AGY_PIN
   delete env.ORCA_AGY_LAUNCHER
   delete env.ORCA_AGY_USER_DATA
-  if (agyProfileRoutingEnabled() && launcher && !/\.(cmd|bat)$/i.test(launcher)) {
-    env.ORCA_AGY_LAUNCHER = launcher
-    env.ORCA_AGY_USER_DATA = data
-  } else if (agyProfileRoutingEnabled()) {
+  if (!agyProfileRoutingEnabled()) {
+    return
+  }
+  data ??= getProfileUserDataPath()
+  env.ORCA_AGY_USER_DATA = data
+  const path = await usableAgyLauncher(launcher === undefined ? appAgyLauncher(data) : launcher)
+  if (path) {
+    env.ORCA_AGY_LAUNCHER = path
+  } else if (await selectedAgyProfile(data)) {
     env.ORCA_AGY_UNAVAILABLE = '1'
   }
+  return data
 }
 
-export function routeAgyTerminal(
+export async function routeAgyTerminal(
   command: string | undefined,
   shell: AgentStartupShell,
   local: boolean,
   env: NodeJS.ProcessEnv,
-  config?: SleepingAgentLaunchConfig
+  args: { launchConfig?: SleepingAgentLaunchConfig; env?: NodeJS.ProcessEnv } = {}
 ) {
   if (!local) {
-    stripAgyHostEnvironment(env)
+    stripAgyHostEnvironment(env, { ...args.launchConfig?.agentEnv, ...args.env })
     return command
   }
-  if (!command || !agyProfileRoutingEnabled()) {
+  const data = await installAgyLauncher(env)
+  if (!data) {
     return command
   }
-  return pinAgyCommand(command, shell, getProfileUserDataPath(), config, env)
+  return command && pinAgyCommand(command, shell, data, args.launchConfig, env)
 }
 
 export async function pinAgyCommand(
@@ -85,8 +89,13 @@ export async function pinAgyCommand(
   if (config) {
     config.agentEnv = { ...config.agentEnv, ORCA_AGY_PIN: pin }
   }
-  if (env?.ORCA_AGY_UNAVAILABLE && pin !== 'default') {
-    throw new Error('Managed agy requires a native Orca launcher.')
+  if (env && !env.ORCA_AGY_LAUNCHER) {
+    if (pin !== 'default') {
+      throw new Error('Managed agy requires a native Orca launcher.')
+    }
+    if (shell !== 'powershell') {
+      return command
+    }
   }
   if (shell === 'cmd') {
     if (pin !== 'default') {

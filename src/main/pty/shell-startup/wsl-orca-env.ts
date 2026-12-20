@@ -71,8 +71,8 @@ function worktreeSetupWslenvEntries(env: Record<string, string | undefined>): st
 }
 
 /** Adds the host environment values required by a WSL PTY and its guest relay. */
-export function addOrcaWslInteropEnv(env: Record<string, string>): void {
-  stripAgyHostEnvironment(env)
+export function addOrcaWslInteropEnv(env: Record<string, string>, guest?: NodeJS.ProcessEnv): void {
+  const guestKeys = stripAgyHostEnvironment(env, guest)
   // Local and daemon WSL spawns resolve the same content-addressed host wrapper tree.
   env.ORCA_SHELL_READY_ROOT = getShellReadyWrapperRoot()
   // The hook endpoint starts as a host path; guest relay discovery can replace it with an already-Linux path.
@@ -119,6 +119,7 @@ export function addOrcaWslInteropEnv(env: Record<string, string>): void {
     'ORCA_AGENT_HOOK_TRANSPORT/u',
     `ORCA_AGENT_HOOK_ENDPOINT/${endpointFlag}`,
     ...opencodeOverlayEntries,
+    ...guestKeys.map((key) => `${key}/u`),
     'ORCA_WSL_HOOK_RELAY_VERSION/u',
     'ORCA_WSL_HOOK_INSTANCE/u',
     'ORCA_OMP_SOURCE_AGENT_DIR/p',

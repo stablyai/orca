@@ -1,3 +1,6 @@
+import { addOrcaWslInteropEnv } from '../../pty/shell-startup/wsl-orca-env'
+import * as headless from './agy-headless-launch'
+import { pinAgyWorkerPath } from './agy-worker-path'
 import { buildAgentResumeStartupPlan } from '../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import { resolveAcpLaunchInvocation } from '../../acp/launch/acp-structured-launch-resolution'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../antigravity-acp-launch-spec'
@@ -10,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getPowerShellEscapeNativeArgsFunction } from '../../../shared/shell/launch/powershell-native-argument'
 import {
+  stripAgyHostEnvironment,
   FISH_AGY_FUNCTION,
   POSIX_AGY_FUNCTION,
   POWERSHELL_AGY_FUNCTION
@@ -45,51 +49,62 @@ afterEach(async () => {
   await rm(data, { recursive: true, force: true })
 })
 
-it('pins direct resumes while fresh nested launches follow the committed selection', async () => {
-  const a = await select('A')
-  const env = { AGY_ADC_AUTH: 'true', GEMINI_API_KEY: 'secret' }
-  const launch = (pin: string, ...args: string[]) => resolveAgyProfileLaunch(data, pin, args, env)
-  expect((await launch('current', '-p', 'a b')).args).toEqual([
-    '--gemini_dir',
-    a,
-    '--app_data_dir',
-    'antigravity-cli',
-    '-p',
-    'a b'
-  ])
-  const pinned = await pinAgyCommand("agy --conversation 'one two'", 'posix', data)
-  expect(pinned).toBe(`"$ORCA_AGY_LAUNCHER" __agy-profile id:A --conversation 'one two'`)
-  expect(await pinAgyCommand("cd 'a b' && env -u AGY_ADC_AUTH agy -p hi", 'posix', data)).toBe(
-    `cd 'a b' && env -u AGY_ADC_AUTH "$ORCA_AGY_LAUNCHER" __agy-profile id:A -p hi`
-  )
-  const b = await select('B')
-  const worker = await launch(pinned.split(' ')[2], '--conversation', 'one two')
-  expect(worker.args).toEqual([
-    '--gemini_dir',
-    a,
-    '--app_data_dir',
-    'antigravity-cli',
-    '--conversation',
-    'one two'
-  ])
-  expect(worker.env).toMatchObject({ AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1', GEMINI_HOME: a })
-  const nested = await resolveAgyProfileLaunch(data, 'current', ['acp'], worker.env)
-  expect(nested.args).toEqual(['acp', '--gemini-dir', a, '--app-data-dir', 'antigravity-cli'])
-  expect(worker.env).not.toHaveProperty('AGY_ADC_AUTH')
-  expect(worker.env).not.toHaveProperty('GEMINI_API_KEY')
-  expect(env).toEqual({ AGY_ADC_AUTH: 'true', GEMINI_API_KEY: 'secret' })
-  expect((await launch('current', 'acp', '--add-dir', 'a b')).args).toEqual([
-    'acp',
-    '--gemini-dir',
-    b,
-    '--app-data-dir',
-    'antigravity-cli',
-    '--add-dir',
-    'a b'
-  ])
-  await rm(a, { recursive: true })
-  await expect(launch('id:A')).rejects.toThrow()
-})
+it.skipIf(process.platform === 'win32')(
+  'pins direct resumes while fresh nested launches follow the committed selection',
+  async () => {
+    const a = await select('A')
+    const env = {
+      AGY_ADC_AUTH: 'true',
+      GEMINI_API_KEY: 'secret',
+      ORCA_CLI_COMMAND: process.execPath
+    }
+    const launch = (pin: string, ...args: string[]) => resolveAgyProfileLaunch(data, pin, args, env)
+    expect((await launch('current', '-p', 'a b')).args).toEqual([
+      '--gemini_dir',
+      a,
+      '--app_data_dir',
+      'antigravity-cli',
+      '-p',
+      'a b'
+    ])
+    const pinned = await pinAgyCommand("agy --conversation 'one two'", 'posix', data)
+    expect(pinned).toBe(`"$ORCA_AGY_LAUNCHER" __agy-profile id:A --conversation 'one two'`)
+    expect(await pinAgyCommand("cd 'a b' && env -u AGY_ADC_AUTH agy -p hi", 'posix', data)).toBe(
+      `cd 'a b' && env -u AGY_ADC_AUTH "$ORCA_AGY_LAUNCHER" __agy-profile id:A -p hi`
+    )
+    const b = await select('B')
+    const worker = await launch(pinned.split(' ')[2], '--conversation', 'one two')
+    expect(worker.args).toEqual([
+      '--gemini_dir',
+      a,
+      '--app_data_dir',
+      'antigravity-cli',
+      '--conversation',
+      'one two'
+    ])
+    expect(worker.env).toMatchObject({ AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1', GEMINI_HOME: a })
+    const nested = await resolveAgyProfileLaunch(data, 'current', ['acp'], worker.env)
+    expect(nested.args).toEqual(['acp', '--gemini-dir', a, '--app-data-dir', 'antigravity-cli'])
+    expect(worker.env).not.toHaveProperty('AGY_ADC_AUTH')
+    expect(worker.env).not.toHaveProperty('GEMINI_API_KEY')
+    expect(env).toEqual({
+      AGY_ADC_AUTH: 'true',
+      GEMINI_API_KEY: 'secret',
+      ORCA_CLI_COMMAND: process.execPath
+    })
+    expect((await launch('current', 'acp', '--add-dir', 'a b')).args).toEqual([
+      'acp',
+      '--gemini-dir',
+      b,
+      '--app-data-dir',
+      'antigravity-cli',
+      '--add-dir',
+      'a b'
+    ])
+    await rm(a, { recursive: true })
+    await expect(launch('id:A')).rejects.toThrow()
+  }
+)
 
 it.skipIf(process.platform === 'win32')(
   'keeps a System Default worker on its original login',
@@ -148,18 +163,39 @@ it('keeps desktop credentials and paths out of SSH and WSL', async () => {
   }
   const markerless = {
     GemIni_Dir: 'desktop',
+    AGY_TOKEN: 'secret',
+    agy_cli_token_seeded: '1',
     JETSKI_OAUTH_TOKEN: 'secret',
     GOOGLE_OAUTH_ACCESS_TOKEN: 'secret',
     GEMINI_API_KEY: 'key',
     GOOGLE_APPLICATION_CREDENTIALS: 'desktop',
     AGY_ADC_AUTH: 'true',
-    WSLENV: 'GEMINI_API_KEY/u:TERM:gemini_dir/p:Orca_Agy_Pin',
+    WSLENV: 'GEMINI_API_KEY/u:TERM:gemini_dir/p:Orca_Agy_Pin:AGY_CLI_TOKEN_SEEDED/u:AGY_TOKEN',
     AGY_CLI_DISABLE_AUTO_UPDATE: 'true'
   }
-  installAgyLauncher(markerless, data, null, true)
+  const guest = {
+    ...markerless,
+    GEMINI_HOME: 'desktop',
+    WSLENV: 'AgY_Token/u:JETSKI_OAUTH_TOKEN:TERM'
+  }
+  await routeAgyTerminal(undefined, 'posix', false, guest, {
+    env: { GEMINI_HOME: '/home/guest/.gemini' }
+  })
+  expect(guest).toEqual({
+    GEMINI_HOME: '/home/guest/.gemini',
+    WSLENV: 'TERM',
+    AGY_CLI_DISABLE_AUTO_UPDATE: 'true'
+  })
+  const interop = { ...markerless, GEMINI_HOME: 'desktop' }
+  addOrcaWslInteropEnv(interop, guest)
+  expect(interop.GEMINI_HOME).toBe('/home/guest/.gemini')
+  expect(interop.WSLENV.split(':')).toContain('GEMINI_HOME/u')
+  expect(interop.WSLENV).not.toMatch(/AGY_TOKEN|AGY_CLI_TOKEN_SEEDED|JETSKI_OAUTH_TOKEN/i)
+  expect(interop).not.toHaveProperty('AGY_TOKEN')
+  stripAgyHostEnvironment(markerless)
   expect(markerless).toEqual({ WSLENV: 'TERM', AGY_CLI_DISABLE_AUTO_UPDATE: 'true' })
   const wsl = { ...host }
-  installAgyLauncher(wsl, data, 'C:\\orca.exe', true)
+  stripAgyHostEnvironment(wsl)
   expect(wsl).toEqual({ TERM: 'xterm' })
   expect(await routeAgyTerminal('agy -p task', 'posix', false, host)).toBe('agy -p task')
   expect(host).toEqual({ TERM: 'xterm' })
@@ -213,9 +249,10 @@ printf '<%s>' "$@"
 it.each(['A', 'default'])('rebuilds a saved %s resume after switching to B', async (id) => {
   vi.spyOn(routing, 'agyProfileRoutingEnabled').mockReturnValue(true)
   vi.spyOn(paths, 'getProfileUserDataPath').mockReturnValue(data)
+  vi.spyOn(headless, 'appAgyLauncher').mockReturnValue(process.execPath)
   const a = id === 'A' ? await select('A') : null
   const config = { agentArgs: '', agentEnv: {} }
-  await routeAgyTerminal('agy', 'posix', true, {}, config)
+  await routeAgyTerminal('agy', 'posix', true, {}, { launchConfig: config })
   await select('B')
   const rebuild = async () => {
     const plan = buildAgentResumeStartupPlan({
@@ -225,7 +262,7 @@ it.each(['A', 'default'])('rebuilds a saved %s resume after switching to B', asy
       platform: 'linux',
       cmdOverrides: {}
     })!
-    return routeAgyTerminal(plan.launchCommand, 'posix', true, {}, plan.launchConfig)
+    return routeAgyTerminal(plan.launchCommand, 'posix', true, {}, plan)
   }
   expect(await rebuild()).toContain(
     `__agy-profile ${a ? 'id:A' : 'default'} '--conversation' 'old'`
@@ -236,20 +273,31 @@ it.each(['A', 'default'])('rebuilds a saved %s resume after switching to B', asy
   }
 })
 
-it('preserves literal prompts and rejects ambiguous ACP invocations', async () => {
-  await select('A')
-  const run = (...args: string[]) => resolveAgyProfileLaunch(data, 'current', args, {})
-  expect((await run('-p', '--gemini-dir')).args.slice(-2)).toEqual(['-p', '--gemini-dir'])
-  expect((await run('--', '--gemini-dir')).args.slice(-2)).toEqual(['--', '--gemini-dir'])
-  await expect(run('--flag', 'acp')).rejects.toThrow('first argument')
-  await expect(run('-p', 'prompt', '--gemini-dir')).rejects.toThrow('override')
-})
+it.skipIf(process.platform === 'win32')(
+  'preserves literal prompts and rejects ambiguous ACP invocations',
+  async () => {
+    await select('A')
+    const run = (...args: string[]) =>
+      resolveAgyProfileLaunch(data, 'current', args, { ORCA_AGY_LAUNCHER: process.execPath })
+    expect((await run('-p', '--gemini-dir')).args.slice(-2)).toEqual(['-p', '--gemini-dir'])
+    expect((await run('--', '--gemini-dir')).args.slice(-2)).toEqual(['--', '--gemini-dir'])
+    await expect(run('--flag', 'acp')).rejects.toThrow('first argument')
+    await expect(run('-p', 'prompt', '--gemini-dir')).rejects.toThrow('override')
+  }
+)
 
 it('refuses a batch-only launcher for a managed PowerShell command', async () => {
   await select('A')
   vi.spyOn(routing, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const env = {}
-  installAgyLauncher(env, data, 'orca.cmd')
+  await installAgyLauncher(env, data, 'orca.cmd')
+  expect(env).toHaveProperty('ORCA_AGY_UNAVAILABLE', '1')
+  await writeAntigravityHostPointer(data, null)
+  const normal = {}
+  await installAgyLauncher(normal, data, 'orca.cmd')
+  expect(normal).not.toHaveProperty('ORCA_AGY_UNAVAILABLE')
+  expect(await pinAgyCommand('agy', 'posix', data, undefined, normal)).toBe('agy')
+  await select('A')
   await expect(pinAgyCommand('agy -p hello', 'powershell', data, undefined, env)).rejects.toThrow(
     'native Orca launcher'
   )
@@ -266,7 +314,7 @@ it('checks the executable and login slot of a bound structured launch', async ()
       { variable: 'GEMINI_HOME', path },
       {
         dataDirectory: data,
-        resolveEnvironment: async () => ({ PATH: data }),
+        resolveEnvironment: async () => ({ PATH: data, ORCA_AGY_LAUNCHER: process.execPath }),
         inheritedEnv: {},
         resolveCommandSettings: () => ({ agentCmdOverrides: { antigravity: command } })
       }
@@ -277,7 +325,12 @@ it('checks the executable and login slot of a bound structured launch', async ()
     version: '1.5.15'
   })
   await expect(launch()).rejects.toThrow('unsupported-version')
+  if (process.platform === 'win32') {
+    await expect(launch()).rejects.toThrow('cannot intercept')
+    return
+  }
   const worker = await launch()
+  expect(worker.env.ORCA_AGY_LAUNCHER).toBe(process.execPath)
   expect(worker.command).toBe('/bin/agy')
   expect(worker.env).toMatchObject({
     ORCA_AGY_PIN: 'id:A',
@@ -289,3 +342,93 @@ it('checks the executable and login slot of a bound structured launch', async ()
   await writeFile(`${token}-session`, '')
   await expect(launch()).rejects.toThrow('Update agy')
 })
+
+it.skipIf(process.platform === 'win32')(
+  'blocks bare agy when a managed launcher is unavailable',
+  async () => {
+    await writeFile(join(data, 'agy'), '#!/bin/sh\necho sentinel\n', { mode: 0o700 })
+    const result = await runProcess({
+      program: 'bash',
+      args: ['--norc', '-c', `${POSIX_AGY_FUNCTION}\nagy`],
+      cwd: data,
+      env: { PATH: `${data}:${process.env.PATH}`, ORCA_AGY_UNAVAILABLE: '1' },
+      timeoutMs: 10000
+    })
+    expect(result.code).toBe(1)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toContain('native Orca launcher')
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'skips batch fallbacks and pipes literal input to native agy in PowerShell',
+  async ({ skip }) => {
+    for (const name of ['agy.cmd', 'agy.bat', 'agy.exe']) {
+      await writeFile(
+        join(data, name),
+        name === 'agy.exe' ? '#!/bin/sh\necho "$1"\ncat\n' : '#!/bin/sh\necho sentinel\n',
+        { mode: 0o700 }
+      )
+    }
+    const script = `${getPowerShellEscapeNativeArgsFunction()}
+${POWERSHELL_AGY_FUNCTION}
+function Get-Command {
+  Microsoft.PowerShell.Core\\Get-Command ./agy.cmd, ./agy.bat, ./agy.exe -CommandType Application
+}
+'pipeline' | __OrcaRunAgy default 'a&whoami'`
+    const result = await runProcess({
+      program: 'pwsh',
+      args: ['-NoProfile', '-Command', script],
+      cwd: data,
+      env: { HOME: data, PATH: process.env.PATH, ORCA_AGY_USER_DATA: data },
+      timeoutMs: 10000
+    }).catch((error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        return skip()
+      }
+      throw error
+    })
+    expect(result.stdout.trim(), result.stderr).toBe('a&whoami\npipeline')
+  }
+)
+
+it('refuses managed Windows workers without native interception', async () => {
+  await expect(
+    pinAgyWorkerPath({ ORCA_CLI_COMMAND: process.execPath }, 'agy.exe', 'win32')
+  ).rejects.toThrow('cannot intercept agy.exe')
+})
+
+it.skipIf(process.platform === 'win32')(
+  'refuses missing, non-executable and batch worker launchers',
+  async () => {
+    await select('A')
+    const batch = join(data, 'orca.cmd')
+    await writeFile(batch, '', { mode: 0o700 })
+    const file = join(data, 'orca')
+    await writeFile(file, '', { mode: 0o600 })
+    for (const launcher of [undefined, batch, file, data, join(data, 'missing')]) {
+      await expect(
+        resolveAgyProfileLaunch(data, 'id:A', [], { ORCA_AGY_LAUNCHER: launcher })
+      ).rejects.toThrow('executable Orca launcher')
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'honors a headless worker pin across selection changes',
+  async () => {
+    vi.spyOn(routing, 'agyProfileRoutingEnabled').mockReturnValue(true)
+    vi.spyOn(paths, 'getProfileUserDataPath').mockReturnValue(data)
+    const a = await select('A')
+    await select('B')
+    const run = (pin: string) =>
+      headless.managedAgyHeadlessLaunch(process.execPath, [], {
+        ORCA_AGY_PIN: pin,
+        ORCA_AGY_LAUNCHER: process.execPath
+      })
+    expect((await run('id:A'))?.env.GEMINI_HOME).toBe(a)
+    expect((await run('default'))?.env.ORCA_AGY_PIN).toBe('default')
+    await writeAntigravityHostPointer(data, null)
+    expect((await run('id:A'))?.env.GEMINI_HOME).toBe(a)
+  }
+)

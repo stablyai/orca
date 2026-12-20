@@ -153,9 +153,7 @@ export async function resolveAgyProfileLaunch(
   env.ORCA_AGY_PIN = `id:${basename(profile)}`
   env.ORCA_AGY_USER_DATA = data
   env.GEMINI_HOME = profile
-  if (env.ORCA_AGY_LAUNCHER || env.ORCA_CLI_COMMAND) {
-    await pinAgyWorkerPath(env, capability.binaryPath)
-  }
+  await pinAgyWorkerPath(env, capability.binaryPath)
   return {
     program: capability.binaryPath,
     args:

@@ -21,21 +21,32 @@ export async function managedAgyHeadlessLaunch(
     return null
   }
   const data = getProfileUserDataPath()
-  const profile = await selectedAgyProfile(data, antigravityUserHome(env))
-  if (!profile) {
-    return null
-  }
-  const pin = `id:${profile.accountId}`
-  if (process.platform !== 'win32' && hasAppEnvironment()) {
-    const app = getAppEnvironment()
-    const launcher =
-      app.getCliLauncherPath?.() ??
-      (app.isPackaged()
-        ? process.resourcesPath && getBundledLauncherPath(process.platform, process.resourcesPath)
-        : join(data, 'cli', 'bin', DEV_COMMAND_NAME))
-    if (launcher) {
-      env = { ...env, ORCA_AGY_LAUNCHER: launcher }
+  let pin = env.ORCA_AGY_PIN
+  if (pin === undefined) {
+    const profile = await selectedAgyProfile(data, antigravityUserHome(env))
+    if (!profile) {
+      return null
     }
+    pin = `id:${profile.accountId}`
+  }
+  const launcher = env.ORCA_AGY_LAUNCHER ?? appAgyLauncher(data)
+  if (launcher) {
+    env = { ...env, ORCA_AGY_LAUNCHER: launcher }
   }
   return resolveAgyProfileLaunch(data, pin, args, env, command, signal)
+}
+
+export function appAgyLauncher(data: string) {
+  if (!hasAppEnvironment()) {
+    return null
+  }
+  const app = getAppEnvironment()
+  return (
+    app.getCliLauncherPath?.() ??
+    (app.isPackaged()
+      ? process.resourcesPath && getBundledLauncherPath(process.platform, process.resourcesPath)
+      : process.platform === 'win32'
+        ? null
+        : join(data, 'cli', 'bin', DEV_COMMAND_NAME))
+  )
 }
