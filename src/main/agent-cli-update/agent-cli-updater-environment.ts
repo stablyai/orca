@@ -78,6 +78,15 @@ export async function agentCliUpdaterEnvironment(
   return { ...env, [key]: [system32, ...rest].join(';') }
 }
 
+function bunInstallOverrides(prefix: string, platform: NodeJS.Platform): Record<string, string> {
+  const path = platform === 'win32' ? win32 : posix
+  return {
+    BUN_INSTALL: prefix,
+    BUN_INSTALL_GLOBAL_DIR: path.join(prefix, 'install', 'global'),
+    BUN_INSTALL_BIN: path.join(prefix, 'bin')
+  }
+}
+
 /**
  * A CLI's updater picks the install to update, and the npm that owns it, from where PATH finds them.
  * When that is the user's own link or another Node, it refuses, waits on a prompt or installs a second copy.
@@ -105,7 +114,11 @@ export async function agentCliUpdaterLaunch(
   }
   const launchEnv =
     plan.runner === 'bun' && plan.prefix
-      ? overlayEnvironmentVariables(pathEnv, { BUN_INSTALL: plan.prefix }, process.platform)
+      ? overlayEnvironmentVariables(
+          pathEnv,
+          bunInstallOverrides(plan.prefix, process.platform),
+          process.platform
+        )
       : pathEnv
   const runnerPath = await resolveCliCommandAsync(plan.runner, {
     pathEnv: launchEnv[pathKey] ?? null,
@@ -138,7 +151,11 @@ export function agentCliUpdateCommand(
       prefixes.push(`PATH=${quotePosixShellUnlessPlain(managerFolder)}:"$PATH"`)
     }
     if (plan.runner === 'bun' && plan.prefix) {
-      prefixes.push(`BUN_INSTALL=${quotePosixShellUnlessPlain(plan.prefix)}`)
+      for (const [key, value] of Object.entries(
+        bunInstallOverrides(plan.prefix, process.platform)
+      )) {
+        prefixes.push(`${key}=${quotePosixShellUnlessPlain(value)}`)
+      }
     }
     return prefixes.length > 0 ? `${prefixes.join(' ')} ${command}` : command
   }

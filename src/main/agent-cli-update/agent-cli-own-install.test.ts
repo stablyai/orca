@@ -745,6 +745,13 @@ describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
       env: { PATH: folderFirst ? `${start}:${launchEnv.PATH}` : launchEnv.PATH }
     })
   })
+
+  it('populates packageManager.packageRoot when lib/node_modules is symlinked to another store', async () => {
+    launchEnv.PATH = join(dir, 'home/to-linked')
+    const cli = await findOwnAgentCli('omp', {})
+    expect(cli?.packageManager?.folder).toBe(join(dir, 'linked/bin'))
+    expect(cli?.packageManager?.packageRoot).toBe(join(dir, 'disk/node_modules'))
+  })
 })
 
 // Store paths linked as home-manager, nix-darwin and Nix link them, found through a real PATH.

@@ -1,9 +1,7 @@
 // Finds and runs updates for the user's own agent CLIs on this host.
 
-import { realpath } from 'node:fs/promises'
 import { installedVersion, forgetInstalledVersion } from './agent-cli-installed-version'
 import { homedir } from 'node:os'
-import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import {
   getActiveAgentCliPolicy,
   captureAgentCliPolicy
@@ -45,6 +43,7 @@ import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { manualUpdateResult } from './agent-cli-updater-output'
 import { agentCliUpdateCommand, agentCliUpdaterLaunch } from './agent-cli-updater-environment'
+import { resolveVerifiedRunnerTarget } from './agent-cli-runner-verification'
 import { cleanupNpmRunLogs, watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
@@ -254,19 +253,10 @@ async function updateAgentCli(
       }
     }
     // The update may move the binary or leave its launcher untouched, so the CLI a new chat finds is read anew.
-    const updated = (await findOwnAgentCli(agent, settings).catch(() => null)) ?? cli
-    const verified = plan.runner && updated.program !== cli.program ? cli : updated
+    const discovered = await findOwnAgentCli(agent, settings).catch(() => null)
+    const { verified, allowed } = await resolveVerifiedRunnerTarget(cli, discovered, plan)
     forgetInstalledVersion(cli)
-    const prefix = plan.runner ? plan.prefix : undefined
-    const inPrefix =
-      !prefix ||
-      (updated.program === cli.program
-        ? isPathInsideOrEqual(prefix, updated.realPath)
-        : await realpath(cli.program).then(
-            async (real) => isPathInsideOrEqual(await realpath(prefix).catch(() => prefix), real),
-            () => true
-          ))
-    const after = inPrefix ? await installedVersion(agent, verified, 'fresh') : null
+    const after = allowed ? await installedVersion(agent, verified, 'fresh') : null
     const target = run.auto?.targetVersion
     if (target) {
       return !after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0

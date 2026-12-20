@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { delimiter, join, posix } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { quotePosixShellUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import {
@@ -173,7 +173,7 @@ describe('the command shown for an npm or bun install', () => {
     )
   })
 
-  it('quotes --prefix paths with spaces or shell metacharacters and always includes BUN_INSTALL for bun roots', () => {
+  it('quotes --prefix paths with spaces or shell metacharacters and pins all Bun install dirs for bun roots', () => {
     const spacedNpmPlan = {
       runnable: true,
       runner: 'npm',
@@ -197,26 +197,32 @@ describe('the command shown for an npm or bun install', () => {
     const savedPlatform = process.platform
     Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
     try {
+      const defaultBunEnv = [
+        `BUN_INSTALL=${quotePosixShellUnlessPlain(defaultBunRoot)}`,
+        `BUN_INSTALL_GLOBAL_DIR=${quotePosixShellUnlessPlain(posix.join(defaultBunRoot, 'install', 'global'))}`,
+        `BUN_INSTALL_BIN=${quotePosixShellUnlessPlain(posix.join(defaultBunRoot, 'bin'))}`
+      ].join(' ')
+      const customBunEnv =
+        "BUN_INSTALL='/custom/my bun' BUN_INSTALL_GLOBAL_DIR='/custom/my bun/install/global' BUN_INSTALL_BIN='/custom/my bun/bin'"
+
       expect(shown({ managerOnPath: true }, spacedNpmPlan)).toBe(
         "npm install -g --prefix '/opt/my tools' @deepseek-ai/dsh@latest"
       )
       expect(shown({ kind: 'bun', managerOnPath: true }, defaultBunPlan)).toBe(
-        `BUN_INSTALL=${quotePosixShellUnlessPlain(defaultBunRoot)} bun add -g @deepseek-ai/dsh@latest`
+        `${defaultBunEnv} bun add -g @deepseek-ai/dsh@latest`
       )
       expect(shown({ kind: 'bun', managerOnPath: true }, customBunPlan)).toBe(
-        "BUN_INSTALL='/custom/my bun' bun add -g @deepseek-ai/dsh@latest"
+        `${customBunEnv} bun add -g @deepseek-ai/dsh@latest`
       )
       expect(shown({ kind: 'bun', managerOnPath: false }, customBunPlan)).toBe(
-        `PATH=/opt/bin:"$PATH" BUN_INSTALL='/custom/my bun' bun add -g @deepseek-ai/dsh@latest`
+        `PATH=/opt/bin:"$PATH" ${customBunEnv} bun add -g @deepseek-ai/dsh@latest`
       )
       expect(
         shown(
           { kind: 'bun', link: '/alias/bin/dsh', folder: '/actual/bin', managerOnPath: false },
           customBunPlan
         )
-      ).toBe(
-        `PATH=/actual/bin:"$PATH" BUN_INSTALL='/custom/my bun' bun add -g @deepseek-ai/dsh@latest`
-      )
+      ).toBe(`PATH=/actual/bin:"$PATH" ${customBunEnv} bun add -g @deepseek-ai/dsh@latest`)
     } finally {
       Object.defineProperty(process, 'platform', { configurable: true, value: savedPlatform })
     }
@@ -356,7 +362,12 @@ describe('agentCliUpdaterLaunch with a package-manager runner', () => {
             'bin',
             'dsh'
           ),
-          env: { PATH: otherBin, BUN_INSTALL: join(root, 'conflicting-bun') },
+          env: {
+            PATH: otherBin,
+            BUN_INSTALL: join(root, 'conflicting-bun'),
+            BUN_INSTALL_GLOBAL_DIR: join(root, 'conflicting-bun', 'global'),
+            BUN_INSTALL_BIN: join(root, 'conflicting-bun', 'custom-bin')
+          },
           packageManager: {
             kind: 'bun',
             link: join(owningBin, 'dsh'),
@@ -370,7 +381,9 @@ describe('agentCliUpdaterLaunch with a package-manager runner', () => {
         program: owningBun,
         env: {
           PATH: [owningBin, otherBin].join(delimiter),
-          BUN_INSTALL: join(root, 'owning')
+          BUN_INSTALL: join(root, 'owning'),
+          BUN_INSTALL_GLOBAL_DIR: join(root, 'owning', 'install', 'global'),
+          BUN_INSTALL_BIN: join(root, 'owning', 'bin')
         }
       })
 
@@ -392,6 +405,65 @@ describe('agentCliUpdaterLaunch with a package-manager runner', () => {
           npmPlan
         )
       ).rejects.toThrow('Could not find npm on PATH to update dsh.')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('overrides pre-existing BUN_INSTALL, BUN_INSTALL_GLOBAL_DIR, and BUN_INSTALL_BIN with the planned prefix', async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-runner-bun-env-')))
+    try {
+      const plannedRoot = join(root, 'planned-bun')
+      const plannedBin = join(plannedRoot, 'bin')
+      await mkdir(plannedBin, { recursive: true })
+      const bunBinary = join(plannedBin, runnerFile('bun'))
+      await writeFile(bunBinary, '', { mode: 0o755 })
+
+      const launched = await agentCliUpdaterLaunch(
+        'dsh',
+        {
+          command: 'dsh',
+          program: join(plannedBin, 'dsh'),
+          realPath: join(
+            plannedRoot,
+            'install',
+            'global',
+            'node_modules',
+            '@deepseek-ai',
+            'dsh',
+            'bin',
+            'dsh'
+          ),
+          env: {
+            PATH: plannedBin,
+            BUN_INSTALL: join(root, 'other-bun'),
+            BUN_INSTALL_GLOBAL_DIR: join(root, 'redirected-global'),
+            BUN_INSTALL_BIN: join(root, 'redirected-bin')
+          },
+          packageManager: {
+            kind: 'bun',
+            link: join(plannedBin, 'dsh'),
+            folder: plannedBin,
+            commandOnPath: true,
+            managerOnPath: true
+          }
+        },
+        {
+          runnable: true,
+          runner: 'bun',
+          prefix: plannedRoot,
+          args: ['add', '-g', '@deepseek-ai/dsh@latest']
+        }
+      )
+      expect(launched).toEqual({
+        program: bunBinary,
+        env: {
+          PATH: plannedBin,
+          BUN_INSTALL: plannedRoot,
+          BUN_INSTALL_GLOBAL_DIR: join(plannedRoot, 'install', 'global'),
+          BUN_INSTALL_BIN: plannedBin
+        }
+      })
     } finally {
       await rm(root, { recursive: true, force: true })
     }
