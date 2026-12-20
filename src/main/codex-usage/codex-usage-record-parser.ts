@@ -63,9 +63,9 @@ function extractModel(value: unknown): string | null {
 }
 
 // Escaped spellings of the three tags must still reach the JSON parser.
-export function mayContainCodexUsage(line: Buffer | string): boolean {
+export function mayContainCodexUsage(line: Buffer): boolean {
   return (
-    (typeof line === 'string' ? line[0] !== '{' : line[0] !== 0x7b) ||
+    line[0] !== 0x7b ||
     line.includes('\\u') ||
     line.includes('"token_count"') ||
     line.includes('"turn_context"') ||

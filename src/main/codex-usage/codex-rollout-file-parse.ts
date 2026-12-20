@@ -173,11 +173,7 @@ async function visitCompressedUsageLines(
   visit: (line: string) => void
 ): Promise<void> {
   // Use the streaming decoder across chunks, including split UTF-8 characters.
-  const framer = createTranscriptLineFramer((line) => {
-    if (line.length < MIN_USAGE_PREFILTER_BYTES || mayContainCodexUsage(line)) {
-      visit(line)
-    }
-  })
+  const framer = createTranscriptLineFramer(visit)
   let partial = false
   for await (const chunk of stream) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
