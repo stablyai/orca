@@ -3238,7 +3238,9 @@
     "start": {
       "title": "Empezar",
       "sideChatWith": "Chat secundario con",
-      "allBots": "Todos los bots"
+      "allBots": "Todos los bots",
+      "search": "Buscar",
+      "noBots": "No hay bots"
     },
     "more": {
       "tasksNeedsComputer": "Conecta un equipo para ver sus tareas",

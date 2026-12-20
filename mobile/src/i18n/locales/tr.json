@@ -3159,7 +3159,9 @@
     "start": {
       "title": "Başlat",
       "sideChatWith": "Yan sohbet başlat",
-      "allBots": "Tüm Bots"
+      "allBots": "Tüm Bots",
+      "search": "Ara",
+      "noBots": "Bot yok"
     },
     "more": {
       "tasksNeedsComputer": "Görevlerini görmek için bir bilgisayar bağlayın",

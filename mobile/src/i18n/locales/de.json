@@ -3159,7 +3159,9 @@
     "start": {
       "title": "Starten",
       "sideChatWith": "Nebenchat mit",
-      "allBots": "Alle Bots"
+      "allBots": "Alle Bots",
+      "search": "Suchen",
+      "noBots": "Keine Bots"
     },
     "more": {
       "tasksNeedsComputer": "Verbinde einen Computer, um seine Aufgaben zu sehen",

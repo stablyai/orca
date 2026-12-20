@@ -3155,7 +3155,9 @@
     "start": {
       "title": "新建",
       "sideChatWith": "開始旁支聊天",
-      "allBots": "所有 bots"
+      "allBots": "所有 bots",
+      "search": "搜尋",
+      "noBots": "沒有機器人"
     },
     "more": {
       "tasksNeedsComputer": "請先連線電腦，才能查看其任務",

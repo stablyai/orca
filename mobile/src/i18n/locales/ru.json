@@ -3317,7 +3317,9 @@
     "start": {
       "title": "Начать",
       "sideChatWith": "Побочный чат с",
-      "allBots": "Все Bots"
+      "allBots": "Все Bots",
+      "search": "Поиск",
+      "noBots": "Нет ботов"
     },
     "more": {
       "tasksNeedsComputer": "Подключите компьютер, чтобы увидеть его задачи",
