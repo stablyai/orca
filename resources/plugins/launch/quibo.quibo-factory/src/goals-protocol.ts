@@ -11,6 +11,7 @@ export type GoalSummary = {
   deadline: string
   done: number
   total: number
+  closed: boolean
   offTrack: boolean
   milestones: GoalMilestone[]
 }
@@ -29,6 +30,7 @@ export type GoalChange =
   | { action: 'addMilestone'; goalId: string; title: string }
   | { action: 'link'; milestoneId: string; ticketId: string }
   | { action: 'measure'; goalId: string; current: string }
+  | { action: 'close' | 'reopen'; goalId: string }
 
 declare module 'orca' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging requires an interface

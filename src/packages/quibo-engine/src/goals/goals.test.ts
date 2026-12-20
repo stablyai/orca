@@ -66,6 +66,10 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('goals', () => {
     ])
     now = new Date('2026-01-07T00:00:00Z')
     await expect(goals.list(owner)).resolves.toMatchObject([{ offTrack: true }])
+    await goals.setClosed(owner, goal.id, true)
+    await expect(goals.list(owner)).resolves.toMatchObject([{ offTrack: false }])
+    await goals.setClosed(owner, goal.id, false)
+    await expect(goals.list(owner)).resolves.toMatchObject([{ closedAt: null, offTrack: true }])
   })
 
   it('keeps an agent from setting a budget or moving cost between goals', async () => {
@@ -73,5 +77,6 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('goals', () => {
     await expect(goals.create(agent, plan)).rejects.toMatchObject({ code: 'forbidden' })
     await expect(goals.link(agent, 'x', 'a')).rejects.toMatchObject({ code: 'forbidden' })
     await expect(goals.measure(agent, 'x', 1)).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(goals.setClosed(agent, 'x', true)).rejects.toMatchObject({ code: 'forbidden' })
   })
 })

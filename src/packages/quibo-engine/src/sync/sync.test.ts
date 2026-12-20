@@ -126,6 +126,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync between central and local', ()
     await goals(central).link(owner, second.id, ticket.id)
     await goals(central).measure(owner, id, 4)
     await goals(local).measure(owner, id, 7)
+    await goals(local).setClosed(owner, id, true)
     const { conflicts } = await sync()
 
     expect(conflicts).toEqual([
@@ -136,6 +137,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync between central and local', ()
         {
           id,
           current: 4,
+          closedAt: expect.any(String),
           milestones: [
             { title: 'first', ticketIds: [] },
             { title: 'second', ticketIds: [ticket.id] }

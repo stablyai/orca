@@ -29,6 +29,7 @@ const DATA = {
       done: 5,
       total: 9,
       offTrack: true,
+      closed: false,
       milestones: [
         { id: 'page', title: 'Landing page', done: 4, total: 4 },
         { id: 'invites', title: 'Invite flow', done: 1, total: 5 }
@@ -46,7 +47,23 @@ const DATA = {
       done: 3,
       total: 4,
       offTrack: false,
+      closed: false,
       milestones: [{ id: 'reference', title: 'Reference pages', done: 3, total: 4 }]
+    },
+    {
+      id: 'import',
+      title: 'Import old notes',
+      metric: 'Notes imported',
+      current: 80,
+      target: 80,
+      spent: 12,
+      budget: 20,
+      deadline: '2026-11-30T00:00:00.000Z',
+      done: 2,
+      total: 2,
+      offTrack: false,
+      closed: true,
+      milestones: []
     }
   ]
 }

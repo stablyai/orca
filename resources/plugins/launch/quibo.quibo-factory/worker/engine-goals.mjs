@@ -14,6 +14,7 @@ export const SAMPLE_GOALS = [
     deadline: '2027-01-31T00:00:00.000Z',
     done: 5,
     total: 9,
+    closed: false,
     offTrack: true,
     milestones: [
       { id: 'sample-page', title: 'Landing page', done: 4, total: 4 },
@@ -31,13 +32,15 @@ export const SAMPLE_GOALS = [
     deadline: '2027-02-15T00:00:00.000Z',
     done: 3,
     total: 4,
+    closed: false,
     offTrack: false,
     milestones: [{ id: 'sample-reference', title: 'Reference pages', done: 3, total: 4 }]
   }
 ]
 
-const summary = ({ progress, milestones, createdAt: _createdAt, ...goal }) => ({
+const summary = ({ progress, milestones, createdAt: _createdAt, closedAt, ...goal }) => ({
   ...goal,
+  closed: Boolean(closedAt),
   ...progress,
   milestones: milestones.map((milestone) => ({
     id: milestone.id,
@@ -69,6 +72,8 @@ async function apply(client, input) {
     await client.goals.link(input.milestoneId, input.ticketId)
   } else if (input.action === 'measure') {
     await client.goals.measure(input.goalId, number(input.current))
+  } else if (input.action === 'close' || input.action === 'reopen') {
+    await client.goals.setClosed(input.goalId, input.action === 'close')
   } else {
     return 'Unknown action'
   }

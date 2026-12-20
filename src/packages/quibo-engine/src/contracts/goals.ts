@@ -20,9 +20,10 @@ export type Goal = {
   budget: number
   deadline: Timestamp
   createdAt: Timestamp
+  closedAt: Timestamp | null
   spent: number
   progress: TicketProgress
-  /** The metric is behind the time passed, or money is being spent faster than time. */
+  /** Open, and the metric is behind the time passed or money is spent faster than time. */
   offTrack: boolean
   milestones: Milestone[]
 }
@@ -36,4 +37,6 @@ export type GoalService = {
   /** A ticket belongs to one milestone; linking it again moves it. */
   link: (actor: Actor, milestoneId: Id, ticketId: Id) => Promise<void>
   measure: (actor: Actor, goalId: Id, current: number) => Promise<void>
+  /** Closes a finished or dropped goal, or reopens it. */
+  setClosed: (actor: Actor, goalId: Id, closed: boolean) => Promise<void>
 }
