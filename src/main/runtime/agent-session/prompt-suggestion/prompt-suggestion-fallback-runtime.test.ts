@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { getDefaultSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { createPromptSuggestionFallbackController } from './prompt-suggestion-fallback-runtime'
 
 function makeSummary(
@@ -197,5 +198,128 @@ describe('prompt suggestion fallback runtime', () => {
       )
     )
     expect(generateWithAdapter).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries an interrupted generation when a reader leaves mid-flight and returns', async () => {
+    const publish = vi.fn()
+    let wanted = true
+    const firstDeferred: { resolve: ((value: string | null) => void) | null } = { resolve: null }
+    let attempt = 0
+    const generateWithAdapter = vi.fn(() => {
+      attempt += 1
+      if (attempt === 1) {
+        return new Promise<string | null>((resolve) => {
+          firstDeferred.resolve = resolve
+        })
+      }
+      return Promise.resolve('Re-run the smoke tests')
+    })
+
+    const controller = createPromptSuggestionFallbackController({
+      getSettings: () => ({
+        nativeChatPromptSuggestions: true,
+        nativeChatPromptSuggestionsFallback: true
+      }),
+      getRecord: () => ({
+        sessionId: 'chat-1',
+        provider: 'antigravity',
+        accountHome: { variable: 'GEMINI_HOME', path: '/home/me/.gemini' }
+      }),
+      isWanted: () => wanted,
+      publish,
+      resolveWorkspace: async () => ({ path: '/repo', executionHostId: LOCAL_EXECUTION_HOST_ID }),
+      resolveTarget: async () => ({ kind: 'local', cwd: '/repo' }),
+      generateWithAdapter,
+      generateWithTextAgent: vi.fn(async () => null)
+    })
+
+    const pending = controller.observeStatus(makeSummary())
+    await vi.waitFor(() => expect(firstDeferred.resolve).not.toBeNull())
+    wanted = false
+    controller.interestChanged('chat-1', false)
+    firstDeferred.resolve?.('Interrupted suggestion')
+    await pending
+    expect(publish).not.toHaveBeenCalled()
+
+    wanted = true
+    controller.interestChanged('chat-1', true)
+    await vi.waitFor(() =>
+      expect(publish).toHaveBeenCalledWith(
+        'chat-1',
+        expect.objectContaining({ text: 'Re-run the smoke tests' })
+      )
+    )
+    expect(generateWithAdapter).toHaveBeenCalledTimes(2)
+  })
+
+  it('routes through generateWithTextAgent when a promptSuggestion model override is configured', async () => {
+    const generateWithAdapter = vi.fn(async () => 'Adapter suggestion')
+    const generateWithTextAgent = vi.fn(async () => 'Override model suggestion')
+    const publish = vi.fn()
+
+    const controller = createPromptSuggestionFallbackController({
+      getSettings: () => ({
+        nativeChatPromptSuggestions: true,
+        nativeChatPromptSuggestionsFallback: true,
+        sourceControlAi: {
+          ...getDefaultSourceControlAiSettings(),
+          agentId: 'claude',
+          modelOverridesByOperation: {
+            promptSuggestion: { selectedModelByAgent: { claude: 'haiku' } }
+          }
+        }
+      }),
+      getRecord: () => ({
+        sessionId: 'chat-1',
+        provider: 'antigravity',
+        accountHome: { variable: 'GEMINI_HOME', path: '/home/me/.gemini' }
+      }),
+      isWanted: () => true,
+      publish,
+      resolveWorkspace: async () => ({ path: '/repo', executionHostId: LOCAL_EXECUTION_HOST_ID }),
+      resolveTarget: async () => ({ kind: 'local', cwd: '/repo' }),
+      generateWithAdapter,
+      generateWithTextAgent
+    })
+
+    await controller.observeStatus(makeSummary())
+    expect(generateWithAdapter).not.toHaveBeenCalled()
+    expect(generateWithTextAgent).toHaveBeenCalledTimes(1)
+    expect(publish).toHaveBeenCalledWith(
+      'chat-1',
+      expect.objectContaining({ text: 'Override model suggestion' })
+    )
+  })
+
+  it('clears a previously published fallback suggestion after fallback is turned off', async () => {
+    const publish = vi.fn()
+    const settings = {
+      nativeChatPromptSuggestions: true,
+      nativeChatPromptSuggestionsFallback: true
+    }
+    const controller = createPromptSuggestionFallbackController({
+      getSettings: () => settings,
+      getRecord: () => ({
+        sessionId: 'chat-1',
+        provider: 'antigravity',
+        accountHome: { variable: 'GEMINI_HOME', path: '/home/me/.gemini' }
+      }),
+      isWanted: () => true,
+      publish,
+      resolveWorkspace: async () => ({ path: '/repo', executionHostId: LOCAL_EXECUTION_HOST_ID }),
+      resolveTarget: async () => ({ kind: 'local', cwd: '/repo' }),
+      generateWithAdapter: vi.fn(async () => 'Check coverage'),
+      generateWithTextAgent: vi.fn(async () => null)
+    })
+
+    await controller.observeStatus(makeSummary())
+    expect(publish).toHaveBeenCalledWith(
+      'chat-1',
+      expect.objectContaining({ text: 'Check coverage' })
+    )
+
+    settings.nativeChatPromptSuggestionsFallback = false
+    controller.interestChanged('chat-1', true)
+    expect(publish).toHaveBeenLastCalledWith('chat-1', null)
   })
 })

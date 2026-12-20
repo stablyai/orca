@@ -13,6 +13,8 @@ const RULES = [
   ['read', 'mcp:*', 'deny']
 ] as const
 
+const TOOL_FREE_RULES = [['*', '*', 'deny']] as const
+
 const v1PolicyRules = lazyZodSchema(() =>
   z.array(
     z.object({
@@ -48,6 +50,16 @@ export function acknowledgesOpenCodeV1Policy(
   }
   throw new Error('OpenCode did not apply the requested text task policy')
 }
+
+export function legacyOpenCodeTextTaskTools(
+  operation: OpenCodeTextTaskSession['operation']
+): Readonly<Record<string, boolean>> {
+  return operation === 'prompt-suggestion'
+    ? OPEN_CODE_LEGACY_TOOL_FREE_TOOLS
+    : OPEN_CODE_LEGACY_TEXT_TASK_TOOLS
+}
+
+export const OPEN_CODE_LEGACY_TOOL_FREE_TOOLS = { '*': false } as const
 
 export const OPEN_CODE_LEGACY_TEXT_TASK_TOOLS = {
   '*': false,
@@ -107,15 +119,18 @@ export async function prepareOpenCodeTextTaskPolicy(
       throw new Error('OpenCode subtask command cannot run as a private text task')
     }
   }
-  const rules: readonly (readonly string[])[] = actualSubtask
-    ? [
-        ['*', '*', 'ask'],
-        ...RULES.slice(1),
-        ['bash', '*', 'deny'],
-        ['edit', '*', 'deny'],
-        ['todowrite', '*', 'deny']
-      ]
-    : RULES
+  const rules: readonly (readonly string[])[] =
+    input.operation === 'prompt-suggestion'
+      ? TOOL_FREE_RULES
+      : actualSubtask
+        ? [
+            ['*', '*', 'ask'],
+            ...RULES.slice(1),
+            ['bash', '*', 'deny'],
+            ['edit', '*', 'deny'],
+            ['todowrite', '*', 'deny']
+          ]
+        : RULES
   const policy = v2
     ? {
         permissions: rules.map(([action, resource, effect]) => ({ action, resource, effect }))

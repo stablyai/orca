@@ -1,11 +1,27 @@
 import { PROMPT_SUGGESTION_PROMPT_OPENING } from '../../../text-generation/text-task-prompt-openings'
 import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import { renderSourceControlActionCommandTemplate } from '../recipes/source-control-ai-actions'
+import type { SourceControlAiModelChoice } from '../settings/source-control-ai-settings-types'
 import { cleanGeneratedCommitMessage } from './commit-message-agent-output'
 
 export type PromptSuggestionContext = {
   lastUserPrompt: string
   lastAssistantMessage: string
+}
+
+export function hasPromptSuggestionModelOverride(
+  choice: SourceControlAiModelChoice | undefined
+): boolean {
+  if (!choice) {
+    return false
+  }
+  return (
+    Object.keys(choice.selectedModelByAgent ?? {}).length > 0 ||
+    Object.values(choice.selectedModelByAgentByHost ?? {}).some(
+      (models) => Object.keys(models ?? {}).length > 0
+    ) ||
+    Object.keys(choice.selectedThinkingByModel ?? {}).length > 0
+  )
 }
 
 const MAX_TURN_CONTEXT_LENGTH = 2000
@@ -87,13 +103,11 @@ export function sanitizeGeneratedPromptSuggestion(raw: string): string | null {
   if (!firstLine) {
     return null
   }
-  let text = firstLine
-    .trim()
-    .replace(/^[-*]\s+/u, '')
-    .replace(/^(?:suggestion|next prompt|suggested prompt|follow-up)\s*:\s*/iu, '')
-    .trim()
+  let text = firstLine.trim()
   for (;;) {
     const unwrapped = text
+      .replace(/^[-*]\s+/u, '')
+      .replace(/^(?:suggestion|next prompt|suggested prompt|follow-up)\s*:\s*/iu, '')
       .replace(/^("|'|`)(.*)\1$/u, '$2')
       .replace(/^\u201C(.*)\u201D$/u, '$1')
       .replace(/^\u2018(.*)\u2019$/u, '$1')
@@ -104,7 +118,11 @@ export function sanitizeGeneratedPromptSuggestion(raw: string): string | null {
     text = unwrapped
   }
   text = text.replace(/\s+/gu, ' ').trim()
-  if (!text || REJECTED_SUGGESTION_TOKENS.has(text.toLowerCase())) {
+  if (
+    !text ||
+    /^(?:<think>|◁think▷)/iu.test(text) ||
+    REJECTED_SUGGESTION_TOKENS.has(text.toLowerCase())
+  ) {
     return null
   }
   return sliceAtCodeUnitLimit(text, MAX_SUGGESTION_LENGTH).trim() || null

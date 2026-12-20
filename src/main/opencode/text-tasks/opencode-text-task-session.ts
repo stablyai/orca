@@ -1,6 +1,6 @@
 import { openCodeTextTaskEvents } from './opencode-text-task-events'
 import {
-  OPEN_CODE_LEGACY_TEXT_TASK_TOOLS,
+  legacyOpenCodeTextTaskTools,
   prepareOpenCodeTextTaskPolicy
 } from './opencode-text-task-policy'
 import { randomBytes } from 'node:crypto'
@@ -245,7 +245,7 @@ export async function runOpenCodeTextTaskSession(input: OpenCodeTextTaskSession)
               ? { command: input.command, arguments: input.prompt }
               : {
                   parts: [...(input.v1Files ?? []), { type: 'text', text: input.prompt }],
-                  ...(legacyPolicy ? { tools: OPEN_CODE_LEGACY_TEXT_TASK_TOOLS } : {})
+                  ...(legacyPolicy ? { tools: legacyOpenCodeTextTaskTools(input.operation) } : {})
                 })
           },
           activeSignal

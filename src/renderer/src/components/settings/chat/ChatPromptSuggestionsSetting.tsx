@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { CUSTOM_AGENT_ID } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import { hasPromptSuggestionModelOverride } from '../../../../../shared/source-control/ai/generation/prompt-suggestion-generation'
 import { resolveSourceControlAiForOperation } from '../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
@@ -68,7 +69,9 @@ export function ChatPromptSuggestionsSetting({
     }
   })
 
-  const cliRecipe = value.agentArgs?.trim()
+  const usesConfiguredCliAgent =
+    Boolean(value.agentArgs?.trim()) || hasPromptSuggestionModelOverride(value.modelChoice)
+  const cliRecipe = usesConfiguredCliAgent
     ? resolveSourceControlAiForOperation({
         settings: {
           ...settings,
@@ -77,10 +80,9 @@ export function ChatPromptSuggestionsSetting({
             actions: {
               ...config.actions,
               promptSuggestion: {
-                ...config.actions?.promptSuggestion,
-                agentId: recipe?.agentId ?? null,
-                commandInputTemplate: value.commandInputTemplate,
-                agentArgs: value.agentArgs
+                ...recipe,
+                ...value,
+                ...(recipe?.agentId ? { agentId: null } : {})
               }
             }
           }
@@ -88,16 +90,15 @@ export function ChatPromptSuggestionsSetting({
         operation: 'promptSuggestion'
       })
     : null
-  const cliAgent = recipe?.agentId ?? config.agentId
-  const defaultAgentLabel =
-    cliAgent && cliAgent !== CUSTOM_AGENT_ID
-      ? getAgentLabel(cliAgent)
-      : cliAgent === CUSTOM_AGENT_ID
-        ? t(
-            'auto.components.settings.SourceControlAiActionRecipeDefaults.0740d30915',
-            'Custom command'
-          )
-        : t('settings.chat.promptSuggestions.defaultAgent', 'Chat agent')
+  const cliAgent = cliRecipe?.ok ? cliRecipe.value.params.agentId : null
+  const defaultAgentLabel = cliAgent
+    ? cliAgent === CUSTOM_AGENT_ID
+      ? t(
+          'auto.components.settings.SourceControlAiActionRecipeDefaults.0740d30915',
+          'Custom command'
+        )
+      : getAgentLabel(cliAgent)
+    : t('settings.chat.promptSuggestions.defaultAgent', 'Chat agent')
 
   return (
     <div className="space-y-2">
@@ -109,23 +110,25 @@ export function ChatPromptSuggestionsSetting({
         onChange={() => updateSettings({ nativeChatPromptSuggestions: !promptSuggestionsEnabled })}
       />
       <span ref={clearDirtyOnUnmount} />
-      {promptSuggestionsEnabled ? (
+      {promptSuggestionsEnabled || dirty ? (
         <div className="space-y-2 pl-4">
-          <SettingsSwitchRow
-            label={t(
-              'settings.chat.promptSuggestions.fallbackTitle',
-              'Suggest follow-ups for Antigravity and other agents'
-            )}
-            description={t(
-              'settings.chat.promptSuggestions.fallbackDescription',
-              'For agents without native prediction, run an opt-in request with an auxiliary model or custom command after each turn. Each guess is an extra request that counts toward the selected provider’s usage and may incur charges.'
-            )}
-            checked={fallbackEnabled}
-            onChange={() =>
-              updateSettings({ nativeChatPromptSuggestionsFallback: !fallbackEnabled })
-            }
-          />
-          {fallbackEnabled || dirty ? (
+          {promptSuggestionsEnabled ? (
+            <SettingsSwitchRow
+              label={t(
+                'settings.chat.promptSuggestions.fallbackTitle',
+                'Suggest follow-ups for Antigravity and other agents'
+              )}
+              description={t(
+                'settings.chat.promptSuggestions.fallbackDescription',
+                'For agents without native prediction, run an opt-in request with an auxiliary model or custom command after each turn. Each guess is an extra request that counts toward the selected provider’s usage and may incur charges.'
+              )}
+              checked={fallbackEnabled}
+              onChange={() =>
+                updateSettings({ nativeChatPromptSuggestionsFallback: !fallbackEnabled })
+              }
+            />
+          ) : null}
+          {(promptSuggestionsEnabled && fallbackEnabled) || dirty ? (
             <SettingsGroupDisclosure forceOpen={dirty || isSaving || forceVisible}>
               <div className="space-y-3 pt-1 pb-2">
                 {recipe?.agentId === CUSTOM_AGENT_ID ||
@@ -154,7 +157,7 @@ export function ChatPromptSuggestionsSetting({
                   defaultAgentSupportText={
                     cliRecipe && !cliRecipe.ok
                       ? cliRecipe.error
-                      : cliRecipe
+                      : value.agentArgs?.trim()
                         ? t(
                             'settings.chat.promptSuggestions.clearCliArguments',
                             'Clear CLI arguments to use each chat’s agent.'

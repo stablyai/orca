@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { nativeChatUsesPromptSuggestionFallback } from '../../../native-chat/settings/native-chat-appearance-settings'
 import {
   buildPromptSuggestionPrompt,
+  hasPromptSuggestionModelOverride,
   PROMPT_SUGGESTION_TASK_INSTRUCTION,
   renderPromptSuggestionPrompt,
   sanitizeGeneratedPromptSuggestion
@@ -76,7 +77,20 @@ describe('prompt suggestion generation and opt-in gate', () => {
     expect(sanitizeGeneratedPromptSuggestion('- `Check error handling`')).toBe(
       'Check error handling'
     )
+    expect(sanitizeGeneratedPromptSuggestion('"Suggestion: Run the tests"')).toBe('Run the tests')
+    expect(sanitizeGeneratedPromptSuggestion('"Suggestion: NONE"')).toBeNull()
+    expect(
+      sanitizeGeneratedPromptSuggestion('Suggestion: <think>check the tests</think>')
+    ).toBeNull()
     expect(sanitizeGeneratedPromptSuggestion('NONE')).toBeNull()
     expect(sanitizeGeneratedPromptSuggestion('   ')).toBeNull()
+    expect(hasPromptSuggestionModelOverride(undefined)).toBe(false)
+    expect(hasPromptSuggestionModelOverride({})).toBe(false)
+    expect(hasPromptSuggestionModelOverride({ selectedModelByAgent: { claude: 'haiku' } })).toBe(
+      true
+    )
+    expect(hasPromptSuggestionModelOverride({ selectedThinkingByModel: { haiku: 'low' } })).toBe(
+      true
+    )
   })
 })
