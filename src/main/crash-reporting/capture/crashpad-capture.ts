@@ -5,6 +5,7 @@ import { constants as fsConstants, type Dirent } from 'node:fs'
 import { open, readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { app, crashReporter } from 'electron'
+import { withDetachedWindowsStdHandles } from '../../startup/windows-startup/windows-std-handle-inheritance'
 import type { MinidumpCrashSignature } from '../minidumps/minidump-crash-signature'
 
 // Crashpad writes asynchronously after process-gone; poll briefly to avoid missing its dump.
@@ -43,12 +44,16 @@ export function startCrashpadCapture(options: CrashpadCaptureOptions = {}): bool
     return true
   }
   try {
-    crashReporter.start({
-      // No submitURL is configured; avoid uploads and endless retries to an invalid endpoint.
-      uploadToServer: false,
-      // Preserve OS crash handling if Crashpad initialization fails.
-      ignoreSystemCrashHandler: false,
-      compress: false
+    // Keep top-level HANDLE_FLAG_INHERIT clearing intact while hiding pipe/disk std handles from
+    // Crashpad's PROC_THREAD_ATTRIBUTE_HANDLE_LIST (avoids Win32 0x57 without leaking pipes).
+    withDetachedWindowsStdHandles(() => {
+      crashReporter.start({
+        // No submitURL is configured; avoid uploads and endless retries to an invalid endpoint.
+        uploadToServer: false,
+        // Preserve OS crash handling if Crashpad initialization fails.
+        ignoreSystemCrashHandler: false,
+        compress: false
+      })
     })
     captureStarted = true
     captureStartedAtMs = Date.now()
