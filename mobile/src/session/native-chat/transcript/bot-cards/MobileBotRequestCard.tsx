@@ -31,7 +31,10 @@ import {
   type MobileNativeChatSheetClose
 } from '../kit/MobileNativeChatDetailsSheet'
 import { mobileNativeChatFirstLine } from '../kit/mobile-native-chat-first-line'
-import { MobileNativeChatNotificationRow } from '../kit/MobileNativeChatNotificationRow'
+import {
+  MobileNativeChatNotificationRow,
+  NOTIFICATION_MARK
+} from '../kit/MobileNativeChatNotificationRow'
 import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
 import { mobileBotRequestSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
@@ -105,7 +108,7 @@ function useRequestReading(
 
 function SendGlyph(): React.JSX.Element {
   const colors = useMobileColors()
-  return <Send size={13} color={colors.textSecondary} strokeWidth={2} />
+  return <Send size={NOTIFICATION_MARK - 2} color={colors.textMuted} strokeWidth={2} />
 }
 
 type RequestFace = {
@@ -314,7 +317,13 @@ function HostBotRequestRow({
   return (
     <MobileBotRequestFace
       testID={`bot-request-card:${cardId}`}
-      leading={bot ? <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={18} /> : SEND_GLYPH}
+      leading={
+        bot ? (
+          <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={NOTIFICATION_MARK} />
+        ) : (
+          SEND_GLYPH
+        )
+      }
       title={[name, view.sent ? card.subject : ''].filter(Boolean).join(' · ')}
       preview={
         view.answer
