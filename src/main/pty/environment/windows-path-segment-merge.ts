@@ -141,14 +141,16 @@ export function mergeWindowsPathSegments(
   )
   const isAppendOnly = (segment: string): boolean =>
     appendOnlyKeys.has(normalizeSegmentKey(segment))
+  const appendedSeeds = injected.filter(isAppendOnly)
   const mergedSegments = [
     ...injected.filter((segment) => !isAppendOnly(segment)),
     ...persisted,
-    ...injected.filter(isAppendOnly)
+    ...appendedSeeds
   ]
+  const lowPriorityKeys = new Set(appendedSeeds.map(normalizeSegmentKey))
   const merged = (
     platform === 'win32'
-      ? fitWindowsPathSegments(mergedSegments, { env: sourceEnv, lowPriorityKeys: appendOnlyKeys })
+      ? fitWindowsPathSegments(mergedSegments, { env: sourceEnv, lowPriorityKeys })
       : mergedSegments
   ).join(pathDelimiter)
 

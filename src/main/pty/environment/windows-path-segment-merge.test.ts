@@ -95,3 +95,24 @@ it('filters expanded retired shims from persisted Registry entries before the de
   expect(entries).toContain(trailingDir)
   expect(env.PATH!.length).toBeLessThanOrEqual(WINDOWS_SAFE_PATH_MAX_CHARS)
 })
+
+it('does not demote user-positioned persisted PATH entries that match append-only seeds', () => {
+  const home = homedir()
+  const system = 'C:\\Windows\\System32'
+  const npmBin = join(home, 'AppData', 'Roaming', 'npm')
+  const pnpmBin = join(home, 'AppData', 'Local', 'pnpm')
+  const staleTail = 'C:\\StaleTool\\TrailingEntry'
+  const fillerPrefix = 'C:\\Fill\\'
+  const fillerLen =
+    WINDOWS_SAFE_PATH_MAX_CHARS + 10 - (system.length + npmBin.length + staleTail.length + 3)
+  const filler = `${fillerPrefix}${'x'.repeat(fillerLen - fillerPrefix.length)}`
+  const env: NodeJS.ProcessEnv = {
+    SystemRoot: 'C:\\Windows',
+    PATH: [pnpmBin, system].join(';')
+  }
+
+  mergeWindowsPathSegments(env, [system, npmBin, filler, staleTail], 'win32', env)
+
+  expect(env.PATH!.length).toBeLessThanOrEqual(WINDOWS_SAFE_PATH_MAX_CHARS)
+  expect(env.PATH!.split(';')).toEqual([system, npmBin, filler])
+})
