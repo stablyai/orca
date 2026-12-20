@@ -298,16 +298,16 @@ jobs:
             (github.event_name == 'pull_request' ||
             (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name))))) }}
           restore-windows-cache: ${{ !inputs.disable_cache && (inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-      # Overlap checkout/install with mobile_web_bundle; wait here only if the bundle isn't uploaded yet.
+      # A rerun can still see the previous artifact while the producer is replacing it.
       - name: Wait for mobile web bundle
         if: needs.changes.outputs.qualification != 'false'
         uses: actions/github-script@v8
-        with:
+        with: &wait-for-mobile-web
           retries: 3
           retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
             const deadline = Date.now() + 15 * 60_000
-            const pollIntervalMs = 15_000
+            const pollIntervalMs = 10_000
             const maxTransientRetries = 5
             let consecutiveErrors = 0
             const isTransientError = (error) => {
@@ -344,10 +344,6 @@ jobs:
             while (Date.now() < deadline) {
               let jobs
               try {
-                const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
-                  ...context.repo, run_id: context.runId, per_page: 100
-                })
-                if (artifacts.some(a => a.name === 'orcad-mobile-web-bundle' && !a.expired)) return
                 jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
                   ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
                 })
@@ -361,12 +357,13 @@ jobs:
                 continue
               }
               const producer = jobs.find(j => j.name === 'mobile_web_bundle' || j.name.endsWith(' / mobile_web_bundle'))
-              if (producer && producer.status === 'completed' && producer.conclusion !== 'success') {
+              if (producer?.status === 'completed') {
+                if (producer.conclusion === 'success') return
                 throw new Error(`mobile_web_bundle failed (${producer.conclusion})`)
               }
               await new Promise(resolve => setTimeout(resolve, pollIntervalMs))
             }
-            throw new Error('Timed out waiting for orcad-mobile-web-bundle artifact.')
+            throw new Error('Timed out waiting for mobile_web_bundle to succeed.')
       - uses: actions/download-artifact@v8
         id: mobile-web-artifact
         if: needs.changes.outputs.qualification != 'false'
@@ -572,12 +569,32 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
+        id: mobile-source
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+          # Same inputs as the PR mobile gate.
+          sparse-checkout: |
+            .github
+            config
+            mobile
+            native
+            src/packages
+            src/shared
       # Uncached: mobile/** and src/shared/** change several times an hour, so a keyed bundle never hits (#67606).
       - uses: ./.github/actions/install-node-dependencies
       - uses: ./.github/actions/build-mobile-web-bundle
+      # Only the matching release bundle needs maps. Server artifacts never include them.
+      - uses: actions/upload-artifact@v7
+        id: mobile-maps
+        if: inputs.build_template && github.run_attempt == 1
+        background: true
+        continue-on-error: true
+        with:
+          name: orcad-mobile-web-sourcemaps-${{ steps.mobile-source.outputs.commit }}
+          path: out/mobile-web-sourcemaps/
+          if-no-files-found: ignore
+          retention-days: 1
       - uses: actions/upload-artifact@v7
         with:
           name: orcad-mobile-web-bundle
@@ -585,11 +602,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+      - wait: mobile-maps
 
   linux_glibc_floor:
-    needs: [changes, mobile_web_bundle]
+    needs: [changes]
     permissions:
       contents: read
+      actions: read
     concurrency:
       group: node-server-linux_glibc_floor-${{ matrix.os }}-${{ github.event_name == 'push' && !inputs.build_template && inputs.ref == '' && github.ref || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'push' && !inputs.build_template && inputs.ref == '' }}
@@ -598,7 +617,6 @@ jobs:
       ${{ !cancelled() &&
       needs.changes.outputs.should_run != 'false' &&
       needs.changes.outputs.qualification != 'false' &&
-      needs.mobile_web_bundle.result == 'success' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     strategy:
       fail-fast: false
@@ -658,6 +676,10 @@ jobs:
           pnpm build:orcad-prebuilds
           pnpm build:orcad-prebuilds --require-slots "$(node "$(if [ -f config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs ]; then printf %s config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs; else printf %s config/scripts/build-orcad-prebuilds.mjs; fi)" --print-slot)"
           pnpm build:orcad-prebuilds --smoke
+      # Pull the image and build node-pty during the mobile build. The template still gates on both.
+      - name: Wait for mobile web bundle
+        uses: actions/github-script@v8
+        with: *wait-for-mobile-web
       - uses: actions/download-artifact@v8
         with:
           name: orcad-mobile-web-bundle

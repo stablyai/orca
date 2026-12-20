@@ -168,6 +168,10 @@ const PAREN_LINE_SWALLOWED_REGEX = /\(\d+(?:-\d+)?(?:\)[A-Za-z_]\w*\((?:\)-?)?)?
 const PAREN_LINE_SUFFIX_REGEX =
   /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\)|(?=(?:[A-Za-z_]\w*|<\w+>)\(\))|(?<=\.[A-Za-z][\w+]*\(\d+\))(?=\]?\s*$))|,(\d+)\|(\d+)\):/my
 
+// Windows Script Host (`cscript`) prints `path(line, column) Source: message`, where the source is any text a script or
+// component sets (`Microsoft VBScript runtime error`, `(null)`), so the script extension anchors it.
+const SCRIPT_HOST_LINE_SUFFIX_REGEX = /(?<=\.(?:vb[es]|jse?|ws[cf]))\((\d+), (\d+)\)(?= \S)/iy
+
 function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
   lineText: string,
@@ -346,6 +350,12 @@ export function createTerminalLineSuffixReader(
       lineText,
       PAREN_LINE_SWALLOWED_REGEX,
       PAREN_LINE_SUFFIX_REGEX
+    )
+    resolved = withEnclosedLineSuffix(
+      resolved,
+      lineText,
+      PAREN_LINE_SWALLOWED_REGEX,
+      SCRIPT_HOST_LINE_SUFFIX_REGEX
     )
     resolved = withToolLineSuffix(resolved, lineText)
     resolved = withFileLabelLocation(resolved, lineText)

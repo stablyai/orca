@@ -1,4 +1,5 @@
 import React from 'react'
+import { useFieldError } from '@/components/ui/field-error'
 import { Check, ChevronsUpDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList, CommandOption } from '@/components/ui/command'
@@ -153,17 +154,26 @@ function WorkspaceComboboxList({
 export function WorkspaceCombobox({
   worktrees,
   value,
+  invalid,
   triggerClassName,
   disabled,
   onValueChange
 }: {
   worktrees: Worktree[]
   value: string
+  invalid?: boolean
   triggerClassName?: string
   disabled?: boolean
   onValueChange: (workspaceId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const field = useFieldError(
+    Boolean(invalid) &&
+      t(
+        'auto.components.automations.AutomationsPage.32534e7c9c',
+        'Choose an available workspace before saving.'
+      )
+  )
   const selectWorkspaceLabel = t(
     'auto.components.automations.WorkspaceCombobox.66a0cd9628',
     'Select workspace'
@@ -220,13 +230,14 @@ export function WorkspaceCombobox({
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button
+          {...field.props}
           type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
           aria-label={selectWorkspaceLabel}
           disabled={disabled}
-          className={cn('h-9 w-full justify-between px-3 text-sm font-normal', triggerClassName)}
+          className={cn('h-9 w-full justify-between', triggerClassName)}
         >
           <span className={cn('truncate', !selected && 'text-muted-foreground')}>
             {selected?.displayName ?? selectWorkspaceLabel}
@@ -234,6 +245,7 @@ export function WorkspaceCombobox({
           <ChevronsUpDown className="size-4 opacity-50" />
         </Button>
       </PopoverTrigger>
+      {field.hint}
       <PopoverContent
         align="start"
         className="w-[var(--radix-popover-trigger-width)] min-w-[18rem] p-0"
