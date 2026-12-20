@@ -28303,10 +28303,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Parar o agente neste chat?",
+          "stopNamedChatAgentTitle": "Parar {{agent}} neste chat?",
           "stopAgentInWorkspaceTitle": "Parar o agente em “{{name}}”?",
+          "stopNamedAgentInWorkspaceTitle": "Parar {{agent}} em “{{name}}”?",
           "stopRunningCommandTitle": "Parar o comando em execução?",
-          "agentWorkStops": "O trabalho atual para e não será retomado.",
-          "stopAgentSentence": "Parar agente",
+          "stop": "Parar",
           "stopAndClose": "Parar e fechar"
         }
       }
@@ -28612,8 +28613,7 @@
     "inputAriaLabel": "Entrada do terminal",
     "close": {
       "queuedTitle": "Interromper o trabalho nestas abas?",
-      "queuedWarning": "Desativar as confirmações afeta todos os pedidos de fechamento pendentes.",
-      "stopAll": "Interromper as {{total}} abas",
+      "stopAll": "Parar as {{total}}",
       "chat": "Chat"
     },
     "find": {

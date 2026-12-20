@@ -25829,10 +25829,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "要停止此聊天中的智能体吗？",
+          "stopNamedChatAgentTitle": "停止此聊天中的 {{agent}}？",
           "stopAgentInWorkspaceTitle": "要停止“{{name}}”中的智能体吗？",
+          "stopNamedAgentInWorkspaceTitle": "停止“{{name}}”中的 {{agent}}？",
           "stopRunningCommandTitle": "要停止正在运行的命令吗？",
-          "agentWorkStops": "当前的工作会停止，且不会继续",
-          "stopAgentSentence": "停止智能体",
+          "stop": "停止",
           "stopAndClose": "停止并关闭"
         }
       }
@@ -28467,7 +28468,6 @@
     "inputAriaLabel": "终端输入",
     "close": {
       "queuedTitle": "要停止这些标签页中的工作吗？",
-      "queuedWarning": "关闭确认将影响所有待处理的关闭请求。",
       "stopAll": "停止全部 {{total}} 个标签页",
       "chat": "聊天"
     },

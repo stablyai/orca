@@ -26311,10 +26311,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "¿Detener el agente de este chat?",
+          "stopNamedChatAgentTitle": "¿Detener {{agent}} en este chat?",
           "stopAgentInWorkspaceTitle": "¿Detener el agente de «{{name}}»?",
+          "stopNamedAgentInWorkspaceTitle": "¿Detener {{agent}} en «{{name}}»?",
           "stopRunningCommandTitle": "¿Detener el comando en ejecución?",
-          "agentWorkStops": "Su trabajo actual se detiene y no se reanudará.",
-          "stopAgentSentence": "Detener agente",
+          "stop": "Detener",
           "stopAndClose": "Detener y cerrar"
         }
       }
@@ -28575,8 +28576,7 @@
     "inputAriaLabel": "Entrada de terminal",
     "close": {
       "queuedTitle": "¿Detener el trabajo en estas pestañas?",
-      "queuedWarning": "Desactivar las confirmaciones afecta a todas las solicitudes de cierre pendientes.",
-      "stopAll": "Detener todas las pestañas ({{total}})",
+      "stopAll": "Detener las {{total}}",
       "chat": "Chat"
     },
     "find": {

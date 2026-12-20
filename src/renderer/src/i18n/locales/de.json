@@ -26928,10 +26928,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Den Agenten in diesem Chat stoppen?",
+          "stopNamedChatAgentTitle": "{{agent}} in diesem Chat stoppen?",
           "stopAgentInWorkspaceTitle": "Den Agenten in „{{name}}“ stoppen?",
+          "stopNamedAgentInWorkspaceTitle": "{{agent}} in „{{name}}“ stoppen?",
           "stopRunningCommandTitle": "Laufenden Befehl stoppen?",
-          "agentWorkStops": "Die aktuelle Arbeit wird gestoppt und nicht fortgesetzt.",
-          "stopAgentSentence": "Agenten stoppen",
+          "stop": "Stoppen",
           "stopAndClose": "Stoppen und schließen"
         }
       }
@@ -28064,8 +28065,7 @@
     "inputAriaLabel": "Terminal-Eingabe",
     "close": {
       "queuedTitle": "Arbeit in diesen Tabs stoppen?",
-      "queuedWarning": "Wenn du Bestätigungen deaktivierst, gilt das für alle ausstehenden Anfragen zum Schließen.",
-      "stopAll": "Alle {{total}} Tabs stoppen",
+      "stopAll": "Alle {{total}} stoppen",
       "chat": "Chat"
     },
     "find": {

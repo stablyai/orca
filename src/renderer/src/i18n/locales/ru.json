@@ -22589,7 +22589,7 @@
       "confirmation": {
         "dialog": {
           "56f5c60e0c": "Отмена",
-          "92bac3217e": "Больше не спрашивать"
+          "92bac3217e": "Не спрашивать"
         },
         "skip": {
           "saved": "В следующий раз подтверждение не потребуется.",
@@ -27943,10 +27943,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Остановить агента в этом чате?",
+          "stopNamedChatAgentTitle": "Остановить {{agent}} в этом чате?",
           "stopAgentInWorkspaceTitle": "Остановить агента в «{{name}}»?",
+          "stopNamedAgentInWorkspaceTitle": "Остановить {{agent}} в «{{name}}»?",
           "stopRunningCommandTitle": "Остановить выполняемую команду?",
-          "agentWorkStops": "Текущая работа остановится и не возобновится.",
-          "stopAgentSentence": "Остановить агента",
+          "stop": "Остановить",
           "stopAndClose": "Остановить и закрыть"
         }
       }
@@ -29137,8 +29138,7 @@
     "inputAriaLabel": "Ввод в терминал",
     "close": {
       "queuedTitle": "Остановить работу в этих вкладках?",
-      "queuedWarning": "Отключение подтверждений коснётся всех ожидающих запросов на закрытие.",
-      "stopAll": "Остановить все вкладки ({{total}})",
+      "stopAll": "Остановить все ({{total}})",
       "chat": "Чат"
     },
     "find": {
