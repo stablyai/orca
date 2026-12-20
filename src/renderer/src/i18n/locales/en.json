@@ -30050,6 +30050,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "Orca runs Git on Windows for this project. Terminals and agents still run in {{distro}}.",
+    "convertedWslWorktrees": "Git for Windows can’t read these workspaces, which WSL Git linked: {{paths}}. Choose Repair to point them at Windows paths (git in WSL terminals then can’t use them, as with workspaces Git for Windows creates), or remove them with git in a WSL terminal.",
     "checkFailed": "Orca could not check this project.",
     "convertFailed": "Orca could not switch Git.",
     "description": "This project is on a Windows drive, where Git in WSL is slow and misses changes made in Windows. Use Git for Windows instead; terminals and agents stay in {{distro}}.",

@@ -35020,6 +35020,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "Orca 会在 Windows 上为此项目运行 Git，终端和智能体仍在 {{distro}} 中运行",
+    "convertedWslWorktrees": "这些工作区由 WSL Git 链接，Git for Windows 无法读取：{{paths}}。选择“修复”可将它们改为指向 Windows 路径（之后，WSL 终端中的 git 将无法使用它们，就像 Git for Windows 创建的工作区一样），或在 WSL 终端中用 git 移除它们。",
     "checkFailed": "Orca 无法检查此项目",
     "convertFailed": "Orca 无法切换 Git",
     "description": "此项目位于 Windows 驱动器上，WSL 中的 Git 在这里速度很慢，还会漏掉在 Windows 中所做的更改，请改用 Git for Windows；终端和智能体仍留在 {{distro}} 中",

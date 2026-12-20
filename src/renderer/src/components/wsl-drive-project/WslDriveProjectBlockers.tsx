@@ -15,10 +15,13 @@ export function wslDriveProjectBlockerRepairable(
 /** Why a C:\ project can't switch to Git for Windows yet; Repair runs on the user's click only. */
 export function WslDriveProjectBlockers({
   blockers,
-  onRepair
+  onRepair,
+  afterConversion = false
 }: {
   blockers: readonly WslDriveProjectBlocker[]
   onRepair: (repoId: string) => Promise<void>
+  /** The project already runs Git for Windows, so "keep it on WSL Git" is no way out. */
+  afterConversion?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [repairing, setRepairing] = useState<string | null>(null)
@@ -28,7 +31,13 @@ export function WslDriveProjectBlockers({
     <div role="alert" className="space-y-1 text-xs text-muted-foreground wrap-anywhere">
       {blockers.map((blocker) => (
         <p key={`${blocker.kind}:${'repoId' in blocker ? blocker.repoId : ''}`}>
-          {wslDriveProjectBlockerMessage(blocker, t)}
+          {afterConversion && wslDriveProjectBlockerRepairable(blocker)
+            ? t(
+                'wslDriveProject.convertedWslWorktrees',
+                'Git for Windows can’t read these workspaces, which WSL Git linked: {{paths}}. Choose Repair to point them at Windows paths (git in WSL terminals then can’t use them, as with workspaces Git for Windows creates), or remove them with git in a WSL terminal.',
+                { paths: blocker.paths.join(', ') }
+              )
+            : wslDriveProjectBlockerMessage(blocker, t)}
           {wslDriveProjectBlockerRepairable(blocker) ? (
             <Button
               type="button"

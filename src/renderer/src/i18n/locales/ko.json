@@ -29631,6 +29631,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "Orca가 이 프로젝트에서 Windows의 Git을 실행합니다. 터미널과 에이전트는 계속 {{distro}}에서 실행됩니다.",
+    "convertedWslWorktrees": "WSL Git이 연결한 다음 워크스페이스를 Git for Windows가 읽을 수 없습니다: {{paths}}. ‘복구’를 선택하면 Windows 경로를 가리키도록 바뀝니다(이후에는 Git for Windows로 만든 워크스페이스와 마찬가지로 WSL 터미널의 git에서 사용할 수 없습니다). 또는 WSL 터미널의 git으로 제거하세요.",
     "checkFailed": "Orca가 이 프로젝트를 확인할 수 없습니다.",
     "convertFailed": "Orca가 Git을 전환할 수 없습니다.",
     "description": "이 프로젝트는 Windows 드라이브에 있어 WSL의 Git이 느리고 Windows에서 변경한 내용을 놓칩니다. 대신 Git for Windows를 사용하세요. 터미널과 에이전트는 {{distro}}에 그대로 남습니다.",
