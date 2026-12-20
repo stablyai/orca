@@ -270,8 +270,10 @@ export function createDispatcher(context: EngineContext): Dispatcher {
     },
 
     async launch(actor, ticketId) {
-      if (actor.role === 'viewer') {
-        throw new EngineError('forbidden', 'A viewer cannot launch tickets')
+      // A runner starts agents on its own engine only, never on another member's computer.
+      const elsewhere = actor.role === 'cloud-runner' && actor.machineId !== options().machineId
+      if (actor.role === 'viewer' || elsewhere) {
+        throw new EngineError('forbidden', `A ${actor.role} cannot launch tickets here`)
       }
       let started: Promise<void> | undefined
       const notStarted = await exclusively(async () => {
