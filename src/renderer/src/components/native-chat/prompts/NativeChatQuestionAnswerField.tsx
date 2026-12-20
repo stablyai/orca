@@ -65,7 +65,8 @@ export function NativeChatQuestionAnswerField({
     <>
       <div
         className={cn(
-          'mx-3.5 mt-2 flex shrink-0 gap-2.5 rounded-[10px] bg-foreground/5 px-3 py-2 outline-offset-2 outline-foreground/45 has-[textarea:focus-visible]:outline-[1.5px] has-[textarea:focus-visible]:outline-solid',
+          // Sized like an option row; under the options, mt-0.5 plus their pb-1 matches their 6px gap.
+          'mx-3.5 mt-2 flex shrink-0 gap-2.5 rounded-[10px] bg-foreground/5 px-3 py-2.5 outline-offset-2 [.native-chat-question-card-options+&]:mt-0.5 outline-foreground/45 has-[textarea:focus-visible]:outline-[1.5px] has-[textarea:focus-visible]:outline-solid',
           multiline ? 'items-start' : 'items-center'
         )}
       >

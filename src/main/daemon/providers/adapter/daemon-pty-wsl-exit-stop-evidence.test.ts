@@ -7,7 +7,7 @@ vi.mock('../wsl/daemon-wsl-passive-restore-hold', () => ({
 }))
 
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
-import { WslBridgeBootIdentity } from '../wsl/daemon-wsl-bridge-boot-identity'
+import { WslPaneBootIdentity } from '../wsl/daemon-wsl-pane-boot-identity'
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 type ExitPayload = { code: number; incarnationId?: string; cause?: TerminalExitCause }
@@ -53,7 +53,7 @@ function wslBridgeAdapter() {
     runtimeDir: '/nonexistent-runtime',
     // A list that omits the distro answers the verdict without waiting on a real wsl.exe.
     readRunningWslDistros: async () => ({ status: 'confirmed', distros: [] }),
-    wslBridgeBootIdentity: new WslBridgeBootIdentity({
+    wslBridgeBootIdentity: new WslPaneBootIdentity({
       isRunning: async () => false,
       readBootId: async () => null,
       noteMayHaveStopped

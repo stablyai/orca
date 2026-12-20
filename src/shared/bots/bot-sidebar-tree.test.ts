@@ -438,3 +438,49 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
     ])
   })
 })
+
+describe('buildBotSidebarTree with a paired server’s workspace', () => {
+  // A paired server names its own rows `local` in `identity`; the viewer's `hostId` names the server.
+  const pairedRow = {
+    id: 'repo::/home/ubuntu/worktrees/wolffish',
+    hostId: 'runtime:env-paired' as const,
+    identity: { executionHostId: 'local' }
+  }
+
+  it('lists a worker workspace that a paired server runs under the chat that started it', () => {
+    const read = buildBotChatTree({
+      chats: [
+        { ...chat('home', true, []), origin: 'home', whoseHome: 'owner' },
+        chat('chat-start', true, [])
+      ],
+      placed: [
+        {
+          chatId: 'chat-start',
+          dispatch: {
+            id: 'd-on-server',
+            chatId: 'chat-start',
+            settled: true,
+            failed: false,
+            at: 100,
+            worktreeId: pairedRow.id,
+            serverEnvironmentId: 'env-paired'
+          }
+        }
+      ],
+      workers: new Map()
+    })
+    const view = buildBotSidebarTree({
+      chats: read.chats.map((entry) => ({ ...entry, tab: true })),
+      workspaces: [pairedRow],
+      workspaceChats: read.workspaceChats,
+      workspaceChatsByHost: read.workspaceChatsByHost,
+      foldOf: () => 'open',
+      stepsOf: () => 0,
+      activeLineId: null
+    })
+    expect(view.chats.map((entry) => [entry.chat.chatId, entry.lines.map((l) => l.id)])).toEqual([
+      ['home', []],
+      ['chat-start', [pairedRow.id]]
+    ])
+  })
+})

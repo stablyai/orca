@@ -89,6 +89,20 @@ const HOVER_CARD_ITEMS: Record<number, Omit<GitHubWorkItem, 'repoId'>> = {
     author: 'sam-dev',
     authorAvatarUrl: AVATAR,
     commentCount: 0
+  },
+  201: {
+    id: 'pr:201',
+    type: 'pr',
+    number: 201,
+    title: 'Label link hover cards as Issue or PR in the header',
+    state: 'open',
+    url: 'https://github.com/acme/demo/pull/201',
+    labels: [],
+    updatedAt: '2026-12-15T12:30:00Z',
+    author: 'alex-dev',
+    authorAvatarUrl: AVATAR,
+    additions: 24,
+    deletions: 4
   }
 }
 
@@ -164,7 +178,7 @@ function HoverCards(): React.JSX.Element {
 
   return (
     <div className="native-chat-appearance flex flex-col gap-3 bg-background p-4">
-      {[101, 102, 103, 104].map((number) => (
+      {[101, 102, 103, 104, 201].map((number) => (
         <div
           key={number}
           className="rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-floating"
@@ -174,7 +188,7 @@ function HoverCards(): React.JSX.Element {
             link={{
               slug: { owner: 'acme', repo: 'demo', host: 'github.com' },
               number,
-              type: 'issue'
+              type: HOVER_CARD_ITEMS[number].type
             }}
           />
         </div>

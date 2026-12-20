@@ -1,3 +1,6 @@
+import { LARK_CONNECT_ERRORS, type LarkRegion } from '../../shared/connector-bot-lark-contract'
+import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../shared/connectors/local-connector-host-contract'
+import { startSpan } from '../observability/tracer'
 import type { LarkAccessProbeResult, LarkBotInfo } from './lark-rest-client'
 import {
   isLarkAuthError,
@@ -6,6 +9,51 @@ import {
   type LarkRawRecord
 } from './lark-http-transport'
 import { checkLarkSendAsBotPermission } from './lark-send-permission'
+
+const API_CODE_ERRORS: Record<number, string> = {
+  21001: LARK_CONNECT_ERRORS.platformPolicy,
+  11205: LARK_CONNECT_ERRORS.botFeatureDisabled,
+  230006: LARK_CONNECT_ERRORS.botFeatureDisabled
+}
+const NETWORK_ERR_RE =
+  /net::ERR_|fetch failed|ECONN|ENOTFOUND|ETIMEDOUT|EAI_|UND_ERR_|CERT_|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS_|ERR_SSL_|AbortError|TimeoutError/i
+
+export function reportLarkConnectError(region: LarkRegion, error: unknown, appSecret: string) {
+  const api = error instanceof LarkApiError ? error : null
+  const raw = api ? api.apiMessage : error instanceof Error ? `${error.name}: ${error.message}` : ''
+  const message = (appSecret ? raw.replaceAll(appSecret, '[redacted]') : raw)
+    .replace(/\bBearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [redacted]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 240)
+  const code = api
+    ? api.code === null
+      ? LARK_CONNECT_ERRORS.network
+      : (API_CODE_ERRORS[api.code] ?? LARK_CONNECT_ERRORS.apiRefused)
+    : NETWORK_ERR_RE.test(message)
+      ? LARK_CONNECT_ERRORS.network
+      : error instanceof Error && error.message === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
+        ? LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
+        : 'connect_failed'
+  const detail =
+    api && api.code !== null && code === LARK_CONNECT_ERRORS.apiRefused
+      ? message
+        ? `${message} (${api.code})`
+        : String(api.code)
+      : undefined
+  const entry = {
+    region,
+    step: api?.path ?? 'connect',
+    code: api?.code ?? null,
+    error: code,
+    message
+  }
+  startSpan('lark.connect-manual', {
+    attributes: { region, step: entry.step, code: entry.code ?? 'none', error: code }
+  }).fail(message || code)
+  console.warn('[lark] connectManual failed', entry)
+  return { ok: false as const, error: code, ...(detail ? { detail } : {}) }
+}
 
 export function classifyProbeError(
   error: unknown,

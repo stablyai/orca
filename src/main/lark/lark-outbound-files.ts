@@ -11,6 +11,7 @@ import { deliverLarkMessage, resolveLarkDeliveryTarget } from './lark-bridge-del
 import {
   isLarkAuthError,
   isLarkPermissionPendingError,
+  isLarkQuotaExceededError,
   isLarkTransientError,
   LarkApiError
 } from './lark-http-transport'
@@ -33,6 +34,9 @@ const FILE_TYPES: Readonly<Record<string, 'opus' | 'mp4' | 'pdf' | 'doc' | 'xls'
 function classify(err: unknown, phase: 'upload' | 'send'): OutboundFileRefusalReason {
   if (isLarkPermissionPendingError(err) || isLarkAuthError(err)) {
     return 'permission'
+  }
+  if (isLarkQuotaExceededError(err)) {
+    return 'unreachable'
   }
   if (err instanceof LarkApiError && !isLarkTransientError(err)) {
     return 'rejected'
