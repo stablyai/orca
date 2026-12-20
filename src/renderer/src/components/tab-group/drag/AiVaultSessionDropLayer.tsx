@@ -279,6 +279,9 @@ export default function AiVaultSessionDropLayer({
             ...(startup.envToDelete ? { envToDelete: startup.envToDelete } : {}),
             ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),
             ...(providerSession ? { providerSession } : {}),
+            ...(payload.sessionTitle
+              ? { aiVaultTitle: { title: payload.sessionTitle, kind: payload.sessionTitleKind } }
+              : {}),
             targetGroupId: dropTarget.groupId,
             splitDirection: dropTarget.zone === 'center' ? undefined : dropTarget.zone
           })

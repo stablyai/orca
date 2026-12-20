@@ -11,7 +11,8 @@ import {
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
-import { copyLinkText } from '@/lib/clipboard/copy-link-text'
+import { cn } from '@/lib/class-names'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '@/components/settings/section-layout/SettingsGroup'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botPackageName, type BotOwnedShare } from '../../../../../shared/bots/bot-share-status'
 import { BotAvatar } from '../BotAvatar'
@@ -50,9 +51,7 @@ function BotSharedLinkRow({
       <span className="shrink-0 text-[11px] text-muted-foreground">
         {Number.isNaN(created.getTime()) ? '' : uiDateTimeFormat(DATE, intlLocale).format(created)}
       </span>
-      <ShareLinkCopyButton
-        onCopy={() => void copyLinkText(share.url, t('bots.share.linkCopied', 'Link copied'))}
-      />
+      <ShareLinkCopyButton url={share.url} />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -135,7 +134,14 @@ export function BotSharedLinksList(): React.JSX.Element {
   const sorted = [...shares].sort((a, b) => Number(b.canonical) - Number(a.canonical))
   return (
     <>
-      <ul className="divide-y divide-border rounded-md border border-border">
+      <ul
+        className={cn(
+          'divide-y divide-border rounded-md border border-border',
+          // Rows are ~53px; past five the list scrolls with half the sixth in view.
+          sorted.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+            'scrollbar-sleek scrollbar-sleek-persistent max-h-74 overflow-y-auto overscroll-contain'
+        )}
+      >
         {sorted.map((share) => {
           const bot = bots.find((entry) => botPackageName(entry.id) === share.name) ?? null
           return (

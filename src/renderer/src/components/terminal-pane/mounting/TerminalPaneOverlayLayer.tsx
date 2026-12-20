@@ -8,6 +8,7 @@ import {
   findActivityTerminalPortal,
   type ActivityTerminalPortalTarget
 } from '../../activity/terminal-portal/activity-terminal-portal'
+import { getTerminalPrewarmWorktrees } from '../../terminal/worktree-prewarm/terminal-worktree-prewarm'
 import type { HiddenTerminalPrewarm } from '../controller/terminal-pane-types'
 import {
   shouldMountBackgroundWorktreeTab,
@@ -188,9 +189,10 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
       activeTerminalTabId && prewarmTabIds.has(activeTerminalTabId) ? activeTerminalTabId : null
     return createWorktreePanePrewarm(focus, {
       targetTabIds: prewarmTabIds,
+      isHovered: () => getTerminalPrewarmWorktrees().get(worktreeId)?.has('hover') === true,
       onFocusedReady: hiddenTerminalPrewarm.onFocusedReady
     })
-  }, [activeTerminalTabId, hiddenTerminalPrewarm, prewarmTabIds])
+  }, [activeTerminalTabId, hiddenTerminalPrewarm, prewarmTabIds, worktreeId])
 
   if (!worktreePath) {
     return null
