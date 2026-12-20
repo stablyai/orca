@@ -74,8 +74,12 @@ export function useBotSidebarReorder(
     },
     [entries]
   )
-  function outside(event: PointerEvent, id: string) {
+  function outside(event: PointerEvent, id: string, count: number) {
     return dropOutsideWindow(event, (target, dropPoint) => {
+      // Window claims transfer one bot. Reject the whole batch with the standard drop error.
+      if (count > 1) {
+        return Promise.resolve(false)
+      }
       const entry = entries.find((candidate) => candidate.id === id)
       if (entry?.kind !== 'bot' || readBotHostState(entry.bot.hostId) !== 'live') {
         return
@@ -112,7 +116,7 @@ export function useBotSidebarReorder(
               if (
                 !id.startsWith('folder:') &&
                 window.api?.ownership?.dropTarget &&
-                outside(event, id)
+                outside(event, id, draggedKeys.current.length)
               ) {
                 return true
               }
@@ -122,7 +126,7 @@ export function useBotSidebarReorder(
               }
               return true
             }
-            return outside(event, id)
+            return outside(event, id, 1)
           }
         : undefined,
     getScrollContainer: () => listRef.current

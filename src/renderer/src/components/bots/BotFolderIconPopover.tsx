@@ -13,6 +13,7 @@ export function BotFolderIconPopover({
   nameRef: React.RefObject<HTMLInputElement | null>
 }) {
   const t = useTranslate()
+  const label = t('bots.folders.icon', 'Change icon')
   const { icon, color } = props.appearance
   const fillsTile = typeof icon !== 'string' && icon.type !== 'emoji'
   return (
@@ -20,7 +21,8 @@ export function BotFolderIconPopover({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={t('bots.folders.icon', 'Change icon')}
+          aria-label={label}
+          disabled={props.loading}
           className="group/icon relative size-16 shrink-0 cursor-pointer rounded-[18px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <span
@@ -44,6 +46,7 @@ export function BotFolderIconPopover({
         </button>
       </PopoverTrigger>
       <PopoverContent
+        aria-label={label}
         align="start"
         sideOffset={12}
         collisionPadding={16}
