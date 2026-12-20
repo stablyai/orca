@@ -15,6 +15,8 @@ import type { MobileFilePreviewResult } from './mobile-file-preview-response'
 
 // Same ceiling as desktop document previews; the whole page is held in memory to render it.
 export const MOBILE_HTML_PREVIEW_MAX_BYTES = 10 * 1024 * 1024
+// Single-read cap (matches MOBILE_FILE_READ_MAX_BYTES); smaller pages reopen via files.read so editing stays on.
+const MOBILE_HTML_SINGLE_READ_MAX_BYTES = 512 * 1024
 
 export type MobileHtmlPageStat = { size: number; mtime: number; ctime?: number }
 
@@ -77,7 +79,12 @@ export async function readCachedMobileHtmlPageIfUnchanged(
 ): Promise<{ status: 'ready'; content: string; byteLength: number } | null> {
   const key = recentHtmlPageKey(target)
   const page = recentPages.get(key)
-  if (!page || page.client !== client || options.isCurrent?.() === false) {
+  if (
+    !page ||
+    page.client !== client ||
+    page.stat.size <= MOBILE_HTML_SINGLE_READ_MAX_BYTES ||
+    options.isCurrent?.() === false
+  ) {
     return null
   }
   const requestOptions = { failWhenDisconnected: true, timeoutMs: 30_000 }

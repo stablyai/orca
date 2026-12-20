@@ -122,4 +122,63 @@ describe('large mobile HTML preview', () => {
     })
     expect(remote.calls).toEqual(['files.stat', 'files.read'])
   })
+
+  it('skips stat-only read-only reuse if a file shrank below 512 KiB during chunk read', async () => {
+    const { bytes } = buildLargeHtmlFixture()
+    const shrunkHtml = '<html><body>shrunk</body></html>'
+    let activeBytes = bytes
+    let mtime = 1000
+    let shrank = false
+    const calls: string[] = []
+    const client: MobileFilePreviewRpcSender = {
+      sendRequest: async (method, params): Promise<RpcResponse> => {
+        calls.push(method)
+        if (method === 'files.read') {
+          const truncated = activeBytes.byteLength > SINGLE_READ_CAP
+          const slice = activeBytes.subarray(0, SINGLE_READ_CAP)
+          const content = Buffer.from(slice).toString('utf8')
+          if (!shrank) {
+            shrank = true
+            activeBytes = Buffer.from(shrunkHtml, 'utf8')
+            mtime = 2000
+          }
+          return {
+            id: 'r',
+            ok: true,
+            result: { content, truncated, byteLength: slice.byteLength }
+          }
+        }
+        if (method === 'files.stat') {
+          return {
+            id: 's',
+            ok: true,
+            result: { size: activeBytes.byteLength, isDirectory: false, mtime, ctime: mtime }
+          }
+        }
+        const { offset = 0, length = 0 } =
+          typeof params === 'object' && params !== null && 'offset' in params && 'length' in params
+            ? { offset: Number(params.offset), length: Number(params.length) }
+            : {}
+        const slice = activeBytes.subarray(offset, offset + length)
+        const eof = offset + slice.byteLength >= activeBytes.byteLength
+        const contentBase64 = Buffer.from(slice).toString('base64')
+        return { id: 'c', ok: true, result: { contentBase64, bytesRead: slice.byteLength, eof } }
+      }
+    }
+
+    const first = await loadMobileFilePreview(client, 'wt-1', 'shrunk.html')
+    expect(first).toMatchObject({ status: 'ready', kind: 'html', content: shrunkHtml })
+
+    calls.length = 0
+    const reopened = await loadMobileFilePreview(client, 'wt-1', 'shrunk.html')
+    expect(calls).toEqual(['files.read'])
+    expect(reopened).toEqual({
+      status: 'ready',
+      kind: 'html',
+      content: shrunkHtml,
+      truncated: false,
+      byteLength: Buffer.byteLength(shrunkHtml, 'utf8')
+    })
+    expect(isEditableMobileFilePreview(reopened)).toBe(true)
+  })
 })
