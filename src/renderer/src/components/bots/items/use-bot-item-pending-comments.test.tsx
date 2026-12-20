@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { botItemAskText, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
@@ -39,6 +40,7 @@ import { botItemSkippedLinesScope, writeBotItemSkippedLines } from './use-bot-it
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { rereadBotItemView, useBotItemView } from './use-bot-item-view'
 import {
+  getLiveItem,
   getTakenAnswer,
   liveItemKey,
   rereadLiveItem,
@@ -148,7 +150,7 @@ beforeEach(() => {
       const { item, events } = items.get(uid)!
       const after = page.after ? Number(page.after.slice(1)) : -1
       const later = events.filter(({ id }) => Number(id.slice(1)) > after)
-      const shownNow = later.slice(0, PAGE)
+      const shownNow = page.after ? later.slice(0, PAGE) : later.slice(-PAGE)
       return {
         item,
         events: shownNow,
@@ -384,6 +386,38 @@ it("clears a chat row's answer the host stored though its reply was lost, by the
   act(() => rereadLiveItem(bot, uid))
   await waitFor(() => expect(row.result.current.shown).toEqual([]))
   expect(draft()).toBe('')
+  leave()
+})
+
+it("finds a chat row's lost reply after its item left the cache, though it is off the newest page", async () => {
+  const uid = 'evicted'
+  const { row, leave, requestId, hostStores } = await answerInFlight(uid)
+  await act(async () => settle!.refuse('unavailable'))
+  leave()
+  // Enough other items to push this one out.
+  for (let index = 0; index < 201; index += 1) {
+    const other = `evicts-${index}`
+    hostAsks(other, askEvent('e2', 'Ship it?'))
+    const leaveOther = subscribeLiveItem(bot, other, () => {})
+    await waitFor(() => expect(getLiveItem(liveItemKey(bot, other))).not.toBeNull())
+    leaveOther()
+  }
+  expect(getLiveItem(liveItemKey(bot, uid))).toBeNull()
+  const others = Array.from({ length: 2 * PAGE }, (_, index) => ownerComment(`e${index + 4}`))
+  hostStores(ownerComment('e3', requestId), ...others)
+  const leaveAgain = subscribeLiveItem(bot, uid, () => {})
+  await waitFor(() => expect(row.result.current.shown).toEqual([]))
+  leaveAgain()
+})
+
+it('reports no failure for an answer a read confirmed before its reply was lost', async () => {
+  const uid = 'confirmed-then-lost'
+  const { row, leave, requestId, hostStores } = await answerInFlight(uid)
+  hostStores(ownerComment('e3', requestId))
+  act(() => rereadLiveItem(bot, uid))
+  await waitFor(() => expect(row.result.current.shown).toEqual([]))
+  await act(async () => settle!.refuse('unavailable'))
+  expect(toast.error).not.toHaveBeenCalled()
   leave()
 })
 

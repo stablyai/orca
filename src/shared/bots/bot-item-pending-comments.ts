@@ -130,7 +130,8 @@ function deliver(
       const waits = eventId !== null && delivery.showsTaken?.() !== false
       update(key, id, waits ? { eventId, failed: false } : null)
     } catch (error: unknown) {
-      if (read(key).find((candidate) => candidate.event.id === id)?.eventId) {
+      const waiting = read(key).find((candidate) => candidate.event.id === id)
+      if (!waiting || waiting.eventId) {
         // Only the reply was lost: a read showed the host has it.
         return
       }
@@ -200,9 +201,10 @@ export function reconcileBotItemPendingComments(
   )
 }
 
-/** Whether a sent comment still waits to be matched with the host's event. */
-export function hasUnmatchedBotItemPendingComments(key: string): boolean {
-  return read(key).some((entry) => entry.eventId === null)
+/** The event the oldest sent comment not matched with the host's came after; null when all are. */
+export function oldestUnmatchedBotItemPendingAfter(key: string): number | null {
+  const unmatched = read(key).filter((entry) => entry.eventId === null)
+  return unmatched.length > 0 ? Math.min(...unmatched.map((entry) => entry.after)) : null
 }
 
 // A read can confirm a comment before its post returns; what the owner typed since is not its answer.
