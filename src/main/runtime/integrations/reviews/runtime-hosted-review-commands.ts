@@ -123,7 +123,6 @@ export class RuntimeHostedReviewCommands {
       lookupOptions.linkedPRUrl = linkedPRUrl
     }
     const connectionId = hostedReviewSshConnectionId(getStoredRepoExecutionHostId(repo))
-    // Legacy phone reads retain their narrower thirty-second reuse contract.
     if (clientKind === 'mobile' && reason === undefined) {
       const recent = await readRecentPhonePROutcome(
         repo.path,
@@ -170,7 +169,6 @@ export class RuntimeHostedReviewCommands {
   async detectHostedReviewProvider(repoSelector: string): Promise<HostedReviewProvider> {
     const repo = await this.deps.resolveRepo(repoSelector)
     const executionOptions = this.deps.getExecutionOptions(repo)
-    // Mobile probes on mount; do not wake a stopped WSL distro just to detect the forge.
     return guardWslUncPathAccess(
       repo.path,
       () =>
@@ -231,7 +229,6 @@ export class RuntimeHostedReviewCommands {
   ): Promise<HostedReviewCreationEligibility> {
     const { repo, repoPath } = await this.deps.resolveTarget(args)
     const executionOptions = this.deps.getExecutionOptions(repo, 'interactive')
-    // A paired client's Source Control asks on mount; it must not start a stopped distro (E9).
     return guardWslUncPathAccess(
       repo.path,
       () =>
