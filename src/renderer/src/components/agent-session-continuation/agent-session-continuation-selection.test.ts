@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import {
   chooseInitialContinuationAgent,
   isContinuationAgentPickable,
+  isContinuationStartable,
+  resolvePickSurface,
   resolveContinuationSelectionSurface
 } from './agent-session-continuation-selection'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -53,6 +55,62 @@ it('synthesizes Chat only for an explicitly picked chat-only agent, never for a 
   expect(
     resolveContinuationSelectionSurface({ ...base, agent: null, explicitlyPicked: true })
   ).toBeUndefined()
+})
+
+it('keeps an explicit Chat pick of a chat-only agent after detection catches up', () => {
+  // Re-activating the preselected DSH row stores no picker surface; freeze the synthesized Chat.
+  const picked = resolvePickSurface('dsh', ['claude', 'pi'], rows)
+  expect(picked).toBe('chat')
+  expect(
+    resolveContinuationSelectionSurface({
+      agent: 'dsh',
+      detectedIds: ['claude', 'pi', 'dsh'],
+      rows,
+      explicitlyPicked: true,
+      pickedSurface: picked
+    })
+  ).toBe('chat')
+  // An explicit picker or draft surface still wins, and a detected pick stays preference-driven.
+  expect(resolvePickSurface('dsh', ['claude'], rows, 'terminal')).toBe('terminal')
+  expect(resolvePickSurface('dsh', ['claude'], rows, undefined, 'terminal')).toBe('terminal')
+  expect(resolvePickSurface('pi', ['pi'], rows)).toBeUndefined()
+})
+
+it('does not preselect an unconfirmed Terminal candidate ahead of a startable Chat agent', () => {
+  // Failed inventory: DSH reports ready for Terminal, Pi ready for Chat; DSH precedes Pi.
+  const candidates: Partial<
+    Record<
+      TuiAgent,
+      { ready: boolean; choice?: { route: 'structured-native-chat' | 'terminal-tui' } }
+    >
+  > = {
+    dsh: { ready: true, choice: { route: 'terminal-tui' } },
+    pi: { ready: true, choice: { route: 'structured-native-chat' } }
+  }
+  const isStartable = (agent: TuiAgent) =>
+    isContinuationStartable(candidates[agent] ?? { ready: false }, agent, null)
+  expect(isStartable('dsh')).toBe(false)
+  expect(isStartable('pi')).toBe(true)
+  expect(
+    chooseInitialContinuationAgent({
+      availableAgents: ['dsh', 'pi'],
+      automaticAgents: [],
+      sourceAgent: 'dsh',
+      defaultAgent: null,
+      isStartable
+    })
+  ).toBe('pi')
+  // A confirmed CLI still preselects its Terminal candidate, and readiness is still required.
+  expect(
+    isContinuationStartable({ ready: true, choice: { route: 'terminal-tui' } }, 'dsh', ['dsh'])
+  ).toBe(true)
+  expect(
+    isContinuationStartable(
+      { ready: false, choice: { route: 'structured-native-chat' } },
+      'pi',
+      null
+    )
+  ).toBe(false)
 })
 
 it('does not let an unstartable preselected agent displace a startable destination', () => {

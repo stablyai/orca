@@ -55,6 +55,33 @@ export function resolveContinuationSelectionSurface(args: {
   return hasReadyChatRow(args.rows, args.agent) ? 'chat' : undefined
 }
 
+/** Surface frozen at pick time, so later detection cannot undo an explicit chat-only pick. */
+export function resolvePickSurface(
+  agent: TuiAgent,
+  detectedIds: readonly TuiAgent[] | null | undefined,
+  rows: readonly NewTabAgentMenuRow[],
+  surface?: 'chat' | 'terminal',
+  draftSurface?: 'chat' | 'terminal'
+): 'chat' | 'terminal' | undefined {
+  return (
+    surface ??
+    draftSurface ??
+    resolveContinuationSelectionSurface({ agent, detectedIds, rows, explicitlyPicked: true })
+  )
+}
+
+/** A Terminal candidate preselects only with a confirmed CLI; a ready Chat candidate needs none. */
+export function isContinuationStartable(
+  candidate: { ready: boolean; choice?: { route: 'structured-native-chat' | 'terminal-tui' } },
+  agent: TuiAgent,
+  detectedIds: readonly TuiAgent[] | null | undefined
+): boolean {
+  return (
+    candidate.ready &&
+    (candidate.choice?.route === 'structured-native-chat' || detectedIds?.includes(agent) === true)
+  )
+}
+
 export function chooseInitialContinuationAgent(args: {
   availableAgents: TuiAgent[]
   automaticAgents: readonly TuiAgent[]

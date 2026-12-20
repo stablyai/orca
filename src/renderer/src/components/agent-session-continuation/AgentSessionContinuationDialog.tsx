@@ -47,7 +47,9 @@ import {
   chooseInitialContinuationAgent,
   isContinuationAgentAllowed,
   isContinuationAgentPickable,
-  resolveContinuationSelectionSurface
+  isContinuationStartable,
+  resolveContinuationSelectionSurface,
+  resolvePickSurface
 } from './agent-session-continuation-selection'
 import { appStoreActions } from '@/store/actions'
 
@@ -184,7 +186,8 @@ export function AgentSessionContinuationDialog({
       automaticAgents: pickable.filter((agent) => detectedIds?.includes(agent)),
       sourceAgent: request?.avoidSourceAgent ? null : (request?.source.sourceAgent ?? null),
       defaultAgent: settings?.defaultTuiAgent,
-      isStartable: (agent) => observation.selectionFor(agent, undefined).ready
+      isStartable: (agent) =>
+        isContinuationStartable(observation.selectionFor(agent, undefined), agent, detectedIds)
     })
   const selectionSurface = resolveContinuationSelectionSurface({
     agent: selectedAgent,
@@ -335,7 +338,13 @@ export function AgentSessionContinuationDialog({
             defaultAgent={settings?.defaultTuiAgent ?? null}
             onSetDefault={handleSetDefaultAgent}
             onPick={(agent, draft, entry, surface) =>
-              setPick({ request, agent, surface: surface ?? draft?.surface, draft, entry })
+              setPick({
+                request,
+                agent,
+                surface: resolvePickSurface(agent, detectedIds, rows, surface, draft?.surface),
+                draft,
+                entry
+              })
             }
           />
           {agentStatus ? <p className="text-xs text-muted-foreground">{agentStatus}</p> : null}
