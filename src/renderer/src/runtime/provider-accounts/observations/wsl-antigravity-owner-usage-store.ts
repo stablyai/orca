@@ -297,6 +297,14 @@ export function invalidateWslAntigravityOwnerUsage(distro: string | null): void 
   invalidateKey(wslAntigravityOwnerKey(distro), distro)
 }
 
+/** Clears only the given distro's cache; an unresolved distro clears nothing (never every cache). */
+export function clearWslAntigravityDistroCache(distro: string | null | undefined): void {
+  const trimmed = distro?.trim()
+  if (trimmed) {
+    invalidateWslAntigravityOwnerUsage(trimmed)
+  }
+}
+
 /** Updates one account's cached display name in place and preserves it across older in-flight replies. */
 export function updateWslAntigravityAccountDisplayName(
   distro: string | null,

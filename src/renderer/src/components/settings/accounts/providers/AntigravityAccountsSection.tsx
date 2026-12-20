@@ -180,6 +180,10 @@ export function AntigravityAccountsSection({
         try {
           if (action === 'List') {
             await refresh({ fresh: true, quiet: keepShown, invalidateWslCache: true })
+            // Quota reads after the list settles, on the distro that same list resolved.
+            if (!keepShown) {
+              refreshAntigravityUsage(owner, target)
+            }
             return
           }
           const startedAt = captureSequence()
@@ -225,7 +229,7 @@ export function AntigravityAccountsSection({
             action === 'AddCurrent' ||
             action === 'Reorder'
           ) {
-            await refresh({ fresh: true, quiet: true })
+            await refresh({ fresh: true, quiet: true, invalidateWslCache: true })
           }
           // A background re-read fails quietly, and a failed switch says why in its toast.
           if (mounted.current && !keepShown && action !== 'Select') {
@@ -338,7 +342,6 @@ export function AntigravityAccountsSection({
                 onClick={() => {
                   void run('List')
                   chatAuth.retry()
-                  refreshAntigravityUsage(owner, target)
                 }}
               >
                 {busy ? (

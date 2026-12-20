@@ -1,5 +1,9 @@
 import type { AntigravityAccountTarget } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type {
+  AntigravityAccountUsage,
+  ProviderRateLimits
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { requestWslAntigravityOwnerUsage } from '../observations/wsl-antigravity-owner-usage-store'
 import { isAntigravityDistroTarget } from '@/components/status-bar/usage/use-wsl-antigravity-owner-usage'
@@ -8,9 +12,63 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { readAgyListState } from './agy-account-list-store'
 
+const HOST_TARGET_TTL_MS = 90_000
+
+export type HostAntigravityTargetEntry = {
+  reading: ProviderRateLimits | null
+  accounts: AntigravityAccountUsage[]
+  expiresAt: number
+}
+
+let hostEntry: HostAntigravityTargetEntry | null = null
+let hostInFlight: Promise<void> | null = null
+const hostListeners = new Set<() => void>()
+
+export function subscribeHostAntigravityTarget(listener: () => void): () => void {
+  hostListeners.add(listener)
+  return () => {
+    hostListeners.delete(listener)
+  }
+}
+
+export function readHostAntigravityTarget(): HostAntigravityTargetEntry | null {
+  return hostEntry
+}
+
+/** Host-lane quota read for when the desktop's live lane is a WSL distro instead of the host. */
+export function requestHostAntigravityTarget(force = false): Promise<void> {
+  if (!force && hostEntry && Date.now() < hostEntry.expiresAt) {
+    return Promise.resolve()
+  }
+  if (hostInFlight) {
+    return hostInFlight
+  }
+  const readTarget = window.api?.rateLimits?.readAntigravityUsageForTarget
+  hostInFlight = (
+    readTarget ? readTarget({ runtime: 'host', wslDistro: null }, force) : Promise.resolve(null)
+  )
+    .then((result) => {
+      if (!result) {
+        return
+      }
+      hostEntry = {
+        reading: result.reading,
+        accounts: result.accounts,
+        expiresAt: Date.now() + HOST_TARGET_TTL_MS
+      }
+      hostListeners.forEach((listener) => listener())
+    })
+    .catch(() => {})
+    .finally(() => {
+      hostInFlight = null
+    })
+  return hostInFlight
+}
+
 /** Re-reads quota for the section's own target, including the unsaved current agy login.
  *  A local WSL section forces its dedicated distro lane unless that distro is already the
- *  desktop's live lane; a remote host refreshes through accounts.list. Never saves an account. */
+ *  desktop's live lane; a host section whose live lane is WSL forces the host target read;
+ *  a remote host refreshes through accounts.list. Never saves an account. */
 export function refreshAntigravityUsage(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget
@@ -28,6 +86,12 @@ export function refreshAntigravityUsage(
         void requestWslAntigravityOwnerUsage(distro, true).catch(() => {})
         return
       }
+    } else if (
+      useAppStore.getState().rateLimits.antigravityTarget?.runtime !== 'host' &&
+      useAppStore.getState().rateLimits.antigravityTarget
+    ) {
+      void requestHostAntigravityTarget(true).catch(() => {})
+      return
     }
     void appStoreActions.refreshProviderUsage('antigravity')
     return

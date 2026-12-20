@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { renderHook } from '@testing-library/react'
+import type * as WslAntigravityOwnerUsageStore from '@/runtime/provider-accounts/observations/wsl-antigravity-owner-usage-store'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { LocalAccountRuntime } from '@/lib/provider-accounts/account-runtime-label'
@@ -20,7 +21,9 @@ const mocks = vi.hoisted(() => ({
   },
   listState: null as { resolvedWslDistro?: string } | null,
   wslEntry: null as unknown,
-  requestWsl: vi.fn().mockResolvedValue(undefined)
+  hostEntry: null as unknown,
+  requestWsl: vi.fn().mockResolvedValue(undefined),
+  requestHost: vi.fn().mockResolvedValue(undefined)
 }))
 
 vi.mock('@/store/use-app-store-keys', () => ({
@@ -30,11 +33,23 @@ vi.mock('@/store/use-app-store-keys', () => ({
 vi.mock('@/runtime/provider-accounts/sign-in/agy-account-list-store', () => ({
   useAgyAccountList: () => ({ state: mocks.listState })
 }))
-vi.mock('@/runtime/provider-accounts/observations/wsl-antigravity-owner-usage-store', () => ({
-  subscribeWslAntigravityOwnerUsage: () => () => undefined,
-  readWslAntigravityOwnerUsage: () => mocks.wslEntry,
-  wslAntigravityOwnerKey: (distro: string) => distro.trim().toLowerCase(),
-  requestWslAntigravityOwnerUsage: mocks.requestWsl
+vi.mock(
+  '@/runtime/provider-accounts/observations/wsl-antigravity-owner-usage-store',
+  async (original) => {
+    const actual = await original<typeof WslAntigravityOwnerUsageStore>()
+    return {
+      ...actual,
+      subscribeWslAntigravityOwnerUsage: () => () => undefined,
+      readWslAntigravityOwnerUsage: () => mocks.wslEntry,
+      wslAntigravityOwnerKey: (distro: string) => distro.trim().toLowerCase(),
+      requestWslAntigravityOwnerUsage: mocks.requestWsl
+    }
+  }
+)
+vi.mock('@/runtime/provider-accounts/sign-in/refresh-antigravity-usage', () => ({
+  subscribeHostAntigravityTarget: () => () => undefined,
+  readHostAntigravityTarget: () => mocks.hostEntry,
+  requestHostAntigravityTarget: mocks.requestHost
 }))
 import { useProviderSummaryUsage } from './use-provider-summary-usage'
 
@@ -64,6 +79,7 @@ beforeEach(() => {
   mocks.rateLimits.antigravityAccounts = [{ accountId: 'global' }]
   mocks.listState = null
   mocks.wslEntry = null
+  mocks.hostEntry = null
 })
 
 describe('useProviderSummaryUsage antigravity lane', () => {
@@ -124,6 +140,30 @@ describe('useProviderSummaryUsage antigravity lane', () => {
     const { result } = renderHook(() => useProviderSummaryUsage(HOST, false, null))
     expect(result.current.antigravity.limits?.session?.usedPercent).toBe(11)
     expect(result.current.antigravity.accountUsage).toEqual([{ accountId: 'global' }])
+  })
+
+  it('reads the host-targeted lane for a host section when the live lane is WSL', () => {
+    const targeted = reading(37)
+    const accounts = [{ accountId: 'host-acc' }]
+    mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    mocks.hostEntry = { reading: targeted, accounts, expiresAt: Date.now() + 60_000 }
+    const { result } = renderHook(() => useProviderSummaryUsage(HOST, false, null))
+    expect(result.current.antigravity.limits).toBe(targeted)
+    expect(result.current.antigravity.accountUsage).toBe(accounts)
+    expect(mocks.requestHost).toHaveBeenCalled()
+  })
+
+  it('retries a pending targeted read after its switch-retry expiry', async () => {
+    mocks.wslEntry = {
+      usage: { kind: 'pending' },
+      accounts: [],
+      expiresAt: Date.now() + 30,
+      attempts: 1,
+      errorStreak: 0
+    }
+    renderHook(() => useProviderSummaryUsage(WSL, false, null))
+    expect(mocks.requestWsl).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(mocks.requestWsl).toHaveBeenCalledTimes(2), { timeout: 2000 })
   })
 
   it('returns no limits while the targeted WSL lane is pending', () => {

@@ -31,9 +31,10 @@ import {
   runtimeEnvironmentSupportsCapability
 } from '../../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc, callRuntimeRpcResponse } from '../../rpc/calls/runtime-rpc-call'
+import { readAgyListState } from './agy-account-list-store'
 import { renameUnsupportedOnOldHost } from '../observations/runtime-provider-accounts-client'
 import {
-  invalidateWslAntigravityOwnerUsage,
+  clearWslAntigravityDistroCache,
   updateWslAntigravityAccountDisplayName
 } from '../observations/wsl-antigravity-owner-usage-store'
 import {
@@ -42,14 +43,6 @@ import {
 } from '../../rpc/subscriptions/runtime-rpc-subscribe'
 
 export const ANTIGRAVITY_LIST_TIMEOUT_MS = 20_000
-
-/** Clears only the given distro's cache; an unresolved distro clears nothing (never every cache). */
-function clearWslCache(owner: RuntimeClientTarget, distro: string | null | undefined): void {
-  const trimmed = distro?.trim()
-  if (owner.kind === 'local' && trimmed) {
-    invalidateWslAntigravityOwnerUsage(trimmed)
-  }
-}
 
 export type CallAntigravityAccountsOptions = {
   usageMenu?: boolean
@@ -102,7 +95,7 @@ export async function callAntigravityAccounts(
       action === 'Remove' ||
       (action === 'List' && options?.invalidateWslCache === true))
   ) {
-    clearWslCache(owner, target.wslDistro?.trim() || result.resolvedWslDistro)
+    clearWslAntigravityDistroCache(target.wslDistro?.trim() || result.resolvedWslDistro)
   }
   return result
 }
@@ -192,7 +185,8 @@ export async function selectAntigravityAccount(
     return result
   } finally {
     // Invalidate even if a post-write check failed so stale account A quota never stays pinned.
-    clearWslCache(owner, target.runtime === 'wsl' ? resolvedDistro : null)
+    const distro = resolvedDistro || readAgyListState(owner, target)?.resolvedWslDistro
+    clearWslAntigravityDistroCache(target.runtime === 'wsl' ? distro : null)
   }
 }
 

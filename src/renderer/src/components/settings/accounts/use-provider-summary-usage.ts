@@ -3,12 +3,19 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
+  isWslAntigravitySwitchRetryPending,
   readWslAntigravityOwnerUsage,
   requestWslAntigravityOwnerUsage,
   subscribeWslAntigravityOwnerUsage,
   wslAntigravityOwnerKey,
   type WslAntigravityUsageEntry
 } from '@/runtime/provider-accounts/observations/wsl-antigravity-owner-usage-store'
+import {
+  readHostAntigravityTarget,
+  requestHostAntigravityTarget,
+  subscribeHostAntigravityTarget,
+  type HostAntigravityTargetEntry
+} from '@/runtime/provider-accounts/sign-in/refresh-antigravity-usage'
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import { isAntigravityDistroTarget } from '@/components/status-bar/usage/use-wsl-antigravity-owner-usage'
 import { isSameRateLimitTarget } from './use-accounts-pane-roster'
@@ -70,6 +77,39 @@ export function useProviderSummaryUsage(
       void requestWslAntigravityOwnerUsage(resolvedDistro).catch(() => {})
     }
   }, [resolvedDistro, targetedKey])
+  // A switched targeted read stays pending until its bounded store retry expiry; re-request
+  // then even without a status-bar consumer, mirroring the status-bar lane.
+  const targetedRetryAt =
+    targetedEntry && isWslAntigravitySwitchRetryPending(targetedEntry)
+      ? targetedEntry.expiresAt
+      : Infinity
+  useEffect(() => {
+    if (!resolvedDistro || !targetedKey || !Number.isFinite(targetedRetryAt)) {
+      return
+    }
+    const delay = Math.max(0, targetedRetryAt - Date.now()) + 50
+    const timer = setTimeout(() => {
+      void requestWslAntigravityOwnerUsage(resolvedDistro).catch(() => {})
+    }, delay)
+    return () => clearTimeout(timer)
+  }, [resolvedDistro, targetedKey, targetedRetryAt])
+  const isHostTargeted =
+    !isRemoteAccountScope && accountRuntime.runtime === 'host' && localAgyTarget?.runtime !== 'host'
+  const subscribeHost = useCallback(
+    (listener: () => void) =>
+      isHostTargeted ? subscribeHostAntigravityTarget(listener) : () => undefined,
+    [isHostTargeted]
+  )
+  const readHost = useCallback(
+    (): HostAntigravityTargetEntry | null => (isHostTargeted ? readHostAntigravityTarget() : null),
+    [isHostTargeted]
+  )
+  const hostEntry = useSyncExternalStore(subscribeHost, readHost, readHost)
+  useEffect(() => {
+    if (isHostTargeted) {
+      void requestHostAntigravityTarget().catch(() => {})
+    }
+  }, [isHostTargeted])
   const targetedReading =
     targetedKey && targetedEntry?.usage.kind === 'read' ? targetedEntry.usage.reading : null
   const agyTarget = isRemoteAccountScope ? remoteRateLimits?.antigravityTarget : localAgyTarget
@@ -92,25 +132,30 @@ export function useProviderSummaryUsage(
     antigravity: {
       limits: targetedKey
         ? targetedReading
-        : matchesAgyRuntime
-          ? isRemoteAccountScope
-            ? remoteRateLimits?.antigravity
-            : localAgy
-          : null,
+        : isHostTargeted
+          ? (hostEntry?.reading ?? null)
+          : matchesAgyRuntime
+            ? isRemoteAccountScope
+              ? remoteRateLimits?.antigravity
+              : localAgy
+            : null,
       accountUsage: targetedKey
         ? (targetedEntry?.accounts ?? [])
-        : matchesAgyRuntime
-          ? isRemoteAccountScope
-            ? remoteRateLimits?.antigravityAccounts
-            : localAgyUsage
-          : undefined,
-      inactiveReads: targetedKey
-        ? undefined
-        : matchesAgyRuntime
-          ? isRemoteAccountScope
-            ? remoteRateLimits?.inactiveAntigravityReads
-            : localAgyReads
-          : undefined
+        : isHostTargeted
+          ? (hostEntry?.accounts ?? [])
+          : matchesAgyRuntime
+            ? isRemoteAccountScope
+              ? remoteRateLimits?.antigravityAccounts
+              : localAgyUsage
+            : undefined,
+      inactiveReads:
+        targetedKey || isHostTargeted
+          ? undefined
+          : matchesAgyRuntime
+            ? isRemoteAccountScope
+              ? remoteRateLimits?.inactiveAntigravityReads
+              : localAgyReads
+            : undefined
     }
   }
 }
