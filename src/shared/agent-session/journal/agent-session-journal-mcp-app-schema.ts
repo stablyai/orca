@@ -9,7 +9,7 @@ const mcpAppFields = () => ({
 })
 
 /** Under agent-session-journal-schemas.ts's rules: a tool row's captured app, stored on its host. */
-export const JournalMcpApp = lazyZodSchema(() =>
+const JournalMcpApp = lazyZodSchema(() =>
   z.object({
     ...mcpAppFields(),
     snapshotPath: z.string().min(1),
@@ -18,6 +18,22 @@ export const JournalMcpApp = lazyZodSchema(() =>
 )
 
 /** The same app on a tool-call block, named by its journal row. */
-export const BlockMcpApp = lazyZodSchema(() =>
-  z.object({ ...mcpAppFields(), itemId: z.string().min(1) })
+const BlockMcpApp = lazyZodSchema(() => z.object({ ...mcpAppFields(), itemId: z.string().min(1) }))
+
+const JournalMcpResourceLinks = lazyZodSchema(() =>
+  z.array(z.object({ id: z.uuid(), name: z.string().min(1).max(200) })).max(16)
 )
+
+const BlockMcpResourceLinks = lazyZodSchema(() =>
+  z.object({ itemId: z.string().min(1), links: JournalMcpResourceLinks })
+)
+
+export const journalMcpFields = () => ({
+  mcpApp: JournalMcpApp.optional(),
+  mcpResourceLinks: JournalMcpResourceLinks.optional()
+})
+
+export const blockMcpFields = () => ({
+  mcpApp: BlockMcpApp.optional(),
+  mcpResourceLinks: BlockMcpResourceLinks.optional()
+})

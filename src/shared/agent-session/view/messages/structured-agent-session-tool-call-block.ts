@@ -52,7 +52,10 @@ export function structuredAgentSessionToolCallBlock(
     ...(action.durationMs !== undefined ? { durationMs: action.durationMs } : {}),
     ...(action.webSearchResults !== undefined ? { webSearchResults: action.webSearchResults } : {}),
     ...(action.outputImagePaths !== undefined ? { outputImagePaths: action.outputImagePaths } : {}),
-    ...(action.mcpApp !== undefined ? { mcpApp: nativeChatMcpAppRef(action.mcpApp, itemId) } : {})
+    ...(action.mcpApp !== undefined ? { mcpApp: nativeChatMcpAppRef(action.mcpApp, itemId) } : {}),
+    ...(action.mcpResourceLinks?.length
+      ? { mcpResourceLinks: { itemId, links: action.mcpResourceLinks } }
+      : {})
   }
 }
 

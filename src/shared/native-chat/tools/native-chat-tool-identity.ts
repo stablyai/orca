@@ -1,4 +1,7 @@
-import type { NativeChatMcpAppRef } from '../mcp-apps/native-chat-mcp-app'
+import type {
+  NativeChatMcpAppRef,
+  NativeChatMcpResourceLinks
+} from '../mcp-apps/native-chat-mcp-app'
 import { formatNativeChatDuration } from '../transcript/turns/native-chat-turn-status'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
@@ -18,6 +21,7 @@ export type NativeChatToolMetadata = {
 /** A block names its app's journal row; the host keeps where the app is stored. */
 export type NativeChatToolCallBlockMetadata = NativeChatToolMetadata & {
   mcpApp?: NativeChatMcpAppRef
+  mcpResourceLinks?: NativeChatMcpResourceLinks
 }
 
 export function toolExecutionMetadata(item: Record<string, unknown>): NativeChatToolMetadata {

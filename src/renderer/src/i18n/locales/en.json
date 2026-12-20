@@ -24854,6 +24854,10 @@
         "title": "{{server}} app",
         "unavailable": "The {{server}} app is unavailable"
       },
+      "mcpResourceLink": {
+        "download": "Download {{name}}",
+        "failed": "This file could not be downloaded. Ask the tool for a new link and try again."
+      },
       "mcp": {
         "title": "MCP servers",
         "close": "Close",

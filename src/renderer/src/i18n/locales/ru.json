@@ -26428,6 +26428,10 @@
         "messageTitle": "Отправить это сообщение из приложения {{server}}?",
         "messageTrust": "Больше не спрашивать для этого приложения в этом чате"
       },
+      "mcpResourceLink": {
+        "download": "Скачать {{name}}",
+        "failed": "Не удалось скачать файл. Запросите новую ссылку и повторите попытку."
+      },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} ч {{minutes}} мин {{seconds}} с",
         "minutesSeconds": "{{minutes}} мин {{seconds}} с",

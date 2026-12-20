@@ -24,7 +24,10 @@ export const AgentSessionMcpAppCallToolParams = lazyZodSchema(() =>
 )
 
 export const AgentSessionMcpAppReadResourceParams = lazyZodSchema(() =>
-  z.object({ ...AppRow, uri: z.string().min(1).max(4096) }).strict()
+  z.union([
+    z.object({ ...AppRow, uri: z.string().min(1).max(4096) }).strict(),
+    z.object({ ...AppRow, resourceLinkId: z.uuid() }).strict()
+  ])
 )
 
 // The app's own words for its agent: MCP text blocks, or one object read as JSON.
