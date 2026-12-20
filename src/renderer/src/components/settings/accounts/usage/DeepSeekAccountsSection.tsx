@@ -1,3 +1,4 @@
+import { useRequiredField } from '@/components/ui/field-error'
 import { useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -44,8 +45,17 @@ export function DeepSeekAccountsSection({
   const t = useTranslate()
   const refreshDeepSeekRateLimits = appStoreActions.refreshDeepSeekRateLimits
   const hostLabel = host.label
-  const { status, access, apiKeyDraft, setApiKeyDraft, credentialBusy, saveApiKey, clearApiKey } =
-    useDeepSeekCredentials(deepseekRateLimits?.updatedAt, host.owner)
+  const {
+    status,
+    access,
+    apiKeyDraft,
+    setApiKeyDraft,
+    saved,
+    credentialBusy,
+    saveApiKey,
+    clearApiKey
+  } = useDeepSeekCredentials(deepseekRateLimits?.updatedAt, host.owner)
+  const apiKeyField = useRequiredField(apiKeyDraft)
   const [refreshing, setRefreshing] = useState(false)
 
   const webClient = isWebClientLocation()
@@ -265,8 +275,12 @@ export function DeepSeekAccountsSection({
             id="deepseek-api-key"
             type="password"
             disabled={credentialBusy || !keyEditable}
+            {...apiKeyField.props}
             value={apiKeyDraft}
-            onChange={(e) => setApiKeyDraft(e.target.value)}
+            onChange={(e) => {
+              saved.clear()
+              setApiKeyDraft(e.target.value)
+            }}
             placeholder={t(
               'auto.components.settings.DeepSeekAccountsSection.keyPlaceholder',
               'Paste your DeepSeek API key (sk-...)'
@@ -276,8 +290,12 @@ export function DeepSeekAccountsSection({
           />
           <Button
             size="xs"
-            onClick={() => void saveApiKey()}
-            disabled={credentialBusy || !keyEditable || !apiKeyDraft.trim()}
+            onClick={() => {
+              if (apiKeyField.validate()) {
+                void saveApiKey()
+              }
+            }}
+            disabled={credentialBusy || !keyEditable}
             className="shrink-0"
           >
             {credentialBusy ? <Loader2 className="size-3 animate-spin" /> : null}
@@ -297,6 +315,8 @@ export function DeepSeekAccountsSection({
             </Button>
           ) : null}
         </div>
+        {apiKeyField.hint}
+        {saved.statusRegion}
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.DeepSeekAccountsSection.keyHelp',

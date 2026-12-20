@@ -18,7 +18,7 @@ import {
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { BotShareDevices } from './bot-share-access'
 import { teammateTabListKey, type TabListPerson } from './teammate-rules'
 import { createSessionTabsTabDeltaDecoder } from '../../../shared/remote-runtime/session-graph/session-tabs-tab-delta'
@@ -34,6 +34,8 @@ import { botHome } from '../../../shared/bots/bot-home-of'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { teammateHomeFirstSettled } from './teammate-home-first'
+import { loadOrchestrationDbClass } from '../../runtime/orchestration/db/orchestration-db-class'
+import { loadBotSubsystems } from '../../runtime/construction/bot-subsystems-slot'
 
 export { B, C }
 
@@ -130,6 +132,8 @@ export async function rig(
   } = {}
 ) {
   const chats = options.chats ?? {}
+  // A profile with a saved agent loads the bot subsystems and database before its runtime.
+  await Promise.all([loadBotSubsystems(), loadOrchestrationDbClass()])
   // A first tab-list call opens that teammate's Home, whose agent home is made under the app's data folder.
   stubUserData()
   const opened =
@@ -164,15 +168,14 @@ export async function rig(
         TEAMMATE_HOMES_SESSION_PARTITION
       )
     }
+    const db = opened.runtime.getOrchestrationDb()
     for (const sessionId of [B, C, ...Object.keys(chats)]) {
-      opened.runtime
-        .getOrchestrationDb()
-        .recordBotConversationActsFor(sessionId, { actsFor: [botShareAsker(SHARED, SCOPE)] })
+      db.recordBotConversationActsFor(sessionId, { actsFor: [botShareAsker(SHARED, SCOPE)] })
     }
   }
   profile = opened.profile
   opened.runtime.botShareDevices = shareDevices()
-  const dispatcher = new RpcDispatcher({ runtime: opened.runtime, methods: ALL_RPC_METHODS })
+  const dispatcher = new RpcDispatcher({ runtime: opened.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   /** `clientKind`: a desktop's by default; `mobile` as a phone's app calls. */
   const context = (deviceId: string, clientKind: 'runtime' | 'mobile' = 'runtime') => ({
     pairedDeviceId: deviceId,
@@ -244,13 +247,11 @@ export async function rig(
     const frames: Tabs[] = []
     // As a desktop reads its stream: a frame's tabs may come as a delta of the one before.
     const tabDelta = createSessionTabsTabDeltaDecoder()
+    const method = all ? 'session.tabs.subscribeAll' : 'session.tabs.subscribe'
+    const params = all ? null : { worktree, ...(person ? { person } : {}) }
+    await dispatcher.ensureMethodLoaded(method)
     void dispatcher.dispatchStreamingObjects(
-      {
-        id: `sub-${deviceId}-${all}-${randomUUID()}`,
-        authToken: '',
-        method: all ? 'session.tabs.subscribeAll' : 'session.tabs.subscribe',
-        params: all ? null : { worktree, ...(person ? { person } : {}) }
-      },
+      { id: `sub-${deviceId}-${all}-${randomUUID()}`, authToken: '', method, params },
       (response) => {
         const decoded = response.ok ? tabDelta.decode(response.result) : null
         const frame = decoded?.ok ? z.looseObject({ type: z.string() }).parse(decoded.result) : null

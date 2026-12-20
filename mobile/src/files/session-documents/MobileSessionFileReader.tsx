@@ -2,14 +2,16 @@ import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { FlatList, View, Text, Pressable, Platform, type ListRenderItem } from 'react-native'
-import { Copy, MessageSquare, Send } from 'lucide-react-native'
+import { Check, Copy, MessageSquare, Send } from 'lucide-react-native'
 import {
   buildPlainMobileDiffSyntaxLines,
   highlightMobileDiffLines,
   resolveMobileSyntaxLanguage
 } from './mobile-file-syntax'
 import { MobileHtmlPreview } from '../preview/documents/MobileHtmlPreview'
+import { MobileFilePreviewShareStatus } from '../preview/MobileFilePreviewShareStatus'
 import { MobileFilePreviewSourceText } from '../preview/MobileFilePreviewSourceText'
+import { useMobileFilePreviewShare } from '../preview/use-mobile-file-preview-share'
 import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { MobileSvgPreview } from '../preview/documents/MobileSvgPreview'
 import {
@@ -18,6 +20,7 @@ import {
 } from '../preview/documents/MobilePreviewSourceTabs'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useMobileCopyResult } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { stylesSheet } from '../../session/mobile-session-styles'
 import type { DiffComment } from '../../../../src/shared/file-review/diff-comment-types'
@@ -36,6 +39,7 @@ import { useThemedStyles } from '../../theme/themed-styles'
 type FileReaderProps = {
   doc: FileDocState | undefined
   client?: MobileFilePreviewRpcSender | null
+  worktreeId?: string
   title: string
   relativePath: string
   documentId?: string
@@ -54,8 +58,10 @@ export function FileReader(props: FileReaderProps) {
 function FileReaderDocument({
   doc,
   client = null,
+  worktreeId,
   title,
   relativePath,
+  documentId,
   language,
   diffCommentActions,
   noteDraftKey
@@ -63,6 +69,15 @@ function FileReaderDocument({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const share = useMobileFilePreviewShare(
+    documentId ?? null,
+    worktreeId,
+    title,
+    doc?.status === 'error' ? (doc.sharePath ?? '') : ''
+  )
+  const { runCopy, copiedKey, copiedLabel, copyAnnouncement } = useMobileCopyResult(
+    t('session.useDiffComments.notesCopied', 'Notes copied')
+  )
   const diffLanguage = useMemo(
     () =>
       doc?.status === 'ready' && doc.kind === 'diff'
@@ -71,6 +86,9 @@ function FileReaderDocument({
     [doc, language, relativePath, title]
   )
   const [diffSyntax, setDiffSyntax] = useState<DiffSyntaxState | null>(null)
+  const [noteAnnouncement, setNoteAnnouncement] = useState<{ id: number; text: string } | null>(
+    null
+  )
   const [activeCommentLine, setActiveCommentLine] = useState<number | null>(null)
   const [previewMode, setPreviewMode] = useState<MobilePreviewMode>('preview')
   const [keptNote, setKeptNote] = useDurableDraftField(noteDraftKey ?? null, 'note')
@@ -114,13 +132,17 @@ function FileReaderDocument({
         return
       }
       const note = commentDraft
-      void diffCommentActions.onAdd(relativePath, lineNumber, note).then((added) => {
-        if (added) {
-          setActiveCommentLine(null)
-          // Only the saved text; a note typed since in a reopened reader stays.
-          setCommentDraft((current) => (current === note ? '' : current))
-        }
-      })
+      void diffCommentActions
+        .onAdd(relativePath, lineNumber, note, (text) => {
+          setNoteAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, text }))
+        })
+        .then((added) => {
+          if (added) {
+            setActiveCommentLine(null)
+            // Only the saved text; a note typed since in a reopened reader stays.
+            setCommentDraft((current) => (current === note ? '' : current))
+          }
+        })
     },
     [commentDraft, diffCommentActions, relativePath]
   )
@@ -180,7 +202,19 @@ function FileReaderDocument({
     return <MobileStateView loading title={t('session.fileReader.loading', 'Loading file…')} />
   }
   if (doc.status === 'error') {
-    return <MobileLoadErrorState error={doc.message} />
+    return (
+      <View style={styles.markdownEditor}>
+        {share ? <MobileFilePreviewShareStatus {...share} /> : null}
+        <MobileLoadErrorState
+          error={doc.message}
+          action={
+            share && !share.busy && !share.failure
+              ? { label: t('files.fileExplorerRowActions.share', 'Share'), onPress: share.onPress }
+              : null
+          }
+        />
+      </View>
+    )
   }
 
   if (doc.kind === 'diff') {
@@ -195,11 +229,28 @@ function FileReaderDocument({
       : 0
     const commentsBusy = diffCommentActions?.busy === true
     const canCopyNotes = count > 0 && !commentsBusy
+    const copied = copiedKey === relativePath
     const canSendNotes = unsentCommentCount > 0 && !commentsBusy
     return (
       <View style={styles.markdownEditor}>
         {diffCommentActions ? (
           <View style={styles.diffNotesToolbar}>
+            {copyAnnouncement}
+            {Platform.OS === 'web' ? (
+              <View
+                aria-live="polite"
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  width: 1,
+                  height: 1,
+                  overflow: 'hidden',
+                  opacity: 0
+                }}
+              >
+                {noteAnnouncement && <Text key={noteAnnouncement.id}>{noteAnnouncement.text}</Text>}
+              </View>
+            ) : null}
             <View style={styles.diffNotesTitleRow}>
               <MessageSquare size={14} color={colors.textSecondary} strokeWidth={2.2} />
               <Text style={styles.diffNotesTitle}>
@@ -220,11 +271,17 @@ function FileReaderDocument({
                   pressed && pressedStyle
                 ]}
                 disabled={!canCopyNotes}
-                onPress={() => void diffCommentActions.onCopyAll()}
+                onPress={() => void runCopy(relativePath, diffCommentActions.onCopyAll)}
                 accessibilityLabel={t('session.fileReader.copyReviewNotes', 'Copy review notes')}
               >
-                <Copy size={13} color={colors.textSecondary} strokeWidth={2.2} />
-                <Text style={styles.diffNotesActionText}>{t('common.copy', 'Copy')}</Text>
+                {copied ? (
+                  <Check size={13} color={colors.textSecondary} strokeWidth={2.2} />
+                ) : (
+                  <Copy size={13} color={colors.textSecondary} strokeWidth={2.2} />
+                )}
+                <Text style={styles.diffNotesActionText}>
+                  {copied ? copiedLabel : t('common.copy', 'Copy')}
+                </Text>
               </Pressable>
               <Pressable
                 style={({ pressed }) => [
