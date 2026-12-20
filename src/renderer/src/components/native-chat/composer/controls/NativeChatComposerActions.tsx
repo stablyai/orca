@@ -55,6 +55,7 @@ export type NativeChatComposerActionsProps = {
   onAttach: () => void
   onScreenshot?: () => void
   screenshotDisabled?: boolean
+  screenshotUploadsBeforeSend?: boolean
   isCapturingScreenshot?: boolean
   onDictationToggle: () => void
   onDictationHoldStart: () => void
@@ -100,6 +101,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   onAttach,
   onScreenshot,
   screenshotDisabled = false,
+  screenshotUploadsBeforeSend = false,
   isCapturingScreenshot = false,
   onDictationToggle,
   onDictationHoldStart,
@@ -221,6 +223,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     <NativeChatScreenshotButton
       disabled={screenshotDisabled}
       capturing={isCapturingScreenshot}
+      uploadsBeforeSend={screenshotUploadsBeforeSend}
       onScreenshot={onScreenshot}
     />
   ) : null
