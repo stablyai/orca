@@ -133,6 +133,7 @@ function App() {
               worktree: { worktreeId: 'folder:project', disabled: false },
               newTab: { worktreeId: 'folder:project', disabled: false }
             })}
+            resumePreferences={null}
             getSessionResumeInChat={() => ({ available: false, reason: 'agent' })}
             onToggleGroup={ignore}
             onJumpToOriginalPane={ignore}
