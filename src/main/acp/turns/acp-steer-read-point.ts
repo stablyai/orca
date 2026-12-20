@@ -37,9 +37,17 @@ export class AcpSteerReadPoint {
   private boundaryBeforeSteer = false
   /** 'held': the step in progress may predate the steers; 'anchored': the next output reads them. */
   private point: 'none' | 'held' | 'anchored' | 'reached' = 'none'
+  /** Agent output came after the point was reached; a point reached when the steer was sent is
+   *  only inferred, and the agent may still refuse the steer. */
+  private shown = false
 
   get reached(): boolean {
     return this.point === 'none' || this.point === 'reached'
+  }
+
+  /** The agent has shown, by its own output, that it read the waiting steers. */
+  get readShown(): boolean {
+    return this.point === 'reached' && this.shown
   }
 
   /** True after a model step with output closed on `usage_update` with no text, thought, tool call,
@@ -66,6 +74,7 @@ export class AcpSteerReadPoint {
     this.seen.clear()
     this.priorStepCalls.clear()
     this.point = 'none'
+    this.shown = false
   }
 
   /** Tool calls running, for tests that bound it. */
@@ -76,6 +85,7 @@ export class AcpSteerReadPoint {
   /** No steer waits any longer: released, refused, settled by a Stop, or ended. */
   cleared(): void {
     this.point = 'none'
+    this.shown = false
   }
 
   /** The first steer waiting sets the point; the agent reads later ones with it, never later. A
@@ -86,6 +96,7 @@ export class AcpSteerReadPoint {
     if (first || this.point === 'none') {
       this.point = !this.replyOpen && this.text ? 'reached' : this.generating ? 'held' : 'anchored'
       this.missedCalls = true
+      this.shown = false
       this.boundaryBeforeSteer = this.boundaryReady
       this.boundaryReady = false
     }
@@ -106,7 +117,7 @@ export class AcpSteerReadPoint {
     }
     const kind = update.sessionUpdate
     if (kind === 'usage_update') {
-      if (this.point === 'anchored') {
+      if (this.point === 'anchored' || this.point === 'reached') {
         this.missedCalls = false
       }
       if (this.output) {
@@ -203,10 +214,19 @@ export class AcpSteerReadPoint {
     this.replyOpen = true
     this.boundaryReady = false
     this.boundaryBeforeSteer = false
-    if (this.point !== 'anchored' || !showsNextStep) {
+    if (!showsNextStep) {
+      return false
+    }
+    if (this.point === 'reached') {
+      const first = !this.shown
+      this.shown = true
+      return first
+    }
+    if (this.point !== 'anchored') {
       return false
     }
     this.point = 'reached'
+    this.shown = true
     this.text = false
     return true
   }
