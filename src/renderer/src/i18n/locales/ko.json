@@ -3140,7 +3140,7 @@
             "useSshPorts": "{{host}}에서 포트 {{port}}을(를) 전달하지 못했습니다. 포트 패널에서 전달한 뒤 다시 시도하세요.",
             "restoredMoved": "{{host}}에서 포트 {{port}}을(를) localhost:{{localPort}}(으)로 전달했습니다",
             "restoredMovedReason": "이 컴퓨터에서 localhost:{{previousPort}}은(는) 이미 사용 중입니다.",
-            "unavailableInWeb": "{{host}}에서 포트 {{port}}을(를) 전달하지 못했습니다. 웹 클라이언트에서는 포트 포워딩을 사용할 수 없습니다."
+            "unavailableInWeb": "{{host}}에서 포트 {{port}}을(를) 전달하지 못했습니다. 웹 클라이언트에서는 포트 전달을 사용할 수 없습니다."
           },
           "forwardedUrl": {
             "openedIpv4": "localhost 대신 127.0.0.1:{{port}}을(를) 열었습니다",
@@ -3195,7 +3195,7 @@
         "wakeEphemeralVmFailed": "임시 VM 워크스페이스 활성화 실패"
       },
       "ephemeralVmWorkspaceTarget": {
-        "projectRootRegistrationFailed": "런타임에서 레시피로 생성된 프로젝트 루트 등록 실패",
+        "projectRootRegistrationFailed": "레시피로 생성된 프로젝트 루트를 런타임에 등록하지 못했습니다.",
         "provisionedRootRequiresSsh": "프로비저닝된 루트 레시피에는 현재 직접 SSH 연결이 필요합니다."
       },
       "blocked": {
@@ -3248,24 +3248,24 @@
               "undecryptableAppBound": "이 브라우저의 쿠키 {{value0}}개는 앱 바인딩 암호화를 사용하기 때문에 Orca가 해독할 수 없습니다. \"파일에서...\"를 사용하여 파일에서 쿠키를 가져올 수 있습니다.",
               "undecryptableAppBoundMixed": "이 브라우저의 쿠키 {{value0}}개는 앱 바인딩 암호화를 사용하기 때문에 Orca가 해독할 수 없습니다. 다른 이유로 인해 쿠키 {{value1}}개를 추가로 해독할 수 없습니다. \"파일에서...\"를 사용하여 파일에서 쿠키를 가져올 수 있습니다.",
               "undecryptableKeyring_one": "시스템 키링을 사용할 수 없기 때문에 쿠키 {{value0}}개를 해독할 수 없습니다. 로그인 키링을 잠금 해제하고(또는 gnome-keyring과 같은 비밀 서비스 공급자를 설치) 다시 가져옵니다.",
-              "undecryptableKeyring_other": "시스템 키링을 사용할 수 없기 때문에 쿠키 {{value0}}개를 해독할 수 없습니다. 로그인 키링을 잠금 해제하고(또는 gnome-keyring과 같은 비밀 서비스 공급자를 설치) 다시 가져옵니다.",
+              "undecryptableKeyring_other": "시스템 키링을 사용할 수 없어 쿠키 {{value0}}개를 해독할 수 없습니다. 로그인 키링의 잠금을 해제하거나 gnome-keyring 같은 비밀 서비스 공급자를 설치한 뒤 다시 가져오세요.",
               "undecryptableKeyringMixed_one": "시스템 키링을 사용할 수 없기 때문에 쿠키 {{value0}}개를 해독할 수 없습니다. 다른 이유로 인해 쿠키 {{value1}}개를 추가로 해독할 수 없습니다. 로그인 키링을 잠금 해제하고(또는 gnome-keyring과 같은 비밀 서비스 공급자를 설치) 다시 가져옵니다.",
-              "undecryptableKeyringMixed_other": "시스템 키링을 사용할 수 없기 때문에 쿠키 {{value0}}개를 해독할 수 없습니다. 다른 이유로 인해 쿠키 {{value1}}개를 추가로 해독할 수 없습니다. 로그인 키링을 잠금 해제하고(또는 gnome-keyring과 같은 비밀 서비스 공급자를 설치) 다시 가져옵니다.",
+              "undecryptableKeyringMixed_other": "시스템 키링을 사용할 수 없어 쿠키 {{value0}}개를 해독할 수 없습니다. 다른 이유로 쿠키 {{value1}}개를 추가로 해독할 수 없습니다. 로그인 키링의 잠금을 해제하거나 gnome-keyring 같은 비밀 서비스 공급자를 설치한 뒤 다시 가져오세요.",
               "undecryptableUnknown_one": "쿠키 {{value0}}개를 해독할 수 없어 건너뛰었습니다. 소스 브라우저를 완전히 닫고 가져오기를 다시 시도하세요.",
               "undecryptableUnknown_other": "쿠키 {{value0}}개를 해독할 수 없어 건너뛰었습니다. 소스 브라우저를 완전히 닫고 가져오기를 다시 시도하세요.",
-              "unrecognizedWarning": "이 버전의 Orca가 인식하지 못한다는 경고와 함께 쿠키 가져오기가 완료되었습니다. Orca를 업데이트하여 세부 정보를 확인한 다음 쿠키를 사용하기 전에 이 프로필을 확인하세요.",
+              "unrecognizedWarning": "이 버전의 Orca가 인식하지 못하는 경고와 함께 쿠키 가져오기가 완료되었습니다. Orca를 업데이트하여 세부 정보를 확인한 다음 쿠키를 사용하기 전에 이 프로필을 확인하세요.",
               "undecryptableUnrecognizedReason_one": "쿠키 {{value0}}개는 이 버전의 Orca가 인식하지 못하는 이유로 해독할 수 없으며 건너뛰었습니다. Orca를 업데이트하여 세부 정보를 확인한 후 가져오기를 다시 시도하세요.",
-              "undecryptableUnrecognizedReason_other": "쿠키 {{value0}}개는 이 버전의 Orca가 인식하지 못하는 이유로 해독할 수 없으며 건너뛰었습니다. Orca를 업데이트하여 세부 정보를 확인한 후 가져오기를 다시 시도하세요.",
+              "undecryptableUnrecognizedReason_other": "이 버전의 Orca가 인식하지 못하는 이유로 쿠키 {{value0}}개를 해독할 수 없어 건너뛰었습니다. Orca를 업데이트하여 세부 정보를 확인한 후 가져오기를 다시 시도하세요.",
               "cookiesSkipped_one": "쿠키 {{value0}}개를 건너뛰었습니다.",
               "cookiesSkipped_other": "쿠키 {{value0}}개를 건너뛰었습니다.",
               "partitionSkippedCounts": "사이트 파티션을 읽을 수 없는 쿠키: {{value0}}. 함께 건너뛴 관련 쿠키: {{value1}}. 다시 로그인하기 전에 이 프로필에서 해당 사이트를 확인하세요.",
               "partitionSkipped_one": "쿠키 {{value0}}개는 사이트 파티션을 읽을 수 없기 때문에 가져오지 못했습니다. Orca에서 해당 사이트에 다시 로그인합니다.",
-              "partitionSkipped_other": "쿠키 {{value0}}개는 사이트 파티션을 읽을 수 없기 때문에 가져오지 못했습니다. Orca에서 해당 사이트에 다시 로그인합니다.",
+              "partitionSkipped_other": "쿠키 {{value0}}개는 사이트 파티션을 읽을 수 없어 가져오지 못했습니다. Orca에서 해당 사이트에 다시 로그인하세요.",
               "locationClientHosted": "{{value0}}용으로 이 기기에 저장했습니다.",
               "locationRemoteHost": "{{value0}}에서 읽고 저장했습니다.",
-              "googleCookiesSkippedLocal": "Google 쿠키를 가져오지 못했습니다. 이 프로필을 사용하여 Orca에서 브라우저를 열고 Google에 로그인하세요.",
-              "googleCookiesSkippedClientHosted": "Google 쿠키를 가져오지 못했습니다. 이 프로필을 사용하여 {{value0}} 워크스페이스에서 브라우저 탭을 열고(이 기기에서 열림) Google에 로그인하세요.",
-              "googleCookiesSkippedRemoteWorkspace": "Google 쿠키를 가져오지 못했습니다. 이 프로필을 사용하여 {{value0}} 워크스페이스에서 브라우저 탭을 열고 Google에 로그인하세요.",
+              "googleCookiesSkippedLocal": "Google 쿠키는 가져오지 않았습니다. 이 프로필로 Orca에서 브라우저를 열고 Google에 로그인하세요.",
+              "googleCookiesSkippedClientHosted": "Google 쿠키는 가져오지 않았습니다. 이 프로필로 {{value0}}의 워크스페이스에서 브라우저 탭을 열고(이 기기에서 열림) Google에 로그인하세요.",
+              "googleCookiesSkippedRemoteWorkspace": "Google 쿠키는 가져오지 않았습니다. 이 프로필로 {{value0}}의 워크스페이스에서 브라우저 탭을 열고 Google에 로그인하세요.",
               "secretToolMissing": "secret-tool이 설치되어 있지 않아 Orca가 {{browser}}의 암호화된 쿠키 {{count}}개를 읽을 수 없습니다. libsecret-tools(또는 사용 중인 배포판의 동등한 패키지)를 설치한 후 다시 가져오세요.",
               "cookieKeyLocked": "시스템 키링에 대한 액세스가 잠겨 있거나 거부되어 Orca가 {{browser}}의 암호화된 쿠키 {{count}}개를 읽을 수 없습니다. 로그인 키링의 잠금을 해제하고, 요청이 표시되면 액세스를 허용한 후 다시 가져오세요.",
               "cookieKeyUnavailable": "쿠키 암호화 키를 읽을 수 없어 Orca가 {{browser}}의 암호화된 쿠키 {{count}}개를 읽을 수 없습니다. 다시 가져오기를 시도하거나, “파일에서…”로 쿠키를 가져오거나, Orca에서 직접 로그인하세요.",
@@ -3288,7 +3288,7 @@
             "tooMany": "최대 {{maxCount}}개의 이미지를 첨부할 수 있습니다.",
             "dimensionsTooLarge": "{{fileName}}의 크기가 너무 커서 안전하게 미리 볼 수 없습니다.",
             "invalidImage": "{{fileName}}은(는) 유효한 지원 이미지가 아닙니다.",
-            "additionalErrors_other": "그 밖에 이미지 {{count}}개를 첨부하지 못했습니다.",
+            "additionalErrors_other": "추가 이미지 {{count}}개를 첨부하지 못했습니다.",
             "totalTooLarge": "{{fileName}}을(를) 포함하면 첨부 파일 합계가 {{maxSize}}를 초과합니다.",
             "compressed": "{{fileName}}을(를) 첨부 파일 한도에 맞추기 위해 {{originalSize}}에서 {{size}}(으)로 압축했습니다.",
             "additionalErrors_one": "추가 이미지 {{count}}개를 첨부할 수 없습니다."
@@ -3345,7 +3345,7 @@
         "storageUnavailable": "Orca가 드롭한 파일을 위한 저장 공간을 만들지 못했습니다.",
         "storageNotPrivate": "드롭한 파일을 위한 Orca 저장 공간을 다른 사용자가 읽을 수 있어 아무것도 복사하지 않았습니다.",
         "timedOut": "복사하는 데 너무 오래 걸렸습니다. 다시 드롭해 보세요.",
-        "busy": "아직 복사 중인 드롭이 너무 많습니다. 잠시 후 다시 시도하세요.",
+        "busy": "드롭한 파일을 복사하는 작업이 너무 많이 밀려 있습니다. 잠시 후 다시 시도하세요.",
         "tooLarge": "너무 커서 복사할 수 없어 Orca가 에이전트에 전달하지 못했습니다.",
         "storageFull": "드롭한 파일을 위한 Orca 저장 공간이 가득 차서 Orca가 에이전트에 전달하지 못했습니다.",
         "generic": "다시 드롭해 보세요."
@@ -3473,7 +3473,7 @@
         "runtimePlatformUpdate": "이 Orca 서버는 운영체제를 보고하지 않습니다. 서버에서 에이전트를 실행하려면 서버를 업데이트하세요.",
         "hostUnresolvedWithheld": "이 워크스페이스를 소유한 호스트를 아직 확인할 수 없습니다.",
         "relayedWslHostMachine": "이 WSL 호스트가 실행되는 컴퓨터",
-        "relayedWslHostMachineOffline": "Orca에 연결되어 있지 않습니다({{machine}}). 해당 컴퓨터의 Orca에 다시 연결한 후 다시 시도하세요.",
+        "relayedWslHostMachineOffline": "{{machine}}의 Orca가 연결되어 있지 않습니다. 다시 연결한 후 시도하세요.",
         "relayedWslHostNeedsUpdate": "여기서 이 WSL 호스트의 에이전트를 실행하려면 {{machine}}에 있는 이 WSL 호스트 안에서 Orca를 업데이트하세요.",
         "relayedWslHostStopped": "이 WSL 호스트가 중지되었습니다. {{machine}}의 Orca에서 이 호스트를 시작한 후 다시 시도하세요.",
         "relayedWslHostUnreachable": "지금 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 호스트가 중지된 상태라면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요.",
@@ -3515,7 +3515,7 @@
       "projectHostSetupOptions": {
         "locationNotSet": "프로젝트 위치가 설정되지 않음",
         "hostLocalGitProject": "이 프로젝트에 일치하는 Git 원격이 없습니다",
-        "pendingNotSetUp": "이 호스트에서 추적 중이지만 프로젝트가 설정되지 않음",
+        "pendingNotSetUp": "이 호스트에서 프로젝트가 추적 중이지만 설정되지 않음",
         "pendingSettingUp": "프로젝트 설정 진행 중",
         "pendingError": "프로젝트 설정에 확인이 필요함",
         "pendingUnsupported": "이 호스트에서 지원되지 않는 프로젝트"
@@ -3549,7 +3549,7 @@
           "codexResetUnknownOutcome": "Codex 초기화 결과를 알 수 없습니다",
           "codexSignInCheckTimeout": "Codex 로그인 상태를 확인하는 중에 시간이 초과되었습니다",
           "codexSignInStatusUnavailable": "Codex 로그인 상태를 알 수 없습니다",
-          "couldNotParseUsageAnyWorkspace": "사용 가능한 워크스페이스에서 사용량 데이터를 해석할 수 없습니다",
+          "couldNotParseUsageAnyWorkspace": "사용 가능한 어느 워크스페이스에서도 사용량 데이터를 해석할 수 없습니다",
           "couldNotParseUsagePage": "페이지에서 사용량 데이터를 해석할 수 없습니다",
           "failedToLoadUsage": "사용량 데이터를 불러오지 못했습니다",
           "failedToParseCliOutput": "CLI 출력을 해석하지 못했습니다",
@@ -3692,8 +3692,8 @@
         "githubItemUnresolved": "워크스페이스를 만들기 전에 GitHub 항목을 확인하지 못했습니다.",
         "5f3d2c8a1b": "MR의 기준 브랜치를 확인하지 못했습니다.",
         "dropPartiallyAttached_one": "{{count}} 항목 중 {{failureCount}}을(를) 첨부할 수 없습니다.",
-        "dropPartiallyAttached_other": "{{count}} 항목 중 {{failureCount}}개 항목을 첨부할 수 없습니다.",
-        "dropPartiallyAttached": "{{count}} 항목 중 {{failureCount}}개 항목을 첨부할 수 없습니다.",
+        "dropPartiallyAttached_other": "항목 {{count}}개 중 {{failureCount}}개를 첨부하지 못했습니다.",
+        "dropPartiallyAttached": "항목 {{count}}개 중 {{failureCount}}개를 첨부하지 못했습니다.",
         "folderSetupSupportCheckFailed": "이 호스트가 폴더 설정 스크립트를 실행하는지 확인하지 못했습니다. 다시 시도하세요.",
         "addAttachmentFailed": "첨부 파일을 추가하지 못했습니다.",
         "sparseError": {
@@ -3831,15 +3831,15 @@
         "dismiss": "다시 표시하지 않기"
       },
       "useInstalledAgentSkills": {
-        "unreadableSkillSource": "스킬 폴더가 응답하지 않았으므로 이 상태는 불완전할 수 있습니다."
+        "unreadableSkillSource": "스킬 폴더가 응답하지 않아 이 상태가 완전하지 않을 수 있습니다."
       },
       "useMacTccAttributionSeveredNotice": {
         "title": "macOS 권한이 Orca 터미널에 도달하지 못할 수 있습니다.",
         "description": "실행 중인 Orca 터미널은 이전 Orca 설치에서 시작된 데몬에 의해 호스팅됩니다. macOS는 Orca의 손쉬운 사용, 자동화 또는 보호된 파일 권한을 적용하지 않을 수 있습니다. 액세스를 복원하려면 세션 관리에서 데몬을 다시 시작하세요. 그러면 실행 중인 모든 Orca 터미널이 닫힙니다.",
         "openManageSessions": "세션 관리 열기",
         "dismiss": "닫기",
-        "folderAccessTitle": "터미널이 {{folder}}을(를) 읽을 수 없습니다.",
-        "folderAccessDescription": "macOS는 이 폴더에서 Orca의 터미널 서비스를 차단하므로 문제가 해결될 때까지 해당 폴더에서 실행되는 명령이 실패할 수 있습니다.",
+        "folderAccessTitle": "터미널이 {{folder}}을(를) 읽을 수 없습니다",
+        "folderAccessDescription": "macOS가 Orca 터미널 서비스의 이 폴더 접근을 차단하고 있어, 문제가 해결될 때까지 해당 폴더에서 실행되는 명령이 실패할 수 있습니다.",
         "folderAccessFix": "수정"
       },
       "ipcEvents": {
@@ -4031,7 +4031,6 @@
         "ba8e329d92": "본 것으로 표시 해제",
         "3f79ffc8b7": "현재 리뷰어를 보려면 PR 세부 정보를 엽니다.",
         "5c1c973855": "리뷰어 삭제",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
         "timeline": {
           "someone": "누군가",
           "activity": "활동",
@@ -4140,7 +4139,6 @@
         "3a051b8ade": "작업 항목",
         "32f8bef818": "로그 출력이 없습니다.",
         "4168eb2c51": "해결",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
         "gitlabActionFailed": "GitLab 작업이 실패했습니다.",
         "approvalsRemainingOfRequired_one": "필요한 승인 {{required}}개 중 {{count}}개 남음",
         "approvalsRemainingOfRequired_other": "필요한 승인 {{required}}개 중 {{count}}개 남음",
@@ -4171,8 +4169,7 @@
         "fa132c8aed": "댓글을 추가하지 못했습니다.",
         "ea21952aa3": "Jira 이슈를 업데이트하지 못했습니다.",
         "666cfdd835": "알 수 없음",
-        "ef21405c6d": "Jira 이슈",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다."
+        "ef21405c6d": "Jira 이슈"
       },
       "Landing": {
         "f9eaa9e12d": "프로젝트 추가",
@@ -4294,7 +4291,6 @@
         "39883467f4": "Linear 이슈",
         "fda549766e": "댓글을 달려면 {{value0}}",
         "d71cd3003e": "+ 담당자",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
         "openAttachedWorkspace": "이슈에 연결된 워크스페이스 열기",
         "openWorkspace": "워크스페이스 열기",
         "moreWorkspaceActions": "이슈 워크스페이스 작업 더 보기",
@@ -4517,7 +4513,6 @@
         "19628e058d": "리뷰 댓글을 추가하지 못했습니다.",
         "56ec6eafb7": "현재 리뷰어를 보려면 PR 세부 정보를 엽니다.",
         "7f964a365a": "리뷰어 삭제",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
         "checkActionRequiredHint": "병합 차단을 해제하려면 GitHub에서 수동 작업(예: 실행 승인)이 필요합니다.",
         "71a3c0f9d2": "워크스페이스 시작",
         "filesUnavailable": "변경된 파일을 불러오지 못했습니다.",
@@ -5216,8 +5211,7 @@
                 "c3e829b4d9": "저장",
                 "463d030ae4": "삭제",
                 "8564f58542": "편집",
-                "5f104bf855": "아직 댓글이 없습니다.",
-                "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다."
+                "5f104bf855": "아직 댓글이 없습니다."
               },
               "LabelsEditor": {
                 "34dd57d6c8": "로드 중…",
@@ -19481,7 +19475,6 @@
             "2b3ce6d394": "취소",
             "e05063cfc1": "{{value0}}줄",
             "c845170b3b": "{{value0}}-{{value1}}줄",
-            "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
             "f6c449191e": "AI에게 전달할 메모 추가",
             "5fa4bfebaa": "메모 추가",
             "5e9b3d0c2e": "추가 중..."
@@ -27530,6 +27523,8 @@
       },
       "enableSourceControlAi": "설정 -> Git에서 소스 제어 AI를 활성화하세요.",
       "chooseBaseBranch": "생성하기 전에 기준 브랜치를 선택하세요.",
+      "savedDraftRepo": "이전 초안을 이 저장소에 저장했습니다.",
+      "savedDraftGlobal": "이전 초안을 전역 기본값으로 저장했습니다.",
       "savedCommitRecipeRepo": "이 저장소의 커밋 메시지 레시피를 저장했습니다.",
       "savedCommitRecipeGlobal": "커밋 메시지 레시피를 전역 기본값으로 저장했습니다.",
       "savedReviewRecipeRepo": "이 저장소의 호스팅 리뷰 레시피를 저장했습니다.",
@@ -35988,6 +35983,8 @@
     "folderLinkUpdateRequired": "폴더 프로젝트를 연결하려면 이 호스트의 Orca를 업데이트하세요."
   },
   "forms": {
+    "commentLeadingWhitespace": "댓글 시작 부분의 불필요한 공백이나 빈 줄을 삭제하세요.",
+    "positiveInteger": "0보다 큰 정수를 입력하세요.",
     "required": "필수 입력 항목입니다.",
     "port": "1에서 65535 사이의 포트 번호를 입력하세요."
   },

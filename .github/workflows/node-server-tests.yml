@@ -225,6 +225,7 @@ jobs:
         if: runner.os == 'Windows'
         background: true
         with:
+          cache: ${{ !inputs.disable_cache }}
           arches: ${{ (inputs.build_template && matrix.os == 'windows-2022') && 'x64 arm64' || (runner.arch == 'ARM64' && 'arm64' || 'x64') }}
       - uses: ./.github/actions/install-node-dependencies
         id: dependencies
