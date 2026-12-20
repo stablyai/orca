@@ -157,13 +157,14 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
     },
     fetch: ({ worktreePath, pushTarget, forSync }) =>
       callGitWriteRpc('git.fetch', worktreePath, { pushTarget, forSync }),
-    syncFork: async ({ worktreePath, expectedUpstream }) => {
+    syncFork: async ({ worktreePath, expectedUpstream, background }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult(
         'git.forkSync',
         {
           worktree: toRuntimeWorktreeSelector(worktree.id),
-          expectedUpstream
+          expectedUpstream,
+          ...(background ? { background } : {})
         },
         60_000
       )

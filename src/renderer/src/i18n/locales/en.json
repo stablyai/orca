@@ -25606,7 +25606,8 @@
           "botWorkActiveBlocker": "Bot work active",
           "botWorkspaceSharedBlocker": "Needed by a bot",
           "botStorageUnverifiedBlocker": "Bot state unverified",
-          "openPrBlocker": "Open pull request"
+          "openPrBlocker": "Open pull request",
+          "wslStoppedBlocker": "WSL distro unavailable"
         },
         "confirm": {
           "title_one": "Delete {{count}} workspace?",
@@ -25640,7 +25641,8 @@
           "mainCheckout": "Can't delete the project's main checkout.",
           "uncommittedFiles_one": "{{count}} uncommitted file",
           "uncommittedFiles_other": "{{count}} uncommitted files",
-          "couldntCheck": "Couldn't check for changes"
+          "couldntCheck": "Couldn't check for changes",
+          "wslStopped": "Can't check its Git state while its WSL distro is unavailable."
         },
         "group": {
           "nothingLocal": "Nothing local"
@@ -34152,7 +34154,6 @@
         "links": "Links",
         "showLess": "Show less",
         "showMore": "Show more",
-        "subWhere": "Item {{number}} · {{chat}}",
         "showEarlier": "Show earlier",
         "next": "Next item",
         "previous": "Previous item",

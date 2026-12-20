@@ -19,7 +19,7 @@ export function reconcileStartupManagedAgentHooks(host: {
       }
       const settings = host.getSettings()
       if (!isAgentStatusHooksEnabled(settings)) {
-        await refreshManagedAgentHookScripts()
+        await refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false })
         return
       }
       await installHooks(settings, {

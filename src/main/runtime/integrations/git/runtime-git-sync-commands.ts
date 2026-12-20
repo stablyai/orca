@@ -122,9 +122,14 @@ export class RuntimeGitSyncCommands {
 
   async syncRuntimeGitForkDefaultBranch(
     worktreeSelector: string,
-    expectedUpstream: GitForkSyncExpectedUpstream
+    expectedUpstream: GitForkSyncExpectedUpstream,
+    background = false
   ): Promise<GitForkSyncResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    // Safe-auto sync runs on catalog load, not a user act: never start a stopped WSL distro (E9).
+    if (background) {
+      await assertRuntimeReadWslDistroRunning(target, localGitOptionsForTarget(target).wslDistro)
+    }
     const localGitExecOptions = {
       ...localGitOptionsForTarget(target),
       admissionTier: 'interactive' as const
