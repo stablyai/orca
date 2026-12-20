@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { EmptyFileExplorer } from './file-explorer/panel/EmptyFileExplorer'
 import { lazyWithPreload as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -30,7 +31,14 @@ function ExplorerPanel({
   const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
   // Only a committed explorer has SSH generations and cache guards to retain across ownership gaps.
   const [mounted, setMounted] = useState(false)
-  const onMount = useCallback(() => setMounted(true), [])
+  const returnFocus = useRef(false)
+  const onMount = useCallback(() => {
+    setMounted(true)
+    if (returnFocus.current) {
+      returnFocus.current = false
+      document.querySelector<HTMLElement>('[data-orca-explorer-shell]')?.focus()
+    }
+  }, [])
   const linkedFolder = useAppStoreFields(
     ['linkedExplorerFolder', 'activeWorktreeId', 'rightSidebarRouteRequestId'],
     ({ linkedExplorerFolder: folder, activeWorktreeId, rightSidebarRouteRequestId }) =>
@@ -43,6 +51,10 @@ function ExplorerPanel({
     return (
       <LinkedFolderList.WithFallback
         folder={linkedFolder}
+        onExit={() => {
+          returnFocus.current = true
+          appStoreActions.setRightSidebarTab('explorer')
+        }}
         fallback={fallback}
         recoveryEnabled={recoveryEnabled}
       />

@@ -19,6 +19,8 @@ export type LinkedExplorerFolder = {
   worktreePath: string
   runtimeEnvironmentId?: string | null
   folderPath: string
+  /** The folder the link named; Back climbs to it, then leaves the list. */
+  linkedRoot: string
 }
 
 export type ExplorerDirState = {

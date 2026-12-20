@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, CornerLeftUp, Link, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Link, RefreshCw } from 'lucide-react'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
 import { getTerminalFileContext } from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
 import { openDetectedFilePath } from '@/components/terminal-pane/links/files/terminal-file-open-routing'
@@ -10,20 +10,20 @@ import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { useTranslate } from '@/i18n/use-translate'
 import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
 import { basename, dirname, joinPath } from '@/lib/path'
-import { chatScratchFolderAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
+import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { appStoreActions } from '@/store/actions'
 import type { LinkedExplorerFolder } from '@/store/slices/editor/explorer/explorer-dir-state'
 import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
-import { sortDirEntries } from '../../../../../../shared/file-listing/file-name-sort'
 import { FileExplorerTreeStatus } from '../tree/FileExplorerTreeStatus'
-import { describeFileExplorerReadError } from './file-explorer-read-error'
 
 const ROW_HEIGHT = 26
+// A deleted chat scratch folder stops its selector from resolving; a deleted subfolder is a plain ENOENT.
+const MISSING_FOLDER = /ENOENT|selector_not_found/
 
 /** The runtime lists a chat's scratch folder for its own host; the workspace file API refuses it. */
 async function readLinkedFolder(folder: LinkedExplorerFolder): Promise<DirEntry[]> {
-  const address = chatScratchFolderAddress(folder.folderPath)
+  const address = chatScratchFileAddress(folder.folderPath)
   if (!address) {
     throw new Error(folder.folderPath)
   }
@@ -32,13 +32,12 @@ async function readLinkedFolder(folder: LinkedExplorerFolder): Promise<DirEntry[
     folder.worktreePath,
     folder.runtimeEnvironmentId
   )
-  const entries = await callRuntimeRpc<DirEntry[]>(
+  return callRuntimeRpc<DirEntry[]>(
     target,
     'files.readDir',
     { worktree: address.worktreeSelector, relativePath: address.relativePath },
     { timeoutMs: 15_000 }
   )
-  return sortDirEntries(entries)
 }
 
 function HeaderButton({
@@ -75,9 +74,11 @@ function HeaderButton({
 
 /** Read-only list of a linked folder that no workspace contains. */
 export default function LinkedFolderList({
-  folder
+  folder,
+  onExit
 }: {
   folder: LinkedExplorerFolder
+  onExit: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const backRef = useRef<HTMLButtonElement>(null)
@@ -85,21 +86,28 @@ export default function LinkedFolderList({
   const [listing, setListing] = useState<{
     folder: LinkedExplorerFolder
     entries: DirEntry[]
-    error: string | null
+    failure: 'missing' | 'unreadable' | null
   } | null>(null)
   useEffect(() => {
     let current = true
     readLinkedFolder(folder).then(
-      (entries) => current && setListing({ folder, entries, error: null }),
+      (entries) => current && setListing({ folder, entries, failure: null }),
       (error) =>
-        current && setListing({ folder, entries: [], error: describeFileExplorerReadError(error) })
+        current &&
+        setListing({
+          folder,
+          entries: [],
+          failure: MISSING_FOLDER.test(String(error)) ? 'missing' : 'unreadable'
+        })
     )
     return () => {
       current = false
     }
   }, [folder])
 
-  const loaded = listing?.folder === folder ? listing : null
+  // Refresh keeps the current rows until the new read lands.
+  const loaded = listing?.folder.folderPath === folder.folderPath ? listing : null
+  const atLinkedRoot = folder.folderPath === folder.linkedRoot
   const entries = loaded?.entries ?? []
 
   const showFolder = (folderPath: string): void => {
@@ -127,10 +135,12 @@ export default function LinkedFolderList({
       <div className="flex h-7 min-h-7 items-center gap-1.5 px-2">
         <HeaderButton
           ref={backRef}
-          label={t('fileExplorer.root.back', 'Back to {{path}}', {
-            path: basename(folder.worktreePath)
-          })}
-          onClick={() => appStoreActions.setRightSidebarTab('explorer')}
+          label={
+            atLinkedRoot
+              ? t('browser.navigation.back', 'Back')
+              : t('auto.components.sidebar.AddRepoSteps.cloneParentFolder', 'Parent folder')
+          }
+          onClick={() => (atLinkedRoot ? onExit() : showFolder(dirname(folder.folderPath)))}
         >
           <ArrowLeft className="size-3" />
         </HeaderButton>
@@ -138,16 +148,10 @@ export default function LinkedFolderList({
           className="min-w-0 flex-1 truncate text-xs font-medium text-foreground"
           title={folder.folderPath}
         >
-          {basename(folder.folderPath)}
+          {chatScratchFileAddress(folder.folderPath)?.relativePath
+            ? basename(folder.folderPath)
+            : t('bots.files.tab', 'Files')}
         </span>
-        {chatScratchFolderAddress(folder.folderPath)?.relativePath ? (
-          <HeaderButton
-            label={t('auto.components.sidebar.AddRepoSteps.cloneParentFolder', 'Parent folder')}
-            onClick={() => showFolder(dirname(folder.folderPath))}
-          >
-            <CornerLeftUp className="size-3" />
-          </HeaderButton>
-        ) : null}
         <HeaderButton
           label={t(
             'auto.components.right.sidebar.FileExplorerToolbar.d95e30fe28',
@@ -162,9 +166,16 @@ export default function LinkedFolderList({
         {entries.length === 0 ? (
           <FileExplorerTreeStatus
             isLoading={!loaded}
-            error={loaded?.error ?? null}
+            error={null}
             isEmpty
             scopedToFolder
+            emptyMessage={
+              loaded?.failure === 'missing'
+                ? t('auto.lib.folderWorkspacePathStatus.title.missing', 'Folder not found')
+                : loaded?.failure === 'unreadable'
+                  ? t('settings.appearance.warpThemes.couldNotReadFolder', 'Could not read folder.')
+                  : undefined
+            }
           />
         ) : (
           <div className="px-1.5 py-2">

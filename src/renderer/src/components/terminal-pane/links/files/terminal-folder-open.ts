@@ -18,7 +18,8 @@ import {
   type HostWorkspaceFile
 } from '../../host-files/terminal-host-workspace-file'
 import type { FileOpenFailure } from './terminal-file-open-failure'
-import { chatScratchFolderAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
+import { getTerminalFileContext } from '../../host-files/terminal-file-path-mapping'
+import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 
 /** The explorer only reveals inside the worktree it shows, so switch to the folder's owner first. */
@@ -108,12 +109,16 @@ export async function openDetectedFolder(args: FolderOpenArgs): Promise<void> {
       return
     }
     const state = useAppStore.getState()
-    if (state.activeWorktreeId && chatScratchFolderAddress(folderPath)) {
+    const host = getTerminalFileContext(worktreeId, worktreePath, args.runtimeEnvironmentId)
+    // Why not over SSH: the list reads through a runtime, which serves only its own computer's chats.
+    const listable = host.sourceHostResolved && !host.connectionId
+    if (state.activeWorktreeId && listable && chatScratchFileAddress(folderPath)) {
       state.showLinkedFolderInExplorer({
         worktreeId,
         worktreePath,
         runtimeEnvironmentId: args.runtimeEnvironmentId,
-        folderPath
+        folderPath,
+        linkedRoot: folderPath
       })
       return
     }
