@@ -10,7 +10,6 @@ import type {
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { HostPROutcomeRecorder } from '../../../github/pull-requests/refresh/host-pr-cache-backfill'
 import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { getRepoSlug, getRepoUpstream } from '../../../github/client/fetch/repo-slug-upstream'
 import {
   admissionTierForRefreshReason,
   bypassesFreshnessDelay
@@ -45,6 +44,10 @@ import {
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
 import { createStackedHostedReview } from '../../../source-control/stacked-hosted-review-creation'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  readRuntimeRepoIdentity,
+  type RepoIdentityReadOptions
+} from './runtime-repo-identity-reads'
 
 type HostedReviewTargetArgs = { repoSelector: string; worktreeSelector?: string }
 
@@ -62,22 +65,20 @@ type RuntimeHostedReviewCommandsDeps = {
 export class RuntimeHostedReviewCommands {
   constructor(private readonly deps: RuntimeHostedReviewCommandsDeps) {}
 
-  async getRepoSlug(repoSelector: string): Promise<GitHubOwnerRepo | null> {
+  async getRepoSlug(
+    repoSelector: string,
+    readOptions?: RepoIdentityReadOptions
+  ): Promise<GitHubOwnerRepo | null> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    const options = this.deps.getExecutionOptions(repo)
-    const connectionId = hostedReviewSshConnectionId(getStoredRepoExecutionHostId(repo))
-    return options
-      ? getRepoSlug(repo.path, connectionId, options)
-      : getRepoSlug(repo.path, connectionId)
+    return readRuntimeRepoIdentity('slug', repo, this.deps, readOptions)
   }
 
-  async getRepoUpstream(repoSelector: string): Promise<GitHubOwnerRepo | null> {
+  async getRepoUpstream(
+    repoSelector: string,
+    readOptions?: RepoIdentityReadOptions
+  ): Promise<GitHubOwnerRepo | null> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    const options = this.deps.getExecutionOptions(repo)
-    const connectionId = hostedReviewSshConnectionId(getStoredRepoExecutionHostId(repo))
-    return options
-      ? getRepoUpstream(repo.path, connectionId, options)
-      : getRepoUpstream(repo.path, connectionId)
+    return readRuntimeRepoIdentity('upstream', repo, this.deps, readOptions)
   }
 
   async getRepoPRForBranch(
