@@ -221,3 +221,9 @@ function resolveDshLaunch(input: {
     permissionMode: 'ask'
   })
 }
+
+describe('DSH shared server pool (see #70069)', () => {
+  it('opts into the shared ACP server pool so concurrent chats share one process', () => {
+    expect(DSH_LAUNCH_SPEC.sharedServer).toBe(true)
+  })
+})
