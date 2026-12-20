@@ -149,6 +149,61 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a database outage while an agent ru
     await expectKept(run)
   })
 
+  /** Another machine, still connected, sweeping after the lease ran out here. */
+  async function sweepFromElsewhere(run: Launched) {
+    await temporary.db.query(
+      `INSERT INTO machines (id, owner_id, name, kind, run_agents, last_seen_at)
+       VALUES ('other', 'owner', 'Other', 'computer', true, now())`
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a spread of a whole context
+    const other = {
+      ...run.context,
+      config: { options: { dispatcher: { machineId: 'other' } } },
+      db: temporary.db
+    } as unknown as EngineContext
+    other.events = createEventStore(other)
+    other.members = createMemberService(other)
+    other.tickets = createTicketService(other)
+    other.machines = createMachineService(other)
+    other.claims = createClaimService(other)
+    other.dispatcher = createDispatcher(other)
+    const recovery = createRecovery(other)
+    await recovery.reconcile()
+    recovery.stop()
+    expect(await temporary.db.query('SELECT ticket_id FROM claims')).toEqual([])
+    return other
+  }
+
+  async function finishDuringLongOutage() {
+    const run = await launchAgent()
+    run.goDown()
+    run.finishAgent()
+    await vi.waitFor(() => expect(run.refused()).toBeGreaterThan(0))
+    run.outlastLease()
+    return run
+  }
+
+  it('takes its claim back when another machine released it first', async () => {
+    const run = await finishDuringLongOutage()
+    await sweepFromElsewhere(run)
+    run.comeBack()
+    await expectKept(run)
+  })
+
+  it('stands down when another machine already claimed the ticket', async () => {
+    const run = await finishDuringLongOutage()
+    const other = await sweepFromElsewhere(run)
+    await other.claims.claim(owner, run.ticket.id, 'other')
+    run.comeBack()
+    await vi.waitFor(() => expect(run.stopped()).toBe(1))
+    await run.dispatcher.stop()
+    expect(await temporary.db.query('SELECT machine_id FROM claims')).toEqual([
+      { machine_id: 'other' }
+    ])
+    expect((await run.context.tickets.get(owner, run.ticket.id)).status).not.toBe('done')
+    expect(run.started()).toBe(1)
+  })
+
   it('leaves the agent working when the heartbeat fires after the lease ran out', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const run = await launchAgent()

@@ -89,6 +89,25 @@ export function createCentralClaimService(
     })
   const leaseEnd = (since: Date): Date => new Date(since.getTime() + CLAIM_LEASE_MS)
 
+  /** A claim taken back undid recovery's requeue centrally, which this copy may have pulled. */
+  const matchRequeueUndone = async (ticketId: string): Promise<void> => {
+    const [kept] = await central.query<{ status: string }>(
+      'SELECT status FROM tickets WHERE id = $1',
+      [ticketId]
+    )
+    if (kept?.status !== 'running') {
+      return
+    }
+    await context.db.transaction(async (tx) => {
+      await tx.query(`SELECT set_config('quibo.applying', 'on', true)`)
+      await tx.query(
+        `UPDATE tickets SET status = 'running', reason = ''
+         WHERE id = $1 AND status IN ('open', 'waiting')`,
+        [ticketId]
+      )
+    })
+  }
+
   const extend = (
     how: 'heartbeat' | 'renew',
     ...[actor, ref]: Parameters<ClaimService['heartbeat']>
@@ -96,10 +115,9 @@ export function createCentralClaimService(
     online(async () => {
       const since = context.clock.now()
       const claim = await claims[how](actor, ref)
-      await context.db.query(
-        'UPDATE claims SET expires_at = $2 WHERE ticket_id = $1 AND lease_id = $3',
-        [claim.ticketId, leaseEnd(since), claim.leaseId]
-      )
+      // Also puts back a claim that a sync had dropped after recovery released it.
+      await remember(claim, since)
+      await matchRequeueUndone(claim.ticketId)
       return claim
     })
 

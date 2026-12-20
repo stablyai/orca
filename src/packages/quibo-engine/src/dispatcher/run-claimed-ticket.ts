@@ -67,15 +67,35 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     }
   }
   // After a long outage the lease has run out, but it stays ours until someone else claims.
-  const renewClaim = () =>
+  const hold = () =>
     context.claims.renew(actor, claim).then(
       () => {},
       async (error: unknown) => {
-        if (error instanceof EngineError && error.code === 'claim-lost') {
-          await loseClaim()
+        if (!(error instanceof EngineError && error.code === 'claim-lost')) {
+          throw error
         }
+        await loseClaim()
       }
     )
+  const renewClaim = () => hold().catch(() => {})
+  /** Writes under a claim taken back first, in case recovery released it during an outage. */
+  const held = <T>(write: () => Promise<T>) =>
+    online(async () => {
+      // Offline under central sync the claim cannot be reached, yet the local write must go on.
+      const holdIfReachable = () =>
+        hold().catch((error: unknown) => {
+          if (!(error instanceof EngineError && error.code === 'offline')) {
+            throw error
+          }
+        })
+      await holdIfReachable()
+      const written = claimLost ? false : await write()
+      if (written !== false || claimLost) {
+        return written
+      }
+      await holdIfReachable()
+      return claimLost ? false : write()
+    })
   const heartbeat = setInterval(() => {
     stopIfBudgetUsedUp().catch((error: unknown) => {
       console.error(`[dispatcher] budget check for ticket ${ticket.number} failed`, error)
@@ -85,11 +105,8 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     })
   }, CLAIM_HEARTBEAT_MS)
 
-  const finish = async (status: Ticket['status'], reason: string) => {
-    return online(
-      async () => !claimLost && setTicketStatusWhileClaimed(context, actor, claim, status, reason)
-    )
-  }
+  const finish = (status: Ticket['status'], reason: string) =>
+    held(() => setTicketStatusWhileClaimed(context, actor, claim, status, reason))
 
   try {
     const startAt = await online(() => resumeIndex(context, run))
@@ -99,7 +116,15 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       }
       if (step.needsApproval) {
         const resuming = index === startAt && ticket.status === 'needs-approval'
-        const verdict = await awaitApproval(context, run, step, resuming, () => claimLost, online)
+        const verdict = await awaitApproval(
+          context,
+          run,
+          step,
+          resuming,
+          () => claimLost,
+          online,
+          held
+        )
         if (verdict === 'abandoned') {
           return
         }
@@ -150,7 +175,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       }
       if (outcome.summary && !claimLost) {
         const { summary } = outcome
-        await online(() => context.tickets.comment(actor, ticket.id, summary))
+        await held(() => context.tickets.comment(actor, ticket.id, summary))
       }
     }
     // Another machine's ticket now: keep our workspace, its work was never accepted.
@@ -194,7 +219,8 @@ async function awaitApproval(
   step: WorkflowStep,
   resuming: boolean,
   claimLost: () => boolean,
-  online: Outage
+  online: Outage,
+  held: <T>(write: () => Promise<T>) => Promise<T | false>
 ): Promise<'approved' | 'rejected' | 'abandoned'> {
   const { actor, ticket, claim } = run
   const latest = async () =>
@@ -208,7 +234,7 @@ async function awaitApproval(
   run.setAwaitingApproval(true)
   try {
     while (approval.decision === 'pending') {
-      const ours = await online(() =>
+      const ours = await held(() =>
         setTicketStatusWhileClaimed(context, actor, claim, 'needs-approval', '')
       )
       run.reportStarted()

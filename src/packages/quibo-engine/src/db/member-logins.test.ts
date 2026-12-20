@@ -1,3 +1,4 @@
+import { createClaimService } from '../claims'
 import { randomBytes } from 'node:crypto'
 import { Client } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -378,5 +379,35 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('database logins for members', () =>
     await expect(by('leaver').db.query('SELECT 1')).rejects.toThrow()
     expect(await authenticator.authenticate('synthetic-token')).toBeNull()
     expect((await central.members.list(owner)).map((m) => m.id)).not.toContain('leaver')
+  })
+
+  it('lets a cloud runner take back its own lapsed claim, but not someone else its', async () => {
+    const context = by('runner')
+    context.claims = createClaimService(context)
+    const runner: Actor = { ...actor('runner', 'cloud-runner'), machineId: 'rm' }
+    const ref = { ticketId, leaseId: 'lease', claimNumber: 1 }
+    await central.db.query(
+      `UPDATE tickets SET claim_number = 1, status = 'running' WHERE id = $1`,
+      [ticketId]
+    )
+    const lapse = () => central.db.query(`UPDATE claims SET expires_at = now() - interval '1 hour'`)
+    const live = () => central.db.query('SELECT lease_id FROM claims WHERE expires_at > now()')
+
+    await lapse()
+    await context.claims.renew(runner, ref)
+    expect(await live()).toEqual([{ lease_id: 'lease' }])
+
+    await lapse()
+    central.claims = createClaimService(central)
+    await central.claims.release({ ...owner, kind: 'engine', memberId: null }, ref)
+    await central.db.query(`UPDATE tickets SET status = 'open' WHERE id = $1`, [ticketId])
+    await expect(context.claims.renew(runner, { ...ref, leaseId: 'forged' })).rejects.toMatchObject(
+      { code: 'claim-lost' }
+    )
+    await context.claims.renew(runner, ref)
+    expect(await live()).toEqual([{ lease_id: 'lease' }])
+    expect(await central.db.query(`SELECT status FROM tickets WHERE id = $1`, [ticketId])).toEqual([
+      { status: 'running' }
+    ])
   })
 })
