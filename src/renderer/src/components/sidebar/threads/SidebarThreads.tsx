@@ -9,7 +9,7 @@ import { findBotByWorkspace } from '../../bots/bot-workspace'
 import { selectFolderAncestorsByIdentity } from '../../bots/use-worktree-bot'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isBotHome } from '../../../../../shared/bots/bot-homes'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react'
@@ -105,7 +105,7 @@ export default function SidebarThreads({
     ],
     (state) => selectFolderAncestorsByIdentity(state, statuses)
   )
-  const botFolderIds = useMemo(() => new Set(bots.map((bot) => bot.folderWorkspaceId)), [bots])
+  const botsByHomeFolder = useMemo(() => Map.groupBy(bots, (bot) => bot.folderWorkspaceId), [bots])
   const groupHomes = useMemo(
     () => new Set<string>(groups.map((group) => folderWorkspaceKey(group.folderWorkspaceId))),
     [groups]
@@ -118,17 +118,11 @@ export default function SidebarThreads({
         (bots.length > 0 &&
           ancestors
             .get(getWorktreeHostIdentity(workspace))
-            ?.some(
-              (folder) =>
-                botFolderIds.has(folder.id) &&
-                findBotByWorkspace(
-                  bots,
-                  folderWorkspaceKey(folder.id),
-                  getRepoExecutionHostId(folder)
-                )
+            ?.some((folder) =>
+              botsByHomeFolder.get(folder.id)?.some((bot) => isBotHome(folder, bot))
             ))
       ),
-    [bots, botFolderIds, groupHomes, ancestors]
+    [bots, botsByHomeFolder, groupHomes, ancestors]
   )
   const names = useStructuredChatTabNames()
   const live = useMemo(
