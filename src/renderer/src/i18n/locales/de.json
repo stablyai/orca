@@ -1837,8 +1837,7 @@
         "automation": "Löschen einer Automatisierung",
         "title": "Bestätigungen",
         "running": "Schließen eines laufenden Chats oder Terminals",
-        "chat": "Löschen eines Chats",
-        "forcePush": "Erzwungener Push eines Branches"
+        "chat": "Löschen eines Chats"
       },
       "pages": {
         "folder": "Arbeitsbereichsordner",
@@ -1883,8 +1882,7 @@
           "orcaUpdates": "Orca-Updates",
           "aboutTitle": "Info",
           "nest": "verschachteln",
-          "nonOrca": "Nicht-Orca",
-          "force_push": "Push erzwingen"
+          "nonOrca": "Nicht-Orca"
         }
       },
       "cli": {
@@ -27673,11 +27671,6 @@
       "failedTitle": "{{count}} erforderliche(s) Secret(s) konnten nicht aufgelöst werden",
       "attentionTitle": "{{count}} erforderliche(s) Secret(s) erfordern Aufmerksamkeit",
       "configure": "Konfigurieren"
-    },
-    "forcePushConfirm": {
-      "title": "Push erzwingen",
-      "description": "Dadurch können Commits anderer auf {{upstream}} überschrieben werden.",
-      "descriptionRemote": "Dadurch können Commits anderer auf dem Remote überschrieben werden."
     }
   },
   "agentsSidebarIntro": {
