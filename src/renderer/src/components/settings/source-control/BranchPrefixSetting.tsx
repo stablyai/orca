@@ -78,7 +78,7 @@ export function BranchPrefixSetting({
             ? getHostSettingUnsupportedNote(hostLabel, t)
             : t(
                 'auto.components.settings.GitPane.1ec5c91e1d',
-                'Choose whether branch names use your Git username, a custom prefix, or no prefix.'
+                'Use your Git username, a custom prefix or no prefix.'
               )}
         </p>
       </div>

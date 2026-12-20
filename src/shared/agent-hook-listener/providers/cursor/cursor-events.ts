@@ -2,9 +2,12 @@ import {
   normalizeAgentStatusPayload,
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
+import {
+  agentVerdictFields,
+  type AgentVerdictFields
+} from '../../../agent-status/lifecycle/agent-main-agent-verdict'
 import { failedMainAgentStatus } from '../../../agent-status/lifecycle/main-agent-status'
 import type { HookListenerState } from '../../listener-state'
-import { previousDoneMainAgent } from '../../main-agent-turn-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 
@@ -17,6 +20,10 @@ export function normalizeCursorEvent(
 ): ParsedAgentStatusPayload | null {
   // Why: Cursor can emit final response text after `stop`; enrich the completed row, don't resurrect the agent as working.
   const previousStatus = state.lastStatusByPaneKey.get(paneKey)?.payload
+  const previousCursorDone =
+    previousStatus?.state === 'done' && previousStatus.agentType === 'cursor'
+      ? previousStatus
+      : undefined
   const stateName =
     eventName === 'beforeSubmitPrompt' ||
     eventName === 'sessionStart' ||
@@ -28,7 +35,7 @@ export function normalizeCursorEvent(
     eventName === 'beforeMCPExecution'
       ? 'working'
       : eventName === 'afterAgentResponse'
-        ? previousStatus?.state === 'done' && previousStatus.agentType === 'cursor'
+        ? previousCursorDone
           ? 'done'
           : 'working'
         : eventName === 'stop' || eventName === 'sessionEnd'
@@ -48,6 +55,11 @@ export function normalizeCursorEvent(
 
   // Why: Cursor's stop status is 'completed', 'aborted' or 'error'; any other non-completed status counts as a cancel.
   const stopStatus = eventName === 'stop' ? hookPayload.status : undefined
+  // Why: a late afterAgentResponse after stop must not clear that stop's verdict.
+  const inheritedVerdict: AgentVerdictFields =
+    eventName !== 'stop' && stateName === 'done' && previousCursorDone
+      ? agentVerdictFields(previousCursorDone)
+      : {}
 
   return normalizeAgentStatusPayload({
     state: stateName,
@@ -63,13 +75,7 @@ export function normalizeCursorEvent(
     interrupted:
       typeof stopStatus === 'string' && stopStatus !== 'completed' && stopStatus !== 'error'
         ? true
-        : undefined,
-    // Why: a late afterAgentResponse after stop must not clear that stop's verdict.
-    mainAgent:
-      stopStatus === 'error'
-        ? failedMainAgentStatus()
-        : eventName !== 'stop' && stateName === 'done'
-          ? previousDoneMainAgent(state, paneKey, 'cursor')
-          : undefined
+        : inheritedVerdict.interrupted,
+    mainAgent: stopStatus === 'error' ? failedMainAgentStatus() : inheritedVerdict.mainAgent
   })
 }

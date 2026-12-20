@@ -10,8 +10,9 @@ import { NativeChatWorkingStatus } from '../native-chat/conversation/turns/Nativ
 import type { NativeChatTranscriptRowContext } from '../native-chat/messages/rows/NativeChatTranscriptRow'
 import { NativeChatTranscriptRowStack } from '../native-chat/viewport/virtualization/NativeChatTranscriptItems'
 import { desktopStructuredTranscript } from '../native-chat/conversation/projection/structured-agent-session-message-projection'
+import { createBotGroupTurnSlots } from './bot-group-turn-slots'
 import { buildNativeChatTranscriptSlots } from '../native-chat/conversation/slots/native-chat-transcript-slots'
-import { useNativeChatSubagentScope } from '../native-chat/subagents/use-native-chat-subagent-scope'
+import { useNativeChatSubagentView } from '../native-chat/subagents/use-native-chat-subagent-scope'
 import {
   closeNativeChatSubagentOnEscape,
   noteNativeChatSubagentParent,
@@ -25,6 +26,7 @@ import {
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
   botGroupTurnHasSavedEnd,
+  readBotGroupDisplayTurn,
   type BotGroupMessage,
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
@@ -49,23 +51,8 @@ import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 const noItems: never[] = []
-export const BotGroupTurn = memo(function BotGroupTurn({
-  hostId,
-  groupId,
-  threadId,
-  turn,
-  line,
-  detached,
-  session,
-  onStop,
-  onReply,
-  scrollMessageToTop,
-  files,
-  roomLinks,
-  roomRows,
-  tabId,
-  isVisible
-}: {
+
+type BotGroupTurnProps = {
   /** The group's host, which runs its members. */
   hostId: ExecutionHostId
   groupId?: string
@@ -80,10 +67,59 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   roomRows: BotGroupTranscriptRows
   tabId: string
   isVisible: boolean
-  session?: BotGroupSession
   onStop: (botId: string) => void
   onReply: (botId: string) => void
   scrollMessageToTop: (element: HTMLElement) => void
+}
+
+// The session changes with every delta. The journal keeps each unchanged reply's rows stable.
+export const BotGroupTurn = memo(function BotGroupTurn({
+  turn: savedTurn,
+  session,
+  ...props
+}: BotGroupTurnProps & { session?: BotGroupSession }) {
+  const readTurn = session?.groupTurnItems
+  const display = useMemo(() => readBotGroupDisplayTurn(savedTurn, readTurn), [savedTurn, readTurn])
+  return (
+    <BotGroupTurnContent
+      {...props}
+      {...display}
+      submissions={session?.submissions ?? noItems}
+      queued={session?.queuedMessages.holds(display.turn.operationId)}
+      roster={session?.subagentRoster}
+      actionablePromptIds={session?.hostWork?.actionablePromptIds}
+    />
+  )
+})
+
+const BotGroupTurnContent = memo(function BotGroupTurnContent({
+  hostId,
+  groupId,
+  threadId,
+  turn,
+  line,
+  detached,
+  journalItems,
+  openerKeepsTurn,
+  submissions,
+  queued,
+  roster,
+  actionablePromptIds,
+  onStop,
+  onReply,
+  scrollMessageToTop,
+  files,
+  roomLinks,
+  roomRows,
+  tabId,
+  isVisible
+}: BotGroupTurnProps & {
+  journalItems: ReturnType<typeof readBotGroupDisplayTurn>['journalItems']
+  openerKeepsTurn: boolean
+  submissions: BotGroupSession['submissions']
+  queued?: boolean
+  roster?: BotGroupSession['subagentRoster']
+  actionablePromptIds: NativeChatTranscriptRowContext['actionablePromptIds']
 }): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -102,12 +138,6 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   const replyBot = useMemo(
     () => ({ botId: turn.botId, botName: turn.botName }),
     [turn.botId, turn.botName]
-  )
-  const submissions = session?.submissions ?? noItems
-  const readTurn = session?.groupTurnItems
-  const journalItems = useMemo(
-    () => turn.frozenItems ?? readTurn?.(turn.operationId, turn.workerDispatchIds) ?? noItems,
-    [turn.frozenItems, turn.operationId, turn.workerDispatchIds, readTurn]
   )
   const { items, expanded, toggleExpanded } = useBotGroupTurnRows({
     hostId,
@@ -128,7 +158,6 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   const submission = submissions.find(
     (item) => item.clientMessageId === turn.operationId || item.queuedMessageId === turn.operationId
   )
-  const queued = session?.queuedMessages.holds(turn.operationId)
   const finished = botGroupTurnHasSavedEnd(turn)
   const working = !finished && !turn.revoked && lifecycle?.state === 'running'
   const rejection =
@@ -191,14 +220,12 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     }),
     [openId, subagentKey]
   )
-  const scope = useNativeChatSubagentScope({
+  const scope = useNativeChatSubagentView({
     view: subagentView,
     conversation: messages,
     subagentRows: projected.subagentRows,
-    roster: session?.subagentRoster,
+    roster,
     journalItems: items,
-    journalSubmissions: submissions,
-    latestTurn: undefined,
     isWorking: working
   })
   useBotGroupTranscriptRows(roomRows, turn.operationId, quiet ? noItems : scope.messages, replyBot)
@@ -240,11 +267,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       subagentHeads
     ]
   )
-  // The turn's own header line draws its status; its rows must not draw it again.
-  const rows = useMemo(
-    () => slots.map((slot) => (slot.kind === 'message' ? { ...slot, status: undefined } : slot)),
-    [slots]
-  )
+  const projectRows = useMemo(() => createBotGroupTurnSlots(), [])
+  const rows = useMemo(() => projectRows(slots), [projectRows, slots])
   useRecheckNativeChatFileLinksWhenSettled(files?.existence ?? null, working)
   const openFileLink = useNativeChatFileLinkClick(
     files?.fileLinkContext ?? null,
@@ -271,7 +295,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     onOpenSubagent: scope.open,
     onScrollMessageToTop: scrollMessageToTop,
     onRevealDiff: () => {},
-    actionablePromptIds: session?.hostWork?.actionablePromptIds
+    actionablePromptIds
   }
   const waiting = !finished && !lifecycle && !rejection
   const membershipEnded = !finished && turn.revoked && lifecycle?.state !== 'completed'
@@ -291,7 +315,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
           ? t('components.agentChildRow.ended', 'Ended')
           : undefined
   const noReplyKind =
-    !settledLifecycle && !rejection && messages.length === 0
+    (!settledLifecycle || turn.continuedBy !== undefined) && !rejection && messages.length === 0
       ? botGroupSavedTurnNoReplyKind(turn)
       : null
   const noReplyLabel =
@@ -299,9 +323,15 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       ? t('components.native-chat.subagents.stoppedBeforeReply', 'Stopped before replying')
       : noReplyKind === 'no-reply'
         ? t('components.native-chat.subagents.noReply', 'Ended without a reply')
-        : null
+        : noReplyKind === 'continued'
+          ? t('bots.groups.continuedInNextMessage', 'Continued with your next message')
+          : null
   if (quiet) {
     return null
+  }
+  // The post that opened this turn shows its end and reply.
+  if (openerKeepsTurn && !working) {
+    return line ? <BotGroupPeerRequestLine message={line} /> : null
   }
   return (
     <BotGroupTranscriptOwner

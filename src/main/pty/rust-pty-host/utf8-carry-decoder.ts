@@ -1,3 +1,5 @@
+import { countTrailingIncompleteUtf8Bytes } from '../../../shared/text/utf8-byte-limits'
+
 /**
  * Splits UTF-8 chunks without corrupting multibyte code points across frame boundaries,
  * while exposing exact trailing carry bytes for lossless daemon handover.
@@ -33,25 +35,4 @@ export class Utf8CarryDecoder {
   peekCarry(): Buffer {
     return this.carry.length > 0 ? Buffer.from(this.carry) : Buffer.alloc(0)
   }
-}
-
-function countTrailingIncompleteUtf8Bytes(buf: Buffer): number {
-  const len = buf.length
-  const maxCheck = Math.min(len, 3)
-  for (let back = 1; back <= maxCheck; back += 1) {
-    const byte = buf[len - back]
-    if ((byte & 0xc0) === 0x80) {
-      continue
-    }
-    let expected = 1
-    if ((byte & 0xe0) === 0xc0) {
-      expected = 2
-    } else if ((byte & 0xf0) === 0xe0) {
-      expected = 3
-    } else if ((byte & 0xf8) === 0xf0) {
-      expected = 4
-    }
-    return back < expected ? back : 0
-  }
-  return 0
 }

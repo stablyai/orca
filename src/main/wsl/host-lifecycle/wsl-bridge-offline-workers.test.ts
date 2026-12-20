@@ -139,6 +139,34 @@ describe('worker dispatch with the bridge offline', () => {
     expect(toDetectedListingRepoSnapshot(repo).wslBridgeOffline).toBe(true)
   })
 
+  it('decides a pending rollout at desktop main’s store load only, before any project is covered', async () => {
+    const { noteWslBridgeOfflineAtLaunch, resetWslBridgeOfflineRolloutForTests } =
+      await import('./wsl-bridge-offline-rollout')
+    const { noteWslMoveAutoMoveAtLaunch, resetWslMoveAutoMoveForTests } =
+      await import('./wsl-move-auto-move-policy')
+    const catalog = {
+      getRepos: () => [repo],
+      getFolderWorkspaces: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getWorkspaceSession: () => ({}),
+      getSettings: () => ({ experimentalWslHosts: true, telemetry: { installId: 'install-a' } })
+    }
+    for (const mainServeMode of [undefined, true, false]) {
+      noteWslMoveAutoMoveAtLaunch(100, true)
+      noteWslBridgeOfflineAtLaunch({ percent: 100 })
+      await (
+        await loadWslMappedDriveStartup('/tmp', mainServeMode)
+      )(catalog)
+      // Only a desktop main that isn't serving decides it on.
+      expect(wslBridgeOfflineDistroOfPath(REPO), String(mainServeMode)).toBe(
+        mainServeMode === false ? 'Ubuntu' : null
+      )
+      resetWslBridgeOfflineRolloutForTests()
+      resetWslMoveAutoMoveForTests()
+      noteWslBridgeOffline(false)
+    }
+  })
+
   it('leaves every worker path as today with the gate off', async () => {
     noteWslBridgeOffline(false)
     expect(toDetectedListingRepoSnapshot(repo).wslBridgeOffline).toBe(false)

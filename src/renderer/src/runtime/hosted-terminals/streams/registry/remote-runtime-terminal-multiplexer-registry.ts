@@ -5,25 +5,31 @@ import {
 import type { RemoteRuntimeTerminalMultiplexerBase } from '../transport/remote-runtime-terminal-multiplexer-base'
 import { RemoteRuntimeTerminalMultiplexer } from '../transport/remote-runtime-terminal-multiplexer'
 import {
-  getRuntimeEnvironmentRevision,
   onRuntimeEnvironmentRevisionsChanged,
   onRuntimeEnvironmentsRetired
 } from '../../../rpc/environment-revisions/runtime-environment-revision'
 
 const multiplexers = new Map<string, RemoteRuntimeTerminalMultiplexer>()
 
+// Close callbacks may synchronously register another transport for the same machine.
+function affectedMultiplexers(
+  environmentIds: readonly string[]
+): RemoteRuntimeTerminalMultiplexer[] {
+  const changed = new Set(environmentIds)
+  return [...multiplexers.values()].filter((multiplexer) => changed.has(multiplexer.pairingId))
+}
+
 // Why: a removed or replaced machine's streams end for good, before its new revision is published.
 onRuntimeEnvironmentsRetired((environmentIds) => {
-  for (const environmentId of environmentIds) {
-    multiplexers.get(environmentId)?.closeForEnvironmentRetirement()
+  for (const multiplexer of affectedMultiplexers(environmentIds)) {
+    multiplexer.closeForEnvironmentRetirement()
   }
 })
 
 // Re-pair leaves old streams open but fences their sends. Recoverable close lets panes rebind only after same-machine proof, preventing silent input loss.
 onRuntimeEnvironmentRevisionsChanged((environmentIds) => {
-  for (const environmentId of environmentIds) {
-    const multiplexer = multiplexers.get(environmentId)
-    if (multiplexer && !multiplexer.matchesCurrentEnvironmentRevision()) {
+  for (const multiplexer of affectedMultiplexers(environmentIds)) {
+    if (!multiplexer.matchesCurrentEnvironmentRevision()) {
       multiplexer.closeForEnvironmentReplacement()
     }
   }
@@ -50,7 +56,6 @@ export function getRemoteRuntimeTerminalMultiplexer(
   if (!multiplexer) {
     multiplexer = new RemoteRuntimeTerminalMultiplexer(
       environmentId,
-      getRuntimeEnvironmentRevision(environmentId),
       releaseRemoteRuntimeTerminalMultiplexer
     )
     multiplexers.set(environmentId, multiplexer)

@@ -2,12 +2,12 @@ import { memo, useMemo } from 'react'
 import { Columns2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
-import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   createWorkspaceChatSplitSelector,
+  workspaceChatSplitFields,
   useWorkspaceChatSplitStore
 } from './workspace-chat-split'
 
@@ -21,14 +21,19 @@ export const WorkspaceChatSplitBadge = memo(function WorkspaceChatSplitBadge({
   const t = useTranslate()
   const split = useWorkspaceChatSplitStore((state) => state.split)
   const ownership = useWindowOwnershipSnapshot()
-  const selectVisible = useMemo(() => {
-    const included = split?.panes.some(
-      (pane) => pane.worktreeId === worktreeId && pane.owner === owner
-    )
-    const selectEntries = createWorkspaceChatSplitSelector(split, ownership)
-    return (state: AppState) => Boolean(included && selectEntries(state))
-  }, [split, worktreeId, owner, ownership])
-  const visible = useAppStore(selectVisible)
+  const included = split?.panes.some(
+    (pane) => pane.worktreeId === worktreeId && pane.owner === owner
+  )
+  const selectEntries = useMemo(
+    () => createWorkspaceChatSplitSelector(split, ownership),
+    [split, ownership]
+  )
+  const visible = useAppStoreFieldsWhen(
+    !!included,
+    workspaceChatSplitFields,
+    (state) => !!selectEntries(state),
+    false
+  )
   if (!visible) {
     return null
   }

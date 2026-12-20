@@ -12,6 +12,11 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
   const copy: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string> =
     {
       ...startFailureCopy(t),
+      antigravityAuthUnreachable: () =>
+        t(
+          'session.failure.antigravityAuthUnreachable',
+          "Antigravity couldn't reach Google to verify your sign-in."
+        ),
       mcpServerFailed: (values) =>
         t('session.failure.mcpServerFailed', AGENT_SESSION_FAILURE_COPY.mcpServerFailed, values),
       forkOriginalMissing: (values) =>

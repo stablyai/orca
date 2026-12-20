@@ -74,16 +74,19 @@ function flattenRustUseGroup(prefix: readonly string[], body: string, out: RustU
   }
 }
 
-/** Resolves Rust `use crate::...` / `use super::...` / `use self::...` / `mod foo;` imports for `symbolName`. */
+/**
+ * Resolves Rust `use crate::...` / `use super::...` / `use self::...` / `mod foo;` imports for `symbolName`.
+ * `importText` is the file's real `use` / `mod` / macro statements from the syntax tree, or the raw source without a parse.
+ */
 export function findRustLocalSymbolImport(
-  sourceText: string,
+  importText: string,
   currentRelativePath: string,
   symbolName: string
 ): LanguageImportMatch | null {
   // Modules and functions live in separate Rust namespaces, so a `{self}` module import yields to any
   // same-named item imported elsewhere in the file.
   let selfModuleMatch: LanguageImportMatch | null = null
-  for (const match of sourceText.matchAll(RUST_USE_PATTERN)) {
+  for (const match of importText.matchAll(RUST_USE_PATTERN)) {
     const basePath = match[1]
     const braceList = match[2]
     const alias = match[3]
@@ -137,7 +140,7 @@ export function findRustLocalSymbolImport(
     }
   }
 
-  for (const match of sourceText.matchAll(RUST_MOD_PATTERN)) {
+  for (const match of importText.matchAll(RUST_MOD_PATTERN)) {
     if (match[1] === symbolName) {
       const candidates = buildRustModuleCandidates(currentRelativePath, ['self', symbolName], {
         childModuleOnly: true

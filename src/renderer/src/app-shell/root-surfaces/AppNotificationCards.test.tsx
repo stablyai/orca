@@ -60,6 +60,7 @@ type RenderCardsOptions = {
   activeView?: TopLevelView
   shouldMountUpdateCard?: boolean
   chatUiHereCornerCardOpen?: boolean
+  onboardingClosedAt?: number | null
 }
 
 const cardsEl = (options: TopLevelView | RenderCardsOptions = 'terminal') => {
@@ -71,6 +72,9 @@ const cardsEl = (options: TopLevelView | RenderCardsOptions = 'terminal') => {
       shouldMountUpdateCard={resolved.shouldMountUpdateCard ?? false}
       chatUiHereCornerCardOpen={resolved.chatUiHereCornerCardOpen ?? false}
       onChatUiHereCornerCardClose={() => {}}
+      onboardingClosedAt={
+        resolved.onboardingClosedAt === undefined ? 0 : resolved.onboardingClosedAt
+      }
     />
   )
 }
@@ -386,6 +390,20 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     renderCards()
     expect(claimPrompt).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('complementary')).toBeNull()
+  })
+  it('holds the invitation until 48h after onboarding closed, keeping standard updates', async () => {
+    const now = 1_800_000_000_000
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    invite()
+    cleanup()
+    renderCards({ onboardingClosedAt: now - 47 * 60 * 60 * 1000 })
+    expect(await screen.findByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
+    expect(screen.queryByText('Auto-update agent CLIs?')).toBeNull()
+    cleanup()
+    renderCards({ onboardingClosedAt: null })
+    expect(await screen.findByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
+    expect(screen.queryByText('Auto-update agent CLIs?')).toBeNull()
+    vi.useRealTimers()
   })
   it('keeps a won invitation actionable when focus returns after the claim', async () => {
     const { claimPrompt, save } = invite(false, false)
