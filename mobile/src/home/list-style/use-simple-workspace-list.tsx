@@ -38,6 +38,8 @@ export function useSimpleWorkspaceList(props: {
   searching: boolean
   computerOf: (row: Worktree) => string | undefined
   computerTitle: (row: Worktree) => string | null
+  /** Project headings already name each row's project, except a child from another one. */
+  groupByRepo: boolean
   onOpen: (row: Worktree) => void
   onToggleCollapsed: (key: string) => void
   onToggleLineage: (item: WorkspaceListItem) => void
@@ -58,16 +60,15 @@ export function useSimpleWorkspaceList(props: {
     keyOf,
     reduced
   })
-  const parentKeyOf = useCallback(
-    (child: Worktree) => {
-      const computer = computerOf(child)
-      return child.parentWorktreeId
-        ? childKey(computer, unscoped(child.parentWorktreeId, computer))
-        : null
+  // Listed rows carry scoped ids, drawn rows wire ids; both key to the same computer, host and workspace.
+  const attentionKeyOf = useCallback(
+    (row: Worktree) => {
+      const computer = computerOf(row)
+      return `${childKey(computer, unscoped(row.worktreeId, computer))}\u0000${row.hostId ?? ''}`
     },
     [computerOf]
   )
-  const childrenNeedingYou = useChildrenNeedingYou(props.allRows, parentKeyOf)
+  const childrenNeedingYou = useChildrenNeedingYou(props.allRows, attentionKeyOf)
   const firstKey = lineage.sections[0]?.key
 
   const renderSectionHeader = useCallback(
@@ -91,7 +92,7 @@ export function useSimpleWorkspaceList(props: {
     [renderFooter]
   )
 
-  const { computerTitle, onOpen, renderBotItem } = props
+  const { computerTitle, onOpen, renderBotItem, groupByRepo } = props
   const { toggle: toggleLineage } = lineage
   const phaseFor = useCombinedFoldPhase(lineage.phaseOf, folds.phaseOf)
   const renderItem = useCallback(
@@ -107,9 +108,8 @@ export function useSimpleWorkspaceList(props: {
             view={view}
             status={hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
             computer={computerTitle(row)}
-            childrenNeedingYou={
-              childrenNeedingYou.get(childKey(computerOf(row), row.worktreeId)) ?? 0
-            }
+            hideProject={groupByRepo && !view.showProjectName}
+            childrenNeedingYou={childrenNeedingYou.get(attentionKeyOf(row)) ?? 0}
             lastChild={isLastLineageChild(info.section.data, info.index)}
             onPress={onOpen}
             onToggleLineage={searching ? undefined : toggleLineage}
@@ -120,8 +120,9 @@ export function useSimpleWorkspaceList(props: {
     [
       renderBotItem,
       computerTitle,
+      groupByRepo,
       childrenNeedingYou,
-      computerOf,
+      attentionKeyOf,
       onOpen,
       searching,
       toggleLineage,

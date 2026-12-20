@@ -32,10 +32,9 @@ import { useSlowPendingKeys } from './use-slow-pending-keys'
 import { FoldRow, useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useHostMutationDrafts } from '../../query/host-mutation-drafts'
-import { workspaceRenameDraftKey } from '../workspace-actions/workspace-rename-sheet'
 import type { HostScreenController } from '../use-host-screen-controller'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
-import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
+import { swipeable, unsavedRename } from './host-workspace-row-edits'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useHomeListSimple } from '../../home/list-style/home-list-style'
 import { SimpleSectionBlock } from '../../home/list-style/SimpleSectionHeading'
@@ -47,6 +46,7 @@ import {
   useInactiveFolds
 } from '../../home/list-style/use-simple-workspace-parts'
 import { useLineageFolds } from '../../home/list-style/use-lineage-folds'
+import { useActiveWorktreeScroll } from '../../hooks/use-active-worktree-scroll'
 
 export function HostWorkspaceList({
   controller,
@@ -64,7 +64,6 @@ export function HostWorkspaceList({
   const colorScheme = useMobileColorScheme()
   const {
     actions,
-    activeWorktreeScroll,
     catalog,
     connState,
     contentMaxWidth,
@@ -113,7 +112,7 @@ export function HostWorkspaceList({
   const reduced = useReduceMotion()
   const simple = useHomeListSimple()
   const inactive = useInactiveFolds(sections, simple && !isSearching)
-  const childrenNeedingYou = useChildrenNeedingYou(displayWorktrees, parentIdOf)
+  const childrenNeedingYou = useChildrenNeedingYou(displayWorktrees, getWorktreeRowIdentity)
   const folds = useHostListFolds({
     sections: inactive.sections,
     collapsedGroups,
@@ -128,6 +127,12 @@ export function HostWorkspaceList({
     reduced
   })
   const { phaseOf: lineagePhaseOf, toggle: toggleLineage } = lineage
+  // Indices come from the rows on screen, after Simple's folds have moved them.
+  const activeWorktreeScroll = useActiveWorktreeScroll(
+    lineage.sections,
+    collapsedGroups,
+    !controller.hidden
+  )
   const simplePhase = useCombinedFoldPhase(lineagePhaseOf, inactive.phaseOf)
   const { setActionTarget } = state
   const { openWorktreeSession, setWorktreeUnread, togglePin } = actions
@@ -218,9 +223,10 @@ export function HostWorkspaceList({
                   view={view}
                   status={hasWorktreeAgentState(item) ? getWorktreeDotStatus(item) : null}
                   computer={null}
+                  hideProject={groupBy === 'repo' && !view.showProjectName}
                   onBase
                   showChat
-                  childrenNeedingYou={childrenNeedingYou.get(item.worktreeId) ?? 0}
+                  childrenNeedingYou={childrenNeedingYou.get(getWorktreeRowIdentity(item)) ?? 0}
                   lastChild={isLastLineageChild(section.data, index)}
                   isReadOnly={isReadOnly}
                   unsavedName={unsavedRename(renameDrafts, hostId, item)}
@@ -400,32 +406,10 @@ export function HostWorkspaceList({
   )
 }
 
-function swipeable(row: Worktree, view: WorkspaceListItem['view']): boolean {
-  return (
-    folderIdOfSelector(row.worktreeId) === undefined &&
-    row.botHome !== true &&
-    !view.botWorkspace &&
-    !view.botFacts
-  )
-}
-
 const ignoreSearchToggle = (): void => {}
 
 const rowKeyOf = ({ row, view }: WorkspaceListItem): string =>
   view.sectionListKey ?? getWorktreeRowIdentity(row)
-
-// A desktop's own list carries wire ids, so a child names its parent directly.
-const parentIdOf = (child: Worktree): string | null => child.parentWorktreeId ?? null
-
-// The row keeps its real name; a rename the desktop never took is shown under it.
-function unsavedRename(
-  drafts: ReadonlyMap<string, string>,
-  hostId: string | undefined,
-  row: Worktree
-): string | undefined {
-  const draft = hostId ? drafts.get(workspaceRenameDraftKey(hostId, row)) : undefined
-  return draft?.trim() && draft !== row.displayName ? draft : undefined
-}
 
 function ListSeparator({ leadingItem }: { leadingItem?: WorkspaceListItem }) {
   const styles = useThemedStyles(stylesSheet)

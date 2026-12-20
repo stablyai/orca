@@ -8,6 +8,8 @@ import {
   hasWorktreeAgentState
 } from '../../worktree/workspace-list/workspace-list-ordering'
 import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { getMobileWorkspaceLineageChildren } from '../../worktree/agent-lineage/mobile-workspace-lineage'
+import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { SimpleMoreRow } from './SimpleSectionHeading'
 import { splitInactiveWorkspaces } from './simple-workspace-fold'
 
@@ -84,21 +86,25 @@ export function useInactiveFolds(sections: readonly Section[], enabled: boolean)
   return { sections: folded, renderFooter, phaseOf }
 }
 
-/** Children that need the user, by their parent: what a collapsed children line calls out. */
+/** Children that need the user, keyed by `keyOf(parent)`: what a collapsed children line calls out.
+ *  Parents resolve as the list nests them, folder workspaces included. */
 export function useChildrenNeedingYou(
   rows: readonly Worktree[],
-  parentKeyOf: (child: Worktree) => string | null
+  keyOf: (row: Worktree) => string
 ): ReadonlyMap<string, number> {
   return useMemo(() => {
+    const childrenByParent = getMobileWorkspaceLineageChildren(rows)
     const counts = new Map<string, number>()
     for (const row of rows) {
-      const key = row.parentWorktreeId ? parentKeyOf(row) : null
-      if (key && hasWorktreeAgentState(row) && getWorktreeDotStatus(row) === 'permission') {
-        counts.set(key, (counts.get(key) ?? 0) + 1)
+      const needing = (childrenByParent.get(getWorktreeRowIdentity(row)) ?? []).filter(
+        (child) => hasWorktreeAgentState(child) && getWorktreeDotStatus(child) === 'permission'
+      ).length
+      if (needing > 0) {
+        counts.set(keyOf(row), needing)
       }
     }
     return counts
-  }, [rows, parentKeyOf])
+  }, [rows, keyOf])
 }
 
 type PhaseOf = (section: Section, index: number) => FoldPhase

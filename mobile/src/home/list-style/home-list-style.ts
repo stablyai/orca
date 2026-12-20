@@ -1,7 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
-import { reportHomeListStyleEvent } from './home-list-style-telemetry'
+import { subscribePageStorageRefresh } from '../../mobile-web-shell/bridge/page-storage/page-async-storage'
+import type { ConnectionState } from '../../transport/connection/connection-state'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import {
+  reportHomeListStyleEvent,
+  reportHomeListStyleUsed,
+  setHomeListStyleReporter
+} from './home-list-style-telemetry'
 
 /** Classic is today's dense rows; Simple is the one-line rows Sessions and Workspaces share. */
 export type HomeListStyle = 'classic' | 'simple'
@@ -70,7 +77,8 @@ function hasStoredHosts(raw: string | null): boolean {
   }
   try {
     const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.length > 0
+    // Anything but a list is broken storage, not a fresh install.
+    return !Array.isArray(parsed) || parsed.length > 0
   } catch {
     // Unreadable host storage belongs to an existing install; keep it on Classic.
     return true
@@ -136,14 +144,6 @@ export function finishHomeListStyleIntro(): void {
   persist(next)
 }
 
-export function getHomeListStyleState(): HomeListStyleState {
-  return current
-}
-
-export function isHomeListStyleResolved(): boolean {
-  return resolved
-}
-
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
@@ -155,21 +155,29 @@ const read = (): HomeListStyleState => current
 
 // A computer's page gets the phone's saved choice in its init storage; it never decides a default itself.
 let pageReadStarted = false
+// A computer's page reads the phone's choice, and again whenever the shell refreshes its settings.
 function readSavedOnPage(): void {
-  if (pageReadStarted || resolved || Platform.OS !== 'web') {
+  if (pageReadStarted || Platform.OS !== 'web') {
     return
   }
   pageReadStarted = true
-  void AsyncStorage.getItem(HOME_LIST_STYLE_KEY).then(
-    (raw) => {
-      const stored = decode(raw)
-      if (stored && revision === 0) {
-        resolved = true
-        publish(stored)
-      }
-    },
-    () => undefined
-  )
+  const readPageValue = () =>
+    void AsyncStorage.getItem(HOME_LIST_STYLE_KEY).then(
+      (raw) => {
+        const stored = decode(raw)
+        if (stored && revision === 0 && !sameState(stored, current)) {
+          resolved = true
+          publish(stored)
+        }
+      },
+      () => undefined
+    )
+  subscribePageStorageRefresh(readPageValue)
+  readPageValue()
+}
+
+function sameState(a: HomeListStyleState, b: HomeListStyleState): boolean {
+  return a.style === b.style && a.cohort === b.cohort && a.introDone === b.introDone
 }
 
 export function useHomeListStyleState(): HomeListStyleState {
@@ -179,4 +187,20 @@ export function useHomeListStyleState(): HomeListStyleState {
 
 export function useHomeListSimple(): boolean {
   return useHomeListStyleState().style === 'simple'
+}
+
+/** Picks the first connected computer as the telemetry reporter and sends the day's "used" row once. */
+export function useHomeListStyleTelemetry(
+  clients: readonly { hostId: string; client: RpcClient; state: ConnectionState }[],
+  active: boolean
+): void {
+  const connected = clients.find((entry) => entry.state === 'connected')?.client ?? null
+  useEffect(() => {
+    setHomeListStyleReporter(connected)
+  }, [connected])
+  useEffect(() => {
+    if (active && connected && resolved) {
+      reportHomeListStyleUsed({ style: current.style, cohort: current.cohort })
+    }
+  }, [active, connected])
 }

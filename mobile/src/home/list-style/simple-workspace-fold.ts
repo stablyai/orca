@@ -13,7 +13,7 @@ export function workspaceActivityAt(row: Worktree): number | null {
 /** Untouched this long, a workspace folds under its project's "N more". */
 export const INACTIVE_AFTER_MS = 48 * 60 * 60 * 1000
 
-/** Nothing running, nothing unread, not pinned, and quiet for two days. Bots never fold. */
+/** Not open on the desktop, nothing running, nothing unread, not pinned, and quiet for two days. Bots never fold. */
 export function isInactiveWorkspace(row: Worktree, view: WorktreeRowView, now: number): boolean {
   if (
     view.botFacts ||
@@ -25,26 +25,36 @@ export function isInactiveWorkspace(row: Worktree, view: WorktreeRowView, now: n
   ) {
     return false
   }
-  if (row.isPinned || row.unread || row.liveTerminalCount > 0 || (row.agents?.length ?? 0) > 0) {
+  if (
+    row.isActive ||
+    row.isPinned ||
+    row.unread ||
+    row.liveTerminalCount > 0 ||
+    (row.agents?.length ?? 0) > 0
+  ) {
     return false
   }
   const at = workspaceActivityAt(row)
   return at !== null && now - at > INACTIVE_AFTER_MS
 }
 
-/** Splits a section's rows; a folded parent takes its children with it, a child never folds alone. */
+/** Splits a section's rows by subtree: a parent folds with its children, and only when every one of them is inactive. */
 export function splitInactiveWorkspaces(
   items: readonly WorkspaceListItem[],
   now: number
 ): { shown: WorkspaceListItem[]; folded: WorkspaceListItem[] } {
   const shown: WorkspaceListItem[] = []
   const folded: WorkspaceListItem[] = []
-  let folding = false
-  for (const item of items) {
-    if ((item.view.lineageDepth ?? 0) === 0) {
-      folding = isInactiveWorkspace(item.row, item.view, now)
+  let start = 0
+  while (start < items.length) {
+    let end = start + 1
+    while (end < items.length && (items[end]!.view.lineageDepth ?? 0) > 0) {
+      end += 1
     }
-    ;(folding ? folded : shown).push(item)
+    const tree = items.slice(start, end)
+    const inactive = tree.every((item) => isInactiveWorkspace(item.row, item.view, now))
+    ;(inactive ? folded : shown).push(...tree)
+    start = end
   }
   // A project never folds away everything: its most recent workspace stays in view.
   if (shown.length === 0 && folded.length > 0) {

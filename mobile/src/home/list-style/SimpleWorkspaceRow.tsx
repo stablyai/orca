@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight, Eye, EyeOff, Pin, PinOff } from 'lucide-reac
 import { memo, useId } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
+import type { PRState } from '../../../../src/shared/github/pull-requests/pull-request-types'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
 import { FailedLabel } from '../../components/feedback/FailedLabel'
@@ -11,6 +12,7 @@ import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { useSharedNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
+import { prStateBadge } from '../../source-control/review/pull-request/checks/pr-checks-presentation'
 import { PrStateIcon } from '../../source-control/review/status/PrStateIcon'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -48,6 +50,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   status: WorktreeStatus | null
   /** The computer, named only when the list spans more than one. */
   computer: string | null
+  /** Its project heading already names the project. */
+  hideProject?: boolean
   /** Children that need the user, for the parent's children line. */
   childrenNeedingYou: number
   /** The last row under its parent: its lineage line fades out. */
@@ -96,7 +100,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const when = at === null ? null : formatTimeAgo(at, now, t)
   // A row on another host names it, unless that is the computer already named.
   const host = view.hostContextLabel === props.computer ? null : view.hostContextLabel
-  const where = [props.computer, host, when].filter(Boolean).join(' · ')
+  const project = props.hideProject ? null : item.repo
+  const where = [project, props.computer, host, when].filter(Boolean).join(' · ')
   const depth = Math.min(Math.max(0, view.lineageDepth ?? 0), MAX_LINEAGE_STEPS)
   const childCount = view.lineageChildCount ?? 0
   const childLabel =
@@ -117,7 +122,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
     item.unread ? t('agents.list.unread', 'Unread') : null,
     item.linkedPR
       ? t('homeWorkspaces.simple.pullRequest', 'Pull request {{state}}', {
-          state: prState.toLowerCase()
+          state: isPRState(prState) ? prStateBadge(prState, t).label : prState
         })
       : null,
     failed ? t('agents.sections.failed', 'Failed') : null,
@@ -379,3 +384,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   childrenText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textMuted },
   childrenNeedYou: { color: colors.agentQuestionText }
 }))
+
+const isPRState = (state: string): state is PRState =>
+  state === 'open' || state === 'merged' || state === 'draft' || state === 'closed'

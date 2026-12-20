@@ -68,14 +68,22 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 // Keep splash visible until React content is ready to avoid a blank frame.
 SplashScreen.preventAutoHideAsync()
 // Batch splash-blocking appearance and UI language reads into one AsyncStorage.multiGet query.
-const bootPreferences = multiGetAsyncStorage([
+const bootRead = multiGetAsyncStorage([
   APPEARANCE_STORAGE_KEY,
   UI_LANGUAGE_STORAGE_KEY,
   FEED_PREVIEW_LAYOUT_KEY,
   HOME_TAB_ORDER_KEY,
   HOME_LIST_STYLE_KEY,
   STORED_HOST_PROFILES_STORAGE_KEY
-]).catch((): readonly (string | null)[] => [null, null, null, null, null, null])
+])
+const bootPreferences = bootRead.catch((): readonly (string | null)[] => [
+  null,
+  null,
+  null,
+  null,
+  null,
+  null
+])
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
 const appearanceReady = startMobileAppearance(
   bootPreferences.then(([appearance = null]) => appearance)
@@ -86,9 +94,8 @@ const languageReady = startMobileUiLanguage(bootPreferences.then(([, language = 
 seedFeedPreviewLayout(bootPreferences.then(([, , layout = null]) => layout))
 seedHomeTabOrder(bootPreferences.then(([, , , tabOrder = null]) => tabOrder))
 // Hosts are read with it: a phone with none paired yet is a fresh install and starts on Simple rows.
-seedHomeListStyle(
-  bootPreferences.then(([, , , , saved = null, hosts = null]) => ({ saved, hosts }))
-)
+// A failed read is not a fresh install, so it gets the raw read, not the null fallback.
+seedHomeListStyle(bootRead.then(([, , , , saved = null, hosts = null]) => ({ saved, hosts })))
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
 void ensureDesktopNotificationChannel().catch(() => {})

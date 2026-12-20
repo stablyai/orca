@@ -59,13 +59,23 @@ export function publishPageStorage(
   readWorkspaceKey = forWorkspaceKeyReader
 }
 
-/** Apply native terminal settings without replacing page-owned drafts or pending journals. */
+// Device-wide choices only the phone writes; a refresh carries its latest along with terminal settings.
+const PHONE_OWNED_STORAGE_KEYS = ['orca:homeListStyle:v1'] as const
+const refreshListeners = new Set<() => void>()
+
+/** Called after each refresh, so a page reading a phone-owned key can re-read it. */
+export function subscribePageStorageRefresh(listener: () => void): () => void {
+  refreshListeners.add(listener)
+  return () => refreshListeners.delete(listener)
+}
+
+/** Apply native terminal settings and phone-owned choices without replacing page-owned drafts or pending journals. */
 export function refreshPageTerminalSettings(
   entries: Readonly<Record<string, string>>,
   oversize: readonly string[]
 ): void {
   const nextOversize = new Set(oversizeKeys)
-  for (const key of TERMINAL_SETTINGS_STORAGE_KEYS) {
+  for (const key of [...TERMINAL_SETTINGS_STORAGE_KEYS, ...PHONE_OWNED_STORAGE_KEYS]) {
     const value = entries[key]
     if (value === undefined) {
       values.delete(key)
@@ -79,6 +89,9 @@ export function refreshPageTerminalSettings(
     }
   }
   oversizeKeys = nextOversize
+  for (const listener of refreshListeners) {
+    listener()
+  }
 }
 
 function getItem(key: string): Promise<string | null> {

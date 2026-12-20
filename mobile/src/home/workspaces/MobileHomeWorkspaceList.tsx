@@ -138,6 +138,7 @@ export function MobileHomeWorkspaceList(props: {
     searching,
     computerOf,
     computerTitle: props.computerTitle,
+    groupByRepo,
     onOpen: openRow,
     onToggleCollapsed,
     onToggleLineage,
