@@ -27,6 +27,7 @@ function landed(info: HostWorktreeInfo | undefined): boolean {
  * computer still dialing (a sleeping laptop over Relay can take the full dial timeout) holds it only
  * until HOME_ACTIVE_DIAL_GRACE_MS after the first computer's read lands; its rows join when they arrive.
  * With no read landed yet, dialing computers hold Active until their first try is over.
+ * Once Active settles it stays settled for the mount, even if a computer it let go connects later.
  */
 export function useHomeActiveAgents(
   agentList: AgentListInput,
@@ -70,12 +71,17 @@ export function useHomeActiveAgents(
     const timer = setTimeout(() => setGraceOver(true), HOME_ACTIVE_DIAL_GRACE_MS)
     return () => clearTimeout(timer)
   }, [anyLanded])
-  const activePending = hosts.some(
+  const holding = hosts.some(
     (host) =>
       !overHosts.has(host.id) &&
       !firstTryOver(host.id) &&
       worktreeInfo[host.id]?.lastSeenAgents === undefined &&
       (stateOf(host.id) === 'connected' || !graceOver)
   )
-  return { activeAgents, activePending }
+  // Settled for the mount: a computer the grace let go that then connects must not reopen the room.
+  const [settled, setSettled] = useState(false)
+  if (!holding && !settled) {
+    setSettled(true)
+  }
+  return { activeAgents, activePending: holding && !settled }
 }

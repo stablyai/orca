@@ -156,6 +156,62 @@ describe('useHomeActiveAgents', () => {
     expect(latest.activeKeys).toHaveLength(2)
   })
 
+  it('stays settled when a computer the grace let go connects before its read lands', () => {
+    const { latest, render } = mount(
+      props({ hostStates: { a: 'connected', b: 'connecting' }, worktreeInfo: { a: loaded('a') } })
+    )
+    const seen = [latest.activePending]
+    advance(HOME_ACTIVE_DIAL_GRACE_MS)
+    seen.push(latest.activePending)
+    render(
+      props({ hostStates: { a: 'connected', b: 'connected' }, worktreeInfo: { a: loaded('a') } })
+    )
+    seen.push(latest.activePending)
+    render(
+      props({
+        hostStates: { a: 'connected', b: 'connected' },
+        worktreeInfo: { a: loaded('a'), b: loaded('b', [working('b1')]) }
+      })
+    )
+    seen.push(latest.activePending)
+    expect(seen).toEqual([true, false, false, false])
+    expect(latest.activeKeys).toHaveLength(1)
+  })
+
+  it('holds for a computer that connects inside the grace until its read lands', () => {
+    const { latest, render } = mount(
+      props({ hostStates: { a: 'connected', b: 'connecting' }, worktreeInfo: { a: loaded('a') } })
+    )
+    advance(HOME_ACTIVE_DIAL_GRACE_MS / 2)
+    render(
+      props({ hostStates: { a: 'connected', b: 'connected' }, worktreeInfo: { a: loaded('a') } })
+    )
+    advance(HOME_ACTIVE_DIAL_GRACE_MS * 10)
+    expect(latest.activePending).toBe(true)
+    render(
+      props({
+        hostStates: { a: 'connected', b: 'connected' },
+        worktreeInfo: { a: loaded('a'), b: loaded('b', [working('b1')]) }
+      })
+    )
+    expect(latest.activePending).toBe(false)
+    expect(latest.activeKeys).toHaveLength(1)
+  })
+
+  it('clears the grace timer when unmounted during the grace', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mount(
+      props({ hostStates: { a: 'connected', b: 'connecting' }, worktreeInfo: { a: loaded('a') } })
+    )
+    expect(vi.getTimerCount()).toBe(1)
+    const root = roots.pop()
+    act(() => root?.unmount())
+    expect(vi.getTimerCount()).toBe(0)
+    advance(HOME_ACTIVE_DIAL_GRACE_MS)
+    expect(errors).not.toHaveBeenCalled()
+    errors.mockRestore()
+  })
+
   it('counts a refused read as landed when timing the grace', () => {
     const { latest } = mount(
       props({
