@@ -7,6 +7,7 @@ import { botHomeWorktreeId, hostBotsKey } from '../../bots/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { pairedNewBotComputers, type NewBotComputer } from '../../bots/new-bot-computers'
 import type { KeptComputerBots } from '../../bots/kept-computer-bots'
+import { homeBotFolders, type HomeBotFolder } from './home-bot-folders'
 import type { HomeBotOwnWork } from './home-bot-own-work-query'
 import {
   bestHomeRoutes,
@@ -38,6 +39,8 @@ export type { HomeBotRow } from './home-bot-row-views'
 
 export type HomeBots = {
   rows: readonly HomeBotRow[]
+  /** Every paired desktop's folders that hold a row, by row key. */
+  folders: readonly HomeBotFolder[]
   /** The Bots tab's badge. */
   needsYou: number
   /** Every computer Home knows, a server two computers relay once, in Home's order, with how its
@@ -309,6 +312,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
   rows.sort(compareHomeBotRows)
   return {
     rows,
+    folders: homeBotFolders(eligible, rows, names),
     needsYou: rows.reduce((sum, row) => sum + row.needsYou, 0),
     computers: entries,
     labels,
