@@ -16,44 +16,67 @@ If a change should be reviewed like code, it lives in **git**. If it changes all
 
 LH AI is **not** fully migrated to a database. `knowledge/`, `.claude/skills`, `agents/`, `config/` and `openspec/` stay in git. `runtime/` and the live part of `tasks/` (state and logs) belong in the database.
 
-## Stage 1 (now): the mini is host and server
+## Stage 1 (now): every person runs their own host
 
-There is no cloud database yet. Everything shared runs on the Mac mini.
+There is no cloud database yet, and nobody connects to another person's machine. Each person runs their own host: their own Quibo engine and their own Postgres. Omar's MacBook connects only to Omar's own Mac mini, over Tailscale. Rafael has his own host and his own database.
+
+In stage 1 the team shares **only through git** (the org-config repo and the product repos and PRs) **and through ticket tools** (Notion or Jira). There are no team-wide views of runs, costs or approvals; each person sees their own.
 
 ```mermaid
 flowchart LR
-  subgraph LAPTOP["MacBook / teammate laptop"]
-    APP["Quibo app<br/>Needs you, Factory, Ticket page,<br/>Library, Insights, Settings,<br/>Workspaces > Hosts"]
-    KC["Keychain<br/>personal tokens"]
+  subgraph OMAR["Omar (his own host)"]
+    direction TB
+    OB["MacBook<br/>Quibo app + keychain"]
+    subgraph OM["Mac mini"]
+      OE["Quibo engine<br/>router, workflows, gates"]
+      OP[("Omar's Postgres<br/>his tickets, runs, costs,<br/>approvals, envs, vault, index")]
+      OW["Omar's workers"]
+      LH["LH AI factory<br/>(Watch adapter)"]
+      OE --- OP
+      OE --> OW
+      LH --> OE
+    end
+    OB -- "Tailscale + token<br/>(own mini only)" --> OE
   end
-  subgraph MINI["Mac mini (host + server)"]
-    ENG["Quibo engine<br/>router, workflows, gates"]
-    PG[("Postgres, one per org<br/>tickets, runs, costs, audit,<br/>members, envs, vault, index")]
-    W["Workers<br/>specer, worker, tester, reviewer"]
-    LH["LH AI factory"]
-    AD["Adapters<br/>Watch / Sync / Native"]
-    ENG --- PG
-    ENG --> W
-    LH --> AD --> ENG
+  subgraph RAF["Rafael (his own host)"]
+    direction TB
+    RA["Quibo app + keychain"]
+    RE["Quibo engine"]
+    RP[("Rafael's Postgres")]
+    RW["Rafael's workers"]
+    RA --> RE --- RP
+    RE --> RW
   end
-  subgraph GH["GitHub"]
-    OC["org-config repo<br/>workflows, role packs,<br/>skills, rules, knowledge"]
-    PR["product repos<br/>code, repo rules, env.example,<br/>specs, retros, PRs + CI"]
+  subgraph SHARED["Shared by the team in stage 1"]
+    direction TB
+    OC["org-config repo (git)<br/>workflows, role packs, skills,<br/>knowledge, retros"]
+    PR["product repos (git)<br/>code, env.example, specs, PRs + CI"]
+    TT["Ticket tools<br/>Notion or Jira"]
   end
   subgraph EXT["Outside services"]
-    TT["Notion, Jira, Linear"]
     SV["Whop, HubSpot, DB"]
     EN["Demo, Staging, Prod (read-only)"]
   end
-  APP -- "Tailscale + token" --> ENG
-  KC -. "own tokens" .-> ENG
-  OC -- "loaded + indexed" --> ENG
-  PR -- "indexed" --> ENG
-  TT --> ENG
-  W --> EN
-  W --> SV
-  W -- "opens PR" --> PR
+  OC --> OE
+  OC --> RE
+  TT <--> OE
+  TT <--> RE
+  OW -- "PRs" --> PR
+  RW -- "PRs" --> PR
+  OW --> EN
+  OW --> SV
+  RW --> EN
 ```
+
+| What | Stage 1: where it lives | Shared with the team? |
+|---|---|---|
+| Workflows, role packs, skills, rules, knowledge, retros | org-config repo (git) | Yes, through git |
+| Code, repo rules, env.example, specs, PRs | product repos (git) | Yes, through git |
+| Tickets | Notion or Jira (native tickets stay local) | Yes, through the ticket tool |
+| Runs, logs, costs, approvals, audit | Each person's own Postgres | No, each person sees their own |
+| Personal settings, caps, hosts | Each person's own Postgres | No |
+| Vault and tokens | Each person's own Postgres and keychain | No |
+| Library search index | Each person's own Postgres | Rebuilt from git |
 
 ## Stage 2 (later): central cloud database
 
@@ -81,7 +104,7 @@ flowchart LR
   GH["GitHub: org-config + product repos"] --> CE
 ```
 
-**Stage 1 must be built so that moving to stage 2 is just a database move**: all shared state goes through the engine API and Postgres (no mini-only files), connection settings point at a database URL, and git stays the source for config. These stages map onto the phases in ORGS-ENGINE-DESIGN.md: stage 1 = phases 1-2, stage 2 = phase 3 onward.
+In stage 2 each host keeps its own database and syncs it to a central cloud Postgres, which gives the team-wide views of runs, costs and approvals. **Stage 1 must be built so that moving to stage 2 is just a database move**: all shared state goes through the engine API and Postgres (no mini-only files), connection settings point at a database URL, and git stays the source for config. These stages map onto the phases in ORGS-ENGINE-DESIGN.md: stage 1 = phases 1-2, stage 2 = phase 3 onward, with one change: the central database never sits on one person's machine for others to reach.
 
 ## Settings layers
 
@@ -152,3 +175,13 @@ Workspaces > Hosts > Mac mini shows the agents per org, like the herdr tree toda
 - ORGS-ENGINE-DESIGN.md lists workflows (name, steps, runner rule) as database rows. From now on, workflow **definitions** live in git (org-config repo); the database keeps a loaded copy plus personal variants.
 - ORGS-ENGINE-DESIGN.md keeps repo secrets on "your computer". They now move to the vault or keychain, scoped per environment; `env.example` lists the names.
 - UX-OPTION-B.md names Notion as source of truth. Here the ticket source is a per-org setting (Notion, Jira, GitHub, Linear or native).
+- ORGS-ENGINE-DESIGN.md and ENGINE-SETUP.md describe teammates sharing one **central** database, and its open questions say it first sits "on the Mac mini over Tailscale". That is replaced: in stage 1 no teammate reaches another person's engine or database.
+
+## Existing sync and invite code (PRs #218-#241)
+
+- **Two-engine sync** (Q-226 e2e, Q-227, Q-240, Q-246, Q-248, Q-252, Q-253) is hub-and-spoke: each engine keeps a local database and an outbox and syncs with one central Postgres. It does not need one person's app to talk to another person's engine, but it does assume one shared central database everyone can reach.
+- **Invite codes** (Q-235, Q-241, Q-243) create a member login on that central database, issued by an owner or admin. They assume teammates log in to a shared database that someone hosts.
+
+How they fit the new model, without redesigning the code:
+- **Stage 1:** no central database is hosted on a personal machine for teammates. Sync can still run between one person's own machines. Invites are not used for teammates.
+- **Stage 2:** the same sync and invite code points at the cloud Postgres. Only the shared parts sync team-wide (tickets, runs, costs, approvals, members); vault secrets, personal settings and keychain tokens stay on each host.
