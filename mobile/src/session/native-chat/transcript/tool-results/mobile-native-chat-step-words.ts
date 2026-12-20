@@ -2,59 +2,21 @@
 import { nativeChatToolInputText } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
 import type { NativeChatToolLineLabel } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-label'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { nativeChatLooksLikeCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
 
 /** The agent's own short description of a shell call (Claude's Bash sends one); null when it has none
  *  or the "description" is the command itself. */
 export function mobileNativeChatStepDescription(input: unknown): string | null {
   const description = nativeChatToolInputText(input, 'description')?.trim()
-  return description && !mobileNativeChatLooksLikeCommand(description) ? description : null
+  return description && !nativeChatLooksLikeCommand(description) ? description : null
 }
 
-const SHELL_MARKS = /(?:&&|\|\||[;|<>`]|\$\(|\$\{|^\s*[\w.-]+=|^\s*[~/.])/
-
-/** Shell syntax, an assignment or a path: text a person wouldn't write as a label. */
-export function mobileNativeChatLooksLikeCommand(text: string): boolean {
-  return SHELL_MARKS.test(text)
-}
-
-const LEADING_CD = /^\s*cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;)\s*/
-const ASSIGNMENT_NAME = /^\s*(?:export\s+)?[A-Za-z_]\w*=/
-
-/** The command with one leading `NAME=value` dropped, the value read past quotes and nested `$(…)`,
- *  with any `;` or `&&` after it; unchanged when it doesn't start with one. */
-function withoutLeadingAssignment(text: string): string {
-  const name = ASSIGNMENT_NAME.exec(text)
-  if (!name) {
-    return text
+/** The skill a Skill step loaded ("orchestration"), or null for any other step. */
+export function mobileNativeChatLoadedSkill(name: string, input: unknown): string | null {
+  if (name !== 'Skill' || typeof input !== 'object' || input === null || !('skill' in input)) {
+    return null
   }
-  let depth = 0
-  let quote: string | null = null
-  let at = name[0].length
-  for (; at < text.length; at++) {
-    const char = text[at]!
-    if (quote) {
-      quote = char === quote ? null : quote
-    } else if (char === '"' || char === "'") {
-      quote = char
-    } else if (char === '(') {
-      depth++
-    } else if (char === ')') {
-      depth = Math.max(0, depth - 1)
-    } else if (depth === 0 && /[\s;&|]/.test(char)) {
-      break
-    }
-  }
-  return text.slice(at).replace(/^\s*(?:;|&&)?\s*/, '')
-}
-
-/** A command cut to what it runs: no leading `cd … &&` or variable assignments, and its first line only. */
-export function mobileNativeChatTidyCommand(command: string): string {
-  let text = command.split('\n').find((line) => line.trim().length > 0) ?? command
-  for (let previous = ''; previous !== text;) {
-    previous = text
-    text = withoutLeadingAssignment(text.replace(LEADING_CD, ''))
-  }
-  return text.trim()
+  return typeof input.skill === 'string' && input.skill.trim() ? input.skill.trim() : null
 }
 
 /** The first sentence of a result, on one line. */
@@ -129,7 +91,8 @@ export function mobileNativeChatStepCommandDetail(
   > | null
 ): string | null {
   if (!label?.command) {
-    return null
+    // A generic row (e.g. an ACP title) that carries a command opens to it, as desktop's does.
+    return label?.commandDetail ?? null
   }
   const command = label.commandDetail ?? label.fullCommand ?? (label.target || null)
   return command && command.trim().length > 0 ? command : null
