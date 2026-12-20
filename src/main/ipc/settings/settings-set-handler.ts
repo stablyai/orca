@@ -27,6 +27,7 @@ import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
 import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
+import { guardRequireOsBackedCookieSave } from '../../persistence/applying-settings/settings-update-effects'
 
 export async function handleSettingsSet(
   store: Store,
@@ -144,6 +145,9 @@ export async function handleSettingsSet(
   }
   // No-op UI saves must not inflate settings_changed adoption telemetry.
   const before = store.getSettings()
+  // Refuse here, before any durable mutation: a refusal thrown inside the mutation
+  // callback is treated as fatal and freezes later profile persistence.
+  guardRequireOsBackedCookieSave(before, sanitizedArgs, { ...sanitizedArgs })
   const updateOptions = {
     notifyListeners: true,
     originWebContentsId: event.sender.id
@@ -191,10 +195,9 @@ export async function handleSettingsSet(
   } else if (
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs ||
-    // A new cookie must report whether its exact replacement became durable.
-    ('opencodeSessionCookie' in sanitizedArgs &&
-      Boolean(sanitizedArgs.opencodeSessionCookie) &&
-      sanitizedArgs.opencodeSessionCookie !== before.opencodeSessionCookie)
+    // A cookie save must report whether its exact value became durable — including a
+    // Retry whose memory value already matches, which is not proof of durability.
+    ('opencodeSessionCookie' in sanitizedArgs && Boolean(sanitizedArgs.opencodeSessionCookie))
   ) {
     result = await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
   } else {

@@ -18,6 +18,7 @@ import {
   hasSecretStore,
   setSecretStore
 } from '../../../shared/secure-storage/secret-store'
+import { handleSettingsSet } from '../../ipc/settings/settings-set-handler'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -112,6 +113,49 @@ describe('requireOsBackedCredentialProtection settings sanitization', () => {
       await expect(
         store.updateSettingsAndFlush({ opencodeSessionCookie: 'synthetic-cookie' })
       ).rejects.toThrow('could not be saved because secret storage is unavailable')
+      // The replacement now sits in memory; a Retry with the same value must still
+      // report non-durability instead of treating memory equality as proof.
+      await expect(
+        store.updateSettingsAndFlush({ opencodeSessionCookie: 'synthetic-cookie' })
+      ).rejects.toThrow('could not be saved because secret storage is unavailable')
+    } finally {
+      if (previous) {
+        setSecretStore(previous)
+      } else {
+        _resetSecretStoreForTests()
+      }
+    }
+  })
+
+  it('refuses a cookie in the settings handler without freezing later profile persistence', async () => {
+    const store = await createStore()
+    store.updateSettings({ requireOsBackedCredentialProtection: true })
+    await store.flushPendingOrThrowAsync()
+    const previous = hasSecretStore() ? getSecretStore() : null
+    try {
+      setSecretStore({
+        isEncryptionAvailable: () => true,
+        encryptString: (plaintext: string) => Buffer.from(plaintext, 'utf-8'),
+        decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8'),
+        describeProtectionGap: () => null,
+        describeSealing: () => ({ kind: 'host-key', warning: 'host-held key' }) as const
+      })
+      await expect(
+        handleSettingsSet(
+          store,
+          undefined,
+          { sender: { id: 1 } },
+          {
+            opencodeSessionCookie: 'synthetic-cookie'
+          }
+        )
+      ).rejects.toThrow(CredentialProtectionRefusedError)
+      expect(store.getSettings().opencodeSessionCookie).toBe('')
+
+      // The refusal must not freeze persistence: a later unrelated save still lands.
+      store.updateSettings({ showTasksButton: true })
+      await store.flushPendingOrThrowAsync()
+      expect(readPersistedState().settings.showTasksButton).toBe(true)
     } finally {
       if (previous) {
         setSecretStore(previous)

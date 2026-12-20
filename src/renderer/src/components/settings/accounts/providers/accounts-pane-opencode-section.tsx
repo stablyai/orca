@@ -141,11 +141,18 @@ function OpenCodeSessionCookieField({
   const [refusal, setRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const attemptedRef = useRef<string | null>(null)
+  // The live cookie from before the attempt, so Cancel can discard the pending
+  // replacement in storage instead of merely dismissing the warning.
+  const attemptedFromRef = useRef<string | null>(null)
   // Bumped on edit/Clear so a late completion of a discarded save cannot restore it.
   const attemptRef = useRef(0)
 
-  const commitCookie = async (opencodeSessionCookie: string): Promise<void> => {
+  const commitCookie = async (
+    opencodeSessionCookie: string,
+    restoreTo: string = value
+  ): Promise<void> => {
     const attempt = ++attemptRef.current
+    attemptedFromRef.current = restoreTo
     setBusy(true)
     try {
       await saveCookie(opencodeSessionCookie)
@@ -153,6 +160,7 @@ function OpenCodeSessionCookieField({
         return
       }
       attemptedRef.current = null
+      attemptedFromRef.current = null
       setRefusal(null)
     } catch (error) {
       if (attempt !== attemptRef.current) {
@@ -182,6 +190,7 @@ function OpenCodeSessionCookieField({
           onEdit={() => {
             attemptRef.current += 1
             attemptedRef.current = null
+            attemptedFromRef.current = null
             setRefusal(null)
             onEdit()
           }}
@@ -201,6 +210,7 @@ function OpenCodeSessionCookieField({
               attemptRef.current += 1
               setRefusal(null)
               attemptedRef.current = null
+              attemptedFromRef.current = null
               onClear()
             }}
             className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
@@ -224,7 +234,7 @@ function OpenCodeSessionCookieField({
                 disabled={busy || attemptedRef.current === null}
                 onClick={() => {
                   if (attemptedRef.current !== null) {
-                    void commitCookie(attemptedRef.current)
+                    void commitCookie(attemptedRef.current, attemptedFromRef.current ?? value)
                   }
                 }}
               >
@@ -236,8 +246,16 @@ function OpenCodeSessionCookieField({
                 disabled={busy}
                 onClick={() => {
                   attemptRef.current += 1
+                  const restore = attemptedFromRef.current
+                  const attempted = attemptedRef.current
                   setRefusal(null)
                   attemptedRef.current = null
+                  attemptedFromRef.current = null
+                  // Discard the pending replacement in storage, not just the warning:
+                  // restore the cookie that was live before the rejected attempt.
+                  if (attempted !== null && restore !== null && restore !== attempted) {
+                    void commitCookie(restore, restore)
+                  }
                 }}
               >
                 {t('auto.components.settings.AccountsPane.opencodeGo.apiKey.cancel', 'Cancel')}
