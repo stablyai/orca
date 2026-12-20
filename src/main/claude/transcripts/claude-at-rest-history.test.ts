@@ -7,10 +7,8 @@ import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/pr
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
-import {
-  createClaudeAtRestHistoryReconciler,
-  isCompleteClaudeAtRestTail
-} from './claude-at-rest-history'
+import { createClaudeAtRestHistoryReconciler } from './claude-at-rest-history'
+import { isCompleteClaudeTranscriptTail } from './claude-transcript-newest-window'
 import {
   cleanupClaudeAtRestHarnesses,
   setupClaudeAtRestHarness as setup,
@@ -46,14 +44,17 @@ it('imports a final reply followed by hook metadata exactly once and declines un
     claudeRow('h', 'p', 13, { type: 'attachment', attachment: { type: 'hook_success' } }),
     claudeRow('s', 'h', 14, { type: 'system', subtype: 'stop_hook_summary' })
   ]
-  expect(isCompleteClaudeAtRestTail({ rows, rewound: false })).toBe(true)
+  expect(isCompleteClaudeTranscriptTail({ rows, rewound: false })).toBe(true)
   const queued = claudeRow('q', 's', 15, {
     type: 'attachment',
     attachment: { type: 'queued_command', commandMode: 'prompt', prompt: 'Next' }
   })
-  expect(isCompleteClaudeAtRestTail({ rows: [...rows, queued], rewound: false })).toBe(false)
+  expect(isCompleteClaudeTranscriptTail({ rows: [...rows, queued], rewound: false })).toBe(false)
   expect(
-    isCompleteClaudeAtRestTail({ rows: rows.filter((row) => row.uuid !== 'a1'), rewound: false })
+    isCompleteClaudeTranscriptTail({
+      rows: rows.filter((row) => row.uuid !== 'a1'),
+      rewound: false
+    })
   ).toBe(false)
   const { configDir, launchDirectory, view, journal, logger } = await setup({
     rows: [...BASE_CLAUDE_ROWS, ...rows]

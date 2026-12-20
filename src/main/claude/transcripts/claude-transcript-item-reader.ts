@@ -162,7 +162,18 @@ export async function createClaudeTranscriptItemReader(
   }
   const loadRow = (row: Record<string, unknown>, providerSessionId: string) =>
     loadRows([row], providerSessionId)
-  return { saved, localPrompt, scopeOf, promptScope, dependencies, load, loadRow, loadRows }
+  const hasOwnItem = (key: string) => journal.item(key)?.itemId === key
+  return {
+    saved,
+    hasOwnItem,
+    localPrompt,
+    scopeOf,
+    promptScope,
+    dependencies,
+    load,
+    loadRow,
+    loadRows
+  }
 }
 
 export type ClaudeTranscriptItemReader = Awaited<

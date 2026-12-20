@@ -23728,6 +23728,7 @@
         "historyItemTooLarge": "Cette partie du chat était trop volumineuse pour être affichée.",
         "continuedOutside": "Poursuivi en dehors de ce chat.",
         "continuedOutsideRewound": "Poursuivi en dehors de ce chat. Les réponses précédentes ne font plus partie de l'historique de cette conversation.",
+        "continuedOutsidePartial": "Seuls les messages récents échangés hors de ce chat sont affichés.",
         "continuedInNewHome": "Poursuivi dans un nouveau Home Chat.",
         "stoppedBeforeStart": "Arrêté manuellement",
         "dismiss": "Ignorer",

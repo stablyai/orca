@@ -23385,6 +23385,7 @@
         "historyItemTooLarge": "Dieser Teil des Chats war zu groß für die Anzeige.",
         "continuedOutside": "Außerhalb dieses Chats fortgesetzt.",
         "continuedOutsideRewound": "Außerhalb dieses Chats fortgesetzt. Die obigen früheren Antworten sind nicht mehr im Verlauf dieser Unterhaltung enthalten.",
+        "continuedOutsidePartial": "Nur die letzten Nachrichten von außerhalb dieses Chats sind zu sehen.",
         "continuedInNewHome": "In einem neuen Home-Chat fortgesetzt.",
         "stoppedBeforeStart": "Manuell gestoppt",
         "dismiss": "Ausblenden",

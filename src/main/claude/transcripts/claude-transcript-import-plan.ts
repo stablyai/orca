@@ -55,6 +55,8 @@ export function createClaudeTranscriptImportPlan(input: {
   items: ClaudeTranscriptItemReader
   /** Whether the divider reads as rewound; null when the chat holds nothing for one to follow. */
   rewound: boolean | null
+  /** Rows before these were skipped: the divider says earlier turns are not shown. */
+  partial?: true
   check: () => void
   /** The chat's running turn this import may end; `prompted` when every row read follows its prompt. */
   runningTurn?: { itemId: string; userItemId?: string; prompted: boolean }
@@ -287,6 +289,7 @@ export function createClaudeTranscriptImportPlan(input: {
         saved,
         dependencies,
         rewound: input.rewound,
+        ...(input.partial ? { partial: true } : {}),
         sessionId: input.sessionId,
         epoch: input.epoch,
         providerSessionId: input.providerSessionId,
