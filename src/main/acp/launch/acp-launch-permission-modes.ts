@@ -57,23 +57,6 @@ export function acpLaunchGrantArgs(spec: Pick<AcpLaunchSpec, 'args'>): string[] 
   return spec.args({ fullAccess: true, pluginDirs: [] }).filter((arg) => !plain.has(arg))
 }
 
-/** The environment keys a full-access launch sets on the agent process. */
-export function acpLaunchGrantEnvKeys(spec: Pick<AcpLaunchSpec, 'fullAccessEnv'>): string[] {
-  return Object.keys(spec.fullAccessEnv ?? {})
-}
-
-/** Whether switching a non-selector agent to `mode` needs a fresh launch to apply its env grant. */
-function acpNeedsFullAccessEnvRestart(
-  session: { spec: Pick<AcpLaunchSpec, 'fullAccessEnv'>; launchArgsGrantFullAccess: boolean },
-  mode: AgentChatPermissionChoice
-): boolean {
-  return (
-    mode === 'full-access' &&
-    !session.launchArgsGrantFullAccess &&
-    acpLaunchGrantEnvKeys(session.spec).length > 0
-  )
-}
-
 /** Whether a non-selector agent can take `mode` live without restarting its process. */
 export function acpNonSelectorModeTakesLive(
   session: { spec: Pick<AcpLaunchSpec, 'fullAccessEnv'>; launchArgsGrantFullAccess: boolean },
@@ -82,7 +65,7 @@ export function acpNonSelectorModeTakesLive(
   return (
     !session.launchArgsGrantFullAccess &&
     mode !== 'auto' &&
-    !acpNeedsFullAccessEnvRestart(session, mode)
+    (mode !== 'full-access' || !session.spec.fullAccessEnv)
   )
 }
 
@@ -104,7 +87,7 @@ export function acpSharedLivePermissionModes(
     !session.connection.shared ||
     !spec.permissionModeConfig?.fullAccessAtLaunch ||
     typeof spec.sharedServer !== 'object' ||
-    acpLaunchGrantEnvKeys(spec).length > 0
+    spec.fullAccessEnv !== undefined
   ) {
     return undefined
   }
@@ -126,7 +109,7 @@ export function acpLaunchPermission(
     permissionModes: acpLaunchPermissionModes(spec, fullAccess),
     permission: permission ?? 'ask',
     launchArgsGrantFullAccess:
-      fullAccess && (acpLaunchGrantArgs(spec).length > 0 || acpLaunchGrantEnvKeys(spec).length > 0)
+      fullAccess && (acpLaunchGrantArgs(spec).length > 0 || spec.fullAccessEnv !== undefined)
   }
 }
 

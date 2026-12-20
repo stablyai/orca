@@ -1,11 +1,7 @@
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { readProcessCommandLine } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import {
-  acpLaunchGrantArgs,
-  acpLaunchGrantEnvKeys,
-  acpLaunchPermission
-} from '../launch/acp-launch-permission-modes'
+import { acpLaunchGrantArgs, acpLaunchPermission } from '../launch/acp-launch-permission-modes'
 
 type Spec = Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv'>
 
@@ -45,7 +41,7 @@ async function keptLaunchFullAccess(
   readCommandLine: (pid: number) => Promise<string | undefined>
 ): Promise<boolean | null> {
   const flags = acpLaunchGrantArgs(spec)
-  const hasEnvGrant = acpLaunchGrantEnvKeys(spec).length > 0
+  const hasEnvGrant = spec.fullAccessEnv !== undefined
   if (flags.length === 0 && !hasEnvGrant) {
     return null
   }
@@ -92,7 +88,7 @@ export async function keptAcpLaunchPermission(
     : null
   const permission = acquire.permissionMode
   const downgraded =
-    permission === 'own' || (permission === 'full-access' && acpLaunchGrantEnvKeys(spec).length > 0)
+    permission === 'own' || (permission === 'full-access' && spec.fullAccessEnv !== undefined)
       ? 'ask'
       : permission
   return kept === null || kept === launch.fullAccess

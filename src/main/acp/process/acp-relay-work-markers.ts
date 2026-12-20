@@ -1,7 +1,6 @@
 import type { ProviderRelayWorkMarker } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { acpLaunchGrantEnvKeys } from '../launch/acp-launch-permission-modes'
 import {
   registerReattachableProviderRelayAgent,
   type ProviderRelayWorkMarkers
@@ -44,7 +43,7 @@ export function registerAcpRelayAgent(spec: AcpLaunchSpec): void {
     // may be kept, so an open never settles their run as gone before the reattach.
     const options = { opensEnded: true, provider: spec.agent }
     registerReattachableProviderRelayAgent(acpRelayAgent(spec.agent), options)
-    if (acpLaunchGrantEnvKeys(spec).length > 0) {
+    if (spec.fullAccessEnv !== undefined) {
       registerReattachableProviderRelayAgent(acpEnvGrantRelayAgent(spec.agent), options)
     }
   }

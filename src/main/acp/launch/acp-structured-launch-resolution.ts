@@ -209,6 +209,7 @@ export function acpStructuredLaunchPart(
       deps,
       {
         sessionId: identity.sessionId,
+        fullAccess,
         text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
         env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
         cwd,

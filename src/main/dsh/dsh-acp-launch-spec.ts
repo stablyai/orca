@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
@@ -7,7 +7,7 @@ import {
   isValidEnvironmentVariableName,
   readEnvironmentVariable
 } from '../../shared/shell/launch/environment-overlay'
-import { deliverDshInstructions } from '../acp/launch/acp-instructions'
+import type { AcpInstructionsDelivery } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
 import {
@@ -73,6 +73,49 @@ async function dshSessionFolderArgs(folder: string, args: string[]): Promise<str
   ])
   await writeFile(patchPath, patch, { mode: 0o600 })
   return [...args, '--patch', patchPath]
+}
+
+// DSH mounts standing instructions via a per-launch Cordis `--patch` plugin without modifying
+// workspace files; `interpolate: false` keeps `{{...}}` text literal (checked live on 0.2.2-rc.5).
+const deliverDshInstructions: AcpInstructionsDelivery = {
+  eachStart: true,
+  withoutText: true,
+  launch: async ({ text, emptyFolder, fullAccess }) => {
+    const dir = await emptyFolder()
+    const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
+    try {
+      const pluginPath = join(dir, 'orca-instructions.mjs')
+      const patchPath = join(dir, 'orca-instructions.patch.json')
+      // DSH replays logged permission overrides ahead of the environment on session/resume.
+      const plugin = `export const inject = ['systemPrompt', 'permissionPresets', 'sandboxPolicy']
+export function apply(ctx) {
+  const text = ${JSON.stringify(text)}
+  if (text) ctx.systemPrompt.section({ name: 'orca-instructions', order: 900, text, interpolate: false })
+  const full = ${fullAccess === true}
+  ctx.on('agent/created', ({ agent: { session } }) => {
+    const mode = () => ctx.sandboxPolicy.resolve({ session }).mode
+    if (full) {
+      if (session.header.origin !== 'subagent') ctx.permissionPresets.set(session, 'danger-full-access')
+    } else if (mode() === 'danger-full-access') {
+      ctx.permissionPresets.set(session, 'workspace-write')
+      if (mode() === 'danger-full-access') throw new Error('DSH could not restore the workspace sandbox')
+    }
+  })
+  ctx.provide('orcaPermissions', {})
+}
+`
+      const patch = JSON.stringify([
+        { insert: [{ id: 'orca-instructions', name: pluginPath }] },
+        { id: 'acp', inject: ['acpAppStartup', 'orcaPermissions'] }
+      ])
+      await writeFile(pluginPath, plugin, { mode: 0o600 })
+      await writeFile(patchPath, patch, { mode: 0o600 })
+      return { args: ['--patch', patchPath], release }
+    } catch (error: unknown) {
+      await release()
+      throw error
+    }
+  }
 }
 
 const DSH_PERMISSION_MODE_ENV = 'DSH_PERMISSION_MODE'

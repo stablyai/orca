@@ -1,6 +1,5 @@
 import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-backend-contract'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { acpLaunchGrantEnvKeys } from '../launch/acp-launch-permission-modes'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
 import {
@@ -82,7 +81,7 @@ export function acpRelayLaunchIdentity(
   launch: Pick<AcpStructuredLaunch, 'fullAccess' | 'toolsKey'>,
   launchAccountKey?: string
 ): { markers: ProviderRelayWorkMarkers; note: string } {
-  const envGrant = launch.fullAccess && acpLaunchGrantEnvKeys(spec).length > 0
+  const envGrant = launch.fullAccess && spec.fullAccessEnv !== undefined
   return {
     markers: acpRelayWorkMarkers(spec.agent, envGrant),
     note: withAccountNote(
