@@ -290,6 +290,8 @@ export function useMobileNativeChatAgentRestart(args: {
   // drops its prompt; one the host accepted, or still answering, keeps it. Layout, so the phase read is this chat's.
   useLayoutEffect(
     () => () => {
+      // A restart still preparing its history commits nothing: no prompt is queued and no restart is sent.
+      operationRef.current += 1
       const held = terminal ? heldPromptByTerminal.get(terminal) : undefined
       if (terminal && held?.lost && phaseRef.current.kind === 'restarting') {
         dropHeldPrompt(terminal)

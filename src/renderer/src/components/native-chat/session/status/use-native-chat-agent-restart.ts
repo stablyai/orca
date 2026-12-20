@@ -205,6 +205,8 @@ export function useNativeChatAgentRestart(args: {
   // its prompt; one the host accepted, or still answering, keeps it. Layout, so the phase read is this pane's.
   useLayoutEffect(
     () => () => {
+      // A restart still preparing its history commits nothing: no prompt is queued and no restart is sent.
+      operationRef.current += 1
       const held = heldPromptByPaneKey.get(paneKey)
       if (held?.lost && phaseRef.current.kind === 'restarting') {
         dropHeldPrompt(paneKey)
