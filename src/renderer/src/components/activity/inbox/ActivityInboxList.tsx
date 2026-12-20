@@ -86,27 +86,61 @@ export function ActivityInboxList({
   onOpenThread: (thread: AgentPaneThread) => void
 }): React.JSX.Element {
   // Crossing the virtualization threshold remounts the header button and drops focus to the body.
-  const pendingGroupFocusRef = useRef<string | null>(null)
+  // The virtualizer starts at the pre-toggle scrollTop with estimated sizes, so the toggled header can
+  // fall outside the first window; force-render it until focus lands and stays there, or the user moves on.
+  const [pendingGroupKey, setPendingGroupKey] = useState<string | null>(null)
+  const landedGroupFocusRef = useRef(false)
   const handleToggleGroup = useCallback(
     (groupKey: string) => {
-      pendingGroupFocusRef.current = groupKey
+      landedGroupFocusRef.current = false
+      setPendingGroupKey(groupKey)
       onToggleGroup(groupKey)
     },
     [onToggleGroup]
   )
+  const forcedHeaderKeys = useMemo(
+    () => (pendingGroupKey === null ? undefined : new Set([`header:${pendingGroupKey}`])),
+    [pendingGroupKey]
+  )
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- retries every render until focus lands; clearing pending ends the chain
   useEffect(() => {
-    const groupKey = pendingGroupFocusRef.current
-    if (groupKey === null) {
+    if (pendingGroupKey === null) {
       return
     }
-    pendingGroupFocusRef.current = null
-    if (document.activeElement && document.activeElement !== document.body) {
+    if (!listRows.some((row) => row.type === 'header' && row.group.key === pendingGroupKey)) {
+      landedGroupFocusRef.current = false
+      setPendingGroupKey(null)
       return
     }
+    const active = document.activeElement
     // Compared raw, not through a selector: a group key may hold characters a selector must escape.
+    if (
+      active instanceof HTMLElement &&
+      active.getAttribute('data-group-key') === pendingGroupKey
+    ) {
+      landedGroupFocusRef.current = true
+      return
+    }
+    if (active && active !== document.body) {
+      landedGroupFocusRef.current = false
+      setPendingGroupKey(null)
+      return
+    }
+    // Focus already landed once and later dropped to the body: the user left, so never steal it back.
+    if (landedGroupFocusRef.current) {
+      landedGroupFocusRef.current = false
+      setPendingGroupKey(null)
+      return
+    }
     for (const header of listRef.current?.querySelectorAll('[data-group-key]') ?? []) {
-      if (header.getAttribute('data-group-key') === groupKey && header instanceof HTMLElement) {
+      if (
+        header.getAttribute('data-group-key') === pendingGroupKey &&
+        header instanceof HTMLElement
+      ) {
         header.focus({ preventScroll: true })
+        if (document.activeElement === header) {
+          landedGroupFocusRef.current = true
+        }
         return
       }
     }
@@ -165,6 +199,7 @@ export function ActivityInboxList({
         renderRow={renderRow}
         scrollElement={scrollElement}
         estimateRowHeightPx={ROW_HEIGHT_ESTIMATE_PX}
+        forceMountedRowKeys={forcedHeaderKeys}
         activeRowKey={activeRowKey}
         revealActiveRowOnKeyChangeOnly
       />
