@@ -3,7 +3,11 @@ import { rescalePixelMouseReport } from '../../emulation/terminal-capability-rep
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
 import { installTerminalImeCompositionRoute } from '../../input/ime/terminal-ime-composition-route'
 import { useAppStore } from '@/store/index'
-import { isTerminalQueryReply } from '../../../../../../shared/terminal/protocol/queries/terminal-query-reply'
+import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import {
+  isSixelGraphicsReport,
+  isTerminalQueryReply
+} from '../../../../../../shared/terminal/protocol/queries/terminal-query-reply'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
 import { isPaneReplaying } from '../../snapshots/replay-guard'
 import {
@@ -37,7 +41,11 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
     }
     const currentPtyId = session.transport.getPtyId()
     // Protocol replies keep the TUI responsive while an account notice blocks typing; user-typed modified F3 shares CPR bytes and stays typing.
-    if (!wasUserInput && isTerminalQueryReply(data)) {
+    if (
+      !wasUserInput &&
+      (isTerminalQueryReply(data) ||
+        (currentPtyId && isSixelGraphicsReport(data) && !isRemoteRuntimePtyId(currentPtyId)))
+    ) {
       session.sendDesktopQueryReplyImmediate(data)
       return
     }
