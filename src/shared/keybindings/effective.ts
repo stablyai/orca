@@ -126,8 +126,9 @@ function bindingIdentitiesOverlap(
   b: string,
   platform: NodeJS.Platform
 ): boolean {
+  const rightIdentities = keybindingConflictIdentities(right.id, b, platform)
   return keybindingConflictIdentities(left.id, a, platform).some((identity) =>
-    keybindingConflictIdentities(right.id, b, platform).includes(identity)
+    rightIdentities.includes(identity)
   )
 }
 
