@@ -22,3 +22,28 @@ export function publishLiveChanges(
     }
   }
 }
+
+type NamingJournal = NonNullable<GlobalSettings['remoteHostChatNamingPushState']>
+const pendingNamingWrites = new WeakMap<NamingJournal, NamingJournal | undefined>()
+
+export function visibleSettings(settings: GlobalSettings): GlobalSettings {
+  const journal = settings.remoteHostChatNamingPushState
+  // A replacement registration must seed its journal from the last confirmed write.
+  return journal && pendingNamingWrites.has(journal)
+    ? { ...settings, remoteHostChatNamingPushState: pendingNamingWrites.get(journal) }
+    : settings
+}
+
+export function stageNamingWrite(
+  previous: GlobalSettings,
+  next: GlobalSettings
+): (() => void) | undefined {
+  const journal = next.remoteHostChatNamingPushState
+  if (!journal || journal === previous.remoteHostChatNamingPushState) {
+    return undefined
+  }
+  pendingNamingWrites.set(journal, previous.remoteHostChatNamingPushState)
+  return () => {
+    pendingNamingWrites.delete(journal)
+  }
+}

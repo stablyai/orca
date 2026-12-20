@@ -1,4 +1,4 @@
-import { assertSettingsUpdateApplied, publishLiveChanges } from './settings-conditional-update'
+import * as conditional from './settings-conditional-update'
 import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
@@ -71,7 +71,7 @@ export class ProfilePreferences {
   }
 
   getSettings(): GlobalSettings {
-    return this[profilePreferencesContext].runtime.state.settings
+    return conditional.visibleSettings(this[profilePreferencesContext].runtime.state.settings)
   }
 
   onSettingsChanged(
@@ -130,12 +130,14 @@ export class ProfilePreferences {
     let changed: [string, unknown][] = []
     const enablingRail =
       updates.experimentalAppRail === true && updates.experimentalActivityCenter === true
-    const applied = await runtime.runDurableMutation(() => {
+    let reveal: (() => void) | undefined
+    const mutation = runtime.runDurableMutation(() => {
       const previous = runtime.state.settings
       if (options.shouldUpdate && !options.shouldUpdate(previous)) {
         return { value: false, persist: false }
       }
       const next = this.updateSettings(updates)
+      reveal = conditional.stageNamingWrite(previous, next)
       const previousEntries = new Map(Object.entries(previous))
       const updateKeys = new Set(Object.keys(updates))
       changed = Object.entries(next).filter(
@@ -151,17 +153,21 @@ export class ProfilePreferences {
           // A later matching edit looked unchanged against the tentative settings.
           if (enablingRail) {
             try {
-              publishLiveChanges(runtime, changed, notifyListeners, undefined, notify)
+              conditional.publishLiveChanges(runtime, changed, notifyListeners, undefined, notify)
             } catch (error) {
               console.error('[preferences] Settings rollback listener failed:', error)
             }
           }
         },
-        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
+        rollbackOnIndeterminate:
+          'agentCliUpdateMode' in updates ||
+          enablingRail ||
+          'remoteHostChatNamingPushState' in updates
       }
     })
-    assertSettingsUpdateApplied(applied, rejectIfSkipped)
-    publishLiveChanges(runtime, changed, notifyListeners, originWebContentsId, notify)
+    const applied = await mutation.finally(() => reveal?.())
+    conditional.assertSettingsUpdateApplied(applied, rejectIfSkipped)
+    conditional.publishLiveChanges(runtime, changed, notifyListeners, originWebContentsId, notify)
     return this.getSettings()
   }
 
@@ -286,7 +292,7 @@ export function notifySettingsChanged(
   originWebContentsId?: number
 ): void {
   for (const listener of owner[profilePreferencesContext].runtime.settingsChangeListeners) {
-    listener(updates, owner[profilePreferencesContext].runtime.state.settings, originWebContentsId)
+    listener(updates, owner.getSettings(), originWebContentsId)
   }
 }
 
