@@ -1,3 +1,4 @@
+import { isCatalogWslUnavailable } from '../../../shared/plugins/catalog/plugin-catalog-git-error'
 import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '../../../shared/plugins/catalog/plugin-install-link'
 import {
   isSameGitRepository,
@@ -14,6 +15,7 @@ const COMMUNITY_SEED_RETRY_MS = 10 * 60 * 1000
  */
 export class CommunityMarketplaceSeed {
   private inFlight: Promise<void> | null = null
+  private deferredByWsl = false
   private failedAt: number | null = null
 
   constructor(
@@ -24,6 +26,12 @@ export class CommunityMarketplaceSeed {
     private readonly addSource: (source: PluginMarketplaceGitSource) => Promise<unknown>
   ) {}
 
+  async retryDeferred(retry: () => Promise<void>): Promise<void> {
+    if (this.deferredByWsl) {
+      await retry().catch(() => undefined)
+    }
+  }
+
   run(now = Date.now()): Promise<void> {
     if (this.inFlight) {
       return this.inFlight
@@ -33,10 +41,12 @@ export class CommunityMarketplaceSeed {
     }
     const seed = this.perform()
       .then(() => {
+        this.deferredByWsl = false
         this.failedAt = null
       })
       .catch((error: unknown) => {
-        this.failedAt = now
+        this.deferredByWsl = isCatalogWslUnavailable(error)
+        this.failedAt = this.deferredByWsl ? null : now
         throw error
       })
       .finally(() => {

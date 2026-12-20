@@ -26,6 +26,7 @@ export type GitExecOptions = {
   /** Like canStart, awaited once admitted; it must not run Git itself, which could wait on this slot. */
   beforeStart?: () => Promise<boolean>
   wslDistro?: string
+  skipWslDriveCheckoutProbe?: true
   /** Runs the host's Git even in a WSL-runtime project (local-git-runtime-route.ts); say why. */
   hostGit?: true
   preferWslDirectGit?: boolean
@@ -49,12 +50,15 @@ export type GitExecOptions = {
 }
 
 export type GitBufferExecOptions = {
+  terminationBarrier?: boolean
+  hostGit?: true
   cwd: string
   maxBuffer?: number
   timeout?: number
   timeoutMsForTest?: number
   env?: NodeJS.ProcessEnv
   wslDistro?: string
+  skipWslDriveCheckoutProbe?: true
   preferWslDirectGit?: boolean
   admissionTier?: GitAdmissionTier
   signal?: AbortSignal

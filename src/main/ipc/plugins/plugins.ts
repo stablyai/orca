@@ -1,3 +1,4 @@
+import { configurePluginGitProfile } from '../../plugins/installation/plugin-git-runtime'
 import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -67,6 +68,12 @@ export function registerPluginHandlers(
   marketplaceServices?: PluginMarketplaceHandlerServicesSource,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
+  if (process.platform === 'win32') {
+    configurePluginGitProfile({
+      userDataPath: pluginService.options.userDataPath,
+      defaultHost: () => store.getSettings().defaultWorktreeHostId
+    })
+  }
   // All handlers must await startup discovery to avoid returning a pre-discovery empty list.
   ipc.handle('plugins:list', async () => listPluginsForClients(pluginService))
   ipc.handle('plugins:takeRequiredPluginFailures', () => takeRequiredPluginFailures())

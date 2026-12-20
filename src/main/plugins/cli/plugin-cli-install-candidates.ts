@@ -1,3 +1,4 @@
+import { pluginGitExecutionHost } from '../installation/plugin-git-runtime'
 import { findTeamPluginBlock } from '../installation/plugin-team-install-policy'
 import {
   PLUGIN_BLOCKED_CODE,
@@ -77,7 +78,7 @@ export function gitFailure(
   const access = classifyPluginGitAccessFailure({
     error: message,
     url,
-    executionHost: host.executionHost
+    executionHost: pluginGitExecutionHost(host.executionHost)
   })
   if (!access) {
     return installFailed(`Could not download ${url}: ${message}`, { url })

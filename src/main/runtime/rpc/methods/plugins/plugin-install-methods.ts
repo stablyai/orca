@@ -1,3 +1,4 @@
+import { runWithPluginGitUserAct } from '../../../../plugins/installation/plugin-git-runtime'
 import { hostname } from 'node:os'
 import { defineMethod, type RpcContext } from '../../core'
 import {
@@ -88,34 +89,36 @@ export const PLUGIN_INSTALL_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: PluginInstallParams,
-    handler: async (params, context) => {
-      const services = await requireInstallServices()
-      const outcome = await installPluginFromCli(
-        installDeps(services, context),
-        params.source,
-        params.approvalFingerprint
-      )
-      return { ...outcome, plugin: await listEntry(services.pluginService, outcome.pluginKey) }
-    }
+    handler: async (params, context) =>
+      runWithPluginGitUserAct(async () => {
+        const services = await requireInstallServices()
+        const outcome = await installPluginFromCli(
+          installDeps(services, context),
+          params.source,
+          params.approvalFingerprint
+        )
+        return { ...outcome, plugin: await listEntry(services.pluginService, outcome.pluginKey) }
+      })
   }),
   defineMethod({
     name: 'plugins.update',
     permission: 'host-admin',
     share: 'not-shared',
     params: PluginUpdateParams,
-    handler: async (params, context) => {
-      const services = await requireInstallServices()
-      const deps = installDeps(services, context)
-      if (params.pluginKey === undefined) {
-        const result = await updateAllPluginsFromCli(deps)
-        const approval = updateAllApprovalError(result)
-        if (approval) {
-          throw approval
+    handler: async (params, context) =>
+      runWithPluginGitUserAct(async () => {
+        const services = await requireInstallServices()
+        const deps = installDeps(services, context)
+        if (params.pluginKey === undefined) {
+          const result = await updateAllPluginsFromCli(deps)
+          const approval = updateAllApprovalError(result)
+          if (approval) {
+            throw approval
+          }
+          return result
         }
-        return result
-      }
-      return updatePluginFromCli(deps, params.pluginKey, params.approvalFingerprint)
-    }
+        return updatePluginFromCli(deps, params.pluginKey, params.approvalFingerprint)
+      })
   }),
   defineMethod({
     name: 'plugins.uninstall',
@@ -162,10 +165,11 @@ export const PLUGIN_INSTALL_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: PluginCatalogAddParams,
-    handler: async (params) => {
-      const services = await requireInstallServices()
-      return addPluginCatalogFromCli(catalogDeps(services), params)
-    }
+    handler: async (params) =>
+      runWithPluginGitUserAct(async () => {
+        const services = await requireInstallServices()
+        return addPluginCatalogFromCli(catalogDeps(services), params)
+      })
   }),
   defineMethod({
     name: 'plugins.catalogRemove',

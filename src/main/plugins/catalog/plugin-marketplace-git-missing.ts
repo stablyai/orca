@@ -1,5 +1,7 @@
 import {
   CATALOG_GIT_MISSING,
+  CATALOG_WSL_UNAVAILABLE,
+  isCatalogWslUnavailable,
   CATALOG_WINDOWS_GIT_MISSING
 } from '../../../shared/plugins/catalog/plugin-catalog-git-error'
 import { win32 } from 'node:path'
@@ -18,6 +20,15 @@ export function isMissingCatalogGit(error: unknown): boolean {
 }
 
 export function rethrowMissingCatalogGit(cause: unknown): never {
+  if (isCatalogWslUnavailable(cause)) {
+    throw Object.assign(
+      new Error(
+        `${cause instanceof Error ? cause.message : 'WSL unavailable'}: ${CATALOG_WSL_UNAVAILABLE}`,
+        { cause }
+      ),
+      { code: CATALOG_WSL_UNAVAILABLE }
+    )
+  }
   if (!isMissingCatalogGit(cause)) {
     throw cause
   }

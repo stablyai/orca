@@ -1,3 +1,4 @@
+import { isCatalogWslUnavailable } from '../../../shared/plugins/catalog/plugin-catalog-git-error'
 import type { PluginMarketplaceService } from './plugin-marketplace-service'
 
 export const MISSING_SNAPSHOT_RETRY_MS = 15 * 60 * 1000
@@ -30,7 +31,13 @@ export function createStaleMarketplaceRefresh(
         }
         attemptedAt.set(id, now)
         // Why swallow: cached listings stay usable; manual Refresh reports failures.
-        await marketplace.refreshSource(id).catch(() => undefined)
+        const failure = await marketplace.refreshSource(id).then(
+          (state) => state?.error,
+          (error: unknown) => error
+        )
+        if (isCatalogWslUnavailable(failure)) {
+          attemptedAt.delete(id)
+        }
       })
     )
   }

@@ -35115,7 +35115,8 @@
     "reviewWorktreeLinks": "Orca 会暂停此项目的终端、重启，并在 {{drivePath}} 重新打开它。标签页、带历史记录的终端、聊天和设置都会保留。"
   },
   "plugins": {
-    "catalogWindowsGitMissing": "Orca 在 Windows 上找不到 Git。仅在 WSL 中安装 Git 不够。请安装 Git for Windows，或将 Git 添加到 Windows 的 PATH，然后重启 Orca 并刷新。",
+    "catalogWindowsGitMissing": "请安装 Git for Windows，或在 WSL 发行版中安装 Git，然后刷新。",
+    "catalogWslUnavailable": "请启动对应的 WSL 发行版并刷新，或安装 Git for Windows。",
     "catalogGitMissing": "Orca 找不到 Git。请在此电脑上安装 Git 或将其添加到 PATH，然后重启 Orca 并刷新。",
     "blockedByTeam": "已被你的团队阻止",
     "requiredFailures": {

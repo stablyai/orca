@@ -1,5 +1,7 @@
+import type { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import {
+  OFFICIAL_MARKETPLACE_GIT_SOURCE,
   OFFICIAL_MARKETPLACE_OWNER,
   isOfficialMarketplaceGitSource,
   isOfficialOrganizationGitSource,
@@ -14,6 +16,11 @@ import type {
 } from './plugin-marketplace-store'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import { forgetRemovedCatalogs } from './plugin-catalog-read-state'
+
+export type MarketplaceFetcher = (
+  source: PluginMarketplaceRegisteredSource,
+  cachedSnapshot?: PluginMarketplaceCachedSnapshot | null
+) => Promise<PluginMarketplaceFetchResult>
 
 export async function saveMarketplaceSnapshot(
   store: PluginMarketplaceStore,
@@ -146,4 +153,15 @@ export function validateMarketplaceProvenance(
       )
     }
   }
+}
+
+export async function officialSeedTarget(
+  store: PluginMarketplaceStore,
+  teamPolicy: PluginMarketplaceTeamPolicy
+) {
+  const sources = await store.listSources()
+  const existing = sources.find(({ source }) => teamPolicy.isDefaultOfficialSource(source))
+  const source = existing ?? (await store.addSource(OFFICIAL_MARKETPLACE_GIT_SOURCE, Date.now()))
+  const snapshot = await store.readSnapshot(source.id).catch(() => null)
+  return { source, snapshot }
 }

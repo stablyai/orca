@@ -1,3 +1,4 @@
+import { runWithPluginGitUserAct } from '../../plugins/installation/plugin-git-runtime'
 import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -86,40 +87,42 @@ export function registerPluginManagementHandlers(
   })
 
   ipc.handle('plugins:resolveGitSource', async (_event, args: unknown) =>
-    resolvePluginGitSource(resolveGitSourceArgsSchema.parse(args))
+    runWithPluginGitUserAct(() => resolvePluginGitSource(resolveGitSourceArgsSchema.parse(args)))
   )
 
-  ipc.handle('plugins:install', async (_event, args: unknown) => {
-    assertTeamAllowsUncatalogedPlugin()
-    await pluginService.whenReady()
-    const parsed = parsePluginInstallArgs(args)
-    const pluginsDir = getUserPluginsDir(pluginService.options.userDataPath)
-    const hostVersion = pluginService.options.hostVersion
-    const blockedPluginReason = (pluginKey: string): string | null => {
-      const block = pluginService.options.getPluginKillListEntry?.(pluginKey)
-      return block?.team ? null : (block?.reason ?? null)
-    }
-    const result =
-      parsed.kind === 'local-path'
-        ? await installPluginFromLocalPath({
-            pluginsDir,
-            sourcePath: parsed.path,
-            hostVersion,
-            blockedPluginReason
-          })
-        : await installPluginFromGit({
-            pluginsDir,
-            url: parsed.url,
-            ref: parsed.ref,
-            ...(parsed.expectedCommit ? { expectedCommit: parsed.expectedCommit } : {}),
-            hostVersion,
-            blockedPluginReason
-          })
-    if (result.ok) {
-      await pluginService.refresh()
-    }
-    return result
-  })
+  ipc.handle('plugins:install', async (_event, args: unknown) =>
+    runWithPluginGitUserAct(async () => {
+      assertTeamAllowsUncatalogedPlugin()
+      await pluginService.whenReady()
+      const parsed = parsePluginInstallArgs(args)
+      const pluginsDir = getUserPluginsDir(pluginService.options.userDataPath)
+      const hostVersion = pluginService.options.hostVersion
+      const blockedPluginReason = (pluginKey: string): string | null => {
+        const block = pluginService.options.getPluginKillListEntry?.(pluginKey)
+        return block?.team ? null : (block?.reason ?? null)
+      }
+      const result =
+        parsed.kind === 'local-path'
+          ? await installPluginFromLocalPath({
+              pluginsDir,
+              sourcePath: parsed.path,
+              hostVersion,
+              blockedPluginReason
+            })
+          : await installPluginFromGit({
+              pluginsDir,
+              url: parsed.url,
+              ref: parsed.ref,
+              ...(parsed.expectedCommit ? { expectedCommit: parsed.expectedCommit } : {}),
+              hostVersion,
+              blockedPluginReason
+            })
+      if (result.ok) {
+        await pluginService.refresh()
+      }
+      return result
+    })
+  )
 
   ipc.handle('plugins:remove', async (_event, args: unknown) => {
     await pluginService.whenReady()

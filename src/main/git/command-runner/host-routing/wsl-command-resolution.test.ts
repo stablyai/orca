@@ -288,3 +288,25 @@ describe('native Windows Git long paths', () => {
     expect(resolveCommand('git', status, '/home/dev/repo').args).toEqual(status)
   })
 })
+
+it('pins explicit protocol and prompt guards after guest profile startup even when host values match', () => {
+  stubWin32Wsl()
+  const env = {
+    GIT_ALLOW_PROTOCOL: 'https:ssh',
+    GIT_TERMINAL_PROMPT: '0',
+    GCM_INTERACTIVE: 'never',
+    GIT_ASKPASS: '',
+    SSH_ASKPASS: ''
+  }
+  for (const [key, value] of Object.entries(env)) {
+    vi.stubEnv(key, value)
+  }
+  const command = resolveCommand('git', ['fetch'], undefined, 'Ubuntu', {
+    env,
+    useWslLoginShell: true,
+    captureLoginShellOutput: true
+  })
+  for (const key of Object.keys(env)) {
+    expect(command.captured?.command).toContain(`${key}=`)
+  }
+})

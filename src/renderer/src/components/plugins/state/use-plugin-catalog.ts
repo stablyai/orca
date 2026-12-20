@@ -1,3 +1,4 @@
+import { pluginCatalogGitCopy } from '../presentation/plugin-catalog-git-copy'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
   PluginMarketplaceHostInstallPreview,
@@ -107,13 +108,14 @@ export function usePluginCatalog({
         } catch (cause) {
           if (mountedRef.current && requestId === requestRef.current) {
             setError(
-              marketplaceError(
-                cause,
-                translate(
-                  'auto.components.settings.PluginMarketplaceBrowser.loadFailed',
-                  'Could not load catalog plugins.'
+              pluginCatalogGitCopy(cause, translate) ??
+                marketplaceError(
+                  cause,
+                  translate(
+                    'auto.components.settings.PluginMarketplaceBrowser.loadFailed',
+                    'Could not load catalog plugins.'
+                  )
                 )
-              )
             )
           }
           return null
@@ -166,13 +168,14 @@ export function usePluginCatalog({
     } catch (cause) {
       if (mountedRef.current) {
         setError(
-          marketplaceError(
-            cause,
-            t(
-              'auto.components.settings.PluginMarketplaceBrowser.refreshFailed',
-              "Couldn't refresh catalogs. Try again."
+          pluginCatalogGitCopy(cause, t) ??
+            marketplaceError(
+              cause,
+              t(
+                'auto.components.settings.PluginMarketplaceBrowser.refreshFailed',
+                "Couldn't refresh catalogs. Try again."
+              )
             )
-          )
         )
       }
     } finally {

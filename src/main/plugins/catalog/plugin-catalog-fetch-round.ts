@@ -1,6 +1,7 @@
+import { isCatalogWslUnavailable } from '../../../shared/plugins/catalog/plugin-catalog-git-error'
+import { withPluginGitRuntime } from '../installation/plugin-git-runtime'
 import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-fields'
-import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
-import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
+import { pluginGitBuffer } from '../installation/plugin-git-exec'
 import {
   gitSupportsBlobFetch,
   pluginGitUrlResolvesToHttps
@@ -19,9 +20,8 @@ const CATALOG_GIT_TIMEOUT_MS = 120_000
 export function catalogGitOptions(repository: string): {
   cwd: string
   timeout: number
-  env: NodeJS.ProcessEnv
 } {
-  return { cwd: repository, timeout: CATALOG_GIT_TIMEOUT_MS, env: offlineGitEnv() }
+  return { cwd: repository, timeout: CATALOG_GIT_TIMEOUT_MS }
 }
 // Keep each ls-tree argv well under the Windows command-line limit.
 export const LS_TREE_PATH_CHUNK_CHARS = 16 * 1024
@@ -36,7 +36,9 @@ const CATALOG_TAIL_FETCH_MAX_BYTES = 32 * 1024 * 1024
 
 /** Whether a catalog read of `url` can stay blobless and fetch single blobs later: HTTPS and Git 2.29+. */
 export async function pluginGitFetchesBlobsOnDemand(url: string): Promise<boolean> {
-  return (await gitSupportsBlobFetch()) && (await pluginGitUrlResolvesToHttps(url))
+  return withPluginGitRuntime(async () => {
+    return (await gitSupportsBlobFetch()) && (await pluginGitUrlResolvesToHttps(url))
+  })
 }
 
 /** A regular file's size and, when it fit the largest requested limit, its bytes; null when absent. */
@@ -82,7 +84,10 @@ export async function fetchCatalogRound(
   const unlisted = [...requests.keys()].filter((path) => !objects.has(path))
   try {
     await listCatalogObjects(repository, commit, unlisted, objects)
-  } catch {
+  } catch (error) {
+    if (isCatalogWslUnavailable(error)) {
+      throw error
+    }
     // Batched passes treat these as absent. Why not read them anyway: a sized listing records a blob the clone lacks as absent.
     for (const path of unlisted.filter((path) => !objects.has(path))) {
       files.set(path, null)
@@ -152,12 +157,15 @@ export async function fetchCatalogRound(
 /** Every blob path of the commit, counted from local trees; infinite when it cannot be listed. */
 async function countCommitBlobs(repository: string, commit: string): Promise<number> {
   try {
-    const listing = await gitExecFileAsyncBuffer(['ls-tree', '-r', '-z', '--name-only', commit], {
+    const listing = await pluginGitBuffer(['ls-tree', '-r', '-z', '--name-only', commit], {
       ...catalogGitOptions(repository),
       maxBuffer: 16 * 1024 * 1024
     })
     return listing.stdout.toString('utf8').split('\0').length - 1
-  } catch {
+  } catch (error) {
+    if (isCatalogWslUnavailable(error)) {
+      throw error
+    }
     return Infinity
   }
 }
@@ -226,7 +234,7 @@ async function listTreeBlobs(
   paths: string[],
   sized: boolean
 ): Promise<Map<string, { object: string; size?: number } | null>> {
-  const listing = await gitExecFileAsyncBuffer(
+  const listing = await pluginGitBuffer(
     ['ls-tree', ...(sized ? ['-l'] : []), '-z', commit, '--', ...paths],
     { ...catalogGitOptions(repository), maxBuffer: paths.length * 4 * 1024 }
   )
@@ -274,7 +282,10 @@ export async function listCatalogPaths(
     for (const [path, blob] of await listCatalogBlobs(repository, commit, paths)) {
       listed.set(path, blob)
     }
-  } catch {
+  } catch (error) {
+    if (isCatalogWslUnavailable(error)) {
+      throw error
+    }
     for (const path of paths) {
       failed.add(path)
     }
@@ -293,7 +304,7 @@ export async function readCatalogRound(
   }
   try {
     const objects = [...new Map(reads.map((read) => [read.object, read])).values()]
-    const batch = await gitExecFileAsyncBuffer(['cat-file', '--batch'], {
+    const batch = await pluginGitBuffer(['cat-file', '--batch'], {
       ...options,
       stdin: objects.map((read) => `${read.object}\n`).join(''),
       maxBuffer: objects.reduce((total, read) => total + read.size + 128, 0)
@@ -302,7 +313,10 @@ export async function readCatalogRound(
     for (const read of reads) {
       files.set(read.path, { size: read.size, bytes: contents.get(read.object) ?? null })
     }
-  } catch {
+  } catch (error) {
+    if (isCatalogWslUnavailable(error)) {
+      throw error
+    }
     for (const read of reads) {
       files.set(read.path, null)
       failed.add(read.path)

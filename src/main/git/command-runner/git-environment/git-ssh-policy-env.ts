@@ -24,6 +24,9 @@ export async function buildNetworkSshPolicyEnv(
   mode: GitSshPolicyMode
 }> {
   const promptEnv = promptGuardGitEnv(options.env)
+  if (process.platform === 'win32' || options.wslDistro) {
+    promptEnv.WSL_UTF8 = '1'
+  }
   if (promptEnv.GIT_SSH_COMMAND || promptEnv.GIT_SSH) {
     return { env: promptEnv, mode: 'explicit-env' }
   }

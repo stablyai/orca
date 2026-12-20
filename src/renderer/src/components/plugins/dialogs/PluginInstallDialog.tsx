@@ -1,3 +1,4 @@
+import { pluginCatalogGitCopy } from '../presentation/plugin-catalog-git-copy'
 import { useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { PluginHostInstallSource } from '../../../../../preload/api/plugins/plugin-host-api'
@@ -67,7 +68,7 @@ export function PluginInstallDialog({
       await onInstall(source)
     } catch (cause) {
       console.warn('[plugins] installation failed:', cause)
-      setError(pluginInstallErrorMessage(cause))
+      setError(pluginCatalogGitCopy(cause, t) ?? pluginInstallErrorMessage(cause))
       // Why: a retry checks the repository again instead of reusing a possibly moved commit.
       setResolvedGit(null)
     } finally {
@@ -86,14 +87,21 @@ export function PluginInstallDialog({
       if (resolution.ok) {
         setResolvedGit(resolution)
       } else {
-        setError(pluginGitResolutionErrorMessage(resolution))
+        setError(
+          (resolution.reason === 'unreachable'
+            ? pluginCatalogGitCopy(resolution.error, t)
+            : undefined) ?? pluginGitResolutionErrorMessage(resolution)
+        )
       }
     } catch (cause) {
       if (version !== gitInputVersion.current) {
         return
       }
       console.warn('[plugins] Git source resolution failed:', cause)
-      setError(pluginGitResolutionErrorMessage({ ok: false, reason: 'unreachable', error: '' }))
+      setError(
+        pluginCatalogGitCopy(cause, t) ??
+          pluginGitResolutionErrorMessage({ ok: false, reason: 'unreachable', error: '' })
+      )
     } finally {
       setBusy(null)
     }

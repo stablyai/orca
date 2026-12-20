@@ -1,3 +1,4 @@
+import { runWithPluginGitUserAct } from '../../plugins/installation/plugin-git-runtime'
 import {
   installCatalogReleaseWithApproval,
   readPreviewAccessGrowth
@@ -116,55 +117,65 @@ export function registerPluginMarketplaceHandlers(
     await ensureOfficialSeed(listMarketplaceSchema.parse(args).waitForRefresh === true)
     return services.marketplace.listSources()
   })
-  ipc.handle('plugins:addMarketplace', async (_event, args: unknown) => {
-    const source = pluginMarketplaceGitSourceSchema.parse(args)
-    return services.marketplace.addSource(source)
-  })
+  ipc.handle('plugins:addMarketplace', async (_event, args: unknown) =>
+    runWithPluginGitUserAct(async () => {
+      const source = pluginMarketplaceGitSourceSchema.parse(args)
+      return services.marketplace.addSource(source)
+    })
+  )
   ipc.handle('plugins:removeMarketplace', async (_event, args: unknown) => {
     const { sourceId } = removeMarketplaceSchema.parse(args)
     await services.marketplace.removeSource(sourceId)
     return services.marketplace.listSources()
   })
-  ipc.handle('plugins:refreshMarketplaces', async (_event, args: unknown) => {
-    const { sourceId } = refreshMarketplaceSchema.parse(args ?? {})
-    return sourceId
-      ? [await services.marketplace.refreshSource(sourceId)]
-      : services.marketplace.refreshAll()
-  })
+  ipc.handle('plugins:refreshMarketplaces', async (_event, args: unknown) =>
+    runWithPluginGitUserAct(async () => {
+      const { sourceId } = refreshMarketplaceSchema.parse(args ?? {})
+      return sourceId
+        ? [await services.marketplace.refreshSource(sourceId)]
+        : services.marketplace.refreshAll()
+    })
+  )
   ipc.handle('plugins:listMarketplacePlugins', async (_event, args: unknown) => {
     await ensureOfficialSeed(listMarketplaceSchema.parse(args).waitForRefresh === true)
     return (await services.marketplace.listPlugins()).map(pluginViewListing)
   })
-  ipc.handle('plugins:previewMarketplacePlugin', async (_event, args: unknown) => {
-    const parsed = marketplacePluginSchema.parse(args)
-    return services.installer.preview(parsed.marketplaceSourceId, parsed.pluginKey)
-  })
-  ipc.handle('plugins:installMarketplacePlugin', async (_event, args: unknown) => {
-    const { enableIfData, expectedFingerprint, fromInstallLink, ...identity } =
-      installMarketplacePluginSchema.parse(args)
-    return installCatalogReleaseWithApproval({
-      pluginKey: identity.pluginKey,
-      pluginService,
-      install: () =>
-        services.installer.install(identity, {
-          trigger: fromInstallLink ? 'deep_link' : 'catalog'
-        }),
-      approve: approveConsent,
-      ...(enableIfData ? { enableIfData: { expectedFingerprint } } : {})
+  ipc.handle('plugins:previewMarketplacePlugin', async (_event, args: unknown) =>
+    runWithPluginGitUserAct(async () => {
+      const parsed = marketplacePluginSchema.parse(args)
+      return services.installer.preview(parsed.marketplaceSourceId, parsed.pluginKey)
     })
-  })
-  ipc.handle('plugins:previewMarketplaceUpdate', async (_event, args: unknown) => {
-    const { pluginKey } = installedPluginSchema.parse(args)
-    // Why refresh: when the cache offers nothing newer, the review is the user checking for
-    // updates, and a stale catalog would offer the installed version back ("2.3.1 → 2.3.1").
-    await refreshInstalledPluginCatalog(services, pluginKey)
-    const preview = await services.installer.previewInstalledUpdate(pluginKey)
-    const installed = pluginService.findValidPlugin(pluginKey)
-    if (!installed) {
-      return preview
-    }
-    return { ...preview, accessGrowth: await readPreviewAccessGrowth(installed, preview) }
-  })
+  )
+  ipc.handle('plugins:installMarketplacePlugin', async (_event, args: unknown) =>
+    runWithPluginGitUserAct(async () => {
+      const { enableIfData, expectedFingerprint, fromInstallLink, ...identity } =
+        installMarketplacePluginSchema.parse(args)
+      return installCatalogReleaseWithApproval({
+        pluginKey: identity.pluginKey,
+        pluginService,
+        install: () =>
+          services.installer.install(identity, {
+            trigger: fromInstallLink ? 'deep_link' : 'catalog'
+          }),
+        approve: approveConsent,
+        ...(enableIfData ? { enableIfData: { expectedFingerprint } } : {})
+      })
+    })
+  )
+  ipc.handle('plugins:previewMarketplaceUpdate', async (_event, args: unknown) =>
+    runWithPluginGitUserAct(async () => {
+      const { pluginKey } = installedPluginSchema.parse(args)
+      // Why refresh: when the cache offers nothing newer, the review is the user checking for
+      // updates, and a stale catalog would offer the installed version back ("2.3.1 → 2.3.1").
+      await refreshInstalledPluginCatalog(services, pluginKey)
+      const preview = await services.installer.previewInstalledUpdate(pluginKey)
+      const installed = pluginService.findValidPlugin(pluginKey)
+      if (!installed) {
+        return preview
+      }
+      return { ...preview, accessGrowth: await readPreviewAccessGrowth(installed, preview) }
+    })
+  )
   ipc.handle('plugins:getRollbackVersion', (_event, args: unknown) => {
     const { pluginKey } = installedPluginSchema.parse(args)
     return services.installer.rollbackVersion(pluginKey)

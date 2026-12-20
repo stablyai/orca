@@ -35765,7 +35765,8 @@
     "reviewWorktreeLinks": "O Orca pausa os terminais deste projeto, reinicia e o reabre em {{drivePath}}. Abas, terminais com histórico, chats e configurações são mantidos."
   },
   "plugins": {
-    "catalogWindowsGitMissing": "O Orca não encontra o Git no Windows. Ter o Git apenas no WSL não basta. Instale o Git para Windows ou adicione o Git ao PATH do Windows; depois, reinicie o Orca e atualize.",
+    "catalogWindowsGitMissing": "Instale o Git para Windows ou o Git na sua distribuição WSL e atualize a lista.",
+    "catalogWslUnavailable": "Inicie a distribuição WSL e atualize a lista ou instale o Git para Windows.",
     "catalogGitMissing": "O Orca não encontra o Git. Instale o Git neste computador ou adicione-o ao PATH; depois, reinicie o Orca e atualize.",
     "blockedByTeam": "Bloqueado pela sua equipe.",
     "requiredFailures": {

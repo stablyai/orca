@@ -128,6 +128,7 @@ export function resolveGitCommandWithoutProbe(
   return resolveCommand('git', wslGitArgs(args, options), options.cwd, options.wslDistro, {
     useWslLoginShell: Boolean(options.wslDistro),
     captureLoginShellOutput,
+    preserveStdin: options.stdin !== undefined,
     env: options.env,
     terminationBarrier: Boolean(options.terminationBarrier)
   })

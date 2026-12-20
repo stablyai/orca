@@ -1,3 +1,4 @@
+import { isCatalogWslUnavailable } from '../../../shared/plugins/catalog/plugin-catalog-git-error'
 import {
   OFFICIAL_MARKETPLACE_GIT_SOURCE,
   isMarketplaceListingSupported,
@@ -19,6 +20,8 @@ import type {
 } from '../../../shared/plugins/catalog/plugin-kill-list'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import {
+  type MarketplaceFetcher,
+  officialSeedTarget,
   cacheValidatedMarketplace,
   pruneMarketplaceImageCache,
   readMarketplaceSnapshots,
@@ -30,22 +33,14 @@ import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-c
 import { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
 import { pluginMarketplaceErrorMessage } from './plugin-marketplace-error-message'
 import { rethrowMissingCatalogGit } from './plugin-marketplace-git-missing'
-import { sharedSourceRefresh } from './plugin-marketplace-shared-refresh'
+import { coalescedSourceRefresh, sharedSourceRefresh } from './plugin-marketplace-shared-refresh'
 import {
   pluginMarketplaceListing,
   pluginMarketplaceSourceState,
   type PluginMarketplaceListing,
   type PluginMarketplaceSourceState
 } from './plugin-marketplace-projection'
-export type {
-  PluginMarketplaceListing,
-  PluginMarketplaceSourceState
-} from './plugin-marketplace-projection'
-
-type MarketplaceFetcher = (
-  source: PluginMarketplaceRegisteredSource,
-  cachedSnapshot?: PluginMarketplaceCachedSnapshot | null
-) => Promise<PluginMarketplaceFetchResult>
+export type { PluginMarketplaceListing, PluginMarketplaceSourceState }
 
 export class PluginMarketplaceService {
   private readonly store: PluginMarketplaceStore
@@ -55,7 +50,6 @@ export class PluginMarketplaceService {
   ) => (PluginKillListEntry & PluginBlockNotice) | null
   private readonly hostVersion: string | null
   private readonly imageCache: PluginImageCache | null
-  private readonly inFlightRefreshes = new Map<string, Promise<PluginMarketplaceSourceState>>()
   private readonly sourceErrors = new Map<string, string>()
   private officialSeedPromise: Promise<PluginMarketplaceSourceState> | null = null
   private officialSeedRequested = false
@@ -171,12 +165,17 @@ export class PluginMarketplaceService {
     if (!this.officialSeedPromise) {
       const seed = this.performOfficialSeed()
       this.officialSeedPromise = seed
-      void seed.catch(() => {
+      const clear = () => {
         if (this.officialSeedPromise === seed) {
           // Store/full-list failures must permit later seeding attempts.
           this.officialSeedPromise = null
         }
-      })
+      }
+      void seed.then((state) => {
+        if (isCatalogWslUnavailable(state.error)) {
+          clear()
+        }
+      }, clear)
     }
     return this.officialSeedPromise
   }
@@ -188,25 +187,14 @@ export class PluginMarketplaceService {
       : Promise.resolve()
   }
 
-  async refreshSource(sourceId: string): Promise<PluginMarketplaceSourceState> {
-    const inFlight = this.inFlightRefreshes.get(sourceId)
-    if (inFlight) {
-      return inFlight
-    }
-    const refresh = this.performRefresh(sourceId).finally(() => {
-      if (this.inFlightRefreshes.get(sourceId) === refresh) {
-        this.inFlightRefreshes.delete(sourceId)
-      }
-    })
-    this.inFlightRefreshes.set(sourceId, refresh)
-    return refresh
-  }
+  readonly refreshSource = coalescedSourceRefresh((sourceId) => this.performRefresh(sourceId))
 
   /** See sharedSourceRefresh: one update review's previews share one catalog fetch. */
   readonly refreshSourceShared = sharedSourceRefresh((sourceId) => this.refreshSource(sourceId))
 
   async refreshAll(): Promise<PluginMarketplaceSourceState[]> {
     await this.waitForOfficialSeed()
+    await this.communitySeed.retryDeferred(() => this.seedCommunitySource())
     const sources = await this.teamPolicy.list(this.store)
     return Promise.all(sources.map((source) => this.refreshSource(source.id)))
   }
@@ -283,11 +271,7 @@ export class PluginMarketplaceService {
   }
 
   private async performOfficialSeed(): Promise<PluginMarketplaceSourceState> {
-    const sources = await this.store.listSources()
-    const existing = sources.find(({ source }) => this.teamPolicy.isDefaultOfficialSource(source))
-    const source =
-      existing ?? (await this.store.addSource(OFFICIAL_MARKETPLACE_GIT_SOURCE, Date.now()))
-    const snapshot = await this.store.readSnapshot(source.id).catch(() => null)
+    const { source, snapshot } = await officialSeedTarget(this.store, this.teamPolicy)
     if (snapshot) {
       return pluginMarketplaceSourceState(source, snapshot, undefined, this.teamPolicy)
     }

@@ -1,3 +1,4 @@
+import { withPluginGitRuntime } from '../installation/plugin-git-runtime'
 import { tmpdir } from 'node:os'
 import type { PluginMarketplace } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { PLUGIN_IMAGE_MIME } from '../../../shared/plugins/images/plugin-image-format'
@@ -216,61 +217,63 @@ async function readCatalogCommitBlobs(
   commit: string,
   limits: ReadonlyMap<string, number>
 ): Promise<Map<string, Buffer | null> | null> {
-  if (!(await pluginGitFetchesBlobsOnDemand(url))) {
-    return null
-  }
-  const paths = [...limits.keys()]
-  let maxDownloadBytes = CATALOG_TREES_MAX_BYTES
-  for (const limit of limits.values()) {
-    maxDownloadBytes += limit
-  }
-  const read = readPluginGitCommit(
-    { url, ref: commit, workingDirectory: tmpdir(), maxDownloadBytes, blobless: true },
-    async (repository, resolved, blobFetcher) => {
-      // Why none, not a fallback: a host refusing the filter or blob fetches, or ignoring the filter,
-      // keeps doing so, and one image never justifies downloading the whole catalog, again after each eviction.
-      if (!blobFetcher) {
-        return null
-      }
-      const objects = await listCatalogObjects(repository, resolved, paths)
-      const refused = await blobFetcher
-        .fetchObjects([...objects.values()].filter((object) => object !== null))
-        .then(
-          // Why: blobs already here mean the host ignored the filter and sent the whole catalog.
-          (local) => local > 0,
-          (error: unknown) => {
-            if (error instanceof PluginGitFullDownloadRequired) {
-              return true
-            }
-            throw error
-          }
-        )
-      if (refused) {
-        return null
-      }
-      const reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[] = []
-      for (const [path, blob] of await listCatalogBlobs(repository, resolved, paths)) {
-        if (blob && blob.size <= limits.get(path)!) {
-          reads.push({ kind: 'blob', path, ...blob, executable: false })
+  return withPluginGitRuntime(async () => {
+    if (!(await pluginGitFetchesBlobsOnDemand(url))) {
+      return null
+    }
+    const paths = [...limits.keys()]
+    let maxDownloadBytes = CATALOG_TREES_MAX_BYTES
+    for (const limit of limits.values()) {
+      maxDownloadBytes += limit
+    }
+    const read = readPluginGitCommit(
+      { url, ref: commit, workingDirectory: tmpdir(), maxDownloadBytes, blobless: true },
+      async (repository, resolved, blobFetcher) => {
+        // Why none, not a fallback: a host refusing the filter or blob fetches, or ignoring the filter,
+        // keeps doing so, and one image never justifies downloading the whole catalog, again after each eviction.
+        if (!blobFetcher) {
+          return null
         }
+        const objects = await listCatalogObjects(repository, resolved, paths)
+        const refused = await blobFetcher
+          .fetchObjects([...objects.values()].filter((object) => object !== null))
+          .then(
+            // Why: blobs already here mean the host ignored the filter and sent the whole catalog.
+            (local) => local > 0,
+            (error: unknown) => {
+              if (error instanceof PluginGitFullDownloadRequired) {
+                return true
+              }
+              throw error
+            }
+          )
+        if (refused) {
+          return null
+        }
+        const reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[] = []
+        for (const [path, blob] of await listCatalogBlobs(repository, resolved, paths)) {
+          if (blob && blob.size <= limits.get(path)!) {
+            reads.push({ kind: 'blob', path, ...blob, executable: false })
+          }
+        }
+        const files = new Map<string, CatalogFile>()
+        const failed = new Set<string>()
+        await readCatalogRound(repository, reads, files, failed)
+        if (failed.size > 0) {
+          throw new Error('could not read catalog images from Git')
+        }
+        return new Map(paths.map((path) => [path, files.get(path)?.bytes ?? null]))
       }
-      const files = new Map<string, CatalogFile>()
-      const failed = new Set<string>()
-      await readCatalogRound(repository, reads, files, failed)
-      if (failed.size > 0) {
-        throw new Error('could not read catalog images from Git')
+    )
+    // Why none: this commit's download never shrinks, so it would overrun the cap on every retry.
+    return read.then(
+      ({ value }) => value,
+      (error: unknown) => {
+        if (error instanceof Error && error.message === PLUGIN_GIT_DOWNLOAD_TOO_LARGE) {
+          return null
+        }
+        throw error
       }
-      return new Map(paths.map((path) => [path, files.get(path)?.bytes ?? null]))
-    }
-  )
-  // Why none: this commit's download never shrinks, so it would overrun the cap on every retry.
-  return read.then(
-    ({ value }) => value,
-    (error: unknown) => {
-      if (error instanceof Error && error.message === PLUGIN_GIT_DOWNLOAD_TOO_LARGE) {
-        return null
-      }
-      throw error
-    }
-  )
+    )
+  })
 }

@@ -35080,7 +35080,8 @@
     }
   },
   "plugins": {
-    "catalogWindowsGitMissing": "Orca가 Windows에서 Git을 찾을 수 없습니다. WSL에만 있는 Git으로는 작동하지 않습니다. Git for Windows를 설치하거나 Windows PATH에 Git을 추가한 다음 Orca를 다시 시작하고 새로고침하세요.",
+    "catalogWindowsGitMissing": "Git for Windows를 설치하거나 WSL 배포판에 Git을 설치한 후 새로 고침하세요.",
+    "catalogWslUnavailable": "WSL 배포판을 시작하고 새로 고침하거나 Git for Windows를 설치하세요.",
     "catalogGitMissing": "Orca가 Git을 찾을 수 없습니다. 이 컴퓨터에 Git을 설치하거나 PATH에 추가한 다음 Orca를 다시 시작하고 새로고침하세요.",
     "blockedByTeam": "팀에서 차단했습니다.",
     "requiredFailures": {

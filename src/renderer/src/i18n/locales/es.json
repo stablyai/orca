@@ -35727,7 +35727,8 @@
     }
   },
   "plugins": {
-    "catalogWindowsGitMissing": "Orca no encuentra Git en Windows. Tener Git solo en WSL no basta. Instala Git para Windows o añade Git al PATH de Windows; luego reinicia Orca y actualiza.",
+    "catalogWindowsGitMissing": "Instala Git para Windows o Git en tu distribución de WSL y actualiza la lista.",
+    "catalogWslUnavailable": "Inicia tu distribución de WSL y actualiza la lista o instala Git para Windows.",
     "catalogGitMissing": "Orca no encuentra Git. Instala Git en este equipo o añádelo al PATH; luego reinicia Orca y actualiza.",
     "blockedByTeam": "Bloqueado por tu equipo.",
     "requiredFailures": {

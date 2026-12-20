@@ -1,3 +1,5 @@
+import { isCatalogWslUnavailable } from '../../../shared/plugins/catalog/plugin-catalog-git-error'
+import { isPluginGitUserAct } from '../installation/plugin-git-runtime'
 import type { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
@@ -11,6 +13,39 @@ const SHARED_REFRESH_WINDOW_MS = 10_000
 const UPDATE_PREVIEW_REFRESH_WAIT_MS = 15_000
 
 type SourceRefresh = (sourceId: string) => Promise<PluginMarketplaceSourceState>
+
+export function coalescedSourceRefresh(refresh: SourceRefresh): SourceRefresh {
+  const pending = new Map<
+    string,
+    { userAct: boolean; result: Promise<PluginMarketplaceSourceState> }
+  >()
+  return (id) => {
+    const current = pending.get(id)
+    const userAct = isPluginGitUserAct()
+    if (current && (!userAct || current.userAct)) {
+      return current.result
+    }
+    // A click may wake WSL after a passive refresh was refused, even over a cached snapshot.
+    const started = current
+      ? current.result.then(
+          (state) => (isCatalogWslUnavailable(state.error) ? refresh(id) : state),
+          (error: unknown) => {
+            if (!isCatalogWslUnavailable(error)) {
+              throw error
+            }
+            return refresh(id)
+          }
+        )
+      : refresh(id)
+    const result = started.finally(() => {
+      if (pending.get(id)?.result === result) {
+        pending.delete(id)
+      }
+    })
+    pending.set(id, { userAct, result })
+    return result
+  }
+}
 
 export type SharedSourceRefresh = ((
   sourceId: string,

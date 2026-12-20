@@ -1,7 +1,7 @@
 import { withGitSpan } from '../../observability/instrumentation'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
 import type { GitBufferExecOptions } from './git-exec-options'
-import { execFileCapture } from './process-capture/exec-file-capture'
+import { execFileCapture, execFileCaptureToTermination } from './process-capture/exec-file-capture'
 import {
   pendingWslDirectGitReadEnvironment,
   resolveGitCommand
@@ -26,7 +26,9 @@ async function gitExecFileAsyncBufferInSpan(
 ): Promise<{ stdout: Buffer }> {
   const meta = { args, cwd: options.cwd, admissionTier: options.admissionTier }
   return withGitSpan(meta, async (span) => {
-    const checkoutRoutingReady = pendingWslDriveCheckoutGitRouting(args, options)
+    const checkoutRoutingReady = options.skipWslDriveCheckoutProbe
+      ? null
+      : pendingWslDriveCheckoutGitRouting(args, options)
     if (checkoutRoutingReady) {
       await checkoutRoutingReady
     }
@@ -66,13 +68,16 @@ async function gitExecFileAsyncBufferInSpan(
       termination = new Promise<void>((resolve) => {
         reportTerminated = resolve
       })
-      const { stdout } = await execFileCapture(resolved.binary, resolved.args, {
+      const capture = {
         cwd: resolved.cwd,
         ownedPosixGroup: process.platform !== 'win32' && !resolved.wsl,
-        encoding: 'buffer',
+        encoding: 'buffer' as const,
         signal: options.signal,
         stdin: options.stdin,
-        maxBuffer: options.maxBuffer,
+        maxBuffer:
+          resolved.captured && options.maxBuffer !== undefined
+            ? options.maxBuffer + 64 * 1024
+            : options.maxBuffer,
         timeout: timeoutMs,
         env: baseGitProcessEnv(options.env),
         admissionTier: options.admissionTier,
@@ -83,11 +88,25 @@ async function gitExecFileAsyncBufferInSpan(
         ...(timeoutMs === undefined
           ? {}
           : { createTimeoutError: () => new GitCommandTimeoutError(timeoutMs) })
-      })
+      }
+      const { stdout } = await (options.terminationBarrier
+        ? execFileCaptureToTermination(
+            resolved.binary,
+            resolved.args,
+            capture,
+            resolved.termination
+          )
+        : execFileCapture(resolved.binary, resolved.args, capture))
       if (!Buffer.isBuffer(stdout)) {
         throw new Error('Git buffer capture returned text instead of bytes')
       }
-      return { stdout: readCapturedGitBuffer(stdout, resolved) }
+      const payload = readCapturedGitBuffer(stdout, resolved)
+      if (options.maxBuffer !== undefined && payload.length > options.maxBuffer) {
+        throw Object.assign(new Error('stdout maxBuffer length exceeded'), {
+          code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+        })
+      }
+      return { stdout: payload }
     } finally {
       releaseGitAdmissionAfter(termination, grant)
     }

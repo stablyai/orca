@@ -61,7 +61,9 @@ async function gitExecFileAsyncUnlocked(
       if (options.allowTruncatedOutput && !options.terminationBarrier) {
         throw new Error('allowTruncatedOutput requires terminationBarrier.')
       }
-      const checkoutRoutingReady = pendingWslDriveCheckoutGitRouting(args, options)
+      const checkoutRoutingReady = options.skipWslDriveCheckoutProbe
+        ? null
+        : pendingWslDriveCheckoutGitRouting(args, options)
       if (checkoutRoutingReady) {
         await checkoutRoutingReady
       }

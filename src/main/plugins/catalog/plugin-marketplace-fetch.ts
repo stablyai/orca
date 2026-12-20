@@ -1,3 +1,4 @@
+import { withPluginGitRuntime } from '../installation/plugin-git-runtime'
 import { tmpdir } from 'node:os'
 import {
   PLUGIN_MARKETPLACE_FILENAME,
@@ -11,7 +12,7 @@ import {
 } from '../../../shared/plugins/catalog/plugin-catalog'
 import { formatPluginSchemaIssues } from '../../../shared/plugins/manifest/plugin-schema-issues'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
+import { pluginGitBuffer } from '../installation/plugin-git-exec'
 import { isMaxBufferOverflowError } from '../../git/command-runner/process-capture/max-buffer-overflow'
 import {
   createCatalogBufferMemo,
@@ -75,46 +76,49 @@ export async function fetchPluginMarketplace(
   source: PluginMarketplaceRegisteredSource,
   options: FetchPluginMarketplaceOptions = {}
 ): Promise<PluginMarketplaceFetchResult> {
-  const { url } = source.source
-  const cached = options.cachedSnapshot
-  if (cached?.schemaVersion === 2) {
-    const remoteCommit = await resolvePluginGitRefCommit({ url, ref: source.source.ref })
-    const read = catalogLoadsImagesOnDemand(url, cached.marketplaceCommit)
-    if (
-      remoteCommit === cached.marketplaceCommit &&
-      // A blobless catalog's uncached images load when shown, so they need no new read.
-      (read === true ||
-        (await allSnapshotImagesCached(cached.marketplace, options.imageCache ?? null)) ||
-        (read === undefined && (await pluginGitFetchesBlobsOnDemand(url))))
-    ) {
-      return { marketplaceCommit: cached.marketplaceCommit, marketplace: cached.marketplace }
+  return withPluginGitRuntime(async () => {
+    const { url } = source.source
+    const cached = options.cachedSnapshot
+    if (cached?.schemaVersion === 2) {
+      const remoteCommit = await resolvePluginGitRefCommit({ url, ref: source.source.ref })
+      const read = catalogLoadsImagesOnDemand(url, cached.marketplaceCommit)
+      if (
+        remoteCommit === cached.marketplaceCommit &&
+        // A blobless catalog's uncached images load when shown, so they need no new read.
+        (read === true ||
+          (await allSnapshotImagesCached(cached.marketplace, options.imageCache ?? null)) ||
+          (read === undefined && (await pluginGitFetchesBlobsOnDemand(url))))
+      ) {
+        return { marketplaceCommit: cached.marketplaceCommit, marketplace: cached.marketplace }
+      }
     }
-  }
-  let readBlobless = false
-  const { commit, value } = await readPluginGitCommit(
-    {
-      url,
-      ref: source.source.ref,
-      workingDirectory: tmpdir(),
-      maxDownloadBytes: MARKETPLACE_DOWNLOAD_MAX_BYTES,
-      // Why: preview assets dominate catalog repositories; only the blobs extraction reads are fetched.
-      // SSH, also when an insteadOf rewrite leads there, keeps one download: each blob round opens a
-      // connection, and a touch key or confirming agent prompts for every one.
-      blobless: !catalogsWithoutSingleImages.has(url) && (await pluginGitFetchesBlobsOnDemand(url))
-    },
-    (repository, commit, blobFetcher) => {
-      readBlobless = blobFetcher !== undefined
-      return readMarketplaceAtCommit(
-        repository,
-        commit,
+    let readBlobless = false
+    const { commit, value } = await readPluginGitCommit(
+      {
         url,
-        blobFetcher,
-        options.imageCache ?? null
-      )
-    }
-  )
-  catalogReads.set(url, { commit, blobless: readBlobless })
-  return { marketplaceCommit: commit, marketplace: value.marketplace, images: value.images }
+        ref: source.source.ref,
+        workingDirectory: tmpdir(),
+        maxDownloadBytes: MARKETPLACE_DOWNLOAD_MAX_BYTES,
+        // Why: preview assets dominate catalog repositories; only the blobs extraction reads are fetched.
+        // SSH, also when an insteadOf rewrite leads there, keeps one download: each blob round opens a
+        // connection, and a touch key or confirming agent prompts for every one.
+        blobless:
+          !catalogsWithoutSingleImages.has(url) && (await pluginGitFetchesBlobsOnDemand(url))
+      },
+      (repository, commit, blobFetcher) => {
+        readBlobless = blobFetcher !== undefined
+        return readMarketplaceAtCommit(
+          repository,
+          commit,
+          url,
+          blobFetcher,
+          options.imageCache ?? null
+        )
+      }
+    )
+    catalogReads.set(url, { commit, blobless: readBlobless })
+    return { marketplaceCommit: commit, marketplace: value.marketplace, images: value.images }
+  })
 }
 
 /** Reads only the catalog index blobs, so the rest of the repository is never written out.
@@ -136,7 +140,7 @@ async function readMarketplaceAtCommit(
     throw new Error(`${PLUGIN_MARKETPLACE_FILENAME} not found`)
   }
   await blobFetcher?.fetchObjects([object])
-  const bytes = await gitExecFileAsyncBuffer(['cat-file', 'blob', object], {
+  const bytes = await pluginGitBuffer(['cat-file', 'blob', object], {
     ...options,
     maxBuffer: MARKETPLACE_INDEX_MAX_BYTES
   }).catch((error: unknown) => {

@@ -23,62 +23,12 @@ import { translateUncArgForWsl } from './wsl-path-translation'
 import { wslGuestShellPaths } from '../../../wsl/filesystem/wsl-guest-drive-path'
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
 import { noteWslDistroLaunched } from '../../../wsl/discovery/wsl-background-distro-gate'
-import { OFFLINE_GIT_ENV, PATHSPEC_MODE_RESET_GIT_ENV } from '../git-environment/git-process-env'
-
-const WSL_GIT_ZERO_RESET_ENV_KEYS = [
-  'GIT_OPTIONAL_LOCKS',
-  ...Object.keys(PATHSPEC_MODE_RESET_GIT_ENV)
-]
-const WSL_GIT_ZERO_RESET_ENV_KEY_SET: ReadonlySet<string> = new Set(WSL_GIT_ZERO_RESET_ENV_KEYS)
-
-const WSL_CHECKPOINT_ENV_KEYS = [
-  ...WSL_GIT_ZERO_RESET_ENV_KEYS,
-  'GIT_INDEX_FILE',
-  'GIT_AUTHOR_NAME',
-  'GIT_AUTHOR_EMAIL',
-  'GIT_COMMITTER_NAME',
-  'GIT_COMMITTER_EMAIL'
-] as const
-
-/** Git settings direct WSL reads pass on the command line, so they need no login shell to reach the distro. */
-export const WSL_DIRECT_GIT_FORWARDED_ENV: readonly string[] = [
-  ...WSL_CHECKPOINT_ENV_KEYS,
-  ...Object.keys(OFFLINE_GIT_ENV)
-]
-
-const OFFLINE_GIT_ENV_VALUES: Readonly<Record<string, string>> = OFFLINE_GIT_ENV
-
-function wslGitForwardedEnvValue(key: string, env: NodeJS.ProcessEnv | undefined): string | null {
-  const value = env?.[key]
-  if (value === undefined) {
-    return null
-  }
-  if (
-    value !== process.env[key] ||
-    // Forward explicit `'0'` resets even when the host matches so WSL guest profiles cannot override them.
-    (value === '0' && WSL_GIT_ZERO_RESET_ENV_KEY_SET.has(key)) ||
-    (Object.hasOwn(OFFLINE_GIT_ENV_VALUES, key) && value === OFFLINE_GIT_ENV_VALUES[key])
-  ) {
-    return value
-  }
-  return null
-}
-
-// Forward caller-supplied Git overrides and explicit `'0'` resets into WSL without leaking non-zero host defaults.
-// The offline pins go in the command too, so a login profile cannot re-enable lazy fetches.
-function wslGitCheckpointEnvPrefix(env: NodeJS.ProcessEnv | undefined): string {
-  if (!env) {
-    return ''
-  }
-  let prefix = ''
-  for (const key of WSL_DIRECT_GIT_FORWARDED_ENV) {
-    const value = wslGitForwardedEnvValue(key, env)
-    if (value !== null) {
-      prefix += `${key}=${quotePosixShell(value)} `
-    }
-  }
-  return prefix
-}
+import {
+  WSL_DIRECT_GIT_FORWARDED_ENV,
+  wslGitForwardedEnvValue,
+  wslGitCheckpointEnvPrefix
+} from './wsl-git-forwarded-env'
+export { WSL_DIRECT_GIT_FORWARDED_ENV } from './wsl-git-forwarded-env'
 
 // Carry Git locale pins in the WSL command; these assignment values are shell-safe.
 const GIT_OUTPUT_LOCALE_SHELL_PREFIX = Object.entries(UNTRANSLATED_GIT_OUTPUT_ENV)
@@ -149,6 +99,7 @@ export function resolveCommand(
     literalArgIndices?: readonly number[]
     useWslLoginShell?: boolean
     captureLoginShellOutput?: boolean
+    preserveStdin?: boolean
     wslGitReadEnvironment?: WslGitReadEnvironment
     env?: NodeJS.ProcessEnv
     terminationBarrier?: boolean
@@ -270,11 +221,17 @@ export function resolveCommand(
   if (options.useWslLoginShell) {
     // Fence only buffered reads: login rc output contaminates stdout, but markers would corrupt streaming records.
     if (options.captureLoginShellOutput) {
-      const captured = buildWslCapturedLoginShellCommand(shellCmd)
+      // Keep batch input off login profiles' stdin until Git starts.
+      const captured = buildWslCapturedLoginShellCommand(
+        options.preserveStdin ? `${shellCmd} <&3 3<&-` : shellCmd
+      )
+      const shell = options.preserveStdin
+        ? ['sh', '-c', 'exec sh -lc "$1" 3<&0 </dev/null', 'orca-git', captured.command]
+        : ['sh', '-lc', captured.command]
       return withWslProcessGroupTermination(
         {
           ...base,
-          args: buildWslExecArgs(wsl.distro, ['sh', '-lc', captured.command]),
+          args: buildWslExecArgs(wsl.distro, shell),
           wslMode: 'login-shell',
           captured
         },

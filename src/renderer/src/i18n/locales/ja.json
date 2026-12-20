@@ -30920,7 +30920,8 @@
     "terminalUnverifiable": "WSL ディストリビューション {{distro}} が実行中か確認できなかったため、Orca はこのターミナルを起動しませんでした。ディストリビューションを起動してから、もう一度お試しください。"
   },
   "plugins": {
-    "catalogWindowsGitMissing": "Windows 上で Git が見つかりません。WSL 内の Git だけでは動作しません。Git for Windows をインストールするか、Windows の PATH に Git を追加してから、Orca を再起動して更新してください。",
+    "catalogWindowsGitMissing": "Git for Windows または WSL ディストリビューションに Git をインストールし、更新してください。",
+    "catalogWslUnavailable": "WSL ディストリビューションを起動して更新するか、Git for Windows をインストールしてください。",
     "catalogGitMissing": "Git が見つかりません。このコンピュータに Git をインストールするか PATH に追加してから、Orca を再起動して更新してください。",
     "blockedByTeam": "チームによってブロックされています。",
     "requiredFailures": {

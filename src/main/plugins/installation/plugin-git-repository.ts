@@ -1,4 +1,16 @@
-import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
+import { runPluginGit, mainProcessGitBytes, removePluginGitTemp } from './plugin-git-exec'
+export {
+  runPluginGit,
+  abortPluginGitForShutdown,
+  pluginGitAllowedProtocols
+} from './plugin-git-exec'
+import {
+  pluginGitRuntime,
+  withPluginGitRuntime,
+  withPluginGitRepository
+} from './plugin-git-runtime'
+import { resolveWslGuestPath } from '../../wsl/filesystem/wsl-guest-drive-path'
+import { mkdir, mkdtemp, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -15,74 +27,16 @@ import {
   pluginGitSupportsBlobFetch
 } from '../../../shared/plugins/installation/plugin-git-arguments'
 import { isSafePluginGitRef } from '../../../shared/plugins/installation/plugin-git-install-input'
-import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
-import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
 import { MAX_PLUGIN_TOTAL_BYTES } from '../artifacts/plugin-content-hash'
-import {
-  materializePluginGitTree,
-  type PluginGitBytesRunner,
-  type PluginGitObjectFetcher
-} from './plugin-git-tree'
+import { materializePluginGitTree, type PluginGitObjectFetcher } from './plugin-git-tree'
 import { directoryBytes } from './plugin-git-directory-bytes'
 import { PLUGIN_GIT_CLONE_TEMP_PREFIX } from './plugin-git-temp-sweep'
 
-const PLUGIN_GIT_TIMEOUT_MS = 120_000
 // Why headroom over the tree cap: a depth-1 pack of incompressible files carries per-object overhead.
 export const PLUGIN_GIT_DOWNLOAD_MAX_BYTES = MAX_PLUGIN_TOTAL_BYTES + 16 * 1024 * 1024
 const DOWNLOAD_POLL_MS = 200
 const SHA1_COMMIT_PATTERN = /^[0-9a-f]{40}$/
-
-const mainProcessGitBytes: PluginGitBytesRunner = async (args, options) =>
-  (
-    await gitExecFileAsyncBuffer(args, {
-      cwd: options.cwd,
-      // Why offline: a blob a blobless repository lacks must fail, not lazily fetch past the download cap.
-      env: offlineGitEnv(),
-      timeout: options.timeoutMs,
-      maxBuffer: options.maxBytes,
-      ...(options.stdin !== undefined ? { stdin: options.stdin } : {})
-    })
-  ).stdout
-
-/** Overrides any user `protocol.<helper>.allow`, so an insteadOf rewrite cannot reach a custom
- *  git-remote-* helper; a stricter inherited allowlist still narrows it. */
-export function pluginGitAllowedProtocols(inherited = process.env.GIT_ALLOW_PROTOCOL): string {
-  const allowed = ['https', 'ssh']
-  if (inherited === undefined) {
-    return allowed.join(':')
-  }
-  const narrowed = new Set(inherited.split(':'))
-  // An empty list allows no transport, matching Git's reading of an empty variable.
-  return allowed.filter((name) => narrowed.has(name)).join(':')
-}
-
-const pluginGitShutdown = new AbortController()
-
-/** Stops every running and later plugin Git call so no clone outlives the app. */
-export function abortPluginGitForShutdown(): void {
-  pluginGitShutdown.abort()
-}
-
-/** Runs system Git with argv-only invocation so credential helpers and SSH
- * remotes work without exposing an executable remote-helper surface. */
-export async function runPluginGit(
-  args: string[],
-  cwd: string,
-  signal?: AbortSignal,
-  stdin?: string
-): Promise<string> {
-  const { stdout } = await gitExecFileAsync(args, {
-    cwd,
-    ...(stdin !== undefined ? { stdin } : {}),
-    env: { ...process.env, GIT_ALLOW_PROTOCOL: pluginGitAllowedProtocols() },
-    timeout: PLUGIN_GIT_TIMEOUT_MS,
-    signal: signal ? AbortSignal.any([signal, pluginGitShutdown.signal]) : pluginGitShutdown.signal,
-    // Why: abort must stop remote-https and index-pack too, and settle only once they exit.
-    terminationBarrier: true
-  })
-  return stdout.trim()
-}
 
 export const PLUGIN_GIT_DOWNLOAD_TOO_LARGE = 'plugin repository exceeds the download size limit'
 
@@ -129,19 +83,31 @@ async function runBoundedDownload(
   }
 }
 
-let blobFetchSupport: Promise<boolean> | undefined
+const blobFetchSupport = new Map<string, Promise<boolean>>()
 export function gitSupportsBlobFetch(): Promise<boolean> {
-  blobFetchSupport ??= runPluginGit(['version'], tmpdir()).then(
-    pluginGitSupportsBlobFetch,
-    () => false
-  )
-  return blobFetchSupport
+  return withPluginGitRuntime(async () => {
+    const { wslDistro } = pluginGitRuntime()
+    const key = wslDistro ? `wsl:${wslDistro}` : 'host'
+    let support = blobFetchSupport.get(key)
+    if (!support) {
+      support = runPluginGit(['version'], tmpdir())
+        .then(pluginGitSupportsBlobFetch)
+        .catch((error: unknown) => {
+          blobFetchSupport.delete(key)
+          throw error
+        })
+      blobFetchSupport.set(key, support)
+    }
+    return support
+  })
 }
 
 /** Whether Git downloads `url` over HTTPS once the user's insteadOf rewrites apply. */
 export async function pluginGitUrlResolvesToHttps(url: string): Promise<boolean> {
-  const resolved = await runPluginGit(pluginGitResolveUrlArgs(url), tmpdir())
-  return URL.parse(resolved)?.protocol === 'https:'
+  return withPluginGitRuntime(async () => {
+    const resolved = await runPluginGit(pluginGitResolveUrlArgs(url), tmpdir())
+    return URL.parse(resolved)?.protocol === 'https:'
+  })
 }
 
 /** Thrown from a blobless read, or for a blob download the server refuses, to redo the read from a full download. */
@@ -181,18 +147,20 @@ export async function readPluginGitCommit<T>(
   if (ref.startsWith('refs/') && !isSafePluginGitRef(ref)) {
     throw new Error('invalid plugin Git ref')
   }
-  if (input.blobless && (await gitSupportsBlobFetch())) {
-    try {
-      return await readPluginGitCommitOnce({ ...input, ref }, read, true)
-    } catch (error) {
-      // Why: a server can accept a blobless clone yet refuse fetching blobs by id or by size,
-      // and a read can need more blobs than it may fetch one round at a time.
-      if (!(error instanceof PluginGitFullDownloadRequired)) {
-        throw error
+  return withPluginGitRuntime(async () => {
+    if (input.blobless && (await gitSupportsBlobFetch())) {
+      try {
+        return await readPluginGitCommitOnce({ ...input, ref }, read, true)
+      } catch (error) {
+        // Why: a server can accept a blobless clone yet refuse fetching blobs by id or by size,
+        // and a read can need more blobs than it may fetch one round at a time.
+        if (!(error instanceof PluginGitFullDownloadRequired)) {
+          throw error
+        }
       }
     }
-  }
-  return readPluginGitCommitOnce({ ...input, ref }, read, false)
+    return readPluginGitCommitOnce({ ...input, ref }, read, false)
+  })
 }
 
 async function readPluginGitCommitOnce<T>(
@@ -206,57 +174,65 @@ async function readPluginGitCommitOnce<T>(
   const fetchesRevision = exactCommit || ref.startsWith('refs/')
   const temporaryRoot = await mkdtemp(join(tmpdir(), PLUGIN_GIT_CLONE_TEMP_PREFIX))
   const repository = join(temporaryRoot, 'repository')
-  const hooks = join(temporaryRoot, 'no-hooks')
-  const config = pluginGitConfigArgs(hooks)
-  // Every download has the first one's cap: the poller measures the whole repository, so it bounds the total.
-  const download = (args: readonly string[], cwd = repository, stdin?: string): Promise<void> =>
-    runBoundedDownload([...config, ...args], cwd, repository, input.maxDownloadBytes, stdin)
-  // Why only refusals a full download avoids: a transport, auth, timeout or size failure would fail
-  // a full download too, and retrying it would repeat credential prompts and timeouts.
-  const downloadOrRequireFull =
-    (refusal: RegExp) =>
-    (args: readonly string[], cwd = repository, stdin?: string): Promise<void> =>
-      download(args, cwd, stdin).catch((error: unknown) => {
-        throw refusal.test(readGitCommandFailureText(error))
-          ? new PluginGitFullDownloadRequired({ cause: error })
-          : error
-      })
-  // Why only filter refusals: a server that refuses the filter falls back to a full download, while
-  // one that will not serve the ref refuses the full download the same way, so it fails at once.
-  const firstDownload = blobless ? downloadOrRequireFull(FILTER_REFUSAL) : download
-  const downloadBlobs = downloadOrRequireFull(BLOB_FETCH_REFUSAL)
   try {
-    await mkdir(hooks)
-    await mkdir(repository)
-    if (fetchesRevision) {
-      await runPluginGit([...config, 'init', '--quiet', '--template=', repository], temporaryRoot)
-      await runPluginGit([...config, 'remote', 'add', 'origin', input.url], repository)
-      await firstDownload(pluginGitFetchRevisionArgs(ref, blobless))
-    } else {
-      await firstDownload(
-        pluginGitCloneArgs(input.url, ref, repository, blobless),
-        input.workingDirectory
+    const { wslDistro } = pluginGitRuntime()
+    const guest = wslDistro ? await resolveWslGuestPath(wslDistro, repository) : ''
+    return await withPluginGitRepository(guest, async () => {
+      const hooks = wslDistro ? '/dev/null' : join(temporaryRoot, 'no-hooks')
+      const config = pluginGitConfigArgs(hooks)
+      // Every download has the first one's cap: the poller measures the whole repository, so it bounds the total.
+      const download = (args: readonly string[], cwd = repository, stdin?: string): Promise<void> =>
+        runBoundedDownload([...config, ...args], cwd, repository, input.maxDownloadBytes, stdin)
+      // Why only refusals a full download avoids: a transport, auth, timeout or size failure would fail
+      // a full download too, and retrying it would repeat credential prompts and timeouts.
+      const downloadOrRequireFull =
+        (refusal: RegExp) =>
+        (args: readonly string[], cwd = repository, stdin?: string): Promise<void> =>
+          download(args, cwd, stdin).catch((error: unknown) => {
+            throw refusal.test(readGitCommandFailureText(error))
+              ? new PluginGitFullDownloadRequired({ cause: error })
+              : error
+          })
+      // Why only filter refusals: a server that refuses the filter falls back to a full download, while
+      // one that will not serve the ref refuses the full download the same way, so it fails at once.
+      const firstDownload = blobless ? downloadOrRequireFull(FILTER_REFUSAL) : download
+      const downloadBlobs = downloadOrRequireFull(BLOB_FETCH_REFUSAL)
+      if (!wslDistro) {
+        await mkdir(hooks)
+      }
+      await mkdir(repository)
+      if (fetchesRevision) {
+        await runPluginGit([...config, 'init', '--quiet', '--template=', repository], temporaryRoot)
+        await runPluginGit([...config, 'remote', 'add', 'origin', input.url], repository)
+        await firstDownload(pluginGitFetchRevisionArgs(ref, blobless))
+      } else {
+        await firstDownload(
+          pluginGitCloneArgs(input.url, ref, repository, blobless),
+          input.workingDirectory
+        )
+      }
+      const commit = await runPluginGit(
+        ['rev-parse', '--verify', `${fetchesRevision ? 'FETCH_HEAD' : 'HEAD'}^{commit}`],
+        repository
       )
-    }
-    const commit = await runPluginGit(
-      ['rev-parse', '--verify', `${fetchesRevision ? 'FETCH_HEAD' : 'HEAD'}^{commit}`],
-      repository
-    )
-    if (!SHA1_COMMIT_PATTERN.test(commit)) {
-      throw new Error(
-        PLUGIN_COMMIT_PATTERN.test(commit)
-          ? 'SHA-256 plugin repositories are not supported'
-          : 'Git resolved an invalid commit identity'
-      )
-    }
-    if (exactCommit && commit !== ref) {
-      throw new Error('Git fetched a different commit than requested')
-    }
-    const blobFetcher = blobless ? createBlobFetcher(repository, commit, downloadBlobs) : undefined
-    const value = await read(repository, commit, blobFetcher)
-    return { commit, value }
+      if (!SHA1_COMMIT_PATTERN.test(commit)) {
+        throw new Error(
+          PLUGIN_COMMIT_PATTERN.test(commit)
+            ? 'SHA-256 plugin repositories are not supported'
+            : 'Git resolved an invalid commit identity'
+        )
+      }
+      if (exactCommit && commit !== ref) {
+        throw new Error('Git fetched a different commit than requested')
+      }
+      const blobFetcher = blobless
+        ? createBlobFetcher(repository, commit, downloadBlobs)
+        : undefined
+      const value = await read(repository, commit, blobFetcher)
+      return { commit, value }
+    })
   } finally {
-    await rm(temporaryRoot, { recursive: true, force: true })
+    await removePluginGitTemp(temporaryRoot)
   }
 }
 
@@ -322,27 +298,29 @@ export async function checkoutPluginGitSource(input: {
   workingDirectory: string
   maxDownloadBytes?: number
 }): Promise<string> {
-  await mkdir(input.destination, { recursive: true })
-  if ((await readdir(input.destination)).length > 0) {
-    throw new Error('plugin Git destination must be empty')
-  }
-  const { commit } = await readPluginGitCommit(
-    {
-      ...input,
-      maxDownloadBytes: input.maxDownloadBytes ?? PLUGIN_GIT_DOWNLOAD_MAX_BYTES,
-      // Why only a nested source over HTTPS: the repository's other files never have to arrive,
-      // while SSH keeps one download, because a second SSH connection prompts for credentials again.
-      blobless: input.path !== undefined && (await pluginGitUrlResolvesToHttps(input.url))
-    },
-    (repository, resolved, blobFetcher) =>
-      materializePluginGitTree({
-        repository,
-        commit: resolved,
-        destination: input.destination,
-        ...(input.path ? { path: input.path } : {}),
-        git: mainProcessGitBytes,
-        ...(blobFetcher ? { blobFetcher } : {})
-      })
-  )
-  return commit
+  return withPluginGitRuntime(async () => {
+    await mkdir(input.destination, { recursive: true })
+    if ((await readdir(input.destination)).length > 0) {
+      throw new Error('plugin Git destination must be empty')
+    }
+    const { commit } = await readPluginGitCommit(
+      {
+        ...input,
+        maxDownloadBytes: input.maxDownloadBytes ?? PLUGIN_GIT_DOWNLOAD_MAX_BYTES,
+        // Why only a nested source over HTTPS: the repository's other files never have to arrive,
+        // while SSH keeps one download, because a second SSH connection prompts for credentials again.
+        blobless: input.path !== undefined && (await pluginGitUrlResolvesToHttps(input.url))
+      },
+      (repository, resolved, blobFetcher) =>
+        materializePluginGitTree({
+          repository,
+          commit: resolved,
+          destination: input.destination,
+          ...(input.path ? { path: input.path } : {}),
+          git: mainProcessGitBytes,
+          ...(blobFetcher ? { blobFetcher } : {})
+        })
+    )
+    return commit
+  })
 }

@@ -34947,7 +34947,8 @@
     }
   },
   "plugins": {
-    "catalogWindowsGitMissing": "Orca 在 Windows 上找不到 Git。只在 WSL 中安裝 Git 並不足夠。請安裝 Git for Windows，或將 Git 新增至 Windows 的 PATH，然後重新啟動 Orca 並重新整理。",
+    "catalogWindowsGitMissing": "請安裝 Git for Windows，或在 WSL 發行版中安裝 Git，然後重新整理。",
+    "catalogWslUnavailable": "請啟動對應的 WSL 發行版並重新整理，或安裝 Git for Windows。",
     "catalogGitMissing": "Orca 找不到 Git。請在這台電腦上安裝 Git 或將其新增至 PATH，然後重新啟動 Orca 並重新整理。",
     "blockedByTeam": "已被你的團隊封鎖。",
     "requiredFailures": {

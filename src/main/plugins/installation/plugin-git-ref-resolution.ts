@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { isCatalogWslUnavailable } from '../../../shared/plugins/catalog/plugin-catalog-git-error'
+import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -21,7 +22,8 @@ import type {
   PluginGitSourceResolution
 } from '../../../shared/plugins/installation/plugin-git-resolution'
 import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
-import { runPluginGit } from './plugin-git-repository'
+import { pluginGitRuntime, withPluginGitRuntime } from './plugin-git-runtime'
+import { runPluginGit, removePluginGitTemp } from './plugin-git-exec'
 import { PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX } from './plugin-git-temp-sweep'
 
 const SHA1_COMMIT_PATTERN = /^[0-9a-f]{40}$/
@@ -144,28 +146,33 @@ export async function resolvePluginGitRefCommit(input: {
   if (PLUGIN_COMMIT_PATTERN.test(ref)) {
     return null
   }
-  const temporaryRoot = await mkdtemp(join(tmpdir(), PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX))
-  try {
-    const output = await runPluginGit(
-      [
-        ...pluginGitConfigArgs(join(temporaryRoot, 'no-hooks')),
-        ...pluginGitResolveRefArgs(input.url, ref)
-      ],
-      temporaryRoot
-    )
-    return parsePluginGitSingleRefCommit(output, ref)
-  } catch (error) {
-    // Do not fall back to a full clone against the same timed-out remote or during shutdown abort.
-    if (
-      error instanceof GitCommandTimeoutError ||
-      (error instanceof Error && error.name === 'AbortError')
-    ) {
-      throw error
+  return withPluginGitRuntime(async () => {
+    const temporaryRoot = await mkdtemp(join(tmpdir(), PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX))
+    try {
+      const output = await runPluginGit(
+        [
+          ...pluginGitConfigArgs(
+            pluginGitRuntime().wslDistro ? '/dev/null' : join(temporaryRoot, 'no-hooks')
+          ),
+          ...pluginGitResolveRefArgs(input.url, ref)
+        ],
+        temporaryRoot
+      )
+      return parsePluginGitSingleRefCommit(output, ref)
+    } catch (error) {
+      // Do not fall back to a full clone against the same timed-out remote or during shutdown abort.
+      if (
+        isCatalogWslUnavailable(error) ||
+        error instanceof GitCommandTimeoutError ||
+        (error instanceof Error && error.name === 'AbortError')
+      ) {
+        throw error
+      }
+      return null
+    } finally {
+      await removePluginGitTemp(temporaryRoot)
     }
-    return null
-  } finally {
-    await rm(temporaryRoot, { recursive: true, force: true })
-  }
+  })
 }
 
 /**
@@ -183,31 +190,42 @@ export async function resolvePluginGitSource(input: {
   if (SHA1_COMMIT_PATTERN.test(ref)) {
     return { ok: true, url: input.url, kind: 'commit', ref, commit: ref }
   }
-  const temporaryRoot = await mkdtemp(join(tmpdir(), PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX))
-  // Why the same -c policy as the download: ls-remote also follows insteadOf rewrites.
-  const listRemote = (args: string[]): Promise<string> =>
-    runPluginGit([...pluginGitConfigArgs(join(temporaryRoot, 'no-hooks')), ...args], temporaryRoot)
-  try {
-    const refs = parsePluginGitRemoteRefs(await listRemote(pluginGitListRefsArgs(input.url)))
-    const resolved = resolvePluginGitRefFromRemote(refs, ref)
-    if (resolved) {
-      return { ok: true, url: input.url, ...resolved }
+  return withPluginGitRuntime<PluginGitSourceResolution>(async () => {
+    const temporaryRoot = await mkdtemp(join(tmpdir(), PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX))
+    // Why the same -c policy as the download: ls-remote also follows insteadOf rewrites.
+    const listRemote = (args: string[]): Promise<string> =>
+      runPluginGit(
+        [
+          ...pluginGitConfigArgs(
+            pluginGitRuntime().wslDistro ? '/dev/null' : join(temporaryRoot, 'no-hooks')
+          ),
+          ...args
+        ],
+        temporaryRoot
+      )
+    try {
+      const refs = parsePluginGitRemoteRefs(await listRemote(pluginGitListRefsArgs(input.url)))
+      const resolved = resolvePluginGitRefFromRemote(refs, ref)
+      if (resolved) {
+        return { ok: true, url: input.url, ...resolved }
+      }
+      if (ref) {
+        return { ok: false, reason: 'ref-not-found', ref }
+      }
+      const head =
+        (await listRemote(pluginGitRemoteHeadArgs(input.url))).split('\t')[0]?.trim() ?? ''
+      if (!SHA1_COMMIT_PATTERN.test(head)) {
+        return { ok: false, reason: 'unreachable', error: 'repository has no commits' }
+      }
+      return { ok: true, url: input.url, kind: 'default-branch', ref: head, commit: head }
+    } finally {
+      await removePluginGitTemp(temporaryRoot)
     }
-    if (ref) {
-      return { ok: false, reason: 'ref-not-found', ref }
-    }
-    const head = (await listRemote(pluginGitRemoteHeadArgs(input.url))).split('\t')[0]?.trim() ?? ''
-    if (!SHA1_COMMIT_PATTERN.test(head)) {
-      return { ok: false, reason: 'unreachable', error: 'repository has no commits' }
-    }
-    return { ok: true, url: input.url, kind: 'default-branch', ref: head, commit: head }
-  } catch (error) {
+  }).catch((error: unknown): PluginGitSourceResolution => {
     return {
       ok: false,
       reason: 'unreachable',
       error: error instanceof Error ? error.message : String(error)
     }
-  } finally {
-    await rm(temporaryRoot, { recursive: true, force: true })
-  }
+  })
 }

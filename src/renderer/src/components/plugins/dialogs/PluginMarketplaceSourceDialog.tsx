@@ -73,13 +73,14 @@ export function PluginMarketplaceSourceDialog({
       await onChanged()
     } catch (cause) {
       setError(
-        sourceError(
-          cause,
-          t(
-            'auto.components.settings.PluginMarketplaceSourceDialog.addFailed',
-            'Couldn’t add this catalog. Check the URL and ref.'
+        pluginCatalogGitCopy(cause, t) ??
+          sourceError(
+            cause,
+            t(
+              'auto.components.settings.PluginMarketplaceSourceDialog.addFailed',
+              'Couldn’t add this catalog. Check the URL and ref.'
+            )
           )
-        )
       )
     } finally {
       setBusyAction(null)

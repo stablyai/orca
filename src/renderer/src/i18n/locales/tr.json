@@ -34862,7 +34862,8 @@
     }
   },
   "plugins": {
-    "catalogWindowsGitMissing": "Orca, Windows'ta Git'i bulamıyor. Yalnızca WSL içindeki Git yeterli değildir. Git for Windows'u yükleyin veya Git'i Windows PATH'ine ekleyin, ardından Orca'yı yeniden başlatıp yenileyin.",
+    "catalogWindowsGitMissing": "Git for Windows veya WSL dağıtımınıza Git yükleyip listeyi yenileyin.",
+    "catalogWslUnavailable": "WSL dağıtımınızı başlatıp listeyi yenileyin veya Git for Windows yükleyin.",
     "catalogGitMissing": "Orca, Git'i bulamıyor. Bu bilgisayara Git'i yükleyin veya PATH'e ekleyin, ardından Orca'yı yeniden başlatıp yenileyin.",
     "blockedByTeam": "Ekibiniz tarafından engellendi.",
     "requiredFailures": {
