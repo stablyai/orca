@@ -99,7 +99,7 @@
       {
         "id": "members",
         "title": "Members",
-        "icon": "users",
+        "icon": "book",
         "entry": "src/members-panel.tsx",
         "ui": "components"
       }
