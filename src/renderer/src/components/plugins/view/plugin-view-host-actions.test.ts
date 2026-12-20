@@ -362,28 +362,31 @@ describe('closeWorkspaceFile', () => {
       })
     ).toMatchObject({ requestId: 'req-7c', ok: false, code: 'unsaved_changes' })
     expect(useAppStore.getState().openFiles.map((f) => f.id)).toEqual([frameDirtyDraftEdit.id])
+  })
 
-    const frameLocallyEdited = makeOpenFile({
-      id: '/work/a/src/FrameLocallyEdited.tsx',
-      relativePath: 'src/FrameLocallyEdited.tsx',
+  it('closes a clean file after edit-then-undo when frameEditorDraftsByFileId has draft: null and locallyEdited: true', async () => {
+    const undoneFile = makeOpenFile({
+      id: '/work/a/src/UndoneEdit.tsx',
+      relativePath: 'src/UndoneEdit.tsx',
       mode: 'edit'
     })
-    seedFilesInWorktreeA([frameLocallyEdited])
+    seedFilesInWorktreeA([undoneFile])
     useAppStore.setState({
       editorDrafts: {},
       frameEditorDraftsByFileId: {
-        [frameLocallyEdited.id]: { draft: null, locallyEdited: true }
+        [undoneFile.id]: { draft: null, locallyEdited: true }
       }
     })
-    expect(
-      await closeWorkspaceFile({
-        kind: 'close-file',
-        requestId: 'req-7d',
-        worktreeId: WORKTREE_A,
-        relativePath: 'src/FrameLocallyEdited.tsx'
-      })
-    ).toMatchObject({ requestId: 'req-7d', ok: false, code: 'unsaved_changes' })
-    expect(useAppStore.getState().openFiles.map((f) => f.id)).toEqual([frameLocallyEdited.id])
+
+    const reply = await closeWorkspaceFile({
+      kind: 'close-file',
+      requestId: 'req-7d',
+      worktreeId: WORKTREE_A,
+      relativePath: 'src/UndoneEdit.tsx'
+    })
+
+    expect(reply).toEqual({ requestId: 'req-7d', ok: true, closed: true })
+    expect(useAppStore.getState().openFiles).toEqual([])
   })
 
   it('closes a clean file whose frameEditorDraftsByFileId baseline has draft: null and locallyEdited: false', async () => {
@@ -454,6 +457,82 @@ describe('closeWorkspaceFile', () => {
     expect(useAppStore.getState().openFiles).toEqual([])
   })
 
+  it('keeps WSL UNC roots case-sensitive while matching non-WSL UNC roots case-insensitively', async () => {
+    const wslRoot = '\\\\wsl.localhost\\Ubuntu\\work'
+    const wslWorktree = `${REPO}::${wslRoot}`
+    const uncRoot = '\\\\fileserver\\share\\work'
+    const uncWorktree = `${REPO}::${uncRoot}`
+    useAppStore.setState({
+      worktreesByRepo: {
+        [REPO]: [
+          makeWorktree({ id: wslWorktree, repoId: REPO, path: wslRoot }),
+          makeWorktree({ id: uncWorktree, repoId: REPO, path: uncRoot })
+        ]
+      }
+    })
+    const wslFile = makeOpenFile({
+      id: `${wslRoot}\\src\\App.tsx`,
+      filePath: `${wslRoot}\\src\\App.tsx`,
+      relativePath: 'src/App.tsx',
+      worktreeId: wslWorktree
+    })
+    const wslTab = makeUnifiedTab(wslFile)
+    const uncFile = makeOpenFile({
+      id: `${uncRoot}\\src\\App.tsx`,
+      filePath: `${uncRoot}\\src\\App.tsx`,
+      relativePath: 'src/App.tsx',
+      worktreeId: uncWorktree
+    })
+    const uncTab = makeUnifiedTab(uncFile)
+    useAppStore.setState({
+      openFiles: [wslFile, uncFile],
+      activeFileId: wslFile.id,
+      activeTabType: 'editor',
+      unifiedTabsByWorktree: {
+        [wslWorktree]: [wslTab],
+        [uncWorktree]: [uncTab]
+      },
+      groupsByWorktree: {
+        [wslWorktree]: [
+          {
+            id: 'group-wsl',
+            worktreeId: wslWorktree,
+            activeTabId: wslTab.id,
+            tabOrder: [wslTab.id],
+            recentTabIds: [wslTab.id]
+          }
+        ],
+        [uncWorktree]: [
+          {
+            id: 'group-unc',
+            worktreeId: uncWorktree,
+            activeTabId: uncTab.id,
+            tabOrder: [uncTab.id],
+            recentTabIds: [uncTab.id]
+          }
+        ]
+      }
+    })
+
+    const wslMismatch = await closeWorkspaceFile({
+      kind: 'close-file',
+      requestId: 'req-wsl-case',
+      worktreeId: wslWorktree,
+      relativePath: 'src/app.tsx'
+    })
+    expect(wslMismatch).toEqual({ requestId: 'req-wsl-case', ok: true, closed: false })
+    expect(useAppStore.getState().openFiles.map((f) => f.id)).toContain(wslFile.id)
+
+    const uncMatch = await closeWorkspaceFile({
+      kind: 'close-file',
+      requestId: 'req-unc-case',
+      worktreeId: uncWorktree,
+      relativePath: 'src/app.tsx'
+    })
+    expect(uncMatch).toEqual({ requestId: 'req-unc-case', ok: true, closed: true })
+    expect(useAppStore.getState().openFiles.map((f) => f.id)).toEqual([wslFile.id])
+  })
+
   it('awaits pending layout-owner close settlement and reports close_refused when refused', async () => {
     const editFile = makeOpenFile({
       id: '/work/a/src/PendingRefuse.tsx',
@@ -522,6 +601,64 @@ describe('closeWorkspaceFile', () => {
       ok: true,
       closed: true
     })
+  })
+
+  it('awaits both a pending open and the deferred close registered when the open settles', async () => {
+    const editFile = makeOpenFile({
+      id: '/work/a/src/DeferredClose.tsx',
+      relativePath: 'src/DeferredClose.tsx'
+    })
+    seedFilesInWorktreeA([editFile])
+    const tabId = `tab:${editFile.id}`
+    const settleOpen = beginPendingTab(tabId, WORKTREE_A, editFile.id, {
+      kind: 'open',
+      groupId: 'group-1'
+    })
+
+    let releaseDeferredClose!: () => void
+    const deferredCloseGate = new Promise<void>((resolve) => {
+      releaseDeferredClose = resolve
+    })
+    vi.stubGlobal('window', {
+      api: {
+        runtime: {
+          call: async () => {
+            await deferredCloseGate
+            return {
+              ok: true,
+              result: { ok: false, code: 'workspace_not_found', frameSeq: 0 }
+            }
+          }
+        }
+      }
+    })
+
+    let resolved = false
+    const pendingReply = closeWorkspaceFile({
+      kind: 'close-file',
+      requestId: 'req-deferred-close',
+      worktreeId: WORKTREE_A,
+      relativePath: 'src/DeferredClose.tsx'
+    }).then((reply) => {
+      resolved = true
+      return reply
+    })
+
+    await Promise.resolve()
+    expect(resolved).toBe(false)
+
+    settleOpen(tabId)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(resolved).toBe(false)
+
+    releaseDeferredClose()
+    await expect(pendingReply).resolves.toEqual({
+      requestId: 'req-deferred-close',
+      ok: true,
+      closed: true
+    })
+    expect(useAppStore.getState().openFiles).toEqual([])
   })
 
   it('refuses pinned tabs without closing anything', async () => {

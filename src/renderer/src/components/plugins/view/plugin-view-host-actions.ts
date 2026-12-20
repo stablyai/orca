@@ -10,7 +10,8 @@ import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/act
 import { useAppStore } from '@/store'
 import {
   afterPendingEntityTabs,
-  afterPendingTabs
+  afterPendingTabs,
+  isPendingTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -90,6 +91,7 @@ export async function openWorkspaceFile(
 }
 
 const WINDOWS_ROOT_RE = /^[a-zA-Z]:[\\/]|^\\\\/
+const WSL_UNC_RE = /^\\\\(?:wsl\.localhost|wsl\$)\\/i
 
 function normalizeRelativePath(value: string): string {
   return value
@@ -103,6 +105,9 @@ function normalizeFilePath(value: string): string {
 }
 
 function isWindowsRoot(root: string): boolean {
+  if (WSL_UNC_RE.test(root)) {
+    return false
+  }
   return WINDOWS_ROOT_RE.test(root) || (root.includes('\\') && !root.includes('/'))
 }
 
@@ -151,10 +156,8 @@ export async function closeWorkspaceFile(
     return { requestId, ok: true, closed: false }
   }
   for (const file of matched) {
-    const frameBaseline = state.frameEditorDraftsByFileId[file.id]
     const hasFrameDraft =
-      frameBaseline !== undefined &&
-      (frameBaseline.locallyEdited || frameBaseline.draft?.dirtyDraftContent !== undefined)
+      state.frameEditorDraftsByFileId[file.id]?.draft?.dirtyDraftContent !== undefined
     if (file.isDirty || file.id in state.editorDrafts || hasFrameDraft) {
       return fail(requestId, 'unsaved_changes', 'Cannot close an editor tab with unsaved changes.')
     }
@@ -175,13 +178,19 @@ export async function closeWorkspaceFile(
   for (const file of matched) {
     useAppStore.getState().closeFile(file.id, { placementWorkspaceId: workspace.id })
   }
-  const outcomes = await new Promise<(string | null)[]>((resolve) =>
-    afterPendingTabs(matchedTabIds, resolve)
-  )
+  let anyRefusedOutcome = false
+  for (let ids = matchedTabIds; ids.length > 0; ids = ids.filter(isPendingTab)) {
+    const outcomes = await new Promise<(string | null)[]>((resolve) =>
+      afterPendingTabs(ids, resolve)
+    )
+    if (outcomes.some((outcome) => outcome === null)) {
+      anyRefusedOutcome = true
+    }
+  }
   const nextState = useAppStore.getState()
   const nextTabs = nextState.unifiedTabsByWorktree[workspace.id] ?? []
   const anyRefused =
-    outcomes.some((outcome) => outcome === null) ||
+    anyRefusedOutcome ||
     nextTabs.some((tab) => matchedTabIdSet.has(tab.id)) ||
     nextState.openFiles.some((file) => tablessFileIds.has(file.id))
   if (anyRefused) {

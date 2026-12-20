@@ -78,7 +78,8 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
   protected async closeMobileEditorSessionTab(
     worktreeId: string,
     tab: MobileEditorSessionTab,
-    force: boolean | undefined
+    force: boolean | undefined,
+    allowWindowEditorForce?: boolean
   ): Promise<void> {
     const notifier = this.notifier
     await closeMobileEditorSessionTab(
@@ -96,7 +97,8 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
       },
       worktreeId,
       tab,
-      force
+      force,
+      allowWindowEditorForce
     )
   }
 

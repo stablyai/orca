@@ -29,6 +29,11 @@ export type FileCloseResult = {
 }
 
 const WINDOWS_PATH_RE = /^[a-zA-Z]:[\\/]|^\\\\/
+const WSL_UNC_RE = /^\\\\(?:wsl\.localhost|wsl\$)\\/i
+
+function isCaseInsensitivePath(filePath: string): boolean {
+  return WINDOWS_PATH_RE.test(filePath) && !WSL_UNC_RE.test(filePath)
+}
 
 function normalizeRelativeFilePath(value: string): string {
   const slashNormalized = value.replace(/\\/g, '/')
@@ -60,7 +65,7 @@ export function matchClosableFileTabs(
       if (options.staged && tab.diffSource !== 'staged') {
         continue
       }
-      const caseInsensitive = WINDOWS_PATH_RE.test(tab.filePath)
+      const caseInsensitive = isCaseInsensitivePath(tab.filePath)
       if (relativePathsEqual(tab.relativePath, targetRelativePath, caseInsensitive)) {
         matched.push(tab)
       }
@@ -69,7 +74,7 @@ export function matchClosableFileTabs(
     if (tab.type !== 'file' && tab.type !== 'markdown') {
       continue
     }
-    const caseInsensitive = WINDOWS_PATH_RE.test(tab.filePath)
+    const caseInsensitive = isCaseInsensitivePath(tab.filePath)
     const matchesDirect = relativePathsEqual(tab.relativePath, targetRelativePath, caseInsensitive)
     const matchesSource =
       tab.type === 'markdown' &&
@@ -133,24 +138,41 @@ export async function handleFileClose(ctx: HandlerContext): Promise<void> {
     return
   }
 
+  type SessionTabCloseResult = {
+    closed?: boolean
+    refused?: boolean
+    refusalReason?: string
+  }
+
   let closedCount = 0
   for (const tab of matched) {
-    const closeRes = await ctx.client.call<{
-      closed?: boolean
-      refused?: boolean
-      refusalReason?: string
-    }>('session.tabs.close', {
-      worktree,
-      tabId: tab.id,
-      reason: 'user',
-      ...(force ? { force: true } : {})
-    })
+    let closeRes: Awaited<ReturnType<typeof ctx.client.call<SessionTabCloseResult>>>
+    try {
+      closeRes = await ctx.client.call<SessionTabCloseResult>('session.tabs.close', {
+        worktree,
+        tabId: tab.id,
+        reason: 'user',
+        ...(force ? { force: true } : {})
+      })
+    } catch (error) {
+      if (closedCount > 0) {
+        const code = error instanceof RuntimeClientError ? error.code : 'file_close_failed'
+        const detail = error instanceof Error ? error.message : String(error)
+        throw new RuntimeClientError(
+          code,
+          `Could not close ${relativePath} after closing ${closedCount} earlier tab(s): ${detail}`,
+          error instanceof RuntimeClientError ? error.data : undefined
+        )
+      }
+      throw error
+    }
     if (closeRes.result.refused) {
+      const partial = closedCount > 0 ? ` after closing ${closedCount} earlier tab(s)` : ''
       throw new RuntimeClientError(
         'file_close_refused',
         closeRes.result.refusalReason
-          ? `Could not close ${relativePath}: ${closeRes.result.refusalReason}.`
-          : `Could not close ${relativePath}.`
+          ? `Could not close ${relativePath}${partial}: ${closeRes.result.refusalReason}.`
+          : `Could not close ${relativePath}${partial}.`
       )
     }
     if (closeRes.result.closed !== false) {

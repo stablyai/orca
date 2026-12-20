@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import {
+  _resetPendingTabsForTests,
+  afterPendingTabs
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { registerSessionTabIpcBridge } from './session-tab-ipc-bridge'
 
 const WORKTREE_ID = 'repo-1::/work/a'
@@ -21,14 +25,14 @@ let onCloseRequest: CloseRequestListener | undefined
 let respondSessionTabClose: ReturnType<typeof vi.fn>
 let unsubs: (() => void)[] = []
 
-function seedPinnedEditorTab(): void {
+function seedEditorTab(options?: { isPinned?: boolean; isDirty?: boolean }): void {
   const file: OpenFile = {
     id: FILE_ID,
     filePath: FILE_ID,
     relativePath: 'src/App.tsx',
     worktreeId: WORKTREE_ID,
     language: 'typescript',
-    isDirty: false,
+    isDirty: options?.isDirty ?? false,
     mode: 'edit'
   }
   const tab: Tab = {
@@ -41,7 +45,7 @@ function seedPinnedEditorTab(): void {
     customLabel: null,
     color: null,
     sortOrder: 0,
-    isPinned: true,
+    isPinned: options?.isPinned ?? true,
     isPreview: false,
     createdAt: 1
   }
@@ -67,7 +71,7 @@ function seedPinnedEditorTab(): void {
 
 describe('registerSessionTabIpcBridge session tab close force flag', () => {
   beforeEach(() => {
-    seedPinnedEditorTab()
+    seedEditorTab({ isPinned: true })
     onCloseRequest = undefined
     respondSessionTabClose = vi.fn()
     vi.stubGlobal('window', {
@@ -99,6 +103,7 @@ describe('registerSessionTabIpcBridge session tab close force flag', () => {
       unsub()
     }
     unsubs = []
+    _resetPendingTabsForTests()
     vi.unstubAllGlobals()
   })
 
@@ -129,5 +134,91 @@ describe('registerSessionTabIpcBridge session tab close force flag', () => {
 
     expect(requestConfirmSpy).toHaveBeenCalledTimes(1)
     expect(respondSessionTabClose).not.toHaveBeenCalled()
+  })
+
+  it('refuses non-forced close when editorDrafts has unsaved content for unified tabId or file.id even if isDirty is false', () => {
+    seedEditorTab({ isPinned: false, isDirty: false })
+    useAppStore.setState({ editorDrafts: { [FILE_ID]: 'unsaved draft' } })
+
+    onCloseRequest?.({
+      requestId: 'req-draft-tab-id',
+      tabId: TAB_ID,
+      worktreeId: WORKTREE_ID
+    })
+    expect(respondSessionTabClose).toHaveBeenCalledWith({
+      requestId: 'req-draft-tab-id',
+      error: 'editor_tab_has_unsaved_draft'
+    })
+    expect(useAppStore.getState().openFiles.map((file) => file.id)).toEqual([FILE_ID])
+
+    respondSessionTabClose.mockClear()
+    onCloseRequest?.({
+      requestId: 'req-draft-file-id',
+      tabId: FILE_ID,
+      worktreeId: WORKTREE_ID
+    })
+    expect(respondSessionTabClose).toHaveBeenCalledWith({
+      requestId: 'req-draft-file-id',
+      error: 'editor_tab_has_unsaved_draft'
+    })
+    expect(useAppStore.getState().openFiles.map((file) => file.id)).toEqual([FILE_ID])
+  })
+
+  it('refuses non-forced close when frameEditorDraftsByFileId holds dirtyDraftContent', () => {
+    seedEditorTab({ isPinned: false, isDirty: false })
+    useAppStore.setState({
+      editorDrafts: {},
+      frameEditorDraftsByFileId: {
+        [FILE_ID]: { draft: { dirtyDraftContent: 'edited in frame' }, locallyEdited: false }
+      }
+    })
+
+    onCloseRequest?.({
+      requestId: 'req-frame-draft',
+      tabId: TAB_ID,
+      worktreeId: WORKTREE_ID
+    })
+
+    expect(respondSessionTabClose).toHaveBeenCalledWith({
+      requestId: 'req-frame-draft',
+      error: 'editor_tab_has_unsaved_draft'
+    })
+    expect(useAppStore.getState().openFiles.map((file) => file.id)).toEqual([FILE_ID])
+  })
+
+  it('closes a clean editor tab when frameEditorDraftsByFileId has draft: null and locallyEdited: true', async () => {
+    seedEditorTab({ isPinned: false, isDirty: false })
+    useAppStore.setState({
+      editorDrafts: {},
+      frameEditorDraftsByFileId: {
+        [FILE_ID]: { draft: null, locallyEdited: true }
+      }
+    })
+
+    onCloseRequest?.({
+      requestId: 'req-clean-undone',
+      tabId: TAB_ID,
+      worktreeId: WORKTREE_ID
+    })
+
+    expect(respondSessionTabClose).toHaveBeenCalledWith({ requestId: 'req-clean-undone' })
+    await new Promise<(string | null)[]>((resolve) => afterPendingTabs([TAB_ID], resolve))
+    expect(useAppStore.getState().unifiedTabsByWorktree[WORKTREE_ID] ?? []).toEqual([])
+  })
+
+  it('closes an editor tab with editorDrafts when force is true', async () => {
+    seedEditorTab({ isPinned: false, isDirty: false })
+    useAppStore.setState({ editorDrafts: { [FILE_ID]: 'unsaved draft' } })
+
+    onCloseRequest?.({
+      requestId: 'req-force-draft',
+      tabId: TAB_ID,
+      worktreeId: WORKTREE_ID,
+      force: true
+    })
+
+    expect(respondSessionTabClose).toHaveBeenCalledWith({ requestId: 'req-force-draft' })
+    await new Promise<(string | null)[]>((resolve) => afterPendingTabs([TAB_ID], resolve))
+    expect(useAppStore.getState().unifiedTabsByWorktree[WORKTREE_ID] ?? []).toEqual([])
   })
 })

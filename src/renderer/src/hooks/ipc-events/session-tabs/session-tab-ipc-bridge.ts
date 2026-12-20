@@ -111,6 +111,10 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
         closeAndRespond()
         return
       }
+      if (!browserTarget && hasUnsavedEditorDraft(store, worktreeId, localTabId)) {
+        respond('editor_tab_has_unsaved_draft')
+        return
+      }
       const visibleId = browserTarget?.workspaceId ?? localTabId
       cancelConfirmation = guardPinnedTabClose({
         isPinned: isUnifiedTabPinned(store, worktreeId, visibleId),
@@ -172,4 +176,26 @@ function tabDropOf(move: Exclude<RuntimeMobileSessionTabMove, { kind: 'reorder' 
     return { kind: 'split', tabId, groupId, direction: move.splitDirection }
   }
   return { kind: 'move', tabId, groupId, index: move.index }
+}
+
+function hasUnsavedEditorDraft(
+  store: ReturnType<typeof useAppStore.getState>,
+  worktreeId: string,
+  localTabId: string
+): boolean {
+  const candidateFileIds = new Set<string>([localTabId])
+  for (const tab of store.unifiedTabsByWorktree[worktreeId] ?? []) {
+    if (tab.id === localTabId || tab.entityId === localTabId) {
+      candidateFileIds.add(tab.entityId)
+    }
+  }
+  for (const id of candidateFileIds) {
+    if (
+      store.editorDrafts[id] !== undefined ||
+      store.frameEditorDraftsByFileId[id]?.draft?.dirtyDraftContent !== undefined
+    ) {
+      return true
+    }
+  }
+  return store.openFiles.some((file) => candidateFileIds.has(file.id) && file.isDirty === true)
 }

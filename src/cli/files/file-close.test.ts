@@ -150,6 +150,51 @@ describe('matchClosableFileTabs', () => {
         staged: false
       }).map((t) => t.id)
     ).toEqual(['win-slash-1'])
+
+    const uncShareTab = makeFileTab({
+      id: 'unc-1',
+      relativePath: 'src\\App.tsx',
+      filePath: '\\\\fileserver\\share\\work\\src\\App.tsx',
+      mode: 'edit'
+    })
+    expect(
+      matchClosableFileTabs([uncShareTab], 'src/app.tsx', {
+        diffOnly: false,
+        staged: false
+      }).map((t) => t.id)
+    ).toEqual(['unc-1'])
+
+    const wslEditTab = makeFileTab({
+      id: 'wsl-edit-1',
+      relativePath: 'src/App.tsx',
+      filePath: '\\\\wsl.localhost\\Ubuntu\\work\\src\\App.tsx',
+      mode: 'edit'
+    })
+    const wslDiffTab = makeFileTab({
+      id: 'wsl-diff-1',
+      relativePath: 'src/App.tsx',
+      filePath: '\\\\wsl$\\Ubuntu\\work\\src\\App.tsx',
+      mode: 'diff',
+      diffSource: 'unstaged'
+    })
+    expect(
+      matchClosableFileTabs([wslEditTab, wslDiffTab], 'src/app.tsx', {
+        diffOnly: false,
+        staged: false
+      })
+    ).toEqual([])
+    expect(
+      matchClosableFileTabs([wslDiffTab], 'src/app.tsx', {
+        diffOnly: true,
+        staged: false
+      })
+    ).toEqual([])
+    expect(
+      matchClosableFileTabs([wslEditTab, wslDiffTab], 'src/App.tsx', {
+        diffOnly: false,
+        staged: false
+      }).map((t) => t.id)
+    ).toEqual(['wsl-edit-1', 'wsl-diff-1'])
   })
 })
 
@@ -389,6 +434,50 @@ describe('handleFileClose', () => {
 
     await expect(handleFileClose(ctx)).rejects.toMatchObject({
       code: 'file_close_refused'
+    })
+  })
+
+  it('reports earlier closed tab count when a subsequent close refuses or throws', async () => {
+    const tabs = [
+      makeFileTab({ id: 'tab-1', relativePath: 'src/App.tsx', mode: 'edit' }),
+      makeFileTab({ id: 'tab-2', relativePath: 'src/App.tsx', mode: 'diff' })
+    ]
+
+    let closeAttempt = 0
+    const { ctx: refusedCtx } = makeContext(
+      { path: 'src/App.tsx', worktree: 'id:wt-1' },
+      async (method) => {
+        if (method === 'session.tabs.list') {
+          return makeTabsEnvelope('id:wt-1', tabs)
+        }
+        closeAttempt += 1
+        return closeAttempt === 1
+          ? makeRpcSuccess({ closed: true })
+          : makeRpcSuccess({ closed: true, refused: true, refusalReason: 'stale-publication' })
+      }
+    )
+    await expect(handleFileClose(refusedCtx)).rejects.toMatchObject({
+      code: 'file_close_refused',
+      message: expect.stringContaining('after closing 1 earlier tab(s)')
+    })
+
+    let throwAttempt = 0
+    const { ctx: throwCtx } = makeContext(
+      { path: 'src/App.tsx', worktree: 'id:wt-1' },
+      async (method) => {
+        if (method === 'session.tabs.list') {
+          return makeTabsEnvelope('id:wt-1', tabs)
+        }
+        throwAttempt += 1
+        if (throwAttempt === 1) {
+          return makeRpcSuccess({ closed: true })
+        }
+        throw new RuntimeClientError('tab_pinned', 'Tab was pinned concurrently.')
+      }
+    )
+    await expect(handleFileClose(throwCtx)).rejects.toMatchObject({
+      code: 'tab_pinned',
+      message: expect.stringContaining('after closing 1 earlier tab(s)')
     })
   })
 

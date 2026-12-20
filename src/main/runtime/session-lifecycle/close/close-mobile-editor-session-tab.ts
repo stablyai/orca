@@ -32,12 +32,18 @@ export async function closeMobileEditorSessionTab(
   ops: MobileEditorSessionCloseOps,
   worktreeId: string,
   tab: MobileEditorSessionTab,
-  force: boolean | undefined
+  force: boolean | undefined,
+  allowWindowEditorForce?: boolean
 ): Promise<void> {
   let windowError: Error | undefined
   if (windowOwns(worktreeId) && ops.closeSessionTabInWindow) {
     try {
-      await ops.closeSessionTabInWindow(tab.id, worktreeId, force ? { force: true } : undefined)
+      const forwardForce = Boolean(force && allowWindowEditorForce !== false)
+      await ops.closeSessionTabInWindow(
+        tab.id,
+        worktreeId,
+        forwardForce ? { force: true } : undefined
+      )
       return
     } catch (error) {
       if (
@@ -76,7 +82,9 @@ async function closeEditorRowInMainLayout(
     type: 'closeTabs',
     workspace: worktreeId,
     tabIds: [tab.id],
-    ...(force ? { force: true } : isDirty ? { dirtyTabIds: [tab.id] } : {})
+    ...(force
+      ? { force: true }
+      : { refusePinned: true, ...(isDirty ? { dirtyTabIds: [tab.id] } : {}) })
   })
   if (!reply.ok && reply.code === 'workspace_not_found') {
     return null
