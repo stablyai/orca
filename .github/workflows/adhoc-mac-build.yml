@@ -442,6 +442,17 @@ jobs:
           # Leave build identity unset: telemetry accepts only official stable/rc, so branch artifacts stay silent.
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
 
+      # The first packaged Mac addon needs host Node headers. Its real build still handles a miss.
+      - name: Prepare macOS addon headers
+        id: mac-addon-headers
+        background: true
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          if [ -f node_modules/node-gyp/bin/node-gyp.js ]; then
+            node node_modules/node-gyp/bin/node-gyp.js install --ensure
+          fi
+
       # Keep the standalone runtime outside the app tree for the separate upload.
       - name: Build Bun AOT runtime asset (macOS ${{ matrix.arch }})
         id: bun-aot
@@ -503,7 +514,7 @@ jobs:
 
       - wait: mac-rust
 
-      - wait: bun-aot
+      - wait: [bun-aot, mac-addon-headers]
 
       - name: Verify bundled Bun AOT runtime asset ready
         if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
