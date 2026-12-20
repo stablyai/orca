@@ -159,7 +159,11 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     readyHosts.push([listing, hostRows])
     groupHomes(listing, hostRows).forEach((identity) => listedIdentities.add(identity))
   }
-  for (const drawnHost of drawSearchedHostBots(readyHosts, inputs, lineageOf, hosts)) {
+  // The paired computer's Bot options order and filter every computer's bots: Manual keeps this
+  // computer's, then each server's, in their saved orders. Show paused lifts its filter for a search.
+  const saved = local?.kind === 'listed' ? local.view : DEFAULT_BOT_SIDEBAR_VIEW
+  const view = searching && inputs.showPaused ? { ...saved, hidePausedBots: false } : saved
+  for (const drawnHost of drawSearchedHostBots(readyHosts, inputs, lineageOf, hosts, view)) {
     drawn.push(...drawnHost.drawn)
     drawnHost.listed.forEach((identity) => listedIdentities.add(identity))
     total += drawnHost.total
@@ -175,10 +179,6 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   if (total === 0 && !newBotHostId && endLines.length === 0 && !showLoading) {
     return { sections: [], listedIdentities }
   }
-  // The paired computer's Bot options order and filter every computer's bots: Manual keeps this
-  // computer's, then each server's, in their saved orders. Show paused lifts its filter for a search.
-  const saved = local?.kind === 'listed' ? local.view : DEFAULT_BOT_SIDEBAR_VIEW
-  const view = searching && inputs.showPaused ? { ...saved, hidePausedBots: false } : saved
   const arranged = arrangeBotSidebarEntries(
     drawn.map((entry) => ({ ...entry.entry, drawn: entry })),
     view,

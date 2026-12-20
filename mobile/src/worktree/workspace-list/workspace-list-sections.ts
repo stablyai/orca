@@ -149,14 +149,26 @@ export function buildMobileWorkspacePlan(
         (repo.projectGroupId != null && groupSearch.matchedGroupIds.has(repo.projectGroupId)))
     return { query, groupSearch, filtered, listsPlaceholder }
   }
+  const repoMap = buildSectionRepoMap(projectCatalog.repos, worktrees, t)
+  const projectIndex = buildProjectGroupingIndex(projectCatalog.grouping ?? undefined)
   const exactQuery = nameSearch.prepareNameSearchQuery(search)
   const exactPass = searchWith(exactQuery)
-  // Typo recovery only once rows, groups and empty projects all missed exactly, as one list.
+  // Typo recovery only once rows, groups and the empty projects that would list all missed exactly,
+  // as one list; empty projects list only by project, and with no rows as below.
   const typoQuery =
     exactQuery &&
     exactPass.filtered.length === 0 &&
     exactPass.groupSearch.matchedGroupIds.size === 0 &&
-    !projectCatalog.repos.some(exactPass.listsPlaceholder)
+    !(
+      groupMode === 'repo' &&
+      withoutUnlistedHostPlaceholders(
+        projectCatalog.repos.filter(exactPass.listsPlaceholder),
+        [],
+        (w) => w.repoId,
+        projectCatalog.unlistedHostIds,
+        (repoId) => getProjectGroupingForRepo(repoId, repoMap, projectIndex).key
+      ).length > 0
+    )
       ? nameSearch.withNameSearchTypos(exactQuery)
       : null
   const { query, filtered, listsPlaceholder } = typoQuery ? searchWith(typoQuery) : exactPass
@@ -171,8 +183,6 @@ export function buildMobileWorkspacePlan(
         ...hiddenRows
       })
     : sorted
-  const repoMap = buildSectionRepoMap(projectCatalog.repos, worktrees, t)
-  const projectIndex = buildProjectGroupingIndex(projectCatalog.grouping ?? undefined)
   let groupTreePlacements = new Map<string, GroupTreePlacement>()
   const occurrencePlan = buildWorktreeOccurrencePlan({
     rows: visibleRows,

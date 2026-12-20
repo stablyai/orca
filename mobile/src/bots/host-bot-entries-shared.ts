@@ -59,6 +59,8 @@ export type DrawnBotEntry = {
   activity: BotSidebarEntryActivity
   /** Its agents or any workspace it lists are working or asking now, so a capped list keeps it. */
   live: boolean
+  /** A workspace under it matched the search by name. */
+  lineMatched?: boolean
 }
 
 /** A host's name and down word by id, for worker lines on another computer than their bot's. */
