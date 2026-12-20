@@ -285,14 +285,16 @@ describe('where memories came from', () => {
   })
 
   it('when every guarded write loses, the next turn end tags what was missed', async () => {
-    const { conversation, read, write, failReplaces } = bot('')
+    const { conversation, read, write, failReplaces, history } = bot('')
     const chat = conversation('s1')
     write('- a fact\n')
     failReplaces(3)
     await chat.ended(said('a', asker('Dana')), edits('- a fact'))
     expect(read()).toBe('- a fact\n')
+    expect(await history()).toEqual([])
     await chat.ended(said('thanks'))
     expect(sources(read())).toEqual([['a fact', DANA]])
+    expect(await history()).toHaveLength(1)
   })
 
   it('the disk write refuses a file that changed since it was read', async () => {

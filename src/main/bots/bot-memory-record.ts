@@ -7,7 +7,6 @@ import {
   type BotMemoryChange,
   botMemoryChange,
   type BotMemoryLine,
-  type BotMemoryMark,
   botMemoryFactKeys,
   botMemoryLineKey,
   dropBotMemoryFact,
@@ -292,10 +291,14 @@ export function createBotMemoryRecord(
   }
 }
 
-/** A chat's turn end: puts back the facts a write lost since the record's `before` (a fact leaves
- *  only through a change the record makes) and marks those written, onto the file only as it still
- *  is; what it put back. Null when it can't read the file or every try lost to another write, so the
- *  record stays and the next turn end tries again. */
+type SavedMemory = {
+  text: string
+  kept: BotMemoryChange
+  writer?: string
+  confirmWriter?: () => Promise<boolean>
+}
+
+/** Return the last confirmed file and its protections, or null if no attempt landed. */
 export async function tagBotMemoryFile(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText'>,
   folder: string,
@@ -305,13 +308,17 @@ export async function tagBotMemoryFile(
   /** Of the lines the file has that `before` lacks, those to take back out (see readdGuard);
    *  absent while the record doesn't know the file, when every line reads as new. */
   keepOut?: (added: string[]) => Promise<string[]>
-) {
+): Promise<SavedMemory | null> {
   const path = join(folder, 'MEMORY.md')
   let corrections = NO_CHANGE
+  let saved: (SavedMemory & { retryWithdrawal?: () => Promise<void> }) | null = null
   for (let attempt = 0; attempt < REWRITE_ATTEMPTS; attempt += 1) {
     const current = await fs.readText(path)
     if (current === null) {
-      return null
+      break
+    }
+    if (current === before) {
+      return { text: current, kept: corrections }
     }
     const lost = botMemoryChange(before, current).removed
     const restored = applyBotMemoryChange(current, { added: lost, removed: [] })
@@ -326,38 +333,27 @@ export async function tagBotMemoryFile(
       fresh.length > out.length
         ? await attribute(kept, out.length ? botMemoryChange(before, kept) : restoredChange)
         : null
-    const { partial, confirmWriter } = attribution ?? {}
-    // A failed promotion must leave an uncertain mark, never a provisional name.
-    const pending = attribution?.label() || partial ? 'unknown' : null
-    const tagged = tagBotMemoryChanges(before, kept, pending)
-    if (tagged !== current && !(await fs.replaceText(path, current, tagged))) {
+    const staged = attribution?.staged ?? tagBotMemoryChanges(before, kept, null)
+    if (staged !== current && !(await fs.replaceText(path, current, staged))) {
       continue
     }
     // A retry sees the facts already put back or kept out by this save.
     if (current !== kept) {
       corrections = mergeBotMemoryChanges(corrections, botMemoryChange(current, kept))
     }
-    // A competing edit can land in the journal without changing the bytes we just saved.
-    const confirmed = !confirmWriter || (await confirmWriter())
-    const label = confirmed ? (attribution?.label() ?? null) : 'unknown'
-    const mark: BotMemoryMark = partial ? (key) => (partial.has(key) ? label : 'unknown') : label
-    const text = label === pending ? tagged : tagBotMemoryChanges(before, kept, mark)
-    if (text !== tagged && !(await fs.replaceText(path, tagged, text))) {
-      continue
+    if (!attribution) {
+      return { text: staged, kept: corrections }
     }
-    if (text !== tagged && confirmed && attribution && !(await attribution.stillValid(label))) {
-      // Withdraw the invalid name even when there is no retry left.
-      const safe = tagBotMemoryChanges(before, kept, 'unknown')
-      const saved = text === safe || (await fs.replaceText(path, text, safe))
-      if (!saved || attempt + 1 < REWRITE_ATTEMPTS) {
-        continue
-      }
-      return { text: safe, kept: corrections, writer: '', confirmWriter }
+    // The facts are committed even if a later save prevents publishing the sender.
+    const { retry, ...result } = await attribution.publish(fs, path)
+    saved = { ...result, kept: corrections, confirmWriter: attribution.confirmWriter }
+    if (!retry) {
+      return saved
     }
-    const writer = confirmed && !partial ? attribution?.writer : ''
-    return { text, kept: corrections, writer, confirmWriter }
   }
-  return null
+  // A rejected name may still be on disk if every subsequent save lost.
+  await saved?.retryWithdrawal?.()
+  return saved
 }
 
 /** The host's record, with history in Orca's data folder. */

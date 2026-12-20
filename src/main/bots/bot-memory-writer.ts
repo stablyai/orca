@@ -1,10 +1,19 @@
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { type BotMemoryChange, onlyBotMemoryFactsChanged } from '../../shared/bot-memory-lines'
+import {
+  type BotMemoryChange,
+  type BotMemoryMark,
+  onlyBotMemoryFactsChanged,
+  parseBotMemoryFacts,
+  tagBotMemoryChanges
+} from '../../shared/bot-memory-lines'
+import type { BotHomeFilesystem } from './bot-home'
 import { hasOwnerEdit, memoryFactProof, writtenHomeFileText } from './bot-turn-source'
 import { type besideTurn, type BotChatJournal, peerTurnRows } from './bot-turn-rows'
 
 /** Bound peer journal reads when many chats overlap on one bot. */
 export const MAX_CONCURRENT_WRITER_PEERS = 8
+
+type MemoryFile = Pick<BotHomeFilesystem, 'readText' | 'replaceText'>
 
 type WriterContext = {
   chats: BotChatJournal
@@ -48,15 +57,66 @@ export function memoryAttribution(context: WriterContext) {
         (!last.partial || !!candidate.partial?.isSubsetOf(last.partial))
       )
     }
-    return {
-      writer: candidate?.sessionId ?? '',
-      // Recheck the peer window after the guarded save, even if only the sources changed.
-      label: () => window.inline(evidence),
-      partial: candidate?.partial ?? null,
-      confirmWriter,
-      stillValid: async (label: string | null) =>
-        (await confirmWriter()) && window.inline(evidence) === label
+    const partial = candidate?.partial
+    const pending = window.inline(evidence) || partial ? 'unknown' : null
+    const staged = tagBotMemoryChanges(context.before, after, pending)
+    const publish = async (fs: MemoryFile, path: string) => {
+      // Sources can change during the guarded save even when the writer stays the same.
+      const confirmed = await confirmWriter()
+      const label = confirmed ? window.inline(evidence) : 'unknown'
+      const mark: BotMemoryMark = partial ? (key) => (partial.has(key) ? label : 'unknown') : label
+      const writer = confirmed && !partial ? (candidate?.sessionId ?? '') : ''
+      const text = label === pending ? staged : tagBotMemoryChanges(context.before, after, mark)
+      if (text === staged) {
+        return { text, writer, retry: false }
+      }
+      if (!(await fs.replaceText(path, staged, text))) {
+        return { text: staged, writer, retry: true }
+      }
+      if (label === 'unknown' || ((await confirmWriter()) && window.inline(evidence) === label)) {
+        return { text, writer, retry: false }
+      }
+      const withdrawn = await fs.replaceText(path, text, staged)
+      return {
+        text: staged,
+        writer: '',
+        retry: true,
+        retryWithdrawal: withdrawn
+          ? undefined
+          : () => retryBotMemoryWithdrawal(fs, path, text, staged)
+      }
     }
+    return { staged, publish, confirmWriter }
+  }
+}
+
+/** One last guarded withdrawal, limited to fact lines still exactly as we marked them. */
+async function retryBotMemoryWithdrawal(
+  fs: MemoryFile,
+  path: string,
+  published: string,
+  staged: string
+): Promise<void> {
+  const latest = await fs.readText(path)
+  if (latest === null) {
+    return
+  }
+  const safe = staged.split(/\r?\n/)
+  const replacements = new Map<string, string>()
+  published.split(/\r?\n/).forEach((line, index) => {
+    if (line !== safe[index]) {
+      replacements.set(line, safe[index])
+    }
+  })
+  // Keep each original line ending and skip lookalikes inside code fences.
+  const parts = latest.split(/(\r?\n)/)
+  for (const { line } of parseBotMemoryFacts(latest)) {
+    const index = line * 2
+    parts[index] = replacements.get(parts[index]) ?? parts[index]
+  }
+  const repaired = parts.join('')
+  if (repaired !== latest && !(await fs.replaceText(path, latest, repaired))) {
+    console.warn('[bots] MEMORY.md changed again while withdrawing an invalid source')
   }
 }
 
