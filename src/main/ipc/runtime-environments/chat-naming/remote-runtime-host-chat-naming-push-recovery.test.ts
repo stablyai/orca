@@ -533,6 +533,34 @@ describe('chat naming push recovery and pairing binding', () => {
     expect(durable).toEqual({ a: { snapshot: true } })
   })
 
+  it('keeps the original paused intent when an automatic replacement cannot be saved', async () => {
+    const journal = {
+      host: { snapshot: false, pending: true, uncertain: true, pairingRevision: 3 }
+    }
+    const state = createRemoteRuntimeHostChatNamingPushState(journal)
+    let stagedTarget: boolean | undefined
+    state.persist = async () => {
+      stagedTarget = state.pendingIntents.get('host')
+      throw new Error('intent refused')
+    }
+    await pushRemoteRuntimeHostChatNaming(
+      {
+        environmentId: 'host',
+        pairingRevision: 3,
+        hostSupports: async () => 'supported',
+        readHostNaming: async () => false,
+        call: async () => {
+          throw new Error('unexpected write')
+        }
+      },
+      () => ({ antigravityChatNaming: false }),
+      [],
+      state
+    )
+    expect(stagedTarget).toBe(false)
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual(journal)
+  })
+
   it('retains a retry action when the resumed push cannot save its intent', async () => {
     const { state, reconcile } = failingResync(
       'a',

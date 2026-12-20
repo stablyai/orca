@@ -149,23 +149,19 @@ function createPushAttempt(
     }
     const hostValue = await readKnownHostValue(push)
     const pending = state.pendingIntents.get(push.environmentId)
-    if (pending !== undefined) {
-      const agreed = state.snapshots.get(push.environmentId) ?? HOST_FALLBACK
-      if (hostValue === agreed) {
-        // The earlier push never landed, or the host returned to the agreed value: resume.
-        clearPending(state, push.environmentId)
-        clearUncertain(state, push.environmentId)
-      } else if (hostValue === pending) {
+    const agreed = state.snapshots.get(push.environmentId) ?? HOST_FALLBACK
+    // Keep the original pause for rollback until the replacement intent is durable.
+    if (pending !== undefined && hostValue !== agreed) {
+      if (hostValue === pending) {
         // Ambiguous: our uncertain update applied, or the host was edited to the same value.
         // The boolean setting offers no third value to tell them apart, so pause sync here.
         markUncertain(state, push.environmentId)
         return
-      } else {
-        adoptDivergent(state, push.environmentId, hostValue)
-        clearPending(state, push.environmentId)
-        clearUncertain(state, push.environmentId)
-        return
       }
+      adoptDivergent(state, push.environmentId, hostValue)
+      clearPending(state, push.environmentId)
+      clearUncertain(state, push.environmentId)
+      return
     }
     if (isDivergent(state, push.environmentId, hostValue)) {
       adoptDivergent(state, push.environmentId, hostValue)
