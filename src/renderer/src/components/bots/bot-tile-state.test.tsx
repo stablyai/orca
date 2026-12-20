@@ -29,6 +29,7 @@ vi.mock('@/lib/workspace/ownership/window-ownership-index', () => ({
 
 // SAFETY: the tile state reads only these identity fields.
 const bots = ['a', 'b', 'c', 'd'].map(
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mocks only read the listed identity fields.
   (id) => ({ id, hostId: 'local', folderWorkspaceId: id }) as unknown as Bot
 )
 

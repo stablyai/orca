@@ -11,6 +11,10 @@ import type {
   StructuredAgentSessionTab
 } from './native-chat-surface-slots'
 
+function isStructuredAgentSessionTab(tab: Tab): tab is StructuredAgentSessionTab {
+  return isStructuredTab(tab) && Boolean(tab.agentSessionAgent)
+}
+
 export type NativeChatTileTarget = {
   worktreeId: string
   homeTabId: string
@@ -35,7 +39,7 @@ export function resolveTileEntries(
         break
       }
     }
-    if (!tab || !isStructuredTab(tab) || !tab.agentSessionAgent) {
+    if (!tab || !isStructuredAgentSessionTab(tab)) {
       continue
     }
     if (!tab.executionHostId) {
@@ -52,7 +56,7 @@ export function resolveTileEntries(
     const owner = target.hostId
     entries.push({
       worktreeId: target.worktreeId,
-      tab: tab as StructuredAgentSessionTab,
+      tab,
       groupId: tab.groupId,
       tilePaneId: target.paneId,
       owner,

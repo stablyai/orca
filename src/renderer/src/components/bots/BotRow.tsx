@@ -1,9 +1,8 @@
 import { BotTileMenuItems } from './BotTileMenuItems'
 import { useBotTileState } from './bot-tile-state'
 import { botTileLeaves } from '../../../../shared/bots/bot-tile-layout'
-import { Columns2 } from 'lucide-react'
 import React, { useEffect, useId } from 'react'
-import { ChevronDown, Server } from 'lucide-react'
+import { ChevronDown, Columns2, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotWorkspace, updateBot } from '@/lib/bot-catalog'
@@ -141,7 +140,10 @@ export function BotRow({
           isMarker && windowMarkerKey ? (
             <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" />
           ) : inSplit ? (
-            <Columns2 className="size-3 text-muted-foreground" aria-label="Visible in split" />
+            <Columns2
+              className="size-3 text-muted-foreground"
+              aria-label={t('bots.tiles.visibleInSplit', 'Visible in split')}
+            />
           ) : null
         }
         windowMarkerKey={windowMarkerKey}

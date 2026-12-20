@@ -1,3 +1,4 @@
+import { useTranslate } from '@/i18n/use-translate'
 import {
   getWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
@@ -48,6 +49,7 @@ function TilePane({
   bots: readonly Bot[]
   focused: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   const bot = bots.find((item) => item.id === leaf.botId && item.hostId === leaf.hostId)
   const workspaceId = bot ? folderWorkspaceKey(bot.folderWorkspaceId) : null
   const ownership = useWindowOwnershipIndex()
@@ -95,7 +97,9 @@ function TilePane({
       <div className="flex h-pane-card-header shrink-0 items-center gap-2 border-b border-border px-2 text-2xs">
         {bot && <BotAvatar bot={bot} className="size-5 rounded text-2xs" />}
         {status && <StatusIndicator status={status} />}
-        <span className="min-w-0 flex-1 truncate">{bot?.name ?? 'Bot unavailable'}</span>
+        <span className="min-w-0 flex-1 truncate">
+          {bot?.name ?? t('bots.tiles.botUnavailable', 'Bot unavailable')}
+        </span>
         {bot?.hostId !== 'local' && <span className="text-muted-foreground">{bot?.hostId}</span>}
         {bot &&
           (['horizontal', 'vertical'] as const).map((direction) => (
@@ -110,7 +114,7 @@ function TilePane({
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Close pane"
+          aria-label={t('bots.tiles.closePane', 'Close pane')}
           onClick={() => closeBotTile(leaf.paneId, bots)}
         >
           <X className="size-3.5" />
@@ -120,7 +124,7 @@ function TilePane({
         <BotTileOtherWindow windowKey={windowKey} bot={bot} />
       ) : hostDown ? (
         <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-          Host unavailable
+          {t('bots.tiles.hostUnavailable', 'Host unavailable')}
         </div>
       ) : (
         <BotTileChatAnchor paneId={leaf.paneId} />
@@ -140,8 +144,11 @@ function SplitPicker({
   paneId: string
   direction: TabGroupSplitDirection
 }): React.JSX.Element {
+  const t = useTranslate()
   const right = direction === 'horizontal'
-  const label = right ? 'Split right' : 'Split below'
+  const label = right
+    ? t('bots.tiles.splitRight', 'Split right')
+    : t('bots.tiles.splitBelow', 'Split below')
   const canSplit = botTileCanSplit(paneId, direction)
   const state = useBotTileState()
   const ownership = useWindowOwnershipIndex()
@@ -169,7 +176,7 @@ function SplitPicker({
           variant="ghost"
           size="icon"
           disabled={!enabled}
-          title={enabled ? label : 'Pane is too small to split'}
+          title={enabled ? label : t('bots.tiles.tooSmall', 'Pane is too small to split')}
           aria-label={label}
         >
           {right ? <PanelRightOpen className="size-3.5" /> : <PanelTopOpen className="size-3.5" />}
@@ -182,7 +189,11 @@ function SplitPicker({
             <DropdownMenuItem
               key={`${item.hostId}:${item.id}`}
               disabled={elsewhere(item) || (!canSplit && !existing(item))}
-              title={elsewhere(item) ? 'Open in another window' : undefined}
+              title={
+                elsewhere(item)
+                  ? t('bots.tiles.openInAnotherWindow', 'Open in another window')
+                  : undefined
+              }
               onSelect={() => openBotTile(bot, item, direction)}
             >
               {item.name}

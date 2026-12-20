@@ -1,3 +1,4 @@
+import { useTranslate } from '@/i18n/use-translate'
 import { PanelRightOpen, PanelTopOpen } from 'lucide-react'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { useBots } from '@/lib/bot-catalog'
@@ -13,6 +14,7 @@ import { findBotByWorkspace } from './bot-workspace'
 import { openBotTile, useBotTileCanSplit, useBotTileState } from './bot-tile-state'
 
 export function BotTileMenuItems({ bot }: { bot: Bot }): React.JSX.Element | null {
+  const t = useTranslate()
   const workspaceId = useAppStoreKey('activeWorktreeId')
   const hostId = useAppStoreKey('activeWorkspaceExecutionHostId')
   const bots = useBots()
@@ -42,29 +44,29 @@ export function BotTileMenuItems({ bot }: { bot: Bot }): React.JSX.Element | nul
         disabled={elsewhere || (!targetVisible && !canSplitRight)}
         title={
           elsewhere
-            ? 'Open in another window'
+            ? t('bots.tiles.openInAnotherWindow', 'Open in another window')
             : !targetVisible && !canSplitRight
-              ? 'Pane is too small to split'
+              ? t('bots.tiles.tooSmall', 'Pane is too small to split')
               : undefined
         }
         onSelect={() => openBotTile(current, bot, 'horizontal')}
       >
         <PanelRightOpen className="size-3.5" />
-        Open Home Chat to the Right
+        {t('bots.tiles.openRight', 'Open Home Chat to the Right')}
       </ContextMenuItem>
       <ContextMenuItem
         disabled={elsewhere || (!targetVisible && !canSplitBelow)}
         title={
           elsewhere
-            ? 'Open in another window'
+            ? t('bots.tiles.openInAnotherWindow', 'Open in another window')
             : !targetVisible && !canSplitBelow
-              ? 'Pane is too small to split'
+              ? t('bots.tiles.tooSmall', 'Pane is too small to split')
               : undefined
         }
         onSelect={() => openBotTile(current, bot, 'vertical')}
       >
         <PanelTopOpen className="size-3.5" />
-        Open Home Chat Below
+        {t('bots.tiles.openBelow', 'Open Home Chat Below')}
       </ContextMenuItem>
       <ContextMenuSeparator />
     </>

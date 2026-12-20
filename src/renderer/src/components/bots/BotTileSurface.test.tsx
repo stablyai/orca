@@ -19,6 +19,7 @@ vi.mock('./use-bot-worker-statuses', () => ({ useLiveWorkspaceStatuses: () => ne
 
 // SAFETY: only identity fields are read by this surface and the mocked avatar and home components.
 const bots = ['a', 'b', 'c'].map(
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mocks only read the listed identity fields.
   (id) => ({ id, name: id, hostId: 'local', folderWorkspaceId: id }) as unknown as Bot
 )
 function Fixture(): React.JSX.Element | null {

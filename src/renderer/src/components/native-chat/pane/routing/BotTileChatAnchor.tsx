@@ -12,8 +12,8 @@ export function BotTileChatAnchor({ paneId }: { paneId: string }): React.JSX.Ele
     (node: HTMLDivElement | null) => (node ? registerTabGroupBody(anchorId, node) : undefined),
     [anchorId]
   )
-  const style = useMemo(
-    () => ({ anchorName: tabGroupBodyAnchorName(anchorId) }) as React.CSSProperties,
+  const style = useMemo<React.CSSProperties>(
+    () => ({ anchorName: tabGroupBodyAnchorName(anchorId) }),
     [anchorId]
   )
   return (
