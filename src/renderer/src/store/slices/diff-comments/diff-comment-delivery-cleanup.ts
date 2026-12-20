@@ -26,6 +26,8 @@ export function enqueueDeliveredDiffCommentCleanup(
   owner: DiffCommentOwner,
   snapshots: readonly DiffCommentDeliverySnapshot[]
 ): Promise<void> {
+  // The list as the cleanup was asked for; a later local removal must not be undone by its answer.
+  const listedAtSend = new Set((readOwnedDiffComments(get(), owner) ?? []).map((note) => note.id))
   return enqueueDiffCommentHostWrite(owner, async () => {
     if (!readOwnedDiffComments(get(), owner)) {
       throw new Error('The workspace copy is gone; review notes were not saved.')
@@ -42,14 +44,9 @@ export function enqueueDeliveredDiffCommentCleanup(
     }
     const cleanup = createDeliveredCleanup(snapshots)
     const authoritative = new Map(saved.map((note) => [note.id, note]))
-    // A finding the host handed over from a cleaned note takes that note's place.
-    const successors = new Map<string, DiffComment[]>()
-    for (const note of saved) {
-      const from = note.aiReview?.handOver?.from
-      if (from) {
-        successors.set(from, [...(successors.get(from) ?? []), note])
-      }
-    }
+    // Rule: a cleaned note takes in the host's later notes of its chain that this list did not hold
+    // when the cleanup was asked for; one listed then and gone now was removed here, so it stays gone.
+    const unlisted = saved.filter((note) => note.aiReview?.handOver && !listedAtSend.has(note.id))
     const reconcile = (notes: DiffComment[]): DiffComment[] | null => {
       const listed = new Set(notes.map((note) => note.id))
       let changed = false
@@ -58,10 +55,17 @@ export function enqueueDeliveredDiffCommentCleanup(
           return [note]
         }
         changed = true
+        const root = note.aiReview?.handOver?.root ?? note.id
+        const count = note.aiReview?.handOver?.count ?? 0
+        const later = unlisted.filter(
+          (other) =>
+            !listed.has(other.id) &&
+            other.aiReview?.handOver?.root === root &&
+            other.aiReview.handOver.count > count
+        )
+        later.forEach((other) => listed.add(other.id))
         const current = authoritative.get(note.id)
-        const handedOver = (successors.get(note.id) ?? []).filter((s) => !listed.has(s.id))
-        handedOver.forEach((s) => listed.add(s.id))
-        return [...(current ? [current] : []), ...handedOver]
+        return [...(current ? [current] : []), ...later]
       })
       return changed ? next : null
     }
