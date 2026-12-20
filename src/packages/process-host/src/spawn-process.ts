@@ -3,6 +3,10 @@ import { resolveSpawn } from './spawn-resolution'
 import { hasSpawnObserver, notifySpawnObserver } from './spawn-observer'
 import { spawnNativeProcess } from './native-process-spawn'
 import type { NativeExecutableSelection } from './native-executable-resolution'
+import {
+  isBareWindowsExecutable,
+  resolveWindowsPathExecutableAsync
+} from './windows-path-executable'
 import type { LaunchedProcess, PipedProcessSpec, ProcessSpec } from './process-spec'
 
 /** Callers own stream error handling; unhandled stream errors can crash the host process.
@@ -46,6 +50,24 @@ export function launchWithDefaultProcessLauncher(
   return spec.launch
     ? spec.launch(spec, outputCapture)
     : (defaultLauncher?.(spec, outputCapture) ?? null)
+}
+
+export function launchOrSpawnProcess(
+  spec: ProcessSpec,
+  outputCapture: 'head' | 'tail' = 'head'
+):
+  | { launched: LaunchedProcess | null; child: ChildProcess; pending?: undefined }
+  | { launched: null; child?: undefined; pending: Promise<ProcessSpec> } {
+  const launched = launchWithDefaultProcessLauncher(spec, outputCapture)
+  if (!launched && process.platform === 'win32' && isBareWindowsExecutable(spec.program)) {
+    return {
+      launched: null,
+      pending: resolveWindowsPathExecutableAsync(spec.program, spec.env ?? process.env).then(
+        (program) => ({ ...spec, program })
+      )
+    }
+  }
+  return { launched, child: launched?.child ?? spawnProcess(spec) }
 }
 
 /** Best-effort root termination; tree termination is handled separately. */

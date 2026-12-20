@@ -156,6 +156,8 @@ export function resolveCommand(
     wslShellCommand?: string
     /** Distinguish failed cd from rg's no-match exit 1. */
     cwdFailureExitCode?: number
+    /** Skip Windows PATH probing for non-spawning callers (e.g. command-line length budgeting). */
+    skipWindowsPathResolution?: boolean
   } = {}
 ): ResolvedCommand {
   if (process.platform !== 'win32') {
@@ -167,11 +169,12 @@ export function resolveCommand(
   assertWslBridgePathOnline(cwd)
   // Distro hints route global CLI calls that have no cwd to identify a WSL guest.
   const cwdWsl = cwd ? parseWslPath(cwd) : null
-  const wsl: WslPathInfo | null =
-    cwdWsl ?? (wslDistroOverride ? { distro: wslDistroOverride, linuxPath: '' } : null)
+  const wsl = cwdWsl ?? (wslDistroOverride ? { distro: wslDistroOverride, linuxPath: '' } : null)
   if (!wsl) {
     return {
-      binary: resolveWindowsPathExecutable(command, options.env),
+      binary: options.skipWindowsPathResolution
+        ? command
+        : resolveWindowsPathExecutable(command, options.env),
       command,
       args: command === 'git' ? withWindowsLongPathGitArgs(args) : args,
       cwd,

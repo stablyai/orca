@@ -1,7 +1,38 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type * as WindowsPathExecutableModule from '@orca/process-host/windows-path-executable'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const winLookup = vi.hoisted(() => ({
+  override: null as
+    | null
+    | ((
+        program: string,
+        actual: typeof WindowsPathExecutableModule
+      ) => Promise<WindowsPathExecutableModule.WindowsPathExecutableAsyncResult>)
+}))
+
+vi.mock('@orca/process-host/windows-path-executable', async (importOriginal) => {
+  const actual = await importOriginal<typeof WindowsPathExecutableModule>()
+  return {
+    ...actual,
+    resolveWindowsPathExecutableDetailedAsync: (
+      program: string,
+      ...rest: Parameters<typeof actual.resolveWindowsPathExecutableDetailedAsync> extends [
+        string,
+        ...infer Tail
+      ]
+        ? Tail
+        : never
+    ) =>
+      winLookup.override
+        ? winLookup.override(program, actual)
+        : actual.resolveWindowsPathExecutableDetailedAsync(program, ...rest)
+  }
+})
+
+import { clearWindowsPathExecutableCache } from '@orca/process-host/windows-path-executable'
 import { resolveGlobalAndSystemGitConfigRoots } from './local-git-config-signature-files'
 
 describe.skipIf(process.platform === 'win32')(
@@ -108,3 +139,70 @@ describe.skipIf(process.platform === 'win32')(
     })
   }
 )
+
+describe('Windows git PATH lookup for system config roots', () => {
+  const originalPlatform = process.platform
+
+  afterEach(() => {
+    winLookup.override = null
+    clearWindowsPathExecutableCache()
+    Object.defineProperty(process, 'platform', { value: originalPlatform })
+    vi.unstubAllEnvs()
+  })
+
+  it('returns null conservatively when an earlier PATH entry times out, and signs system config when lookup completes cleanly', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    for (const name of [
+      'GIT_DIR',
+      'GIT_COMMON_DIR',
+      'GIT_WORK_TREE',
+      'GIT_INDEX_FILE',
+      'GIT_CEILING_DIRECTORIES',
+      'GIT_OBJECT_DIRECTORY',
+      'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+      'GIT_REPLACE_REF_BASE',
+      'GIT_CONFIG_COUNT',
+      'GIT_CONFIG_PARAMETERS',
+      'GIT_CONFIG_GLOBAL',
+      'GIT_CONFIG_SYSTEM',
+      'GIT_CONFIG_NOSYSTEM',
+      'PROGRAMDATA'
+    ]) {
+      vi.stubEnv(name, undefined)
+    }
+    const env = { PATH: 'Z:\\Slow;C:\\Program Files\\Git\\cmd', SystemRoot: 'C:\\Windows' }
+    const knownLocation = { gitDir: 'C:\\repo\\.git' }
+
+    // Clean lookup without timeout derives system gitconfig paths from the resolved Git install.
+    winLookup.override = (program, actual) =>
+      actual.resolveWindowsPathExecutableDetailedAsync(
+        program,
+        env,
+        'win32',
+        async (filePath) => filePath === 'C:\\Program Files\\Git\\cmd\\git.exe',
+        { cache: false, probeTimeoutMs: 25 }
+      )
+    const cleanRoots = await resolveGlobalAndSystemGitConfigRoots('C:\\repo', knownLocation)
+    expect(cleanRoots?.configPaths).toContain('C:\\Program Files\\Git\\etc\\gitconfig')
+
+    // Earlier PATH stall: even though later C:\Program Files\Git\cmd\git.exe resolves, signing stays conservative (null).
+    let releaseHungFirst!: (value: boolean) => void
+    const hungFirst = new Promise<boolean>((resolve) => {
+      releaseHungFirst = resolve
+    })
+    winLookup.override = (program, actual) =>
+      actual.resolveWindowsPathExecutableDetailedAsync(
+        program,
+        env,
+        'win32',
+        async (filePath) =>
+          filePath.startsWith('Z:\\Slow\\')
+            ? hungFirst
+            : filePath === 'C:\\Program Files\\Git\\cmd\\git.exe',
+        { cache: false, probeTimeoutMs: 25 }
+      )
+    const timedOutRoots = await resolveGlobalAndSystemGitConfigRoots('C:\\repo', knownLocation)
+    expect(timedOutRoots).toBeNull()
+    releaseHungFirst(false)
+  })
+})
