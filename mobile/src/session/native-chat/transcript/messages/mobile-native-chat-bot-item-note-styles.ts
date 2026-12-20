@@ -1,79 +1,90 @@
-import {
-  chatMetaType,
-  TRANSCRIPT_GLYPH_SLOT,
-  TRANSCRIPT_TEXT_INDENT
-} from './mobile-native-chat-message-styles'
+import { StyleSheet } from 'react-native'
+import type { BotItemStatus } from '../../../../../../src/shared/bots/bot-items'
 import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
 
-export function chipLook(fontScale: number) {
+const ROW_LEFT = 14
+const GLYPH = 12
+const GLYPH_GAP = 10
+/** Where a row's words start, so hairlines and quotes line up under the titles. */
+const TEXT_LEFT = ROW_LEFT + GLYPH + GLYPH_GAP
+
+/** Dots and rings a little smaller than the drawn glyphs, so they weigh the same in the column. */
+export function botItemsCardGlyphSize(status: BotItemStatus): number {
+  return status === 'done' || status === 'canceled' || status === 'waiting' ? GLYPH : GLYPH - 2
+}
+
+export function botItemsCardType(fontScale: number) {
   return {
-    minHeight: 20 * fontScale,
-    type: chatMetaType(fontScale)
+    header: { fontSize: 12 * fontScale, lineHeight: 16 * fontScale },
+    title: { fontSize: 15 * fontScale, lineHeight: 20 * fontScale },
+    sub: { fontSize: 14 * fontScale, lineHeight: 19 * fontScale },
+    value: { fontSize: 13 * fontScale, lineHeight: 18 * fontScale }
   }
 }
 
 export const mobileNativeChatBotItemNoteStyles = themedStyleSheet((colors) => ({
-  row: {
-    paddingHorizontal: spacing.lg,
-    gap: MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP
+  row: { paddingHorizontal: spacing.lg },
+  // chatPanel: bgRaised on the dark canvas, bgPanel on the light one.
+  card: {
+    borderRadius: radii.surface,
+    backgroundColor: colors.chatPanel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    overflow: 'hidden'
   },
-  ask: { gap: spacing.sm, paddingVertical: spacing.xs },
-  line: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT
-  },
-  icon: { width: TRANSCRIPT_GLYPH_SLOT, alignItems: 'center', justifyContent: 'center' },
-  lineColumn: { flex: 1, minWidth: 0, gap: spacing.xs },
-  // Multi-item horizontal lead: flexes beside the chips column so long leads wrap rather than squeeze chips.
-  flow: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: spacing.xs
-  },
-  // Single-item sentence inside vertical lineColumn: no flex: 1 so Yoga computes wrapped height on native.
-  columnFlow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: spacing.xs
-  },
-  flowChip: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%', flexShrink: 1 },
-  beside: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
-  stacked: { flex: 1, minWidth: 0 },
-  lead: { flexShrink: 0 },
-  chips: { flex: 1, minWidth: 0, alignItems: 'flex-start', paddingVertical: 2.5, gap: 5 },
-  text: { color: colors.textSecondary, flexShrink: 1 },
-  ownerName: { color: colors.textPrimary, fontWeight: '500' },
-  more: { color: colors.textSecondary },
-  chip: {
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    maxWidth: '100%',
-    flexShrink: 1,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised
+    gap: 6,
+    paddingTop: 9,
+    paddingBottom: 7,
+    paddingHorizontal: ROW_LEFT
   },
-  chipText: {
-    flexShrink: 1,
-    color: colors.textSecondary
-  },
-  commentColumn: { alignItems: 'flex-end', gap: spacing.xs },
-  commentImages: { width: '88%' },
-  comment: { gap: spacing.xs },
-  // With the lines' gap, the 12 pt a note row (4) and a message row (8) leave between them.
-  belowAnother: { marginTop: spacing.md - MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP },
-  commentOn: {
+  headerLabel: { color: colors.textMuted, fontWeight: '600', letterSpacing: 0.2 },
+  headerLead: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  headerRight: { color: colors.textMuted, fontWeight: '500', flexShrink: 1 },
+  item: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6
+    gap: GLYPH_GAP,
+    minHeight: 44,
+    paddingLeft: ROW_LEFT,
+    paddingRight: 12
+  },
+  ask: { alignItems: 'flex-start', paddingVertical: 11 },
+  rule: {
+    position: 'absolute',
+    top: 0,
+    left: TEXT_LEFT,
+    right: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.separator
+  },
+  glyph: { width: GLYPH, alignItems: 'center', justifyContent: 'center' },
+  words: { flex: 1, minWidth: 0, paddingVertical: 7 },
+  askWords: { flex: 1, minWidth: 0, gap: 2 },
+  title: { color: colors.textPrimary },
+  sub: { color: colors.textSecondary },
+  value: { color: colors.textSecondary, flexShrink: 0, maxWidth: '45%' },
+  more: { color: colors.textSecondary, flex: 1 },
+  reply: {
+    height: 32,
+    paddingHorizontal: 14,
+    borderRadius: radii.control,
+    backgroundColor: colors.cardPillFill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  replyLabel: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  quote: {
+    marginLeft: TEXT_LEFT,
+    marginRight: 12,
+    marginBottom: 10,
+    paddingLeft: 10,
+    gap: spacing.xs,
+    borderLeftWidth: 2,
+    borderLeftColor: colors.separator
   }
 }))

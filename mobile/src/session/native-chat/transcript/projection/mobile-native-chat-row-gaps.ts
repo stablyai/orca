@@ -8,10 +8,7 @@ import { withoutSubagentGroupTwins } from '../../../../../../src/shared/native-c
 import { withoutBackgroundTaskRows } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { nativeChatWorkRunEntries } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-work-run'
 import { nativeChatBotMessageCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
-import {
-  nativeChatActivityEdges,
-  nativeChatMessageDrawsOneLineRow
-} from '../../../../../../src/shared/native-chat/transcript/events/native-chat-activity-rows'
+import { nativeChatMessageDrawsOneLineRow } from '../../../../../../src/shared/native-chat/transcript/events/native-chat-activity-rows'
 import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
@@ -150,9 +147,9 @@ export function mobileNativeChatContentEdges(
   ) {
     return { top: 'line', bottom: 'line' }
   }
+  // An item note is an Items card.
   if (message.botItemNote) {
-    const edges = nativeChatActivityEdges(message)
-    return { top: edges.top ? 'line' : 'prose', bottom: edges.bottom ? 'line' : 'prose' }
+    return { top: 'card', bottom: 'card' }
   }
   if (nativeChatBotMessageCardOf(message)) {
     return nativeChatMessageDrawsOneLineRow(message)

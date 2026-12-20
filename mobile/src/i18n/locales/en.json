@@ -7644,8 +7644,6 @@
     "items": {
       "chat": {
         "opensInItems": "Opens in Items",
-        "moreItems": "+{{count}} more",
-        "commentOn": "On",
         "marked": "Marked {{items}} done",
         "canceled": "Canceled {{items}}",
         "added": "Added {{items}}",
@@ -7664,7 +7662,6 @@
         "youMoved": "You moved {{items}} to {{status}}",
         "youChanged": "You changed {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} changes",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Added and moved {{items}} to {{status}}",
         "addedAndAsked": "Added and asked you about {{items}}",
         "addedAndDone": "Added and marked {{items}} done",
@@ -7686,7 +7683,26 @@
         "forBotLead": "For",
         "forBot": "For {{name}}",
         "itemUpdate": "Item update",
-        "itemUpdateForBot": "Item update, for {{name}}"
+        "itemUpdateForBot": "Item update, for {{name}}",
+        "card": {
+          "reply": "Reply",
+          "itemsFor": "Items · For {{name}}",
+          "items": "Items",
+          "more": "{{count}} more",
+          "byYou": "by you",
+          "byChat": "by {{chat}}",
+          "needsYou": "Needs you",
+          "changed": "{{count}} changed",
+          "movedTo": "→ {{status}}",
+          "added": "Added",
+          "done": "Done",
+          "canceled": "Canceled",
+          "commented": "Commented",
+          "updated": "Updated",
+          "linked": "Linked",
+          "changedStatus": "Changed",
+          "movedToLabel": "Moved to {{status}}"
+        }
       },
       "status": {
         "planned": "Planned",
