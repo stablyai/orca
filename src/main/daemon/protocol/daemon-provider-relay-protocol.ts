@@ -1,6 +1,7 @@
 // Frozen relay RPC set and hello: newer apps drive a daemon of this version unchanged, and an app
 // downgraded since drives a newer daemon's kept relays with them (hello at that daemon's version).
 import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
+import type { ProviderRelayDaemonNoSpawnReason } from './daemon-provider-relay-no-spawn'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
 export const TOOL_RELAY_FRONT_PROTOCOL_VERSION = 65
 export const PROVIDER_RELAY_FLOW_CONTROL_PROTOCOL_VERSION = 68
@@ -230,7 +231,10 @@ export type ProviderRelaySpawnResult =
     }
   | { spawnError: { code: string; message: string } }
   /** `chat-running` answers only an `exclusive` spawn: nothing was started, and nothing may be. */
-  | { refused: 'stale-bundle' | 'unavailable' | 'chat-running' }
+  | {
+      refused: 'stale-bundle' | 'unavailable' | 'chat-running'
+      noSpawn?: ProviderRelayDaemonNoSpawnReason
+    }
 
 /**
  * How the daemon may end a detached agent nobody is using: the app's own native-chat idle stop,

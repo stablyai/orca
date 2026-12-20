@@ -2,7 +2,7 @@ import { assertProviderSpawnAllowed, trackHostLaunch } from '../startup/quit/hos
 import { isDaemonRestartInFlight } from '../daemon/providers/lifecycle/daemon-restart-state'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
-import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
+import * as unanswered from './provider-relay-unanswered-spawn'
 export {
   dropListedProviderRelay,
   stopListedDedicatedProviderRelay
@@ -107,12 +107,7 @@ import {
   settleUnattachedProviderRelaySpawn
 } from './provider-relay-unattached-spawns'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
-import {
-  refuseMovedProviderRelayFront,
-  refuseUnrelayedFront,
-  launchProviderRelayFrontPin,
-  type ProviderRelayFrontPin
-} from './provider-relay-front-pins'
+import * as frontPins from './provider-relay-front-pins'
 
 export type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
 
@@ -207,15 +202,15 @@ export async function launchRelayedProviderProcess(
   if (relay.attach) {
     return attachSharedProviderRelay(relay.attach, relay, relayedChild)
   }
-  const front = launchProviderRelayFrontPin(relay, launch.env)
+  const front = frontPins.launchProviderRelayFrontPin(relay, launch.env)
   // An agent given a front runs under its daemon start or not at all (the next send goes app-bound).
-  return refuseUnrelayedFront(relay, front, await launchRelayed(launch, relay, front))
+  return frontPins.refuseUnrelayedFront(relay, front, await launchRelayed(launch, relay, front))
 }
 
 async function launchRelayed(
   launch: ProviderProcessLaunch,
   relay: ProviderRelayLaunch,
-  front: ProviderRelayFrontPin | null
+  front: frontPins.ProviderRelayFrontPin | null
 ): Promise<RelayedProviderProcess | null> {
   const installed = providerRelayRoute()
   if (!installed) {
@@ -244,7 +239,7 @@ async function launchRelayed(
     withRelaySpawnAdmission(installed, async () => {
       const current = (mode?: 'existing-only') => currentRelaySpawnClient(installed, mode)
       // An earlier spawn of this chat's that went unanswered is settled before anything starts for it.
-      await settleUnansweredSpawn(
+      await unanswered.settleUnansweredSpawn(
         () => current('existing-only').then((c) => c && providerRelayChannel(c)),
         chatKey
       )
@@ -255,7 +250,7 @@ async function launchRelayed(
       const generation = client?.getAuthenticatedConnectionGeneration?.()
       const nonce = client?.getDaemonIdentity()?.launchNonce
       // An agent given one daemon start's tool front never runs under another start.
-      await refuseMovedProviderRelayFront(chatKey, front, nonce)
+      await frontPins.refuseMovedProviderRelayFront(chatKey, front, nonce)
       const prepared = await prepareProviderRelaySpawn(launch, client, installed.appVersion, relay)
       if (!prepared) {
         return null
@@ -276,7 +271,7 @@ async function launchRelayed(
         throw new Error('Terminal service changed during agent startup. Try again.')
       }
       const spawned = await trackHostLaunch(
-        spawnSettlingUnanswered(
+        unanswered.spawnSettlingUnanswered(
           channel,
           chatKey,
           () => channel.spawn(spec, chatKey, policyFor(markers), markers.agent, keep, front?.kept),
@@ -299,11 +294,19 @@ async function launchRelayed(
           )
         }
         const why = 'refused' in spawned ? spawned.refused : spawned.spawnError.code
-        return traceProviderRelayLaunchFallback('relay spawn refused', why)
+        return frontPins.refuseUnrelayedFront(
+          relay,
+          front,
+          traceProviderRelayLaunchFallback('relay spawn refused', why),
+          unanswered.refusedRelayNoSpawn(spawned)
+        )
       }
       await relay.recordSpawn?.(spawned.relayId, spawned.pid)
-      await refuseMovedProviderRelayFront(relay.chatKey, front, spawned.daemonInstance, () =>
-        channel.close(spawned.relayId)
+      await frontPins.refuseMovedProviderRelayFront(
+        relay.chatKey,
+        front,
+        spawned.daemonInstance,
+        () => channel.close(spawned.relayId)
       )
       // A daemon kept from an older build doesn't record, so this one does.
       if (!spawned.releaseUsersRecorded) {

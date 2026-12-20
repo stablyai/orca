@@ -7,7 +7,10 @@ import {
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
-import type { AgentSessionStartReplayKey } from './structured-agent-session-start-failure'
+import type {
+  AgentSessionStartReplayKey,
+  AgentSessionStartReplayReason
+} from './structured-agent-session-start-failure'
 import type { StructuredAgentSessionStartFlightChild } from './structured-agent-session-start-flight'
 
 type FailedStart = Extract<StructuredAgentSessionResumeOutcome, { ok: false }>
@@ -26,6 +29,7 @@ type StructuredAgentSessionReplayRefusal =
 type PendingReplay = {
   key: AgentSessionStartReplayKey
   answer: FailedStart
+  reason?: AgentSessionStartReplayReason
   launched?: AgentSessionAccountHome
 }
 
@@ -43,12 +47,14 @@ export function structuredAgentSessionStartReplay(
   let pending: PendingReplay | undefined
   const log = (
     replay: AgentSessionStartReplayKey,
-    fields: { decision: StructuredAgentSessionReplayRefusal | 'replay' } | { outcome: string }
+    fields: { decision: StructuredAgentSessionReplayRefusal | 'replay' } | { outcome: string },
+    noSpawnReason?: AgentSessionStartReplayReason
   ): void =>
     context.deps.logger.warn('a start answered that it may run once more', {
       scope: 'start-replay',
       sessionId,
       replay,
+      ...(noSpawnReason ? { noSpawnReason } : {}),
       ...fields
     })
   /** The start ends with the verdict it would have replayed, as a final answer: its key is spent,
@@ -56,32 +62,37 @@ export function structuredAgentSessionStartReplay(
   const refuse = (
     result: FailedStart,
     key: AgentSessionStartReplayKey,
-    why: StructuredAgentSessionReplayRefusal
+    why: StructuredAgentSessionReplayRefusal,
+    reason?: AgentSessionStartReplayReason
   ): FailedStart => {
-    log(key, { decision: why })
+    log(key, { decision: why }, reason ?? result.replayReason ?? pending?.reason)
     pending = undefined
-    const { replayOnce: _spent, ...answer } = result
+    const { replayOnce: _spent, replayReason: _reason, ...answer } = result
     return { ...answer, retry: false }
   }
   return {
     /** Logs how a replayed start ended, once, and a replay its unproven exit refused. */
     settled<T extends StructuredAgentSessionResumeOutcome | 'stopped'>(result: T): T {
       if (pending !== undefined) {
-        log(pending.key, {
-          outcome:
-            result === 'stopped' || (!result.ok && result.aborted)
-              ? 'stopped'
-              : result.ok
-                ? 'ready'
-                : result.replayOnce !== undefined
-                  ? 'sameAnswer'
-                  : 'otherFailure'
-        })
+        log(
+          pending.key,
+          {
+            outcome:
+              result === 'stopped' || (!result.ok && result.aborted)
+                ? 'stopped'
+                : result.ok
+                  ? 'ready'
+                  : result.replayOnce !== undefined
+                    ? 'sameAnswer'
+                    : 'otherFailure'
+          },
+          pending.reason
+        )
         pending = undefined
       }
       if (typeof result === 'object' && !result.ok && result.replayOnce !== undefined) {
         if (!result.retry && !result.aborted && !result.expired) {
-          log(result.replayOnce, { decision: 'exitUnproven' })
+          log(result.replayOnce, { decision: 'exitUnproven' }, result.replayReason)
         }
       }
       return result
@@ -91,12 +102,12 @@ export function structuredAgentSessionStartReplay(
     /** A replay whose launch resolved to another account ends with the answer it was replaying. */
     fenced(result: StructuredAgentSessionResumeOutcome): StructuredAgentSessionResumeOutcome {
       return pending !== undefined && !result.ok && result.accountFenced
-        ? refuse(pending.answer, pending.key, 'accountChanged')
+        ? refuse(pending.answer, pending.key, 'accountChanged', pending.reason)
         : result
     },
     /** A replay the ceiling stopped ends with the answer it was replaying; nothing else does. */
     refuse: (result: FailedStart, why: 'pastCeiling'): FailedStart | undefined =>
-      pending !== undefined ? refuse(result, pending.key, why) : undefined,
+      pending !== undefined ? refuse(result, pending.key, why, pending.reason) : undefined,
     /** Spends the allowance and returns nothing when the start may replay; else how it ends. */
     admission(
       result: FailedStart,
@@ -118,12 +129,17 @@ export function structuredAgentSessionStartReplay(
                 ? 'pastCeiling'
                 : undefined
       if (why) {
-        return refuse(result, key, why)
+        return refuse(result, key, why, result.replayReason)
       }
       spent.add(key)
       const launched = children.find((child) => child.generation === result.startKey)?.accountHome
-      pending = { key, answer: result, ...(launched ? { launched } : {}) }
-      log(key, { decision: 'replay' })
+      pending = {
+        key,
+        answer: result,
+        ...(result.replayReason ? { reason: result.replayReason } : {}),
+        ...(launched ? { launched } : {})
+      }
+      log(key, { decision: 'replay' }, result.replayReason)
       return undefined
     },
     /** At the reacquisition boundary, after the backoff and before the next attempt is timed: the

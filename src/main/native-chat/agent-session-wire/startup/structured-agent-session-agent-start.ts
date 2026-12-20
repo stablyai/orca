@@ -29,7 +29,8 @@ import {
 import {
   provenAgentSessionStartFailure,
   retryableAgentSessionAcquisition,
-  type AgentSessionStartReplayKey
+  type AgentSessionStartReplayKey,
+  type AgentSessionStartReplayReason
 } from './structured-agent-session-start-failure'
 import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-installation-error'
 import { failedCreateRefusal } from '../acquisition/structured-agent-session-failed-create-refusal'
@@ -62,6 +63,8 @@ export type StructuredAgentSessionResumeOutcome =
       retry?: boolean
       /** The verdict's single-use allowance: a send's start replays it once at most. */
       replayOnce?: AgentSessionStartReplayKey
+      /** Closed reason why the single-use replay was offered, logged with the decision. */
+      replayReason?: AgentSessionStartReplayReason
       /** A replayed start's launch resolved to another account than its replay was allowed for. */
       accountFenced?: true
       failure?: SubmissionRejectionFact
@@ -283,6 +286,7 @@ export function structuredAgentSessionStartRefused(
   // Only a verdict this refusal reports, on an acquisition that may run again, carries its key:
   // one that cannot run again ends as its own answer, never as a replay its exit refused.
   const replayOnce = retry ? failure?.replayOnce : undefined
+  const replayReason = replayOnce === undefined ? undefined : failure?.replayReason
   return {
     ok: false,
     refusal,
@@ -292,6 +296,7 @@ export function structuredAgentSessionStartRefused(
     ...(argumentProblem ? { argumentProblem } : {}),
     ...(failure ? { failure: failure.fact } : {}),
     ...(replayOnce === undefined ? {} : { replayOnce }),
+    ...(replayReason === undefined ? {} : { replayReason }),
     ...(isLaunchAccountFenced(error) ? { accountFenced: true as const } : {}),
     retry
   }

@@ -1,11 +1,24 @@
 import { providerDiagnostic } from '../../shared/agent-session/failures/agent-session-failure'
 import { BoundedMap } from '../../shared/collections/bounded-map'
 import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  isProviderRelayDaemonNoSpawnReason,
+  type ProviderRelayDaemonNoSpawnReason
+} from '../daemon/protocol/daemon-provider-relay-no-spawn'
+import type { DaemonRequestNotWrittenReason } from '../daemon/protocol/daemon-errors'
 import type {
   ToolRelayFrontCaller,
   ToolRelayFrontGrant,
   ToolRelayFrontKept
 } from '../daemon/protocol/daemon-tool-relay-front-protocol'
+
+export type ProviderRelayNoSpawnReason =
+  | ProviderRelayDaemonNoSpawnReason
+  | DaemonRequestNotWrittenReason
+
+export function isProviderRelayNoSpawnReason(value: unknown): value is ProviderRelayNoSpawnReason {
+  return value === 'no-control-socket' || isProviderRelayDaemonNoSpawnReason(value)
+}
 
 /**
  * A launch's daemon start, from its tool front, with what that start must hold for the agent's tools
@@ -185,14 +198,19 @@ const FRONT_UNUSED_DETAIL =
 /** The daemon start changed between the launch's tools and its spawn; the next send starts afresh. */
 export class ProviderRelayFrontMovedError extends Error {
   readonly providerDiagnostic: ReturnType<typeof providerDiagnostic>
+  readonly noSpawnReason?: ProviderRelayNoSpawnReason
 
   constructor(
     readonly chatKey: string,
-    detail = FRONT_MOVED_DETAIL
+    detail = FRONT_MOVED_DETAIL,
+    noSpawnReason?: ProviderRelayNoSpawnReason
   ) {
     super('agent_tool_front_moved')
     this.name = 'ProviderRelayFrontMovedError'
     this.providerDiagnostic = providerDiagnostic(detail, 'person')
+    if (noSpawnReason !== undefined) {
+      this.noSpawnReason = noSpawnReason
+    }
   }
 }
 
@@ -215,13 +233,14 @@ export function takeProviderRelayFrontRefused(chatKey: string): boolean {
 export function refuseUnrelayedFront<R>(
   relay: { chatKey: string; only?: 'spawn' | 'reattach' },
   front: ProviderRelayFrontPin | null,
-  relayed: R | null
+  relayed: R | null,
+  noSpawnReason?: ProviderRelayNoSpawnReason
 ): R | null {
   if (relayed !== null || front === null || relay.only === 'reattach') {
     return relayed
   }
   frontRefused.set(relay.chatKey, true)
-  throw new ProviderRelayFrontMovedError(relay.chatKey, FRONT_UNUSED_DETAIL)
+  throw new ProviderRelayFrontMovedError(relay.chatKey, FRONT_UNUSED_DETAIL, noSpawnReason)
 }
 
 /** A launch that never relays (a pooled thread) refuses a front any launch of the chat was given. */

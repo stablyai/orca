@@ -14,7 +14,7 @@ import { ProviderRelayEndedRetention } from './provider-relay-ended-retention'
 import type { ProviderRelayStream } from './provider-relay-attachment'
 import { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-front'
 import { readProviderRelayDetachPolicy } from './provider-relay-idle-stop'
-import { ProviderRelaySpawnFence, validProviderRelaySpawnSpec } from './provider-relay-spawn-spec'
+import * as spawnSpec from './provider-relay-spawn-spec'
 import { observeProviderRelaySpawn } from './provider-relay-spawn-outcome'
 import {
   prepareProviderRelayDirectory,
@@ -24,7 +24,6 @@ import { ProviderRelayWindowsJobs } from './provider-relay-windows-jobs'
 import { readProviderRelayAckFlags } from './provider-relay-ack-flags'
 import { providerRelayProcessOptions } from './provider-relay-process-options'
 
-const MAX_CHAT_KEY_CHARS = 1024
 /** Relay cleanup is disk work; shutdown waits for it only this long. */
 const DISPOSE_WAIT_MS = 3000
 
@@ -46,7 +45,7 @@ type RelayHostOptions = {
 
 /** Agents this daemon owns for chats; nothing here runs until a client's first `relaySpawn`. */
 export class ProviderRelayHost {
-  private readonly spawnFence = new ProviderRelaySpawnFence()
+  private readonly spawnFence = new spawnSpec.ProviderRelaySpawnFence()
   private readonly relays = new Map<string, ProviderRelay>()
   private readonly byChat = new ProviderRelayChatIndex<ProviderRelay>()
   private readonly retention = new ProviderRelayEndedRetention<ProviderRelay>(
@@ -108,38 +107,38 @@ export class ProviderRelayHost {
     toolGrants?: unknown
   ): Promise<ProviderRelaySpawnResult> {
     const acceptsWork = () => !this.disposed && this.options.acceptsWork()
-    // Asked first: a daemon that stopped taking work still holds the chat's agent, and `unavailable`
-    // would let the app start one of its own beside it.
-    const held = () => spec?.exclusive === true && this.byChat.some(chatKey, (r) => r.live)
-    if (!held() && (!this.supported || !acceptsWork())) {
-      return { refused: 'unavailable' }
+    const live = () => this.byChat.some(chatKey, (r) => r.live)
+    const guard = spawnSpec.providerRelayPreSpawnGuard(
+      spec,
+      chatKey,
+      live,
+      this.spawnFence,
+      this.daemonInstance
+    )
+    if (!guard.held() && (!this.supported || !acceptsWork())) {
+      return guard.unavailable(!this.supported ? 'daemon-unsupported' : 'daemon-not-accepting')
     }
-    if (
-      !validProviderRelaySpawnSpec(spec) ||
-      typeof chatKey !== 'string' ||
-      chatKey.length > MAX_CHAT_KEY_CHARS
-    ) {
-      throw new Error('Invalid relay launch')
-    }
+    const { spec: validSpec, chatKey: validChatKey } = guard.assertValid()
     const { directory, spawn, reaper } = await this.prepare()
     // Asked again with nothing awaited before this relay registers below, so of two spawns racing
     // for one chat the second always sees the first, even one whose agent has not started yet.
-    if (held() || !acceptsWork() || !this.spawnFence.admits(spec.spawnFence, this.daemonInstance)) {
-      return { refused: held() ? 'chat-running' : 'unavailable' }
+    const refused = guard.postPrepare(acceptsWork())
+    if (refused) {
+      return refused
     }
     const job = this.windowsJobs.create()
     if (job === 'unavailable') {
-      return { refused: 'unavailable' }
+      return guard.unavailable('daemon-job-unavailable')
     }
     const relayId = `r-${process.pid}-${randomUUID()}`
     const managed = spawn(
-      { command: spec.command, args: spec.args, cwd: spec.cwd, env: spec.env },
+      { command: validSpec.command, args: validSpec.args, cwd: validSpec.cwd, env: validSpec.env },
       {
         site: 'daemon-provider-relay',
         allowHost: false,
         platform: this.platform,
         inheritedEnv: {},
-        ownerExecutable: spec.ownerExecutable,
+        ownerExecutable: validSpec.ownerExecutable,
         ...providerRelayProcessOptions(this.platform),
         ...(job ? { spawnImpl: job.spawn } : {})
       }
@@ -147,8 +146,8 @@ export class ProviderRelayHost {
     const finishSpawn = observeProviderRelaySpawn(managed)
     const relay = new ProviderRelay({
       relayId,
-      chatKey,
-      agent: typeof agent === 'string' && agent.length <= MAX_CHAT_KEY_CHARS ? agent : null,
+      chatKey: validChatKey,
+      agent: spawnSpec.relayAgentName(agent),
       managed,
       // A command the agent moved to its own process group must not outlive a close.
       tree: reaper(managed.child, {
@@ -177,18 +176,18 @@ export class ProviderRelayHost {
       onIdleUnread: () => this.cap.idleUnread(relay)
     })
     // Held once its relay formed, before any I/O, so it goes with that relay and nothing outlives it.
-    this.toolRelayFront?.kept.keep(relayId, chatKey, toolGrants)
+    this.toolRelayFront?.kept.keep(relayId, validChatKey, toolGrants)
     relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
     relay.pending.kept.configure(keep)
     this.relays.set(relayId, this.byChat.add(relay))
     this.windowsJobs.bindRelay(relayId, relay)
-    if (spec.spawnFence) {
+    if (validSpec.spawnFence) {
       this.cap.spawned(relay)
     }
-    return finishSpawn(relay, spec.spawnFence !== undefined, acceptsWork, (result) => {
+    return finishSpawn(relay, validSpec.spawnFence !== undefined, acceptsWork, (result) => {
       if ('relayId' in result) {
         this.options.log('relay-spawned', { relayId, pid: result.pid })
-        if (!spec.spawnFence) {
+        if (!validSpec.spawnFence) {
           this.cap.spawned(relay)
         }
       } else {

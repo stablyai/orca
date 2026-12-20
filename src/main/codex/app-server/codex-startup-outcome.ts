@@ -1,9 +1,15 @@
 import {
+  AgentSessionStartFailure,
   agentSessionAcquireFailure,
   agentSessionStartFailure,
   type AgentSessionStartAnswer,
-  type AgentSessionStartFailure
+  type AgentSessionStartReplayKey
 } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import { providerStartupFailureFact } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
+import { ProviderRelayFrontMovedError } from '../../provider-relay/provider-relay-front-pins'
+
+export const CODEX_RELAY_NO_SPAWN_REPLAY =
+  'codex-relay-no-spawn' satisfies AgentSessionStartReplayKey
 import { CodexAppServerRequestError } from './codex-app-server-request-error'
 import { CodexAppServerUnsupportedError } from './codex-app-server-session'
 import { CodexAppServerExitError } from './codex-app-server-exit-error'
@@ -32,6 +38,15 @@ export function codexStartFailure(error: unknown, exited = false): AgentSessionS
 }
 
 export function codexAcquireFailure(error: unknown): unknown {
+  if (error instanceof ProviderRelayFrontMovedError && error.noSpawnReason !== undefined) {
+    return new AgentSessionStartFailure(
+      error,
+      'safe',
+      providerStartupFailureFact(error),
+      CODEX_RELAY_NO_SPAWN_REPLAY,
+      error.noSpawnReason
+    )
+  }
   return agentSessionAcquireFailure(error, codexStartupAnswer)
 }
 

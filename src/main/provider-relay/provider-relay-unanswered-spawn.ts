@@ -1,14 +1,26 @@
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import {
   DaemonConnectionLostError,
+  DaemonRequestNotWrittenError,
   DaemonRequestTimeoutError,
   PROVIDER_RELAY_SPAWN_UNPROVEN
 } from '../daemon/protocol/daemon-errors'
+import { isProviderRelayDaemonNoSpawnReason } from '../daemon/protocol/daemon-provider-relay-no-spawn'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 import { beginProviderRelaySpawn, retainProviderRelay } from './provider-relay-ownership'
 import type { ProviderRelayPlacementLogFields } from './provider-relay-placed-records'
+import {
+  isProviderRelayNoSpawnReason,
+  type ProviderRelayNoSpawnReason
+} from './provider-relay-front-pins'
 
 type Spawned = Awaited<ReturnType<ProviderRelayChannel['spawn']>>
+type SettledSpawn =
+  | Exclude<Spawned, { refused: unknown }>
+  | {
+      refused: 'stale-bundle' | 'unavailable' | 'chat-running'
+      noSpawn?: ProviderRelayNoSpawnReason
+    }
 
 /** Past the daemon's own end for a never-attached agent (60 s), with room for its close. */
 const UNANSWERED_SPAWN_ENDED_MS = 2 * 60_000
@@ -105,13 +117,20 @@ export async function settleUnansweredSpawn(
   throw new KeptProviderRelayUnreachableError(chatKey, 'unreachable', entry.owner ?? {})
 }
 
+export function refusedRelayNoSpawn(spawned: SettledSpawn): ProviderRelayNoSpawnReason | undefined {
+  return 'refused' in spawned &&
+    spawned.refused === 'unavailable' &&
+    isProviderRelayNoSpawnReason(spawned.noSpawn)
+    ? spawned.noSpawn
+    : undefined
+}
+
 /** A lost reply or explicit unproven exit means the daemon may still own this agent. */
 function spawnMayHaveStarted(error: unknown): boolean {
   return (
     error instanceof DaemonRequestTimeoutError ||
     (error instanceof Error && error.message === PROVIDER_RELAY_SPAWN_UNPROVEN) ||
-    // `request` throws this before sending anything when there is no socket.
-    (error instanceof DaemonConnectionLostError && error.message !== 'Not connected')
+    (error instanceof DaemonConnectionLostError && !(error instanceof DaemonRequestNotWrittenError))
   )
 }
 
@@ -122,7 +141,7 @@ export async function spawnSettlingUnanswered(
   spawn: () => Promise<Spawned>,
   recordSpawn?: (relayId: string, pid: number) => Promise<void>,
   preparedOn?: string
-): Promise<Spawned> {
+): Promise<SettledSpawn> {
   const daemon = channel.client.getDaemonIdentity()
   const instance = daemon?.launchNonce ?? null
   const spawnedOwner: ProviderRelayPlacementLogFields = daemon
@@ -136,14 +155,36 @@ export async function spawnSettlingUnanswered(
     const reply = await spawn()
     if ('relayId' in reply) {
       retainProviderRelay(reply.daemonInstance ?? instance, reply.relayId)
+      finish(false)
+      return reply
     }
     finish(false)
+    if ('refused' in reply && reply.refused === 'unavailable') {
+      const currentInstance = channel.client.getDaemonIdentity()?.launchNonce ?? null
+      const sameInstance = !(
+        preparedOn &&
+        currentInstance !== null &&
+        currentInstance !== preparedOn
+      )
+      return sameInstance && isProviderRelayDaemonNoSpawnReason(reply.noSpawn)
+        ? { refused: 'unavailable', noSpawn: reply.noSpawn }
+        : { refused: 'unavailable' }
+    }
     return reply
   } catch (error) {
     const unanswered = spawnMayHaveStarted(error)
     finish(unanswered)
     // A daemon's own refusal, or a request never sent, started nothing: the chat starts as before.
     if (!unanswered) {
+      const currentInstance = channel.client.getDaemonIdentity()?.launchNonce ?? null
+      const sameInstance = !(
+        preparedOn &&
+        currentInstance !== null &&
+        currentInstance !== preparedOn
+      )
+      if (sameInstance && error instanceof DaemonRequestNotWrittenError) {
+        return { refused: 'unavailable', noSpawn: error.reason }
+      }
       return { refused: 'unavailable' }
     }
     if (!recordSpawn) {

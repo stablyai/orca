@@ -1,7 +1,15 @@
 import { basename, isAbsolute } from 'node:path'
-import type { ProviderRelaySpawnSpec } from '../protocol/daemon-provider-relay-protocol'
+import type {
+  ProviderRelaySpawnResult,
+  ProviderRelaySpawnSpec
+} from '../protocol/daemon-provider-relay-protocol'
+import type { ProviderRelayDaemonNoSpawnReason } from '../protocol/daemon-provider-relay-no-spawn'
 
 const PROVIDER_OWNER_EXECUTABLE = 'orca-provider-exec'
+const MAX_CHAT_KEY_CHARS = 1024
+
+export const relayAgentName = (agent: unknown): string | null =>
+  typeof agent === 'string' && agent.length <= MAX_CHAT_KEY_CHARS ? agent : null
 
 const launchString = (value: unknown): value is string =>
   typeof value === 'string' && !value.includes('\0')
@@ -46,4 +54,46 @@ export function validProviderRelaySpawnSpec(
     (spec.entryPath === undefined || typeof spec.entryPath === 'string') &&
     (spec.exclusive === undefined || spec.exclusive === true)
   )
+}
+
+/** Pre-spawn refusal decisions; only provably empty, fence-valid requests carry `noSpawn`. */
+export function providerRelayPreSpawnGuard(
+  spec: ProviderRelaySpawnSpec | undefined,
+  chatKey: unknown,
+  hasLiveChat: () => boolean,
+  spawnFence: ProviderRelaySpawnFence,
+  daemonInstance: string | null,
+  maxChatKeyChars = MAX_CHAT_KEY_CHARS
+) {
+  const held = () => spec?.exclusive === true && hasLiveChat()
+  const unavailable = (noSpawn: ProviderRelayDaemonNoSpawnReason): ProviderRelaySpawnResult => {
+    if (
+      hasLiveChat() ||
+      (spec?.spawnFence !== undefined &&
+        (!validProviderRelaySpawnSpec(spec) || !spawnFence.admits(spec.spawnFence, daemonInstance)))
+    ) {
+      return { refused: 'unavailable' }
+    }
+    return { refused: 'unavailable', noSpawn }
+  }
+  const assertValid = (): { spec: ProviderRelaySpawnSpec; chatKey: string } => {
+    if (
+      !validProviderRelaySpawnSpec(spec) ||
+      typeof chatKey !== 'string' ||
+      chatKey.length > maxChatKeyChars
+    ) {
+      throw new Error('Invalid relay launch')
+    }
+    return { spec, chatKey }
+  }
+  const postPrepare = (acceptsWork: boolean): ProviderRelaySpawnResult | null => {
+    if (held()) {
+      return { refused: 'chat-running' }
+    }
+    if (!spawnFence.admits(spec?.spawnFence, daemonInstance)) {
+      return { refused: 'unavailable' }
+    }
+    return acceptsWork ? null : unavailable('daemon-not-accepting')
+  }
+  return { held, unavailable, assertValid, postPrepare }
 }

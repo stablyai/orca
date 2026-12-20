@@ -27,6 +27,21 @@ export class DaemonConnectionLostError extends DaemonProtocolError {
   }
 }
 
+export type DaemonRequestNotWrittenReason = 'no-control-socket'
+
+/** Request entry proved nothing was written to the daemon socket. */
+export class DaemonRequestNotWrittenError extends DaemonConnectionLostError {
+  readonly delivery = 'not-written' as const
+
+  constructor(
+    readonly reason: DaemonRequestNotWrittenReason,
+    message = 'Not connected'
+  ) {
+    super(message)
+    this.name = 'DaemonRequestNotWrittenError'
+  }
+}
+
 /** A request deadline alone does not establish connection loss. */
 export class DaemonRequestTimeoutError extends DaemonProtocolError {
   constructor(message: string) {
