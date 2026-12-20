@@ -100,8 +100,10 @@ export function refreshAgyAccountList(
     }
     return entry.inFlight
   }
-  entry.invalidateWslOnList = options?.invalidateWslCache === true
-  const startedWithInvalidate = entry.invalidateWslOnList
+  // The starter's flag is consumed by the client for this read; only joiners accumulate below.
+  entry.invalidateWslOnList = false
+  const startedWithInvalidate = options?.invalidateWslCache === true
+  let succeeded = false
   // Order shared reads by start so a late Settings reply cannot replace a newer menu login.
   const order = ++entry.startedOrder
   const sequence = entry.writeSequence
@@ -113,6 +115,7 @@ export function refreshAgyAccountList(
   const request = callAntigravityAccounts(owner, target, 'List', undefined, options)
     .then(
       (next) => {
+        succeeded = true
         if (entry.writeSequence === sequence) {
           entry.writeSequence = order
           commit(entry, {
@@ -143,7 +146,9 @@ export function refreshAgyAccountList(
       entry.inFlight = null
       const rerun = entry.rereadQueued && entry.fullListeners > 0
       const nextQuiet = entry.rereadQuiet
-      const invalidateWsl = entry.invalidateWslOnList
+      // Exactly once per intent: a read started with the flag already invalidated in the
+      // client, so only a joined caller's flag (on success) carries into a rerun or fires here.
+      const invalidateWsl = entry.invalidateWslOnList && !startedWithInvalidate && succeeded
       entry.rereadQueued = false
       entry.rereadQuiet = true
       entry.invalidateWslOnList = false
@@ -153,17 +158,11 @@ export function refreshAgyAccountList(
           invalidateWslCache: invalidateWsl
         })
       } else {
-        // A joined section caller asked for invalidation after this read started without
-        // the flag (the client only invalidates reads started with it); honor it once here.
-        if (
-          invalidateWsl &&
-          !startedWithInvalidate &&
-          owner.kind === 'local' &&
-          target.runtime === 'wsl'
-        ) {
-          invalidateWslAntigravityOwnerUsage(
-            target.wslDistro ?? entry.snapshot.state?.resolvedWslDistro ?? null
-          )
+        if (invalidateWsl && owner.kind === 'local' && target.runtime === 'wsl') {
+          const distro = target.wslDistro?.trim() || entry.snapshot.state?.resolvedWslDistro?.trim()
+          if (distro) {
+            invalidateWslAntigravityOwnerUsage(distro)
+          }
         }
         pruneIfUnused(key, entry)
       }

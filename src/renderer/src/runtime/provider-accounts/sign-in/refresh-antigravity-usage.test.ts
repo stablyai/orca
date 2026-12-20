@@ -36,10 +36,11 @@ vi.mock('../observations/wsl-antigravity-owner-usage-store', () => ({
   updateWslAntigravityAccountDisplayName: vi.fn()
 }))
 
+import { renderHook } from '@testing-library/react'
 import type * as AgyAccountListStore from './agy-account-list-store'
 import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
 import { refreshAntigravityUsage } from './refresh-antigravity-usage'
-import { refreshAgyAccountList } from './agy-account-list-store'
+import { refreshAgyAccountList, useAgyAccountList } from './agy-account-list-store'
 
 const LOCAL = { kind: 'local' } as const
 const REMOTE = { kind: 'environment', environmentId: 'env-1' } as const
@@ -164,6 +165,46 @@ describe('refreshAgyAccountList coalesced invalidation', () => {
     await Promise.all([joined, section])
     expect(mocks.invalidateWsl).toHaveBeenCalledTimes(1)
     expect(mocks.invalidateWsl).toHaveBeenCalledWith('Ubuntu')
+  })
+
+  it('invalidates exactly once when a flagged read queues a rerun', async () => {
+    const hook = renderHook(() => useAgyAccountList(LOCAL, WSL, { follow: false }))
+    const first = Promise.withResolvers<AntigravityAccountState>()
+    mocks.callRuntimeRpc.mockReturnValueOnce(first.promise).mockResolvedValue(listed)
+    const started = refreshAgyAccountList(LOCAL, WSL, { invalidateWslCache: true })
+    await Promise.resolve()
+    const joined = refreshAgyAccountList(LOCAL, WSL, { fresh: true, invalidateWslCache: true })
+    first.resolve(listed)
+    await Promise.all([started, joined])
+    await vi.waitFor(() => expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2))
+    expect(mocks.invalidateWsl).toHaveBeenCalledTimes(1)
+    expect(mocks.invalidateWsl).toHaveBeenCalledWith('Ubuntu')
+    hook.unmount()
+  })
+
+  it('does not invalidate when the coalesced read fails', async () => {
+    const first = Promise.withResolvers<AntigravityAccountState>()
+    mocks.callRuntimeRpc.mockReturnValueOnce(first.promise)
+    const joined = refreshAgyAccountList(LOCAL, WSL, {})
+    const section = refreshAgyAccountList(LOCAL, WSL, { fresh: true, invalidateWslCache: true })
+    first.reject(new Error('list failed'))
+    await Promise.all([joined, section])
+    expect(mocks.invalidateWsl).not.toHaveBeenCalled()
+  })
+
+  it('never invalidates all distros when the default distro stays unresolved', async () => {
+    const unresolved = { ...listed, resolvedWslDistro: undefined }
+    const first = Promise.withResolvers<AntigravityAccountState>()
+    mocks.callRuntimeRpc.mockReturnValueOnce(first.promise)
+    const target = { runtime: 'wsl', wslDistro: null } as const
+    const joined = refreshAgyAccountList(LOCAL, target, {})
+    const section = refreshAgyAccountList(LOCAL, target, {
+      fresh: true,
+      invalidateWslCache: true
+    })
+    first.resolve(unresolved)
+    await Promise.all([joined, section])
+    expect(mocks.invalidateWsl).not.toHaveBeenCalled()
   })
 
   it('does not invalidate when coalesced joiners never request it', async () => {
