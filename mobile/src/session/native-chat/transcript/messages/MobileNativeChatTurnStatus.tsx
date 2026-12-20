@@ -124,7 +124,9 @@ export function MobileNativeChatTurnStatus({
       </MobileNativeChatBreathing>
     ) : null
 
-  const identity = bot ? (
+  // A room names which bot took the turn; in one bot's own chat the header already says, so the
+  // summary keeps every chat's glyph.
+  const identity = bot?.showName ? (
     <View style={styles.identity} accessibilityRole="image" accessibilityLabel={bot.name}>
       <MobileBotAvatar avatar={bot.avatar} size={TRANSCRIPT_GLYPH_SLOT} />
     </View>
@@ -132,7 +134,7 @@ export function MobileNativeChatTurnStatus({
     // A settled turn's clock takes the spinner's slot, so the line keeps the tool rows' glyph and text columns.
     <View style={styles.identity}>
       {spinner ??
-        (settled || !bot ? (
+        (settled || !bot?.showName ? (
           // A summary lists the turn's steps; a bare duration, live or settled, is a clock.
           said ? (
             <ListChecks

@@ -50,6 +50,7 @@ import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatUsageLimitCard } from './MobileNativeChatUsageLimitStatus'
 import { MobileAntigravityVerificationAction } from './MobileAntigravityVerificationAction'
 import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
+import { MobileNativeChatBotNotice, mobileNativeChatIsBotNotice } from './MobileNativeChatBotNotice'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
 import { sheetPrimaryButtonStylesSheet } from '../../../../components/sheets/SheetPrimaryButton'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
@@ -119,6 +120,9 @@ export function MobileNativeChatNoticeRow({
   })
   if (botCard) {
     return botCard
+  }
+  if (mobileNativeChatIsBotNotice(notice)) {
+    return <MobileNativeChatBotNotice notice={notice} fontScale={fontScale} />
   }
   const look = nativeChatNoticeLook(notice, cardId)
   const lineText = noticeLineText(notice, names, t)

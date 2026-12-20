@@ -4328,7 +4328,10 @@
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
-      "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
+      "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings.",
+      "title": "Look around is off",
+      "meta_one": "The last look failed",
+      "meta_other": "The last {{count}} looks failed"
     },
     "ciResultLine": {
       "failingLead": "CI failing on",
@@ -5197,7 +5200,10 @@
     },
     "tidyUpOff": {
       "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
-      "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
+      "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}",
+      "title": "Tidy-up is off",
+      "meta_one": "The last tidy-up failed",
+      "meta_other": "The last {{count}} tidy-ups failed"
     },
     "attachmentPreview": {
       "tooLarge": "This file is too large to preview.",
@@ -5336,6 +5342,9 @@
       "waitingOnCommands_other": "Waiting on {{count}} commands",
       "waitingOnTasks_one": "Waiting on {{count}} background task",
       "waitingOnTasks_other": "Waiting on {{count}} background tasks"
+    },
+    "botNotice": {
+      "settings": "Settings"
     }
   },
   "sourceControl": {

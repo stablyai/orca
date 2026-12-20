@@ -4,7 +4,8 @@ import { tookOverLabel } from '../../../../../src/shared/native-chat/took-over-n
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { mobileNativeChatRowId } from './viewport/mobile-native-chat-reading-place'
 import { stylesSheet } from './messages/mobile-native-chat-message-styles'
-import { MobileNativeChatDivider } from './MobileNativeChatDivider'
+import { GitFork, Sparkles } from 'lucide-react-native'
+import { MobileNativeChatCapsule, MobileNativeChatCapsules } from './kit/MobileNativeChatCapsule'
 import { nativeChatNoticeCopy } from './notices/native-chat-notice-copy'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -20,7 +21,13 @@ export function MobileNativeChatBotCreatedRow({
   const t = useMobileTranslation()
   return (
     <View style={styles.row} testID={mobileNativeChatRowId(rowId)}>
-      <MobileNativeChatDivider label={nativeChatNoticeCopy(t).botCreated} fontScale={fontScale} />
+      <MobileNativeChatCapsules boundary>
+        <MobileNativeChatCapsule
+          icon={Sparkles}
+          label={nativeChatNoticeCopy(t).botCreated}
+          fontScale={fontScale}
+        />
+      </MobileNativeChatCapsules>
     </View>
   )
 }
@@ -38,7 +45,13 @@ export function MobileNativeChatTookOverRow({
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={styles.row} testID={rowId ? mobileNativeChatRowId(rowId) : undefined}>
-      <MobileNativeChatDivider label={tookOverLabel(workspace)} fontScale={fontScale} />
+      <MobileNativeChatCapsules boundary>
+        <MobileNativeChatCapsule
+          icon={GitFork}
+          label={tookOverLabel(workspace)}
+          fontScale={fontScale}
+        />
+      </MobileNativeChatCapsules>
     </View>
   )
 }
