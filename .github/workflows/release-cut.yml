@@ -969,11 +969,16 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- \
-            config/scripts/release/publication/create-draft-release.mjs \
-            config/scripts/release/publication/assert-github-release-is-draft.mjs \
-            config/scripts/release/publication/windows-arm64-carry-forward.mjs \
+          helpers=(
+            config/scripts/release/publication/create-draft-release.mjs
+            config/scripts/release/publication/assert-github-release-is-draft.mjs
+            config/scripts/release/publication/windows-arm64-carry-forward.mjs
             config/scripts/release/publication/windows-arm64-manifest.mjs
+          )
+          # A blobless fetch can leave checkout unable to read changed helpers on Windows.
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "${helpers[@]}" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
+          git checkout "$WORKFLOW_SHA" -- "${helpers[@]}"
 
       - name: Create draft release with bounded generated notes
         id: draft
@@ -1021,10 +1026,14 @@ jobs:
           WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
           git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- \
-            tests/e2e/golden-journeys/golden-source-control-open-diff.spec.ts \
-            tests/e2e/golden-journeys/golden-worktree-create-switch.spec.ts \
+          helpers=(
+            tests/e2e/golden-journeys/golden-source-control-open-diff.spec.ts
+            tests/e2e/golden-journeys/golden-worktree-create-switch.spec.ts
             tests/e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile.ts
+          )
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "${helpers[@]}" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
+          git checkout "$WORKFLOW_SHA" -- "${helpers[@]}"
 
       - name: Install native build tools
         if: runner.os == 'Linux'
@@ -1331,7 +1340,13 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs
+          helpers=(
+            config/scripts/release/publication/assert-github-release-is-draft.mjs
+            config/scripts/release/operations/run-release-mac-build-workflow.mjs
+          )
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "${helpers[@]}" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
+          git checkout "$WORKFLOW_SHA" -- "${helpers[@]}"
 
       - name: Restore composite actions from the workflow ref
         shell: bash
@@ -1362,10 +1377,14 @@ jobs:
           git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
           if [ "${#missing[@]}" -gt 0 ]; then
             echo "Cut ref predates ${missing[*]}; restoring from $WORKFLOW_SHA."
+            git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- .github/actions |
+              git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
             git checkout "$WORKFLOW_SHA" -- .github/actions
           fi
           if [ "${#always_restore[@]}" -gt 0 ]; then
             echo "Restoring ${always_restore[*]} from $WORKFLOW_SHA."
+            git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "${always_restore[@]}" |
+              git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
             git checkout "$WORKFLOW_SHA" -- "${always_restore[@]}"
           fi
           for action_path in "${required[@]}"; do
@@ -1654,6 +1673,8 @@ jobs:
           # #8212: require Node and the exact Electron runtime to survive native SIGSEGV before packaging.
           # Run the workflow ref's harness: an older cut tag's copy may not match its own supervisor layout.
           git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "$HARNESS" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
           git checkout "$WORKFLOW_SHA" -- "$HARNESS"
           node "$HARNESS"
           ELECTRON_RUN_AS_NODE=1 pnpm exec electron "$HARNESS"
@@ -2166,7 +2187,23 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/publication/windows-arm64-carry-forward.mjs config/scripts/release/publication/windows-arm64-manifest.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs config/scripts/desktop-distribution/windows/preflight-windows-signing.mjs config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs config/scripts/desktop-distribution/windows/windows-signed-pe-r2-http.mjs .github/actions/install-signpath-module .github/actions/wait-for-run-artifact
+          helpers=(
+            config/scripts/release/publication/assert-github-release-is-draft.mjs
+            config/scripts/release/publication/windows-arm64-carry-forward.mjs
+            config/scripts/release/publication/windows-arm64-manifest.mjs
+            config/scripts/release/operations/run-release-mac-build-workflow.mjs
+            config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs
+            config/scripts/desktop-distribution/windows/preflight-windows-signing.mjs
+            config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs
+            config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs
+            config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs
+            config/scripts/desktop-distribution/windows/windows-signed-pe-r2-http.mjs
+            .github/actions/install-signpath-module
+            .github/actions/wait-for-run-artifact
+          )
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "${helpers[@]}" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
+          git checkout "$WORKFLOW_SHA" -- "${helpers[@]}"
 
       - name: Setup pnpm
         if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true' || steps.rerun-gate.outputs.verify_draft_arm64 == 'true' || steps.rerun-gate.outputs.repair_x64_bridge == 'true' || steps.rerun-gate.outputs.repair_arm64_bridge == 'true'

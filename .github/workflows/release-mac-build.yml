@@ -84,6 +84,9 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
+          # Do not rely on an implicit fetch for scripts absent from the tag.
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
           git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs
 
       - name: Setup pnpm
@@ -268,6 +271,8 @@ jobs:
           # #8212: require Node and the exact Electron runtime to survive native SIGSEGV before packaging.
           # Run the workflow ref's harness: an older cut tag's copy may not match its own supervisor layout.
           git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "$HARNESS" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
           git checkout "$WORKFLOW_SHA" -- "$HARNESS"
           node "$HARNESS"
           ELECTRON_RUN_AS_NODE=1 pnpm exec electron "$HARNESS"
