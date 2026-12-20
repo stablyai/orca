@@ -104,39 +104,41 @@ export default async function activate(orca) {
     async () => ticketFeed.revision() + engine.revision()
   )
 
-  orca.panels.handle('tickets', async () => {
-    const column = createPhaseMapper(await setting('phaseColumns'))
-    const envFile = await setting('envFile')
-    const canaryPattern = await setting('canaryPattern')
-    const rules = createStatusRules({
-      waiters: await setting('needsHumanWaiters', 'human'),
-      canaryPattern,
-      autoCloseWorkflows: await setting('autoCloseWorkflows')
+  orca.panels.handle('tickets', () =>
+    engine.consistent(async () => {
+      const column = createPhaseMapper(await setting('phaseColumns'))
+      const envFile = await setting('envFile')
+      const canaryPattern = await setting('canaryPattern')
+      const rules = createStatusRules({
+        waiters: await setting('needsHumanWaiters', 'human'),
+        canaryPattern,
+        autoCloseWorkflows: await setting('autoCloseWorkflows')
+      })
+      const statusLabels = {
+        needsHuman: await setting('needsHumanLabel', 'Needs human'),
+        canary: canaryPattern ? await setting('canaryLabel', 'Canary') : null
+      }
+      const sample = await sampleMode(orca)
+      try {
+        const rows = await readTickets(envFile, sample, engine.openTickets)
+        const columns = Object.fromEntries(COLUMN_IDS.map((id) => [id, []]))
+        const unmapped = []
+        for (const row of rows) {
+          const target = column(row.phase)
+          ;(target ? columns[target] : unmapped).push(toTicketCard(row, rules))
+        }
+        return { columns, unmapped, error: null, statusLabels, sample }
+      } catch (error) {
+        if (error instanceof PgReaderError) {
+          // Notice the outage now rather than at the next steady probe.
+          void monitor.check()
+        }
+        // Other errors may quote the connection string.
+        const safe =
+          error instanceof PgReaderError || error instanceof MissingDsnError || isEngineError(error)
+        const message = safe ? error.message : 'Cannot connect to the factory database'
+        return { columns: null, unmapped: [], error: message }
+      }
     })
-    const statusLabels = {
-      needsHuman: await setting('needsHumanLabel', 'Needs human'),
-      canary: canaryPattern ? await setting('canaryLabel', 'Canary') : null
-    }
-    const sample = await sampleMode(orca)
-    try {
-      const rows = await readTickets(envFile, sample, engine.openTickets)
-      const columns = Object.fromEntries(COLUMN_IDS.map((id) => [id, []]))
-      const unmapped = []
-      for (const row of rows) {
-        const target = column(row.phase)
-        ;(target ? columns[target] : unmapped).push(toTicketCard(row, rules))
-      }
-      return { columns, unmapped, error: null, statusLabels, sample }
-    } catch (error) {
-      if (error instanceof PgReaderError) {
-        // Notice the outage now rather than at the next steady probe.
-        void monitor.check()
-      }
-      // Other errors may quote the connection string.
-      const safe =
-        error instanceof PgReaderError || error instanceof MissingDsnError || isEngineError(error)
-      const message = safe ? error.message : 'Cannot connect to the factory database'
-      return { columns: null, unmapped: [], error: message }
-    }
-  })
+  )
 }

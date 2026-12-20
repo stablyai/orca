@@ -64,6 +64,16 @@ export function createEngineSource(orca) {
   return {
     client,
     organisation,
+    // Re-reads after a mid-read switch, so data and label never come from two organisations.
+    async consistent(read) {
+      for (;;) {
+        const before = await organisation()
+        const result = await read()
+        if ((await organisation()) === before) {
+          return result
+        }
+      }
+    },
     active,
     async switchTo(name) {
       if (!(await selectOrganisation(orca, name))) {
