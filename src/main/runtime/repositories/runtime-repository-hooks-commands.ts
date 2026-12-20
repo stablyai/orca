@@ -27,10 +27,9 @@ import { joinWorktreeRelativePath } from '../files/paths/runtime-relative-paths'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { hashOrcaHookTrustContent } from '../../workspace-hooks/created-worktree-setup-trust'
 import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
-import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 
 type RuntimeRepositoryHooksCommandsDeps<TRepo extends WorkspaceHookOwner> = {
-  resolveRepo: (selector: RuntimeRepoSelector) => Promise<TRepo>
+  resolveRepo: (selector: string) => Promise<TRepo>
   resolveProjectGroupOwner?: (groupId: string) => WorkspaceHookOwner | null
   readCreateSourceHooks: (
     repo: TRepo,
@@ -42,12 +41,11 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
   constructor(private readonly deps: RuntimeRepositoryHooksCommandsDeps<TRepo>) {}
 
   async getRepoHooks(
-    repoSelector: RuntimeRepoSelector,
+    repoSelector: string,
     options: { createSource?: SetupHooksCreateSource } = {}
   ) {
-    const rawSelector = typeof repoSelector === 'string' ? repoSelector : repoSelector.selector
     const groupId = projectGroupIdFromRepoId(
-      rawSelector.startsWith('id:') ? rawSelector.slice(3) : rawSelector
+      repoSelector.startsWith('id:') ? repoSelector.slice(3) : repoSelector
     )
     if (groupId && this.deps.resolveProjectGroupOwner) {
       const owner = this.deps.resolveProjectGroupOwner(groupId)

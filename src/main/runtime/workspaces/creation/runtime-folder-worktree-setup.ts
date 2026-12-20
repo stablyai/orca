@@ -20,7 +20,6 @@ import {
   prepareRuntimeLocalWorktreeSetup,
   resolveRuntimeSetupDecision
 } from './runtime-local-worktree-setup'
-import type { UnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 export type RuntimeFolderWorktreeSetupDeps = {
@@ -43,8 +42,6 @@ export async function prepareFolderWorktreeSetup(args: {
   settings: ReturnType<RuntimeStore['getSettings']>
   runtimeTarget: () => { wslDistro?: string } | undefined
   shouldUseSetupRunner: boolean
-  store?: RuntimeStore
-  trust?: UnattendedSetupTrustContext
 }): Promise<PreparedFolderSetup | { warning: string } | undefined> {
   const { repo, worktree, request } = args
   // A skipped setup needs no file access, so metadata-only creates stay metadata-only.
@@ -63,8 +60,6 @@ export async function prepareFolderWorktreeSetup(args: {
       settings: args.settings,
       runtimeTarget: args.runtimeTarget(),
       shouldUseSetupRunner: args.shouldUseSetupRunner,
-      store: args.store,
-      trust: args.trust,
       identity: { worktreeId: worktree.id, displayName: worktree.displayName }
     })
   } catch (error) {

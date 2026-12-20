@@ -178,8 +178,8 @@ export async function createRuntimeFolderWorktree(args: {
         repo,
         worktree,
         settings,
-        ...deps.setup,
-        store: deps.store
+        runtimeTarget: deps.setup.runtimeTarget,
+        shouldUseSetupRunner: deps.setup.shouldUseSetupRunner
       })
     : undefined
   const preparedSetup = isPreparedFolderSetup(setupResult) ? setupResult : undefined
