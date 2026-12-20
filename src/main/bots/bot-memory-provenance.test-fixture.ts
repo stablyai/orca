@@ -53,12 +53,16 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
   ])
   let beforeReplace = (): void => {}
   let onReceipt = (): void => {}
+  let onSoulRead = (): void => {}
   let failing = 0
   /** A line another writer adds, and records, while the next MEMORY.md read is under way. */
   let racing: string | null = null
   const fs = {
     readText: async (path: string) => {
       const text = files.get(path) ?? null
+      if (path === SOUL) {
+        onSoulRead()
+      }
       if (path === MEMORY && racing !== null) {
         files.set(MEMORY, `${text ?? ''}${racing}\n`)
         racing = null
@@ -301,6 +305,7 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
       }),
     onReplace: (run: () => void) => (beforeReplace = run),
     onReceipt: (run: () => void) => (onReceipt = run),
+    onSoulRead: (run: () => void) => (onSoulRead = run),
     failReplaces: (count: number) => (failing = count)
   }
 }

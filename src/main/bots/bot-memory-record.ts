@@ -307,6 +307,7 @@ export async function tagBotMemoryFile(
   keepOut?: (added: string[]) => Promise<string[]>
 ) {
   const path = join(folder, 'MEMORY.md')
+  let corrections = NO_CHANGE
   for (let attempt = 0; attempt < REWRITE_ATTEMPTS; attempt += 1) {
     const current = await fs.readText(path)
     if (current === null) {
@@ -314,7 +315,8 @@ export async function tagBotMemoryFile(
     }
     const lost = botMemoryChange(before, current).removed
     const restored = applyBotMemoryChange(current, { added: lost, removed: [] })
-    const fresh = botMemoryChange(before, restored).added
+    const restoredChange = botMemoryChange(before, restored)
+    const fresh = restoredChange.added
     const out = keepOut && fresh.length > 0 ? await keepOut(fresh.map(({ line }) => line)) : []
     const kept = applyBotMemoryChange(restored, {
       added: [],
@@ -322,10 +324,7 @@ export async function tagBotMemoryFile(
     })
     const attribution =
       fresh.length > out.length
-        ? await attribute(
-            kept,
-            out.length ? botMemoryChange(before, kept) : { added: fresh, removed: [] }
-          )
+        ? await attribute(kept, out.length ? botMemoryChange(before, kept) : restoredChange)
         : null
     const { partial, confirmWriter } = attribution ?? {}
     // A failed promotion must leave an uncertain mark, never a provisional name.
@@ -333,6 +332,10 @@ export async function tagBotMemoryFile(
     const tagged = tagBotMemoryChanges(before, kept, pending)
     if (tagged !== current && !(await fs.replaceText(path, current, tagged))) {
       continue
+    }
+    // A retry sees the facts already put back or kept out by this save.
+    if (current !== kept) {
+      corrections = mergeBotMemoryChanges(corrections, botMemoryChange(current, kept))
     }
     // A competing edit can land in the journal without changing the bytes we just saved.
     const confirmed = !confirmWriter || (await confirmWriter())
@@ -343,10 +346,16 @@ export async function tagBotMemoryFile(
       continue
     }
     if (text !== tagged && confirmed && attribution && !(await attribution.stillValid(label))) {
-      continue
+      // Withdraw the invalid name even when there is no retry left.
+      const safe = tagBotMemoryChanges(before, kept, 'unknown')
+      const saved = text === safe || (await fs.replaceText(path, text, safe))
+      if (!saved || attempt + 1 < REWRITE_ATTEMPTS) {
+        continue
+      }
+      return { text: safe, kept: corrections, writer: '', confirmWriter }
     }
     const writer = confirmed && !partial ? attribution?.writer : ''
-    return { text, kept: botMemoryChange(current, kept), writer, confirmWriter }
+    return { text, kept: corrections, writer, confirmWriter }
   }
   return null
 }

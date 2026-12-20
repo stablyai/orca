@@ -91,6 +91,70 @@ describe('two conversations writing one MEMORY.md', () => {
     })
   })
 
+  it('demotes a name invalidated on the last save without changing earlier marks', async () => {
+    const s = bot('- retained · from: prior\n')
+    const writer = s.conversation('writer')
+    const peer = s.conversation('peer')
+    await writer.started()
+    await peer.started()
+    peer.running([said('also save'), { kind: 'turn', turnId: 'b', state: 'running' }])
+    s.write('- retained\n- X\n')
+    s.failReplaces(2)
+    s.onReplace(() => {
+      if (s.read().includes('- X · from: unknown')) {
+        peer.running([edits('- X')])
+      }
+    })
+    await writer.ended(said('save', { memorySource: 'Event A' }), edits('- X'))
+    expect(s.read()).toBe('- retained · from: prior\n- X · from: unknown\n')
+    expect((await s.history()).map(({ by }) => by)).toEqual([
+      { kind: 'chat', sessionId: '', source: 'Event A' }
+    ])
+  })
+
+  it('records a restored fact even when naming the new fact needs a retry', async () => {
+    const s = bot(OLD)
+    const writer = s.conversation('writer')
+    await writer.started()
+    s.write('# Memory\n- X\n')
+    s.onReplace(() => {
+      if (s.read() === `${OLD}- X · from: unknown\n`) {
+        s.write(`${s.read()}\n`)
+      }
+    })
+    await writer.ended(said('save', { memorySource: 'Event A' }), edits('- X'))
+    expect(s.read()).toBe(`${OLD}- X · from: Event A\n\n`)
+    const [kept, added] = await s.history()
+    expect(kept.by).toEqual({ kind: 'kept', sessionId: 'writer' })
+    expect(kept.change.added.map(({ line }) => line)).toEqual(['- 2026-11-01 owner fact'])
+    expect(added.change.added.map(({ line }) => line)).toEqual(['- X · from: Event A'])
+    expect(await writer.started()).toContain('- X')
+  })
+
+  it('rechecks the writer after a SOUL.md read even when overlap prevented a receipt', async () => {
+    const s = bot(OLD)
+    const writer = s.conversation('writer')
+    const peer = s.conversation('peer')
+    await writer.ended(said('hi'))
+    await writer.started()
+    await peer.started()
+    peer.running([said('also save'), { kind: 'turn', turnId: 'b', state: 'running' }])
+    s.write(`${OLD}- X\n`)
+    s.writeSoul('Be clear.')
+    s.onSoulRead(() => peer.running([edits('- X')]))
+    await writer.ended(said('save', { memorySource: 'Event A' }), edits('- X'), {
+      kind: 'tool-call',
+      name: 'Edit',
+      input: { file_path: SOUL, new_string: 'Be clear.' },
+      state: 'completed'
+    })
+    expect(s.notes).toEqual([])
+    expect((await s.history()).map(({ by }) => by)).toEqual([
+      { kind: 'chat', sessionId: '', source: 'Event A' }
+    ])
+    expect(await writer.started()).toContain('- X')
+  })
+
   it('puts back a fact another chat added when a shell rewrite drops it', async () => {
     const { conversation, read, write } = bot(OLD)
     const release = conversation('release')

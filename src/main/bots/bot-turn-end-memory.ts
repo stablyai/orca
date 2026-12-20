@@ -132,7 +132,7 @@ export function endBotTurnMemory(
           opened
         })
         const tagged = await tagBotMemoryFile(fs, entry.folder, before, attribute, keepOut)
-        const waitedForReceipt = await writeBotTurnMemoryReceipt(
+        await writeBotTurnMemoryReceipt(
           {
             botId: entry.botId,
             sessionId,
@@ -154,7 +154,6 @@ export function endBotTurnMemory(
         // writes no history row, so its source is never read.
         const change = recorded === null ? null : botMemoryChange(recorded, tagged.text)
         const hasChange = change !== null && !isEmptyBotMemoryChange(change)
-        const by = hasChange ? (await sources()).history : null
         // Read through the head: an empty window (a refused send's end names no turn row) must
         // not leave the mark at 0, which would make the next end's window the whole chat.
         const scanned = journal.head ?? items.reduce((max, item) => Math.max(max, item.sequence), 0)
@@ -162,6 +161,7 @@ export function endBotTurnMemory(
         const soulText = soulEdit
           ? (soulEdit.text ?? (await fs.readText(join(entry.folder, 'SOUL.md'))))
           : null
+        const by = hasChange ? (await sources()).history : null
         const memory = fingerprint(tagged.text)
         // Only a file the turn changed has anything to take; an unchanged one is already had.
         const changed =
@@ -170,17 +170,18 @@ export function endBotTurnMemory(
           // Not when facts were put back or kept out: its next turn is sent them.
           isEmptyBotMemoryChange(tagged.kept) &&
           edited
-        let writer =
+        const candidate =
           tagged.writer ??
           (tagged.text === recorded || (windowEdited && (await alone())) ? sessionId : '')
-        // A peer may have supplied competing evidence while the receipt was being saved.
-        if (waitedForReceipt && writer && tagged.confirmWriter && !(await tagged.confirmWriter())) {
-          writer = ''
-        }
+        const ranAlone = changed && (await alone())
+        // A peer may have shown its edit during a receipt, SOUL.md read or overlap check.
+        const confirmed = !candidate || !tagged.confirmWriter || (await tagged.confirmWriter())
+        const writer = confirmed ? candidate : ''
         const start = receiptAtStart?.memory ?? ''
         const knownWrite =
           changed &&
-          ((await alone()) ||
+          confirmed &&
+          (ranAlone ||
             (writer === sessionId &&
               receiptAtStart !== null &&
               onlyBotMemoryFactsChanged(start, tagged.text) &&

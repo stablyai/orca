@@ -59,14 +59,14 @@ export async function writeBotTurnMemoryReceipt(
   record: Pick<BotMemoryRecord, 'changedBesides'>,
   alone: () => Promise<boolean>,
   writeNote: ((id: string, body: AgentJournalPlainStatusItem) => Promise<void>) | undefined
-): Promise<boolean> {
+): Promise<void> {
   if (
     !writeNote ||
     !turn.before ||
     !turn.edited ||
     record.changedBesides(turn.botId, turn.sessionId, turn.before.version)
   ) {
-    return false
+    return
   }
   const receipt = botTurnMemoryReceipt(
     turn.botId,
@@ -75,11 +75,10 @@ export async function writeBotTurnMemoryReceipt(
     turn.topics
   )
   if (!receipt || !(await alone())) {
-    return false
+    return
   }
   await writeNote(
     `bot-memory-updated:${turn.turnId}:${turn.items.at(-1)?.sequence ?? 0}`,
     receipt
   )?.catch(() => {})
-  return true
 }
