@@ -6,17 +6,23 @@ import { useRightSidebarBotActivityItems } from './use-right-sidebar-bot-activit
 
 const local = { hostId: 'local', id: 'a' }
 let bot = local
-let needsYou = 1
-const projections: number[] = []
+let needsYou = 2
+const now = () => ({ needsYou, needs: needsYou ? [{ kind: 'connector' }] : [] })
+const projections: number[][] = []
 
 vi.mock('../../bots/use-bot-now', () => ({
-  useBotNow: () => ({ needs: [] }),
+  useBotNow: () => now(),
+  readBotNow: () => now(),
   useBotNeedsYouCount: () => needsYou
 }))
 vi.mock('./use-right-sidebar-activity-items', () => ({
   useRightSidebarActivityBot: () => bot,
-  useRightSidebarActivityItems: ({ botBadges }: { botBadges?: { needsYou: number } }) => {
-    projections.push(botBadges?.needsYou ?? 0)
+  useRightSidebarActivityItems: ({
+    botBadges
+  }: {
+    botBadges?: { needsYou: number; connectorsNeedingOwner: number }
+  }) => {
+    projections.push([botBadges?.needsYou ?? 0, botBadges?.connectorsNeedingOwner ?? 0])
     return {}
   }
 }))
@@ -25,17 +31,23 @@ function Sidebar() {
   return useRightSidebarBotActivityItems({ rightSidebarOpen: true }).botBadgeSource
 }
 
-// #71760 introduced a blocking second tab projection even for empty bot switches.
-it('projects empty badges once per switch without reviving a previous visit', async () => {
+// STA-30094: each layout-effect correction blocks paint and repeats the tab projection.
+it('projects both counts once per warm visit, including a return after an inactive change', async () => {
   await RightSidebarBotBadgeSource.load()
   const view = render(<Sidebar />)
-  expect(projections.pop()).toBe(1)
-  projections.length = 0
-  needsYou = 0
-  bot = { hostId: 'remote', id: 'a' }
+  needsYou = 3
+  bot = { hostId: 'runtime:other', id: 'a' }
   view.rerender(<Sidebar />)
+  needsYou = 0
   bot = local
   view.rerender(<Sidebar />)
+  bot = { hostId: 'runtime:other', id: 'a' }
+  view.rerender(<Sidebar />)
   view.unmount()
-  expect(projections).toEqual([0, 0])
+  expect(projections).toEqual([
+    [2, 1],
+    [3, 1],
+    [0, 0],
+    [0, 0]
+  ])
 })

@@ -98,11 +98,14 @@ export function buildNativeChatRailItems(
   previous: readonly NativeChatRailItem[] = []
 ): readonly NativeChatRailItem[] {
   const items: NativeChatRailItem[] = []
-  for (const [slotIndex, slot] of slots.entries()) {
+  for (let slotIndex = 0; slotIndex < slots.length; slotIndex++) {
+    const slot = slots[slotIndex]!
     if (slot.kind !== 'message') {
       continue
     }
-    for (const message of slot.updates ?? [slot.message]) {
+    const updates = slot.updates
+    for (let index = 0; index < (updates?.length ?? 1); index++) {
+      const message = updates ? updates[index]! : slot.message
       // Exclude withdrawn sends.
       if (
         message.role !== 'user' ||

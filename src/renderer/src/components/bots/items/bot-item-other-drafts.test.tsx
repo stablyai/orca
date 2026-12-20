@@ -9,7 +9,7 @@ import { botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { BotItemActivityList } from './BotItemActivityList'
-import { botItemOtherDraftsScope, readBotItemOtherDrafts } from './bot-item-other-drafts'
+import { botItemOtherDraftsScope, readBotItemLineDrafts } from './bot-item-other-drafts'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
 afterEach(cleanup)
@@ -28,6 +28,28 @@ const askOf = (id: string, prompts: string[], at: number): BotItemEvent => ({
   },
   at
 })
+const severalOf = (id: string, prompt: string, labels: string[]): BotItemEvent => ({
+  ...askOf(id, [prompt], 1),
+  data: {
+    text: id,
+    ask: { questions: [{ prompt, multi: true, options: labels.map((label) => ({ label })) }] }
+  }
+})
+/** 'Which regions?' (pick several: EU, Asia), then 'Ship now?'. */
+const regionsThenShipOf = (id: string): BotItemEvent => ({
+  ...askOf(id, [], 1),
+  data: {
+    text: id,
+    ask: {
+      questions: [
+        { prompt: 'Which regions?', multi: true, options: [{ label: 'EU' }, { label: 'Asia' }] },
+        { prompt: 'Ship now?', options: [{ label: 'Yes' }] }
+      ]
+    }
+  }
+})
+const checkedOptions = (): string[] =>
+  screen.queryAllByRole('button', { pressed: true }).map((row) => row.textContent ?? '')
 const asking = (askId: string): BotItem =>
   makeTestBotItem(1, {
     status: 'needs_you',
@@ -93,11 +115,11 @@ it('keeps them on their own line when several questions are asked', () => {
   render(<Activity item={item} events={[asked]} />)
   expect(field().value).toBe('EU only')
   const shape = botItemQuestionShape(asked.data)
-  const stored = readBotItemOtherDrafts(
+  const stored = readBotItemLineDrafts(
     shape,
     readNativeChatDraftCache(botItemOtherDraftsScope(fixtureCos, 'uid-1', 'b1'))
   )
-  expect(stored).toEqual(['EU only', ''])
+  expect(stored.map((line) => line.words)).toEqual(['EU only', ''])
 })
 
 it('shows the words as unsent once a newer question replaces the ask, and hands them to the box', () => {
@@ -197,10 +219,92 @@ it('hands Other… words edited after Change to the box once, in place of the he
   expect(readNativeChatDraftCache(botItemOtherDraftsScope(fixtureCos, 'uid-1', 'f1'))).toBe('')
 })
 
+it('keeps the checked options when the item is left and opened again', () => {
+  const asked = severalOf('i1', 'Which regions?', ['Europe', 'Asia', 'Africa'])
+  const item = asking('i1')
+  const first = render(<Activity item={item} events={[asked]} />)
+  fireEvent.click(screen.getByRole('button', { name: /Europe/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Africa/ }))
+  first.unmount()
+
+  render(<Activity item={item} events={[asked]} />)
+  expect(checkedOptions()).toEqual([
+    expect.stringContaining('Europe'),
+    expect.stringContaining('Africa')
+  ])
+})
+
+it('keeps options checked and not yet confirmed when several questions are asked', () => {
+  const asked = regionsThenShipOf('j1')
+  const item = asking('j1')
+  const first = render(<Activity item={item} events={[asked]} />)
+  fireEvent.click(screen.getByRole('button', { name: /EU/ }))
+  first.unmount()
+
+  render(<Activity item={item} events={[asked]} />)
+  expect(checkedOptions()).toEqual([expect.stringContaining('EU')])
+})
+
+it('keeps no draft for options checked and unchecked again when several questions are asked', () => {
+  render(<Activity item={asking('k1')} events={[regionsThenShipOf('k1')]} />)
+  fireEvent.click(screen.getByRole('button', { name: /EU/ }))
+  fireEvent.click(screen.getByRole('button', { name: /EU/ }))
+  expect(checkedOptions()).toEqual([])
+  expect(readNativeChatDraftCache(botItemOtherDraftsScope(fixtureCos, 'uid-1', 'k1'))).toBe('')
+})
+
+it('keeps a picked line reopened with its checks changed when the item is opened again', () => {
+  const asked = regionsThenShipOf('l1')
+  const item = asking('l1')
+  const first = render(<Activity item={item} events={[asked]} />)
+  fireEvent.click(screen.getByRole('button', { name: /EU/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+  fireEvent.click(screen.getByRole('button', { name: /EU\. Change answer/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Asia/ }))
+  first.unmount()
+
+  render(<Activity item={item} events={[asked]} />)
+  expect(checkedOptions()).toEqual([expect.stringContaining('EU'), expect.stringContaining('Asia')])
+})
+
 it('drops the Other… words of a line the box answers, so Change shows the box answer', () => {
   render(<Activity item={asking('g1')} events={[askOf('g1', ['Region?', 'Ship now?'], 1)]} />)
   fireEvent.change(field(), { target: { value: 'foo' } })
   act(() => void box.send?.('bar', [], 'g1:0'))
   fireEvent.click(screen.getByRole('button', { name: /bar\. Change answer/ }))
   expect(field().value).toBe('bar')
+})
+
+it('shows checked options as unsent once a newer question replaces the ask, and hands them to the box', () => {
+  const old = severalOf('m1', 'Which regions?', ['Europe', 'Asia', 'Africa'])
+  const live = askOf('m2', ['Roll out everywhere?'], 2)
+  render(<Activity item={asking('m1')} events={[old]} />)
+  fireEvent.click(screen.getByRole('button', { name: /Europe/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Africa/ }))
+  cleanup()
+
+  const restore = vi.fn<Restore>(restored)
+  render(<Activity item={asking('m2')} events={[old, live]} restore={restore} />)
+  fireEvent.click(screen.getByRole('button', { name: /Europe, Africa/ }))
+  expect(restore).toHaveBeenCalledWith({ words: 'Europe, Africa', images: [], skills: [] }, true)
+  expect(readNativeChatDraftCache(botItemOtherDraftsScope(fixtureCos, 'uid-1', 'm1'))).toBe('')
+})
+
+it('hands checks changed after Change to the box once, in place of the held answer', () => {
+  const old = regionsThenShipOf('n1')
+  const live = askOf('n2', ['Roll out everywhere?'], 2)
+  render(<Activity item={asking('n1')} events={[old]} />)
+  fireEvent.click(screen.getByRole('button', { name: /EU/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+  fireEvent.click(screen.getByRole('button', { name: /EU\. Change answer/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Asia/ }))
+  cleanup()
+
+  const restore = vi.fn<Restore>(restored)
+  render(<Activity item={asking('n2')} events={[old, live]} restore={restore} />)
+  fireEvent.click(screen.getByRole('button', { name: /EU, Asia/ }))
+  expect(restore).toHaveBeenCalledOnce()
+  expect(restore.mock.calls[0]?.[0].words).toContain('EU, Asia')
+  expect(screen.queryByText(/not sent yet/)).toBeNull()
+  expect(readNativeChatDraftCache(botItemOtherDraftsScope(fixtureCos, 'uid-1', 'n1'))).toBe('')
 })

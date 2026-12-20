@@ -7,22 +7,24 @@ struct SessionsView: View {
   var body: some View {
     VStack(spacing: 0) {
       footer
-      if model.snapshot == nil {
-        VStack(spacing: 8) {
-          Text("Open Orca on iPhone")
+      if let empty = model.emptyState {
+        VStack(spacing: 6) {
+          Text(empty.title)
             .font(.headline)
             .multilineTextAlignment(.center)
+          if let detail = empty.detail {
+            Text(detail)
+              .font(.caption2)
+              .foregroundStyle(palette.mutedForeground)
+              .multilineTextAlignment(.center)
+          }
+          if !model.screenshot {
+            Button("Refresh") { model.refresh() }
+              .disabled(model.busy)
+          }
         }
+        .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else if model.snapshot?.hosts.isEmpty == true {
-        Text("Connect a computer in Orca on iPhone")
-          .font(.headline)
-          .multilineTextAlignment(.center)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else if model.groups.isEmpty {
-        Text("No sessions")
-          .foregroundStyle(palette.mutedForeground)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
         ScrollView {
           VStack(alignment: .leading, spacing: 6) {

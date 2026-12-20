@@ -35,6 +35,7 @@ import {
   restoredPairedPortForwardMovesPending,
   takeRestoredPairedPortForwardMoves
 } from '../../../ports/paired-forwards/paired-port-forward-saved'
+import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { onRuntimeEnvironmentStatusPublished } from '../status/runtime-environment-status-owner'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
@@ -88,27 +89,19 @@ onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
   }
 })
 
-// A relayed WSL host has no status of its own here: its saved forwards listen again (never dialing)
-// once its machine is back.
-onRuntimeEnvironmentStatusPublished(
-  trackRuntimeEnvironmentVerifiedTransitions((environmentId) => {
-    for (const id of relayedWslForwardHostsOf(environmentId, pairedPortForwardEnvironmentIds())) {
-      void restorePairedPortForwards(id)
-    }
-  })
-)
+// Armed by registerRuntimeEnvironmentPortForwardHandlers; headless serve activates status
+// without registering port forwards, so early verifies must not be swallowed before a window opens.
+let onStatusPublished: ((snapshot: RuntimeHostStatusSnapshot) => void) | null = null
 
-onRuntimeEnvironmentStatusPublished(
-  restorePairedPortForwardsWhenVerified({
-    sharesLoopback: (environmentId) => sharesLoopback(environmentId),
-    hostKey: (environmentId) => pairedHostKey(environmentId)
-  })
-)
+onRuntimeEnvironmentStatusPublished((snapshot) => {
+  onStatusPublished?.(snapshot)
+})
 
 /** Forwards are made only from this renderer's gestures; paired servers and agents have no route here. */
 export function registerRuntimeEnvironmentPortForwardHandlers(options: {
   getUserDataPath: () => string
   store: Pick<Store, 'getPairedPortForwards' | 'setPairedPortForwards'>
+  getStatusSnapshots?: () => readonly RuntimeHostStatusSnapshot[]
 }): void {
   pairedHostKey = async (environmentId) =>
     runtimeHostKeyFingerprint(
@@ -159,6 +152,25 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
       set: (environmentId, record) => options.store.setPairedPortForwards(environmentId, record)
     }
   })
+  // A relayed WSL host has no status of its own here: its saved forwards listen again (never dialing)
+  // once its machine is back.
+  const onRelayedWslVerified = trackRuntimeEnvironmentVerifiedTransitions((environmentId) => {
+    for (const id of relayedWslForwardHostsOf(environmentId, pairedPortForwardEnvironmentIds())) {
+      void restorePairedPortForwards(id)
+    }
+  })
+  const onServerVerified = restorePairedPortForwardsWhenVerified({
+    sharesLoopback: (environmentId) => sharesLoopback(environmentId),
+    hostKey: (environmentId) => pairedHostKey(environmentId)
+  })
+  onStatusPublished = (snapshot) => {
+    onRelayedWslVerified(snapshot)
+    onServerVerified(snapshot)
+  }
+  // Servers already verified under headless serve won't emit a fresh transition when a window opens.
+  for (const snapshot of options.getStatusSnapshots?.() ?? []) {
+    onStatusPublished(snapshot)
+  }
   ipcMain.handle('runtimeEnvironments:listPortForwards', () => listPairedPortForwards())
   ipcMain.handle('runtimeEnvironments:addPortForward', (_event, input: unknown) =>
     addPairedPortForward(ForwardSpec.parse(input))

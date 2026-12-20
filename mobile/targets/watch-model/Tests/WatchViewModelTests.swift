@@ -151,4 +151,65 @@ final class WatchViewModelTests: XCTestCase {
     XCTAssertEqual(newest.first?.id, "id-20")
     XCTAssertFalse(newest.contains { $0.id == "old" })
   }
+
+  func testUnreachableHostDistinguishedFromConnectedEmptyList() throws {
+    let now = Date(timeIntervalSince1970: 1762272030)
+    let noHosts = WatchSnapshot(v: 1, generatedAt: 1762272000000, hosts: [], sessions: [], prompts: [], feed: [])
+    let offlineHost = WatchSnapshot(
+      v: 1,
+      generatedAt: 1762272000000,
+      hosts: [WatchHost(hostId: "host-a", name: "MacBook", connection: .offline)],
+      sessions: [],
+      prompts: [],
+      feed: []
+    )
+    let connectingHost = WatchSnapshot(
+      v: 1,
+      generatedAt: 1762272000000,
+      hosts: [WatchHost(hostId: "host-a", name: "MacBook", connection: .connecting)],
+      sessions: [],
+      prompts: [],
+      feed: []
+    )
+    let connectedEmpty = WatchSnapshot(
+      v: 1,
+      generatedAt: 1762272000000,
+      hosts: [WatchHost(hostId: "host-a", name: "MacBook", connection: .connected)],
+      sessions: [],
+      prompts: [],
+      feed: []
+    )
+
+    XCTAssertEqual(WatchHostAvailability.of(nil), .noSnapshot)
+    XCTAssertEqual(WatchHostAvailability.of(noHosts), .unreachable)
+    XCTAssertEqual(WatchHostAvailability.of(offlineHost), .unreachable)
+    XCTAssertEqual(WatchHostAvailability.of(connectingHost), .connecting)
+    XCTAssertEqual(WatchHostAvailability.of(connectedEmpty), .connected)
+
+    // Unreachable empty states must not say "Updated just now".
+    XCTAssertEqual(WatchStatusCopy.statusLabel(snapshot: noHosts, now: now), "Couldn't reach any computer")
+    XCTAssertEqual(WatchStatusCopy.statusLabel(snapshot: offlineHost, now: now), "Couldn't reach any computer")
+    XCTAssertEqual(WatchStatusCopy.statusLabel(snapshot: connectingHost, now: now), "Connecting to computer…")
+    XCTAssertEqual(WatchStatusCopy.statusLabel(snapshot: connectedEmpty, now: now), "Updated just now")
+
+    XCTAssertEqual(WatchStatusCopy.emptyState(snapshot: offlineHost)?.title, "Couldn't reach any computer")
+    XCTAssertEqual(WatchStatusCopy.emptyState(snapshot: connectingHost)?.title, "Connecting…")
+    XCTAssertEqual(WatchStatusCopy.emptyState(snapshot: connectedEmpty)?.title, "No active sessions")
+
+    // Merging an unreachable empty snapshot over cached sessions keeps cached sessions visible and read-only.
+    let cached = try FixtureFiles.snapshot()
+    let merged = WatchSnapshotMerge.merge(current: cached, incoming: offlineHost)
+    XCTAssertEqual(merged.sessions.count, cached.sessions.count)
+    XCTAssertTrue(merged.sessions.allSatisfy { !$0.canSend })
+    XCTAssertEqual(merged.hosts, offlineHost.hosts)
+    XCTAssertEqual(merged.generatedAt, cached.generatedAt)
+    XCTAssertNil(WatchStatusCopy.emptyState(snapshot: merged))
+    XCTAssertEqual(
+      WatchStatusCopy.availabilityNote(snapshot: merged, reachable: true),
+      "Couldn't reach any computer"
+    )
+    // A connected empty snapshot clears cached sessions because the host truly reported 0 sessions.
+    let cleared = WatchSnapshotMerge.merge(current: cached, incoming: connectedEmpty)
+    XCTAssertTrue(cleared.sessions.isEmpty)
+  }
 }

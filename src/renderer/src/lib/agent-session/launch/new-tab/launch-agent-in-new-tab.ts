@@ -200,7 +200,8 @@ function openAgentInNewTab(
       launchShell: queuedShell,
       viewMode: 'terminal',
       ...(activate === false ? { activate } : {}),
-      onPromptDelivered
+      onPromptDelivered,
+      onPromptDeliveryUnconfirmed
     })
     return {
       surface: { kind: 'host-published' },

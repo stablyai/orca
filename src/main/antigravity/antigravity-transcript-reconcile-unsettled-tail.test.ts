@@ -537,3 +537,130 @@ it.each([
     'assistant:Once upon a time.'
   ])
 })
+
+const agyLines = (...items: string[]) =>
+  items.map((t, i) =>
+    t.startsWith('> ') ? agyReplyLine(i, t.slice(2), i + 1) : agyUserLine(i, t, i + 1)
+  )
+
+it('preserves output-less unrecorded failures while rewinding output-bearing failures and genuine rewinds', async () => {
+  const s = 'session-sta-29572-failures'
+  const h = await setupHarness(s)
+  type Live = Awaited<ReturnType<typeof h.openForWrite>>
+  const leg = (recordId: string) =>
+    ({ provider: 'legacy', agent: 'antigravity', sessionId: s, recordId }) as const
+  const ok = (j: Live, clientMessageId: string, prompt: string, reply: string, turnIndex: number) =>
+    seedCompletedNativeTurn(j, { sessionId: s, clientMessageId, prompt, reply, turnIndex })
+  const fail = async (
+    j: Live,
+    id: string,
+    prompt: string,
+    text: string,
+    extra?: Parameters<Live['appendItem']>[1] | null
+  ) => {
+    const user = await j.appendItem(
+      { provider: 'orca', clientMessageId: id },
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: prompt }] },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    const turnId = `p:${PROVIDER_SESSION_ID}:prompt:${id}`
+    const turn =
+      extra === null
+        ? null
+        : await j.appendItem(
+            leg(`turn-lifecycle:${turnId}`),
+            {
+              kind: 'turn',
+              turnId,
+              state: 'completed',
+              outcome: 'failure',
+              userItemId: user.itemId
+            },
+            { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+          )
+    const turnScope = turn
+      ? { kind: 'turn' as const, turnItemId: turn.itemId }
+      : AGENT_JOURNAL_THREAD_SCOPE
+    await j.appendItem(
+      leg(`item:p:${PROVIDER_SESSION_ID}:err:${id}`),
+      { kind: 'status', text, tone: 'error' },
+      { fence: 1, turnScope }
+    )
+    if (extra) {
+      await j.appendItem(leg(`item:p:${PROVIDER_SESSION_ID}:x:${id}`), extra, {
+        fence: 1,
+        turnScope
+      })
+    }
+  }
+  const kept =
+    'user:Check|turn:success|assistant:OK.|user:Deploy|turn:failure|status:plan model not specified|user:Fix|status:Antigravity exited.'.split(
+      '|'
+    )
+  const itemsOf = async (j: Awaited<ReturnType<typeof h.openAtRest>>['journal']) =>
+    summarizeConversation(await h.readItems(j))
+
+  // Reasoning and tool-call failures rewind normally; output-less failures (with/without turn row) survive.
+  const l0 = await h.openForWrite()
+  await ok(l0, 'm1', 'Check', 'OK.', 1)
+  await fail(l0, 'm2r', 'Analyze', 'failed', {
+    kind: 'message',
+    role: 'reasoning',
+    blocks: [{ type: 'text', text: 'Think' }]
+  })
+  await fail(l0, 'm2t', 'Tool', 'failed', {
+    kind: 'tool-call',
+    callId: 'tc-1',
+    name: 'bash',
+    input: {},
+    state: 'completed'
+  })
+  await l0.close()
+  await h.writeTranscript(agyLines('Check', '> OK.'), 5)
+  const o0 = await h.openAtRest()
+  expect(await itemsOf(o0.journal)).toEqual(kept.slice(0, 3))
+  await o0.journal.close()
+
+  const l1 = await h.openForWrite()
+  await fail(l1, 'm2', 'Deploy', 'plan model not specified')
+  await fail(l1, 'm3', 'Fix', 'Antigravity exited.', null)
+  const c1 = l1.cursor()
+  await l1.close()
+  await h.writeTranscript(agyLines('Check', '> OK.'), 10)
+  const o1 = await h.openAtRest()
+  expect(o1.journal.cursor()).toEqual(c1)
+  expect(await itemsOf(o1.journal)).toEqual(kept)
+  await o1.journal.close()
+
+  // Identical-prompt retry, unconfirmed guard, genuine rewind to reply-less failure, external reply, and imported drift before native failure.
+  const l2 = await h.openForWrite()
+  await ok(l2, 'm4', 'Fix', 'Fixed.', 4)
+  await ok(l2, 'm5', 'Ship', 'Shipped.', 5)
+  const c2 = l2.cursor()
+  await l2.close()
+  await h.writeTranscript(agyLines('Check', '> OK.', 'Fix', '> Fixed.', 'Ship', '> Shipped.'), 15)
+  const o2 = await h.openAtRest()
+  expect(o2.journal.cursor()).toEqual(c2)
+  await h.writeTranscript(
+    agyLines('Check', '> OK.', 'Fix', 'X', '> Fixed.', 'Ship', '> Shipped.'),
+    20
+  )
+  await h.refreshAtRest(o2)
+  expect(o2.journal.cursor()).toEqual(c2)
+  await h.writeTranscript(agyLines('Check', '> OK.', 'Fix'), 25)
+  await h.refreshAtRest(o2)
+  expect(await itemsOf(o2.journal)).toEqual(kept)
+  await h.writeTranscript(agyLines('Check', '> OK.', 'Fix', '> Ext.'), 30)
+  await h.refreshAtRest(o2)
+  expect(await itemsOf(o2.journal)).toEqual(
+    kept.concat('status:continued-outside', 'user:Fix', 'turn:', 'assistant:Ext.')
+  )
+  await o2.journal.close()
+
+  const l3 = await h.openForWrite()
+  await fail(l3, 'm6', 'Native fail', 'plan model not specified')
+  const c3 = l3.cursor()
+  await l3.close()
+  await h.writeTranscript(agyLines('Check', '> OK.', 'Fix', '> Edited.'), 35)
+  expect((await h.openAtRest()).journal.cursor()).toEqual(c3)
+})
