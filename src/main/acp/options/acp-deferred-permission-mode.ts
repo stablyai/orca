@@ -15,6 +15,7 @@ import {
   queueAcpPermissionWrite,
   syncDeferredAcpCommandPermission
 } from './acp-live-permission-mode'
+import { acpPermissionModeSettled } from './acp-handshake-permission-mode'
 import {
   armDeferredTimer,
   asPermissionRejection,
@@ -82,7 +83,7 @@ export function acpPermissionModeRequiresAcquisition(
       !session.turns.running &&
       acpModeTakesLive(session, mode) &&
       hasDeferredAcpPermissionMode(session, mode)
-    ) && acpRunningPermission(session) !== mode
+    ) && !acpPermissionModeSettled(session, mode)
   )
 }
 

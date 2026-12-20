@@ -13,6 +13,7 @@ import {
   resolveAcpPermissionModeSpec,
   resolveAcpTextTaskAskWrite
 } from '../../launch/acp-launch-permission-modes'
+import { acpAdoptedEnforcedMode } from '../../options/acp-adopted-permission-mode'
 import { applyAcpPermissionModeWithDeferral } from '../../options/acp-deferred-permission-mode'
 import {
   acpModeTakesLive,
@@ -191,6 +192,7 @@ async function openChat(
       : {}),
     reported: options.reportedPermissionMode(child.permissionModes),
     childPermission: child.permission,
+    adoptedEnforcedMode: acpAdoptedEnforcedMode(child),
     answersRequests: acpAnswersRequests(child.spec),
     refusedAutoByPolicy: isAcpPermissionModeRefusedByPolicy(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: predicate reads lane, turns, spec, options, permissionModes, and autoUnavailableByPolicy.
@@ -239,7 +241,44 @@ describe('a chat open while the agent runs a turn', () => {
       writes: [],
       error: OPENED,
       reported: 'ask',
-      childPermission: 'ask'
+      childPermission: 'ask',
+      adoptedEnforcedMode: 'ask'
+    })
+  })
+
+  it('keeps the enforced mode on a kept adopted Hermes child without writing it', async () => {
+    const refused = new AcpAgentError(
+      -32603,
+      'session.mutate refused for profile=default: invalid_params: only an ACP session has an editor edit approval policy'
+    )
+    expect(
+      await openChat(true, 'ask', {
+        wanted: 'full-access',
+        adopted: true,
+        kept: true,
+        failure: refused
+      })
+    ).toMatchObject({
+      writes: [],
+      error: OPENED,
+      reported: 'ask',
+      childPermission: 'ask',
+      adoptedEnforcedMode: 'ask'
+    })
+  })
+
+  it('still tries to tighten an adopted Hermes session that reports full access and fails closed when refused', async () => {
+    const refused = new AcpAgentError(
+      -32603,
+      'session.mutate refused for profile=default: invalid_params: only an ACP session has an editor edit approval policy'
+    )
+    expect(
+      await openChat(true, 'session', { wanted: 'ask', adopted: true, failure: refused })
+    ).toMatchObject({
+      writes: ['ask'],
+      error: refused.message,
+      reported: 'full-access',
+      adoptedEnforcedMode: undefined
     })
   })
 

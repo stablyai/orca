@@ -232,6 +232,10 @@ export function acpPoisonedSessionRow(providerSessionId: string): ProviderTimeli
   }
 }
 
+/** The chain's latest non-resumed root decides adoption; a fork or replacement ends it. */
+const adoptedProviderHandleRoot = (chain: readonly AgentSessionProviderHandleLink[]): boolean =>
+  chain.findLast((link) => link.origin !== 'resumed')?.origin === 'adopted'
+
 export async function resolveAcpLaunchResume(input: {
   agent: AgentType
   sessionId: string
@@ -254,7 +258,7 @@ export async function resolveAcpLaunchResume(input: {
     sessionId: head.handle.nativeId,
     key: agentSessionProviderHandleKey(head.handle),
     cursor: head.handle.resumeCursor,
-    ...(head.origin === 'adopted' ? { adopted: true as const } : {}),
+    ...(adoptedProviderHandleRoot(input.providerHandleChain) ? { adopted: true as const } : {}),
     ...(poisoned ? { poisoned: true } : {}),
     mayBeUnsaved: async () =>
       head.origin === 'created' &&

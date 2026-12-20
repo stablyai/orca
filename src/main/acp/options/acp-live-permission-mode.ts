@@ -5,14 +5,13 @@ import {
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   acpSharedLivePermissionModes,
-  assertAutoPermissionOffered,
-  isAutoPermissionOmitted,
-  reconcileAcpHandshakePermissionChild
+  assertAutoPermissionOffered
 } from '../launch/acp-launch-permission-modes'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
+import { clearAcpAdoptedEnforcedMode } from './acp-adopted-permission-mode'
 
 export type LivePermissionSession = Pick<
   AcpStructuredSession,
@@ -85,113 +84,6 @@ export function syncDeferredAcpCommandPermission(
   } else if (wanted !== 'full-access' && session.permission === 'full-access') {
     session.permission = wanted
   }
-}
-
-export type AcpHandshakePermissionResult = {
-  deferred?: AgentChatPermissionMode
-  fellBackFromAuto?: true
-}
-
-function reportedPermission(child: Pick<LivePermissionSession, 'options' | 'permissionModes'>) {
-  const reported = child.options.reportedPermissionMode(child.permissionModes)
-  return isAgentChatPermissionMode(reported) ? reported : null
-}
-
-/** Applies the chat's permission mode during session handshake. */
-export async function applyAcpHandshakePermissionMode(input: {
-  child: Pick<LivePermissionSession, 'spec' | 'permissionModes' | 'permission' | 'options'> & {
-    autoUnavailableByPolicy?: boolean
-  }
-  connection: Pick<LivePermissionSession['connection'], 'kept' | 'setConfigOption'>
-  options: LivePermissionSession['options']
-  agentName: string
-  reopen: boolean
-  /** Resumed an external CLI conversation the agent's own ACP did not create. */
-  adopted?: boolean
-  wanted: AgentChatPermissionChoice | undefined
-  allowAutoFallback?: boolean
-  launchVersion?: string
-  agentVersion?: string
-  assertStarting: () => void
-}): Promise<AcpHandshakePermissionResult> {
-  const { child, connection, options, agentName, reopen, assertStarting } = input
-  const reconciled = reconcileAcpHandshakePermissionChild({
-    child,
-    options,
-    launchVersion: input.launchVersion,
-    agentVersion: input.agentVersion,
-    wanted: input.wanted,
-    kept: Boolean(connection.kept),
-    allowAutoFallback: input.allowAutoFallback,
-    agentName
-  })
-  let fellBackFromAuto = reconciled.fellBackFromAuto
-  const outcome = (deferred?: AgentChatPermissionMode): AcpHandshakePermissionResult => ({
-    ...(deferred ? { deferred } : {}),
-    ...(fellBackFromAuto ? { fellBackFromAuto: true } : {})
-  })
-  const mode = child.spec.permissionModeConfig
-  // A kept agent runs with the mode it had; a mid-turn change could be refused and end it.
-  if (!mode || input.wanted === 'own' || connection.kept) {
-    return outcome()
-  }
-  let wanted: AgentChatPermissionMode = input.wanted ?? 'ask'
-  let requested = child.permissionModes?.[wanted]
-  if (requested === undefined) {
-    throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
-  }
-  const configId = options.permissionConfigId()
-  if (mode.checkAutoOffered && wanted === 'auto') {
-    if (
-      input.allowAutoFallback &&
-      isAutoPermissionOmitted(options.configOptions, configId, requested) &&
-      child.permissionModes?.ask !== undefined
-    ) {
-      wanted = 'ask'
-      requested = child.permissionModes.ask
-      child.permission = 'ask'
-      fellBackFromAuto = true
-    } else {
-      assertAutoPermissionOffered(options.configOptions, configId, requested, agentName)
-    }
-  }
-  // An adopted CLI session keeps the mode its agent enforces; the agent refuses the mode write.
-  if (reopen && input.adopted && mode.adoptedKeepsEnforcedMode === true) {
-    syncDeferredAcpCommandPermission(child, wanted, reportedPermission(child))
-    return outcome()
-  }
-  const current = (configOptions: typeof options.configOptions) =>
-    configOptions.find((option) => option.id === configId)?.currentValue
-  // A reopen already enforcing the mode needs no write, which an agent mid-turn can refuse.
-  if (
-    reopen &&
-    mode.reopenReportsEnforcedMode === true &&
-    current(options.configOptions) === requested
-  ) {
-    return outcome()
-  }
-  try {
-    await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
-      assertStarting()
-      if (current(configOptions) !== requested) {
-        throw new Error('Permission mode could not be confirmed')
-      }
-      options.adoptConfigOptions(configOptions)
-    })
-  } catch (error) {
-    assertStarting()
-    if (
-      !reopen ||
-      mode.reopenReportsEnforcedMode !== true ||
-      !isAcpPermissionModeBusy(child, error)
-    ) {
-      throw error
-    }
-    syncDeferredAcpCommandPermission(child, wanted, reportedPermission(child))
-    return outcome(wanted)
-  }
-  assertStarting()
-  return outcome()
 }
 
 /** The choice the agent runs under now: Orca's own for requests it answers, else the agent's
@@ -333,5 +225,6 @@ async function writeAcpSessionMode(
     throw new Error('Permission mode could not be confirmed')
   }
   session.options.adoptConfigOptions(reply.configOptions)
+  clearAcpAdoptedEnforcedMode(session)
   applyConfirmedCommandPermission(session, mode, expectedVersion)
 }

@@ -39,7 +39,7 @@ import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
-import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
+import { applyAcpHandshakePermissionMode } from '../../options/acp-handshake-permission-mode'
 import * as cursorSync from '../../options/acp-resume-cursor-sync'
 import {
   acpDeferredPermissionHooks,

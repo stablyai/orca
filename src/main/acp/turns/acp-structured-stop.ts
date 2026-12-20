@@ -11,6 +11,7 @@ import {
   acpPermissionPickVersion,
   acpRunningPermission
 } from '../options/acp-live-permission-mode'
+import { acpPermissionModeSettled } from '../options/acp-handshake-permission-mode'
 import {
   acpDeferredPermissionHooks,
   applyAcpPermissionModeWithDeferral,
@@ -101,8 +102,8 @@ export async function settleAcpPermissionTransition(
   if (session.fence !== input.fence || session.closeRequested) {
     return false
   }
-  // A pick the agent already applied live needs no stop.
-  if (acpRunningPermission(session) === input.mode) {
+  // A pick the agent already applied live, or keeps by its enforced mode, needs no stop.
+  if (acpPermissionModeSettled(session, input.mode)) {
     return true
   }
   const settled = () =>

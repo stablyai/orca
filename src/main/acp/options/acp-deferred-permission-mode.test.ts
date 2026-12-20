@@ -24,6 +24,7 @@ import { acpStructuredAgentDefinition } from '../session/acp-structured-agent-de
 import { AcpStructuredSessionAdapter } from '../session/acp-structured-session-adapter'
 import { AcpAgentError } from '../transport/acp-errors'
 import {
+  acpPermissionModeRequiresAcquisition,
   applyAcpPermissionModeWithDeferral,
   deferAcpPermissionMode,
   disposeAcpPermissionMode,
@@ -36,6 +37,8 @@ import {
   acpRunningPermission,
   type LivePermissionSession
 } from './acp-live-permission-mode'
+import { acpPermissionModeSettled } from './acp-handshake-permission-mode'
+import { acpAdoptedEnforcedMode, setAcpAdoptedEnforcedMode } from './acp-adopted-permission-mode'
 import { settleAcpPermissionTransition } from '../turns/acp-structured-stop'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { AcpStructuredOptions } from './acp-structured-options'
@@ -574,9 +577,68 @@ describe('deferred ACP permission mode lifecycle', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(disposed.writes).toEqual([])
   })
+
+  it('settles an adopted session enforced below the wanted mode with no write, stop or acquisition', async () => {
+    const fake = makeFakeSession('ask')
+    setAcpAdoptedEnforcedMode(fake.session, 'ask')
+    fake.session.permission = 'full-access'
+    const withTurns = Object.assign(fake.session, { turns: { running: false } })
+    // Stored full-access on a session its agent enforces at ask: nothing to write or restart.
+    expect(acpPermissionModeSettled(fake.session, 'full-access')).toBe(true)
+    expect(acpPermissionModeSettled(fake.session, 'accept-edits')).toBe(true)
+    expect(acpPermissionModeRequiresAcquisition(withTurns, 'full-access')).toBe(false)
+    const interrupt = vi.fn()
+    const ready = Object.assign(fake.session, {
+      fence: 1,
+      ended: false,
+      closeRequested: false,
+      lane: { openTurnId: null, whenTurnLeaves: () => Promise.resolve() },
+      turns: {
+        running: false,
+        holdsSteers: false,
+        interruptForPermissionTransition: interrupt,
+        whenIdle: () => Promise.resolve()
+      }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleAcpPermissionTransition only reads the permission, lane, fence and turn fields populated above.
+    const session = ready as unknown as AcpStructuredSession
+    const settled = await settleAcpPermissionTransition(
+      session,
+      {
+        sessionId: 'session-1',
+        fence: 1,
+        mode: 'full-access'
+      },
+      500
+    )
+    expect(settled).toBe(true)
+    expect(fake.writes).toEqual([])
+    expect(interrupt).not.toHaveBeenCalled()
+  })
+
+  it('still requires acquisition to tighten an adopted session below its enforced mode', async () => {
+    const fake = makeFakeSession('session')
+    setAcpAdoptedEnforcedMode(fake.session, 'full-access')
+    expect(acpPermissionModeSettled(fake.session, 'full-access')).toBe(true)
+    expect(acpPermissionModeSettled(fake.session, 'ask')).toBe(false)
+    const withTurns = Object.assign(fake.session, { turns: { running: false } })
+    expect(acpPermissionModeRequiresAcquisition(withTurns, 'ask')).toBe(true)
+  })
+
+  it('clears an adopted ceiling once the agent confirms a mode write', async () => {
+    const fake = makeFakeSession('ask')
+    fake.setBusy(false)
+    setAcpAdoptedEnforcedMode(fake.session, 'ask')
+    await applyAcpPermissionModeWithDeferral(fake.session, 'accept-edits', { timeoutMs: 5_000 })
+    expect(fake.writes).toEqual(['workspace_session'])
+    expect(acpRunningPermission(fake.session)).toBe('accept-edits')
+    expect(acpAdoptedEnforcedMode(fake.session)).toBeUndefined()
+  })
 })
 
 describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter', () => {
+  const adoptedRefusal =
+    'session.mutate refused for profile=default: invalid_params: only an ACP session has an editor edit approval policy'
   const disposals: (() => Promise<void>)[] = []
 
   afterEach(async () => {
@@ -585,7 +647,11 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
     }
   })
 
-  async function openReopenedHermes(initialNativeMode: string, wantedMode: 'ask' | 'full-access') {
+  async function openReopenedHermes(
+    initialNativeMode: string,
+    wantedMode: 'ask' | 'full-access',
+    { adopted = false }: { adopted?: boolean } = {}
+  ) {
     let busy = false
     let reopened = false
     let currentMode = initialNativeMode
@@ -616,6 +682,11 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
           typeof params.value === 'string'
             ? params.value
             : ''
+        if (reopened && adopted) {
+          order.push(`refused:${value}`)
+          target.fail(request, -32603, adoptedRefusal)
+          return
+        }
         if (busy) {
           if (reopened) {
             order.push(`busy:${value}`)
@@ -650,6 +721,7 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
         ? {
             sessionId: SESSION,
             key: 'hermes-resume-key',
+            ...(adopted ? { adopted: true as const } : {}),
             mayBeUnsaved: async () => false,
             lossKeys: []
           }
@@ -795,5 +867,25 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
     expect(promptIndex).toBeGreaterThan(appliedIndex)
     expect(chat.adapter.runningPermissionMode(HOST_TEST_SESSION)).toBe('ask')
     expect(chat.adapter.permissionModeRequiresAcquisition(HOST_TEST_SESSION, 'ask')).toBe(false)
+  })
+
+  it('keeps an adopted Hermes enforced mode on reopen: one prompt delivered once with no write or restart', async () => {
+    const chat = await openReopenedHermes('ask', 'full-access', { adopted: true })
+    expect(chat.spawns()).toBe(2)
+    expect(chat.adapter.runningPermissionMode(HOST_TEST_SESSION)).toBe('ask')
+    expect(chat.adapter.permissionModeRequiresAcquisition(HOST_TEST_SESSION, 'full-access')).toBe(
+      false
+    )
+    expect(chat.order).toEqual([])
+
+    chat.setBusy(false)
+    const send = chat.rig.send('Carry on.', undefined, { fence: chat.fence })
+    expect(await send.result).toMatchObject({ ok: true })
+    await eventually(async () => {
+      expect(await chat.rig.submission(send.id)).toMatchObject({ dispatchState: 'accepted' })
+    })
+    expect(chat.spawns()).toBe(2)
+    expect(chat.order).toEqual(['prompt'])
+    expect(chat.adapter.runningPermissionMode(HOST_TEST_SESSION)).toBe('ask')
   })
 })
