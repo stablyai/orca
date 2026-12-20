@@ -6,6 +6,7 @@ import { createRecentlyClosedTabPositionIndex } from '../../tabs/recently-closed
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
 import { MAX_RECENT_CLOSED_EDITOR_TABS, type OpenFile } from '../types/open-file'
 import { shouldDeleteUntouchedUntitledFile } from './untitled-file-cleanup'
+import { keepNewEditorEdits } from './editor-tab-close-through-layout-owner'
 import { isEditorTabContentType } from './editor-tab-content-type'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
 import {
@@ -45,7 +46,15 @@ export function editorTabsRetirement(
   return () => {
     const current = get()
     const placements = editorPlacementIndex(current.unifiedTabsByWorktree)
-    const closed = views.filter(({ tab }) => !placements.workspaceByTabId.has(tab.id))
+    const closed: typeof views = []
+    for (const view of views) {
+      if (placements.workspaceByTabId.has(view.tab.id)) {
+        continue
+      }
+      if (!keepNewEditorEdits(before, get(), view.file.id, view.tab.worktreeId)) {
+        closed.push(view)
+      }
+    }
     if (closed.length === 0) {
       return
     }
