@@ -54,6 +54,8 @@ export function useMobileNativeChatOfflineQueue(args: {
   scope: string | null
   /** The input lock as the chat reports it; the queue settles it for the composer too. */
   inputLockReason: MobileNativeChatInputLockReason | null
+  /** The chat's agent has exited, even while a disconnect is the lock reason shown. */
+  agentExited?: boolean
   /** Not yet: a structured chat hasn't loaded its session (no fence to send with), or a terminal agent waits on a prompt, shown or folded away, that queued text would answer. */
   held: boolean
   send: Send
@@ -155,7 +157,9 @@ export function useMobileNativeChatOfflineQueue(args: {
         skillOrigin: own ? own.skillOrigin : readMobileNativeChatSkillOrigin(scope),
         ...(targetSelection ? { targetSelection } : {}),
         // The agent may come back in a new conversation, so it goes only when the person sends it there.
-        ...(inputLockReason === 'agent-exited' ? { paused: 'agent-gone' as const } : {})
+        ...(inputLockReason === 'agent-exited' || args.agentExited
+          ? { paused: 'agent-gone' as const }
+          : {})
       })
       if (!own) {
         updateMobileNativeChatDraftInputs(scope, (current) => ({
@@ -169,7 +173,7 @@ export function useMobileNativeChatOfflineQueue(args: {
       recordTerminalInputHistory(text, 'chat')
       return true
     },
-    [holding, inputLockReason, readTargetSelection, scope, send]
+    [holding, inputLockReason, args.agentExited, readTargetSelection, scope, send]
   )
 
   const sendNow = useCallback(

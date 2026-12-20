@@ -90,6 +90,8 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     inputLockReason?: MobileNativeChatInputLockReason | null
     /** Why a `disconnected` lock holds: which host is out, and Reconnect when it can help. */
     hostOutage?: ComponentProps<typeof MobileNativeChatInputLockStatus>['hostOutage']
+    /** The terminal chat's agent has exited, whatever else holds the input. */
+    agentExited?: boolean
     /** What became of a terminal chat's agent: exited, or back after an exit. */
     agentNotice?: ComponentProps<typeof MobileNativeChatInputLockStatus>['agentNotice']
     // Report send failures here only while mounted; the route uses a toast otherwise.
