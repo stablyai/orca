@@ -12,3 +12,10 @@ export function pickPreferredGitRemote(remotes: readonly string[]): string {
   }
   throw new Error(`Repo has multiple remotes (${cleaned.join(', ')}) and no default is configured.`)
 }
+
+/** Git's default push remote when none is configured: the sole remote, else origin; never guess among others. */
+export async function resolveFirstPublishRemote(
+  runGit: (args: string[]) => Promise<{ stdout: string }>
+): Promise<string> {
+  return pickPreferredGitRemote((await runGit(['remote'])).stdout.split(/\r?\n/))
+}
