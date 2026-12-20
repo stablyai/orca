@@ -16,7 +16,10 @@ type ActiveTeamProfile = {
   root: string
   profile: OrcaProfileSummary
   session:
-    | Pick<OrcaCloudSession, 'identity' | 'capabilities' | 'organizations' | 'policyOnly'>
+    | Pick<
+        OrcaCloudSession,
+        'identity' | 'capabilities' | 'organizations' | 'policyOnly' | 'expiresAt'
+      >
     | undefined
   sessionRevision: number
 }
@@ -28,7 +31,16 @@ const listeners = new Set<() => void>()
 function getActiveCloudSession(): ActiveTeamProfile['session'] {
   const cloud = active?.profile.cloud
   const session = active?.session
-  return cloud && session && sessionBelongsToProfile(session, cloud) ? session : undefined
+  if (!cloud || !session || !sessionBelongsToProfile(session, cloud)) {
+    return undefined
+  }
+  // A policy-only snapshot governs only until its expiry, matching the on-disk
+  // snapshot read, so its denials cannot outlive expiry in-process until restart.
+  // Token sessions keep their refresh-owned lifetime.
+  if (session.policyOnly && session.expiresAt <= Date.now()) {
+    return undefined
+  }
+  return session
 }
 
 /** The active profile's authenticated account, fenced by the session owner's clear. */
@@ -191,7 +203,8 @@ export function observeActiveTeamSession(
         identity: session.identity,
         capabilities: session.capabilities,
         organizations: session.organizations,
-        policyOnly: session.policyOnly
+        policyOnly: session.policyOnly,
+        expiresAt: session.expiresAt
       }
     : undefined
   active.sessionRevision++

@@ -14,11 +14,14 @@ import type { SettingsMutationOperations } from './settings-update'
  * Normalizes the requirement flag, then refuses a new session cookie (a credential save) before
  * state is replaced when OS-backed protection is required without trusted sealing. Malformed
  * input never silently disables an effective requirement; clearing a cookie stays allowed.
+ * Restoring the cookie the retained sealed blob already holds (Cancel of a refused
+ * replacement) is not a new save and needs no trusted sealing.
  */
 export function guardRequireOsBackedCookieSave(
   current: GlobalSettings,
   updates: Partial<GlobalSettings>,
-  sanitized: Partial<GlobalSettings>
+  sanitized: Partial<GlobalSettings>,
+  retainedCookiePlaintext?: string
 ): void {
   if ('requireOsBackedCredentialProtection' in updates) {
     sanitized.requireOsBackedCredentialProtection =
@@ -27,7 +30,12 @@ export function guardRequireOsBackedCookieSave(
         : current.requireOsBackedCredentialProtection === true
   }
   const cookie = sanitized.opencodeSessionCookie
-  if (typeof cookie !== 'string' || !cookie || cookie === current.opencodeSessionCookie) {
+  if (
+    typeof cookie !== 'string' ||
+    !cookie ||
+    cookie === current.opencodeSessionCookie ||
+    cookie === retainedCookiePlaintext
+  ) {
     return
   }
   const required =

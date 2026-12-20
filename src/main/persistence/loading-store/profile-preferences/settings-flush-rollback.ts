@@ -69,6 +69,13 @@ export function assertCookieReplacementDurable(
   )
 }
 
+/** The cookie plaintext the retained sealed blob already holds, for Cancel restores. */
+export function retainedOpencodeCookiePlaintext(runtime: {
+  protectedSecrets: Pick<ProtectedSecretPersistence, 'retainedPlaintext'>
+}): string | undefined {
+  return runtime.protectedSecrets.retainedPlaintext(PROTECTED_SECRET_SLOT.opencodeSessionCookie)
+}
+
 /** The requested keys whose values a settings update actually changed. */
 export function changedSettingsEntries(
   previous: GlobalSettings,

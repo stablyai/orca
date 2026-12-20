@@ -51,6 +51,7 @@ export type SettingsMutationOperations = {
   state: PersistedState
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   removeRetainedBlob: ProtectedSecretPersistence['removeRetainedBlob']
+  retainedOpencodeSessionCookie?: () => string | undefined
   scheduleSave: () => void
   notifySettingsChanged: (updates: Partial<GlobalSettings>, originWebContentsId?: number) => void
 }
@@ -97,7 +98,12 @@ export function updateSettings(
   if ('artifactSharingEnabled' in updates) {
     sanitizedUpdates.artifactSharingEnabled = updates.artifactSharingEnabled === true
   }
-  guardRequireOsBackedCookieSave(operations.state.settings, updates, sanitizedUpdates)
+  guardRequireOsBackedCookieSave(
+    operations.state.settings,
+    updates,
+    sanitizedUpdates,
+    operations.retainedOpencodeSessionCookie?.()
+  )
   if ('agentSkillSharingEnabled' in updates) {
     sanitizedUpdates.agentSkillSharingEnabled = updates.agentSkillSharingEnabled === true
   }

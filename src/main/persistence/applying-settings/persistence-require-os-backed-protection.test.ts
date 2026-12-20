@@ -11,7 +11,11 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { CredentialProtectionRefusedError } from '../../../shared/secure-storage/credential-protection-requirement'
+import {
+  _resetRequireOsBackedCredentialProtectionForTests,
+  CredentialProtectionRefusedError,
+  setRequireOsBackedCredentialProtectionResolver
+} from '../../../shared/secure-storage/credential-protection-requirement'
 import {
   _resetSecretStoreForTests,
   getSecretStore,
@@ -31,6 +35,10 @@ vi.mock('electron', () => ({
 
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
 
+vi.mock('../../claude/agent-view/agent-view-service', () => ({
+  getClaudeAgentViewService: () => ({ reconcile: async () => {} })
+}))
+
 function writeProfileSettings(settings: Record<string, unknown>): void {
   const defaults = getDefaultPersistedState(testState.dir)
   const { requireOsBackedCredentialProtection: _setting, ...rest } = defaults.settings
@@ -38,6 +46,7 @@ function writeProfileSettings(settings: Record<string, unknown>): void {
 }
 
 function malformedUpdate(value: unknown): Partial<GlobalSettings> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliberately malformed input for the sanitizer under test
   return { requireOsBackedCredentialProtection: value } as Partial<GlobalSettings>
 }
 
@@ -119,6 +128,82 @@ describe('requireOsBackedCredentialProtection settings sanitization', () => {
         store.updateSettingsAndFlush({ opencodeSessionCookie: 'synthetic-cookie' })
       ).rejects.toThrow('could not be saved because secret storage is unavailable')
     } finally {
+      if (previous) {
+        setSecretStore(previous)
+      } else {
+        _resetSecretStoreForTests()
+      }
+    }
+  })
+
+  it('lets Cancel restore the sealed cookie after the requirement is enabled mid-refusal', async () => {
+    const store = await createStore()
+    setRequireOsBackedCredentialProtectionResolver(
+      () => store.getSettings().requireOsBackedCredentialProtection === true
+    )
+    const previous = hasSecretStore() ? getSecretStore() : null
+    const sealingStore = (kind: 'none' | 'os-keychain') => ({
+      isEncryptionAvailable: () => kind !== 'none',
+      encryptString: (plaintext: string) => {
+        if (kind === 'none') {
+          throw new Error('unavailable')
+        }
+        return Buffer.from(plaintext, 'utf-8')
+      },
+      decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8'),
+      describeProtectionGap: () => (kind === 'none' ? 'no OS keyring' : null),
+      describeSealing: () =>
+        kind === 'none' ? ({ kind, reason: 'no OS keyring' } as const) : ({ kind } as const)
+    })
+    const oldCookie = 'synthetic-old-cookie'
+    const newCookie = 'synthetic-new-cookie'
+    const persistedCookie = (): string =>
+      Buffer.from(readPersistedState().settings.opencodeSessionCookie, 'base64').toString('utf-8')
+    try {
+      setSecretStore(sealingStore('os-keychain'))
+      await handleSettingsSet(
+        store,
+        undefined,
+        { sender: { id: 1 } },
+        { opencodeSessionCookie: oldCookie }
+      )
+      expect(persistedCookie()).toBe(oldCookie)
+
+      // A replacement attempted while sealing is unavailable stays pending in memory.
+      setSecretStore(sealingStore('none'))
+      await expect(
+        handleSettingsSet(
+          store,
+          undefined,
+          { sender: { id: 1 } },
+          { opencodeSessionCookie: newCookie }
+        )
+      ).rejects.toThrow('could not be saved because secret storage is unavailable')
+      expect(store.getSettings().opencodeSessionCookie).toBe(newCookie)
+
+      // Enabling the requirement before Cancel must not trap the pending replacement:
+      // restoring the already-sealed cookie is a discard, not a new credential save.
+      await handleSettingsSet(
+        store,
+        undefined,
+        { sender: { id: 1 } },
+        { requireOsBackedCredentialProtection: true }
+      )
+      await handleSettingsSet(
+        store,
+        undefined,
+        { sender: { id: 1 } },
+        { opencodeSessionCookie: oldCookie }
+      )
+      expect(store.getSettings().opencodeSessionCookie).toBe(oldCookie)
+
+      // The discarded replacement must not ride a later flush once sealing returns.
+      setSecretStore(sealingStore('os-keychain'))
+      store.updateSettings({ showTasksButton: true })
+      await store.flushPendingOrThrowAsync()
+      expect(persistedCookie()).toBe(oldCookie)
+    } finally {
+      _resetRequireOsBackedCredentialProtectionForTests()
       if (previous) {
         setSecretStore(previous)
       } else {

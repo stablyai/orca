@@ -147,7 +147,12 @@ export async function handleSettingsSet(
   const before = store.getSettings()
   // Refuse here, before any durable mutation: a refusal thrown inside the mutation
   // callback is treated as fatal and freezes later profile persistence.
-  guardRequireOsBackedCookieSave(before, sanitizedArgs, { ...sanitizedArgs })
+  guardRequireOsBackedCookieSave(
+    before,
+    sanitizedArgs,
+    { ...sanitizedArgs },
+    store.getRetainedOpencodeSessionCookiePlaintext()
+  )
   const updateOptions = {
     notifyListeners: true,
     originWebContentsId: event.sender.id

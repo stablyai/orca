@@ -31,6 +31,7 @@ import {
   applyUpdateCapturingRefusal,
   changedSettingsEntries,
   createSettingsFlushMutation,
+  retainedOpencodeCookiePlaintext,
   type SwitchWrites
 } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
@@ -78,6 +79,10 @@ export class ProfilePreferences {
     return this[profilePreferencesContext].runtime.state.settings
   }
 
+  getRetainedOpencodeSessionCookiePlaintext(): string | undefined {
+    return retainedOpencodeCookiePlaintext(this[profilePreferencesContext].runtime)
+  }
+
   onSettingsChanged(
     listener: (
       updates: Partial<GlobalSettings>,
@@ -107,12 +112,12 @@ export class ProfilePreferences {
         state: runtime.state,
         bumpLocalWorktreeScanGeneration,
         removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
+        retainedOpencodeSessionCookie: () => this.getRetainedOpencodeSessionCookiePlaintext(),
         scheduleSave: () => {
           recordSwitchWrites(switchWrites, updates)
           scheduleSave(scheduling, ui === runtime.state.ui ? ['settings'] : ['settings', 'ui'])
         },
-        notifySettingsChanged: (changed, originWebContentsId) =>
-          notifySettingsChanged(this, changed, originWebContentsId)
+        notifySettingsChanged: (changed, origin) => notifySettingsChanged(this, changed, origin)
       },
       updates,
       options
@@ -169,9 +174,8 @@ export class ProfilePreferences {
   }
 
   getFeatureTipsSeenIds(): string[] {
-    return normalizeFeatureTipIds(
-      this[profilePreferencesContext].runtime.state.ui?.featureTipsSeenIds
-    )
+    const { runtime } = this[profilePreferencesContext]
+    return normalizeFeatureTipIds(runtime.state.ui?.featureTipsSeenIds)
   }
 
   isStatusBarItemEnabled(item: StatusBarItem): boolean {
@@ -217,13 +221,11 @@ export class ProfilePreferences {
 
   getOnboarding(): PersistedState['onboarding'] {
     const defaults = getDefaultOnboardingState()
+    const onboarding = this[profilePreferencesContext].runtime.state.onboarding
     return {
       ...defaults,
-      ...this[profilePreferencesContext].runtime.state.onboarding,
-      checklist: {
-        ...defaults.checklist,
-        ...this[profilePreferencesContext].runtime.state.onboarding?.checklist
-      }
+      ...onboarding,
+      checklist: { ...defaults.checklist, ...onboarding?.checklist }
     }
   }
 

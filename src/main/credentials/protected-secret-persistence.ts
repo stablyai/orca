@@ -95,6 +95,11 @@ export class ProtectedSecretPersistence {
     return this.sealedSlots.has(slot) && this.retainedBlobs.get(slot) === value
   }
 
+  /** Plaintext the retained blob already seals, when known without unsealing. */
+  retainedPlaintext(slot: string): string | undefined {
+    return this.retainedBlobs.has(slot) ? this.retainedPlaintexts.get(slot) : undefined
+  }
+
   commitRetentionUpdates(updates: readonly ProtectedSecretRetentionUpdate[]): void {
     for (const update of updates) {
       // A delayed save must not overwrite a newer secret decision.
@@ -134,12 +139,21 @@ export class ProtectedSecretPersistence {
         retained &&
         (this.retainedPlaintexts.get(slot) === plaintext || this.isSealed(slot, plaintext))
       ) {
+        // Writing back the retained plaintext (Cancel restoring the live cookie)
+        // supersedes any pending replacement: nothing new needs sealing.
+        this.pendingEncryption.delete(slot)
         return { blob: retained, degraded: true, hashValue: retained }
       }
       this.pendingEncryption.add(slot)
       return { blob: retained, degraded: true }
     }
     if (!this.encryptionAvailable()) {
+      if (plaintext && retained && this.retainedPlaintexts.get(slot) === plaintext) {
+        // Same restore as above while sealing is merely unavailable: the retained
+        // blob already seals this value, so no replacement stays pending.
+        this.pendingEncryption.delete(slot)
+        return { blob: retained, degraded: true, hashValue: retained }
+      }
       if (!this.isSealed(slot, plaintext) && (plaintext || !this.sealedSlots.has(slot))) {
         this.pendingEncryption.add(slot)
       }

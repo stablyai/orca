@@ -10,6 +10,7 @@ import {
   getActiveAgentCliPolicy,
   getActiveManagedAuthGate,
   getActiveOrcaSessionAccount,
+  getActiveTeamCapabilities,
   initializeActiveTeamProfile,
   isActiveCloudFlagOn,
   isActiveManagedAuthBlocked,
@@ -239,6 +240,47 @@ it('keeps Team denials from a policy-only snapshot without satisfying the manage
   } finally {
     resetManagedPolicyStateForTests()
     observeActiveTeamSession('/orca-policy-only', profile.id, undefined)
+  }
+})
+
+it('drops policy-only denials at snapshot expiry in-process, matching the restart read', () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 10_000 })
+  const cloud = {
+    userId: 'user_a',
+    cloudProfileId: 'cloud_a',
+    email: 'a@example.test',
+    linkedAt: 1,
+    activeOrgId: 'org_a'
+  }
+  const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
+  try {
+    initializeActiveTeamProfile(
+      '/orca-expire',
+      profile
+    )({
+      accessToken: '',
+      refreshToken: '',
+      policyOnly: true,
+      expiresAt: 70_000,
+      identity: cloud,
+      capabilities: {
+        flags: { team_settings: true, 'relay.use': false },
+        teamPolicy: { orgIds: ['org_a'] },
+        refreshedAt: 10_000
+      },
+      organizations: [{ orgId: 'org_a', name: 'Acme' }]
+    })
+    expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(true)
+    const start = captureAgentCliPolicy()
+
+    vi.setSystemTime(70_001)
+    expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(false)
+    expect(getActiveTeamCapabilities()).toBeUndefined()
+    checkTeamPolicyExpiry()
+    expect(captureAgentCliPolicy().policyGeneration).toBeGreaterThan(start.policyGeneration)
+  } finally {
+    observeActiveTeamSession('/orca-expire', profile.id, undefined)
+    vi.useRealTimers()
   }
 })
 
