@@ -11,6 +11,7 @@ import {
 import { hostBotsKey } from '../../bots/host-bots-read'
 import { phoneBotSchema } from '../../bots/host-bots-operations'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { homeBotFolders } from './home-bot-folders'
 import { homeBotRows } from './home-bot-rows'
 import type { HomeComputerBots } from './home-bots-query'
 
@@ -103,12 +104,13 @@ function home(order: readonly string[], answers: readonly ReturnType<typeof comp
 /** Each folder as `desktop/id` with its bots' names, then the bots in none. */
 function placed(bots: ReturnType<typeof home>) {
   const titles = new Map(bots.rows.map((row) => [row.key, row.title]))
-  const filed = bots.folders.flatMap((folder) => folder.keys)
+  const folders = homeBotFolders(bots.folderSource)
+  const filed = folders.flatMap((folder) => folder.keys)
   expect(new Set(filed).size).toBe(filed.length)
   expect(titles.size).toBe(bots.rows.length)
   return {
     folders: Object.fromEntries(
-      bots.folders.map(({ id, keys }) => [id, keys.map((key) => titles.get(key)).sort()])
+      folders.map(({ id, keys }) => [id, keys.map((key) => titles.get(key)).sort()])
     ),
     loose: bots.rows.flatMap((row) => (filed.includes(row.key) ? [] : [row.title])).sort()
   }

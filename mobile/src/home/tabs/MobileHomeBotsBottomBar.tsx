@@ -34,14 +34,16 @@ export function filterHomeBotRows(
   if (words === '' && homeBotsFilterCount(filter) === 0) {
     return rows
   }
-  const inFoundFolder = new Set(
-    folders.flatMap((folder) => (folder.name.toLowerCase().includes(words) ? folder.keys : []))
-  )
+  const inFoundFolder =
+    words !== '' &&
+    new Set(
+      folders.flatMap((folder) => (folder.name.toLowerCase().includes(words) ? folder.keys : []))
+    )
   return rows.filter(
     (row) =>
       (!filter.needsYouOnly || row.needsYou > 0) &&
       (filter.showPaused || row.kind !== 'bot' || !row.bot.paused) &&
-      (words === '' ||
+      (!inFoundFolder ||
         row.title.toLowerCase().includes(words) ||
         row.hostLabel.toLowerCase().includes(words) ||
         inFoundFolder.has(row.key))

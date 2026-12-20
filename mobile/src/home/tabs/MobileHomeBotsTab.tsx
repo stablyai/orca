@@ -37,6 +37,7 @@ import {
   homeBotsFilterCount,
   MobileHomeBotsBottomBar
 } from './MobileHomeBotsBottomBar'
+import { homeBotFolders } from '../bots/home-bot-folders'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { FeedSkeletonRows } from './MobileHomeFeedTab'
@@ -158,7 +159,8 @@ export function MobileHomeBotsTab(props: {
   )
   const { rows } = data.bots
   const listedRows = useWhileActive(rows, props.active)
-  const folders = useWhileActive(data.bots.folders, props.active)
+  const folderSource = useWhileActive(data.bots.folderSource, props.active)
+  const folders = useMemo(() => homeBotFolders(folderSource), [folderSource])
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, filter, folders),
     [listedRows, query, filter, folders]

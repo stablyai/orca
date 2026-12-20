@@ -7,14 +7,17 @@ import type { HomeComputerEntry } from './home-computer-record'
 /** A desktop's folder; its `keys` are Home's row keys. */
 export type HomeBotFolder = BotFolderMirror['folders'][number] & { hostLabel: string }
 
+/** What places bots in folders, for the Bots tab to work out only while it shows. */
+export type HomeBotFolderSource = {
+  /** Every route, before one is chosen per computer: each desktop names a server its own way. */
+  routes: readonly HomeComputerEntry[]
+  rows: readonly HomeBotRow[]
+  hostNames: ReadonlyMap<string, string>
+}
+
 /** Every paired desktop's folders, in Home's computer order. A row goes where its own computer files it,
  *  else where the only other desktop does; two others that disagree leave it out of folders. */
-export function homeBotFolders(
-  /** Every route, before one is chosen per computer: each desktop names a server its own way. */
-  routes: readonly HomeComputerEntry[],
-  rows: readonly HomeBotRow[],
-  hostNames: ReadonlyMap<string, string>
-): HomeBotFolder[] {
+export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource): HomeBotFolder[] {
   const computerOf = new Map(routes.map((route) => [route.key, route.installationId ?? route.key]))
   const own = new Map<string, HomeBotFolder>()
   const others = new Map<string, HomeBotFolder | null>()

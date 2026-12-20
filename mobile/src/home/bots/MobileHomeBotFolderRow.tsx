@@ -1,9 +1,9 @@
 import { ChevronDown, Layers } from 'lucide-react-native'
-import { Pressable, Text, useWindowDimensions, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { botsOfflineWord } from '../../bots/host-bot-listing'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import type { Translate } from '../../i18n/mobile-i18n'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -17,13 +17,13 @@ export function MobileHomeBotFolderRow(props: {
   /** Its desktop, when another folder has the same name. */
   hostLabel?: string
   folded: boolean
+  t: Translate
+  fontScale: number
   onToggle: () => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  const { fontScale } = useWindowDimensions()
-  const { rows, folded, hostLabel } = props
+  const { rows, folded, hostLabel, t, fontScale } = props
   const count = rows.length
   const waiting = folded ? props.waiting : 0
   const unread = folded && rows.some((row) => row.unread)
@@ -67,7 +67,7 @@ export function MobileHomeBotFolderRow(props: {
           <Text numberOfLines={1} style={[styles.title, unread && styles.unread]}>
             {props.name}
           </Text>
-          <CountBadge count={waiting} />
+          {waiting > 0 ? <CountBadge count={waiting} /> : null}
         </View>
         {hostLabel ? (
           // Reversed and wrapping, so the size drops to a clipped line before the computer's name shortens.

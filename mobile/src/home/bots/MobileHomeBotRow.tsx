@@ -16,11 +16,12 @@ import {
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { View } from 'react-native'
+import { useWindowDimensions, View } from 'react-native'
 import { arrangeByFolders } from '../../../../src/shared/bots/bot-folder-mirror'
 import { spacing } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { homeListStylesSheet } from '../home-list-styles'
+import type { HomeBotFolder } from './home-bot-folders'
 import type { HomeBots, HomeBotRow } from './home-bot-rows'
 import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
 
@@ -161,12 +162,14 @@ export function MobileHomeBotList({
 }: {
   rows: HomeBots['rows']
   listedRows: HomeBots['rows']
-  folders: HomeBots['folders']
+  folders: readonly HomeBotFolder[]
   query: string
   narrowed: boolean
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const list = useThemedStyles(homeListStylesSheet)
+  const t = useMobileTranslation()
+  const { fontScale } = useWindowDimensions()
   const arranged = useMemo(() => {
     const { loose, folders: filed } = arrangeByFolders(
       listedRows,
@@ -233,6 +236,8 @@ export function MobileHomeBotList({
               <Fragment key={folder.id}>
                 <MobileHomeBotFolderRow
                   {...folder}
+                  t={t}
+                  fontScale={fontScale}
                   folded={folded}
                   onToggle={() => setFolds((prev) => new Map(prev).set(folder.id, !folded))}
                 />
