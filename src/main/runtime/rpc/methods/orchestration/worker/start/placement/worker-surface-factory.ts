@@ -17,6 +17,7 @@ export type WorkerStructuredSession = Awaited<
 >
 
 type WorkerSurfaceFactoryArgs = {
+  params: { profileArgs?: string }
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   dispatchId: string
@@ -68,6 +69,7 @@ export function workerSurfaceFactory(
       recordSurfaceStage(worktreeId)
       const dispatch = args.db.getDispatchContextById(args.dispatchId)
       const terminal = await createExistingWorktreeWorkerTerminal({
+        agentArgs: args.params.profileArgs,
         runtime: args.runtime,
         worktreeId,
         agent,

@@ -1,5 +1,17 @@
 {
   "agentLaunch": {
+    "profiles": {
+      "title": "Profils de terminal",
+      "add": "Ajouter un profil",
+      "remove": "Supprimer",
+      "name": "Nom du profil",
+      "codex": "Nom du profil Codex (--profile)",
+      "claude": "Chemin absolu du fichier JSON de configuration Claude de confiance",
+      "exists": "Ce profil existe déjà.",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "help": "Choisissez une configuration CLI locale pour un onglet ou un agent. Conservez les clés API dans la configuration CLI. Commencez le nom par une lettre ou un chiffre. Les points, traits de soulignement et traits d’union sont aussi autorisés."
+    },
     "connectSsh": "Connectez-vous à l’hôte SSH de cet espace de travail, puis réessayez.",
     "sshUnavailable": "Le lancement dans un terminal est indisponible sur cet hôte SSH. Ouvrez un terminal dans l’espace de travail et démarrez-y l’agent.",
     "reconnectServer": "Reconnectez-vous au serveur Orca de cet espace de travail, puis réessayez.",

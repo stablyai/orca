@@ -14,6 +14,18 @@
     "incomplete": "The full queue must be loaded to send all messages."
   },
   "agentLaunch": {
+    "profiles": {
+      "title": "Terminal profiles",
+      "add": "Add profile",
+      "remove": "Remove",
+      "name": "Profile name",
+      "codex": "Codex profile name (--profile)",
+      "claude": "Absolute path to a trusted Claude settings JSON file",
+      "exists": "This profile already exists.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "help": "Choose a local CLI configuration for a tab or worker. Keep API keys in the CLI configuration. Start the name with a letter or digit. Dots, underscores and hyphens are also allowed."
+    },
     "connectSsh": "Connect to this workspace’s SSH host, then try again.",
     "sshUnavailable": "Terminal launch is unavailable on this SSH host. Open a terminal in the workspace and start the agent there.",
     "reconnectServer": "Reconnect to this workspace’s Orca server, then try again.",
