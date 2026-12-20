@@ -1,17 +1,32 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { selectActiveAgents, type AgentListInput } from '../agents/agent-list-rows'
 import { resolveHomeHostConnectionState } from '../transport/hosts/home-host-auto-connect'
+import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 
 // Counts proven since this moment come from this launch's reads, which end a computer's first try.
 const HOME_LAUNCHED_AT = Date.now()
+// How long, once a computer's read has landed, Active still waits on computers still dialing. Long
+// enough for a computer dialing alongside it to answer, short of a Relay dial that is timing out.
+export const HOME_ACTIVE_DIAL_GRACE_MS = 1_500
+
+/** This computer's first read has answered this launch: listed, refused, or counted. */
+function landed(info: HostWorktreeInfo | undefined): boolean {
+  return (
+    info?.catalogUnavailable === true ||
+    info?.agents !== undefined ||
+    (info?.countsProvenAt ?? 0) >= HOME_LAUNCHED_AT
+  )
+}
 
 /**
  * Feed's Active rows, and whether a computer's first try since launch is still out. Once that try is over
  * (a retry, a drop, a refused read, a read that landed), it stays over for the launch, so a computer that
  * keeps retrying never reopens Active's placeholders. Rows kept from its last connection count as landed.
- * Once any computer's read has landed this launch, Active settles: a computer still on its first dial
- * (a sleeping laptop over Relay can take the full dial timeout) adds its rows when they arrive instead
- * of holding everyone else's behind placeholders.
+ *
+ * A connected computer always holds Active until its read lands, since that read is moments away. A
+ * computer still dialing (a sleeping laptop over Relay can take the full dial timeout) holds it only
+ * until HOME_ACTIVE_DIAL_GRACE_MS after the first computer's read lands; its rows join when they arrive.
+ * With no read landed yet, dialing computers hold Active until their first try is over.
  */
 export function useHomeActiveAgents(
   agentList: AgentListInput,
@@ -24,16 +39,15 @@ export function useHomeActiveAgents(
     () => selectActiveAgents(agentList, (hostId) => !unreachableHosts.has(hostId)),
     [agentList, unreachableHosts]
   )
+  const stateOf = (hostId: string) =>
+    resolveHomeHostConnectionState(hostId, hostStates[hostId], autoConnectHostIds)
   const firstTryOver = (hostId: string): boolean => {
-    const state = resolveHomeHostConnectionState(hostId, hostStates[hostId], autoConnectHostIds)
-    const info = worktreeInfo[hostId]
+    const state = stateOf(hostId)
     return (
       unreachableHosts.has(hostId) ||
       (hostAttempts[hostId] ?? 0) > 0 ||
       !(state === 'connecting' || state === 'handshaking' || state === 'connected') ||
-      info?.catalogUnavailable === true ||
-      info?.agents !== undefined ||
-      (info?.countsProvenAt ?? 0) >= HOME_LAUNCHED_AT
+      landed(worktreeInfo[hostId])
     )
   }
   // Latched for the launch: a retry reports "connecting" again, which must not reopen the room.
@@ -42,17 +56,26 @@ export function useHomeActiveAgents(
   if (newlyOver.length > 0) {
     setOverHosts(new Set([...overHosts, ...newlyOver.map((host) => host.id)]))
   }
-  const anyLanded = hosts.some((host) => {
-    const info = worktreeInfo[host.id]
-    return info?.agents !== undefined || (info?.countsProvenAt ?? 0) >= HOME_LAUNCHED_AT
-  })
-  const activePending =
-    !anyLanded &&
-    hosts.some(
-      (host) =>
-        !overHosts.has(host.id) &&
-        !firstTryOver(host.id) &&
-        worktreeInfo[host.id]?.lastSeenAgents === undefined
-    )
+  // Latched too: unpairing the computer that landed must not reopen the room.
+  const [anyLanded, setAnyLanded] = useState(false)
+  if (!anyLanded && hosts.some((host) => landed(worktreeInfo[host.id]))) {
+    setAnyLanded(true)
+  }
+  // The grace runs from the first landed read, which is always after launch.
+  const [graceOver, setGraceOver] = useState(false)
+  useEffect(() => {
+    if (!anyLanded) {
+      return
+    }
+    const timer = setTimeout(() => setGraceOver(true), HOME_ACTIVE_DIAL_GRACE_MS)
+    return () => clearTimeout(timer)
+  }, [anyLanded])
+  const activePending = hosts.some(
+    (host) =>
+      !overHosts.has(host.id) &&
+      !firstTryOver(host.id) &&
+      worktreeInfo[host.id]?.lastSeenAgents === undefined &&
+      (stateOf(host.id) === 'connected' || !graceOver)
+  )
   return { activeAgents, activePending }
 }
