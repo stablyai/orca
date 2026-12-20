@@ -223,4 +223,71 @@ describe('usePluginDeclaredSettings', () => {
     })
     expect(second.result.current.snapshot?.values).toEqual({ same: 'new' })
   })
+
+  it('marks a watcher-triggered reload as refreshing until the newer snapshot arrives', async () => {
+    let releaseAction: (status: 'success') => void = () => undefined
+    let releaseReload: (value: {
+      settings: PluginSettingContribution[]
+      values: Record<string, string>
+    }) => void = () => undefined
+    let saved = 'old'
+    let call = 0
+    const getSettings = vi.fn(async () => {
+      call++
+      if (call <= 2) {
+        return { settings: [], values: { same: 'old' } }
+      }
+      return new Promise<{ settings: PluginSettingContribution[]; values: Record<string, string> }>(
+        (resolve) => {
+          releaseReload = resolve
+        }
+      )
+    })
+    const setSetting = vi.fn(async () => {
+      saved = 'new'
+      return { ok: true as const }
+    })
+    const runSettingAction = vi.fn(
+      () =>
+        new Promise<'success'>((resolve) => {
+          releaseAction = resolve
+        })
+    )
+    vi.stubGlobal('api', {
+      plugins: { getSettings, setSetting, runSettingAction }
+    })
+
+    const first = renderHook(() => usePluginDeclaredSettings(pluginKey))
+    await act(async () => {})
+    act(() => {
+      first.result.current.runAction('go')
+    })
+    await act(async () => {})
+    act(() => {
+      void first.result.current.write(setting('same'), 'old')
+    })
+    first.unmount()
+
+    const second = renderHook(() => usePluginDeclaredSettings(pluginKey))
+    await act(async () => {})
+    expect(second.result.current.refreshing).toBe(false)
+
+    await act(async () => {
+      releaseAction('success')
+      for (let index = 0; index < 16; index++) {
+        await Promise.resolve()
+      }
+    })
+    expect(getSettings).toHaveBeenCalledTimes(3)
+    expect(second.result.current.refreshing).toBe(true)
+
+    await act(async () => {
+      releaseReload({ settings: [], values: { same: saved } })
+      for (let index = 0; index < 8; index++) {
+        await Promise.resolve()
+      }
+    })
+    expect(second.result.current.refreshing).toBe(false)
+    expect(second.result.current.snapshot?.values).toEqual({ same: 'new' })
+  })
 })

@@ -156,6 +156,7 @@ export async function resolvePluginSettings(
   }
   const fields = [...declared]
   const actions: PluginSettingAction[] = []
+  let acceptedWorkerFields = false
   if (parsed.success) {
     const extra = parsed.data.fields
     const combined = [...fields, ...extra]
@@ -165,6 +166,7 @@ export async function resolvePluginSettings(
       (grants?.includes('secrets:own') || !extra.some((field) => field.secret))
     ) {
       fields.push(...extra)
+      acceptedWorkerFields = true
       if (
         new Set(parsed.data.actions.map((action) => action.id)).size === parsed.data.actions.length
       ) {
@@ -173,7 +175,7 @@ export async function resolvePluginSettings(
     }
   }
   if (!fields.some((field) => field.dynamicOptions)) {
-    rememberRuntimeSettingDefaults(plugin, fields, order)
+    rememberRuntimeSettingDefaults(plugin, fields, order, !acceptedWorkerFields)
     return { fields, actions }
   }
   const values =
@@ -243,7 +245,7 @@ export async function resolvePluginSettings(
   )
   if (currentWorker(service, pluginKey) === plugin) {
     const resolved = rows.flat()
-    rememberRuntimeSettingDefaults(plugin, resolved, order)
+    rememberRuntimeSettingDefaults(plugin, resolved, order, !acceptedWorkerFields)
     return { fields: resolved, actions }
   }
   return fallback

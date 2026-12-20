@@ -63,6 +63,9 @@ export function usePluginDeclaredSettings(pluginKey: string): PluginDeclaredSett
     const scope = session.current
     scope.closed = false
     const unwatch = watchPluginSettings(pluginKey, () => {
+      if (!scope.closed) {
+        setRefreshing(true)
+      }
       void load()
     })
     void load()

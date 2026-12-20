@@ -226,6 +226,101 @@ describe('runtime plugin setting defaults', () => {
     expect(readRuntimeSettingSecretKeys(plugin)).toEqual(['manifestSecret', 'workerSecret'])
   })
 
+  it('keeps remembered worker secret keys when the form request rejects', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'orca-settings-'))
+    directories.push(directory)
+    const key = 'acme.rejected-form-secrets'
+    const manifestSecret: PluginSettingContribution = {
+      key: 'manifestSecret',
+      title: 'Manifest secret',
+      type: 'string',
+      secret: true
+    }
+    const plugin = pluginAt('/plugins/rejected', key, [base, manifestSecret])
+    const workerSecret: PluginSettingContribution = {
+      key: 'workerSecret',
+      title: 'Worker secret',
+      type: 'string',
+      secret: true
+    }
+    const requestSettings = vi
+      .fn()
+      .mockResolvedValueOnce({ fields: [workerSecret], actions: [] })
+      .mockRejectedValueOnce(new Error('worker form failed'))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only what resolvePluginSettings reads.
+    const service = {
+      findValidPlugin: () => plugin,
+      findApprovedPlugin: () => plugin,
+      getGrantedCapabilities: () => ['settings:own', 'secrets:own'],
+      eventDelivery: { ensureWorker: vi.fn(async () => ({ requestSettings })) },
+      options: { userDataPath: directory }
+    } as unknown as PluginService
+
+    await resolvePluginSettings(service, key)
+    expect(readRuntimeSettingSecretKeys(plugin)).toEqual(['manifestSecret', 'workerSecret'])
+
+    await resolvePluginSettings(service, key)
+    expect(readRuntimeSettingDefaults(plugin)).toEqual({ base: 'manifest' })
+    expect(readRuntimeSettingSecretKeys(plugin)).toEqual(['manifestSecret', 'workerSecret'])
+  })
+
+  it('keeps remembered worker secret keys when the form request times out', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'orca-settings-'))
+    directories.push(directory)
+    const key = 'acme.timed-out-form-secrets'
+    const manifestSecret: PluginSettingContribution = {
+      key: 'manifestSecret',
+      title: 'Manifest secret',
+      type: 'string',
+      secret: true
+    }
+    const hiddenDynamic: PluginSettingContribution = {
+      key: 'region',
+      title: 'Region',
+      type: 'string',
+      dynamicOptions: true,
+      visibleWhen: { key: 'base', equals: 'hidden' }
+    }
+    const plugin = pluginAt('/plugins/timed-out', key, [base, manifestSecret, hiddenDynamic])
+    const workerSecret: PluginSettingContribution = {
+      key: 'workerSecret',
+      title: 'Worker secret',
+      type: 'string',
+      secret: true
+    }
+    const requestSettings = vi
+      .fn()
+      .mockResolvedValueOnce({ fields: [workerSecret], actions: [] })
+      .mockImplementationOnce(() => new Promise(() => undefined))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only what resolvePluginSettings reads.
+    const service = {
+      findValidPlugin: () => plugin,
+      findApprovedPlugin: () => plugin,
+      getGrantedCapabilities: () => ['settings:own', 'secrets:own'],
+      eventDelivery: { ensureWorker: vi.fn(async () => ({ requestSettings })) },
+      options: { userDataPath: directory }
+    } as unknown as PluginService
+
+    await resolvePluginSettings(service, key)
+    expect(readRuntimeSettingSecretKeys(plugin)).toEqual(['manifestSecret', 'workerSecret'])
+
+    vi.useFakeTimers()
+    try {
+      const pending = resolvePluginSettings(service, key)
+      await vi.advanceTimersByTimeAsync(1600)
+      const resolved = await pending
+      expect(resolved.fields.map((field) => field.key)).toEqual([
+        'base',
+        'manifestSecret',
+        'region'
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(readRuntimeSettingDefaults(plugin)).toEqual({ base: 'manifest' })
+    expect(readRuntimeSettingSecretKeys(plugin)).toEqual(['manifestSecret', 'workerSecret'])
+  })
+
   it('does not let an older resolution replace newer defaults', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'orca-settings-'))
     directories.push(directory)
