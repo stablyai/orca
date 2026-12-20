@@ -498,6 +498,7 @@ it('persists agent-authored SOUL.md and MEMORY.md edits so an external revert be
   const chat = await setupWiredBotChat()
   await chat.sendAndComplete(textMsg('Warm up'))
   await waitForContextReceipt()
+  await chat.settleTurnEnd(1)
   const beforeKeys = rig!.store.getRecord(SESSION)?.botContextKeys
 
   const memoryV2 = `${MEMORY_V1}- 2026-11-05 staging deploys run at noon\n`
