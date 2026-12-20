@@ -12,6 +12,7 @@ import {
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { acpLaunchInstructions, type AcpInstructionsLaunch } from './acp-instructions'
+import type { AcpSkillRootsLaunch } from './acp-skill-roots'
 
 /** Whether a launch may prepare inline visuals; guards read-only/tool-free in depth beside composition. */
 export function canLoadAcpVisuals(
@@ -36,11 +37,52 @@ export type AcpVisualsLaunchFields = AcpInstructionsLaunchFields & {
   sharedToolVisualsPrompt?: string
 }
 
+/** Releases tracked staged launch resources if resolution rejects before returning a launch. */
+export function withAcpLaunchCleanup<Args extends unknown[], Result>(
+  run: (
+    onError: (release: (() => Promise<void>) | undefined) => void,
+    ...args: Args
+  ) => Promise<Result>
+): (...args: Args) => Promise<Result> {
+  return async (...args) => {
+    const cleanups: (() => Promise<void>)[] = []
+    try {
+      return await run(
+        (release) => {
+          if (release) {
+            cleanups.push(release)
+          }
+        },
+        ...args
+      )
+    } catch (error) {
+      await Promise.allSettled(cleanups.map((release) => release()))
+      throw error
+    }
+  }
+}
+
+function combineReleases(
+  ...releases: readonly ((() => Promise<void>) | undefined)[]
+): (() => Promise<void>) | undefined {
+  const active = releases.filter((fn): fn is () => Promise<void> => fn !== undefined)
+  if (active.length === 0) {
+    return undefined
+  }
+  if (active.length === 1) {
+    return active[0]
+  }
+  return async () => {
+    await Promise.allSettled(active.map((fn) => fn()))
+  }
+}
+
 /** Bundles instruction/visual launch fields, per-chat CLI `--add-dir` paths, and visuals env hooks. */
 export function acpVisualsLaunch(
   spec: Pick<AcpLaunchSpec, 'sharedServer' | 'sharedToolProcess'>,
   instructions: AcpInstructionsLaunch | null,
-  visuals: NativeChatVisualsLaunch | null
+  visuals: NativeChatVisualsLaunch | null,
+  skill?: Pick<AcpSkillRootsLaunch, 'additionalDirectories' | 'release'> | null
 ): {
   cliDirs?: readonly string[]
   fields: AcpVisualsLaunchFields
@@ -48,6 +90,10 @@ export function acpVisualsLaunch(
   envToDelete: readonly string[]
 } {
   const dirs = visuals ? [visuals.folder] : undefined
+  const additionalDirectories = [
+    ...new Set([...(dirs ?? []), ...(skill?.additionalDirectories ?? [])])
+  ]
+  const release = combineReleases(skill?.release, instructions?.release)
   const sharedToolVisualsPrompt =
     spec.sharedToolProcess?.deliverVisuals && visuals
       ? nativeChatSharedToolVisualsSection(visuals.skill, visuals.folder)
@@ -57,7 +103,8 @@ export function acpVisualsLaunch(
     ...(!spec.sharedServer && !spec.sharedToolProcess && dirs ? { cliDirs: dirs } : {}),
     fields: {
       ...acpInstructionsLaunchFields(instructions),
-      ...(dirs ? { additionalDirectories: dirs } : {}),
+      ...(release ? { release } : {}),
+      ...(additionalDirectories.length > 0 ? { additionalDirectories } : {}),
       ...(visuals ? { visualsScratchFolder: visuals.folder } : {}),
       ...(sharedToolVisualsPrompt ? { sharedToolVisualsPrompt } : {})
     },

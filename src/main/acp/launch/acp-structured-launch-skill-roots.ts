@@ -32,6 +32,7 @@ export async function loadAcpSkillRoots(
   deps: AcpLaunchVisualsDeps,
   input: {
     sessionId: string
+    dataDirectory?: string
     roots: readonly NativeChatSkillRoot[]
     /** Orca's visuals skill, when it is one of the roots. */
     visualsRoot: NativeChatSkillRoot | null
@@ -49,7 +50,9 @@ export async function loadAcpSkillRoots(
     const launch = await skillRoots({
       roots: input.roots,
       version: input.version,
-      env: childEnvironmentView(input.env, input.inherited, input.envToDelete)
+      env: childEnvironmentView(input.env, input.inherited, input.envToDelete),
+      dataDirectory: input.dataDirectory,
+      sessionId: input.sessionId
     })
     if (input.visualsRoot && !launch?.loaded.includes(input.visualsRoot)) {
       deps.logger?.warn(`${spec.agent} cannot load the visuals skill; the chat has no visuals`, {

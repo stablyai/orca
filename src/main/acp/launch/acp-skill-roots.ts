@@ -1,14 +1,20 @@
 // ACP has no standard skill delivery; use each agent's per-process configuration.
 
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { readOpenCodeInlineConfig } from '../../opencode/opencode-inline-config'
 import type { NativeChatSkillRoot } from '../../native-chat/native-chat-skill-roots'
+import { makeAcpInstructionsFolder, removeTreeKeepingLinkTargets } from './acp-instructions'
 
 export type AcpSkillRootsInput = {
   roots: readonly NativeChatSkillRoot[]
   version: string | null
   env: Readonly<Record<string, string>>
+  /** Present for chat launches that can stage and release per-launch folders. */
+  dataDirectory?: string
+  sessionId?: string
 }
 
 export type AcpSkillRootsLaunch = {
@@ -18,6 +24,10 @@ export type AcpSkillRootsLaunch = {
   /** After the agent's own arguments. */
   args?: readonly string[]
   env?: Record<string, string>
+  /** Extra ACP session `additionalDirectories` exposing staged skills. */
+  additionalDirectories?: readonly string[]
+  /** Removes staged skill files once the child exits or the launch is abandoned. */
+  release?: () => Promise<void>
 }
 
 /** Null: the agent loads none of the roots. */
@@ -114,3 +124,60 @@ export const loadAuggieSkillRoots: AcpSkillRootsLoader = async ({ roots }) =>
   roots.length > 0
     ? { loaded: roots, pluginDirs: [], args: roots.flatMap((root) => ['--skill', root.skillsRoot]) }
     : null
+
+// Devin discovers `.devin/skills/<name>/SKILL.md` from ACP `additionalDirectories` on both
+// `session/new` and `session/load` regardless of `read_config_from` (checked live on 3000.14.30821
+// and 3000.17.20, including replacing a deleted previous launch folder on reopen). Copy bundled
+// skill files into a per-launch folder so Devin cannot edit app resources through a symlink or
+// another chat's copy, skip `linksOut` roots so linked project repos stay outside Devin's writable
+// workspace-dirs, and unlink without following links on release (#1083).
+export const loadDevinSkillRoots: AcpSkillRootsLoader = async ({
+  roots,
+  dataDirectory,
+  sessionId
+}) => {
+  if (!dataDirectory || !sessionId) {
+    return null
+  }
+  const bundled = roots.filter((root) => !root.linksOut)
+  if (bundled.length === 0) {
+    return null
+  }
+  const dir = await makeAcpInstructionsFolder(dataDirectory, sessionId)
+  const release = () => removeTreeKeepingLinkTargets(dir).catch(() => undefined)
+  try {
+    const targetSkillsRoot = join(dir, '.devin', 'skills')
+    await mkdir(targetSkillsRoot, { recursive: true, mode: 0o700 })
+    const loaded: NativeChatSkillRoot[] = []
+    for (const root of bundled) {
+      const entries = await readdir(root.skillsRoot, { withFileTypes: true }).catch(() => [])
+      let copiedAny = false
+      for (const entry of entries) {
+        if (!entry.isDirectory() && !entry.isSymbolicLink()) {
+          continue
+        }
+        const sourceSkillFile = join(root.skillsRoot, entry.name, 'SKILL.md')
+        const info = await stat(sourceSkillFile).catch(() => null)
+        if (!info?.isFile()) {
+          continue
+        }
+        const content = await readFile(sourceSkillFile)
+        const targetSkillDir = join(targetSkillsRoot, entry.name)
+        await mkdir(targetSkillDir, { recursive: true, mode: 0o700 })
+        await writeFile(join(targetSkillDir, 'SKILL.md'), content, { mode: 0o600 })
+        copiedAny = true
+      }
+      if (copiedAny) {
+        loaded.push(root)
+      }
+    }
+    if (loaded.length === 0) {
+      await release()
+      return null
+    }
+    return { loaded, pluginDirs: [], additionalDirectories: [dir], release }
+  } catch (error) {
+    await release()
+    throw error
+  }
+}
