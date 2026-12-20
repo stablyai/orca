@@ -13,10 +13,14 @@ import {
 } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
+import { Switch } from '../../ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { OpenAiCompatibleSpeechProviderSummary } from '../../../../../shared/speech/speech-types'
-import { isSameOpenAiCompatibleEndpoint } from '../../../../../shared/speech/openai-compatible-endpoint'
+import {
+  isLoopbackTranscriptionEndpoint,
+  isSameOpenAiCompatibleEndpoint
+} from '../../../../../shared/speech/openai-compatible-endpoint'
 
 type OpenAiCompatibleProviderDialogProps = {
   open: boolean
@@ -33,6 +37,7 @@ export function OpenAiCompatibleProviderDialog({
   const [baseUrl, setBaseUrl] = useState('')
   const [model, setModel] = useState('')
   const [apiKey, setApiKey] = useState('')
+  const [streamLocalSegments, setStreamLocalSegments] = useState(false)
   const [saved, setSaved] = useState<OpenAiCompatibleSpeechProviderSummary | null>(null)
   const [pending, setPending] = useState(false)
 
@@ -51,6 +56,7 @@ export function OpenAiCompatibleProviderDialog({
         setBaseUrl(summary?.baseUrl ?? '')
         setModel(summary?.model ?? '')
         setSaved(summary)
+        setStreamLocalSegments(summary?.streamLocalSegments === true)
       })
       .catch(() => {})
     return () => {
@@ -62,6 +68,7 @@ export function OpenAiCompatibleProviderDialog({
   const urlError = useFieldError(attempted && !baseUrl.trim())
   const modelError = useFieldError(attempted && !model.trim())
   const canSave = !pending && baseUrl.trim() !== '' && model.trim() !== ''
+  const canStreamLocalSegments = isLoopbackTranscriptionEndpoint(baseUrl)
   const keepsSavedKey =
     saved?.hasApiKey === true && isSameOpenAiCompatibleEndpoint(saved.baseUrl, baseUrl)
 
@@ -73,7 +80,12 @@ export function OpenAiCompatibleProviderDialog({
     }
     setPending(true)
     try {
-      await window.api.speech.saveOpenAiCompatibleProvider({ baseUrl, model, apiKey })
+      await window.api.speech.saveOpenAiCompatibleProvider({
+        baseUrl,
+        model,
+        apiKey,
+        streamLocalSegments: canStreamLocalSegments && streamLocalSegments
+      })
       onSaved()
       onOpenChange(false)
     } catch (err) {
@@ -166,6 +178,34 @@ export function OpenAiCompatibleProviderDialog({
               'Local runtime keys are stored in ~/.orca using Electron encrypted storage when available.'
             )}
           </p>
+          {canStreamLocalSegments && (
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <Label htmlFor="openai-compatible-stream">
+                  {t(
+                    'components.settings.voice.openAiCompatible.streamLocalSegments',
+                    'Transcribe while recording'
+                  )}
+                </Label>
+                <p
+                  id="openai-compatible-stream-description"
+                  className="text-xs text-muted-foreground"
+                >
+                  {t(
+                    'components.settings.voice.openAiCompatible.streamLocalSegmentsDescription',
+                    'Send speech in segments to this local server as you record. Words can appear before you stop.'
+                  )}
+                </p>
+              </div>
+              <Switch
+                id="openai-compatible-stream"
+                aria-describedby="openai-compatible-stream-description"
+                checked={streamLocalSegments}
+                disabled={pending}
+                onCheckedChange={setStreamLocalSegments}
+              />
+            </div>
+          )}
           <DialogFooter>
             <Button type="submit" disabled={pending}>
               {pending ? <Loader2 className="size-4 animate-spin" /> : null}

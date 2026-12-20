@@ -60,6 +60,7 @@ export type OpenAiCompatibleSpeechProvider = {
   model: string
   /** Empty for servers that take no key. */
   apiKey: string
+  streamLocalSegments?: boolean
 }
 
 export type OpenAiCompatibleSpeechProviderSummary = Omit<

@@ -36,3 +36,13 @@ export function isSameOpenAiCompatibleEndpoint(savedBaseUrl: string, baseUrl: st
     return false
   }
 }
+
+/** Streaming only sends audio to literal HTTP loopback destinations. */
+export function isLoopbackTranscriptionEndpoint(baseUrl: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(openAiCompatibleTranscriptionUrl(baseUrl))
+    return protocol === 'http:' && (hostname === '127.0.0.1' || hostname === '[::1]')
+  } catch {
+    return false
+  }
+}

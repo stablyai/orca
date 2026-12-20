@@ -12,8 +12,8 @@ export class OfflineAudioChunker {
   private readonly splitSearchSamples: number
   private readonly energyWindowSamples: number
 
-  constructor(sampleRate: number) {
-    this.chunkSampleLimit = Math.max(1, Math.round(OFFLINE_DECODE_CHUNK_SECONDS * sampleRate))
+  constructor(sampleRate: number, chunkSeconds = OFFLINE_DECODE_CHUNK_SECONDS) {
+    this.chunkSampleLimit = Math.max(1, Math.round(chunkSeconds * sampleRate))
     this.splitSearchSamples = Math.round(SPLIT_SEARCH_SECONDS * sampleRate)
     this.energyWindowSamples = Math.max(1, Math.round(SPLIT_ENERGY_WINDOW_SECONDS * sampleRate))
   }

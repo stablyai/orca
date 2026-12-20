@@ -7,6 +7,7 @@ import type {
   OpenAiCompatibleSpeechProviderSummary
 } from '../../shared/speech/speech-types'
 import {
+  isLoopbackTranscriptionEndpoint,
   isSameOpenAiCompatibleEndpoint,
   openAiCompatibleTranscriptionUrl
 } from '../../shared/speech/openai-compatible-endpoint'
@@ -28,7 +29,8 @@ const providerSchema = lazyZodSchema(
     z.object({
       baseUrl: z.string().catch(''),
       model: z.string().catch(''),
-      apiKey: z.string().catch('')
+      apiKey: z.string().catch(''),
+      streamLocalSegments: z.boolean().optional().catch(false)
     }) satisfies z.ZodType<OpenAiCompatibleSpeechProvider>
 )
 
@@ -51,7 +53,12 @@ export async function canReadOpenAiCompatibleSpeechProvider(): Promise<boolean> 
 export async function summarizeOpenAiCompatibleSpeechProvider(): Promise<OpenAiCompatibleSpeechProviderSummary | null> {
   const provider = await readOpenAiCompatibleSpeechProvider()
   return provider
-    ? { baseUrl: provider.baseUrl, model: provider.model, hasApiKey: provider.apiKey !== '' }
+    ? {
+        baseUrl: provider.baseUrl,
+        model: provider.model,
+        hasApiKey: provider.apiKey !== '',
+        streamLocalSegments: provider.streamLocalSegments
+      }
     : null
 }
 
@@ -65,7 +72,13 @@ export async function resolveOpenAiCompatibleSpeechProviderInput(
   if (!model) {
     throw new Error('Enter the model name the provider expects')
   }
-  return { baseUrl, model, apiKey: input.apiKey.trim() || (await savedKeyFor(baseUrl)) }
+  return {
+    baseUrl,
+    model,
+    apiKey: input.apiKey.trim() || (await savedKeyFor(baseUrl)),
+    streamLocalSegments:
+      input.streamLocalSegments === true && isLoopbackTranscriptionEndpoint(baseUrl)
+  }
 }
 
 async function savedKeyFor(baseUrl: string): Promise<string> {
