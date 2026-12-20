@@ -102,6 +102,24 @@ describe('unwrapLocalLinks', () => {
     expect(unwrapLocalLinks('[a](</Users/x/a>b.pdf)')).toBe('a')
   })
 
+  it('unwraps angle-bracket local paths with optional titles without leaking host paths', () => {
+    expect(
+      unwrapLocalLinks('Open [Quarterly Report](</Users/x/My Documents/report.pdf> "Q4 Report").')
+    ).toBe('Open Quarterly Report.')
+    expect(
+      unwrapLocalLinks("Path [](<file:///Users/x/report.pdf> 'My \\'Title\\'').")
+    ).toBe('Path report.pdf.')
+    expect(unwrapLocalLinks('Draft [notes](</Users/x/notes.md> (v \\) 1) ).')).toBe(
+      'Draft notes.'
+    )
+    expect(unwrapLocalLinks('Spaces [doc](</Users/x/report.pdf>   ).')).toBe('Spaces doc.')
+    expect(unwrapLocalLinks('[Docs](<https://example.com/a b> "My Docs")')).toBe(
+      '[Docs](<https://example.com/a b>)'
+    )
+    expect(unwrapLocalLinks('![Chart](</Users/x/My Charts/chart (1.png> "Q4")')).toBe('Chart')
+    expect(unwrapLocalLinks('[Bad](</Users/x/a.pdf>"no-space")')).toBe('Bad')
+  })
+
   it('unwraps nested image-in-link syntax in a single pass without leaking paths', () => {
     expect(unwrapLocalLinks('[![alt](/Users/x/i.png)](/Users/x/full.png)')).toBe('alt')
     expect(unwrapLocalLinks('[![/Users/x/i.png](/Users/x/i.png)](/Users/x/full.png)')).toBe('i.png')

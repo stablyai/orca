@@ -29,15 +29,59 @@ function matchParens(text: string): Map<number, number> {
   return closes
 }
 
-/** Finds the closing `)` of a CommonMark `<...>` destination; scans each char at most once because `<` stops it. */
-function findAngleDestinationClose(text: string, destStart: number): number | undefined {
+function skipSpacesAndTabs(text: string, index: number): number {
+  let i = index
+  while (i < text.length) {
+    const ch = text.charCodeAt(i)
+    if (ch !== 32 && ch !== 9) {
+      break
+    }
+    i += 1
+  }
+  return i
+}
+
+/** Finds the end index (exclusive) of a CommonMark link title (`"..."`, `'...'`, or `(...)`). */
+function findLinkTitleEnd(text: string, start: number): number | undefined {
+  const open = text.charCodeAt(start)
+  if (open !== 34 && open !== 39 && open !== 40) {
+    return undefined
+  }
+  const close = open === 40 ? 41 : open
+  for (let i = start + 1; i < text.length; i += 1) {
+    const ch = text.charCodeAt(i)
+    if (ch === 92) {
+      i += 1
+    } else if (open === 40 && ch === 40) {
+      return undefined
+    } else if (ch === close) {
+      return i + 1
+    }
+  }
+  return undefined
+}
+
+/** Finds the destination end and closing `)` of a CommonMark `<...>` destination (with optional title). */
+function findAngleDestinationClose(
+  text: string,
+  destStart: number
+): { destEnd: number; close: number } | undefined {
   ANGLE_STOP_RE.lastIndex = destStart + 1
   const match = ANGLE_STOP_RE.exec(text)
   if (!match || match[0] !== '>' || match.index === destStart + 1) {
     return undefined
   }
-  const close = match.index + 1
-  return text.charCodeAt(close) === 41 ? close : undefined
+  const destEnd = match.index
+  const afterDest = destEnd + 1
+  let close = skipSpacesAndTabs(text, afterDest)
+  if (close > afterDest && text.charCodeAt(close) !== 41) {
+    const titleEnd = findLinkTitleEnd(text, close)
+    if (titleEnd === undefined) {
+      return undefined
+    }
+    close = skipSpacesAndTabs(text, titleEnd)
+  }
+  return text.charCodeAt(close) === 41 ? { destEnd, close } : undefined
 }
 
 function hasUnescapedBangBefore(text: string, index: number, minStart: number): boolean {
@@ -72,10 +116,10 @@ export function replaceInlineLinks(
       continue
     }
     // Why: a malformed `<...>` falls back to bare parsing, as before, so local paths still unwrap.
-    const angleClose =
+    const angle =
       text.charCodeAt(destStart) === 60 ? findAngleDestinationClose(text, destStart) : undefined
-    const isAngle = angleClose !== undefined
-    const close = angleClose ?? closes.get(destStart - 1)
+    const isAngle = angle !== undefined
+    const close = angle?.close ?? closes.get(destStart - 1)
     if (close === undefined || close === destStart) {
       continue
     }
@@ -93,7 +137,7 @@ export function replaceInlineLinks(
       options?.includeImages && hasUnescapedBangBefore(text, match.index, last)
     )
     const start = isImage ? match.index - 1 : match.index
-    const rawUrl = isAngle ? text.slice(destStart + 1, close - 1) : text.slice(destStart, close)
+    const rawUrl = isAngle ? text.slice(destStart + 1, angle.destEnd) : text.slice(destStart, close)
     const url = rawUrl.replace(ESCAPED_PAREN_RE, '$1')
     parts.push(text.slice(last, start), onLink(match[1] ?? '', url, rawUrl, isImage))
     last = close + 1
