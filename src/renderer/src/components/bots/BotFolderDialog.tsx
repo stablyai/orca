@@ -215,6 +215,7 @@ export function BotFolderDialog({
               <ImeInput
                 ref={nameRef}
                 autoFocus
+                dir="auto"
                 value={name}
                 aria-label={t('bots.folders.name', 'Folder name')}
                 placeholder={t('bots.folders.name', 'Folder name')}
