@@ -194,8 +194,7 @@ export async function replayPendingShowBothQuotas(
     }
     return
   }
-  // Why: a newer toggle may have replaced or cleared the entry during the await; only its own entry may be reflected.
-  if (isOwnEntry) {
+  if (isOwnEntry || (!current && wasAcknowledged(entry))) {
     ui.statusBarShowBothQuotas = entry.statusBarShowBothQuotas
   }
 }

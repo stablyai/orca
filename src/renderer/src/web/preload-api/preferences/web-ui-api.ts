@@ -82,6 +82,15 @@ export function createWebUiApi(): WebUiApi {
     zoomLevel = next.uiZoomLevel
     return next
   }
+  const persistFreshHostState = (hostUI: PairedUiState, generation: string, initial: boolean) => {
+    const latest = readLocalWebUIState()
+    const changed =
+      generation !== getPendingShowBothQuotasWriteGeneration() ||
+      (latest.statusBarShowBothQuotas === true) !== initial
+    return persistHostState(
+      changed ? { ...hostUI, statusBarShowBothQuotas: latest.statusBarShowBothQuotas } : hostUI
+    )
+  }
   return {
     ...createWebJiraFilterStateApi(),
     /** Hydrates from the active host after replaying pending roots, falling back to local state on failure or host changes. */
@@ -102,18 +111,7 @@ export function createWebUiApi(): WebUiApi {
         if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
           throw new Error('Environment changed during UI hydration')
         }
-        const latestLocal = readLocalWebUIState()
-        const quotaChangedDuringGet =
-          writeGeneration !== getPendingShowBothQuotasWriteGeneration() ||
-          (latestLocal.statusBarShowBothQuotas === true) !== showBothQuotasAtStart
-        if (!quotaChangedDuringGet) {
-          return persistHostState(result.ui)
-        }
-        // Why: a quota toggle during hydration is newer than this snapshot, but the rest of the host snapshot (e.g. dismissals) must still merge.
-        return persistHostState({
-          ...result.ui,
-          statusBarShowBothQuotas: latestLocal.statusBarShowBothQuotas
-        })
+        return persistFreshHostState(result.ui, writeGeneration, showBothQuotasAtStart)
       } catch {
         return readLocalWebUIState()
       }
@@ -153,6 +151,8 @@ export function createWebUiApi(): WebUiApi {
     },
     recordFeatureInteraction: async (id: FeatureInteractionId) => {
       const current = readLocalWebUIState()
+      const writeGeneration = getPendingShowBothQuotasWriteGeneration()
+      const showBothQuotasAtStart = current.statusBarShowBothQuotas === true
       const featureInteractions = normalizeFeatureInteractions(current.featureInteractions)
       const existing = featureInteractions[id]
       const optimistic = mergeWebUIState(current, {
@@ -171,7 +171,7 @@ export function createWebUiApi(): WebUiApi {
           id,
           15_000
         )
-        return persistHostState(result.ui)
+        return persistFreshHostState(result.ui, writeGeneration, showBothQuotasAtStart)
       } catch {
         return optimistic
       }

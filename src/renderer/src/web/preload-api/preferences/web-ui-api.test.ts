@@ -451,3 +451,62 @@ it("reports a paired browser tab's focus changes as window activity", async () =
     hasFocus.mockRestore()
   }
 })
+
+it('reflects an acknowledged value when an overlapping replay fails', async () => {
+  const calls: ReturnType<typeof deferred>[] = []
+  callRuntimeResult.mockImplementation(() => {
+    const call = deferred()
+    calls.push(call)
+    return call.promise
+  })
+  queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, undefined)
+  const first = { statusBarShowBothQuotas: false }
+  const second = { statusBarShowBothQuotas: false }
+  const firstReplay = replayPendingShowBothQuotas(first, undefined)
+  const secondReplay = replayPendingShowBothQuotas(second, undefined)
+  calls[0]!.resolve()
+  await firstReplay
+  calls[1]!.reject(new Error('offline'))
+  await secondReplay
+  expect(second.statusBarShowBothQuotas).toBe(true)
+})
+
+it('preserves a newer quota choice while persisting a feature interaction response', async () => {
+  let resolveInteraction!: (value: unknown) => void
+  const interaction = new Promise<unknown>((resolve) => {
+    resolveInteraction = resolve
+  })
+  callRuntimeResult.mockImplementation((method: string) =>
+    method === 'ui.recordFeatureInteraction' ? interaction : Promise.resolve(undefined)
+  )
+  const ui = createWebUiApi()
+  const request = ui.recordFeatureInteraction('browser')
+  await ui.set({ statusBarShowBothQuotas: true })
+  resolveInteraction({
+    ui: { statusBarShowBothQuotas: false, browserDefaultUrl: 'https://host.example/' }
+  })
+  const result = await request
+  expect(result.statusBarShowBothQuotas).toBe(true)
+  expect(result.browserDefaultUrl).toBe('https://host.example/')
+  expect(
+    JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}').statusBarShowBothQuotas
+  ).toBe(true)
+})
+
+it.each([false, true])(
+  'failed replay leaves newer quota choice alone (acknowledged: %s)',
+  async (acknowledge) => {
+    const call = deferred()
+    callRuntimeResult.mockReturnValue(call.promise)
+    queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, undefined)
+    const state = { statusBarShowBothQuotas: false }
+    const replay = replayPendingShowBothQuotas(state, undefined)
+    const newer = queuePendingShowBothQuotas({ statusBarShowBothQuotas: false }, undefined)
+    if (acknowledge) {
+      acknowledgePendingShowBothQuotas({ statusBarShowBothQuotas: false }, newer)
+    }
+    call.reject(new Error('offline'))
+    await replay
+    expect(state.statusBarShowBothQuotas).toBe(false)
+  }
+)
