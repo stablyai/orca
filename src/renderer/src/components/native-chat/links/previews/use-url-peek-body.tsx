@@ -1,0 +1,40 @@
+import { useContext, useMemo, type ReactNode } from 'react'
+import { NativeChatGitHubPeekBody, githubPeekTarget } from './NativeChatGitHubLinkPeek'
+import { NativeChatWebPeekBody } from './NativeChatWebLinkPeek'
+import { NativeChatLinkPeekContext } from './native-chat-link-peek-context'
+import { previewableWebUrl } from './native-chat-web-link-preview'
+
+export function useUrlPeekBody(
+  href: string | undefined,
+  githubFallback?: ReactNode,
+  githubFailedFallback?: ReactNode
+): ReactNode {
+  const peek = useContext(NativeChatLinkPeekContext)
+  return useMemo(() => {
+    const { webPreviews } = peek
+    const webUrl = webPreviews ? previewableWebUrl(href) : null
+    const webBody = webUrl ? (
+      <NativeChatWebPeekBody
+        key={webUrl}
+        url={webUrl}
+        runtimeEnvironmentId={webPreviews?.runtimeEnvironmentId ?? null}
+      />
+    ) : null
+    // With no chat repo on the link's host, as in a folder workspace, another repo on the chat's host
+    // can still answer with its GitHub sign-in. A web page fetch can't read private repos.
+    const github = href ? githubPeekTarget(peek, href) : null
+    if (github) {
+      const { source } = github
+      return (
+        <NativeChatGitHubPeekBody
+          key={`${source.kind}:${source.kind === 'repo' ? source.repo.id : source.authorityKey}:${href}`}
+          source={source}
+          link={github.link}
+          otherRepoFallback={githubFallback ?? (github.ownRepo ? undefined : webBody)}
+          failedFallback={githubFailedFallback}
+        />
+      )
+    }
+    return webBody
+  }, [githubFailedFallback, githubFallback, href, peek])
+}

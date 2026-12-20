@@ -25873,7 +25873,7 @@
         "shellEnvSearchProxy": "proxy",
         "linkPreviewsToggleLabel": "Activer/désactiver les aperçus de liens",
         "linkPreviewsTitle": "Aperçus de liens",
-        "linkPreviewsCopy": "Survolez un lien pour en voir l’aperçu. Le site peut voir la requête d’Orca.",
+        "linkPreviewsCopy": "Survolez un lien web dans le chat ou le terminal pour en voir l’aperçu. Le site peut voir la requête d’Orca.",
         "linkPreviewsSearchUnfurl": "aperçu enrichi",
         "linkPreviewsSearchHover": "carte au survol",
         "composerSpellcheckTitle": "Vérification orthographique et correction automatique",

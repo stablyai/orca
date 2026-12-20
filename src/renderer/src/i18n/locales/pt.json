@@ -27231,7 +27231,7 @@
         "turnDiffsSearchEdits": "edições",
         "linkPreviewsToggleLabel": "Alternar visualizações de links",
         "linkPreviewsTitle": "Visualizações de links",
-        "linkPreviewsCopy": "Passe o mouse para ver a prévia de um link. O site pode ver a solicitação do Orca.",
+        "linkPreviewsCopy": "Passe o mouse sobre links da web no chat ou no terminal para ver uma prévia. O site pode ver a solicitação do Orca.",
         "linkPreviewsSearchUnfurl": "prévia de link",
         "linkPreviewsSearchHover": "cartão flutuante",
         "usageLimitContinueTitle": "Retomar chats quando os limites de uso forem redefinidos",

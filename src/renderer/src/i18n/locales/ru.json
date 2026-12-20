@@ -26839,7 +26839,7 @@
         "shellEnvSearchProxy": "прокси",
         "linkPreviewsToggleLabel": "Переключить предпросмотр ссылок",
         "linkPreviewsTitle": "Предпросмотр ссылок",
-        "linkPreviewsCopy": "Показывать предпросмотр ссылки при наведении. Сайт может видеть запрос Orca.",
+        "linkPreviewsCopy": "Наведите указатель на веб-ссылку в чате или терминале для предпросмотра. Сайт может видеть запрос Orca.",
         "linkPreviewsSearchUnfurl": "развёртывание ссылок",
         "linkPreviewsSearchHover": "карточка при наведении",
         "composerSpellcheckTitle": "Проверка орфографии и автозамена",
