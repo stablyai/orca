@@ -88,6 +88,8 @@ for (const [file, contents] of outputs) {
 const indexFile = path.join(launchDir, 'bundled-plugins.json')
 const index = JSON.parse(readFileSync(indexFile, 'utf8'))
 for (const plugin of index.plugins) {
-  plugin.contentHash = hashPackagedPluginTree(path.join(launchDir, plugin.path))
+  plugin.contentHash = hashPackagedPluginTree(path.join(launchDir, plugin.path), {
+    ignoreOsJunk: true
+  })
 }
 emit(indexFile, `${JSON.stringify(index, null, 2)}\n`)
