@@ -39,6 +39,9 @@ import {
   googleServiceLabel
 } from './google-copy'
 
+// A translated label wider than the row wraps inside its button instead of passing the list's edge.
+const WRAPPING_BUTTON_CLASS = 'h-auto min-h-8 max-w-full whitespace-normal'
+
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -186,6 +189,7 @@ export function GoogleAccountRow({
           <Button
             size="sm"
             variant="outline"
+            className={WRAPPING_BUTTON_CLASS}
             disabled={fixLabel === 'copy-for-admin' && !app.clientId}
             onClick={() => fix(problem.readiness)}
           >
@@ -195,7 +199,12 @@ export function GoogleAccountRow({
           </Button>
         ) : null}
         {canSetDefault && !isDefault ? (
-          <Button size="sm" variant="outline" onClick={makeDefault}>
+          <Button
+            size="sm"
+            variant="outline"
+            className={WRAPPING_BUTTON_CLASS}
+            onClick={makeDefault}
+          >
             {t('bots.google.setDefault', 'Set as default')}
           </Button>
         ) : null}
