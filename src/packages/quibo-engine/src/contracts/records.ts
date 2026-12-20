@@ -3,7 +3,8 @@ export type Id = string
 /** ISO-8601 UTC, so records survive the wire unchanged. */
 export type Timestamp = string
 
-export type Role = 'owner' | 'admin' | 'member' | 'viewer' | 'cloud-runner'
+export const ROLES = ['owner', 'admin', 'member', 'viewer', 'cloud-runner'] as const
+export type Role = (typeof ROLES)[number]
 
 export type Member = { id: Id; name: string; role: Role }
 
