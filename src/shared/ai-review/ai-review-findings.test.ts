@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { DiffComment } from '../file-review/diff-comment-types'
-import { mergeDiffCommentMutation } from '../file-review/diff-comment-mutation'
+import {
+  applyDiffCommentWrite,
+  mergeDiffCommentMutation
+} from '../file-review/diff-comment-mutation'
 import { DiffCommentSchema } from '../file-review/diff-comment-schema'
 import { parseAiReviewOutput } from './ai-review-findings-parser'
 import { applyReviewerFindings, findingToNote } from './ai-review-note-merge'
@@ -182,5 +185,29 @@ describe('a person’s stale edit of a note whose joined findings were handed ov
     // A writer that already sees that note picks a free id instead.
     const promoted = applyReviewerFindings([...joined, ordinary], 'x', [], 'uncommitted')
     expect(promoted.map((n) => n.id)).toEqual([`${joined[0].id}:2`, successorId])
+  })
+})
+
+describe('a joined finding around delivery', () => {
+  const shared = () => applyReviewerFindings([note('x')], 'y', [note('y')], 'uncommitted')
+
+  it('survives a stale removal of the note it joined', () => {
+    const unjoined = note('x')
+    const joined = applyReviewerFindings([unjoined], 'y', [note('y')], 'uncommitted')
+    expect(mergeDiffCommentMutation([unjoined], joined, [])).toEqual(joined)
+  })
+
+  it('stays when an older client without tags reports the note delivered', () => {
+    const [both] = shared()
+    const { aiReview: _tag, ...untagged } = both
+    const [left] = applyDiffCommentWrite([both], { deliveredDiffCommentSnapshots: [untagged] })!
+    expect(left.aiReview).toMatchObject({ reviewerId: 'y', also: undefined })
+  })
+
+  it('is not handed over from a note marked sent meanwhile', () => {
+    const before = shared()
+    const sent = [{ ...before[0], sentAt: 5 }]
+    const handedOver = applyReviewerFindings(before, 'x', [], 'uncommitted')
+    expect(mergeDiffCommentMutation(before, sent, handedOver)).toEqual(sent)
   })
 })

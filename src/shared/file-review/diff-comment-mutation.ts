@@ -1,5 +1,5 @@
 import type { DiffComment } from './diff-comment-types'
-import { withAlso } from '../ai-review/ai-review-note-merge'
+import { withAlso, withoutPrimaryFinding } from '../ai-review/ai-review-note-merge'
 
 export type DiffCommentDeliverySnapshot = Pick<
   DiffComment,
@@ -181,6 +181,8 @@ export function mergeDiffCommentMutation(
       return from && currentIds.has(comment.id) && !baseById.has(comment.id) ? [from] : []
     })
   )
+  // Sources sent meanwhile: their sent record stays whole, so no successor takes part of it over.
+  const sentSources = new Set<string>()
   const retained = current.flatMap((comment) => {
     const before = baseById.get(comment.id)
     if (!before) {
@@ -191,8 +193,17 @@ export function mergeDiffCommentMutation(
     // unless the writer is itself a person's edit.
     const editedSinceBase = comment.updatedAt !== before.updatedAt
     if (!after) {
-      // A note sent meanwhile was delivered, so a writer that read it unsent does not remove it.
-      return editedSinceBase || comment.sentAt !== before.sentAt || keptSources.has(comment.id)
+      if (comment.sentAt !== before.sentAt) {
+        // A note sent meanwhile was delivered, so a writer that read it unsent does not remove it.
+        sentSources.add(comment.id)
+        return [comment]
+      }
+      // A reviewer that joined meanwhile added a finding this writer never saw; a base without
+      // tags (an older phone) cannot tell, and removes as before.
+      return editedSinceBase ||
+        keptSources.has(comment.id) ||
+        (before.aiReview !== undefined &&
+          stableJson(comment.aiReview) !== stableJson(before.aiReview))
         ? [comment]
         : []
     }
@@ -209,7 +220,8 @@ export function mergeDiffCommentMutation(
   })
   // New notes, and a person's edit of a note another writer removed meanwhile: what they typed stays.
   const added = requested.filter((comment) => {
-    if (currentIds.has(comment.id)) {
+    const from = comment.aiReview?.handOver?.from
+    if (currentIds.has(comment.id) || (from !== undefined && sentSources.has(from))) {
       return false
     }
     const before = baseById.get(comment.id)
@@ -252,9 +264,16 @@ export function applyDiffCommentWrite(
     written && keepStoredReviewTags ? withStoredReviewTags(written, current ?? []) : written
   if (deliveredDiffCommentSnapshots) {
     const expected = new Map(deliveredDiffCommentSnapshots.map((note) => [note.id, note]))
-    return (merged ?? current)?.filter((note) => {
+    const listed = merged ?? current
+    const takenIds = new Set(listed?.map((note) => note.id))
+    return listed?.flatMap((note) => {
       const snapshot = expected.get(note.id)
-      return !snapshot || !matchesDeliveredDiffComment(note, snapshot)
+      if (!snapshot || !matchesDeliveredDiffComment(note, snapshot)) {
+        return [note]
+      }
+      // An older client's snapshot has no tag to tell when others joined, so their findings stay.
+      const joined = snapshot.aiReview === undefined ? withoutPrimaryFinding(note, takenIds) : null
+      return joined ? [joined] : []
     })
   }
   return merged

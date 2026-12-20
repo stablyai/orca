@@ -182,6 +182,16 @@ function alsoEntry(note: ReviewNote): AiReviewAlsoFlagged {
   }
 }
 
+/** An open note without its primary finding: what other reviewers joined, handed over, or nothing. */
+export function withoutPrimaryFinding(
+  note: DiffComment,
+  takenIds: ReadonlySet<string>
+): DiffComment | null {
+  return isOpenReviewNote(note)
+    ? withoutReviewer(note, note.aiReview.reviewerId, aiReviewNoteKind(note), takenIds)
+    : null
+}
+
 /**
  * The note list after one reviewer finished: its earlier open findings of the same kind are replaced, sent
  * ones stay, and a finding on lines another reviewer already flagged joins that note instead of adding a second one.
