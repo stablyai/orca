@@ -32,6 +32,8 @@ export type ClaudeUsageSession = {
   sessionId: string
   firstTimestamp: string
   lastTimestamp: string
+  /** Present only if the last known model predates the latest turn. */
+  modelTimestamp?: string
   model: string | null
   lastCwd: string | null
   lastGitBranch: string | null

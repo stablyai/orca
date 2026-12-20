@@ -26,7 +26,7 @@ import {
   buildBreakdown,
   buildDaily,
   buildSummary,
-  priceClaudeUsageRows
+  priceClaudeDailyRows
 } from './claude-usage-report-aggregation'
 import { buildRecentSessions } from './claude-usage-session-rows'
 import { resolveAutomationRunUsage } from './claude-usage-automation-attribution'
@@ -134,7 +134,7 @@ export class ClaudeUsageStore extends UsageProviderStoreLifecycle<
     for (const row of rows) {
       tokens += row.inputTokens + row.outputTokens + row.cacheReadTokens + row.cacheWriteTokens
     }
-    return { day, tokens, ...priceClaudeUsageRows(rows) }
+    return { day, tokens, ...priceClaudeDailyRows(rows) }
   }
 
   async getDaily(

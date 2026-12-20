@@ -55,6 +55,34 @@ function addModelUsage(
   }
 }
 
+function mergeSessionMetadata(
+  target: ClaudeUsageSession,
+  source: ClaudeUsageSession | ClaudeUsageAttributedTurn
+): void {
+  const turn = 'timestamp' in source
+  const first = turn ? source.timestamp : source.firstTimestamp
+  const last = turn ? source.timestamp : source.lastTimestamp
+  const modelAt = turn ? source.timestamp : (source.modelTimestamp ?? last)
+  let knownAt = target.modelTimestamp ?? target.lastTimestamp
+  if (source.model !== null && (target.model === null || modelAt > knownAt)) {
+    target.model = source.model
+    knownAt = modelAt
+  }
+  if (first < target.firstTimestamp) {
+    target.firstTimestamp = first
+  }
+  if (last > target.lastTimestamp) {
+    target.lastTimestamp = last
+    target.lastCwd = turn ? source.cwd : source.lastCwd
+    target.lastGitBranch = turn ? source.gitBranch : source.lastGitBranch
+  }
+  if (target.model !== null && knownAt !== target.lastTimestamp) {
+    target.modelTimestamp = knownAt
+  } else if (target.modelTimestamp !== undefined) {
+    delete target.modelTimestamp
+  }
+}
+
 export function mergeClaudeSessions(
   target: Map<string, ClaudeUsageSession>,
   sessions: ClaudeUsageSession[]
@@ -75,17 +103,7 @@ export function mergeClaudeSessions(
         addModelUsage(existing, session.model, location)
       }
     }
-    if (session.firstTimestamp < existing.firstTimestamp) {
-      existing.firstTimestamp = session.firstTimestamp
-    }
-    if (session.lastTimestamp > existing.lastTimestamp) {
-      existing.lastTimestamp = session.lastTimestamp
-      existing.lastCwd = session.lastCwd
-      existing.lastGitBranch = session.lastGitBranch
-      existing.model = session.model ?? existing.model
-    } else {
-      existing.model ??= session.model
-    }
+    mergeSessionMetadata(existing, session)
     existing.turnCount += session.turnCount
     existing.totalInputTokens += session.totalInputTokens
     existing.totalOutputTokens += session.totalOutputTokens
@@ -199,17 +217,7 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
     if (session.locationModelBreakdown || session.model !== turn.model) {
       addModelUsage(session, turn.model, { ...turn, longContext })
     }
-    if (turn.timestamp < session.firstTimestamp) {
-      session.firstTimestamp = turn.timestamp
-    }
-    if (turn.timestamp > session.lastTimestamp) {
-      session.lastTimestamp = turn.timestamp
-      session.lastCwd = turn.cwd
-      session.lastGitBranch = turn.gitBranch
-      session.model = turn.model ?? session.model
-    } else {
-      session.model ??= turn.model
-    }
+    mergeSessionMetadata(session, turn)
     session.turnCount++
     session.totalInputTokens += turn.inputTokens
     session.totalOutputTokens += turn.outputTokens

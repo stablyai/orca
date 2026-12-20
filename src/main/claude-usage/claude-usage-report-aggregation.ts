@@ -7,15 +7,15 @@ import type {
   ClaudeUsageScope,
   ClaudeUsageSummary
 } from '../../shared/agent-usage/analytics/claude-usage-types'
-import type { ClaudeUsagePersistedState } from './types'
+import type { ClaudeUsageDailyAggregate, ClaudeUsagePersistedState } from './types'
 import { estimateCostUsd } from './claude-model-pricing'
 import { addBillableTokens, NO_TOKENS, type ClaudeBillableTokens } from './claude-billable-tokens'
 import { getFilteredDaily, getFilteredSessions } from './claude-usage-scope-filters'
 
-/** Price each model separately for daily reports and automation runs. */
-export function priceClaudeUsageRows<T extends ClaudeBillableTokens & { model: string | null }>(
-  rows: readonly T[],
-  visit?: (row: T) => void
+/** Shared pricing for Stats & Usage and the today read; `visit` lets a caller total its own fields in the same pass. */
+export function priceClaudeDailyRows(
+  rows: readonly ClaudeUsageDailyAggregate[],
+  visit?: (row: ClaudeUsageDailyAggregate) => void
 ): {
   estimatedCostUsd: number | null
   hasUnpricedModels: boolean
@@ -53,7 +53,7 @@ export function buildSummary(
   const byModel = new Map<string, number>()
   const byProject = new Map<string, number>()
 
-  const price = priceClaudeUsageRows(filteredDaily, (row) => {
+  const price = priceClaudeDailyRows(filteredDaily, (row) => {
     inputTokens += row.inputTokens
     outputTokens += row.outputTokens
     cacheReadTokens += row.cacheReadTokens
