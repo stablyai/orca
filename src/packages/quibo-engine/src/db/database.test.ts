@@ -43,6 +43,27 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('database migrations', () => {
     expect(await temp.db.schemaVersion()).toBe(LATEST)
   })
 
+  it('lets both sides of a deadlock commit, each exactly once', async () => {
+    await temp.db.query('CREATE TABLE tallies (id int PRIMARY KEY, n int NOT NULL)')
+    await temp.db.query('INSERT INTO tallies VALUES (1, 0), (2, 0)')
+    let holding = 0
+    let release = () => {}
+    const bothHold = new Promise<void>((resolve) => (release = resolve))
+    const bump = (db: typeof temp.db, order: number[]) =>
+      db.transaction(async (tx) => {
+        await tx.query('UPDATE tallies SET n = n + 1 WHERE id = $1', [order[0]])
+        if (++holding === 2) {
+          release()
+        }
+        await bothHold
+        await tx.query('UPDATE tallies SET n = n + 1 WHERE id = $1', [order[1]])
+      })
+
+    await Promise.all([bump(temp.db, [1, 2]), bump(temp.connect(), [2, 1])])
+
+    expect(await temp.db.query('SELECT n FROM tallies ORDER BY id')).toEqual([{ n: 2 }, { n: 2 }])
+  })
+
   // An unhandled client error would fail the run: in the engine it ends the process.
   it('survives losing the connection in the middle of a transaction', async () => {
     const reported = vi.spyOn(console, 'error')

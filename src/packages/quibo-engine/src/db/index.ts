@@ -30,6 +30,9 @@ const numberTypes = new TypeOverrides()
 numberTypes.setTypeParser(types.builtins.INT8, Number)
 numberTypes.setTypeParser(types.builtins.NUMERIC, Number)
 
+const RERUNNABLE = new Set(['40001', '40P01'])
+const ATTEMPTS = 3
+
 function queryable(client: Pool | PoolClient): Queryable {
   return {
     query: async <Row extends SqlRow = SqlRow>(sql: string, params?: unknown[]) =>
@@ -70,7 +73,7 @@ export function createDatabase(
       throw await explain(error)
     })
 
-  const transaction = async <T>(work: (tx: Queryable) => Promise<T>): Promise<T> => {
+  const attempt = async <T>(work: (tx: Queryable) => Promise<T>): Promise<T> => {
     const client = await explained(pool.connect())
     let broken = false
     // The pool only listens while idle; unheard, a lost connection ends the process.
@@ -92,6 +95,21 @@ export function createDatabase(
     } finally {
       client.removeListener('error', lost)
       client.release(broken)
+    }
+  }
+
+  const transaction: Database['transaction'] = async (work, options) => {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await attempt(work)
+      } catch (error) {
+        const code = error instanceof Error && 'code' in error ? String(error.code) : ''
+        if (options?.rerun === false || tries === ATTEMPTS || !RERUNNABLE.has(code)) {
+          throw error
+        }
+        // Jitter, so the two sides do not collide again.
+        await new Promise((resolve) => setTimeout(resolve, tries * (10 + Math.random() * 20)))
+      }
     }
   }
 
