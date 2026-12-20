@@ -18,8 +18,8 @@ Member database logins can read goals. Only an owner or admin member's login can
 
 ## Create a goal
 
-You can create and update goals in the factory **Goals** panel (see below). There is no CLI command or MCP
-tool; to script it, call the engine API. This helper uses the token file from [Engine setup](./ENGINE-SETUP.md):
+You can create and update goals in the factory **Goals** panel (see below). There is no MCP tool, and
+the CLI only lists them (see below); to script changes, call the engine API. This helper uses the token file from [Engine setup](./ENGINE-SETUP.md):
 
 ```sh
 rpc() {
@@ -38,6 +38,12 @@ rpc '{"method":"goals.list","args":[]}'
 Take the ids from the `result` of each call. `goals.measure` sets the current value; it does not
 add to it. `goals.setClosed` with `["GOAL_ID",true]` closes a goal, and `false` reopens it. There is
 no operation to edit or delete a goal or milestone.
+
+## List goals from the CLI
+
+The read-only `goals` command prints each goal with its open or closed state, metric, progress,
+spending and deadline, followed by its milestones and their linked tickets. It connects like the
+other commands in [Engine setup](./ENGINE-SETUP.md#3-use-it).
 
 ## See goals in the app
 
