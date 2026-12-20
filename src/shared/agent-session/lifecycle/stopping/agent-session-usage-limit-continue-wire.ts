@@ -1,3 +1,5 @@
+import type { AntigravityChatAuthConfig } from '../../../agent-accounts/antigravity/antigravity-chat-auth-config'
+
 /** A usage-limited chat's automatic continue, as the host publishes it on the status summary. */
 export type AgentSessionUsageLimitContinue = {
   turnItemId: string
@@ -11,5 +13,8 @@ export type AgentSessionUsageLimitContinue = {
   /** The account the chat moved to, itself out of quota until `continueAt`; absent from older
    *  hosts and when the chat moved to an account with room; '' when that account has no name. */
   limitedAccount?: string
+  /** The sign-in method `limitedAccount` names, so a client can say it in its own language; absent
+   *  from older hosts and when the account has a name of its own. */
+  limitedAccountMethod?: AntigravityChatAuthConfig['method']
   state: 'scheduled' | 'cancelled' | 'failed' | 'off'
 }

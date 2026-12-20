@@ -5,7 +5,8 @@ import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-view
 export type NativeChatTranscriptScrollOptions = {
   scrollRef: RefObject<HTMLDivElement | null>
   contentRef: RefObject<HTMLDivElement | null>
-  itemCount: number
+  /** Pass a count to follow row changes synchronously in addition to observed resizes. */
+  itemCount: number | undefined
   isWorking: boolean
   /** Whether the list draws a row after the transcript (live activity or a wait). */
   showsTailRow: boolean
@@ -15,6 +16,7 @@ export type NativeChatTranscriptScrollOptions = {
   scrollToEnd: () => void
   restoreScrollOffset: (offset: number) => void
   consumeProgrammaticScroll: (event: Event, previousGeometry: ScrollGeometry | null) => boolean
+  takePendingApplicationGeometry?: () => ScrollGeometry | null
   reconcileReaderScroll: (isTakingOver: boolean) => void
   onLeaveEnd?: () => void
   onReturnToEnd?: (reason?: 'send') => void

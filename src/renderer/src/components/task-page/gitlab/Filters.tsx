@@ -1,12 +1,20 @@
+import { useRef } from 'react'
+import { Search, X } from 'lucide-react'
 import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Input } from '@/components/ui/input'
 import { RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
+import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
 import { RailPageFilterButton, RailPageViews } from '@/components/rail-page/RailPageToolbar'
 import { getGitLabMRInvolvementFilters } from '@/components/task-page/task-page-localized-options'
+import { shouldSuppressEnterSubmit } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { TaskPageListBands } from '../ListBands'
 import { TaskPageRepositoryScope } from '../RepositoryScope'
+
+// UTF-16 units of at most 3 UTF-8 bytes each, so a query never exceeds main's 2048-byte cap, which drops it.
+const GITLAB_SEARCH_MAX_LENGTH = 512
 
 function FilterChip({
   label,
@@ -51,8 +59,16 @@ export function TaskPageGitLabFilters({
     gitlabTodosLoading,
     activeGitlabFilter,
     gitlabMRInvolvement,
-    setGitlabMRInvolvement
+    setGitlabMRInvolvement,
+    gitlabSearchInput,
+    setGitlabSearchInput,
+    setAppliedGitlabSearch
   } = model
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const gitlabSearchLabel =
+    gitlabView === 'issues'
+      ? t('auto.components.TaskPage.gitlabSearchIssues', 'Search GitLab issues or #123')
+      : t('auto.components.TaskPage.gitlabSearchMrs', 'Search GitLab merge requests')
   const refresh = (
     <RailPageRefreshButton
       label={
@@ -114,6 +130,57 @@ export function TaskPageGitLabFilters({
         </PopoverContent>
       </Popover>
     ) : null
+  const search = (
+    <RailPageSearch inputRef={searchInputRef} hasValue={Boolean(gitlabSearchInput)}>
+      <div className="relative w-full min-w-0">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          ref={searchInputRef}
+          value={gitlabSearchInput}
+          onChange={(e) => setGitlabSearchInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') {
+              return
+            }
+            if (
+              shouldSuppressEnterSubmit(
+                { isComposing: e.nativeEvent.isComposing, shiftKey: e.shiftKey },
+                false
+              )
+            ) {
+              return
+            }
+            e.preventDefault()
+            const trimmed = gitlabSearchInput.trim()
+            setGitlabSearchInput(trimmed)
+            setAppliedGitlabSearch(trimmed)
+            setGitlabRefreshNonce((n) => n + 1)
+          }}
+          placeholder={t('auto.components.TaskPage.eec0c5c079', 'Search...')}
+          aria-label={gitlabSearchLabel}
+          maxLength={GITLAB_SEARCH_MAX_LENGTH}
+          density="compact"
+          surface="background"
+          inset="leadingIcon"
+          adornment={gitlabSearchInput ? 'trailing' : 'shortcut'}
+        />
+        {gitlabSearchInput ? (
+          <button
+            type="button"
+            aria-label={t('auto.components.TaskPage.b797bdd7c3', 'Clear search')}
+            onClick={() => {
+              searchInputRef.current?.focus({ preventScroll: true })
+              setGitlabSearchInput('')
+              setAppliedGitlabSearch('')
+            }}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
+          >
+            <X className="size-4" />
+          </button>
+        ) : null}
+      </div>
+    </RailPageSearch>
+  )
   return (
     <TaskPageListBands
       model={model}
@@ -132,7 +199,14 @@ export function TaskPageGitLabFilters({
         />
       }
       actions={refresh}
-      controls={controls}
+      controls={
+        controls ? (
+          <>
+            {controls}
+            {search}
+          </>
+        ) : null
+      }
     />
   )
 }

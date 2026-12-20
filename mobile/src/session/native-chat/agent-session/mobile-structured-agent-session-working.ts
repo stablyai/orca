@@ -14,3 +14,23 @@ export function mobileStructuredAgentSessionWorking(state: StructuredAgentSessio
     )
   )
 }
+
+export function preWorkAgent(
+  { state, savedAt }: { state: StructuredAgentSessionState; savedAt: number | null },
+  transcript: { messages: readonly unknown[]; clearing: boolean },
+  busy: boolean,
+  queued: { cards: readonly unknown[] },
+  harness: { pickedTargetSelection?: { agent: string } }
+): string | null {
+  return state.status === 'ready' &&
+    savedAt === null &&
+    transcript.messages.length === 0 &&
+    !state.hasOlder &&
+    state.latestTurn == null &&
+    state.submissions.length === 0 &&
+    !transcript.clearing &&
+    !busy &&
+    queued.cards.length === 0
+    ? (harness.pickedTargetSelection?.agent ?? null)
+    : null
+}

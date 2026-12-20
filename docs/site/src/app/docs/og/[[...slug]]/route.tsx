@@ -2,6 +2,7 @@ import { createDocsOgImage } from '@/lib/docs-og-image'
 import { source } from '@/lib/source'
 
 export const runtime = 'nodejs'
+export const dynamicParams = false
 
 export function generateStaticParams() {
   return source.generateParams().map(({ slug }) => ({

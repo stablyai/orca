@@ -10,6 +10,7 @@ import {
   getLinearStatePillStyle
 } from '@/components/task-page/linear/issues/linear-state-pill-style'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
+import { LinearIssueDueDate } from '../issues/linear-issue-due-date'
 import { getLinearPriorityLabel } from '@/components/task-page/task-page-localized-options'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -43,6 +44,7 @@ export function renderLinearIssueChipsLayout(
     localEstimate,
     handleEstimateChange,
     estimateInput,
+    estimateField,
     setEstimateInput,
     handleEstimateSubmit,
     assigneePending,
@@ -176,6 +178,7 @@ export function renderLinearIssueChipsLayout(
               ))}
             </div>
             <Input
+              {...estimateField.props}
               value={estimateInput}
               onChange={(event) => setEstimateInput(event.target.value)}
               onKeyDown={(event) => {
@@ -188,6 +191,7 @@ export function renderLinearIssueChipsLayout(
               placeholder={t('auto.components.LinearItemDrawer.fbb90300e2', 'Custom estimate')}
               className="h-8 text-sm"
             />
+            {estimateField.hint}
             <div className="flex items-center justify-between gap-2">
               <Button
                 type="button"
@@ -263,6 +267,8 @@ export function renderLinearIssueChipsLayout(
           </div>
         </PopoverContent>
       </Popover>
+
+      <LinearIssueDueDate dueDate={controller.dueDate} stateType={localState.type} />
 
       <Popover open={labelPopoverOpen} onOpenChange={setLabelPopoverOpen}>
         <PopoverTrigger asChild>

@@ -8,7 +8,6 @@ export type SettingsNavigationBuildOptions = {
   isMac: boolean
   isWindows: boolean
   isLocalWindowsHost: boolean
-  isWindowsTerminalHost: boolean
   isWebClient: boolean
   /** Settings › Bots › Enable bots. */
   botsEnabled: boolean
@@ -17,6 +16,7 @@ export type SettingsNavigationBuildOptions = {
   managedBrowserCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean
   showWorkspaceCardLayout: boolean
+  showPluginIconTheme?: boolean
   worktreeCardStyleInSettings: boolean
   /** Frozen cohort: only profiles from before the new default keep the Floating Workspace section. */
   floatingWorkspaceInSettings: boolean
@@ -32,6 +32,18 @@ export type SettingsNavigationBuildOptions = {
   accountSelfDeleteAvailable?: boolean
   /** This computer or the default host serves `mcpServers.*`. */
   mcpServersAvailable?: boolean
+  /** At least one remote host is configured or a default worktree host is saved. */
+  defaultWorktreeHostAvailable?: boolean
+  /** Settings › Agents › Prompt cache timer is enabled, revealing Timer duration. */
+  promptCacheTimerEnabled?: boolean
+  /** Desktop client viewing local accounts, where ZCode CLI setup is rendered. */
+  showZcodeCliSetup?: boolean
+  /** Desktop client viewing local notifications, where NotificationsPane replaces ServerNotificationsPane. */
+  showLocalNotifications?: boolean
+  /** Update delay row is shown in General › Updates. */
+  showUpdateDelay?: boolean
+  /** At least one paired remote server has an update entry in General › Updates. */
+  showRemoteServerUpdates?: boolean
   projectGroups?: readonly ProjectGroupSettingsEntry[]
   repos: readonly Repo[]
   bots: readonly Bot[]

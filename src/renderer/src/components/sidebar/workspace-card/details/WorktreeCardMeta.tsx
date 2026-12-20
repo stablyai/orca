@@ -10,6 +10,7 @@ import type { WorktreeCardDetailsHoverProps } from '../metadata/worktree-card-me
 import { preloadCommentMarkdown } from '../../../comment-markdown/comment-markdown-lazy'
 import { useActivityThreadHoverCardIntent } from '@/components/activity/thread-preview/activity-thread-hover-card-intent'
 import type * as WorktreeCardHoverContentModule from './WorktreeCardHoverContent'
+import { getUnstoredLiveReviewRow } from '../review/workspace-hover-attachments'
 
 const loadWorktreeCardHoverContent = (): Promise<typeof WorktreeCardHoverContentModule> =>
   import('./WorktreeCardHoverContent')
@@ -101,7 +102,11 @@ export function WorktreeCardDetailsHover({
           linkedItemsFilter === 'reviews' ? item.type !== 'issue' : item.type === 'issue'
         )
       : attachments.length > 1 ||
-        (attachments.length === 1 && !issue && !linearIssue && !jiraIssue && !review))
+        (attachments.length === 1 &&
+          ((!issue && !linearIssue && !jiraIssue && !review) ||
+            // A stored review that is not the live one stays listed beside it.
+            (attachments[0].type !== 'issue' &&
+              getUnstoredLiveReviewRow(attachments, review, referenceDetails) !== null))))
   )
   const effectiveOpen = workspaceTitleEditing || (!contextMenuOpen && hoverOpen)
   const hasOpenedHover = useLatchedOpen(effectiveOpen)

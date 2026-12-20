@@ -1,11 +1,8 @@
-import React, { useEffect, useMemo, useRef, type CSSProperties } from 'react'
+import type { AutomationPageBack } from '../AutomationsPageFrame'
+import React, { useEffect, useRef } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, KeyRound, Monitor } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '@/store'
-import { resolveNativeChatFontSizes } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { cn } from '@/lib/class-names'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
@@ -14,22 +11,25 @@ import type { Automation } from '../../../../../shared/automations/automation-de
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import { automationRunEventSourceKey } from '../../../../../shared/automations/automation-run-row-words'
 import { sayAutomationRun } from '../../native-chat/automation-run/automation-run-wording'
-import { getAgentLabel } from '../authoring/automation-draft-model'
+import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
 import { getAutomationRunContent } from './automation-run-content'
 import { automationRunErrorText } from './automation-run-error-copy'
 import { useFullAutomationRun } from './use-full-automation-run'
-import { pendingAutomationSetupReview } from '../authoring/automation-setup-review'
+import { automationRunSetupReview } from '../authoring/automation-setup-review'
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
 import type { SelectedAutomationRunHistoryOutcome } from './use-selected-automation-run-history'
 import {
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
   AutomationRunErrorNotice,
+  AutomationRunProviderDetails,
   AutomationRunSetupSkippedNotice,
   formatAutomationDateTime,
   formatAutomationDateTimeWithRelative
 } from '../automation-page-parts'
 import { AutomationRunStatusLabel } from './AutomationRunStatusDot'
 import { AutomationRunRerunButton } from './AutomationRunRerunButton'
+import { AutomationRunOutputMarkdown } from './AutomationRunOutputMarkdown'
+import type { AutomationRunLinkTarget } from './automation-run-link-context'
 import { formatAutomationCost, formatAutomationTokens } from './automation-usage-model'
 import {
   RUN_START_DRIFT_LABEL_MS,
@@ -42,6 +42,7 @@ import { AutomationsPageFrame, AutomationsPageTitle } from '../AutomationsPageFr
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 export function AutomationRunDetailsPage({
+  back,
   nav,
   automation,
   run: listedRun,
@@ -51,6 +52,7 @@ export function AutomationRunDetailsPage({
   hostLabel,
   workspaceName,
   workspaceActionLabel,
+  linkTarget,
   canRerun,
   isRerunPending,
   onRerun,
@@ -59,6 +61,7 @@ export function AutomationRunDetailsPage({
   onReviewSetup,
   onSelectRun
 }: {
+  back: AutomationPageBack
   nav: React.ReactNode
   automation: Automation | null
   run: AutomationRun
@@ -70,6 +73,7 @@ export function AutomationRunDetailsPage({
   hostLabel: string
   workspaceName: string | null
   workspaceActionLabel: string | null
+  linkTarget: AutomationRunLinkTarget | null
   canRerun: boolean
   isRerunPending: boolean
   onRerun: () => void
@@ -81,25 +85,6 @@ export function AutomationRunDetailsPage({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { nativeChatAppearance, terminalFontSize } = useAppStore(
-    useShallow((state) => ({
-      nativeChatAppearance: state.settings?.nativeChatAppearance,
-      terminalFontSize: state.settings?.nativeChatAppearance?.matchTerminalInterface
-        ? state.settings.terminalFontSize
-        : undefined
-    }))
-  )
-  const outputTextStyle = useMemo<CSSProperties & Record<`--${string}`, string>>(() => {
-    const { fontSize, codeFontSize } = resolveNativeChatFontSizes({
-      nativeChatAppearance,
-      terminalFontSize
-    })
-    return {
-      '--text-sm': `${fontSize}px`,
-      '--text-chat-code': `${codeFontSize}px`,
-      '--chat-inline-code-ratio': `${codeFontSize / fontSize}em`
-    }
-  }, [nativeChatAppearance, terminalFontSize])
   const full = useFullAutomationRun(listedRun, history)
   const run = full.run
   const failed = run.status === 'dispatch_failed'
@@ -107,7 +92,7 @@ export function AutomationRunDetailsPage({
   const startedAt = getAutomationRunLaunchedAt(run)
   const startedLate =
     startedAt !== null && Math.abs(startedAt - run.scheduledFor) >= RUN_START_DRIFT_LABEL_MS
-  const agentLabel = automation ? getAgentLabel(automation.agentId) : undefined
+  const agentLabel = automation ? automationAgentLabel(automation) : undefined
   const savedError = automationRunErrorText(run, agentLabel)
   const errorText =
     run.status === 'dispatch_failed' &&
@@ -120,14 +105,13 @@ export function AutomationRunDetailsPage({
       : savedError
   // Why: a failed run's reason has its own banner; Output shows only what the agent printed.
   const content = getAutomationRunContent(failed ? { ...run, error: null } : run, t)
-  // Without the automation, the run can't be checked against its approval.
   const setupReview = automation
-    ? pendingAutomationSetupReview(automation, {
+    ? automationRunSetupReview(automation, {
         skipped: run.setupSkippedReason === 'setup-changed',
         content: run.setupSkippedContent
       })
-    : { content: null }
-  const reviewContent = setupReview?.content
+    : null
+  const reviewContent = setupReview === 'approved' ? null : setupReview?.content
   const { newer, older } = getAutomationRunNeighbors(runs, listedRun.id)
   const needsCredentials = run.status === 'skipped_needs_interactive_auth'
 
@@ -174,7 +158,7 @@ export function AutomationRunDetailsPage({
       <div className="flex flex-col gap-4 pt-5">
         <header className="@container/run-header min-w-0">
           <div className="flex min-w-0 items-center gap-2.5">
-            <AutomationsPageTitle>
+            <AutomationsPageTitle back={back}>
               {formatAutomationRunLabel(run, t, intlLocale)}
             </AutomationsPageTitle>
             <AutomationRunStatusLabel status={run.status} pill />
@@ -333,7 +317,7 @@ export function AutomationRunDetailsPage({
             role="alert"
             className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
           >
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-1 wrap-anywhere">
               {errorText ??
                 t(
                   'auto.components.automations.runIdentity.needsCredentials',
@@ -360,6 +344,7 @@ export function AutomationRunDetailsPage({
                 'This run did not start, and no reason was recorded.'
               )
             }
+            details={<AutomationRunProviderDetails key={run.id} run={run} shown={errorText} />}
           />
         ) : null}
 
@@ -387,13 +372,7 @@ export function AutomationRunDetailsPage({
                 </Button>
               </div>
             ) : null}
-            <CommentMarkdown
-              variant="document"
-              content={content}
-              singleTildeStrikethrough={false}
-              style={outputTextStyle}
-              className="text-sm leading-relaxed text-foreground [&_h1]:text-[1.2857em] [&_h2]:text-[1.1429em] [&_h3]:text-[1.0714em] [&_table]:text-[0.9286em] [&_:not(pre)>code]:text-[length:var(--chat-inline-code-ratio)] [&_pre]:text-[length:var(--text-chat-code)] [&_pre_code]:text-[length:inherit]"
-            />
+            <AutomationRunOutputMarkdown runId={run.id} content={content} linkTarget={linkTarget} />
           </div>
         </section>
       </div>

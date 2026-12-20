@@ -64,11 +64,13 @@ export function createProviderRecordReader<Held = never>(input: {
     run = null
     counted.onRecord(merging.finish(held), line, lines)
   }
+  const fail = (error: unknown): void =>
+    input.onFatal(error instanceof Error ? error : new Error(String(error)))
   const flushOrFail = (): void => {
     try {
       flush()
     } catch (error) {
-      input.onFatal(error instanceof Error ? error : new Error(String(error)))
+      fail(error)
     }
   }
   // nextTick, not a microtask: it then runs ahead of a stream end emitted after this read.
@@ -132,7 +134,7 @@ export function createProviderRecordReader<Held = never>(input: {
     try {
       framer.feed(chunk)
     } catch (error) {
-      input.onFatal(error instanceof Error ? error : new Error(String(error)))
+      fail(error)
     }
   })
   if (merging) {
@@ -151,13 +153,18 @@ export function createProviderRecordReader<Held = never>(input: {
       paused = false
       const first = afterPause
       afterPause = null
-      first?.()
-      if (paused) {
-        return
-      }
-      framer.resume()
-      if (!paused) {
-        input.stdout.resume()
+      // Records read here meet the same handlers as 'data', so their errors end the stream alike.
+      try {
+        first?.()
+        if (paused) {
+          return
+        }
+        framer.resume()
+        if (!paused) {
+          input.stdout.resume()
+        }
+      } catch (error) {
+        fail(error)
       }
     }
   }

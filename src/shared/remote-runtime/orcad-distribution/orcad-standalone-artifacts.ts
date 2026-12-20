@@ -25,10 +25,12 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'codex-project-trust-worker-entry.js',
   'codex-history-disk-usage-worker-entry.js',
   'codex-account-copies-worker-entry.js',
+  'github-cache-writer-worker-entry.js',
   'codex-rollout-history-references-worker-entry.js',
   'orchestration-reader-entry.js',
   'port-scan-command-worker-entry.js',
   'session-scanner-service-entry.js',
+  'wsl-transcript-fs-process-entry.js',
   'session-search-worker-entry.js',
   'worker-thread-child-process-entry.js',
   'claude-profile-setup-worker-entry.js',
@@ -37,11 +39,11 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'workspace-space-scan-worker-entry.js',
   'stt-worker.js',
   'google-pdf-text-worker-entry.js',
+  'browser-cookie-source-sites-worker-entry.js',
   'computer-sidecar.js',
   'computer-use-linux/runtime.py',
   'computer-use-windows/runtime.ps1',
   'node_modules/emojibase-data/en/shortcodes/emojibase.json',
-  'node_modules/@linear/sdk/index.js',
   'ripgrep/licenses/JEMALLOC-COPYING',
   'ripgrep/licenses/LICENSE-MIT',
   'ripgrep/licenses/LLVM-LIBUNWIND-LICENSE.TXT',
@@ -80,6 +82,7 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
     files.push(
       'windows-process-tree.node',
       'windows-security.node',
+      'windows-registry.node',
       'bin/orca.exe',
       'bin/conpty/conpty.dll',
       'bin/conpty/OpenConsole.exe'
@@ -105,6 +108,7 @@ export function orcadStandaloneArtifactFilenames(
     ...commonFiles,
     '.server-target',
     '.build-hash',
+    '.aot',
     ...orcadStandaloneTargetNativeArtifacts(target),
     ...(mobileWebAssets ?? [])
   ]
@@ -119,5 +123,5 @@ export function orcadStandaloneTemplateCommonFilenames(
 
 /** Files stored under a standalone Bun template's `targets/<target>/`. */
 export function orcadStandaloneTemplateTargetFilenames(target: string): string[] {
-  return ['.server-target', '.build-hash', ...orcadStandaloneTargetNativeArtifacts(target)]
+  return ['.server-target', '.build-hash', '.aot', ...orcadStandaloneTargetNativeArtifacts(target)]
 }

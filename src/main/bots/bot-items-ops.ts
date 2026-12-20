@@ -17,14 +17,23 @@ export const BOT_ITEMS_OPS = [
   'itemsLinking',
   'activeCleanupHolds',
   'reportFact',
+  'itemSlackOrigin',
   'madeActsFor',
+  'slackIntentsDirty',
+  'slackIntentsDirtyPage',
+  'slackIntentsOpen',
+  'slackIntentsForItem',
+  'ackSlackIntent',
+  'retireSlackIntents',
+  'reconcileSlackIntents',
   'linkedDispatchRefs',
   'workingDispatchItemUids',
   'list',
-  'hasItemsInChats',
+  'chatsHoldingItems',
   'openInChats',
   'needsYou',
   'markFacts',
+  'ownerStatusTargets',
   'viewRows',
   'showRows',
   'closes',
@@ -54,7 +63,8 @@ export const BOT_ITEMS_OPS = [
   'prWatchUpdate',
   'prWatchMarkTerminal',
   'prWatchSync',
-  'prWatchForgetBot'
+  'prWatchForgetBot',
+  'forgetBot'
 ] as const satisfies readonly (keyof BotItemsStore)[]
 
 export type BotItemsOp = (typeof BOT_ITEMS_OPS)[number]

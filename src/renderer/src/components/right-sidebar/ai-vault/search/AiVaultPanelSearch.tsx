@@ -159,7 +159,11 @@ export function AiVaultPanelSearch({
       )
     }
   }
-  if (!message && listed && search.hits.length === 0 && search.replyEmpty) {
+  if (
+    !message &&
+    listed &&
+    ((search.hits.length === 0 && search.replyEmpty) || search.replyHasNoText)
+  ) {
     // Listed rows without hits are local title matches; the notice holds while the next query is pending.
     message = t(
       'sessionSearch.panel.titleMatchesOnly',

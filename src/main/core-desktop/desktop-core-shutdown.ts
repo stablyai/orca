@@ -1,3 +1,4 @@
+import { disposeAgentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
 import type { DesktopCore } from './desktop-core'
 import type { DesktopCoreProfile } from './desktop-core-startup-failure'
 import type { NamedQuitTeardown } from '../startup/quit/quit-teardown-deadline'
@@ -57,19 +58,40 @@ function stopPluginsAndSessions(
   core.stopTeamPluginPolicy?.()
   core.stopTeamPluginPolicy = null
   if (core.runtime) {
+    disposeAgentCliAutoUpdate(core.runtime)
     getWorkspaceCleanupRunner(core.runtime)?.stop()
   }
   // Plugin hosts are forked children; dispose escalates to SIGKILL, and the teardown join keeps Electron from exiting first and orphaning them.
-  core.pluginKillListService?.dispose()
-  core.pluginKillListService = null
-  core.pluginMarketplaceService = null
-  core.pluginMarketplaceInstaller = null
-  core.ensurePluginMarketplaceServices = null
-  core.pluginAutoUpdater?.dispose()
-  core.pluginAutoUpdater = null
-  core.pluginUpdateReviewNotices = null
-  const pluginHostShutdown = core.pluginService?.dispose() ?? Promise.resolve()
+  core.stopLazyPluginWatchers?.()
+  core.stopLazyPluginWatchers = null
+  core.ensurePluginsInitialized = null
+  core.onPluginsInitialized = null
+  const pendingPluginInit = core.pendingPluginInitialization
+  core.pendingPluginInitialization = null
+  let pluginHostShutdown: Promise<void>
+  if (pendingPluginInit) {
+    // Wait for in-flight lazy plugin init to finish its disposed-rollback before exiting.
+    pluginHostShutdown = pendingPluginInit
+  } else {
+    core.pluginKillListService?.dispose()
+    core.pluginKillListService = null
+    core.pluginMarketplaceService = null
+    core.pluginMarketplaceInstaller = null
+    core.ensurePluginMarketplaceServices = null
+    core.pluginAutoUpdater?.dispose()
+    core.pluginAutoUpdater = null
+    core.pluginUpdateReviewNotices = null
+    const existingPluginService = core.pluginService
+    core.pluginService = null
+    pluginHostShutdown = existingPluginService?.dispose() ?? Promise.resolve()
+  }
   const codexBackfillRecoveryShutdown = Promise.all([
+    import('../codex/history/rollouts/codex-session-ledger-cache').then(
+      ({ auditCoverageCache, healCache }) => {
+        auditCoverageCache.reset()
+        healCache.reset()
+      }
+    ),
     import('../codex/history/index/codex-state-db-backfill-recovery').then(
       ({ stopCodexStateDbBackfillRecoveries }) => stopCodexStateDbBackfillRecoveries()
     ),
@@ -81,7 +103,6 @@ function stopPluginsAndSessions(
   setStructuredAgentSessionTeardownTrigger(trigger)
   beginProviderRelayQuit()
   const structuredAgentSessionShutdown = stopStructuredAgentSessionRuntime()
-  core.pluginService = null
   return { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown }
 }
 
@@ -166,7 +187,7 @@ export function beginDesktopCoreShutdown(
         )
       : Promise.resolve()
   const statsFlush = core.stats?.flushAsync() ?? Promise.resolve()
-  // The connector was fenced at before-quit; its last turn ends and memory history rows land now.
+  // The connector is fenced; previously queued turn ends and memory history rows land now.
   const connectorTurnEndsFlush = ConnectorTurnEvents.settled()
   const botMemoryHistoryFlush = runtime?.bots.memory.historySettled() ?? Promise.resolve()
   // Which Slack drawing each bot shows, unsaved after a failed write: one bounded last try.
@@ -197,10 +218,13 @@ export function beginDesktopCoreShutdown(
     return { sshShutdown, watcherShutdown, storeFlush }
   }
   // Removal writers and pending pane grids must settle before the profile freezes.
+  const pendingDisabledAutomationPersistence = core.pendingDisabledPluginAutomationPersistence
+  core.pendingDisabledPluginAutomationPersistence = null
   const finalSaves = Promise.all([
     paneGridFlush,
     paintLedgerSave,
     removalQuiescence,
+    pendingDisabledAutomationPersistence?.catch(() => {}),
     profileCheckpoint.catch(() => {})
   ]).then(([, , stopped]) => beginSshShutdownAndFinalSave(stopped))
   const sshShutdown = finalSaves.then((saves) => saves.sshShutdown)

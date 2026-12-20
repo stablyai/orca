@@ -15,12 +15,6 @@ export const mobileBrowserPaneStylesSheet = themedStyleSheet((colors) => ({
     overflow: 'hidden',
     backgroundColor: colors.chatCanvas
   },
-  browserImageHost: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden'
-  },
   browserImageFill: {
     width: '100%',
     height: '100%'

@@ -5,7 +5,10 @@ import {
   isBrowserRoutePartitionRetainedByAnyOwner,
   registerBrowserRoutePartitionRetentionProbe
 } from '../partitions/browser-route-partition-retention'
-import { waitForBrowserRoutePartitionRetirement } from '../partitions/browser-route-partition-retirement-gate'
+import {
+  waitForBrowserRoutePartitionRetirement,
+  whenBrowserRoutePartitionsReady
+} from '../partitions/browser-route-partition-retirement-gate'
 import { releaseEvictedBrowserRoutePartitionStorage } from '../partitions/browser-route-partition-storage-dependencies'
 import {
   prepareBrowserRouteSessionPolicy,
@@ -265,6 +268,7 @@ registerBrowserRoutePartitionRetentionProbe(
 
 // Registry stays routing-agnostic; this module installs its own profile-deletion hook.
 browserSessionRegistry.onProfileDeleted = async (profileId) => {
+  await whenBrowserRoutePartitionsReady()
   const partitions = new Set<string>()
   try {
     await releasePreparedPartitions((pending) => pending.browserProfileId === profileId, partitions)
