@@ -41,11 +41,16 @@ export function createCopilotTranscriptDecoder(scanDirection: 'forward' | 'rever
 } {
   let assistantText: string | null = null
   let taskCompleteText: string | null = null
-  let pendingComplete: { text: string; message: NativeChatMessage } | null = null
+  let pendingComplete: {
+    text: string
+    message: NativeChatMessage
+    queueIndex: number
+  } | null = null
   const queued: NativeChatMessage[] = []
   const releasePending = (): void => {
     if (pendingComplete) {
-      queued.push(pendingComplete.message)
+      // Why: the held completion precedes rows scanned after it, so it rejoins at its hold position.
+      queued.splice(Math.min(pendingComplete.queueIndex, queued.length), 0, pendingComplete.message)
       pendingComplete = null
     }
   }
@@ -56,7 +61,7 @@ export function createCopilotTranscriptDecoder(scanDirection: 'forward' | 'rever
     }
     const record = parseJsonObject(line)
     if (!record) {
-      return queued.shift() ?? null
+      return pendingComplete ? null : (queued.shift() ?? null)
     }
     const type = extractString(record.type)
     const data = asRecord(record.data)
@@ -84,9 +89,7 @@ export function createCopilotTranscriptDecoder(scanDirection: 'forward' | 'rever
         // Why: only the nearest assistant may be suppressed by a completion; earlier ones stand.
         if (!suppress) {
           taskCompleteText = null
-          if (text) {
-            assistantText = text
-          }
+          assistantText = text ?? null
         }
       } else if (type === 'session.task_complete') {
         const text = summaryText(data.summary)?.trim()
@@ -95,7 +98,7 @@ export function createCopilotTranscriptDecoder(scanDirection: 'forward' | 'rever
             const message = decodeCopilotRecord(record, fallbackId)
             if (message) {
               releasePending()
-              pendingComplete = { text, message }
+              pendingComplete = { text, message, queueIndex: queued.length }
               suppress = true
             }
           }
@@ -113,7 +116,8 @@ export function createCopilotTranscriptDecoder(scanDirection: 'forward' | 'rever
     if (produced) {
       queued.push(produced)
     }
-    return queued.shift() ?? null
+    // Why: rows scanned while a completion is held must not overtake it in emission order.
+    return pendingComplete ? null : (queued.shift() ?? null)
   }
   return Object.assign(decode, {
     resetState: (): void => {
@@ -238,7 +242,8 @@ function decodeCopilotRecord(
       role: 'assistant',
       blocks: [{ type: 'text', text }],
       timestamp,
-      source: 'transcript'
+      source: 'transcript',
+      taskCompleteSummary: true
     }
   }
 

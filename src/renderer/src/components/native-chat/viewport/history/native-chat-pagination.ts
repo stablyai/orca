@@ -54,8 +54,8 @@ export function prependOlderNativeChatHistoryPage(
     olderLast.id !== heldFirst.id &&
     olderLast.role === 'assistant' &&
     heldFirst.role === 'assistant' &&
-    // Why: completion rows decode to one text block; richer held rows are records, not echoes.
-    heldFirst.blocks.length === 1
+    // Why: only a marked Copilot completion row may be dropped as an echo; ordinary records stand.
+    heldFirst.taskCompleteSummary === true
   ) {
     const text = assistantTextOf(olderLast)
     if (text && text === assistantTextOf(heldFirst)) {

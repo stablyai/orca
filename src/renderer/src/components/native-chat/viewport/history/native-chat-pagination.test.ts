@@ -13,11 +13,23 @@ const message = (id: string, role: 'user' | 'assistant', text: string): NativeCh
 describe('prependOlderNativeChatHistoryPage', () => {
   it('keeps the assistant row when the held window starts with its completion row', () => {
     const page = [message('u-0', 'user', 'Earlier question'), message('a-1', 'assistant', 'Done')]
-    const held = [message('tc-1', 'assistant', 'Done'), message('u-1', 'user', 'Next question')]
+    const held = [
+      { ...message('tc-1', 'assistant', 'Done'), taskCompleteSummary: true as const },
+      message('u-1', 'user', 'Next question')
+    ]
     expect(prependOlderNativeChatHistoryPage(page, held).map((entry) => entry.id)).toEqual([
       'u-0',
       'a-1',
       'u-1'
+    ])
+  })
+
+  it('keeps a distinct ordinary assistant record with the same text at the seam', () => {
+    const page = [message('a-1', 'assistant', 'Done')]
+    const held = [message('a-2', 'assistant', 'Done')]
+    expect(prependOlderNativeChatHistoryPage(page, held).map((entry) => entry.id)).toEqual([
+      'a-1',
+      'a-2'
     ])
   })
 

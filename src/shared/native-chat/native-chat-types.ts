@@ -271,6 +271,8 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   model?: string
   /** The agent's provider that served `model`, where the agent records one. */
   provider?: string
+  /** Copilot task_complete summary row; may repeat the turn's assistant text. */
+  taskCompleteSummary?: true
   /** On assistant responses whose accounting reflects the prompt the model read. */
   usage?: AgentSessionTokenUsage
   /** Explicit turn key overrides differing ids for turn deduplication. */

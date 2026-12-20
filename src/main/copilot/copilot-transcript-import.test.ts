@@ -169,7 +169,8 @@ describe('decodeCopilotTranscriptLine', () => {
         role: 'assistant',
         blocks: [{ type: 'text', text: 'Build fixed by pinning the dependency.' }],
         timestamp: Date.parse('2026-11-27T21:36:48.000Z'),
-        source: 'transcript'
+        source: 'transcript',
+        taskCompleteSummary: true
       }
     ])
     expect(decodeCopilotTranscriptLine(lines[1], 'line-1')?.role).toBe('assistant')
@@ -288,6 +289,61 @@ describe('decodeCopilotTranscriptLine', () => {
     expect(
       drain(createCopilotTranscriptDecoder(), [user, assistant, complete, toolOnly, assistant])
     ).toEqual(['line-0:u-1', 'line-1:a-1', 'line-3:a-tool', 'line-4:a-1'])
+    // Forward: the tool-only record is the nearest assistant, so a completion repeating an
+    // earlier assistant's text is retained, matching the reverse scan above.
+    expect(drain(createCopilotTranscriptDecoder(), [user, assistant, toolOnly, complete])).toEqual([
+      'line-0:u-1',
+      'line-1:a-1',
+      'line-2:a-tool',
+      'line-3:tc-1'
+    ])
+  })
+
+  it('a held completion keeps source order ahead of intervening rows in a reverse scan', () => {
+    const user = line({
+      type: 'user.message',
+      id: 'u-1',
+      timestamp: '2026-11-27T21:36:45.000Z',
+      data: { content: 'Fix the build' }
+    })
+    const toolOnly = line({
+      type: 'assistant.message',
+      id: 'a-tool',
+      timestamp: '2026-11-27T21:36:46.000Z',
+      data: {
+        content: '',
+        toolRequests: [{ name: 'run_terminal', toolCallId: 'call-1', arguments: '{}' }]
+      }
+    })
+    const toolResult = line({
+      type: 'tool.execution_complete',
+      id: 't-1',
+      timestamp: '2026-11-27T21:36:47.000Z',
+      data: { toolCallId: 'call-1', success: true, result: { content: 'ok' } }
+    })
+    const complete = line({
+      type: 'session.task_complete',
+      id: 'tc-1',
+      timestamp: '2026-11-27T21:36:48.000Z',
+      data: { summary: 'Done.' }
+    })
+    const decode = createCopilotTranscriptDecoder('reverse')
+    const emitted = [complete, toolResult, toolOnly, user]
+      .map((entry, i) => decode(entry, `line-${i}`))
+      .filter((entry) => entry !== null)
+    for (;;) {
+      const flushed = decode('', 'line-flush')
+      if (!flushed) {
+        break
+      }
+      emitted.push(flushed)
+    }
+    expect(emitted.map((entry) => entry.id)).toEqual([
+      'line-0:tc-1',
+      'line-1:t-1',
+      'line-2:a-tool',
+      'line-3:u-1'
+    ])
   })
 
   it('snapshot priming stops at the latest user turn', () => {
