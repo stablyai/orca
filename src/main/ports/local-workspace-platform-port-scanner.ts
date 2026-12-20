@@ -119,22 +119,17 @@ async function dispatchPlatformListeningPortScan(
 
 let darwinAttributionFailed = false
 
-function readDarwinFallbackListeners() {
-  return runPortScanCommand('/usr/sbin/netstat', ['-aln', '-p', 'tcp'], 'listeners').catch(
-    () => null
-  )
-}
-
 async function scanDarwinLsofPorts(
   options: WorkspacePortScanOptions
 ): Promise<PlatformListeningPortScan> {
+  const readFallback = () =>
+    runPortScanCommand('/usr/sbin/netstat', ['-aln', '-p', 'tcp'], 'listeners').catch(() => null)
   const deferFallback =
     !options.requireMetadata &&
     options.deadline === undefined &&
     !darwinAttributionFailed &&
     process.env.ORCA_MACOS_DEFER_PORT_NETSTAT === '1'
-  let listeners =
-    options.requireMetadata || deferFallback ? null : await readDarwinFallbackListeners()
+  let listeners = options.requireMetadata || deferFallback ? null : await readFallback()
   try {
     const { stdout, spawnMs } = await runPortScanCommand(
       '/usr/sbin/lsof',
@@ -170,7 +165,7 @@ async function scanDarwinLsofPorts(
     if (deferFallback) {
       // After any attribution failure, prefetch the fallback again for the rest of this session.
       darwinAttributionFailed = true
-      listeners = await readDarwinFallbackListeners()
+      listeners = await readFallback()
     }
     if (!listeners) {
       throw error
