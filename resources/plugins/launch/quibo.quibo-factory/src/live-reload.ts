@@ -1,4 +1,4 @@
-const REVISION_MS = 500
+const REVISION_MS = 1000
 
 /** Reloads when the worker's NOTIFY revision moves, and every `fallbackMs` without one. */
 export function startLiveReload(

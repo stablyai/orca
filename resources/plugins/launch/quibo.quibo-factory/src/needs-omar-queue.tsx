@@ -1,5 +1,6 @@
 import { Badge, Button, EmptyState, Heading, Row, Separator, Stack, Text } from 'orca'
 import type { NeedsOmar, NeedsOmarItem } from './needs-omar-protocol'
+import { openTicket } from './ticket-detail'
 import { TicketActions } from './worker-controls'
 
 const REASONS = {
@@ -40,7 +41,14 @@ export function NeedsOmarQueue(props: {
             ) : null}
           </Row>
           <Text muted>{item.detail}</Text>
-          {item.key.startsWith('ticket:') ? <TicketActions ticketId={item.ticket} /> : null}
+          {item.key.startsWith('ticket:') ? (
+            <Row justify="start" wrap gap="xs">
+              <Button variant="ghost" onPress={() => void openTicket(item.ticket)}>
+                {`Open ${item.ticket}`}
+              </Button>
+              <TicketActions ticketId={item.ticket} />
+            </Row>
+          ) : null}
         </Stack>
       ))}
       {queue.total > queue.items.length ? (

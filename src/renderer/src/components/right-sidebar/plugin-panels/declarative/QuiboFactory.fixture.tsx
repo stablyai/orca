@@ -65,6 +65,7 @@ const columns = Object.fromEntries(
         autoClose: phase === 'done' ? null : index !== 1,
         pr: pr ? { label: `PR #${pr}`, href: `https://example.com/pull/${pr}` } : null,
         morePrs: id === 'DEMO-113' ? 1 : 0,
+        reason: '',
         needsHuman: id === 'DEMO-110',
         canary: false
       })
