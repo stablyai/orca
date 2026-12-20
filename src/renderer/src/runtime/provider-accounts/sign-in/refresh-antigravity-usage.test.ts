@@ -128,6 +128,22 @@ describe('callAntigravityAccounts WSL cache invalidation', () => {
     expect(mocks.invalidateWsl).toHaveBeenCalledWith('Ubuntu')
   })
 
+  it('scopes a flagged starter List on a default distro to the resolved distro only', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue(listed)
+    await callAntigravityAccounts(LOCAL, { runtime: 'wsl', wslDistro: null }, 'List', undefined, {
+      invalidateWslCache: true
+    })
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu']])
+  })
+
+  it('does not fan out to every distro when a flagged starter List cannot resolve its distro', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue({ ...listed, resolvedWslDistro: undefined })
+    await callAntigravityAccounts(LOCAL, { runtime: 'wsl', wslDistro: null }, 'List', undefined, {
+      invalidateWslCache: true
+    })
+    expect(mocks.invalidateWsl).not.toHaveBeenCalled()
+  })
+
   it('does not invalidate the distro cache for a plain full List', async () => {
     mocks.callRuntimeRpc.mockResolvedValue(listed)
     await callAntigravityAccounts(LOCAL, WSL, 'List')
@@ -178,6 +194,21 @@ describe('refreshAgyAccountList coalesced invalidation', () => {
     await Promise.all([started, joined])
     await vi.waitFor(() => expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2))
     expect(mocks.invalidateWsl).toHaveBeenCalledTimes(1)
+    expect(mocks.invalidateWsl).toHaveBeenCalledWith('Ubuntu')
+    hook.unmount()
+  })
+
+  it('keeps a joined flag through a failed first read when the queued rerun succeeds', async () => {
+    const hook = renderHook(() => useAgyAccountList(LOCAL, WSL, { follow: false }))
+    const first = Promise.withResolvers<AntigravityAccountState>()
+    mocks.callRuntimeRpc.mockReturnValueOnce(first.promise).mockResolvedValue(listed)
+    const started = refreshAgyAccountList(LOCAL, WSL, {})
+    await Promise.resolve()
+    const joined = refreshAgyAccountList(LOCAL, WSL, { fresh: true, invalidateWslCache: true })
+    first.reject(new Error('list failed'))
+    await Promise.all([started, joined])
+    await vi.waitFor(() => expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(mocks.invalidateWsl).toHaveBeenCalledTimes(1))
     expect(mocks.invalidateWsl).toHaveBeenCalledWith('Ubuntu')
     hook.unmount()
   })

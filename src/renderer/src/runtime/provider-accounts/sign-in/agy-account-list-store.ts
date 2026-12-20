@@ -147,8 +147,9 @@ export function refreshAgyAccountList(
       const rerun = entry.rereadQueued && entry.fullListeners > 0
       const nextQuiet = entry.rereadQuiet
       // Exactly once per intent: a read started with the flag already invalidated in the
-      // client, so only a joined caller's flag (on success) carries into a rerun or fires here.
-      const invalidateWsl = entry.invalidateWslOnList && !startedWithInvalidate && succeeded
+      // client, so only a joined caller's flag carries; it is consumed on a successful
+      // settle, including a queued rerun's success after this read failed.
+      const invalidateWsl = entry.invalidateWslOnList && !startedWithInvalidate
       entry.rereadQueued = false
       entry.rereadQuiet = true
       entry.invalidateWslOnList = false
@@ -158,7 +159,7 @@ export function refreshAgyAccountList(
           invalidateWslCache: invalidateWsl
         })
       } else {
-        if (invalidateWsl && owner.kind === 'local' && target.runtime === 'wsl') {
+        if (invalidateWsl && succeeded && owner.kind === 'local' && target.runtime === 'wsl') {
           const distro = target.wslDistro?.trim() || entry.snapshot.state?.resolvedWslDistro?.trim()
           if (distro) {
             invalidateWslAntigravityOwnerUsage(distro)

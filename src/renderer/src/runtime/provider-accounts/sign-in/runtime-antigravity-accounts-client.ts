@@ -94,7 +94,11 @@ export async function callAntigravityAccounts(
       action === 'Remove' ||
       (action === 'List' && options?.invalidateWslCache === true))
   ) {
-    invalidateWslAntigravityOwnerUsage(target.wslDistro ?? result.resolvedWslDistro ?? null)
+    // Scope the clear to this distro only; an unresolved default must never clear every cache.
+    const distro = target.wslDistro?.trim() || result.resolvedWslDistro?.trim()
+    if (distro) {
+      invalidateWslAntigravityOwnerUsage(distro)
+    }
   }
   return result
 }
