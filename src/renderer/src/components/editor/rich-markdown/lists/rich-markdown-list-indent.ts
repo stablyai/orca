@@ -51,7 +51,8 @@ export function indentRichMarkdownListItem(editor: Editor): boolean {
   const numbering = readOrderedTaskListAttrs(list.attrs)
   const index = $from.index(context.itemDepth - 1)
   const joinsNestedList = index > 0 && list.child(index - 1).lastChild?.type === list.type
-  if (!numbering.ordered || joinsNestedList) {
+  // The first item has nothing to sink under, and a chain would still renumber this list after the failed sink.
+  if (!numbering.ordered || index === 0 || joinsNestedList) {
     return editor.commands.sinkListItem(itemType)
   }
   // Why: sinking builds the nested list with default attributes, which would turn a numbered

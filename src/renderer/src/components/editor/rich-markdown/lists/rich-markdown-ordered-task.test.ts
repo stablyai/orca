@@ -125,6 +125,11 @@ describe('numbered checklists', () => {
     )
   })
 
+  it('keeps the numbering when the first item cannot be indented', () => {
+    const source = '3. [ ] a\n4. [x] b\n'
+    expect(runAt(source, 'a', indentRichMarkdownListItem)).toBe('3. [ ] a\n4. [x] b')
+  })
+
   it('switches numbering from the list buttons and keeps the ticks', () => {
     const numbered = '1. [ ] a\n2. [x] b\n'
     const bulleted = '- [ ] a\n- [x] b'
