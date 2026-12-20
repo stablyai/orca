@@ -327,9 +327,9 @@ jobs:
       # The verified JS bundle needs neither the native slot nor the mobile export.
       - name: Build and verify server JavaScript
         id: orcad-javascript
-        if: hashFiles('config/scripts/orcad-distribution/qualification/build-orcad-for-qualification.mjs') != ''
+        if: hashFiles('config/scripts/orcad-distribution/prebuilds/build-orcad-for-qualification.mjs') != ''
         background: true
-        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/qualification/build-orcad-for-qualification.mjs javascript
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-for-qualification.mjs javascript
       - uses: ./.github/actions/prepare-orcad-prebuilds
         id: orcad-prebuild
         with:
@@ -426,7 +426,7 @@ jobs:
         shell: bash
         run: |
           if [[ "${{ steps.orcad-javascript.outcome }}" == success ]]; then
-            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/qualification/build-orcad-for-qualification.mjs assemble
+            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-for-qualification.mjs assemble
           else
             pnpm build:orcad
           fi

@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { buildOrcadNode } from '../prebuilds/build-orcad-node.mjs'
-import { currentTarget } from '../prebuilds/server-build-target.mjs'
+import { buildOrcadNode } from './build-orcad-node.mjs'
+import { currentTarget } from './server-build-target.mjs'
 import { buildOrcadNodeJavaScript } from '../server-bundle/orcad-node-javascript.mjs'
 
 const sharedJavaScript = join(process.env.RUNNER_TEMP, 'orcad-qualification-javascript')
