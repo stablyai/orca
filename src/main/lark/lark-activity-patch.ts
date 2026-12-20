@@ -10,6 +10,7 @@ import {
 import { recordLarkTurnActivity, type LarkTurnActivityState } from './lark-turn-progress'
 
 export const INITIAL_STATUS_KEY = `${LARK_WORKING_STATUS_TEXT}\0`
+const MAX_FAILED_PATCH_RETRIES = 2
 
 export function clearTrailingPatchTimer(turn: LarkTurnActivityState): void {
   if (turn.trailingPatchTimer) {
@@ -78,11 +79,15 @@ export async function dispatchLarkActivityPatch<
   if (!slot.statusRef) {
     return
   }
-  const scheduleTrailing = (): void => {
+  const scheduleTrailing = (minDelayMs = 1): void => {
     if (!getClient(slot.accountId) || turn.trailingPatchTimer) {
       return
     }
-    const delayMs = Math.max(1, patchThrottleMs - Math.max(0, now() - slot.lastUpdatedAt))
+    const delayMs = Math.max(
+      1,
+      minDelayMs,
+      patchThrottleMs - Math.max(0, now() - slot.lastUpdatedAt)
+    )
     const timer = setTimeout(() => {
       turn.trailingPatchTimer = undefined
       const liveClient = getClient(slot.accountId)
@@ -137,6 +142,7 @@ export async function dispatchLarkActivityPatch<
     }
     if (sent) {
       turn.lastPatchedKey = render.key
+      turn.failedPatchRetries = 0
     }
     if (turn.pendingPatch?.messageId === messageId) {
       return
@@ -146,11 +152,10 @@ export async function dispatchLarkActivityPatch<
       clearTrailingPatchTimer(turn)
       return
     }
-    if (
-      latest.key !== render.key &&
-      params.isWatching() &&
-      (turns.get(externalId)?.includes(slot) ?? false)
-    ) {
+    if (!params.isWatching() || !(turns.get(externalId)?.includes(slot) ?? false)) {
+      return
+    }
+    if (latest.key !== render.key) {
       const activeClient = getClient(slot.accountId)
       if (activeClient && now() - slot.lastUpdatedAt >= patchThrottleMs) {
         clearTrailingPatchTimer(turn)
@@ -158,6 +163,16 @@ export async function dispatchLarkActivityPatch<
       } else {
         scheduleTrailing()
       }
+      return
+    }
+    if (
+      !sent &&
+      !turn.trailingPatchTimer &&
+      getClient(slot.accountId) &&
+      (turn.failedPatchRetries ?? 0) < MAX_FAILED_PATCH_RETRIES
+    ) {
+      turn.failedPatchRetries = (turn.failedPatchRetries ?? 0) + 1
+      scheduleTrailing(patchThrottleMs)
     }
   }
   const next = liveActivityRenderState(turn)
