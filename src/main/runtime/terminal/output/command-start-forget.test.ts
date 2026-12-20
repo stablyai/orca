@@ -66,3 +66,15 @@ it('detects an alternate-screen enable split across chunks, but never across a s
   runtime.onPtyData('pty-1', '49h', 12)
   expect(runtime.alternateScreenFlagged).toBe(0)
 })
+
+it('drops a half-written alternate-screen enable across an output gap, keeping an established flag', () => {
+  const runtime = new CommandStartRuntime()
+  runtime.onPtyData('pty-1', '\x1b]133;C\x07\x1b[?10', 1)
+  runtime.notePtyDataGap('pty-1')
+  runtime.onPtyData('pty-1', '49h', 2)
+  expect(runtime.alternateScreenFlagged).toBe(0)
+
+  runtime.onPtyData('pty-1', '\x1b[?1049h', 3)
+  runtime.notePtyDataGap('pty-1')
+  expect(runtime.alternateScreenFlagged).toBe(1)
+})

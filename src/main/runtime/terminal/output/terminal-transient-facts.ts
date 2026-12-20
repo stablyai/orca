@@ -185,6 +185,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     this.oscTitleScanTailByPtyId.delete(ptyId)
     this.clearPtyEscapeTail(ptyId)
     this.osc7ScanTailByPtyId.delete(ptyId)
+    this.alternateScreenCommands.dropCarry(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
     this.disposeHeadlessTerminal(ptyId)
   }

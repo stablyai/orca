@@ -21,6 +21,11 @@ export class AlternateScreenCommandTracker {
     this.carryByPtyId.set(ptyId, scan.carry)
   }
 
+  /** Dropped output makes the carry discontinuous; an already-flagged command stays flagged. */
+  dropCarry(ptyId: string): void {
+    this.carryByPtyId.delete(ptyId)
+  }
+
   forget(ptyId: string): void {
     this.entered.delete(ptyId)
     this.carryByPtyId.delete(ptyId)
