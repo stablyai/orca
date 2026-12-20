@@ -87,6 +87,7 @@ export function resultDeliveryFields(
   | 'deliverOnlyDeduped'
   | 'ownsRunChat'
   | 'deleteChatAfterRun'
+  | 'launchHadDelivery'
   | 'setupSkippedReason'
   | 'setupSkippedContent'
 > {
@@ -94,6 +95,7 @@ export function resultDeliveryFields(
   const deliverOnlyDeduped = result.deliverOnlyDeduped ?? current.deliverOnlyDeduped
   const ownsRunChat = result.ownsRunChat ?? current.ownsRunChat
   const deleteChatAfterRun = result.deleteChatAfterRun ?? current.deleteChatAfterRun
+  const launchHadDelivery = result.launchHadDelivery ?? current.launchHadDelivery
   return {
     dispatchedAt:
       result.status === 'dispatched'
@@ -104,6 +106,7 @@ export function resultDeliveryFields(
     ...(deliverOnlyDeduped ? { deliverOnlyDeduped: true as const } : {}),
     ...(ownsRunChat !== undefined ? { ownsRunChat } : {}),
     ...(deleteChatAfterRun !== undefined ? { deleteChatAfterRun } : {}),
+    ...(launchHadDelivery !== undefined ? { launchHadDelivery } : {}),
     ...(result.setupSkippedReason === 'setup-changed'
       ? {
           setupSkippedReason: result.setupSkippedReason,

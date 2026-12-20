@@ -20,7 +20,7 @@ import type {
   AutomationRunOutputSnapshot
 } from '../../shared/automations/history/automation-run'
 import type { Bot } from '../../shared/bot-types'
-import type { BotHomeOf } from '../../shared/bots/bot-home-of'
+import { botHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
 import {
   CONNECTOR_CLIENT_LIMITS,
@@ -45,8 +45,8 @@ export type BotDeliverOnlyDependencies = {
   deliverToHomeChat(
     bot: Bot,
     home: BotHomeOf,
-    input: { id: string; text: string; label: string }
-  ): Promise<{ deduped: boolean }>
+    input: { id: string; text: string; label: string; isOpen?: () => boolean }
+  ): Promise<{ deduped: boolean; aborted?: boolean }>
   homeOf(bot: Bot, target: AutomationBotTarget | undefined): BotHomeOf
   postAsBot(
     bot: Bot,
@@ -62,6 +62,7 @@ export type BotDeliverOnlyRequest = {
   run: Pick<AutomationRun, 'id' | 'createdAt' | 'dispatchedAt'>
   bot: Bot
   precheckResult: AutomationPrecheckResult
+  isOpen?: () => boolean
 }
 
 export type BotDeliverOnlyOutcome =
@@ -80,10 +81,15 @@ export type BotDeliverOnlyOutcome =
 
 function fixedDestinationKey(
   resultsTo: AutomationBotTarget['resultsTo'],
-  bot?: Pick<Bot, 'id' | 'chatSessionId'>
+  bot?: Pick<Bot, 'id' | 'chatSessionId' | 'shares'>,
+  home: BotHomeOf = 'owner'
 ): string {
   if (resultsTo === 'chat') {
-    return bot ? `chat:${bot.id}:${bot.chatSessionId ?? ''}` : 'chat'
+    if (!bot) {
+      return 'chat'
+    }
+    const homeKey = home === 'owner' ? 'owner' : `teammate:${home.accountId}`
+    return `chat:${bot.id}:${homeKey}:${botHome(bot, home) ?? ''}`
   }
   if (typeof resultsTo === 'string') {
     return bot ? `${resultsTo}:${bot.id}` : resultsTo
@@ -97,10 +103,11 @@ function fixedDestinationKey(
 export function deliverOnlyContentHash(
   resultsTo: AutomationBotTarget['resultsTo'],
   text: string,
-  bot?: Pick<Bot, 'id' | 'chatSessionId'>
+  bot?: Pick<Bot, 'id' | 'chatSessionId' | 'shares'>,
+  home: BotHomeOf = 'owner'
 ): string {
   return createHash('sha256')
-    .update(`${fixedDestinationKey(resultsTo, bot)}\0${text}`)
+    .update(`${fixedDestinationKey(resultsTo, bot, home)}\0${text}`)
     .digest('hex')
 }
 
@@ -133,11 +140,16 @@ export async function executeDeliverOnlyAutomation(
     return fail(validationError)
   }
   const now = deps.now?.() ?? Date.now()
+  const maxLength = effectiveDeliverOnlyMaxLength(config)
+  if (precheckResult.stdoutTruncated) {
+    return fail(
+      `Deliver-only precheck output was truncated and exceeds the maximum length (${maxLength} characters).`
+    )
+  }
   const text = sanitizeDeliverOnlyText(precheckResult.stdout)
   if (!text) {
     return { outcome: 'completed', outputSnapshot: null, deduped: false, deliverOnlyHash: null }
   }
-  const maxLength = effectiveDeliverOnlyMaxLength(config)
   if (text.length > maxLength) {
     return fail(
       `Deliver-only message length (${text.length}) exceeds limit (${maxLength} characters).`
@@ -145,7 +157,8 @@ export async function executeDeliverOnlyAutomation(
   }
   const maxPerHour = effectiveDeliverOnlyMaxPerHour(config)
   const history = deps.listRuns(automation.id)
-  const deliveryHash = deliverOnlyContentHash(target.resultsTo, text, bot)
+  const home = deps.homeOf(bot, target)
+  const deliveryHash = deliverOnlyContentHash(target.resultsTo, text, bot, home)
   const dedupCutoff = now - DELIVER_ONLY_DEDUP_WINDOW_MS
   const duplicate = history.find(
     (entry) =>
@@ -188,11 +201,15 @@ export async function executeDeliverOnlyAutomation(
 
   if (resultsTo === 'chat') {
     try {
-      const delivered = await deps.deliverToHomeChat(bot, deps.homeOf(bot, target), {
+      const delivered = await deps.deliverToHomeChat(bot, home, {
         id: postId,
         text,
-        label: automation.name
+        label: automation.name,
+        isOpen: request.isOpen
       })
+      if (delivered.aborted) {
+        return fail('Automation dispatch was cancelled before delivery.')
+      }
       return {
         outcome: 'completed',
         outputSnapshot,
@@ -269,7 +286,13 @@ export function runtimeBotDeliverOnlyDependencies(
     listRuns: (automationId) => runtime.listAutomationRuns(automationId),
     deliverToHomeChat: async (bot, home, input) => {
       const host = await requireStructuredHost(runtime)
+      if (input.isOpen && !input.isOpen()) {
+        return { deduped: false, aborted: true }
+      }
       const sessionId = await chats.ensure(bot.id, home)
+      if (input.isOpen && !input.isOpen()) {
+        return { deduped: false, aborted: true }
+      }
       const result = await writeStructuredAgentSessionSilentNotice(host, sessionId, {
         id: input.id,
         role: 'bot',

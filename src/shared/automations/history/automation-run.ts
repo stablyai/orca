@@ -200,6 +200,8 @@ export type AutomationRun = {
   ownsRunChat?: boolean
   /** Launch-time ephemeral deletion flag, preserved across edits and restart recovery (#46357). */
   deleteChatAfterRun?: boolean
+  /** Whether the run was launched with a delivery destination (`resultsTo !== 'none'`), so recovery never deletes a chat whose delivery was skipped by a mid-flight edit. */
+  launchHadDelivery?: boolean
 }
 
 export type AutomationRunSetupSkippedReason = 'setup-changed'
@@ -253,6 +255,7 @@ export type AutomationDispatchResult = Pick<
   deliverOnlyDeduped?: true
   ownsRunChat?: boolean
   deleteChatAfterRun?: boolean
+  launchHadDelivery?: boolean
 }
 
 /** Merge durable pre-start failure flags onto a run update; late results never flip a cancelled run to retryable. */

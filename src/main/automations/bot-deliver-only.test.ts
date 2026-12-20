@@ -277,6 +277,115 @@ describe('deliver-only bot automations (#70732) and hidden runs (#46357)', () =>
       deliverOnlyContentHash('chat', 'Same text', otherBot)
     )
 
+    // Teammate Home Chat reset produces a distinct dedup hash so the new Home Chat receives its first notice.
+    const teammateBefore = makeTestBot({
+      id: 'bot-shared',
+      name: 'SharedBot',
+      chatSessionId: 'owner-home',
+      shares: [
+        {
+          kind: 'account',
+          shareId: 'share-1',
+          accountId: 'acc-teammate',
+          name: 'Alex',
+          email: 'alex@example.com',
+          addedAt: 1_700_000_000_000,
+          homeSessionId: 'teammate-home-v1'
+        }
+      ]
+    })
+    const teammateAfter = makeTestBot({
+      id: 'bot-shared',
+      name: 'SharedBot',
+      chatSessionId: 'owner-home',
+      shares: [
+        {
+          kind: 'account',
+          shareId: 'share-1',
+          accountId: 'acc-teammate',
+          name: 'Alex',
+          email: 'alex@example.com',
+          addedAt: 1_700_000_000_000,
+          homeSessionId: 'teammate-home-v2'
+        }
+      ]
+    })
+    expect(
+      deliverOnlyContentHash('chat', 'Same text', teammateBefore, { accountId: 'acc-teammate' })
+    ).not.toBe(
+      deliverOnlyContentHash('chat', 'Same text', teammateAfter, { accountId: 'acc-teammate' })
+    )
+
+    // Truncated precheck stdout is rejected without agent fallback so tail-only output is never posted.
+    const truncated = await executeDeliverOnlyAutomation(
+      {
+        listRuns: () => [],
+        deliverToHomeChat: async () => ({ deduped: false }),
+        homeOf: () => 'owner',
+        postAsBot: async () => {
+          throw new Error('truncated stdout must not post')
+        },
+        cloudSignedOut: () => false
+      },
+      {
+        automation: makeAutomation({
+          bot: {
+            botId: testBot.id,
+            runsIn: 'new',
+            resultsTo: { channel: 'C0EXAMPLE' },
+            deliverOnly: { enabled: true, fallbackToAgent: true }
+          }
+        }),
+        run: makeRun('run-trunc'),
+        bot: testBot,
+        precheckResult: { ...makePrecheck('truncated tail'), stdoutTruncated: true }
+      }
+    )
+    expect(truncated).toEqual({
+      outcome: 'failed',
+      error:
+        'Deliver-only precheck output was truncated and exceeds the maximum length (4000 characters).',
+      allowFallback: false,
+      outputSnapshot: null
+    })
+
+    // Closing the launch gate during async home-chat setup aborts delivery without writing a notice.
+    let gateOpen = true
+    const aborted = await executeDeliverOnlyAutomation(
+      {
+        listRuns: () => [],
+        deliverToHomeChat: async (_bot, _home, input) => {
+          gateOpen = false
+          return input.isOpen && !input.isOpen()
+            ? { deduped: false, aborted: true }
+            : { deduped: false }
+        },
+        homeOf: () => 'owner',
+        postAsBot: async () => ({ ok: true, value: undefined }),
+        cloudSignedOut: () => false
+      },
+      {
+        automation: makeAutomation({
+          bot: {
+            botId: testBot.id,
+            runsIn: 'new',
+            resultsTo: 'chat',
+            deliverOnly: { enabled: true }
+          }
+        }),
+        run: makeRun('run-aborted'),
+        bot: testBot,
+        precheckResult: makePrecheck('Should abort'),
+        isOpen: () => gateOpen
+      }
+    )
+    expect(aborted).toEqual({
+      outcome: 'failed',
+      error: 'Automation dispatch was cancelled before delivery.',
+      allowFallback: false,
+      outputSnapshot: null
+    })
+
     const posted: unknown[] = []
     let agentCalls = 0
     const eventRun = makeRun('run-event-1', { trigger: 'event' })

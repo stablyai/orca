@@ -146,11 +146,15 @@ export function classifyTurnOrigin(
       }
     }
   }
-  const personSend =
+  const userSubmitted =
     submission !== undefined &&
-    submission.queuedMessageId === undefined &&
     (submission.source?.kind === 'user' ||
       (submission.source === undefined && submission.origin === 'client'))
+  const personSend =
+    userSubmitted &&
+    (submission.queuedMessageId === undefined ||
+      body.typedBy?.by === 'host' ||
+      body.typedBy?.by === 'device')
   if (personSend) {
     if (body.typedBy?.by === 'host') {
       return {
@@ -262,8 +266,8 @@ export async function recordSessionTurnOrigin(input: {
       await rename(tmpPath, targetPath)
     } catch {
       await rm(tmpPath, { force: true }).catch(() => undefined)
-      // Invalidate any prior turn's file so hooks never read a stale origin as active.
-      await rm(targetPath, { force: true }).catch(() => undefined)
+      // Invalidate any prior turn's file; propagate if removal fails so hooks never read a stale origin.
+      await rm(targetPath, { force: true })
     }
   }
   return attestation

@@ -40,15 +40,15 @@ export function resolveReattachedBotRunDeliveryTarget(
   linkStore?: ExternalConversationLinkStore
 ): ReattachedBotRunDeliveryTarget {
   const runsIn = automation.bot?.runsIn ?? 'new'
-  const ownsNew =
-    run.ownsRunChat !== undefined ? run.ownsRunChat : isNewBotAutomationConversation(runsIn)
+  const newMode = isNewBotAutomationConversation(runsIn)
+  const ownsConversation = run.ownsRunChat !== undefined ? run.ownsRunChat : newMode
   const saved = automation.bot?.resultsTo ?? 'chat'
   if (saved !== 'thread') {
-    return { runsIn, resultsTo: saved, ownsConversation: ownsNew }
+    return { runsIn, resultsTo: saved, ownsConversation }
   }
   const { event } = run
   if (run.trigger !== 'event') {
-    return { runsIn, resultsTo: 'none', ownsConversation: ownsNew }
+    return { runsIn, resultsTo: 'none', ownsConversation }
   }
   if (runsIn === 'chat' && event?.conversation) {
     return {
@@ -59,7 +59,7 @@ export function resolveReattachedBotRunDeliveryTarget(
     }
   }
   if (
-    ownsNew &&
+    newMode &&
     event?.conversation &&
     event.threadOwner &&
     linkStore &&
@@ -76,7 +76,7 @@ export function resolveReattachedBotRunDeliveryTarget(
     return {
       runsIn,
       resultsTo: { linearIssue: event.subject },
-      ownsConversation: ownsNew
+      ownsConversation
     }
   }
   const linked =
@@ -86,7 +86,7 @@ export function resolveReattachedBotRunDeliveryTarget(
   return {
     runsIn,
     resultsTo: linked ? 'thread' : 'none',
-    ownsConversation: ownsNew
+    ownsConversation
   }
 }
 
@@ -156,6 +156,8 @@ export async function observeBotAutomationRun(
   const results = runtimeBotRunResults(runtime)
   const turns = await results.watch()
   const sessions = runtimeBotAutomationSessions(runtime)
+  const skippedLaunchDelivery =
+    run.launchHadDelivery === true && deliveryTarget.resultsTo === 'none'
   return watchAndDeliverBotRun({
     turns,
     send,
@@ -165,7 +167,7 @@ export async function observeBotAutomationRun(
     run,
     bot,
     ...deliveryTarget,
-    deleteChatAfterRun: run.deleteChatAfterRun === true,
+    deleteChatAfterRun: run.deleteChatAfterRun === true && !skippedLaunchDelivery,
     signal
   })
 }

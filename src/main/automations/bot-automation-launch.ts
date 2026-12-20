@@ -225,6 +225,7 @@ export function createBotAutomationDispatcher(
         chatSessionId: send.sessionId,
         ownsRunChat: ownsConversation,
         deleteChatAfterRun,
+        launchHadDelivery: resultsTo !== 'none',
         // Started once the run takes it, so a send refused after admission ends the run one way.
         get completion() {
           handedOff = true

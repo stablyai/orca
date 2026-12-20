@@ -80,7 +80,8 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
         automation: request.automation,
         run: request.run,
         bot: request.target.bot,
-        precheckResult: request.precheckResult
+        precheckResult: request.precheckResult,
+        isOpen: request.gate?.open
       }),
     onRunRefused: runtimeBotRunRefusals(runtime),
     onRunNotLaunched: runtimeBotRunsNotLaunched(runtime)

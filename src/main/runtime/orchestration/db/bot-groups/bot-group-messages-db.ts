@@ -74,12 +74,16 @@ export function listBotGroupRoomMessages(
   groupId: string,
   threadId: string | undefined,
   limit = 40,
-  beforeSequence = Number.MAX_SAFE_INTEGER
+  beforeSequence = Number.MAX_SAFE_INTEGER,
+  excludeNotices = false
 ): BotGroupMessage[] {
+  const noticeFilter = excludeNotices
+    ? "AND coalesce(json_extract(record, '$.author.kind'), '') != 'notice'"
+    : ''
   return this.db
     .prepare(
       `SELECT sequence, record FROM bot_group_messages WHERE group_id = ? AND sequence < ?
-         AND coalesce(json_extract(record, '$.threadId'), '') = ? ORDER BY sequence DESC LIMIT ?`
+         AND coalesce(json_extract(record, '$.threadId'), '') = ? ${noticeFilter} ORDER BY sequence DESC LIMIT ?`
     )
     .all(groupId, beforeSequence, threadId ?? '', limit)
     .toReversed()

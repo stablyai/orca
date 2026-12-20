@@ -195,9 +195,16 @@ export class BotGroupStore {
     groupId: string,
     threadId: string | undefined,
     limit = 40,
-    beforeSequence = Number.MAX_SAFE_INTEGER
+    beforeSequence = Number.MAX_SAFE_INTEGER,
+    excludeNotices = false
   ): BotGroupMessage[] {
-    return this.backend.listBotGroupRoomMessages(groupId, threadId, limit, beforeSequence)
+    return this.backend.listBotGroupRoomMessages(
+      groupId,
+      threadId,
+      limit,
+      beforeSequence,
+      excludeNotices
+    )
   }
 
   get roomReplies(): Pick<BotGroupStoreBackend, keyof typeof botGroupReplyDbMethods> {

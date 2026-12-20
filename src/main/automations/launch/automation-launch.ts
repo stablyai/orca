@@ -38,6 +38,7 @@ export type AutomationLaunch = {
   setupSkippedContent?: AutomationDispatchResult['setupSkippedContent']
   ownsRunChat?: boolean
   deleteChatAfterRun?: boolean
+  launchHadDelivery?: boolean
   completion?: Promise<
     {
       status: 'completed' | 'dispatch_failed'

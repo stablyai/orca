@@ -24,7 +24,10 @@ import {
 import { parseWslDistroHold } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { AwakeDeadlineError, withinAwakeDeadline } from '../../power/awake-deadline'
 import { dispatchStep, precheckStep, type AutomationLaunchStep } from './automation-launch-steps'
-import { createAutomationLaunchGate } from '../launch/automation-launch-gate'
+import {
+  createAutomationLaunchGate,
+  type AutomationLaunchGate
+} from '../launch/automation-launch-gate'
 import type { TrackRunCompletion } from '../run-history/run-writer'
 import type { BotDeliverOnlyOutcome } from '../bot-deliver-only'
 
@@ -55,6 +58,7 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
     run: AutomationRun
     target: Target
     precheckResult: AutomationPrecheckResult
+    gate?: AutomationLaunchGate
   }) => Promise<BotDeliverOnlyOutcome>
 }
 
@@ -127,7 +131,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       }).run
     }
     const deliveredAt = Date.now()
-    const outcome = await ctx.deliverOnly({ automation, run, target, precheckResult })
+    const outcome = await ctx.deliverOnly({ automation, run, target, precheckResult, gate })
     if (outcome.outcome === 'completed') {
       return ctx.transition({
         status: 'completed',
@@ -239,6 +243,9 @@ export async function runAutomationLaunch<Target extends RunTarget>(
     ...(launch.ownsRunChat !== undefined ? { ownsRunChat: launch.ownsRunChat } : {}),
     ...(launch.deleteChatAfterRun !== undefined
       ? { deleteChatAfterRun: launch.deleteChatAfterRun }
+      : {}),
+    ...(launch.launchHadDelivery !== undefined
+      ? { launchHadDelivery: launch.launchHadDelivery }
       : {}),
     error: null
   })

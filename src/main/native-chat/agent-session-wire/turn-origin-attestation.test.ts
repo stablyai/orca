@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { chmod, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -135,6 +135,32 @@ describe('verifiable turn origin attestation', () => {
       sender: { kind: 'orca', verified: false }
     })
 
+    // Owner-authored queued send preserves host attribution as human; unattributed or agent queued sends do not.
+    expect(
+      classifyTurnOrigin(baseMessage({ typedBy: { by: 'host' } }), {
+        ...userSubmission,
+        queuedMessageId: 'q-owner-1'
+      })
+    ).toEqual({
+      origin: 'human',
+      sender: { kind: 'owner', verified: true }
+    })
+    expect(
+      classifyTurnOrigin(baseMessage({ typedBy: { by: 'agent' } }), {
+        ...userSubmission,
+        queuedMessageId: 'q-agent-1'
+      })
+    ).toEqual({
+      origin: 'bot',
+      sender: { kind: 'bot', verified: false }
+    })
+    expect(
+      classifyTurnOrigin(baseMessage(), { ...userSubmission, queuedMessageId: 'q-unattributed' })
+    ).toEqual({
+      origin: 'automation',
+      sender: { kind: 'orca', verified: false }
+    })
+
     // Missing person submission fails closed to automation.
     expect(classifyTurnOrigin(baseMessage(), undefined)).toEqual({
       origin: 'automation',
@@ -176,6 +202,26 @@ describe('verifiable turn origin attestation', () => {
         payload: { ...attestation.payload, origin: 'human' as const }
       }
       expect(verifyTurnOriginAttestation(forged, getHostTurnOriginPublicKey()).valid).toBe(false)
+
+      // If writing the next attestation fails and removing the prior file also fails, propagate the error.
+      if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+        const originsDir = join(dir, 'turn-origins')
+        await chmod(originsDir, 0o500)
+        try {
+          await expect(
+            recordSessionTurnOrigin({
+              sessionId: 'orca_session_id:test-origin-1',
+              clientMessageId: 'msg-2',
+              body: baseMessage({ typedBy: { by: 'host' } }),
+              submission: userSubmission,
+              userDataPath: dir,
+              now: 1_700_000_000_001
+            })
+          ).rejects.toThrow()
+        } finally {
+          await chmod(originsDir, 0o700)
+        }
+      }
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
