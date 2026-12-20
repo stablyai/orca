@@ -8,6 +8,7 @@ import { createCentralClaimService, createCentralMemberService, startPeriodicSyn
 import { createDispatcher } from './dispatcher'
 import { createDoctor } from './doctor'
 import { createDoctorAgent } from './doctor/agents'
+import { createDoctorSettings } from './doctor/settings'
 import { createGoalService } from './goals'
 import { createAuthenticator, createMachineService } from './machines'
 import { createReconciler } from './reconciler'
@@ -48,6 +49,7 @@ export function createEngine(
   context.approvals = createApprovalService(context)
   context.budget = createBudgetService(context)
   context.goals = createGoalService(context)
+  context.doctor = createDoctorSettings(context)
   context.dispatcher = createDispatcher(context)
   const recovery = createRecovery(context)
   context.recovery = recovery
