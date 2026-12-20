@@ -1,9 +1,13 @@
+import { useState } from 'react'
 import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { ProjectMembersSection } from './ProjectMembersSection'
 import { ProjectEnvVarsSection } from './ProjectEnvVarsSection'
-import { ProjectSecretConnectorsSection } from './ProjectSecretConnectorsSection'
+import {
+  ProjectSecretConnectorsSection,
+  type SecretProviderDialogKind
+} from './ProjectSecretConnectorsSection'
 import { ProjectSecretsSection } from './ProjectSecretsSection'
 
 type ProjectConfigurationSectionsProps = {
@@ -24,6 +28,7 @@ export function ProjectConfigurationSections({
   updateProject,
   forceVisible = false
 }: ProjectConfigurationSectionsProps): React.JSX.Element | null {
+  const [openProvider, setOpenProvider] = useState<SecretProviderDialogKind>(null)
   if (!project || !updateProject) {
     return null
   }
@@ -41,11 +46,14 @@ export function ProjectConfigurationSections({
         forceVisible={forceVisible}
       />
       <ProjectSecretConnectorsSection
+        openProvider={openProvider}
+        onOpenProviderChange={setOpenProvider}
         project={project}
         updateProject={updateProject}
-        forceVisible={forceVisible}
+        forceVisible={forceVisible || openProvider !== null}
       />
       <ProjectSecretsSection
+        onRequestProviderSetup={setOpenProvider}
         project={project}
         yamlHooks={yamlHooks}
         updateProject={updateProject}

@@ -31,13 +31,13 @@ export const requestProtectedCommand: CommandHandler = async ({ client, flags, j
   }
   if (!json) {
     console.error(
-      'Waiting for approval in Project Settings → Secrets → Review command on the selected host.'
+      'Waiting for approval in Project Settings → Secrets → Review command in the Orca desktop app on the execution host.'
     )
   }
   const response = await client.call<ProtectedCommandResult>(
     'project.requestProtectedCommand',
     params,
-    { timeoutMs: 180_000 }
+    { timeoutMs: 210_000 }
   )
   printResult(response, json, (result) => JSON.stringify(result, null, 2))
 }

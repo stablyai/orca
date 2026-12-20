@@ -38,7 +38,7 @@ export const ProtectedCommandAnswer = lazyZodSchema(() =>
       .string()
       .min(1)
       .max(16_384)
-      .refine((value) => !value.includes('\0'))
+      .regex(/^[^\0\r\n]+$/)
       .optional()
   })
 )

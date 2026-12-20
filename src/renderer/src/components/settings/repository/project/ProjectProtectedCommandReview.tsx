@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
-  parseExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { PendingProtectedCommand } from '../../../../../../shared/rpc-contract/projects/protected-command-params'
-import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { getProjectCloneCheckTarget } from '@/store/projects/project-host-routing'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import {
@@ -22,8 +21,7 @@ import { DialogCancel } from '../../../ui/dialog-parts'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 
-type Review = { command: PendingProtectedCommand; remainingMs: number } | { command: null }
-type Selection = { command: PendingProtectedCommand; revision?: number; deadline: number }
+type Review = { command: PendingProtectedCommand | null }
 
 export function ProjectProtectedCommandReview({
   projectId,
@@ -36,14 +34,10 @@ export function ProjectProtectedCommandReview({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const input = useRef<HTMLInputElement>(null)
-  const [selection, setSelection] = useState<Selection | null>(null)
+  const [command, setCommand] = useState<PendingProtectedCommand | null>(null)
   const [busy, setBusy] = useState(false)
-  const target = getProjectCloneCheckTarget(hostId)
-  const parsed = parseExecutionHostId(hostId)
-  const command = selection?.command
-
   useEffect(() => {
-    if (!selection) {
+    if (!command) {
       return
     }
     const timeout = window.setTimeout(
@@ -51,57 +45,39 @@ export function ProjectProtectedCommandReview({
         if (input.current) {
           input.current.value = ''
         }
-        setSelection(null)
+        setCommand(null)
         toast.error(t('settings.project.secrets.commandExpired', 'Protected command expired.'))
       },
-      Math.max(0, selection.deadline - Date.now())
+      Math.max(0, command.expiresAt - Date.now())
     )
     return () => window.clearTimeout(timeout)
-  }, [selection, t])
+  }, [command, t])
 
-  if (!target || !parsed || parsed.kind === 'ssh') {
+  if (hostId !== LOCAL_EXECUTION_HOST_ID || isWebClientLocation()) {
     return null
   }
 
   const review = async (): Promise<void> => {
-    const revision =
-      target.kind === 'environment'
-        ? getRuntimeEnvironmentRevision(target.environmentId)
-        : undefined
-    if (target.kind === 'environment' && !revision) {
-      toast.error(
-        t(
-          'settings.project.secrets.reviewFailed',
-          'Cannot review commands. Check the selected host and update Orca on both devices.'
-        )
-      )
-      return
-    }
     setBusy(true)
-    const start = Date.now()
     try {
       const result = await callRuntimeRpc<Review>(
-        target,
+        { kind: 'local' },
         'project.reviewProtectedCommand',
         { projectId },
-        { expectedEnvironmentPairingRevision: revision, timeoutMs: 10000 }
+        { timeoutMs: 10000 }
       )
       if (!result.command) {
         toast.info(
           t('settings.project.secrets.noCommand', 'No protected command is waiting on this host.')
         )
       } else if (result.command.projectId === projectId) {
-        setSelection({
-          command: result.command,
-          revision,
-          deadline: start + Math.min(result.remainingMs, 120000)
-        })
+        setCommand(result.command)
       }
     } catch {
       toast.error(
         t(
           'settings.project.secrets.reviewFailed',
-          'Cannot review commands. Check the selected host and update Orca on both devices.'
+          'Open the Orca desktop app on the execution host to review this command.'
         )
       )
     }
@@ -109,7 +85,7 @@ export function ProjectProtectedCommandReview({
   }
 
   const answer = async (approve: boolean): Promise<void> => {
-    if (!selection || !command || busy) {
+    if (!command || busy) {
       return
     }
     if (approve && input.current && !input.current.reportValidity()) {
@@ -119,15 +95,11 @@ export function ProjectProtectedCommandReview({
     if (input.current) {
       input.current.value = ''
     }
-    setSelection(null)
-    if (Date.now() >= selection.deadline) {
-      toast.error(t('settings.project.secrets.commandExpired', 'Protected command expired.'))
-      return
-    }
+    setCommand(null)
     setBusy(true)
     try {
       await callRuntimeRpc(
-        target,
+        { kind: 'local' },
         'project.answerProtectedCommand',
         {
           projectId,
@@ -136,11 +108,7 @@ export function ProjectProtectedCommandReview({
           approve,
           ...(temporary !== undefined ? { temporary } : {})
         },
-        {
-          timeoutMs: 10000,
-          expectedEnvironmentPairingRevision: selection.revision,
-          expectedEnvironmentRuntimeId: command.runtimeId
-        }
+        { timeoutMs: 10000 }
       )
       toast.success(
         approve
@@ -225,12 +193,33 @@ export function ProjectProtectedCommandReview({
                   spellCheck={false}
                   required
                   maxLength={16384}
+                  onDrop={(event) => event.preventDefault()}
+                  onPaste={(event) => {
+                    const text = event.clipboardData.getData('text/plain')
+                    const field = event.currentTarget
+                    if (
+                      /[\r\n\0]/.test(text) ||
+                      text.length +
+                        field.value.length -
+                        ((field.selectionEnd ?? 0) - (field.selectionStart ?? 0)) >
+                        field.maxLength
+                    ) {
+                      event.preventDefault()
+                      field.value = ''
+                      toast.error(
+                        t(
+                          'settings.project.secrets.invalidTemporary',
+                          'Use a single line of up to 16,384 characters.'
+                        )
+                      )
+                    }
+                  }}
                   aria-describedby="temporary-secret-help"
                 />
                 <p id="temporary-secret-help" className="text-xs text-muted-foreground">
                   {t(
                     'settings.project.secrets.temporaryHelp',
-                    'Sent once to this host on approval. The request expires after two minutes. Orca does not save the credential.'
+                    'Enter a single line. Approval sends it once to this host. The request expires after two minutes. Orca does not save the credential.'
                   )}
                 </p>
               </div>

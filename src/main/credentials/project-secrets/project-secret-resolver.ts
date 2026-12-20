@@ -98,6 +98,7 @@ export class ProjectSecretResolver {
     bindings: readonly HostProjectSecretBinding[]
     /** Execution stage filter: 'build' excludes runtime-only secrets so snapshots never bake them. */
     stage?: 'build' | 'runtime' | 'all'
+    protonPassEnabled?: () => boolean
     cacheSalt?: string
     fresh?: boolean
   }): Promise<ProjectSecretReadinessResult> {
@@ -122,7 +123,8 @@ export class ProjectSecretResolver {
     const cacheKey = `${args.projectId}\u0000${stage}\u0000${args.cacheSalt ?? ''}\u0000${sources}`
     const startGeneration = this.generationFor(args.projectId)
     const run = async (): Promise<ProjectSecretReadinessResult> => {
-      const result = await this.resolveUncached(bindingByName, activeDeclarations)
+      const enabled = args.protonPassEnabled
+      const result = await this.resolveUncached(bindingByName, activeDeclarations, enabled)
       // Never cache failures so recovering auth (e.g. `aws sso login` / `op signin`) works immediately,
       // and never re-seed the cache if `invalidate()` ran while this resolve was in flight.
       if (
@@ -154,7 +156,8 @@ export class ProjectSecretResolver {
 
   private async resolveUncached(
     bindingByName: ReadonlyMap<string, HostProjectSecretBinding>,
-    activeDeclarations: readonly ProjectSecretDeclaration[]
+    activeDeclarations: readonly ProjectSecretDeclaration[],
+    protonPassEnabled?: () => boolean
   ): Promise<ProjectSecretReadinessResult> {
     const entries: ProjectSecretCheckEntry[] = []
     const resolvedEnv: Record<string, string> = {}
@@ -313,7 +316,8 @@ export class ProjectSecretResolver {
       )
     }
     if (protonQueries.length > 0) {
-      collectBatch('proton-pass', protonQueries, await resolveProtonPassBatch(protonQueries))
+      const batch = await resolveProtonPassBatch(protonQueries, protonPassEnabled)
+      collectBatch('proton-pass', protonQueries, batch)
     }
 
     const ready = entries.every((entry) => entry.status === 'resolved' || !entry.required)

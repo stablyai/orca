@@ -22,23 +22,20 @@ const command = {
     'console.log(process.env.TEST_TOKEN);console.error(process.env.TEST_TOKEN);process.exitCode=7'
   ]
 }
-function setup(paired = false) {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only project membership and runtime identity are read.
+function setup(paired = false, desktopLive = () => true, protonPass = false) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal execution host with synthetic projects and desktop state.
   const runtime = {
     getRuntimeId: () => 'host',
-    listProjects: () => [{ id: 'demo' }]
+    isAuthoritativeWindowLive: desktopLive,
+    listProjects: () => [
+      { id: 'demo', config: { secretConnectors: { protonPass: { enabled: protonPass } } } }
+    ]
   } as unknown as OrcaRuntimeService
-  const owner: RpcContext = paired
-    ? {
-        runtime,
-        caller: { kind: 'paired-device', deviceId: 'desktop' },
-        callerScope: { kind: 'runtime-paired', grants: [] },
-        clientCapabilities: [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
-      }
-    : { runtime, caller: { kind: 'desktop' }, callerScope: { kind: 'owner' } }
+  const owner: RpcContext = { runtime, caller: { kind: 'desktop' }, callerScope: { kind: 'owner' } }
   const control = new AbortController()
   const agent: RpcContext = {
-    ...owner,
+    runtime,
+    callerScope: paired ? { kind: 'runtime-paired', grants: [] } : { kind: 'owner' },
     signal: control.signal,
     caller: paired
       ? { kind: 'paired-device', deviceId: 'agent', agent: true }
@@ -69,7 +66,19 @@ it.each([false, true])(
   async (paired) => {
     const { owner, agent, start } = setup(paired)
     const { result, decision } = await start()
-    expect(() => answer.handler(decision, agent)).toThrow()
+    const pairedDesktop: RpcContext = {
+      runtime: owner.runtime,
+      caller: { kind: 'paired-device', deviceId: 'desktop' },
+      callerScope: { kind: 'runtime-paired', grants: [] },
+      clientCapabilities: [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
+    }
+    for (const caller of [agent, pairedDesktop]) {
+      expect(() => review.handler({ projectId: 'demo' }, caller)).toThrow()
+      expect(() => answer.handler(decision, caller)).toThrow()
+    }
+    expect(
+      ProtectedCommandAnswer.safeParse({ ...decision, temporary: 'first\nsecond' }).success
+    ).toBe(false)
     expect(() =>
       answer.handler(decision, { ...owner, plugin: { key: 'test', name: 'test' } })
     ).toThrow()
@@ -82,6 +91,22 @@ it.each([false, true])(
     expect(await result).toEqual({ code: 7, stdout: '[redacted]\n', stderr: '[redacted]\n' })
   }
 )
+
+it('uses only the execution host’s connector and pending request for a paired CLI', async () => {
+  const local = setup(false, () => true, false)
+  const remote = setup(true, () => true, true)
+  const params = { ...command, source: 'pass://Team/Demo/token' }
+  await expect(request.handler(params, local.agent)).rejects.toThrow('enable Proton Pass')
+  const waiting = request.handler(params, remote.agent)
+  const key = { projectId: 'demo' }
+  expect(await review.handler(key, local.owner)).toEqual({ command: null })
+  const { command: pending } = await review.handler(key, remote.owner)
+  expect(pending?.source).toBe('pass://Team/Demo/token')
+  const decision = { ...key, runtimeId: 'host', requestId: pending!.requestId, approve: false }
+  expect(() => answer.handler(decision, local.owner)).toThrow()
+  answer.handler(decision, remote.owner)
+  await expect(waiting).rejects.toThrow('declined')
+})
 
 it('retires unanswered requests on decline, client cancellation and expiry', async () => {
   const { start, owner, control } = setup()
@@ -104,3 +129,19 @@ it('retires unanswered requests on decline, client cancellation and expiry', asy
     vi.useRealTimers()
   }
 })
+
+it.each([false, true])(
+  'refuses a missing desktop before request and on loss before approval (paired=%s)',
+  async (paired) => {
+    let live = false
+    const { agent, owner, start } = setup(paired, () => live)
+    await expect(request.handler(command, agent)).rejects.toThrow('desktop')
+    live = true
+    const { result, decision } = await start()
+    live = false
+    expect(() => answer.handler(decision, owner)).toThrow('desktop')
+    await expect(result).rejects.toThrow('cancelled')
+    live = true
+    expect(() => answer.handler(decision, owner)).toThrow()
+  }
+)

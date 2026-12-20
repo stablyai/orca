@@ -13,6 +13,7 @@ import {
   type HostSecretBindingValue,
   type ProjectSecretBindingSummary,
   type SetProjectSecretBindingInput,
+  type ProjectSecretReadinessResult,
   type ProjectSecretCheckEntry
 } from '../../../shared/project/secrets/project-secret-types'
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
@@ -83,11 +84,18 @@ export class HostProjectSecretBindingStore {
         const record = parsed as Partial<PersistedSecretBindingsFile>
         const rawBindings = Array.isArray(record.bindings) ? record.bindings : []
         // Strip legacy plaintext hint fields from persisted host-vault bindings on read.
-        const bindings = rawBindings.map((entry) =>
-          entry.value.kind === 'host-vault'
-            ? { ...entry, value: { kind: 'host-vault' as const, sealedRef: entry.value.sealedRef } }
-            : entry
-        )
+        const bindings = rawBindings.map((entry): HostProjectSecretBinding => {
+          if (entry.value.kind !== 'host-vault') {
+            return entry
+          }
+          const { sealedRef } = entry.value
+          return {
+            ...entry,
+            value: isProtonPassReference(sealedRef)
+              ? { kind: 'proton-pass', reference: sealedRef }
+              : { kind: 'host-vault', sealedRef }
+          }
+        })
         return {
           version: 1,
           bindings: foldBitbucketSshBindings(bindings),
@@ -102,7 +110,16 @@ export class HostProjectSecretBindingStore {
   }
 
   private async writeFile(data: PersistedSecretBindingsFile): Promise<void> {
-    await writePrivateSecretStoreFile(this.getFilePath(), JSON.stringify(data, null, 2))
+    // Older v1 readers report a missing vault blob for pass:// refs and preserve them on write.
+    const bindings = data.bindings.map((entry) =>
+      entry.value.kind === 'proton-pass'
+        ? { ...entry, value: { kind: 'host-vault', sealedRef: entry.value.reference } }
+        : entry
+    )
+    await writePrivateSecretStoreFile(
+      this.getFilePath(),
+      JSON.stringify({ ...data, bindings }, null, 2)
+    )
   }
 
   async listSummaries(projectId: string): Promise<ProjectSecretBindingSummary[]> {
@@ -228,12 +245,9 @@ export class HostProjectSecretBindingStore {
     declarations: readonly ProjectSecretDeclaration[]
     connectors?: ProjectSecretConnectorsConfig
     stage?: 'build' | 'runtime' | 'all'
+    protonPassEnabled?: () => boolean
     fresh?: boolean
-  }): Promise<{
-    ready: boolean
-    resolvedEnv: Record<string, string>
-    entries: ProjectSecretCheckEntry[]
-  }> {
+  }): Promise<ProjectSecretReadinessResult> {
     if (args.declarations.length === 0) {
       return { ready: true, resolvedEnv: {}, entries: [] }
     }
@@ -280,15 +294,15 @@ export class HostProjectSecretBindingStore {
         }
         return entry
       })
-    const result = await this.resolver.resolve({
+    return this.resolver.resolve({
       projectId: args.projectId,
       declarations: args.declarations,
       bindings,
       stage: args.stage,
       cacheSalt: JSON.stringify(args.connectors ?? null),
+      protonPassEnabled: args.protonPassEnabled,
       fresh: args.fresh
     })
-    return { ready: result.ready, resolvedEnv: result.resolvedEnv, entries: result.entries }
   }
 
   /** Check secret readiness fail-closed; strips plaintext resolvedEnv before crossing IPC. */
@@ -296,6 +310,7 @@ export class HostProjectSecretBindingStore {
     projectId: string
     declarations: readonly ProjectSecretDeclaration[]
     connectors?: ProjectSecretConnectorsConfig
+    protonPassEnabled?: () => boolean
     fresh?: boolean
   }): Promise<ProjectSecretsReadinessSummary> {
     const result = await this.resolveEnv({ ...args, stage: 'all' })

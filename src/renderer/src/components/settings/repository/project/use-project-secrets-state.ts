@@ -167,13 +167,14 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
   }
 
   const clearReadinessFor = (name: string): void => {
+    readinessSeqRef.current += 1
     setReadinessState((prev) => {
       if (prev.key !== connectorsKey) {
         return { key: connectorsKey, byName: EMPTY_READINESS, checking: false }
       }
       const next = { ...prev.byName }
       delete next[name]
-      return { ...prev, byName: next }
+      return { ...prev, byName: next, checking: false }
     })
   }
 
@@ -229,9 +230,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       project &&
       latestConfig &&
       activeTarget?.isRemote &&
-      (input.kind === 'aws-secrets-manager' ||
-        input.kind === 'onepassword' ||
-        input.kind === 'proton-pass')
+      (input.kind === 'aws-secrets-manager' || input.kind === 'onepassword')
     ) {
       await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId)
     }

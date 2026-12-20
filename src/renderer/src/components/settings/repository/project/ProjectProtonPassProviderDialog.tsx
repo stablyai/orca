@@ -74,7 +74,7 @@ export function ProjectProtonPassProviderDialog({
           {enabled
             ? t(
                 'settings.project.connectors.protonDisconnect',
-                'Disconnecting stops future lookups. It keeps references and leaves running processes and CLI sessions unchanged.'
+                'Disconnect applies to the whole project on hosts that receive the update. Check any hosts named in a sync warning. Saved references, running processes and CLI sessions remain unchanged.'
               )
             : t(
                 'settings.project.connectors.protonSetup',

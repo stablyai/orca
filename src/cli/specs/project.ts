@@ -16,7 +16,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
       'orca project run-protected --project <id> --source <pass://vault/item/field|temporary> --variable <NAME> --cwd <absolute-path> --argv <json-array> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'project', 'source', 'variable', 'cwd', 'argv'],
     notes: [
-      'Open Project Settings → Secrets → Review command on the same host within two minutes. Only the desktop owner can approve. The command has 30 seconds to finish.',
+      'Open Project Settings → Secrets → Review command in the desktop app on the execution host within two minutes. Paired clients can request only. Headless hosts cannot approve. The command has 30 seconds to finish.',
       'Use --environment local or a paired runtime. Supply an absolute executable and arguments as a JSON array. Never put credentials in the command line.',
       'The trusted program and its children can read the field and contact other destinations. Only literal matches are redacted. Output exceeding 64 KiB per stream is withheld.'
     ],

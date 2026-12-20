@@ -22,9 +22,9 @@ type Pending = {
 const byRuntime = new WeakMap<RpcContext['runtime'], Map<string, Pending>>()
 
 function requirePerson(context: RpcContext): void {
-  if (!isConsentDesktop(context)) {
+  if (context.caller?.kind !== 'desktop' || !isConsentDesktop(context)) {
     throw new InvalidArgumentError(
-      'Only a person in the local or paired desktop app can review a protected command.'
+      'Review and approve on the execution host in the Orca desktop app.'
     )
   }
 }
@@ -48,9 +48,15 @@ export const PROTECTED_COMMAND_METHODS = [
         throw new InvalidArgumentError('Request a protected command from the Orca CLI.')
       }
       validateProtectedCommand(params)
+      if (!runtime.isAuthoritativeWindowLive(null)) {
+        throw new InvalidArgumentError(
+          'Open the Orca desktop app on the execution host before requesting a protected command.'
+        )
+      }
       const { projectId } = params
       const runtimeId = runtime.getRuntimeId()
       const stillAllowed = () =>
+        runtime.isAuthoritativeWindowLive(null) &&
         runtime.getRuntimeId() === runtimeId &&
         runtime
           .listProjects()
@@ -105,13 +111,14 @@ export const PROTECTED_COMMAND_METHODS = [
     handler: ({ projectId }, context) => {
       requirePerson(context)
       const entry = byRuntime.get(context.runtime)?.get(projectId)
-      if (!entry || entry.command.expiresAt <= Date.now()) {
+      if (
+        !context.runtime.isAuthoritativeWindowLive(null) ||
+        !entry ||
+        entry.command.expiresAt <= Date.now()
+      ) {
         return { command: null }
       }
-      return {
-        command: structuredClone(entry.command),
-        remainingMs: entry.command.expiresAt - Date.now()
-      }
+      return { command: structuredClone(entry.command) }
     }
   }),
   defineMethod({
@@ -130,6 +137,10 @@ export const PROTECTED_COMMAND_METHODS = [
         entry.command.expiresAt <= Date.now()
       ) {
         throw new InvalidArgumentError('This command is no longer pending on this host.')
+      }
+      if (answer.approve && !context.runtime.isAuthoritativeWindowLive(null)) {
+        entry.settle(null)
+        throw new InvalidArgumentError('The desktop on the execution host is no longer available.')
       }
       if (
         (answer.approve && entry.command.source === 'temporary') !==

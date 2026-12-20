@@ -161,6 +161,17 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     if (this.activeLongPolls >= this.longPollCap) {
       return 'long-poll capacity reached; retry with backoff'
     }
+    if (longPoll === 'protected-command') {
+      // Leave space for orchestration asks even when many projects await human decisions.
+      if (
+        this.activeAskLongPolls >= Math.ceil(this.askLongPollCap / 2) ||
+        this.activeAskLongPolls + this.activeBrowserHostLongPolls >=
+          Math.max(1, this.specializedLongPollCap - 1)
+      ) {
+        return 'Protected command capacity reached. Retry after a pending review finishes.'
+      }
+      longPoll = 'ask'
+    }
     if (
       (longPoll === 'ask' || longPoll === 'browser-host') &&
       this.activeAskLongPolls + this.activeBrowserHostLongPolls >= this.specializedLongPollCap
@@ -205,7 +216,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
       return
     }
     this.activeLongPolls = Math.max(0, this.activeLongPolls - 1)
-    if (longPoll === 'ask') {
+    if (longPoll === 'ask' || longPoll === 'protected-command') {
       this.activeAskLongPolls = Math.max(0, this.activeAskLongPolls - 1)
     } else if (longPoll === 'browser-host') {
       this.activeBrowserHostLongPolls = Math.max(0, this.activeBrowserHostLongPolls - 1)

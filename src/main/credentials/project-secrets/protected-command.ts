@@ -32,7 +32,8 @@ export async function runApprovedCommand(
   stillAllowed: () => boolean
 ): Promise<ProtectedCommandResult> {
   const { source, argv, cwd, variable } = command
-  const field = source === 'temporary' ? { value: temporary } : await readProtonPassField(source)
+  const field =
+    source === 'temporary' ? { value: temporary } : await readProtonPassField(source, signal)
   if ('error' in field) {
     throw new Error(field.error)
   }

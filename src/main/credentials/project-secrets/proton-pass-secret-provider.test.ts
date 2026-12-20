@@ -38,10 +38,19 @@ it('keeps only a field reference on disk and does not reuse values after a lock 
       store.setBinding({ ...input, reference: 'pass://Team/Service' }, connectors)
     ).rejects.toThrow('pass://')
     await store.setBinding(input, connectors)
-    expect(JSON.parse(await fs.readFile(file, 'utf8')).bindings[0].value).toEqual({
-      kind: 'proton-pass',
-      reference: input.reference
-    })
+    const persisted = JSON.parse(await fs.readFile(file, 'utf8'))
+    expect(persisted.bindings[0].value).toEqual({ kind: 'host-vault', sealedRef: input.reference })
+    expect(persisted.sealedBlobs).toEqual({})
+    const downgrade = await new ProjectSecretResolver({
+      readHostVaultSecret: async () => null
+    }).resolve({ ...args, bindings: persisted.bindings })
+    expect(downgrade.ready).toBe(false)
+    expect(downgrade.entries).toMatchObject([
+      { name: 'TOKEN', required: true, status: 'resolution-failed' }
+    ])
+    expect(await store.listSummaries('demo')).toMatchObject([
+      { name: 'TOKEN', kind: 'proton-pass', referenceDisplay: input.reference }
+    ])
     vi.mocked(runProcess)
       .mockResolvedValueOnce(success)
       .mockResolvedValueOnce({ ...success, code: 1, stderr: 'fixture diagnostic' })
@@ -93,5 +102,32 @@ it('rejects whole items, URI overrides and disallowed vaults before resolving a 
     })
     expect(result.entries[0]?.status).toBe('ref-rejected')
     expect(result.resolvedEnv).toEqual({})
+  }
+})
+
+it('withholds the entire in-flight batch after the host disconnects', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-project-pass-'))
+  try {
+    const store = new HostProjectSecretBindingStore(path.join(dir, 'bindings.json'))
+    await store.setBinding(input, connectors)
+    await store.setBinding(
+      { ...input, name: 'NEXT', reference: 'pass://Team Vault/Service/Next' },
+      connectors
+    )
+    let enabled = true
+    vi.mocked(runProcess).mockImplementation(async () => {
+      enabled = false
+      return success
+    })
+    const result = await store.resolveEnv({
+      ...args,
+      declarations: [{ name: 'TOKEN' }, { name: 'NEXT' }],
+      protonPassEnabled: () => enabled
+    })
+    expect(result.ready).toBe(false)
+    expect(result.resolvedEnv).toEqual({})
+    expect(result.entries.map((e) => e.status)).toEqual(['resolution-failed', 'resolution-failed'])
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
   }
 })

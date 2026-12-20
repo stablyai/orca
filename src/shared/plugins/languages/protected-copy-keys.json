@@ -2456,6 +2456,7 @@
     "settings.project.secrets.commandTitle",
     "settings.project.secrets.commandTrust",
     "settings.project.secrets.declineCommand",
+    "settings.project.secrets.invalidTemporary",
     "settings.project.secrets.noCommand",
     "settings.project.secrets.reviewCommand",
     "settings.project.secrets.reviewFailed",
