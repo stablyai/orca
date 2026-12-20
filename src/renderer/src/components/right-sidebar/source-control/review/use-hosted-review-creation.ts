@@ -162,7 +162,8 @@ export function useSourceControlHostedReviewCreation({
           body: fields.body,
           draft: fields.draft,
           worktreePath,
-          useTemplate: currentDefaults.useTemplate
+          useTemplate: currentDefaults.useTemplate,
+          repositoryRoute: hostedReviewCreation?.repositoryRoute
         }
         const result = stacked
           ? await createStackedHostedReview(activeRepo.path, createInput)
