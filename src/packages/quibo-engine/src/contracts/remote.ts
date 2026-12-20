@@ -40,7 +40,12 @@ export type EngineOperations = {
 
 export type ClientOptions = { url: string; token: string; version: string }
 
-export type ConnectionState = 'connecting' | 'online' | 'offline' | 'update-required'
+export type ConnectionState =
+  | 'connecting'
+  | 'online'
+  | 'offline'
+  | 'unauthorized'
+  | 'update-required'
 
 /** While offline, changes are rejected and nothing is queued. */
 export type EngineClient = EngineOperations & {
