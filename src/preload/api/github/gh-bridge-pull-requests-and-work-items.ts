@@ -42,7 +42,7 @@ ipcRenderer.on(PR_REFRESH_BACKEND_READY, (_event, incarnation: string) => {
 
 export const ghPullRequestsAndWorkItemsApi = {
   viewer: () => ipcRenderer.invoke('gh:viewer'),
-  repoSlug: (args: { repoPath: string; repoId?: string }) =>
+  repoSlug: (args: { repoPath: string; repoId?: string; wakeWslDistro?: boolean }) =>
     ipcRenderer.invoke('gh:repoSlug', args),
   repoUpstream: (args: { repoPath: string; repoId?: string }) =>
     ipcRenderer.invoke('gh:repoUpstream', args),
@@ -194,6 +194,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     checkName?: string
     url?: string | null
     prRepo?: GitHubOwnerRepo | null
+    wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:prCheckDetails', args),
   rerunPRChecks: (args: {
     repoPath: string
@@ -212,6 +213,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     prNumber: number
     prRepo?: GitHubOwnerRepo | null
     noCache?: boolean
+    wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:prComments', args),
   setPRCommentReaction: (args: {
     repoPath: string

@@ -53,7 +53,8 @@ export async function extractCatalogImages(
   readBlob: CatalogBlobReader,
   fill?: CatalogEntryImageFill,
   memo?: CatalogBufferMemo,
-  keepOverBudget = false
+  keepOverBudget = false,
+  deferUnread?: (path: string, maxBytes: number) => boolean
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
   const verified = new Map<string, Buffer>()
   const rejected = new Set<string>()
@@ -78,7 +79,11 @@ export async function extractCatalogImages(
       verified.set(image.sha256, bytes)
       return true
     }
-    if (keepOverBudget && !bytes && maxBytes < PLUGIN_IMAGE_RULES[kind].maxBytes) {
+    if (
+      !bytes &&
+      ((keepOverBudget && maxBytes < PLUGIN_IMAGE_RULES[kind].maxBytes) ||
+        (deferUnread?.(image.path, maxBytes) ?? false))
+    ) {
       deferred.add(image.sha256)
       return true
     }

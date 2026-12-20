@@ -12,7 +12,7 @@ import {
 import { defineHostQuery } from '../../query/host-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
-  homeAgentEntries,
+  appendHomeAgentEntries,
   type HomeAgentBot,
   type HomeAgentEntry,
   type HomeWorktreeSummary
@@ -36,6 +36,8 @@ export type HomeWorktreeCounts = {
   agents: readonly HomeAgentEntry[]
   /** Unread rows' ids, for the rows Home draws over a hidden home (a group room). */
   unreadWorktreeIds?: readonly string[]
+  /** Bot homes, which Bots lists instead of the workspace list. Never stored. */
+  botHomeWorktreeIds?: readonly string[]
   // The rows this launch read: the next read's delta base, the wide layout's host list seed, and its
   // bots' workers. Never stored.
   catalog?: WorktreeCatalogSnapshot
@@ -61,15 +63,38 @@ export const homeWorktreeCountsQuery = defineHostQuery<
       botByHomeId.size > 0 ? await readFolderRecords(client, catalog, previous) : undefined
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows stay opaque because three screens project a row differently. Home reads `status`, `sidebarStatus` and its counts through their own guards, plus the host-typed `agents` the Agents list shows, and the `worktree-home-catalog` golden records the row it is given as `{worktreeId, displayName, repo, status}`.
     const worktrees = catalog.worktrees as HomeWorktreeSummary[]
-    // Count what the list shows: archived rows are hidden, and active is the sleeping filter's rule.
-    const unarchived = worktrees.filter((w) => w.isArchived !== true)
-    const listed = unarchived.filter((w) => !botByHomeId.has(w.worktreeId))
+    const agents: HomeAgentEntry[] = []
+    const unreadWorktreeIds: string[] = []
+    let totalWorktrees = 0
+    let activeCount = 0
+    for (let i = 0; i < worktrees.length; i++) {
+      if (!(i in worktrees)) {
+        continue
+      }
+      const row = worktrees[i]
+      if (row.isArchived === true) {
+        continue
+      }
+      // Bot homes still contribute agent attention and unread badges.
+      const bot = botByHomeId.get(row.worktreeId)
+      appendHomeAgentEntries(agents, row, bot)
+      if (row.unread === true) {
+        unreadWorktreeIds.push(row.worktreeId)
+      }
+      if (!bot) {
+        totalWorktrees++
+        if (isWorktreeActive(row)) {
+          activeCount++
+        }
+      }
+    }
+    const botHomeWorktreeIds = [...botByHomeId.keys()]
     return {
-      totalWorktrees: listed.length,
-      activeCount: listed.filter(isWorktreeActive).length,
-      // A bot's chats stay agents: one waiting on the user reaches Active and the badge.
-      agents: homeAgentEntries(unarchived, botByHomeId),
-      unreadWorktreeIds: unarchived.flatMap((w) => (w.unread === true ? [w.worktreeId] : [])),
+      totalWorktrees,
+      activeCount,
+      agents,
+      unreadWorktreeIds,
+      botHomeWorktreeIds,
       catalog,
       ...(folderRecords ? { folderRecords } : {})
     }

@@ -332,13 +332,13 @@ for new profiles; there is no CLI or RPC way to grant it. `list`, `unshare`, and
 stay auditable and revocable.
 
 A denied share fails with `artifact_sharing_disabled` before any upload. Do not retry. Tell
-the user publishing is off; mention the setting only if they asked for Orca by name, and
+the user publishing is off, or that their team blocks it; mention the setting only if they asked for Orca by name, and
 otherwise deliver the file as your Orca session rules say, locally, or through the provider they
 chose.
 
-On a headless Orca server, artifact commands fail with `sharing_unavailable_on_host`: no
-Orca cloud sign-in exists there. Do not retry or ask the user to change settings; deliver the
-file as your Orca session rules say, or tell them to share from the Orca desktop app.
+On an Orca server, artifacts publish under the Orca account signed in on that server. A host
+too old to publish fails with `sharing_unavailable_on_host`. Do not retry; deliver the file as
+your Orca session rules say, or tell the user to update Orca on that host.
 
 The `artifacts` commands are in `references/artifacts.md`. Load it before publishing.
 
@@ -403,14 +403,19 @@ Search rules:
 
 This guide covers worktrees, terminals, and handoffs on its own. At a gate below, run `ORCA skills get orca-cli --reference references/<file>.md` and read only that document; `--references` lists the names. If the CLI rejects `--reference`, run `ORCA skills get orca-cli --full` once instead: it returns this guide plus every reference this CLI build serves on this host, so read only the named one. If `--full` is rejected too, the CLI predates bundled references: use `ORCA <command> --help`, keep the rules above, and do not guess flags.
 
-| Action gate                                                                                                                  | Reference                        |
-| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| Driving Orca's embedded browser: navigation, snapshots, refs, tabs, concurrent pages, or `browser_*` recoveries              | `references/browser.md`          |
-| Creating, editing, running, or inspecting scheduled automations                                                              | `references/automations.md`      |
-| Running as a bot: which command reaches Slack, Linear or GitHub, finds a place, starts an automation or hands over a webhook | `references/bots.md`             |
-| Using a card when a chart, structured table or visual comparison clarifies a Slack message                                   | `references/slack-cards.md`      |
-| Running as a bot that uses or sets up an app through Composio, or starts on its events                                       | `references/composio.md`         |
-| Running as a bot that is setting up Google for its owner: paths, step checks, misses, recovery                               | `references/google-setup.md`     |
-| Running as a bot made to take over a bot from another app (OpenClaw, Hermes, OpenBot, an export): what to read, the plan     | `references/bot-import.md`       |
-| Creating, loading, installing, updating, approving, or publishing an Orca plugin, or adding a plugin catalog                 | `references/plugins.md`          |
-| Mobile emulator taps, gestures, typing, buttons, camera, or permissions                                                      | invoke the `orca-emulator` skill |
+<!-- oxfmt-ignore -->
+| Action gate | Reference |
+| --- | --- |
+| Driving Orca's embedded browser: navigation, snapshots, refs, tabs, concurrent pages, or `browser_*` recoveries | `references/browser.md` |
+| Creating, editing, running, or inspecting scheduled/event automations, waits, `watch-pr`, `github.workflow_finished`, places, or webhooks | `references/automations.md` |
+| Running as a bot: index of all bot topic guides and identity rules | `references/bots.md` |
+| Running as a bot: Slack commands, refs/edits, DMs, disambiguation, `--leave-thread`, `.html` files, and Slack card rules | `references/slack.md` |
+| Running as a bot: Google (`gmail`, `calendar`, `drive`, `docs`, `sheets`, `contacts`), `google status`, and `google default` | `references/google.md` |
+| Running as a bot: Items writing style, `item:<n>` links, `--expected-version`, `needs-you`, `waiting`, mail routing, and bounded `memory/` search | `references/items.md` |
+| Running as a bot: taking over a workspace, paired servers (`--on`, `--on-client`), other bots, `bot chats`, `--chat new`, `bot create --offer`, `look-around`, `new-chat`, `work forget` | `references/takeover.md` |
+| Using a card when a chart, structured table or visual comparison clarifies a Slack message | `references/slack-cards.md` |
+| Running as a bot that uses or sets up an app through Composio, or starts on its events | `references/composio.md` |
+| Running as a bot that is setting up Google for its owner: paths, step checks, misses, recovery | `references/google-setup.md` |
+| Running as a bot made to take over a bot from another app (OpenClaw, Hermes, OpenBot, an export): what to read, the plan | `references/bot-import.md` |
+| Creating, loading, installing, updating, approving, or publishing an Orca plugin, or adding a plugin catalog | `references/plugins.md` |
+| Mobile emulator taps, gestures, typing, buttons, camera, or permissions | invoke the `orca-emulator` skill |

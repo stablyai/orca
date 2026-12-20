@@ -28,18 +28,14 @@ type StartAudioCaptureOptions = {
   microphoneDeviceId?: string | null
   /** Cached label, used to re-resolve a device whose id was re-salted */
   microphoneDeviceLabel?: string | null
-  /** Fires when the live input device disappears mid-capture */
+  onInterrupted?: () => void
+  onMicrophoneSelected?: (fellBack: boolean) => void
+  /** Fires when the live input device cannot be recovered */
   onCaptureLost?: () => void
-  /** Fires when recovery after a lost track switches capture to the system default input */
-  onMicrophoneRecovered?: (fellBackToDefault: boolean) => void
   /** Fires when the host's session accepts no more audio (cloud upload cap) */
   onAudioLimitReached?: () => void
   /** Sees every 16 kHz frame as it's captured, before any buffering */
   onFrame?: (samples: Float32Array) => void
-}
-
-export type StartAudioCaptureResult = {
-  fellBackToDefaultMicrophone: boolean
 }
 
 // Holds everything said while the model loads, for as long as the host waits for it to load.
@@ -136,9 +132,7 @@ export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
   )
 
   const start = useCallback(
-    async (
-      options: StartAudioCaptureOptions = {}
-    ): Promise<StartAudioCaptureResult | undefined> => {
+    async (options: StartAudioCaptureOptions = {}): Promise<void> => {
       if (isCapturingRef.current) {
         return
       }
@@ -231,19 +225,20 @@ export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
           trackLostCleanupRef.current = watchMicrophoneTrack(
             audioTrack,
             usedDeviceId ?? normalizeMicrophoneDeviceId(options.microphoneDeviceId),
-            (replacement, fellBackToDefault) => {
+            (replacement, fellBack) => {
               const next = audioContext.createMediaStreamSource(replacement)
               next.connect(worklet)
               sourceRef.current?.disconnect()
               streamRef.current?.getTracks().forEach((track) => track.stop())
               sourceRef.current = next
               streamRef.current = replacement
-              options.onMicrophoneRecovered?.(fellBackToDefault)
+              options.onMicrophoneSelected?.(fellBack)
             },
-            options.onCaptureLost
+            options.onCaptureLost,
+            options.onInterrupted
           )
         }
-        return { fellBackToDefaultMicrophone }
+        options.onMicrophoneSelected?.(fellBackToDefaultMicrophone)
       } catch (err) {
         processor?.disconnect()
         source?.disconnect()
@@ -299,11 +294,6 @@ export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
     }
   }, [removeOldestBufferedAudioChunk, resetBufferedAudio])
 
-  const discardBufferedAudio = useCallback(() => {
-    bufferAudioRef.current = false
-    resetBufferedAudio()
-  }, [resetBufferedAudio])
-
   const getCapturedChunkCount = useCallback(() => capturedChunkCountRef.current, [])
 
   const stop = useCallback(
@@ -327,7 +317,6 @@ export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
     stop,
     finish,
     flushBufferedAudio,
-    discardBufferedAudio,
     getCapturedChunkCount,
     getLastSpeechAt,
     isCapturingRef

@@ -19,8 +19,9 @@ export function createMicrophoneFallbackNotice(notify: () => void) {
 export function watchMicrophoneTrack(
   initialTrack: MediaStreamTrack,
   preferredDeviceId: string | null,
-  replaceStream: (stream: MediaStream, fellBackToDefault: boolean) => void,
-  onCaptureLost: () => void
+  replaceStream: (stream: MediaStream, fellBack: boolean) => void,
+  onCaptureLost: () => void,
+  onInterrupted?: () => void
 ): () => void {
   const devices = navigator.mediaDevices
   let track = initialTrack
@@ -43,6 +44,7 @@ export function watchMicrophoneTrack(
       return
     }
     track.removeEventListener('ended', recover)
+    onInterrupted?.()
     let retry: ReturnType<typeof setTimeout> | undefined
     const deadline = setTimeout(() => {
       cleanup()
