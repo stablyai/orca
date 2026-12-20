@@ -27,6 +27,7 @@ type NativeChatComposerHandleResult = {
   screenshot: {
     onScreenshot?: () => void
     screenshotDisabled: boolean
+    screenshotUploadsBeforeSend: boolean
     isCapturingScreenshot: boolean
   }
 }
@@ -118,10 +119,11 @@ export function useNativeChatComposerHandle(
   const focusAfterScreenshot = useCallback((): void => {
     focus({ caretAtEnd: true })
   }, [focus])
+  const screenshotOwner = args.resolveAttachmentOwner()
   const screenshotDisabled =
-    args.disabled === true ||
-    args.acceptsImages === false ||
-    args.resolveAttachmentOwner().kind === 'not-ready'
+    args.disabled === true || args.acceptsImages === false || screenshotOwner.kind === 'not-ready'
+  const screenshotUploadsBeforeSend =
+    screenshotOwner.kind === 'remote' || screenshotOwner.kind === 'runtime-session'
   const screenshot = useNativeChatScreenshotCapture({
     capture: isMacPlatform() ? window.api.nativeChat.captureInteractiveScreenshot : undefined,
     disabled: screenshotDisabled,
@@ -174,6 +176,7 @@ export function useNativeChatComposerHandle(
     screenshot: {
       onScreenshot: screenshot.supported ? screenshot.start : undefined,
       screenshotDisabled,
+      screenshotUploadsBeforeSend,
       isCapturingScreenshot: screenshot.capturing
     }
   }
