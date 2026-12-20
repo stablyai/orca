@@ -130,7 +130,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     ...type.rowTitle,
     flex: 1,
     minWidth: 0,
-    fontWeight: '500',
+    fontWeight: '400',
     color: colors.textPrimary
   },
   titleUnread: { fontWeight: '600' },

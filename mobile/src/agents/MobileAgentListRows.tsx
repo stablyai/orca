@@ -5,7 +5,8 @@ import { Fragment, memo, useCallback, useState } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
 import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
-import { AgentSpinner, type AgentSpinnerStatus } from './presentation/AgentSpinner'
+import { AgentSpinner } from './presentation/AgentSpinner'
+import { agentRowGlyph } from './agent-row-glyph'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
@@ -21,7 +22,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
-import { agentStateLabel, type AgentDotState } from '../worktree/agent-lineage/agent-row-display'
+import { agentStateLabel } from '../worktree/agent-lineage/agent-row-display'
 import {
   isDisclosureOpen,
   toggleDisclosure
@@ -32,21 +33,6 @@ import type { AgentListSection } from './agent-list-model'
 import { agentStatusGroup, type AgentListRow } from './agent-list-rows'
 import { MobileAgentSimpleRowContent } from './MobileAgentSimpleRowContent'
 import { agentListPreview } from './agent-list-row-text'
-
-// The Home rollup glyph is the list's size; this maps a per-agent state onto its palette.
-const GLYPH_STATUS: Record<AgentDotState, AgentSpinnerStatus> = {
-  working: 'working',
-  monitoring: 'monitoring',
-  blocked: 'blocked',
-  waiting: 'waiting',
-  permission: 'permission',
-  failed: 'failed',
-  done: 'done',
-  interrupted: 'interrupted',
-  unconfirmed: 'unconfirmed',
-  idle: 'inactive',
-  unverifiable: 'inactive'
-}
 
 export const WORKER_INDENT = 22
 const TOGGLE_HIT_SLOP = { top: 10, bottom: 10, left: 12, right: 12 } as const
@@ -257,7 +243,9 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
               importantForAccessibility="no-hide-descendants"
             >
               <AgentSpinner
-                status={row.stale && props.staleStateEmpty ? null : GLYPH_STATUS[row.dotState]}
+                status={
+                  row.stale && props.staleStateEmpty ? null : agentRowGlyph(row, props.simple)
+                }
                 visibilityKey={props.visibilityKey}
               />
             </View>

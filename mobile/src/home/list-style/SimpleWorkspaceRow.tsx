@@ -67,7 +67,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   /** A computer's page names the latest chat before where and when; Home keeps the line to those. */
   showChat?: boolean
 }) {
-  const { item, view, status, swipe } = props
+  const { item, view, swipe } = props
+  const status = settledStatus(props.status, item)
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -347,7 +348,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     ...type.rowTitle,
     flexShrink: 1,
     minWidth: 0,
-    fontWeight: '500',
+    fontWeight: '400',
     color: colors.textPrimary
   },
   titleUnread: { fontWeight: '600' },
@@ -387,3 +388,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
 
 const isPRState = (state: string): state is PRState =>
   state === 'open' || state === 'merged' || state === 'draft' || state === 'closed'
+
+// Green is a finished turn not yet read. Once every agent the desktop judged is read, the dot settles
+// to idle, as a seen finish does on the desktop's dashboard.
+function settledStatus(status: WorktreeStatus | null, item: Worktree): WorktreeStatus | null {
+  if (status !== 'done') {
+    return status
+  }
+  const verdicts = (item.agents ?? []).flatMap((agent) =>
+    agent.activity?.listed ? [agent.activity] : []
+  )
+  return verdicts.length > 0 && verdicts.every((verdict) => !verdict.unread) ? 'inactive' : status
+}
