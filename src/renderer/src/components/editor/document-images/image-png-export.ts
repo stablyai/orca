@@ -16,17 +16,20 @@ const PREFERRED_PIXEL_RATIO = 2
 const MAX_CANVAS_SIDE = 16384
 
 export type ImagePngLayout = { width: number; height: number; pixelRatio: number }
+/** vector: 2x, fit to the budget; copy: a raster at full size or an error; save: a raster fit to the budget. */
+export type ImagePngRender = 'vector' | 'copy' | 'save'
 
 /** Vectors render at 2x for crisp text, scaled down to fit the clipboard pixel budget and Chromium's canvas limit. */
 export function imagePngLayout(
   size: PanZoomSize,
-  maxPixels = CLIPBOARD_IMAGE_MAX_PIXELS
+  maxPixels = CLIPBOARD_IMAGE_MAX_PIXELS,
+  preferredPixelRatio = PREFERRED_PIXEL_RATIO
 ): ImagePngLayout | null {
   if (!(size.width > 0 && size.height > 0)) {
     return null
   }
   const pixelRatio = Math.min(
-    PREFERRED_PIXEL_RATIO,
+    preferredPixelRatio,
     Math.sqrt(maxPixels / (size.width * size.height)),
     MAX_CANVAS_SIDE / Math.max(size.width, size.height)
   )
@@ -122,7 +125,7 @@ export async function imageClipboardPngDataUrl(
   if (blob && type.startsWith('image/') && type !== 'image/svg+xml') {
     return `data:image/png;base64,${await blobToBase64(await convertImageBlobToPng(blob))}`
   }
-  return renderImagePngDataUrl(src, size, background, type === 'image/svg+xml')
+  return renderImagePngDataUrl(src, size, background, type === 'image/svg+xml' ? 'vector' : 'copy')
 }
 
 // Chromium taints a canvas drawn from a blob-URL SVG with HTML (foreignObject) labels; a data URL does not.
@@ -139,9 +142,14 @@ export async function renderImagePngDataUrl(
   src: string,
   size: PanZoomSize,
   background: string | null,
-  vector: boolean
+  render: ImagePngRender
 ): Promise<string> {
-  const layout = vector ? imagePngLayout(size) : rasterPngLayout(size)
+  const layout =
+    render === 'vector'
+      ? imagePngLayout(size)
+      : render === 'save'
+        ? imagePngLayout(size, CLIPBOARD_IMAGE_MAX_PIXELS, 1)
+        : rasterPngLayout(size)
   if (!layout) {
     throw new Error('Image has no size')
   }

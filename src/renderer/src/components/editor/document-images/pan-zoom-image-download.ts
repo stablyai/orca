@@ -199,8 +199,8 @@ export async function downloadImage(
         return
       }
     }
-    // Other sources fetch can't read save the same PNG that Copy makes.
-    const png = await renderImagePngDataUrl(src, size, background ?? null, false)
+    // Other sources fetch can't read save the PNG Copy makes, scaled down rather than refused when too large.
+    const png = await renderImagePngDataUrl(src, size, background ?? null, 'save')
     saveAs(png, imageDownloadFileName(title, 'image/png'))
   } catch (error) {
     downloadFailedToast(error instanceof Error ? error.message : undefined)
