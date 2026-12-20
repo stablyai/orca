@@ -28,6 +28,7 @@ import {
 import {
   applyBunAotLivePolicyUpdate,
   bindBunAotSettingsAndManagerSync,
+  createBunAotIpcActions,
   createBunAotPolicyCacheHydrator,
   startBunAotBootHousekeeping
 } from '../runtime/bun-aot-runtime-policy-sync'
@@ -292,15 +293,15 @@ export function registerBunAotRuntimeHandlers(store: Store): void {
       return fn()
     })
   }
-  const hydrate = (): Promise<void> =>
-    startBunAotRuntimeLifecycle(store).then(() => state.hydrateCachedPolicy?.())
-  handleTrusted('app:bunAotRuntime:getStatus', () => hydrate().then(() => manager.getStatus()))
-  handleTrusted('app:bunAotRuntime:install', async () => {
-    await hydrate()
-    return getActiveBunAotRolloutPolicy(app.getPath('userData'), app.getVersion())?.killSwitch
-      ? manager.getStatus()
-      : manager.install({ clearCircuitBreaker: true })
+  const actions = createBunAotIpcActions({
+    state,
+    manager,
+    ensureLifecycleStarted: () => startBunAotRuntimeLifecycle(store),
+    getUserDataPath: () => app.getPath('userData'),
+    getAppVersion: () => app.getVersion()
   })
-  handleTrusted('app:bunAotRuntime:cancel', () => manager.cancel())
-  handleTrusted('app:bunAotRuntime:remove', () => manager.remove())
+  handleTrusted('app:bunAotRuntime:getStatus', actions.getStatus)
+  handleTrusted('app:bunAotRuntime:install', actions.install)
+  handleTrusted('app:bunAotRuntime:cancel', actions.cancel)
+  handleTrusted('app:bunAotRuntime:remove', actions.remove)
 }

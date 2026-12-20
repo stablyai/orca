@@ -102,6 +102,8 @@ export function disableBunAotForFutureSpawns(): void {
 export type EarlyBunAotSafetyState = {
   disabledAfterFailure: boolean
   failureMarkerChecked: boolean
+  pendingFailureMarkerCheck: Promise<void> | null
+  installCancelEpoch: number
   earlyFallbackCount: number
   pendingAutoDisabledReason: string | null
   unsubscribeEarlyPolicy: (() => void) | null
@@ -111,10 +113,38 @@ export function createInitialEarlyBunAotSafetyState(): EarlyBunAotSafetyState {
   return {
     disabledAfterFailure: false,
     failureMarkerChecked: false,
+    pendingFailureMarkerCheck: null,
+    installCancelEpoch: 0,
     earlyFallbackCount: 0,
     pendingAutoDisabledReason: null,
     unsubscribeEarlyPolicy: null
   }
+}
+
+const DISABLED_POLICY_STARTUP_DELAY_MS = 15_000
+
+/** Starts Bun AOT policy live updates immediately for active/enrolled profiles, or defers past startup when off. */
+export function scheduleBunAotPolicyLiveUpdates(options: {
+  store: Store
+  appVersion: string
+  isPackaged: boolean
+  onWillQuit: (cleanup: () => void) => void
+}): void {
+  if (!options.isPackaged) {
+    return
+  }
+  const start = (): void => {
+    void import('./bun-aot-rollout-policy-live-update')
+      .then(({ startBunAotPolicyLiveUpdates }) => startBunAotPolicyLiveUpdates())
+      .catch(() => {})
+  }
+  if (shouldReadBunAotAtBoot(options)) {
+    start()
+    return
+  }
+  const timer = setTimeout(start, DISABLED_POLICY_STARTUP_DELAY_MS)
+  timer.unref?.()
+  options.onWillQuit(() => clearTimeout(timer))
 }
 
 export const EMPTY_BUN_AOT_BOOT_OUTCOME: PreparedBunAotBootOutcome = {

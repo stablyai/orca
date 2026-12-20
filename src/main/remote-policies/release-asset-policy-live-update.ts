@@ -149,11 +149,6 @@ export type ReleaseAssetPolicyLiveUpdateDeps<P> = {
   onFailed?: (reason: 'unavailable' | 'rejected') => void
 }
 
-type FetchPolicyResult =
-  | { kind: 'ok'; text: string; etag: string | null }
-  | { kind: 'not-modified' }
-  | { kind: 'failed' }
-
 /**
  * Keeps a release-asset policy's cache current. Failures keep the cache; a revision no newer than
  * the cached one never replaces it, so a stale mirror or replayed file can't undo a newer switch.
@@ -165,10 +160,8 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
   // The newest policy this process has known, so a cache write that failed can't let an older
   // download win later.
   private newest: P | null = null
-  // The downloaded text of `newest` while a cache write is still needed; null once disk is current.
+  // The downloaded text of `newest`, so a retried cache write saves the policy in force.
   private newestText: string | null = null
-  private etag: string | null = null
-  private etagDownloaded: P | null = null
   // One refresh at a time, so the cache is never published out of order.
   private refreshing: Promise<void> = Promise.resolve()
 
@@ -193,8 +186,6 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
 
   stop(): void {
     this.channel = null
-    this.etag = null
-    this.etagDownloaded = null
     if (this.timer) {
       clearInterval(this.timer)
       this.timer = null
@@ -233,23 +224,12 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
     if (!channel) {
       return
     }
-    const fetched = await this.fetchText(channel)
+    const text = await this.fetchText(channel)
     if (this.channel !== channel) {
       return
     }
-    if (fetched.kind === 'not-modified') {
-      if (this.newest !== null && this.etagDownloaded !== null) {
-        this.fetched = {
-          policy: this.newest,
-          downloaded: this.etagDownloaded,
-          at: Date.now()
-        }
-        this.deps.onFetched?.(this.newest, this.etagDownloaded)
-      }
-      return
-    }
-    const parsed = fetched.kind === 'ok' ? this.spec.parse(fetched.text) : null
-    if (fetched.kind !== 'ok' || !parsed?.ok) {
+    const parsed = text === null ? null : this.spec.parse(text)
+    if (text === null || !parsed?.ok) {
       if (parsed && !parsed.ok) {
         this.warn(`download rejected: ${parsed.error}`)
       }
@@ -257,8 +237,7 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
       this.deps.onFailed?.(parsed ? 'rejected' : 'unavailable')
       return
     }
-    const text = fetched.text
-    // Async read keeps 4-hour policy refreshes off the main event loop.
+    // Async read keeps 4-hour policy refreshes off the main event loop while reconciling multi-process cache writes.
     const cached = await readCachedReleaseAssetPolicyAsync(
       this.spec,
       this.deps.userDataPath,
@@ -274,8 +253,6 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
       this.newestText = policy === parsed.policy ? text : null
     }
     this.newest = policy
-    this.etag = fetched.etag
-    this.etagDownloaded = fetched.etag !== null ? parsed.policy : null
     this.fetched = { policy, downloaded: parsed.policy, at: Date.now() }
     // Before the write, so the policy applies this run even if caching it fails.
     this.deps.onFetched?.(policy, parsed.policy)
@@ -283,7 +260,6 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
     // always with the text of the policy in force, never a same-revision download's.
     const policyText = policy === parsed.policy ? text : this.newestText
     if (policyText === null || (cached !== null && policy.revision <= cached.revision)) {
-      this.newestText = null
       return
     }
     try {
@@ -293,7 +269,6 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
         join(this.deps.userDataPath, releaseAssetPolicyCacheFileName(this.spec, channel)),
         policyText
       )
-      this.newestText = null
     } catch (error) {
       this.warn(`downloaded policy not cached: ${describeError(error)}`)
     }
@@ -303,34 +278,23 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
     console.warn(`[${this.spec.name}] ${message}`)
   }
 
-  private async fetchText(channel: ReleaseAssetPolicyChannel): Promise<FetchPolicyResult> {
+  private async fetchText(channel: ReleaseAssetPolicyChannel): Promise<string | null> {
     try {
-      const canUseEtag =
-        this.etag !== null &&
-        this.newest !== null &&
-        this.etagDownloaded !== null &&
-        this.newestText === null
       const response = await this.deps.fetch(releaseAssetPolicyDownloadUrl(this.spec, channel), {
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        ...(canUseEtag ? { headers: { 'If-None-Match': this.etag! } } : {})
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
       })
-      if (response.status === 304 && canUseEtag) {
-        await response.body?.cancel().catch(() => undefined)
-        return { kind: 'not-modified' }
-      }
       if (!response.ok) {
         await response.body?.cancel().catch(() => undefined)
         // Unpublished (404) is the normal state.
         if (response.status !== 404) {
           this.warn(`download failed: HTTP ${response.status}`)
         }
-        return { kind: 'failed' }
+        return null
       }
-      const text = await readFetchResponseTextWithinLimit(response, this.spec.maxBytes)
-      return { kind: 'ok', text, etag: response.headers?.get?.('etag') ?? null }
+      return await readFetchResponseTextWithinLimit(response, this.spec.maxBytes)
     } catch (error) {
       this.warn(`download failed: ${describeError(error)}`)
-      return { kind: 'failed' }
+      return null
     }
   }
 }

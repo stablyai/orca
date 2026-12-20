@@ -69,6 +69,7 @@ export function createBunAotRuntimeLifecycleController(options: {
   onAutoDisabled?: (reason: string) => void
 }): {
   onBootInitialized: (binaryPresent: boolean) => void
+  waitForPendingPrune: () => Promise<void>
   prestageForUpdate: (nextVersion: string) => Promise<void>
   scheduleSelfHealIfNeeded: () => void
   resetCircuitBreaker: () => void
@@ -86,6 +87,7 @@ export function createBunAotRuntimeLifecycleController(options: {
   let fallbackCount = options.initialFallbackCount ?? 0
   let circuitBreakerTripped = options.disabledAfterFailure === true
   let markerQueue: Promise<void> = Promise.resolve()
+  let activePrune: Promise<void> = Promise.resolve()
 
   const enqueueMarkerOp = (op: () => Promise<void>): Promise<void> => {
     markerQueue = markerQueue.then(op, op)
@@ -93,10 +95,8 @@ export function createBunAotRuntimeLifecycleController(options: {
   }
 
   const clearSelfHeal = (): void => {
-    if (selfHealTimer !== null) {
-      clearTimeout(selfHealTimer)
-      selfHealTimer = null
-    }
+    clearTimeout(selfHealTimer ?? undefined)
+    selfHealTimer = null
   }
 
   const scheduleSelfHealIfNeeded = (): void => {
@@ -143,6 +143,7 @@ export function createBunAotRuntimeLifecycleController(options: {
     const nextVersion = normalizeTagToVersion(rawNextVersion.trim())
     const currentChannel = releaseAssetPolicyChannelForAppVersion(options.appVersion)
     const nextChannel = nextVersion ? releaseAssetPolicyChannelForAppVersion(nextVersion) : null
+    const target = resolveBunAotTarget()
     if (
       disposed ||
       options.bundled ||
@@ -152,15 +153,10 @@ export function createBunAotRuntimeLifecycleController(options: {
       currentChannel === null ||
       nextChannel !== currentChannel ||
       !isRolloutEnabled() ||
-      process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1'
+      process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' ||
+      inFlightPrestageVersion === nextVersion ||
+      !target
     ) {
-      return
-    }
-    if (inFlightPrestageVersion === nextVersion) {
-      return
-    }
-    const target = resolveBunAotTarget()
-    if (!target) {
       return
     }
     // Claim in-flight slot synchronously BEFORE any await so kill-switch/opt-out/dedupe always catch it.
@@ -195,6 +191,7 @@ export function createBunAotRuntimeLifecycleController(options: {
         })
       })
     try {
+      await activePrune
       const [nextDisabled, bundledUsable] = await Promise.all([
         hasBunAotDisabledAfterFailureMarker(options.userDataPath, nextVersion),
         isUsableBundledBunAotBinary(options.resourcesPath)
@@ -255,13 +252,14 @@ export function createBunAotRuntimeLifecycleController(options: {
     const pruneChannel = options.isExplicitOptOut?.()
       ? undefined
       : (releaseAssetPolicyChannelForAppVersion(options.appVersion) ?? undefined)
-    void pruneBunAotRuntimes({
+    const pruneRun = pruneBunAotRuntimes({
       userDataPath: options.userDataPath,
       keepVersions,
       keepNewerThanVersion: rolloutEnabled && !options.bundled ? normalizedAppVersion : undefined,
       pruneTempFiles: !downloadActive,
       pruneChannel
-    })
+    }).catch(() => {})
+    activePrune = activePrune.then(() => pruneRun)
 
     if (binaryPresent) {
       setBunAotFallbackObserver((childRole, fallbackReason) => {
@@ -291,34 +289,29 @@ export function createBunAotRuntimeLifecycleController(options: {
     inFlightPrestageVersion = null
     options.manager.cancel(cancelOptions)
   }
-
   const revokeCliMarkers = (channel?: ReleaseAssetPolicyChannel): void => {
     void enqueueMarkerOp(() => revokeAllBunAotCliMarkers(options.userDataPath, channel))
   }
-
   const handleKillSwitch = (): void => {
     cancelPendingWork()
     revokeCliMarkers(releaseAssetPolicyChannelForAppVersion(options.appVersion) ?? undefined)
   }
-
   const resetCircuitBreaker = (): void => {
     circuitBreakerTripped = false
     fallbackCount = 0
   }
-
   const tripCircuitBreaker = (): void => {
     circuitBreakerTripped = true
     clearSelfHeal()
   }
-
   const dispose = (): void => {
     disposed = true
     setBunAotFallbackObserver(null)
     cancelPendingWork()
   }
-
   return {
     onBootInitialized,
+    waitForPendingPrune: () => activePrune,
     prestageForUpdate,
     scheduleSelfHealIfNeeded,
     resetCircuitBreaker,
