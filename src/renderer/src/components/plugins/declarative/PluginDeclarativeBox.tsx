@@ -54,7 +54,8 @@ function useBoxDrag(props: BoxProps, onDrop: ((dragId: string) => void) | undefi
     onDragOver: onDrop ? hover : undefined,
     onDragLeave: onDrop
       ? (event: React.DragEvent) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          const next = event.relatedTarget
+          if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
             setOver(false)
           }
         }
