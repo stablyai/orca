@@ -71,7 +71,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
         : { worktree: existingWorktree }
   })
   const { agent } = resolvedLaunch
-  assertWorkerPermission(agent, args.parentPermission)
+  assertWorkerPermission(agent, args.parentPermission, params.excludeUnharnessed)
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined

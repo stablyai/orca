@@ -28,12 +28,13 @@ export type CoordinatorChatPermission = {
 // Local callers pass the resolved agent. Only the paired host can resolve its own aliases.
 export function assertWorkerPermission(
   agent: string | undefined,
-  parent: CoordinatorChatPermission | undefined
+  parent: CoordinatorChatPermission | undefined,
+  excludeUnharnessed = false
 ): void {
-  if (!parent || parent.mode === 'full-access' || !agent) {
+  if (!excludeUnharnessed && (!parent || parent.mode === 'full-access')) {
     return
   }
-  if (agent === 'unharnessed' || !isTuiAgent(agent)) {
+  if (agent === 'unharnessed' || (agent !== undefined && !isTuiAgent(agent))) {
     throw new OrchestrationError(
       'worker_permission_unsupported',
       agent === 'unharnessed'

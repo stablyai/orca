@@ -25,6 +25,7 @@ import '../../../../../orchestration/db/dispatch-row-writer'
 import '../../../../../orchestration/db/attempt-outcome-projection'
 import { planWorkerFollowUp, startWorkerFollowUp } from '../../messaging/worker-follow-up'
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
+import { startRemoteOwnedWorker } from '../../../../../orchestration/federation/remote-owned/remote-owned-start'
 import { startWorker } from '../worker-start-method'
 import { workerChatPermissionMode, type CoordinatorChatPermission } from './worker-chat-permission'
 
@@ -52,6 +53,8 @@ type Case = {
   worker?: 'claude' | 'codex' | 'pi' | 'unharnessed'
   caller?: 'terminal' | 'missing-record' | 'peer' | 'peer-lineage' | 'peer-retry' | 'peer-follow-up'
   on?: string
+  remoteOwned?: boolean
+  excludeUnharnessed?: true
   switchAfterStart?: boolean
   followUp?: boolean
   actsFor?: BotRequestAsker[]
@@ -300,6 +303,31 @@ it.each<Case>([
     expected: 'refused'
   },
   {
+    name: 'a server-owned Unharnessed worker cannot bypass Ask',
+    saved: 'ask',
+    worker: 'unharnessed',
+    on: 'paired',
+    remoteOwned: true,
+    global: 'full-access',
+    expected: 'refused'
+  },
+  {
+    name: 'a restricted paired launch still rejects Unharnessed after destination resolution',
+    caller: 'peer',
+    worker: 'unharnessed',
+    excludeUnharnessed: true,
+    global: 'full-access',
+    expected: 'refused'
+  },
+  {
+    name: 'a restricted paired launch permits a supported worker at the destination',
+    caller: 'peer',
+    worker: 'codex',
+    excludeUnharnessed: true,
+    global: 'ask',
+    expected: 'ask'
+  },
+  {
     name: 'a Full access coordinator can start an Unharnessed worker',
     saved: 'full-access',
     worker: 'unharnessed',
@@ -405,12 +433,27 @@ it.each<Case>([
   // A paired Orca has no workspace here to call current; it names one.
   const placed = peer ? { worktree: `id:${WORKSPACE}` } : {}
   try {
+    if (scenario.remoteOwned) {
+      await expect(
+        startRemoteOwnedWorker(
+          runtime,
+          { from, spec: 'Do work', agent, on: scenario.on },
+          ctx,
+          'paired-start'
+        )
+      ).rejects.toMatchObject({
+        code: 'worker_permission_unsupported',
+        data: { effectsApplied: false }
+      })
+      return
+    }
     const started = startWorker(
       {
         from,
         spec: 'Do work',
         agent,
         on: scenario.on,
+        excludeUnharnessed: scenario.excludeUnharnessed,
         ...scenario.selection,
         ...claimed,
         ...placed
