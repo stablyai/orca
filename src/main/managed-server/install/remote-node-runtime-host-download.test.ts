@@ -116,6 +116,47 @@ describe('Windows SSH node download recovery', () => {
     })
   })
 
+  it('preserves acquisition-time mirror metadata when the setting changes mid-download', async () => {
+    delete process.env.NODEJS_ORG_MIRROR
+    delete process.env.NVM_NODEJS_ORG_MIRROR
+    const addedMidDownload = await stageNodeRuntimeArchive({
+      host: windowsHost,
+      target: 'win32-x64',
+      stageDir: 'C:\\stage',
+      offlineArchivePath: 'C:\\cache\\node.zip',
+      archivePath: async () => {
+        process.env.NODEJS_ORG_MIRROR = 'https://npmmirror.com/mirrors/node/'
+        throw new DesktopDownloadUnreachableError('blocked', 'timeout', new Error('ETIMEDOUT'))
+      },
+      exec: vi.fn(async () => ''),
+      upload: async () => {},
+      onLocalStage: () => {}
+    }).catch((error: unknown) => error)
+    expect(setupFailure(addedMidDownload).nodeDownloadBlocked).toEqual({
+      mirror: 'unset',
+      hostDownloadSkipped: true
+    })
+
+    process.env.NODEJS_ORG_MIRROR = 'https://npmmirror.com/mirrors/node/'
+    const removedMidDownload = await stageNodeRuntimeArchive({
+      host: windowsHost,
+      target: 'win32-x64',
+      stageDir: 'C:\\stage',
+      offlineArchivePath: 'C:\\cache\\node.zip',
+      archivePath: async () => {
+        delete process.env.NODEJS_ORG_MIRROR
+        throw new DesktopDownloadUnreachableError('blocked', 'timeout', new Error('ETIMEDOUT'))
+      },
+      exec: vi.fn(async () => ''),
+      upload: async () => {},
+      onLocalStage: () => {}
+    }).catch((error: unknown) => error)
+    expect(setupFailure(removedMidDownload).nodeDownloadBlocked).toEqual({
+      mirror: 'tried',
+      hostDownloadSkipped: true
+    })
+  })
+
   it('rethrows local disk errors and aborted signals without nodeDownloadBlocked metadata', async () => {
     const diskError = Object.assign(new Error('disk full'), { code: 'ENOSPC' })
     const thrownDisk = await stageWithError(diskError).promise.catch((error: unknown) => error)

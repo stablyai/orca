@@ -240,6 +240,7 @@ export async function stageNodeRuntimeArchive(args: {
   onLocalStage: (localDir: string) => void
   signal?: AbortSignal
 }): Promise<{ archive: string }> {
+  const desktopMirror = configuredNodeDistMirror()
   let archivePath: string
   try {
     archivePath = await args.archivePath()
@@ -258,7 +259,7 @@ export async function stageNodeRuntimeArchive(args: {
           '',
           args.offlineArchivePath,
           desktopError,
-          nodeDistMirrorAttempt(args.target, configuredNodeDistMirror()),
+          nodeDistMirrorAttempt(args.target, desktopMirror),
           true
         )
       }
