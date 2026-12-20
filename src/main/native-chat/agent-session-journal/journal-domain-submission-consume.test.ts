@@ -217,3 +217,126 @@ it('selects queued user cards at a model-step boundary in order and holds mail o
     db.close()
   }
 })
+
+it('keeps queued tasks and unattended/automation turns as queue barriers at model-step boundaries without stalling mail', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.prepare(
+      "INSERT INTO journal_chat_state(session_id,workspace_id,epoch) VALUES('chat','workspace','epoch')"
+    ).run()
+    const insert = db.prepare(`INSERT INTO journal_queue_cards(session_id,epoch,message_id,revision,
+      state,position,payload_json) VALUES('chat','epoch',?,1,'waiting',?,?)`)
+    const mailSource: AgentMessageSource = {
+      kind: 'agent',
+      senders: [],
+      orchestration: { message: 'mail-notice', mailbox: 'worker', dispatchId: null, messages: [] }
+    }
+    const taskSource: AgentMessageSource = {
+      kind: 'agent',
+      senders: [],
+      orchestration: { message: 'task', runId: 'run-1', taskId: 'task-1', dispatchId: 'disp-1' }
+    }
+    const mailCustody: readonly (readonly [string, 'owed'])[] = [
+      [journalMailSenderKey(mailSource), 'owed']
+    ]
+    const next = (queueBoundary?: 'drain' | 'hold', steer = true) =>
+      nextJournalDomainQueueCard(
+        db,
+        { sessionId: 'chat', epoch: 'epoch' },
+        {
+          reopenFloor: null,
+          now: 0,
+          automatic: true,
+          steer,
+          mail: mailCustody,
+          ...(queueBoundary ? { queueBoundary } : {})
+        }
+      )
+
+    const cases: readonly { name: string; payload: Record<string, unknown> }[] = [
+      {
+        name: 'task',
+        payload: {
+          holdReason: null,
+          deliveryMode: 'queue',
+          body: {
+            kind: 'message',
+            role: 'user',
+            from: taskSource,
+            blocks: [{ type: 'text', text: 'Assigned task' }]
+          }
+        }
+      },
+      {
+        name: 'unattended',
+        payload: {
+          holdReason: null,
+          deliveryMode: 'queue',
+          unattended: true,
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Reused run' }] }
+        }
+      },
+      {
+        name: 'automation-run',
+        payload: {
+          holdReason: null,
+          deliveryMode: 'queue',
+          unattended: false,
+          body: {
+            kind: 'message',
+            role: 'user',
+            origin: 'automation-run',
+            blocks: [{ type: 'text', text: 'Scheduled bot run' }]
+          }
+        }
+      }
+    ]
+
+    for (const entry of cases) {
+      db.prepare('DELETE FROM journal_queue_cards').run()
+      insert.run(entry.name, 0, JSON.stringify(entry.payload))
+      expect(next('drain'), entry.name).toEqual({ kind: 'selected', card: null })
+      expect(next(undefined, false), entry.name).toMatchObject({ card: { messageId: entry.name } })
+
+      insert.run(
+        'later-user',
+        1,
+        JSON.stringify({
+          holdReason: null,
+          deliveryMode: 'queue',
+          unattended: false,
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Follow up' }] }
+        })
+      )
+      expect(next('drain'), `${entry.name} barriers later user`).toEqual({
+        kind: 'selected',
+        card: null
+      })
+
+      insert.run(
+        'later-mail',
+        2,
+        JSON.stringify({
+          holdReason: null,
+          deliveryMode: 'queue',
+          unattended: true,
+          body: {
+            kind: 'message',
+            role: 'user',
+            from: mailSource,
+            blocks: [{ type: 'text', text: 'Worker mail' }]
+          }
+        })
+      )
+      expect(next('hold'), `${entry.name} does not stall mail under hold`).toMatchObject({
+        card: { messageId: 'later-mail' }
+      })
+      expect(next('drain'), `${entry.name} does not stall mail under drain`).toMatchObject({
+        card: { messageId: 'later-mail' }
+      })
+    }
+  } finally {
+    db.close()
+  }
+})

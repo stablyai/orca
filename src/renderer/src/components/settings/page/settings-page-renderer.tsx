@@ -1,4 +1,5 @@
 import { PanelLeft } from 'lucide-react'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { Sheet, SheetContent, SheetTitle } from '../../ui/sheet'
 import { Button } from '../../ui/button'
@@ -187,6 +188,7 @@ function SettingsNavigation({
       onOpenChange={(open) => (open ? setNavigationOpen(true) : closeNavigation())}
     >
       <SheetContent
+        data-settings-navigation-sheet={isMainWindow() ? '' : undefined}
         side="left"
         aria-describedby={undefined}
         className="top-(--app-header-height) h-auto w-72 max-w-full"

@@ -1,9 +1,17 @@
-import { onAgentCliUpdateFinished } from './agent-cli-update-events'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  announceAgentCliUpdatesFinished,
+  onAgentCliUpdateFinished
+} from './agent-cli-update-events'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 const {
   expire,
   findOwnAgentCli,
+  getProfileUserDataPath,
   invalidateAgentCliReleaseCache,
   latestAgentCliRelease,
   readAgentCliVersion,
@@ -13,6 +21,7 @@ const {
 } = vi.hoisted(() => ({
   expire: vi.fn(),
   findOwnAgentCli: vi.fn(),
+  getProfileUserDataPath: vi.fn(),
   invalidateAgentCliReleaseCache: vi.fn(),
   latestAgentCliRelease: vi.fn(),
   readAgentCliVersion: vi.fn(),
@@ -25,6 +34,7 @@ vi.mock('@orca/process-host', () => ({
   runProcess,
   spawnProcess: () => ({ pid: 123, once: vi.fn() })
 }))
+vi.mock('../orca-profiles/profile-storage-paths', () => ({ getProfileUserDataPath }))
 vi.mock('./agent-cli-own-install', () => ({ findOwnAgentCli }))
 vi.mock('../agent-launch/preflight/agent-cli-version-probe', () => ({ readAgentCliVersion }))
 // The launcher file stays put while the version behind it changes.
@@ -45,6 +55,12 @@ vi.mock('./agent-cli-model-requirements', () => ({
 
 import { checkAgentCliUpdates, runAgentCliUpdate } from './agent-cli-update-service'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
+import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../shared/agent-launch/installation/agent-cli-update'
+import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
+import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { RuntimeClientCapabilities } from '../runtime/rpc/callers/runtime-client-capabilities'
+import type { RpcContext } from '../runtime/rpc/core'
+import { AGENT_CLI_UPDATE_METHODS } from '../runtime/rpc/methods/host-management/agent-cli-update'
 
 const cliAt = (program: string) => ({
   program,
@@ -61,6 +77,9 @@ let update = () => {}
 
 beforeEach(() => {
   vi.resetAllMocks()
+  getProfileUserDataPath.mockImplementation(() => {
+    throw new Error('userData unset')
+  })
   findOwnAgentCli.mockImplementation(async () => cliAt(found))
   readAgentCliVersion.mockImplementation(async ({ program }: { program: string }) => ({
     version: onDisk.get(program) ?? null
@@ -169,6 +188,161 @@ describe('runAgentCliUpdate', () => {
     expect(await checkAgentCliUpdates({}, ['codebuddy'])).toEqual({ updates: [], current: [] })
     finish()
     await again
+  })
+
+  it('waits for a running update on older phones without blocking desktop or newer phones', async () => {
+    const checkMethod = AGENT_CLI_UPDATE_METHODS.find((m) => m.name === 'agentCliUpdate.check')
+    if (!checkMethod || checkMethod.name !== 'agentCliUpdate.check') {
+      throw new Error('agentCliUpdate.check method missing')
+    }
+    testState.dir = mkdtempSync(join(tmpdir(), 'cli-update-compat-'))
+    const runtime = new OrcaRuntimeService(createStore())
+    onTestFinished(async () => {
+      announceAgentCliUpdatesFinished(() => {})
+      await closeTestStores()
+      rmSync(testState.dir, { recursive: true, force: true })
+    })
+    const callCheck = (ctx: Omit<RpcContext, 'runtime'>, agents: string[]) =>
+      checkMethod.handler({ agents }, { runtime, ...ctx })
+
+    findOwnAgentCli.mockImplementation(async (agent) => cliAt(`/compat/${agent}`))
+    onDisk = new Map([
+      ['/compat/claude', '1.0.0'],
+      ['/compat/goose', '1.0.0']
+    ])
+    const offered = (agent: string) => expect.objectContaining({ agent, installedVersion: '1.0.0' })
+    let finish = () => {}
+    onTestFinished(() => finish())
+    runProcess.mockImplementation(async () => {
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+      onDisk.set('/compat/claude', '2.0.0')
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
+    })
+
+    // Seed lastRead before the update begins, just as a paired phone does before tapping Update.
+    expect(await checkAgentCliUpdates({}, ['claude'])).toEqual({
+      updates: [offered('claude')],
+      current: []
+    })
+
+    const run = runAgentCliUpdate('claude', {})
+    await vi.waitFor(() => expect(runProcess).toHaveBeenCalledOnce())
+
+    // An older phone (no finish-event capability) reconnects mid-run and checks.
+    let olderPhoneSettled = false
+    const olderPhone = callCheck({ clientKind: 'mobile', clientCapabilities: [] }, [
+      'claude',
+      'goose'
+    ]).then((res) => {
+      olderPhoneSettled = true
+      return res
+    })
+
+    // A relayed phone to a paired server never hears that server's client events, so it also waits.
+    let relayedPhoneSettled = false
+    const relayedPhone = callCheck(
+      {
+        clientKind: 'mobile',
+        pairedDeviceParentId: 'desktop-1',
+        clientCapabilities: [AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY]
+      },
+      ['claude', 'goose']
+    ).then((res) => {
+      relayedPhoneSettled = true
+      return res
+    })
+
+    // A direct newer phone racing ahead of runtime.clientCapabilities.update unblocks once advertised.
+    const racingCaps = new RuntimeClientCapabilities()
+    const racingNewerPhone = callCheck(
+      { clientKind: 'mobile', clientCapabilities: [], capabilitySource: racingCaps },
+      ['claude', 'goose']
+    )
+
+    // Desktop and newer phones must still answer immediately while the older phone waits (#71362).
+    expect(
+      await callCheck({ clientKind: 'runtime', clientCapabilities: [] }, ['claude', 'goose'])
+    ).toEqual({
+      updates: [offered('claude'), offered('goose')],
+      current: []
+    })
+    expect(
+      await callCheck(
+        {
+          clientKind: 'mobile',
+          clientCapabilities: [AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY]
+        },
+        ['claude', 'goose']
+      )
+    ).toEqual({
+      updates: [offered('claude'), offered('goose')],
+      current: []
+    })
+    racingCaps.replace([AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY])
+    expect(await racingNewerPhone).toEqual({
+      updates: [offered('claude'), offered('goose')],
+      current: []
+    })
+    expect(olderPhoneSettled).toBe(false)
+    expect(relayedPhoneSettled).toBe(false)
+
+    // Once the update succeeds, older and relayed phones get the post-update state with claude current.
+    finish()
+    expect(await run).toEqual({ ok: true })
+    expect(await olderPhone).toEqual({
+      updates: [offered('goose')],
+      current: ['claude']
+    })
+    expect(await relayedPhone).toEqual({
+      updates: [offered('goose')],
+      current: ['claude']
+    })
+  })
+
+  it('bounds legacy mobile update waits by deadline and aborts immediately on disconnect', async () => {
+    findOwnAgentCli.mockImplementation(async (agent) => cliAt(`/bounded/${agent}`))
+    onDisk = new Map([['/bounded/claude', '1.0.0']])
+    const offered = expect.objectContaining({ agent: 'claude', installedVersion: '1.0.0' })
+    let finish = () => {}
+    onTestFinished(() => finish())
+    runProcess.mockImplementation(async () => {
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+      onDisk.set('/bounded/claude', '2.0.0')
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
+    })
+
+    expect(await checkAgentCliUpdates({}, ['claude'])).toEqual({
+      updates: [offered],
+      current: []
+    })
+
+    const run = runAgentCliUpdate('claude', {})
+    await vi.waitFor(() => expect(runProcess).toHaveBeenCalledOnce())
+    findOwnAgentCli.mockClear()
+
+    // A slow update past the wait cap still answers with the cached offer and never probes mid-run.
+    expect(await checkAgentCliUpdates({}, ['claude'], { waitForRunningUpdatesMs: 25 })).toEqual({
+      updates: [offered],
+      current: []
+    })
+    expect(findOwnAgentCli).not.toHaveBeenCalledWith('claude', {})
+
+    // Disconnecting aborts the wait immediately without waiting for the cap or probing.
+    const controller = new AbortController()
+    const aborted = checkAgentCliUpdates({}, ['claude'], {
+      waitForRunningUpdatesMs: 60_000,
+      signal: controller.signal
+    })
+    controller.abort()
+    expect(await aborted).toEqual({ updates: [], current: [] })
+    expect(findOwnAgentCli).not.toHaveBeenCalledWith('claude', {})
+
+    finish()
+    expect(await run).toEqual({ ok: true })
   })
 
   it('reports success when the update fails but the CLI is already the latest', async () => {
@@ -443,4 +617,78 @@ it('checks authority inside launch before starting or expiring launch scopes', a
   })
   expect(auto.onStart).not.toHaveBeenCalled()
   expect(expire).not.toHaveBeenCalled()
+})
+
+it('removes temporary npm update logs after a manual update succeeds, fails, or throws', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'agent-cli-update-run-'))
+  onTestFinished(async () => {
+    await rm(userData, { recursive: true, force: true })
+  })
+  getProfileUserDataPath.mockReturnValue(userData)
+  const emptyNpmrc = join(userData, 'empty.npmrc')
+  found = '/npm/bin/opencode'
+  findOwnAgentCli.mockImplementation(async () => ({
+    ...cliAt(found),
+    env: { npm_config_userconfig: emptyNpmrc, npm_config_globalconfig: emptyNpmrc }
+  }))
+
+  let observedDir: string | undefined
+  onDisk = new Map([[found, '1.0.0']])
+  runProcess.mockImplementation(
+    async (spec: { env: Record<string, string>; launch: (s: unknown) => void }) => {
+      spec.launch(spec)
+      observedDir = spec.env.npm_config_logs_dir
+      if (observedDir) {
+        await writeFile(
+          join(observedDir, '2026-12-16T14_10_18_000Z-debug-0.log'),
+          '17 verbose exit 0\n'
+        )
+      }
+      onDisk.set(found, '2.0.0')
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
+    }
+  )
+
+  expect(await runAgentCliUpdate('opencode', {})).toEqual({ ok: true })
+  expect(observedDir).toBe(join(userData, 'agent-cli-update-npm-logs', 'opencode'))
+  await expect(access(observedDir!)).rejects.toThrow()
+
+  // Cleaned up after a failed manual update, and dangling pointers to the temp log are stripped from updater stderr too.
+  onDisk.set(found, '1.0.0')
+  runProcess.mockImplementation(
+    async (spec: { env: Record<string, string>; launch: (s: unknown) => void }) => {
+      spec.launch(spec)
+      observedDir = spec.env.npm_config_logs_dir
+      const logFile = join(observedDir!, '2026-12-16T14_10_19_000Z-debug-0.log')
+      await writeFile(
+        logFile,
+        `8 verbose argv "install" "--global" "opencode-ai@2.0.0"\n19 error code ECONNREFUSED\n29 verbose exit 1\n32 error A complete log of this run can be found in: ${logFile}\n`
+      )
+      return {
+        code: 1,
+        stdout: '',
+        stderr: `Upgrade failed\nnpm error A complete log of this run can be found in: ${logFile}\n`,
+        timedOut: false
+      }
+    }
+  )
+
+  const failed = await runAgentCliUpdate('opencode', {})
+  expect(failed).toMatchObject({ ok: false })
+  expect(failed.ok ? '' : failed.output).toContain('npm error code ECONNREFUSED')
+  expect(failed.ok ? '' : failed.output).not.toContain(
+    'A complete log of this run can be found in:'
+  )
+  await expect(access(observedDir!)).rejects.toThrow()
+
+  // Also cleaned up if the updater throws before returning a result.
+  runProcess.mockImplementationOnce(async (spec: { env: Record<string, string> }) => {
+    observedDir = spec.env.npm_config_logs_dir
+    throw new Error('spawn ENOENT')
+  })
+  expect(await runAgentCliUpdate('opencode', {})).toMatchObject({
+    ok: false,
+    output: 'spawn ENOENT'
+  })
+  await expect(access(observedDir!)).rejects.toThrow()
 })
