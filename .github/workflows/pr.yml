@@ -375,6 +375,29 @@ jobs:
           test -n "$NODE18_EXECUTABLE"
           "$NODE18_EXECUTABLE" config/scripts/desktop-distribution/runtime-verification/smoke-process-host-node18.mjs
 
+      # Reuse this checkout and install for the advisory comparison after all shards finish.
+      - name: Plan shadow unit selection
+        id: shadow-plan
+        if: needs.code_paths.outputs.unit_shards != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          ORCA_UNIT_SELECTION_MODE: shadow
+          ORCA_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
+          ORCA_UNIT_FULL_SHARD_COUNT: ${{ vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
+        run: node config/scripts/ci/unit-selection/ci-unit-plan.mjs
+
+      - name: Share shadow unit selection
+        if: steps.shadow-plan.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-shadow-plan-attempt-${{ github.run_attempt }}
+          path: ci-shards/unit-selection.json
+          retention-days: 1
+          if-no-files-found: error
+
   preflight_quality:
     name: code quality
     needs: [code_paths]
@@ -472,18 +495,19 @@ jobs:
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
-      # Bun 1.4.3 introduces the compiler used by this job.
-      - name: Set up Bun for preflight checks
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      # The dependency installer links the pinned Bun binary used by the project runner.
+      - name: Restore main typecheck cache
+        uses: actions/cache/restore@v5
         with:
-          bun-version-file: config/.bun-version
-          no-cache: true
+          path: .cache/typecheck/bun
+          key: bun-check-v1-${{ runner.os }}-${{ runner.arch }}-4-${{ hashFiles('config/.bun-version', 'pnpm-lock.yaml', 'config/tsconfig*.json') }}-${{ github.event.pull_request.base.sha }}
+          restore-keys: |
+            bun-check-v1-${{ runner.os }}-${{ runner.arch }}-4-${{ hashFiles('config/.bun-version', 'pnpm-lock.yaml', 'config/tsconfig*.json') }}-
 
       # Mobile sources resolve their types from mobile/node_modules.
       - uses: ./.github/actions/install-mobile-dependencies
         if: needs.code_paths.outputs.mobile_dependencies == 'true'
 
-      # Alone on the runner, the compiler sizes its own concurrency from cores and memory.
       - name: Typecheck
         run: pnpm run typecheck:ci
 
@@ -765,7 +789,7 @@ jobs:
 
   # Keep advisory evidence sibling to tests and outside verify.needs; reusable-workflow dependency otherwise added ~36s after last shard.
   unit_selection_evidence:
-    needs: [unit_plan, test]
+    needs: [unit_plan, test, preflight]
     if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'failure') }}
     uses: ./.github/workflows/unit-selection-evidence.yml
     with:
@@ -784,6 +808,14 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          # Include the root pnpm workspaces, shared browser sources and both install actions.
+          sparse-checkout: |
+            .github
+            config
+            mobile
+            native
+            src/packages
+            src/shared
 
       # Why no native-runtime: the builder is esbuild; nothing in this job loads node-pty.
       - uses: ./.github/actions/install-node-dependencies
@@ -806,14 +838,22 @@ jobs:
       # The entry lives in mobile/ so one React resolves; without this every RN import is nothing.
       - uses: ./.github/actions/install-mobile-dependencies
 
-      - name: Build and verify the app bundle
-        run: pnpm run build:mobile-web
+      - name: Build the app bundle
+        run: node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
+
+      # Verification rebuilds in scratch directories while WebKit reads the finished bundle.
+      - name: Verify the app bundle
+        id: verify-mobile-bundle
+        background: true
+        run: node config/scripts/build/mobile-web-app/verify-mobile-web-app-bundle.mjs
 
       - wait: webkit-install
 
       - uses: ./.github/actions/check-mobile-web-session
         with:
           skip-install: 'true'
+
+      - wait: verify-mobile-bundle
 
   cross-version-wire:
     name: cross-version wire compatibility
@@ -910,20 +950,11 @@ jobs:
           restore-keys: |
             electron-builder-linux-
 
-      # Restore in the foreground: background steps may only be single run steps.
       - uses: ./.github/actions/prepare-linux-package-fixture
-        id: daemon-fixture-cache-restore
-        with:
-          fixture: daemon-shutdown-descendants
-          load: 'false'
-
-      - name: Load daemon shutdown fixture image
         id: daemon-fixture-cache
         background: true
-        env:
-          FIXTURE: daemon-shutdown-descendants
-          CACHE_HIT: ${{ steps.daemon-fixture-cache-restore.outputs.cache-hit }}
-        run: bash .github/actions/prepare-linux-package-fixture/load-fixture.sh
+        with:
+          fixture: daemon-shutdown-descendants
 
       - uses: ./.github/actions/install-node-dependencies
         with:
@@ -931,6 +962,11 @@ jobs:
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
+
+      - uses: ./.github/actions/desktop-rust-cache
+        continue-on-error: true
+        id: desktop-rust
+        background: true
 
       - name: Restore native components
         id: linux-native-restore
@@ -953,47 +989,28 @@ jobs:
           fi
           bash .github/actions/prepare-wayland-clipboard/build-or-validate.sh
 
-      # Why here: electron-builder's beforePack requires out/mobile-web, and the bundle
-      # build resolves React Native and Expo from mobile/node_modules.
-      - uses: ./.github/actions/install-mobile-dependencies
-
       # The checkout must pass without depending on a historical baseline that leaks.
       - wait: daemon-fixture-cache
 
       - name: Verify Linux daemon shutdown descendant cleanup
+        id: daemon-shutdown
+        background: true
         env:
           ORCA_BACKGROUND_LAUNCH: '1'
           ORCA_DAEMON_SHUTDOWN_FIXTURE_CACHE_IMAGE: ${{ steps.daemon-fixture-cache.outputs.image }}
         run: node config/scripts/runtime-verification/daemon-lifecycle/run-daemon-shutdown-descendants-docker.mjs
 
-      # Load independent fixtures during builds; keep native lifecycle probes serial.
       - uses: ./.github/actions/prepare-linux-package-fixture
-        id: shutdown-fixture-cache-restore
-        with:
-          fixture: headless-serve-shutdown
-          load: 'false'
-
-      - name: Load headless serve shutdown fixture image
         id: shutdown-fixture-cache
         background: true
-        env:
-          FIXTURE: headless-serve-shutdown
-          CACHE_HIT: ${{ steps.shutdown-fixture-cache-restore.outputs.cache-hit }}
-        run: bash .github/actions/prepare-linux-package-fixture/load-fixture.sh
+        with:
+          fixture: headless-serve-shutdown
 
       - uses: ./.github/actions/prepare-linux-package-fixture
-        id: cli-fixture-cache-restore
-        with:
-          fixture: cli-launch-contract
-          load: 'false'
-
-      - name: Load CLI launch contract fixture image
         id: cli-fixture-cache
         background: true
-        env:
-          FIXTURE: cli-launch-contract
-          CACHE_HIT: ${{ steps.cli-fixture-cache-restore.outputs.cache-hit }}
-        run: bash .github/actions/prepare-linux-package-fixture/load-fixture.sh
+        with:
+          fixture: cli-launch-contract
 
       - name: Install Linux package tooling
         id: linux-package-tools
@@ -1008,35 +1025,49 @@ jobs:
           timeout 120 sudo apt-get update || true
           timeout 300 sudo apt-get install -y cpio rpm
 
-      - name: Build package inputs
+      # install-node-dependencies built the workspace packages. Only the mobile bundle needs Expo.
+      - name: Build desktop package inputs
+        id: linux-desktop
+        background: true
         env:
           ORCA_CI_MAIN_SOURCEMAPS: '0'
         run: |
-          status=0
-          pnpm run build:packages || exit 1
+          # CLI emission writes out/main entries that electron-vite replaces.
+          node config/scripts/cli-build/build-cli.mjs
+          pnpm run prepare:cli-output
+          node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs
+          pnpm run build:web-from-renderer
 
-          # CLI emission writes out/main entries that electron-vite replaces, so keep CLI before
-          # electron-vite while overlapping WSL guest and mobile-web builds. beforePack validates
-          # out/mobile-web (and mobile_web_app checks determinism), so skip the duplicate rebuild.
-          pids=()
-          (node config/scripts/cli-build/build-cli.mjs && pnpm run prepare:cli-output && node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs) &
-          pids+=("$!")
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/build-wsl-guest.mjs &
-          pids+=("$!")
-          node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs &
-          pids+=("$!")
-
-          for pid in "${pids[@]}"; do
-            wait "$pid" || status=1
-          done
-          exit "$status"
-
-      - name: Project web client from renderer build
-        id: web-client
+      - name: Build WSL guest
+        id: linux-wsl
         background: true
-        run: pnpm run build:web-from-renderer
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/build-wsl-guest.mjs
 
-      - wait: [linux-native, linux-package-tools, web-client]
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Build mobile web bundle
+        run: node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
+
+      # Both packages ship the same static page. Publish it while the desktop build finishes.
+      - name: Share mobile web bundle with Windows
+        if: needs.code_paths.outputs.package_windows == 'true' && github.run_attempt == 1
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: pr-package-mobile-web
+          path: out/mobile-web
+          retention-days: 1
+          if-no-files-found: error
+
+      - wait:
+          [
+            daemon-shutdown,
+            linux-native,
+            linux-package-tools,
+            linux-desktop,
+            linux-wsl,
+            desktop-rust
+          ]
 
       - name: Package unpacked app
         env:
@@ -1061,6 +1092,16 @@ jobs:
           if [ "$PACKAGE_PRIOR_SUCCESS" != true ]; then exit 0; fi
           node config/scripts/runtime-verification/daemon-lifecycle/run-headless-serve-shutdown-docker.mjs \
             --appimage dist/orca-linux.AppImage --all-entrypoints
+
+      # A default container reproduces the hostile AppImage launch environment.
+      - wait: cli-fixture-cache
+
+      - name: Verify Linux CLI launch contract
+        id: linux-cli-launch
+        background: true
+        env:
+          ORCA_CLI_FIXTURE_CACHE_IMAGE: ${{ steps.cli-fixture-cache.outputs.image }}
+        run: node config/scripts/runtime-verification/desktop-transport/run-linux-cli-launch-contract-docker.mjs --appimage dist/orca-linux.AppImage
 
       - name: Verify root-package marker payloads
         run: |
@@ -1099,13 +1140,7 @@ jobs:
           retention-days: 3
           compression-level: 0
 
-      # A default container reproduces the hostile AppImage launch environment.
-      - wait: cli-fixture-cache
-
-      - name: Verify Linux CLI launch contract
-        env:
-          ORCA_CLI_FIXTURE_CACHE_IMAGE: ${{ steps.cli-fixture-cache.outputs.image }}
-        run: node config/scripts/runtime-verification/desktop-transport/run-linux-cli-launch-contract-docker.mjs --appimage dist/orca-linux.AppImage
+      - wait: linux-cli-launch
 
       - name: Smoke packaged CLI
         run: node config/scripts/desktop-distribution/runtime-verification/smoke-packaged-cli.mjs --app-dir=dist/linux-unpacked
@@ -1128,12 +1163,17 @@ jobs:
         with:
           persist-credentials: false
 
+      # The Rust wrappers use only Node built-ins and write outside the pnpm workspaces.
+      - uses: ./.github/actions/prepare-windows-package-rust
+        id: windows-rust
+        background: true
+
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
           persist-native-cache: 'false'
 
-      - uses: ./.github/actions/prepare-windows-package-rust
+      - wait: windows-rust
 
       # Files come from WINDOWS_BOUNDARY_TESTS, the same list that decides whether this job runs.
       - name: Test Windows-specific boundaries
@@ -1169,6 +1209,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # The Rust wrappers use only Node built-ins and write outside the pnpm workspaces.
+      - uses: ./.github/actions/prepare-windows-package-rust
+        id: windows-rust
+        background: true
+
       # Electron and builder releases fix what this downloads; the lockfile churns far more often.
       - name: Resolve electron-builder download versions
         id: eb-versions
@@ -1196,45 +1241,62 @@ jobs:
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
-      # Overlap mobile dependency install with Rust prep + host/CLI builds; only build-mobile-web needs mobile/node_modules.
-      - name: Install mobile dependencies
-        id: install-mobile-deps
+      # Windows-only jobs and retries cannot count on a Linux producer.
+      - name: Install mobile dependencies and build the mobile web bundle
+        id: windows-mobile-bundle
+        if: needs.code_paths.outputs.package != 'true' || github.run_attempt != 1
         background: true
         shell: bash
-        working-directory: mobile
-        run: |
-          pnpm install --frozen-lockfile
-          if [ "$(git -C "$GITHUB_WORKSPACE" rev-parse --is-inside-work-tree 2>/dev/null)" = true ]; then
-            git -C "$GITHUB_WORKSPACE" diff --exit-code -- \
-              mobile/package.json mobile/pnpm-lock.yaml mobile/pnpm-workspace.yaml
-          fi
+        run: &windows_mobile_bundle |
+          (cd mobile && pnpm install --frozen-lockfile)
+          git diff --exit-code -- mobile/package.json mobile/pnpm-lock.yaml mobile/pnpm-workspace.yaml
+          node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
 
-      - uses: ./.github/actions/prepare-windows-package-rust
+      - name: Verify native computer providers
+        id: windows-providers
+        background: true
+        env:
+          ORCA_BACKGROUND_LAUNCH: '1'
+          ORCA_CI_MAIN_SOURCEMAPS: '0'
+        run: pnpm run verify:computer-native
 
-      - name: Build host and CLI package inputs
+      # The CLI emits main entries that electron-vite replaces.
+      - name: Build WSL guest and CLI
+        id: windows-cli
+        background: true
         env:
           ORCA_CI_MAIN_SOURCEMAPS: '0'
-        run: pnpm run build:wsl-guest && pnpm run build:native && pnpm run verify:computer-native && pnpm run build:cli
+        run: pnpm run build:wsl-guest && pnpm run build:cli
 
-      - wait: install-mobile-deps
+      - wait: windows-rust
 
-      # Use parallel Vite targets as already packaged/smoked on Linux; beforePack validates out/mobile-web
-      # (and mobile_web_app checks determinism), so skip the duplicate rebuild in verify-mobile-web-app-bundle.mjs.
-      - name: Build app and mobile-web package inputs
+      # A background composite can lose its restore to a Windows runner lock on event.json.
+      - uses: ./.github/actions/desktop-rust-cache
+        continue-on-error: true
+
+      - wait: windows-cli
+
+      - name: Build app package inputs
+        env:
+          ORCA_CI_MAIN_SOURCEMAPS: '0'
+        run: pnpm run build:native && pnpm run build:electron-vite:parallel && pnpm run verify:built-skills-cli && pnpm run build:web-from-renderer
+
+      - wait: [windows-mobile-bundle, windows-providers]
+
+      - name: Download the Linux package's mobile web bundle
+        id: shared-mobile
+        if: needs.code_paths.outputs.package == 'true' && github.run_attempt == 1
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: pr-package-mobile-web
+          path: out/mobile-web
+
+      # A late Linux job or failed transfer falls back to a clean local build.
+      - name: Build mobile web bundle locally if unavailable
+        if: steps.shared-mobile.outcome == 'failure'
         shell: bash
-        env:
-          ORCA_CI_MAIN_SOURCEMAPS: '0'
-        run: |
-          status=0
-          pids=()
-          (pnpm run build:electron-vite:parallel && pnpm run verify:built-skills-cli && pnpm run build:web-from-renderer) &
-          pids+=("$!")
-          node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs &
-          pids+=("$!")
-          for pid in "${pids[@]}"; do
-            wait "$pid" || status=1
-          done
-          exit "$status"
+        run: *windows_mobile_bundle
 
       - name: Prepare Electron native runtime
         uses: ./.github/actions/prepare-native-runtime
@@ -1259,19 +1321,9 @@ jobs:
 
   e2e:
     name: e2e
-    needs: [code_paths, preflight]
-    if: >-
-      !cancelled() &&
-      needs.code_paths.result == 'success' &&
-      needs.code_paths.outputs.e2e_should_run == 'true' &&
-      (
-        needs.preflight.result == 'success' ||
-        (
-          needs.preflight.result == 'skipped' &&
-          needs.code_paths.outputs.static_analysis == 'false' &&
-          needs.code_paths.outputs.typecheck == 'false'
-        )
-      )
+    # The spec list comes from path detection. Static analysis runs independently and still gates merge.
+    needs: code_paths
+    if: needs.code_paths.outputs.e2e_should_run == 'true'
     # Why: reusable e2e.yml only checkouts, builds, and uploads artifacts.
     permissions:
       contents: read

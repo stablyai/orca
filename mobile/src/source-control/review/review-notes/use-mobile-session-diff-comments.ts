@@ -214,17 +214,18 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
     [diffCommentBusy, saveDiffComments, showToast]
   )
 
-  const copyDiffCommentsToClipboard = useCallback(async (): Promise<void> => {
+  const copyDiffCommentsToClipboard = useCallback(async (): Promise<boolean> => {
     const comments = diffCommentsRef.current
     if (comments.length === 0) {
-      return
+      return false
     }
     try {
       await clipboard.writeText(formatDiffComments(comments))
-      showToast(translate('session.useDiffComments.notesCopied', 'Notes copied'))
+      return true
     } catch {
       triggerError()
       showToast(translate('session.useDiffComments.copyNotesFailed', "Couldn't copy notes"), 1600)
+      return false
     }
   }, [clipboard, showToast])
 

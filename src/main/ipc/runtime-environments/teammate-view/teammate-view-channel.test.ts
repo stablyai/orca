@@ -19,7 +19,7 @@ import { registerRuntimeEnvironmentSubscriptionHandlers } from '../subscriptions
 import { setTeammateViewHost } from './teammate-view-channel'
 import { subscribeRuntimeEnvironmentFromPreload } from '../../../../preload/runtime/runtime-environment-subscriptions'
 import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../../runtime/rpc/methods/eager-rpc-method-registry'
 import {
   O,
   OTHER,
@@ -174,7 +174,7 @@ function openView(r: Rig, teammate: { botId: string; accountId: string } = TEAMM
   })
   setTeammateViewHost({
     runtime: r.runtime,
-    dispatcher: new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+    dispatcher: new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   })
   const K = personWorkspaceKey({ folderWorkspaceId: r.folderId, ...teammate })
   const selector = `teammate-view:${K}`

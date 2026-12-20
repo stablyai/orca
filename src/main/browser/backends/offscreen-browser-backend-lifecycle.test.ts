@@ -97,7 +97,11 @@ vi.mock('../sessions/partition-policies/browser-session-partition-policies', () 
 vi.mock('../sessions/profiles/browser-session-registry', () => ({
   browserSessionRegistry: {
     getDefaultProfile: vi.fn(() => ({ id: 'default', partition: 'persist:orca-browser' })),
-    getProfile: vi.fn((id: string) => ({ id, partition: `persist:orca-browser-${id}` })),
+    getDefaultNewTabProfile: vi.fn(() => ({ id: 'default', partition: 'persist:orca-browser' })),
+    getProfile: vi.fn((id: string) => ({
+      id,
+      partition: id === 'default' ? 'persist:orca-browser' : `persist:orca-browser-${id}`
+    })),
     attachExtensions: vi.fn(),
     beginCookieClear: vi.fn(),
     pendingCookieClear: vi.fn(),

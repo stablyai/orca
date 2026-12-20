@@ -2,6 +2,7 @@
 # Credentials come from CI environment variables (.github/workflows/mobile-ios-release.yml).
 
 require "base64"
+require "fileutils"
 require "json"
 require_relative "ios_release_version"
 
@@ -202,13 +203,18 @@ platform :ios do
     # This fastlane exposes the chosen profile through SIGH_NAME, not SIGH_PROFILE_MAPPING.
     profile_name = lane_context[SharedValues::SIGH_NAME]
 
+    # gym creates its output directory only after the archive, and the bundle phase writes the source map there.
+    FileUtils.mkdir_p(BUILD_OUTPUT_DIRECTORY)
+
     # Archive needs explicit manual signing/team/profile; omitting DEVELOPMENT_TEAM fails signing.
     build_app(
       workspace: WORKSPACE,
       scheme: SCHEME,
       configuration: "Release",
       export_method: "app-store",
+      # SOURCEMAP_FILE reaches the bundle phase as a build setting; the release publishes the map for crash reports.
       xcargs: "DEVELOPMENT_TEAM=#{team_id} " \
+        "SOURCEMAP_FILE='#{File.join(BUILD_OUTPUT_DIRECTORY, "main.jsbundle.map")}' " \
         "CODE_SIGN_STYLE=Manual " \
         "CODE_SIGN_IDENTITY='Apple Distribution' " \
         "PROVISIONING_PROFILE_SPECIFIER='#{profile_name}'",
