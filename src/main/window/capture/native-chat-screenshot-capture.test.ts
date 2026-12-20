@@ -67,7 +67,10 @@ describe('captureNativeChatScreenshot', () => {
   })
 
   it('lets native capture prompt when preflight is denied, then reports the denied result', async () => {
-    const { environment, events } = captureEnvironment({ screenPermission: () => 'denied' })
+    const { environment, events } = captureEnvironment({
+      screenPermission: () => 'denied',
+      fileSize: async () => null
+    })
     await expect(captureNativeChatScreenshot(environment)).resolves.toEqual({
       status: 'permission-denied'
     })
