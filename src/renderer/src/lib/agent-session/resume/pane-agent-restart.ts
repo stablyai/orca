@@ -141,13 +141,9 @@ function resolveRestartSource(
   const entry = state.agentStatusByPaneKey.get(request.paneKey)
   const sleeping = state.sleepingAgentSessionsByPaneKey[request.paneKey]
   const remembered = lastRunningByPaneKey.get(request.paneKey)
-  // A named resume and a fresh start run the requested agent, as the host's own restart does, even if the pane
-  // has since started another.
-  const agent =
-    (request.mode === 'resume' && request.sessionId) ||
-    (request.mode === 'fresh' && isTuiAgent(request.agent))
-      ? request.agent
-      : (entry?.agentType ?? sleeping?.agent ?? remembered?.agent ?? request.agent)
+  // Every restart runs the requested agent, as the host's own restart does: another agent the pane ran, or runs
+  // now, never stands in, and its sessions are not candidates below.
+  const agent = request.agent
   if (!isTuiAgent(agent)) {
     return null
   }
