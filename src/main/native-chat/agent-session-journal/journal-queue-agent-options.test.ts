@@ -22,6 +22,9 @@ it('keeps custom agent cards held for older batch readers across pause and resum
   const db = new Database(':memory:')
   try {
     migrateJournalDomainSchema(db)
+    db.exec(`CREATE TRIGGER journal_keep_custom_agent_hold BEFORE UPDATE ON journal_queue_cards
+      WHEN NEW.state = 'returned' BEGIN SELECT RAISE(ABORT, 'old return guard'); END`)
+    migrateJournalDomainSchema(db)
     const options = { interactionMode: 'opencode:reviewer', model: 'model-a', effort: 'high' }
     insertJournalDomainQueueRow(db, target, {
       messageId: 'one',
@@ -49,12 +52,14 @@ it('keeps custom agent cards held for older batch readers across pause and resum
     expect(queueBatchCompatibility([read().card], 'opencode')).toMatchObject({ options })
 
     // The previous writer clears the hold on both a delayed steer and an immediate send.
-    const legacySend = db.prepare(`UPDATE journal_queue_cards SET state = ?,
+    const legacyTransition = db.prepare(`UPDATE journal_queue_cards SET state = ?,
       payload_json = json_set(payload_json, '$.holdReason', NULL)`)
-    expect(() => legacySend.run('waiting')).toThrow('compatible Orca')
-    expect(() => legacySend.run('dispatched')).toThrow('compatible Orca')
+    expect(() => legacyTransition.run('waiting')).toThrow('compatible Orca')
+    expect(() => legacyTransition.run('dispatched')).toThrow('compatible Orca')
+    legacyTransition.run('returned')
+    expect(read().card).toMatchObject({ state: 'returned', options })
+    expect(() => legacyTransition.run('dispatched')).toThrow('compatible Orca')
     const prior = read()
-    expect(prior.card).toMatchObject({ state: 'waiting', options })
     replaceJournalDomainQueueRow(db, target, prior, {
       ...prior.card,
       state: 'dispatched',

@@ -31,16 +31,17 @@ export function migrateJournalDomainSchema(db: Database.Database): void {
   ensureJournalAdditiveColumns(db)
   ensureJournalQueueHoldColumns(db)
   // Older Send and delayed Send clear the hold inside the admission transaction.
-  db.exec(`CREATE TRIGGER IF NOT EXISTS journal_keep_custom_agent_hold
+  db.exec(`CREATE TRIGGER IF NOT EXISTS journal_guard_custom_agent_send
     BEFORE UPDATE OF payload_json ON journal_queue_cards
-    WHEN OLD.state IN ('waiting', 'returned') AND NEW.state <> 'withdrawn'
+    WHEN OLD.state IN ('waiting', 'returned') AND NEW.state IN ('waiting', 'dispatched')
       AND instr(OLD.payload_json, 'opencode:') > 0
       AND (json_extract(OLD.payload_json, '$.options.interactionMode') GLOB 'opencode:?*'
         OR json_extract(OLD.payload_json, '$.targetSelection.options.interactionMode') GLOB 'opencode:?*')
       AND json_extract(NEW.payload_json, '$.holdReason') IS NULL
     BEGIN
       SELECT RAISE(ABORT, 'Queued agent selection requires a compatible Orca version');
-    END`)
+    END;
+    DROP TRIGGER IF EXISTS journal_keep_custom_agent_hold`)
   ensureJournalTextTailTable(db)
   ensureJournalLookupIndexes(db, stored < 1)
   ensureJournalPromptEligibility(db)

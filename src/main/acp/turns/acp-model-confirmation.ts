@@ -79,7 +79,16 @@ export function assertAcpConfirmedOpenCodeMode(
   session: Pick<AcpStructuredSession, 'spec' | 'options'>,
   expectedMode: string | undefined
 ): void {
-  if (unconfirmedOpenCodeModeRejection(session, expectedMode)) {
+  if (session.spec.dialect.openCodeAgents && isOpenCodeMode(expectedMode)) {
+    assertAcpActiveOpenCodeMode(session, expectedMode)
+  }
+}
+
+export function assertAcpActiveOpenCodeMode(
+  session: Pick<AcpStructuredSession, 'options'>,
+  expectedMode: string
+): void {
+  if (session.options.read().current.openCodeAgents?.currentValue !== expectedMode) {
     throw modelConfirmationRejected(OPENCODE_MODE_CHANGED_DETAIL)
   }
 }

@@ -1,4 +1,7 @@
-import { isOpenCodeMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import {
+  isOpenCodeMode,
+  isAgentSessionInteractionMode
+} from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type {
   AgentSessionCommandAdmission,
   StructuredAgentSessionAdapter
@@ -15,6 +18,7 @@ import type { AcpStructuredChild } from '../session/children/acp-structured-chil
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { acpControlsSettled } from '../options/acp-session-option-write'
 import { assertAcpDispatchOptions, prepareAcpMessageOptions } from './acp-message-execution-options'
+import { assertAcpActiveOpenCodeMode } from './acp-model-confirmation'
 import { rejectedAcpDispatch } from './acp-dispatch-rejection'
 
 export async function compactAcpSession(
@@ -42,7 +46,13 @@ export async function compactAcpSession(
   try {
     const { requiresModelWrite, openCodeAgents } = session.spec.dialect
     const requested = input.executionOptions?.interactionMode
-    const interactionMode = openCodeAgents && isOpenCodeMode(requested) ? requested : undefined
+    const interactionMode =
+      openCodeAgents &&
+      (isOpenCodeMode(requested) ||
+        (isAgentSessionInteractionMode(requested) &&
+          session.options.write('interactionMode', requested)))
+        ? requested
+        : undefined
     if (!requiresModelWrite && !interactionMode) {
       return await session.turns.compact(input.command, guardCurrent)
     }
@@ -63,6 +73,9 @@ export async function compactAcpSession(
     return await session.turns.compact(input.command, () => {
       guardCurrent()
       assertAcpDispatchOptions(session, prepared)
+      if (isAgentSessionInteractionMode(interactionMode)) {
+        assertAcpActiveOpenCodeMode(session, interactionMode)
+      }
     })
   } catch (error) {
     if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {
