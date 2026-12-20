@@ -45,6 +45,7 @@ async function openChat(
     launchVersion,
     agentVersion,
     kept = false,
+    adopted = false,
     allowAutoFallback = false
   }: {
     spec?: AcpLaunchSpec
@@ -55,6 +56,7 @@ async function openChat(
     launchVersion?: string
     agentVersion?: string
     kept?: boolean
+    adopted?: boolean
     allowAutoFallback?: boolean
   } = {}
 ) {
@@ -128,7 +130,13 @@ async function openChat(
     env: {},
     ...(launchVersion ? { version: launchVersion } : {}),
     resume: reopen
-      ? { sessionId: 'hermes-1', key: 'k', mayBeUnsaved: async () => false, lossKeys: [] }
+      ? {
+          sessionId: 'hermes-1',
+          key: 'k',
+          ...(adopted ? { adopted: true as const } : {}),
+          mayBeUnsaved: async () => false,
+          lossKeys: []
+        }
       : undefined
   }
   const lane = {
@@ -214,6 +222,21 @@ describe('a chat open while the agent runs a turn', () => {
   it('never elevates command auto-approval when a Hermes reopen defers full-access mid-turn', async () => {
     expect(await openChat(true, 'ask', { wanted: 'full-access' })).toMatchObject({
       writes: ['session'],
+      error: OPENED,
+      reported: 'ask',
+      childPermission: 'ask'
+    })
+  })
+
+  it('keeps the enforced mode of a Hermes CLI session adopted into chat without writing it', async () => {
+    const refused = new AcpAgentError(
+      -32603,
+      'session.mutate refused for profile=default: invalid_params: only an ACP session has an editor edit approval policy'
+    )
+    expect(
+      await openChat(true, 'ask', { wanted: 'full-access', adopted: true, failure: refused })
+    ).toMatchObject({
+      writes: [],
       error: OPENED,
       reported: 'ask',
       childPermission: 'ask'

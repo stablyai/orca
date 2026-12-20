@@ -201,8 +201,9 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
   permissionModeConfig: {
     values: { ask: 'ask', 'accept-edits': 'workspace_session', 'full-access': 'session' },
     fullAccessAnswersRequests: true,
-    // Hermes refuses every mode write mid-turn, even one that changes nothing.
-    reopenReportsEnforcedMode: true
+    // Hermes refuses every mode write mid-turn, even one that changes nothing, and for a session its CLI started.
+    reopenReportsEnforcedMode: true,
+    adoptedKeepsEnforcedMode: true
   },
   // Only a session lists models, and Hermes stores it at session/new without an ACP delete, so its
   // own CLI deletes the listing session once the process exits.

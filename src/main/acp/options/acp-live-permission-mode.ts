@@ -92,6 +92,11 @@ export type AcpHandshakePermissionResult = {
   fellBackFromAuto?: true
 }
 
+function reportedPermission(child: Pick<LivePermissionSession, 'options' | 'permissionModes'>) {
+  const reported = child.options.reportedPermissionMode(child.permissionModes)
+  return isAgentChatPermissionMode(reported) ? reported : null
+}
+
 /** Applies the chat's permission mode during session handshake. */
 export async function applyAcpHandshakePermissionMode(input: {
   child: Pick<LivePermissionSession, 'spec' | 'permissionModes' | 'permission' | 'options'> & {
@@ -101,6 +106,8 @@ export async function applyAcpHandshakePermissionMode(input: {
   options: LivePermissionSession['options']
   agentName: string
   reopen: boolean
+  /** Resumed an external CLI conversation the agent's own ACP did not create. */
+  adopted?: boolean
   wanted: AgentChatPermissionChoice | undefined
   allowAutoFallback?: boolean
   launchVersion?: string
@@ -148,6 +155,11 @@ export async function applyAcpHandshakePermissionMode(input: {
       assertAutoPermissionOffered(options.configOptions, configId, requested, agentName)
     }
   }
+  // An adopted CLI session keeps the mode its agent enforces; the agent refuses the mode write.
+  if (reopen && input.adopted && mode.adoptedKeepsEnforcedMode === true) {
+    syncDeferredAcpCommandPermission(child, wanted, reportedPermission(child))
+    return outcome()
+  }
   const current = (configOptions: typeof options.configOptions) =>
     configOptions.find((option) => option.id === configId)?.currentValue
   // A reopen already enforcing the mode needs no write, which an agent mid-turn can refuse.
@@ -175,12 +187,7 @@ export async function applyAcpHandshakePermissionMode(input: {
     ) {
       throw error
     }
-    const reported = options.reportedPermissionMode(child.permissionModes)
-    syncDeferredAcpCommandPermission(
-      child,
-      wanted,
-      isAgentChatPermissionMode(reported) ? reported : null
-    )
+    syncDeferredAcpCommandPermission(child, wanted, reportedPermission(child))
     return outcome(wanted)
   }
   assertStarting()

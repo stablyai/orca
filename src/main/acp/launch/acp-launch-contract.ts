@@ -224,6 +224,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     fullAccessAnswersRequests?: true
     /** A reopen reports the mode the session enforces, so a matching mode is not written again. */
     reopenReportsEnforcedMode?: true
+    /** The agent refuses mode writes for an adopted CLI session, so it keeps the mode it reports. */
+    adoptedKeepsEnforcedMode?: true
     /** Refuse `auto` with `autoPermissionUnavailable` when the session selector omits it. */
     checkAutoOffered?: true
   }

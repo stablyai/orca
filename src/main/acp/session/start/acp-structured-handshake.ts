@@ -252,6 +252,7 @@ export async function initializeAcpStructuredSession(
     options,
     agentName,
     reopen: started.kind !== 'new',
+    adopted: resume?.adopted === true,
     wanted: acquire.permissionMode,
     allowAutoFallback: input.allowAutoFallback,
     launchVersion: launch.version,
@@ -261,16 +262,15 @@ export async function initializeAcpStructuredSession(
   const deferredPermission = permissionOutcome.deferred
   const { link, resumeCursor } = await cursorSync.completeAcpHandshakeLink(input, started, takeover)
   assertStarting()
-  const reading = liveLane
   child.unbindReadingControl = acquire.events?.bindReadingControl?.(
-    createAcpReadingControl(connection, reading, input.lanes.setReadingPaused)
+    createAcpReadingControl(connection, liveLane, input.lanes.setReadingPaused)
   )
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
   const warnings = acpStartWarningRows(launch, takeover, initialized, started.sessionId)
   if (warnings.length > 0) {
-    reading.apply(warnings)
+    liveLane.apply(warnings)
   }
   assertStarting()
   child.resumed = started.kind !== 'new'
