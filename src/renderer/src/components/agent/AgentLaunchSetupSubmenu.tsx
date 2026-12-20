@@ -10,7 +10,6 @@ import { submenuArrowLeftOwnedByTarget } from './agent-launch-submenu-keys'
 import { ChevronRight } from 'lucide-react'
 import { autoUpdate } from '@floating-ui/dom'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/class-names'
 import {
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -228,10 +227,8 @@ export function AgentLaunchSetupSubmenu({
         sideOffset={sideOffset}
         collisionPadding={8}
         variant="picker"
-        className={cn(
-          'flex w-112 min-w-0 max-w-[calc(100vw-1rem)] max-h-(--radix-dropdown-menu-content-available-height) flex-col',
-          swapped && 'data-[state=open]:animate-none'
-        )}
+        skipOpenAnimation={swapped}
+        className="flex w-112 min-w-0 max-w-[calc(100vw-1rem)] max-h-(--radix-dropdown-menu-content-available-height) flex-col"
         onFocusCapture={(event) => {
           if (event.target !== event.currentTarget) {
             return

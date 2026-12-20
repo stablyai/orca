@@ -47,13 +47,13 @@ export function AgentLaunchModelButton({
       <PopoverTrigger asChild>
         <Button
           type="button"
-          variant="ghost"
-          size="sm"
+          variant="ghost-muted-disclosure"
+          size="toolbar"
           disabled={disabled}
           aria-label={[entry.label, label, level, fast ? say('fast') : undefined]
             .filter(Boolean)
             .join(', ')}
-          className="min-w-24 max-w-full shrink gap-1 px-1.5 text-xs font-normal text-muted-foreground has-[>svg]:px-1.5 aria-expanded:bg-accent"
+          className="min-w-24 max-w-full shrink"
         >
           <AgentIcon agent={entry.agent} size={14} />
           <span className="truncate font-medium text-foreground">{label}</span>
@@ -69,7 +69,7 @@ export function AgentLaunchModelButton({
         wheelScroll
         aria-label={t('agentPicker.configure', 'Configure {{agent}}', { agent: entry.label })}
         // Above the submenu that holds the card, as the prompt's own menus are.
-        className="z-[70] flex max-h-(--radix-popover-content-available-height) w-104 max-w-[calc(100vw-1rem)] flex-col p-0"
+        className="z-[70] flex max-h-(--radix-popover-content-available-height) w-104 max-w-[calc(100vw-1rem)] flex-col"
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           onClosed()

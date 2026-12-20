@@ -148,7 +148,11 @@ export function AgentLaunchCard({
       data-agent-launch-card=""
       className="flex w-full shrink-0 flex-col"
       onKeyDownCapture={(event) => {
-        if (event.currentTarget.contains(event.target as Node) && isScreenSubmitShortcut(event)) {
+        if (
+          event.target instanceof Node &&
+          event.currentTarget.contains(event.target) &&
+          isScreenSubmitShortcut(event)
+        ) {
           event.preventDefault()
           event.stopPropagation()
           const alternate = entry.surfaces.find((next) => next !== entry.defaultSurface)
