@@ -335,11 +335,21 @@ it('sends a waiting message in the mode picked while it waited', async () => {
   expect(chat.cancelled()).toBe(false)
 })
 
-it('keeps mail queued while a message waits, after a pick the agent has not confirmed', async () => {
-  const chat = await answeringChat()
+it('keeps mail queued while a message waits, through mode writes the agent leaves unanswered', async () => {
+  // An agent that switches its mode in place, so Orca writes the chat's mode while the answer runs.
+  const config = {
+    ...CODEBUDDY_LAUNCH_SPEC.permissionModeConfig!,
+    reopenReportsEnforcedMode: true as const
+  }
+  const chat = await answeringChat({ ...CODEBUDDY_LAUNCH_SPEC, permissionModeConfig: config })
   await chat.moveItself('acceptEdits')
+  const verdicts: (string | undefined)[] = []
+  chat.agent.on('session/set_config_option', () => {
+    verdicts.push(chat.adapter.steeringMode!(HOST_TEST_SESSION))
+  })
   await chat.sendUntilSettling()
-  chat.agent.on('session/set_config_option', () => {})
+  await vi.waitFor(() => expect(verdicts).toEqual(['queue']))
   await chat.pick('full-access')
-  expect(chat.adapter.steeringMode!(HOST_TEST_SESSION)).toBe('queue')
+  verdicts.push(chat.adapter.steeringMode!(HOST_TEST_SESSION))
+  expect(verdicts).not.toContain('inject')
 })

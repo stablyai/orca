@@ -126,29 +126,32 @@ export async function settleAcpPermissionTransition(
     !session.turns.holdsSteers &&
     session.lane.openTurnId === null
   const agentLeft = acpAgentLeftMode(session)
+  // A pick clears the agent's confirmed mode, so mail would otherwise join the answer meanwhile.
+  const holdingMail = async <T>(run: () => Promise<T>): Promise<T> => {
+    if (agentLeft) {
+      waitingForAnswer.add(session)
+    }
+    try {
+      return await run()
+    } finally {
+      waitingForAnswer.delete(session)
+    }
+  }
   // Lets that answer finish; each chat delivers one message at a time, so only this one waits.
   const answerEnded = async (): Promise<boolean | null> => {
     if (!agentLeft) {
       return null
     }
     const pick = acpPermissionPickVersion(session)
-    waitingForAnswer.add(session)
-    try {
-      await awaitAcpTurnEnd(session, Date.now(), null, input.signal)
-    } finally {
-      waitingForAnswer.delete(session)
-    }
+    await holdingMail(() => awaitAcpTurnEnd(session, Date.now(), null, input.signal))
     // The caller re-reads a newer pick.
     return acpPermissionPickVersion(session) === pick ? null : settled()
   }
   // A kept or live-switchable agent takes the chat's mode in place where it can.
   if (acpModeTakesLive(session, input.mode)) {
     const beforePick = acpPermissionPickVersion(session)
-    await applyAcpPermissionModeWithDeferral(
-      session,
-      input.mode,
-      { timeoutMs: graceMs },
-      deferredHooks
+    await holdingMail(() =>
+      applyAcpPermissionModeWithDeferral(session, input.mode, { timeoutMs: graceMs }, deferredHooks)
     ).catch(() => {})
     input.signal?.throwIfAborted()
     const expectedPick = session.spec.permissionModeConfig ? beforePick + 1 : beforePick
