@@ -40,7 +40,8 @@ export const TERMINAL_QUERY_METHODS = [
       const includePreview = params.includePreview !== false
       const result = await runtime.listTerminals(params.worktree, params.limit, {
         handles: params.handles,
-        waitForSpawns: true,
+        // A sweep must retry placement and listing together if a spawn held its pane.
+        waitForSpawns: !params.placeUnshownLiveTerminals,
         requireFreshPtyLiveness: params.requireFreshPtyLiveness,
         includeVisualLayouts: params.includeVisualLayouts,
         // A teammate lists their own terminals in their agent's Home, the host's everywhere else.

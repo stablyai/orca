@@ -80,7 +80,8 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
       } catch (error) {
         if (
           !(error instanceof WorktreeSpawnPendingError) ||
-          !(await this.terminalMutationLock.waitForSpawns(error.key, deadline))
+          !(await this.terminalMutationLock.waitForSpawns(error.key, deadline)) ||
+          Date.now() >= deadline
         ) {
           throw error
         }
