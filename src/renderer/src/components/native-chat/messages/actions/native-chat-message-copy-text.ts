@@ -48,6 +48,16 @@ export function nativeChatSlotCopyText(
   return message ? nativeChatRowCopyText(message) : null
 }
 
+/** The automation result note on `message`, when its row draws one. */
+function automationResultOf(message: NativeChatMessage) {
+  return (
+    message.blocks.find(
+      (block): block is NativeChatTextBlock =>
+        block.type === 'text' && block.automationResult !== undefined
+    )?.automationResult ?? null
+  )
+}
+
 /** The bot a Reply to `messageId` names: the chat's bot, for every row but the owner's own words. */
 export function nativeChatSlotReplyBot(
   slots: readonly NativeChatTranscriptSlot[],
@@ -58,16 +68,19 @@ export function nativeChatSlotReplyBot(
     return null
   }
   const message = slotMessage(slots, messageId)
-  return message && message.role !== 'user' ? bot : null
+  if (!message || message.role === 'user') {
+    return null
+  }
+  const automationResult = automationResultOf(message)
+  // A result quotes the name its note recorded, as its row's inline Reply does: a later rename
+  // must not rewrite who the result arrived from.
+  return automationResult ? { ...bot, botName: automationResult.botName || bot.botName } : bot
 }
 
 /** What "Copy message" copies for a row drawing `message`. */
 export function nativeChatRowCopyText(message: NativeChatMessage): string {
   // An automation result's block text is only its first line; its row (and Reply) quote the run result.
-  const automationResult = message.blocks.find(
-    (block): block is NativeChatTextBlock =>
-      block.type === 'text' && block.automationResult !== undefined
-  )?.automationResult
+  const automationResult = automationResultOf(message)
   if (automationResult) {
     const result = withoutNativeChatVisualDirectiveLines(automationResult.result)
     // Whitespace-only, like empty: no words for Reply or Copy to quote.

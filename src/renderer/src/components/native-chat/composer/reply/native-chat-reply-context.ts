@@ -13,7 +13,7 @@ export type NativeChatReplySource = {
 
 export type NativeChatReplyBot = Required<Pick<NativeChatReplySource, 'botId' | 'botName'>>
 
-/** The group member whose turn the agent rows below belong to. */
+/** Whom a Reply to the agent rows below names: a group member whose turn they belong to, or this chat's own bot. */
 export const NativeChatReplyBotContext = createContext<NativeChatReplyBot | null>(null)
 
 /** Points the chat's message box at `source` and hands the user back to typing there. Does nothing

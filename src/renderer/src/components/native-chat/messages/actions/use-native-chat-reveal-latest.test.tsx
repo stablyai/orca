@@ -65,7 +65,23 @@ const automationResult: NativeChatMessage = {
   ...answered,
   id: 'automation-1',
   role: 'system',
-  blocks: [{ type: 'text', text: 'Weekly digest' }]
+  blocks: [
+    {
+      type: 'text',
+      text: 'Weekly digest',
+      automationResult: {
+        automationId: 'automation-a',
+        automationName: 'Weekly digest',
+        // The name the bot had when the result arrived; it has since been renamed to Nova.
+        botName: 'Sage',
+        runId: 'run-1',
+        trigger: 'schedule',
+        outcome: 'finished',
+        result: 'Digest ready.',
+        at: 1
+      }
+    }
+  ]
 }
 const asked: NativeChatMessage = { ...answered, id: 'user-1', role: 'user' }
 const slotOf = (message: NativeChatMessage): NativeChatMessageSlot => ({
@@ -82,8 +98,6 @@ const slotOf = (message: NativeChatMessage): NativeChatMessageSlot => ({
   turnDiff: undefined,
   estimatedHeight: 24
 })
-const SAGE: NativeChatReplyBot = { botId: 'bot-sage', botName: 'Sage' }
-
 function HandleList({
   ref,
   replyBot
@@ -103,12 +117,17 @@ function HandleList({
   return null
 }
 
-it("names this chat's bot on a Reply to its agent rows, automation results included", () => {
+it("names this chat's bot on a Reply to its agent rows, and the recorded name on an automation result", () => {
   const handle = createRef<NativeChatMessageListHandle>()
-  const { rerender } = render(<HandleList ref={handle} replyBot={SAGE} />)
-  expect(handle.current?.messageReplyBot?.('assistant-1')).toEqual(SAGE)
-  // An automation result is a system notice, drawn as the bot's own row.
-  expect(handle.current?.messageReplyBot?.('automation-1')).toEqual(SAGE)
+  // Sage is now Nova: a plain answer quotes Nova, an automation result still quotes Sage — the
+  // name its note recorded, as the result row's inline Reply does.
+  const NOVA: NativeChatReplyBot = { botId: 'bot-sage', botName: 'Nova' }
+  const { rerender } = render(<HandleList ref={handle} replyBot={NOVA} />)
+  expect(handle.current?.messageReplyBot?.('assistant-1')).toEqual(NOVA)
+  expect(handle.current?.messageReplyBot?.('automation-1')).toEqual({
+    botId: 'bot-sage',
+    botName: 'Sage'
+  })
   expect(handle.current?.messageReplyBot?.('user-1')).toBeNull()
   expect(handle.current?.messageReplyBot?.('missing')).toBeNull()
 

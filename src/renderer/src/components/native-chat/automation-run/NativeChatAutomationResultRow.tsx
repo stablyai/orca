@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotAutomation } from '@/components/bots/bot-automation-open'
 import { useBotForChat } from '@/components/bots/bot-workspace'
@@ -16,6 +17,7 @@ import {
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatReplyAction } from '../messages/actions/NativeChatReplyAction'
+import { NativeChatReplyBotContext } from '../composer/reply/native-chat-reply-context'
 import { NATIVE_CHAT_ROW_LANDING_RING } from '../messages/rows/native-chat-row-landing-ring'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
@@ -52,6 +54,7 @@ export function NativeChatAutomationResultRow({
   messageId?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const replyBot = useContext(NativeChatReplyBotContext)
   const owner = useNativeChatVisualOwner()
   const { say } = useAutomationRunWording(NO_RULES)
   const { open, setOpen } = useNativeChatDisclosure(`automation-result:${note.runId}`, false)
@@ -82,7 +85,9 @@ export function NativeChatAutomationResultRow({
                 messageId: replyMessageId,
                 author: 'agent',
                 text: replyText,
-                botName: note.botName
+                // Same attribution as right-click Reply: this chat's bot id, the note's recorded name.
+                ...(replyBot ? { botId: replyBot.botId } : null),
+                botName: note.botName || replyBot?.botName
               }}
             />
           ) : null
