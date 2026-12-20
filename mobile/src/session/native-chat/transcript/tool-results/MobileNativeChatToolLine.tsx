@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import {
@@ -49,8 +49,11 @@ import {
 import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
 
 function subagentPrompt(input: unknown): string | null {
-  const prompt =
-    typeof input === 'object' && input !== null && 'prompt' in input ? input.prompt : null
+  if (typeof input !== 'object' || input === null) {
+    return null
+  }
+  // Claude sends `prompt`; Antigravity's invoke_subagent sends `Prompt`.
+  const prompt = 'prompt' in input ? input.prompt : 'Prompt' in input ? input.Prompt : null
   return typeof prompt === 'string' && prompt.trim() ? prompt.trim() : null
 }
 
@@ -180,7 +183,7 @@ function MobileNativeChatToolLineSheetHost({
   )
 }
 
-export function MobileNativeChatToolLine({
+export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
   memberId,
   block,
   result,
@@ -356,4 +359,4 @@ export function MobileNativeChatToolLine({
       ) : null}
     </View>
   )
-}
+})

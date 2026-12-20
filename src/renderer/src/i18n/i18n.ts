@@ -181,11 +181,16 @@ export async function setRendererUiLanguage(language: UiLanguage): Promise<void>
   }
 }
 
-/** Resolve an Intl-compatible BCP-47 tag: plugin pack resources use the pack’s declared tag, then the default locale. */
-export function getIntlLocale(): string {
+/** Active UI language as a BCP-47 tag: plugin pack resources map to the pack’s declared tag. */
+export function getUiLanguageTag(): string {
   const active = i18n.language
   const pack = orcaI18n.getPluginLanguagePacks().find((entry) => entry.resourceLanguage === active)
-  return supportedIntlLocale(pack?.locale ?? active, Intl.DateTimeFormat)
+  return pack?.locale ?? active
+}
+
+/** getUiLanguageTag() when Intl supports it, else the default locale. */
+export function getIntlLocale(): string {
+  return supportedIntlLocale(getUiLanguageTag(), Intl.DateTimeFormat)
 }
 
 /** getIntlLocale() for values inside `key`'s copy; English when that copy falls back to English. */

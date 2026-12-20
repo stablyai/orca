@@ -216,6 +216,7 @@ export async function initializeBackendOwnedMainProcessReady(
   if (i18nResult.status === 'rejected') {
     throw i18nResult.reason
   }
+  visibility.refresh()
   if (mainWinResult.status === 'rejected') {
     throw mainWinResult.reason
   }
