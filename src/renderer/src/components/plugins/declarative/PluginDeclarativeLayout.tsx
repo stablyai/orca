@@ -43,9 +43,19 @@ export function PluginDeclarativeTabs({
   const selected = items.find((tab) => tab.props.value === active)
   return (
     <Tabs value={active} onValueChange={change} className="min-w-0">
-      <TabsList variant="line" aria-label={props.label}>
+      {/* Wraps so no tab is clipped in a narrow sidebar. */}
+      <TabsList
+        variant="line"
+        aria-label={props.label}
+        className="w-full flex-wrap justify-start gap-y-1.5 group-data-[orientation=horizontal]/tabs:h-auto"
+      >
         {items.map((tab) => (
-          <TabsTrigger key={tab.props.value} value={tab.props.value} disabled={tab.props.disabled}>
+          <TabsTrigger
+            key={tab.props.value}
+            value={tab.props.value}
+            disabled={tab.props.disabled}
+            className="h-8 flex-none"
+          >
             {tab.props.icon ? <PluginDeclarativeIconGlyph name={tab.props.icon} /> : null}
             {tab.props.label}
           </TabsTrigger>

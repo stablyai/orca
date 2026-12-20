@@ -22,95 +22,17 @@
     "statusBarItems": [
       { "id": "organisation", "command": "switch-organisation" },
       { "id": "budget" },
-      { "id": "inbox" },
+      { "id": "factory" },
       { "id": "health", "text": "● Engine", "tooltip": "Engine health: checking" },
       { "id": "engine-connection", "text": "● Mac mini", "tooltip": "Connection to the engine" }
     ],
     "panels": [
       {
-        "id": "kanban",
-        "title": "Kanban",
+        "id": "factory",
+        "title": "Factory",
         "icon": "layers",
-        "entry": "src/panel.tsx",
-        "ui": "components"
-      },
-      { "id": "inbox", "title": "Inbox", "icon": "bell", "entry": "src/inbox-panel.tsx", "ui": "components" },
-      {
-        "id": "workers",
-        "title": "Workers",
-        "icon": "hammer",
-        "entry": "src/workers-panel.tsx",
-        "ui": "components"
-      },
-      {
-        "id": "health",
-        "title": "Health",
-        "icon": "activity",
-        "entry": "src/health-panel.tsx",
-        "ui": "components"
-      },
-      {
-        "id": "costs",
-        "title": "Costs",
-        "icon": "bar-chart-3",
-        "entry": "src/costs-panel.tsx",
-        "ui": "components"
-      },
-      {
-        "id": "projects",
-        "title": "Projects",
-        "icon": "folder",
-        "entry": "src/projects-panel.tsx",
-        "ui": "components"
-      },
-      {
-        "id": "agents",
-        "title": "Agents",
-        "icon": "bot",
-        "entry": "src/agents-panel.tsx",
-        "ui": "components"
-      },
-      {
-        "id": "workflows",
-        "title": "Workflows",
-        "icon": "branch",
-        "entry": "src/workflows-panel.tsx",
-        "ui": "components"
-      },
-      {
-        "id": "panels",
-        "title": "Panels",
-        "icon": "blocks",
-        "entry": "src/panels-panel.tsx",
-        "ui": "components"
-      },
-      {
-        "id": "machines",
-        "title": "Machines",
-        "icon": "terminal",
-        "entry": "src/machines-panel.tsx",
-        "ui": "components"
-      },
-      {
-        "id": "goals",
-        "title": "Goals",
-        "icon": "flag",
-        "entry": "src/goals-panel.tsx",
-        "ui": "components"
-      },
-      {
-        "id": "members",
-        "title": "Members",
-        "icon": "book",
-        "entry": "src/members-panel.tsx",
-        "ui": "components"
-      },
-      {
-        "id": "budgets",
-        "title": "Budgets",
-        "icon": "gauge",
-        "entry": "src/budgets-panel.tsx",
-        "ui": "components"
+        "ui": "components",
+        "entry": "src/factory-panel.tsx"
       }
     ],
     "settings": [

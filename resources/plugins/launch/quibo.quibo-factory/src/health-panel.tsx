@@ -80,7 +80,7 @@ export default function Panel() {
       {current === null ? <Text muted>Checking health</Text> : null}
       {current?.error ? <Text tone="danger">{current.error}</Text> : null}
       {current && !current.error && !current.project ? (
-        <Text muted>No project selected. Pick one in the Projects panel.</Text>
+        <Text muted>No project selected. Pick one under More, Projects.</Text>
       ) : null}
       {current?.project && components.length === 0 ? (
         <Text muted>This project configures no Postgres, MCP server or heartbeats</Text>

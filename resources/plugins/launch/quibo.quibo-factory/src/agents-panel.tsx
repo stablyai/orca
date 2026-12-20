@@ -247,7 +247,7 @@ export default function Panel() {
       {read(error) ? <Callout tone="danger" title={read(error)} /> : null}
       {!data ? <Text muted>Loading</Text> : null}
       {data && !data.project && !data.error ? (
-        <EmptyState title="No project selected" description="Pick a project in the Projects panel." />
+        <EmptyState title="No project selected" description="Pick a project under More, Projects." />
       ) : null}
       {read(editor) ? <DefinitionEditor onDone={reload} /> : null}
       {!read(editor) && agent ? <Detail agent={agent} /> : null}
