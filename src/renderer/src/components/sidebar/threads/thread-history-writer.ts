@@ -10,6 +10,26 @@ export function restoreCompletion(latest: SavedThread, record: SavedThread): Sav
   }
 }
 
+export function rollbackReplacement(
+  rows: ReadonlyMap<string, SavedThread | null>,
+  record: SavedThread,
+  marker: SavedThread | null
+): SavedThread | undefined {
+  if ((rows.get(record.key) ?? null) === marker) {
+    return record
+  }
+  // A title or identity change can carry the uncommitted stop onto another snapshot.
+  const stop = marker?.pendingClose
+  if (stop && !record.pendingClose) {
+    for (const row of rows.values()) {
+      if (row?.pendingClose === stop) {
+        return { ...row, pendingClose: undefined }
+      }
+    }
+  }
+  return undefined
+}
+
 const writers = new Map<string, ReturnType<typeof createHistoryWriter>>()
 
 export function writerForProfile(profile: string) {
@@ -22,7 +42,9 @@ function createHistoryWriter(profile: string) {
   const pending = new Map<string, SavedThread | null>()
   const choices = new Map<string, SavedThread>()
   let tail = Promise.resolve()
+  let queued: Promise<void> | undefined
   async function commit() {
+    queued = undefined
     if (!pending.size) {
       return
     }
@@ -44,9 +66,12 @@ function createHistoryWriter(profile: string) {
     }
   }
   function flush() {
-    const result = tail.then(commit)
-    tail = result.catch(() => {})
-    return result
+    if (!pending.size || queued) {
+      return queued ?? tail
+    }
+    queued = tail.then(commit)
+    tail = queued.catch((error) => console.warn('Could not save thread history', error))
+    return queued
   }
   return {
     flush,
@@ -76,8 +101,9 @@ function createHistoryWriter(profile: string) {
       try {
         await flush()
       } catch (error) {
-        if (pending.get(record.key) === marker) {
-          pending.set(record.key, record)
+        const restored = rollbackReplacement(pending, record, marker)
+        if (restored) {
+          pending.set(restored.key, restored)
         }
         throw error
       }

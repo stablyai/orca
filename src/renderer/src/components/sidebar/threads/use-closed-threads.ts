@@ -126,13 +126,12 @@ export function useClosedThreads(
       const list = record.done || record.archived ? doneThreads : threads
       list.push(closed)
     }
-    const newest = (a: SidebarThread, b: SidebarThread) => b.latestTimestamp - a.latestTimestamp
     return {
       records,
       updates,
       removed: eligible.removed,
-      threads: threads.sort(newest),
-      doneThreads: doneThreads.sort(newest)
+      threads,
+      doneThreads
     }
   }, [eligible, catalog, due])
 }

@@ -1,7 +1,8 @@
+import { registerThreadChats } from '@/lib/workspace/tabs/close/listed-thread-chats'
 import { useThreadSnapshots } from './use-thread-snapshots'
 import { useClosedThreads } from './use-closed-threads'
-import { restoreCompletion } from './thread-history-writer'
-import { useEffect, useMemo, useState } from 'react'
+import { restoreCompletion, rollbackReplacement } from './thread-history-writer'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
   pendingLaunchForPane,
@@ -129,16 +130,19 @@ export function useThreadHistory(
           : { ...thread, latestTimestamp: record.at, paneTitle: record.title }
       )
     }
-    const newest = (a: SidebarThread, b: SidebarThread) => b.latestTimestamp - a.latestTimestamp
     return {
       records,
       visible,
       updates,
       removed,
-      threads: threads.sort(newest),
-      doneThreads: doneThreads.sort(newest)
+      threads,
+      doneThreads
     }
   }, [migrated, snapshots, recent, store.structuredTabs, now, saving])
+  useLayoutEffect(
+    () => registerThreadChats({ profile, records: opened.records }),
+    [profile, opened.records]
+  )
   const closed = useClosedThreads(archivedRows, opened.visible, excluded, store, isBot, now)
   const records = {
     get: (key: string) => opened.records.get(key) ?? closed.records.get(key),
@@ -155,9 +159,7 @@ export function useThreadHistory(
     }
   }
   useEffect(() => {
-    if (writer) {
-      void writer.flush().catch((error) => console.warn('Could not retry thread history', error))
-    }
+    void writer?.flush()
   }, [writer, now])
   useEffect(() => {
     const changes = new Map(opened.updates)
@@ -197,11 +199,7 @@ export function useThreadHistory(
       }
       return { profile, rows }
     })
-    if (writer) {
-      void writer
-        .write(updates, removed)
-        .catch((error) => console.warn('Could not save thread history', error))
-    }
+    void writer?.write(updates, removed)
   }, [opened, closed, departing, migrated, profile, writer, ready, setHistory])
   async function replace(record: SavedThread, marker: SavedThread | null) {
     setHistory((previous) => {
@@ -221,13 +219,12 @@ export function useThreadHistory(
         await writer.replace(record, marker)
       } catch (error) {
         setHistory((previous) => {
-          if (
-            previous.profile !== profile ||
-            (previous.live?.get(record.key) ?? previous.rows.get(record.key) ?? null) !== marker
-          ) {
+          if (previous.profile !== profile) {
             return previous
           }
-          return { profile, rows: combinedRows(previous).set(record.key, record) }
+          const rows = combinedRows(previous)
+          const restored = rollbackReplacement(rows, record, marker)
+          return restored ? { profile, rows: rows.set(restored.key, restored) } : previous
         })
         throw error
       }

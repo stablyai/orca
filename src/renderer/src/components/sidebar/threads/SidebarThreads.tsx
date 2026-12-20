@@ -28,14 +28,20 @@ import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirm
 import { useDeleteThread } from './use-delete-thread'
 import { ThreadMenu } from './ThreadMenu'
 import { ThreadList } from './ThreadList'
+import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import {
-  selectActiveTabForWorktree,
-  selectFrontTab
-} from '@/store/slices/tabs/active-tab-selection'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+  useAppStoreEntry,
+  useAppStoreFields,
+  useAppStoreFieldsWhen,
+  useAppStoreKey
+} from '@/store/use-app-store-keys'
 import { SidebarSectionSplit } from '../SidebarBotsSplit'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
-import { useFocusedAgentPaneKey } from '../workspace-card/activity/focused-agent-row-highlight'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import {
+  isTerminalLeafId,
+  makePaneKey
+} from '../../../../../shared/workspace-layout/stable-pane-id'
 import { useAllAgentPaneThreads } from '../../activity/threads/use-agent-pane-threads'
 import { useThreadHistory, type SidebarThread as AgentPaneThread } from './thread-history'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -46,6 +52,7 @@ import { sidebarThreads } from './sidebar-threads'
 
 const loadReopener = () => import('./reopen-thread')
 
+const noBulkThreads: AgentPaneThread[] = []
 const FOLD_KEY = 'threads-section'
 
 export default function SidebarThreads({
@@ -61,14 +68,26 @@ export default function SidebarThreads({
   const savedHeight = useAppStoreKey('sidebarThreadsHeight')
   const folded = useAppStoreKey('collapsedGroups', (groups) => groups.has(FOLD_KEY))
   const profile = useAppStoreKey('activeOrcaProfileId')
-  const workspace = useAppStoreKey('activeWorktreeId')
-  const focused = useFocusedAgentPaneKey(workspace ?? '')
-  const terminal = useAppStoreKey('activeView', (view) => view === 'terminal')
   const { allThreads, storeData } = useAllAgentPaneThreads({ inbox: true })
   const listRef = useRef<HTMLDivElement>(null)
-  const activeTabId = useAppStoreFields(
-    ['activeGroupIdByWorktree', 'groupsByWorktree', 'unifiedTabsByWorktree'],
-    (s) => (workspace ? selectActiveTabForWorktree(s, workspace)?.id : null)
+  const front = useAppStoreFieldsWhen(
+    visible && !folded,
+    [
+      'activeView',
+      'activeWorkspaceKey',
+      'activeWorktreeId',
+      'activeGroupIdByWorktree',
+      'groupsByWorktree',
+      'unifiedTabsByWorktree'
+    ],
+    selectFrontTab,
+    null
+  )
+  const terminalId = front?.contentType === 'terminal' ? front.entityId : null
+  const leaf = useAppStoreEntry(
+    'terminalLayoutsByTabId',
+    terminalId,
+    (layout) => layout?.activeLeafId
   )
   const bots = useBots()
   const groups = useBotGroups()
@@ -122,19 +141,18 @@ export default function SidebarThreads({
       target?.focus()
     }
   }, [threads, doneThreads])
-  const selectedKey = terminal
-    ? (focused ??
-      live.find(
-        (thread) =>
-          thread.tab.id === activeTabId &&
-          workspace === thread.worktree.id &&
-          !thread.latestEvent &&
-          !thread.currentAgentState
-      )?.paneKey)
-    : undefined
+  const launchKey = terminalId && `launch-${terminalId}`
+  const selectedKey =
+    front?.contentType === 'agent-session'
+      ? chatPaneKey(front.entityId)
+      : launchKey && history.records.get(launchKey)
+        ? launchKey
+        : terminalId && leaf && isTerminalLeafId(leaf)
+          ? makePaneKey(terminalId, leaf)
+          : undefined
   const { selectThread, markThreadRead } = useActivityThreadActionBindings({
-    visibleThreads: threads,
-    markAllReadThreads: threads,
+    visibleThreads: noBulkThreads,
+    markAllReadThreads: noBulkThreads,
     acknowledgeAgents: storeData.acknowledgeAgents,
     unacknowledgeAgents: storeData.unacknowledgeAgents
   })
@@ -145,37 +163,52 @@ export default function SidebarThreads({
     pending.current = null
     setBusy(false)
   }, [])
-  const toggle = () => appStoreActions.toggleCollapsedGroup(FOLD_KEY)
-  const launch = async (destination: ThreadDestination) => {
-    if (pending.current) {
-      return
-    }
-    reopen.current?.abort()
-    const controller = new AbortController()
-    pending.current = controller
-    setBusy(true)
-    if (folded) {
-      toggle()
-    }
-    onOpen()
-    cancelPendingBotThreadOpen()
-    const intent = watchChatOpenIntent()
-    await startThread(destination, () => controller.signal.aborted || intent.moved())
-      .catch((error) => {
-        if (!controller.signal.aborted && !intent.moved()) {
-          toast.error(
-            error instanceof Error ? error.message : t('threads.error', 'Could not start thread')
-          )
-        }
-      })
-      .finally(() => {
-        intent.stop()
-        if (pending.current === controller) {
-          pending.current = null
-          setBusy(false)
-        }
-      })
-  }
+  const toggle = useCallback(() => appStoreActions.toggleCollapsedGroup(FOLD_KEY), [])
+  const launch = useCallback(
+    async (destination: ThreadDestination) => {
+      if (pending.current) {
+        return
+      }
+      reopen.current?.abort()
+      const controller = new AbortController()
+      pending.current = controller
+      setBusy(true)
+      if (folded) {
+        toggle()
+      }
+      onOpen()
+      cancelPendingBotThreadOpen()
+      const intent = watchChatOpenIntent()
+      await startThread(destination, () => controller.signal.aborted || intent.moved())
+        .catch((error) => {
+          if (!controller.signal.aborted && !intent.moved()) {
+            toast.error(
+              error instanceof Error ? error.message : t('threads.error', 'Could not start thread')
+            )
+          }
+        })
+        .finally(() => {
+          intent.stop()
+          if (pending.current === controller) {
+            pending.current = null
+            setBusy(false)
+          }
+        })
+    },
+    [folded, toggle, onOpen, t]
+  )
+  const { repos, repoMap, projectGroups, folderWorkspaces, worktreesByRepo } = storeData
+  const picker = useMemo(
+    () => (
+      <ThreadDestinationPicker
+        store={{ repos, repoMap, projectGroups, folderWorkspaces, worktreesByRepo }}
+        busy={busy}
+        isBot={isBotWorkspace}
+        launch={launch}
+      />
+    ),
+    [repos, repoMap, projectGroups, folderWorkspaces, worktreesByRepo, busy, isBotWorkspace, launch]
+  )
   useEffect(
     () => () => {
       cancelLaunch()
@@ -256,12 +289,7 @@ export default function SidebarThreads({
         actions={
           <>
             <NewThreadButton busy={busy} launch={launch} />
-            <ThreadDestinationPicker
-              store={storeData}
-              busy={busy}
-              isBot={isBotWorkspace}
-              launch={launch}
-            />
+            {picker}
             <ThreadDisplayMenu />
           </>
         }
