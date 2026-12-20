@@ -25844,7 +25844,7 @@
         "shellEnvSearchProxy": "代理",
         "linkPreviewsToggleLabel": "切換連結預覽",
         "linkPreviewsTitle": "連結預覽",
-        "linkPreviewsCopy": "停留在連結上以預覽。網站能看到 Orca 的請求。",
+        "linkPreviewsCopy": "將滑鼠移到聊天或終端機中的網頁連結上即可預覽。網站能看到 Orca 的請求。",
         "linkPreviewsSearchUnfurl": "連結展開",
         "linkPreviewsSearchHover": "暫留卡片",
         "composerSpellcheckTitle": "拼字檢查與自動修正",

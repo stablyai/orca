@@ -24773,7 +24773,7 @@
         "shellEnvSearchProxy": "プロキシ",
         "linkPreviewsToggleLabel": "リンクプレビューの切り替え",
         "linkPreviewsTitle": "リンクプレビュー",
-        "linkPreviewsCopy": "リンクにマウスを合わせるとプレビューします。サイトには Orca のリクエストが見えます。",
+        "linkPreviewsCopy": "チャットやターミナルのウェブリンクにマウスを合わせるとプレビューします。サイトには Orca のリクエストが見えます。",
         "linkPreviewsSearchUnfurl": "展開",
         "linkPreviewsSearchHover": "ホバーカード",
         "usageLimitContinueTitle": "使用量の上限リセット時にチャットを再開",

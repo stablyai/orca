@@ -24773,7 +24773,7 @@
         "shellEnvSearchProxy": "프록시",
         "linkPreviewsToggleLabel": "링크 미리보기 전환",
         "linkPreviewsTitle": "링크 미리보기",
-        "linkPreviewsCopy": "링크 위에 마우스를 올리면 미리보기를 표시합니다. 사이트는 Orca의 요청을 볼 수 있습니다.",
+        "linkPreviewsCopy": "채팅이나 터미널에서 웹 링크 위에 마우스를 올리면 미리보기를 표시합니다. 사이트는 Orca의 요청을 볼 수 있습니다.",
         "linkPreviewsSearchUnfurl": "펼치기",
         "linkPreviewsSearchHover": "호버 카드",
         "composerSpellcheckTitle": "맞춤법 검사 및 자동 고침",

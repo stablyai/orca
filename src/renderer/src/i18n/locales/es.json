@@ -25049,7 +25049,7 @@
         "promptSuggestionsSearchGhost": "texto fantasma",
         "linkPreviewsToggleLabel": "Activar o desactivar las vistas previas de enlaces",
         "linkPreviewsTitle": "Vistas previas de enlaces",
-        "linkPreviewsCopy": "Pasa el cursor para previsualizar un enlace. El sitio puede ver la solicitud de Orca.",
+        "linkPreviewsCopy": "Pasa el cursor sobre los enlaces web del chat o la terminal para obtener una vista previa. El sitio puede ver la solicitud de Orca.",
         "linkPreviewsSearchUnfurl": "desplegar",
         "linkPreviewsSearchHover": "tarjeta al pasar el cursor",
         "composerSpellcheckTitle": "Corrector ortográfico y autocorrección",

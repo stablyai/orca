@@ -24794,7 +24794,7 @@
         "markNewMessagesSearchUnread": "未读",
         "linkPreviewsToggleLabel": "切换链接预览",
         "linkPreviewsTitle": "链接预览",
-        "linkPreviewsCopy": "悬停以预览链接。网站可以看到 Orca 的请求。",
+        "linkPreviewsCopy": "将鼠标悬停在聊天或终端中的网页链接上即可预览。网站可以看到 Orca 的请求。",
         "linkPreviewsSearchUnfurl": "链接展开",
         "linkPreviewsSearchHover": "悬停卡片",
         "composerSpellcheckTitle": "拼写检查和自动更正",
