@@ -1,3 +1,5 @@
+import { posix, win32 } from 'node:path'
+import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { annotateWorktreeLocksFromAdmin } from '../../../../shared/git/worktrees/git-worktree-admin'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { toWslExecutionSpace } from '../../../../shared/file-access/wsl-paths'
@@ -156,6 +158,14 @@ export async function readWorktreeHeadOid(
   }
 }
 
+function commonDotGitParent(commonDir: string): string | undefined {
+  const isWin = isWindowsAbsolutePathLike(commonDir)
+  const pathApi = isWin ? win32 : posix
+  const base = pathApi.basename(commonDir)
+  const isDotGit = isWin ? base.toLowerCase() === '.git' : base === '.git'
+  return isDotGit ? pathApi.dirname(commonDir) : undefined
+}
+
 async function normalizeMainWorktreePath(
   repoPath: string,
   worktrees: GitWorktreeInfo[],
@@ -174,8 +184,12 @@ async function normalizeMainWorktreePath(
     return worktrees
   }
 
-  // Only separate-git-dir/submodule main rows need their common-dir path replaced with the toplevel.
-  if (!areWorktreePathsEqual(mainWorktree.path, location.commonDir)) {
+  // Git strips a trailing /.git from commonDir in `worktree list` and ignores core.worktree (#30726).
+  const dotGitParent = commonDotGitParent(location.commonDir)
+  const matchesCommonDir =
+    areWorktreePathsEqual(mainWorktree.path, location.commonDir) ||
+    (dotGitParent !== undefined && areWorktreePathsEqual(mainWorktree.path, dotGitParent))
+  if (!matchesCommonDir || areWorktreePathsEqual(mainWorktree.path, location.topLevel)) {
     return worktrees
   }
   // A linked caller's toplevel is its own folder; using it would duplicate the main row.
@@ -184,7 +198,7 @@ async function normalizeMainWorktreePath(
   }
 
   const normalized = [...worktrees]
-  normalized[mainIndex] = { ...mainWorktree, path: location.topLevel }
+  normalized[mainIndex] = { ...mainWorktree, path: location.topLevel, isBare: false }
   return normalized
 }
 

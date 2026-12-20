@@ -1,6 +1,9 @@
 import { existsSync, statSync } from 'node:fs'
-import { basename, dirname, resolve } from 'node:path'
-import { normalizeRuntimePathSeparators } from '../../../../shared/file-access/cross-platform-path'
+import { basename, dirname, posix, resolve, win32 } from 'node:path'
+import {
+  isWindowsAbsolutePathLike,
+  normalizeRuntimePathSeparators
+} from '../../../../shared/file-access/cross-platform-path'
 import {
   isWslUncPath,
   parseWslUncPath,
@@ -158,11 +161,21 @@ function* inspectGitRepoForRegistrationCommands(
               }
         if (location.toplevel) {
           rootPath = normalizeGitRepoRootForInputPath(path, location.toplevel)
-          const mainCheckout = mainRepoPathFromProbe(path, {
-            result: 'repo',
-            insideWorkTree: true,
-            ...location
-          })
+          const isLinked =
+            Boolean(location.gitDir && location.commonDir) &&
+            canonicalizeGitDirPath(resolve(path, location.gitDir!)) !==
+              canonicalizeGitDirPath(resolve(path, location.commonDir!))
+          const configuredWorktree =
+            isLinked && location.commonDir
+              ? yield* resolveConfiguredWorktreeCommands(path, resolve(path, location.commonDir))
+              : null
+          const mainCheckout =
+            configuredWorktree ??
+            mainRepoPathFromProbe(path, {
+              result: 'repo',
+              insideWorkTree: true,
+              ...location
+            })
           mainRepoPath = mainCheckout ? yield* getGitRepoRootCommands(mainCheckout) : null
         } else {
           rootPath = rootPathFromMarker(path)
@@ -213,6 +226,28 @@ function rootPathFromMarker(path: string): string {
 
 function canonicalizeGitDirPath(path: string): string {
   return resolveRealPathSync(path) ?? path
+}
+
+function* resolveConfiguredWorktreeCommands(
+  path: string,
+  commonDir: string
+): GitRepoCommands<string | null> {
+  try {
+    const raw = readGitPathOutput(
+      yield* gitRepoOutput(['--git-dir', commonDir, 'config', '--get', 'core.worktree'], {
+        cwd: path
+      })
+    ).replace(/\r$/, '')
+    if (!raw) {
+      return null
+    }
+    const pathApi =
+      isWindowsAbsolutePathLike(commonDir) || isWindowsAbsolutePathLike(raw) ? win32 : posix
+    const resolved = pathApi.isAbsolute(raw) ? raw : pathApi.resolve(commonDir, raw)
+    return normalizeGitRepoRootForInputPath(path, resolved)
+  } catch {
+    return null
+  }
 }
 
 function mainRepoPathFromProbe(path: string, probe: GitRepoProbe): string | null {
