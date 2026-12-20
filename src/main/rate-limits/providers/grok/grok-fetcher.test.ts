@@ -59,6 +59,8 @@ it('reports a Cursor-only sign-in as unsupported without calling billing when gr
   expect(fetchMock).not.toHaveBeenCalled()
   expect(result.status).toBe('unavailable')
   expect(result.usageMetadata?.unsupportedUsage).toBe(true)
+  expect(result.usageMetadata?.source).toBeUndefined()
+  expect(result.usageMetadata?.failureKind).toBeUndefined()
   expect(formatRateLimitUserFacingError(result.error, (key) => key)).toBe(
     'auto.lib.rateLimits.errors.grokBuild2UsageUnsupported'
   )
@@ -398,6 +400,8 @@ it('reports cursor-only sign-in as unavailable when grok usage --json rejects th
   expect(fetchMock).not.toHaveBeenCalled()
   expect(result.status).toBe('unavailable')
   expect(result.usageMetadata?.unsupportedUsage).toBe(true)
+  expect(result.usageMetadata?.source).toBe('cli')
+  expect(result.usageMetadata?.failureKind).toBe('usage-unavailable')
 })
 
 it('tries xAI refresh after a CLI usage timeout and preserves the CLI timeout error if unrefreshed (#73598)', async () => {

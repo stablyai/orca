@@ -232,7 +232,8 @@ export async function fetchGrokRateLimits(
       cliFallbackError = cliUsage.message
     } else if (readResult.cursorIssued) {
       return result('unavailable', 'Grok usage is not available yet for Grok Build 2.0 sign-ins', {
-        unsupportedUsage: true
+        unsupportedUsage: true,
+        ...(cliUsage.reason === 'plan' ? { source: 'cli', failureKind: 'usage-unavailable' } : {})
       })
     }
   }

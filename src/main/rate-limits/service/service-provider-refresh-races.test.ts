@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { MIN_REFETCH_MS } from './service-types'
+import { MIN_REFETCH_MS, STALE_THRESHOLD_MS } from './service-types'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type * as ZcodeUsageCredentials from '../providers/zcode/zcode-usage-credentials'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../shared/status-bar/status-bar-defaults'
@@ -703,6 +703,144 @@ describe('RateLimitService provider refresh races', () => {
       status: 'error',
       session: null,
       usageMetadata: { failureKind: 'usage-unavailable' }
+    })
+  })
+
+  it('retains recent unreset Grok quota on CLI plan rejection across full polling and Grok-only refresh (#73964)', async () => {
+    const planRejection = (): ProviderRateLimits => ({
+      provider: 'grok',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: 'Grok usage is not available yet for Grok Build 2.0 sign-ins',
+      status: 'unavailable',
+      usageMetadata: {
+        unsupportedUsage: true,
+        source: 'cli',
+        failureKind: 'usage-unavailable'
+      }
+    })
+    const cliWeeklyOk = (usedPercent: number): ProviderRateLimits => ({
+      provider: 'grok',
+      session: null,
+      weekly: {
+        usedPercent,
+        windowMinutes: 10_080,
+        resetsAt: START_MS + 86_400_000,
+        resetDescription: 'Tomorrow'
+      },
+      updatedAt: Date.now(),
+      error: null,
+      status: 'ok',
+      usageMetadata: { source: 'cli', authProvenance: 'Grok account (Premium)' }
+    })
+
+    const service = new RateLimitService()
+    wirePolicy(service, { disabledTuiAgents: [], statusBarItems: ['grok'] })
+    vi.mocked(fetchGrokRateLimits).mockImplementation(async () => planRejection())
+
+    // Without a prior reading, both full polling and Grok-only refresh surface unavailable.
+    expect((await service.refresh()).grok).toMatchObject({
+      status: 'unavailable',
+      weekly: null,
+      usageMetadata: { unsupportedUsage: true, source: 'cli', failureKind: 'usage-unavailable' }
+    })
+    expect((await service.refreshGrok()).grok).toMatchObject({
+      status: 'unavailable',
+      weekly: null,
+      usageMetadata: { unsupportedUsage: true, source: 'cli', failureKind: 'usage-unavailable' }
+    })
+
+    // Seed a recent unreset reading, then hit plan rejection on full polling and Grok-only refresh.
+    vi.mocked(fetchGrokRateLimits).mockResolvedValueOnce(cliWeeklyOk(34))
+    expect((await service.refreshGrok()).grok?.weekly?.usedPercent).toBe(34)
+
+    vi.setSystemTime(START_MS + MIN_REFETCH_MS)
+    expect((await service.refresh()).grok).toMatchObject({
+      status: 'error',
+      weekly: { usedPercent: 34 },
+      usageMetadata: {
+        unsupportedUsage: true,
+        source: 'cli',
+        failureKind: 'usage-unavailable',
+        lastSuccessfulSource: 'cli'
+      }
+    })
+
+    vi.setSystemTime(START_MS + 2 * MIN_REFETCH_MS)
+    expect((await service.refreshGrok()).grok).toMatchObject({
+      status: 'error',
+      weekly: { usedPercent: 34 },
+      usageMetadata: {
+        unsupportedUsage: true,
+        source: 'cli',
+        failureKind: 'usage-unavailable',
+        lastSuccessfulSource: 'cli'
+      }
+    })
+
+    // Once the cached reading ages past STALE_THRESHOLD_MS, plan rejection surfaces unavailable.
+    vi.setSystemTime(START_MS + STALE_THRESHOLD_MS + 1_000)
+    expect((await service.refreshGrok()).grok).toMatchObject({
+      status: 'unavailable',
+      weekly: null,
+      usageMetadata: { unsupportedUsage: true, source: 'cli', failureKind: 'usage-unavailable' }
+    })
+  })
+
+  it('clears cached Grok quota on genuine unavailability across full polling and Grok-only refresh (#73964)', async () => {
+    const cliWeeklyOk = (usedPercent: number): ProviderRateLimits => ({
+      provider: 'grok',
+      session: null,
+      weekly: {
+        usedPercent,
+        windowMinutes: 10_080,
+        resetsAt: START_MS + 86_400_000,
+        resetDescription: 'Tomorrow'
+      },
+      updatedAt: Date.now(),
+      error: null,
+      status: 'ok',
+      usageMetadata: { source: 'cli', authProvenance: 'Grok account (Premium)' }
+    })
+
+    const service = new RateLimitService()
+    wirePolicy(service, { disabledTuiAgents: [], statusBarItems: ['grok'] })
+    vi.mocked(fetchGrokRateLimits).mockResolvedValueOnce(cliWeeklyOk(34))
+    expect((await service.refreshGrok()).grok?.weekly?.usedPercent).toBe(34)
+
+    vi.setSystemTime(START_MS + MIN_REFETCH_MS)
+    vi.mocked(fetchGrokRateLimits).mockResolvedValueOnce({
+      provider: 'grok',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: 'Grok usage is not available yet for Grok Build 2.0 sign-ins',
+      status: 'unavailable',
+      usageMetadata: { unsupportedUsage: true }
+    })
+    expect((await service.refresh()).grok).toMatchObject({
+      status: 'unavailable',
+      weekly: null,
+      usageMetadata: { unsupportedUsage: true }
+    })
+
+    vi.mocked(fetchGrokRateLimits).mockResolvedValueOnce(cliWeeklyOk(41))
+    expect((await service.refreshGrok()).grok?.weekly?.usedPercent).toBe(41)
+
+    vi.setSystemTime(START_MS + 2 * MIN_REFETCH_MS)
+    vi.mocked(fetchGrokRateLimits).mockResolvedValueOnce({
+      provider: 'grok',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: 'Not signed in to Grok — run grok login',
+      status: 'unavailable'
+    })
+    expect((await service.refreshGrok()).grok).toMatchObject({
+      status: 'unavailable',
+      weekly: null,
+      error: 'Not signed in to Grok — run grok login'
     })
   })
 })

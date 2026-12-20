@@ -14,6 +14,7 @@ import {
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import { RateLimitServiceFetchControl } from './service-fetch-control'
 import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
+import { isGrokCliPlanUnsupportedUsage } from '../providers/grok/grok-usage-result'
 import {
   API_SPEND_PROVIDERS,
   API_SPEND_SLOTS,
@@ -211,8 +212,9 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     }
 
     // Unavailability, a signed-out or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
+    // An account-specific Grok CLI plan rejection cannot read usage via this command, but does not expire a recent unreset reading.
     if (
-      fresh.status === 'unavailable' ||
+      (fresh.status === 'unavailable' && !isGrokCliPlanUnsupportedUsage(fresh)) ||
       (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
       isCodexUsageSignInRequired(fresh) ||
       isCodexUsageUnavailable(fresh) ||

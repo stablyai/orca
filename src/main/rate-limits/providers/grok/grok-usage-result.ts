@@ -76,6 +76,17 @@ export function grokUsageResult(
   }
 }
 
+/** Account-specific `grok usage` plan rejection; does not prove a recent unreset reading expired. */
+export function isGrokCliPlanUnsupportedUsage(limits: ProviderRateLimits): boolean {
+  return (
+    limits.provider === 'grok' &&
+    limits.status === 'unavailable' &&
+    limits.usageMetadata?.source === 'cli' &&
+    limits.usageMetadata?.unsupportedUsage === true &&
+    limits.usageMetadata?.failureKind === 'usage-unavailable'
+  )
+}
+
 export function parseGrokResetDescription(isoString: string | null | undefined): string | null {
   const resetsAt = isoString ? Date.parse(isoString) : Number.NaN
   return Number.isNaN(resetsAt)
