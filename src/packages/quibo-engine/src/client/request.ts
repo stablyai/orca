@@ -1,6 +1,9 @@
 import { PROTOCOL_HEADER, PROTOCOL_VERSION } from '../api/protocol'
 import { EngineError, type ClientOptions, type EngineErrorCode } from '../contracts'
 
+const TOKEN_REJECTED =
+  'The engine rejected this token. Put a valid one in the token file (issue one on the engine computer: quibo-engine token issue <machine>).'
+
 type Reply = {
   result?: unknown
   protocol?: unknown
@@ -16,6 +19,10 @@ export function requestHeaders(options: ClientOptions): Record<string, string> {
     [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
     'user-agent': `quibo/${options.version}`
   }
+}
+
+export function refusal(code: EngineErrorCode, message: string): EngineError {
+  return new EngineError(code, code === 'unauthorized' ? TOKEN_REJECTED : message)
 }
 
 /** Sends once; the engine's refusals keep their code, anything else is 'offline'. */
@@ -44,7 +51,7 @@ export async function request(
       return body
     }
     if (body.error) {
-      throw new EngineError(body.error.code, body.error.message)
+      throw refusal(body.error.code, body.error.message)
     }
   }
   throw new EngineError('offline', 'The engine did not answer')
