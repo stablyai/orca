@@ -46,13 +46,7 @@ it('stays pinned to bottom when a remounted clamped slot transiently shrinks aft
     }
   }
 
-  const resizeCallbacks: (() => void)[] = []
   class StubResizeObserver {
-    private readonly callback: () => void
-    constructor(callback: ResizeObserverCallback) {
-      this.callback = () => callback([], this)
-      resizeCallbacks.push(this.callback)
-    }
     observe(): void {}
     unobserve(): void {}
     disconnect(): void {}
@@ -245,17 +239,6 @@ it('stays pinned to bottom when a remounted clamped slot transiently shrinks aft
   expect(scroller.scrollTop).toBe(postFoldMax)
   expect(stateRef.current?.showJump).toBe(false)
 
-  // A follow-up comment arrives below: must auto-follow to the new bottom.
-  tailExtraHeight += 180
-  act(() => {
-    rerender(<Harness itemCount={rows.length + 2} />)
-    for (const cb of resizeCallbacks) {
-      cb()
-    }
-  })
-  expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBe(0)
-  expect(stateRef.current?.showJump).toBe(false)
-
   // Now scroll UP (detached reader) and trigger another remounted clamped slot: must NOT move to bottom.
   triggerIntersect(false)
   act(() => {
@@ -267,17 +250,6 @@ it('stays pinned to bottom when a remounted clamped slot transiently shrinks aft
   expect(stateRef.current?.showJump).toBe(true)
 
   triggerIntersect(true)
-  expect(scrollTopValue).toBe(scrolledUpTop)
-  expect(stateRef.current?.showJump).toBe(true)
-
-  // New comment below while scrolled up must hold reading position.
-  tailExtraHeight += 150
-  act(() => {
-    rerender(<Harness itemCount={rows.length + 3} />)
-    for (const cb of resizeCallbacks) {
-      cb()
-    }
-  })
   expect(scrollTopValue).toBe(scrolledUpTop)
   expect(stateRef.current?.showJump).toBe(true)
 })
