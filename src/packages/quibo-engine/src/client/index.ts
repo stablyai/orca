@@ -63,7 +63,14 @@ const METHODS: { [G in keyof EngineOperations]: Record<keyof EngineOperations[G]
   approvals: { list: true, request: true, decide: true, allowMachineOnce: true },
   budget: { list: true, set: true, record: true, spend: true, mayClaim: true },
   doctor: { limits: true, setLimits: true },
-  goals: { list: true, create: true, addMilestone: true, link: true, measure: true },
+  goals: {
+    list: true,
+    create: true,
+    addMilestone: true,
+    link: true,
+    measure: true,
+    setClosed: true
+  },
   dispatcher: { launch: true, waitingToSync: true },
   recovery: { cancel: true, remove: true },
   reconciler: { run: true }

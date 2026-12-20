@@ -36,7 +36,8 @@ rpc '{"method":"goals.list","args":[]}'
 ```
 
 Take the ids from the `result` of each call. `goals.measure` sets the current value; it does not
-add to it. There is no operation to edit or delete a goal or milestone.
+add to it. `goals.setClosed` with `["GOAL_ID",true]` closes a goal, and `false` reopens it. There is
+no operation to edit or delete a goal or milestone.
 
 ## See goals in the app
 
@@ -45,4 +46,6 @@ It shows each goal's progress, spending, deadline and milestones, with an **On t
 **Off track** label. Use **Refresh** to reload.
 
 Owners and admins can also create a goal, update its value, add milestones and link tickets to them.
-Goals and milestones cannot be edited or deleted.
+Close a goal when it is finished or dropped: it stays in the list, after the open ones, and is no
+longer off track, so it leaves **Needs Omar**. **Reopen goal** undoes this. Goals and milestones
+cannot be edited or deleted.

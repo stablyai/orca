@@ -171,9 +171,13 @@ function goalSection(goal: GoalSummary) {
     <Stack key={goal.id} gap="xs">
       <Row justify="between">
         <Heading>{goal.title}</Heading>
-        <Badge tone={goal.offTrack ? 'warning' : 'success'}>
-          {goal.offTrack ? 'Off track' : 'On track'}
-        </Badge>
+        {goal.closed ? (
+          <Badge>Closed</Badge>
+        ) : (
+          <Badge tone={goal.offTrack ? 'warning' : 'success'}>
+            {goal.offTrack ? 'Off track' : 'On track'}
+          </Badge>
+        )}
       </Row>
       <Text>{`${goal.metric}: ${goal.current} of ${goal.target}`}</Text>
       <Text muted size="xs">
@@ -188,7 +192,16 @@ function goalSection(goal: GoalSummary) {
         }))}
         emptyText="No milestones yet"
       />
-      {read(view)?.organisation ? goalEditor(goal) : null}
+      {read(view)?.organisation ? (
+        <Stack gap="xs">
+          {goal.closed ? null : goalEditor(goal)}
+          {saveButton(
+            goal.closed ? 'Reopen goal' : 'Close goal',
+            () => ({ action: goal.closed ? 'reopen' : 'close', goalId: goal.id }),
+            []
+          )}
+        </Stack>
+      ) : null}
     </Stack>
   )
 }

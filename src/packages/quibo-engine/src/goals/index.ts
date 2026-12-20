@@ -41,6 +41,7 @@ type GoalRow = {
   budget: number
   deadline: Date
   created_at: Date
+  closed_at: Date | null
   spent: number
 }
 
@@ -54,7 +55,7 @@ const GOALS = `SELECT g.*, (
     JOIN spend s ON s.ticket_id = l.ticket_id
     WHERE m.goal_id = g.id
   ) AS spent
-  FROM goals g ORDER BY g.deadline, g.id`
+  FROM goals g ORDER BY g.closed_at IS NOT NULL, g.deadline, g.id`
 
 function isOffTrack(row: GoalRow, now: Date): boolean {
   const span = row.deadline.getTime() - row.created_at.getTime()
@@ -104,9 +105,10 @@ export function createGoalService(context: EngineContext): GoalService {
         budget: row.budget,
         deadline: row.deadline.toISOString(),
         createdAt: row.created_at.toISOString(),
+        closedAt: row.closed_at?.toISOString() ?? null,
         spent: row.spent,
         progress: progressOf(own.flatMap((milestone) => linksOf(milestone.id))),
-        offTrack: isOffTrack(row, now),
+        offTrack: !row.closed_at && isOffTrack(row, now),
         milestones: own.map((milestone) => ({
           id: milestone.id,
           goalId: row.id,
@@ -188,6 +190,16 @@ export function createGoalService(context: EngineContext): GoalService {
         goalId,
         parse(amount, current)
       ])
+    },
+
+    async setClosed(actor, goalId, closed) {
+      requireEditor(actor)
+      await requireRow('goals', parse(id, goalId))
+      await context.db.query(
+        `UPDATE goals SET closed_at = CASE WHEN $2 THEN coalesce(closed_at, $3::timestamptz) END
+          WHERE id = $1`,
+        [goalId, parse(z.boolean(), closed), context.clock.now()]
+      )
     }
   }
 }

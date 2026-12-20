@@ -101,7 +101,7 @@ async function updateTicket(tx: Queryable, before: Row, after: Row): Promise<Syn
   return conflicts
 }
 
-/** `current` is the only goal field that changes after creation. */
+/** Only `current` and `closed_at` change after creation. */
 async function saveGoal(tx: Queryable, before: Row | null, after: Row): Promise<SyncConflict[]> {
   const goal = JSON.stringify(after)
   if (!before) {
@@ -118,6 +118,11 @@ async function saveGoal(tx: Queryable, before: Row | null, after: Row): Promise<
     [goalId]
   )
   const { row } = lockable(found)
+  // Open or closed, not the timestamp: its text depends on each database's time zone.
+  const closed = (side: Row): boolean => Boolean(side.closed_at)
+  if (closed(before) !== closed(after) && closed(row) !== closed(after)) {
+    await tx.query('UPDATE goals SET closed_at = $2 WHERE id = $1', [goalId, after.closed_at])
+  }
   const [kept, rejected] = [row.current, after.current]
   if (before.current === rejected || kept === rejected) {
     return []
