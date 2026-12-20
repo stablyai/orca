@@ -35,8 +35,7 @@ export function memoryAttribution(context: WriterContext) {
       candidate && window.history && hasOwnerEdit(candidate.rows, folder)
         ? undefined
         : candidate?.rows
-    const label = window.inline(evidence)
-    const confirm = async () => {
+    const confirmWriter = async () => {
       if (
         !candidate ||
         !(await turns.alongside()).some((peer) => peer.sessionId !== candidate.sessionId)
@@ -51,9 +50,12 @@ export function memoryAttribution(context: WriterContext) {
     }
     return {
       writer: candidate?.sessionId ?? '',
-      label,
+      // Recheck the peer window after the guarded save, even if only the sources changed.
+      label: () => window.inline(evidence),
       partial: candidate?.partial ?? null,
-      confirm
+      confirmWriter,
+      stillValid: async (label: string | null) =>
+        (await confirmWriter()) && window.inline(evidence) === label
     }
   }
 }
@@ -87,19 +89,42 @@ async function memoryWriter(
   }
   let writer: Candidate | null =
     ownProof === 'wrote' ? own : typeof ownProof === 'object' ? { ...own, ...ownProof } : null
-  const peerRowsList = await Promise.all(
-    peers.map((peer) => chats.latestTurn(peer.sessionId, includePrompt).catch(() => null))
+  const proofs = await Promise.all(
+    peers.map(async (peer) => {
+      const read = async (prompt: boolean) => {
+        const items = await chats.latestTurn(peer.sessionId, prompt).catch(() => null)
+        if (!items) {
+          return null
+        }
+        const rows = peerTurnRows(items, peer, opened)
+        return { rows, proof: memoryFactProof(rows, folder, change, before) }
+      }
+      const result = await read(includePrompt)
+      if (!includePrompt || result?.proof !== 'truncated') {
+        return result
+      }
+      // A successful wider read can still cut a patch. Only retry that same revision.
+      const cut = result.rows.find(
+        ({ body }) =>
+          (body.kind === 'diff' && body.patch.truncated) ||
+          (body.kind === 'tool-call' && body.name === 'Diff' && body.output?.truncated)
+      )
+      if (!cut) {
+        return result
+      }
+      const narrow = await read(false)
+      return narrow?.rows.some((row) => row.itemId === cut.itemId && row.revision === cut.revision)
+        ? narrow
+        : null
+    })
   )
   // A failed or truncated peer read is missing evidence, not proof that the peer wrote nothing.
-  if (peerRowsList.some((rows) => rows === null)) {
-    return null
-  }
   for (const [index, peer] of peers.entries()) {
-    const rows = peerTurnRows(peerRowsList[index] ?? [], peer, opened)
-    const proof = memoryFactProof(rows, folder, change, before)
-    if (proof === 'truncated' || (proof !== 'none' && writer)) {
+    const result = proofs[index]
+    if (!result || result.proof === 'truncated' || (result.proof !== 'none' && writer)) {
       return null
     }
+    const { rows, proof } = result
     if (proof === 'wrote') {
       writer = { sessionId: peer.sessionId, rows, partial: null }
     } else if (typeof proof === 'object') {

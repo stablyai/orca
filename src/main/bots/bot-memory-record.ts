@@ -17,6 +17,7 @@ import {
 } from '../../shared/bot-memory-lines'
 import type { BotMemoryAuthor } from '../../shared/bots/bot-memory-history'
 import type { BotHomeFilesystem } from './bot-home'
+import type { memoryAttribution } from './bot-memory-writer'
 import {
   type BotMemoryHistory,
   createBotMemoryHistory,
@@ -300,19 +301,11 @@ export async function tagBotMemoryFile(
   folder: string,
   before: string,
   /** Determine the writer and mark for this attempt's additions, after drop protection. */
-  attribute: (
-    text: string,
-    change: BotMemoryChange
-  ) => Promise<{
-    writer: string
-    label: string | null
-    partial: ReadonlySet<string> | null
-    confirm: () => Promise<boolean>
-  }>,
+  attribute: ReturnType<typeof memoryAttribution>,
   /** Of the lines the file has that `before` lacks, those to take back out (see readdGuard);
    *  absent while the record doesn't know the file, when every line reads as new. */
   keepOut?: (added: string[]) => Promise<string[]>
-): Promise<{ text: string; kept: BotMemoryChange; writer: string | undefined } | null> {
+) {
   const path = join(folder, 'MEMORY.md')
   for (let attempt = 0; attempt < REWRITE_ATTEMPTS; attempt += 1) {
     const current = await fs.readText(path)
@@ -334,21 +327,26 @@ export async function tagBotMemoryFile(
             out.length ? botMemoryChange(before, kept) : { added: fresh, removed: [] }
           )
         : null
-    const label = attribution?.label ?? null
-    const partial = attribution?.partial
-    const mark: BotMemoryMark = partial ? (key) => (partial.has(key) ? label : 'unknown') : label
-    const tagged = tagBotMemoryChanges(before, kept, mark)
+    const { partial, confirmWriter } = attribution ?? {}
+    // A failed promotion must leave an uncertain mark, never a provisional name.
+    const pending = attribution?.label() || partial ? 'unknown' : null
+    const tagged = tagBotMemoryChanges(before, kept, pending)
     if (tagged !== current && !(await fs.replaceText(path, current, tagged))) {
       continue
     }
     // A competing edit can land in the journal without changing the bytes we just saved.
-    const confirmed = !attribution || (await attribution.confirm())
-    const text = confirmed ? tagged : tagBotMemoryChanges(before, kept, 'unknown')
+    const confirmed = !confirmWriter || (await confirmWriter())
+    const label = confirmed ? (attribution?.label() ?? null) : 'unknown'
+    const mark: BotMemoryMark = partial ? (key) => (partial.has(key) ? label : 'unknown') : label
+    const text = label === pending ? tagged : tagBotMemoryChanges(before, kept, mark)
     if (text !== tagged && !(await fs.replaceText(path, tagged, text))) {
       continue
     }
+    if (text !== tagged && confirmed && attribution && !(await attribution.stillValid(label))) {
+      continue
+    }
     const writer = confirmed && !partial ? attribution?.writer : ''
-    return { text, kept: botMemoryChange(current, kept), writer }
+    return { text, kept: botMemoryChange(current, kept), writer, confirmWriter }
   }
   return null
 }

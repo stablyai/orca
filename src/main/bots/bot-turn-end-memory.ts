@@ -132,7 +132,7 @@ export function endBotTurnMemory(
           opened
         })
         const tagged = await tagBotMemoryFile(fs, entry.folder, before, attribute, keepOut)
-        await writeBotTurnMemoryReceipt(
+        const waitedForReceipt = await writeBotTurnMemoryReceipt(
           {
             botId: entry.botId,
             sessionId,
@@ -170,9 +170,13 @@ export function endBotTurnMemory(
           // Not when facts were put back or kept out: its next turn is sent them.
           isEmptyBotMemoryChange(tagged.kept) &&
           edited
-        const writer =
+        let writer =
           tagged.writer ??
           (tagged.text === recorded || (windowEdited && (await alone())) ? sessionId : '')
+        // A peer may have supplied competing evidence while the receipt was being saved.
+        if (waitedForReceipt && writer && tagged.confirmWriter && !(await tagged.confirmWriter())) {
+          writer = ''
+        }
         const start = receiptAtStart?.memory ?? ''
         const knownWrite =
           changed &&
