@@ -74,6 +74,7 @@ describe('macOS staged handover guards', () => {
       expect(macDaemonForkDowngradesLaunchd('exited-before-ready')).toBe(true)
       expect(macDaemonForkDowngradesLaunchd('bootstrap-refused')).toBe(true)
       expect(macDaemonForkDowngradesLaunchd('not-eligible')).toBe(false)
+      expect(macDaemonForkDowngradesLaunchd('disabled')).toBe(true)
       expect(macDaemonForkDowngradesLaunchd('os-too-old')).toBe(false)
       setLastMacDaemonForkReason('exited-before-ready')
       expect(macDaemonForkDowngradesLaunchd('not-eligible')).toBe(false)

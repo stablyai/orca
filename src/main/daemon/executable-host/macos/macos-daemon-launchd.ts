@@ -1,11 +1,8 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { NODE_RUNTIME_DARWIN_MINIMUM_OS } from '../../../../shared/node-runtime/node-runtime-pin'
 import { runProcess } from '@orca/process-host'
 import { rm } from '../../../filesystem/asar-transparent-fs'
-import { compareDottedVersions } from '../../../orcad/native-runtime/native-host-abi'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import {
   DaemonEndpointOwnershipError,
@@ -13,7 +10,11 @@ import {
 } from '../../launch/daemon-endpoint-adoption'
 import { buildMacDaemonLaunchJob, type MacDaemonLaunchOptions } from './macos-daemon-launch-job'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
-import { setLastMacDaemonForkReason, type MacDaemonForkReason } from './macos-daemon-fork-reason'
+import {
+  initialMacDaemonForkReason,
+  setLastMacDaemonForkReason,
+  type MacDaemonForkReason
+} from './macos-daemon-fork-reason'
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import * as macBundle from './macos-daemon-bundle'
@@ -89,21 +90,10 @@ export async function launchMacDaemonFromStableBundle(
   signal?: AbortSignal
 ): Promise<MacStableBundleLaunchResult> {
   signal?.throwIfAborted()
-  setLastMacDaemonForkReason(null)
-  // GUI login-session watching excludes serve mode.
-  if (
-    process.platform !== 'darwin' ||
-    !options.macosLoginSessionWatch ||
-    !getAppEnvironment().isPackaged()
-  ) {
-    setLastMacDaemonForkReason('not-eligible')
-    return { kind: 'fallback', reason: 'not-eligible' }
-  }
-  // Older Macs need the fork path because the helper’s Node cannot load there.
-  const systemVersion = process.getSystemVersion?.()
-  if (!systemVersion || compareDottedVersions(systemVersion, NODE_RUNTIME_DARWIN_MINIMUM_OS) < 0) {
-    setLastMacDaemonForkReason('os-too-old')
-    return { kind: 'fallback', reason: 'os-too-old' }
+  const reason = initialMacDaemonForkReason(options.macosLoginSessionWatch)
+  setLastMacDaemonForkReason(reason)
+  if (reason) {
+    return { kind: 'fallback', reason }
   }
   let labelSuffix = options.macLaunchdLabelSuffix
   if (options.stagedMacHandover) {

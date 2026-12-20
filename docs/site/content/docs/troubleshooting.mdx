@@ -9,6 +9,14 @@ description: 'Fix common Orca issues: agent startup, Codex socket paths, profile
 - Make sure the CLI is on the `PATH` Orca sees (check [Settings → Agents](/docs/settings)).
 - Try the **Restart** chip on the tab.
 
+## Corporate security software blocks `Orca Agents.app` on macOS
+
+Orca normally uses `launchd` to start a signed helper from your Library. Some corporate policies block apps in user-writable folders. A prompt can appear at startup or later when Orca starts the agent relay.
+
+If your organization approves running these services as child processes, set `ORCA_DISABLE_MACOS_DAEMON_LAUNCHD=1` in the desktop app’s launch environment. Orca then uses its existing fallback for new terminal daemons and relays without preparing or launching the helper. Existing sessions keep their current host.
+
+The helper protects access to private folders across app updates. In fallback mode, you may need to restart terminals after an update to restore access. Unset the variable and relaunch Orca to restore the default for new services.
+
 ## Codex reports `path must be shorter than SUN_LEN`
 
 Update Orca to v1.4.212 or later. Codex 0.157 and later can hit this error when the background daemon's socket path is too long in an Orca-managed account home. Orca now adjusts affected homes automatically; you do not need to move the account or edit your system `~/.codex/config.toml`. See [Codex in Orca](/docs/agents/codex).
