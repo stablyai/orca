@@ -355,9 +355,11 @@ describe('callAntigravityAccounts WSL cache invalidation', () => {
     expect(mocks.invalidateWsl).not.toHaveBeenCalled()
   })
 
-  it('clears nothing when select succeeds on an unresolved default distro', async () => {
+  it('refuses select when the default distro cannot be resolved', async () => {
     mocks.callRuntimeRpc.mockResolvedValue({ ...listed, resolvedWslDistro: undefined })
-    await selectAntigravityAccount(LOCAL, { runtime: 'wsl', wslDistro: null }, 'acc-1', 'ask')
+    await expect(
+      selectAntigravityAccount(LOCAL, { runtime: 'wsl', wslDistro: null }, 'acc-1', 'ask')
+    ).rejects.toThrow('could not determine')
     expect(mocks.invalidateWsl).not.toHaveBeenCalled()
   })
 
@@ -375,13 +377,18 @@ describe('callAntigravityAccounts WSL cache invalidation', () => {
     expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu']])
   })
 
-  it('clears the snapshot-resolved distro when select fails unresolved', async () => {
-    mocks.readListState.mockReturnValue({ resolvedWslDistro: 'Ubuntu' })
-    mocks.callRuntimeRpc.mockRejectedValue(new Error('select failed'))
+  it('pins a default select to the preflight distro and invalidates it after a partial failure', async () => {
+    mocks.readListState.mockReturnValue({ resolvedWslDistro: 'Old' })
+    mocks.callRuntimeRpc
+      .mockResolvedValueOnce({ ...listed, resolvedWslDistro: 'Ubuntu' })
+      .mockRejectedValueOnce(new Error('select failed'))
     await expect(
       selectAntigravityAccount(LOCAL, { runtime: 'wsl', wslDistro: null }, 'acc-1', 'ask')
     ).rejects.toThrow('select failed')
     expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu']])
+    expect(mocks.callRuntimeRpc.mock.calls[1]?.[2]).toMatchObject({
+      target: { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    })
   })
 
   it('does not clear the local WSL cache for a remote-owner select', async () => {

@@ -1,7 +1,6 @@
 import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
   ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS,
-  type AntigravityAccountRenameResult,
   type AntigravityAccountSelectResult,
   type AntigravityAccountState,
   type AntigravityChatSignInIntent,
@@ -11,7 +10,6 @@ import type { ClaudeAccountSwitchRunningSessions } from '../../../../../shared/a
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
-  ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY,
   ANTIGRAVITY_RUNNING_TERMINALS_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_SIGN_IN_INTENT_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_AUTH_CONFIG_RUNTIME_CAPABILITY,
@@ -21,6 +19,7 @@ import {
   ANTIGRAVITY_LOGIN_CHANGES_RUNTIME_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import type { RuntimeRpcSuccess } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { resolveDefaultWslSelectDistro } from './resolve-default-wsl-select-distro'
 import type {
   AntigravityChatApiKeyStatus,
   AntigravityChatAuthDetection
@@ -32,11 +31,7 @@ import {
 } from '../../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc, callRuntimeRpcResponse } from '../../rpc/calls/runtime-rpc-call'
 import { readAgyListState } from './agy-account-list-store'
-import { renameUnsupportedOnOldHost } from '../observations/runtime-provider-accounts-client'
-import {
-  clearWslAntigravityDistroCache,
-  updateWslAntigravityAccountDisplayName
-} from '../observations/wsl-antigravity-owner-usage-store'
+import { clearWslAntigravityDistroCache } from '../observations/wsl-antigravity-owner-usage-store'
 import {
   subscribeRuntimeRpc,
   type RuntimeRpcSubscriptionHandlers
@@ -100,51 +95,10 @@ export async function callAntigravityAccounts(
   return result
 }
 
-export async function renameAntigravityAccount(
-  owner: RuntimeClientTarget,
-  target: AntigravityAccountTarget,
-  accountId: string,
-  displayName: string | null,
-  hostLabel: string | null
-): Promise<AntigravityAccountRenameResult> {
-  try {
-    const result = await callRuntimeRpc<AntigravityAccountRenameResult>(
-      owner,
-      'accounts.antigravityRename',
-      { target, accountId, displayName },
-      { timeoutMs: 20_000 }
-    )
-    if (owner.kind === 'local' && target.runtime === 'wsl') {
-      updateWslAntigravityAccountDisplayName(
-        target.wslDistro?.trim() || result.resolvedWslDistro || null,
-        result.accountId,
-        result.displayName
-      )
-    }
-    return result
-  } catch (error) {
-    throw owner.kind === 'environment' ? renameUnsupportedOnOldHost(error, hostLabel) : error
-  }
-}
-
-export function reorderAntigravityAccounts(
-  owner: RuntimeClientTarget,
-  target: AntigravityAccountTarget,
-  accountIds: readonly string[]
-): Promise<AntigravityAccountState> {
-  return callRuntimeRpc(owner, 'accounts.antigravityReorder', undefined, {
-    timeoutMs: 20_000,
-    paramsForStatus: (status) => {
-      if (
-        owner.kind === 'environment' &&
-        !status?.capabilities?.includes(ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY)
-      ) {
-        throw new Error('Update Orca on this host to reorder its saved Antigravity accounts.')
-      }
-      return { target, accountIds }
-    }
-  })
-}
+export {
+  renameAntigravityAccount,
+  reorderAntigravityAccounts
+} from './runtime-antigravity-account-edit-client'
 
 /** Selects a saved account. This desktop window restarts its own agy terminals, so its host only
  *  lists them; any other client hands the host its own choice for the host's terminals. */
@@ -166,22 +120,29 @@ export async function selectAntigravityAccount(
       ? { movesRunningSessions: true as const }
       : { runningSessions }
   let resolvedDistro: string | null = target.wslDistro?.trim() || null
+  if (owner.kind === 'local' && target.runtime === 'wsl' && !resolvedDistro) {
+    resolvedDistro = await resolveDefaultWslSelectDistro(
+      callAntigravityAccounts(owner, target, 'List')
+    )
+  }
+  const selectTarget =
+    target.runtime === 'wsl' && resolvedDistro ? { ...target, wslDistro: resolvedDistro } : target
   try {
     const result = await callRuntimeRpc<AntigravityAccountSelectResult>(
       owner,
       'accounts.antigravitySelect',
-      { target, accountId, ...terminals },
+      { target: selectTarget, accountId, ...terminals },
       {
         timeoutMs: ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS,
         // Older hosts reject a switch that says what to do with running terminals.
         paramsForStatus: (status) =>
           owner.kind === 'local' ||
           status?.capabilities?.includes(ANTIGRAVITY_RUNNING_TERMINALS_RUNTIME_CAPABILITY)
-            ? { target, accountId, ...terminals }
-            : { target, accountId }
+            ? { target: selectTarget, accountId, ...terminals }
+            : { target: selectTarget, accountId }
       }
     )
-    resolvedDistro = target.wslDistro?.trim() || result.resolvedWslDistro || null
+    resolvedDistro = resolvedDistro || result.resolvedWslDistro?.trim() || null
     return result
   } finally {
     // Invalidate even if a post-write check failed so stale account A quota never stays pinned.

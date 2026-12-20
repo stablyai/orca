@@ -89,7 +89,9 @@ AGY_HOST_SELECTION.readWith(async () => {
   }
 })
 
-async function resolveWslAccountDistro(wslDistro: string | null | undefined): Promise<string> {
+export async function resolveWslAccountDistro(
+  wslDistro: string | null | undefined
+): Promise<string> {
   if (process.platform !== 'win32') {
     throw new Error('Antigravity accounts in a WSL distro are only available on Windows.')
   }

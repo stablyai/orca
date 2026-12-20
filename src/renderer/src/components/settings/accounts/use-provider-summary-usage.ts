@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -111,8 +111,6 @@ export function useProviderSummaryUsage(
   const hostEntry = useSyncExternalStore(subscribeHost, readHost, readHost)
   const hostEntryLoaded = hostEntry !== null
   const [hostRetryExhausted, setHostRetryExhausted] = useState(false)
-  const hostEntryRef = useRef(hostEntry)
-  hostEntryRef.current = hostEntry
   // Retries chain on settle: attempt N+1 is scheduled only after attempt N settles without
   // an entry, so one slow request cannot spend the whole budget joining itself.
   useEffect(() => {
@@ -124,7 +122,7 @@ export function useProviderSummaryUsage(
     let timer: ReturnType<typeof setTimeout> | undefined
     let failures = 0
     const scheduleRetry = (): void => {
-      if (cancelled || hostEntryRef.current) {
+      if (cancelled || readHostAntigravityTarget()) {
         return
       }
       if (failures >= 3) {
@@ -141,7 +139,7 @@ export function useProviderSummaryUsage(
       void requestHostAntigravityTarget()
         .catch(() => {})
         .finally(() => {
-          if (!cancelled && !hostEntryRef.current) {
+          if (!cancelled && !readHostAntigravityTarget()) {
             scheduleRetry()
           }
         })
