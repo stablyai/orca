@@ -75,7 +75,6 @@ function sameReview(
   return reviewerIds.every((id) => reviewed.has(id))
 }
 
-/** Collects the diff, then starts the reviewers in parallel and returns at once. */
 // The checkout instance each workspace's latest run was started for; none before the first metadata write.
 const runCheckouts = new Map<string, { runId: string; instanceId: string | undefined }>()
 
@@ -93,6 +92,7 @@ function sameCheckout(
   )
 }
 
+/** Collects the diff, then starts the reviewers in parallel and returns at once. */
 export async function startAiReview(
   host: AiReviewHost,
   request: AiReviewRunRequest
