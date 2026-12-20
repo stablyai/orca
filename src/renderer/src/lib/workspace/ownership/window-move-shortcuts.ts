@@ -84,7 +84,7 @@ function showWorkspaceMoveError(
 }
 
 export function canMoveActiveWorkspaceToNewWindow(override?: ActiveWorkspaceViewOverride): boolean {
-  return resolveActiveWorkspaceTarget(override) !== null
+  return !movingWorkspace && resolveActiveWorkspaceTarget(override) !== null
 }
 
 export function moveActiveWorkspaceToNewWindow(override?: ActiveWorkspaceViewOverride): boolean {
@@ -108,7 +108,7 @@ export function moveActiveWorkspaceToNewWindow(override?: ActiveWorkspaceViewOve
 }
 
 export function canMoveCurrentWindowBackToMainWindow(): boolean {
-  return currentWindowKey() !== MAIN_WINDOW_KEY
+  return !movingBack && currentWindowKey() !== MAIN_WINDOW_KEY
 }
 
 export function moveCurrentWindowBackToMainWindow(): boolean {

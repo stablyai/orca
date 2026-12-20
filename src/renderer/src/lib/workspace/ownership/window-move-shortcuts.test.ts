@@ -5,7 +5,10 @@ import { useAppStore } from '@/store/index'
 import { BotSchema, type Bot } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { KEYBINDING_DEFINITIONS } from '../../../../../shared/keybindings/definitions'
+import { bindingsOverlap } from '../../../../../shared/keybindings/effective'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import { localizedKeybindingTitle } from '@/components/settings/shortcuts/keybinding-title-copy'
+import { i18n } from '@/i18n/i18n'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import type { ClaimResult } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
@@ -552,5 +555,126 @@ describe('window move keybindings and handlers', () => {
     expect(okHandlers.get('window.moveTabToNewWindow')?.()).toBe(true)
     expect(okHandlers.get('window.moveBackToMainWindow')?.()).toBe(true)
     expect(claim).toHaveBeenCalledTimes(3)
+  })
+
+  it('blocks workspace and move-back pre-claim guards while a move is already pending', async () => {
+    let resolveMove: ((result: ClaimResult) => void) | undefined
+    mocks.claimWindowItem.mockImplementationOnce(
+      () =>
+        new Promise<ClaimResult>((resolve) => {
+          resolveMove = resolve
+        })
+    )
+    let resolveRelease: ((ok: boolean) => void) | undefined
+    mocks.releaseWindowItem.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveRelease = resolve
+        })
+    )
+
+    setWindowIdentity('win-sec-3', 'workspace')
+    const claim = vi.fn<(actionId: KeybindingActionId, run: () => void) => boolean>(
+      (_actionId, run) => {
+        run()
+        return true
+      }
+    )
+    const handlers = new Map(
+      createWindowMoveCommandHandlers(claim, {
+        activeView: 'terminal',
+        activeWorktreeId: WORKTREE_ID,
+        floatingWorkspaceFocused: false
+      })
+    )
+
+    expect(moveActiveWorkspaceToNewWindow()).toBe(true)
+    expect(canMoveActiveWorkspaceToNewWindow()).toBe(false)
+    expect(handlers.get('window.moveWorkspaceToNewWindow')?.()).toBe(false)
+    expect(claim).not.toHaveBeenCalled()
+
+    expect(moveCurrentWindowBackToMainWindow()).toBe(true)
+    expect(canMoveCurrentWindowBackToMainWindow()).toBe(false)
+    expect(handlers.get('window.moveBackToMainWindow')?.()).toBe(false)
+    expect(claim).not.toHaveBeenCalled()
+
+    resolveMove?.({ ok: true, windowKey: 'win-next' })
+    resolveRelease?.(true)
+    await vi.waitFor(() => {
+      expect(canMoveActiveWorkspaceToNewWindow()).toBe(true)
+      expect(canMoveCurrentWindowBackToMainWindow()).toBe(true)
+    })
+  })
+
+  it('flags shared chords between workspace/back and tab window move definitions as overlapping', () => {
+    const moveWorkspaceDef = KEYBINDING_DEFINITIONS.find(
+      (entry) => entry.id === 'window.moveWorkspaceToNewWindow'
+    )
+    const moveTabDef = KEYBINDING_DEFINITIONS.find(
+      (entry) => entry.id === 'window.moveTabToNewWindow'
+    )
+    const moveBackDef = KEYBINDING_DEFINITIONS.find(
+      (entry) => entry.id === 'window.moveBackToMainWindow'
+    )
+    expect(moveWorkspaceDef).toBeDefined()
+    expect(moveTabDef).toBeDefined()
+    expect(moveBackDef).toBeDefined()
+    if (!moveWorkspaceDef || !moveTabDef || !moveBackDef) {
+      return
+    }
+
+    const platforms: readonly NodeJS.Platform[] = ['darwin', 'linux', 'win32']
+    for (const platform of platforms) {
+      expect(
+        bindingsOverlap(moveWorkspaceDef, 'Mod+Shift+M', moveTabDef, 'Mod+Shift+M', platform)
+      ).toBe(true)
+      expect(bindingsOverlap(moveBackDef, 'Mod+Shift+M', moveTabDef, 'Mod+Shift+M', platform)).toBe(
+        true
+      )
+      expect(
+        bindingsOverlap(moveWorkspaceDef, 'Mod+Shift+M', moveBackDef, 'Mod+Shift+M', platform)
+      ).toBe(true)
+    }
+  })
+
+  it('resolves localized keybinding titles through the shared menu.move* catalog keys', async () => {
+    const previousLanguage = i18n.language
+    i18n.addResourceBundle(
+      'ja',
+      'translation',
+      {
+        menu: {
+          moveWorkspaceToNewWindow: 'ワークスペースを新規ウィンドウへ移動',
+          moveTabToNewWindow: 'タブを新規ウィンドウへ移動',
+          moveBackToMainWindow: 'メインウィンドウに戻す'
+        }
+      },
+      true,
+      true
+    )
+    try {
+      await i18n.changeLanguage('ja')
+      expect(
+        localizedKeybindingTitle({
+          id: 'window.moveWorkspaceToNewWindow',
+          title: 'Move Workspace to New Window'
+        })
+      ).toBe('ワークスペースを新規ウィンドウへ移動')
+      expect(
+        localizedKeybindingTitle({
+          id: 'window.moveTabToNewWindow',
+          title: 'Move Tab to New Window'
+        })
+      ).toBe('タブを新規ウィンドウへ移動')
+      expect(
+        localizedKeybindingTitle({
+          id: 'window.moveBackToMainWindow',
+          title: 'Move Back to Main Window'
+        })
+      ).toBe('メインウィンドウに戻す')
+    } finally {
+      await i18n.changeLanguage(previousLanguage)
+      i18n.removeResourceBundle('ja', 'translation')
+    }
   })
 })

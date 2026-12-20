@@ -253,11 +253,13 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     // Why: editor-pane-only shortcut so Mod+T stays `tab.newTerminal` across the app.
     defaultBindings: platformBindings(['Mod+Shift+S'])
   },
+  // Why: all three window-move actions run in deferred global dispatch, so overlapping bindings between workspace/back and tab moves must be flagged in Settings.
   {
     id: 'window.moveWorkspaceToNewWindow',
     title: 'Move Workspace to New Window',
     group: 'Global',
     scope: 'global',
+    conflictGroups: ['global', 'tabs'],
     searchKeywords: ['shortcut', 'window', 'workspace', 'move', 'pop out', 'detach', 'new window'],
     defaultBindings: platformBindings([])
   },
@@ -266,6 +268,7 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     title: 'Move Tab to New Window',
     group: 'Tabs',
     scope: 'tabs',
+    conflictGroups: ['global', 'tabs'],
     searchKeywords: ['shortcut', 'window', 'tab', 'move', 'pop out', 'detach', 'new window'],
     defaultBindings: platformBindings([])
   },
@@ -274,6 +277,7 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     title: 'Move Back to Main Window',
     group: 'Global',
     scope: 'global',
+    conflictGroups: ['global', 'tabs'],
     searchKeywords: ['shortcut', 'window', 'move', 'back', 'main window', 'return', 'dock'],
     defaultBindings: platformBindings([])
   }

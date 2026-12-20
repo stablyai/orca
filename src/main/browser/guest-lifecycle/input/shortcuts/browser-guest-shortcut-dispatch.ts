@@ -12,7 +12,8 @@ import type { BrowserPageTabShortcut } from '../../../../../shared/browser/guest
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import {
   matchesGuestTabShortcut,
-  matchesGuestReboundWorktreeChord
+  matchesGuestReboundWorktreeChord,
+  matchesGuestWindowMoveShortcut
 } from './browser-guest-tab-shortcut'
 import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
 
@@ -109,7 +110,8 @@ export function forwardGuestShortcutInput(
         keybindings,
         isMobileEmulatorEnabled?.() ?? true
       ) ||
-      matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
+      matchesGuestReboundWorktreeChord(input, process.platform, keybindings) ||
+      matchesGuestWindowMoveShortcut(input, process.platform, keybindings)
     ) {
       event.preventDefault()
       return true
@@ -259,7 +261,8 @@ export function forwardGuestShortcutInput(
       keybindings,
       isMobileEmulatorEnabled?.() ?? true
     ) ||
-    matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
+    matchesGuestReboundWorktreeChord(input, process.platform, keybindings) ||
+    matchesGuestWindowMoveShortcut(input, process.platform, keybindings)
   ) {
     // Why: replay into the renderer's own shortcut owners so a page answers these chords exactly as the rest of Orca does.
     const { key, code, alt, meta, control, shift, doubleTapModifier } = input

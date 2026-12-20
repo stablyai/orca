@@ -59,3 +59,22 @@ export function matchesGuestReboundWorktreeChord(
     )
   )
 }
+
+export const GUEST_WINDOW_MOVE_ACTIONS = [
+  'window.moveWorkspaceToNewWindow',
+  'window.moveBackToMainWindow'
+] as const satisfies readonly KeybindingActionId[]
+
+export function matchesGuestWindowMoveShortcut(
+  input: WindowShortcutInput & TextShortcutInput,
+  platform: NodeJS.Platform,
+  keybindings: KeybindingOverrides | undefined
+): boolean {
+  return (
+    !textInputOwnsComposition(input) &&
+    !shortcutProducesText(input, platform) &&
+    GUEST_WINDOW_MOVE_ACTIONS.some((actionId) =>
+      keybindingMatchesAction(actionId, input, platform, keybindings)
+    )
+  )
+}
