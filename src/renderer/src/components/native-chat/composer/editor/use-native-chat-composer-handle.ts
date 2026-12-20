@@ -9,6 +9,8 @@ import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
 import { stripNativeChatAddedText } from '../controls/native-chat-hidden-characters'
+import { useNativeChatScreenshotCapture } from '../controls/use-native-chat-screenshot-capture'
+import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
 
 type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInsertion>[0] &
   Omit<UseNativeChatComposerPasteArgs, 'insertTypedText'> & {
@@ -20,11 +22,20 @@ type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInser
     longPasteThreshold?: number
   }
 
-/** Expose typed/pasted insertion to pane routing and return the paste handler. */
+type NativeChatComposerHandleResult = {
+  handlePasteEvent: (event: ClipboardEventLike) => void
+  screenshot: {
+    onScreenshot?: () => void
+    screenshotDisabled: boolean
+    isCapturingScreenshot: boolean
+  }
+}
+
+/** Expose typed/pasted insertion and screenshot controls to pane routing. */
 export function useNativeChatComposerHandle(
   ref: ForwardedRef<NativeChatComposerHandle>,
   args: UseNativeChatComposerHandleArgs
-): (event: ClipboardEventLike) => void {
+): NativeChatComposerHandleResult {
   const { textareaRef, isComposing, setDraft, setActiveSuggestion, ...pasteArgs } = args
   const {
     insertTypedText,
@@ -86,6 +97,38 @@ export function useNativeChatComposerHandle(
     args.resolveAttachmentOwner,
     editorInput
   )
+  const attachScreenshot = useCallback(
+    (png: Uint8Array): void => {
+      const clipboardData = new DataTransfer()
+      clipboardData.items.add(
+        new File([new Uint8Array(png)], 'Screenshot.png', { type: 'image/png' })
+      )
+      // Reuse the exact image-paste path: pending chip, byte-bounded save, remote upload and draft.
+      const event = {
+        clipboardData,
+        defaultPrevented: false,
+        preventDefault: (): void => {
+          event.defaultPrevented = true
+        }
+      }
+      handlePasteEvent(event)
+    },
+    [handlePasteEvent]
+  )
+  const focusAfterScreenshot = useCallback((): void => {
+    focus({ caretAtEnd: true })
+  }, [focus])
+  const screenshotDisabled =
+    args.disabled === true ||
+    args.acceptsImages === false ||
+    args.resolveAttachmentOwner().kind === 'not-ready'
+  const screenshot = useNativeChatScreenshotCapture({
+    capture: isMacPlatform() ? window.api.nativeChat.captureInteractiveScreenshot : undefined,
+    disabled: screenshotDisabled,
+    attachScreenshot,
+    focusComposer: focusAfterScreenshot,
+    setNotice: args.setNotice
+  })
 
   useImperativeHandle(
     ref,
@@ -126,5 +169,12 @@ export function useNativeChatComposerHandle(
       contains
     ]
   )
-  return handlePasteEvent
+  return {
+    handlePasteEvent,
+    screenshot: {
+      onScreenshot: screenshot.supported ? screenshot.start : undefined,
+      screenshotDisabled,
+      isCapturingScreenshot: screenshot.capturing
+    }
+  }
 }
