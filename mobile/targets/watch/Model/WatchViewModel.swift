@@ -106,8 +106,8 @@ enum WatchStatusCopy {
   }
 
   static func availabilityNote(snapshot: WatchSnapshot?, reachable: Bool) -> String? {
-    if let phoneNote = WatchReachabilityCopy.label(reachable: reachable) {
-      return phoneNote
+    if !reachable {
+      return "iPhone not reachable"
     }
     guard let snapshot, !snapshot.sessions.isEmpty else {
       return nil
