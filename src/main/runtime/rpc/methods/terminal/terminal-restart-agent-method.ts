@@ -34,9 +34,9 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
       }
       if (params.cancelRestart) {
         if (params.terminal) {
-          await runtime.cancelChatAgentAutoRestart(params.terminal)
+          await runtime.cancelChatAgentAutoRestart(params.terminal, params.sessionId)
         } else if (params.paneKey) {
-          await runtime.cancelChatAgentAutoRestartForPaneKey(params.paneKey)
+          await runtime.cancelChatAgentAutoRestartForPaneKey(params.paneKey, params.sessionId)
         }
       }
       const chatAgent = await stateNow()

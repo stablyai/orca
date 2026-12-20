@@ -139,18 +139,22 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
     return this.chatAgentWatchdogInstance?.finishes.isSuspended(ptyId) ?? false
   }
 
-  /** The user chose an action on the exit notice: no automatic resume may race it. */
-  async cancelChatAgentAutoRestart(handle: string): Promise<void> {
+  /** The user chose an action on the exit notice: no automatic resume may race it. With `sessionId`, only
+   *  while the chat is still on that conversation. */
+  async cancelChatAgentAutoRestart(handle: string, sessionId?: string): Promise<void> {
     const watchdog = await this.loadedChatAgentWatchdog()
     const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
     const pane = ptyId ? this.chatAgentPaneForPty(ptyId) : null
-    if (pane) {
-      watchdog?.cancelRestart(pane.paneKey)
+    if (pane && watchdog) {
+      cancelOnSession(watchdog, pane.paneKey, sessionId)
     }
   }
 
-  async cancelChatAgentAutoRestartForPaneKey(paneKey: string): Promise<void> {
-    ;(await this.loadedChatAgentWatchdog())?.cancelRestart(paneKey)
+  async cancelChatAgentAutoRestartForPaneKey(paneKey: string, sessionId?: string): Promise<void> {
+    const watchdog = await this.loadedChatAgentWatchdog()
+    if (watchdog) {
+      cancelOnSession(watchdog, paneKey, sessionId)
+    }
   }
 
   private startChatAgentWatchdog(): ChatAgentWatchdog | null {
@@ -334,5 +338,12 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
       stillWanted
     )
     return result.ok ? { ok: true } : { ok: false, reason: HOST_RESTART_REFUSALS[result.reason] }
+  }
+}
+
+// Compared right before cancelling: a recovery that moved the chat on meanwhile keeps its retries.
+function cancelOnSession(watchdog: ChatAgentWatchdog, paneKey: string, sessionId?: string): void {
+  if (sessionId === undefined || watchdog.recordOf(paneKey)?.state.sessionId === sessionId) {
+    watchdog.cancelRestart(paneKey)
   }
 }
