@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util'
 import { EngineError } from '../contracts'
 import { budgetCommands } from './budget-commands'
+import { goalCommands } from './goal-commands'
 import type { Command } from './command'
 import { machineCommands } from './machine-commands'
 import { memberCommands } from './member-commands'
@@ -13,7 +14,8 @@ const COMMANDS: Command[] = [
   ...ticketCommands,
   ...machineCommands,
   ...memberCommands,
-  ...budgetCommands
+  ...budgetCommands,
+  ...goalCommands
 ]
 
 const HELP = [
