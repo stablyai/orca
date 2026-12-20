@@ -2,12 +2,18 @@ import { sampleMode } from './sample-mode.mjs'
 
 const POLL_MS = 15_000
 const SEEN_KEY = 'needsOmarSeen'
-const TOGGLES = { escalation: 'notifyEscalations', spec: 'notifySpecs', blocked: 'notifyBlocked' }
+const TOGGLES = {
+  escalation: 'notifyEscalations',
+  spec: 'notifySpecs',
+  blocked: 'notifyBlocked',
+  goal: 'notifyGoals'
+}
+const SOURCES = { agent: 'agents', goal: 'goals' }
 
 /** Splits new entries from the keys to remember; a source that failed to read forgets nothing. */
 export function diffQueue(seen, items, failed) {
   const known = new Set(seen)
-  const kept = seen.filter((key) => failed[key.startsWith('agent:') ? 'agents' : 'factory'])
+  const kept = seen.filter((key) => failed[SOURCES[key.split(':')[0]] ?? 'factory'])
   return {
     fresh: items.filter((item) => !known.has(item.key)),
     seen: [...new Set([...items.map((item) => item.key), ...kept])]

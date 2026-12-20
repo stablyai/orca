@@ -19,6 +19,8 @@ export type ClaimedRun = {
   steps: WorkflowStep[]
   pollMs: number
   isStopping: () => boolean
+  /** Called once the ticket's status shows what this run is doing. */
+  reportStarted: () => void
   /** A run waiting on a person does not take up a place in the queue. */
   setAwaitingApproval: (waiting: boolean) => void
 }
@@ -71,6 +73,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         }
       }
       const ours = await finish('running', '')
+      run.reportStarted()
       const current = await context.tickets.get(actor, ticket.id)
       if (!ours || current.status !== 'running') {
         return
@@ -108,6 +111,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     await finish('needs-owner', `The run failed: ${messageOf(error)}`)
   } finally {
     clearInterval(heartbeat)
+    run.reportStarted()
     if (!claimLost && !keepClaim && (await context.claims.holds(actor, claim))) {
       await context.claims.release(actor, claim)
     }
@@ -147,6 +151,7 @@ async function awaitApproval(
   try {
     while (approval.decision === 'pending') {
       const ours = await setTicketStatusWhileClaimed(context, actor, claim, 'needs-approval', '')
+      run.reportStarted()
       const { status } = await context.tickets.get(actor, ticket.id)
       if (
         run.isStopping() ||

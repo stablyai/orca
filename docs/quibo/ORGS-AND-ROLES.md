@@ -23,7 +23,7 @@ Rules the engine enforces:
 
 ## Managing members
 
-The factory Members panel adds and removes members and changes roles; the engine refuses changes your role does not allow. There is no CLI command or MCP tool for members yet, and the panel does not create logins. The engine API has these operations:
+The factory Members panel adds and removes members and changes roles; the engine refuses changes your role does not allow. The CLI has `quibo-engine member add|role|remove|login`; there is no MCP tool, because agents cannot manage members. The panel does not create logins. The engine API has these operations:
 `members.list`, `members.add(name, role)`, `members.setRole(id, role)`, `members.remove(id)` and
 `members.createLogin(id, { reset })`.
 

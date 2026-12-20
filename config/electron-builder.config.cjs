@@ -214,7 +214,9 @@ const relayExtraResource = {
 // Bootstrap verifies/publishes immutable plugin bytes from ordinary directories.
 const bundledPluginResources = {
   from: 'resources/plugins/launch',
-  to: 'plugins/launch'
+  to: 'plugins/launch',
+  // The packaged hash check is strict, and only .DS_Store is dropped by default.
+  filter: ['**/*', '!**/{.DS_Store,Thumbs.db,desktop.ini}']
 }
 // electron-builder always drops `*.d.ts` from app files, so `orca plugin types` reads these copies.
 const pluginAuthorTypingsResources = {

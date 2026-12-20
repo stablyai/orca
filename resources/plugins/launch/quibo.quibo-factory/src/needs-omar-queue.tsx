@@ -6,7 +6,8 @@ const REASONS = {
   escalation: { label: 'Escalation', tone: 'warning' },
   approval: { label: 'Approval needed', tone: 'accent' },
   spec: { label: 'Spec approval', tone: 'accent' },
-  blocked: { label: 'Blocked', tone: 'neutral' }
+  blocked: { label: 'Blocked', tone: 'neutral' },
+  goal: { label: 'Goal off track', tone: 'warning' }
 } as const
 
 export function NeedsOmarQueue(props: {
