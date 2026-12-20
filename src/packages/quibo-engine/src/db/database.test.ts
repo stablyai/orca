@@ -6,7 +6,7 @@ import { createDatabase } from '.'
 import { createTemporaryDatabase, type TemporaryDatabase } from './__fixtures__/temporary-database'
 
 const open = (dsn: string) => createDatabase({ config: { dsn } })
-const LATEST = readdirSync(path.join(import.meta.dirname, '../../migrations')).filter((file) =>
+const LATEST = readdirSync(path.join(__dirname, '..', '..', 'migrations')).filter((file) =>
   file.endsWith('.sql')
 ).length
 
