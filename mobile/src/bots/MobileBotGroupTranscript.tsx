@@ -76,11 +76,6 @@ export function MobileBotGroupTranscript({
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const hasItems = Boolean(data?.messages.length)
   const tail = useMobileNativeChatTailFollow({ scopeKey: roomId, hasItems })
-  const hasHandoffs = useMemo(
-    () =>
-      Platform.OS !== 'web' && data?.messages.some((message) => message.id.startsWith('handoff:')),
-    [data?.messages]
-  )
   const scrollView = useRef<ScrollViewInstance | null>(null)
   const positions = useRef(new Map<string, LayoutRectangle>())
   const reading = useRef<{ id: string; offset: number } | null>(null)
@@ -97,7 +92,7 @@ export function MobileBotGroupTranscript({
     }
     const { contentOffset, layoutMeasurement } = metrics
     reading.current = null
-    if (!hasHandoffs || contentOffset.y <= 0 || isAtTail(metrics)) {
+    if (contentOffset.y <= 0 || isAtTail(metrics)) {
       return
     }
     // A handoff can move when it finishes. Keep the first visible user post stationary.
@@ -120,10 +115,14 @@ export function MobileBotGroupTranscript({
       positions.current.set(id, box)
       const saved = reading.current
       if (saved?.id === id && previous && previous.y !== box.y && !isFollowing()) {
+        if (!data?.messages.some((message) => message.id.startsWith('handoff:'))) {
+          saved.offset += previous.y - box.y
+          return
+        }
         scrollView.current?.scrollTo({ y: Math.max(0, box.y + saved.offset), animated: false })
       }
     },
-    [isFollowing]
+    [data?.messages, isFollowing]
   )
   const attach = tail.listProps.ref
   // The page's ScrollView reports no drags, so a scroll right after the reader's touch is theirs.
@@ -153,8 +152,8 @@ export function MobileBotGroupTranscript({
   )
   // Memoized so local tail-follow state changes on scroll never rebuild loaded posts.
   const renderedPosts = useMemo(
-    () => children(fontScale, hasHandoffs ? onPostLayout : undefined),
-    [children, fontScale, hasHandoffs, onPostLayout]
+    () => children(fontScale, Platform.OS === 'web' ? undefined : onPostLayout),
+    [children, fontScale, onPostLayout]
   )
   // A loaded room with no messages yet: who is in it, its name, and their names, as an empty chat shows.
   if (data?.messages.length === 0) {

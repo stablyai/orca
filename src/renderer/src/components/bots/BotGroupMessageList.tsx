@@ -164,7 +164,7 @@ export function BotGroupMessageList({
       return
     }
     const anchor = rows.find((row) => row.key === saved.messageId)
-    if (!anchor || messages[anchor.index]?.id === anchor.key) {
+    if (!anchor) {
       return
     }
 
@@ -174,7 +174,10 @@ export function BotGroupMessageList({
     const post = rows.find(
       (row) => row.end > top && row.start < bottom && previous[row.index]?.author.kind === 'owner'
     )
-    if (!post) {
+    if (
+      !post ||
+      (messages[anchor.index]?.id === anchor.key && messages[post.index]?.id === post.key)
+    ) {
       return
     }
     const index = messages.findIndex((message) => message.id === post.key)
