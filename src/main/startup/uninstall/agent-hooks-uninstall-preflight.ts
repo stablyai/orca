@@ -46,7 +46,8 @@ function managedRemovalStatuses(
 export async function removeAgentHooksForUninstall(
   removeHooks: () => Promise<readonly UninstallRemovalStatus[]>,
   removeOwnedDirs?: () => Promise<void>,
-  findOtherInstall?: () => Promise<string | null>
+  findOtherInstall?: () => Promise<string | null>,
+  isSameInstallRunning?: () => Promise<boolean>
 ): Promise<number> {
   let statuses: readonly UninstallRemovalStatus[]
   try {
@@ -82,6 +83,21 @@ export async function removeAgentHooksForUninstall(
       console.warn(
         `[agent-hooks] uninstall kept agent-hook dirs: another install remains (${otherInstall})`
       )
+      return 1
+    }
+  }
+  // The probe above excludes this install, so a direct invocation could still race a live
+  // instance of it sharing this profile; an inconclusive check keeps the dirs too.
+  if (isSameInstallRunning) {
+    let sameInstallRunning: boolean
+    try {
+      sameInstallRunning = await isSameInstallRunning()
+    } catch (error) {
+      console.warn('[agent-hooks] uninstall could not verify this install is stopped:', error)
+      return 1
+    }
+    if (sameInstallRunning) {
+      console.warn('[agent-hooks] uninstall kept agent-hook dirs: this install is still running')
       return 1
     }
   }
@@ -160,7 +176,11 @@ export function runAgentHooksUninstallPreflight(argv: readonly string[] = proces
         exists: pathExistsStrict
       })
       return identity.otherOrcaBuildName
-    }
+    },
+    // Acquiring the profile's single-instance lock proves no live instance shares this
+    // userData (holding it also fences a launch racing the deletion); denial fails closed.
+    // Direct call, not the startup helper: uninstall must not honor dev/macOS lock bypasses.
+    async () => !app.requestSingleInstanceLock()
   ).then((code) => {
     clearTimeout(timeout)
     app.exit(code)

@@ -202,6 +202,42 @@ describe('Orca-owned agent-hook dir removal', () => {
     expect(existsSync(runtimeDir)).toBe(true)
   })
 
+  it('keeps owned dirs when this install is still running, even though removals succeeded', async () => {
+    const { homeDir, userDataPath, scriptDir, runtimeDir } = setup()
+    const removeOwnedDirs = vi.fn(() => removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath }))
+
+    const code = await removeAgentHooksForUninstall(
+      async () => [{ agent: 'codex', state: 'not_installed', detail: null, stillPresent: false }],
+      removeOwnedDirs,
+      async () => null,
+      async () => true
+    )
+
+    expect(code).toBe(1)
+    expect(removeOwnedDirs).not.toHaveBeenCalled()
+    expect(existsSync(scriptDir)).toBe(true)
+    expect(existsSync(runtimeDir)).toBe(true)
+  })
+
+  it('keeps owned dirs when the still-running check fails', async () => {
+    const { homeDir, userDataPath, scriptDir, runtimeDir } = setup()
+    const removeOwnedDirs = vi.fn(() => removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath }))
+
+    const code = await removeAgentHooksForUninstall(
+      async () => [{ agent: 'codex', state: 'not_installed', detail: null, stillPresent: false }],
+      removeOwnedDirs,
+      async () => null,
+      async () => {
+        throw new Error('lock unreadable')
+      }
+    )
+
+    expect(code).toBe(1)
+    expect(removeOwnedDirs).not.toHaveBeenCalled()
+    expect(existsSync(scriptDir)).toBe(true)
+    expect(existsSync(runtimeDir)).toBe(true)
+  })
+
   // The preflight passes pathExistsStrict: only proven absence (ENOENT/ENOTDIR) may read as
   // "no other install"; an inconclusive probe must throw so the gate keeps the owned dirs.
   it('keeps owned dirs when the other-install probe is inconclusive', async () => {
@@ -264,7 +300,8 @@ describe('Orca-owned agent-hook dir removal', () => {
     const code = await removeAgentHooksForUninstall(
       async () => [{ agent: 'codex', state: 'not_installed', detail: null, stillPresent: false }],
       () => removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath }),
-      async () => null
+      async () => null,
+      async () => false
     )
 
     expect(code).toBe(0)

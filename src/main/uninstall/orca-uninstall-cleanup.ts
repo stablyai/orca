@@ -53,6 +53,8 @@ export type OrcaUninstallHost = {
   userDataPath: string
   uid: number
   identity: OrcaInstallIdentity
+  /** Fresh other-build probe at commit time; the preview's identity snapshot can go stale. */
+  findOtherOrcaBuild?: () => Promise<string | null>
   /** Persists `agentStatusHooksEnabled: false`, so startup reconciliation cannot reinstall. */
   disableAgentStatusHooks: () => Promise<void>
   /** Where agents' launch settings run them, so hooks installed there are removed too. */
