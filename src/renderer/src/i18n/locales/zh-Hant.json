@@ -9823,7 +9823,11 @@
           }
         },
         "useAddRepoCloneFlow": {
-          "4d0013cc93": "存放庫已複製",
+          "cloningProject": "正在複製 {{name}}",
+          "checking": "正在檢查資料夾…",
+          "adding": "正在新增專案…",
+          "canceling": "正在取消…",
+          "failed": "無法複製存放庫",
           "0dc4d1b657": "輸入複製目的地的主機路徑。"
         },
         "useAddRepoLocalFolderFlow": {

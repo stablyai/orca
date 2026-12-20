@@ -8725,7 +8725,11 @@
           }
         },
         "useAddRepoCloneFlow": {
-          "4d0013cc93": "仓库已克隆",
+          "cloningProject": "正在克隆 {{name}}",
+          "checking": "正在检查文件夹…",
+          "adding": "正在添加项目…",
+          "canceling": "正在取消…",
+          "failed": "无法克隆仓库",
           "0dc4d1b657": "输入克隆目标的服务器路径"
         },
         "useAddRepoLocalFolderFlow": {

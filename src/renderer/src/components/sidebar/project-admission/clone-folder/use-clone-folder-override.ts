@@ -35,11 +35,11 @@ export function useCloneFolderOverride(
   cloneArgs: CloneTargetArgs
   setCloneFolderName: (name: string) => void
   resetCloneFolder: () => void
-  /** Resolves true, with the folder field shown, when the clone must not run as asked. */
-  checkCloneFolderTaken: (
+  /** Returns null if the clone is stale or needs a different folder. */
+  resolveCloneFolder: (
     target: RuntimeClientTarget | null,
     isCurrent?: () => boolean
-  ) => Promise<boolean>
+  ) => Promise<{ folderName?: string } | null>
 } {
   const [state, setState] = useState<
     (CloneFolderOverride & { url: string; destination: string }) | null
@@ -64,17 +64,17 @@ export function useCloneFolderOverride(
   }, [])
   const resetCloneFolder = useCallback((): void => setState(null), [])
 
-  const checkCloneFolderTaken = useCallback(
+  const resolveCloneFolder = useCallback(
     async (
       target: RuntimeClientTarget | null,
       isCurrent: () => boolean = () => true
-    ): Promise<boolean> => {
+    ): Promise<{ folderName?: string } | null> => {
       const check = target ? await checkCloneTargetOn(target, cloneArgs) : null
       if (!isCurrent()) {
-        return true
+        return null
       }
       if (check?.status !== 'taken') {
-        return false
+        return { folderName: check?.folderName ?? cloneArgs.folderName }
       }
       setState({
         url: cloneArgs.url,
@@ -82,10 +82,10 @@ export function useCloneFolderOverride(
         name: check.suggestedFolderName ?? check.folderName,
         taken: { folderName: check.folderName, reason: check.reason }
       })
-      return true
+      return null
     },
     [cloneArgs]
   )
 
-  return { cloneFolder, cloneArgs, setCloneFolderName, resetCloneFolder, checkCloneFolderTaken }
+  return { cloneFolder, cloneArgs, setCloneFolderName, resetCloneFolder, resolveCloneFolder }
 }

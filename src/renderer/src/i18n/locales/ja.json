@@ -8728,7 +8728,11 @@
           }
         },
         "useAddRepoCloneFlow": {
-          "4d0013cc93": "リポジトリのクローンが作成されました",
+          "cloningProject": "{{name}} をクローン中",
+          "checking": "フォルダーを確認中…",
+          "adding": "プロジェクトを追加中…",
+          "canceling": "キャンセル中…",
+          "failed": "リポジトリをクローンできませんでした",
           "0dc4d1b657": "クローン先のホスト上のパスを入力します。"
         },
         "useAddRepoLocalFolderFlow": {

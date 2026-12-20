@@ -9836,7 +9836,11 @@
           }
         },
         "useAddRepoCloneFlow": {
-          "4d0013cc93": "Repo klonlandı",
+          "cloningProject": "{{name}} klonlanıyor",
+          "checking": "Klasör kontrol ediliyor…",
+          "adding": "Proje ekleniyor…",
+          "canceling": "İptal ediliyor…",
+          "failed": "Repo klonlanamadı",
           "0dc4d1b657": "Clone hedefi için bir host yolu girin."
         },
         "useAddRepoLocalFolderFlow": {

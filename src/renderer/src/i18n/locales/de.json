@@ -9838,7 +9838,11 @@
           }
         },
         "useAddRepoCloneFlow": {
-          "4d0013cc93": "Repository geklont",
+          "cloningProject": "{{name}} wird geklont",
+          "checking": "Ordner wird geprüft…",
+          "adding": "Projekt wird hinzugefügt…",
+          "canceling": "Wird abgebrochen…",
+          "failed": "Repository konnte nicht geklont werden",
           "0dc4d1b657": "Einen Host-Pfad als Klonziel eingeben."
         },
         "useAddRepoLocalFolderFlow": {

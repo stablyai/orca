@@ -41,13 +41,17 @@ export const reposApi = {
 
   checkCloneTarget: (args) => ipcRenderer.invoke('repos:checkCloneTarget', args),
 
-  cloneAbort: () => ipcRenderer.invoke('repos:cloneAbort'),
+  cloneAbort: (cloneId) => ipcRenderer.invoke('repos:cloneAbort', cloneId),
 
-  onCloneProgress: (callback: (data: { phase: string; percent: number }) => void): (() => void) => {
+  onCloneProgress: (cloneId, callback) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { phase: string; percent: number }
-    ) => callback(data)
+      data: { cloneId?: string; phase: string; percent: number }
+    ): void => {
+      if (data.cloneId === cloneId) {
+        callback({ phase: data.phase, percent: data.percent })
+      }
+    }
     return subscribeToIpc('repos:clone-progress', listener)
   },
 

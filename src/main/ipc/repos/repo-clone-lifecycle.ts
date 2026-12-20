@@ -39,17 +39,26 @@ import { resolveClonedFolderConversion } from '../../workspaces/catalog/folder-r
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
 import {
-  abortActiveDesktopClones,
-  addPendingDesktopCloneController,
+  abortDesktopClone,
   cleanupOwnedDesktopCloneTarget,
-  clearActiveDesktopClone,
-  clearDesktopCloneGeneration,
-  deletePendingDesktopCloneController,
+  clearDesktopCloneAbortTarget,
+  clearDesktopClonePath,
   registerActiveDesktopClone,
+  registerPendingDesktopClone,
   settleDesktopCloneAbortCleanup,
+  unregisterDesktopClone,
   waitPendingDesktopAbortCleanup,
   type ActiveCloneMetadata
 } from './repo-clone-abort-state'
+
+type DesktopCloneArgs = CloneTargetArgs & { cloneId?: string }
+
+function desktopCloneKey(senderId: number, cloneId: string): string {
+  if (typeof cloneId !== 'string' || !cloneId) {
+    throw new Error('Invalid clone ID')
+  }
+  return `${senderId}:${cloneId}`
+}
 
 export function registerRepoCloneHandlers(
   mainWindow: BrowserWindow | null,
@@ -57,8 +66,8 @@ export function registerRepoCloneHandlers(
   enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata'],
   ipc: IpcHandleRegistrar
 ): void {
-  ipc.handle('repos:cloneAbort', async () => {
-    abortActiveDesktopClones()
+  ipc.handle('repos:cloneAbort', async (event, cloneId: string) => {
+    abortDesktopClone(desktopCloneKey(event.sender.id, cloneId))
   })
 
   // Remote projects can share this path string without belonging to this clone host.
@@ -83,11 +92,11 @@ export function registerRepoCloneHandlers(
     checkCloneTarget(args, findLocalSaved, LOCAL_EXECUTION_HOST_ID)
   )
 
-  ipc.handle('repos:clone', async (event, args: CloneTargetArgs): Promise<Repo> => {
+  ipc.handle('repos:clone', async (event, args: DesktopCloneArgs): Promise<Repo> => {
     const clonePath = deriveValidatedClonePath(args)
+    const key = desktopCloneKey(event.sender.id, args.cloneId ?? randomUUID())
     // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
-    const pendingController = new AbortController()
-    addPendingDesktopCloneController(pendingController)
+    const pendingController = registerPendingDesktopClone(key)
     let savedPathKeys: string[] = []
     const findSaved = (): Repo | undefined => findLocalSaved(savedPathKeys)
     let repo: Repo
@@ -140,10 +149,11 @@ export function registerRepoCloneHandlers(
                 throw new Error(`Clone failed: ${message}`)
               }
             } finally {
-              deletePendingDesktopCloneController(pendingController)
+              clearDesktopCloneAbortTarget(key)
             }
             await new Promise<void>((resolve, reject) => {
               const metadata = registerActiveDesktopClone(
+                key,
                 resolvedClonePath,
                 lockKey,
                 claimedTarget,
@@ -156,7 +166,7 @@ export function registerRepoCloneHandlers(
               proc.stderr!.on('data', (chunk: Buffer) => {
                 const text = chunk.toString()
                 stderrTail = (stderrTail + text).slice(-4096)
-                emitCloneProgressFromText(event.sender, text)
+                emitCloneProgressFromText(event.sender, text, args.cloneId)
               })
 
               const finishClone = async (
@@ -168,7 +178,7 @@ export function registerRepoCloneHandlers(
                   return
                 }
                 settled = true
-                clearActiveDesktopClone(proc)
+                clearDesktopCloneAbortTarget(key)
 
                 const cloneSucceeded = !err && code === 0 && !signal
                 if (!cloneSucceeded) {
@@ -183,7 +193,7 @@ export function registerRepoCloneHandlers(
                 if (metadata.abortRequested && !cloneSucceeded) {
                   settleDesktopCloneAbortCleanup(metadata)
                 }
-                clearDesktopCloneGeneration(metadata)
+                clearDesktopClonePath(metadata)
 
                 if (err) {
                   reject(new Error(`Clone failed: ${err.message}`))
@@ -265,7 +275,7 @@ export function registerRepoCloneHandlers(
         pendingController.signal
       )
     } finally {
-      deletePendingDesktopCloneController(pendingController)
+      unregisterDesktopClone(key)
     }
     enqueueMetadata([repo])
     return repo

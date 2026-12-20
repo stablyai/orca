@@ -8721,7 +8721,11 @@
           }
         },
         "useAddRepoCloneFlow": {
-          "4d0013cc93": "저장소가 복제되었습니다.",
+          "cloningProject": "{{name}} 복제 중",
+          "checking": "폴더 확인 중…",
+          "adding": "프로젝트 추가 중…",
+          "canceling": "취소 중…",
+          "failed": "저장소를 복제할 수 없습니다.",
           "0dc4d1b657": "복제 대상의 호스트 경로를 입력하세요."
         },
         "useAddRepoLocalFolderFlow": {

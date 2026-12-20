@@ -10,6 +10,7 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { everyUserProjectHidden } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
+import { useMinimizedClones } from '../../project-admission/dialog/clone-activity'
 import { watchHeldRename } from '../navigation/watch-pending-sidebar-rename'
 
 export function SidebarWorktreeListEmptyState({
@@ -22,6 +23,7 @@ export function SidebarWorktreeListEmptyState({
   projectWindowScope?: ProjectWindowScope
 }): React.JSX.Element {
   const t = useTranslate()
+  const hasClones = useMinimizedClones((tasks) => Object.keys(tasks).length > 0)
   const discoveryCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
   const repos = useAppStoreKey('repos')
   const rename = useAppStoreKey('pendingRevealWorktree', (request) =>
@@ -62,7 +64,7 @@ export function SidebarWorktreeListEmptyState({
     >
       <div className="worktree-sidebar-scrollbar flex h-full flex-col overflow-y-auto overflow-x-hidden pl-1 pt-px">
         <div className="flex flex-col items-center gap-2 px-4 py-6 text-center text-[11px] text-muted-foreground">
-          {discoveryCompleted && (
+          {discoveryCompleted && !hasClones && (
             <span>
               {projectScope && !hasFilters && scopedRepo
                 ? t('sidebar.projectWindow.emptyWorkspaces', 'No workspaces in {{project}}', {

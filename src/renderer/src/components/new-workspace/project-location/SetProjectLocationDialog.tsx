@@ -110,8 +110,10 @@ function SetProjectLocationDialogBody({
   const [setupKind, setSetupKind] = useState<RepoKind>(projectKind)
   const [cloneUrl, setCloneUrl] = useState(defaultCloneUrl)
   const [cloneDestination, setCloneDestination] = useState('')
-  const { cloneFolder, cloneArgs, setCloneFolderName, checkCloneFolderTaken } =
-    useCloneFolderOverride(cloneUrl, cloneDestination)
+  const { cloneFolder, cloneArgs, setCloneFolderName, resolveCloneFolder } = useCloneFolderOverride(
+    cloneUrl,
+    cloneDestination
+  )
   const [isSubmitting, setIsSubmitting] = useState(false)
   // Clones may finish long after dismissal; do not retarget a composer the user has since moved to another host.
   const abandoned = useRef(false)
@@ -180,7 +182,7 @@ function SetProjectLocationDialogBody({
     }
     setIsSubmitting(true)
     try {
-      if (await checkCloneFolderTaken(getProjectCloneCheckTarget(option.hostId))) {
+      if (!(await resolveCloneFolder(getProjectCloneCheckTarget(option.hostId)))) {
         return
       }
       const result = await setupProjectClone({
