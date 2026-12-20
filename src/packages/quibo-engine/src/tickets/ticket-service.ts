@@ -225,16 +225,20 @@ export function createTicketService(context: EngineContext): TicketService {
         return updated
       })
     },
-    async comment(actor, ticketId, body) {
+    async comment(actor, ticketId, body, id = randomUUID()) {
       requireText(body, 'body')
       return context.db.transaction(async (tx) => {
         await requireWrite(tx, actor, ticketId, now())
         await load(tx, ticketId)
         const [row] = await tx.query<MessageRow>(
           `INSERT INTO messages (id, ticket_id, author_id, body, created_at)
-           VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-          [randomUUID(), ticketId, actor.memberId, body, now()]
+           VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING RETURNING *`,
+          [id, ticketId, actor.memberId, body, now()]
         )
+        if (!row) {
+          const [first] = await tx.query<MessageRow>('SELECT * FROM messages WHERE id = $1', [id])
+          return toMessage(first)
+        }
         const message = toMessage(row)
         await context.events.append(tx, {
           ticketId,
