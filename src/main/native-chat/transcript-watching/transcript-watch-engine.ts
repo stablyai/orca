@@ -12,7 +12,10 @@ import {
   readIncrementalTranscriptMessages,
   resetIncrementalTranscriptState
 } from './transcript-incremental-reader'
-import { readNativeChatTranscriptTailFile } from '../transcript-tail-reader'
+import {
+  nativeChatLineDecoderForAgent,
+  readNativeChatTranscriptTailFile
+} from '../transcript-tail-reader'
 import type { NativeChatLineDecoder } from '../transcript-tail-reader'
 import { emitTranscriptUnavailableSnapshot } from './transcript-unavailable-snapshot'
 import { transcriptWatcherPathIsInstallable } from './transcript-watcher-install-probe'
@@ -89,7 +92,9 @@ export async function installTranscriptWatcher(
   }
 
   async function readSnapshot(limit: number) {
-    const snapshotDecode = createSnapshotDecode?.() ?? decode
+    // Why: a forward append decoder cannot canonicalize a reverse scan; build a reverse one.
+    const snapshotDecode =
+      createSnapshotDecode?.() ?? nativeChatLineDecoderForAgent(args.agent, 'reverse') ?? decode
     // Why: a reused decoder carries primed forward dedup state that would discard this scan's answer.
     snapshotDecode.resetState?.()
     return readNativeChatTranscriptTailFile(
@@ -108,13 +113,10 @@ export async function installTranscriptWatcher(
   async function finishSuccessfulDrain(startVersion: TranscriptFileVersion): Promise<void> {
     zst.clear()
     const completedVersion = await readTranscriptFileVersion(filePath, gateAbort.signal)
-    if (transcriptFileVersionChanged(completedVersion, startVersion)) {
-      // Writes racing this drain need another pass even at new EOF; timestamp-only rewrites may replace content.
-      watchedVersion = startVersion
-      pendingReadRequested = true
-    } else {
-      watchedVersion = completedVersion
-    }
+    // Writes racing this drain need another pass even at new EOF; timestamp-only rewrites may replace content.
+    const replaced = transcriptFileVersionChanged(completedVersion, startVersion)
+    watchedVersion = replaced ? startVersion : completedVersion
+    pendingReadRequested ||= replaced
     pendingReadRequested ||= completedVersion.size !== state.offset
     if (closed) {
       return
