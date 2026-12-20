@@ -1,3 +1,4 @@
+import type { EngineError } from './errors'
 import type { Actor, Id } from './records'
 
 export type Dispatcher = {
@@ -19,7 +20,8 @@ export type Recovery = {
 }
 
 export type ApiServer = {
-  listen: () => Promise<{ url: string }>
+  /** With a refusal, every admitted request is answered with it instead. */
+  listen: (refusal?: EngineError) => Promise<{ url: string }>
   close: () => Promise<void>
 }
 

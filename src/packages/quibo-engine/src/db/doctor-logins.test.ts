@@ -17,7 +17,7 @@ const owner = actor('owner', 'owner')
 const cap = { maxConcurrent: 3, maxPerWindow: 12, windowMinutes: 30 }
 
 function services(dsn: string): EngineContext {
-  const partial = { config: { dsn, options: {} }, clock: { now: () => new Date() } }
+  const partial = { config: { dsn, options: {} }, clock: { now: () => new Date(0) } }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these services read only db, config and clock
   const context = partial as unknown as EngineContext
   context.db = createDatabase(context)

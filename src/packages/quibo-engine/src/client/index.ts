@@ -87,6 +87,7 @@ export function createEngineClient(options: ClientOptions): EngineClient {
   const stateListeners = new Set<(state: ConnectionState) => void>()
   const eventListeners = new Set<(event: TicketEvent) => void>()
   let state: ConnectionState = 'offline'
+  let problem: string | null = null
   /** Last sequence delivered; a reconnect resumes after it. */
   let cursor: number | null = null
   let socket: WebSocket | null = null
@@ -105,7 +106,8 @@ export function createEngineClient(options: ClientOptions): EngineClient {
 
   const failed = (error: unknown): void => {
     const code = error instanceof EngineError ? error.code : 'offline'
-    setState(code === 'update-required' ? 'update-required' : 'offline')
+    problem = error instanceof EngineError && code === 'update-required' ? error.message : null
+    setState(problem === null ? 'offline' : 'update-required')
     // A refused token will not start working by asking again.
     if (code !== 'unauthorized') {
       clearTimeout(retry)
@@ -203,7 +205,7 @@ export function createEngineClient(options: ClientOptions): EngineClient {
     // Refused here and forgotten: nothing is queued or retried.
     if (state !== 'online') {
       throw state === 'update-required'
-        ? new EngineError('update-required', 'Update Quibo to make changes')
+        ? new EngineError('update-required', problem ?? 'Update Quibo to make changes')
         : new EngineError('offline', 'Offline: nothing can be changed or launched')
     }
     const used = socket
@@ -258,6 +260,7 @@ export function createEngineClient(options: ClientOptions): EngineClient {
       setState('offline')
     },
     state: () => state,
+    problem: () => problem,
     async actor() {
       const { actor } = await request(options, CONNECT_PATH, CONNECT_TIMEOUT_MS)
       if (!isActor(actor)) {

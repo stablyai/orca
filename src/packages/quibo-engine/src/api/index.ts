@@ -79,6 +79,7 @@ async function readCall(request: IncomingMessage): Promise<{ method?: unknown; a
 
 export function createApiServer(context: EngineContext): ApiServer {
   let running: { close: () => Promise<void> } | null = null
+  let refused: EngineError | undefined
 
   /** Token first, then version: a stranger learns nothing, an old client changes nothing. */
   async function admit(request: IncomingMessage): Promise<{ actor: Actor; token: string }> {
@@ -90,16 +91,20 @@ export function createApiServer(context: EngineContext): ApiServer {
     if (request.headers[PROTOCOL_HEADER] !== String(PROTOCOL_VERSION)) {
       throw new EngineError('update-required', 'This app and the engine differ: update Quibo')
     }
+    if (refused) {
+      throw refused
+    }
     return { actor, token }
   }
 
   return {
-    async listen() {
+    async listen(refusal) {
       const { host, port } = context.config
       requireBindAddress(host)
       if (running) {
         throw new EngineError('invalid', 'The API is already listening')
       }
+      refused = refusal
       const schema = await context.db.schemaVersion()
       // Another, newer engine may migrate the shared database while this one runs.
       const requireSameSchema = async (): Promise<void> => {
