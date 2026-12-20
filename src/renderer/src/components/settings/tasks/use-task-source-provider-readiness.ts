@@ -17,9 +17,12 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { TaskProviderReadiness } from './task-source-setup-state'
+import { useNotionConnection } from '../notion/use-notion-connection'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export function useTaskSourceProviderReadiness(
-  visibleProviders: readonly TaskProvider[]
+  visibleProviders: readonly TaskProvider[],
+  notionTarget: RuntimeClientTarget
 ): Record<TaskProvider, TaskProviderReadiness> {
   const settings = useAppStoreKey('settings')
   const preflightStatus = useAppStoreKey('preflightStatus')
@@ -36,6 +39,9 @@ export function useTaskSourceProviderReadiness(
   const linearConnected = useLinearProviderConnected()
   const linearStatusChecked = useAppStoreKey('linearStatusChecked')
   const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
+  const notion = useNotionConnection(notionTarget)
+  const notionChecking = notion.checking
+  const notionConnected = notion.status.connected
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
@@ -100,10 +106,9 @@ export function useTaskSourceProviderReadiness(
         checking: jiraChecking,
         visible: visible.has('jira')
       },
-      // No Notion client yet, so it is always settled and disconnected.
       notion: {
-        connected: false,
-        checking: false,
+        connected: notionConnected,
+        checking: notionChecking,
         visible: visible.has('notion')
       }
     }
@@ -118,6 +123,8 @@ export function useTaskSourceProviderReadiness(
     linearSkillLoading,
     linearSkillSettled,
     linearSkillUnverifiable,
+    notionChecking,
+    notionConnected,
     reviewChecking,
     reviewUnavailable,
     visibleProvidersKey

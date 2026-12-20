@@ -5,7 +5,11 @@ export const NOTION_IPC_CHANNELS = [
   'notion:disconnect',
   'notion:status',
   'notion:readStatus',
-  'notion:testConnection'
+  'notion:testConnection',
+  'notion:listDataSources',
+  'notion:getDataSourceSchema',
+  'notion:getTaskMappings',
+  'notion:setTaskMapping'
 ] as const
 
 export function registerLazyNotionHandlers(): void {

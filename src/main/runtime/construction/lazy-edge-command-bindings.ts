@@ -9,7 +9,11 @@ export const NOTION_ASYNC_COMMAND_NAMES = [
   'notionDisconnect',
   'notionStatus',
   'notionReadStatus',
-  'notionTestConnection'
+  'notionTestConnection',
+  'notionListDataSources',
+  'notionGetDataSourceSchema',
+  'notionGetTaskMappings',
+  'notionSetTaskMapping'
 ] as const satisfies readonly (keyof RuntimeNotionCommands)[]
 
 export const JIRA_ASYNC_COMMAND_NAMES = [

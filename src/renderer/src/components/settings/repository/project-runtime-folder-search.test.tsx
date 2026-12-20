@@ -21,6 +21,10 @@ vi.mock('./RepositoryJiraProjectSection', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   RepositoryJiraProjectSection: () => null
 }))
+vi.mock('./RepositoryNotionSection', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  RepositoryNotionSection: () => null
+}))
 vi.mock('./RepositoryAgentTrustSection', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   RepositoryAgentTrustSection: () => null
