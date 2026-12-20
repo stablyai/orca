@@ -194,12 +194,8 @@ function isTrustedStoredAntigravityUsage(
   target: RateLimitRuntimeTarget,
   platform: NodeJS.Platform
 ): boolean {
-  return !(
-    platform === 'darwin' &&
-    target.runtime === 'host' &&
-    entry.source !== 'active' &&
-    entry.source !== 'verified-profile'
-  )
+  const verified = entry.source === 'active' || entry.source === 'verified-profile'
+  return platform !== 'darwin' || target.runtime !== 'host' || verified
 }
 
 export function storedAntigravityReading(

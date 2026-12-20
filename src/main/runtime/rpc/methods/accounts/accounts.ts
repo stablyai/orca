@@ -108,9 +108,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       if (agyProfileRoutingEnabled()) {
         void import('../../../../antigravity/native-account-host')
           .then((host) => host.repairAgyHostPointer())
-          .catch((error: unknown) =>
-            console.warn('[antigravity] Could not load account service', error)
-          )
+          .catch((e: unknown) => console.warn('Could not load Antigravity accounts', e))
       }
       return {}
     }

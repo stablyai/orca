@@ -1,3 +1,4 @@
+import { privateEntry } from '../antigravity-private-file'
 import { profileIndex } from './agy-profile-index'
 import { antigravitySessionSlotsRoot } from '../agy-stranded-login'
 import { isNativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
@@ -18,7 +19,7 @@ import { readAntigravityAppSettings } from '../antigravity-cli-settings'
 import { copyProfileLogin } from './antigravity-slot-credentials'
 import { agySessionModelDiscovery } from '../agy-session-model-discovery'
 import { homedir } from 'node:os'
-import { copyFile, mkdir, rm, lstat } from 'node:fs/promises'
+import { copyFile, mkdir, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import {
   isLegacyAgentSessionAccountHome,
@@ -92,12 +93,33 @@ export async function profileHistorySource(
   assertCurrent?: () => void
 ) {
   const canonical = profiles.antigravityProfileAppDataDir(profile)
+  const managed = agyProfileRoutingEnabled()
   let best = canonical
   let newest = -1n
   const consider = async (source: string) => {
     if (await slots.hasCommittedAntigravityConversationDb(source, id)) {
+      if (!managed) {
+        return source
+      }
       const db = join(source, 'conversations', `${id}.db`)
-      const time = (await lstat(db, { bigint: true })).mtimeNs
+      let time = (await privateEntry(db))!.mtimeNs
+      const walk = async (path: string, wal = false): Promise<void> => {
+        const e = await privateEntry(path)
+        if (e?.isFile() && (!wal || e.size) && e.mtimeNs > time) {
+          time = e.mtimeNs
+        }
+        if (!wal && e?.isDirectory()) {
+          for await (const item of await openDirectory(path)) {
+            assertCurrent?.()
+            await walk(join(path, item.name))
+          }
+        }
+      }
+      await walk(`${db}-wal`, true)
+      const brain = join(source, 'brain')
+      if ((await privateEntry(brain))?.isDirectory()) {
+        await walk(join(brain, id))
+      }
       if (time > newest || (time === newest && source < best)) {
         newest = time
         best = source
@@ -113,14 +135,16 @@ export async function profileHistorySource(
     join(data, ANTIGRAVITY_CHAT_HOME_FOLDER, ANTIGRAVITY_ACP_HOME)
   ]) {
     assertCurrent?.()
-    await consider(source)
+    if (await consider(source)) {
+      return source
+    }
   }
-  for (const base of [profile, data]) {
-    await slots.findInAntigravitySlots(base, consider, { userHome: user, assertCurrent })
-  }
+  const find = (root: string) =>
+    slots.findInAntigravitySlots(root, consider, { userHome: user, assertCurrent })
+  const hit = (await find(profile)) ?? (await find(data))
   const chat = basename(previousSlot)
-  if (!agyProfileRoutingEnabled() || !isNativeChatScratchFolderName(chat)) {
-    return best
+  if (!managed || !isNativeChatScratchFolderName(chat)) {
+    return hit ?? best
   }
   const { root, load } = profileIndex(data)
   const live = await load()
@@ -135,13 +159,14 @@ export async function profileHistorySource(
       const retired = join(root, name)
       const parent = antigravitySessionSlotsRoot(retired)
       const slot = join(parent, chat)
-      const safe = async () => {
+      try {
         for (const dir of [retired, parent, slot, join(slot, 'conversations')]) {
           await profiles.privateDirectory(dir, false)
         }
-        return consider(slot)
+        await consider(slot)
+      } catch {
+        assertCurrent?.()
       }
-      await safe().catch(() => null)
     }
   }
   return best

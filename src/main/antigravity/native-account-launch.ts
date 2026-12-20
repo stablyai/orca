@@ -74,11 +74,8 @@ export async function prepareAntigravityAccountForLaunch(args: {
   /** Skip credential-authority re-check when the caller already verified it for this launch env. */
   authorityVerified?: boolean
 }): Promise<string | null | undefined> {
-  if (agyProfileRoutingEnabled()) {
-    return undefined
-  }
   // Client snapshots never select accounts for a relay or a client-selected distro.
-  if (args.connectionId || args.isWsl) {
+  if (args.connectionId || args.isWsl || agyProfileRoutingEnabled()) {
     return undefined
   }
   const paneKey = args.env ? envValue(args.env, 'ORCA_PANE_KEY') : undefined
@@ -245,9 +242,7 @@ export async function prepareAntigravityAccountForTerminalLaunch(args: {
     return { foreign: true }
   }
   if (agyProfileRoutingEnabled()) {
-    const { profileAccounts } = await import('./profiles/antigravity-profile-accounts')
-    const key = (await profileAccounts().rebuildPointer()).selectedAccountId ?? ''
-    return { key, target: key }
+    return restoreSelectedAntigravityAccount(launchEnv)
   }
   // Skip waiting on foreign-authority probes and vault selection when no saved vault exists.
   if (!(await credentialFileExists(getAntigravityAccountVaultPath()))) {

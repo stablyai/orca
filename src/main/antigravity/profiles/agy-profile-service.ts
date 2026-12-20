@@ -16,11 +16,10 @@ import * as native from '../native-account-state'
 import * as host from '../native-account-service'
 import * as profiles from './antigravity-profile-accounts'
 import * as paths from './antigravity-profile-paths'
-function saved(state: profiles.ProfileAccounts, id: string) {
-  const row = state.byId.get(id)
-  assert(row, 'Antigravity account was not found.')
-  return row
-}
+const { profileAccounts: store, profileAccountState: viewState } = profiles
+const readState = () => store().read()
+const saved = (state: profiles.ProfileAccounts, id: string) =>
+  state.byId.get(id) ?? assert.fail('Antigravity account was not found.')
 const unsupported = async (): Promise<never> => {
   throw new Error('Sign in to a private Antigravity profile instead.')
 }
@@ -34,42 +33,32 @@ class ProfileService extends host.AntigravityAccountService {
       { ...system, write: unsupported, automaticSelection: async () => true }
     )
   }
-  override async listAccounts() {
-    return profiles.profileAccountState(await profiles.profileAccounts().read())
-  }
+  override listAccounts = async () => viewState(await readState())
   override readonly readCurrentAccount = async () => {
-    const state = await profiles.profileAccounts().read()
+    const state = await readState()
     const credential = !state.selectedAccountId && (await this.system.read())
-    const latest = state.selectedAccountId ? state : await profiles.profileAccounts().read()
+    const latest = state.selectedAccountId ? state : await readState()
     if (!credential || latest.revision !== state.revision) {
-      return profiles.profileAccountState(latest)
+      return viewState(latest)
     }
     const empty = { accounts: [], selectedAccountId: null }
     const resolve = native.resolveAntigravityLogin
     const view = native.antigravityLoginView(empty, credential, resolve, false)
-    return {
-      ...profiles.profileAccountState(state),
-      currentAccount: native.antigravityAccountState(empty, view, false, Date.now()).currentAccount
-    }
+    const { currentAccount } = native.antigravityAccountState(empty, view, false, Date.now())
+    return { ...viewState(state), currentAccount }
   }
   override readonly readSelection = async () => {
-    const { selectedAccountId, byId } = await profiles.profileAccounts().read()
+    const { selectedAccountId, byId } = await readState()
     return { selectedAccountId, accountIds: [...byId.keys()] }
   }
   override readonly addCurrentAccount = unsupported
   override readonly syncDriftingAccounts = async () => {}
-  override async prepareForLaunch() {
-    return (await this.readSelection()).selectedAccountId ?? ''
-  }
-  override async selectAccount(id: string) {
-    return profiles.profileAccountState((await profiles.profileAccounts().select(id)).state)
-  }
-  override async removeAccount(id: string) {
-    return profiles.profileAccountState(await removeProfile(id))
-  }
+  override prepareForLaunch = async () => (await readState()).selectedAccountId ?? ''
+  override selectAccount = async (id: string) => viewState((await store().select(id)).state)
+  override removeAccount = async (id: string) => viewState(await removeProfile(id))
   override readonly renameAccount = async (accountId: string, name: string | null) => {
     const displayName = normalizeManagedAccountDisplayName(name)
-    await profiles.profileAccounts().edit((state) => {
+    await store().edit((state) => {
       const row = saved(state, accountId)
       if ((row.displayName ?? null) !== displayName) {
         const next = { ...row, displayName: displayName ?? undefined }
@@ -80,24 +69,19 @@ class ProfileService extends host.AntigravityAccountService {
     return { accountId, displayName }
   }
   override readonly reorderAccounts = async (ids: readonly string[]) => {
-    await profiles.profileAccounts().edit((state) => {
+    await store().edit((state) => {
       assert(isCompleteProviderAccountOrder(state.accounts, ids), 'Saved accounts changed.')
-      if (state.accounts.some((a, i) => a.id !== ids[i])) {
-        return { accounts: ids.map((id) => saved(state, id)) }
-      }
-      return undefined
+      const changed = state.accounts.some((a, i) => a.id !== ids[i])
+      return changed ? { accounts: ids.map((id) => saved(state, id)) } : undefined
     })
   }
 }
 let service: ProfileService | undefined
 export function profileService(backend: (home: string) => host.AntigravityCredentialBackend) {
   const home = homedir()
-  if (service?.home !== home) {
-    service = new ProfileService(home, backend(home))
-  }
-  return service
+  return service?.home === home ? service : (service = new ProfileService(home, backend(home)))
 }
-export const profileIds = async () => (await profiles.profileAccounts().read()).byId
+export const profileIds = async () => (await readState()).byId
 export const sourceHome = (id: string) => ({
   variable: 'GEMINI_HOME',
   path: paths.antigravityProfileDir(getProfileUserDataPath(), id)
@@ -109,15 +93,12 @@ export async function profileBackups(
   now: number,
   shouldContinue = () => true
 ) {
-  const state = await profiles.profileAccounts().read()
+  const state = await readState()
   const source = profiles.selectedRow(state)
-  if (!source || !personal(source) || !shouldContinue()) {
-    return
-  }
   const accounts: Parameters<typeof quota.readAgySwitchBackups>[0]['accounts'] = []
   const read = (id: string) => profiles.readManagedLogin(state, id).catch(() => null)
-  const verified = await read(source.id)
-  if (!verified) {
+  const verified = source && personal(source) && shouldContinue() && (await read(source.id))
+  if (!source || !verified) {
     return
   }
   const logins = new Map([[source.id, verified.login]])
@@ -148,18 +129,11 @@ export async function profileBackups(
       logins.set(row.id, cred.login)
     }
   }
-  if (!shouldContinue()) {
-    return
-  }
-  const parse = (id: string) => {
-    const login = logins.get(id)
-    assert(login)
-    return login
-  }
+  const parse = (id: string) => logins.get(id) ?? assert.fail()
   const vault = { accounts, selectedAccountId: source.id }
-  const snapshot = quota.readAgySwitchBackups(vault, parse, paused, now)
-  const home = sourceHome(source.id)
-  return snapshot && { ...snapshot, profileRevision: state.revision, home }
+  const scan = () => quota.readAgySwitchBackups(vault, parse, paused, now)
+  const snapshot = shouldContinue() ? scan() : undefined
+  return snapshot && { ...snapshot, profileRevision: state.revision, home: sourceHome(source.id) }
 }
 export const unpublished = (error: unknown) =>
   error instanceof profiles.ProfileWriteError || selection.isDefinitePrePublishFailure(error)
@@ -172,7 +146,7 @@ export function selectAfterLimit(group: Group, now: () => number, revision?: str
     return applyAntigravityAccountSelection
   }
   return async (runtime, _service, { target, accountId }, guard) => {
-    const { state } = await profiles.profileAccounts().select(accountId, async (current) => {
+    const { state } = await store().select(accountId, async (current) => {
       if (!guard || current.revision !== revision || current.selectedAccountId !== guard.source) {
         throw new selection.AntigravitySelectionSuperseded()
       }
@@ -190,10 +164,11 @@ export function selectAfterLimit(group: Group, now: () => number, revision?: str
     const opts = { outgoingAccountId: guard?.source, skipFetch: true }
     const usage = runtime.getUsageRateLimits?.()
     void usage?.refreshForAntigravityAccountChange(target, opts).catch(() => {})
-    return profiles.profileAccountState(state)
+    return viewState(state)
   }
 }
 export async function profileSignedOut(id: string, at: number) {
-  const state = await profiles.profileAccounts().rejectLogin(id, at)
-  return state.selectedAccountId === id && profiles.selectedRow(state)?.signedOutAt === at
+  const state = await store().rejectLogin(id, at)
+  const row = profiles.selectedRow(state)
+  return row?.id === id && !row.needsReauth && row.updatedAt <= at && (row.signedOutAt ?? -1) >= at
 }

@@ -14,7 +14,8 @@ import {
   writeAntigravityLinuxCredential
 } from './native-linux-credentials'
 import type { AntigravityCredentialBackend } from './native-account-service'
-import * as codec from './native-credential-codec'
+import type { AntigravityNativeCredential } from './native-credential-codec'
+import { parseAntigravityNativeCredential } from './native-credential-codec'
 import {
   createAntigravityWindowsCredentialBackend,
   getAntigravityWindowsHome
@@ -51,7 +52,7 @@ const CONFLICT =
   'The native Antigravity credential changed during selection; refresh before retrying.'
 
 function hostKeyring(slot: AntigravityCredentialSlot): {
-  read: () => Promise<codec.AntigravityNativeCredential | null>
+  read: () => Promise<AntigravityNativeCredential | null>
   write: (contents: string, beforeWrite?: () => void) => Promise<void>
   /** Only where reading the secret can raise a dialog: the Linux keyring refuses when locked. */
   revision?: () => Promise<AntigravityKeychainRevision | null>
@@ -108,14 +109,11 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   const fileFor = (slot: AntigravityCredentialSlot) => {
     const path = join(root, antigravityTokenFileForSlot(slot))
     const file = createAntigravityFileCredentialBackend(path)
-    if (!agyProfileRoutingEnabled()) {
-      return file
-    }
-    file.read = async () => {
+    const read = async () => {
       const raw = await readAntigravityCredentialFile(path)
-      return raw === null ? null : codec.parseAntigravityNativeCredential(raw)
+      return raw === null ? null : parseAntigravityNativeCredential(raw)
     }
-    return file
+    return agyProfileRoutingEnabled() ? { ...file, read } : file
   }
   const files = { legacy: fileFor('legacy'), unified: fileFor('unified') }
   const location = {

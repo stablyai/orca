@@ -189,7 +189,7 @@ export function recordAgySourceCooldowns<T extends AutomaticAccountSwitchSetting
   }[],
   after: number,
   now: number,
-  accountIds: ReadonlySet<string>,
+  accountIds: Readonly<{ has(id: string): boolean }>,
   hostHome: AgentSessionAccountHome | ((id: string) => AgentSessionAccountHome),
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
   deps: {

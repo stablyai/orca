@@ -102,6 +102,18 @@ export async function switchAntigravityAfterLimit(
       )
     const paused = readPausedAccountIds(settings, 'antigravity')
     const managed = agyProfileRoutingEnabled()
+    const after = automaticAccountSwitchAfter(settings, 'antigravity')
+    const record = (
+      ids: Readonly<{ has(id: string): boolean }>,
+      home: Parameters<typeof recordAgySourceCooldowns>[4]
+    ) => recordAgySourceCooldowns(eligibleCuts, after, now, ids, home, input.isCurrent, deps)
+    if (managed) {
+      const ids = await bound(profiles.profileIds())
+      if (!ids || !stillValid()) {
+        return run.settle()
+      }
+      settings = record(ids, profiles.sourceHome)
+    }
     const profile = managed
       ? await bound(
           profiles.profileBackups(paused, now, () => deps.now() < deadlineAt && stillValid())
@@ -115,24 +127,13 @@ export async function switchAntigravityAfterLimit(
           )
         )
     const env = snapshot && stillValid() ? await bound(deps.launchEnvironment(settings)) : undefined
-    const roster = managed && !snapshot ? await bound(profiles.profileIds()) : undefined
-    if ((!roster && !env) || !stillValid()) {
+    if (!snapshot || !env || !stillValid()) {
       return run.settle()
     }
-    const homePath = resolveAntigravityHostHome(env ?? {}, process.platform)
+    const homePath = resolveAntigravityHostHome(env, process.platform)
     const hostHome = profile?.home ?? antigravityHostAccountHome(homePath)
-    // Record verified source cooldowns independently of current selection, backups, or switch outcome.
-    settings = recordAgySourceCooldowns(
-      eligibleCuts,
-      automaticAccountSwitchAfter(settings, 'antigravity'),
-      now,
-      snapshot?.accountIds ?? new Set(roster?.keys()),
-      managed ? profiles.sourceHome : hostHome,
-      input.isCurrent,
-      deps
-    )
-    if (!snapshot || !env) {
-      return run.settle()
+    if (!managed) {
+      settings = record(snapshot.accountIds, hostHome)
     }
     const pickCandidate = quotaCuts.createAgyCandidatePicker(
       snapshot.backups,

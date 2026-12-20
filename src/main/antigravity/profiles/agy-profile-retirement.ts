@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { homedir } from 'node:os'
-import { constants } from 'node:fs'
+import { constants, type BigIntStats } from 'node:fs'
 import { open, readdir, rmdir, stat, unlink } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -15,92 +15,115 @@ import { withCredentialLock, withProfileLock } from './antigravity-profile-lock'
 import { profileAccounts, type ProfileAccounts } from './antigravity-profile-accounts'
 import * as paths from './antigravity-profile-paths'
 
-const identity = paths.profileDirectoryIdentity
+const { profileDirectoryIdentity: identity, ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME: app } = paths
 const idle = (id: string) =>
   assert(!AGY_HOST_SELECTION.hasTrackedProcess(id), 'Close running sessions.')
 const prune = (dir: string) =>
   rmdir(dir).catch((e: NodeJS.ErrnoException) => {
-    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(e.code ?? '')) {
-      throw e
-    }
+    assert(['ENOENT', 'ENOTEMPTY', 'EEXIST', 'ENOTDIR'].includes(e.code ?? ''), e)
   })
 const options = { create: false, rejectLinks: true }
-const retries = new Map<string, string[][]>()
-async function scrub(data: string, name: string, key: string) {
+const retries = new Map<string, Map<string, string>>()
+const stamp = (e: BigIntStats) => [e.dev, e.ino, e.mtimeNs, e.ctimeNs].join('-')
+async function scrub(data: string, name: string, key: string, prepare?: () => Promise<void>) {
   const root = paths.antigravityProfilesRoot(data)
   const dir = join(root, name)
-  const app = paths.ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME
-  const slots = basename(antigravitySessionSlotsRoot(dir))
   const device = (await stat(root, { bigint: true })).dev
-  const queue = retries.get(key) ?? [[app], [slots]]
-  retries.set(key, queue)
-  while (queue.length) {
-    const parts = queue.at(-1)!
-    const pin = await openPinnedSubdirectory(data, [basename(root), name, ...parts], options)
-    if (!pin) {
-      queue.pop()
-      continue
+  const slots = basename(antigravitySessionSlotsRoot(dir))
+  const linux = process.platform === 'linux'
+  const cache = retries.get(name) ?? new Map<string, string>()
+  retries.set(name, cache)
+  async function visit(parent: string, ...parts: string[]): Promise<void> {
+    const kind = parts.at(-1)!
+    const path = join(parent, kind)
+    const local = join(root, ...parts)
+    const e = await privateEntry(path)
+    const slot = parts.length === 3 && parts[1] === slots
+    if (!e || (slot && e.isFile()) || cache.get(local) === stamp(e)) {
+      return
     }
+    const pin = await openPinnedSubdirectory(data, [basename(root), ...parts], options)
+    assert(pin)
+    const base = pin.dirPath
     try {
-      const held = await stat(pin.dirPath, { bigint: true })
-      assert.equal(held.dev, device)
+      const held = await stat(base, { bigint: true })
+      assert(held.dev === e.dev && held.ino === e.ino && held.dev === device)
       const check = async () => {
         assert.equal(await identity(dir), key)
         await pin.assertStillContained()
-        const parent = await privateEntry(join(dir, ...parts))
-        assert(parent?.dev === held.dev && parent.ino === held.ino)
+        const current = await privateEntry(local)
+        assert(current?.dev === held.dev && current.ino === held.ino)
       }
       await check()
-      const children: string[][] = []
-      const kind = parts.at(-1)
-      const login = parts.length === (parts[0] === app ? 1 : 2)
-      const inventory = parts.length === 1 && kind === slots
-      for (const entry of await readdir(pin.dirPath, { withFileTypes: true })) {
-        const file = entry.name
-        if (
-          inventory
-            ? entry.isDirectory() || entry.isSymbolicLink()
-            : login
-              ? ['cache', '.orca-credential-switch'].includes(file)
-              : kind === '.orca-credential-switch' && file === 'archive'
-        ) {
-          children.push([...parts, file])
+      let leaf = true
+      const listing = parts.length === 2 && kind === slots
+      const login = slot || (parts.length === 2 && kind === app)
+      const entries = parts.length === 1 ? [slots, app] : await readdir(base)
+      for (const file of entries) {
+        const target = join(base, file)
+        const nested = login
+          ? ['cache', '.orca-credential-switch'].includes(file)
+          : kind === '.orca-credential-switch' && file === 'archive'
+        if (parts.length === 1 || listing || nested) {
+          leaf = false
+          await visit(base, ...parts, file)
+        } else if (linux && login && ['conversations', 'brain'].includes(file)) {
+          await prune(target)
         } else if (
-          !inventory &&
-          (!login && kind === 'cache'
+          !login && kind === 'cache'
             ? file === 'acp-auth-state.json'
             : isAgyLoginArtifactFileName(file) ||
               /^mcp_oauth_tokens\.json(?:\.\d+\.[0-9a-f]{16}\.tmp)?$/.test(file) ||
-              (!login && /^antigravity-oauth-token(?:-unified)?\./.test(file)))
+              (!login && /^antigravity-oauth-token(?:-unified)?\./.test(file))
         ) {
-          const path = join(pin.dirPath, file)
-          if (process.platform !== 'linux') {
-            const before = await privateEntry(path)
-            assert(before && before.isFile() && before.nlink === 1n)
-            const handle = await open(path, constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0))
-            try {
-              const f = await handle.stat({ bigint: true })
-              assert(f.isFile() && f.nlink === 1n && f.dev === before.dev && f.ino === before.ino)
-              await check()
-              await handle.truncate(0)
-            } finally {
-              await handle.close()
-            }
+          if (linux) {
+            await check()
+            await unlink(target)
+            continue
           }
-          await check()
-          await unlink(path)
+          const before = await privateEntry(target)
+          assert(before && before.isFile() && before.nlink === 1n)
+          const handle = await open(target, constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0))
+          try {
+            const f = await handle.stat({ bigint: true })
+            assert(f.isFile() && f.nlink === 1n && f.dev === before.dev && f.ino === before.ino)
+            await check()
+            const current = await privateEntry(target)
+            assert(current?.dev === f.dev && current.ino === f.ino && current.nlink === 1n)
+            await handle.truncate(0)
+            await check()
+          } finally {
+            await handle.close()
+          }
         }
       }
-      queue.pop()
-      children.toReversed().forEach((child) => queue.push(child))
+      if (linux && parts.length > 1) {
+        const last =
+          parts.length === 2 && kind === app && !(await privateEntry(join(parent, slots)))
+        if (last && (await readdir(base)).join() === 'installation_id') {
+          await unlink(join(base, 'installation_id'))
+        }
+        await prune(path)
+        if (leaf) {
+          cache.set(local, stamp(await stat(base, { bigint: true })))
+        }
+      }
     } finally {
       await pin.close()
     }
   }
-  retries.delete(key)
-  assert.equal(await identity(dir), key)
-  await prune(join(dir, app))
-  await prune(join(dir, slots))
+  const pin = await openPinnedSubdirectory(data, [basename(root)], options)
+  assert(pin)
+  try {
+    const clean = () => visit(pin.dirPath, name)
+    await (prepare ? withCredentialLock(dir, () => prepare().then(clean)) : clean())
+    const path = join(pin.dirPath, name)
+    assert.equal(await identity(path), key)
+    await (linux ? prune(path) : undefined)
+    retries.delete(name)
+  } finally {
+    await pin.close()
+  }
 }
 type Row = ProfileAccounts['accounts'][number]
 async function retire(state: ProfileAccounts, rows: Row[], explicit = false) {
@@ -117,11 +140,9 @@ async function retire(state: ProfileAccounts, rows: Row[], explicit = false) {
       if (needsReauth && !(await privateEntry(dir))) {
         return
       }
-      if (!retiring) {
-        await paths.requireAntigravityProfile(data, id, homedir())
-      }
+      await (retiring ? undefined : paths.requireAntigravityProfile(data, id, homedir()))
       const key = retiring ?? (await identity(dir))
-      await withCredentialLock(dir, async () => {
+      await scrub(data, id, key, async () => {
         assert.equal(await identity(dir), key)
         await paths.assertCommitted(dir)
         if (!retiring) {
@@ -136,13 +157,11 @@ async function retire(state: ProfileAccounts, rows: Row[], explicit = false) {
           })
         }
         idle(id)
-        await scrub(data, id, key)
       })
-      assert.equal(await identity(dir), key)
-      await prune(dir)
     }
     try {
       await paths.withAntigravityProfileLock(dir, () => withProfileLock(root, dir, clean))
+      retries.delete(id)
       forgetChallenge(dir)
       done.add(id)
     } catch (error) {
@@ -184,21 +203,23 @@ export async function recoverRetirements() {
   const root = paths.antigravityProfilesRoot(data)
   const rows = pending.get(state) ?? state.accounts.filter((a) => a.retiring)
   pending.set(state, rows)
-  if (scanned !== root) {
-    legacy = new Set((await readdir(root)).filter((n) => /^\.removed-[\da-f-]{36}$/i.test(n)))
+  if (scanned !== root || legacy.size) {
+    const names = await readdir(root)
+    legacy = new Set(
+      names.filter((n) => (scanned === root ? legacy.has(n) : /^\.removed-[\da-f-]{36}$/i.test(n)))
+    )
     scanned = root
   }
-  for (const name of legacy) {
-    try {
-      const dir = join(root, name)
-      await scrub(data, name, await identity(dir))
-      await prune(dir)
-      legacy.delete(name)
-    } catch {
-      continue
+  for (const id of retries.keys()) {
+    if (!state.byId.get(id)?.retiring && !legacy.has(id)) {
+      retries.delete(id)
     }
   }
-  if (rows.length) {
-    await run(state, rows)
+  for (const name of legacy) {
+    const clean = async () => scrub(data, name, await identity(join(root, name)))
+    await clean()
+      .then(() => legacy.delete(name))
+      .catch(() => false)
   }
+  await (rows.length ? run(state, rows) : undefined)
 }

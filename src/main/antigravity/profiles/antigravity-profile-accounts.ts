@@ -64,12 +64,10 @@ export function profileAccounts(data = getProfileUserDataPath()) {
     const dir = join(data, 'antigravity-accounts')
     const decode = process.platform === 'win32' ? parseAntigravityWindowsSnapshot : undefined
     try {
+      const pointer = await paths.readAntigravityHostPointer(data)
+      ensure(pointer.kind === 'system-default', 'Missing index.')
       const parent = await privateEntry(dir)
       ensure(!parent || parent.isDirectory(), 'Unsafe vault directory.')
-      if (!(await privateEntry(join(dir, 'vault')))) {
-        const pointer = await paths.readAntigravityHostPointer(data)
-        ensure(pointer.kind === 'system-default', 'Missing index.')
-      }
       const legacy = createEncryptedAntigravityAccountStore(join(dir, 'vault'), decode)
       const vault = orderedAntigravityVault(await legacy.read({ upgrade: true }), true)
       return metadata.parse({
@@ -81,10 +79,8 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       throw new Error('Antigravity account recovery is required. The original vault was preserved.')
     }
   }
-  async function tx(
-    change?: (s: ProfileAccounts) => Promise<ProfileAccounts>,
-    metadataOnly = false
-  ) {
+  type Change = (s: ProfileAccounts) => Promise<ProfileAccounts>
+  async function tx(change?: Change, metadataOnly = false) {
     await paths.profileContext(data)
     await paths.privateDirectory(root, true)
     await paths.profileDirectoryIdentity(root)
@@ -107,18 +103,14 @@ export function profileAccounts(data = getProfileUserDataPath()) {
           await paths.profileDirectoryIdentity(root)
           await writeFileDurable(durableWriteTempPath(file), file, json, 0o600)
         } catch (error) {
-          if (invalidate && existing) {
-            await publish(existing).catch(() => sel.note(existing))
-          }
+          const restore = invalidate && existing
+          await (restore ? publish(restore).catch(() => sel.note(restore)) : undefined)
           throw new ProfileWriteError(String(error), { cause: error })
         }
       }
       const force = !existing || invalidate || selected?.needsReauth !== prev?.needsReauth
       if (metadataOnly && !force) {
-        if (changed) {
-          sel.note(state)
-        }
-        return state
+        return (changed && sel.note(state), state)
       }
       const publication = publish(state, force, changed)
       const retry = () => (sel.note(state), publish(state))
@@ -208,10 +200,10 @@ export function profileAccounts(data = getProfileUserDataPath()) {
   const rejectLogin = (id: string, at: number) =>
     tx(async (state) => {
       const current = selectedRow(state)
-      if (!current || current.id !== id || current.updatedAt > at || current.needsReauth) {
+      const valid = current?.id === id && !current.needsReauth && current.updatedAt <= at
+      if (!valid || (current.signedOutAt ?? -1) >= at) {
         return state
       }
-      // This cut still owns the same roster and selection revision.
       const accounts = state.accounts.map((a) => (a === current ? { ...a, signedOutAt: at } : a))
       return metadata.parse({ ...state, accounts })
     }, true)

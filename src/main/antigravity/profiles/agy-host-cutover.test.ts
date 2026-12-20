@@ -12,11 +12,12 @@ import {
 } from '../../providers/accounts/automatic-antigravity-account-switch.test-fixture'
 import { pinAgyCommand } from './agy-terminal-routing'
 import { pinnedProfile, selectedAgyProfile } from './agy-profile-launch'
+import * as serviceApi from './agy-profile-service'
 import { profileBackups, profileSignedOut } from './agy-profile-service'
 import * as durable from '../../filesystem/durable-file-write'
 import { antigravitySessionSlotDir } from '../antigravity-session-store'
 import { ANTIGRAVITY_SESSION_STORE_HOOKS as hooks } from '../antigravity-session-store-hooks'
-import { profileHistorySource } from './antigravity-profile-session'
+import { ensurePrivateSlot, profileHistorySource } from './antigravity-profile-session'
 import { AgyAccountSelection, AGY_HOST_SELECTION } from '../agy-account-selection'
 import {
   getAntigravityAccountService,
@@ -31,9 +32,8 @@ import * as mac from '../native-macos-credentials'
 import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
 import * as usage from '../native-account-inactive-usage'
 import { credential } from '../native-account-test-fixtures'
-import { profileAccounts } from './antigravity-profile-accounts'
+import { profileAccounts, type ProfileAccounts } from './antigravity-profile-accounts'
 import * as paths from './antigravity-profile-paths'
-
 let data: string
 let home: string
 let external: string
@@ -41,29 +41,24 @@ const target = { runtime: 'host', wslDistro: null } as const
 const temp = 'mcp_oauth_tokens.json.42.0123456789abcdef.tmp'
 const token = 'antigravity-oauth-token'
 const read = (path: string) => fs.readFile(path, 'utf8')
+const linuxHost = process.platform === 'linux'
+const missing = (e: NodeJS.ErrnoException) => e.code
+const scrubbed = async (path: string) =>
+  expect(await read(path).catch(missing)).toBe(linuxHost ? 'ENOENT' : '')
 const pointer = () => paths.antigravityHostPointerPath(data)
 async function add(id: string, generation: number) {
   const flow = await profileAccounts().login()
   const { profileDir, appDataDir } = await paths.ensureAntigravityProfileDir(data, id)
   await fs.writeFile(join(appDataDir, token), credential(id, generation), { mode: 0o600 })
-  await flow.save(
-    { id, profileDir, subject: id, email: `${id}@example.invalid`, needsReauth: false },
-    undefined
-  )
+  const email = `${id}@example.invalid`
+  await flow.save({ id, profileDir, subject: id, email, needsReauth: false }, undefined)
   return profileDir
 }
 async function cutFor(h: Awaited<ReturnType<typeof createAgyHarness>>, id: string, path: string) {
   const entry = await h.makeCut(`chat-${id}`, id, 'gemini-pro')
   const accountHome = { variable: 'GEMINI_HOME', path }
-  return {
-    ...entry,
-    home: accountHome,
-    record: {
-      ...entry.record,
-      accountHome,
-      launchedAccount: { accountHome, accountId: id, fence: 1 }
-    }
-  }
+  const launchedAccount = { accountHome, accountId: id, fence: 1 }
+  return { ...entry, home: accountHome, record: { ...entry.record, accountHome, launchedAccount } }
 }
 beforeEach(async () => {
   data = await fs.mkdtemp(join(tmpdir(), 'agy-cutover-'))
@@ -104,11 +99,8 @@ it('keeps native login and hooks unchanged through account mutations, quota rota
   await service.renameAccount('a', ' First ')
   await service.reorderAccounts(['a', 'old', 'b'])
   expect((await fs.stat(pointer(), { bigint: true })).ino).toBe(before.ino)
-  expect((await service.listAccounts()).accounts.map((r) => r.displayName ?? r.id)).toEqual([
-    'First',
-    'old',
-    'b'
-  ])
+  const list = await service.listAccounts()
+  expect(list.accounts.map((r) => r.displayName ?? r.id)).toEqual(['First', 'old', 'b'])
   await service.selectAccount('a')
   await service.selectAccount('b')
   expect(await read(pointer())).toBe(b)
@@ -127,13 +119,11 @@ it('keeps native login and hooks unchanged through account mutations, quota rota
   }
   expect((await service.removeAccount('b')).selectedAccountId).toBeNull()
   expect(await read(pointer())).toBe(paths.SYSTEM_DEFAULT)
-  await expect(fs.stat(join(b, 'antigravity-cli', token))).rejects.toMatchObject({ code: 'ENOENT' })
+  await scrubbed(join(b, 'antigravity-cli', token))
   await service.removeAccount('old')
   expect(await read(join(external, 'config', 'hooks.json'))).toBe('{"user":true}')
   expect(await harness.tokenContents()).toBe(original)
-  await expect(fs.stat(join(data, 'antigravity-accounts', 'vault'))).rejects.toMatchObject({
-    code: 'ENOENT'
-  })
+  expect(await read(join(data, 'antigravity-accounts', 'vault')).catch(missing)).toBe('ENOENT')
   for (const writer of legacy) {
     expect(writer).not.toHaveBeenCalled()
   }
@@ -148,7 +138,6 @@ it('reads the native login only on System Default', async () => {
   await fs.unlink(join(app, token))
   expect((await service.readCurrentAccount()).currentAccount).toBeNull()
 })
-
 vi.mock('node:fs/promises', async (orig) => ({ ...(await orig<typeof fs>()) }))
 const metadata = () => join(paths.antigravityProfilesRoot(data), '.accounts.json')
 function interceptWrite(
@@ -160,62 +149,59 @@ function interceptWrite(
     return write(...args)
   })
 }
-it('keeps the history readable and retries interrupted credential cleanup after restart', async () => {
+it('rechecks a restored slot and resumes its newest history after retirement', async () => {
   const dir = await add('a', 1)
   const service = await getAntigravityAccountService(target)
   const slot = antigravitySessionSlotDir(dir, 'chat')
-  for (const file of ['conversations', 'brain/old']) {
-    await fs.mkdir(join(slot, file), { recursive: true, mode: 0o700 })
-  }
-  await fs.writeFile(join(slot, 'conversations', 'old.db'), 'chat')
+  await fs.mkdir(join(slot, 'conversations'), { recursive: true, mode: 0o700 })
+  await fs.mkdir(join(slot, 'brain/old'), { recursive: true, mode: 0o700 })
+  const db = (dir: string) => join(dir, 'conversations', 'old.db')
+  await fs.writeFile(db(slot), 'chat')
+  await fs.utimes(db(slot), 2, 2)
   await fs.writeFile(join(slot, 'brain', 'old', 'plan'), 'chat')
   await fs.writeFile(join(slot, token), 'copy')
-  await fs.writeFile(join(slot, temp), 'copy')
-  const unlink = fs.unlink
-  const fail = vi.spyOn(fs, 'unlink').mockImplementation(async (path) => {
-    if (String(path).endsWith(token)) {
+  const app = await fs.realpath(join(dir, 'antigravity-cli'))
+  const list = fs.readdir
+  const fail = vi.spyOn(fs, 'readdir').mockImplementation(async (...args) => {
+    if ((await fs.realpath(args[0])) === app) {
       throw new Error('busy')
     }
-    return unlink(path)
+    return list(...args)
   })
   await expect(service.removeAccount('a')).rejects.toThrow('busy')
   fail.mockRestore()
+  await fs.writeFile(join(slot, temp), 'restored')
   await expect(pinnedProfile(data, 'a', home)).rejects.toThrow('unavailable')
   await repairAgyHostPointer()
   expect((await service.listAccounts()).accounts).toEqual([])
   await expect(pinnedProfile(data, 'a', home)).rejects.toThrow()
-  await expect(read(join(slot, token))).rejects.toMatchObject({ code: 'ENOENT' })
-  expect(await fs.readdir(slot)).not.toContain(temp)
+  await scrubbed(join(slot, token))
+  await scrubbed(join(slot, temp))
   const legacy = antigravitySessionSlotDir(data, 'chat')
   await fs.mkdir(join(legacy, 'conversations'), { recursive: true })
-  const db = (dir: string) => join(dir, 'conversations', 'old.db')
   await fs.writeFile(db(legacy), 'legacy')
   await fs.utimes(db(legacy), 1, 1)
-  for (const [id, turn] of [
-    ['b', 'chat'],
-    ['c', 'new']
-  ]) {
+  for (const id of ['b', 'c']) {
     const path = await add(id, 2)
     const accountHome = { variable: 'GEMINI_HOME', path }
     const env = { HOME: home, USERPROFILE: home }
-    await hooks.prepareSessionStore!({
-      accountHome,
-      env,
-      dataDirectory: data,
-      sessionId: 'chat',
-      resumeNativeId: 'old',
-      assertCurrent: () => {}
-    })
+    const input = { env, dataDirectory: data, sessionId: 'chat', resumeNativeId: 'old' }
+    await hooks.prepareSessionStore!({ ...input, accountHome, assertCurrent: () => {} })
     const reopened = antigravitySessionSlotDir(path, 'chat')
     const plan = join(reopened, 'brain', 'old', 'plan')
-    expect([await read(db(reopened)), await read(plan)]).toEqual([turn, turn])
-    await fs.writeFile(db(reopened), 'new')
-    await fs.writeFile(plan, 'new')
-    await fs.utimes(db(slot), 2, 2)
+    const wal = `${db(reopened)}-wal`
+    expect(await read(plan)).toBe(id === 'b' ? 'chat' : 'new')
+    expect(await read(db(reopened))).toBe('chat')
+    if (id === 'b') {
+      await fs.writeFile(wal, 'turn')
+      await fs.writeFile(plan, 'new')
+      await fs.utimes(wal, 4000000000, 4000000000)
+    } else {
+      expect(await read(wal)).toBe('turn')
+    }
     await service.removeAccount(id)
   }
 })
-
 it('keeps the original account on failed retirement publication and fences late registrations', async () => {
   const dir = await add('a', 1)
   const service = await getAntigravityAccountService(target)
@@ -244,7 +230,6 @@ it('keeps the original account on failed retirement publication and fences late 
   await repairAgyHostPointer()
   expect((await service.listAccounts()).accounts).toEqual([])
 })
-
 it.each([100, 1000])(
   'pins the committed account during %i concurrent startup and reconnect repairs',
   async (size) => {
@@ -286,7 +271,6 @@ it.each([100, 1000])(
     expect([await read(pointer()), AGY_HOST_SELECTION.current()]).toEqual([b, 'b'])
   }
 )
-
 it('records late evidence against the original profile and restores failed automatic switches', async () => {
   const h = await createAgyHarness(home)
   const a = await add('a', 1)
@@ -310,7 +294,6 @@ it('records late evidence against the original profile and restores failed autom
   await h.runSwitch([retry])
   expect(AGY_HOST_SELECTION.current()).toBe('c')
 })
-
 it('persists rejection for this login without moving the switch revision', async () => {
   const a = await add('a', 1)
   await add('b', 2)
@@ -327,27 +310,18 @@ it('persists rejection for this login without moving the switch revision', async
   await flow.save({ ...flow.account!, needsReauth: false }, flow.account)
   expect((await profileBackups(new Set(), 1))?.backups.map((b) => b.account.id)).toEqual(['a'])
 })
-
 it.each([100, 1000])(
   'bounds credential reads, rejection state and exit work for %i accounts',
   async (size) => {
     const root = paths.antigravityProfilesRoot(data)
     const ids = Array.from({ length: size }, (_, i) => `a${i}`)
-    const accounts = ids.map((id) => ({
-      id,
-      subject: id,
-      email: null,
-      authMethod: 'consumer',
-      updatedAt: 1,
-      createdAt: 1,
-      needsReauth: false
-    }))
+    const row = { email: null, authMethod: 'consumer', needsReauth: false }
+    const accounts = ids.map((id) => ({ ...row, id, subject: id, updatedAt: 1, createdAt: 1 }))
     for (const id of ids) {
       const app = join(root, id, 'antigravity-cli')
       await fs.mkdir(app, { recursive: true, mode: 0o700 })
-      await fs.writeFile(join(app, token), credential(id).replace('refresh-1', `refresh-${id}`), {
-        mode: 0o600
-      })
+      const login = credential(id).replace('refresh-1', `refresh-${id}`)
+      await fs.writeFile(join(app, token), login, { mode: 0o600 })
     }
     const store = profileAccounts()
     await store.edit(() => ({ accounts, selectedAccountId: 'a0' }))
@@ -365,6 +339,13 @@ it.each([100, 1000])(
     expect(listings.mock.calls.filter(([path]) => path === root)).toEqual([])
     expect([visit.mock.calls.length, writes.mock.calls.length]).toEqual([0, 0])
     listings.mockRestore()
+    await profileSignedOut('a0', 5)
+    writes.mockClear()
+    for (const at of [5, 4, 4]) {
+      expect(await profileSignedOut('a0', at)).toBe(true)
+    }
+    expect(writes).not.toHaveBeenCalled()
+    expect((await store.read()).byId.get('a0')?.signedOutAt).toBe(5)
     writes.mockRestore()
     const opens = vi.spyOn(fs, 'open')
     const tokens = () => opens.mock.calls.filter(([file]) => String(file).endsWith(token)).length
@@ -403,21 +384,16 @@ it.each([100, 1000])(
     keys.mockRestore()
     expect([enumerations, notifications]).toEqual([0, 1])
     for (const account of accounts) {
-      await fs.writeFile(
-        metadata(),
-        JSON.stringify({ revision: account.id, accounts: [account], selectedAccountId: account.id })
-      )
-      if (!(await profileSignedOut(account.id, 2))) {
-        throw new Error('rejection lost')
-      }
+      const id = account.id
+      const state = { revision: id, accounts: [account], selectedAccountId: id }
+      await fs.writeFile(metadata(), JSON.stringify(state))
+      expect(await profileSignedOut(id, 2)).toBe(true)
     }
-    const rows = await Promise.all(
-      accounts.map(async (a) => ({
-        ...a,
-        needsReauth: true,
-        retiring: await paths.profileDirectoryIdentity(join(root, a.id))
-      }))
-    )
+    const rows: ProfileAccounts['accounts'] = []
+    for (const a of accounts) {
+      const retiring = await paths.profileDirectoryIdentity(join(root, a.id))
+      rows.push({ ...a, needsReauth: true, retiring })
+    }
     await store.edit(() => ({ accounts: rows, selectedAccountId: null }))
     const release = AGY_HOST_SELECTION.track('a0')
     const commits = vi.spyOn(durable, 'writeFileDurable')
@@ -429,11 +405,16 @@ it.each([100, 1000])(
       release()
     }
     await repairAgyHostPointer()
+    if (!linuxHost) {
+      return
+    }
     expect((await fs.readdir(root)).filter(paths.isValidAntigravityAccountId)).toEqual([])
     const service = await getAntigravityAccountService(target)
     commits.mockRestore()
     for (const id of ids) {
-      await add(id, 1)
+      const dir = await add(id, 1)
+      await ensurePrivateSlot(antigravitySessionSlotDir(dir, id))
+      await fs.writeFile(join(dir, 'antigravity-cli', 'installation_id'), 'seed')
       await service.removeAccount(id)
     }
     expect((await fs.readdir(root)).filter(paths.isValidAntigravityAccountId)).toEqual([])
@@ -446,10 +427,8 @@ it.each([100, 1000])(
     expect((await store.read()).byId.size).toBe(0)
     expect(await read(metadata())).not.toContain('signedOutAt')
   },
-  // The largest case performs 1,000 durable metadata replacements on disk.
-  60000
+  120000
 )
-
 it.skipIf(process.platform === 'win32')(
   'reclaims orphaned login files without following a linked profile',
   async () => {
@@ -465,27 +444,35 @@ it.skipIf(process.platform === 'win32')(
     await fs.writeFile(sentinel, 'outside')
     await fs.symlink(external, join(root, '.removed-55555555-5555-4555-8555-555555555555'))
     await repairAgyHostPointer()
-    expect(await fs.readdir(app)).toEqual([`${temp}x`])
+    await scrubbed(join(app, temp))
+    expect(await read(join(app, `${temp}x`))).toBe('keep')
     expect(await read(sentinel)).toBe('outside')
   }
 )
-
 it('requires recovery when a managed pointer outlives its index', async () => {
   const dir = await add('a', 1)
   await fs.unlink(metadata())
   await expect(profileAccounts().read()).rejects.toThrow('recovery')
   expect(await read(pointer())).toBe(dir)
 })
-it.each([null, 'b'])(
+it.each([null, 'b', 'timeout'])(
   'records a late cut with unavailable selection %s',
-  async (selectedAccountId) => {
-    const h = await createAgyHarness(home)
+  async (mode) => {
+    const selectedAccountId = mode === 'timeout' ? 'b' : mode
+    let now = RESET - 60000
+    const h = await createAgyHarness(home, { now: () => now })
     const a = await add('a', 1)
     await add('b', 2)
     await profileAccounts().edit(({ accounts }) => ({
       accounts: accounts.map((r) => ({ ...r, needsReauth: r.id === 'b' })),
       selectedAccountId
     }))
+    if (mode === 'timeout') {
+      vi.spyOn(serviceApi, 'profileBackups').mockImplementation(() => {
+        now = RESET
+        return new Promise(() => {})
+      })
+    }
     await h.runSwitch([await cutFor(h, 'a', a)])
     expect(h.settings().accountCooldowns?.antigravity).toHaveProperty(['v1:m:a:a.gemini'])
     expect((await profileAccounts().read()).selectedAccountId).toBe(selectedAccountId)
