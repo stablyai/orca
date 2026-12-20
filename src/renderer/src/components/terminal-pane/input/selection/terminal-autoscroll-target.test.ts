@@ -2,6 +2,10 @@
 import { Terminal } from '@xterm/xterm'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { MiddleClickAutoscrollScrollTarget } from '@/hooks/app-commands/middle-click-autoscroll'
+import {
+  getTerminalScrollIntentKind,
+  markTerminalFollowOutput
+} from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 import { resolveXtermAutoscrollTarget } from './terminal-autoscroll-target'
 
 const ROWS = 5
@@ -137,6 +141,27 @@ describe('xterm autoscroll target', () => {
       }
       stepByLines(0.25)
       expect(terminal.buffer.active.viewportY).toBe(1)
+    } finally {
+      terminal.dispose()
+    }
+  })
+
+  // Stored intent must track autoscroll emits: a stale followOutput makes a later
+  // enforceTerminalCurrentScrollIntent snap the viewport back to the bottom.
+  it('syncs stored scroll intent after emitting scrollLines', async () => {
+    const { terminal, stepByLines } = await makeRealTerminal()
+    try {
+      const bottom = terminal.buffer.active.baseY
+      markTerminalFollowOutput(terminal)
+      expect(getTerminalScrollIntentKind(terminal)).toBe('followOutput')
+
+      stepByLines(-1)
+      expect(terminal.buffer.active.viewportY).toBe(bottom - 1)
+      expect(getTerminalScrollIntentKind(terminal)).toBe('pinnedViewport')
+
+      stepByLines(1)
+      expect(terminal.buffer.active.viewportY).toBe(bottom)
+      expect(getTerminalScrollIntentKind(terminal)).toBe('followOutput')
     } finally {
       terminal.dispose()
     }
