@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useId } from 'react'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
@@ -48,12 +48,16 @@ export function UpdateDelaySetting({
 }: { forceVisible?: boolean } = {}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const delayDays = useAppStore((s) => normalizeUpdateDelayDays(s.settings?.updateDelayDays))
-  const teamDelayDays = useAppStore(
-    (s) => getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy?.updateDelayDays
+  const delayDays = useAppStoreKey('settings', (settings) =>
+    normalizeUpdateDelayDays(settings?.updateDelayDays)
+  )
+  const teamDelayDays = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) =>
+      getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy?.updateDelayDays
   )
   const updateSettings = appStoreActions.updateSettings
-  const updateStatus = useAppStore((s) => s.updateStatus)
+  const updateStatus = useAppStoreKey('updateStatus')
   const labelId = useId()
   const descriptionId = useId()
   const title = getUpdateDelayTitle(t)
@@ -84,7 +88,8 @@ export function UpdateDelaySetting({
       <SettingsRow
         label={title}
         labelId={labelId}
-        className={teamDelayDays === undefined ? 'flex-nowrap' : undefined}
+        description={description}
+        descriptionId={descriptionId}
         control={
           teamDelayDays === undefined ? (
             <Select
@@ -111,9 +116,6 @@ export function UpdateDelaySetting({
           )
         }
       />
-      <span id={descriptionId} className="sr-only">
-        {description}
-      </span>
     </SearchableSetting>
   )
 }

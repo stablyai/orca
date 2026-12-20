@@ -14,9 +14,22 @@ import {
   resolveProjectCompiler
 } from '../../typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
 
-const parityOnly = process.argv.slice(2).includes('--parity-only')
-if (process.argv.slice(2).some((argument) => argument !== '--parity-only')) {
-  throw new Error('Use --parity-only or no arguments')
+const [mode, ...extra] = process.argv.slice(2)
+if (
+  extra.length ||
+  ![undefined, '--parity-only', '--parity-only=node', '--parity-only=remaining'].includes(mode)
+) {
+  throw new Error('Use --parity-only[=node|remaining] or no arguments')
+}
+const parityOnly = mode !== undefined
+const group = mode?.split('=')[1]
+const nodeProject = 'config/tsconfig.node.json'
+// The native Node probe alone fills a Windows runner. Keep both compilers together per project.
+const parityProjects = TYPECHECK_PROJECTS.filter(
+  ({ config }) => !group || group === (config === nodeProject ? 'node' : 'remaining')
+)
+if (!parityProjects.length) {
+  throw new Error(`No typecheck projects selected for ${mode}`)
 }
 const root = fileURLToPath(new URL('../../../..', import.meta.url))
 const output = path.join(root, '.build/preflight-benchmark')
@@ -34,8 +47,9 @@ const report = {
     cores: availableParallelism()
   },
   method: parityOnly
-    ? 'Diagnostic probes and normalized file-list parity for every registered project; no timing comparison.'
+    ? 'Diagnostic probes and normalized file-list parity for the selected projects.'
     : 'Four counterbalanced pairs per comparison. Cold removes build state, not filesystem caches. Warm immediately follows its cold run. Same commit and project registry for every arm.',
+  parityProjects: parityProjects.map(({ config }) => config),
   measurements: [],
   comparisons: {},
   parity: []
@@ -181,15 +195,15 @@ if (!parityOnly) {
 // four and 16 GB with one, and the 16 GB Windows runner pages past the timeout. Diagnostics match.
 const NATIVE_PROBE_FLAGS = ['--checkers', '1']
 const probeFlags = (arm, config) =>
-  arm === 'native' && config === 'config/tsconfig.node.json' ? NATIVE_PROBE_FLAGS : []
+  arm === 'native' && config === nodeProject ? NATIVE_PROBE_FLAGS : []
 const probeRoots = new Map([
-  ['config/tsconfig.node.json', 'src/main'],
+  [nodeProject, 'src/main'],
   ['config/tsconfig.tc.web.json', 'src/renderer/src'],
   ['config/tsconfig.cli.json', 'src/cli'],
   ['config/tsconfig.tc.bot-evals.json', 'src/cli/bot-orchestration-eval'],
   ['src/packages/process-host/tsconfig.test.json', 'src/packages/process-host/src']
 ])
-for (const { config } of TYPECHECK_PROJECTS) {
+for (const { config } of parityProjects) {
   const probeRoot = probeRoots.get(config)
   if (!probeRoot) {
     throw new Error(`Register an included probe directory for ${config}`)
@@ -239,22 +253,27 @@ for (const { config } of TYPECHECK_PROJECTS) {
       if (result.code !== 0) {
         throw new Error(`Could not enumerate ${arm} ${config}: ${result.stderr}`)
       }
+      const rawLines = result.stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => path.isAbsolute(line) || line.startsWith('bundled:///libs/'))
+      const isStdlib = (line) =>
+        line.startsWith('bundled:///libs/') ||
+        /\/(?:@typescript\/typescript-[^/]+|typescript)\/lib\/lib\.[^/]+\.d\.ts$/.test(
+          line.replaceAll('\\', '/')
+        )
+      // Bun embeds its own TypeScript stdlib (e.g. ES2026 lib splits in Bun 1.5); assert both load stdlib and compare every project/dependency file strictly.
+      const stdlibCount = rawLines.filter(isStdlib).length
+      if (stdlibCount === 0) {
+        throw new Error(`No TypeScript standard library files selected: ${arm} ${config}`)
+      }
       return {
         config,
         arm,
-        files: result.stdout
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter((line) => path.isAbsolute(line) || line.startsWith('bundled:///libs/'))
-          // Bun embeds the standard library; compare its names with native TypeScript's disk paths.
-          .map((line) =>
-            line.startsWith('bundled:///libs/') ||
-            /\/(?:@typescript\/typescript-[^/]+|typescript)\/lib\/lib\.[^/]+\.d\.ts$/.test(
-              line.replaceAll('\\', '/')
-            )
-              ? `typescript-lib:${path.basename(line)}`
-              : path.normalize(line)
-          )
+        stdlibCount,
+        files: rawLines
+          .filter((line) => !isStdlib(line))
+          .map((line) => path.normalize(line))
           .sort()
       }
     })
@@ -269,7 +288,7 @@ for (const { config } of TYPECHECK_PROJECTS) {
   }
   save()
 }
-const summary = `Compiler comparison on ${process.platform}/${process.arch}, ${report.host.cores} cores\n\n\`\`\`json\n${JSON.stringify(report.comparisons, null, 2)}\n\`\`\`\n\nAll project file lists match after normalizing embedded standard-library names; both compilers report identical diagnostics for assignment, return-type, strict-null and implicit-any probes under each project's existing settings.\n`
+const summary = `Compiler comparison on ${process.platform}/${process.arch}, ${report.host.cores} cores\n\n${report.parityProjects.join(', ')}\n\n\`\`\`json\n${JSON.stringify(report.comparisons, null, 2)}\n\`\`\`\n\nThe selected file lists match after normalizing embedded standard-library names. Both compilers report identical diagnostics for assignment, return-type, strict-null and implicit-any probes under each project's existing settings.\n`
 writeFileSync(path.join(output, `${reportName}.md`), summary)
 if (process.env.GITHUB_STEP_SUMMARY) {
   writeFileSync(process.env.GITHUB_STEP_SUMMARY, summary, { flag: 'a' })

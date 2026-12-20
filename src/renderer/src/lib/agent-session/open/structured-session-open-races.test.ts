@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { useAppStore } from '@/store'
+import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
+import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
@@ -12,6 +14,11 @@ import {
   makeSnapshot,
   resetWebSessionTabsSyncTestState
 } from '@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
+import { captureWebSessionIntentOwner } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
+import {
+  isWebSessionCloseIntentPending,
+  recordWebSessionCloseIntent
+} from '@/runtime/web-session-tabs-sync/closing/web-session-close-intent'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import type * as RuntimeCapabilityProof from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -20,12 +27,14 @@ import {
   activateAiVaultStructuredSession,
   openDesktopStructuredSession
 } from './activate-ai-vault-structured-session'
+import { revealStructuredSession } from './structured-session-restore'
 import { resumeAiVaultSessionHere } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-here'
 import { readBotGroupsForOpen, refreshBotHostGroups } from '../../bot-group-list'
-import { openBotGroup } from '../../bot-group-catalog'
+import { openBotGroup, startBotGroupThread } from '../../bot-group-catalog'
 import { publishBotGroups } from '../../bot-group-catalog-snapshot'
 
 const rpc = vi.hoisted(() => vi.fn<(method: string) => Promise<unknown>>())
+const capabilityProbe = vi.hoisted(() => vi.fn(async () => true))
 const activateFolder = vi.hoisted(() =>
   vi.fn<
     (
@@ -69,7 +78,7 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (import
 )
 vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', async (load) => ({
   ...(await load<typeof RuntimeCapabilityProof>()),
-  runtimeEnvironmentSupportsCapability: async () => true
+  runtimeEnvironmentSupportsCapability: capabilityProbe
 }))
 vi.mock('@/lib/workspace/activation/worktree-activation', async (load) => ({
   ...(await load<typeof WorktreeActivation>()),
@@ -128,6 +137,7 @@ beforeEach(async () => {
   useAppStore.setState({ fetchFolderWorkspaces: async () => {} })
   selectWorkspace(WT)
   rpc.mockReset()
+  capabilityProbe.mockReset().mockResolvedValue(true)
   activateFolder.mockReset().mockImplementation((id: string) => {
     selectWorkspace(`folder:${id}`)
     return { opened: { primaryTabId: null } }
@@ -368,6 +378,86 @@ it('opens a saved thread by its id, keeps same-titled threads apart, and reuses 
   expect(useAppStore.getState().unifiedTabsByWorktree[home]).toHaveLength(3)
 })
 
+it('adds and focuses one fresh thread per request without bringing back closed room tabs', async () => {
+  const home = 'folder:research-home'
+  const front = () => useAppStore.getState().getActiveTab(home)!
+  const rooms = () => useAppStore.getState().unifiedTabsByWorktree[home].map((tab) => tab.entityId)
+  // Main answered the room's tab open or close and its frame is drawn.
+  const answered = (roomId: string) =>
+    new Promise<void>((resolve) => afterPendingEntityTabs(home, roomId, resolve))
+  let group: BotGroup = {
+    ...room,
+    members: [...room.members, { botId: 'writer', sessionId: 'bot-group-member-writer' }]
+  }
+  rpc.mockImplementation(async (method) => {
+    if (method === 'bots.groups.newThread') {
+      const threads = group.threads ?? []
+      const id = `thread-${threads.length + 1}`
+      const members = group.members.map(({ botId }) => ({
+        botId,
+        sessionId: `bot-group-member-${botId}-${id}`
+      }))
+      group = { ...group, threads: [...threads, { id, createdAt: 1, members }] }
+      return { group, threadId: id }
+    }
+    return { groups: [group] }
+  })
+
+  await openBotGroup(group)
+  await answered('research-room')
+  const original = front()
+  await startBotGroupThread(group)
+  await answered('thread-1')
+  useAppStore.getState().closeUnifiedTab(original.id)
+  await answered('research-room')
+  await openBotGroup(group)
+  await answered('research-room')
+  useAppStore.getState().closeOtherTabs(front().id)
+  await answered('thread-1')
+  expect(rooms()).toEqual(['research-room'])
+
+  await startBotGroupThread(group)
+  await answered('thread-2')
+  expect(rooms()).toEqual(['research-room', 'thread-2'])
+  expect(front()).toMatchObject({ contentType: 'room', entityId: 'thread-2' })
+
+  await startBotGroupThread(group)
+  await answered('thread-3')
+  expect(rooms()).toEqual(['research-room', 'thread-2', 'thread-3'])
+  expect(front()).toMatchObject({ contentType: 'room', entityId: 'thread-3' })
+})
+
+it('reuses a new thread opened from the group before its first layout frame arrives', async () => {
+  const home = 'folder:research-home'
+  const saved: BotGroup = {
+    ...room,
+    threads: [
+      {
+        id: 'fresh',
+        createdAt: 1,
+        members: [{ botId: 'researcher', sessionId: 'bot-group-member-fresh' }]
+      }
+    ]
+  }
+  rpc.mockResolvedValueOnce({ group: saved, threadId: 'fresh' }).mockResolvedValueOnce({
+    groups: [saved]
+  })
+  await openBotGroup(room)
+  await main!.settle()
+
+  layoutApplyTestTransport.answerWith('pending')
+  await startBotGroupThread(room)
+  await openBotGroup(saved, 'fresh')
+  layoutApplyTestTransport.answerWith('apply')
+  layoutApplyTestTransport.answerPending()
+  await main!.settle()
+
+  const state = useAppStore.getState()
+  const tabs = state.unifiedTabsByWorktree[home]
+  expect(tabs.map((tab) => tab.entityId)).toEqual(['research-room', 'fresh'])
+  expect(state.getActiveTab(home)?.id).toBe(tabs[1].id)
+})
+
 it('refreshes a stale host catalog on a miss and opens the newly listed group thread', async () => {
   publishBotGroups([room])
   const threadMember = 'bot-group-member-new-thread'
@@ -567,4 +657,47 @@ it('routes /resume picks of a group member session through room opening even whe
     'research-room'
   )
   expect(useAppStore.getState().getTab(currentTab.id)).toBeDefined()
+})
+
+const NOW = 1_700_000_000_000
+
+it('clears close intents recorded before reveal began under any tab id, keeping later ones', async () => {
+  const owner = captureWebSessionIntentOwner(ENV)
+  const canonicalTabId = `agent-session:${CHAT}`
+  const reopenedTabId = 'agent-chat-tab-v1-6f2a4a9e-2e2e-4f43-9b7f-2c4d9b0e1a2b'
+  const otherChatTabId = 'agent-chat-tab-v1-0d0c6a43-5f0e-4c7b-9a51-8e2f3b1c9d47'
+  const duringProbeTabId = 'agent-chat-tab-v1-3c1e8f20-91b4-4d6a-a7c2-5e9f0b8d4a16'
+  const duringRpcTabId = 'agent-chat-tab-v1-0b9d1d6e-7d1b-4a6b-8b4c-6f6d0f2b0f31'
+  recordWebSessionCloseIntent(owner, WT, canonicalTabId, NOW, CHAT)
+  // An earlier reopen's close names its own tab id, which the reveal reply does not.
+  recordWebSessionCloseIntent(owner, WT, reopenedTabId, NOW, CHAT)
+  recordWebSessionCloseIntent(owner, WT, otherChatTabId, NOW, 'other-chat')
+  const probeStarted = Promise.withResolvers<void>()
+  const probe = Promise.withResolvers<boolean>()
+  capabilityProbe.mockImplementationOnce(() => {
+    probeStarted.resolve()
+    return probe.promise
+  })
+  const rpcStarted = Promise.withResolvers<void>()
+  const reply = Promise.withResolvers<unknown>()
+  rpc.mockImplementation((method) => {
+    expect(method).toBe('agentSession.reveal')
+    rpcStarted.resolve()
+    return reply.promise
+  })
+
+  const reveal = revealStructuredSession({ worktreeId: WT, sessionId: CHAT, target: PAIRED })
+  await probeStarted.promise
+  recordWebSessionCloseIntent(owner, WT, duringProbeTabId, NOW, CHAT)
+  probe.resolve(true)
+  await rpcStarted.promise
+  recordWebSessionCloseIntent(owner, WT, duringRpcTabId, NOW, CHAT)
+  reply.resolve({ ok: true, sessionId: CHAT, workspaceId: WT, agent: 'codex' })
+
+  expect(await reveal).toEqual({ sessionId: CHAT, worktreeId: WT, agent: 'codex' })
+  expect(isWebSessionCloseIntentPending(owner, WT, canonicalTabId, NOW)).toBe(false)
+  expect(isWebSessionCloseIntentPending(owner, WT, reopenedTabId, NOW)).toBe(false)
+  expect(isWebSessionCloseIntentPending(owner, WT, otherChatTabId, NOW)).toBe(true)
+  expect(isWebSessionCloseIntentPending(owner, WT, duringProbeTabId, NOW)).toBe(true)
+  expect(isWebSessionCloseIntentPending(owner, WT, duringRpcTabId, NOW)).toBe(true)
 })

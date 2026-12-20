@@ -1,10 +1,10 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
-import { Columns2 } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import {
   createWorkspaceChatSplitSelector,
+  workspaceChatSplitFields,
   useWorkspaceChatSplitStore
 } from '@/components/native-chat/workspace-split/workspace-chat-split'
 import { HoverCardContent } from '@/components/ui/hover-card'
@@ -33,6 +33,7 @@ import { extractPinnedVirtualRange } from '@/lib/list-interaction/pinned-virtual
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { BotAvatar } from './BotAvatar'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
@@ -40,7 +41,11 @@ import { openBotHomePanelFromSidebar } from './BotRow'
 import { BotRowContextMenuContent } from './BotRowContextMenu'
 import { botErrorMessage } from './bot-presentation'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
-import { BotPreviewEdge, BotPreviewPip } from './bot-preview-indicators'
+import {
+  BotPreviewEdge,
+  BotPreviewSplitMark,
+  BotPreviewWorkingRing
+} from './bot-preview-indicators'
 import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import {
@@ -118,7 +123,9 @@ function label(fact: Facts, t: Translate): string {
 const FACE_CLASS_NAME =
   'pointer-events-auto absolute top-1 size-5 shrink-0 cursor-pointer rounded-full ring-2 outline-none focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid'
 
-// The gap sits inside the face so the ring adds only 1.5px per side: neighbors 4px apart stay 1px clear.
+// The gap sits inside the face so a 1.5px ring adds only 1.5px per side: neighbors 4px apart stay 1px clear.
+const RING_GAP_CLASS_NAME =
+  'ring-0 after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_0_1px_var(--gap)]'
 const ATTENTION_RING_CLASS_NAME =
   'ring-0 after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_0_1px_var(--gap),0_0_0_1.5px_var(--color-status-warning-text)]'
 
@@ -138,7 +145,7 @@ export function BotCollapsedPreview({
     () => createWorkspaceChatSplitSelector(split, ownership),
     [split, ownership]
   )
-  const entries = useAppStore(selectEntries)
+  const entries = useAppStoreFieldsWhen(!!split, workspaceChatSplitFields, selectEntries, null)
   const activeChat = useAppStore(
     useShallow((state) => {
       const tab = selectFrontTab(state)
@@ -186,8 +193,6 @@ export function BotCollapsedPreview({
     after,
     firstVisible,
     endVisible,
-    firstFull,
-    endFull,
     syncWindow,
     revealAvatar,
     pageBots
@@ -311,9 +316,11 @@ export function BotCollapsedPreview({
                           aria-current={isCurrent || undefined}
                           className={cn(
                             FACE_CLASS_NAME,
-                            signal === 'attention'
+                            signal === 'attention' || signal === 'working'
                               ? cn(
-                                  ATTENTION_RING_CLASS_NAME,
+                                  signal === 'attention'
+                                    ? ATTENTION_RING_CLASS_NAME
+                                    : RING_GAP_CLASS_NAME,
                                   isCurrent
                                     ? 'after:[--gap:var(--color-sidebar-foreground)]'
                                     : 'after:[--gap:var(--color-worktree-sidebar)]'
@@ -335,18 +342,10 @@ export function BotCollapsedPreview({
                           onContextMenu={() => setOpenCardKey(null)}
                         >
                           <BotAvatar bot={fact.bot} className="size-5 rounded-full text-2xs" />
-                          {inSplit && index >= firstFull && index < endFull && (
-                            <span
-                              aria-hidden="true"
-                              data-workspace-chat-split-visible={workspaceId}
-                              className="pointer-events-none absolute -top-1 -left-1 z-10 grid size-3 place-items-center rounded-full bg-sidebar-foreground text-sidebar"
-                            >
-                              <Columns2 className="size-2.5" />
-                            </span>
+                          {inSplit && index >= before && index < ordered.length - after && (
+                            <BotPreviewSplitMark workspaceId={workspaceId} />
                           )}
-                          {index >= firstFull && index < endFull ? (
-                            <BotPreviewPip signal={signal} />
-                          ) : null}
+                          {signal === 'working' ? <BotPreviewWorkingRing /> : null}
                         </button>
                       </ContextMenuTrigger>
                     }

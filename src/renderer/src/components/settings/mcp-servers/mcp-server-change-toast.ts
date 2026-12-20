@@ -9,7 +9,6 @@ import {
   readStaleMcpSessions,
   restartStaleMcpSessions
 } from '@/runtime/mcp-servers/mcp-servers-client'
-import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
 
 // One toast for a run of changes: the newest replaces the last instead of stacking.
 const TOAST_ID = 'mcp-servers-changed'
@@ -249,14 +248,19 @@ function restartAction(target: RuntimeClientTarget, restartable: number, busy = 
     action: {
       label,
       onClick: () => {
-        void restartStaleMcpSessions(target).then(
-          ({ restarted, skipped }) => {
-            showRestartOutcomeToast(restarted, skipped)
-            emitMcpStaleSessionsRestartedEvent(getRuntimeTargetHostId(target))
-          },
-          (error: unknown) => toast.error(botToolErrorMessage(error))
-        )
+        void restartStaleMcpSessions(target).then(({ restarted, skipped }) => {
+          showRestartOutcomeToast(restarted, skipped)
+          emitMcpStaleSessionsRestartedEvent(getRuntimeTargetHostId(target))
+        }, showRestartFailureToast)
       }
     }
   }
+}
+
+// The bot tools client and its connector reads load only for this rare failure.
+function showRestartFailureToast(error: unknown): void {
+  void import('@/components/bots/bot-tools-client').then(
+    ({ botToolErrorMessage }) => toast.error(botToolErrorMessage(error)),
+    () => toast.error(error instanceof Error ? error.message : String(error))
+  )
 }

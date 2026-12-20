@@ -24,7 +24,8 @@ import {
 import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import {
@@ -37,7 +38,10 @@ import {
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import {
+  executionHostLabelFields,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
 import type { ShownNativeChatSurfaceEntry } from '../pane/routing/native-chat-surface-slots'
 import { requestNativeChatComposerFocus } from '../composer/focus/native-chat-composer-focus-intent'
 import { useWorkspaceChatSplitStore, type WorkspaceChatSplit } from './workspace-chat-split'
@@ -103,24 +107,21 @@ function WorkspaceChatSplitPane({
   const t = useTranslate()
   const { setNodeRef, isOver, active } = useDroppable({ id: index + 1, disabled: !!split.expanded })
   const dropping = isOver && active?.id !== index + 1
-  const workspaceName = useAppStore((state) => {
-    const workspace = state.getKnownWorktreeById(
-      entry.worktreeId,
-      parseExecutionHostId(entry.owner)?.id
-    )
-    const project = workspace
-      ? getIndexedReposById(state.repos, workspace.repoId).find(
+  const host = parseExecutionHostId(entry.owner)
+  const workspace = useWorktreeById(entry.worktreeId, host?.id)
+  const projectName = useAppStoreKey('repos', (repos) =>
+    workspace
+      ? getIndexedReposById(repos, workspace.repoId).find(
           (repo) => getRepoExecutionHostId(repo) === entry.owner
-        )
+        )?.displayName
       : undefined
-    return [project?.displayName, workspace?.displayName || workspace?.branch]
-      .filter(Boolean)
-      .join(' · ')
-  })
-  const hostName = useAppStore((state) => {
-    const host = parseExecutionHostId(entry.owner)
-    return host ? selectExecutionHostDisplayLabel(state, host.id, { t }) : ''
-  })
+  )
+  const workspaceName = [projectName, workspace?.displayName || workspace?.branch]
+    .filter(Boolean)
+    .join(' · ')
+  const hostName = useAppStoreFields(executionHostLabelFields, (state) =>
+    host ? selectExecutionHostDisplayLabel(state, host.id, { t }) : ''
+  )
   const anchorId = entry.anchorGroupId!
   const ExpandIcon = split.expanded ? Minimize2 : Maximize2
   const expandLabel = split.expanded

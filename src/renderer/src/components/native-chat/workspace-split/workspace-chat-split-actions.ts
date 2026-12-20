@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { getActiveSidebarWorkspaceId } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -96,5 +97,5 @@ export function focusWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry):
       return
     }
   }
-  useAppStore.getState().focusGroup(entry.worktreeId, entry.groupId)
+  appStoreActions.focusGroup(entry.worktreeId, entry.groupId)
 }

@@ -1,3 +1,4 @@
+import { terminalViewMountTabIds } from '../workspace-mounting/terminal-provider-probe-holds'
 import { useAnyBrowserGuestNeedsPaint } from '../../browser-pane/host-guest/retention/browser-guest-paint-retention'
 import { NativeChatSurfaceHost } from '../../native-chat/pane/routing/NativeChatSurfaceHost'
 import { WorktreeSplitSurface } from './TerminalWorktreeSplitSurface'
@@ -5,10 +6,11 @@ import { selectParkedEquivalentMountTabIds } from '../workspace-mounting/startup
 import { hasPendingBackgroundMounts } from '../workspace-mounting/activation-deferred-tab-admission'
 import type { TerminalController } from './use-terminal-controller'
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   createWorkspaceChatSplitSelector,
+  workspaceChatSplitFields,
   useWorkspaceChatSplitStore
 } from '@/components/native-chat/workspace-split/workspace-chat-split'
 import { WorkspaceChatSplitLayout } from '@/components/native-chat/workspace-split/WorkspaceChatSplitLayout'
@@ -26,6 +28,7 @@ export function TerminalSplitWorkspaceSurfaces({
     activityTerminalPortals,
     anyMountedWorktreeHasLayout,
     backgroundMountTabIdsByWorktreeRef,
+    probeHoldsByWorktreeRef,
     effectiveActiveLayout,
     effectiveParkedTerminalWorktreeIds,
     forceParkedTerminalWorktreeIds,
@@ -45,7 +48,12 @@ export function TerminalSplitWorkspaceSurfaces({
     () => createWorkspaceChatSplitSelector(split, ownership),
     [split, ownership]
   )
-  const splitEntries = useAppStore(selectSplitEntries)
+  const splitEntries = useAppStoreFieldsWhen(
+    !!split,
+    workspaceChatSplitFields,
+    selectSplitEntries,
+    null
+  )
   if (!anyMountedWorktreeHasLayout) {
     return null
   }
@@ -93,9 +101,11 @@ export function TerminalSplitWorkspaceSurfaces({
               shouldColdParkTerminalPanes={shouldColdParkTerminalPanes}
               isForceParked={forceParkedTerminalWorktreeIds.has(workspace.id)}
               activityTerminalPortals={activityTerminalPortals}
-              backgroundMountTabIds={
-                backgroundMountTabIdsByWorktreeRef.current.get(workspace.id) ?? null
-              }
+              backgroundMountTabIds={terminalViewMountTabIds(
+                probeHoldsByWorktreeRef.current,
+                backgroundMountTabIdsByWorktreeRef.current,
+                workspace.id
+              )}
               hasPendingBackgroundMounts={hasPendingBackgroundMounts(
                 backgroundMountTabIdsByWorktreeRef.current.get(workspace.id) ?? null
               )}
