@@ -15,6 +15,7 @@ export const MCP_CONFIG_AGENTS = [
   'opencode',
   'gemini',
   'copilot',
+  'kimi',
   'pi',
   'grok',
   'cursor',
@@ -96,6 +97,9 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
       return [join(homeDir, '.gemini', 'settings.json')]
     case 'copilot':
       return [join(envDir(env, 'COPILOT_HOME') ?? join(homeDir, '.copilot'), 'mcp-config.json')]
+    // Kimi Code's user servers live beside its config: $KIMI_CODE_HOME/mcp.json.
+    case 'kimi':
+      return [join(envDir(env, 'KIMI_CODE_HOME') ?? join(homeDir, '.kimi-code'), 'mcp.json')]
     case 'pi':
       return [join(envDir(env, 'PI_CODING_AGENT_DIR') ?? join(homeDir, '.pi', 'agent'), 'mcp.json')]
     case 'grok':
@@ -141,6 +145,9 @@ function projectFiles(agent: McpConfigAgent, projectPath: string): string[] {
       return [join(projectPath, '.cursor', 'mcp.json')]
     case 'droid':
       return [join(projectPath, '.factory', 'mcp.json')]
+    // Kimi Code reads a repository's own servers from `.kimi-code/mcp.json` at its root.
+    case 'kimi':
+      return [join(projectPath, '.kimi-code', 'mcp.json')]
     case 'copilot':
     case 'amp':
     case 'antigravity':
@@ -269,6 +276,7 @@ export function agentMcpServerBlocks(
     case 'cursor':
     case 'droid':
     case 'antigravity':
+    case 'kimi':
       return [{ path: ['mcpServers'], dialect: 'mcp-json' }]
   }
 }

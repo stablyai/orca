@@ -112,7 +112,8 @@ describe("a host's MCP server list", () => {
       grok: false,
       cursor: true,
       droid: false,
-      antigravity: false
+      antigravity: false,
+      kimi: false
     })
     const [entry] = stored(folder).servers
     expect(JSON.stringify(stored(folder))).not.toContain(SECRET)

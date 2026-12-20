@@ -57,6 +57,7 @@ export const MCP_SERVER_AGENTS = [
   'codex',
   'opencode',
   'copilot',
+  'kimi',
   'pi',
   'amp',
   'grok',
@@ -72,7 +73,7 @@ export function normalizeMcpAgentId(agent: string): string {
 }
 
 /** The agents whose terminal CLI reads only its own MCP file, so Orca keeps its servers there. */
-export const MCP_FILE_AGENTS = ['grok', 'cursor', 'droid', 'antigravity'] as const
+export const MCP_FILE_AGENTS = ['grok', 'cursor', 'droid', 'antigravity', 'kimi'] as const
 export type McpFileAgent = (typeof MCP_FILE_AGENTS)[number]
 /** Per agent, whether the user let Orca keep its servers in that agent's file. */
 export type McpAgentFiles = Record<McpFileAgent, boolean>
@@ -83,7 +84,8 @@ export function mcpAgentFilesFrom(allowed: (agent: McpFileAgent) => boolean): Mc
     grok: allowed('grok'),
     cursor: allowed('cursor'),
     droid: allowed('droid'),
-    antigravity: allowed('antigravity')
+    antigravity: allowed('antigravity'),
+    kimi: allowed('kimi')
   }
 }
 
