@@ -1,6 +1,8 @@
 import { ArrowLeft, ArrowRight, ExternalLink, LoaderCircle } from 'lucide-react'
 import type { NotionGetTaskResult, NotionTask } from '../../../../../shared/notion/notion-tasks'
 import { NotionTaskStatus, notionTaskMetaLine } from './NotionTaskMeta'
+import { NotionTaskStatusSelect } from './NotionTaskStatusSelect'
+import { NotionTaskCommentBox } from './NotionTaskCommentBox'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { Button } from '@/components/ui/button'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
@@ -11,13 +13,19 @@ export function NotionTaskDetail({
   onBack,
   onReload,
   onOpenExternal,
-  onStartWorkspace
+  onStartWorkspace,
+  statusPending = false,
+  onStatusChange,
+  onComment
 }: {
   result: NotionGetTaskResult | null
   onBack: () => void
   onReload: () => void
   onOpenExternal: (url: string) => void
   onStartWorkspace: (task: NotionTask) => void
+  statusPending?: boolean
+  onStatusChange: (optionId: string) => void
+  onComment: (body: string) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const task = result?.ok ? result.task : null
@@ -57,7 +65,15 @@ export function NotionTaskDetail({
           <article className="px-(--rail-page-gutter) py-4">
             <h2 className="text-lg font-semibold text-foreground">{result.task.title}</h2>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <NotionTaskStatus task={result.task} />
+              {result.statusControl?.options.length ? (
+                <NotionTaskStatusSelect
+                  control={result.statusControl}
+                  pending={statusPending}
+                  onChange={onStatusChange}
+                />
+              ) : (
+                <NotionTaskStatus task={result.task} />
+              )}
               <span>{notionTaskMetaLine(result.task)}</span>
             </div>
             <div className="mt-4">
@@ -80,6 +96,7 @@ export function NotionTaskDetail({
           </article>
         )}
       </RailPageScroll>
+      {result?.ok ? <NotionTaskCommentBox onSubmit={onComment} /> : null}
     </div>
   )
 }

@@ -57,11 +57,21 @@ export const detail = defineFixture({
         ok: true,
         task: TASKS[0],
         markdown: '## Goal\n\nSample page body.\n\n- [x] First step\n- [ ] Second step',
-        truncated: true
+        truncated: true,
+        statusControl: {
+          currentOptionId: 'sample-doing',
+          options: [
+            { id: 'sample-todo', name: 'Not started', bucket: 'todo' },
+            { id: 'sample-doing', name: 'In progress', bucket: 'in_progress' },
+            { id: 'sample-done', name: 'Done', bucket: 'done' }
+          ]
+        }
       }}
       onBack={() => {}}
       onReload={() => {}}
       onOpenExternal={() => {}}
+      onStatusChange={() => {}}
+      onComment={async () => true}
     />
   )
 })

@@ -20,6 +20,7 @@ export function createFakeNotionApi(
   }))
   const failures: FakeFailure[] = []
   const requests: { method: string; path: string }[] = []
+  const writes: unknown[] = []
 
   const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(body), { status, headers })
@@ -36,6 +37,9 @@ export function createFakeNotionApi(
       const { pathname, searchParams } = new URL(url)
       const method = init?.method ?? 'GET'
       requests.push({ method, path: pathname })
+      if (method === 'PATCH' || pathname === '/v1/comments') {
+        writes.push(JSON.parse(String(init?.body)))
+      }
       const headers = new Headers(init?.headers)
       const queued = failures.shift()
       if (queued) {
@@ -79,6 +83,7 @@ export function createFakeNotionApi(
   return {
     client,
     requests,
+    writes,
     failNext: (...queued: FakeFailure[]) => failures.push(...queued)
   }
 }

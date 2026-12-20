@@ -784,11 +784,13 @@ import {
   NotificationsSubscribeParams
 } from './notifications/notifications-params'
 import {
+  AddTaskComment,
   Connect as ConnectOfNotionParams,
   GetDataSourceSchema,
   GetTask,
   ListTasks,
-  SetTaskMapping
+  SetTaskMapping,
+  UpdateTaskStatus
 } from './notion/notion-params'
 import {
   OrcaAccountSelectOrgParams,
@@ -2258,6 +2260,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'notifications.testPush': null,
   'notifications.unregisterPush': null,
   'notifications.unsubscribe': NotificationUnsubscribeParams,
+  'notion.addTaskComment': AddTaskComment,
   'notion.connect': ConnectOfNotionParams,
   'notion.disconnect': null,
   'notion.getDataSourceSchema': GetDataSourceSchema,
@@ -2269,6 +2272,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'notion.setTaskMapping': SetTaskMapping,
   'notion.status': null,
   'notion.testConnection': null,
+  'notion.updateTaskStatus': UpdateTaskStatus,
   'orcaAccount.selectOrg': OrcaAccountSelectOrgParams,
   'orcaAccount.signIn.cancel': OrcaAccountSignInFlowParams,
   'orcaAccount.signIn.complete': OrcaAccountSignInCompleteParams,

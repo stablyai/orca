@@ -15,6 +15,12 @@ import type {
   NotionListTasksArgs,
   NotionListTasksResult
 } from '../../../../shared/notion/notion-tasks'
+import type {
+  NotionAddTaskCommentArgs,
+  NotionAddTaskCommentResult,
+  NotionUpdateTaskStatusArgs,
+  NotionUpdateTaskStatusResult
+} from '../../../../shared/notion/notion-write-back'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 
@@ -108,4 +114,22 @@ export function notionGetTask(
     ? // Nested blocks take several Notion requests.
       callRuntimeRpc(target, 'notion.getTask', args, { timeoutMs: 90_000 })
     : window.api.notion.getTask(args)
+}
+
+export function notionUpdateTaskStatus(
+  target: RuntimeClientTarget,
+  args: NotionUpdateTaskStatusArgs
+): Promise<NotionUpdateTaskStatusResult> {
+  return target.kind === 'environment'
+    ? callRuntimeRpc(target, 'notion.updateTaskStatus', args, TIMEOUT)
+    : window.api.notion.updateTaskStatus(args)
+}
+
+export function notionAddTaskComment(
+  target: RuntimeClientTarget,
+  args: NotionAddTaskCommentArgs
+): Promise<NotionAddTaskCommentResult> {
+  return target.kind === 'environment'
+    ? callRuntimeRpc(target, 'notion.addTaskComment', args, TIMEOUT)
+    : window.api.notion.addTaskComment(args)
 }

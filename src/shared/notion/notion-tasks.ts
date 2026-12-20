@@ -1,4 +1,5 @@
 import type { NotionStatusBucket } from './notion-task-source'
+import type { NotionTaskStatusControl } from './notion-write-back'
 
 export type NotionTask = {
   id: string
@@ -25,5 +26,12 @@ export type NotionListTasksResult =
 export type NotionGetTaskArgs = { repoId: string | null; pageId: string }
 
 export type NotionGetTaskResult =
-  | { ok: true; task: NotionTask; markdown: string; truncated: boolean }
+  | {
+      ok: true
+      task: NotionTask
+      markdown: string
+      truncated: boolean
+      /** Absent from hosts that predate write-back. */
+      statusControl?: NotionTaskStatusControl | null
+    }
   | { ok: false; error: string }

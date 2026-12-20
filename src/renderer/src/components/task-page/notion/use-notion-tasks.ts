@@ -7,6 +7,8 @@ import type {
   NotionTask
 } from '../../../../../shared/notion/notion-tasks'
 
+import type { NotionTaskStatusChoice } from '../../../../../shared/notion/notion-write-back'
+
 const SEARCH_DEBOUNCE_MS = 300
 
 export type NotionTaskListState = {
@@ -106,7 +108,11 @@ export function useNotionTaskDetail(
   target: RuntimeClientTarget,
   repoId: string | null,
   pageId: string
-): { result: NotionGetTaskResult | null; reload: () => void } {
+): {
+  result: NotionGetTaskResult | null
+  reload: () => void
+  applyStatus: (status: NotionTaskStatusChoice) => void
+} {
   const [result, setResult] = useState<NotionGetTaskResult | null>(null)
   const [reloadCount, setReloadCount] = useState(0)
 
@@ -125,5 +131,18 @@ export function useNotionTaskDetail(
     }
   }, [target, repoId, pageId, reloadCount])
 
-  return { result, reload: () => setReloadCount((count) => count + 1) }
+  return {
+    result,
+    reload: () => setReloadCount((count) => count + 1),
+    applyStatus: (status) =>
+      setResult((previous) =>
+        previous?.ok && previous.task.id === pageId && previous.statusControl
+          ? {
+              ...previous,
+              task: { ...previous.task, status: status.name, bucket: status.bucket },
+              statusControl: { ...previous.statusControl, currentOptionId: status.id }
+            }
+          : previous
+      )
+  }
 }
