@@ -1,5 +1,6 @@
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
+import { DEFAULT_DESKTOP_WINDOW_SETTINGS } from './default-desktop-window-settings'
 import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
 import { getDefaultNativeChatSettings } from './default-native-chat-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
@@ -133,9 +134,7 @@ export function buildDefaultSettings(args: {
     terminalScrollOnUserInput: true,
     windowBackgroundBlur: false,
     reduceVisualEffects: false,
-    minimizeToTrayOnClose: false,
-    // Why: default-on everywhere so it round-trips across platforms; only darwin acts on it.
-    showMenuBarIcon: true,
+    ...DEFAULT_DESKTOP_WINDOW_SETTINGS,
     terminalClipboardOnSelect: false,
     // Trim only the shared leading-space gutter, preserving relative indentation.
     terminalCopyTrimsGutter: true,
@@ -161,7 +160,6 @@ export function buildDefaultSettings(args: {
     sourceControlCompareAgainstUpstream: false,
     prAutoRefresh: 'default',
     showTitlebarAppName: true,
-    linuxTilingWindowMode: false,
     showTasksButton: true,
     showAutomationsButton: true,
     artifactsEnabled: true,

@@ -11,6 +11,10 @@ import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devic
 import { useBotsEnabled, useHasListedBot, useHasSyncedConnectorBot } from '../lib/bot-catalog'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
 import { RightSidebarBotBadgeSource } from '../components/right-sidebar/activity-bar/right-sidebar-bot-badge-source-lazy'
+import {
+  TrayPanelRevealBridge,
+  useTrayPanelOpen
+} from '../components/tray-agent-panel/TrayPanelRevealBridge'
 
 const DashboardPopoutBridge = lazy(
   () => import('../components/dashboard/popout-bridge/DashboardPopoutBridge')
@@ -70,6 +74,8 @@ export function AppBackgroundServices(): React.JSX.Element {
   const canPublishAgentList = desktop && Boolean(window.api.agentStatus?.publishListVerdicts)
   // The list builds on every agent update, so only a desktop with a paired phone pays for it.
   const { hasPairedDevice } = usePairedMobileDevices({ enabled: canPublishAgentList })
+  // The menu-bar panel lists unread finishes from these verdicts, so it pays only while it is open.
+  const trayPanelOpen = useTrayPanelOpen()
   // A Slack-linked bot's colored or dressed mascot is drawn here, from the bots list once anything loads it.
   const botsEnabled = useBotsEnabled()
   // Bots with no synced connector have no icon to draw, so the publisher stays unloaded until one is listed.
@@ -124,7 +130,8 @@ export function AppBackgroundServices(): React.JSX.Element {
         </LazyBackgroundService>
       ) : null}
       {/* Paired phones list agents with the desktop Agents list's verdicts; web clients have no host to tell. */}
-      {canPublishAgentList && hasPairedDevice ? (
+      <TrayPanelRevealBridge />
+      {canPublishAgentList && (hasPairedDevice || trayPanelOpen) ? (
         <LazyBackgroundService boundaryId="app.background.agent-list-verdict-publisher">
           <AgentListVerdictPublisher />
         </LazyBackgroundService>
