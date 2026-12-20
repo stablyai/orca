@@ -18,7 +18,7 @@ export type ConnectPanePtySession = {
   // Why typed: every PTY write must name its input kind, and the bag's `any` would hide a missing one.
   transport: PtyTransport
   hiddenOutputRestoreUnhideSeq: number | null
-  answeringHiddenSixelReads?: boolean
+  hiddenSixelReplies?: string[]
   idleCursorReset: TerminalIdleCursorReset
   streamPosition: TerminalStreamPosition
   /** A partial query split across consecutive skipped deliveries, and the seq it continues at. */

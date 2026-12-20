@@ -1,6 +1,8 @@
 /** Route main’s drop markers outside transport data: empty chunks are ambiguous after OSC stripping, and remote-runtime streams never use main’s gate. */
 import type { PtyModelRestoreNeededEvent } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
 
+import { isPtyDataHandlerShutdownPending } from '../shutdown/pty-shutdown-data-suspension'
+
 type PaneHandlers = {
   restore: (event: PtyModelRestoreNeededEvent) => void
   query?: (data: string) => void
@@ -15,6 +17,13 @@ function dispatchPtyModelRestoreNeeded(event: PtyModelRestoreNeededEvent): void 
 
 export function dispatchPtyRendererQuery(id: string, data: string): void {
   ptyModelRestoreNeededHandlers.get(id)?.query?.(data)
+}
+
+// An addon can finish loading after a different pane takes over or shutdown starts.
+export function ownsPtyRendererQueries(id: string, handler: (data: string) => void): boolean {
+  return (
+    ptyModelRestoreNeededHandlers.get(id)?.query === handler && !isPtyDataHandlerShutdownPending(id)
+  )
 }
 
 function ensureModelRestoreNeededChannel(): void {

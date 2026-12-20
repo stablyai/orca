@@ -50,9 +50,7 @@ export function handleDispatchedPtyData(
   const dispatch = (): void => {
     if (payload.rendererQuery) {
       // An unmounted pane must never buffer a reply for a later process.
-      if (!isPtyDataHandlerShutdownPending(payload.id)) {
-        dispatchPtyRendererQuery(payload.id, payload.data)
-      }
+      dispatchPtyRendererQuery(payload.id, payload.data)
       return
     }
     if (isPtyDataHandlerShutdownPending(payload.id)) {

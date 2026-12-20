@@ -4,7 +4,10 @@ import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/re
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { RESET_AFTER_BYTE_GAP } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { registerPtyModelRestoreNeededHandler } from '../../pty-transport/delivery/pty-model-restore-channel'
+import {
+  ownsPtyRendererQueries,
+  registerPtyModelRestoreNeededHandler
+} from '../../pty-transport/delivery/pty-model-restore-channel'
 import type { PtyModelRestoreNeededEvent } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { replayHiddenOutputTail } from '../output-restore/hidden-output-tail-replay'
@@ -105,21 +108,32 @@ export function bindModelRestoreNeededSubscription(
     session.modelRestoreSubscribedPtyId = ptyId
     // Only streams through local main have markers; remote-runtime transports are unaffected.
     if (ptyId && !isRemoteRuntimePtyId(ptyId)) {
+      const answer = (data: string): void => {
+        if (
+          !ownsPtyRendererQueries(ptyId, answer) ||
+          !ownsView(ptyId) ||
+          !session.canSendDesktopQueryReply()
+        ) {
+          return
+        }
+        // The live addon emits onData synchronously, even while xterm is replaying older bytes.
+        const replies: string[] = []
+        session.hiddenSixelReplies = replies
+        try {
+          answerSixelReadQueries(session.pane.terminal, data, answer)
+        } finally {
+          session.hiddenSixelReplies = undefined
+        }
+        if (replies.length) {
+          // A full batch can exceed the immediate queue and evict unrelated replies.
+          session.transport.sendInput(replies.join(''), 'query-reply')
+        }
+      }
       session.unregisterModelRestoreNeeded = registerPtyModelRestoreNeededHandler(
         ptyId,
         handleModelRestoreNeededMarker,
         () => session.agentCompletionCoordinator.observeHiddenOutputActivity(),
-        (data) => {
-          if (ownsView(ptyId)) {
-            // The addon emits onData synchronously. Keep visible panes on their normal input path.
-            session.answeringHiddenSixelReads = true
-            try {
-              answerSixelReadQueries(session.pane.terminal, data)
-            } finally {
-              session.answeringHiddenSixelReads = false
-            }
-          }
-        }
+        answer
       )
     }
   }

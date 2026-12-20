@@ -23,6 +23,10 @@ import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-render
 
 export function installPtyInputForward(session: ConnectPanePtySession): void {
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
+    if (!wasUserInput && session.hiddenSixelReplies) {
+      session.hiddenSixelReplies.push(data)
+      return
+    }
     if (wasUserInput) {
       noteTerminalWebglAtlasTyping()
     }
@@ -37,7 +41,7 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
     }
     const currentPtyId = session.transport.getPtyId()
     // Protocol replies keep the TUI responsive while an account notice blocks typing; user-typed modified F3 shares CPR bytes and stays typing.
-    if (!wasUserInput && (session.answeringHiddenSixelReads || isTerminalQueryReply(data))) {
+    if (!wasUserInput && isTerminalQueryReply(data)) {
       session.sendDesktopQueryReplyImmediate(data)
       return
     }
