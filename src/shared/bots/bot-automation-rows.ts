@@ -11,7 +11,9 @@ import {
   type AutomationRunStatus
 } from '../automations/history/automation-run'
 import { compareNumericLocaleText } from '../i18n/locale-text-collators'
+import type { Bot } from '../bot-types'
 import type { AutomationOnce } from '../automation-once'
+import { getAutomationRunProjectId } from '../automations/history/automation-run-identity'
 
 /** The fields the rows sort and flag by; the phone reads only these. */
 export type BotAutomationRowFacts = Pick<Automation, 'id' | 'name' | 'enabled' | 'nextRunAt'>
@@ -116,7 +118,10 @@ export function botAutomationFacts(automation: BotAutomationFactsSource): BotAut
   }
 }
 
-export type BotAutomationRow<A extends BotAutomationRowFacts = BotAutomationFacts> = {
+// Project labels belong to Activity only. Chat cards persist the smaller BotAutomationFacts.
+type ActivityAutomation = BotAutomationFacts & { projectId?: string; projectName?: string }
+
+export type BotAutomationRow<A extends BotAutomationRowFacts = ActivityAutomation> = {
   key: string
   automation: A
   /** The last run failed, so the automation is listed first. */
@@ -182,10 +187,25 @@ export function buildBotAutomationRows<A extends BotAutomationRowFacts>(
 /** The rows a host sends with Activity. */
 export function botAutomationRows(
   automations: readonly Automation[],
-  runs: readonly BotAutomationRunFacts[]
+  runs: readonly BotAutomationRunFacts[],
+  context?: { bot: Pick<Bot, 'id' | 'projectId'>; projectNames?: ReadonlyMap<string, string> }
 ): BotAutomationRow[] {
   const createdAt = new Map(automations.map((automation) => [automation.id, automation.createdAt]))
-  return buildBotAutomationRows(automations.map(botAutomationFacts), runs).map((row) => ({
+  const facts = automations.map((automation): ActivityAutomation => {
+    const view = botAutomationFacts(automation)
+    if (!context) {
+      return view
+    }
+    const projectId =
+      getAutomationRunProjectId(automation) ||
+      (automation.bot?.botId === context.bot.id ? context.bot.projectId : undefined)
+    if (!projectId) {
+      return view
+    }
+    const projectName = context.projectNames?.get(projectId)
+    return { ...view, projectId, ...(projectName ? { projectName } : {}) }
+  })
+  return buildBotAutomationRows(facts, runs).map((row) => ({
     ...row,
     createdAt: createdAt.get(row.automation.id)
   }))

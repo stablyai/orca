@@ -1,5 +1,9 @@
 // The Automations card: its rows failed first, then running, then soonest next; paused ones last.
 import { useState } from 'react'
+import {
+  groupAutomationListItemsByProject,
+  type AutomationProjectListGroup
+} from '../automations/listing/automation-list-groups'
 import { getToneForAutomationRunStatus } from '../../../../shared/automation-last-run'
 import { hasAutomationSchedule } from '../../../../shared/automation-event-triggers'
 import type { Bot } from '../../../../shared/bot-types'
@@ -9,7 +13,7 @@ import { shownNextRunAt } from '../../../../shared/automations/scheduling/automa
 import { botTidyUp, parseTidyUpTime } from '../../../../shared/bots/bot-tidy-up'
 import { botUpcomingRows, type BotUpcomingRow } from './bot-upcoming-rows'
 
-/** Automations shown before "All N automations"; Look around, Tidy memory and waits always show. */
+/** Automations shown per project before "All N automations"; Look around, Tidy memory and waits always show. */
 export const AUTOMATION_CARD_CAP = 5
 
 /** What a row says of its newest run; null says nothing. */
@@ -167,17 +171,35 @@ export function rankAutomationCardRows(
     .map(({ row }) => row)
 }
 
-/** Five automations show; built-ins and waits always do, since the Automations page that "All N"
- *  opens lists only automations, so N counts what it shows filtered to this bot. */
-export function botAutomationCardView(ordered: readonly BotAutomationCardRow[]): {
+/** Cap each project separately so a busy project cannot hide the rest. */
+export function botAutomationCardView(
+  ordered: readonly BotAutomationCardRow[],
+  boundProject?: { botId: string; id: string; label?: string }
+): {
   shown: BotAutomationCardRow[]
+  groups: AutomationProjectListGroup<BotAutomationCardRow>[]
   /** What the Automations page lists for this bot: its automations, not its waits. */
   listed: number
   listedPaused: number
 } {
   const listed = ordered.filter((row) => row.kind === 'automation')
-  const kept = new Set(listed.slice(0, AUTOMATION_CARD_CAP).map((row) => row.key))
+  const groupable = ordered.filter((row) => row.kind === 'automation' || row.kind === 'wait')
+  const groups = groupAutomationListItemsByProject(groupable, ({ row: { automation } }) => {
+    if (automation.projectId) {
+      return { id: automation.projectId, label: automation.projectName }
+    }
+    return boundProject && automation.bot?.botId === boundProject.botId ? boundProject : null
+  })
+  const kept = new Set(
+    groups.flatMap((group) =>
+      [
+        ...group.items.filter((row) => row.kind === 'wait'),
+        ...group.items.filter((row) => row.kind === 'automation').slice(0, AUTOMATION_CARD_CAP)
+      ].map((row) => row.key)
+    )
+  )
   return {
+    groups,
     shown: ordered.filter((row) => row.kind !== 'automation' || kept.has(row.key)),
     listed: listed.length,
     listedPaused: listed.filter((row) => !row.on).length

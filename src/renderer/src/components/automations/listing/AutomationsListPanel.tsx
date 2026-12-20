@@ -163,21 +163,14 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
   const toolbarRef = useRef<HTMLDivElement>(null)
   const pendingKeyboardScrollRef = useRef(false)
   const [sentinel, scrolledUnder] = useScrolledUnder()
-  const { groups, showHost, orderedItems } = useAutomationListGroups({
+  const { groups, showHost, groupFolds, visibleItems, rowKeys } = useAutomationListGroups({
     sortedListItems,
+    desktopAliasEnvironmentId: hostCatalog.desktopAliasEnvironmentId,
     needsMigration,
     repoForRow,
     repoMap,
     hostLabelById
   })
-  const rowKeys = React.useMemo(
-    () => orderedItems.filter((item) => item.kind === 'local').map((item) => item.id),
-    [orderedItems]
-  )
-  const visibleItems = React.useMemo(
-    () => orderedItems.map((item) => ({ kind: item.kind, id: item.id })),
-    [orderedItems]
-  )
   useAutomationListFocusRecovery({
     rowKeys,
     containerRef: listRef,
@@ -318,6 +311,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
             listFilter={listFilter}
             onListFilterChange={onListFilterChange}
             hostEntries={hostFilterMenu.hosts}
+            groupFolds={groups.length ? groupFolds : undefined}
           />
         }
       />
@@ -364,6 +358,8 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
                   key={group.id}
                   group={group}
                   isFirst={groupIndex === 0}
+                  collapsed={groupFolds.collapsedIds.has(group.id)}
+                  onToggle={() => groupFolds.toggle(group.id)}
                   renderItem={(item) =>
                     item.kind === 'local' ? (
                       <AutomationListLocalRow

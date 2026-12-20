@@ -58,6 +58,7 @@ export type BotActivityHost = {
   pairedHandedAgents?: (bot: Bot) => Promise<readonly BotHandedAgentObservation[]>
   /** The bot's Up next; undefined while Look around is off. */
   upNext?: (bot: Bot) => BotUpNext | undefined
+  projectNames?: () => ReadonlyMap<string, string>
   /** Origin chat sessions stamped on local workspaces under the bot's home. */
   workspaceOriginChats?: (bot: Bot, workspaceIds: ReadonlySet<string>) => Record<string, string>
 }
@@ -234,7 +235,8 @@ export async function readBotActivity(
     recordedWorkers,
     automations,
     runs,
-    sessionStatus: (sessionId) => activityStatus(rowByPaneKey.get(chatPaneKey(sessionId)))
+    sessionStatus: (sessionId) => activityStatus(rowByPaneKey.get(chatPaneKey(sessionId))),
+    projectNames: automations.length > 0 ? host.projectNames?.() : undefined
   })
   const upNext = host.upNext?.(bot)
   return { ...activity, readAt, ...(upNext ? { upNext } : {}) }
@@ -278,6 +280,13 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
       return lookAroundUpNext(runtime.lookAround, bot, now, nextAt, dueNow)
     },
     automations: () => runtime.listAutomationsForScope().automations,
+    projectNames: () => {
+      const names = new Map(runtime.listRepos().map((repo) => [repo.id, repo.displayName]))
+      for (const project of runtime.listProjects()) {
+        names.set(project.id, project.displayName)
+      }
+      return names
+    },
     automationRuns: (automationIds) => runtime.listAutomationRunsByAutomation(automationIds),
     recordedWorkers: async (creators) => {
       const created = await orchestrationReader().read(
