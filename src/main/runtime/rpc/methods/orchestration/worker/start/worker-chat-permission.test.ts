@@ -51,6 +51,7 @@ type Case = {
   coordinator?: 'claude' | 'unsupported'
   worker?: 'claude' | 'codex' | 'pi' | 'unharnessed'
   caller?: 'terminal' | 'missing-record' | 'peer' | 'peer-lineage' | 'peer-retry' | 'peer-follow-up'
+  on?: string
   switchAfterStart?: boolean
   followUp?: boolean
   actsFor?: BotRequestAsker[]
@@ -291,6 +292,14 @@ it.each<Case>([
     expected: 'refused'
   },
   {
+    name: 'a paired Unharnessed worker cannot bypass the original Ask snapshot',
+    saved: 'ask',
+    worker: 'unharnessed',
+    on: 'paired',
+    global: 'full-access',
+    expected: 'refused'
+  },
+  {
     name: 'a Full access coordinator can start an Unharnessed worker',
     saved: 'full-access',
     worker: 'unharnessed',
@@ -397,7 +406,15 @@ it.each<Case>([
   const placed = peer ? { worktree: `id:${WORKSPACE}` } : {}
   try {
     const started = startWorker(
-      { from, spec: 'Do work', agent, ...scenario.selection, ...claimed, ...placed },
+      {
+        from,
+        spec: 'Do work',
+        agent,
+        on: scenario.on,
+        ...scenario.selection,
+        ...claimed,
+        ...placed
+      },
       ctx
     )
     if (scenario.switchAfterStart) {
