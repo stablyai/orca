@@ -39,12 +39,19 @@ function scanRunEnd(text: string, start: number, ch: string): number {
   return end
 }
 
-export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>, depth = 0) {
-  if (!text) {
+export function stripInlineMarkdown(source: string, refDefs?: ReadonlySet<string>, depth = 0) {
+  if (!source) {
     return ''
   }
+  // Soft line breaks arrive as `\n`; only angle link destinations need them (CommonMark forbids them inside).
+  const text = source.includes('\n') ? source.split('\n').join(' ') : source
   const codeSpans = indexCodeSpans(text)
-  const { closeBracket, parenMeta } = precomputeLinks(text, codeSpans, Boolean(refDefs?.size))
+  const { closeBracket, parenMeta } = precomputeLinks(
+    text,
+    source,
+    codeSpans,
+    Boolean(refDefs?.size)
+  )
   let lastStopIndex = closeBracket.size > 0 ? text.lastIndexOf(')') : -1
   for (let i = text.length - 1; closeBracket.size > 0 && i > lastStopIndex; i -= 1) {
     if (WHITESPACE.test(text[i])) {
@@ -145,8 +152,11 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
           }
         }
         if (linkEnd !== -1) {
-          const label = text.slice(openBracket + 1, closeIdx)
-          tokens.push(depth < 8 ? stripInlineMarkdown(label, refDefs, depth + 1) : label)
+          tokens.push(
+            depth < 8
+              ? stripInlineMarkdown(source.slice(openBracket + 1, closeIdx), refDefs, depth + 1)
+              : text.slice(openBracket + 1, closeIdx)
+          )
           index = linkEnd
           continue
         }
@@ -207,7 +217,12 @@ function trimTrailingEmphasisMarks(value: string): string {
   return end < punctStart ? value.slice(0, end) : value
 }
 
-function precomputeLinks(text: string, codeSpans: ReadonlyMap<number, number>, hasRef: boolean) {
+function precomputeLinks(
+  text: string,
+  source: string,
+  codeSpans: ReadonlyMap<number, number>,
+  hasRef: boolean
+) {
   const closeBracket = new Map<number, number>()
   const parenMeta = new Map<number, ParenMeta>()
   if (!text.includes('[') || (!text.includes('(') && !hasRef)) {
@@ -215,6 +230,8 @@ function precomputeLinks(text: string, codeSpans: ReadonlyMap<number, number>, h
   }
   const bracketStack: { open: number; flat: boolean }[] = []
   const parenStack: ParenFrame[] = []
+  const titleFail = new Map<string, number>()
+  let labelClose = -1
   for (let index = 0; index < text.length;) {
     const ch = text[index]
     const topParen = parenStack.at(-1)
@@ -239,14 +256,32 @@ function precomputeLinks(text: string, codeSpans: ReadonlyMap<number, number>, h
       const frame = bracketStack.pop()
       if (frame) {
         closeBracket.set(frame.open, frame.flat ? index : ~index)
+        labelClose = index
       }
     } else if (ch === '(') {
-      if (text[index - 1] === ']' && text[index + 1] === '<') {
+      if (labelClose === index - 1 && text[index + 1] === '<') {
         let j = index + 2
-        while (j < text.length && text[j] !== '>' && text[j] !== '<' && text[j] !== ')') {
+        while (j < text.length && text[j] !== '>' && text[j] !== '<' && source[j] !== '\n') {
           j += 1
         }
-        const close = text[j] === '>' ? scanRunEnd(text, j + 1, ' ') : -1
+        let close = text[j] === '>' ? scanRunEnd(text, j + 1, ' ') : -1
+        const quote = close > j + 1 ? text[close] : ''
+        if (quote === '"' || quote === "'" || quote === '(') {
+          const endQuote = quote === '(' ? ')' : quote
+          let k = close < (titleFail.get(quote) ?? -1) ? -1 : close + 1
+          while (
+            k !== -1 &&
+            k < text.length &&
+            text[k] !== endQuote &&
+            (quote !== '(' || text[k] !== '(')
+          ) {
+            k += text[k] === '\\' && k + 1 < text.length ? 2 : 1
+          }
+          close = k !== -1 && text[k] === endQuote ? scanRunEnd(text, k + 1, ' ') : -1
+          if (k !== -1 && (close === -1 || text[close] !== ')')) {
+            titleFail.set(quote, k)
+          }
+        }
         if (close !== -1 && text[close] === ')') {
           parenMeta.set(index, { close, afterSpace: -1, angle: true })
           index = close + 1
