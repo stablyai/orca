@@ -373,6 +373,9 @@ jobs:
         id: bun-aot
         background: true
         uses: ./.github/actions/build-bun-aot-runtime-asset
+        env:
+          ORCA_MAC_HOURLY: '1'
+          ORCA_HOURLY_BUILD_VERSION: ${{ needs.prepare-hourly-mac-release.outputs.version }}
         with:
           out-dir: ${{ runner.temp }}/bun-aot-runtime
 
@@ -424,6 +427,20 @@ jobs:
 
       - wait: mac-rust
 
+      - wait: bun-aot
+
+      - name: Verify bundled Bun AOT runtime asset ready
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        shell: bash
+        env:
+          BUN_AOT_BIN: ${{ runner.temp }}/bun-aot-runtime/orca-runtime-darwin-${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$BUN_AOT_BIN" ]]; then
+            echo "::error::Bundled Bun AOT runtime binary missing at $BUN_AOT_BIN."
+            exit 1
+          fi
+
       - name: Package and notarize this Mac architecture
         uses: nick-fields/retry@v4
         with:
@@ -438,6 +455,8 @@ jobs:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           # beforePack and afterPack fail the package when the template is absent.
           ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('{0}/bun-aot-runtime/orca-runtime-darwin-{1}', runner.temp, matrix.arch) || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
           # Require Apple id/app-specific password/team for notarization, separate from signing cert.
@@ -465,8 +484,6 @@ jobs:
           # Builder cannot write this field, so older macOS updaters would install a build that won't launch.
           node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
           node config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs stage "$MAC_ARCH" "$MAC_VERSION" dist .build/mac-manifests
-
-      - wait: bun-aot
 
       # Mint write token after notarization so uploads always get a fresh one-hour window.
       - name: Mint hourly repo token for upload

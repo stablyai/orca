@@ -1089,8 +1089,7 @@
         "automation": "删除自动化",
         "title": "操作确认",
         "running": "关闭运行中的聊天或终端",
-        "chat": "删除聊天",
-        "forcePush": "强制推送分支"
+        "chat": "删除聊天"
       },
       "pages": {
         "folder": "工作区文件夹",
@@ -1135,8 +1134,7 @@
           "orcaUpdates": "Orca 更新",
           "aboutTitle": "关于",
           "nest": "嵌套",
-          "nonOrca": "非 Orca",
-          "force_push": "强制推送"
+          "nonOrca": "非 Orca"
         }
       },
       "cli": {
@@ -25022,7 +25020,9 @@
             "save": "保存"
           },
           "saveFailed": "无法保存 AI 整理设置",
-          "noAgent": "没有可运行 AI 整理的智能体，请在下方选择一个",
+          "noAgent": "请在下方选择可用的智能体。",
+          "defaultUnavailable": "默认智能体不可用，已保留当前选择。",
+          "missingCommand": "请输入自定义命令或选择其他智能体。",
           "title": "整理",
           "label": "AI 整理",
           "description": "仅将文本发送给 {{agent}}，从不发送音频，以修正标点、数字和口头更正。",
@@ -27643,11 +27643,6 @@
       "failedTitle": "有 {{count}} 个必需密钥解析失败",
       "attentionTitle": "有 {{count}} 个必需密钥需要处理",
       "configure": "配置"
-    },
-    "forcePushConfirm": {
-      "title": "强制推送",
-      "description": "这可能会覆盖 {{upstream}} 上其他人的提交。",
-      "descriptionRemote": "这可能会覆盖远端上其他人的提交。"
     }
   },
   "rendererRecovery": {

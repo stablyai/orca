@@ -809,8 +809,7 @@
         "automation": "オートメーションを削除するとき",
         "title": "確認",
         "running": "実行中のチャットまたはターミナルを閉じるとき",
-        "chat": "チャットの削除",
-        "forcePush": "ブランチを強制プッシュするとき"
+        "chat": "チャットの削除"
       },
       "pages": {
         "folder": "ワークスペースフォルダー",
@@ -855,8 +854,7 @@
           "orcaUpdates": "Orca のアップデート",
           "aboutTitle": "バージョン情報",
           "nest": "ネスト",
-          "nonOrca": "Orca 以外",
-          "force_push": "強制プッシュ"
+          "nonOrca": "Orca 以外"
         }
       },
       "cli": {
@@ -25016,7 +25014,9 @@
             "save": "保存"
           },
           "saveFailed": "AI クリーンアップを保存できませんでした。",
-          "noAgent": "AI クリーンアップを実行できる Agent がありません。以下から選択してください。",
+          "noAgent": "以下から利用可能な Agent を選択してください。",
+          "defaultUnavailable": "既定の Agent は利用できません。選択は変更されていません。",
+          "missingCommand": "カスタムコマンドを入力するか、別の Agent を選択してください。",
           "title": "クリーンアップ",
           "label": "AI クリーンアップ",
           "description": "{{agent}} に音声を送らずテキストのみ送り、句読点、数字、口頭での言い直しを修正します。",
@@ -27643,11 +27643,6 @@
       "failedTitle": "必須のシークレット {{count}} 個を解決できませんでした",
       "attentionTitle": "必須のシークレット {{count}} 個に確認が必要です",
       "configure": "設定"
-    },
-    "forcePushConfirm": {
-      "title": "強制プッシュ",
-      "description": "{{upstream}} 上の他の人のコミットが上書きされる可能性があります。",
-      "descriptionRemote": "リモート上の他の人のコミットが上書きされる可能性があります。"
     }
   },
   "rendererRecovery": {
