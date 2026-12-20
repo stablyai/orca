@@ -200,7 +200,8 @@ export function registerWorktreeCreateHandlers(
     (_event, args: RunApprovedWorktreeSetupArgs): Promise<RunApprovedWorktreeSetupResult> =>
       // A click on the trust prompt is the user's act, so it may start the repo's WSL distro.
       runApprovedCreatedWorktreeSetup(runtime, `id:${args.worktreeId}`, args.approvedSetupHash, {
-        wslUserAct: true
+        wslUserAct: true,
+        desktopCreate: args.desktopCreate
       })
   )
 

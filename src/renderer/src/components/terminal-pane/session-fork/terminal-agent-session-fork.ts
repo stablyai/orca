@@ -220,6 +220,9 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     )
     return false
   }
+  if (created.setupBlockedStartup) {
+    return false
+  }
   const forkWorktreeId = created.worktree.id
   const otherOwner = resolveCreatedWorkspaceOtherOwner(created, creationHostId, {
     repoId: sourceWorktree.repoId

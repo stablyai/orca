@@ -67,6 +67,7 @@ export type HostAgentLaunch = {
 /** `hostPlannedStartup`: the host was asked to build the agent launch, so no desktop plan may run.
  * `hostOwnsCreateSettings`: the host used its own create settings, so choices about them belong there. */
 export type CreatedWorktreeResult = CreateWorktreeResult & {
+  setupBlockedStartup?: true
   hostPlannedStartup?: true
   hostOwnsCreateSettings?: true
 }

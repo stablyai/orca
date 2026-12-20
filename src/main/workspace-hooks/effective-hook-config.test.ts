@@ -8,6 +8,7 @@ import {
 import {
   checkCreatedWorktreeSetupTrust,
   checkDesktopSetupTrust,
+  defaultTabsWithCommands,
   hashOrcaHookTrustContent,
   sharedSetupLacksApproval
 } from './created-worktree-setup-trust'
@@ -273,4 +274,14 @@ it('keeps rejected project trust blocked while offering only the current desktop
   expect(checkDesktopSetupTrust(repo, hooks, { ...request, setupDecision: 'skip' }, trust)).toEqual(
     { lacksApproval: false }
   )
+})
+
+it('never runs the composer agent slot as a reviewed command or drops the next command', () => {
+  const next = { command: 'echo second' }
+  for (const first of [{ command: 'echo first' }, { title: 'agent' }]) {
+    expect(defaultTabsWithCommands({ tabs: [first, next], runCommands: true }, true)).toEqual({
+      tabs: [{ command: 'echo second' }],
+      runCommands: true
+    })
+  }
 })

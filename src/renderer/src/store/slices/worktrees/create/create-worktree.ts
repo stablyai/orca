@@ -229,14 +229,20 @@ export function createCreateWorktree(
             target,
             options?.hookTrustContext,
             interactive
-              ? () => Boolean(creationId && !get().pendingWorktreeCreations[creationId])
+              ? {
+                  isCancelled: () =>
+                    Boolean(creationId && !get().pendingWorktreeCreations[creationId]),
+                  reserveFirstTab: Boolean(creationId && (createdWithAgent || startup))
+                }
               : undefined
           )
-          if (interactive && review) {
-            await review
-          }
+          const blocked = interactive && review && (await review) === 'blocked'
           showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
-          return { ...result, worktree: adoptedWorktree }
+          return {
+            ...result,
+            worktree: adoptedWorktree,
+            ...(blocked ? { setupBlockedStartup: true as const } : {})
+          }
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
           const shouldRetry =

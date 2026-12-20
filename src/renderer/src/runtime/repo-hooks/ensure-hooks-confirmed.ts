@@ -82,7 +82,8 @@ export function confirmCreatedWorktreeSetupContent(
   hostId?: ExecutionHostId,
   review: SkippedSetupReview = 'created-branch',
   context: HookTrustContext = review === 'automation' ? 'automation' : 'workspace',
-  explicitReviewCancelled?: () => boolean
+  explicitReviewCancelled?: () => boolean,
+  signal?: AbortSignal
 ): Promise<HookTrustApproval> {
   return enqueueTrustPrompt(async () => {
     if (explicitReviewCancelled?.()) {
@@ -99,7 +100,7 @@ export function confirmCreatedWorktreeSetupContent(
       scriptContent,
       hostId,
       explicitReviewCancelled,
-      undefined,
+      signal,
       review,
       context,
       hostId,

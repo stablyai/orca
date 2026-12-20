@@ -43,7 +43,12 @@ export type SetupDecision = 'inherit' | 'run' | 'skip'
 export type SetupTrustMismatch = { contentHash: string; scriptContent: string }
 
 /** Run a created worktree's setup and default-tab commands the user approved after its create skipped them. */
-export type RunApprovedWorktreeSetupArgs = { worktreeId: string; approvedSetupHash: string }
+export type RunApprovedWorktreeSetupArgs = {
+  worktreeId: string
+  approvedSetupHash: string
+  /** An interactive desktop create is waiting to launch its agent. */
+  desktopCreate?: { instanceId: string; reserveFirstTab: boolean }
+}
 
 export type RunApprovedWorktreeSetupResult =
   // `unsupported`: the client's host predates the operation.

@@ -1,3 +1,4 @@
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
@@ -33,20 +34,28 @@ export function reviewSetupTrustMismatch(
   result: Pick<CreateWorktreeResult, 'setupTrustMismatch' | 'worktree'>,
   target: RuntimeClientTarget,
   context: 'workspace' | 'vm' = 'workspace',
-  isCancelled?: () => boolean
-): Promise<void> | undefined {
+  desktop?: { isCancelled: () => boolean; reserveFirstTab: boolean }
+): Promise<'blocked' | void> | undefined {
   const mismatch = result.setupTrustMismatch
   if (!mismatch) {
     return
   }
   return reviewCreatedWorktreeSetup(
-    { getState, repoId, hostId, worktreeId: result.worktree.id, target, context, isCancelled },
+    {
+      getState,
+      repoId,
+      hostId,
+      worktreeId: result.worktree.id,
+      target,
+      context,
+      desktop: desktop ? { ...desktop, instanceId: result.worktree.instanceId ?? '' } : undefined
+    },
     mismatch.scriptContent
   )
 }
 
 type CreatedWorktreeSetupReview = {
-  isCancelled?: () => boolean
+  desktop?: { isCancelled: () => boolean; reserveFirstTab: boolean; instanceId: string }
   getState: () => AppState
   repoId: string
   hostId: ExecutionHostId | undefined
@@ -58,14 +67,28 @@ type CreatedWorktreeSetupReview = {
 async function reviewCreatedWorktreeSetup(
   review: CreatedWorktreeSetupReview,
   scriptContent: string
-): Promise<void> {
-  const cancelled = review.isCancelled
+): Promise<'blocked' | void> {
+  const desktop = review.desktop
+  const cancelled = desktop
     ? () => {
         const owners = review.getState().repos.filter((repo) => repo.id === review.repoId)
         return (
-          review.isCancelled?.() === true || owners.length !== 1 || !isRepoOnCatalogHost(owners[0])
+          desktop.isCancelled() ||
+          owners.length !== 1 ||
+          !isRepoOnCatalogHost(owners[0]) ||
+          !desktop.instanceId ||
+          review.getState().getKnownWorktreeById(review.worktreeId, 'local')?.instanceId !==
+            desktop.instanceId
         )
       }
+    : undefined
+  const controller = new AbortController()
+  const unsubscribe = cancelled
+    ? subscribeAppStoreKeys(['pendingWorktreeCreations', 'repos'], () => {
+        if (cancelled()) {
+          controller.abort()
+        }
+      })
     : undefined
   try {
     const approval = await confirmCreatedWorktreeSetupContent(
@@ -75,10 +98,11 @@ async function reviewCreatedWorktreeSetup(
       review.hostId,
       'created-branch',
       review.context,
-      cancelled
+      cancelled,
+      controller.signal
     )
     if (cancelled?.()) {
-      return
+      return 'blocked'
     }
     if (approval.decision !== 'run' || approval.approvedContentHash === undefined) {
       showSetupSkippedToast(review, scriptContent)
@@ -86,7 +110,15 @@ async function reviewCreatedWorktreeSetup(
     }
     const outcome = await runApprovedWorktreeSetup(review.target, {
       worktreeId: review.worktreeId,
-      approvedSetupHash: approval.approvedContentHash
+      approvedSetupHash: approval.approvedContentHash,
+      ...(desktop
+        ? {
+            desktopCreate: {
+              instanceId: desktop.instanceId,
+              reserveFirstTab: desktop.reserveFirstTab
+            }
+          }
+        : {})
     })
     if (outcome.status === 'mismatch') {
       // The file changed again after the review; offer the new content rather than run the old.
@@ -99,9 +131,19 @@ async function reviewCreatedWorktreeSetup(
         )
       )
     }
+    if (outcome.status !== 'started' || cancelled?.()) {
+      return 'blocked'
+    }
   } catch (error) {
     console.error('Failed to run the approved workspace setup:', error)
-    toast.error(translate('worktree.setupTrust.runFailed', 'Could not start setup.'))
+    toast.error(
+      desktop
+        ? translate('runtime.health.setupFailed', 'Setup failed')
+        : translate('worktree.setupTrust.runFailed', 'Could not start setup.')
+    )
+    return 'blocked'
+  } finally {
+    unsubscribe?.()
   }
 }
 
@@ -125,7 +167,10 @@ function showSetupSkippedToast(
       label: translate('worktree.setupTrust.reviewAction', 'Review setup'),
       onClick: () => {
         void reviewCreatedWorktreeSetup(
-          { ...review, isCancelled: review.isCancelled ? () => false : undefined },
+          {
+            ...review,
+            desktop: review.desktop ? { ...review.desktop, isCancelled: () => false } : undefined
+          },
           scriptContent
         )
       }

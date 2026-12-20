@@ -146,8 +146,16 @@ export function defaultTabsWithoutCommands(defaultTabs: DefaultTabsLaunch): Defa
   return filterDefaultTabs(defaultTabs, false)
 }
 
-export function defaultTabsWithCommands(defaultTabs: DefaultTabsLaunch): DefaultTabsLaunch {
-  return filterDefaultTabs(defaultTabs, true)
+export function defaultTabsWithCommands(
+  defaultTabs: DefaultTabsLaunch,
+  reserveFirstTab = false
+): DefaultTabsLaunch {
+  // The agent owns the first template slot, even if that template had no command.
+  const launch =
+    reserveFirstTab && defaultTabs
+      ? { ...defaultTabs, tabs: defaultTabs.tabs.slice(1) }
+      : defaultTabs
+  return filterDefaultTabs(launch, true)
 }
 
 function filterDefaultTabs(

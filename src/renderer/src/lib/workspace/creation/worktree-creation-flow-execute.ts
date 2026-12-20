@@ -156,6 +156,11 @@ export async function executeWorktreeCreation(
   releaseVmCreateCheckout(creationId)
   await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)
 
+  if (result.setupBlockedStartup) {
+    useAppStore.getState().removePendingWorktreeCreation(creationId, { cleanupVm: false })
+    return
+  }
+
   // Remote/paired-server creates bypass local IPC claiming; claim into this workspace window before checking owner.
   let claimedIntoThisWorkspaceWindow = false
   if (isWorkspaceWindow() && result.ownerWindowKey !== currentWindowKey()) {

@@ -178,6 +178,9 @@ export async function launchWorkItemDirect(
       prStart,
       executionHostId: context.executionHostId
     })
+    if (result.setupBlockedStartup) {
+      return false
+    }
     const { id: worktreeId, path: worktreePath } = result.worktree
     const otherOwner = resolveCreatedWorkspaceOtherOwner(result, context.executionHostId, {
       repoId
