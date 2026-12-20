@@ -6,7 +6,10 @@ import {
   automationUpdateParams,
   newAutomationDraft
 } from './automation-draft'
-import { assertAutomationDraftScheduleSpreadSupported } from './automation-schedule-spread-gate'
+import {
+  assertAutomationCreateRetryScheduleSpreadSupported,
+  assertAutomationDraftScheduleSpreadSupported
+} from './automation-schedule-spread-gate'
 import { automationSchema, type MobileAutomation } from './automation-reply-schema'
 import type { AutomationTargets } from './automation-target-inventory'
 
@@ -86,5 +89,43 @@ describe('mobile schedule spread submission gate', () => {
       updates: {}
     })
     expect(assertAutomationDraftScheduleSpreadSupported(original, [])).toBeUndefined()
+  })
+
+  it('refuses a retry whose cached params carry the opt-out after the draft was edited to false', () => {
+    const cachedTrue = { skipScheduleSpread: true }
+    const editedToFalse = { skipScheduleSpread: false }
+    expect(() =>
+      assertAutomationCreateRetryScheduleSpreadSupported(cachedTrue, editedToFalse, [])
+    ).toThrow(unsupported)
+    expect(() =>
+      assertAutomationCreateRetryScheduleSpreadSupported({}, editedToFalse, [])
+    ).not.toThrow()
+  })
+
+  it('allows a retry with cached opt-out params while the host still supports it', () => {
+    expect(() =>
+      assertAutomationCreateRetryScheduleSpreadSupported(
+        { skipScheduleSpread: true },
+        { skipScheduleSpread: false },
+        supported
+      )
+    ).not.toThrow()
+  })
+
+  it('allows a fresh false submit after capability loss, and refuses the reverse edit', () => {
+    expect(() =>
+      assertAutomationCreateRetryScheduleSpreadSupported(
+        { skipScheduleSpread: false },
+        { skipScheduleSpread: false },
+        []
+      )
+    ).not.toThrow()
+    expect(() =>
+      assertAutomationCreateRetryScheduleSpreadSupported(
+        { skipScheduleSpread: false },
+        { skipScheduleSpread: true },
+        []
+      )
+    ).toThrow(unsupported)
   })
 })

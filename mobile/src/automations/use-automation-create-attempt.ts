@@ -13,7 +13,7 @@ import {
   type AutomationDraft
 } from './automation-draft'
 import type { AutomationTargets } from './automation-target-inventory'
-import { assertAutomationDraftScheduleSpreadSupported } from './automation-schedule-spread-gate'
+import { assertAutomationCreateRetryScheduleSpreadSupported } from './automation-schedule-spread-gate'
 
 type SubmittedAutomationCreate = {
   params: ReturnType<typeof automationCreateParams>
@@ -93,8 +93,6 @@ export function useAutomationCreateAttempt(
       if (!prepared || !sameAuthority()) {
         return
       }
-      // A retry resends params built earlier, so the gate runs here as well as in the builder.
-      assertAutomationDraftScheduleSpreadSupported(prepared, capabilities)
       const submitted: SubmittedAutomationCreate = attempt.current ?? {
         params: automationCreateParams(
           prepared,
@@ -107,6 +105,8 @@ export function useAutomationCreateAttempt(
         draft: { ...draft }
       }
       attempt.current = submitted
+      // A retry sends these cached params, not the current draft: gate what will actually go out.
+      assertAutomationCreateRetryScheduleSpreadSupported(submitted.params, prepared, capabilities)
       const sameAttempt = () => attempt.current === submitted && sameAuthority()
       let response: RpcResponse
       try {
