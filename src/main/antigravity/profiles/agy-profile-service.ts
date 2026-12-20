@@ -85,8 +85,9 @@ export const profileIds = async () => (await readState()).byId
 const profilePath = (id: string) => paths.antigravityProfileDir(getProfileUserDataPath(), id)
 export const sourceHome = (id: string) => ({ variable: 'GEMINI_HOME', path: profilePath(id) })
 type Row = profiles.ProfileAccounts['accounts'][number]
-async function rejected() {
-  const times = new Map((await store().signedOut()).map(([id, time]) => [id, time]))
+async function rejected(ledger?: string) {
+  const rows = ledger ? await store().ledgerAt(ledger) : await store().signedOut()
+  const times = new Map(rows.map(([id, time]) => [id, time]))
   return (row: Row) =>
     times.get(row.id) === row.updatedAt ||
     usage.profileChallenged(profilePath(row.id), row.updatedAt)
@@ -95,8 +96,7 @@ const personal = (row: Row) =>
   !row.needsReauth && ['consumer', 'oauth-personal', ''].includes(row.authMethod)
 export async function profileBackups(paused: ReadonlySet<string>, now: number, ok = () => true) {
   const state = await readState()
-  const source = profiles.selectedRow(state)
-  const unavailable = await rejected()
+  const [source, unavailable] = [profiles.selectedRow(state), await rejected()]
   const accounts: Parameters<typeof quota.readAgySwitchBackups>[0]['accounts'] = []
   const read = (id: string) => profiles.readManagedLogin(state, id).catch(() => null)
   const verified = source && personal(source) && ok() && (await read(source.id))
@@ -104,13 +104,12 @@ export async function profileBackups(paused: ReadonlySet<string>, now: number, o
     return
   }
   const logins = new Map([[source.id, verified.login]])
+  const [target, sourceType] = [{ runtime: 'host', wslDistro: null }, 'verified-profile'] as const
   for (const row of state.accounts) {
     if (!ok()) {
       return
     }
     const rateLimits = profileReading(row)
-    const target = { runtime: 'host' as const, wslDistro: null }
-    const sourceType = 'verified-profile' as const
     const usage = rateLimits ? [{ target, rateLimits, source: sourceType }] : undefined
     accounts.push({ ...row, credentials: row.id, usage })
     const skip = row === source || !personal(row) || paused.has(row.id)
@@ -135,12 +134,11 @@ export function selectAfterLimit(group: Group, now: () => number, revision?: str
     return applyAntigravityAccountSelection
   }
   return async (runtime, _service, { target, accountId }, guard) => {
-    const { state } = await store().select(accountId, async (current) => {
+    const { state } = await store().select(accountId, async (current, ledger) => {
       const stale = new selection.AntigravitySelectionSuperseded()
       const { revision: rev, selectedAccountId: id } = current
       assert(guard && rev === revision && id === guard.source, stale)
-      const row = saved(current, accountId)
-      const unavailable = await rejected()
+      const [row, unavailable] = [saved(current, accountId), await rejected(ledger)]
       const blocked = () =>
         quota.agyReadingVetoesGroup(profileReading(row), group, now(), STALE_THRESHOLD_MS) ||
         unavailable(row)
@@ -155,20 +153,19 @@ export function selectAfterLimit(group: Group, now: () => number, revision?: str
   }
 }
 export async function profileSignedOut(id: string, at: number) {
-  const { locked, load, signedOut } = store()
-  return locked(async () => {
+  const { locked, load, ledgerAt } = store()
+  return locked(async (file) => {
     const state = await load()
     const row = state && profiles.selectedRow(state)
     const valid = row?.id === id && !row.needsReauth && row.updatedAt <= at && Number.isFinite(at)
-    return valid && !!(await signedOut(state!, id, at))
+    return valid && !!(await ledgerAt(file, state!, id, at))
   })
 }
 const idle = (id: string) => assert(!tracked.hasTrackedProcess(id), 'Close running sessions.')
 const fenced = new Map<string, string>()
 const identity = paths.profileDirectoryIdentity
 async function retire(state: profiles.ProfileAccounts, rows: Row[], explicit = false) {
-  const data = getProfileUserDataPath()
-  const done = new Set<string>()
+  const [data, done] = [getProfileUserDataPath(), new Set<string>()]
   const selected = state.selectedAccountId
   const currentRevision = (s: profiles.ProfileAccounts) => assert.equal(s.revision, state.revision)
   for (const { id, retiring, needsReauth } of rows) {

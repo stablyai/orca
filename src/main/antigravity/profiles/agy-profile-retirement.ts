@@ -1,5 +1,5 @@
+import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { runKeyedSerializedOperation as serialize } from '../../../shared/concurrency/keyed-serialized-operations'
 import { mapWithConcurrencyUntilFailure as bounded } from '../../../shared/concurrency/map-with-concurrency'
 import assert from 'node:assert/strict'
 import { constants, watch, type BigIntStats, type FSWatcher } from 'node:fs'
@@ -11,7 +11,8 @@ import { privateFile } from './antigravity-history-destination'
 import { privateEntry } from '../antigravity-private-file'
 import { isAgyLoginArtifactFileName } from '../native-credential-slot'
 import { withCredentialLock } from './antigravity-profile-lock'
-import { profileAccounts } from './antigravity-profile-accounts'
+import type { profileAccounts } from './antigravity-profile-accounts'
+import { withFileTransactionLock } from '../../filesystem/file-transaction-lock'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import * as paths from './antigravity-profile-paths'
 const { profileDirectoryIdentity: identity, ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME: app } = paths
@@ -20,42 +21,51 @@ const prune = (dir: string) =>
     assert(['ENOENT', 'ENOTEMPTY', 'EEXIST', 'ENOTDIR'].includes(e.code ?? ''), e)
   })
 const options = { create: false, rejectLinks: true }
+async function hold(root: string, ...parts: string[]) {
+  const pin = await openPinnedSubdirectory(dirname(root), [basename(root), ...parts], options)
+  assert(pin)
+  return { ...pin, [Symbol.asyncDispose]: pin.close }
+}
+type Apply<T> = (file: string) => Promise<T>
+export async function accountLedger<T>(root: string, run: Apply<T>, write = false) {
+  const [locks, key] = [join(root, '.locks'), await identity(root)]
+  await paths.privateDirectory(locks, write)
+  await using pin = await hold(root, '.locks')
+  const [dir, parent] = [pin.dirPath, await identity(`${pin.dirPath}/.`)]
+  const checkParent = async () => {
+    await pin.assertStillContained()
+    assert((await identity(root)) === key && (await identity(locks)) === parent)
+  }
+  const [lock, apply] = [join(dir, 'accounts'), () => run(join(dir, 'signed-out.json'))]
+  await checkParent()
+  return await (write ? withFileTransactionLock(lock, apply, { checkParent }) : apply())
+}
 export const retries = new Map<string, Map<string, string>>()
-const stamp = (e: BigIntStats) => [e.dev, e.ino, e.mtimeNs, e.ctimeNs].join('-')
+const stamp = (e?: BigIntStats) => (e ? [e.dev, e.ino, e.mtimeNs, e.ctimeNs].join('-') : '')
 type Prepare = () => Promise<void>
 export async function scrub(data: string, name: string, key: string, prepare?: Prepare) {
   const root = paths.antigravityProfilesRoot(data)
-  const dir = join(root, name)
-  const device = (await privateEntry(root))!.dev
-  const slots = basename(antigravitySessionSlotsRoot(dir))
+  const [dir, device] = [join(root, name), (await privateEntry(root))!.dev]
+  const [slots, observed] = [basename(antigravitySessionSlotsRoot(dir)), new Map<string, string>()]
   const cache = retries.get(name) ?? new Map<string, string>()
   retries.set(name, cache)
-  const hold = async (parts: string[]) => {
-    const pin = await openPinnedSubdirectory(data, [basename(root), ...parts], options)
-    assert(pin)
-    return { ...pin, [Symbol.asyncDispose]: pin.close }
-  }
   type Pin = Awaited<ReturnType<typeof hold>>
   let verifying = false
   async function visit(parent: Pin, ...parts: string[]): Promise<void> {
-    const kind = parts.at(-1)!
+    const [kind, depth, staging] = [parts.at(-1)!, parts.length, '.orca-credential-switch']
     const [path, local] = [join(parent.dirPath, kind), join(root, ...parts)]
-    const slot = parts.length === 3 && parts[1] === slots
-    const login = slot || (parts.length === 2 && kind !== slots)
-    const e = await privateEntry(path)
-    if (!e || (slot && e.isFile())) {
+    const [slot, e] = [depth === 3 && parts[1] === slots, await privateEntry(path)]
+    const login = slot || (depth === 2 && kind !== slots)
+    void (verifying && depth > 1 && observed.set(local, stamp(e)))
+    const cached = !verifying && login && cache.get(local) === stamp(e)
+    const child = cached && (await privateEntry(join(path, 'cache')))
+    const clean = cached && (!child || cache.get(join(local, 'cache')) === stamp(child))
+    if (!e || (slot && e.isFile()) || clean) {
       return
     }
-    const staging = '.orca-credential-switch'
     const nested = login ? ['cache', staging] : kind === staging ? ['archive'] : []
-    const listing = parts.length === 1 || (parts.length === 2 && kind === slots)
-    if (!verifying && login && cache.get(local) === stamp(e)) {
-      const child = await privateEntry(join(path, 'cache'))
-      if (!child || cache.get(join(local, 'cache')) === stamp(child)) {
-        return
-      }
-    }
-    await using pin = await hold(parts)
+    const listing = depth === 1 || (depth === 2 && kind === slots)
+    await using pin = await hold(root, ...parts)
     const base = pin.dirPath
     const check = async () => {
       assert.equal(await identity(dir), key)
@@ -64,9 +74,8 @@ export async function scrub(data: string, name: string, key: string, prepare?: P
       assert(held.dev === e.dev && held.ino === e.ino && held.dev === device)
       return stamp(held)
     }
-    const start = await check()
-    const verify = verifying && !listing
-    const entries = parts.length === 1 ? [slots, app] : verify ? nested : await readdir(base)
+    const [start, verify] = [await check(), verifying && !listing]
+    const entries = depth === 1 ? [slots, app] : verify ? nested : await readdir(base)
     const artifact = (file: string) =>
       !login && kind === 'cache'
         ? file === 'acp-auth-state.json'
@@ -74,22 +83,19 @@ export async function scrub(data: string, name: string, key: string, prepare?: P
           /^mcp_oauth_tokens\.json(?:\.\d+\.[0-9a-f]{16}\.tmp)?$/.test(file) ||
           (!login && /^antigravity-oauth-token(?:-unified)?\./.test(file))
     const remove = async (file: string) => {
-      const target = join(base, file)
-      const generation = await check()
+      const [target, generation] = [join(base, file), await check()]
       if (process.platform !== 'linux') {
         const before = (await privateFile(target)) ?? assert.fail()
-        const handle = await open(target, constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0))
-        let after
-        try {
+        const truncate = async () => {
+          await using handle = await open(target, constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0))
           assert.deepEqual(await handle.stat({ bigint: true }), before)
           await check()
           assert.deepEqual(await privateFile(target), before)
           assert.equal(await check(), generation)
           await handle.truncate(0)
-          after = await handle.stat({ bigint: true })
-        } finally {
-          await handle.close()
+          return await handle.stat({ bigint: true })
         }
+        const after = await truncate()
         await check()
         assert.deepEqual(await privateFile(target), after)
       }
@@ -112,9 +118,8 @@ export async function scrub(data: string, name: string, key: string, prepare?: P
       const left = await readdir(base)
       const keep = left.includes('brain') || left.includes('conversations')
       if (login && !keep && (slot || !(await privateEntry(join(parent.dirPath, slots))))) {
-        const link = join(base, 'plugin_bin')
+        const [link, own] = [join(base, 'plugin_bin'), join(dir, app, 'plugin_bin')]
         const entry = await privateEntry(link)
-        const own = join(dir, app, 'plugin_bin')
         await check()
         const raw = slot && entry?.isSymbolicLink() && (await readlink(link))
         if (raw === own && !raw.split(/[\\/]/).includes('..')) {
@@ -129,31 +134,33 @@ export async function scrub(data: string, name: string, key: string, prepare?: P
       assert(!(await readdir(base)).some(artifact) && before === (await check()))
       cache.set(local, before)
     }
-    await (parts.length > 1 && parent.assertStillContained().then(() => prune(path)))
+    await (depth > 1 && parent.assertStillContained().then(() => prune(path)))
   }
-  await using pin = await hold([])
+  await using pin = await hold(root)
   const clean = async () => {
     await visit(pin, name)
-    verifying = true
     retries.delete(name)
+    verifying = true
     await visit(pin, name)
   }
   await (prepare ? withCredentialLock(dir, () => prepare().then(clean)) : clean())
   const path = join(pin.dirPath, name)
   assert.equal(await identity(path), key)
-  await pin.assertStillContained()
-  await prune(path)
+  await pin.assertStillContained().then(() => prune(path))
+  for (const [path, key] of observed) {
+    assert.equal(stamp(await privateEntry(path)), key)
+  }
 }
 export function skipAbsent(e: unknown, parent?: string) {
-  void (parent && indexes.get(dirname(dirname(parent)))?.dirty.add(parent))
+  void (parent && retiredIndexes.get(dirname(dirname(parent)))?.dirty.add(parent))
   const skip = isDefinitiveAbsence(e) || e instanceof paths.AntigravityProfilePathError
   assert(skip, e instanceof Error ? e : String(e))
 }
-const queues = new Map<string, Promise<void>>()
-const indexes = new Map<string, ReturnType<typeof historyIndex>>()
-function historyIndex() {
-  const dirty = new Set<string>()
-  const bySlot = new Map<string, Set<string>>()
+export const retiredIndexes = new Map<string, ReturnType<typeof historyIndex>>()
+function historyIndex({ root, load }: Store) {
+  const waiters = new Set<() => boolean>()
+  const active = () => assert(waiters.values().some((alive) => alive()))
+  const [dirty, bySlot] = [new Set<string>(), new Map<string, Set<string>>()]
   type Parent = { key: string; slots: string[]; watcher?: FSWatcher }
   const byProfile = new Map<string, Parent>()
   let retry = 0
@@ -165,93 +172,88 @@ function historyIndex() {
       void (group.delete(path) && !group.size && bySlot.delete(slot))
     })
     byProfile.delete(path)
-    dirty.delete(path)
   }
-  async function refresh(path: string) {
-    const profile = dirname(path)
+  async function refresh(path: string): Promise<void> {
+    dirty.delete(path)
+    const [dir, old] = [dirname(path), byProfile.get(path)]
     const item: Parent = { key: '', slots: [] }
     try {
-      await paths.privateDirectory(profile, false)
+      await paths.privateDirectory(dir, false)
       const entry = await privateEntry(path)
       await (entry && paths.privateDirectory(path, false))
-      item.key = stamp(entry ?? (await privateEntry(profile))!)
-      const old = byProfile.get(path)
+      item.key = stamp(entry ?? (await privateEntry(dir)))
       if (old?.key === item.key && (old.watcher || Date.now() < retry)) {
-        return void (old.watcher && dirty.delete(path))
+        return void (!old.watcher && dirty.add(path))
       }
-      drop(path)
-      const invalidate = () => dirty.add(path)
-      const failed = () => {
+      const fail = () => {
         retry = Date.now() + 30000
         item.watcher?.close()
         item.watcher = undefined
-        invalidate()
+        dirty.add(path)
       }
       try {
-        const opts = { persistent: false }
-        if (Date.now() >= retry) {
-          item.watcher = watch(entry ? path : profile, opts, invalidate).on('error', failed)
-        }
+        const mark = () => (inFlight.clear(), dirty.add(path))
+        const start = () => watch(entry ? path : dir, { persistent: false }, mark).on('error', fail)
+        item.watcher = Date.now() >= retry ? start() : undefined
       } catch {
-        failed()
+        fail()
       }
-      void (!item.watcher && invalidate())
+      void (!item.watcher && dirty.add(path))
+      if (!entry && (await privateEntry(path))) {
+        return await (item.watcher?.close(), refresh(path))
+      }
       item.slots = entry ? await readdir(path) : []
+      active()
+      drop(path)
       byProfile.set(path, item)
       item.slots.forEach((slot) => bySlot.set(slot, (bySlot.get(slot) ?? new Set()).add(path)))
     } catch (e) {
       item.watcher?.close()
+      skipAbsent(e, path)
       drop(path)
-      dirty.add(path)
-      skipAbsent(e)
     }
   }
-  return { dirty, bySlot, byProfile, drop, refresh, gen: '', waiters: new Set<() => void>() }
+  let [gen, tail] = ['', Promise.resolve(false)]
+  const inFlight = new InFlightPromiseDedupe<boolean>(0)
+  async function run() {
+    const live = await load()
+    active()
+    const next = live && stamp(await privateEntry(root)) + live.revision
+    if (live && next && gen !== next) {
+      const valid = (id: string) => paths.isValidAntigravityAccountId(id) && !live.byId.has(id)
+      const parent = (id: string) => antigravitySessionSlotsRoot(join(root, id))
+      const parents = new Set((await readdir(root)).filter(valid).map(parent))
+      byProfile.forEach((_, path) => !parents.has(path) && drop(path))
+      dirty.forEach((path) => !parents.has(path) && dirty.delete(path))
+      parents.forEach((path) => !byProfile.get(path)?.watcher && dirty.add(path))
+      gen = next
+    }
+    await (live && bounded([...dirty], 32, (path) => (active(), refresh(path))))
+    return !!live
+  }
+  const work = () => inFlight.run(root, () => (tail = tail.then(run, run)))
+  return { dirty, bySlot, work, waiters, inFlight }
 }
 type Cancel = (() => void) | AbortSignal
-export async function retiredSlots(data: string, chat: string, cancel?: Cancel) {
-  const { root, load } = profileAccounts(data)
-  const index = indexes.get(root) ?? historyIndex()
-  indexes.set(root, index)
-  const { waiters, dirty, bySlot, byProfile, drop, refresh } = index
-  const controller = new AbortController()
-  const signal = typeof cancel === 'function' ? controller.signal : cancel
-  const check = () => {
+type Store = ReturnType<typeof profileAccounts>
+export async function retiredSlots(store: Store, chat: string, cancel?: Cancel) {
+  const index = retiredIndexes.get(store.root) ?? historyIndex(store)
+  retiredIndexes.set(store.root, index)
+  const signal = typeof cancel === 'function' ? undefined : cancel
+  const check = () => (typeof cancel === 'function' ? cancel() : cancel?.throwIfAborted())
+  const alive = () => {
     try {
-      void (typeof cancel === 'function' && cancel())
-    } catch (e) {
-      controller.abort(e)
-    }
-    void (signal?.aborted && waiters.delete(check))
-  }
-  waiters.add(check)
-  const active = () => (waiters.forEach((fn) => fn()), assert(waiters.size))
-  const run = async () => {
-    active()
-    const live = await load()
-    if (!live) {
-      return []
-    }
-    const gen = stamp((await privateEntry(root))!) + live.revision
-    if (gen !== index.gen) {
-      const valid = (id: string) => paths.isValidAntigravityAccountId(id) && !live.byId.has(id)
-      const names = (await readdir(root)).filter(valid)
-      const parents = new Set(names.map((id) => antigravitySessionSlotsRoot(join(root, id))))
-      byProfile.forEach((_, path) => !parents.has(path) && drop(path))
-      dirty.clear()
-      parents.forEach((path) => dirty.add(path))
-    }
-    try {
-      await bounded([...dirty], 32, (path) => (active(), refresh(path)))
-      active()
-      index.gen = gen
-      return [...(bySlot.get(chat) ?? [])]
-    } catch (e) {
-      byProfile.forEach((_, path) => drop(path))
-      index.gen = ''
-      throw e
+      return (check(), true)
+    } catch {
+      return (index.waiters.delete(alive), false)
     }
   }
-  const work = serialize(queues, root, run)
-  return waitForPromiseWithSignal(work, signal).finally(() => waiters.delete(check))
+  index.waiters.add(alive)
+  try {
+    const ready = await waitForPromiseWithSignal(index.work(), signal)
+    return ready ? [...(index.bySlot.get(chat) ?? [])] : []
+  } finally {
+    index.waiters.delete(alive)
+    check()
+  }
 }

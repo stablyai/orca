@@ -1,3 +1,4 @@
+import { profileAccounts } from './antigravity-profile-accounts'
 import { privateEntry } from '../antigravity-private-file'
 import { retiredSlots, skipAbsent } from './agy-profile-retirement'
 import { isNativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
@@ -137,7 +138,7 @@ export async function profileHistorySource(
   const hit = (await find(profile)) ?? (await find(data))
   const chat = basename(previousSlot)
   const scan = managed && isNativeChatScratchFolderName(chat)
-  for (const parent of scan ? await retiredSlots(data, chat, cancel) : []) {
+  for (const parent of scan ? await retiredSlots(profileAccounts(data), chat, cancel) : []) {
     assertCurrent?.()
     const slot = join(parent, chat)
     try {
