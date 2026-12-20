@@ -72,6 +72,7 @@ export type SidebarFeedView = {
 
 /** The catalog the feed does not carry: every host's repos (repo.list), groups and projects. */
 export type SidebarFeedCatalog = {
+  hasProjectGroupMembership?: boolean
   repos: readonly Repo[]
   projectGroups: readonly ProjectGroup[]
   projectGrouping: ProjectSectionModel
@@ -224,7 +225,11 @@ export function planSidebarFeedRows(
     visibleHostIdSet,
     defaultHostId,
     hideWorkspacesFromOtherDevices: view.filters.hideWorkspacesFromOtherDevices,
-    pairedDeviceIdsByEnvironment
+    pairedDeviceIdsByEnvironment,
+    projectFilter:
+      catalog.hasProjectGroupMembership === false
+        ? undefined
+        : { repos, filterRepoIds: effectiveFilters.filterRepoIds, hiddenProjects }
   })
   const visibleFolderWorkspaces = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
   const { visibleProjectGroups } = folderScope

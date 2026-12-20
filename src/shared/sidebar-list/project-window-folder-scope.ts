@@ -7,6 +7,10 @@ import { filterFolderWorkspacesFromOtherDevices } from '../workspace-view/worksp
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 import type { Worktree } from '../worktree/types'
 import {
+  filterFolderWorkspacesForSelectedRepos,
+  type FolderProjectFilter
+} from './folders/folder-workspace-project-filter'
+import {
   filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts
 } from './hosts/host-filtering'
@@ -71,6 +75,7 @@ export function resolveFeedFolderScope(args: {
   readonly defaultHostId: ExecutionHostId
   readonly hideWorkspacesFromOtherDevices: boolean
   readonly pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
+  readonly projectFilter?: FolderProjectFilter
 }): {
   readonly visibleFolderWorkspaces: readonly FolderWorkspace[]
   readonly visibleProjectGroups: readonly ProjectGroup[]
@@ -95,11 +100,20 @@ export function resolveFeedFolderScope(args: {
         args.visibleHostIdSet,
         args.defaultHostId
       )
+  const deviceVisible =
+    !isTabScope && args.hideWorkspacesFromOtherDevices
+      ? filterFolderWorkspacesFromOtherDevices(hostVisible, args.pairedDeviceIdsByEnvironment)
+      : hostVisible
   return {
     visibleFolderWorkspaces:
-      !isTabScope && args.hideWorkspacesFromOtherDevices
-        ? filterFolderWorkspacesFromOtherDevices(hostVisible, args.pairedDeviceIdsByEnvironment)
-        : hostVisible,
+      !args.projectWindowScope && args.projectFilter
+        ? filterFolderWorkspacesForSelectedRepos(deviceVisible, {
+            ...args.projectFilter,
+            projectGroups: args.projectGroups,
+            visibleHostIds: args.visibleHostIdSet,
+            defaultHostId: args.defaultHostId
+          })
+        : deviceVisible,
     visibleProjectGroups: args.projectWindowScope
       ? scoped.scopedProjectGroups
       : filterProjectGroupsForVisibleHosts(

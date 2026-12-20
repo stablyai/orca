@@ -1,3 +1,4 @@
+import { projectFilterForFolderReveal } from '@/components/sidebar/worktree-list/controls/project-filter-reveal'
 import { useAppStore } from '@/store/index'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
@@ -129,11 +130,24 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   if (opts?.showWorkspaceList) {
     state.setSidebarBody('workspaces')
   }
-  if (opts?.revealInSidebar !== false) {
-    state.revealWorktreeInSidebar(workspaceKey, {
-      executionHostId: folderWorkspaceHostId,
-      ...(opts?.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {})
-    })
+  const current = useAppStore.getState()
+  if (opts?.revealInSidebar !== false && current.sidebarBody !== 'agents') {
+    const next = projectFilterForFolderReveal(
+      current,
+      folderWorkspace.projectGroupId,
+      folderWorkspaceHostId
+    )
+    // A passive activation must not reset a project selection.
+    const adjust = opts?.clearSidebarFilters ?? opts?.navigationIntent === 'user-open'
+    if (!next || adjust) {
+      if (next) {
+        current.setFilterRepoIds(next)
+      }
+      current.revealWorktreeInSidebar(workspaceKey, {
+        executionHostId: folderWorkspaceHostId,
+        ...(opts?.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {})
+      })
+    }
   }
 
   if (opts?.providesInitialSurface !== true && !opts?.backendStartupTerminalSpawned) {

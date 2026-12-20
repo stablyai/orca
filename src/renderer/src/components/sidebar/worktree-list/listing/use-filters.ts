@@ -1,6 +1,11 @@
 import { useCallback } from 'react'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStore } from '@/store'
+import { projectGroupIdFromRepoId } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  projectFilterForFolderReveal,
+  revealRepoInProjectFilter
+} from '../controls/project-filter-reveal'
 import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
 import { useSidebarListFilters } from './use-sidebar-list-filters'
 import type { AppState } from '@/store/types'
@@ -49,9 +54,19 @@ type RevealContext = {
 
 /** Require every shared filter key to provide a reveal action so new filters cannot omit recovery. */
 const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContext) => void> = {
-  filterRepoIds: ({ state, worktree }) => {
-    if (!worktree.id.startsWith('folder:') && !state.filterRepoIds.includes(worktree.repoId)) {
-      state.setFilterRepoIds([...state.filterRepoIds, worktree.repoId])
+  filterRepoIds: ({ state, worktree, targetHostId }) => {
+    if (parseWorkspaceKey(worktree.id)?.type !== 'folder') {
+      revealRepoInProjectFilter(state, worktree.repoId)
+      return
+    }
+    const next = projectFilterForFolderReveal(
+      state,
+      projectGroupIdFromRepoId(worktree.repoId),
+      targetHostId,
+      { revealHost: true }
+    )
+    if (next) {
+      state.setFilterRepoIds(next)
     }
   },
   visibleHostIds: ({ state, targetHostId }) => {
