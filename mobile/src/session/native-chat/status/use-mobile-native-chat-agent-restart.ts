@@ -77,6 +77,8 @@ export function useMobileNativeChatAgentRestart(args: {
   const [phase, setPhase] = useState<MobileNativeChatAgentRestartPhase>({ kind: 'idle' })
   // Only the newest request on this terminal may report back.
   const operationRef = useRef(0)
+  // The history prompt of the newest attempt whose outcome is still open; one prompt waits at most.
+  const heldPromptUndoRef = useRef<(() => void) | undefined>(undefined)
   // A new exit drops the last failure; a restart in flight rides through its own stop; a new terminal starts clean.
   const [seen, setSeen] = useState({ exited, terminal })
   if (seen.exited !== exited || seen.terminal !== terminal) {
@@ -103,6 +105,9 @@ export function useMobileNativeChatAgentRestart(args: {
   const restart = useCallback(
     (mode: PaneAgentRestartMode, prepare?: MobileNativeChatAgentRestartPrepare) => {
       const operation = ++operationRef.current
+      // A new attempt replaces the last one's history prompt, so the agent that comes back gets one.
+      heldPromptUndoRef.current?.()
+      heldPromptUndoRef.current = undefined
       const report = (next: MobileNativeChatAgentRestartPhase): void => {
         if (operationRef.current === operation) {
           setPhase(next)
@@ -137,6 +142,12 @@ export function useMobileNativeChatAgentRestart(args: {
       )
       // A newer action or another terminal takes over while the history loads; this one then commits nothing.
       let undo: (() => void) | void = undefined
+      const takeBack = (): void => {
+        undo?.()
+        if (heldPromptUndoRef.current === undo) {
+          heldPromptUndoRef.current = undefined
+        }
+      }
       void (prepare ? prepare().catch(() => null) : Promise.resolve(() => {}))
         .then((commit) => {
           if (operationRef.current !== operation) {
@@ -148,6 +159,7 @@ export function useMobileNativeChatAgentRestart(args: {
             return null
           }
           undo = commit()
+          heldPromptUndoRef.current = undo ?? undefined
           return nativeChatTerminalAgentRestart.request(
             client,
             { terminal, mode, agent, sessionId: target, transcriptPath: null },
@@ -164,7 +176,7 @@ export function useMobileNativeChatAgentRestart(args: {
             : { ok: false as const, reason: 'failed' as const }
           if (!result.ok) {
             // A refused restart takes back what it queued; the prompt would reach whichever agent comes next.
-            undo?.()
+            takeBack()
             reportReply(failed(result.reason))
           }
         })
@@ -179,7 +191,7 @@ export function useMobileNativeChatAgentRestart(args: {
             }
             return
           }
-          undo?.()
+          takeBack()
           reportReply(failed('failed'))
         })
     },
@@ -196,6 +208,9 @@ export function useMobileNativeChatAgentRestart(args: {
         readNow()
         return
       }
+      // Its prompt must not wait for whichever agent comes next.
+      heldPromptUndoRef.current?.()
+      heldPromptUndoRef.current = undefined
       setPhase({
         kind: 'failed',
         mode: phase.mode,
