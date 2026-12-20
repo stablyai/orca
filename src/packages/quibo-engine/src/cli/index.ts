@@ -1,12 +1,20 @@
 import { parseArgs } from 'node:util'
 import { EngineError } from '../contracts'
+import { budgetCommands } from './budget-commands'
 import type { Command } from './command'
 import { machineCommands } from './machine-commands'
+import { memberCommands } from './member-commands'
 import { printable } from './output'
 import { setupCommands } from './setup-commands'
 import { ticketCommands } from './ticket-commands'
 
-const COMMANDS: Command[] = [...setupCommands, ...ticketCommands, ...machineCommands]
+const COMMANDS: Command[] = [
+  ...setupCommands,
+  ...ticketCommands,
+  ...machineCommands,
+  ...memberCommands,
+  ...budgetCommands
+]
 
 const HELP = [
   'quibo-engine <command>',

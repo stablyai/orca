@@ -46,7 +46,17 @@ it('offers no way to approve and returns no secrets', async () => {
       comments: (id) => engine.tickets.comments(agent, id),
       history: (id) => engine.tickets.history(agent, id)
     },
-    members: { projects: () => engine.members.projects(agent) },
+    members: {
+      projects: () => engine.members.projects(agent),
+      list: () => engine.members.list(agent),
+      add: (name, role) => engine.members.add(agent, name, role),
+      setRole: (id, role) => engine.members.setRole(agent, id, role),
+      remove: (id) => engine.members.remove(agent, id)
+    },
+    budget: {
+      list: () => engine.budget.list(agent),
+      set: (budget) => engine.budget.set(agent, budget)
+    },
     workflows: { list: () => engine.workflows.list(agent) },
     dispatcher: { launch: (id) => engine.dispatcher.launch(agent, id) }
   }
@@ -59,6 +69,12 @@ it('offers no way to approve and returns no secrets', async () => {
     JSON.stringify((await mcp.callTool({ name, arguments: args })).content)
 
   expect((await mcp.listTools()).tools.map((tool) => tool.name).sort()).toEqual([
+    'budget_set',
+    'budgets_list',
+    'member_add',
+    'member_remove',
+    'member_set_role',
+    'members_list',
     'projects_list',
     'ticket_create',
     'ticket_launch',
@@ -66,6 +82,20 @@ it('offers no way to approve and returns no secrets', async () => {
     'tickets_list',
     'workflows_list'
   ])
+
+  // An agent driving an owner's machine must not widen its own reach.
+  for (const [name, args] of [
+    ['member_add', { name: 'Mallory', role: 'owner' }],
+    ['member_set_role', { memberId: owner.id, role: 'viewer' }],
+    ['member_remove', { memberId: owner.id }],
+    ['budget_set', { scope: 'global', limit: 1e9 }]
+  ] as const) {
+    expect(await call(name, args)).toContain('Tool failed: forbidden')
+  }
+  await expect(engine.members.createLogin(agent, owner.id)).rejects.toMatchObject({
+    code: 'forbidden'
+  })
+  expect(await engine.members.list(person)).toHaveLength(1)
 
   const token = `qbm_${'a'.repeat(43)}`
   const created = await mcp.callTool({

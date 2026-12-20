@@ -52,8 +52,9 @@ export function requireCreate(actor: Actor): void {
 }
 
 export function requireManager(actor: Actor): void {
-  // An agent inherits a person's role but must not be able to widen it.
-  if (actor.kind === 'agent' || (actor.role !== 'owner' && actor.role !== 'admin')) {
+  const manager = actor.role === 'owner' || actor.role === 'admin'
+  // Agents and the machines that run them inherit a person's role but must not widen it.
+  if (!manager || (actor.kind !== 'person' && actor.kind !== 'engine')) {
     forbid('Only an owner or admin can manage members and projects')
   }
 }

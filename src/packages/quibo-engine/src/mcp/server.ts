@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { EngineError, type EngineClient, type Ticket } from '../contracts'
+import { EngineError, ROLES, type EngineClient, type Ticket } from '../contracts'
 import { scrubText } from './redaction'
 
 export type McpAuditEntry = {
@@ -19,7 +19,8 @@ export type McpServerOptions = {
 /** Only the operations the tools call. */
 export type McpEngine = {
   tickets: Pick<EngineClient['tickets'], 'list' | 'get' | 'create' | 'comments' | 'history'>
-  members: Pick<EngineClient['members'], 'projects'>
+  members: Pick<EngineClient['members'], 'projects' | 'list' | 'add' | 'setRole' | 'remove'>
+  budget: Pick<EngineClient['budget'], 'list' | 'set'>
   workflows: Pick<EngineClient['workflows'], 'list'>
   dispatcher: Pick<EngineClient['dispatcher'], 'launch'>
 }
@@ -59,8 +60,8 @@ const detail = (ticket: Ticket) => ({
 })
 
 /**
- * The tools are an allowlist: nothing here approves, decides, cancels or manages machines,
- * members, budgets or workflows.
+ * The tools are an allowlist: nothing here approves, decides, cancels or manages machines or
+ * workflows. Member and budget changes are the service's to allow: it refuses agent tokens.
  */
 export function createMcpServer(client: McpEngine, options: McpServerOptions = {}): McpServer {
   const server = new McpServer({ name: 'quibo-engine', version: '1.0.0' })
@@ -201,6 +202,63 @@ export function createMcpServer(client: McpEngine, options: McpServerOptions = {
       const ticket = await client.tickets.get(ticketId)
       return { data: summary(ticket), project: ticket.projectId }
     }
+  )
+
+  tool('members_list', 'read', 'List organisation members and their roles.', {}, async () => ({
+    data: (await client.members.list()).map(({ id, name, role }) => ({ id, name, role }))
+  }))
+
+  const personOnly = 'Only a person who is an owner or admin may; others are refused.'
+
+  tool(
+    'member_add',
+    'action',
+    `Add a member. ${personOnly}`,
+    { name: z.string().min(1).max(200), role: z.enum(ROLES) },
+    async ({ name, role }) => ({ data: await client.members.add(name, role) })
+  )
+
+  tool(
+    'member_set_role',
+    'action',
+    `Change a member's role. ${personOnly}`,
+    { memberId: id, role: z.enum(ROLES) },
+    async ({ memberId, role }) => ({ data: await client.members.setRole(memberId, role) })
+  )
+
+  tool(
+    'member_remove',
+    'action',
+    `Remove a member. ${personOnly}`,
+    { memberId: id },
+    async ({ memberId }) => {
+      await client.members.remove(memberId)
+      return { data: { removed: memberId } }
+    }
+  )
+
+  tool('budgets_list', 'read', 'List budgets and what was spent against each.', {}, async () => ({
+    data: await client.budget.list()
+  }))
+
+  tool(
+    'budget_set',
+    'action',
+    `Set a budget. ${personOnly}`,
+    {
+      scope: z.enum(['global', 'project', 'machine', 'ticket']),
+      scopeId: id.optional(),
+      limit: z.number().min(0),
+      tiers: z.array(z.number().positive()).max(20).default([])
+    },
+    async ({ scope, scopeId, limit: amount, tiers }) => ({
+      // The service rejects a scope and id that do not belong together.
+      data: await client.budget.set({
+        scope: scope === 'global' ? { kind: scope, id: null } : { kind: scope, id: scopeId ?? '' },
+        tiers,
+        limit: amount
+      })
+    })
   )
 
   return server
