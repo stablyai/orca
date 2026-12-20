@@ -106,8 +106,10 @@ export const CARD_ACTIVITY_PARTS = {
       />
     </Suspense>
   )),
-  Tags: part([], (_props, _children, { worktree }) =>
-    worktree.tags?.length ? <WorktreeCardTagChips tags={worktree.tags} /> : null
+  Tags: part(['inline'], (props, _children, { worktree }) =>
+    worktree.tags?.length ? (
+      <WorktreeCardTagChips tags={worktree.tags} inline={props.inline === true} />
+    ) : null
   ),
   ChildToggle: part(['inline', 'hasHoverDetails'], (props, _children, card) => (
     <WorktreeLineageToggle
