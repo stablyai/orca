@@ -68,7 +68,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('organisation definitions', () => {
     for (let i = 0; i < 2; i += 1) {
       temps.push(await createTemporaryDatabase())
     }
-    const [first, second] = temps as [TemporaryDatabase, TemporaryDatabase]
+    const [first, second] = temps
     await first.db.query(
       `ALTER DATABASE ${new URL(first.dsn).pathname.slice(1)} OWNER TO ${orgOwner}`
     )

@@ -39,6 +39,10 @@ type DefinitionRow = {
   updated_at: Date
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 /** Null when the file opens frontmatter that agent tools could not read. */
 function frontmatter(content: string): Record<string, unknown> | null {
   const source = content.replace(/^\uFEFF/, '')
@@ -51,9 +55,7 @@ function frontmatter(content: string): Record<string, unknown> | null {
   }
   try {
     const meta: unknown = parseYaml(match[1], { logLevel: 'error' }) ?? {}
-    return typeof meta === 'object' && meta !== null && !Array.isArray(meta)
-      ? (meta as Record<string, unknown>)
-      : null
+    return isRecord(meta) ? meta : null
   } catch {
     return null
   }
