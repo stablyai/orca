@@ -249,8 +249,12 @@ export function usePRFileSectionLoader(args: {
   const toggleSection = useCallback(
     (index: number) => {
       const shouldLoadAfterExpand = sectionsRef.current[index]?.collapsed ?? false
-      // An already loaded section starts no load, so a mark would wait for a later passive one.
-      if (shouldLoadAfterExpand && !loadedIndicesRef.current.has(index)) {
+      // A loaded or loading section starts no load, so a mark would wait for a later passive one.
+      if (
+        shouldLoadAfterExpand &&
+        !loadedIndicesRef.current.has(index) &&
+        !loadingIndicesRef.current.has(index)
+      ) {
         wakeIndicesRef.current.add(index)
       } else {
         wakeIndicesRef.current.delete(index)
@@ -264,7 +268,7 @@ export function usePRFileSectionLoader(args: {
         window.requestAnimationFrame(() => loadSection(index))
       }
     },
-    [loadSection, loadedIndicesRef, wakeIndicesRef, sectionsRef, setSections]
+    [loadSection, loadedIndicesRef, loadingIndicesRef, wakeIndicesRef, sectionsRef, setSections]
   )
 
   const setAllSectionsCollapsed = useCallback(
@@ -274,7 +278,11 @@ export function usePRFileSectionLoader(args: {
         collapsed
           ? []
           : sectionsRef.current.flatMap((section, index) =>
-              section.collapsed && !loadedIndicesRef.current.has(index) ? [index] : []
+              section.collapsed &&
+              !loadedIndicesRef.current.has(index) &&
+              !loadingIndicesRef.current.has(index)
+                ? [index]
+                : []
             )
       )
       setSections((prev) => prev.map((section) => ({ ...section, collapsed })))
@@ -284,7 +292,7 @@ export function usePRFileSectionLoader(args: {
         })
       }
     },
-    [loadSection, loadedIndicesRef, wakeIndicesRef, sectionsRef, setSections]
+    [loadSection, loadedIndicesRef, loadingIndicesRef, wakeIndicesRef, sectionsRef, setSections]
   )
 
   return { loadSection, retrySection, toggleSection, setAllSectionsCollapsed }

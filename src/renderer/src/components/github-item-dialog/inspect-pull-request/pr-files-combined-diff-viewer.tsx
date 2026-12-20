@@ -180,8 +180,12 @@ function PRFilesCombinedDiffSections({
 
   const toggleSection = useCallback(
     (index: number) => {
-      // An already loaded section starts no load, so a mark would wait for a later passive one.
-      if (sectionsRef.current[index]?.collapsed && !loadedIndicesRef.current.has(index)) {
+      // A loaded or loading section starts no load, so a mark would wait for a later passive one.
+      if (
+        sectionsRef.current[index]?.collapsed &&
+        !loadedIndicesRef.current.has(index) &&
+        !loadingIndicesRef.current.has(index)
+      ) {
         wakeIndicesRef.current.add(index)
       } else {
         wakeIndicesRef.current.delete(index)
@@ -203,7 +207,11 @@ function PRFilesCombinedDiffSections({
         collapsed
           ? []
           : sectionsRef.current.flatMap((section, index) =>
-              section.collapsed && !loadedIndicesRef.current.has(index) ? [index] : []
+              section.collapsed &&
+              !loadedIndicesRef.current.has(index) &&
+              !loadingIndicesRef.current.has(index)
+                ? [index]
+                : []
             )
       )
       setAllPRFilesCombinedDiffSectionsCollapsed({
