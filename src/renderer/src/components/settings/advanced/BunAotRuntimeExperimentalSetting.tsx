@@ -98,22 +98,28 @@ export function BunAotRuntimeExperimentalSetting({
       if (current.killSwitched) {
         return
       }
+      const persistManualOptIn =
+        settings.experimentalBunAotRuntime === true || current.enrolledByRollout !== true
       if (current.state === 'ready' || current.bundled) {
         const next = current.disabledAfterFailure ? await runtimeApi.install() : current
         setStatus(next)
         if (next.state !== 'ready' || next.killSwitched) {
           return
         }
-        await updateSettings({
-          experimentalBunAotRuntime: true,
-          experimentalBunAotRuntimeOptOut: false
-        })
+        if (persistManualOptIn) {
+          await updateSettings({
+            experimentalBunAotRuntime: true,
+            experimentalBunAotRuntimeOptOut: false
+          })
+        } else if (settings.experimentalBunAotRuntimeOptOut === true) {
+          await updateSettings({ experimentalBunAotRuntimeOptOut: false })
+        }
         if (!activeInSession) {
           setDialogMode('enable')
           setDialogOpen(true)
         }
       } else {
-        void startDownload(true)
+        void startDownload(persistManualOptIn)
       }
       return
     }
@@ -204,9 +210,11 @@ export function BunAotRuntimeExperimentalSetting({
                 {t('settings.experimental.bunAotRuntime.active', 'Active in this session.')}
               </p>
             ) : null}
-            {(killSwitched || disabledAfterFailure) &&
-            settings.experimentalBunAotRuntimeOptOut !== true &&
-            (settings.experimentalBunAotRuntime === true || status?.enrolledByRollout === true) ? (
+            {settings.experimentalBunAotRuntimeOptOut !== true &&
+            (killSwitched ||
+              (disabledAfterFailure &&
+                (settings.experimentalBunAotRuntime === true ||
+                  status?.enrolledByRollout === true))) ? (
               <div className="pt-1">
                 <Button
                   size="sm"

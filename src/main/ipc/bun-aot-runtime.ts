@@ -169,11 +169,11 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
     state.unsubscribeEarlyPolicy = null
     const userDataPath = app.getPath('userData')
     const appVersion = app.getVersion()
-    const isEnabled = (): boolean =>
+    const isRolloutEnabled = (): boolean =>
       process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] !== '1' &&
-      !state.disabledAfterFailure &&
       evaluateStoreBunAotRollout(store, getActiveBunAotRolloutPolicy(userDataPath, appVersion))
         .enabled
+    const isEnabled = (): boolean => !state.disabledAfterFailure && isRolloutEnabled()
     const policyChannel = releaseAssetPolicyChannelForAppVersion(appVersion) ?? undefined
     const isExplicitOptOut = (): boolean =>
       store.getSettings().experimentalBunAotRuntimeOptOut === true
@@ -195,6 +195,7 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
       disabledAfterFailure: state.disabledAfterFailure,
       initialFallbackCount: state.earlyFallbackCount,
       isEnabled,
+      isRolloutEnabled,
       isExplicitOptOut,
       manager,
       onAutoDisabled: (reason) => {

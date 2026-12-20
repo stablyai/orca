@@ -62,6 +62,8 @@ export function createBunAotRuntimeLifecycleController(options: {
   appVersion: string
   resourcesPath?: string
   isEnabled: () => boolean
+  /** Eligibility ignoring the current version's local failure breaker (used to keep/prestage newer versions). */
+  isRolloutEnabled?: () => boolean
   isExplicitOptOut?: () => boolean
   manager: BunAotRuntimeManager
   bundled?: boolean
@@ -137,6 +139,8 @@ export function createBunAotRuntimeLifecycleController(options: {
     unrefTimer(selfHealTimer)
   }
 
+  const isRolloutEnabled = (): boolean => options.isRolloutEnabled?.() ?? options.isEnabled()
+
   const prestageForUpdate = async (rawNextVersion: string): Promise<void> => {
     const nextVersion = normalizeTagToVersion(rawNextVersion.trim())
     const currentChannel = releaseAssetPolicyChannelForAppVersion(options.appVersion)
@@ -144,13 +148,12 @@ export function createBunAotRuntimeLifecycleController(options: {
     if (
       disposed ||
       options.bundled ||
-      circuitBreakerTripped ||
       !nextVersion ||
       !isValidAppVersion(nextVersion) ||
       nextVersion === normalizeTagToVersion(options.appVersion) ||
       currentChannel === null ||
       nextChannel !== currentChannel ||
-      !options.isEnabled() ||
+      !isRolloutEnabled() ||
       process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1'
     ) {
       return
@@ -183,7 +186,7 @@ export function createBunAotRuntimeLifecycleController(options: {
     }
     const authorizeNextVersionCli = (): Promise<void> =>
       enqueueMarkerOp(async () => {
-        if (controller.signal.aborted || disposed || !options.isEnabled()) {
+        if (controller.signal.aborted || disposed || !isRolloutEnabled()) {
           return
         }
         await syncBunAotCliMarker({
@@ -201,7 +204,7 @@ export function createBunAotRuntimeLifecycleController(options: {
       if (
         controller.signal.aborted ||
         disposed ||
-        !options.isEnabled() ||
+        !isRolloutEnabled() ||
         nextDisabled ||
         bundledUsable
       ) {
@@ -211,7 +214,7 @@ export function createBunAotRuntimeLifecycleController(options: {
         await authorizeNextVersionCli()
         return
       }
-      if (controller.signal.aborted || disposed || !options.isEnabled()) {
+      if (controller.signal.aborted || disposed || !isRolloutEnabled()) {
         return
       }
       const url = bunAotRuntimeDownloadUrl(nextVersion, target.platform, target.arch)
@@ -241,16 +244,17 @@ export function createBunAotRuntimeLifecycleController(options: {
       return
     }
     const enabled = options.isEnabled()
+    const rolloutEnabled = isRolloutEnabled()
     const normalizedAppVersion = normalizeTagToVersion(options.appVersion)
-    // Preserve the active session's binary even if rollout narrowed between prepare and lifecycle init.
-    const keepActiveDir = enabled || binaryPresent || circuitBreakerTripped
+    // Preserve the active session's binary; failure markers live in a separate directory so opt-out reclaims binaries.
+    const keepActiveDir = enabled || binaryPresent
     const pruneChannel = options.isExplicitOptOut?.()
       ? undefined
       : (releaseAssetPolicyChannelForAppVersion(options.appVersion) ?? undefined)
     void pruneBunAotRuntimes({
       userDataPath: options.userDataPath,
       keepVersions: keepActiveDir ? new Set([normalizedAppVersion]) : new Set(),
-      keepNewerThanVersion: enabled && !options.bundled ? normalizedAppVersion : undefined,
+      keepNewerThanVersion: rolloutEnabled && !options.bundled ? normalizedAppVersion : undefined,
       pruneTempFiles: true,
       pruneChannel
     })
