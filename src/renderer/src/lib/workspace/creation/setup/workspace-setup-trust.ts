@@ -17,6 +17,7 @@ import type { SetupDecision } from '../../../../../../shared/worktree/create-typ
 import type { ApprovedSetupHashes } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
 import { ensureHooksApproved } from '../../../../runtime/repo-hooks/ensure-hooks-confirmed'
 import { settleComposerSubmit } from '../composer-submit-cancellation'
+import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { SetupHooksCreateSource } from '../../../../../../shared/worktree/setup-hooks-create-source'
 
 export async function confirmWorkspaceSetupDecision<T extends SetupDecision | undefined>(
@@ -27,7 +28,8 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
   isCancelled: () => boolean,
   signal?: AbortSignal,
   createSource?: SetupHooksCreateSource,
-  context: 'workspace' | 'vm' = 'workspace'
+  context: 'workspace' | 'vm' = 'workspace',
+  preinspectedHooks?: OrcaHooks | null
 ): Promise<
   | ({ setupDecision: T | 'skip' | 'run'; trustDecision?: 'run' | 'skip' } & ApprovedSetupHashes)
   | 'cancelled'
@@ -45,7 +47,9 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
       isCancelled,
       signal,
       createSource,
-      context
+      context,
+      undefined,
+      preinspectedHooks
     ),
     isCancelled
   )
@@ -68,7 +72,10 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
     // Leave issue commands to their own inspection and consent check.
     return { setupDecision: hashes.length ? decision : 'skip' }
   }
-  if (trustDecision !== 'run' || approvedContentHash === undefined) {
+  if (
+    trustDecision !== 'run' ||
+    (approvedContentHash === undefined && !approvedContentHashes?.length)
+  ) {
     return {
       setupDecision:
         trustDecision === 'skip'
@@ -84,7 +91,7 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
   return {
     setupDecision: decision,
     trustDecision,
-    approvedSetupHash: approvedContentHash,
+    ...(approvedContentHash !== undefined ? { approvedSetupHash: approvedContentHash } : {}),
     ...(approvedSetupHashes.length > 0 ? { approvedSetupHashes } : {})
   }
 }
