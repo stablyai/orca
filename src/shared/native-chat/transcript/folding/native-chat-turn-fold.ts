@@ -51,6 +51,8 @@ export type NativeChatTurnFoldRow = {
   endsAnswer: boolean
   /** An advisor card can land mid-run, so it marks only a reply drawn right before it that no work followed. */
   endsWordsReply: boolean
+  /** Worker mail resumes the turn; whether it also ends the completed reply before it is decided in the fold from that reply's `replyEnd`. */
+  mailAfterReply: boolean
   /** The row puts a question to the person, who answers from the words that led up to it. */
   asks: boolean
   /** How an agent's spoken reply ends; a row draws its tool calls after its words, so `work` means work followed them. */
@@ -163,10 +165,13 @@ function deriveTurnFoldRow(
             (block.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION ||
               block.presentation === AGENT_SESSION_GOAL_CHECK_PRESENTATION))
       ),
+    failedHook: message.blocks.some(isFailedHookBlock),
+    /** An advisor card can land mid-run, so it marks only a reply drawn right before it that no work followed. */
     endsWordsReply: message.blocks.some(
       (block) => block.type === 'text' && block.presentation === NATIVE_CHAT_ADVISOR_PRESENTATION
     ),
-    failedHook: message.blocks.some(isFailedHookBlock),
+    mailAfterReply:
+      message.role === 'user' && message.from !== undefined && content.tools.length === 0,
     asks: hasNativeChatAskCall(message.blocks)
   }
   const speaks =
@@ -246,7 +251,11 @@ export function nativeChatTurnAnswerRows(
     if (
       answer !== undefined &&
       (row.endsAnswer ||
-        (row.endsWordsReply && previous === answer && rows[answer]?.replyEnd === 'words'))
+        // An advisor card or worker mail that lands right after a words reply ends that reply;
+        // mail over unfinished work keeps the turn open for the resumed answer.
+        ((row.endsWordsReply || row.mailAfterReply) &&
+          previous === answer &&
+          rows[answer]?.replyEnd === 'words'))
     ) {
       retainReply(answer)
       latest.delete(row.turnKey)
