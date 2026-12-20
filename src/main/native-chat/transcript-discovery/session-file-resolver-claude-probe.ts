@@ -1,6 +1,9 @@
-import { lstat, readdir } from 'node:fs/promises'
+import { lstat, readdir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { encodeClaudeProjectPaths } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
+import {
+  claudeProjectBuckets,
+  encodeClaudeProjectPaths
+} from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { isMissingTranscriptPathError } from '../../ai-vault/discovery/session-path-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 
@@ -40,21 +43,35 @@ async function isEntry(
   }
 }
 
+async function claudeLaunchCwdBuckets(cwd: string): Promise<Set<string>> {
+  const buckets = claudeProjectBuckets(cwd)
+  const resolved = await realpath(cwd).catch(() => null)
+  for (const bucket of resolved ? claudeProjectBuckets(resolved) : []) {
+    buckets.add(bucket)
+  }
+  return buckets
+}
+
 /**
  * Claude writes `<projects>/<encoded cwd>/<id>.jsonl` and nothing deeper is a session transcript,
- * so probe the cwd bucket, then each bucket once, and stop at the first file.
+ * so probe the cwd's buckets, then (unless cwdBucketOnly) each bucket once, and stop at the first file.
  */
 export async function findClaudeSessionFile(
   projectsDir: string,
   sessionId: string,
-  options: ProbeOptions & { cwd?: string }
+  options: ProbeOptions & { cwd?: string; cwdBucketOnly?: boolean }
 ): Promise<string | null> {
   if (!isSafeClaudeSessionId(sessionId)) {
     return null
   }
   const fileName = `${sessionId}.jsonl`
-  // Encode the cwd as given, like Claude does; a hint that can't name a bucket (too long) only falls back.
-  const preferred = options.cwd?.trim() ? encodeClaudeProjectPaths(options.cwd) : []
+  // A launch probe checks only the cwd's own buckets (given and resolved), as Claude's --session-id check does; other lookups fall back to every bucket.
+  let preferred: Iterable<string> = []
+  if (options.cwd?.trim()) {
+    preferred = options.cwdBucketOnly
+      ? await claudeLaunchCwdBuckets(options.cwd)
+      : encodeClaudeProjectPaths(options.cwd)
+  }
   const hintOptions = { ...options, hint: true }
   for (const bucket of preferred) {
     const bucketDir = join(projectsDir, bucket)
@@ -64,6 +81,9 @@ export async function findClaudeSessionFile(
     ) {
       return join(bucketDir, fileName)
     }
+  }
+  if (options.cwdBucketOnly) {
+    return null
   }
 
   options.signal?.throwIfAborted()
