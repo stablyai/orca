@@ -193,4 +193,29 @@ describe('rich markdown soft breaks', () => {
       vi.useRealTimers()
     }
   })
+
+  it('drops a held composition when the document is replaced underneath it', () => {
+    vi.useFakeTimers()
+    try {
+      withEditor('alpha one\nbeta two\n', (editor) => {
+        editor.commands.setTextSelection(positionAfter(editor, 'alpha one\n'))
+        const text = editor.view.dom.querySelector('p')?.firstChild
+        if (!text) {
+          throw new Error('expected the paragraph text node')
+        }
+        editor.view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+        text.nodeValue = 'alpha one \u304bbeta two'
+        readBack(editor, { node: text, offset: 11 })
+
+        // A reload while the IME is still composing: the same words, now on one line.
+        editor.commands.setContent('alpha one beta two', { contentType: 'markdown' })
+        editor.commands.setTextSelection(positionAfter(editor, 'beta'))
+        editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+        vi.advanceTimersByTime(1)
+        expect(editor.state.doc.firstChild?.textContent).toBe('alpha one beta two')
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

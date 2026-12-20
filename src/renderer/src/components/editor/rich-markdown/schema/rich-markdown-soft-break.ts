@@ -5,7 +5,7 @@ import {
   type ParseOptions,
   type Schema
 } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import {
   applyRestores,
@@ -40,6 +40,31 @@ export class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
     const held = this.composition
     this.composition = null
     return held
+  }
+
+  /** Forgets the held composition when a change reaches outside the text it was taken from. */
+  releaseIfStale(transaction: Transaction): void {
+    const held = this.composition
+    if (!held) {
+      return
+    }
+    // Why: a reload or a programmatic edit can replace the paragraph while the IME is still composing, and the
+    // held offsets would then point into text the composition never touched.
+    const stale = transaction.mapping.maps.some((map, index) => {
+      const doc = transaction.docs[index]
+      if (held.pos > doc.content.size) {
+        return true
+      }
+      const end = doc.resolve(held.pos).end()
+      let outside = false
+      map.forEach((from, to) => {
+        outside ||= from < held.pos || to > end
+      })
+      return outside
+    })
+    if (stale) {
+      this.composition = null
+    }
   }
 
   parse(dom: Node, options: DomChangeParseOptions = {}): ProseMirrorNode {
@@ -194,6 +219,15 @@ export const RichMarkdownSoftBreak = Extension.create({
     return [
       new Plugin({
         key: new PluginKey('richMarkdownSoftBreak'),
+        state: {
+          init: () => null,
+          apply(transaction) {
+            if (transaction.docChanged) {
+              domParser.releaseIfStale(transaction)
+            }
+            return null
+          }
+        },
         props: {
           domParser,
           // Paste falls back to domParser, and pasted HTML must keep collapsing its formatting whitespace.
