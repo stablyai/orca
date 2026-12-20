@@ -42,9 +42,8 @@ import {
 } from './remote-server-overlay-drafts'
 import type { RemoteServerLayoutTransport } from './remote-server-layout-types'
 import type { RemoteServerUpstreamSession } from './remote-server-upstream-session'
+import { executeRemoteOwnershipCommand } from './remote-ownership-split-rollback'
 import { fileBaseName } from '../files/file-paths'
-
-const APPLY_SEQ_WAIT_TIMEOUT_MS = 5_000
 
 export function hasRemoteClientCapability(snapshot: RuntimeHostStatusSnapshot): boolean {
   if (snapshot.retired || snapshot.verification === 'blocked') {
@@ -259,40 +258,15 @@ export async function applyRemoteOwnershipCommand(
   if (!serverCommand) {
     return { ok: false, code: 'workspace_not_found' }
   }
-  const workspaceKey = getWorktreeIdFromHostIdentity(ws)
-  const releaseHold = session.fanout.holdWorkspace(workspaceKey)
-  let holdReleased = false
-  try {
-    // Ownership commits persist desktop window claims after reply, so the server must save first.
-    const reply = await transport.applyLayout(session.environmentId, serverCommand, {
-      durable: true
-    })
-    if (!reply) {
-      return { ok: false, code: 'group_set_changed' }
-    }
-    if (!reply.ok) {
-      return reply
-    }
-    if (reply.frameSeq !== undefined) {
-      const reached = await session.waitForSeq(reply.frameSeq, APPLY_SEQ_WAIT_TIMEOUT_MS)
-      if (!reached) {
-        return { ok: false, code: 'group_set_changed' }
-      }
-    }
-    const desktopResult = translateServerResultForDesktop(session.cache, workspaceKey, reply.result)
-    const updatedLayout = session.cache.desktopLayout(workspaceKey)?.layout
-    if (commit(desktopResult, updatedLayout)) {
-      holdReleased = true
-      releaseHold(false)
-      session.fanout.publishOwnerChange([ws])
-      return tagUpstreamReplyFrameSeq({ ...reply, result: desktopResult })
-    }
-    return { ok: false, code: 'group_set_changed' }
-  } finally {
-    if (!holdReleased) {
-      releaseHold(true)
-    }
-  }
+  return executeRemoteOwnershipCommand({
+    session,
+    transport,
+    ws,
+    command,
+    serverCommand,
+    translateResult: translateServerResultForDesktop,
+    commit
+  })
 }
 
 /** Forward an ownership-validated group command directly to a pure-client paired server. */

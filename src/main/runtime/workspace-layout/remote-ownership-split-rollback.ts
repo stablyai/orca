@@ -1,0 +1,139 @@
+import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type {
+  LayoutApplyReply,
+  LayoutCommand,
+  LayoutCommandResult
+} from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+import { getWorktreeIdFromHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import { tagUpstreamReplyFrameSeq } from '../terminal/surface/workspace-layout-stream-hydration'
+import type { GroupLayoutCommand } from '../window-ownership/window-group-commit'
+import type { RemoteServerLayoutCache } from './remote-server-layout-cache'
+import type { RemoteServerLayoutTransport } from './remote-server-layout-types'
+import type { RemoteServerUpstreamSession } from './remote-server-upstream-session'
+
+const APPLY_SEQ_WAIT_TIMEOUT_MS = 5_000
+
+export type RemoteSplitRollback = {
+  readonly workspace: string
+  readonly toGroupId: string
+  readonly tabId: string
+  readonly index: number
+}
+
+/** Capture pre-split strip coordinates so a failed paired-server pop-out can undo its durable split. */
+export function captureRemoteSplitRollback(
+  cache: RemoteServerLayoutCache,
+  workspaceKey: string,
+  desktopCommand: GroupLayoutCommand,
+  serverCommand: LayoutCommand
+): RemoteSplitRollback | null {
+  if (desktopCommand.type !== 'splitGroup' || serverCommand.type !== 'splitGroup') {
+    return null
+  }
+  const preLayout = cache.desktopLayout(workspaceKey)?.layout
+  const origin = preLayout?.groups.find((group) => group.id === serverCommand.besideGroupId)
+  const index = origin?.tabOrder.indexOf(desktopCommand.tabId) ?? -1
+  if (!origin || index < 0) {
+    return null
+  }
+  return {
+    workspace: serverCommand.workspace,
+    toGroupId: serverCommand.besideGroupId,
+    tabId: serverCommand.tabId,
+    index
+  }
+}
+
+export async function rollbackRemoteSplitGroup(
+  environmentId: string,
+  transport: RemoteServerLayoutTransport,
+  rollback: RemoteSplitRollback | null,
+  createdGroupId: string | undefined
+): Promise<void> {
+  if (!rollback || !createdGroupId || createdGroupId === rollback.toGroupId) {
+    return
+  }
+  try {
+    await transport.applyLayout(
+      environmentId,
+      {
+        type: 'moveTabs',
+        workspace: rollback.workspace,
+        toGroupId: rollback.toGroupId,
+        moves: [{ tabId: rollback.tabId, index: rollback.index }]
+      },
+      { durable: true }
+    )
+  } catch {
+    // Transport may already be closed; best-effort rollback must not throw.
+  }
+}
+
+export async function executeRemoteOwnershipCommand(args: {
+  readonly session: RemoteServerUpstreamSession
+  readonly transport: RemoteServerLayoutTransport
+  readonly ws: WorkspaceIdentity
+  readonly command: GroupLayoutCommand
+  readonly serverCommand: LayoutCommand
+  readonly translateResult: (
+    cache: RemoteServerLayoutCache,
+    workspaceKey: string,
+    result: LayoutCommandResult
+  ) => LayoutCommandResult
+  readonly commit: (result: LayoutCommandResult, workspace: WorkspaceLayout | undefined) => boolean
+}): Promise<LayoutApplyReply> {
+  const { session, transport, ws, command, serverCommand, translateResult, commit } = args
+  const workspaceKey = getWorktreeIdFromHostIdentity(ws)
+  const splitRollback = captureRemoteSplitRollback(
+    session.cache,
+    workspaceKey,
+    command,
+    serverCommand
+  )
+  const releaseHold = session.fanout.holdWorkspace(workspaceKey)
+  let holdReleased = false
+  try {
+    // Ownership commits persist desktop window claims after reply, so the server must save first.
+    const reply = await transport.applyLayout(session.environmentId, serverCommand, {
+      durable: true
+    })
+    if (!reply) {
+      return { ok: false, code: 'group_set_changed' }
+    }
+    if (!reply.ok) {
+      return reply
+    }
+    if (reply.frameSeq !== undefined) {
+      const reached = await session.waitForSeq(reply.frameSeq, APPLY_SEQ_WAIT_TIMEOUT_MS)
+      if (!reached) {
+        await rollbackRemoteSplitGroup(
+          session.environmentId,
+          transport,
+          splitRollback,
+          reply.result.groupId
+        )
+        return { ok: false, code: 'group_set_changed' }
+      }
+    }
+    const desktopResult = translateResult(session.cache, workspaceKey, reply.result)
+    const updatedLayout = session.cache.desktopLayout(workspaceKey)?.layout
+    if (commit(desktopResult, updatedLayout)) {
+      holdReleased = true
+      releaseHold(false)
+      session.fanout.publishOwnerChange([ws])
+      return tagUpstreamReplyFrameSeq({ ...reply, result: desktopResult })
+    }
+    await rollbackRemoteSplitGroup(
+      session.environmentId,
+      transport,
+      splitRollback,
+      reply.result.groupId
+    )
+    return { ok: false, code: 'group_set_changed' }
+  } finally {
+    if (!holdReleased) {
+      releaseHold(true)
+    }
+  }
+}

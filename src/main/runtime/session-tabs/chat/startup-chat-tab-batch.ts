@@ -133,10 +133,26 @@ export function buildPartitionChatTabBatches(
         leafIds: [],
         ...(initialGroupIds ? { groupIds: initialGroupIds } : {})
       },
-      nextCommand: (workspace, activeGroupId) =>
-        eligible && !eligible()
-          ? null
-          : chatTabLayoutCommand(workspace, activeGroupId, worktreeId, change),
+      nextCommand: (workspace, activeGroupId) => {
+        if (eligible && !eligible()) {
+          return null
+        }
+        const ownerVisibility =
+          'open' in change && routing.ownerPlacementVisibilityFor
+            ? routing.ownerPlacementVisibilityFor({
+                type: 'openAgentSessionTab',
+                workspace: worktreeId,
+                sessionId: change.open.sessionId,
+                agent: change.open.agent,
+                tabId: change.open.tabId
+              })
+            : undefined
+        const effectiveActiveGroupId =
+          activeGroupId && ownerVisibility?.group && !ownerVisibility.group(activeGroupId)
+            ? undefined
+            : activeGroupId
+        return chatTabLayoutCommand(workspace, effectiveActiveGroupId, worktreeId, change)
+      },
       admitClose: (session, command) => {
         const tab = session.unifiedTabs?.[worktreeId]?.find(
           (candidate) => candidate.id === command.tabIds[0]
