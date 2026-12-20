@@ -1,6 +1,7 @@
 import type { ApprovalService } from './approvals'
 import type { BudgetService } from './budget'
 import type { ClaimService } from './claims'
+import type { DoctorSettingsService } from './doctor'
 import type { GoalService } from './goals'
 import type { Dispatcher, Recovery } from './lifecycle'
 import type { MachineService } from './machines'
@@ -28,6 +29,7 @@ export type EngineOperations = {
   workflows: Remote<Omit<WorkflowService, 'eligibility'>>
   approvals: Remote<ApprovalService>
   budget: Remote<BudgetService>
+  doctor: Remote<DoctorSettingsService>
   goals: Remote<GoalService>
   dispatcher: Remote<Pick<Dispatcher, 'launch' | 'waitingToSync'>>
   recovery: Remote<Pick<Recovery, 'cancel' | 'remove'>>
@@ -43,6 +45,8 @@ export type EngineClient = EngineOperations & {
   connect: () => Promise<void>
   close: () => void
   state: () => ConnectionState
+  /** The engine's own words while the state is `update-required`. */
+  problem: () => string | null
   /** Asked each time: turning Run agents on changes what a token may do. */
   actor: () => Promise<Actor>
   onState: (listener: (state: ConnectionState) => void) => () => void
