@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useReducer, useRef } from 'react'
+import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
@@ -62,6 +62,7 @@ export function useBotGroupTranscript(
   const hostId = group?.hostId
   const cacheKey = roomCacheKey(hostId, groupId, threadId)
   const [data, apply] = useReducer(reduceBotGroupTranscript, cacheKey, readCachedTranscript)
+  const [refreshed, setRefreshed] = useState<string | null>(null)
   const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
   const sameRoom = data !== null && data.group.id === groupId && data.group.hostId === hostId
   const active =
@@ -91,6 +92,7 @@ export function useBotGroupTranscript(
     let request = 0
     const read = () => {
       const current = ++request
+      setRefreshed(null)
       void readBotGroupTranscript(
         readRoom,
         roomData(),
@@ -100,6 +102,7 @@ export function useBotGroupTranscript(
         .then((page) => {
           if (!closed && request === current) {
             apply({ kind: 'recent', page })
+            setRefreshed(cacheKey)
             setError(null)
           }
         })
@@ -117,10 +120,11 @@ export function useBotGroupTranscript(
     )
     return () => {
       closed = true
+      setRefreshed(null)
       earlier.current = null
       stopListening()
     }
-  }, [apply, groupId, hostId, threadId, isVisible, setError])
+  }, [apply, cacheKey, groupId, hostId, threadId, isVisible, setError])
   const loadEarlier = () => earlier.current?.(active)
-  return { data, apply, loadEarlier }
+  return { data, apply, loadEarlier, readCurrent: isVisible && !!active && refreshed === cacheKey }
 }

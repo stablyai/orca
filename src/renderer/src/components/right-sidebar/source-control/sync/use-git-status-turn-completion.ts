@@ -63,7 +63,7 @@ export function useGitStatusTurnCompletion(
       }
       const feed = target ? getStructuredAgentSessionTurnCompletionFeed(target) : null
       const stopFeed = feed?.subscribe((edge) => {
-        if (edge.type !== 'completion' || !isWindowVisible()) {
+        if (edge.type !== 'completion' || edge.completion.botRepliesOnly || !isWindowVisible()) {
           return
         }
         const { scope, sessionId } = edge.completion

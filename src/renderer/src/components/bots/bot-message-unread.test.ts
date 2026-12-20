@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
-import { chatUnreadCount, readReplies, receiveReplies } from './bot-message-unread'
+import { chatUnreadCount, readReplies, readRoomReplies, receiveReplies } from './bot-message-unread'
 
 function reply(sequence: number, botReplyCount: number): AgentSessionTurnCompletion {
   return {
@@ -45,4 +45,37 @@ it('does not resurrect a reply when the view arrived before completion', () => {
     journalCursor: { epoch: 'new', sequence: 1 }
   })!
   expect(chatUnreadCount(reset)).toBe(1)
+})
+
+it('retires a rewound context only on a current read and ignores late reads and completions', () => {
+  const old = receiveReplies(undefined, 'row', undefined, reply(7, 2))!
+  const cursor = { epoch: 'second', sequence: 1 }
+  expect(readReplies(old, cursor)).toBe(old)
+  const reset = readReplies(old, cursor, true)
+  expect(chatUnreadCount(reset)).toBe(0)
+  const next = receiveReplies(reset, 'row', undefined, {
+    ...reply(2, 3),
+    journalCursor: { ...cursor, sequence: 2 }
+  })!
+  expect(readReplies(next, { epoch: 'first', sequence: 10 }, true)).toBe(next)
+  expect(receiveReplies(next, 'row', undefined, reply(9, 2))).toBe(next)
+  expect(chatUnreadCount(next)).toBe(3)
+})
+
+it('requires both the observed member cursor and the loaded room turn', () => {
+  const first = receiveReplies(undefined, 'row', 'room', reply(7, 2))!
+  const both = receiveReplies(first, 'row', 'room', reply(12, 3))!
+  const cursor = { epoch: 'first', sequence: 7 }
+  const reset = readRoomReplies(both, { epoch: 'new', sequence: 20 }, new Set())
+  const unseen = receiveReplies(reset, 'row', 'room', {
+    ...reply(15, 1),
+    journalCursor: { epoch: 'new', sequence: 15 }
+  })!
+  expect(chatUnreadCount(unseen)).toBe(1)
+  const shown = new Set(['turn-7', 'turn-12'])
+  expect(chatUnreadCount(readRoomReplies(both, cursor, shown))).toBe(3)
+  expect(
+    chatUnreadCount(readRoomReplies(both, { ...cursor, sequence: 12 }, new Set(['turn-7'])))
+  ).toBe(3)
+  expect(chatUnreadCount(readRoomReplies(both, { ...cursor, sequence: 12 }, shown))).toBe(0)
 })

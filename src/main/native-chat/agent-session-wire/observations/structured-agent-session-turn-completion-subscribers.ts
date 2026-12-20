@@ -1,7 +1,10 @@
 // Keyed subscriber registry for the turn-completion feed: session-scoped listeners never hear unrelated chats.
 
 import type { ChatStateReader } from './chat-turn-running'
-import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
+import type {
+  AgentSessionTurnCompletion,
+  AgentSessionTurnCompletionEvent
+} from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type {
   AgentSessionAttentionEdge,
   StructuredAttentionState
@@ -18,6 +21,7 @@ export type StructuredAgentSessionTurnCompletionSubscriber = {
   emit: (event: AgentSessionTurnCompletionEvent) => void
   /** Older clients misread prompt arms, so delivery requires opt-in. */
   includePrompts?: boolean
+  includeBotReplies?: boolean
   /** Also hears an end live work holds, when it ends, and not again when it is announced. */
   includeHeld?: boolean
   /** In-process reconciliation on restore and prompt removal. */
@@ -130,6 +134,22 @@ export class TurnCompletionSubscriberRegistry {
       } catch {
         // One subscriber's bookkeeping cannot cost another its close.
       }
+    }
+  }
+
+  broadcastCompletion(
+    completion: AgentSessionTurnCompletion,
+    audience: TurnCompletionAudience,
+    heard?: Set<string>
+  ): void {
+    this.broadcast({ type: 'completion', completion }, audience, heard)
+    // A surviving prompt replaces the alert, but cannot replace a reply already in the journal.
+    if (audience === 'legacy' && completion.botReplyCount && !completion.quiet) {
+      this.broadcast(
+        { type: 'completion', completion: { ...completion, botRepliesOnly: true } },
+        'bot-replies',
+        heard
+      )
     }
   }
 

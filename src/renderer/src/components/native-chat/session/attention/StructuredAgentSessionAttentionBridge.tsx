@@ -117,7 +117,14 @@ function StructuredAgentSessionOwnedAttention({
       ) {
         return
       }
-      readBotChat(executionHost ?? LOCAL_EXECUTION_HOST_ID, read.sessionId, read.observedCursor)
+      const snapshot = findStructuredAgentSessionReadOwner(read.sessionId, target)?.getSnapshot()
+      readBotChat(
+        executionHost ?? LOCAL_EXECUTION_HOST_ID,
+        read.sessionId,
+        read.observedCursor,
+        snapshot?.current === true && snapshot.state.cursor?.epoch === read.observedCursor.epoch
+      )
+
       advanceReadFrontier(readFrontier, read)
       if (read.intent === 'explicit') {
         advanceReadFrontier(explicitFrontier, read)

@@ -78,7 +78,7 @@ export function subscribeStructuredAgentSessionTurnCompletions(
     target,
     'agentSession.subscribeTurnCompletions',
     // An older host ignores this and sends completions only: it raises no prompt alert, as before.
-    { includePrompts: true },
+    { includePrompts: true, includeBotReplies: true },
     onEvent,
     onError,
     onClose

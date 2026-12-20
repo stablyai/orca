@@ -2,12 +2,21 @@ import { useSyncExternalStore } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
-import { chatUnreadCount, readReplies, receiveReplies, type ChatUnread } from './bot-message-unread'
+import { withBotStorageLock } from './bot-storage-lock'
+import {
+  chatUnreadCount,
+  readReplies,
+  readRoomReplies,
+  receiveReplies,
+  type ChatUnread
+} from './bot-message-unread'
 
 // One key per host/chat keeps windows from overwriting other chats. No transcript text is stored.
 const prefix = 'orca.bot-unread.v1:'
 const keyOf = (host: string, session: string) => prefix + JSON.stringify([host, session])
 const chats = new Map<string, ChatUnread>()
+const frontiers = new Map<string, AgentJournalCursor>()
+const unsaved = new Set<string>()
 const totals = new Map<string, number>()
 const roomTotals = new Map<string, number>()
 const roomKey = (row: string, room: string) => JSON.stringify([row, room])
@@ -41,16 +50,14 @@ function update(key: string, next: ChatUnread | undefined): void {
   }
 }
 
-function restore(key: string, raw: string | null): void {
-  if (!key.startsWith(prefix)) {
-    return
-  }
+function decode(raw: string | null): ChatUnread | undefined {
   try {
     const value: ChatUnread | null = raw ? JSON.parse(raw) : null
     if (
       value &&
       (typeof value.row !== 'string' ||
         typeof value.epoch !== 'string' ||
+        (value.retired !== undefined && !Array.isArray(value.retired)) ||
         !Number.isSafeInteger(value.through) ||
         !Number.isSafeInteger(value.last) ||
         !Array.isArray(value.pending) ||
@@ -63,9 +70,10 @@ function restore(key: string, raw: string | null): void {
     ) {
       return
     }
-    update(key, value ?? undefined)
+    return value ?? undefined
   } catch {
     // A malformed local cache cannot block the sidebar.
+    return undefined
   }
 }
 
@@ -77,12 +85,12 @@ function load(): void {
   try {
     for (const key of Object.keys(window.localStorage)) {
       if (key.startsWith(prefix)) {
-        restore(key, window.localStorage.getItem(key))
+        update(key, decode(window.localStorage.getItem(key)))
       }
     }
     window.addEventListener('storage', (event) => {
       if (event.key?.startsWith(prefix)) {
-        restore(event.key, window.localStorage.getItem(event.key))
+        update(event.key, decode(window.localStorage.getItem(event.key)))
       }
     })
   } catch {
@@ -90,16 +98,34 @@ function load(): void {
   }
 }
 
-function save(key: string, next: ChatUnread | undefined): void {
-  if (!next || chats.get(key) === next) {
+// The owner and a sidebar in another window may both edit this chat before either storage event.
+function editChat(key: string, edit: (chat?: ChatUnread) => ChatUnread | undefined): void {
+  const commit = () => {
+    let current = chats.get(key)
+    try {
+      if (!unsaved.has(key)) {
+        current = decode(window.localStorage.getItem(key)) ?? current
+      }
+    } catch {
+      // Use the in-memory record when access to storage is restricted.
+    }
+    const next = edit(current)
+    if (next && next !== current) {
+      try {
+        window.localStorage.setItem(key, JSON.stringify(next))
+        unsaved.delete(key)
+      } catch {
+        unsaved.add(key)
+      }
+    }
+    update(key, next)
+    return next !== current
+  }
+  if (typeof navigator === 'undefined' || (!navigator.locks && typeof indexedDB === 'undefined')) {
+    commit()
     return
   }
-  update(key, next)
-  try {
-    window.localStorage.setItem(key, JSON.stringify(next))
-  } catch {
-    // Keep session counts when persistent storage is full.
-  }
+  void withBotStorageLock(key, commit).catch(() => update(key, edit(chats.get(key))))
 }
 
 export function recordBotReplies(
@@ -111,23 +137,65 @@ export function recordBotReplies(
 ): void {
   load()
   const key = keyOf(host, completion.sessionId)
-  save(key, receiveReplies(chats.get(key), row, room, completion, viewed))
+  editChat(key, (chat) => {
+    const prior = room ? undefined : frontiers.get(key)
+    const epoch = completion.journalCursor?.epoch
+    const seen =
+      prior &&
+      prior.epoch === epoch &&
+      (viewed?.epoch !== epoch || prior.sequence > viewed.sequence)
+        ? prior
+        : viewed
+    return receiveReplies(chat, row, room, completion, seen)
+  })
 }
 
-export function readBotChat(host: string, session: string, cursor: AgentJournalCursor): void {
+export function readBotChat(
+  host: string,
+  session: string,
+  cursor: AgentJournalCursor,
+  current = false
+): void {
   load()
   const key = keyOf(host, session)
+  const prior = frontiers.get(key)
   const chat = chats.get(key)
-  if (chat && !chat.room) {
-    save(key, readReplies(chat, cursor))
+  if (chat?.room || chat?.retired?.includes(cursor.epoch)) {
+    return
+  }
+  if (!prior || (prior.epoch === cursor.epoch ? cursor.sequence > prior.sequence : current)) {
+    frontiers.set(key, cursor)
+  }
+  if (chat && readReplies(chat, cursor, current) !== chat) {
+    editChat(key, (latest) =>
+      latest && !latest.room ? readReplies(latest, cursor, current) : latest
+    )
   }
 }
 
-export function readBotRow(row: string, room?: string): void {
+export function readBotRoomMember(
+  host: string,
+  session: string,
+  room: string,
+  cursor: AgentJournalCursor,
+  shown: ReadonlySet<string>
+): void {
+  const key = keyOf(host, session)
+  const chat = chats.get(key)
+  if (chat?.room === room && readRoomReplies(chat, cursor, shown) !== chat) {
+    editChat(key, (latest) =>
+      latest?.room === room ? readRoomReplies(latest, cursor, shown) : latest
+    )
+  }
+}
+
+export function readBotRow(row: string): void {
   load()
   for (const [key, chat] of chats) {
-    if (row === chat.row && (!room || room === chat.room)) {
-      save(key, readReplies(chat))
+    if (row === chat.row && chat.pending.length) {
+      // Mark only what this window saw, even if another reply wins the lock.
+      const cursor = { epoch: chat.epoch, sequence: chat.last }
+      editChat(key, (latest) => (latest?.row === row ? readReplies(latest, cursor) : latest))
     }
   }
 }
@@ -158,13 +226,13 @@ export function useBotTabUnread(target: BotTabTarget): boolean {
   })
 }
 
-export function useBotMessageCount(row: string, includeHidden = false): number {
+export function useBotMessageCount(row: string, room?: string): number {
   const enabled = useBotBadgesEnabled()
   return useSyncExternalStore(subscribe, () => {
-    if (!includeHidden && !enabled) {
+    if (!room && !enabled) {
       return 0
     }
     load()
-    return totals.get(row) ?? 0
+    return room ? (roomTotals.get(roomKey(row, room)) ?? 0) : (totals.get(row) ?? 0)
   })
 }

@@ -24,6 +24,7 @@ import {
 } from '@/attention/agent-attention-notification-delivery'
 import { useAppStore } from '@/store'
 import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
+import { readBotBackgroundSessionTabs } from '@/components/bots/bot-background-sessions'
 import { recordBotReplies } from '@/components/bots/bot-message-counts'
 import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
@@ -145,7 +146,12 @@ function dispatchStructuredAttention(
       const own = readBotOwnChats(matchedBot)
       const personal =
         isOwnBotHome(matchedBot, sessionId) ||
-        (own?.some((chat) => chat.paneKey === chatPaneKey(sessionId)) ?? !options?.standIn)
+        (own?.some((chat) => chat.paneKey === chatPaneKey(sessionId)) ??
+          (!options?.standIn &&
+            !readBotBackgroundSessionTabs().some(
+              (candidate) =>
+                candidate.entityId === sessionId && candidate.executionHostId === botHostId
+            )))
       if (personal) {
         recordBotReplies(
           matchedBot.hostId,
@@ -156,6 +162,9 @@ function dispatchStructuredAttention(
         )
       }
     }
+  }
+  if (edge.type === 'completion' && edge.completion.botRepliesOnly) {
+    return
   }
   // Shared bots carry placeholder false switches; the teammate's own desktop settings decide.
   if (

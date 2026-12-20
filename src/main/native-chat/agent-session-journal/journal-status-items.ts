@@ -35,7 +35,7 @@ export type JournalStatusItemSelection =
   | {
       kind: 'reply-boundaries'
       turnItemId: string
-      before: JournalStatusPosition
+      before?: JournalStatusPosition
       afterOrdinal?: number
       floor?: number
     }

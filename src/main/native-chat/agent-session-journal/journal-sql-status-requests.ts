@@ -76,6 +76,9 @@ function countBotReplies(
   commands: Pick<ReadonlySet<string>, 'has'>
 ): number {
   let count = 0
+  const boundaries = select({ kind: 'reply-boundaries', turnItemId, floor })[Symbol.iterator]()
+  let boundary: JournalStatusItem | undefined
+  let before: JournalStatusItem | undefined
   for (const { item, position } of select({ kind: 'assistant-prose', turnItemId, floor })) {
     if (isStructuredAgentSessionCommandRow(item, commands)) {
       continue
@@ -84,9 +87,30 @@ function countBotReplies(
     if (!prose.trim() || isQuietAssistantRow(item, prose)) {
       continue
     }
-    // Prose before a tool is commentary. A completed background teardown is transparent.
-    if (markerFollowsWork(select({ kind: 'tools', after: position, turnItemId }))) {
-      break
+    // Both scans descend. Work in a later wake must not hide a finished answer.
+    if (
+      markerFollowsWork(
+        select({ kind: 'tools', after: position, turnItemId, before: before?.position })
+      )
+    ) {
+      boundary ??= boundaries.next().value
+      if (!boundary || compareJournalStatusPositions(boundary.position, position) <= 0) {
+        if (!boundary) {
+          break
+        }
+        continue
+      }
+      do {
+        before = boundary
+        boundary = boundaries.next().value
+      } while (boundary && compareJournalStatusPositions(boundary.position, position) > 0)
+      if (
+        markerFollowsWork(
+          select({ kind: 'tools', after: position, turnItemId, before: before.position })
+        )
+      ) {
+        continue
+      }
     }
     count++
   }

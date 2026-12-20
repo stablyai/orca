@@ -158,20 +158,19 @@ export function* sqlJournalStatusItems(
         "root=1 AND kind='status' AND turn_item_id=?",
         `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.providerFrame.provider') END)=?`,
         `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.providerFrame.kind') END)=?`,
-        'ordinal>=?',
-        'ordinal<=?',
-        '(sequence,sequence_index,ordinal)<(?,?,?)'
+        'ordinal>=?'
       )
       params.push(
         selection.turnItemId,
         AGENT_SESSION_REPLY_BOUNDARY_FRAME.provider,
         AGENT_SESSION_REPLY_BOUNDARY_FRAME.kind,
-        turnOrdinal,
-        selection.before.ordinal,
-        selection.before.sequence,
-        selection.before.sequenceIndex,
-        selection.before.ordinal
+        turnOrdinal
       )
+      if (selection.before) {
+        const { ordinal, sequence, sequenceIndex } = selection.before
+        predicates.push('ordinal<=?', '(sequence,sequence_index,ordinal)<(?,?,?)')
+        params.push(ordinal, sequence, sequenceIndex, ordinal)
+      }
       indexedBy = 'INDEXED BY journal_items_kind'
       // Most turns carry zero or one reply boundary; start with a 1-row page.
       limit = 1

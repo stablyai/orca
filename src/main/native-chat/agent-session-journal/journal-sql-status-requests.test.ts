@@ -1,4 +1,8 @@
 import { expect, it } from 'vitest'
+import {
+  AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+  AGENT_SESSION_REPLY_BOUNDARY_TEXT
+} from '../../../shared/agent-session/journal/agent-session-reply-boundary'
 import Database from '../../sqlite/sync-database'
 import type {
   AgentJournalItemBody,
@@ -180,6 +184,27 @@ it('treats multi-block quiet markers as quiet and keeps quietAnswer across a new
       )
     ]).botReplyCount
   ).toBe(2)
+
+  const boundary: Row = {
+    ...work,
+    itemId: 'boundary',
+    body: {
+      kind: 'status',
+      text: AGENT_SESSION_REPLY_BOUNDARY_TEXT,
+      providerFrame: {
+        ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+        payload: { head: '', byteLength: 0, digest: '', truncated: false }
+      }
+    }
+  }
+  const answer = reply('answer', 't', 'Full answer.')
+  const quiet = reply('quiet', 't', 'NO_REPLY')
+  expect(run([turn('t'), answer, boundary, work, quiet])).toMatchObject({
+    lastAssistantMessage: 'Full answer.',
+    botReplyCount: 1
+  })
+  expect(run([turn('t'), answer, work, quiet]).botReplyCount).toBeUndefined()
+  expect(run([turn('t'), answer, boundary, work, reply('end', 't', 'Done.')]).botReplyCount).toBe(2)
 
   const outside = run([turn('t1'), reply('a1', 't1', 'NO_REPLY'), prompt('u2', 'Next mail')])
   expect(outside.quietAnswer).toBe(true)

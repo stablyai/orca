@@ -28,7 +28,8 @@ import { extractPinnedVirtualRange } from '@/lib/list-interaction/pinned-virtual
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
-import { BotMessageBadge } from './BotMessageBadge'
+import { useBotMessageCount } from './bot-message-counts'
+import { BotMessageBadge, unreadMessagesLabel } from './BotMessageBadge'
 import { BotAvatar } from './BotAvatar'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { openBotHomePanelFromSidebar } from './BotRow'
@@ -95,7 +96,7 @@ export function useBotPreviewFacts(
 }
 
 type Facts = ReturnType<typeof useBotPreviewFacts>[number]
-function label(fact: Facts, t: Translate): string {
+function label(fact: Facts, t: Translate, count: number): string {
   const status =
     botPreviewSignal(fact) === 'attention'
       ? t('sidebar.cardSlot.needsYou', 'Needs you')
@@ -104,9 +105,24 @@ function label(fact: Facts, t: Translate): string {
         : fact.paused
           ? t('bots.row.paused', 'Paused')
           : t('bots.row.idle', 'Idle')
-  return [fact.bot.name, status, ...(fact.unread ? [t('bots.chats.unread', 'Unread')] : [])].join(
-    ' · '
-  )
+  return [
+    fact.bot.name,
+    status,
+    ...(count
+      ? [unreadMessagesLabel(t, count)]
+      : fact.unread
+        ? [t('bots.chats.unread', 'Unread')]
+        : [])
+  ].join(' · ')
+}
+
+function PreviewButton({
+  fact,
+  ...props
+}: React.ComponentPropsWithRef<'button'> & { fact: Facts }) {
+  const t = useTranslate()
+  const count = useBotMessageCount(botSidebarEntryKey(fact.bot))
+  return <button {...props} aria-label={label(fact, t, count)} />
 }
 
 // Each face is its own target, spread apart and still under the pointer; the header around them still folds.
@@ -128,7 +144,6 @@ export function BotCollapsedPreview({
   onOpenBot: () => void
   onRenameBot: (entryKey: string) => void
 }) {
-  const t = useTranslate()
   const activeChat = useAppStore(
     useShallow((state) => {
       const tab = selectFrontTab(state)
@@ -283,9 +298,9 @@ export function BotCollapsedPreview({
                     closeDelay={120}
                     trigger={
                       <ContextMenuTrigger asChild>
-                        <button
+                        <PreviewButton
                           type="button"
-                          aria-label={label(fact, t)}
+                          fact={fact}
                           aria-current={isCurrent || undefined}
                           className={cn(
                             FACE_CLASS_NAME,
@@ -317,7 +332,7 @@ export function BotCollapsedPreview({
                           <BotAvatar bot={fact.bot} className="size-5 rounded-full text-2xs" />
                           <BotMessageBadge entryKey={botSidebarEntryKey(fact.bot)} compact />
                           {signal === 'working' ? <BotPreviewWorkingRing /> : null}
-                        </button>
+                        </PreviewButton>
                       </ContextMenuTrigger>
                     }
                   >
