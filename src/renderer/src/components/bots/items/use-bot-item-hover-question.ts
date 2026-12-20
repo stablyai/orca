@@ -62,7 +62,9 @@ export function useBotItemHoverQuestion({
   const hostOffline = useBotHostOffline(bot.hostId)
   const events = useMemo(() => [questionEventOf(item, question)], [item, question])
   const pending = useBotItemPendingComments(bot, item.uid, events)
+  const sentOnPick = useRef(false)
   const sendLatest = useLatestHandler(((text, paths = [], ...rest) => {
+    sentOnPick.current = true
     pending.send(text, paths, item.lastEventId, ...rest)
   }) satisfies Parameters<typeof useBotItemQuestionSteps>[3])
   const { steps, sent, quick } = useBotItemQuestionSteps(
@@ -74,7 +76,7 @@ export function useBotItemHoverQuestion({
     true
   )
   const [sendingPick, setSendingPick] = useState<{ step: number; label: string } | null>(null)
-  const answeredHere = useRef(false)
+  const answeredHere = useRef<string | null>(null)
   const focusNextStep = useRef(false)
   const stepsRef = useRef<HTMLDivElement | null>(null)
 
@@ -87,11 +89,11 @@ export function useBotItemHoverQuestion({
   const delivered = Boolean(askPending && !askPending.failed && askPending.eventId !== null)
 
   useEffect(() => {
-    if (answeredHere.current && delivered) {
-      answeredHere.current = false
+    if (answeredHere.current === question.eventId && delivered) {
+      answeredHere.current = null
       onClose()
     }
-  }, [delivered, onClose])
+  }, [delivered, onClose, question.eventId])
 
   const decisions = question.decisions ?? []
   const multiQuestion = decisions.length > 1
@@ -139,6 +141,7 @@ export function useBotItemHoverQuestion({
       return
     }
     if (multiQuestion && steps) {
+      sentOnPick.current = false
       const over = steps.pick(stepIndex, reply.label)
       if (over) {
         toast.error(botItemHeldAnswersLimitNotice(t, over))
@@ -148,8 +151,14 @@ export function useBotItemHoverQuestion({
         (at) => at !== stepIndex && !steps.picks[at] && !steps.skipped.includes(at)
       )
       if (!remainingOpen) {
-        answeredHere.current = true
-        setSendingPick({ step: stepIndex, label: reply.label })
+        if (sentOnPick.current) {
+          answeredHere.current = question.eventId
+          setSendingPick({ step: stepIndex, label: reply.label })
+        } else {
+          // Final pick stayed held (e.g. a composer draft names a line): open the item without
+          // discarding the draft so the user can review or send there.
+          handleOpen()
+        }
       } else if (keyboard) {
         focusNextStep.current = true
       }
@@ -162,7 +171,7 @@ export function useBotItemHoverQuestion({
       toast.error(botItemHeldAnswersLimitNotice(t, over))
       return
     }
-    answeredHere.current = true
+    answeredHere.current = question.eventId
     setSendingPick({ step: 0, label: reply.label })
   }
 

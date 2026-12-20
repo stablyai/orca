@@ -22,7 +22,14 @@ vi.mock('@/lib/bot-host-views', () => ({
 }))
 
 import type { Translate } from '@/i18n/use-translate'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '../../native-chat/drafts/native-chat-composer-draft-store'
+import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { BotItemHoverCard } from './BotItemHoverCard'
+import { BotItemRow } from './BotItemRow'
 import { botItemWaitingCard } from './bot-item-waiting-card'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 
@@ -331,6 +338,9 @@ it('shows the title and bounded descriptionSnippet on non-Needs-you cards and ad
     'Update checkout flow so retries preserve idempotency keys across reconnects and avoid duplicate charges when a worker restarts.'
   )
   expect(botItemDescriptionSnippet('word '.repeat(200)).length).toBeLessThanOrEqual(240)
+  expect(
+    botItemDescriptionSnippet(`[Guide](https://example.com/${'a'.repeat(500)}) Release notes.`)
+  ).toBe('Guide Release notes.')
 
   const parsed = BotItemSchema.parse(
     makeTestBotItem(104, {
@@ -506,6 +516,143 @@ it('matches item-view answer permissions for offline host, shared-bot teammates,
     [],
     expect.any(String),
     'e40',
+    false,
+    undefined,
+    undefined
+  )
+})
+
+it('opens the item without discarding an existing composer draft when the final multi-question pick stays held', () => {
+  const bot = makeBot()
+  const onOpen = vi.fn()
+  const onClose = vi.fn()
+  const uid = 'uid-held-draft-1'
+  const draftScope = botItemCommentDraftScope(bot, uid)
+
+  const item: BotItem = makeTestBotItem(301, {
+    uid,
+    title: 'Two-part release check with composer draft',
+    status: 'needs_you',
+    lastEventId: 'e50',
+    question: {
+      eventId: 'e50',
+      text: 'Two questions.',
+      decisions: [
+        {
+          question: 'Merge wording?',
+          replies: [
+            { label: 'Merge', recommended: true },
+            { label: 'Hold', recommended: false }
+          ]
+        },
+        {
+          question: 'Tag build?',
+          replies: [
+            { label: 'Tag', recommended: true },
+            { label: 'Wait', recommended: false }
+          ]
+        }
+      ]
+    }
+  })
+
+  render(
+    <BotItemHoverCard
+      bot={bot}
+      item={item}
+      question={item.question}
+      waitingCard={null}
+      wait={null}
+      onOpen={onOpen}
+      onClose={onClose}
+    />
+  )
+
+  act(() => {
+    updateNativeChatComposerDraft(draftScope, { text: 'Need extra detail for step 1' }, 'immediate')
+  })
+  fireEvent.click(screen.getByRole('button', { name: /^Merge/ }))
+  expect(onOpen).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: /^Tag/ }))
+
+  expect(commentOnBotItem).not.toHaveBeenCalled()
+  expect(onClose).toHaveBeenCalledTimes(1)
+  expect(onOpen).toHaveBeenCalledTimes(1)
+  expect(readNativeChatComposerDraft(draftScope).text).toBe('Need extra detail for step 1')
+  updateNativeChatComposerDraft(draftScope, { text: '' }, 'immediate')
+})
+
+it('reaches and answers hover-card options by keyboard through BotItemRow and restores focus on Escape', async () => {
+  const bot = makeBot()
+  const item: BotItem = makeTestBotItem(302, {
+    uid: 'uid-kb-row-1',
+    title: 'Approve nightly release cut',
+    status: 'needs_you',
+    lastEventId: 'e60',
+    question: {
+      eventId: 'e60',
+      text: 'Cut tonight?',
+      decisions: [
+        {
+          question: 'Cut tonight?',
+          replies: [
+            { label: 'Cut tonight', recommended: true },
+            { label: 'Skip tonight', recommended: false }
+          ]
+        }
+      ]
+    }
+  })
+
+  render(
+    <TooltipProvider>
+      <BotItemRow
+        bot={bot}
+        item={item}
+        stale={false}
+        snoozing={{ snooze: vi.fn(), pick: vi.fn(), dialog: null }}
+        unseen={false}
+        selected={false}
+        selecting={false}
+        now={NOW}
+        onSelect={vi.fn()}
+        onAction={vi.fn()}
+      />
+    </TooltipProvider>
+  )
+
+  const rowButton = document.querySelector<HTMLButtonElement>('[data-bot-item-open]')!
+  act(() => {
+    rowButton.focus()
+    fireEvent.keyDown(rowButton, { key: 'ArrowLeft', bubbles: true, cancelable: true })
+  })
+
+  const recommended = await screen.findByRole('button', { name: /^Cut tonight/ })
+  const plain = screen.getByRole('button', { name: 'Skip tonight' })
+  expect(recommended.tabIndex).toBeGreaterThanOrEqual(0)
+  expect(plain.tabIndex).toBeGreaterThanOrEqual(0)
+  expect(document.activeElement).toBe(recommended)
+
+  await act(async () => {
+    fireEvent.keyDown(recommended, { key: 'Escape', bubbles: true, cancelable: true })
+    await Promise.resolve()
+  })
+  expect(screen.queryByRole('button', { name: /^Cut tonight/ })).toBeNull()
+  expect(document.activeElement).toBe(rowButton)
+
+  act(() => {
+    fireEvent.keyDown(rowButton, { key: 'ArrowLeft', bubbles: true, cancelable: true })
+  })
+  const answerButton = await screen.findByRole('button', { name: /^Cut tonight/ })
+  fireEvent.click(answerButton)
+  await vi.waitFor(() => expect(commentOnBotItem).toHaveBeenCalledTimes(1))
+  expect(commentOnBotItem).toHaveBeenCalledWith(
+    bot,
+    'uid-kb-row-1',
+    'Cut tonight',
+    [],
+    expect.any(String),
+    'e60',
     false,
     undefined,
     undefined

@@ -9,7 +9,6 @@ export type BotItemDescriptionFields = {
 }
 
 export const BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT = 240
-const DESCRIPTION_SNIPPET_SCAN_LIMIT = BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT * 2
 
 export function botItemDescriptionSnippet(text: string): string {
   const parts: string[] = []
@@ -19,7 +18,8 @@ export function botItemDescriptionSnippet(text: string): string {
     if (!trimmed || /^(`{3,}|~{3,})/.test(trimmed)) {
       continue
     }
-    const plain = markdownPlainLine(trimmed.slice(0, DESCRIPTION_SNIPPET_SCAN_LIMIT))
+    // Strip Markdown links and emphasis before clipping so long URLs never leak raw link syntax.
+    const plain = markdownPlainLine(trimmed)
     if (!plain) {
       continue
     }
