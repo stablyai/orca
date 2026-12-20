@@ -273,7 +273,7 @@ export function useMobileSourceControlRunners(params: Params) {
           tab: 'history',
           [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: '1'
         }
-      } as Parameters<typeof router.push>[0])
+      })
     }
   }, [hostId, onOpenHistory, router, setShowActionSheet, worktreeId])
 
