@@ -127,6 +127,7 @@ enum CommandOp {
     WriteToForeground {
         pty_id: u32,
         expected_fg_pgid: i32,
+        expected_leader: String,
         data: String,
     },
     #[serde(rename_all = "camelCase")]
@@ -683,6 +684,7 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                 CommandOp::WriteToForeground {
                     pty_id,
                     expected_fg_pgid,
+                    expected_leader,
                     data,
                 } => {
                     let session = {
@@ -696,6 +698,7 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                     if let Some(session) = session {
                         session.write_to_foreground(
                             expected_fg_pgid,
+                            expected_leader,
                             data.into_bytes(),
                             Box::new(reply),
                         );

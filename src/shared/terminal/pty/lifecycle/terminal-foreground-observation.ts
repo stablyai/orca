@@ -13,6 +13,7 @@ export type ForegroundWriteGuard = {
   authorityGeneration: string
   ptyIncarnationId: string
   foregroundPgid: number
+  foregroundLeader: string
   processName: string
   guardedInput: number | 'in-process'
 }
@@ -25,6 +26,7 @@ export type TerminalForegroundSample =
       processName: string | null
       tty?: string
       foregroundPgid?: number
+      foregroundLeader?: string
     }
   | {
       verdict: 'unverifiable'
@@ -76,6 +78,7 @@ export function isTerminalForegroundObservation(
     'processName' in value &&
     (value.processName === null || text(value.processName)) &&
     (!('tty' in value) || text(value.tty)) &&
+    (!('foregroundLeader' in value) || text(value.foregroundLeader)) &&
     (!('foregroundPgid' in value) || (integer(value.foregroundPgid) && value.foregroundPgid > 0))
   )
 }

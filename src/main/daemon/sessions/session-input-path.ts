@@ -84,6 +84,8 @@ export function createForegroundWriter(
       sample.foregroundKind !== 'non-shell' ||
       !sample.foregroundPgid ||
       sample.foregroundPgid !== guard.foregroundPgid ||
+      !sample.foregroundLeader ||
+      sample.foregroundLeader !== guard.foregroundLeader ||
       !sample.processName ||
       sample.processName !== guard.processName ||
       sessions.get(sessionId) !== session ||
@@ -96,6 +98,6 @@ export function createForegroundWriter(
     if (isSessionInputClosed(session)) {
       return false
     }
-    return session.write(data, guard.foregroundPgid)
+    return session.write(data, guard)
   }
 }

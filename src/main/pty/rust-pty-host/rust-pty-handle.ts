@@ -1,3 +1,4 @@
+import type { ForegroundWriteGuard } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import { writeRustPtyToForeground, type RustPtyBridgeTransport } from './rust-pty-rpc-channel'
 import type * as pty from 'node-pty'
 import { basename } from 'node:path'
@@ -133,13 +134,11 @@ export class RustPtyHandle implements pty.IPty {
     }
   }
 
-  writeToForeground?: (group: number, data: string) => Promise<boolean>
-
-  private submitToForeground = async (expectedFgPgid: number, data: string): Promise<boolean> => {
+  async writeToForeground(guard: ForegroundWriteGuard, data: string): Promise<boolean> {
     if (!this._writable || this.exited || this.disposed) {
       return false
     }
-    return writeRustPtyToForeground(this.transport, this.handleId, expectedFgPgid, data)
+    return writeRustPtyToForeground(this.transport, this.handleId, guard, data)
   }
 
   fencedWrite(expectedFgPgid: number, data: string): void {
@@ -259,7 +258,6 @@ export class RustPtyHandle implements pty.IPty {
       disposed: this.disposed,
       transport: this.transport
     })
-    this.writeToForeground = result?.supportsGuardedWrite ? this.submitToForeground : undefined
     if (!result) {
       return null
     }

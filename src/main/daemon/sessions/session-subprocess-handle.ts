@@ -1,7 +1,10 @@
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import type { PtyForegroundGroupReader } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
-import type { TerminalForegroundSample } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import type {
+  ForegroundWriteGuard,
+  TerminalForegroundSample
+} from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import type { PtyChildProcessVerdict } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 
@@ -75,7 +78,7 @@ export type SubprocessHandle = {
   /** POSIX slave path for reading line discipline; absent for ConPTY. */
   slavePath?: string
   write(data: string): void
-  writeToForeground?(expectedGroup: number, data: string): Promise<boolean>
+  writeToForeground?(guard: ForegroundWriteGuard, data: string): Promise<boolean>
   /** Atomic foreground-PGID-fenced write for POSIX terminal query replies. */
   fencedWrite?(expectedFgPgid: number, data: string): void
   /** True once writes can no longer reach the PTY while the child may still be running. */

@@ -1,3 +1,4 @@
+import type { RustPtyInspectResult } from '../rust-pty-host/rust-pty-wire'
 import type { PtyForegroundGroupReader } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import {
   getCommandTokenPathBasename,
@@ -128,6 +129,25 @@ export async function readPtyForegroundGroupLive(
   return readPtyForegroundGroup(proc)
 }
 
+async function readForegroundSnapshot(proc: {
+  pid: number
+  inspectProcess?: () => Promise<RustPtyInspectResult | null>
+}): Promise<{ group: number | undefined | null; leader?: string }> {
+  if (!proc.inspectProcess || !('writeToForeground' in proc)) {
+    return { group: await readPtyForegroundGroupLive(proc) }
+  }
+  const info = await proc.inspectProcess()
+  if (!info?.alive || !info.fgPgid || info.fgPgid < 0) {
+    return { group: null }
+  }
+  // The kernel name can be a version number even when argv identifies Claude Code.
+  const leader =
+    info.foregroundProcess && !isShellProcess(info.foregroundProcess)
+      ? info.foregroundLeader
+      : undefined
+  return { group: info.fgPgid, leader }
+}
+
 /** Bound both coherence attempts to one decision deadline; never poll until a program appears. */
 export async function observePtyForeground(
   proc: { pid: number },
@@ -146,7 +166,7 @@ export async function observePtyForeground(
     if (!alive()) {
       return unknown('session_changed')
     }
-    const group = await readPtyForegroundGroupLive(proc)
+    const { group, leader } = await readForegroundSnapshot(proc)
     if (group === null) {
       return unknown('master_unavailable')
     }
@@ -179,19 +199,20 @@ export async function observePtyForeground(
           )
         : null
     const match = fallbackAfter?.trim().match(/^(\d+)\s+(\S+)$/)
+    const finalSnapshot = group === undefined ? undefined : await readForegroundSnapshot(proc)
     const after =
       group === undefined
         ? match && normalizePtyTty(match[2]) === normalizePtyTty(tty)
           ? Number(match[1])
           : null
-        : await readPtyForegroundGroupLive(proc)
+        : finalSnapshot?.group
     if (!alive() || Date.now() > deadlineMs) {
       return unknown('session_changed')
     }
     if (!before || before <= 0 || !after) {
       return unknown('foreground_group_unavailable')
     }
-    if (before !== after) {
+    if (before !== after || leader !== finalSnapshot?.leader) {
       continue
     }
     if (rows.some((row) => row.tpgid !== before)) {
@@ -202,7 +223,11 @@ export async function observePtyForeground(
       ...sample,
       source: group === undefined ? 'posix-process-table' : 'pty-master',
       ...(sample.verdict === 'observed'
-        ? { tty: normalizePtyTty(tty) ?? tty, foregroundPgid: before }
+        ? {
+            tty: normalizePtyTty(tty) ?? tty,
+            foregroundPgid: before,
+            ...(leader ? { foregroundLeader: leader } : {})
+          }
         : {})
     }
   }

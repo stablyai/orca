@@ -109,7 +109,7 @@ export async function inspectTerminalHostProcess(args: {
       foregroundObservation: {
         ptyId: sessionId,
         ptyIncarnationId: session.incarnationId,
-        ...(session.guardedInputRevision === guardedInput ? { guardedInput } : {}),
+        ...(session.canGuardInput(sample, guardedInput) ? { guardedInput } : {}),
         authorityGeneration: args.authorityGeneration,
         observationEpoch: args.nextObservationEpoch(),
         capturedAgeMs: Math.max(0, Date.now() - requestedAt),

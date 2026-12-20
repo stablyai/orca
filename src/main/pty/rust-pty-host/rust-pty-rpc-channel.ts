@@ -1,3 +1,4 @@
+import type { ForegroundWriteGuard } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import type { Writable } from 'node:stream'
 import {
   encodeFencedWriteCommandFrame,
@@ -21,13 +22,14 @@ export type RustPtyBridgeTransport = {
 export async function writeRustPtyToForeground(
   transport: RustPtyBridgeTransport,
   ptyId: number,
-  expectedFgPgid: number,
+  guard: ForegroundWriteGuard,
   data: string
 ): Promise<boolean> {
   const result = await transport.callControl({
     op: 'writeToForeground',
     ptyId,
-    expectedFgPgid,
+    expectedFgPgid: guard.foregroundPgid,
+    expectedLeader: guard.foregroundLeader,
     data
   })
   if (typeof result !== 'boolean') {

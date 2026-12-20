@@ -4,7 +4,10 @@ import type {
   ForegroundAgentIdentity,
   SubprocessHandle
 } from './session-subprocess-handle'
-import type { TerminalForegroundSample } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import type {
+  ForegroundWriteGuard,
+  TerminalForegroundSample
+} from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import { SessionLaunchNote } from './session-launch-note'
 import { SessionRepaintNudge } from './session-repaint-nudge'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
@@ -108,8 +111,13 @@ export abstract class SessionProcessInspection {
     return this._inputWrites
   }
 
-  get guardedInputRevision(): number | undefined {
-    return this.subprocess.writeToForeground ? this.inputWrites : undefined
+  canGuardInput(sample: TerminalForegroundSample, revision: number): boolean {
+    return (
+      sample.verdict === 'observed' &&
+      !!sample.foregroundLeader &&
+      !!this.subprocess.writeToForeground &&
+      revision === this.inputWrites
+    )
   }
 
   get lastActivityAt(): number {
@@ -121,13 +129,13 @@ export abstract class SessionProcessInspection {
     this._lastActivityAt = Date.now()
   }
 
-  protected writeInput(data: string, expectedGroup?: number): boolean | Promise<boolean> {
-    if (expectedGroup !== undefined) {
+  protected writeInput(data: string, guard?: ForegroundWriteGuard): boolean | Promise<boolean> {
+    if (guard) {
       if (!this.subprocess.writeToForeground) {
         return false
       }
       this.noteInputWritten()
-      return this.subprocess.writeToForeground(expectedGroup, data)
+      return this.subprocess.writeToForeground(guard, data)
     }
     this.noteInputWritten()
     this.subprocess.write(data)

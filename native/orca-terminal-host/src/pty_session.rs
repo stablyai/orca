@@ -82,7 +82,7 @@ pub struct SpawnResponse {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InspectResponse {
-    pub supports_guarded_write: bool,
+    pub foreground_leader: Option<String>,
     pub pty_id: u32,
     pub pid: Option<u32>,
     pub alive: bool,
@@ -195,7 +195,15 @@ struct ExitCoordination {
 type ForegroundWriteReply = Box<dyn FnOnce(Result<bool, String>) + Send>;
 
 #[cfg(unix)]
+fn leader_identity(group: i32, name: &str) -> Option<String> {
+    // exec keeps the PID and start time, while PID reuse can keep the name.
+    let start = process_inspect::process_start_identity(group as u32)?;
+    Some(format!("{start}:{name}"))
+}
+
+#[cfg(unix)]
 struct QueuedWrite {
+    expected_leader: Option<String>,
     reply: Option<ForegroundWriteReply>,
     bytes: Vec<u8>,
     expected_fg_pgid: Option<i32>,
@@ -559,12 +567,13 @@ impl PtySession {
     pub fn write_to_foreground(
         self: &Arc<Self>,
         expected: i32,
+        expected_leader: String,
         data: Vec<u8>,
         reply: ForegroundWriteReply,
     ) {
         #[cfg(windows)]
         {
-            let _ = (expected, data);
+            let _ = (expected, expected_leader, data);
             reply(Ok(false));
         }
         #[cfg(unix)]
@@ -592,6 +601,7 @@ impl PtySession {
             queue.chunks.push_back(QueuedWrite {
                 bytes: data,
                 expected_fg_pgid: Some(expected),
+                expected_leader: Some(expected_leader),
                 reply: Some(reply),
             });
             drop(queue);
@@ -695,6 +705,7 @@ impl PtySession {
                 };
                 queue.queued_bytes += data.len();
                 queue.chunks.push_back(QueuedWrite {
+                    expected_leader: None,
                     reply: None,
                     bytes: data.to_vec(),
                     expected_fg_pgid,
@@ -749,6 +760,7 @@ impl PtySession {
                     };
                     queue.queued_bytes += remaining.len();
                     queue.chunks.push_back(QueuedWrite {
+                        expected_leader: None,
                         reply: None,
                         bytes: remaining,
                         expected_fg_pgid,
@@ -823,6 +835,14 @@ impl PtySession {
                             return;
                         }
                         if let Some(expected) = chunk.expected_fg_pgid {
+                            if let Some(leader) = &chunk.expected_leader {
+                                let current =
+                                    process_inspect::process_name_for_pid(expected as u32)
+                                        .and_then(|name| leader_identity(expected, &name));
+                                if current.as_ref() != Some(leader) {
+                                    break;
+                                }
+                            }
                             let current_fg = {
                                 let master_guard =
                                     session.master.lock().unwrap_or_else(|e| e.into_inner());
@@ -1252,7 +1272,12 @@ impl PtySession {
         let job_pids = if alive { self.list_job_pids() } else { None };
 
         InspectResponse {
-            supports_guarded_write: cfg!(unix),
+            #[cfg(unix)]
+            foreground_leader: fg_pgid
+                .zip(foreground_process.as_deref())
+                .and_then(|(group, name)| leader_identity(group, name)),
+            #[cfg(not(unix))]
+            foreground_leader: None,
             pty_id: self.pty_id,
             pid: self.pid,
             alive,

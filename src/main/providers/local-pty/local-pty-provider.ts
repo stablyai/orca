@@ -109,6 +109,7 @@ export class LocalPtyProvider implements IPtyProvider {
     guard: ForegroundWriteGuard
   ): Promise<WriteSettlement> {
     if (
+      !guard.foregroundLeader ||
       guard.guardedInput !== 'in-process' ||
       this.foregroundAuthority !== guard.authorityGeneration ||
       ptyIncarnations.get(id) !== guard.ptyIncarnationId
@@ -116,10 +117,12 @@ export class LocalPtyProvider implements IPtyProvider {
       return writeRefused('provider_refused_write')
     }
     const proc:
-      | (pty.IPty & { writeToForeground?(group: number, text: string): Promise<boolean> })
+      | (pty.IPty & {
+          writeToForeground?(guard: ForegroundWriteGuard, text: string): Promise<boolean>
+        })
       | undefined = ptyProcesses.get(id)
     if (proc?.writeToForeground) {
-      return (await proc.writeToForeground(guard.foregroundPgid, data))
+      return (await proc.writeToForeground(guard, data))
         ? WRITE_ACCEPTED
         : writeRefused('provider_refused_write')
     }
@@ -211,7 +214,10 @@ export class LocalPtyProvider implements IPtyProvider {
           ptyId: id,
           ptyIncarnationId: incarnation,
           authorityGeneration: this.foregroundAuthority,
-          ...('writeToForeground' in proc && typeof proc.writeToForeground === 'function'
+          ...(sample.verdict === 'observed' &&
+          sample.foregroundLeader &&
+          'writeToForeground' in proc &&
+          typeof proc.writeToForeground === 'function'
             ? { guardedInput: 'in-process' as const }
             : {}),
           observationEpoch: ++this.foregroundEpoch,

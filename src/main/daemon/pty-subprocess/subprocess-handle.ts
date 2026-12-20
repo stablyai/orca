@@ -190,9 +190,7 @@ export function createDaemonPtySubprocessHandle(args: {
         failIo('write')
       }
     },
-    get writeToForeground() {
-      return nativeProc.writeToForeground
-    },
+    writeToForeground: nativeProc.writeToForeground?.bind(nativeProc),
     ...(nativeProc.fencedWrite
       ? {
           fencedWrite: (expectedFgPgid: number, data: string) => {

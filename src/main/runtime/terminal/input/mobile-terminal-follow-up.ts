@@ -44,6 +44,7 @@ export abstract class OrcaRuntimeWithMobileFollowUp extends OrcaRuntimeWithCreat
       foreground.ptyIncarnationId !== target.incarnationId ||
       foreground.foregroundKind !== 'non-shell' ||
       !foreground.foregroundPgid ||
+      !foreground.foregroundLeader ||
       !foreground.processName ||
       recognizeAgentProcess(foreground.processName)?.agent !== target.agent ||
       foreground.guardedInput === undefined
@@ -91,9 +92,22 @@ export abstract class OrcaRuntimeWithMobileFollowUp extends OrcaRuntimeWithCreat
     if (typed || isPtyActivelyTyping(this.terminalRunFacts, ptyId)) {
       return 'draft'
     }
-    const { authorityGeneration, ptyIncarnationId, foregroundPgid, processName, guardedInput } =
-      foreground
-    return { authorityGeneration, ptyIncarnationId, foregroundPgid, processName, guardedInput }
+    const {
+      authorityGeneration,
+      ptyIncarnationId,
+      foregroundPgid,
+      foregroundLeader,
+      processName,
+      guardedInput
+    } = foreground
+    return {
+      authorityGeneration,
+      ptyIncarnationId,
+      foregroundPgid,
+      foregroundLeader,
+      processName,
+      guardedInput
+    }
   }
 
   async sendMobileFollowUp(
