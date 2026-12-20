@@ -1,11 +1,13 @@
 import type { IBuffer, ILink } from '@xterm/xterm'
-import type { Nodes } from 'mdast'
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { parseTerminalMarkdownFileHref } from '../../../../../../shared/terminal/links/terminal-markdown-file-links'
 import { terminalRangeHasOscLink } from '../../../../../../shared/terminal/links/terminal-osc-link-cells'
 import type { ParsedTerminalFileLink } from '../../../../../../shared/terminal/links/terminal-links'
+import {
+  replyFileTargets,
+  resolveReplyLabelHref,
+  type ReplyLabelEntry
+} from './terminal-reply-file-link-context'
 
 type ReplyFileLink = {
   parsed: ParsedTerminalFileLink
@@ -14,38 +16,7 @@ type ReplyFileLink = {
   isBufferValid: () => boolean
 }
 
-const parser = unified().use(remarkParse)
 const MAX_LABEL_ROWS = 12
-
-function labelText(node: Nodes): string {
-  if (node.type === 'text' || node.type === 'inlineCode') {
-    return node.value
-  }
-  return 'children' in node ? node.children.map(labelText).join('') : ''
-}
-
-function replyFileTargets(message: string, previousReply?: string): Map<string, string | null> {
-  const targets = new Map<string, string | null>()
-  function visit(node: Nodes): void {
-    if (node.type === 'link') {
-      const label = labelText(node)
-      const previous = targets.get(label)
-      targets.set(label, previous === undefined || previous === node.url ? node.url : null)
-    } else if ('children' in node) {
-      node.children.forEach(visit)
-    }
-  }
-  visit(parser.parse(message))
-  // The previous turn can still be on screen with the same label pointing somewhere else.
-  if (previousReply?.includes('](') && previousReply !== message) {
-    for (const [label, href] of replyFileTargets(previousReply)) {
-      if (targets.has(label) && targets.get(label) !== href) {
-        targets.set(label, null)
-      }
-    }
-  }
-  return targets
-}
 
 type LabelFragment = {
   text: string
@@ -82,31 +53,31 @@ function labelFragments(buffer: IBuffer, row: number): LabelFragment[] {
   return fragments
 }
 
-function matchesWrappedLabel(label: string, parts: string[], hovered: number): boolean {
+function matchWrappedLabelSpan(
+  label: string,
+  parts: LabelFragment[],
+  hovered: number
+): { start: number; end: number } | null {
   // Adjacent rows can be separate links. Only consider spans containing the hovered row.
   for (let start = hovered; start >= 0; start--) {
     let remaining = label
-    for (let i = start; i < parts.length && remaining.startsWith(parts[i]); i++) {
-      remaining = remaining.slice(parts[i].length).trimStart()
+    for (let i = start; i < parts.length && remaining.startsWith(parts[i].text); i++) {
+      remaining = remaining.slice(parts[i].text.length).trimStart()
       if (!remaining && i >= hovered) {
-        return true
+        return { start, end: i }
       }
     }
   }
-  return false
+  return null
 }
 
 // The transcript wraps at spaces and splits long words. Keep only the hovered row clickable.
 function labelDestination(
   buffer: IBuffer,
   fragment: LabelFragment,
-  targets: Map<string, string | null>
+  targets: Map<string, ReplyLabelEntry>
 ): string | null {
-  const direct = targets.get(fragment.text)
-  if (direct === null) {
-    return null
-  }
-  const parts = [fragment.text]
+  const parts: LabelFragment[] = [fragment]
   let first = fragment
   let last = fragment
   while (first.startsLine && parts.length < MAX_LABEL_ROWS) {
@@ -114,7 +85,7 @@ function labelDestination(
     if (!previous?.endsLine) {
       break
     }
-    parts.unshift(previous.text)
+    parts.unshift(previous)
     first = previous
   }
   const hovered = parts.length - 1
@@ -123,23 +94,39 @@ function labelDestination(
     if (!next?.startsLine) {
       break
     }
-    parts.push(next.text)
+    parts.push(next)
     last = next
   }
+  const directEntry = targets.get(fragment.text)
   if (parts.length === 1) {
-    return direct ?? null
+    return directEntry
+      ? resolveReplyLabelHref(buffer, directEntry, fragment.range.start, fragment.range.end)
+      : null
   }
-  let match = direct
-  for (const [label, href] of targets) {
-    if (!matchesWrappedLabel(label, parts, hovered)) {
+  let match: string | null = null
+  if (directEntry) {
+    match = resolveReplyLabelHref(buffer, directEntry, fragment.range.start, fragment.range.end)
+  }
+  for (const [label, entry] of targets) {
+    if (label === fragment.text) {
       continue
     }
-    if (!href || (match && match !== href)) {
+    const span = matchWrappedLabelSpan(label, parts, hovered)
+    if (!span) {
+      continue
+    }
+    const resolved = resolveReplyLabelHref(
+      buffer,
+      entry,
+      parts[span.start].range.start,
+      parts[span.end].range.end
+    )
+    if (!resolved || (match && match !== resolved)) {
       return null
     }
-    match = href
+    match = resolved
   }
-  return match ?? null
+  return match
 }
 
 // The full-screen transcript prints only an underlined label. Its destination lives in the pane's reply.
@@ -149,7 +136,7 @@ export function createReplyFileLinkReader(
 ): (row: number) => ReplyFileLink[] {
   let cachedMessage: string | undefined
   let previousReply: string | undefined
-  let targets = new Map<string, string | null>()
+  let targets = new Map<string, ReplyLabelEntry>()
   return (row) => {
     const buffer = readBuffer()
     if (buffer.type !== 'alternate') {
