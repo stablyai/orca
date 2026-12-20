@@ -10,6 +10,7 @@ import {
   getNativeChatAlternateAriaKeyShortcuts,
   getNativeChatSendAriaKeyShortcuts,
   matchesNativeChatAlternateShortcut,
+  matchesNativeChatSendShortcut,
   nativeChatSendShortcut,
   type NativeChatSendShortcut
 } from '../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
@@ -182,7 +183,10 @@ export function AgentLaunchCard({
     >
       <div
         onKeyDownCapture={(event) => {
-          if (event.key === 'Enter') {
+          if (
+            composer.current?.isComposing?.() !== true &&
+            matchesNativeChatSendShortcut(event, sendShortcut, isMac)
+          ) {
             surface.current = entry.defaultSurface
           }
         }}
