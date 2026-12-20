@@ -13,6 +13,11 @@ const VIEWS = {
     tone: 'danger',
     tooltip: 'Offline: nothing can be changed or launched'
   },
+  unauthorized: {
+    label: 'Token rejected',
+    tone: 'danger',
+    tooltip: 'The engine rejected this token'
+  },
   'update-required': {
     label: 'Update needed',
     tone: 'warning',

@@ -15,7 +15,7 @@ import {
   type Actor,
   type TicketEvent
 } from '../contracts'
-import { request, requestHeaders } from './request'
+import { refusal, request, requestHeaders } from './request'
 
 const ACTOR_KINDS: unknown[] = ['person', 'agent', 'machine', 'engine', 'doctor']
 
@@ -101,14 +101,21 @@ export function createEngineClient(options: ClientOptions): EngineClient {
   const setState = (next: ConnectionState): void => {
     if (state !== next) {
       state = next
+      if (next === 'online') {
+        problem = null
+      }
       emit(stateListeners, next)
     }
   }
 
   const failed = (error: unknown): void => {
     const code = error instanceof EngineError ? error.code : 'offline'
-    problem = error instanceof EngineError && code === 'update-required' ? error.message : null
-    setState(problem === null ? 'offline' : 'update-required')
+    const refused =
+      error instanceof EngineError && (code === 'unauthorized' || code === 'update-required')
+        ? error
+        : null
+    problem = refused?.message ?? null
+    setState(refused ? (code === 'unauthorized' ? 'unauthorized' : 'update-required') : 'offline')
     // A refused token will not start working by asking again.
     if (code !== 'unauthorized') {
       clearTimeout(retry)
@@ -157,7 +164,7 @@ export function createEngineClient(options: ClientOptions): EngineClient {
         const status = response.statusCode
         const code =
           status === 401 ? 'unauthorized' : status === 426 ? 'update-required' : 'offline'
-        reject(new EngineError(code, `The engine refused live updates (${status})`))
+        reject(refusal(code, `The engine refused live updates (${status})`))
         stream.terminate()
       })
       // 'close' follows every error and does the work.
@@ -205,6 +212,9 @@ export function createEngineClient(options: ClientOptions): EngineClient {
   const call = async (method: string, args: unknown[]): Promise<unknown> => {
     // Refused here and forgotten: nothing is queued or retried.
     if (state !== 'online') {
+      if (state === 'unauthorized') {
+        throw new EngineError('unauthorized', problem ?? 'The engine rejected this token')
+      }
       throw state === 'update-required'
         ? new EngineError('update-required', problem ?? 'Update Quibo to make changes')
         : new EngineError('offline', 'Offline: nothing can be changed or launched')
@@ -249,7 +259,10 @@ export function createEngineClient(options: ClientOptions): EngineClient {
         return connecting
       }
       clearTimeout(retry)
-      setState('connecting')
+      // A refusal stays on show while it is checked again.
+      if (state === 'offline') {
+        setState('connecting')
+      }
       return attempt()
     },
     close() {
@@ -258,6 +271,7 @@ export function createEngineClient(options: ClientOptions): EngineClient {
       connecting = null
       socket?.terminate()
       socket = null
+      problem = null
       setState('offline')
     },
     state: () => state,
