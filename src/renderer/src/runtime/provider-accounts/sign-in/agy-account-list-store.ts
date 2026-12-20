@@ -10,6 +10,7 @@ import { translate } from '@/i18n/i18n'
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import {
   addPinnedDistros,
+  carriedJoinerOptions,
   collectPinnedDistros,
   pinnedDistrosExcept,
   unionPinnedDistros
@@ -288,6 +289,7 @@ export function applyAgyAccountList(
     entry.rereadQueued ||
     (startedAt !== undefined && startedAt.write !== entry.writeSequence)
   const reconciled = reconcileRenames(state, startedAt?.rename, entry.committedRenames)
+  const carried = carriedJoinerOptions(entry)
   entry.writeSequence = ++entry.startedOrder
   entry.inFlight = null
   entry.rereadQueued = false
@@ -297,7 +299,7 @@ export function applyAgyAccountList(
   entry.dropWslOnList = false
   commit(entry, { state: reconciled, error: null })
   if (overlapped && entry.fullListeners > 0) {
-    void refreshAgyAccountList(owner, target, { quiet: true })
+    void refreshAgyAccountList(owner, target, { quiet: true, ...carried })
   } else {
     pruneIfUnused(key, entry)
   }

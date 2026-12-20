@@ -3,19 +3,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AntigravityAccountState } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 
-const mocks = vi.hoisted(() => ({
-  callRuntimeRpc: vi.fn().mockResolvedValue({ rateLimits: {} }),
-  invalidateWsl: vi.fn(),
-  clearWsl: vi.fn(),
-  refreshProviderUsage: vi.fn().mockResolvedValue(undefined),
-  readHostTarget: vi.fn().mockResolvedValue({ reading: null, accounts: [] }),
-  rateLimits: {
-    antigravityTarget: { runtime: 'host', wslDistro: null } as {
-      runtime: string
-      wslDistro: string | null
-    }
+const mocks = vi.hoisted(() => {
+  const rateLimits: {
+    antigravityTarget: { runtime: string; wslDistro: string | null }
+  } = {
+    antigravityTarget: { runtime: 'host', wslDistro: null }
   }
-}))
+  return {
+    callRuntimeRpc: vi.fn().mockResolvedValue({ rateLimits: {} }),
+    invalidateWsl: vi.fn(),
+    clearWsl: vi.fn(),
+    refreshProviderUsage: vi.fn().mockResolvedValue(undefined),
+    readHostTarget: vi.fn().mockResolvedValue({ reading: null, accounts: [] }),
+    rateLimits
+  }
+})
 
 vi.mock('@/store/actions', () => ({
   appStoreActions: { refreshProviderUsage: mocks.refreshProviderUsage }
@@ -54,11 +56,15 @@ vi.mock('../observations/wsl-antigravity-owner-usage-store', () => ({
 }))
 
 import { renderHook } from '@testing-library/react'
-import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
+import {
+  callAntigravityAccounts,
+  reorderAntigravityAccounts
+} from './runtime-antigravity-accounts-client'
 import { applyAgyAccountList, refreshAgyAccountList } from './agy-account-list-store'
 import { useAgyAccountList } from './use-agy-account-list'
 import {
   readHostAntigravityTarget,
+  recoverAfterFailedAntigravityAction,
   refreshHostAfterAddCurrent,
   requestHostAntigravityTarget,
   resolveAntigravitySelectTarget
@@ -117,11 +123,51 @@ describe('WSL List invalidation concrete-distro pinning', () => {
     })
   })
 
-  it('attempts no distro when the select preflight cannot resolve one', async () => {
+  it('propagates a select preflight that cannot resolve a distro instead of retrying unpinned', async () => {
     mocks.callRuntimeRpc.mockResolvedValue({ ...listed, resolvedWslDistro: undefined })
     await expect(
       resolveAntigravitySelectTarget(LOCAL, { runtime: 'wsl', wslDistro: null }, 'Old')
-    ).resolves.toEqual({ target: { runtime: 'wsl', wslDistro: null }, attemptedDistro: undefined })
+    ).rejects.toThrow('could not determine')
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not force-invalidate the recovery distro after a failed select preflight', async () => {
+    const target = { runtime: 'wsl', wslDistro: null } as const
+    mocks.callRuntimeRpc
+      .mockRejectedValueOnce(new Error('preflight failed'))
+      .mockResolvedValue({ ...listed, resolvedWslDistro: 'Ubuntu-C' })
+    await expect(resolveAntigravitySelectTarget(LOCAL, target, 'Old')).rejects.toThrow(
+      'preflight failed'
+    )
+    await recoverAfterFailedAntigravityAction(
+      'Select',
+      (options) => refreshAgyAccountList(LOCAL, target, options),
+      target,
+      undefined
+    )
+    expect(mocks.invalidateWsl).not.toHaveBeenCalled()
+    expect(mocks.callRuntimeRpc.mock.calls.map((call) => call[1])).toEqual([
+      'accounts.antigravityList',
+      'accounts.antigravityList'
+    ])
+  })
+
+  it('clears the targeted WSL cache after a reorder on a default distro', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue({ ...listed, resolvedWslDistro: 'Ubuntu-C' })
+    await reorderAntigravityAccounts(LOCAL, { runtime: 'wsl', wslDistro: null }, ['a2', 'a1'])
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu-C']])
+  })
+
+  it('pins recovery to the attempted distro B when the recovery List resolves C', async () => {
+    const target = { runtime: 'wsl', wslDistro: null } as const
+    mocks.callRuntimeRpc.mockResolvedValue({ ...listed, resolvedWslDistro: 'Ubuntu-C' })
+    await recoverAfterFailedAntigravityAction(
+      'Select',
+      (options) => refreshAgyAccountList(LOCAL, target, options),
+      target,
+      'Ubuntu-B'
+    )
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu-B']])
   })
 })
 
@@ -235,6 +281,28 @@ describe('refreshAgyAccountList coalesced invalidation by distro', () => {
     await vi.waitFor(() =>
       expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu-A'], ['Ubuntu-B']])
     )
+    hook.unmount()
+  })
+
+  it('carries a queued joiner invalidation through a snapshot replacement', async () => {
+    const target = { runtime: 'wsl', wslDistro: null } as const
+    const hook = renderHook(() => useAgyAccountList(LOCAL, target, { follow: false }))
+    const first = Promise.withResolvers<AntigravityAccountState>()
+    mocks.callRuntimeRpc
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValue({ ...listed, resolvedWslDistro: 'Ubuntu-C' })
+    const started = refreshAgyAccountList(LOCAL, target, {})
+    await Promise.resolve()
+    const joined = refreshAgyAccountList(LOCAL, target, {
+      fresh: true,
+      invalidateWslCache: true,
+      invalidateWslDistro: 'Ubuntu-A'
+    })
+    applyAgyAccountList(LOCAL, target, { ...listed, resolvedWslDistro: 'Ubuntu-B' })
+    first.resolve({ ...listed, resolvedWslDistro: 'Ubuntu-B' })
+    await Promise.all([started, joined])
+    await vi.waitFor(() => expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu-A']]))
     hook.unmount()
   })
 

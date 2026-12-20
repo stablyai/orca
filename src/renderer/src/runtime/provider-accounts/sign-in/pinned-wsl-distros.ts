@@ -45,6 +45,20 @@ export function pinnedDistrosExcept(pins: Set<string>, except: Set<string>): str
   return [...pins].filter((pin) => !hasPinnedDistro(except, pin))
 }
 
+/** Invalidation a replaced flight's joiners still own, carried into the replacement reread. */
+export function carriedJoinerOptions(joiner: {
+  invalidateWslOnList: boolean
+  invalidateWslDistrosOnList: Iterable<string>
+  dropWslOnList: boolean
+}): { invalidateWslCache?: boolean; invalidateWslDistros?: string[]; dropWslCache?: boolean } {
+  const pins = [...joiner.invalidateWslDistrosOnList]
+  return {
+    ...(joiner.invalidateWslOnList ? { invalidateWslCache: true } : {}),
+    ...(joiner.invalidateWslOnList && pins.length > 0 ? { invalidateWslDistros: pins } : {}),
+    ...(!joiner.invalidateWslOnList && joiner.dropWslOnList ? { dropWslCache: true } : {})
+  }
+}
+
 /** A WSL target's concrete distro: its own trimmed distro, else the captured fallback. */
 export function attemptedDistroForTarget(
   target: AntigravityAccountTarget,

@@ -189,28 +189,26 @@ export function refreshAfterFailedAntigravityAction(
     target.runtime === 'wsl'
       ? target.wslDistro?.trim() || resolvedDistro?.trim() || undefined
       : undefined
+  // An unpinned WSL recovery would force whichever distro the recovery List resolves.
+  const forceWsl = target.runtime !== 'wsl' || distro !== undefined
   return refresh({
     fresh: true,
     quiet: true,
-    invalidateWslCache: true,
+    ...(forceWsl ? { invalidateWslCache: true } : {}),
     ...(distro ? { invalidateWslDistro: distro } : {})
   })
 }
 
-/** Concrete Select target plus the distro it attempts; a failed preflight attempts none (Select re-preflights and fails). */
+/** Concrete Select target plus the distro it attempts; a failed preflight propagates so Select never retries it unpinned. */
 export async function resolveAntigravitySelectTarget(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget,
   fallbackDistro: string | null | undefined
 ): Promise<{ target: AntigravityAccountTarget; attemptedDistro: string | undefined }> {
-  try {
-    const selectTarget = await resolveConcreteAntigravitySelectTarget(owner, target)
-    return {
-      target: selectTarget,
-      attemptedDistro: attemptedDistroForTarget(selectTarget, fallbackDistro)
-    }
-  } catch {
-    return { target, attemptedDistro: undefined }
+  const selectTarget = await resolveConcreteAntigravitySelectTarget(owner, target)
+  return {
+    target: selectTarget,
+    attemptedDistro: attemptedDistroForTarget(selectTarget, fallbackDistro)
   }
 }
 

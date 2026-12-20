@@ -212,7 +212,9 @@ export function AntigravityAccountsSection({
           if (action === 'Select' && accountId) {
             setSelectingId(accountId)
             const previous = state
-            const resolved = await resolveAntigravitySelectTarget(owner, target, attemptedDistro)
+            const fallbackDistro = attemptedDistro
+            attemptedDistro = undefined
+            const resolved = await resolveAntigravitySelectTarget(owner, target, fallbackDistro)
             attemptedDistro = resolved.attemptedDistro
             const next = await selectAntigravityAccount(
               owner,
