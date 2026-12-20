@@ -28202,7 +28202,15 @@
       "chatsUseKey": "New chats use this key",
       "chatsUseLogin": "New chats use this login",
       "terminalUses": "agy in the terminal uses this account",
-      "chatsUseActive": "New chats use the active account"
+      "chatsUseActive": "New chats use the active account",
+      "quotaResetUnknown": "reset time unknown",
+      "quotaResetPassedShort": "reset passed",
+      "quotaCached": "Cached · last read {{time}}",
+      "quotaNoSnapshot": "No cached quota snapshot yet",
+      "quotaResetPassed": "Reset passed — last read {{time}}",
+      "quotaNoSnapshotDetail": "Orca has not cached a quota reading for this account yet, so there is no last-updated time or reset time to show.",
+      "quotaNoWindows": "No quota windows in this snapshot",
+      "quotaCachedHint": "Orca's last cached reading; opening these details does not start a new quota check."
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",

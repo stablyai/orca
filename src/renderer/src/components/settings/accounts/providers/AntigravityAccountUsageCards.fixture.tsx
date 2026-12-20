@@ -138,3 +138,19 @@ export const accountUsageDetails = defineFixture({
     frame.querySelector<HTMLButtonElement>('button[data-account-card-primary]')?.click()
   }
 })
+
+function openDetails(email: string) {
+  return (frame: HTMLElement) => {
+    frame.querySelector<HTMLButtonElement>(`button[aria-label*="${email}"]`)?.click()
+  }
+}
+
+export const staleQuotaDetails = defineFixture({
+  ...savedAccountsWithUsage,
+  interact: openDetails('stale@example.test')
+})
+
+export const noSnapshotDetails = defineFixture({
+  ...savedAccountsWithUsage,
+  interact: openDetails('failed@example.test')
+})

@@ -4,16 +4,16 @@ import type { AntigravityAccountSummary } from '../../../../../../shared/agent-a
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { Button } from '../../../ui/button'
 import { AccountCard } from '../account-card'
-import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
+import { AccountCardUsage } from '../account-card-usage'
 import type {
   InactiveAntigravityReadStatus,
   ProviderRateLimits
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { AntigravityUnreadUsage } from '../../../status-bar/accounts/AntigravityUnreadUsage'
-import { formatTimeAgo } from '../../../status-bar/usage/provider-usage-panel'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
+import { AntigravityQuotaDetails, AntigravityQuotaSummary } from './AntigravityQuotaSnapshot'
 
 export type AntigravityAccountRename = {
   editingId: string | null
@@ -79,13 +79,7 @@ export function AntigravitySavedAccountCard({
     title,
     namedEmail
   ])
-  const lastRead =
-    !active && !note && limits?.updatedAt
-      ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
-          time: formatTimeAgo(limits.updatedAt, t)
-        })
-      : null
-  const subtitle = joinAccountDetails([namedEmail, note ?? lastRead])
+  const subtitle = joinAccountDetails([namedEmail, note])
   const canRemove = !expired && !active
   const isEditing = rename?.editingId === account.id
   const renaming = rename?.pendingIds.has(account.id) === true
@@ -162,22 +156,21 @@ export function AntigravitySavedAccountCard({
           )
         ) : undefined
       }
-      info={limits && <AccountUsageDetails limits={limits} />}
+      info={<AntigravityQuotaDetails limits={limits ?? null} cached={!current} />}
       paused={paused}
       editing={isEditing}
       renaming={renaming}
       attention={expired ? expiredTag : undefined}
       detail={
-        cardError || (expired && signInAlert) || subtitle ? (
-          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-            {cardError ?? (expired ? signInAlert : null)}
-            {subtitle ? (
-              <span className="truncate" title={subtitle}>
-                {subtitle}
-              </span>
-            ) : null}
-          </span>
-        ) : undefined
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          {cardError ?? (expired ? signInAlert : null)}
+          {subtitle ? (
+            <span className="truncate" title={subtitle}>
+              {subtitle}
+            </span>
+          ) : null}
+          <AntigravityQuotaSummary limits={limits ?? null} cached={!current} />
+        </span>
       }
       onSelect={expired && signInAgain ? undefined : onSelect}
       selecting={selecting}
