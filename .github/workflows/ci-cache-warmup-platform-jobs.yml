@@ -90,14 +90,15 @@ jobs:
       - name: Verify native cache is usable
         run: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --check-only
 
+      # Exercise cold builds on warmer PRs without saving a private copy of the Cargo tree.
       - name: Resolve the Windows Rust build scope
         id: rust-scope
-        if: runner.arch == 'X64' && matrix.os != 'windows-2025'
+        if: runner.arch == 'X64' && matrix.os != 'windows-2025' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         shell: bash
         run: node config/scripts/native-build/windows/windows-rust-build-scope.mjs >> "$GITHUB_OUTPUT"
 
       - name: Cache Windows CLI launcher
-        if: runner.arch == 'X64' && matrix.os != 'windows-2025'
+        if: runner.arch == 'X64' && matrix.os != 'windows-2025' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/cache@v5
         with:
           path: |
@@ -129,15 +130,12 @@ jobs:
         with:
           arches: arm64
 
-      # node-server, Windows E2E and the survival lanes restore these exact keys.
+      # Node server and packaged Windows serve-switch jobs restore this key.
       - name: Warm the Windows x64 server launcher
         if: matrix.os == 'windows-2022'
         uses: ./.github/actions/prepare-windows-cli-launcher
         with:
           arches: x64
-      - name: Warm the Windows agent hook
-        if: matrix.os == 'windows-2022'
-        uses: ./.github/actions/prepare-windows-agent-hook
 
       - name: Warm the Windows server prebuild
         id: orcad-prebuild
