@@ -27,12 +27,14 @@ export function AppShellLeftColumn({
   layout,
   titlebarLeftControls,
   rail,
-  list
+  list,
+  context
 }: {
   layout: LeftColumnLayout
   titlebarLeftControls: React.ReactNode
   rail: React.ReactNode
   list: React.ReactNode
+  context?: React.ReactNode
 }): React.JSX.Element {
   const railOn = layout.appRailVisible
   const { shouldMount, isFloating } = layout.leftTitlebarChromeLayout
@@ -115,6 +117,11 @@ export function AppShellLeftColumn({
             }
           >
             {list}
+          </div>
+        ) : null}
+        {railOn && context ? (
+          <div key="context-sidebar" className="mt-(--app-header-height) flex min-h-0 shrink-0">
+            {context}
           </div>
         ) : null}
       </div>

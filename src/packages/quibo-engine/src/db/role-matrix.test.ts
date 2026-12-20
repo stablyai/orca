@@ -122,20 +122,27 @@ const WRITES: Record<string, [string, (me: string) => string]> = {
 
 /** Tables no member login may write at all. */
 const ENGINE_ONLY = {
+  connections: `DELETE FROM connections`,
   central_events: `INSERT INTO central_events VALUES ('n', 1)`,
   database_identity: `UPDATE database_identity SET id = 'x'`,
+  environments: `DELETE FROM environments`,
   event_counter: `UPDATE event_counter SET last_sequence = 0`,
   machine_tokens: `DELETE FROM machine_tokens`,
   member_logins: `DELETE FROM member_logins`,
   outbox: `DELETE FROM outbox`,
   pending_launches: `INSERT INTO pending_launches (ticket_id) VALUES ('t2')`,
+  phase_environments: `DELETE FROM phase_environments`,
+  run_environments: `DELETE FROM run_environments`,
   schema_migrations: `DELETE FROM schema_migrations`,
-  sync_state: `INSERT INTO sync_state (org_id) VALUES ('x')`
+  sync_state: `INSERT INTO sync_state (org_id) VALUES ('x')`,
+  vault_secrets: `DELETE FROM vault_secrets`
 }
 
 /** Who sees at least one row. The runner's own rows are those of its ticket t1. */
 const READS: Record<string, string> = {
   applied_changes: 'OAMVR',
+  connections: '',
+  environments: '',
   approvals: 'OAMV',
   budgets: 'OAMV',
   central_events: '',
@@ -157,13 +164,16 @@ const READS: Record<string, string> = {
   milestones: 'OAMV',
   outbox: '',
   pending_launches: '',
+  phase_environments: '',
   projects: 'OAMVR',
+  run_environments: '',
   schema_migrations: 'OAMVR',
   spend: 'OAMV',
   // Empty centrally: a row marks a member's local database.
   sync_state: '',
   ticket_overrides: 'OAMVR',
   tickets: 'OAMVR',
+  vault_secrets: '',
   workflows: 'OAMV'
 }
 

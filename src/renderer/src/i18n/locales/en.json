@@ -27190,8 +27190,8 @@
       "dashboardLabel": "Agent Dashboard",
       "openActivity": "View activity",
       "closeActivity": "Turn off activity view",
-      "projects": "Projects",
-      "workspaces": "Workspaces"
+      "workspaces": "Workspaces",
+      "projectsRepos": "Projects (repos)"
     }
   },
   "runtimeRpc": {
