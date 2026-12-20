@@ -51,7 +51,7 @@ export type JournalObserverResult = {
   lastActivityAt: number
   authority: JournalWorkAuthority
   /** goalContinues: the live provider starts the next turn itself, so a settled success is not the end. */
-  state: JournalStatusState & { goalContinues?: true }
+  state: JournalStatusState & { goalContinues?: true; owedMessageIds?: string[] }
   indicators: JournalStatusIndicators
   usageLimitCut: HostUsageLimitCut | null
   signedOutContinue?: HostUsageLimitCut | null

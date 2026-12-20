@@ -67,7 +67,8 @@ export async function endedTurn(
   chat: ConversationChat,
   sessionId: string,
   turnId: string,
-  cursor?: AgentJournalCursor
+  cursor?: AgentJournalCursor,
+  queuedSend = false
 ): Promise<EndedChatTurn> {
   // The ended turn (or its refused send's row) through the head, with the sends that place it: a
   // tail page can end before the message, and the whole journal can be hundreds of MB.
@@ -120,7 +121,10 @@ export async function endedTurn(
     originMessages &&
     (originMessages.length > 1 || originMessages.some(typedOnAnotherDevice))
   )
-  const lastAssistantMessage = latestStructuredAgentSessionAssistantMessage(items)
+  const turn = outboxTurn(items, journal, opener, turnId)
+  // The next message can hide this turn's last answer from the latest-message scan.
+  const lastAssistantMessage =
+    latestStructuredAgentSessionAssistantMessage(items) || (queuedSend && turn.turnProse)
   const failure = latestStructuredAgentSessionFailure(items, journal.submissions)
   return {
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
@@ -129,7 +133,7 @@ export async function endedTurn(
     ...(opener === undefined ? {} : { opener }),
     ...(originOpener === undefined ? {} : { originOpener }),
     ...(originAttributionSuppressed ? { originAttributionSuppressed: true } : {}),
-    ...outboxTurn(items, journal, opener, turnId)
+    ...turn
   }
 }
 

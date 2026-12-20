@@ -3,7 +3,7 @@
 import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { ConnectorTurnOrigin } from '../../shared/connectors/connector-cloud-contract'
+import type { ChatDeliveries } from './external-conversation-chat-delivery'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { LinkedConversation } from './external-conversation-links'
@@ -19,7 +19,7 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
     pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
     /** Read once per ended turn. */
-    chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
+    chatTurnOrigin: ChatDeliveries['origin']
     /** Whether a delivery was sent to the chat and its turn hasn't ended. */
     chatTurnDelivered: (sessionId: string) => boolean
     /** The delivery a chat turn that began at `turnAt` answers; taken once. */

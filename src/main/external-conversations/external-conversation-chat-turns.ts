@@ -255,7 +255,6 @@ export class ChatTurns {
       return
     }
     const at = conversationPane(linked.link, linked.workspace.worktreeId)
-    const shared = linked.link.bot?.kind === 'bot-chat'
     if (news.kind === 'prompt') {
       const prompt = this.shownPrompt(linked, true)
       if (prompt) {
@@ -264,11 +263,13 @@ export class ChatTurns {
       return
     }
     // Read with the end's turn id in one tick so both name one turn; its message is read later.
-    const origin = this.deps.chatTurnOrigin(news.sessionId, this.turnOf(paneKey))
+    const { sessionId, owedMessageIds } = news
+    const turnId = this.turnOf(paneKey)
+    const origin = this.deps.chatTurnOrigin(sessionId, turnId, owedMessageIds)
     const ended = {
       kind: 'turn-ended' as const,
       ...at,
-      turnId: this.turnOf(paneKey),
+      turnId,
       stopReason: news.outcome,
       at: news.at
     }
@@ -280,7 +281,7 @@ export class ChatTurns {
     try {
       this.startedAt.delete(paneKey)
       this.dates.endedTurn(paneKey)
-      const heard = this.told.delete(paneKey) || origin === 'delivery'
+      const heard = (this.told.delete(paneKey) && !owedMessageIds) || origin === 'delivery'
       const adopted = this.prompts.adopted.delete(paneKey)
       const persistedAdopted = linked.link.adoptedTurn
       if (persistedAdopted) {
@@ -307,7 +308,7 @@ export class ChatTurns {
         return settle.track(endAdoptedTurn(end, this.deps.promptsAudience))
       }
       // A turn begun in Orca never reached the conversation, so its end doesn't either.
-      if (shared && !heard && !persistedAdopted) {
+      if (linked.link.bot?.kind === 'bot-chat' && !heard && !persistedAdopted) {
         end.leave.settle()
         return settle.finish()
       }

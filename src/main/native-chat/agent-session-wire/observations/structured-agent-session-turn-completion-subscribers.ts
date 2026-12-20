@@ -15,11 +15,13 @@ export type StructuredAgentSessionTurnCompletionSubscriber = {
   id: string
   /** When set, only this session's completions, prompts and callbacks reach this subscriber. */
   sessionId?: string
-  emit: (event: AgentSessionTurnCompletionEvent) => void
+  emit: (event: AgentSessionTurnCompletionEvent, owedMessageIds?: ReadonlySet<string>) => void
   /** Older clients misread prompt arms, so delivery requires opt-in. */
   includePrompts?: boolean
   /** Also hears an end live work holds, when it ends, and not again when it is announced. */
   includeHeld?: boolean
+  /** Accept a settled answer before a queued send starts, keeping that send for the next turn. */
+  includeQueuedEnds?: boolean
   /** In-process reconciliation on restore and prompt removal. */
   onState?: (state: StructuredAttentionState) => void
   /** The session closed; a turn it was running ends with no completion. */
@@ -136,20 +138,23 @@ export class TurnCompletionSubscriberRegistry {
   broadcast(
     event: AgentSessionAttentionEdge,
     audience: TurnCompletionAudience,
-    heard?: Set<string>
+    heard?: Set<string>,
+    owedMessageIds?: string[]
   ): void {
     const recording = audience === 'held-aware'
+    const owed = owedMessageIds && new Set(owedMessageIds)
     const sessionId =
       event.type === 'completion' ? event.completion.sessionId : event.prompt.sessionId
     const deliver = (subscriber: StructuredAgentSessionTurnCompletionSubscriber): void => {
       if (
         !hearsTurnCompletionEdge(subscriber, audience) ||
-        (!recording && heard?.has(subscriber.id))
+        (owed && !subscriber.includeQueuedEnds) ||
+        heard?.has(subscriber.id)
       ) {
         return
       }
       try {
-        subscriber.emit(event)
+        subscriber.emit(event, owed)
         if (recording) {
           heard?.add(subscriber.id)
         }

@@ -1,3 +1,4 @@
+import { createCodexJournalTranslator } from '../codex/structured/journal/codex-structured-journal-translation'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
@@ -14,12 +15,18 @@ import {
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
+  HOST_TEST_NOW as NOW,
+  HOST_TEST_THREAD as THREAD,
   HOST_TEST_SESSION as SESSION,
   hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { ChatDeliveries, type LinkableChat } from './external-conversation-chat-delivery'
-import type { ConversationChat, ConversationChatHost } from './external-conversation-chat'
+import {
+  watchChatNews,
+  type ConversationChat,
+  type ConversationChatHost
+} from './external-conversation-chat'
 
 // The real chat host and journal: a connector message whose start failed, then the conversation's next.
 const KEY = { source: 'slack' as const, externalId: 'T1:C1:1.2:UBOT' }
@@ -91,6 +98,55 @@ async function lastSent(): Promise<{ id: string; body: AgentJournalMessageItem }
   }
   return { id, body }
 }
+
+it('keeps the next delivery when a local turn ends with a send owed', async () => {
+  rig = await createQueuedMessageTestRig()
+  const local = await rig.workingSend()
+  const chats = chatHost(rig.host)
+  const deliveries = new ChatDeliveries(() => {})
+  const ends: string[] = []
+  const stop = watchChatNews(chats, (news) => {
+    if (news.kind === 'turn-ended') {
+      ends.push(deliveries.origin(SESSION, null, news.owedMessageIds))
+    }
+  })
+  const sink = rig.providerEvents()
+  const translator = createCodexJournalTranslator({
+    sink,
+    sessionId: SESSION,
+    primaryThreadId: () => THREAD,
+    now: () => NOW
+  })
+  const turn = (done: boolean) =>
+    translator.handle({
+      type: 'notification',
+      sessionId: SESSION,
+      threadId: THREAD,
+      method: done ? 'turn/completed' : 'turn/started',
+      params: {
+        threadId: THREAD,
+        turn: { id: 'turn-local', status: done ? 'completed' : 'inProgress' }
+      },
+      observedAt: NOW
+    })
+  try {
+    await rig.settleAccepted(local, 'local')
+    turn(false)
+    await sink.written!()
+    await deliveries.deliver(chats, KEY, CHAT, {
+      text: 'follow up',
+      deliveryId: 'next',
+      signal: new AbortController().signal
+    })
+    turn(true)
+    await sink.written!()
+    await expect.poll(() => ends).toEqual(['local'])
+    expect(deliveries.started(SESSION, AFTER_EVERY_SEND)).toBe('next')
+  } finally {
+    stop()
+    translator.dispose()
+  }
+})
 
 it('carries the failed message into the next one through send admission, once', async () => {
   rig = await createQueuedMessageTestRig({ starting: true })

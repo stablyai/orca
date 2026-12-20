@@ -72,14 +72,15 @@ export function linkedChat(worktreeId: string, link: ExternalConversationLink): 
   }
 }
 
+type SentDelivery = { deliveryId: string; sentAt: number; operationId: string; named?: true }
 export class ChatDeliveries {
-  // Chats sent a delivery since their last turn ended; that turn is the delivery's, not Orca-typed.
-  private readonly delivered = new Set<string>()
+  // An adopted turn counts as a delivery without a journal send.
+  private readonly delivered = new Map<string, Set<SentDelivery | undefined>>()
   // Chats a delivery is being sent to; their turn may start before the send returns.
   private readonly sending = new Map<string, Set<object>>()
   private readonly generations = new Map<string, object>()
   // Deliveries sent to each chat since its last turn ended that no turn has named, with when each was sent.
-  private readonly unstarted = new Map<string, { deliveryId: string; sentAt: number }[]>()
+  private readonly unstarted = new Map<string, SentDelivery[]>()
   // Each chat's told turn starts (by their start) that no turn end has followed yet, oldest first.
   private readonly openTurns = new Map<string, number[]>()
   private releaseUnwatched: (() => void) | null = null
@@ -138,14 +139,14 @@ export class ChatDeliveries {
   }
 
   /** A delivery the chat just took, waiting for the turn it starts. */
-  admit(sessionId: string, deliveryId: string): { deliveryId: string; sentAt: number } {
-    const sent = { deliveryId, sentAt: HOST_CLOCK.now() }
+  private admit(sessionId: string, deliveryId: string, operationId: string): SentDelivery {
+    const sent = { deliveryId, operationId, sentAt: HOST_CLOCK.now() }
     this.unstarted.set(sessionId, [...(this.unstarted.get(sessionId) ?? []), sent])
     return sent
   }
 
   /** A delivery the chat didn't take after all: no turn is its. */
-  private unadmit(sessionId: string, sent: { deliveryId: string; sentAt: number }): void {
+  private unadmit(sessionId: string, sent: SentDelivery): void {
     const left = this.unstarted.get(sessionId)?.filter((entry) => entry !== sent)
     if (left?.length) {
       this.unstarted.set(sessionId, left)
@@ -164,10 +165,39 @@ export class ChatDeliveries {
     return this.sending.has(sessionId) || this.delivered.has(sessionId)
   }
 
+  private remember(sessionId: string, sent?: SentDelivery): void {
+    const deliveries = this.delivered.get(sessionId) ?? new Set<SentDelivery | undefined>()
+    deliveries.add(sent)
+    this.delivered.set(sessionId, deliveries)
+  }
+
   /** Read once per ended turn; `turnAt` is its start, null when it was never told. */
-  origin(sessionId: string, turnAt: number | null): ConnectorTurnOrigin {
-    // One that came during the turn joined it or waits behind it; which, no one can tell.
+  origin(
+    sessionId: string,
+    turnAt: number | null,
+    owed?: ReadonlySet<string>
+  ): ConnectorTurnOrigin {
+    const delivered = this.delivered.get(sessionId)
+    this.delivered.delete(sessionId)
+    let origin: ConnectorTurnOrigin = 'local'
+    const waiting = new Set(this.unstarted.get(sessionId))
     this.unstarted.delete(sessionId)
+    for (const entry of delivered ?? []) {
+      if (entry && owed?.has(entry.operationId)) {
+        this.remember(sessionId, entry)
+        if (!entry.named) {
+          waiting.add(entry)
+        }
+      } else {
+        origin = 'delivery'
+      }
+    }
+    if (owed) {
+      const next = [...waiting].filter((entry) => owed.has(entry.operationId))
+      if (next.length) {
+        this.unstarted.set(sessionId, next)
+      }
+    }
     // A chat's turns run one at a time: this end closes its own start and any before it, or, its
     // start unknown, the oldest one open.
     const told = this.openTurns.get(sessionId) ?? []
@@ -177,7 +207,7 @@ export class ChatDeliveries {
     } else {
       this.openTurns.delete(sessionId)
     }
-    return this.delivered.delete(sessionId) ? 'delivery' : 'local'
+    return origin
   }
 
   /**
@@ -203,13 +233,17 @@ export class ChatDeliveries {
     } else {
       this.unstarted.delete(sessionId)
     }
-    return sent.length === 1 ? sent[0]?.deliveryId : undefined
+    if (sent.length === 1 && sent[0]) {
+      sent[0].named = true
+      return sent[0].deliveryId
+    }
+    return undefined
   }
 
   /** A chat that already took its message elsewhere (an automation run): its turn is the conversation's. */
   adopt(key: ConversationKey, chat: LinkableChat, text: string): void {
     // Marked first, so the running turn the link joins is the conversation's.
-    this.delivered.add(chat.sessionId)
+    this.remember(chat.sessionId)
     try {
       this.link(key, chat, text)
     } catch (error) {
@@ -239,10 +273,10 @@ export class ChatDeliveries {
     this.sending.set(chat.sessionId, sending)
     const current = () => this.generations.get(chat.sessionId) === generation
     // Listed at admission: the turn it starts may begin before the send returns, and none before.
-    let sent: { deliveryId: string; sentAt: number } | undefined
-    const admitted = () => {
+    let sent: SentDelivery | undefined
+    const admitted = (operationId: string) => {
       if (current()) {
-        sent = this.admit(chat.sessionId, delivery.deliveryId)
+        sent = this.admit(chat.sessionId, delivery.deliveryId, operationId)
       }
       return () => {
         if (sent && current()) {
@@ -273,7 +307,7 @@ export class ChatDeliveries {
       }
     } else {
       // Marked first, so a turn the link joins is the delivery's.
-      this.delivered.add(chat.sessionId)
+      this.remember(chat.sessionId, sent)
       this.link(key, target, delivery.asker?.text ?? delivery.text, delivery.asker)
     }
     return outcome

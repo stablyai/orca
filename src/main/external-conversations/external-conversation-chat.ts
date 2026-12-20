@@ -108,6 +108,7 @@ export type ChatNews =
   | {
       kind: 'turn-ended'
       sessionId: string
+      owedMessageIds?: ReadonlySet<string>
       outcome: AgentJournalTurnOutcome
       /** Read in full from the journal, only for linked chats; the status row keeps a short preview. */
       readTurn: () => Promise<EndedChatTurn>
@@ -130,8 +131,9 @@ export function watchChatNews(
       id,
       includePrompts: true,
       includeHeld,
+      includeQueuedEnds: includeHeld,
       onClosed: (sessionId) => listener({ kind: 'closed', sessionId }),
-      emit: (event) => {
+      emit: (event, owedMessageIds) => {
         if (event.type === 'prompt') {
           listener({
             kind: 'prompt',
@@ -144,8 +146,15 @@ export function watchChatNews(
             kind: 'turn-ended',
             sessionId,
             outcome,
+            ...(owedMessageIds ? { owedMessageIds } : {}),
             readTurn: () =>
-              endedTurn(chat, sessionId, event.completion.turnId, event.completion.journalCursor),
+              endedTurn(
+                chat,
+                sessionId,
+                event.completion.turnId,
+                event.completion.journalCursor,
+                !!owedMessageIds
+              ),
             readAttribution: () =>
               endedTurnAttribution(
                 chat,
