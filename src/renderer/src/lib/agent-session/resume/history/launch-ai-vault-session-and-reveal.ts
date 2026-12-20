@@ -50,7 +50,8 @@ export function aiVaultLaunchFailureText(
 /** Resolves to the new terminal tab's id when this client created it, else null. */
 export async function launchAiVaultSessionAndReveal(
   args: Parameters<typeof launchAiVaultSessionInNewTab>[0],
-  describeFailure: (message: string) => string = (message) => message
+  describeFailure: (message: string) => string = (message) => message,
+  shouldReveal: () => boolean = () => true
 ): Promise<string | null> {
   const launch = launchAiVaultSessionInNewTab(args)
   if (launch.tabId === null) {
@@ -60,7 +61,7 @@ export async function launchAiVaultSessionAndReveal(
       return null
     }
   }
-  if (useAppStore.getState().activeWorktreeId !== args.worktreeId) {
+  if (shouldReveal() && useAppStore.getState().activeWorktreeId !== args.worktreeId) {
     activateAiVaultResumeWorkspace(args.worktreeId)
   }
   notifyAiVaultSessionQueued(args.agent)

@@ -34,6 +34,7 @@ import {
 } from './wsl-usage-snapshot'
 import { collectWslProjects, type WslUsageStore } from './wsl-usage-projects'
 import { gatherWslUsageMoveState } from './wsl-usage-move-state'
+import { legacyWslAuthDrainOutcomeCounts } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
 
 export const WSL_USAGE_SNAPSHOT_INTERVAL_MS = 24 * 60 * 60 * 1000
 // Hourly ticks compare time only; gathering stays at most daily.
@@ -166,6 +167,7 @@ export async function gatherWslUsageSnapshotInput(
     moveRecords: orchestrator?.choicesLoaded ? orchestrator.list() : null,
     autoMoveState: wslMoveAutoMoveState(store.getSettings().telemetry?.installId),
     bridgeOfflineState: wslBridgeOfflineState(),
+    codexAuthDrain: legacyWslAuthDrainOutcomeCounts(),
     moveState: await gatherWslUsageMoveState(
       store,
       userDataPath,

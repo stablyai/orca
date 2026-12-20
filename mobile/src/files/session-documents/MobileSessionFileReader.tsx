@@ -9,7 +9,9 @@ import {
   resolveMobileSyntaxLanguage
 } from './mobile-file-syntax'
 import { MobileHtmlPreview } from '../preview/documents/MobileHtmlPreview'
+import { MobileFilePreviewShareStatus } from '../preview/MobileFilePreviewShareStatus'
 import { MobileFilePreviewSourceText } from '../preview/MobileFilePreviewSourceText'
+import { useMobileFilePreviewShare } from '../preview/use-mobile-file-preview-share'
 import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { MobileSvgPreview } from '../preview/documents/MobileSvgPreview'
 import {
@@ -37,6 +39,7 @@ import { useThemedStyles } from '../../theme/themed-styles'
 type FileReaderProps = {
   doc: FileDocState | undefined
   client?: MobileFilePreviewRpcSender | null
+  worktreeId?: string
   title: string
   relativePath: string
   documentId?: string
@@ -55,8 +58,10 @@ export function FileReader(props: FileReaderProps) {
 function FileReaderDocument({
   doc,
   client = null,
+  worktreeId,
   title,
   relativePath,
+  documentId,
   language,
   diffCommentActions,
   noteDraftKey
@@ -64,6 +69,12 @@ function FileReaderDocument({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const share = useMobileFilePreviewShare(
+    documentId ?? null,
+    worktreeId,
+    title,
+    doc?.status === 'error' ? (doc.sharePath ?? '') : ''
+  )
   const { runCopy, copiedKey, copiedLabel, copyAnnouncement } = useMobileCopyResult(
     t('session.useDiffComments.notesCopied', 'Notes copied')
   )
@@ -75,6 +86,9 @@ function FileReaderDocument({
     [doc, language, relativePath, title]
   )
   const [diffSyntax, setDiffSyntax] = useState<DiffSyntaxState | null>(null)
+  const [noteAnnouncement, setNoteAnnouncement] = useState<{ id: number; text: string } | null>(
+    null
+  )
   const [activeCommentLine, setActiveCommentLine] = useState<number | null>(null)
   const [previewMode, setPreviewMode] = useState<MobilePreviewMode>('preview')
   const [keptNote, setKeptNote] = useDurableDraftField(noteDraftKey ?? null, 'note')
@@ -118,13 +132,17 @@ function FileReaderDocument({
         return
       }
       const note = commentDraft
-      void diffCommentActions.onAdd(relativePath, lineNumber, note).then((added) => {
-        if (added) {
-          setActiveCommentLine(null)
-          // Only the saved text; a note typed since in a reopened reader stays.
-          setCommentDraft((current) => (current === note ? '' : current))
-        }
-      })
+      void diffCommentActions
+        .onAdd(relativePath, lineNumber, note, (text) => {
+          setNoteAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, text }))
+        })
+        .then((added) => {
+          if (added) {
+            setActiveCommentLine(null)
+            // Only the saved text; a note typed since in a reopened reader stays.
+            setCommentDraft((current) => (current === note ? '' : current))
+          }
+        })
     },
     [commentDraft, diffCommentActions, relativePath]
   )
@@ -184,7 +202,19 @@ function FileReaderDocument({
     return <MobileStateView loading title={t('session.fileReader.loading', 'Loading file…')} />
   }
   if (doc.status === 'error') {
-    return <MobileLoadErrorState error={doc.message} />
+    return (
+      <View style={styles.markdownEditor}>
+        {share ? <MobileFilePreviewShareStatus {...share} /> : null}
+        <MobileLoadErrorState
+          error={doc.message}
+          action={
+            share && !share.busy && !share.failure
+              ? { label: t('files.fileExplorerRowActions.share', 'Share'), onPress: share.onPress }
+              : null
+          }
+        />
+      </View>
+    )
   }
 
   if (doc.kind === 'diff') {
@@ -206,6 +236,21 @@ function FileReaderDocument({
         {diffCommentActions ? (
           <View style={styles.diffNotesToolbar}>
             {copyAnnouncement}
+            {Platform.OS === 'web' ? (
+              <View
+                aria-live="polite"
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  width: 1,
+                  height: 1,
+                  overflow: 'hidden',
+                  opacity: 0
+                }}
+              >
+                {noteAnnouncement && <Text key={noteAnnouncement.id}>{noteAnnouncement.text}</Text>}
+              </View>
+            ) : null}
             <View style={styles.diffNotesTitleRow}>
               <MessageSquare size={14} color={colors.textSecondary} strokeWidth={2.2} />
               <Text style={styles.diffNotesTitle}>

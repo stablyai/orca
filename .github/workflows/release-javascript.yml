@@ -99,8 +99,6 @@ jobs:
           echo "value=$(node "$RELEASE_JAVASCRIPT_ARTIFACT" identity)" >> "$GITHUB_OUTPUT"
 
       - name: Build release JavaScript
-        id: javascript
-        background: true
         if: steps.source.outputs.supported == 'true'
         env: &javascript-env
           NODE_OPTIONS: --max-old-space-size=4096
@@ -111,20 +109,56 @@ jobs:
           ORCA_POSTHOG_WRITE_KEY: ${{ !inputs.dev_build && secrets.ORCA_POSTHOG_WRITE_KEY || '' }}
         run: pnpm run '${{ steps.source.outputs.build }}'
 
-      # Older refs include mobile in their JavaScript command.
-      - name: Build and verify mobile web
-        if: steps.source.outputs.supported == 'true' && steps.source.outputs.build == 'build:release:javascript:desktop'
-        env: *javascript-env
-        run: pnpm run build:mobile-web
+      - wait: webkit-install
 
-      - wait: [javascript, webkit-install]
-
-      # Browser checks and archiving only read the completed build.
       - uses: ./.github/actions/check-windows-titlebar
         id: windows-titlebar
         background: true
         if: steps.source.outputs.supported == 'true' && !inputs.dev_build && hashFiles('.github/actions/check-windows-titlebar/action.yml') != ''
 
+      # Template qualification verifies this same page. Never wait for it or reuse another attempt.
+      - name: Download the verified mobile export and matching source maps
+        id: mobile-export
+        if: steps.source.outputs.supported == 'true' && steps.source.outputs.build == 'build:release:javascript:desktop' && github.run_attempt == 1
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: 'orcad-mobile-web-{bundle,sourcemaps-${{ steps.source.outputs.sha }}}'
+          path: ${{ runner.temp }}/release-mobile
+
+      # Older refs include mobile in their JavaScript command.
+      - name: Stage the verified mobile export or build locally
+        if: steps.source.outputs.supported == 'true' && steps.source.outputs.build == 'build:release:javascript:desktop'
+        env: *javascript-env
+        run: |
+          page="$RUNNER_TEMP/release-mobile/orcad-mobile-web-bundle"
+          maps="$RUNNER_TEMP/release-mobile/orcad-mobile-web-sourcemaps-$(git rev-parse HEAD)"
+          verify_mobile_export() {
+            node - "$page" "$maps" <<'NODE'
+          const assert = require('node:assert/strict')
+          const { readdirSync } = require('node:fs')
+          const { basename } = require('node:path')
+          const { assertMobileWebBundleBuilt } = require('./config/scripts/desktop-distribution/runtime-verification/verify-packaged-mobile-web-bundle.cjs')
+          const page = assertMobileWebBundleBuilt(process.argv[2])
+          const index = require(process.argv[3] + '/index.json')
+          assert.equal(page.desktopVersion, require('./package.json').version)
+          assert.equal(index.desktopVersion, page.desktopVersion)
+          assert.equal(index.buildId, page.buildId)
+          const maps = page.assets.filter(asset => asset.path.endsWith('.js')).map(asset => basename(asset.path) + '.map')
+          assert.deepEqual(index.maps, maps.sort())
+          assert.deepEqual(readdirSync(process.argv[3]).sort(), ['index.json', ...maps].sort())
+          NODE
+          }
+          if [[ '${{ steps.mobile-export.outcome }}' == success && -f "$page/manifest.json" && -f "$maps/index.json" ]] && verify_mobile_export; then
+            echo "Using the server qualification's verified mobile page and source maps."
+            mv "$page" out/mobile-web
+            mv "$maps" out/mobile-web-sourcemaps
+          else
+            echo "No matching mobile export available. Building from this checkout."
+            pnpm run build:mobile-web
+          fi
+
+      # The browser check and archiving only read the completed build.
       - uses: ./.github/actions/check-mobile-web-session
         id: mobile-session
         background: true

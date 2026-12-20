@@ -26,3 +26,18 @@ export function agentStateRulesTag(engineVersion, channel) {
   }
   return tag
 }
+
+/** Remote Bun AOT rollout/kill-switch policy releases, one per channel, updated in place. */
+const BUN_AOT_POLICY_TAG = /^bun-aot-policy-(?:next|stable)$/
+
+export function isBunAotPolicyTag(tag) {
+  return BUN_AOT_POLICY_TAG.test(tag)
+}
+
+export function bunAotPolicyTag(channel) {
+  const tag = `bun-aot-policy-${channel}`
+  if (!isBunAotPolicyTag(tag)) {
+    throw new Error(`not a bun aot policy tag: ${tag}`)
+  }
+  return tag
+}
