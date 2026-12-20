@@ -115,11 +115,6 @@ export function blockedWslGitForPath(
   return blockedWslDistroForPath(path, wslGitRuntimeDistro(path), options)
 }
 
-/** assertWslUncPathRunning for a gate before Git: also checks the distro the path's Git runs in. */
-export function assertWslGitPathRunning(path: string): Promise<void> {
-  return assertWslUncPathRunning(path, wslGitRuntimeDistro(path))
-}
-
 /**
  * Refuses a background touch of a stopped (or unverifiable) distro's UNC path. `wake` is a user act:
  * it may boot the distro, and its success proves the distro runs so work waiting on it resumes.
