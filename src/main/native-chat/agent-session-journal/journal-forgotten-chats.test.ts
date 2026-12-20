@@ -128,6 +128,7 @@ it('deletes an idle chat with its tab, then every journal row in background page
     },
     { database: async (operation) => readJournalSqlDatabase(db, operation) },
     {
+      rememberListedHead: () => false,
       ensure: async () => null,
       compareLegacyChats: async () => {},
       deferred: () => false,

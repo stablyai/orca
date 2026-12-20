@@ -24,6 +24,8 @@ export type NativeChatFileLinkExistence = {
   recheck: () => void
   /** Detected paths are read as Windows paths; POSIX when unset. */
   windowsHost?: boolean
+  /** The folder name relative paths resolve from; `<rootName>/<path>` also tries `<path>`. */
+  rootName?: string
 }
 
 /** What a detected path needs: `linked` without asking, `plain` never asked, or a host answer for `key`. */

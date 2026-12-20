@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { HostOwnedSettingKey } from '../../../../../../shared/settings/host-owned-settings'
@@ -25,7 +24,9 @@ import {
   getDeleteOrcaChatsSearchEntry
 } from './delete-agent-history-search'
 import { useCodexHistoryDiskUsage } from './use-codex-history-disk-usage'
+import { useOrcaChatHistoryDiskUsage } from './use-orca-chat-history-disk-usage'
 import { matchesSettingsSearch } from '../../search/settings-search'
+import { appStoreActions } from '@/store/actions'
 
 type HistorySettingProps = { hostScope: SettingsHostScope; settings: GlobalSettings }
 
@@ -43,14 +44,50 @@ export function DeleteAgentHistoryWithWorkspaceSetting(
 
 function DeleteOrcaChatsSwitch(props: HistorySettingProps): React.JSX.Element {
   const t = useTranslate()
+  const search = getDeleteOrcaChatsSearchEntry()
+  const hostLabel = useSettingsHostLabel(props.hostScope.target)
+  const query = useAppStateValue((state) => state.settingsSearchQuery)
+  const diskUsage = useOrcaChatHistoryDiskUsage(
+    props.hostScope.target,
+    matchesSettingsSearch(query, search)
+  )
+  const historySize = diskUsage && diskUsage.bytes > 0 ? formatBytes(diskUsage.bytes) : null
   return (
     <HistoryDeletionSwitch
       {...props}
       settingKey="deleteOrcaChatsWithWorkspace"
-      search={getDeleteOrcaChatsSearchEntry()}
+      search={search}
       // An older host has only the combined switch: keep it visible so it can still be turned off.
       whenUnsupported={<LegacyCombinedHistorySwitch {...props} />}
       badge={t('components.settings.agents.deleteHistoryWithWorkspace.recommended', 'Recommended')}
+      detail={
+        historySize ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              {/* Focusable so keyboard users reach the explanation too. */}
+              <span
+                tabIndex={0}
+                className="ml-2 inline-flex rounded-full align-middle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <SettingsBadge tone="muted" className="wrap-anywhere">
+                  {t(
+                    'components.settings.agents.deleteHistoryWithWorkspace.orcaChatHistoryBadge',
+                    'Chat history: {{size}}',
+                    { size: historySize }
+                  )}
+                </SettingsBadge>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-72">
+              {t(
+                'components.settings.agents.deleteHistoryWithWorkspace.orcaChatHistoryTooltip',
+                'Total Orca chat history on {{host}}, including current workspaces.',
+                { host: hostLabel }
+              )}
+            </TooltipContent>
+          </Tooltip>
+        ) : null
+      }
       confirmTitle={t(
         'components.settings.agents.deleteHistoryWithWorkspace.orcaConfirmTitle',
         'Delete Orca chats from deleted workspaces?'
@@ -108,12 +145,12 @@ function DeleteCliHistorySwitch(props: HistorySettingProps): React.JSX.Element {
               {diskUsage.complete
                 ? t(
                     'components.settings.agents.deleteHistoryWithWorkspace.codexHistoryTooltip',
-                    'Space Codex uses for its own chat history on {{host}}, including chats from workspaces you still have.',
+                    'Total Codex history on {{host}}, including current workspaces.',
                     { host: hostLabel }
                   )
                 : t(
                     'components.settings.agents.deleteHistoryWithWorkspace.codexHistoryTooltipAtLeast',
-                    'Codex uses at least this much space for its own chat history on {{host}}, including chats from workspaces you still have.',
+                    'Minimum space used by Codex history on {{host}}, including current workspaces.',
                     { host: hostLabel }
                   )}
             </TooltipContent>
@@ -144,11 +181,11 @@ function LegacyCombinedHistorySwitch(props: HistorySettingProps): React.JSX.Elem
         ...search,
         title: t(
           'components.settings.agents.deleteHistoryWithWorkspace.legacyTitle',
-          'Delete agent history when a workspace is deleted'
+          'Delete agent chats with workspaces'
         ),
         description: t(
           'components.settings.agents.deleteHistoryWithWorkspace.legacyDescription',
-          "Orca, Claude Code and Codex chats from deleted workspaces are removed automatically to free disk space. They can't be recovered."
+          'Permanently delete Orca, Claude Code and Codex chats when you delete a workspace.'
         )
       }}
       confirmTitle={t(
@@ -189,7 +226,7 @@ function HistoryDeletionSwitch({
   confirmDescription: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const updateSettingsOrThrow = useAppStore((state) => state.updateSettingsOrThrow)
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const { setting, update } = useHostSetting({
     owner: hostScope.target,

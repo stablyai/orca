@@ -1,7 +1,8 @@
 import { supersedeVirtualizedScrollAnchorRestore } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
+import { isProjectSectionGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getSidebarRowRevealAncestorKeys } from './reveal-ancestors'
 import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
-import type React from 'react'
+import type { RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import type { AppState } from '@/store/types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -14,7 +15,6 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { RenderRow } from '../listing/render-row'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
@@ -30,29 +30,34 @@ import {
 } from './render-row-lookup'
 import { getWorktreeRevealCollapsedGroupKeys } from './worktree-reveal-group-keys'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { readSidebarWorkspaceOwner } from '../../sidebar-reveal-target-state'
-import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
-import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
+export {
+  cancelBotsReveal,
+  handPendingRevealToBots,
+  isPendingBotsReveal,
+  readActiveBotWorkerLines,
+  useDropInactiveBotsReveal
+} from './bots-pending-reveal'
 
 export const MAX_REVEAL_RETRIES = 8
 
 export type PendingSidebarRevealArgs = {
-  occurrencePlan?: WorktreeOccurrencePlan<Worktree>
+  occurrencePlan: WorktreeOccurrencePlan<Worktree>
   pendingRevealWorktree: PendingSidebarWorktreeReveal | null
   pendingRevealSidebarRow: PendingSidebarRowReveal | null
   clearPendingRevealWorktreeId: (expected?: PendingSidebarWorktreeReveal | null) => void
   clearPendingRevealSidebarRow: (expected?: PendingSidebarRowReveal | null) => void
   agentSendTargetWorktreeId: string | null
   renderRows: RenderRow[]
-  virtualizer: Virtualizer<HTMLDivElement, HTMLDivElement>
-  scrollRef: React.RefObject<HTMLDivElement | null>
+  virtualizer: Virtualizer<HTMLDivElement, HTMLDivElement> | null
+  scrollRef: RefObject<HTMLDivElement | null>
   worktrees: Worktree[]
   folderWorkspaces: readonly FolderWorkspace[]
   repoMap: Map<string, Repo>
   worktreeMap: Map<string, Worktree>
   worktreeLineageById: Record<string, WorktreeLineage>
-  lineageParentIdentities?: SidebarLineageParentIdentities
   collapsedGroups: Set<string>
   toggleGroup: (key: string) => void
   groupBy: WorktreeGroupBy
@@ -83,6 +88,7 @@ export function expandGroupsForWorktreeReveal(
     args.projectGroups,
     {
       groupBy: args.groupBy,
+      pinnedDisplayPolicy: args.pinnedDisplayPolicy,
       workspaceStatuses: args.workspaceStatuses,
       defaultHostId: args.defaultHostId,
       hostScopedGroups,
@@ -125,19 +131,19 @@ export function isPendingRevealOwnedOutsideProjects(
   )
 }
 
-/** The open workspace's reveal (a notification opening a bot's run) goes to the Bots section, which
- *  scrolls to the line it already lists there. */
-export function handPendingRevealToBots(request: PendingSidebarWorktreeReveal): void {
-  const state = useAppStore.getState()
-  if (
-    request.rowKey ||
-    getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId) !==
-      request.worktreeId ||
-    readSidebarWorkspaceOwner(request.worktreeId, request.executionHostId).section !== 'bots'
-  ) {
-    return
+export function cancelPendingProjectsReveal(): void {
+  const { pendingRevealSidebarRow, pendingRevealWorktree, agentSendPopoverTargetMode } =
+    useAppStore.getState()
+  if (pendingRevealSidebarRow) {
+    appStoreActions.clearPendingRevealSidebarRow(pendingRevealSidebarRow)
   }
-  requestScrollToCurrentWorkspaceReveal({ highlight: request.highlight === true })
+  if (
+    pendingRevealWorktree &&
+    (agentSendPopoverTargetMode?.worktreeId === pendingRevealWorktree.worktreeId ||
+      !isPendingRevealOwnedOutsideProjects(pendingRevealWorktree))
+  ) {
+    appStoreActions.clearPendingRevealWorktreeId(pendingRevealWorktree)
+  }
 }
 
 export function resolvePendingSidebarReveal(args: {
@@ -226,15 +232,19 @@ export function preparePendingSidebarRowReveal(
   args: PendingSidebarRevealArgs,
   request: PendingSidebarRowReveal
 ): boolean {
-  const isProjectHeaderTarget =
-    request.rowKey.startsWith('project-group:') ||
-    request.rowKey.startsWith('project:') ||
-    request.rowKey.startsWith('repo:')
+  const isProjectHeaderTarget = isProjectSectionGroupKey(request.rowKey)
   if (isProjectHeaderTarget && args.groupBy !== 'repo') {
     return false
   }
 
   supersedeVirtualizedScrollAnchorRestore(args.scrollRef.current)
+  if (
+    isProjectHeaderTarget &&
+    args.renderRows.some((row) => rowKeyMatchesRenderRow(row, request.rowKey))
+  ) {
+    return true
+  }
+
   let toggledAncestor = false
   for (const groupKey of getSidebarRowRevealAncestorKeys({
     rowKey: request.rowKey,
@@ -245,6 +255,19 @@ export function preparePendingSidebarRowReveal(
     if (args.collapsedGroups.has(groupKey)) {
       args.toggleGroup(groupKey)
       toggledAncestor = true
+    }
+  }
+  // An ancestor can expose a copy on an open host. Check again before opening another.
+  if (isProjectHeaderTarget && !toggledAncestor) {
+    for (const row of args.renderRows) {
+      if (
+        row.type === 'host-header' &&
+        row.collapsedHeaderKeys?.includes(request.rowKey) &&
+        args.collapsedGroups.has(row.key)
+      ) {
+        args.toggleGroup(row.key)
+        return false
+      }
     }
   }
   return !toggledAncestor

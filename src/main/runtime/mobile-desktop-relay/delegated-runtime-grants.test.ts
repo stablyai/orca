@@ -151,6 +151,18 @@ describe('relayed desktop/web client grants', () => {
     )
   })
 
+  it('tells a desktop client it, not a phone, is the device the host does not accept', async () => {
+    const desktop = windowsDesktop(true)
+    desktop.clients.add('wsl-ubuntu', desktop.laptop.deviceId, false, 'socket-1')
+    const grants = await desktop.cache.get(wslHost, desktop.laptop.deviceId)
+    expect(() =>
+      relayedGrantOf(grants, { deviceId: 'unpaired-mac', delegatedScope: 'runtime' })
+    ).toThrow(/^The server does not accept this computer\.$/)
+    expect(() => relayedGrantOf(grants, { deviceId: 'unpaired-phone' })).toThrow(
+      /^The server does not accept this phone\.$/
+    )
+  })
+
   it('drops the client’s runtime child on the host once the client is revoked here', async () => {
     const desktop = windowsDesktop(true)
     desktop.clients.add('wsl-ubuntu', desktop.laptop.deviceId, false, 'socket-1')

@@ -1,5 +1,3 @@
-import { realpath } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
 import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
@@ -7,24 +5,27 @@ import {
   isLockedWorktreeRemovalError,
   isSubmoduleWorktreeRemovalRefusal
 } from '../../../../shared/worktree/removal/removal'
-import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
+import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
-import { listWorktreesStrict } from '../catalog/worktree-listing'
-import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { removeMissingWorktreeRegistration } from '../removal/missing-worktree-registration-removal'
+import { removeWorktree } from '../removal/worktree-removal'
 import {
   getErrorCode,
   gitExecOptions,
+  normalizeLocalBranchRef,
   resolveWorktreeAddTimeoutMs,
   type AddWorktreeOptions,
   type GitWorktreeExecOptions
 } from '../worktree-operation-options'
+import { findRegisteredWorktreeAtPath } from './worktree-registered-at-path'
 
 const MISSING_REGISTERED_WORKTREE_ADD_PATTERN =
   /fatal: .* is a missing but already registered worktree;/
 const MISSING_LOCKED_WORKTREE_ADD_PATTERN = /fatal: .* is a missing but locked worktree;/
+// Git validates start-point commits before invoking `git branch` (`builtin/worktree.c:962-996`).
+const PRE_BRANCH_CREATION_ERROR_PATTERN =
+  /fatal: (?:invalid reference:|not a valid object name:|'.*' is not a commit|ambiguous argument |'.*' matched multiple \(\d+\) remote tracking branches)/
 const FULL_COMMIT_OID_PATTERN = /^[0-9a-f]{40,}$/i
 
 function matchesWorktreeAddStderr(error: unknown, pattern: RegExp): boolean {
@@ -35,81 +36,9 @@ function matchesWorktreeAddStderr(error: unknown, pattern: RegExp): boolean {
   return stderr !== null && pattern.test(stderr)
 }
 
-async function resolveExistingAncestorRealpath(
-  current: string,
-  suffix: string[],
-  fallback: string,
-  realPath: (targetPath: string) => Promise<string>,
-  pathLib: typeof posix | typeof win32,
-  joinResolved: (resolvedAncestor: string, segments: string[]) => string
-): Promise<string> {
-  try {
-    return joinResolved(await realPath(current), suffix)
-  } catch (error) {
-    const code = getErrorCode(error)
-    if (code !== 'ENOENT' && code !== 'ENOTDIR') {
-      return fallback
-    }
-    const parent = pathLib.dirname(current)
-    if (parent === current) {
-      return fallback
-    }
-    suffix.unshift(pathLib.basename(current))
-    return resolveExistingAncestorRealpath(
-      parent,
-      suffix,
-      fallback,
-      realPath,
-      pathLib,
-      joinResolved
-    )
-  }
-}
-
-async function resolveMissingRegistrationTargetPath(
-  repoPath: string,
-  worktreePath: string,
-  options: GitWorktreeExecOptions
-): Promise<string> {
-  if (options.wslDistro || parseWslPath(worktreePath)) {
-    const access = getLocalWorktreePathAccess(options, worktreePath)
-    const pathLib =
-      parseWslPath(worktreePath) || /^[A-Za-z]:[\\/]/.test(worktreePath) ? win32 : posix
-    return resolveExistingAncestorRealpath(
-      worktreePath,
-      [],
-      worktreePath,
-      access.realPath,
-      pathLib,
-      (realGuest, segments) =>
-        translateWslOutputPath(
-          segments.length > 0 ? posix.join(realGuest, ...segments) : realGuest,
-          repoPath,
-          options
-        )
-    )
-  }
-  const pathLib = process.platform === 'win32' ? win32 : posix
-  const absolute = pathLib.resolve(repoPath, worktreePath)
-  return resolveExistingAncestorRealpath(absolute, [], absolute, realpath, pathLib, (real, parts) =>
-    parts.length > 0 ? pathLib.join(real, ...parts) : real
-  )
-}
-
-async function findRegisteredMissingWorktreePath(
-  repoPath: string,
-  worktreePath: string,
-  options: GitWorktreeExecOptions
-): Promise<string | null> {
-  const resolvedTarget = await resolveMissingRegistrationTargetPath(repoPath, worktreePath, options)
-  const listed = await listWorktreesStrict(repoPath, options)
-  const match = listed.find(
-    (row) =>
-      !row.isMainWorktree &&
-      (areWorktreePathsEqual(row.path, resolvedTarget) ||
-        areWorktreePathsEqual(row.path, worktreePath))
-  )
-  return match?.path ?? null
+/** Drop signal/canStart/timeout so an abort cannot kill cleanup mid-way, e.g. a ref write mid-lock. */
+function detachedCleanupOptions(options: GitWorktreeExecOptions): GitWorktreeExecOptions {
+  return options.wslDistro ? { wslDistro: options.wslDistro } : {}
 }
 
 async function resolveExpectedBranchOid(
@@ -126,7 +55,17 @@ async function resolveExpectedBranchOid(
   const expectedStart = effectiveBase ?? 'HEAD'
   try {
     const { stdout } = await gitExecFileAsync(
-      ['log', '-g', '-n', '2', '--no-show-signature', '--format=%H%x09%gs', branchRef],
+      [
+        '-c',
+        'log.date=default',
+        'log',
+        '-g',
+        '-n',
+        '2',
+        '--no-show-signature',
+        '--format=%H%x09%gs',
+        branchRef
+      ],
       execOptions
     )
     const entries = stdout
@@ -143,17 +82,12 @@ async function resolveExpectedBranchOid(
     if (entries.length > 1) {
       return null
     }
-  } catch {}
-  try {
-    // Reflogs may be disabled (core.logAllRefUpdates=false); fall back to the requested start-point.
-    const { stdout } = await gitExecFileAsync(
-      ['rev-parse', '--verify', '--quiet', `${expectedStart}^{commit}`],
-      execOptions
-    )
-    return stdout.trim() || null
   } catch {
+    // A failed reflog read cannot prove reflogs are disabled; fail closed and retain the branch.
     return null
   }
+  // Never fall back to start-point OID without a single creation reflog entry: a pre-existing branch at the same commit could be checked out elsewhere.
+  return null
 }
 
 async function deleteStrayCreatedBranch(
@@ -163,10 +97,7 @@ async function deleteStrayCreatedBranch(
   effectiveBaseOid: string | undefined,
   options: GitWorktreeExecOptions
 ): Promise<boolean> {
-  // Drop signal/canStart/timeout so an abort cannot kill a ref write mid-lock.
-  const cleanupOptions: GitWorktreeExecOptions = options.wslDistro
-    ? { wslDistro: options.wslDistro }
-    : {}
+  const cleanupOptions = detachedCleanupOptions(options)
   const execOptions = gitExecOptions(repoPath, cleanupOptions)
   const branchRef = `refs/heads/${branch}`
   try {
@@ -202,12 +133,12 @@ async function deleteStrayCreatedBranch(
   }
 }
 
-/** Clear one stale missing unlocked registration after `git worktree add` fails on it, then retry once. */
+/** Run `git worktree add`: clear one stale missing registration and retry once, or roll back what a failed `-b` add left behind. */
 export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
   repoPath: string
   worktreePath: string
   branch: string
-  base?: { effectiveBase?: string; effectiveBaseOid?: string }
+  base?: { effectiveBase?: string; effectiveBaseOid?: string; startPoint?: string }
   addArgs: string[]
   checkoutWorkersArgs: Promise<string[]> | string[]
   noCheckout: boolean
@@ -224,10 +155,93 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
     noCheckout,
     options
   } = args
-  const shouldClearStrayBranch =
+  const createsNewBranch =
     !options.checkoutExistingBranch && addArgs.includes('-b') && branch.length > 0
+  const commandStartPoint =
+    base?.startPoint ??
+    (base?.effectiveBaseOid ? `${base.effectiveBaseOid}^{commit}` : base?.effectiveBase)
+  // Always require the single literal creation reflog entry before deleting a branch so live history is never lost.
   const clearStrayBranch = (): Promise<boolean> =>
-    deleteStrayCreatedBranch(repoPath, branch, base?.effectiveBase, base?.effectiveBaseOid, options)
+    deleteStrayCreatedBranch(repoPath, branch, commandStartPoint, undefined, options)
+  const hasStaleRegistrationAtTarget = async (): Promise<boolean> => {
+    try {
+      const registered = await findRegisteredWorktreeAtPath(
+        repoPath,
+        worktreePath,
+        detachedCleanupOptions(options)
+      )
+      if (!registered) {
+        return false
+      }
+      const { statPath } = getLocalWorktreePathAccess(options, worktreePath)
+      if (await isWorktreePathMissing(worktreePath, statPath)) {
+        return true
+      }
+      // An existing directory is only a stale registration when it belongs to another branch, never our live checkout.
+      return (
+        !options.checkoutExistingBranch && normalizeLocalBranchRef(registered.branch) !== branch
+      )
+    } catch (probeError) {
+      console.warn(
+        `addWorktree: failed to inspect worktree registration at ${worktreePath}`,
+        probeError
+      )
+      return false
+    }
+  }
+  /** Undo a `git worktree add -b` that failed halfway, e.g. a failing checkout filter or post-checkout hook. */
+  const rollBackFailedAdd = async (error: unknown): Promise<void> => {
+    // A refused `git branch` step, e.g. the branch already exists, exits 255 and created nothing.
+    if (
+      !createsNewBranch ||
+      options.signal?.aborted ||
+      error instanceof GitCommandTimeoutError ||
+      getErrorCode(error) === '255'
+    ) {
+      return
+    }
+    try {
+      const { statPath } = getLocalWorktreePathAccess(options, worktreePath)
+      if (await isWorktreePathMissing(worktreePath, statPath)) {
+        // Pre-branch start-point errors precede "Preparing worktree" and created nothing; never touch a concurrent branch.
+        const stderr = readGitCommandFailureStderr(error) ?? ''
+        if (
+          !/^Preparing worktree /m.test(stderr) &&
+          PRE_BRANCH_CREATION_ERROR_PATTERN.test(stderr)
+        ) {
+          return
+        }
+        // Git junk-cleans a failed checkout (exit 128) but keeps the new branch.
+        if (getErrorCode(error) === '128') {
+          // No OID shortcut: the branch must also have the single "Created from <start>" reflog entry.
+          await deleteStrayCreatedBranch(repoPath, branch, commandStartPoint, undefined, options)
+        }
+        return
+      }
+      // A path the caller did not prove absent, even an empty folder Git checked out into, is not ours.
+      if (!options.pathProvenAbsent) {
+        return
+      }
+      const cleanupOptions = detachedCleanupOptions(options)
+      const created = await findRegisteredWorktreeAtPath(repoPath, worktreePath, cleanupOptions)
+      // `-b` refuses an existing branch, so a new checkout on this branch is the one this call just made.
+      if (!created || normalizeLocalBranchRef(created.branch) !== branch) {
+        return
+      }
+      await removeWorktree(repoPath, created.path, true, {
+        ...cleanupOptions,
+        deleteBranch: false,
+        knownRemovedWorktree: created
+      })
+      // Require the single literal creation reflog entry so commits written by a failing hook are preserved.
+      await deleteStrayCreatedBranch(repoPath, branch, commandStartPoint, undefined, options)
+    } catch (cleanupError) {
+      console.warn(
+        `addWorktree: failed to roll back ${worktreePath} after failed add`,
+        cleanupError
+      )
+    }
+  }
   const runGitWorktreeAdd = async (): Promise<void> => {
     await gitExecFileAsync([...(await checkoutWorkersArgs), ...addArgs], {
       ...gitExecOptions(repoPath, options),
@@ -243,29 +257,32 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
     if (options.signal?.aborted) {
       throw firstError
     }
-    if (matchesWorktreeAddStderr(firstError, MISSING_LOCKED_WORKTREE_ADD_PATTERN)) {
-      if (shouldClearStrayBranch) {
+    if (
+      matchesWorktreeAddStderr(firstError, MISSING_LOCKED_WORKTREE_ADD_PATTERN) &&
+      (await hasStaleRegistrationAtTarget())
+    ) {
+      if (createsNewBranch) {
         await clearStrayBranch()
       }
       throw firstError
     }
-    if (!matchesWorktreeAddStderr(firstError, MISSING_REGISTERED_WORKTREE_ADD_PATTERN)) {
+    if (
+      !matchesWorktreeAddStderr(firstError, MISSING_REGISTERED_WORKTREE_ADD_PATTERN) ||
+      !(await hasStaleRegistrationAtTarget())
+    ) {
+      await rollBackFailedAdd(firstError)
       throw firstError
     }
     // `git worktree add -b` creates the branch before checking for a stale registration.
-    if (shouldClearStrayBranch && !(await clearStrayBranch())) {
+    if (createsNewBranch && !(await clearStrayBranch())) {
       throw firstError
     }
     try {
-      const registeredPath = await findRegisteredMissingWorktreePath(
-        repoPath,
-        worktreePath,
-        options
-      )
-      if (!registeredPath) {
+      const registered = await findRegisteredWorktreeAtPath(repoPath, worktreePath, options)
+      if (!registered) {
         throw firstError
       }
-      await removeMissingWorktreeRegistration(repoPath, registeredPath, {
+      await removeMissingWorktreeRegistration(repoPath, registered.path, {
         ...options,
         force: false
       })
@@ -290,12 +307,13 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
     try {
       await runGitWorktreeAdd()
     } catch (retryError) {
-      if (
-        shouldClearStrayBranch &&
-        !options.signal?.aborted &&
+      const isTargetMissingRegistration =
         (matchesWorktreeAddStderr(retryError, MISSING_REGISTERED_WORKTREE_ADD_PATTERN) ||
-          matchesWorktreeAddStderr(retryError, MISSING_LOCKED_WORKTREE_ADD_PATTERN))
-      ) {
+          matchesWorktreeAddStderr(retryError, MISSING_LOCKED_WORKTREE_ADD_PATTERN)) &&
+        (await hasStaleRegistrationAtTarget())
+      if (!isTargetMissingRegistration) {
+        await rollBackFailedAdd(retryError)
+      } else if (createsNewBranch && !options.signal?.aborted) {
         await clearStrayBranch()
       }
       throw retryError

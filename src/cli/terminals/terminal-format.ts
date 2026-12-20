@@ -273,7 +273,7 @@ function describePtyStop(close: RuntimeTerminalClose): string {
 
 export function formatTerminalClose(result: { close: RuntimeTerminalClose }): string {
   if (result.close.closeMode === 'tab') {
-    return `Closed terminal tab ${result.close.tabId} (${result.close.handle}).`
+    return `Closed terminal tab ${result.close.tabId} (${result.close.handle}).${describePtyStop(result.close)}`
   }
   return `Closed terminal ${result.close.handle}.${describePtyStop(result.close)}`
 }

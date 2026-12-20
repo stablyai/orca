@@ -279,6 +279,9 @@ export default function AiVaultSessionDropLayer({
             ...(startup.envToDelete ? { envToDelete: startup.envToDelete } : {}),
             ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),
             ...(providerSession ? { providerSession } : {}),
+            ...(payload.sessionTitle
+              ? { aiVaultTitle: { title: payload.sessionTitle, kind: payload.sessionTitleKind } }
+              : {}),
             targetGroupId: dropTarget.groupId,
             splitDirection: dropTarget.zone === 'center' ? undefined : dropTarget.zone
           })
@@ -403,7 +406,7 @@ export default function AiVaultSessionDropLayer({
       aria-hidden="true"
       data-ai-vault-session-drop-layer="true"
       data-worktree-id={worktreeId}
-      className={`absolute inset-0 z-[10000] ${
+      className={`absolute inset-0 z-[15] ${
         isDragActive ? 'pointer-events-auto' : 'pointer-events-none'
       }`}
       onDragOver={handleDragOver}

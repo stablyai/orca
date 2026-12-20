@@ -35,6 +35,7 @@ import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { translate } from '@/i18n/i18n'
 
 /** Persist generation records so results completed after unmount hydrate the textarea once on return. */
 export function useSourceControlCommitMessageGeneration({
@@ -190,22 +191,23 @@ export function useSourceControlCommitMessageGeneration({
             if (succeeded) {
               setCommitMessageGenerationRecord(activeCommitMessageGenerationKey, succeeded)
             }
-            // Preserve typed edits and drop cancelled runs even if the host succeeds; their message may describe obsolete changes.
+            // Preserve typed (non-whitespace) edits and drop cancelled runs even if the host succeeds; their message may describe obsolete changes.
             updateCommitDraft((current) =>
-              !succeeded || current.length > 0 ? current : result.message
+              !succeeded || current.trim().length > 0 ? current : result.message
             )
             useAppStore.getState().recordFeatureInteraction('ai-commit-generation')
             operationStore.setState({ generateError: null })
           } catch (error) {
             const message =
-              error instanceof Error ? error.message : 'Failed to generate commit message'
+              error instanceof Error
+                ? error.message
+                : translate(
+                    'auto.components.right.sidebar.SourceControl.generateCommitFailed',
+                    'Failed to generate commit message'
+                  )
             operationStore.setState({ generateError: message })
             updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
-              resolveCommitMessageGenerationFailure({
-                record,
-                requestId,
-                error: message
-              })
+              resolveCommitMessageGenerationFailure({ record, requestId, error: message })
             )
           }
         },
@@ -289,7 +291,7 @@ export function useSourceControlCommitMessageGeneration({
       return
     }
     updateCommitDraft((current) =>
-      current.length > 0 ? current : (activeCommitMessageGenerationRecord.message ?? '')
+      current.trim().length > 0 ? current : (activeCommitMessageGenerationRecord.message ?? '')
     )
     updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
       markCommitMessageGenerationHydrated(record)

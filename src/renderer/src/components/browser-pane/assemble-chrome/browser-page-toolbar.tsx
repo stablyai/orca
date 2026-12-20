@@ -5,6 +5,7 @@ import { applyBrowserViewportPreset } from './viewport/browser-viewport-preset-a
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { BrowserReloadTrigger } from '../navigate/browser-reload-action'
 import BrowserAddressBar from './address-bar/BrowserAddressBar'
 import { BrowserChromeToolbar } from './toolbar/browser-chrome-toolbar'
@@ -142,7 +143,8 @@ export function BrowserPageToolbar({
     isActive,
     `${currentBrowserUrl}\n${loading}`
   )
-  const extensionDiscoveryTarget = useAppStore(
+  const extensionDiscoveryTarget = useAppStoreFields(
+    ['activeTabType', 'activeBrowserTabId'],
     (state) =>
       isActive && state.activeTabType === 'browser' && state.activeBrowserTabId === workspaceId
   )
@@ -150,7 +152,6 @@ export function BrowserPageToolbar({
 
   return (
     <BrowserChromeToolbar
-      closeTabOwner={{ worktreeId, browserPageId }}
       showTourAnchors
       controls={{
         canGoBack: canGoBack || Boolean(convertedFrom),

@@ -1,5 +1,6 @@
 import { OMP_DRAFT_LAUNCH_PREFIX } from './omp-draft-launch'
 import { tokenizeStartupCommand, type AgentStartupShell } from './tui-agent-startup-shell'
+import { startupProgramTokenIndex, withPowerShellCallOperator } from './powershell-call-operator'
 
 export const ORCA_OMP_FRESH_CONFIG_ENV = 'ORCA_OMP_FRESH_CONFIG'
 export const OMP_FRESH_CONFIG_FILENAME = 'fresh-session.yml'
@@ -28,14 +29,15 @@ const CMD_FRESH_CONFIG_FOR = 'for %! in (.) do @'
 /** Apply fresh intent to one launch command, never the saved resume configuration. */
 export function withFreshOmpLaunch(command: string, shell: AgentStartupShell, suffix = ''): string {
   const parsed = tokenizeStartupCommand(command, shell)
-  if (!parsed.ok || parsed.spans.some((span) => span.divergesFromShell)) {
+  const head = parsed.ok ? startupProgramTokenIndex(parsed.tokens, shell) : 0
+  if (!parsed.ok || parsed.spans.slice(head).some((span) => span.divergesFromShell)) {
     return command + suffix
   }
-  const executable = parsed.tokens[0]?.split(/[\\/]/).at(-1)?.toLowerCase()
+  const executable = parsed.tokens[head]?.split(/[\\/]/).at(-1)?.toLowerCase()
   if (!['omp', 'omp.exe', 'omp.cmd', 'omp.bat', 'omp.sh', 'omp.js'].includes(executable ?? '')) {
     return command + suffix
   }
-  let index = parsed.tokens[1] === 'launch' ? 2 : 1
+  let index = parsed.tokens[head + 1] === 'launch' ? head + 2 : head + 1
   for (; index < parsed.tokens.length; index++) {
     const token = parsed.tokens[index]
     const equals = token.indexOf('=')
@@ -54,7 +56,8 @@ export function withFreshOmpLaunch(command: string, shell: AgentStartupShell, su
       : shell === 'powershell'
         ? `"$env:${ORCA_OMP_FRESH_CONFIG_ENV}"`
         : `"$${ORCA_OMP_FRESH_CONFIG_ENV}"`
-  const launch = `${command} --config ${path}${suffix}`
+  // The PowerShell guard below runs this inside a block, where the planner's line-start `&` cannot reach.
+  const launch = `${withPowerShellCallOperator(command, shell)} --config ${path}${suffix}`
   const error =
     'Orca: fresh OMP settings are unavailable on this host. Restart the terminal after updating Orca.'
   if (shell === 'powershell') {

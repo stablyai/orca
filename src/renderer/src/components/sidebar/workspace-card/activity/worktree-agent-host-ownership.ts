@@ -1,3 +1,8 @@
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import {
+  SEAM_TAB_MAP_FIELDS,
+  SEAM_SCOPED_TAB_RECORD_FIELDS
+} from '@/store/workspace-layout/seam-record-fields'
 import { resolveQualifiedWorktreeExecutionOwner } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { isExecutionHostAliasForWorktree } from '@/lib/workspace/ownership/worktree-execution-host-alias'
 import { structuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -9,6 +14,15 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
 import { recordChangeReaches } from '@/store/record-transitions/keyed-record-change-reads'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+
+export const agentRowFields = [
+  ...workspaceOwnerKeys,
+  SEAM_TAB_MAP_FIELDS[1],
+  SEAM_SCOPED_TAB_RECORD_FIELDS[0],
+  SEAM_SCOPED_TAB_RECORD_FIELDS[1],
+  'agentStatusByPaneKey'
+] as const
+export type AgentRowState = Pick<AppState, (typeof agentRowFields)[number]>
 
 const EMPTY_STAMPED_HOSTS: ReadonlyMap<string, ExecutionHostId | undefined> = new Map()
 const EMPTY_TAB_IDS: ReadonlySet<string> = new Set()
@@ -26,7 +40,7 @@ function sameInputs(left: readonly unknown[], right: readonly unknown[]): boolea
 }
 
 function rowBelongsToHost(
-  state: AppState,
+  state: AgentRowState,
   row: DashboardAgentRow,
   hostId: ExecutionHostId,
   owner: ReturnType<typeof resolveQualifiedWorktreeExecutionOwner> | undefined,
@@ -78,7 +92,7 @@ export function createWorktreeAgentHostOwnership(worktreeId: string, hostId: Exe
   let ptys: AppState['ptyIdsByTabId'] | undefined
   let tabIds: ReadonlySet<string> = EMPTY_TAB_IDS
   const readTab = (key: string): boolean => tabIds.has(key)
-  const syncWorkspaceState = (state: AppState) => {
+  const syncWorkspaceState = (state: AgentRowState) => {
     const worktrees = selectWorktreesByRepo(state)
     if (prevWorktrees !== worktrees || prevRepos !== state.repos) {
       prevWorktrees = worktrees
@@ -106,7 +120,7 @@ export function createWorktreeAgentHostOwnership(worktreeId: string, hostId: Exe
   }
   return {
     /** Whether an input the last `record` read may have changed. */
-    stale(state: AppState): boolean {
+    stale(state: AgentRowState): boolean {
       if (!recorded) {
         return true
       }
@@ -143,7 +157,7 @@ export function createWorktreeAgentHostOwnership(worktreeId: string, hostId: Exe
       return false
     },
     /** Notes what attributing `rows` reads, then returns the row predicate. */
-    record(state: AppState, rows: readonly (DashboardAgentRow | undefined)[]) {
+    record(state: AgentRowState, rows: readonly (DashboardAgentRow | undefined)[]) {
       const { unifiedTabs, representedTabs } = syncWorkspaceState(state)
       recorded = true
       prevRepresentedTabs = representedTabs

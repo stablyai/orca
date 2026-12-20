@@ -1,4 +1,5 @@
 import type { Readable } from 'node:stream'
+import { StringDecoder } from 'node:string_decoder'
 import type {
   RemoteCommandChannel,
   RemoteInstallTransport
@@ -62,13 +63,24 @@ export function isSshCommandExitError(error: unknown): error is SshCommandExitEr
   )
 }
 
+// Launch scripts run to ~30k characters; quoting one whole would bury the output in the shown error.
+const MAX_QUOTED_COMMAND_CHARS = 300
+
+/** The command as an error quotes it: short ones whole, long ones by their start and length. */
+export function quotedCommandForError(command: string): string {
+  const redacted = redactRelayInstallMarkerTokens(command)
+  return redacted.length <= MAX_QUOTED_COMMAND_CHARS
+    ? redacted
+    : `${redacted.slice(0, MAX_QUOTED_COMMAND_CHARS)}... (${redacted.length} characters)`
+}
+
 export function sshCommandExitError(
   command: string,
   code: number,
   stdout: string,
   output = stdout.trim()
 ): SshCommandExitError {
-  const message = `Command "${redactRelayInstallMarkerTokens(command)}" failed (exit ${code}): ${redactRelayInstallMarkerTokens(output)}`
+  const message = `Command "${quotedCommandForError(command)}" failed (exit ${code}): ${redactRelayInstallMarkerTokens(output)}`
   return Object.assign(new Error(message), {
     exitCode: code,
     stdout: redactRelayInstallMarkerTokens(stdout)
@@ -179,6 +191,9 @@ async function execCommandOnce(
   return new Promise((resolve, reject) => {
     let stdout = ''
     let stderr = ''
+    // SSH packets can end mid-character; decoders carry partial bytes into the next packet.
+    const stdoutDecoder = new StringDecoder('utf8')
+    const stderrDecoder = new StringDecoder('utf8')
     let settled = false
     let terminationError: SshCommandTerminationError | null = null
     let closeGraceTimer: ReturnType<typeof setTimeout> | null = null
@@ -242,12 +257,14 @@ async function execCommandOnce(
     }
     const onAbort = (): void => requestTermination(createSshOperationAbortError())
     const onStdoutData = (data: Buffer): void => {
-      stdout = appendExecOutputTail(stdout, data.toString('utf-8'))
+      stdout = appendExecOutputTail(stdout, stdoutDecoder.write(data))
     }
     const onStderrData = (data: Buffer): void => {
-      stderr = appendExecOutputTail(stderr, data.toString('utf-8'))
+      stderr = appendExecOutputTail(stderr, stderrDecoder.write(data))
     }
     const onClose = (code: number): void => {
+      stdout = appendExecOutputTail(stdout, stdoutDecoder.end())
+      stderr = appendExecOutputTail(stderr, stderrDecoder.end())
       if (
         !terminationError &&
         openedWithSystemSsh &&
@@ -279,9 +296,7 @@ async function execCommandOnce(
       requestTermination(
         Object.assign(
           new Error(
-            `Command "${redactRelayInstallMarkerTokens(command)}" timed out after ${
-              timeoutMs / 1000
-            }s`
+            `Command "${quotedCommandForError(command)}" timed out after ${timeoutMs / 1000}s`
           ),
           { code: SSH_EXEC_TIMEOUT_CODE }
         )
