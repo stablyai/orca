@@ -173,10 +173,8 @@ export function parseTrackSampleTable(
       if (off < 0) {
         cttsSigned = true
       }
-      for (let j = 0; j < count; j += 1) {
-        sampleCtts[cIdx] = off
-        cIdx += 1
-      }
+      sampleCtts.fill(off, cIdx, cIdx + count)
+      cIdx += count
     }
     if (cIdx !== sampleCount) {
       return null
