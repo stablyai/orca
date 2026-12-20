@@ -111,7 +111,7 @@ export function WslHostsSection({
                 ? getWslHostsPausedLabel(t)
                 : t(
                     'auto.components.settings.wslHosts.description',
-                    'Orca runs a server inside each distro. To start a stopped distro, click Start, open a terminal, or connect it here.'
+                    'Each distro runs its own Orca server. Click Start, open a terminal or connect here to start a stopped distro.'
                   ))}
           </p>
         </div>

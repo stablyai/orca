@@ -38,6 +38,7 @@ import type {
 import type { WorkspaceStatusDefinition } from '../worktree/types'
 import type { PersistedAutomationHostFilter } from '../automations/ownership/automation-host-filter'
 import type { PendingRuntimeRepoRemoval } from '../remote-runtime/host-catalog/pending-runtime-repo-removal'
+import type { BotFolderMirror } from '../bots/bot-folder-mirror'
 import type { BotSidebarView } from '../bots/bot-sidebar-view'
 
 export type PersistedUIState = {
@@ -118,6 +119,7 @@ export type PersistedUIState = {
   hideBotCreatedWorkspaces?: boolean
   /** The Bots section's Bot options. Absent means Manual order, nothing hidden. */
   botSidebarView?: BotSidebarView
+  botSidebarFolders?: BotFolderMirror
   /** The Bots section's host filter; null means all hosts. Separate from the projects' and Agents'. */
   botsVisibleHostIds?: VisibleWorkspaceHostIds
   /** A bot chat's manual fold in Activity and the sidebar, by `botChatFoldKey`. Absent means none. */
@@ -275,6 +277,8 @@ export type PersistedUIState = {
   worktreeCardsV2IntroNoticeSeen?: boolean
   /** One-shot sidebar note showing new Minimal-only users card display toggles after their first agent run; set when shown. */
   worktreeCardsMinimalDisplayIntroSeen?: boolean
+  /** Suppress the App rail intro for new profiles, previous rail users and anyone already shown it. */
+  appRailIntroSeen?: boolean
   /** Retired launch card for the speech model update; kept because a paired client from that build still sends it. */
   speechModelUpdateNoticeSeen?: boolean
   /** One-shot pane banner explaining Claude Code's own diff panel; set when the user closes it. */

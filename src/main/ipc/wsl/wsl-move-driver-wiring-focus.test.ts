@@ -4,6 +4,10 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/unused' } }))
+// Real registration would leave the production rewrite stores registered for later files in a shared worker.
+vi.mock('../../persistence/moving-wsl-projects/startup/wsl-move-main-registration', () => ({
+  ensureWslMoveStartupRegisteredInMain: () => {}
+}))
 
 const { createWslMoveDriverDeps } = await import('./wsl-move-driver-wiring')
 

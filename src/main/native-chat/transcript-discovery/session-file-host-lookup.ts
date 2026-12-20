@@ -1,5 +1,4 @@
 import { readdir } from 'node:fs/promises'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { forEachSessionFile } from '../../ai-vault/discovery/session-scanner-discovery'
 import {
   COMPRESSED_ROLLOUT_SUFFIX,
@@ -80,8 +79,7 @@ export async function findHostSessionFile(
           assertCurrent &&
           (async (path) => {
             assertCurrent()
-            const pending = readdir(path, { withFileTypes: true })
-            const entries = signal ? await waitForPromiseWithSignal(pending, signal) : await pending
+            const entries = await readdir(path, { withFileTypes: true })
             assertCurrent()
             return entries
           }),

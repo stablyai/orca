@@ -1,4 +1,5 @@
 import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { botGroupRoomLabel } from './bot-group-room-label'
 import { refreshBotHostGroups } from './bot-group-list'
@@ -9,11 +10,19 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
+import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
+import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from './agent-session/open/chat-open-intent'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
+import {
+  isTabOwnedByThisWindow,
+  selectInOwnerWindow,
+  workspaceRefForRenderer
+} from './workspace/ownership/window-ownership-client'
 import type { AppState } from '../store/types'
 import { selectFrontTab } from '../store/slices/tabs/active-tab-selection'
 
@@ -24,11 +33,16 @@ function roomTab(state: AppState, group: Pick<BotGroup, 'folderWorkspaceId'>, ro
   )
 }
 
-function showRoomTab(workspace: string, tabId: string): void {
+function showRoomTab(workspace: string, tabId: string, executionHostId?: ExecutionHostId): void {
   const state = useAppStore.getState()
   const groupId = state.getTab(tabId)?.groupId
   if (groupId) {
     state.focusGroup(workspace, groupId)
+  } else if (
+    !isTabOwnedByThisWindow(workspace, tabId, executionHostId) &&
+    selectInOwnerWindow(workspaceRefForRenderer(workspace, executionHostId), tabId)
+  ) {
+    return
   }
   state.activateTab(tabId, { worktreeId: workspace })
   state.setActiveTabType('agent-session', workspace)
@@ -44,10 +58,14 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
 
 /** A new thread in the group, opened in its own room tab beside the others. */
 export async function startBotGroupThread(group: BotGroup): Promise<void> {
+  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
+  const environmentId = runtimeTargetEnvironmentId(botTarget(group))
+  const openTab =
+    environmentId !== null && serverLayoutApplyRoute(environmentId, workspace) === null
   const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
     group,
     'bots.groups.newThread',
-    { groupId: group.id }
+    openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }
   )
   await refreshBotHostGroups(group.hostId)
   await openBotGroupRoom(saved, threadId, botGroupRoomLabel(saved, threadId))
@@ -69,7 +87,8 @@ export async function openBotGroupRoom(
   roomId: string,
   label: string,
   current?: () => boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  completion: 'submitted' | 'shown' = 'submitted'
 ): Promise<boolean> {
   try {
     await waitForPromiseWithSignal(
@@ -108,7 +127,7 @@ export async function openBotGroupRoom(
   const state = useAppStore.getState()
   const existing = roomTab(state, group, roomId)
   if (existing) {
-    showRoomTab(workspace, existing.id)
+    showRoomTab(workspace, existing.id, group.hostId)
     return true
   }
   const drawHere = (tabId?: string): string =>
@@ -125,16 +144,30 @@ export async function openBotGroupRoom(
     const sent = openContentTabThroughLayoutOwner(state, {
       worktreeId: workspace,
       entityId: roomId,
-      command: { type: 'openRoomTab', tabId, botGroupId: roomId, groupId },
+      command: {
+        type: 'openRoomTab',
+        tabId,
+        botGroupId: roomId,
+        groupId,
+        ...newGroupSplitOf(state, workspace, groupId, tabId)
+      },
       facts: { label },
-      shown: (shownId) => showRoomTab(workspace, shownId),
-      drawHere: () => drawHere(tabId)
+      shown: (shownId) => {
+        if (!signal?.aborted) {
+          showRoomTab(workspace, shownId, group.hostId)
+        }
+      },
+      drawHere: () => (signal?.aborted ? null : drawHere(tabId))
     })
     if (sent) {
-      return true
+      if (completion === 'submitted') {
+        return true
+      }
+      const pending = new Promise<string | null>((resolve) => afterPendingTab(tabId, resolve))
+      return (await waitForPromiseWithSignal(pending, signal)) !== null
     }
   }
-  showRoomTab(workspace, drawHere())
+  showRoomTab(workspace, drawHere(), group.hostId)
   return true
 }
 
