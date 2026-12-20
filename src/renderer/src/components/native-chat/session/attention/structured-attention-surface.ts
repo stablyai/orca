@@ -41,11 +41,16 @@ function viewedTab(unifiedTabsByWorktree: WorkspaceTabs, id: string): Tab | unde
   return undefined
 }
 
-function structuredTabsIn(state: StoreSnapshot, workspaceId: string): StructuredTab[] {
+function structuredTabsIn(
+  state: StoreSnapshot,
+  workspaceId: string,
+  standInTab?: StructuredTab
+): StructuredTab[] {
   return [
     ...(state.unifiedTabsByWorktree[workspaceId] ?? []).filter(isStructuredTab),
     // A bot's tabless sessions still notify; only a group member's open room shows one.
-    ...readBotBackgroundSessionTabs().filter((tab) => tab.worktreeId === workspaceId)
+    ...readBotBackgroundSessionTabs().filter((tab) => tab.worktreeId === workspaceId),
+    ...(standInTab && standInTab.worktreeId === workspaceId ? [standInTab] : [])
   ]
 }
 
@@ -53,9 +58,10 @@ function structuredTabsIn(state: StoreSnapshot, workspaceId: string): Structured
 function findSubjectTab(
   state: StoreSnapshot,
   workspaceId: string,
-  surfaceKey: string
+  surfaceKey: string,
+  standInTab?: StructuredTab
 ): StructuredTab | null {
-  const tab = findTabByChatPaneKey(structuredTabsIn(state, workspaceId), surfaceKey)
+  const tab = findTabByChatPaneKey(structuredTabsIn(state, workspaceId, standInTab), surfaceKey)
   if (!tab || chatPaneKey(tab.entityId) !== surfaceKey) {
     return null
   }
@@ -64,9 +70,13 @@ function findSubjectTab(
 
 function admitStructuredSession(
   state: StoreSnapshot,
-  subject: AgentAttentionSurfaceSubject
+  subject: AgentAttentionSurfaceSubject,
+  standInTab?: StructuredTab
 ): AgentAttentionSurfaceAdmission {
-  const tab = findTabByChatPaneKey(structuredTabsIn(state, subject.workspaceId), subject.surfaceKey)
+  const tab = findTabByChatPaneKey(
+    structuredTabsIn(state, subject.workspaceId, standInTab),
+    subject.surfaceKey
+  )
   if (!tab) {
     return { admitted: false, cause: 'unknown-surface' }
   }
@@ -83,16 +93,19 @@ function isViewedStructuredTab(
   return isTabOnScreen(state, workspaceId, tab.id, 'structured')
 }
 
-export function createStructuredAttentionSurface(state: StoreSnapshot): AgentAttentionSurface {
+export function createStructuredAttentionSurface(
+  state: StoreSnapshot,
+  standInTab?: StructuredTab
+): AgentAttentionSurface {
   return {
     // Without a renderer PTY, a tab still bound to the host session is this process’s liveness evidence.
     hasLiveSession: (subject: AgentAttentionSubject) =>
       subject.surfaceKey === undefined
-        ? structuredTabsIn(state, subject.workspaceId).length > 0
-        : findSubjectTab(state, subject.workspaceId, subject.surfaceKey) !== null,
-    admitSurface: (subject) => admitStructuredSession(state, subject),
+        ? structuredTabsIn(state, subject.workspaceId, standInTab).length > 0
+        : findSubjectTab(state, subject.workspaceId, subject.surfaceKey, standInTab) !== null,
+    admitSurface: (subject) => admitStructuredSession(state, subject, standInTab),
     isSurfaceViewed: (subject) => {
-      const tab = findSubjectTab(state, subject.workspaceId, subject.surfaceKey)
+      const tab = findSubjectTab(state, subject.workspaceId, subject.surfaceKey, standInTab)
       return tab !== null && isViewedStructuredTab(state, subject.workspaceId, tab)
     },
     // Why: in-app selection alone is not viewing — a backgrounded Orca, Settings or an away user still need unread.
@@ -104,7 +117,8 @@ export function createStructuredAttentionSurface(state: StoreSnapshot): AgentAtt
       // Stand-ins can change independently of the workspace tabs.
       const tab =
         viewedTab(state.unifiedTabsByWorktree, groupId) ??
-        readBotBackgroundSessionTabs().find((candidate) => candidate.id === groupId)
+        readBotBackgroundSessionTabs().find((candidate) => candidate.id === groupId) ??
+        (standInTab?.id === groupId ? standInTab : undefined)
       return tab && isStructuredTab(tab) ? chatPaneKey(tab.entityId) : null
     }
   }

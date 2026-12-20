@@ -41,6 +41,7 @@ import type {
   GitHubWorkItemDetails,
   ListWorkItemsResult
 } from '../../../shared/github/work-items/work-item-types'
+import type { GitHubLabelListItem } from '../../../shared/github/work-items/label-colors'
 import type {
   GitHubCreateIssueResult,
   GitHubIssueUpdate
@@ -77,9 +78,6 @@ export type GithubWorkItemApi = {
     host?: string
     number: number
     type: 'issue' | 'pr'
-    preview?: boolean
-    /** An automatic re-check: read only within the PR refresh budget and cadence. */
-    budgeted?: boolean
   }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
   workItemDetails: (
     args: GitHubRepoSelectorArgs & {
@@ -143,7 +141,8 @@ export type GithubWorkItemApi = {
     repoId?: string
     sourceContext?: TaskSourceContext | null
     ownerRepo?: GitHubOwnerRepo
-  }) => Promise<string[]>
+    includeColors?: boolean
+  }) => Promise<GitHubLabelListItem[]>
   listAssignableUsers: (args: {
     expectedGhAccount?: GhAccountBinding | null
     repoPath: string

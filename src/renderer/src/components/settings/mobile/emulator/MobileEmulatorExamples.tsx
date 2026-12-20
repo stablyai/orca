@@ -1,8 +1,7 @@
-import { Copy, Sparkles } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { cn } from '@/lib/class-names'
-import { Button } from '../../../ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -13,21 +12,14 @@ const EMULATOR_EXAMPLE_PROMPTS = [
   'Using Orca CLI, grant camera permission, scan a test QR code or inject a camera fixture, finish the account-linking flow, and report whether the app reaches the success state.'
 ] as const
 
-async function copyPrompt(prompt: string): Promise<void> {
-  try {
-    await window.api.ui.writeClipboardText(prompt)
-    toast.success(
-      translate('auto.components.settings.MobileEmulatorExamples.2b077b5544', 'Copied prompt.')
-    )
-  } catch (error) {
-    toast.error(
-      readIpcErrorDetail(error) ??
-        translate(
-          'auto.components.settings.MobileEmulatorExamples.1f608e7d60',
-          'Failed to copy prompt.'
-        )
-    )
-  }
+function showCopyError(error: unknown): void {
+  toast.error(
+    readIpcErrorDetail(error) ??
+      translate(
+        'auto.components.settings.MobileEmulatorExamples.1f608e7d60',
+        'Failed to copy prompt.'
+      )
+  )
 }
 
 type MobileEmulatorExamplesProps = {
@@ -70,27 +62,14 @@ export function MobileEmulatorExamples({
               {prompt}
               {t('auto.components.settings.MobileEmulatorExamples.d151e25078', '"')}
             </p>
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t(
-                      'auto.components.settings.MobileEmulatorExamples.c12b253997',
-                      'Copy example prompt'
-                    )}
-                    onClick={() => void copyPrompt(prompt)}
-                  >
-                    <Copy className="size-3.5" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="left" sideOffset={6}>
-                  {t('auto.components.settings.MobileEmulatorExamples.edf13dd03b', 'Copy')}
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+            <CopyTextButton
+              text={prompt}
+              label={t(
+                'auto.components.settings.MobileEmulatorExamples.c12b253997',
+                'Copy example prompt'
+              )}
+              onCopyError={showCopyError}
+            />
           </li>
         ))}
       </ul>

@@ -137,7 +137,7 @@ jobs:
 
       # Save Node's ABI before the Electron preparation replaces the same build paths.
       - name: Save compiled Node native modules
-        if: steps.deps.outputs.native-cache-key != '' && steps.deps.outputs.native-cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.deps.outputs.native-cache-key != '' && steps.deps.outputs.native-cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: ${{ steps.deps.outputs.native-cache-path }}

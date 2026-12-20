@@ -59,3 +59,10 @@ export const RepoWithGitHubAccountExpectation = lazyZodSchema(() =>
     expectedGhAccount: OptionalGhAccountExpectation
   })
 )
+
+/** `github.listLabels`: `includeColors` requests `{ name, color }` entries; older hosts drop it and return `string[]`. */
+export const RepoLabelsParams = lazyZodSchema(() =>
+  RepoWithGitHubAccountExpectation.extend({
+    includeColors: OptionalBoolean
+  })
+)

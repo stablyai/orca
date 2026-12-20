@@ -38,6 +38,12 @@ export type BotTurnGiven = BotTurnSkills & {
   topicsAtStart: string | null
   /** The other chats' section the agent was given (its key); null: none yet. */
   recentChats: string | null
+  /** Persisted idle-item memo (`JSON.stringify([[number, lastEventId], ...])`); null: none yet. */
+  idleItems: string | null
+  /** Persisted person-turn count for the unanswered-question reminder; null: none yet. */
+  personTurns: string | null
+  /** True once a turn carrying first-run rules was actually taken in this conversation. */
+  firstRunRulesGiven: boolean
   /** The record's version when `memory` was set: a change since by another writer is outside. */
   memoryRecord: number
   /** MEMORY.md when the running turn started; null: unchecked, so nothing it holds is the turn's. */
@@ -45,12 +51,18 @@ export type BotTurnGiven = BotTurnSkills & {
   receiptAtStart: BotTurnMemorySnapshot | null
   /** The journal read through at the last turn end; null before the first. */
   scannedThrough: number | null
+  /** Monotonic counter bumped on launch, handover/plan, and turnEnded entry so stale ends never mark idle. */
+  turnEpoch: number
+  /** Highest completedAt observed across settled turns; null until a turn with a finite completedAt settles. */
+  lastTurnCompletedAt: number | null
+  /** True while a turn may be in flight (from launch/handover/plan/turnEnded entry until endBotTurnMemory settles). */
+  turnActive: boolean
   /** Orca's Tools and Rules: the host's now, and what the agent holds. */
   orcaRules: BotTurnRules
 }
 
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
- *  it when `resumed` (so a topic edited while it was stopped is told), and nothing yet of turns. */
+ *  it when `resumed` (so a topic edited while it was stopped is told). */
 export function launchedBotTurnGiven(launch: {
   botId: string
   folder: string
@@ -96,10 +108,16 @@ export function launchedBotTurnGiven(launch: {
     topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
     recentChats: resumedKey('recentChats'),
+    idleItems: resumedKey('idleItems'),
+    personTurns: resumedKey('personTurns'),
+    firstRunRulesGiven: kept?.firstRunRulesGiven ?? false,
     memoryRecord: launch.memoryRecord,
     memoryAtStart: null,
     receiptAtStart: null,
-    scannedThrough: null,
+    scannedThrough: kept?.scannedThrough ?? null,
+    turnEpoch: (prior?.turnEpoch ?? 0) + 1,
+    lastTurnCompletedAt: resumed ? (prior?.lastTurnCompletedAt ?? null) : null,
+    turnActive: true,
     skillsNow: null,
     skills: fingerprint(null),
     skillProjects: launch.skillProjects,
@@ -115,6 +133,9 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     memory: null,
     memoryText: null,
     recentChats: null,
+    idleItems: null,
+    personTurns: null,
+    firstRunRulesGiven: false,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory

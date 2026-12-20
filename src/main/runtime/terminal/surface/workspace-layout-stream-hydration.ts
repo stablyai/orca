@@ -1,6 +1,7 @@
 // Multi-window stream hydration and store-watch helpers for WorkspaceLayoutStream and WorkspaceLayoutProjection.
 
 import { savedWorkspaceRoutingCatalog } from '../../../persistence/profile-save-domains'
+import { onOrcadMigrationJournalChanged } from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   BrowserTabLiveState,
@@ -217,6 +218,7 @@ export function watchWorkspaceLayoutStore(
     ) => void
     onOperationEnded: () => void
     onCatalogWritten: () => void
+    onRetainedSourceVisibilityChanged?: () => void
   }
 ): { stop: (() => void) | null; hasStateWatcher: boolean } {
   const stopWrites = store?.onWorkspaceSessionWritten?.(callbacks.onWritten)
@@ -226,16 +228,18 @@ export function watchWorkspaceLayoutStore(
     if (savedWorkspaceRoutingCatalog(domains, options)) {
       callbacks.onCatalogWritten()
     }
+    if (!domains || domains.includes('sshTargets')) {
+      callbacks.onRetainedSourceVisibilityChanged?.()
+    }
   })
-  const stop =
-    stopWrites || stopOperations || stopState
-      ? () => {
-          stopWrites?.()
-          stopOperations?.()
-          stopState?.()
-        }
-      : null
-  return { stop, hasStateWatcher: stopState !== undefined }
+  const stopJournal = callbacks.onRetainedSourceVisibilityChanged
+    ? onOrcadMigrationJournalChanged(() => callbacks.onRetainedSourceVisibilityChanged?.())
+    : undefined
+  const stops = [stopWrites, stopOperations, stopState, stopJournal].filter(Boolean)
+  return {
+    stop: stops.length > 0 ? () => stops.forEach((fn) => fn?.()) : null,
+    hasStateWatcher: stopState !== undefined
+  }
 }
 
 export function notifyStreamListeners<T>(
