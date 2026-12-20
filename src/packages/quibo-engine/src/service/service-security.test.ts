@@ -6,7 +6,7 @@ import { TEST_DSN_ENV } from '../contracts'
 import { createTemporaryDatabase } from '../db/__fixtures__/temporary-database'
 import { createEngine } from '../engine'
 import { readEnvFile, writeEnvFile } from './env-file'
-import { prepareHostMachine } from './host-machine'
+import { followRunAgentsOff, prepareHostMachine } from './host-machine'
 import { writeServiceState, readServiceState } from './service-state'
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'quibo-service-'))
@@ -59,6 +59,54 @@ describe('engine service', () => {
         })
         expect((await prepareHostMachine(engine, files, '2')).runAgents).toBe(false)
       } finally {
+        await engine.db.close()
+        await database.drop()
+      }
+    }
+  )
+
+  it.skipIf(!process.env[TEST_DSN_ENV])(
+    'writes a new token while running only once run agents is off and no run is left',
+    async () => {
+      const database = await createTemporaryDatabase()
+      const engine = createEngine({
+        dsn: database.dsn,
+        host: '127.0.0.1',
+        port: 0,
+        runner: 'fake',
+        options: {}
+      })
+      let unfollow: (() => void) | undefined
+      try {
+        await engine.db.migrate()
+        writeEnvFile(files.envFile, {})
+        const machine = await prepareHostMachine(engine, files, '1')
+        const stored = () => readEnvFile(files.envFile).QUIBO_ENGINE_TOKEN
+        const holder = () => engine.authenticator.authenticate(stored())
+        const actor = (await holder())!
+        unfollow = await followRunAgentsOff(engine, files.envFile, machine.id, null, 20)
+        // ast-grep-ignore: test-no-real-time-wait -- proving nothing gets written has no condition to wait on
+        const settle = () => new Promise((resolve) => setTimeout(resolve, 600))
+
+        await engine.machines.revokeToken(actor, machine.id)
+        await settle()
+        expect(await holder()).toBeNull()
+
+        await engine.machines.setRunAgents(actor, machine.id, true)
+        await engine.db.query(`INSERT INTO projects (id, name) VALUES ('p', 'P')`)
+        const ticket = await engine.tickets.create(actor, { projectId: 'p', title: 'T' })
+        const claim = await engine.claims.claim({ ...actor, kind: 'engine' }, ticket.id, machine.id)
+        const old = stored()
+        await engine.machines.setRunAgents(actor, machine.id, false)
+        await settle()
+        expect(stored()).toBe(old)
+
+        await engine.claims.release({ ...actor, kind: 'engine' }, claim!)
+        await expect.poll(stored, { timeout: 5000 }).not.toBe(old)
+        expect((await holder())?.kind).toBe('person')
+        expect(await engine.authenticator.authenticate(old)).toBeNull()
+      } finally {
+        unfollow?.()
         await engine.db.close()
         await database.drop()
       }
