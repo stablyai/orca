@@ -16,7 +16,7 @@ import {
 } from '../../shared/bot-memory-lines'
 import type { BotMemoryAuthor } from '../../shared/bots/bot-memory-history'
 import type { BotHomeFilesystem } from './bot-home'
-import type { memoryAttribution } from './bot-memory-writer'
+import { type memoryAttribution, type SavedMemory, saveBotMemoryMarks } from './bot-memory-writer'
 import {
   type BotMemoryHistory,
   createBotMemoryHistory,
@@ -291,13 +291,6 @@ export function createBotMemoryRecord(
   }
 }
 
-type SavedMemory = {
-  text: string
-  kept: BotMemoryChange
-  writer?: string
-  confirmWriter?: () => Promise<boolean>
-}
-
 /** Return the last confirmed file and its protections, or null if no attempt landed. */
 export async function tagBotMemoryFile(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText'>,
@@ -334,7 +327,11 @@ export async function tagBotMemoryFile(
         ? await attribute(kept, out.length ? botMemoryChange(before, kept) : restoredChange)
         : null
     const staged = attribution?.staged ?? tagBotMemoryChanges(before, kept, null)
-    if (staged !== current && !(await fs.replaceText(path, current, staged))) {
+    const stage = await saveBotMemoryMarks(fs, path, current, staged)
+    if (stage === 'failed') {
+      return saved
+    }
+    if (stage === 'changed') {
       continue
     }
     // A retry sees the facts already put back or kept out by this save.

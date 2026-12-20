@@ -6,6 +6,7 @@ import {
   parseBotMemoryFacts,
   tagBotMemoryChanges
 } from '../../shared/bot-memory-lines'
+import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import type { BotHomeFilesystem } from './bot-home'
 import { hasOwnerEdit, memoryFactProof, writtenHomeFileText } from './bot-turn-source'
 import { type besideTurn, type BotChatJournal, peerTurnRows } from './bot-turn-rows'
@@ -14,6 +15,31 @@ import { type besideTurn, type BotChatJournal, peerTurnRows } from './bot-turn-r
 export const MAX_CONCURRENT_WRITER_PEERS = 8
 
 type MemoryFile = Pick<BotHomeFilesystem, 'readText' | 'replaceText'>
+
+export type SavedMemory = {
+  text: string
+  kept: BotMemoryChange
+  writer?: string
+  confirmWriter?: () => Promise<boolean>
+}
+
+/** Retry competing edits, but stop on I/O errors without losing a prior successful save. */
+export async function saveBotMemoryMarks(
+  fs: MemoryFile,
+  path: string,
+  expected: string,
+  text: string
+): Promise<'saved' | 'changed' | 'failed'> {
+  if (expected === text) {
+    return 'saved'
+  }
+  try {
+    return (await fs.replaceText(path, expected, text)) ? 'saved' : 'changed'
+  } catch (error) {
+    console.warn('[bots] could not save MEMORY.md sources', errnoCodeOrUnknown(error))
+    return 'failed'
+  }
+}
 
 type WriterContext = {
   chats: BotChatJournal
@@ -70,20 +96,22 @@ export function memoryAttribution(context: WriterContext) {
       if (text === staged) {
         return { text, writer, retry: false }
       }
-      if (!(await fs.replaceText(path, staged, text))) {
-        return { text: staged, writer, retry: true }
+      const published = await saveBotMemoryMarks(fs, path, staged, text)
+      if (published !== 'saved') {
+        return { text: staged, writer, retry: published === 'changed' }
       }
       if (label === 'unknown' || ((await confirmWriter()) && window.inline(evidence) === label)) {
         return { text, writer, retry: false }
       }
-      const withdrawn = await fs.replaceText(path, text, staged)
+      const withdrawal = await saveBotMemoryMarks(fs, path, text, staged)
       return {
         text: staged,
         writer: '',
-        retry: true,
-        retryWithdrawal: withdrawn
-          ? undefined
-          : () => retryBotMemoryWithdrawal(fs, path, text, staged)
+        retry: withdrawal !== 'failed',
+        retryWithdrawal:
+          withdrawal === 'changed'
+            ? () => retryBotMemoryWithdrawal(fs, path, text, staged)
+            : undefined
       }
     }
     return { staged, publish, confirmWriter }
@@ -115,7 +143,7 @@ async function retryBotMemoryWithdrawal(
     parts[index] = replacements.get(parts[index]) ?? parts[index]
   }
   const repaired = parts.join('')
-  if (repaired !== latest && !(await fs.replaceText(path, latest, repaired))) {
+  if ((await saveBotMemoryMarks(fs, path, latest, repaired)) === 'changed') {
     console.warn('[bots] MEMORY.md changed again while withdrawing an invalid source')
   }
 }

@@ -90,6 +90,30 @@ describe('two conversations writing one MEMORY.md', () => {
     expect(await s.history()).toEqual(history)
   })
 
+  it('records the saved facts and protections when the optional name write throws', async () => {
+    const s = bot(OLD)
+    const writer = s.conversation('writer')
+    await writer.started()
+    s.write('# Memory\n- X\n')
+    s.onReplace(() => {
+      if (s.read().includes('- X · from: unknown')) {
+        throw Object.assign(new Error('file became read-only'), { code: 'EACCES' })
+      }
+    })
+    await writer.ended(said('save', { memorySource: 'Event A' }), edits('- X'))
+    expect(s.read()).toBe(`${OLD}- X · from: unknown\n`)
+    const rows = await s.history()
+    expect(rows.map(({ by }) => by)).toEqual([
+      { kind: 'kept', sessionId: 'writer' },
+      { kind: 'chat', sessionId: 'writer', source: 'Event A' }
+    ])
+    expect(rows.map(({ change }) => change.added.map(({ line }) => line))).toEqual([
+      ['- 2026-11-01 owner fact'],
+      ['- X · from: unknown']
+    ])
+    expect(await writer.started()).toContain('- X')
+  })
+
   it('keeps the committed additions and protections separate from a later save', async () => {
     const s = bot(`${OLD}- forgotten\n`)
     const writer = s.conversation('writer')
