@@ -2,6 +2,7 @@ import { runProcess } from '@orca/process-host'
 import { statfs } from 'node:fs/promises'
 import { freemem, homedir } from 'node:os'
 import { CLAIM_HEARTBEAT_MS, type Actor, type EngineContext, type Machine } from '../contracts'
+import { activeUsagePause } from './usage-limit'
 
 export type RoomLimits = { minFreeDiskBytes: number; minFreeMemoryBytes: number }
 
@@ -49,12 +50,14 @@ export async function findHost(
   options: RoomLimits & { machineId?: string; secretNames?: string[] }
 ): Promise<{ host?: Machine; machines: Machine[] }> {
   const { machineId, secretNames } = options
+  // Measured before the read, so a pause written meanwhile is not overwritten.
+  const short = await shortOfRoom(options)
   const machines = await context.machines.list(engineActor())
   const host = machines.find((machine) => machine.id === machineId)
   if (!host) {
     return { host, machines }
   }
-  const blockedReason = await shortOfRoom(options)
+  const blockedReason = activeUsagePause(host.blockedReason, context.clock.now()) ?? short
   const seenAt = host.lastSeenAt ? Date.parse(host.lastSeenAt) : 0
   const fresh = context.clock.now().getTime() - seenAt < CLAIM_HEARTBEAT_MS
   if (fresh && blockedReason === host.blockedReason) {

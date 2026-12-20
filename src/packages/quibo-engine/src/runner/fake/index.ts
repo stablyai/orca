@@ -10,7 +10,8 @@ import {
 } from '../../contracts'
 
 const scriptSchema = z.strictObject({
-  outcome: z.enum(['done', 'blocked', 'crash', 'hang', 'unknown']),
+  outcome: z.enum(['done', 'blocked', 'crash', 'hang', 'unknown', 'usage-limit']),
+  resetsAt: z.iso.datetime().optional(),
   cost: z.number().nonnegative().default(0),
   /** The summary of a done run, the reason of any other. */
   message: z.string().optional()
@@ -49,7 +50,9 @@ function createRun(request: RunRequest, script: z.output<typeof scriptSchema>): 
   const promise = new Promise<RunOutcome>((settle) => {
     resolve = settle
   })
-  if (kind === 'done') {
+  if (kind === 'usage-limit') {
+    resolve({ kind, cost, reason: message, resetsAt: script.resetsAt ?? null })
+  } else if (kind === 'done') {
     resolve({ kind, cost, summary: message })
   } else if (kind !== 'hang') {
     resolve({ kind, cost, reason: message })
