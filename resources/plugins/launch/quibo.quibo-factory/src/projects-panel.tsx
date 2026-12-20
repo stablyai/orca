@@ -62,12 +62,12 @@ export default function Panel() {
   return (
     <Stack gap="md">
       <OrgSwitcher />
-      <Heading>Projects</Heading>
-      {current === null ? <Text muted>Loading projects</Text> : null}
+      <Heading>Local hubs</Heading>
+      {current === null ? <Text muted>Loading local hubs</Text> : null}
       {current?.error ? <Text tone="danger">{current.error}</Text> : null}
       {failed ? <Text tone="danger">{failed}</Text> : null}
       {current && current.projects.length === 0 ? (
-        <Text muted>No projects. Add hub folders in the Projects setting of this plugin.</Text>
+        <Text muted>No local hubs. Add hub folders in the Local hubs setting of this plugin.</Text>
       ) : null}
       {current?.projects.map((entry) => (
         <ProjectCard key={entry.id} id={entry.id} name={entry.name} path={pathTail(entry.id)} />

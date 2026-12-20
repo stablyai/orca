@@ -261,6 +261,9 @@ export default function Panel() {
         <Heading>Kanban</Heading>
         <Button onPress={() => void load()}>Refresh</Button>
       </Row>
+      <Text size="xs" muted>
+        Factory tickets from the Quibo engine. External tasks (GitHub, Linear and others) are separate.
+      </Text>
       <OutageBanner />
       {current === null ? <Text muted>Loading tickets</Text> : null}
       {current?.error ? <Text muted>{current.error}</Text> : null}
