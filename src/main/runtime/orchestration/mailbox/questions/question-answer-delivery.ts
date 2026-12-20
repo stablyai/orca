@@ -24,10 +24,12 @@ function questionAnswerWaitHandle(question: { dispatch_id: string; message_id: s
 export function deliverQuestionAnswer(
   runtime: Pick<OrcaRuntimeService, 'notifyMessageWaiters' | 'notifyMessageArrived'>,
   question: { message_id: string; dispatch_id: string }
-): void {
-  if (!runtime.notifyMessageWaiters(questionAnswerWaitHandle(question))) {
-    runtime.notifyMessageArrived(`dispatch:${question.dispatch_id}`, 'status')
+): boolean {
+  if (runtime.notifyMessageWaiters(questionAnswerWaitHandle(question))) {
+    return true
   }
+  runtime.notifyMessageArrived(`dispatch:${question.dispatch_id}`, 'status')
+  return false
 }
 
 const ASKED_QUESTION_NEXT = 'End your turn; Orca wakes you with the answer.'

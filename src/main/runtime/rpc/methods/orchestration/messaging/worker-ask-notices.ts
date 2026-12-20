@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { QuestionNoticeWriter } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { encodeFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
+import { armStrandedDispatchMailCheck } from './send-delivery-hold'
 import { currentRunCoordinatorSessionAddressSql } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 
@@ -37,14 +38,32 @@ export function workerAskNoticeText(runId: string, why: string): string {
     : 'Your coordinator stopped without answering your question and has no worker running for it. Decide it yourself and say what you chose when you report. If an answer comes later, it still reaches you.'
 }
 
+type WorkerAskNoticeRuntime = Pick<
+  OrcaRuntimeService,
+  | 'getOrchestrationDb'
+  | 'notifyMessageArrived'
+  | 'notifyMessageWaiters'
+  | 'ensureOrchestrationFederationRelay'
+> &
+  Partial<
+    Pick<
+      OrcaRuntimeService,
+      'readTerminalMailHold' | 'getTerminalOrchestrationCliTarget' | 'readSleepingMailHold'
+    >
+  >
+
+function hasDeliveryHoldReader(
+  runtime: WorkerAskNoticeRuntime
+): runtime is WorkerAskNoticeRuntime &
+  Pick<OrcaRuntimeService, 'readTerminalMailHold' | 'getTerminalOrchestrationCliTarget'> {
+  return (
+    typeof runtime.readTerminalMailHold === 'function' &&
+    typeof runtime.getTerminalOrchestrationCliTarget === 'function'
+  )
+}
+
 export function workerAskNotices(
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'getOrchestrationDb'
-    | 'notifyMessageArrived'
-    | 'notifyMessageWaiters'
-    | 'ensureOrchestrationFederationRelay'
-  >,
+  runtime: WorkerAskNoticeRuntime,
   taker: string
 ): QuestionNoticeWriter {
   const db = runtime.getOrchestrationDb()
@@ -86,14 +105,18 @@ export function workerAskNotices(
       }
       return 'told'
     }
-    db.insertMessage({
+    const inserted = db.insertMessage({
       ...notice,
       replyTo: messageId,
       to: `dispatch:${question.dispatch_id}`,
       runId: question.run_id
     })
     // After the write commits: a waiting `ask` takes it, else it's mail that wakes the worker.
-    queueMicrotask(() => deliverQuestionAnswer(runtime, question))
+    queueMicrotask(() => {
+      if (!deliverQuestionAnswer(runtime, question) && hasDeliveryHoldReader(runtime)) {
+        armStrandedDispatchMailCheck(runtime, db, `dispatch:${question.dispatch_id}`, inserted.id)
+      }
+    })
     return 'told'
   }
 }

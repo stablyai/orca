@@ -44,6 +44,7 @@ import {
   refuseLegacyAttachedRecipient
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
+import { withDeliveryHoldWarning } from './send-delivery-hold'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -72,6 +73,18 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   ) => {
     const db = runtime.getOrchestrationDb()
     const { original } = access
+    const answerWithHold = <T>(
+      receipt: T,
+      question: { message_id: string; dispatch_id: string },
+      duplicate: boolean
+    ) => {
+      let taken = false
+      const recorded = recordReceiptBeforeNudge(recordMutationReceipt, receipt, () => {
+        taken = deliverQuestionAnswer(runtime, question)
+      })
+      const target = `dispatch:${question.dispatch_id}`
+      return withDeliveryHoldWarning(recorded, runtime, db, target, taken || duplicate)
+    }
     if (access.kind === 'helper') {
       const { question, answerer } = access
       const answered = db.answerQuestion({
@@ -89,11 +102,8 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         ),
         body: params.body
       })
-      return recordReceiptBeforeNudge(
-        recordMutationReceipt,
-        { ...answered, message: exposeMessage(answered.message) },
-        () => deliverQuestionAnswer(runtime, question)
-      )
+      const receipt = { ...answered, message: exposeMessage(answered.message) }
+      return answerWithHold(receipt, question, answered.duplicate)
     }
     if (access.kind === 'run') {
       const { question, run } = access
@@ -137,9 +147,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
           { kind: 'federation', runId: run.id }
         )
       }
-      return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
-        deliverQuestionAnswer(runtime, question)
-      )
+      return answerWithHold(receipt, question, answered.duplicate)
     }
 
     const peerRoute = db.getPeerMailMessage(original.id)
@@ -227,9 +235,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       message: exposeMessage(reply),
       ...(warnings.length > 0 ? { warnings } : {})
     }
-    return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
+    const takenByWaiter = runtime.hasMessageWaiterFor(reply.to_handle, reply.type)
+    const recorded = recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
       runtime.notifyMessageArrived(reply.to_handle, reply.type)
     )
+    return withDeliveryHoldWarning(recorded, runtime, db, reply.to_handle, takenByWaiter)
   }
 })
 

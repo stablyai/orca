@@ -28,6 +28,7 @@ import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { armStrandedDispatchMailCheck } from './send-delivery-hold'
 import { ORCHESTRATION_SEND_METHODS } from './send-methods'
 import { continueAllUnreadWorkerMail } from './settled-worker-follow-through'
+import { workerAskNotices } from './worker-ask-notices'
 
 const CHAT_ASSIGNEE = `orca_session_id:${HOST_TEST_SESSION}`
 
@@ -460,5 +461,207 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       expect(details).toContain('idx_messages_unread_current_inbox_type')
       expect(details).not.toContain('idx_inbox')
     }
+  })
+  it('surfaces unverified delivery holds and arms stranded bounce for async ask replies (run and helper), direct reply, and ask notices, but not waiting ask or duplicates', async () => {
+    vi.useFakeTimers()
+    const s = harness.setup()
+    const workerPane = 'tab_worker:11111111-1111-4111-8111-111111111111'
+    const helperPane = 'tab_helper:22222222-2222-4222-8222-222222222222'
+    const panes: Record<string, string> = {
+      term_coord: harness.coordinatorPaneKey,
+      term_worker: workerPane,
+      term_helper: helperPane
+    }
+    vi.spyOn(s.runtime, 'getTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
+    vi.spyOn(s.runtime, 'getLiveTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
+    vi.spyOn(s.runtime, 'getTerminalOrchestrationCliTarget').mockReturnValue({
+      cliCommand: 'orca',
+      runsOnNativeWindows: false
+    })
+    const worker = createRootDispatch(
+      s.db,
+      s.db.createTask({ spec: 'devin worker', runId: s.activeRunId! }).id,
+      'term_worker'
+    )
+    const workerMailbox = `dispatch:${worker.id}`
+    const helper = createRootDispatch(
+      s.db,
+      s.db.createTask({ spec: 'devin helper', runId: s.activeRunId! }).id,
+      'term_helper'
+    )
+    const helperMailbox = `dispatch:${helper.id}`
+    const holdSpy = vi.spyOn(s.runtime, 'readTerminalMailHold').mockImplementation((mailbox, o) => {
+      if (o?.ownershipOnly) {
+        return null
+      }
+      if (mailbox === workerMailbox) {
+        return { kind: 'unverified', terminal: 'term_worker' }
+      }
+      if (mailbox === helperMailbox) {
+        return { kind: 'unverified', terminal: 'term_helper' }
+      }
+      return null
+    })
+
+    // 1. Async ask answered by Run coordinator (access.kind === 'run')
+    const runAsk = s.db.createQuestion({
+      runId: s.activeRunId!,
+      dispatchId: worker.id,
+      askerHandle: 'term_worker',
+      question: 'Ship?'
+    }).question
+    const runReply = await harness.call(
+      'orchestration.reply',
+      { from: 'term_coord', id: runAsk.message_id, body: 'Yes' },
+      s.ctx
+    )
+    expect(runReply).toMatchObject({
+      warnings: [
+        expect.objectContaining({
+          code: 'recipient_delivery_held',
+          recipient: workerMailbox
+        })
+      ]
+    })
+
+    // Duplicate replay stays silent (no recipient_delivery_held warning)
+    const dupReply = await harness.call(
+      'orchestration.reply',
+      { from: 'term_coord', id: runAsk.message_id, body: 'Yes' },
+      s.ctx
+    )
+    expect(dupReply).not.toMatchObject({
+      warnings: expect.arrayContaining([
+        expect.objectContaining({ code: 'recipient_delivery_held' })
+      ])
+    })
+
+    // Advance past bounce threshold: coordinator gets stranded-mail escalation
+    await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
+    expect(
+      bouncesFor(s, 'Queued mail has not reached the worker').some((m) =>
+        m.body.includes(worker.id)
+      )
+    ).toBe(true)
+
+    // Clear unread mail and reset bounce assertions for subsequent scenarios
+    s.db.markAsRead(
+      s.db.getUnreadMessages(workerMailbox).map((m) => m.id),
+      { kind: 'orca' }
+    )
+    const bouncesAfterRun = bouncesFor(s, 'Queued mail has not reached the worker').length
+
+    // 2. Positive control: active ask --wait waiter takes the answer -> no warning, no bounce
+    const waitAsk = s.db.createQuestion({
+      runId: s.activeRunId!,
+      dispatchId: worker.id,
+      askerHandle: 'term_worker',
+      question: 'Ready?'
+    }).question
+    const waitPromise = s.runtime.waitForMessage(`question:${worker.id}:${waitAsk.message_id}`, {
+      timeoutMs: 60_000,
+      questionDispatchId: worker.id
+    })
+    const waitReply = await harness.call(
+      'orchestration.reply',
+      { from: 'term_coord', id: waitAsk.message_id, body: 'Go' },
+      s.ctx
+    )
+    expect(await waitPromise).not.toBe('timed_out')
+    expect(waitReply).not.toMatchObject({
+      warnings: expect.arrayContaining([
+        expect.objectContaining({ code: 'recipient_delivery_held' })
+      ])
+    })
+    await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
+    expect(bouncesFor(s, 'Queued mail has not reached the worker')).toHaveLength(bouncesAfterRun)
+    s.db.markAsRead(
+      s.db.getUnreadMessages(workerMailbox).map((m) => m.id),
+      { kind: 'orca' }
+    )
+
+    // 3. Async ask answered by owning parent worker (access.kind === 'helper')
+    const helperAsk = s.db.createQuestion({
+      runId: s.activeRunId!,
+      dispatchId: helper.id,
+      askerHandle: 'term_helper',
+      to: workerMailbox,
+      question: 'Format?'
+    }).question
+    const helperReply = await harness.call(
+      'orchestration.reply',
+      { from: 'term_worker', id: helperAsk.message_id, body: 'Use JSON' },
+      s.ctx
+    )
+    expect(helperReply).toMatchObject({
+      warnings: [
+        expect.objectContaining({
+          code: 'recipient_delivery_held',
+          recipient: helperMailbox
+        })
+      ]
+    })
+    await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
+    expect(
+      bouncesFor(s, 'Queued mail has not reached the worker').some((m) =>
+        m.body.includes(helper.id)
+      )
+    ).toBe(true)
+    s.db.markAsRead(
+      s.db.getUnreadMessages(helperMailbox).map((m) => m.id),
+      { kind: 'orca' }
+    )
+
+    // 4. Direct orchestration.reply to an unverified worker dispatch
+    const fromWorker = s.db.insertMessage({
+      from: workerMailbox,
+      senderDispatchId: worker.id,
+      to: `run:${s.activeRunId!}`,
+      subject: 'Update',
+      body: 'Halfway done',
+      runId: s.activeRunId!
+    })
+    const directReply = await harness.call(
+      'orchestration.reply',
+      { from: 'term_coord', id: fromWorker.id, body: 'Keep going' },
+      s.ctx
+    )
+    expect(directReply).toMatchObject({
+      warnings: [
+        expect.objectContaining({
+          code: 'recipient_delivery_held',
+          recipient: workerMailbox
+        })
+      ]
+    })
+    await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
+    expect(bouncesFor(s, 'Queued mail has not reached the worker').length).toBeGreaterThan(
+      bouncesAfterRun + 1
+    )
+    s.db.markAsRead(
+      s.db.getUnreadMessages(workerMailbox).map((m) => m.id),
+      { kind: 'orca' }
+    )
+
+    // 5. workerAskNotices arms stranded bounce when unanswered notice is queued without a waiter
+    const bouncesBeforeNotice = bouncesFor(s, 'Queued mail has not reached the worker').length
+    const noticeAsk = s.db.createQuestion({
+      runId: s.activeRunId!,
+      dispatchId: worker.id,
+      askerHandle: 'term_worker',
+      question: 'Any updates?'
+    }).question
+    const writeNotice = workerAskNotices(s.runtime, 'term_coord')
+    expect(
+      writeNotice({ messageId: noticeAsk.message_id, taker: 'term_coord', kind: 'worker-ask' })
+    ).toBe('told')
+    await Promise.resolve()
+    await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
+    expect(bouncesFor(s, 'Queued mail has not reached the worker').length).toBe(
+      bouncesBeforeNotice + 1
+    )
+
+    holdSpy.mockRestore()
+    disposeStrandedWorkerMailMonitor(s.runtime)
   })
 })
