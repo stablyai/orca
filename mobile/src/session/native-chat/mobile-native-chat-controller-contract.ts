@@ -47,6 +47,7 @@ import type { MobileNativeChatUsageLimit } from './status/use-mobile-native-chat
 
 export type MobileNativeChatController = {
   sessionViewReady: boolean
+  guardedTerminalChat: boolean
   isTabChatView: (tabId: string) => boolean
   setTabView: (tabId: string, view: MobileSessionView) => void
   toggleTabChatView: (tabId: string) => void

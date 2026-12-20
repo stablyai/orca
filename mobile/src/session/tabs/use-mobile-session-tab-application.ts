@@ -214,7 +214,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         }
       }
       const pendingActiveSessionTabId = pendingSelectionTabId(pendingSelectionRef.current)
-      const pendingActiveTerminalHandle = pendingSelectionHandle(pendingSelectionRef.current)
+      const pendingHandle = pendingSelectionHandle(pendingSelectionRef.current)
       const resolved = resolveActiveSessionTab(nextTabs, {
         pendingActiveSessionTabId,
         selectedSessionTabId: selectedSessionTabIdRef.current,
@@ -232,19 +232,19 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
           pendingSelectionRef.current = withoutPendingTabId(pendingSelectionRef.current)
         }
       }
-      if (pendingActiveTerminalHandle) {
+      if (pendingHandle) {
         const pendingTerminalTab = nextTabs.find(
           (tab): tab is Extract<MobileSessionTab, { type: 'terminal' }> =>
-            tab.type === 'terminal' && tab.terminal === pendingActiveTerminalHandle
+            tab.type === 'terminal' && tab.terminal === pendingHandle
         )
-        const pendingTerminalExists = mergedTerminalsForActive.some(
-          (terminal) => terminal.handle === pendingActiveTerminalHandle
+        const listedInInventory = mergedTerminalsForActive.some(
+          (terminal) => terminal.handle === pendingHandle
         )
-        if (active?.type === 'terminal' && active.terminal === pendingActiveTerminalHandle) {
+        if (active?.type === 'terminal' && active.terminal === pendingHandle) {
           const snapshotActive = nextTabs.find((tab) => tab.isActive) ?? nextTabs[0] ?? null
           if (
             snapshotActive?.type === 'terminal' &&
-            snapshotActive.terminal === pendingActiveTerminalHandle &&
+            snapshotActive.terminal === pendingHandle &&
             !confirmsMirroredTabSelection(result.publicationEpoch)
           ) {
             selectionSource = 'pending-handle-local-ack'
@@ -255,15 +255,16 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
           // Use handle fallback because host active flags lag taps and startup PTY tabs may lack stable ids.
           active = pendingTerminalTab
           selectionSource = 'pending-handle-tab'
-        } else if (pendingTerminalExists) {
-          const nextActiveTabId = getActiveTabIdForHandle(nextTabs, pendingActiveTerminalHandle)
+        } else if (listedInInventory && !terminalRows.replaced.has(pendingHandle)) {
+          // The inventory can still list an old PTY after its pane reports a replacement.
+          const nextActiveTabId = getActiveTabIdForHandle(nextTabs, pendingHandle)
           activeSessionTabIdRef.current = nextActiveTabId
           setActiveSessionTabId(nextActiveTabId)
           activeSessionTabTypeRef.current = 'terminal'
           // Update the active-handle ref with state so chat coverage/rearm cannot read the wrong WebView gate.
-          activeHandleRef.current = pendingActiveTerminalHandle
-          s.setActiveHandle(pendingActiveTerminalHandle)
-          s.subscribeToTerminal(pendingActiveTerminalHandle)
+          activeHandleRef.current = pendingHandle
+          s.setActiveHandle(pendingHandle)
+          s.subscribeToTerminal(pendingHandle)
           return outcome
         } else {
           clearPendingTerminalSelection(s)

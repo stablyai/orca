@@ -1,3 +1,4 @@
+import { isPairedPhone } from './terminal-chat-follow-up'
 import {
   callerTakesTabList,
   resolveTabListTarget
@@ -142,8 +143,16 @@ export const TERMINAL_QUERY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: TerminalRead,
-    handler: async (params, { runtime }) => ({
-      terminal: await runtime.readTerminal(params.terminal, {
+    handler: async (params, context) => ({
+      ...(params.followUpTarget && isPairedPhone(context)
+        ? {
+            followUpState: await context.runtime.mobileFollowUpState(
+              params.terminal,
+              params.followUpTarget
+            )
+          }
+        : {}),
+      terminal: await context.runtime.readTerminal(params.terminal, {
         cursor: params.cursor,
         limit: params.limit,
         screen: params.screen

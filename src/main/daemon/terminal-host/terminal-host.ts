@@ -15,7 +15,7 @@ import {
   killLiveSessionGroupsSync
 } from './terminal-host-disposal'
 import { getAliveTerminalHostSession } from './terminal-host-session-access'
-import { writeSessionInput } from '../sessions/session-input-path'
+import { createForegroundWriter, writeSessionInput } from '../sessions/session-input-path'
 import { TerminalSessionTeardown, type TerminalKillOptions } from './terminal-session-teardown'
 import { ClaimedAgentPtyOwnerRegistry } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import {
@@ -35,7 +35,8 @@ import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { randomUUID } from 'node:crypto'
 import type {
   TerminalHostProcessInspection,
-  TerminalHostProcessInspectionOptions
+  TerminalHostProcessInspectionOptions,
+  RetiredIncarnation
 } from './terminal-host-process-inspection'
 import { inspectTerminalHostSession } from './terminal-host-session-inspection'
 import { createForegroundExitWatches } from './foreground-agent-identity-check'
@@ -90,10 +91,8 @@ export class TerminalHost {
   private readonly authorityGeneration = randomUUID()
   private observationEpoch = 0
   private readonly foregroundExitWatches: ForegroundExitWatches
-  private readonly retiredIncarnations = new Map<
-    string,
-    { incarnationId: string; code: number; expiresAt: number }
-  >()
+  private readonly retiredIncarnations = new Map<string, RetiredIncarnation>()
+  readonly writeToForeground = createForegroundWriter(this.sessions, this.authorityGeneration)
 
   constructor(opts: TerminalHostOptions) {
     this.spawnOptions = opts

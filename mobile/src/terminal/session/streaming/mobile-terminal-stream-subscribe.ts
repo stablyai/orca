@@ -146,7 +146,8 @@ export function applyActiveTabTerminalSelection(
   const pendingNext = explicit && active.type === 'terminal' && !next ? active.id : false
   setPendingOpenTarget(s, keep ? aw : pendingNext)
   setActiveTerminalHandle(s, next, unsub)
-  if (next) {
+  // Wait for React to select the chat before any warm terminal can claim a viewport.
+  if (next && !s.nativeChatController?.isTabChatView(active.id)) {
     s.subscribeToTerminal?.(next, explicit ? { intent: 'user' } : undefined)
   }
 }

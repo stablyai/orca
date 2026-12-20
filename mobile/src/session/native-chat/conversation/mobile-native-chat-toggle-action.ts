@@ -1,7 +1,7 @@
 import { MessageSquare, SquareTerminal } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
 import type { Translate } from '../../../i18n/mobile-i18n'
-import { resolveMobileNativeChat, type MobileNativeChatTab } from './mobile-native-chat-eligibility'
+import type { MobileNativeChatTab } from './mobile-native-chat-eligibility'
 
 type ToggleTab = MobileNativeChatTab & {
   id: string
@@ -12,7 +12,6 @@ export function getMobileNativeChatToggleActions(args: {
   terminalHandle: string | null
   tabs: readonly ToggleTab[]
   isTabChatView: (tabId: string) => boolean
-  nativeChatTranscriptIsLocalReadable: boolean
   onToggle: (tabId: string) => void
   t: Translate
 }): ActionSheetAction[] {
@@ -20,7 +19,7 @@ export function getMobileNativeChatToggleActions(args: {
   const tab = terminalHandle
     ? tabs.find((candidate) => candidate.terminal === terminalHandle)
     : null
-  if (!tab || !resolveMobileNativeChat(tab, args.nativeChatTranscriptIsLocalReadable)) {
+  if (tab?.type !== 'terminal') {
     return []
   }
   const isChat = isTabChatView(tab.id)

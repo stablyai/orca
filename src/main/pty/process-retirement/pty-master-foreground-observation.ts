@@ -1,9 +1,14 @@
+import type { RustPtyInspectResult } from '../rust-pty-host/rust-pty-wire'
 import type { PtyForegroundGroupReader } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import {
   getCommandTokenPathBasename,
   getFirstCommandToken
 } from '../../../shared/shell/command-resolution/command-token-scanner'
-import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
+import {
+  isAgentForegroundWrapperProcess,
+  recognizeAgentProcess,
+  recognizeAgentProcessFromCommandLine
+} from '../../../shared/agent-status/process/agent-process-recognition'
 import { selectForegroundProcessCandidate } from '../../../shared/agent-status/process/foreground-process-selection'
 import { resolveOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
 import {
@@ -53,7 +58,8 @@ export function ptyForegroundGroupReader(proc: unknown): PtyForegroundGroupReade
 
 export function resolvePtyForegroundMembers(
   rows: readonly ProcessTableRow[],
-  group: number
+  group: number,
+  leader?: string
 ): TerminalForegroundSample {
   const front = rows.filter((row) => row.pgid === group && !/[TZ]/.test(row.stat))
   if (
@@ -82,7 +88,7 @@ export function resolvePtyForegroundMembers(
   })
   const foreground = candidates.filter((row) => row.pgid === group && !/[TZ]/.test(row.stat))
   const selected = selectForegroundProcessCandidate(foreground, candidates)
-  const name = (row: ProcessTableRow): string =>
+  const name = (row: Pick<ProcessTableRow, 'command'>): string =>
     getCommandTokenPathBasename(getFirstCommandToken(row.command)).replace(/^-/, '')
   // An interpreter running an agent script (`bash ~/.local/bin/claude`) is that agent, not a returned shell.
   const nonShell = foreground.filter(
@@ -95,6 +101,12 @@ export function resolvePtyForegroundMembers(
   return {
     verdict: 'observed',
     source: 'pty-master',
+    // A wrapper can keep its identity and group while handing stdin to another program.
+    ...(leader &&
+    selected?.candidate.pid === group &&
+    recognizeAgentProcess(name(selected.candidate))?.agent === selected.recognized.agent
+      ? { foregroundLeader: leader }
+      : {}),
     foregroundKind: nonShell.length ? 'non-shell' : 'shell',
     processName: front.some((row) => unreadableArgvName(row.command) !== null)
       ? null
@@ -128,6 +140,27 @@ export async function readPtyForegroundGroupLive(
   return readPtyForegroundGroup(proc)
 }
 
+async function readForegroundSnapshot(proc: {
+  pid: number
+  inspectProcess?: () => Promise<RustPtyInspectResult | null>
+}): Promise<{ group: number | undefined | null; leader?: string }> {
+  if (!proc.inspectProcess || !('writeToForeground' in proc)) {
+    return { group: await readPtyForegroundGroupLive(proc) }
+  }
+  const info = await proc.inspectProcess()
+  if (!info?.alive || !info.fgPgid || info.fgPgid < 0) {
+    return { group: null }
+  }
+  // The kernel name can be a version number even when argv identifies Claude Code.
+  const leader =
+    info.foregroundProcess &&
+    !isShellProcess(info.foregroundProcess) &&
+    !isAgentForegroundWrapperProcess(info.foregroundProcess)
+      ? info.foregroundLeader
+      : undefined
+  return { group: info.fgPgid, leader }
+}
+
 /** Bound both coherence attempts to one decision deadline; never poll until a program appears. */
 export async function observePtyForeground(
   proc: { pid: number },
@@ -146,7 +179,7 @@ export async function observePtyForeground(
     if (!alive()) {
       return unknown('session_changed')
     }
-    const group = await readPtyForegroundGroupLive(proc)
+    const { group, leader } = await readForegroundSnapshot(proc)
     if (group === null) {
       return unknown('master_unavailable')
     }
@@ -179,30 +212,34 @@ export async function observePtyForeground(
           )
         : null
     const match = fallbackAfter?.trim().match(/^(\d+)\s+(\S+)$/)
+    const finalSnapshot = group === undefined ? undefined : await readForegroundSnapshot(proc)
     const after =
       group === undefined
         ? match && normalizePtyTty(match[2]) === normalizePtyTty(tty)
           ? Number(match[1])
           : null
-        : await readPtyForegroundGroupLive(proc)
+        : finalSnapshot?.group
     if (!alive() || Date.now() > deadlineMs) {
       return unknown('session_changed')
     }
     if (!before || before <= 0 || !after) {
       return unknown('foreground_group_unavailable')
     }
-    if (before !== after) {
+    if (before !== after || leader !== finalSnapshot?.leader) {
       continue
     }
     if (rows.some((row) => row.tpgid !== before)) {
       continue
     }
-    const sample = resolvePtyForegroundMembers(rows, before)
+    const sample = resolvePtyForegroundMembers(rows, before, leader)
     return {
       ...sample,
       source: group === undefined ? 'posix-process-table' : 'pty-master',
       ...(sample.verdict === 'observed'
-        ? { tty: normalizePtyTty(tty) ?? tty, foregroundPgid: before }
+        ? {
+            tty: normalizePtyTty(tty) ?? tty,
+            foregroundPgid: before
+          }
         : {})
     }
   }

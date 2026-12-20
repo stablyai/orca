@@ -42,23 +42,21 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
   const { client, hostId, worktreeId, activeSessionTab, activeSessionTabId } = args
   const { activeHandleRef, deviceTokenRef, nativeChatInputLeaseReady, connState } = args
   const { agentSessionHostSupport = null, onSendError, onSendResolved } = args
+  const active = useMobileNativeChatActiveResolution(args)
   const {
     activeChatAgent,
-    activeChatAgentConfirmed,
     activeChatAgentRef,
     activeChatResolution,
     activeChatSessionId,
     activeChatStructured,
     isTabChatView,
-    sessionViewReady,
-    setTabView,
+    guardedTerminalChat,
     nativeChatStatus,
     showNativeChat,
-    showNativeChatRef,
     sourceIdentity,
     streamIdentity,
     toggleTabChatView
-  } = useMobileNativeChatActiveResolution(args)
+  } = active
 
   // Fixed hook order mounts the lane before drafts; defer Edit’s append through a ref and delete nothing until copying succeeds.
   const appendComposerTextRef = useRef<(text: string) => boolean>(() => false)
@@ -108,9 +106,10 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
   })
 
   // Require both input lease and live connection; remembered-only agents may now be shells and must never receive chat writes.
+  const terminalWritable = !guardedTerminalChat && activeChatResolution?.agentConfirmed === true
   const inputSendable = activeChatStructured
     ? client != null && activeChatSessionId != null && connState === 'connected'
-    : nativeChatInputLeaseReady && connState === 'connected' && activeChatAgentConfirmed
+    : terminalWritable && nativeChatInputLeaseReady && connState === 'connected'
 
   const { stop: handleNativeChatStop, ...bridgePromptWrites } = useMobileBridgeChatPromptWrites({
     client,
@@ -212,7 +211,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
       client,
       activeChatStructured,
       activeSessionTabId,
-      agent: activeChatResolution?.agent ?? null,
+      agent: activeChatAgent,
       appliedSessionOptions:
         activeSessionTab?.launchAgent === activeChatResolution?.agent
           ? activeSessionTab?.appliedSessionOptions
@@ -248,13 +247,14 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
   return {
     reportQueuedEditError: onSendError,
     chatComposerScopeKey: mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId),
-    sessionViewReady,
+    sessionViewReady: active.sessionViewReady,
+    guardedTerminalChat,
     isTabChatView,
-    setTabView,
+    setTabView: active.setTabView,
     toggleTabChatView,
     showNativeChat,
-    showNativeChatRef,
-    nativeChatAgent: activeChatResolution?.agent ?? null,
+    showNativeChatRef: active.showNativeChatRef,
+    nativeChatAgent: activeChatAgent,
     nativeChatPreWorkAgent:
       activeChatStructured && inputSendable && !args.botChat && placedChatPending.length === 0
         ? structuredNativeChat.preWorkAgent

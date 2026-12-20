@@ -12,12 +12,19 @@ import type { MobileSessionTabSwitchingModel } from '../../session/tabs/use-mobi
 export function useMobileSessionTerminalInputSenders(
   scope: Pick<
     MobileSessionTabSwitchingModel,
-    'client' | 'hostId' | 'worktreeId' | 'terminalRefs'
+    'client' | 'hostId' | 'worktreeId' | 'terminalRefs' | 'readOnlyTerminalHandleRef'
   > & {
     terminalScrollOnUserInput: boolean
   }
 ) {
-  const { client, hostId, worktreeId, terminalRefs, terminalScrollOnUserInput } = scope
+  const {
+    client,
+    hostId,
+    worktreeId,
+    terminalRefs,
+    readOnlyTerminalHandleRef,
+    terminalScrollOnUserInput
+  } = scope
   const orderedInputSupported = useRouteCapability(TERMINAL_ORDERED_INPUT_CAPABILITY)
   const inputSender = useRef(new MobileTerminalInputSender()).current
   useEffect(() => {
@@ -40,10 +47,10 @@ export function useMobileSessionTerminalInputSenders(
       options?: Parameters<typeof terminalInputSend.request>[2],
       enqueue?: TerminalInputEnqueueOptions
     ) =>
-      !client || rpc !== client
+      !client || rpc !== client || params.terminal === readOnlyTerminalHandleRef.current
         ? Promise.resolve(refused(params.terminal))
         : inputSender.request(client, params, options, orderedInputSupported, enqueue),
-    [client, inputSender, orderedInputSupported]
+    [client, inputSender, orderedInputSupported, readOnlyTerminalHandleRef]
   )
   const sendTerminalUserInput = useCallback<typeof terminalInputSend.request>(
     (client, params, options) => {
@@ -60,7 +67,12 @@ export function useMobileSessionTerminalInputSenders(
       chunks: readonly Parameters<typeof terminalInputSend.request>[1][],
       options?: Parameters<typeof terminalInputSend.request>[2]
     ) => {
-      if (!client || rpc !== client || chunks.length === 0) {
+      if (
+        !client ||
+        rpc !== client ||
+        chunks.length === 0 ||
+        chunks.some((chunk) => chunk.terminal === readOnlyTerminalHandleRef.current)
+      ) {
         return Promise.resolve(chunks.map((chunk) => refused(chunk.terminal)))
       }
       if (terminalScrollOnUserInput) {
@@ -68,7 +80,14 @@ export function useMobileSessionTerminalInputSenders(
       }
       return inputSender.requestSequence(client, chunks, options, orderedInputSupported)
     },
-    [client, inputSender, orderedInputSupported, terminalRefs, terminalScrollOnUserInput]
+    [
+      client,
+      inputSender,
+      orderedInputSupported,
+      terminalRefs,
+      terminalScrollOnUserInput,
+      readOnlyTerminalHandleRef
+    ]
   )
   return { sendTerminalOrderedInput, sendTerminalUserInput, sendTerminalUserInputChunks }
 }

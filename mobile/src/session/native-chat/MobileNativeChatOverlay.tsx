@@ -41,6 +41,8 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 export type MobileNativeChatOverlayProps = {
   controller: MobileNativeChatController
+  terminalFooter?: React.JSX.Element
+  terminalOutput?: React.JSX.Element | null
   imageSource?: MobileNativeChatImageSource
   hostId?: string
   executionHost?: string
@@ -85,6 +87,8 @@ export type MobileNativeChatOverlayProps = {
 
 export function MobileNativeChatOverlayContent({
   controller,
+  terminalOutput,
+  terminalFooter,
   imageSource,
   hostId,
   executionHost,
@@ -261,6 +265,8 @@ export function MobileNativeChatOverlayContent({
                 <MobileNativeChatReplyRevealsContext.Provider value={replyReveals}>
                   <MobileNativeChatNoticeContext.Provider value={noticeView}>
                     <MobileNativeChatView
+                      terminalOutput={terminalOutput}
+                      terminalFooter={terminalFooter}
                       itemNavigation={session.itemNavigation}
                       messages={session.messages}
                       folded={folded}

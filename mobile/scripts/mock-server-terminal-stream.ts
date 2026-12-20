@@ -65,6 +65,13 @@ export function handleMockTerminalRequest(
       return true
     }
 
+    case 'terminal.read': {
+      const handle = request.params?.terminal
+      const tail = handle === 'term-1' ? FAKE_SCROLLBACK.split('\n') : []
+      respond(success(request.id, { terminal: { handle, tail, truncated: false } }))
+      return true
+    }
+
     case 'terminal.subscribe': {
       const terminal = String(request.params?.terminal ?? 'term-1')
       const stream = beginTerminalStream(ws, terminal)

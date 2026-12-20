@@ -82,6 +82,7 @@ pub struct SpawnResponse {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InspectResponse {
+    pub foreground_leader: Option<String>,
     pub pty_id: u32,
     pub pid: Option<u32>,
     pub alive: bool,
@@ -191,10 +192,30 @@ struct ExitCoordination {
     exit_emitted: bool,
 }
 
+type ForegroundWriteReply = Box<dyn FnOnce(Result<bool, String>) + Send>;
+
+#[cfg(unix)]
+fn leader_identity(group: i32, name: &str) -> Option<String> {
+    // exec keeps the PID and start time, while PID reuse can keep the name.
+    let start = process_inspect::process_start_identity(group as u32)?;
+    Some(format!("{start}:{name}"))
+}
+
 #[cfg(unix)]
 struct QueuedWrite {
+    expected_leader: Option<String>,
+    reply: Option<ForegroundWriteReply>,
     bytes: Vec<u8>,
     expected_fg_pgid: Option<i32>,
+}
+
+#[cfg(unix)]
+impl Drop for QueuedWrite {
+    fn drop(&mut self) {
+        if let Some(reply) = self.reply.take() {
+            reply(Err("Foreground PTY write interrupted".to_string()));
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -542,6 +563,53 @@ impl PtySession {
         }
     }
 
+    // macOS may accept only 1022 bytes at once. Fence every slice and reply after the last.
+    pub fn write_to_foreground(
+        self: &Arc<Self>,
+        expected: i32,
+        expected_leader: String,
+        data: Vec<u8>,
+        reply: ForegroundWriteReply,
+    ) {
+        #[cfg(windows)]
+        {
+            let _ = (expected, expected_leader, data);
+            reply(Ok(false));
+        }
+        #[cfg(unix)]
+        {
+            let writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
+            let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
+            if expected <= 0
+                || data.is_empty()
+                || data.len() > MAX_PENDING_WRITE_BYTES
+                || queue.draining
+                || !queue.chunks.is_empty()
+                || self.disposed.load(Ordering::Acquire)
+                || self.input_closed.load(Ordering::Acquire)
+            {
+                return reply(Ok(false));
+            }
+            let Some(file) = writer
+                .as_ref()
+                .and_then(|file| dup_nonblocking_cloexec(file.as_raw_fd()).ok())
+            else {
+                return reply(Ok(false));
+            };
+            queue.queued_bytes = data.len();
+            queue.draining = true;
+            queue.chunks.push_back(QueuedWrite {
+                bytes: data,
+                expected_fg_pgid: Some(expected),
+                expected_leader: Some(expected_leader),
+                reply: Some(reply),
+            });
+            drop(queue);
+            drop(writer);
+            self.spawn_unix_write_drainer(file);
+        }
+    }
+
     pub fn fenced_write(
         self: &Arc<Self>,
         expected_fg_pgid: i32,
@@ -637,6 +705,8 @@ impl PtySession {
                 };
                 queue.queued_bytes += data.len();
                 queue.chunks.push_back(QueuedWrite {
+                    expected_leader: None,
+                    reply: None,
                     bytes: data.to_vec(),
                     expected_fg_pgid,
                 });
@@ -690,6 +760,8 @@ impl PtySession {
                     };
                     queue.queued_bytes += remaining.len();
                     queue.chunks.push_back(QueuedWrite {
+                        expected_leader: None,
+                        reply: None,
                         bytes: remaining,
                         expected_fg_pgid,
                     });
@@ -742,12 +814,20 @@ impl PtySession {
                             }
                         }
                     };
-                    let Some(chunk) = maybe_chunk else {
+                    let Some(mut chunk) = maybe_chunk else {
                         return;
                     };
 
                     let mut offset = 0usize;
+                    // Bound the native drain independently of the caller's connection and RPC budget.
+                    let deadline = chunk
+                        .reply
+                        .as_ref()
+                        .map(|_| Instant::now() + Duration::from_secs(5));
                     while offset < chunk.bytes.len() {
+                        if deadline.is_some_and(|limit| Instant::now() >= limit) {
+                            break;
+                        }
                         if session.disposed.load(Ordering::Acquire)
                             || session.input_closed.load(Ordering::Acquire)
                         {
@@ -755,6 +835,14 @@ impl PtySession {
                             return;
                         }
                         if let Some(expected) = chunk.expected_fg_pgid {
+                            if let Some(leader) = &chunk.expected_leader {
+                                let current =
+                                    process_inspect::process_name_for_pid(expected as u32)
+                                        .and_then(|name| leader_identity(expected, &name));
+                                if current.as_ref() != Some(leader) {
+                                    break;
+                                }
+                            }
                             let current_fg = {
                                 let master_guard =
                                     session.master.lock().unwrap_or_else(|e| e.into_inner());
@@ -814,6 +902,15 @@ impl PtySession {
                                 return;
                             }
                         }
+                    }
+                    if let Some(reply) = chunk.reply.take() {
+                        reply(if offset == 0 {
+                            Ok(false)
+                        } else if offset == chunk.bytes.len() {
+                            Ok(true)
+                        } else {
+                            Err("Partial foreground PTY write".to_string())
+                        });
                     }
                 }
             });
@@ -949,10 +1046,12 @@ impl PtySession {
         let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
         #[cfg(unix)]
         {
-            queue.chunks.clear();
+            let pending = std::mem::take(&mut queue.chunks);
             queue.queued_bytes = 0;
             queue.draining = false;
             queue.overflow_warned = false;
+            drop(queue);
+            drop(pending);
         }
         #[cfg(windows)]
         {
@@ -1173,6 +1272,12 @@ impl PtySession {
         let job_pids = if alive { self.list_job_pids() } else { None };
 
         InspectResponse {
+            #[cfg(unix)]
+            foreground_leader: fg_pgid
+                .zip(foreground_process.as_deref())
+                .and_then(|(group, name)| leader_identity(group, name)),
+            #[cfg(not(unix))]
+            foreground_leader: None,
             pty_id: self.pty_id,
             pid: self.pid,
             alive,

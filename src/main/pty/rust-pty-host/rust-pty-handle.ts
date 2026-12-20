@@ -1,3 +1,5 @@
+import type { ForegroundWriteGuard } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import { writeRustPtyToForeground, type RustPtyBridgeTransport } from './rust-pty-rpc-channel'
 import type * as pty from 'node-pty'
 import { basename } from 'node:path'
 import type { JobTerminationOutcome } from '../../windows/windows-pty-job'
@@ -15,14 +17,7 @@ import {
 
 export type { RustPtyInspectResult }
 
-export type RustPtyBridgeTransport = {
-  isClosed: () => boolean
-  writePty: (ptyId: number, data: string) => void
-  fencedWritePty: (ptyId: number, expectedFgPgid: number, data: string) => void
-  sendControl: (command: Record<string, unknown>) => void
-  callControl: (command: Record<string, unknown>, timeoutMs?: number) => Promise<unknown>
-  unregisterHandle: (ptyId: number) => void
-}
+export type { RustPtyBridgeTransport } from './rust-pty-rpc-channel'
 
 export class RustPtyHandle implements pty.IPty {
   readonly isRustPtyHost = true
@@ -139,6 +134,13 @@ export class RustPtyHandle implements pty.IPty {
     }
   }
 
+  async writeToForeground(guard: ForegroundWriteGuard, data: string): Promise<boolean> {
+    if (!this._writable || this.exited || this.disposed) {
+      return false
+    }
+    return writeRustPtyToForeground(this.transport, this.handleId, guard, data)
+  }
+
   fencedWrite(expectedFgPgid: number, data: string): void {
     if (this._writable && !this.exited && !this.disposed && data.length > 0) {
       this.transport.fencedWritePty(this.handleId, expectedFgPgid, data)
@@ -221,10 +223,7 @@ export class RustPtyHandle implements pty.IPty {
       return null
     }
     const info = await this.inspectProcess()
-    if (!info || !info.alive) {
-      return null
-    }
-    return typeof info.fgPgid === 'number' && info.fgPgid > 0 ? info.fgPgid : null
+    return info?.alive && info.fgPgid && info.fgPgid > 0 ? info.fgPgid : null
   }
 
   terminateOwnedTree(): Promise<JobTerminationOutcome> {

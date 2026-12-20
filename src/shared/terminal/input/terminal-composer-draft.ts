@@ -111,7 +111,9 @@ function findCodexFooterIndex(context: TerminalCursorContext): number {
   if (
     COMPOSER_FRAME_LINE.test(context.rowsBelow[last] ?? '') ||
     !(context.rowsBelow[status] ?? '').trim() ||
-    !hasFooterGap(context, status)
+    // Codex 0.179 separates the composer from its two-line footer with a rule.
+    (!hasFooterGap(context, status) &&
+      !COMPOSER_FRAME_LINE.test(context.rowsBelow[status - 1] ?? ''))
   ) {
     return -1
   }
@@ -281,11 +283,16 @@ export function detectTerminalComposerDraft(
 
 /** The user's own text in the composer, '' when it holds only a placeholder or a dim suggestion, null when no composer is visible. */
 export function readTerminalComposerTypedText(
-  context: TerminalCursorContext | null | undefined
+  context: TerminalCursorContext | null | undefined,
+  expectedAgent?: 'claude' | 'codex'
 ): string | null {
-  return (
-    detectDshComposerDraft(context)?.text ?? detectTerminalComposer(context, true)?.text ?? null
-  )
+  if (!expectedAgent) {
+    return (
+      detectDshComposerDraft(context)?.text ?? detectTerminalComposer(context, true)?.text ?? null
+    )
+  }
+  const match = detectTerminalComposer(context, true)
+  return match && (match.promptGlyph === '❯') === (expectedAgent === 'claude') ? match.text : null
 }
 
 /** True when a verified composer paints only a placeholder, suggestion or dim hint right of its cursor. */

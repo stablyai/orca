@@ -23,7 +23,7 @@ import {
 } from './degraded-daemon-session-routing'
 import { DegradedDaemonFreshSpawnRouter } from './degraded-daemon-fresh-spawn-routing'
 import { DegradedDaemonOwnerRecovery } from './degraded-daemon-owner-recovery'
-import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import { writeRefused } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
 export class DegradedDaemonPtyProvider implements IPtyProvider {
   readonly isDegraded = true
@@ -122,17 +122,17 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
       this.ownerRecovery.resolveFencedOwner(request.id, request.expectedIncarnationId)
     )
 
-  write(id: string, data: string): boolean | void {
-    return this.providerFor(id).write(id, data)
-  }
+  write: IPtyProvider['write'] = (id, data) => this.providerFor(id).write(id, data)
 
-  async writeWithSettlement(id: string, data: string): Promise<WriteSettlement> {
-    return await this.providerFor(id).writeWithSettlement(id, data)
-  }
+  writeToForeground: NonNullable<IPtyProvider['writeToForeground']> = (id, data, guard) =>
+    this.providerFor(id).writeToForeground?.(id, data, guard) ??
+    writeRefused('provider_cannot_settle')
 
-  resize: IPtyProvider['resize'] = (id, cols, rows, cell) => {
+  writeWithSettlement: IPtyProvider['writeWithSettlement'] = async (id, data) =>
+    this.providerFor(id).writeWithSettlement(id, data)
+
+  resize: IPtyProvider['resize'] = (id, cols, rows, cell) =>
     this.providerFor(id).resize(id, cols, rows, cell)
-  }
 
   pauseProducer(id: string): void {
     this.providerFor(id).pauseProducer?.(id)

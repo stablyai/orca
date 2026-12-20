@@ -53,6 +53,8 @@ export type MobileSessionTab =
           | 'aiVaultTitle'
           | 'generatedTitle'
           | 'agentStatus'
+          | 'viewMode'
+          | 'incarnationId'
           | 'launchAgent'
           | 'launchDraft'
           | 'launchDraftCreatedAt'

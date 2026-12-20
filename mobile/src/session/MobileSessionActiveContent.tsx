@@ -329,6 +329,9 @@ export function MobileSessionActiveContent(props: {
                 <MobileSessionBotIdentity controller={controller}>
                   <MobileNativeChatOverlay
                     controller={nativeChatController}
+                    terminalOutputHandle={controller.terminalOutputHandle}
+                    activeTab={controller.activeSessionTab}
+                    clientId={controller.clientId}
                     imageSource={nativeChatImageSource}
                     hostId={hostId}
                     executionHost={executionHost}

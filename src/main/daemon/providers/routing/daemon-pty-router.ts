@@ -24,7 +24,6 @@ import { attachOrHold, routeSpawnOrHold } from './daemon-router-newer-daemon-hol
 import { findLegacySessionOwner } from './daemon-router-legacy-owner'
 import { retireExitedLegacyAdapter, type ExitedLegacyVerdict } from './daemon-router-exited-legacy'
 import { DaemonDrainedLegacyRetirement } from './daemon-router-drained-legacy'
-import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 
 export class DaemonPtyRouter implements IPtyProvider {
@@ -168,17 +167,17 @@ export class DaemonPtyRouter implements IPtyProvider {
     return this.current.hasPty(id) || this.legacy.some((adapter) => adapter.hasPty(id))
   }
 
-  getPtyAvailability(id: string): boolean | null {
-    return this.adapterFor(id).getPtyAvailability(id)
-  }
+  getPtyAvailability = (id: string): boolean | null => this.adapterFor(id).getPtyAvailability(id)
 
   async probePtyLiveness(id: string): Promise<boolean | null> {
     return await this.ownerResolver.probe(id)
   }
 
   write = (id: string, data: string): boolean => this.adapterFor(id).write(id, data)
-  writeWithSettlement = (id: string, data: string): Promise<WriteSettlement> =>
+  writeWithSettlement: IPtyProvider['writeWithSettlement'] = (id, data) =>
     this.adapterFor(id).writeWithSettlement(id, data)
+  writeToForeground: NonNullable<IPtyProvider['writeToForeground']> = (id, data, guard) =>
+    this.adapterFor(id).writeToForeground(id, data, guard)
   resize: IPtyProvider['resize'] = (id, cols, rows, cell) =>
     this.adapterFor(id).resize(id, cols, rows, cell)
   pauseProducer = (id: string): void => this.adapterFor(id).pauseProducer(id)

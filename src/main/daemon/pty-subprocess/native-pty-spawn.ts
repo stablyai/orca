@@ -1,3 +1,4 @@
+import type { ForegroundWriteGuard } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
 import type { TerminalCreationWork } from '../terminal-host/terminal-creation-work'
@@ -20,6 +21,8 @@ import { spawnConptyWithInputReader, type ConptyStartupEvents } from './conpty-s
 export type DisposableNativePty = pty.IPty & {
   destroy?: () => void
   signalProcess?: (signal: string) => void
+  getForegroundProcessGroupAsync?: () => Promise<number | null>
+  writeToForeground?: (guard: ForegroundWriteGuard, data: string) => Promise<boolean>
   fencedWrite?: (expectedFgPgid: number, data: string) => void
   // node-pty emits these when its master stream retires; writes then become silent no-ops.
   on?: (event: 'close' | 'error', listener: (error?: unknown) => void) => void

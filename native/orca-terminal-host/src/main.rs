@@ -124,6 +124,13 @@ enum CommandOp {
         pty_id: u32,
     },
     #[serde(rename_all = "camelCase")]
+    WriteToForeground {
+        pty_id: u32,
+        expected_fg_pgid: i32,
+        expected_leader: String,
+        data: String,
+    },
+    #[serde(rename_all = "camelCase")]
     Dispose {
         pty_id: u32,
     },
@@ -673,6 +680,31 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                     state
                         .hub
                         .send_reply(epoch, id, Ok(serde_json::json!({ "pids": pids })));
+                }
+                CommandOp::WriteToForeground {
+                    pty_id,
+                    expected_fg_pgid,
+                    expected_leader,
+                    data,
+                } => {
+                    let session = {
+                        let map = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
+                        map.get(&pty_id).cloned()
+                    };
+                    let hub = Arc::clone(&state.hub);
+                    let reply = move |result: Result<bool, String>| {
+                        hub.send_reply(epoch, id, result.map(serde_json::Value::Bool));
+                    };
+                    if let Some(session) = session {
+                        session.write_to_foreground(
+                            expected_fg_pgid,
+                            expected_leader,
+                            data.into_bytes(),
+                            Box::new(reply),
+                        );
+                    } else {
+                        reply(Ok(false));
+                    }
                 }
                 CommandOp::Inspect { pty_id } => {
                     let session = {

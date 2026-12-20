@@ -4,7 +4,10 @@ import type {
   ForegroundAgentIdentity,
   SubprocessHandle
 } from './session-subprocess-handle'
-import type { TerminalForegroundSample } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import type {
+  ForegroundWriteGuard,
+  TerminalForegroundSample
+} from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import { SessionLaunchNote } from './session-launch-note'
 import { SessionRepaintNudge } from './session-repaint-nudge'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
@@ -108,6 +111,15 @@ export abstract class SessionProcessInspection {
     return this._inputWrites
   }
 
+  canGuardInput(sample: TerminalForegroundSample, revision: number): boolean {
+    return (
+      sample.verdict === 'observed' &&
+      !!sample.foregroundLeader &&
+      !!this.subprocess.writeToForeground &&
+      revision === this.inputWrites
+    )
+  }
+
   get lastActivityAt(): number {
     return this._lastActivityAt
   }
@@ -117,9 +129,17 @@ export abstract class SessionProcessInspection {
     this._lastActivityAt = Date.now()
   }
 
-  protected writeInput(data: string): void {
+  protected writeInput(data: string, guard?: ForegroundWriteGuard): boolean | Promise<boolean> {
+    if (guard) {
+      if (!this.subprocess.writeToForeground) {
+        return false
+      }
+      this.noteInputWritten()
+      return this.subprocess.writeToForeground(guard, data)
+    }
     this.noteInputWritten()
     this.subprocess.write(data)
+    return true
   }
 
   /** Set by the shell-ready barrier: a held startup command counts as pending input. */

@@ -21,14 +21,13 @@ export function useMobileNativeChatActiveResolution(args: {
   agentSessionHostSupport?: { statusFeed?: boolean } | null
 }): {
   sessionViewReady: boolean
+  guardedTerminalChat: boolean
   isTabChatView: (tabId: string) => boolean
   setTabView: MobileSessionViewModeController['setTabView']
   toggleTabChatView: (tabId: string) => void
   showNativeChat: boolean
   showNativeChatRef: MutableRefObject<boolean>
   activeChatAgent: string | null
-  /** False when only memory names the agent; chat writes stay locked. */
-  activeChatAgentConfirmed: boolean
   activeChatAgentRef: MutableRefObject<string | null>
   activeChatSessionId: string | null
   activeChatStructured: boolean
@@ -93,13 +92,14 @@ export function useMobileNativeChatActiveResolution(args: {
 
   return {
     sessionViewReady,
+    guardedTerminalChat:
+      activeSessionTab?.type === 'terminal' && activeSessionTab.viewMode !== 'chat' && tabWantsChat,
     isTabChatView,
     setTabView,
     toggleTabChatView,
     showNativeChat,
     showNativeChatRef,
     activeChatAgent,
-    activeChatAgentConfirmed: activeChatResolution?.agentConfirmed !== false,
     activeChatAgentRef,
     activeChatSessionId,
     activeChatStructured,

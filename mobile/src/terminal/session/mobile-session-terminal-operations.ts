@@ -4,8 +4,19 @@ import {
   terminalComposerDraftSchema,
   terminalSendAcceptedSchema
 } from '../host-operations/terminal-reply-schema'
-import { sessionTerminalInventorySchema } from './mobile-session-terminal-reply-schema'
+import {
+  sessionTerminalInventorySchema,
+  terminalOutputSchema
+} from './mobile-session-terminal-reply-schema'
 import { sessionWriteUnreadReplySchema } from '../../transport/rpc/rpc-uninterpreted-reply-schemas'
+
+export const nativeChatTerminalOutputRead = defineRpcOperation({
+  name: 'terminal.native-chat-output',
+  method: 'terminal.read',
+  acceptance: 'require-result-or-throw',
+  barrier: 'on-settle',
+  read: rpcResultVariant('terminal-output', terminalOutputSchema)
+})
 
 export const nativeChatTerminalDraftRead = bindDeferredRpcOperation(
   defineRpcOperation({

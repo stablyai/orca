@@ -141,8 +141,18 @@ export const TerminalRecoverPane = lazyZodSchema(() =>
   })
 )
 
+const FollowUpTarget = lazyZodSchema(() =>
+  z.object({
+    agent: z.enum(['codex', 'claude']),
+    sessionId: z.string().min(1).max(512),
+    incarnationId: z.string().min(1).max(1024)
+  })
+)
+export type TerminalFollowUpTarget = z.infer<typeof FollowUpTarget>
+
 export const TerminalRead = lazyZodSchema(() =>
   TerminalHandle.extend({
+    followUpTarget: FollowUpTarget.optional(),
     cursor: z
       .unknown()
       .transform((value) => {
@@ -190,6 +200,15 @@ export const TerminalSetPaneTitle = lazyZodSchema(() =>
 
 export const TerminalSend = lazyZodSchema(() =>
   TerminalHandle.extend({
+    // An older host drops this whole field and receives neither raw text nor Enter.
+    chatFollowUp: FollowUpTarget.extend({
+      message: z
+        .string()
+        .trim()
+        .min(1)
+        .max(2000)
+        .regex(/^(?![!/])[^\p{Cc}]+$/u)
+    }).optional(),
     inputSequence: z
       .object({
         sessionId: z.string().min(1).max(128),

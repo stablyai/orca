@@ -26,15 +26,6 @@ export type DaemonPtyPhysicalOwner = ReturnType<typeof createDaemonPtyPhysicalOw
 // Normal exit also retires the master first; let the exit report win before calling input closed.
 export const MASTER_CLOSE_EXIT_GRACE_MS = 1_000
 
-function hasAsyncForegroundGroupReader(
-  proc: pty.IPty
-): proc is pty.IPty & { getForegroundProcessGroupAsync(): Promise<number | null> } {
-  return (
-    'getForegroundProcessGroupAsync' in proc &&
-    typeof proc.getForegroundProcessGroupAsync === 'function'
-  )
-}
-
 export function createDaemonPtySubprocessHandle(args: {
   process: pty.IPty
   physicalOwner?: DaemonPtyPhysicalOwner
@@ -142,8 +133,8 @@ export function createDaemonPtySubprocessHandle(args: {
   const slavePath = readPtySlavePath(proc)
   const readForegroundGroup = ptyForegroundGroupReader(proc)
   const readForegroundGroupAsync =
-    process.platform !== 'win32' && hasAsyncForegroundGroupReader(proc)
-      ? () => proc.getForegroundProcessGroupAsync()
+    process.platform !== 'win32'
+      ? nativeProc.getForegroundProcessGroupAsync?.bind(nativeProc)
       : undefined
   const rustPtyMeta = extractRustPtySubprocessMeta({ proc, ...args })
   return {
@@ -199,6 +190,7 @@ export function createDaemonPtySubprocessHandle(args: {
         failIo('write')
       }
     },
+    writeToForeground: nativeProc.writeToForeground?.bind(nativeProc),
     ...(nativeProc.fencedWrite
       ? {
           fencedWrite: (expectedFgPgid: number, data: string) => {

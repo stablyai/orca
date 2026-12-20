@@ -13,6 +13,7 @@ export const KIND_EVT_JSON = 0x81
 export const KIND_EVT_DATA = 0x82
 
 export type RustPtyInspectResult = {
+  foregroundLeader?: string
   ptyId: number
   pid?: number
   alive: boolean
@@ -52,6 +53,7 @@ export function parseInspectResult(ptyId: number, raw: unknown): RustPtyInspectR
   return {
     ptyId,
     alive: raw.alive === true,
+    ...(typeof raw.foregroundLeader === 'string' ? { foregroundLeader: raw.foregroundLeader } : {}),
     ...(typeof raw.pid === 'number' ? { pid: raw.pid } : {}),
     fgPgid: typeof raw.fgPgid === 'number' ? raw.fgPgid : null,
     foregroundProcess: typeof raw.foregroundProcess === 'string' ? raw.foregroundProcess : null,

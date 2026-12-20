@@ -1,11 +1,7 @@
-import type {
-  RuntimeMobileSessionTerminalTab,
-  RuntimeMobileTerminalTheme
-} from '../../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { AgentStatusEntry } from '../../../../../src/shared/agent-status/contracts/agent-status-types'
+import type { RuntimeMobileTerminalTheme } from '../../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { browserLoadErrorsEqual } from '../../../../../src/shared/browser/navigation/browser-load-failure'
 import { translate } from '../../../i18n/mobile-i18n'
-import type { MobileBrowserTab } from '../../../session/tabs/mobile-session-tabs'
+import type { MobileBrowserTab, MobileSessionTab } from '../../../session/tabs/mobile-session-tabs'
 
 export type TerminalRecord = {
   handle: string
@@ -20,29 +16,7 @@ export type TerminalRecord = {
   agentIdentity?: string
 }
 
-export type MobileTerminalSessionTab = Partial<
-  Pick<
-    RuntimeMobileSessionTerminalTab,
-    'customTitle' | 'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle'
-  >
-> & {
-  type: 'terminal'
-  id: string
-  title: string
-  parentTabId?: string
-  leafId?: string
-  status?: 'pending-handle' | 'ready'
-  terminal: string | null
-  agentStatus?: AgentStatusEntry | null
-  nativeChatIdentity?: unknown
-  /** Host-provided launch context still parked as an unsent TUI-input draft. */
-  launchDraft?: string
-  launchDraftCreatedAt?: number
-  appliedSessionOptions?: RuntimeMobileSessionTerminalTab['appliedSessionOptions']
-  terminalTheme?: RuntimeMobileTerminalTheme
-  unread?: true
-  isActive: boolean
-}
+export type MobileTerminalSessionTab = Extract<MobileSessionTab, { type: 'terminal' }>
 
 type MobileSessionTabLike =
   | MobileTerminalSessionTab
@@ -151,6 +125,8 @@ function mobileSessionTabEqual(
         a.parentTabId === b.parentTabId &&
         a.leafId === b.leafId &&
         a.status === b.status &&
+        a.viewMode === b.viewMode &&
+        a.incarnationId === b.incarnationId &&
         a.terminal === b.terminal &&
         a.launchDraft === b.launchDraft &&
         a.launchDraftCreatedAt === b.launchDraftCreatedAt &&

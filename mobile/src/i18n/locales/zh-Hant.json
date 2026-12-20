@@ -4336,6 +4336,18 @@
       "notFoundMessage": "傳送訊息即可開始對話。"
     },
     "nativeChatToggleAction": {
+      "output": "終端機輸出",
+      "unavailable": "唯讀。無法確認目前的 Codex 或 Claude Code 工作階段或輸入權限，請查看終端機。",
+      "refused": "未傳送。請檢查 Mac 上的工作階段和輸入框。",
+      "unknown": "訊息可能稍後送達，也可能只輸入了一部分。請先在 Mac 上檢查終端機和輸入框，避免重複傳送。",
+      "draft": "Mac 正在輸入或已有草稿，暫時唯讀。",
+      "blocked": "暫時唯讀。請在終端機檢查待確認的提示或其他裝置的輸入。",
+      "invalid": "僅支援 2000 字以內的單行文字，無法傳送命令。",
+      "reply": "繼續目前的對話",
+      "readOnly": "終端機輸出（唯讀）",
+      "readFailed": "無法重新整理終端機輸出",
+      "recentOnly": "僅顯示最近的輸出",
+      "waiting": "正在等待終端機輸出…",
       "switchToChatView": "切換到聊天",
       "switchToTerminalView": "切換到終端機"
     },

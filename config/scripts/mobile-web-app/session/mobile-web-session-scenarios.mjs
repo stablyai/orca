@@ -47,6 +47,12 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       const { page, post, calls, subscriptions, connection } = ctx
       const readyKey = page.getByRole('button', { name: 'Escape', disabled: false })
       await page.getByText('manta-1', { exact: true }).click()
+      await page.getByText('Replace session-based auth with JWT', { exact: false }).waitFor()
+      if (subscriptions.has('terminal.subscribe')) {
+        throw new Error('Opening the read-only chat claimed the terminal')
+      }
+      await page.getByRole('button', { name: 'More session actions' }).click()
+      await page.getByText('Switch to terminal', { exact: true }).click()
       await readyKey.waitFor()
 
       const tabs = subscriptions.get('session.tabs.subscribe')

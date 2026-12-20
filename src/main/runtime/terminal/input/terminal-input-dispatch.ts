@@ -148,7 +148,9 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
       return { handle, accepted: !queryReply, bytesWritten: 0 }
     }
     // A slept agent wakes first; with the switch, a saved pane main holds with no terminal starts first (once, shared).
-    const starting = this.startRestoredHandlePane(handle, { signal: options.signal })
+    const starting = options.liveOnly
+      ? null
+      : this.startRestoredHandlePane(handle, { signal: options.signal })
     if (starting) {
       const target = await starting
       return { ...(await this.sendTerminalAfterPluginHooks(target, action, options)), handle }
