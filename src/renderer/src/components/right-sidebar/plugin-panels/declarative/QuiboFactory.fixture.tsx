@@ -76,6 +76,28 @@ const MACHINES = {
   }
 }
 
+const TICKET = {
+  id: 'DEMO-104',
+  title: 'Export reports as CSV',
+  phase: 'spec',
+  workflow: 'feature',
+  worker: 'spec-1',
+  spec: 'Add an **Export CSV** button to the reports page.\n\n- Columns match the table\n- Dates use ISO 8601',
+  prs: [],
+  events: [
+    { id: 1, at: 1_767_000_000_000, kind: 'claimed', cmd: '', by: 'spec-1', text: '' },
+    {
+      id: 2,
+      at: 1_767_000_600_000,
+      kind: 'comment',
+      cmd: '',
+      by: 'spec-1',
+      text: 'Spec ready for review.'
+    }
+  ],
+  truncated: false
+}
+
 async function answer(name: string): Promise<unknown> {
   if (name === 'machine-labels') {
     return MACHINES
@@ -119,6 +141,13 @@ async function answer(name: string): Promise<unknown> {
       }
     ]
     return { items, total: items.length, warnings: [] }
+  }
+  if (name === 'ticket') {
+    return { ticket: TICKET, error: null, sample: true }
+  }
+  if (name === 'engine-actions') {
+    const actions = { launch: false, approvalId: 'a1', approvalBlocked: false, allowOnce: [] }
+    return { organisation: 'Acme', online: true, tickets: { 'DEMO-104': actions }, error: null }
   }
   return name === 'outage' ? { offline: [] } : 0
 }
@@ -247,6 +276,29 @@ export const needsYou = defineFixture({
     await until(() => tab()?.textContent === 'Needs you4')
     tab()?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
     await until(() => Boolean(frame.textContent?.includes('DEMO-111')))
+  }
+})
+
+export const ticket = defineFixture({
+  width: 1440,
+  render: () => (
+    <div className="flex h-[868px] flex-col">
+      <RailPage as="main">
+        <RailPageHeader title="Factory" />
+        <div className="flex min-h-0 flex-1 flex-col">
+          <QuiboFactory />
+        </div>
+      </RailPage>
+    </div>
+  ),
+  interact: async (frame) => {
+    const card = () =>
+      [...frame.querySelectorAll<HTMLElement>('span, p, div')].find(
+        (element) => element.textContent === 'DEMO-104'
+      )
+    await until(() => Boolean(card()))
+    card()?.click()
+    await until(() => Boolean(frame.textContent?.includes('Approve spec')))
   }
 })
 
