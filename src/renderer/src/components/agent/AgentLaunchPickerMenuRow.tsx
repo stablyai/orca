@@ -1,6 +1,7 @@
 import { terminalPendingLabel } from './launch-menu/new-tab-agent-menu-model'
 import { memo, useId } from 'react'
 import { Button } from '@/components/ui/button'
+import { ScrollingText } from '@/components/ui/scrolling-text'
 import {
   DropdownMenuItem,
   DropdownMenuShortcut,
@@ -124,6 +125,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
       <AgentDefaultContextMenu isDefault={isDefault} onSetDefault={setDefault}>
         <DropdownMenuItem
           className="min-h-9"
+          data-scrolling-text-scope=""
           disabled={disabled || launchBlocked || !entry.surfaces.length}
           data-search-default={searchDefault || undefined}
           aria-description={launchBlocked ? terminalPendingLabel(t) : undefined}
@@ -138,7 +140,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
         >
           <AgentIcon agent={entry.agent} size={14} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate">{label}</span>
+            <ScrollingText title={label}>{label}</ScrollingText>
             {entry.description ? (
               <span className="truncate text-xs text-muted-foreground">{entry.description}</span>
             ) : null}
@@ -182,6 +184,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
       renderAnchor={(trigger) => (
         <div
           data-agent-launch-row
+          data-scrolling-text-scope=""
           data-search-default={searchDefault || undefined}
           onClick={(event) => {
             event.preventDefault()
@@ -222,7 +225,9 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
               aria-describedby={launchBlocked ? reasonId : undefined}
             >
               <AgentIcon agent={entry.agent} size={14} />
-              <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+              <ScrollingText className="min-w-0 flex-1" textClassName="text-left" title={label}>
+                {label}
+              </ScrollingText>
               {anchorShortcut ? (
                 <DropdownMenuShortcut>{anchorShortcut}</DropdownMenuShortcut>
               ) : null}

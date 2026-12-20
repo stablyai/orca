@@ -1,6 +1,7 @@
 import type { ReactNode, Ref } from 'react'
 import { ChevronDown, MessageSquare, SquareTerminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ScrollingText } from '@/components/ui/scrolling-text'
 import { DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { cn } from '@/lib/class-names'
@@ -33,10 +34,15 @@ export function AgentLaunchPickerTriggerLabel({
   return (
     <>
       {icon}
-      <span className={cn('min-w-0 flex-1 truncate text-left', muted && 'text-muted-foreground')}>
+      <ScrollingText
+        always
+        className={cn('min-w-0 flex-1', muted && 'text-muted-foreground')}
+        textClassName="text-left"
+        title={detail ? `${label} · ${detail}` : label}
+      >
         {label}
         {detail ? <span className="text-muted-foreground"> · {detail}</span> : null}
-      </span>
+      </ScrollingText>
       {surface ? (
         <span className="flex shrink-0 items-center text-muted-foreground" aria-hidden="true">
           {surface === 'chat' ? (

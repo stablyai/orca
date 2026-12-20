@@ -12,6 +12,7 @@ import { feedback, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MiddleEllipsisText } from '../text/MiddleEllipsisText'
+import { ScrollingText } from '../text/ScrollingText'
 
 // Imported only through ListGroup, so it shares ListGroup's page chunk.
 export const LIST_ROW_PADDING = spacing.lg
@@ -29,6 +30,8 @@ type ListRowProps = {
   titleContent?: ReactNode
   /** The title is a sentence (a fact, a message) and wraps rather than cutting off. */
   wrapTitle?: boolean
+  /** The title scrolls back and forth while it overflows its one line (long model names). */
+  scrollTitle?: boolean
   /** With wrapTitle, the most lines it wraps to before it cuts off. */
   titleLines?: number
   /** A long title loses its middle; 'email' keeps the name before "@", which tells same-domain accounts apart. */
@@ -105,6 +108,7 @@ export function ListRow({
   title,
   titleContent,
   wrapTitle = false,
+  scrollTitle = false,
   titleLines,
   titleEllipsis,
   subtitle,
@@ -165,6 +169,8 @@ export function ListRow({
     <View style={listRowStyles.main}>
       {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
+      ) : scrollTitle && titleContent === undefined ? (
+        <ScrollingText text={title} textStyle={titleStyle} />
       ) : (
         <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : 1}>
           {titlePrefix !== undefined ? (

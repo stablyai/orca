@@ -16,6 +16,23 @@ const codexChoices: SessionOptionSelectChoice[] = [
   { value: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
   { value: 'gpt-6-sol', label: 'GPT-6-Sol', legacy: true }
 ]
+// Long custom provider prefixes (e.g. a self-hosted WorkBuddy gateway) push the model name off a
+// narrow row; these rows exercise the scrolling label.
+const longChoices: SessionOptionSelectChoice[] = [
+  {
+    value: 'wb2api/deepseek-v4.1-flash-sg',
+    label: 'WorkBuddy2API (Qoder+WorkBuddy quotas) / DeepSeek-V4.1-Flash (WorkBuddy via wb2api)'
+  },
+  {
+    value: 'wb2api/deepseek-v4.1-flash',
+    label: 'WorkBuddy2API (Qoder+WorkBuddy quotas) / DeepSeek-V4.1-Flash (Qoder via wb2api)'
+  },
+  {
+    value: 'wb2api/gemini-4-hydrogen',
+    label: 'WorkBuddy2API (Qoder+WorkBuddy quotas) / Gemini-4-Hydrogen (WorkBuddy via wb2api)'
+  },
+  { value: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' }
+]
 
 const noop = () => {}
 const claudeUpdate = (
@@ -106,3 +123,4 @@ export const codexManualUpdate = picker(codexChoices, codexUpdate('idle', false)
 export const codexSearchMatchesUnavailable = picker(codexChoices, codexUpdate('idle'), (frame) =>
   typeSearch(frame, 'gpt-6.2-astra')
 )
+export const longCustomProviderNames = picker(longChoices, claudeUpdate('idle'))

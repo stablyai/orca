@@ -1,6 +1,7 @@
 import { ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PopoverTrigger } from '@/components/ui/popover'
+import { ScrollingText } from '@/components/ui/scrolling-text'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
@@ -67,7 +68,14 @@ export function NativeChatSessionOptionPickerTrigger({
                   <AgentVariantIcon agent={props.agentIcon} size={12} />
                 </span>
               ) : null}
-              <span className="truncate text-chat-foreground">{props.modelLabel}</span>
+              <ScrollingText
+                always
+                className="min-w-0 max-w-full"
+                textClassName="text-chat-foreground"
+                title={props.tooltipLabel}
+              >
+                {props.modelLabel}
+              </ScrollingText>
               {props.optionsLabel ? <span className="shrink-0">{props.optionsLabel}</span> : null}
               <ChevronDown className="size-3 shrink-0" />
             </span>

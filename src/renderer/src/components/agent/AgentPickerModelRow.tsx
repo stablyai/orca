@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react'
 import { CommandItem } from '@/components/ui/command'
+import { ScrollingText } from '@/components/ui/scrolling-text'
 import { useTranslate } from '@/i18n/use-translate'
 
 /**
@@ -34,15 +35,15 @@ export function AgentPickerModelRow({
       disabled={disabled}
       data-current={current}
       aria-current={current || undefined}
+      data-scrolling-text-scope=""
       onSelect={onSelect}
       // Keep focus in search; a pick that leaves the picker open keeps typing and Shift+Tab working.
       onMouseDown={(event) => event.preventDefault()}
     >
-      <span
-        className="flex min-w-0 flex-1 items-baseline gap-2"
-        title={detail ? `${label} ${detail}` : undefined}
-      >
-        <span className="min-w-0 truncate">{label}</span>
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <ScrollingText className="min-w-0" title={detail ? `${label} ${detail}` : label}>
+          {label}
+        </ScrollingText>
         {/* The name gives way first, so long shared names keep their providers apart. */}
         {detail ? (
           <span className="min-w-0 shrink-[0.2] truncate text-xs text-muted-foreground">
