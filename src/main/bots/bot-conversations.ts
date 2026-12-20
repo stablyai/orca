@@ -16,7 +16,11 @@ import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botSessionAgent } from './bot-preamble'
 import { connectorOpenerActsFor } from './bot-stamped-askers'
-import { botTakesGitHubRepo, gitHubThreadRepo } from '../../shared/bots/bot-github-repos'
+import {
+  botGitHubRepoRuledOut,
+  botTakesGitHubRepo,
+  gitHubThreadRepo
+} from '../../shared/bots/bot-github-repos'
 
 export function botConversations(deps: {
   bots: Pick<BotController, 'enabled' | 'list'>
@@ -45,9 +49,10 @@ export function botConversations(deps: {
         return null
       }
       const repo = gitHubThreadRepo(where.key.externalId, where.asker)
-      return (repo !== null || !where.admitted) && !botTakesGitHubRepo(bot, repo)
-        ? 'github_repo_not_chosen'
-        : null
+      const refused = where.admitted
+        ? botGitHubRepoRuledOut(bot, repo)
+        : !botTakesGitHubRepo(bot, repo)
+      return refused ? 'github_repo_not_chosen' : null
     },
     open: async ({ kind, botId }, opener) => {
       const bot = find(botId)

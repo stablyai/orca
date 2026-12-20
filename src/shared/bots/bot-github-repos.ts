@@ -106,6 +106,20 @@ export function botTakesGitHubRepo(bot: Pick<Bot, 'github'>, seen: GitHubRepoSee
   return seen !== null && chosen.some((repo) => sameGitHubRepo(repo, seen))
 }
 
+/** Whether a repository is known to be none of the chosen ones. An id-only ref against a name-only
+ *  entry can't be compared, so it rules nothing out. */
+export function botGitHubRepoRuledOut(
+  bot: Pick<Bot, 'github'>,
+  seen: GitHubRepoSeen | null
+): boolean {
+  if (seen === null || botTakesGitHubRepo(bot, seen)) {
+    return false
+  }
+  return (botGitHubRepos(bot) ?? []).every(
+    (repo) => seen.fullName !== undefined || (repo.repoId !== undefined && seen.repoId !== undefined)
+  )
+}
+
 /** `--offer github` with both --workspace and --repos: the org comes first, then its repositories. */
 export const GITHUB_REPOS_WITH_WORKSPACE =
   '--workspace and --repos are separate offers: first `--offer github --workspace <org>` so your owner adds the org, then `--offer github --repos owner/name,…` once it is connected.'

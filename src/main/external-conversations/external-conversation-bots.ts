@@ -29,7 +29,7 @@ import {
 export type ConversationBotRefusal = 'bot_not_found' | 'bot_paused' | 'github_repo_not_chosen'
 
 /** Where a delivery is. `admitted`: it answers a turn the bot already took there, so only a repository
- *  known to be outside its choice refuses it, never one its id doesn't name. */
+ *  known to be outside its choice refuses it, never one its id can't be compared with. */
 export type ConversationWhere = ConversationOpener & { admitted?: true }
 
 export type ConversationBots = {

@@ -58,6 +58,9 @@ describe('GitHub work for a bot limited to some repositories', () => {
     expect(bots.refusal('bot-1', { ...at('acme/api#5'), admitted: true })).toBe(
       'github_repo_not_chosen'
     )
+    // A choice saved by name alone can't be compared with a ref that names only GitHub's id.
+    expect(bots.refusal('bot-1', at('github:issue:777:5'))).toBe('github_repo_not_chosen')
+    expect(bots.refusal('bot-1', { ...at('github:issue:777:5'), admitted: true })).toBeNull()
   })
 
   it("never takes an answer's leniency from a delivery's own fields", async () => {
