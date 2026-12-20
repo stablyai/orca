@@ -98,8 +98,10 @@ export function useShellChatForkSheet(
         })
         setPending((shown) => (shown ? { ...shown, visible: false } : null))
         // A request the page already settled (it left) asks nothing more.
+        const asked = open.current
+        const live = (): boolean => open.current === asked
         void closed
-          .then(() => (open.current ? askShellWorktreeForkBase(client, params.worktreeId) : null))
+          .then(() => (live() ? askShellWorktreeForkBase(client, params.worktreeId, live) : null))
           .then((base) =>
             finish(
               base
@@ -228,10 +230,12 @@ function wireTarget(
 
 async function askShellWorktreeForkBase(
   client: RpcClient | null,
-  sourceWorktreeId: string
+  sourceWorktreeId: string,
+  live: () => boolean
 ): Promise<MobileWorktreeForkBase | null> {
   const source = client ? await readMobileWorktreeForkSource(client, sourceWorktreeId) : undefined
-  return askMobileWorktreeForkBase(source?.branch?.trim() || null)
+  // The page may have left during the read; its request asks nothing more.
+  return live() ? askMobileWorktreeForkBase(source?.branch?.trim() || null) : null
 }
 
 /** A shell page's device verbs, with the app's Fork sheet serving its own. */

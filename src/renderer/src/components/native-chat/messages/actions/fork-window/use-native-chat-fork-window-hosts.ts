@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { useAppStore } from '@/store'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useTranslate } from '@/i18n/use-translate'
 import { getResourceExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import {
+  workspaceOwnerKeys,
+  type WorktreeRuntimeOwnerState
+} from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   ensureLocalRuntimeCapabilities,
   readLocalRuntimeCapabilitiesOrUnknown,
@@ -70,29 +74,31 @@ export function useNativeChatForkHosts(): NativeChatForkHostInput[] {
   }, [advertised, environments, local, t])
 }
 
-/** The worktrees whose owner is `hostId`, by name, leaving out the chat's own. */
-function worktreesOnHost(
-  worktreesByRepo: Readonly<Record<string, readonly Worktree[]>>,
-  repos: readonly { id: string }[],
+const rowKey = (worktree: Pick<Worktree, 'hostId' | 'repoId' | 'id'>): string =>
+  `${worktree.hostId ?? ''}\t${worktree.repoId}\t${worktree.id}`
+
+/** Keys (stamped host, repo and id) of the worktrees whose owner is `hostId`, leaving out the chat's own. */
+function worktreeKeysOnHost(
+  state: WorktreeRuntimeOwnerState,
   hostId: ExecutionHostId,
   source: { hostId: ExecutionHostId; worktreeId: string }
-): Worktree[] {
-  const state = useAppStore.getState()
+): string {
   // The row's own host first: ids repeat across hosts, and focus must not move a row between them.
-  const ownerOf = (worktree: Worktree): ExecutionHostId =>
+  const ownerOf = (worktree: Pick<Worktree, 'id' | 'hostId'>): ExecutionHostId =>
     parseExecutionHostId(worktree.hostId)?.id ??
     getResourceExecutionHostIdForWorktree(state, worktree.id)
-  return Object.values(worktreesByRepo)
+  return Object.values(selectWorktreesByRepo(state) ?? {})
     .flat()
     .filter((worktree) => {
       const owner = ownerOf(worktree)
       return (
         owner === hostId &&
         !(owner === source.hostId && worktree.id === source.worktreeId) &&
-        repos.some((repo) => repo.id === worktree.repoId)
+        (state.repos ?? []).some((repo) => repo.id === worktree.repoId)
       )
     })
-    .sort((left, right) => left.displayName.localeCompare(right.displayName))
+    .map(rowKey)
+    .join('\n')
 }
 
 /** The worktrees that run on `hostId`, by name, leaving out the chat's own. */
@@ -102,13 +108,15 @@ export function useNativeChatForkHostWorktrees(
   sourceWorktreeId: string
 ): Worktree[] {
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
-  const repos = useAppStoreKey('repos')
-  return useMemo(
-    () =>
-      worktreesOnHost(worktreesByRepo, repos, hostId, {
-        hostId: sourceHostId,
-        worktreeId: sourceWorktreeId
-      }),
-    [hostId, repos, sourceHostId, sourceWorktreeId, worktreesByRepo]
+  // Hostless rows fall back to focus-dependent ownership, so track every owner input.
+  const keys = useAppStoreFields(workspaceOwnerKeys, (state) =>
+    worktreeKeysOnHost(state, hostId, { hostId: sourceHostId, worktreeId: sourceWorktreeId })
   )
+  return useMemo(() => {
+    const wanted = new Set(keys.split('\n'))
+    return Object.values(worktreesByRepo)
+      .flat()
+      .filter((worktree) => wanted.has(rowKey(worktree)))
+      .sort((left, right) => left.displayName.localeCompare(right.displayName))
+  }, [keys, worktreesByRepo])
 }

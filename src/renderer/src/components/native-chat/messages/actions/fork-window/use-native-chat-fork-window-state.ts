@@ -148,8 +148,8 @@ export function useNativeChatForkWindowState(
     !host.disabled &&
     openAs !== null &&
     settled &&
-    // Only the exact copy here, as the same agent and kind, starts without the destination's detection.
-    (!detecting || (sameHost && agent === source.agent && openAs === sourceSurface)) &&
+    // Only the exact copy into this workspace starts without the destination's detection.
+    (!detecting || (workspace.kind === 'this' && route === 'same')) &&
     (workspace.kind !== 'existing' || existingId !== null) &&
     (workspace.kind !== 'new-worktree' || slug.length > 0) &&
     (runAs !== 'subagent' || task.trim().length > 0)

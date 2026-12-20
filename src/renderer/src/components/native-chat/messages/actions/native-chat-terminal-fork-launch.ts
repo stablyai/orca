@@ -4,9 +4,13 @@ import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import {
+  getExecutionHostIdForWorktree,
+  runtimeEnvironmentIdOrLocalUnlessTwin
+} from '@/lib/workspace/ownership/worktree-runtime-owner'
 import {
   buildAiVaultCliForkStartupForWorktree,
   captureAiVaultCliForkOwner,
@@ -160,7 +164,13 @@ export async function resumeClaudeCopyInNewTerminalTab(input: {
     owner,
     settings
   })
-  if (!startup) {
+  const target = parseExecutionHostId(input.executionHostId)
+  // The tab opens where the bare worktree id resolves; an id another host shares can land elsewhere.
+  const opensOnTarget =
+    target?.kind !== 'runtime' ||
+    runtimeEnvironmentIdOrLocalUnlessTwin(useAppStore.getState(), input.worktreeId) ===
+      target.environmentId
+  if (!startup || !opensOnTarget) {
     throw new Error(
       translate(
         'auto.components.right.sidebar.AiVaultPanel.resumeInNewCliUnavailable',

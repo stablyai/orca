@@ -172,6 +172,11 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
   if (!base) {
     return
   }
+  // An unread record must not turn an explicit "this branch" into the default base.
+  if (base === 'current' && !branch) {
+    report(mobileWorktreeForkCopy.createFailed())
+    return
+  }
   const subagent =
     input.mode === 'subagent' && input.terminal !== true && !input.recap && !input.openIn
   const task = subagent ? await askMobileSubagentTask() : null

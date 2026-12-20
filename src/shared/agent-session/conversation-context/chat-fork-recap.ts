@@ -33,6 +33,10 @@ export function chatForkRecapMessages(
     end += 1
   }
   const through = messages.slice(0, end)
+  // A reply still streaming would hand over its partial text.
+  if (through.slice(index).some((message) => message.state === 'running')) {
+    return null
+  }
   if (scope === 'history') {
     return through
   }
