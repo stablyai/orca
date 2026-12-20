@@ -87,6 +87,7 @@ export type TerminalNotificationEvent = TerminalNotificationBinding & {
   terminalTitle?: string
   commandExitCode?: number | null
   commandDurationMs?: number
+  attentionKey?: string
   agentStatusSnapshot?: AgentCompletionStatusSnapshot
   agentCompletionSource?: AgentCompletionDispatchMeta['source']
   /** Main delegated this hook to a fallback window while the owning main window is closed (D10). */
@@ -263,7 +264,11 @@ export function dispatchTerminalNotification(
         terminalTitle: terminalTitle ?? undefined,
         isActiveWorktree: request.workspaceIsActive,
         ...(event.source === 'long-running-command'
-          ? { commandExitCode: event.commandExitCode, commandDurationMs: event.commandDurationMs }
+          ? {
+              commandExitCode: event.commandExitCode,
+              commandDurationMs: event.commandDurationMs,
+              ...(event.attentionKey ? { attentionKey: event.attentionKey } : {})
+            }
           : {}),
         ...agentSnapshot
       },

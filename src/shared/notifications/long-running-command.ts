@@ -6,6 +6,8 @@ export const MAX_LONG_RUNNING_COMMAND_SECONDS = 24 * 60 * 60
 
 /** A shell command's run from its OSC 133;C to its D. */
 export type TerminalCommandRun = {
+  /** When the command started (epoch ms); with the pane it names this run once. */
+  startedAt: number
   durationMs: number
   /** The command took the alternate screen (vim, less, htop): the person was driving it. */
   alternateScreen?: true
@@ -43,17 +45,53 @@ export function measureCommandRun(
     return undefined
   }
   return {
+    startedAt,
     durationMs: Math.max(0, now - startedAt),
     ...(alternateScreen ? { alternateScreen: true as const } : {})
   }
 }
 
-// oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
-const ALTERNATE_SCREEN_ENTER = /\x1b\[\?(?:\d*;)*(?:47|1047|1049)(?:;\d*)*h/
+const ALTERNATE_SCREEN_MODES = new Set(['47', '1047', '1049'])
+const ALTERNATE_SCREEN_CARRY_MAX = 32
 
-/** shortcut: misses an enable split across two chunks; programs write it in their first burst, so carry a tail only if that proves wrong. */
-export function entersAlternateScreen(data: string): boolean {
-  return data.includes('\x1b[?') && ALTERNATE_SCREEN_ENTER.test(data)
+/** Scans one pass (no backtracking) for `ESC[?…h` setting mode 47/1047/1049; `carry` is an unfinished tail to prepend to the next chunk. */
+export function scanAlternateScreenEnter(
+  data: string,
+  carry = ''
+): { entered: boolean; carry: string } {
+  const text = carry + data
+  let from = 0
+  for (;;) {
+    const start = text.indexOf('\x1b[?', from)
+    if (start === -1) {
+      return {
+        entered: false,
+        carry: text.endsWith('\x1b[') ? '\x1b[' : text.endsWith('\x1b') ? '\x1b' : ''
+      }
+    }
+    let end = start + 3
+    while (end < text.length) {
+      const code = text.charCodeAt(end)
+      if (!(code >= 48 && code <= 57) && code !== 59) {
+        break
+      }
+      end++
+    }
+    if (end === text.length) {
+      const tail = text.slice(start)
+      return { entered: false, carry: tail.length <= ALTERNATE_SCREEN_CARRY_MAX ? tail : '' }
+    }
+    if (
+      text[end] === 'h' &&
+      text
+        .slice(start + 3, end)
+        .split(';')
+        .some((mode) => ALTERNATE_SCREEN_MODES.has(mode))
+    ) {
+      return { entered: true, carry: '' }
+    }
+    from = end
+  }
 }
 
 export function normalizeLongRunningCommandSeconds(raw: unknown): number {

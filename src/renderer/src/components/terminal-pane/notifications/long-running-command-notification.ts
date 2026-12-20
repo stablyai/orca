@@ -45,6 +45,8 @@ export function notifyLongRunningCommandFinished(
     dispatchTerminalNotification(worktreeId, {
       ...binding,
       source: 'long-running-command',
+      // Own key: the keyless worktree cooldown would let this notice swallow a bell or agent alert.
+      attentionKey: `long-running-command:${binding.paneKey}:${run.startedAt}`,
       commandExitCode: exitCode,
       commandDurationMs: run.durationMs
     })

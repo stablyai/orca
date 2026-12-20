@@ -1,7 +1,7 @@
 import type { Terminal, IDisposable } from '@xterm/xterm'
 import { createOsc133CommandFinishedScanner } from '../../../../../../shared/terminal/output/terminal-osc133-command-finished'
 import {
-  entersAlternateScreen,
+  scanAlternateScreenEnter,
   measureCommandRun,
   type TerminalCommandRun
 } from '../../../../../../shared/notifications/long-running-command'
@@ -21,16 +21,19 @@ export function createTerminalCommandLifecycle(options: TerminalCommandLifecycle
   // Measured here as main measures its facts, so byte-mode panes time commands alike.
   let commandStartedAt: number | undefined
   let alternateScreen = false
+  let alternateScreenCarry = ''
   // Shared parsing keeps local/SSH main-side facts identical; renderer parsing still serves remote-runtime and kill-switch-off PTYs.
   const scanner = createOsc133CommandFinishedScanner(
     (exitCode) => {
       const run = measureCommandRun(commandStartedAt, alternateScreen)
       commandStartedAt = undefined
+      alternateScreenCarry = ''
       options.onCommandFinished(exitCode, run)
     },
     () => {
       commandStartedAt = Date.now()
       alternateScreen = false
+      alternateScreenCarry = ''
       options.onCommandStarted?.()
     }
   )
@@ -40,7 +43,9 @@ export function createTerminalCommandLifecycle(options: TerminalCommandLifecycle
     handlePtyData(data) {
       scanner.scan(data)
       if (commandStartedAt !== undefined && !alternateScreen) {
-        alternateScreen = entersAlternateScreen(data)
+        const scan = scanAlternateScreenEnter(data, alternateScreenCarry)
+        alternateScreen = scan.entered
+        alternateScreenCarry = scan.carry
       }
     },
     attachXtermConsumer(terminal) {
@@ -51,10 +56,12 @@ export function createTerminalCommandLifecycle(options: TerminalCommandLifecycle
     },
     forgetCommandStart() {
       commandStartedAt = undefined
+      alternateScreenCarry = ''
     },
     dispose() {
       scanner.reset()
       commandStartedAt = undefined
+      alternateScreenCarry = ''
       for (const disposable of disposables.splice(0)) {
         disposable.dispose()
       }
