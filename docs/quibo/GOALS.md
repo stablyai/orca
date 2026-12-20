@@ -1,0 +1,45 @@
+# Goals and milestones
+
+A **goal** is a measurable target with a budget and a deadline. A **milestone** is a step inside a
+goal. You link tickets to milestones to see progress and cost.
+
+- A goal has a title, a metric name, a target, a current value, a budget in dollars and a deadline.
+- A ticket belongs to at most one milestone. Linking it again moves it.
+- Progress counts linked tickets that are done. Cancelled tickets do not count.
+- A goal is **Off track** when the current value is behind the share of time already passed, or
+  when spending is ahead of it. With a budget of 0, any spending counts.
+
+## Who can do what
+
+Only an owner or admin can create or change goals, and agents cannot. A cloud runner cannot read
+them.
+
+Member database logins can read goals. Only an owner or admin member's login can change them.
+
+## Create a goal
+
+The app can only show goals. There is no CLI command, MCP tool or edit screen, so you create them
+through the engine API. This helper uses the token file from [Engine setup](./ENGINE-SETUP.md):
+
+```sh
+rpc() {
+  printf 'authorization: Bearer %s\n' "$(cat "$HOME/.quibo-engine-token")" |
+    curl -s http://127.0.0.1:7741/rpc -H @- -H 'x-quibo-protocol: 1' -d "$1"
+}
+
+rpc '{"method":"goals.create","args":[{"title":"Faster onboarding","metric":"users onboarded",
+  "target":100,"budget":50,"deadline":"2030-01-31T00:00:00Z"}]}'
+rpc '{"method":"goals.addMilestone","args":[{"goalId":"GOAL_ID","title":"Write the guide"}]}'
+rpc '{"method":"goals.link","args":["MILESTONE_ID","TICKET_ID"]}'
+rpc '{"method":"goals.measure","args":["GOAL_ID",25]}'
+rpc '{"method":"goals.list","args":[]}'
+```
+
+Take the ids from the `result` of each call. `goals.measure` sets the current value; it does not
+add to it. There is no operation to edit or delete a goal or milestone.
+
+## See goals in the app
+
+Open the factory **Goals** panel. It needs the engine URL and token file in the plugin settings.
+It shows each goal's progress, spending, deadline and milestones, with an **On track** or
+**Off track** label. Use **Refresh** to reload.

@@ -1,0 +1,49 @@
+# Organisations and roles
+
+In Quibo, one engine database is one organisation. There is no "create organisation" command: the
+first engine start (or `quibo-engine init`) creates the first owner. See
+[Engine setup](./ENGINE-SETUP.md).
+
+## Roles
+
+| Role         | Can read                             | Can create and change tickets | Manages members, projects and budgets          |
+| ------------ | ------------------------------------ | ----------------------------- | ---------------------------------------------- |
+| owner        | yes                                  | yes                           | yes                                            |
+| admin        | yes                                  | yes                           | yes, but cannot add, change or remove an owner |
+| member       | yes                                  | yes                           | no                                             |
+| viewer       | yes                                  | no                            | no                                             |
+| cloud-runner | projects, workflows and tickets only | updates existing tickets      | no                                             |
+
+Rules the engine enforces:
+
+- There is always at least one owner.
+- You cannot remove yourself. Another owner or admin does it.
+- Removing a member also removes their database login.
+- Agents cannot manage members or projects.
+
+## Managing members
+
+There is no screen, CLI command or MCP tool for members yet. The engine API has these operations:
+`members.list`, `members.add(name, role)`, `members.setRole(id, role)`, `members.remove(id)` and
+`members.createLogin(id)`.
+
+Example, using the token file from [Engine setup](./ENGINE-SETUP.md):
+
+```sh
+printf 'authorization: Bearer %s\n' "$(cat "$HOME/.quibo-engine-token")" |
+  curl -s http://127.0.0.1:7741/rpc -H @- -H 'x-quibo-protocol: 1' \
+    -d '{"method":"members.add","args":["Sam","member"]}'
+```
+
+The reply is `{"result": ...}` or `{"error": {"code": ..., "message": ...}}`.
+
+## Member database logins
+
+`members.createLogin(id)` returns a database login and password. The database then limits what
+that member can read and change (PostgreSQL row level security). The engine's database user needs
+the `CREATEROLE` permission to create logins. A connection as the database table owner is not
+limited by these rules.
+
+Unverified: there is no member sign-in screen or documented procedure for using that login. The
+expected use is in the `QUIBO_ENGINE_CENTRAL_DSN` URL on the member's computer, but this has not
+been tried. Member logins can read [goals](./GOALS.md), and only an owner or admin can change them.
