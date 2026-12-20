@@ -89,7 +89,7 @@ it('continues the worker as its coordinator when the unanswered notice is still 
   }
 })
 
-it('continues the worker as its coordinator with a reply the Run sent to its other mail', async () => {
+it('does not continue the worker as its coordinator with an unverified plain reply from the Run', async () => {
   const fixture = createWorkerReleaseFixture()
   const { taskId, dispatchId } = await fixture.startWorker()
   const { db } = fixture
@@ -112,11 +112,15 @@ it('continues the worker as its coordinator with a reply the Run sent to its oth
       payload: JSON.stringify({ taskId, dispatchId, outcome: 'succeeded' })
     })
 
-    await vi.waitFor(() => expect(getFollowUpDispatch(db, dispatchId)).toBeDefined())
-    const followUp = getFollowUpDispatch(db, dispatchId)
-    expect(
-      followUp && db.getAllMessages(`dispatch:${followUp.id}`).map(({ body }) => body)
-    ).toContain(ANSWER)
+    // The reply passed no Run-consumer check, so it stays kept for the coordinator instead of resuming the worker.
+    await vi.waitFor(() =>
+      expect(
+        db.db
+          .prepare('SELECT COUNT(*) AS n FROM messages WHERE subject = ?')
+          .get('Mail did not reach the finished worker')
+      ).toEqual({ n: 1 })
+    )
+    expect(getFollowUpDispatch(db, dispatchId)).toBeUndefined()
   } finally {
     db.close()
   }

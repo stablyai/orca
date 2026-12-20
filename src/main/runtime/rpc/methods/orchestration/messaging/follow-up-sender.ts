@@ -18,26 +18,29 @@ type UnreadMail = {
   reply_to?: string | null
 }
 
-/** Who continues a settled worker for its unread mail; a reply the Run sent (a question's recorded answer, or a
- *  reply to other mail) continues as whoever coordinates the Run now, since `run:` is no coordinator's mailbox. */
+/** Who continues a settled worker for its unread mail; a question's answer the Run's current consumer
+ *  recorded continues as whoever coordinates the Run now, since `run:` is no coordinator's mailbox. */
 export function followUpSender(
   db: OrchestrationDb,
   unread: readonly UnreadMail[]
 ): { from: string; caller: OrchestrationEntryCaller | undefined } {
-  const reply = unread.find((message) => coordinatorReplyFromRun(db, message))
-  const message = reply ?? unread[0]
-  const run = reply && db.getRun(reply.run_id)
-  const from = (run && mailboxAddressOf(runCoordinatorKey(run))) || message.from_handle
+  const answer = unread.find((message) => recordedRunAnswer(db, message))
+  const run = answer && db.getRun(answer.run_id)
+  const coordinator = run ? mailboxAddressOf(runCoordinatorKey(run)) : null
+  // Without a coordinator to act as, the oldest mail's sender continues the worker, as for any other mail.
+  const message = (coordinator && answer) || unread[0]
+  const from = coordinator ?? message.from_handle
   return { from, caller: senderCaller(db, { ...message, from_handle: from }) }
 }
 
-// Orca's own notice on an unanswered question also replies to it from `run:`, but is not its recorded answer.
-function coordinatorReplyFromRun(db: OrchestrationDb, message: UnreadMail): boolean {
-  if (message.from_handle !== `run:${message.run_id}` || !message.reply_to) {
-    return false
-  }
-  const question = db.getQuestion(message.reply_to)
-  return !question || question.answer_message_id === message.id
+// Only the recorded answer passed the consumer check; a plain reply from `run:` (or Orca's own
+// unanswered-question notice) carries no proof its writer coordinates the Run.
+function recordedRunAnswer(db: OrchestrationDb, message: UnreadMail): boolean {
+  return (
+    message.from_handle === `run:${message.run_id}` &&
+    !!message.reply_to &&
+    db.getQuestion(message.reply_to)?.answer_message_id === message.id
+  )
 }
 /** The sender continues as itself: a session as its session, a paired Orca as the coordinator of its Run. */
 function senderCaller(
