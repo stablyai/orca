@@ -66,7 +66,7 @@ async function ensureAgentAvailable(
   worktreeId: string,
   route: AgentLaunchRoute,
   signal?: AbortSignal
-): Promise<boolean> {
+): Promise<{ available: boolean; detected: readonly TuiAgent[] | null }> {
   const state = useAppStore.getState()
   const label = getAgentLabel(agent)
   if (!isTuiAgentEnabled(agent, state.settings?.disabledTuiAgents)) {
@@ -77,7 +77,7 @@ async function ensureAgentAvailable(
         { agent: label }
       )
     )
-    return false
+    return { available: false, detected: null }
   }
 
   let choices: { detected: readonly TuiAgent[] | null; offered: readonly TuiAgent[] }
@@ -89,7 +89,7 @@ async function ensureAgentAvailable(
     )
   } catch (error) {
     if (error instanceof AgentLaunchChoiceCancelled) {
-      return false
+      return { available: false, detected: null }
     }
     console.error('Agent detection failed for session continuation', error)
     choices = { detected: [], offered: [] }
@@ -107,7 +107,7 @@ async function ensureAgentAvailable(
           'chat'
         )
   ) {
-    return true
+    return { available: true, detected: choices.detected }
   }
 
   toast.error(
@@ -117,7 +117,7 @@ async function ensureAgentAvailable(
       { agent: label }
     )
   )
-  return false
+  return { available: false, detected: choices.detected }
 }
 
 function resolveContinuationPromptDelivery(
@@ -202,16 +202,26 @@ export async function launchAgentSessionContinuation({
     promptDelivery: resolveContinuationPromptDelivery(agent, planned.route)
   })
   // A dialog closed while detection ran must not start the session the user just left.
-  if (!(await ensureAgentAvailable(agent, worktreeId, plan.route, signal)) || signal?.aborted) {
+  const ensured = await ensureAgentAvailable(agent, worktreeId, plan.route, signal)
+  if (!ensured.available || signal?.aborted) {
     return false
   }
+  // No detected CLI means no terminal to fall back to if the host declines this chat.
+  const launchPlan =
+    plan.route === 'structured-native-chat' &&
+    plan.requestedSurface !== 'chat' &&
+    !ensured.detected?.includes(agent)
+      ? adoptAgentSessionLaunchVerdict({ ...plan, requestedSurface: 'chat' })
+      : plan
   const state = useAppStore.getState()
   const executionHostId =
-    plan.executionHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId) ?? undefined
+    launchPlan.executionHostId ??
+    getResolvedExecutionHostIdForWorktree(state, worktreeId) ??
+    undefined
   const workspace = state.getKnownWorktreeById(worktreeId, executionHostId)
   const workspaceName =
     (workspace && resolveWorktreeDisplayName(workspace)) || initialCwd || worktreeId
-  const result = launchAgentInNewTabWithOutcome({ ...delivery, agentSessionLaunchPlan: plan })
+  const result = launchAgentInNewTabWithOutcome({ ...delivery, agentSessionLaunchPlan: launchPlan })
   if (!result || 'refused' in result) {
     return false
   }

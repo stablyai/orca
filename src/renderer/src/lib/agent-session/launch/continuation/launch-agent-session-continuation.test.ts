@@ -64,6 +64,8 @@ describe('launchAgentSessionContinuation prompt delivery', () => {
     expect(args.agentSessionLaunchPlan?.route).toBe('structured-native-chat')
     expect(args.agentSessionLaunchPlan?.promptDelivery).toBe('submit-after-ready')
     expect(args.promptDelivery).toBe('draft')
+    // Claude's CLI is detected, so a host decline may still fall back to its terminal.
+    expect(args.agentSessionLaunchPlan?.requestedSurface).toBeUndefined()
   })
 
   it('leaves a Claude handoff planned as a terminal as a draft', async () => {
@@ -92,6 +94,33 @@ describe('launchAgentSessionContinuation prompt delivery', () => {
     expect(launchAgentInNewTabWithOutcome.mock.calls[0][0].agentSessionLaunchPlan?.route).toBe(
       'structured-native-chat'
     )
+    // No detected DSH CLI: an explicit chat surface blocks the declined-chat terminal fallback.
+    expect(
+      launchAgentInNewTabWithOutcome.mock.calls[0][0].agentSessionLaunchPlan?.requestedSurface
+    ).toBe('chat')
+  })
+
+  it('blocks the terminal fallback when CLI detection is still pending for a chat-only handoff', async () => {
+    vi.mocked(acquireAgentLaunchChoices).mockResolvedValueOnce({
+      detected: null,
+      offered: ['dsh']
+    })
+    launchAgentInNewTabWithOutcome.mockReturnValue({
+      surface: { kind: 'local-chat', tabId: 'tab-1' },
+      pasteDraftAfterLaunch: false
+    })
+    await expect(
+      launchAgentSessionContinuation({
+        agent: 'dsh',
+        prompt: 'Continue the previous session.',
+        worktreeId: 'wt-1',
+        launchChoice: { agent: 'dsh', route: 'structured-native-chat' },
+        launchSource: 'sidebar'
+      })
+    ).resolves.toBe(true)
+    expect(
+      launchAgentInNewTabWithOutcome.mock.calls[0][0].agentSessionLaunchPlan?.requestedSurface
+    ).toBe('chat')
   })
 
   it('keeps detected-CLI validation for a terminal DSH handoff', async () => {

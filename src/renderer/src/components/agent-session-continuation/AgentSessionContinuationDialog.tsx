@@ -46,7 +46,8 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import {
   chooseInitialContinuationAgent,
   isContinuationAgentAllowed,
-  isContinuationAgentPickable
+  isContinuationAgentPickable,
+  resolveContinuationSelectionSurface
 } from './agent-session-continuation-selection'
 import { appStoreActions } from '@/store/actions'
 
@@ -184,15 +185,14 @@ export function AgentSessionContinuationDialog({
       sourceAgent: request?.avoidSourceAgent ? null : (request?.source.sourceAgent ?? null),
       defaultAgent: settings?.defaultTuiAgent
     })
-  const selectedChatOnly =
-    selectedAgent !== null &&
-    !detectedIds?.includes(selectedAgent) &&
-    rows.some((row) => row.agent === selectedAgent && row.kind === 'chat' && !row.setup)
-  const selection = observation.selectionFor(
-    selectedAgent,
-    currentPick?.surface,
-    selectedChatOnly ? 'chat' : undefined
-  )
+  const selectionSurface = resolveContinuationSelectionSurface({
+    agent: selectedAgent,
+    detectedIds,
+    rows,
+    explicitlyPicked: currentPick !== null,
+    pickedSurface: currentPick?.surface
+  })
+  const selection = observation.selectionFor(selectedAgent, selectionSurface)
 
   useEffect(() => {
     if (!starting) {

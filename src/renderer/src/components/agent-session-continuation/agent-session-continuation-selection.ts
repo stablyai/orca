@@ -18,24 +18,41 @@ export function isContinuationAgentAllowed(
   )
 }
 
-/** Launch-ready mirrors agentMenuRowReady: cli/terminal rows, or a chat that needs no setup. */
-function rowLaunchReady(row: NewTabAgentMenuRow): boolean {
-  return (
-    row.kind === 'cli' || row.kind === 'terminal' || (row.kind === 'chat' && row.setup !== true)
-  )
+function hasReadyChatRow(rows: readonly NewTabAgentMenuRow[], agent: TuiAgent): boolean {
+  return rows.some((row) => row.agent === agent && row.kind === 'chat' && row.setup !== true)
 }
 
-/** A launch-ready row (never a setup-only chat), offered by inventory or a ready chat row. */
+/** Offered rows stay pickable, including a setup chat; an unoffered ready chat row also counts. */
 export function isContinuationAgentPickable(
   agent: TuiAgent,
   offered: readonly TuiAgent[],
   rows: readonly NewTabAgentMenuRow[]
 ): boolean {
   return (
-    rows.some((row) => row.agent === agent && rowLaunchReady(row)) &&
-    (offered.includes(agent) ||
-      rows.some((row) => row.agent === agent && row.kind === 'chat' && row.setup !== true))
+    rows.some((row) => row.agent === agent && row.kind !== 'chat-unavailable') &&
+    (offered.includes(agent) || hasReadyChatRow(rows, agent))
   )
+}
+
+/**
+ * Surface for selection: an explicit pick wins; only an explicit pick of a chat-only agent
+ * (no detected CLI, ready chat row) synthesizes Chat, so a Terminal preference is never
+ * overridden for a preselected agent.
+ */
+export function resolveContinuationSelectionSurface(args: {
+  agent: TuiAgent | null
+  detectedIds: readonly TuiAgent[] | null | undefined
+  rows: readonly NewTabAgentMenuRow[]
+  explicitlyPicked: boolean
+  pickedSurface?: 'chat' | 'terminal'
+}): 'chat' | 'terminal' | undefined {
+  if (args.pickedSurface) {
+    return args.pickedSurface
+  }
+  if (!args.explicitlyPicked || !args.agent || args.detectedIds?.includes(args.agent)) {
+    return undefined
+  }
+  return hasReadyChatRow(args.rows, args.agent) ? 'chat' : undefined
 }
 
 export function chooseInitialContinuationAgent(args: {
