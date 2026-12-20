@@ -1,3 +1,4 @@
+import type { NotionGetTaskArgs, NotionListTasksArgs } from '../../../../shared/notion/notion-tasks'
 import type { NotionConnectArgs } from '../../../../shared/notion/notion-types'
 import type {
   NotionGetDataSourceSchemaArgs,
@@ -6,6 +7,7 @@ import type {
 } from '../../../../shared/notion/notion-task-source'
 import { connect, disconnect, getStatus, testConnection } from '../../../notion/client'
 import { getDataSourceSchema, listDataSources } from '../../../notion/data-sources'
+import { getTask, listTasks } from '../../../notion/tasks'
 import { readNotionTaskMappings, setNotionTaskMapping } from '../../../notion/task-mapping-store'
 
 export class RuntimeNotionCommands {
@@ -38,6 +40,14 @@ export class RuntimeNotionCommands {
     args: NotionGetDataSourceSchemaArgs
   ): ReturnType<typeof getDataSourceSchema> {
     return getDataSourceSchema(args.dataSourceId)
+  }
+
+  async notionListTasks(args: NotionListTasksArgs): ReturnType<typeof listTasks> {
+    return listTasks(args)
+  }
+
+  async notionGetTask(args: NotionGetTaskArgs): ReturnType<typeof getTask> {
+    return getTask(args)
   }
 
   async notionGetTaskMappings(): Promise<NotionTaskMappings> {

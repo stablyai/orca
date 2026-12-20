@@ -4,6 +4,8 @@ import { normalizeNotionTaskSource } from '../../../../../../shared/notion/notio
 import {
   Connect,
   GetDataSourceSchema,
+  GetTask,
+  ListTasks,
   SetTaskMapping
 } from '../../../../../../shared/rpc-contract/notion/notion-params'
 
@@ -59,6 +61,18 @@ export const NOTION_METHODS = [
     params: GetDataSourceSchema,
     handler: async (params, { runtime }) =>
       runtime.notionGetDataSourceSchema({ dataSourceId: params.dataSourceId })
+  }),
+  defineMethod({
+    name: 'notion.listTasks',
+    ...notShared('workspace'),
+    params: ListTasks,
+    handler: async (params, { runtime }) => runtime.notionListTasks(params)
+  }),
+  defineMethod({
+    name: 'notion.getTask',
+    ...notShared('workspace'),
+    params: GetTask,
+    handler: async (params, { runtime }) => runtime.notionGetTask(params)
   }),
   defineMethod({
     name: 'notion.getTaskMappings',

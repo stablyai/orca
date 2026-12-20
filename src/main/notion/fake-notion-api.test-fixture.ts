@@ -5,8 +5,15 @@ export const FAKE_NOTION_TOKEN = 'ntn_synthetic_test_token'
 type FakeFailure = { status: number; code: string; retryAfter?: string }
 
 /** In-memory stand-in for api.notion.com with synthetic data only. */
-export function createFakeNotionApi(options: { pageCount?: number; pageSize?: number } = {}) {
-  const { pageCount = 0, pageSize = 2 } = options
+export function createFakeNotionApi(
+  options: {
+    pageCount?: number
+    pageSize?: number
+    /** Answers paths the fake does not know about. */
+    route?: (pathname: string) => unknown
+  } = {}
+) {
+  const { pageCount = 0, pageSize = 2, route } = options
   const pages = Array.from({ length: pageCount }, (_, index) => ({
     object: 'page',
     id: `fake-page-${index + 1}`
@@ -60,6 +67,10 @@ export function createFakeNotionApi(options: { pageCount?: number; pageSize?: nu
           has_more: end < pages.length,
           next_cursor: end < pages.length ? String(end) : null
         })
+      }
+      const body = route?.(pathname)
+      if (body !== undefined) {
+        return reply(200, body)
       }
       return failure({ status: 404, code: 'object_not_found' })
     }

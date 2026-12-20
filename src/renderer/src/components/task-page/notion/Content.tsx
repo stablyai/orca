@@ -1,7 +1,22 @@
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { useMemo, useState } from 'react'
+import { LoaderCircle } from 'lucide-react'
 import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
+import { NotionTaskDetail } from './NotionTaskDetail'
+import { NotionTaskList } from './NotionTaskList'
+import { useNotionTaskDetail, useNotionTaskList } from './use-notion-tasks'
+import { useNotionConnection } from '@/components/settings/notion/use-notion-connection'
 import { NotionIcon } from '@/components/icons/NotionIcon'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { appStoreActions } from '@/store/actions'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+
+function openNotionSettings(): void {
+  appStoreActions.openSettingsTarget({ pane: 'tasks', repoId: null })
+  appStoreActions.openSettingsPage()
+}
 
 export function TaskPageNotionContent({
   model
@@ -9,22 +24,161 @@ export function TaskPageNotionContent({
   model: TaskPageComposerActionsModel
 }): React.JSX.Element {
   const t = useTranslate()
-  const { hideTaskSource } = model
+  const { accountBackedTaskSourceHostId, selectedRepos, hideTaskSource } = model
+  const target = useMemo(
+    () => ipcOrRuntimeTargetForHostId(accountBackedTaskSourceHostId),
+    [accountBackedTaskSourceHostId]
+  )
+  // A single selected repo reads its own mapping; otherwise the workspace default.
+  const repoId = selectedRepos.length === 1 ? selectedRepos[0].id : null
+  const onHide = (): void => hideTaskSource('notion', 'Notion')
+
+  if (!target) {
+    return (
+      <NotionSetupCard
+        title={t('auto.components.TaskPage.notionUnavailable', 'Notion is unavailable')}
+        body={t(
+          'auto.components.TaskPage.notionUnavailableHint',
+          'This host cannot reach Notion. Pick another task source host.'
+        )}
+        onHide={onHide}
+      />
+    )
+  }
+  return (
+    <NotionHostContent
+      key={`${accountBackedTaskSourceHostId}:${repoId}`}
+      target={target}
+      repoId={repoId}
+      onHide={onHide}
+    />
+  )
+}
+
+function NotionHostContent({
+  target,
+  repoId,
+  onHide
+}: {
+  target: RuntimeClientTarget
+  repoId: string | null
+  onHide: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { checking, status } = useNotionConnection(target)
+
+  if (checking) {
+    return (
+      <div className="mt-4 flex items-center justify-center py-14">
+        <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
+  if (!status.connected) {
+    return (
+      <NotionSetupCard
+        title={t('auto.components.TaskPage.notionNotConnected', 'Notion is not connected')}
+        body={t('auto.components.TaskPage.notionConnectHint', 'Connect Notion in Settings.')}
+        onHide={onHide}
+      />
+    )
+  }
+  return <ConnectedNotionTasks target={target} repoId={repoId} onHide={onHide} />
+}
+
+function NotionSetupCard({
+  title,
+  body,
+  onHide
+}: {
+  title: string
+  body: string
+  onHide: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
   return (
     <div className="mt-4 flex flex-col items-center justify-center rounded-md border border-border/50 bg-muted/50 px-6 py-14 text-center shadow-sm">
       <NotionIcon className="mb-4 size-8 text-muted-foreground/60" />
-      <p className="text-base font-medium text-foreground">
-        {t('auto.components.TaskPage.notionNotConnected', 'Notion is not connected')}
-      </p>
-      <p className="mt-2 max-w-sm text-sm text-muted-foreground">
-        {t(
-          'auto.components.TaskPage.notionConnectUnavailable',
-          'Connecting Notion is not available yet.'
-        )}
-      </p>
-      <Button variant="outline" className="mt-5" onClick={() => hideTaskSource('notion', 'Notion')}>
-        {t('auto.components.TaskPage.hideNotion', 'Hide Notion')}
-      </Button>
+      <p className="text-base font-medium text-foreground">{title}</p>
+      <p className="mt-2 max-w-sm text-sm text-muted-foreground">{body}</p>
+      <div className="mt-5 flex gap-2">
+        <Button onClick={openNotionSettings}>
+          {t('auto.components.TaskPage.notionOpenSettings', 'Open Settings')}
+        </Button>
+        <Button variant="outline" onClick={onHide}>
+          {t('auto.components.TaskPage.hideNotion', 'Hide Notion')}
+        </Button>
+      </div>
     </div>
+  )
+}
+
+function ConnectedNotionTasks({
+  target,
+  repoId,
+  onHide
+}: {
+  target: RuntimeClientTarget
+  repoId: string | null
+  onHide: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [query, setQuery] = useState('')
+  const [openPageId, setOpenPageId] = useState<string | null>(null)
+  const list = useNotionTaskList(target, repoId, query.trim())
+
+  if (list.unmapped) {
+    return (
+      <NotionSetupCard
+        title={t('auto.components.TaskPage.notionUnmapped', 'No Notion database chosen')}
+        body={t(
+          'auto.components.TaskPage.notionUnmappedHint',
+          'Choose the database that holds your tasks in Settings.'
+        )}
+        onHide={onHide}
+      />
+    )
+  }
+  if (openPageId) {
+    return (
+      <OpenNotionTask
+        target={target}
+        repoId={repoId}
+        pageId={openPageId}
+        onBack={() => setOpenPageId(null)}
+      />
+    )
+  }
+  return (
+    <NotionTaskList
+      list={list}
+      query={query}
+      onQueryChange={setQuery}
+      onOpen={setOpenPageId}
+      onReload={list.reload}
+      onLoadMore={list.loadMore}
+    />
+  )
+}
+
+function OpenNotionTask({
+  target,
+  repoId,
+  pageId,
+  onBack
+}: {
+  target: RuntimeClientTarget
+  repoId: string | null
+  pageId: string
+  onBack: () => void
+}): React.JSX.Element {
+  const { result, reload } = useNotionTaskDetail(target, repoId, pageId)
+  return (
+    <NotionTaskDetail
+      result={result}
+      onBack={onBack}
+      onReload={reload}
+      onOpenExternal={(url) => void openAppHttpLink(url)}
+    />
   )
 }

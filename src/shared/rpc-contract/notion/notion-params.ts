@@ -14,6 +14,21 @@ export const GetDataSourceSchema = lazyZodSchema(() =>
   })
 )
 
+export const ListTasks = lazyZodSchema(() =>
+  z.object({
+    repoId: requiredString('Repo id is required').nullable(),
+    query: z.string().max(200).optional(),
+    cursor: z.string().optional()
+  })
+)
+
+export const GetTask = lazyZodSchema(() =>
+  z.object({
+    repoId: requiredString('Repo id is required').nullable(),
+    pageId: requiredString('Page id is required')
+  })
+)
+
 // The mapping store validates the mapping body itself.
 export const SetTaskMapping = lazyZodSchema(() =>
   z.object({

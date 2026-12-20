@@ -7,6 +7,8 @@ export const NOTION_IPC_CHANNELS = [
   'notion:readStatus',
   'notion:testConnection',
   'notion:listDataSources',
+  'notion:listTasks',
+  'notion:getTask',
   'notion:getDataSourceSchema',
   'notion:getTaskMappings',
   'notion:setTaskMapping'

@@ -11,6 +11,8 @@ export const NOTION_ASYNC_COMMAND_NAMES = [
   'notionReadStatus',
   'notionTestConnection',
   'notionListDataSources',
+  'notionListTasks',
+  'notionGetTask',
   'notionGetDataSourceSchema',
   'notionGetTaskMappings',
   'notionSetTaskMapping'

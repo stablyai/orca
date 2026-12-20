@@ -9,6 +9,12 @@ import type {
   NotionSetTaskMappingResult,
   NotionTaskMappings
 } from '../../../../shared/notion/notion-task-source'
+import type {
+  NotionGetTaskArgs,
+  NotionGetTaskResult,
+  NotionListTasksArgs,
+  NotionListTasksResult
+} from '../../../../shared/notion/notion-tasks'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 
@@ -83,4 +89,23 @@ export function notionSetTaskMapping(
   return target.kind === 'environment'
     ? callRuntimeRpc(target, 'notion.setTaskMapping', args, TIMEOUT)
     : window.api.notion.setTaskMapping(args)
+}
+
+export function notionListTasks(
+  target: RuntimeClientTarget,
+  args: NotionListTasksArgs
+): Promise<NotionListTasksResult> {
+  return target.kind === 'environment'
+    ? callRuntimeRpc(target, 'notion.listTasks', args, TIMEOUT)
+    : window.api.notion.listTasks(args)
+}
+
+export function notionGetTask(
+  target: RuntimeClientTarget,
+  args: NotionGetTaskArgs
+): Promise<NotionGetTaskResult> {
+  return target.kind === 'environment'
+    ? // Nested blocks take several Notion requests.
+      callRuntimeRpc(target, 'notion.getTask', args, { timeoutMs: 90_000 })
+    : window.api.notion.getTask(args)
 }
