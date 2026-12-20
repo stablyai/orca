@@ -1,32 +1,57 @@
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
 
-// `git diff` shows only "-dirty" for a submodule, whatever changed inside it.
-const DIRTY_SUBMODULE =
-  /^\+Subproject commit [0-9a-f]+-dirty$|^Submodule .* contains (?:modified|untracked) content$/m
+type Git = (args: string[]) => Promise<string>
 
 /**
- * Whether the checkout can hold edits `git diff` does not show: a dirty submodule, an assume-unchanged
- * file, or a skip-worktree file that is on disk. Sparse-checkout files absent from disk do not count.
+ * Whether the checkout can hold edits `git diff` does not show: an assume-unchanged file, a skip-worktree
+ * file that is on disk, or a submodule with a moved commit or changed content that config hides.
+ * Sparse-checkout files absent from disk and uninitialised submodules do not count.
  */
-export async function hidesLiveEdits(
-  cwd: string,
-  patch: string,
-  listIndex: () => Promise<string>
-): Promise<boolean> {
-  if (DIRTY_SUBMODULE.test(patch)) {
-    return true
-  }
+export async function hidesLiveEdits(cwd: string, git: Git): Promise<boolean> {
   const skipped: string[] = []
-  for (const entry of (await listIndex()).split('\0')) {
+  const submodules: string[] = []
+  // `-s -v` lines: "<tag> <mode> <oid> <stage>\t<path>".
+  for (const entry of (await git(['ls-files', '-s', '-v', '-z'])).split('\0')) {
+    const tab = entry.indexOf('\t')
+    if (tab === -1) {
+      continue
+    }
     const tag = entry[0]
+    const file = entry.slice(tab + 1)
     if (tag === 'S' || tag === 's') {
-      skipped.push(entry.slice(2))
-    } else if (tag && tag !== tag.toUpperCase()) {
+      skipped.push(file)
+    } else if (tag !== tag.toUpperCase()) {
       return true
     }
+    if (entry.slice(2, 8) === '160000') {
+      submodules.push(file)
+    }
   }
-  // A missing folder answers for every skipped file under it, so a sparse checkout costs one stat per folder.
+  return (await changedSubmodule(git, submodules)) || anyOnDisk(cwd, skipped)
+}
+
+// The flag overrides diff.ignoreSubmodules and submodule ignore settings; -uno still reports untracked content inside.
+async function changedSubmodule(git: Git, submodules: string[]): Promise<boolean> {
+  if (submodules.length === 0) {
+    return false
+  }
+  const status = await git([
+    '--no-optional-locks',
+    'status',
+    '--porcelain=v2',
+    '-z',
+    '-uno',
+    '--ignore-submodules=none',
+    '--',
+    ...submodules.map((file) => `:(literal)${file}`)
+  ])
+  // Changed entries carry "S<commit><modified><untracked>"; any letter there is a change.
+  return status.split('\0').some((entry) => /^[12] \S\S S(?!\.\.\.)/.test(entry))
+}
+
+// A missing folder answers for every skipped file under it, so a sparse checkout costs one stat per folder.
+async function anyOnDisk(cwd: string, files: string[]): Promise<boolean> {
   const exists = new Map<string, Promise<boolean>>()
   const onDisk = (relative: string): Promise<boolean> => {
     let known = exists.get(relative)
@@ -44,7 +69,7 @@ export async function hidesLiveEdits(
     }
     return known
   }
-  for (const file of skipped) {
+  for (const file of files) {
     if (await onDisk(file)) {
       return true
     }

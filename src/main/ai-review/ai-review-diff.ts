@@ -94,9 +94,7 @@ async function uncommittedDiff(cwd: string, options: GitRuntimeOptions): Promise
     untracked,
     patch,
     untrackedBlobs: await hashUntracked(cwd, untracked, options),
-    liveState: (await hidesLiveEdits(cwd, patch, () =>
-      git(cwd, ['ls-files', '-v', '-z'], options)
-    ).catch(() => true))
+    liveState: (await hidesLiveEdits(cwd, (args) => git(cwd, args, options)).catch(() => true))
       ? `unread:${randomUUID()}`
       : await headState(cwd, options)
   }

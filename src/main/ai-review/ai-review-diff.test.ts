@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -49,6 +49,36 @@ describe('collectAiReviewDiff', () => {
     const before = await collectAiReviewDiff(repo, range, {})
     await writeFile(path.join(repo, 'hidden.ts'), 'export const a = 2\n')
     const after = await collectAiReviewDiff(repo, range, {})
+    expect(after.patch).toBe(before.patch)
+    expect(after.liveState).not.toBe(before.liveState)
+  })
+
+  it('reuses nothing while a submodule has content its ignore setting hides from the patch', async () => {
+    repo = await mkdtemp(path.join(tmpdir(), 'ai-review-diff-'))
+    const inner = path.join(repo, 'inner')
+    const outer = path.join(repo, 'outer')
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync(
+        'git',
+        ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'protocol.file.allow=always', ...args],
+        { cwd }
+      )
+    for (const dir of [inner, outer]) {
+      await mkdir(dir)
+      git(dir, 'init', '-q')
+      await writeFile(path.join(dir, 'a.ts'), 'export const a = 1\n')
+      git(dir, 'add', '.')
+      git(dir, 'commit', '-qm', 'base')
+    }
+    git(outer, 'submodule', 'add', '-q', inner, 'sub')
+    git(outer, 'commit', '-qm', 'sub')
+    git(outer, 'config', 'diff.ignoreSubmodules', 'dirty')
+    await writeFile(path.join(outer, 'a.ts'), 'export const a = 2\n')
+    await writeFile(path.join(outer, 'sub', 'a.ts'), 'export const a = 3\n')
+    const range = { kind: 'uncommitted' } as const
+    const before = await collectAiReviewDiff(outer, range, {})
+    await writeFile(path.join(outer, 'sub', 'a.ts'), 'export const a = 4\n')
+    const after = await collectAiReviewDiff(outer, range, {})
     expect(after.patch).toBe(before.patch)
     expect(after.liveState).not.toBe(before.liveState)
   })
