@@ -256,7 +256,9 @@ export async function unlessRefused<T>(
     await tx.query('RELEASE SAVEPOINT refusable')
     return result
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === '42501')) {
+    // 23503: the row hangs off one central refused earlier, so it can never be sent.
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
+    if (code !== '42501' && code !== '23503') {
       throw error
     }
     await tx.query('ROLLBACK TO SAVEPOINT refusable')
