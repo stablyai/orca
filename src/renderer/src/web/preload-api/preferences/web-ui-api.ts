@@ -47,6 +47,11 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
 
 /** Combines browser-local preferences with host persistence; acknowledged writes remain distinct from best-effort writes. */
 export function createWebUiApi(): WebUiApi {
+  function ensureCurrentHost(id: string | undefined): void {
+    if (id !== requireActiveEnvironmentOrNull()?.id) {
+      throw new Error('Environment changed during UI hydration')
+    }
+  }
   const explorerRoots = createWebExplorerRootSync()
   /** Captures the target host and strips browser-local or unsupported fields before sending a UI update. */
   const prepareHostUpdates = (updates: UIUpdates) => {
@@ -74,8 +79,10 @@ export function createWebUiApi(): WebUiApi {
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
   }
-  const persistHostState = (hostUI: PairedUiState) => {
-    const environmentId = requireActiveEnvironmentOrNull()?.id
+  const persistHostState = (hostUI: PairedUiState, environmentId: string | undefined) => {
+    if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
+      return readLocalWebUIState()
+    }
     const incoming = withClientReadMarkKeys(hostUI, environmentId)
     const next = mergePersistedHostWebUIState(readLocalWebUIState(), incoming)
     applyPendingShowBothQuotas(next, incoming, environmentId)
@@ -91,16 +98,13 @@ export function createWebUiApi(): WebUiApi {
         const writeGeneration = getPendingShowBothQuotasWriteGeneration(environmentId)
         const showBothQuotasAtStart = readLocalWebUIState().statusBarShowBothQuotas === true
         const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
-        if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
-          throw new Error('Environment changed during UI hydration')
-        }
+        ensureCurrentHost(environmentId)
         await explorerRoots.read(environmentId, result.ui)
-        if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
-          throw new Error('Environment changed during UI hydration')
-        }
+        ensureCurrentHost(environmentId)
         await replayQuotaDuringHydration(result.ui, environmentId)
         return persistHostState(
-          freshQuotaSnapshot(result.ui, writeGeneration, showBothQuotasAtStart)
+          freshQuotaSnapshot(result.ui, writeGeneration, showBothQuotasAtStart, environmentId),
+          environmentId
         )
       } catch {
         return readLocalWebUIState()
@@ -162,11 +166,9 @@ export function createWebUiApi(): WebUiApi {
           id,
           15_000
         )
-        if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
-          return readLocalWebUIState()
-        }
         return persistHostState(
-          freshQuotaSnapshot(result.ui, writeGeneration, showBothQuotasAtStart)
+          freshQuotaSnapshot(result.ui, writeGeneration, showBothQuotasAtStart, environmentId),
+          environmentId
         )
       } catch {
         return optimistic

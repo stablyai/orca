@@ -1,5 +1,4 @@
 import { readLocalWebUIState } from './web-ui-state'
-import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import { readJson, writeJson } from '../web-storage'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
@@ -178,15 +177,13 @@ export async function replayQuotaDuringHydration(
   ) {
     return
   }
-  const beforeReplay = readLocalWebUIState()
+  const beforeReplay: Record<string, unknown> = readLocalWebUIState()
   await replayPendingShowBothQuotas(ui, environmentId)
-  if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
-    throw new Error('Environment changed during UI hydration')
-  }
-  const latest = readLocalWebUIState()
-  for (const key of Object.keys(ui) as (keyof PairedUiState)[]) {
+  const latest: Record<string, unknown> = readLocalWebUIState()
+  const snapshot: Record<string, unknown> = ui
+  for (const key of Object.keys(snapshot)) {
     if (JSON.stringify(beforeReplay[key]) !== JSON.stringify(latest[key])) {
-      delete ui[key]
+      delete snapshot[key]
     }
   }
 }
@@ -194,11 +191,12 @@ export async function replayQuotaDuringHydration(
 export function freshQuotaSnapshot(
   hostUI: PairedUiState,
   generation: string,
-  initial: boolean
+  initial: boolean,
+  environmentId: string | undefined
 ): PairedUiState {
   const latest = readLocalWebUIState()
   const changed =
-    generation !== getPendingShowBothQuotasWriteGeneration(requireActiveEnvironmentOrNull()?.id) ||
+    generation !== getPendingShowBothQuotasWriteGeneration(environmentId) ||
     (latest.statusBarShowBothQuotas === true) !== initial
   return changed ? { ...hostUI, statusBarShowBothQuotas: latest.statusBarShowBothQuotas } : hostUI
 }
