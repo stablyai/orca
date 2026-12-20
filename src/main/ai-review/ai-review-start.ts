@@ -122,6 +122,14 @@ export async function startAiReview(
   const snapshot = diff.treeOid
     ? await checkoutAiReviewSnapshot(target.cwd, diff.treeOid, target.gitOptions)
     : null
+  // A request for a checkout replaced during its awaits is stale; it must not cancel the live one's run.
+  if (
+    target.instanceId !== undefined &&
+    host.readInstanceId(target.worktreeId) !== target.instanceId
+  ) {
+    await snapshot?.dispose()
+    throw new Error('The workspace was replaced while this review was starting.')
+  }
   // No await from this check to the start below, so two callers cannot both pass it.
   const active = getLatestAiReviewRun(target.worktreeId)
   if (isAiReviewRunActive(target.worktreeId)) {
