@@ -102,6 +102,20 @@ async function answer(name: string): Promise<unknown> {
         title: 'Read the spec for DEMO-104',
         detail: 'Export reports as CSV.',
         ticket: 'DEMO-104'
+      },
+      {
+        key: 'c',
+        reason: 'merge',
+        title: 'DEMO-111 · Show sync status in the header',
+        detail: 'PR #39 is waiting for you to review and merge',
+        ticket: 'DEMO-111'
+      },
+      {
+        key: 'd',
+        reason: 'goal',
+        title: 'Goal off track: Ship reporting',
+        detail: 'Behind the target date.',
+        ticket: ''
       }
     ]
     return { items, total: items.length, warnings: [] }
@@ -213,6 +227,29 @@ export const main = defineFixture({
   }
 })
 
+export const needsYou = defineFixture({
+  width: 1440,
+  render: () => (
+    <div className="flex h-[868px] flex-col">
+      <RailPage as="main">
+        <RailPageHeader title="Factory" />
+        <div className="flex min-h-0 flex-1 flex-col">
+          <QuiboFactory />
+        </div>
+      </RailPage>
+    </div>
+  ),
+  interact: async (frame) => {
+    const tab = () =>
+      [...frame.querySelectorAll<HTMLElement>('[role="tab"]')].find((element) =>
+        element.textContent?.startsWith('Needs you')
+      )
+    await until(() => tab()?.textContent === 'Needs you4')
+    tab()?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+    await until(() => Boolean(frame.textContent?.includes('DEMO-111')))
+  }
+})
+
 export const glance = defineFixture({
   width: 350,
   render: () => (
@@ -226,6 +263,6 @@ export const glance = defineFixture({
     </>
   ),
   interact: async (frame) => {
-    await until(() => Boolean(frame.textContent?.includes('Needs you (2)')))
+    await until(() => Boolean(frame.textContent?.includes('Needs you (4)')))
   }
 })

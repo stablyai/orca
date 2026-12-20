@@ -14,11 +14,14 @@ import { createStatusRules, isRecord, text, toTicketCard } from './ticket-card.m
 import { humanNames, isFor, isUnread } from './unread.mjs'
 
 const MAX_ITEMS = 50
-const PRIORITY = ['escalation', 'approval', 'spec', 'blocked', 'goal']
+const PRIORITY = ['escalation', 'approval', 'merge', 'spec', 'blocked', 'goal']
 
 
 // The engine's gates are its ticket statuses; its phase for them does not say what is needed.
 function ticketWait(card, target, gates) {
+  if (target === 'review' && card.pr && !gates.includes('needs-owner')) {
+    return { reason: 'merge', detail: `${card.pr.label} is waiting for you to review and merge` }
+  }
   if (gates.includes('needs-approval')) {
     return { reason: 'approval', detail: 'A step is waiting for your approval' }
   }

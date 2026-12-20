@@ -46,6 +46,8 @@ async function loadQueue(): Promise<void> {
   }
 }
 
+export const waitingCount = (): number => read(queue)?.total ?? 0
+
 async function loadBudget(): Promise<void> {
   try {
     set(budget, await plugin.request('budget', null))
@@ -120,7 +122,7 @@ export default function InboxPanel() {
       <BudgetBanner budget={spend} />
       <Outbox />
       <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
-      <Switch label="Needs Omar only" checked={onlyQueue} onChange={(on) => set(queueOnly, on)} />
+      <Switch label="Needs you only" checked={onlyQueue} onChange={(on) => set(queueOnly, on)} />
       {needs ? (
         <NeedsOmarQueue
           queue={needs}
