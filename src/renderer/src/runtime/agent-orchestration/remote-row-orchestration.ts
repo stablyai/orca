@@ -1,4 +1,8 @@
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { parseAgentStatusPaneIdentity } from '../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { toWebTerminalSurfaceTabId } from '../../../../shared/workspace-layout/terminal-surface-id'
@@ -159,4 +163,17 @@ export function remoteRowContextsFor(state: RemoteRowState): Contexts {
     return EMPTY_REMOTE_ROWS
   }
   return remoteRowContexts(byHost, rowIdentities(state), terminalProvenance(state))
+}
+
+/** Authoritative orchestration context for a terminal pane; local panes skip row-identity scans. */
+export function terminalPaneOrchestration(
+  state: AppState,
+  paneKey: string,
+  executionHostId: ExecutionHostId
+): AgentStatusOrchestrationContext | undefined {
+  const runtimeContext =
+    executionHostId === LOCAL_EXECUTION_HOST_ID
+      ? state.runtimeAgentOrchestrationByPaneKey?.[paneKey]
+      : remoteRowContextsFor(state)[paneKey]
+  return runtimeContext ?? state.agentStatusByPaneKey.get(paneKey)?.orchestration
 }

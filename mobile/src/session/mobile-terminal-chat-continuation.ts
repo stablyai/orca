@@ -1,6 +1,7 @@
 import { translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { hasActiveOrchestrationDispatch } from '../../../src/shared/agent-status/contracts/agent-status-types'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../src/shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { cliChatResumeCloseFromProbe } from '../../../src/shared/agent-session/view/cli-chat-resume-close-verdict'
 import { probePtyRunningWorkWithInspection } from '../../../src/shared/terminal/pty/lifecycle/pty-running-work-probe'
@@ -122,7 +123,8 @@ export async function continueMobileTerminalInChat(
         recheck.close !== 'close' ||
         live?.type !== 'terminal' ||
         live.terminal !== source.terminal ||
-        live.agentStatus?.providerSession?.id !== source.providerSessionId
+        live.agentStatus?.providerSession?.id !== source.providerSessionId ||
+        hasActiveOrchestrationDispatch(live.agentStatus?.orchestration)
       ) {
         report(copy.terminalChanged())
         return

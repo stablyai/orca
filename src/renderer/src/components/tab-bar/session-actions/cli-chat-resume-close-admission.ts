@@ -19,7 +19,11 @@ import {
   type CliChatResumeClose
 } from '../../../../../shared/agent-session/view/cli-chat-resume-close-verdict'
 import { reportCliChatResumeOwner } from './cli-chat-resume-feedback'
-import { agentSessionWriteFailureText } from '../../native-chat/messages/notices/agent-session-write-notice-text'
+import {
+  agentSessionWriteFailureText,
+  agentSessionWriteNoticeText
+} from '../../native-chat/messages/notices/agent-session-write-notice-text'
+import { agentSessionStartRefusalParts } from '../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import { agentSessionRefusalFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { cliChatResumeClosingPaneKeys } from './cli-chat-resume-close-terminal'
 import { cliConversationExitGuidance } from '@/lib/agent-session/resume/history/cli-conversation-exit-guidance'
@@ -154,6 +158,9 @@ export async function admitCliChatResumeClose(
   }
   if (support.kind === 'refused') {
     const isIdentityRefusal = support.refusal.code === 'agent_session_identity_required'
+    const isWorkerTaskOpen =
+      support.refusal.code === 'agent_session_operation_invalid' &&
+      support.refusal.details?.reason === 'workerTaskOpen'
     toast.error(
       isIdentityRefusal && support.refusal.details?.reason === 'transcriptNotFound'
         ? translate(
@@ -166,7 +173,11 @@ export async function admitCliChatResumeClose(
               agentSessionRefusalFailure(support.refusal),
               'read-history'
             )
-          : cliConversationExitGuidance(source.agent)
+          : isWorkerTaskOpen
+            ? agentSessionWriteNoticeText(
+                agentSessionStartRefusalParts(agentSessionRefusalFailure(support.refusal))
+              )
+            : cliConversationExitGuidance(source.agent)
     )
     return null
   }
