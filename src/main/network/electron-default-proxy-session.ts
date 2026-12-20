@@ -6,6 +6,10 @@ export type ProxySession = {
     proxyBypassRules?: string
   }): Promise<void>
   closeAllConnections?: () => Promise<void>
+  resolveHost?(
+    host: string,
+    options?: { queryType?: 'A' | 'AAAA' }
+  ): Promise<{ endpoints: { address: string; family: 'ipv4' | 'ipv6' | 'unspec' }[] }>
 }
 
 let resolveDefaultProxySession: (() => ProxySession | null) | null = null

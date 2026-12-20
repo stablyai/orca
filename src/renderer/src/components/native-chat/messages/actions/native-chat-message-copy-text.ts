@@ -19,8 +19,19 @@ export function nativeChatSlotCopyText(
   slots: readonly NativeChatTranscriptSlot[],
   messageId: string
 ): string | null {
-  const slot = slots.find((entry) => entry.kind === 'message' && entry.message.id === messageId)
-  return slot?.kind === 'message' && slot.drawsMessage ? nativeChatRowCopyText(slot.message) : null
+  for (const slot of slots) {
+    if (slot.kind !== 'message' || !slot.drawsMessage) {
+      continue
+    }
+    // Item-note clusters and bot-update folds draw each member as its own row.
+    const message = (slot.itemNotes ?? slot.updates ?? [slot.message]).find(
+      (member) => member.id === messageId
+    )
+    if (message) {
+      return nativeChatRowCopyText(message)
+    }
+  }
+  return null
 }
 
 /** What "Copy message" copies for a row drawing `message`. */

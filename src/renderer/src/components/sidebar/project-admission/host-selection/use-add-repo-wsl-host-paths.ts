@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -31,7 +31,7 @@ export function useAddRepoWslHostPaths({
   prefilledServerPath: string | null
   clearPrefilledServerPath: () => void
 } {
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   // Why a ref: every write is paired with setServerPath or setStep, which re-render the dialog.
   const prefilledServerPathRef = useRef<string | null>(null)
   const clearPrefilledServerPath = useCallback(() => {

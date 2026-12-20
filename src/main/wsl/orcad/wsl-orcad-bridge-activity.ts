@@ -7,8 +7,10 @@
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import type { WslOrcadWatch } from './wsl-orcad-watch'
 import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-gate'
+import { trackWslChannelAskedEnd } from '../execution/wsl-channel-asked-end'
 
 export type WslOrcadBridgeChannelEvents = {
+  proving(): boolean
   opened(): void
   /** `byGuest` when the guest side ended before the desktop closed or ended its side. */
   ended(byGuest: boolean): void
@@ -36,6 +38,27 @@ export function observeWslOrcadBridgeChannel(
   return channel
 }
 
+// The bridge script's own exits: 0 on every path (orcad closed, refused, stdin ended), 127 without Node.
+const WSL_ORCAD_BRIDGE_SCRIPT_EXITS: readonly (number | null)[] = [0, 127]
+
+/**
+ * A bridge's wsl.exe ended with no exit of its script's own, and the desktop had not asked it to
+ * end when it first showed its death (wsl-channel-asked-end): killed under it, as by `wsl --terminate`. Notes the stop even while other bridges still prove the distro
+ * runs (their exits land up to ~5 ms later), so the next dial reads the list instead of trusting them.
+ */
+export function noteWslOrcadBridgeKilledUnasked(
+  channel: RemoteCommandChannel,
+  distro: string
+): RemoteCommandChannel {
+  const askedEnd = trackWslChannelAskedEnd(channel)
+  channel.once('exit', (code: number | null) => {
+    if (!askedEnd() && !WSL_ORCAD_BRIDGE_SCRIPT_EXITS.includes(code)) {
+      noteWslDistroMayHaveStopped(distro)
+    }
+  })
+  return channel
+}
+
 /** Exit signals this close together are one orcad exit, or one-shot sockets coming and going. */
 export const WSL_ORCAD_BRIDGE_EXIT_COOLDOWN_MS = 2_000
 
@@ -52,6 +75,7 @@ export class WslOrcadBridgeActivity {
   events(environmentId: string, onExit?: () => void): WslOrcadBridgeChannelEvents {
     const key = environmentId
     return {
+      proving: () => this.openSockets(key) > 0,
       opened: () => this.live.set(key, (this.live.get(key) ?? 0) + 1),
       ended: (byGuest) => {
         const live = Math.max(0, (this.live.get(key) ?? 0) - 1)

@@ -2,7 +2,7 @@ import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settin
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   findKeybindingConflicts,
-  formatKeybindingList
+  formatKeybindingWriteConflict
 } from '../../../../../shared/keybindings/formatting'
 import {
   getKeybindingPlatform,
@@ -186,9 +186,7 @@ export function writeWebKeybindingAction(
     { includeMainProcessInterception: true, ignoredActionIds: WEB_INACTIVE_ACTION_IDS }
   ).find((conflict) => conflict.actionIds.includes(actionId))
   if (blockingConflict) {
-    throw new Error(
-      `${formatKeybindingList([blockingConflict.binding], platform)} conflicts with another shortcut.`
-    )
+    throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, platform))
   }
 
   const activePlatform: KeybindingOverrides = { ...currentSnapshot.platformOverrides[platform] }

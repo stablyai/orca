@@ -16,6 +16,7 @@ import { botLookAround, patchLookAround } from '../bots/bot-look-around'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
 import type { BotGitHubRepo } from '../bots/bot-github-repos'
+import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
@@ -95,6 +96,9 @@ export const BotMemoryUndo = lazyZodSchema(() =>
   BotChat.extend({ id: requiredString('Missing change id') })
 )
 
+/** The calling bot's own asks, named by its run's token; there is no way to name another bot's. */
+export const BotAsks = lazyZodSchema(() => z.object({ botToken: OptionalString }))
+
 /** A bot's chats; from a bot's own chat with no botId, that bot's, with the calling chat marked. */
 export const BotChats = lazyZodSchema(() =>
   z.object({
@@ -162,11 +166,16 @@ export type BotCreateParams = z.infer<typeof BotCreate>
 export type BotUpdateParams = z.infer<typeof BotUpdate>
 /** What the host itself may change: an update, the Google toggle, which only google.bot.set sets,
  *  or the host MCP list, which only bots.tools.setHostMcpServers sets. */
-export type BotHostUpdates = BotUpdateParams['updates'] &
+export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
   Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
   Pick<
     Bot,
-    'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen' | 'itemActivityMarks' | 'shares'
+    | 'acceptedOffers'
+    | 'handedPairedWorkspaces'
+    | 'itemsSeen'
+    | 'itemsCleared'
+    | 'itemActivityMarks'
+    | 'shares'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
@@ -309,6 +318,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
         telegramBotIds.has(member.workspaceId)
     )
   }
+  if (rest.larkApps) {
+    // Drop Lark access entries for apps removed from this record.
+    const appIds = new Set(rest.larkApps.map((app) => app.appId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'lark' ||
+        member.workspaceId === undefined ||
+        appIds.has(member.workspaceId)
+    )
+  }
   if (permissionMode === null) {
     delete next.permissionMode
   } else if (permissionMode !== undefined) {
@@ -319,5 +338,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
     delete next.launch
   }
-  return next
+  return rest.agent !== undefined && rest.agent !== bot.agent
+    ? withUnrecordedBotHomeAgents(next, bot.agent)
+    : next
 }

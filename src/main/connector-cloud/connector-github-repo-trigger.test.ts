@@ -44,7 +44,8 @@ describe('GitHub work for a bot limited to some repositories', () => {
       bots: { enabled: () => true, list: () => [limited] },
       ensureChat: async () => 'chat',
       startSession: async () => 'chat',
-      botWork: { pullRequests: async () => [] }
+      botWork: { pullRequests: async () => [] },
+      launchOptions: () => ({})
     })
     const at = (externalId: string) => ({ key: { source: 'github' as const, externalId } })
     expect(bots.refusal('bot-1', at('acme/web#5'))).toBeNull()
@@ -64,7 +65,8 @@ describe('GitHub work for a bot limited to some repositories', () => {
       bots: { enabled: () => true, list: () => [limited] },
       ensureChat: async () => 'chat',
       startSession: async () => 'chat',
-      botWork: { pullRequests: async () => [] }
+      botWork: { pullRequests: async () => [] },
+      launchOptions: () => ({})
     })
     // A delivery's fields as a looser peer could send them: `admitted` among them.
     const smuggled = { memorySource: 'thread', admitted: true }

@@ -3,7 +3,7 @@ import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-lim
 import type {
   BackendConnectionListener,
   BackendConnectionPurpose
-} from '../../../shared/backend/backend-service-contract'
+} from '../../../shared/backend/backend-service-constants'
 import type {
   ClaudeUsageBreakdownKind,
   ClaudeUsageSnapshot
@@ -27,6 +27,7 @@ import type {
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
+  TargetUsageReadProvider,
   RuntimeTargetUsageRead,
   UseClaudeResetGrantRequest
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -82,6 +83,7 @@ export type RateLimitsApi = {
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
   fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean, force?: boolean) => Promise<void>
   fetchInactiveCodexAccounts: (force?: boolean) => Promise<void>
+  fetchInactiveAntigravityAccounts: (force?: boolean) => Promise<void>
   refreshGrok: () => Promise<RateLimitState>
   refreshKimi: () => Promise<RateLimitState>
   refreshCursor: () => Promise<RateLimitState>
@@ -93,7 +95,7 @@ export type RateLimitsApi = {
   /** Null when this client cannot read another runtime's accounts (web). */
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
-    providers: RuntimeTargetUsageProvider[],
+    providers: TargetUsageReadProvider[],
     explicit?: boolean
   ) => Promise<RuntimeTargetUsageRead | null>
   /** Null when this client cannot read another runtime's Antigravity CLI (web). */

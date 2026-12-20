@@ -27,15 +27,30 @@ type PromptBounds = readonly [
   excludeItemId: string
 ]
 
+function readDeliveredPrompt(
+  db: Database.Database,
+  bounds: PromptBounds,
+  dir: 'ASC' | 'DESC'
+): string | null {
+  const row = db
+    .prepare(`SELECT item_id ${DELIVERED_PROMPTS} AND item_id<>?
+    ORDER BY sequence ${dir}, sequence_index ${dir}, ordinal ${dir} LIMIT 1`)
+    .get(...bounds)
+  return typeof row?.item_id === 'string' ? row.item_id : null
+}
+
 export function readLatestDeliveredPrompt(
   db: Database.Database,
   bounds: PromptBounds
 ): string | null {
-  const row = db
-    .prepare(`SELECT item_id ${DELIVERED_PROMPTS} AND item_id<>?
-    ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`)
-    .get(...bounds)
-  return typeof row?.item_id === 'string' ? row.item_id : null
+  return readDeliveredPrompt(db, bounds, 'DESC')
+}
+
+export function readEarliestDeliveredPrompt(
+  db: Database.Database,
+  bounds: PromptBounds
+): string | null {
+  return readDeliveredPrompt(db, bounds, 'ASC')
 }
 
 /** O(1) indexed check for whether visible delivered conversation history exists after `clear`. */

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
@@ -37,8 +38,15 @@ export function useSidebarExternalWorktreeCards(args: {
     [args.filterRepoIds, repos]
   )
   const { updateRepo, fetchWorktrees } = getAppStoreState()
-  const settings = useAppStore((s) => s.settings)
-  const visibilityDefaultsByHost = useAppStore((s) => s.worktreeVisibilityDefaultsByHost)
+  const worktreeVisibilityDefaults = useAppStoreKey(
+    'settings',
+    (settings) => settings?.worktreeVisibilityDefaults
+  )
+  const visibilitySettings = useMemo(
+    () => (worktreeVisibilityDefaults !== undefined ? { worktreeVisibilityDefaults } : null),
+    [worktreeVisibilityDefaults]
+  )
+  const visibilityDefaultsByHost = useAppStoreKey('worktreeVisibilityDefaultsByHost')
   const [importedWorktreeCardActionState, setImportedWorktreeCardActionState] = useState<
     Map<string, ImportedWorktreeCardActionState>
   >(EMPTY_IMPORTED_ACTION_STATE)
@@ -69,14 +77,14 @@ export function useSidebarExternalWorktreeCards(args: {
       detectedWorktreesByRepo,
       filterRepoIds,
       forceVisibleRepoIds,
-      settings,
+      settings: visibilitySettings,
       visibilityDefaultsByHost
     })
   }, [
     detectedWorktreesByRepo,
     filterRepoIds,
     importedWorktreeCardActionState,
-    settings,
+    visibilitySettings,
     visibilityDefaultsByHost,
     visibleReposForRows
   ])
@@ -86,13 +94,13 @@ export function useSidebarExternalWorktreeCards(args: {
         repos: visibleReposForRows,
         detectedWorktreesByRepo,
         filterRepoIds,
-        settings,
+        settings: visibilitySettings,
         visibilityDefaultsByHost
       }),
     [
       detectedWorktreesByRepo,
       filterRepoIds,
-      settings,
+      visibilitySettings,
       visibilityDefaultsByHost,
       visibleReposForRows
     ]

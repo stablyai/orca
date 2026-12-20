@@ -1,5 +1,5 @@
 import { useAppStore } from '../../../store/index'
-import { getActiveTabNavOrder } from '@/lib/workspace/tabs/order/group-tab-order'
+import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
 import {
   getActiveEntityIdForTabType,
   getNextTerminalCycleTab,
@@ -12,6 +12,7 @@ import {
 import { activateCycledTabOnOwner } from '@/lib/workspace/tabs/cycled-tab-owner-activation'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
+import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-switch-user-act'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -29,8 +30,8 @@ function resolveCycleContext(): CycleContext | null {
   if (!worktreeId) {
     return null
   }
-  // Cycle the visible group’s order so keyboard navigation follows dragged tabs.
-  const allTabIds = getActiveTabNavOrder(store, worktreeId)
+  // Cycle the visible group’s drawn order so keyboard navigation follows dragged tabs and a pinned Home.
+  const allTabIds = displayedTabNavOrder(store, worktreeId).refs
   if (allTabIds.length <= 1) {
     return null
   }
@@ -51,6 +52,8 @@ export function activateCyclableTab(store: AppStoreState, next: TypeCyclableTab)
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   const worktreeId = store.activeWorktreeId
+  // A keyboard or switcher pick is the user acting on its workspace, as a tab click is.
+  noteUserWorkspaceSwitch(worktreeId)
   if (next.type === 'terminal') {
     store.setActiveTab(next.id)
     // Legacy terminal entity activation can choose another split copy; finish with exact unified ID.
@@ -279,7 +282,7 @@ export function handleSwitchTerminalTab(direction: number): boolean {
     return false
   }
   // Keep terminal hydration detection separate: native chats are self-backed.
-  const activeGroupNavTabs = getActiveTabNavOrder(store, worktreeId)
+  const activeGroupNavTabs = displayedTabNavOrder(store, worktreeId).refs
   const activeGroupTerminalTabs = activeGroupNavTabs.filter((entry) => entry.type === 'terminal')
   const worktreeTerminalTabs = getWorktreeTerminalTabOrder(store, worktreeId)
   const useFallback = shouldUseWorktreeTerminalFallback(

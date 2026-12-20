@@ -14,7 +14,10 @@ import {
   botItemWorkerStopReason,
   type BotItemActivityEntry
 } from '../../../../../shared/bots/bot-item-activity'
+import { showsBotItemSenderHeader } from '../../../../../shared/bots/bot-item-actor-name'
 import { BotItemCommentCard } from './BotItemCommentCard'
+import { WorkerStateIcon } from '../BotChatTreeWorkerRow'
+import { botItemWorkerState } from '../../../../../shared/bots/bot-item-link-rows'
 import { BotItemWaitCard } from './BotItemWaitCard'
 import { revealBotItemComment } from './bot-item-comment-reveal'
 import {
@@ -30,7 +33,7 @@ import {
 } from './BotItemActivityCard'
 import { BOT_ITEM_ACTOR, BOT_ITEM_EVENT_BODY, BotItemEventCard } from './BotItemEventCard'
 import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemPendingWordsBesideAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
+import { botItemPendingCommentRow } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 
@@ -120,14 +123,21 @@ function WorkerFinishBody({ entry }: { entry: WorkerEntry }): React.JSX.Element 
   const failed = entry.link.state === 'failed' || entry.link.state === 'stopped'
   const reason = botItemWorkerStopReason(entry.link)
   return (
-    <>
-      {failed
-        ? t('bots.items.activity.workerFailed', 'Worker stopped:')
-        : t('bots.items.activity.workerFinished', 'Worker finished:')}{' '}
-      {title}
-      {reason ? ` - ${reason}` : null}
-      {entry.link.report ? <span className="block">{entry.link.report.subject}</span> : null}
-    </>
+    <div className="flex items-start gap-1.5">
+      <span aria-hidden className="flex h-5 w-3.5 shrink-0 items-center justify-center">
+        <WorkerStateIcon state={botItemWorkerState(entry.link.state)} />
+      </span>
+      <div className="min-w-0 space-y-0.5">
+        <p className="text-pretty">
+          {failed
+            ? t('bots.items.activity.workerFailed', 'Worker stopped:')
+            : t('bots.items.activity.workerFinished', 'Worker finished:')}{' '}
+          {title}
+        </p>
+        {reason ? <p className="text-pretty">{reason}</p> : null}
+        {entry.link.report ? <p>{entry.link.report.subject}</p> : null}
+      </div>
+    </div>
   )
 }
 
@@ -172,7 +182,7 @@ export function BotItemActivityList({
       entry.kind === 'comment'
         ? COMMENT_HEIGHT
         : (entry.kind === 'worker' && entry.phase === 'started') ||
-            (entry.kind === 'event' && entry.event.actor.kind === 'orca')
+            (entry.kind === 'event' && !showsBotItemSenderHeader(entry.event.actor))
           ? LINE_HEIGHT
           : EVENT_HEIGHT,
     // The ask the item opens on and the one being answered hold what the owner picked.
@@ -263,50 +273,26 @@ export function BotItemActivityList({
           <BotItemWaitCard
             bot={bot}
             item={item}
-            // Orca's own move has no face: the card keeps its Waiting glyph.
-            event={
-              waitEntry?.kind === 'event' && waitEntry.event.actor.kind !== 'orca'
-                ? waitEntry.event
-                : undefined
-            }
+            event={waitEntry?.kind === 'event' ? waitEntry.event : undefined}
             text={wait.text}
             at={wait.at}
           />
         ) : null}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
-        {pending?.shown.map((sending) => {
-          const { event, failed, intent } = sending
-          const shown = intent && quickReplies?.sent?.get(intent.askId)
-          const ask = intent
-            ? entries.find((entry) => entry.kind === 'comment' && entry.event.id === intent.askId)
-            : undefined
-          const onLines =
-            intent &&
-            shown &&
-            ask?.kind === 'comment' &&
-            ask.answers &&
-            intent.answers.every(
-              (words, index) =>
-                !words ||
-                (shown[index] === words &&
-                  (!ask.answers?.[index] ||
-                    (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
-            )
-          const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
+        {pending?.shown.map((comment) => {
+          const row = botItemPendingCommentRow(comment, {
+            entries,
+            shownAnswers: quickReplies?.sent
+          })
           return (
             <BotItemCommentCard
-              key={event.id}
+              key={comment.event.id}
               bot={bot}
               item={item}
-              entry={beside === null ? { event } : { event, beside }}
-              failed={
-                failed
-                  ? {
-                      retry: () => pending.retry(event.id),
-                      discard: () => pending.discard(event.id)
-                    }
-                  : undefined
-              }
+              entry={row.entry}
+              notice={row.notice}
+              onRetry={() => pending.retry(comment.event.id)}
+              onDiscard={() => pending.discard(comment.event.id)}
             />
           )
         })}

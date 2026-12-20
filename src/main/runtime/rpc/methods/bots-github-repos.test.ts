@@ -35,6 +35,7 @@ function host(caller: Pick<RpcContext, 'caller' | 'callerScope'>, listed?: Bot) 
 
 const setRepos = BOT_GITHUB_METHODS.find((method) => method.name === 'bots.github.setRepos')!
 const OWNER: Pick<RpcContext, 'caller' | 'callerScope'> = { caller: { kind: 'desktop' } }
+const AGENT: Pick<RpcContext, 'caller' | 'callerScope'> = { caller: { kind: 'local-cli' } }
 const TEAMMATE: Pick<RpcContext, 'caller' | 'callerScope'> = {
   caller: { kind: 'desktop' },
   callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-2', workspaceTier: true }
@@ -54,7 +55,7 @@ describe("a bot's chosen GitHub repositories", () => {
     ).rejects.toThrow()
     expect(shared.repos()).toEqual(['acme/web'])
     // Decided on the bot as saved when the write runs, not on an earlier read.
-    const raced = host(TEAMMATE, makeTestBot({ github: {} }))
+    const raced = host(AGENT, makeTestBot({ github: {} }))
     await expect(
       updateBot({ botId: 'bot-1', updates: { github: null } }, raced.context)
     ).rejects.toThrow()
@@ -65,26 +66,20 @@ describe("a bot's chosen GitHub repositories", () => {
     expect(owner.repos()).toBeNull()
   })
 
-  it('lets a teammate change its GitHub orgs, which keeps the choice, but only its owner take GitHub off', async () => {
-    const shared = host(TEAMMATE)
+  it("keeps the choice through an agent CLI's org write, but only its owner takes GitHub off", async () => {
+    const agent = host(AGENT)
     await updateBot(
       { botId: 'bot-1', updates: { github: { removedInstallationIds: ['7'] } } },
-      shared.context
+      agent.context
     )
-    expect(shared.removedOrgs()).toEqual(['7'])
-    expect(shared.repos()).toEqual(['acme/web'])
+    expect(agent.removedOrgs()).toEqual(['7'])
+    expect(agent.repos()).toEqual(['acme/web'])
     await expect(
-      updateBot({ botId: 'bot-1', updates: { github: null } }, shared.context)
+      updateBot({ botId: 'bot-1', updates: { github: null } }, agent.context)
     ).rejects.toThrow()
-    expect(shared.repos()).toEqual(['acme/web'])
+    expect(agent.repos()).toEqual(['acme/web'])
 
     const owner = host(OWNER)
-    await updateBot(
-      { botId: 'bot-1', updates: { github: { removedInstallationIds: ['7'] } } },
-      owner.context
-    )
-    expect(owner.removedOrgs()).toEqual(['7'])
-    expect(owner.repos()).toEqual(['acme/web'])
     await updateBot({ botId: 'bot-1', updates: { github: null } }, owner.context)
     expect(owner.repos()).toBeNull()
   })
