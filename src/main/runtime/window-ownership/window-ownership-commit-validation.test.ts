@@ -455,4 +455,36 @@ describe('commit validation, closing-receiver rejection, and receiver selection'
     ])
     expect(h.focused).toContainEqual({ windowKey: wsWin.windowKey, mode: 'focus' })
   })
+
+  it('rejects a workspace claim whose instanceId went stale mid-quiesce and enforces sourceWindowKey on untargeted batch releases', async () => {
+    const rows = [makeRow(WS_1, REPO_A), makeRow(WS_2, REPO_A)]
+    const h = createHarness({ rows })
+
+    const winA = await h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    const winB = await h.service.claim(wsClaim(WS_2), 'new-window', { cause: 'user' })
+    expect(winA.ok && winB.ok).toBe(true)
+    if (!winA.ok || !winB.ok) {
+      return
+    }
+
+    // Untargeted batch release with sourceWindowKey must refuse if an item is owned by another window.
+    await expect(
+      h.service.releaseItems([wsClaim(WS_2)], { sourceWindowKey: winA.windowKey })
+    ).resolves.toEqual({ ok: false, code: 'invalid_target' })
+    expect(h.service.ownerOf(workspaceIdentityOf(HOST, WS_2))).toBe(winB.windowKey)
+
+    // Recreating WS_1 with a new instanceId while transfer quiesces must fail commit validation.
+    h.setOnRequestRelease(() => {
+      rows[0] = makeRow(WS_1, REPO_A, { instanceId: 'inst-recreated' })
+    })
+    const moveResult = await h.service.claim(
+      wsClaim(WS_1),
+      { windowKey: winB.windowKey },
+      { cause: 'user' }
+    )
+    expect(moveResult).toEqual({ ok: false, code: 'item_not_found' })
+    expect(
+      h.service.claimsSnapshot().claims.find((entry) => entry.windowKey === winB.windowKey)?.claims
+    ).toHaveLength(1)
+  })
 })

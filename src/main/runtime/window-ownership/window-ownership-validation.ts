@@ -288,6 +288,13 @@ export function validateWindowClaimRequest(
   if (row.isArchived) {
     return { ok: false, code: 'workspace_archived' }
   }
+  if (
+    normalized.instanceId !== undefined &&
+    row.instanceId !== undefined &&
+    row.instanceId !== normalized.instanceId
+  ) {
+    return { ok: false, code: 'item_not_found' }
+  }
   const claimWithInstance: ClaimableWindowClaim =
     normalized.instanceId === undefined && row.instanceId !== undefined
       ? { ...normalized, instanceId: row.instanceId }

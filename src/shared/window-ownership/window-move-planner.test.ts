@@ -358,6 +358,30 @@ describe('shared window move planner', () => {
     expect(formatWindowClaimsTitle([floatingClaim], () => 'Floating Terminal')).toBe(
       'Floating Terminal'
     )
+    // Partial catalog miss keeps unnamed claims via per-claim fallback instead of dropping them.
+    const partialLabelPlan = planWindowMoveDestinations({
+      item: wsMain,
+      windows: [{ windowKey: 'win-ws-partial', claims: [wsMultiA, wsMultiB] }],
+      ownerByWorkspace: {
+        [workspaceIdentityOf(HOST, wsMultiA.workspaceKey)]: 'win-ws-partial',
+        [workspaceIdentityOf(HOST, wsMultiB.workspaceKey)]: 'win-ws-partial'
+      },
+      describeClaim: (claim) => (claim === wsMultiA ? 'Alpha' : null),
+      fallbackWindowLabel: () => 'Window 2'
+    })
+    expect(partialLabelPlan.destinations[0]?.label).toBe('Alpha, ws-multi-b')
+    // When no claim can be described at all, fall back to the window label.
+    const emptyLabelPlan = planWindowMoveDestinations({
+      item: wsMain,
+      windows: [{ windowKey: 'win-ws-unknown', claims: [wsMultiA, wsMultiB] }],
+      ownerByWorkspace: {
+        [workspaceIdentityOf(HOST, wsMultiA.workspaceKey)]: 'win-ws-unknown',
+        [workspaceIdentityOf(HOST, wsMultiB.workspaceKey)]: 'win-ws-unknown'
+      },
+      describeClaim: () => null,
+      fallbackWindowLabel: () => 'Window 2'
+    })
+    expect(emptyLabelPlan.destinations[0]?.label).toBe('Window 2')
   })
 
   it('keeps Main release enabled for an offline bot while disabling/refusing claims and new-window', () => {

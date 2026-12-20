@@ -114,22 +114,26 @@ export function useBotSidebarReorder(
       if (claims.length === 0) {
         return undefined
       }
-      if (claims.length > 1) {
-        clearSelection?.()
+      const move =
+        target === null
+          ? claimWindowItems(claims, 'new-window', { dropPoint, sourceWindowKey })
+          : planned.every((action) => action.action === 'release')
+            ? claims.length === 1 && planned[0].action === 'release'
+              ? releaseWindowItemToTarget(planned[0].releaseWindowKey, claims[0], {
+                  targetWindowKey: target,
+                  sourceWindowKey: planned[0].releaseWindowKey
+                })
+              : releaseWindowItemsToTarget(claims, { targetWindowKey: target, sourceWindowKey })
+            : claimWindowItems(claims, { windowKey: target }, { dropPoint, sourceWindowKey })
+      if (claims.length > 1 && clearSelection) {
+        return move.then((result) => {
+          if (result.ok) {
+            clearSelection()
+          }
+          return result
+        })
       }
-      if (target === null) {
-        return claimWindowItems(claims, 'new-window', { dropPoint, sourceWindowKey })
-      }
-      if (planned.every((action) => action.action === 'release')) {
-        if (claims.length === 1 && planned[0].action === 'release') {
-          return releaseWindowItemToTarget(planned[0].releaseWindowKey, claims[0], {
-            targetWindowKey: target,
-            sourceWindowKey: planned[0].releaseWindowKey
-          })
-        }
-        return releaseWindowItemsToTarget(claims, { targetWindowKey: target, sourceWindowKey })
-      }
-      return claimWindowItems(claims, { windowKey: target }, { dropPoint, sourceWindowKey })
+      return move
     })
   }
 

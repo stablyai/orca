@@ -31,6 +31,19 @@ const noOpReleaseResult = (targetWindowKey: string | undefined): ClaimResult =>
     ? { ok: false, code: 'target_failed' }
     : { ok: true, windowKey: MAIN_WINDOW_KEY }
 
+function validateReleaseSourceOwnership(
+  state: WindowOwnershipState,
+  items: readonly WindowClaim[],
+  expectedSourceWindowKey: string
+): 'invalid_target' | null {
+  for (const entry of items) {
+    if (state.claimByItem.get(claimItemIdentity(entry)) !== expectedSourceWindowKey) {
+      return 'invalid_target'
+    }
+  }
+  return null
+}
+
 async function commitValidatedRelease(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
@@ -93,7 +106,12 @@ async function commitValidatedRelease(params: {
               }
             : {})
         }
-      : {}),
+      : options?.sourceWindowKey !== undefined && items.length > 0
+        ? {
+            validateCommit: () =>
+              validateReleaseSourceOwnership(state, items, options.sourceWindowKey!)
+          }
+        : {}),
     reason: 'release',
     quiesceTimeoutMs: params.quiesceTimeoutMs
   })
@@ -235,6 +253,11 @@ export async function runReleaseWindowClaimItems(params: {
       targetWindowKey,
       plan: state.planMutation(ports, preview.windows)
     })
+    if (refusal) {
+      return { ok: false, code: refusal }
+    }
+  } else if (options?.sourceWindowKey !== undefined) {
+    const refusal = validateReleaseSourceOwnership(state, items, options.sourceWindowKey)
     if (refusal) {
       return { ok: false, code: refusal }
     }

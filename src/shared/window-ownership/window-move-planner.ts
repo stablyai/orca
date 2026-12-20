@@ -1,6 +1,11 @@
 import { projectGroupIdFromRepoId } from '../folder-workspaces/folder-workspace-worktree'
 import { admitsClaim, hasBotClaimOnWorkspace } from './window-claim-mutations'
 import {
+  fallbackTitleForWindowClaim,
+  formatWindowClaimsTitle,
+  selectWindowTitleClaims
+} from './window-claim-title-format'
+import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   isFloatingTerminalWindowClaim,
@@ -38,35 +43,7 @@ export type WindowMovePlanInput = {
   readonly fallbackWindowLabel?: (windowKey: string, entry?: WindowClaims) => string
 }
 
-/** Claims that name a secondary window (non-floating claims, falling back to all claims when only floating). */
-export function selectWindowTitleClaims(
-  claims: readonly WindowClaim[] | undefined
-): readonly WindowClaim[] {
-  if (!claims || claims.length === 0) {
-    return []
-  }
-  const nonFloating = claims.filter(isNonFloatingWindowClaim)
-  return nonFloating.length > 0 ? nonFloating : claims
-}
-
-/** Format a secondary window title by listing all held non-floating items in stable claim order. */
-export function formatWindowClaimsTitle(
-  claims: readonly WindowClaim[] | undefined,
-  describeClaim: (claim: WindowClaim, index: number) => string | null | undefined
-): string | null {
-  const titleClaims = selectWindowTitleClaims(claims)
-  if (titleClaims.length === 0) {
-    return null
-  }
-  const labels: string[] = []
-  for (let i = 0; i < titleClaims.length; i += 1) {
-    const label = describeClaim(titleClaims[i], i)?.trim()
-    if (label) {
-      labels.push(label)
-    }
-  }
-  return labels.length > 0 ? labels.join(', ') : null
-}
+export { fallbackTitleForWindowClaim, formatWindowClaimsTitle, selectWindowTitleClaims }
 
 function isUnsupportedMoveItem(
   item: WindowClaim,
@@ -94,7 +71,11 @@ function resolveWindowLabel(
   fallbackWindowLabel: WindowMovePlanInput['fallbackWindowLabel']
 ): string {
   const described = describeClaim
-    ? formatWindowClaimsTitle(entry.claims, (claim) => describeClaim(claim))
+    ? formatWindowClaimsTitle(
+        entry.claims,
+        (claim) => describeClaim(claim),
+        fallbackTitleForWindowClaim
+      )
     : null
   if (described) {
     return described
