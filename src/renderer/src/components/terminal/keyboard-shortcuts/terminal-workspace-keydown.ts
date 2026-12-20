@@ -233,16 +233,12 @@ export function handleTerminalWorkspaceKeyDown(
     }
     return
   }
-  const switchSameTypeDirection = matchShortcut('tab.nextSameType')
-    ? 1
-    : matchShortcut('tab.previousSameType')
-      ? -1
-      : null
-  const switchAllTypesDirection = matchShortcut('tab.nextAllTypes')
-    ? 1
-    : matchShortcut('tab.previousAllTypes')
-      ? -1
-      : null
+  const matchDirection = (
+    nextAction: KeybindingActionId,
+    previousAction: KeybindingActionId
+  ): -1 | 1 | null => (matchShortcut(nextAction) ? 1 : matchShortcut(previousAction) ? -1 : null)
+  const switchSameTypeDirection = matchDirection('tab.nextSameType', 'tab.previousSameType')
+  const switchAllTypesDirection = matchDirection('tab.nextAllTypes', 'tab.previousAllTypes')
   if (switchSameTypeDirection !== null || switchAllTypesDirection !== null) {
     if (!claimTabSwitch()) {
       return
@@ -263,11 +259,7 @@ export function handleTerminalWorkspaceKeyDown(
       floatingPanelOwned: floatingWorkspaceFocused
     })
   }
-  const terminalTabDirection = matchShortcut('tab.nextTerminal')
-    ? 1
-    : matchShortcut('tab.previousTerminal')
-      ? -1
-      : null
+  const terminalTabDirection = matchDirection('tab.nextTerminal', 'tab.previousTerminal')
   if (terminalTabDirection !== null && claimTabSwitch()) {
     dispatchWorkspaceTabCommand({
       type: 'switch',
@@ -276,11 +268,7 @@ export function handleTerminalWorkspaceKeyDown(
       floatingPanelOwned: floatingWorkspaceFocused
     })
   }
-  const moveTabDirection = matchShortcut('tab.moveRight')
-    ? 1
-    : matchShortcut('tab.moveLeft')
-      ? -1
-      : null
+  const moveTabDirection = matchDirection('tab.moveRight', 'tab.moveLeft')
   if (moveTabDirection !== null && claimTabSwitch()) {
     notifyTerminalCapture(moveTabDirection === 1 ? 'tab.moveRight' : 'tab.moveLeft')
     dispatchWorkspaceTabCommand({
@@ -288,5 +276,29 @@ export function handleTerminalWorkspaceKeyDown(
       direction: moveTabDirection,
       floatingPanelOwned: floatingWorkspaceFocused
     })
+  }
+  const focusGroupDirection = matchShortcut('tab.focusLeftSplit')
+    ? 'left'
+    : matchShortcut('tab.focusRightSplit')
+      ? 'right'
+      : null
+  if (focusGroupDirection !== null && !(modalCoversWorkspace ??= isModalBackdropShown())) {
+    const sourceBrowserPageId =
+      'sourceBrowserPageId' in event && typeof event.sourceBrowserPageId === 'string'
+        ? event.sourceBrowserPageId
+        : undefined
+    if (
+      dispatchWorkspaceTabCommand({
+        type: 'focus-group',
+        direction: focusGroupDirection,
+        floatingPanelOwned: floatingWorkspaceFocused,
+        sourceBrowserPageId,
+        claimOnly: event.repeat
+      })
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      event.stopImmediatePropagation()
+    }
   }
 }

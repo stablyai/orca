@@ -1,5 +1,6 @@
 import { ipcMain, webContents, type IpcMainInvokeEvent } from 'electron'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { updateBrowserSplitFocusEligibility } from '../../browser/guest-lifecycle/input/shortcuts/browser-split-focus-eligibility'
 import { recordWindowPageAudioMuted } from '../../browser/guest-lifecycle/manager/window-page-rows'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { registerBrowserSiteDisplayHandlers } from './browser-site-display-ipc'
@@ -45,6 +46,7 @@ export function pageGuest(
 
 export function registerBrowserGuestViewHandlers(registrar: IpcHandleRegistrar): void {
   ipcMain.removeAllListeners?.('browser:reportViewportScrollState')
+  ipcMain.removeAllListeners?.('browser:reportSplitFocusEligibility')
 
   registerBrowserSiteDisplayHandlers(pageGuestId, registrar)
 
@@ -189,6 +191,16 @@ export function registerBrowserGuestViewHandlers(registrar: IpcHandleRegistrar):
         maxScrollLeft: Number(state.maxScrollLeft),
         maxScrollTop: Number(state.maxScrollTop)
       })
+    }
+  )
+
+  ipcMain.on?.(
+    'browser:reportSplitFocusEligibility',
+    (event, eligibilityByWorkspaceId: unknown) => {
+      if (!isTrustedBrowserRenderer(event.sender)) {
+        return
+      }
+      updateBrowserSplitFocusEligibility(event.sender, eligibilityByWorkspaceId)
     }
   )
 

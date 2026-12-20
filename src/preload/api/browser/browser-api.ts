@@ -1,6 +1,7 @@
 import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
 import type { CopyBrowserServerDownload } from '../../../shared/browser/downloads/browser-server-download-copy'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
+import type { BrowserSplitFocusApi } from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import type { BrowserSessionCookieApi } from './browser-session-cookie-api'
 import type { BrowserGuestDiscardApi } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import type { BrowserDevToolsDockBounds } from '../../../shared/browser/devtools/browser-devtools-dock'
@@ -307,7 +308,8 @@ export type BrowserApi = {
   BrowserAgentPresenceApi &
   BrowserPasskeyRequestApi &
   BrowserSignInImportApi &
-  BrowserTabAudioApi
+  BrowserTabAudioApi &
+  BrowserSplitFocusApi
 
 export type DetectedBrowserProfileInfo = {
   name: string

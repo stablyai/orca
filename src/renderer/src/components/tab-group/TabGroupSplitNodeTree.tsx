@@ -12,6 +12,7 @@ import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/pers
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 import { MIN_SPLIT_RATIO } from '../pane-resize/pane-split-drag-ratio'
 import { appStoreActions } from '@/store/actions'
+import { getTabGroupSplitRatio } from '@/lib/workspace/tabs/tab-group-split-ratio'
 
 // A tab floor, both scroll buttons, + and pane actions.
 const STRIP_FLOOR_WIDTH = 160
@@ -74,7 +75,7 @@ function SplitNode({
   }
 
   const isHorizontal = node.direction === 'horizontal'
-  const ratio = node.ratio ?? 0.5
+  const ratio = getTabGroupSplitRatio(node)
   // The top-right strip keeps room for its tabs and actions beside the host's chrome; nested splits keep their sibling.
   const secondPaneMinWidth =
     isHorizontal && touchesTopRight && reservedTopRightWidth !== undefined

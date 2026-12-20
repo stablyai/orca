@@ -6,6 +6,11 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
 
 const mod = process.platform === 'darwin'
+// Split focus ships unbound; these tests opt in the way a user would in Settings.
+const splitFocusBindings: KeybindingOverrides = {
+  'tab.focusLeftSplit': ['Ctrl+Shift+ArrowLeft'],
+  'tab.focusRightSplit': ['Ctrl+Shift+ArrowRight']
+}
 
 function makeModLInput(): {
   type: 'keyDown'
@@ -151,6 +156,197 @@ describe('forwardGuestShortcutInput worktree navigation', () => {
     expect(
       forward({ key: 'K', code: 'KeyK', shift: true, isAutoRepeat: true }, keybindings)
     ).toEqual({ handled: true, sent: [] })
+  })
+
+  it('transfers WebContents focus and includes sourceBrowserPageId when forwarding eligible split-group focus chords', () => {
+    const events: unknown[] = []
+    let prevented = false
+    const renderer = {
+      focus: () => events.push('focus'),
+      send: (channel: string, payload?: unknown) => events.push([channel, payload])
+    }
+    const input = {
+      type: 'keyDown' as const,
+      key: 'ArrowRight',
+      code: 'ArrowRight',
+      meta: false,
+      control: true,
+      alt: false,
+      shift: true
+    }
+
+    const handled = forwardGuestShortcutInput(
+      {
+        browserTabId: 'page-9',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only focus() and send() are used on the resolved host WebContents.
+        resolveRenderer: () => renderer as unknown as Electron.WebContents,
+        getKeybindings: () => splitFocusBindings,
+        getSplitFocusEligibility: () => ({
+          hasHorizontalSplit: true,
+          canFocusLeft: false,
+          canFocusRight: true
+        }),
+        forwardBrowserPageZoom: () => {}
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only preventDefault() is invoked on the before-input-event object.
+      { preventDefault: () => (prevented = true) } as unknown as Electron.Event,
+      input
+    )
+
+    expect(handled).toBe(true)
+    expect(prevented).toBe(true)
+    expect(events).toEqual([
+      'focus',
+      [
+        'ui:browserPageTabShortcut',
+        {
+          key: 'ArrowRight',
+          code: 'ArrowRight',
+          alt: false,
+          meta: false,
+          control: true,
+          shift: true,
+          doubleTapModifier: undefined,
+          sourceBrowserPageId: 'page-9'
+        }
+      ]
+    ])
+  })
+
+  it('forwards split-group focus from a document preview as its bound page', () => {
+    const sent: unknown[] = []
+    let prevented = false
+    const renderer = {
+      focus: () => {},
+      send: (channel: string, payload?: unknown) => sent.push([channel, payload])
+    }
+    const handled = forwardGuestShortcutInput(
+      {
+        browserTabId: 'workspace-doc:17',
+        browserPage: false,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only focus() and send() are used on the resolved host WebContents.
+        resolveRenderer: () => renderer as unknown as Electron.WebContents,
+        getKeybindings: () => splitFocusBindings,
+        getSplitFocusEligibility: () => ({
+          hasHorizontalSplit: true,
+          canFocusLeft: true,
+          canFocusRight: false
+        }),
+        splitFocusSourcePageId: () => 'doc-page-3',
+        forwardBrowserPageZoom: () => {}
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only preventDefault() is invoked on the before-input-event object.
+      { preventDefault: () => (prevented = true) } as unknown as Electron.Event,
+      {
+        type: 'keyDown',
+        key: 'ArrowLeft',
+        code: 'ArrowLeft',
+        meta: false,
+        control: true,
+        alt: false,
+        shift: true
+      }
+    )
+
+    expect(handled).toBe(true)
+    expect(prevented).toBe(true)
+    expect(sent).toEqual([
+      [
+        'ui:browserPageTabShortcut',
+        {
+          key: 'ArrowLeft',
+          code: 'ArrowLeft',
+          alt: false,
+          meta: false,
+          control: true,
+          shift: true,
+          doubleTapModifier: undefined,
+          sourceBrowserPageId: 'doc-page-3'
+        }
+      ]
+    ])
+  })
+
+  it('leaves split-group focus chords (and autorepeats) with the browser when there is no horizontal split', () => {
+    const events: unknown[] = []
+    let prevented = false
+    const renderer = {
+      focus: () => events.push('focus'),
+      send: (channel: string, payload?: unknown) => events.push([channel, payload])
+    }
+    const baseInput = {
+      type: 'keyDown' as const,
+      key: 'ArrowRight',
+      code: 'ArrowRight',
+      meta: false,
+      control: true,
+      alt: false,
+      shift: true
+    }
+
+    for (const isAutoRepeat of [false, true]) {
+      prevented = false
+      const handled = forwardGuestShortcutInput(
+        {
+          browserTabId: 'page-single',
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only focus() and send() are used on the resolved host WebContents.
+          resolveRenderer: () => renderer as unknown as Electron.WebContents,
+          getKeybindings: () => splitFocusBindings,
+          getSplitFocusEligibility: () => ({
+            hasHorizontalSplit: false,
+            canFocusLeft: false,
+            canFocusRight: false
+          }),
+          forwardBrowserPageZoom: () => {}
+        },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only preventDefault() is invoked on the before-input-event object.
+        { preventDefault: () => (prevented = true) } as unknown as Electron.Event,
+        { ...baseInput, isAutoRepeat }
+      )
+      expect(handled).toBe(false)
+      expect(prevented).toBe(false)
+    }
+    expect(events).toEqual([])
+  })
+
+  it('claims outward edge-stop split chords without transferring WebContents focus off the browser guest', () => {
+    const events: unknown[] = []
+    let prevented = false
+    const renderer = {
+      focus: () => events.push('focus'),
+      send: (channel: string, payload?: unknown) => events.push([channel, payload])
+    }
+    const input = {
+      type: 'keyDown' as const,
+      key: 'ArrowRight',
+      code: 'ArrowRight',
+      meta: false,
+      control: true,
+      alt: false,
+      shift: true
+    }
+
+    const handled = forwardGuestShortcutInput(
+      {
+        browserTabId: 'page-rightmost',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only focus() and send() are used on the resolved host WebContents.
+        resolveRenderer: () => renderer as unknown as Electron.WebContents,
+        getKeybindings: () => splitFocusBindings,
+        getSplitFocusEligibility: () => ({
+          hasHorizontalSplit: true,
+          canFocusLeft: true,
+          canFocusRight: false
+        }),
+        forwardBrowserPageZoom: () => {}
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only preventDefault() is invoked on the before-input-event object.
+      { preventDefault: () => (prevented = true) } as unknown as Electron.Event,
+      input
+    )
+
+    expect(handled).toBe(true)
+    expect(prevented).toBe(true)
+    expect(events).toEqual([])
   })
 })
 
