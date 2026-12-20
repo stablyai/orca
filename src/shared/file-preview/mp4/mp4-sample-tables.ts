@@ -140,8 +140,15 @@ export function parseTrackSampleTable(
     if (count > sampleCount - durIdx) {
       return null
     }
-    for (let j = 0; j < count; j += 1) {
+    if (count === 1) {
       sampleDurations[durIdx] = delta
+      sampleDts[durIdx] = dts
+      dts += delta
+      durIdx += 1
+      continue
+    }
+    sampleDurations.fill(delta, durIdx, durIdx + count)
+    for (let j = 0; j < count; j += 1) {
       sampleDts[durIdx] = dts
       dts += delta
       durIdx += 1
