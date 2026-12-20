@@ -158,7 +158,7 @@ export async function projectClaudeUsageScanFile(
   if (
     previous &&
     !deferredMaxima &&
-    (read.reprojectedPrefix ||
+    ((read.reprojectedPrefix && read.processedFile.size > previous.size) ||
       (sameClaudeSource(previous, read.processedFile) &&
         claudeUsageProjectionMode(previous) === 'upgrade'))
   ) {

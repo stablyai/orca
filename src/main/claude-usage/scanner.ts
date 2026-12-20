@@ -1,3 +1,4 @@
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type {
   ClaudeUsageDailyAggregate,
   ClaudeUsageParseResumeState,
@@ -54,8 +55,9 @@ async function planClaudeUsageFile(
   const projection = previous ? claudeUsageProjectionMode(previous) : 'rebuild'
   const reusable = previous && projection !== 'rebuild' && sameClaudeSource(previous, fileInfo)
   const mode = reusable ? projection : 'rebuild'
+  const canResume = previous && projection !== 'rebuild' && resumable.has(previous)
   const resumeState =
-    previous && projection !== 'rebuild' && fileInfo.size > previous.size && resumable.has(previous)
+    canResume && (mode === 'upgrade' || fileInfo.size > previous.size)
       ? (previous.parseResumeState ?? null)
       : null
   const skipped = projection === 'reuse' ? (resumeState?.parsedBytes ?? 0) : 0
@@ -107,20 +109,28 @@ export async function scanClaudeUsageFiles(
     (previous) => previous.ownedDedupeKeys?.length > 0 && !plans.has(previous.path)
   )
   const ownerByKey = new Map<string, string>()
+  const claimFor =
+    (path: string) =>
+    (key: string): boolean => {
+      const owner = ownerByKey.get(key)
+      if (owner !== undefined && owner !== path) {
+        return false
+      }
+      ownerByKey.set(key, path)
+      return true
+    }
   const projections = new Map<string, ClaudeUsagePersistedFile>()
   const dirtyPaths = new Set<string>()
   const dirtyFullReadOwners = new Set<string>()
   for (const path of files) {
     const plan = plans.get(path)!
-    const previousKeys = plan.previous?.ownedDedupeKeys
-    for (const key of Array.isArray(previousKeys) ? previousKeys : []) {
-      if (!ownerByKey.has(key)) {
-        ownerByKey.set(key, path)
+    if (plan.previous) {
+      const claim = claimFor(path)
+      for (const key of plan.previous.ownedDedupeKeys) {
+        claim(key)
       }
-    }
-    if (plan.mode !== 'rebuild' && plan.previous) {
       projections.set(path, plan.previous)
-      if (plan.previous.deferredReconcilePending) {
+      if (plan.mode !== 'rebuild' && plan.previous.deferredReconcilePending) {
         dirtyPaths.add(path)
         if (plan.previous.ownedDedupeKeys.length > 0) {
           dirtyFullReadOwners.add(path)
@@ -131,30 +141,27 @@ export async function scanClaudeUsageFiles(
   let lateOwnerLoss = lostOwner
   const publishRead = async (
     path: string,
-    read: ClaudeUsageScanFile,
+    read: ClaudeUsageScanFile | 'removed',
     previous?: ClaudeUsagePersistedFile
   ): Promise<void> => {
     const releasedKeys: string[] = []
-    if (!read.resumed) {
-      const previousKeys = previous?.ownedDedupeKeys
-      for (const key of Array.isArray(previousKeys) ? previousKeys : []) {
+    if (read === 'removed' || !read.resumed) {
+      for (const key of previous?.ownedDedupeKeys ?? []) {
         if (ownerByKey.get(key) === path) {
           ownerByKey.delete(key)
           releasedKeys.push(key)
         }
       }
     }
+    if (read === 'removed') {
+      lateOwnerLoss ||= releasedKeys.length > 0
+      projections.delete(path)
+      return
+    }
     const projected = await projectClaudeUsageScanFile(
       read,
       worktreeLookup,
-      (key) => {
-        const owner = ownerByKey.get(key)
-        if (owner !== undefined && owner !== path) {
-          return false
-        }
-        ownerByKey.set(key, path)
-        return true
-      },
+      claimFor(path),
       previous
     )
     const retainedKeys = new Set(projected.ownedDedupeKeys)
@@ -179,14 +186,20 @@ export async function scanClaudeUsageFiles(
         try {
           return await readClaudeUsageScanFile(path, plan.resume, plan.reproject)
         } catch (error) {
-          // An optional upgrade may retain the old projection only while the file is unchanged.
-          if (plan.mode === 'upgrade') {
-            const current = await planClaudeUsageFile(path, plan.previous, normalized.resumable)
-            if (current.mode === 'upgrade') {
+          if (plan.mode !== 'upgrade' || !plan.previous) {
+            throw error
+          }
+          // The optional read can race log rotation. A surviving copy must reclaim a missing owner.
+          const current = await getClaudeUsageProcessedFileStat(path).catch((reason: unknown) => {
+            if (isDefinitiveAbsence(reason)) {
               return null
             }
+            throw reason
+          })
+          if (current && !sameClaudeSource(plan.previous, current)) {
+            throw error
           }
-          throw error
+          return current ? null : ('removed' as const)
         }
       })
     )
@@ -205,7 +218,7 @@ export async function scanClaudeUsageFiles(
       // Unread files keep their previous record, so ownership matches a scan that stopped here.
       await onCheckpoint(
         files.flatMap((path) => {
-          const entry = projections.get(path) ?? plans.get(path)?.previous
+          const entry = projections.get(path)
           if (!entry) {
             return []
           }
@@ -259,14 +272,7 @@ export async function scanClaudeUsageFiles(
       const reprojected = await projectClaudeUsageScanFile(
         ownerRead,
         worktreeLookup,
-        (key) => {
-          const owner = ownerByKey.get(key)
-          if (owner !== undefined && owner !== ownerPath) {
-            return false
-          }
-          ownerByKey.set(key, ownerPath)
-          return true
-        },
+        claimFor(ownerPath),
         undefined,
         updates
       )
