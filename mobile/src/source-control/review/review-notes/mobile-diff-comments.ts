@@ -4,7 +4,7 @@ import type {
 } from '../../../../../src/shared/file-review/diff-comment-types'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
 import { AiReviewNoteTagSchema } from '../../../../../src/shared/ai-review/ai-review-schema'
-import { applyDeliveredSnapshots } from '../../../../../src/shared/file-review/diff-comment-delivered-hand-over'
+import { matchesDeliveredDiffComment } from '../../../../../src/shared/file-review/diff-comment-mutation'
 import {
   mobileDiffReviewCommentMatchesItem,
   type MobileDiffReviewQueueItem
@@ -130,12 +130,19 @@ export function removeMobileDiffComments(
   return comments.filter((comment) => !ids.has(comment.id))
 }
 
-/** The same cleanup the host applies, so the list shown meanwhile matches the host's answer. */
+/**
+ * Drops only notes unchanged since delivery. A note others joined stays whole here: the host hands it
+ * over from its own newer copy, and a host without that cleanup keeps it to send again.
+ */
 export function removeDeliveredMobileDiffComments(
   comments: readonly DiffComment[],
   delivered: readonly DiffComment[]
 ): DiffComment[] {
-  return applyDeliveredSnapshots(comments, delivered)
+  const deliveredById = new Map(delivered.map((comment) => [comment.id, comment]))
+  return comments.filter((comment) => {
+    const snapshot = deliveredById.get(comment.id)
+    return !snapshot || !matchesDeliveredDiffComment(comment, snapshot)
+  })
 }
 
 export function sendableMobileDiffComments(
