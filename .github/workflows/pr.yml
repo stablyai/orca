@@ -942,12 +942,34 @@ jobs:
     runs-on: ubuntu-24.04
     # Let the serial Docker gates reach their own deadlines and report cleanup failures.
     timeout-minutes: 90
+    env: &package_install_env
+      ORCA_PACKAGE_INSTALL_PATHS: |
+        /*
+        !/*/
+        /.github/actions/
+        /config/
+        /mobile/pnpm-lock.yaml
+        /native/
+        /resources/build/icon.ico
+        /src/packages/
+        /src/shared/
 
     steps:
-      - name: Checkout
+      - &package_checkout
+        name: Checkout
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_PACKAGE_INSTALL_PATHS || '' }}
+
+      - &package_full_source
+        name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
 
       # Electron and builder releases fix what this downloads; the lockfile churns far more often.
       - name: Resolve electron-builder download versions
@@ -976,6 +998,8 @@ jobs:
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
+
+      - wait: full-source
 
       - uses: ./.github/actions/desktop-rust-cache
         continue-on-error: true
@@ -1183,12 +1207,15 @@ jobs:
     if: needs.code_paths.outputs.package_windows_tests == 'true'
     runs-on: windows-2022
     timeout-minutes: 30
+    env: *package_install_env
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
+      - &parallel_windows_checkout
+        name: Parallelize Windows checkout
+        shell: bash
+        run: git config --global checkout.workers 0
+      - *package_checkout
+      - *package_full_source
 
       # The Rust wrappers use only Node built-ins and write outside the pnpm workspaces.
       - uses: ./.github/actions/prepare-windows-package-rust
@@ -1200,7 +1227,7 @@ jobs:
           native-runtime: node
           persist-native-cache: 'false'
 
-      - wait: windows-rust
+      - wait: [windows-rust, full-source]
 
       # Files come from WINDOWS_BOUNDARY_TESTS, the same list that decides whether this job runs.
       - name: Test Windows-specific boundaries
@@ -1225,16 +1252,12 @@ jobs:
     if: needs.code_paths.outputs.package_windows == 'true'
     runs-on: windows-2022
     timeout-minutes: 30
+    env: *package_install_env
 
     steps:
-      - name: Parallelize Windows checkout
-        shell: bash
-        run: git config --global checkout.workers 0
-
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
+      - *parallel_windows_checkout
+      - *package_checkout
+      - *package_full_source
 
       # The Rust wrappers use only Node built-ins and write outside the pnpm workspaces.
       - uses: ./.github/actions/prepare-windows-package-rust
@@ -1267,6 +1290,8 @@ jobs:
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
+
+      - wait: full-source
 
       # Without a producer or on a rerun, start a local export early.
       - name: Install mobile dependencies and build the mobile web bundle
