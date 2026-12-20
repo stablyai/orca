@@ -31,7 +31,7 @@ export function installAgentSessionAttachments(deps: {
 }): void {
   stopAgentSessionAttachments()
   const root = agentSessionAttachmentStoreRoot(deps.stateDirectory)
-  // Before any Claude starts: Claude drops an added directory that does not exist yet, for good.
+  // Create the store root up front so attachment writes and reads always find it.
   try {
     mkdirSync(root, { recursive: true })
   } catch (error) {

@@ -24,6 +24,12 @@ import {
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { claudeReadOnlyAskRefusal } from '../../claude-structured-read-only-options'
 import { CLAUDE_AGENT_ENDED_ABORT } from '../../claude-agent-ended-abort'
+import {
+  candidateSessionAttachmentReadPath,
+  defaultClaudeAttachmentReadStore,
+  isClaudeSessionClaimedAttachmentRead,
+  type ClaudeAttachmentReadStore
+} from './claude-attachment-read-access'
 
 export type ClaudeLiveFullAccess = {
   /** The chat's latest pick (from its pick sequencer); Full access watches stdout from here on. */
@@ -42,6 +48,8 @@ export type ClaudePermissionCallbackDeps = {
   fullAccessAt: (requestId: string) => boolean
   /** A read-only session has no chat to answer a prompt, so every request is refused at once. */
   readOnly?: ReadOnlySessionMode | null
+  /** Lookup for per-session claimed attachment Reads; defaults to the installed store. */
+  attachmentStore?: () => ClaudeAttachmentReadStore | null
 }
 
 /** Questions and plan approval need the user's answer, not a permission; Full access never answers them. */
@@ -125,24 +133,43 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
     if (fullAccess && toolName && !needsUserAnswer(toolName, options)) {
       return Promise.resolve({ behavior: 'allow', updatedInput: input, ...echoed })
     }
-    return awaitClaudePromptAnswer<PermissionResult>(deps, options.signal, (settle) => {
-      const subject = claudePermissionSubject(toolName, input)
-      return deps.prompts.register({
-        ...claudePermissionPresentation(options),
-        ...(subject ? { subject } : {}),
-        requestId: options.requestId,
-        toolName,
-        toolUseId: options.toolUseID,
-        input,
-        suggestions: options.suggestions ?? [],
-        // A tool call's card never takes a form's answer.
-        settle: (reply) =>
-          settle(
-            reply && isClaudeElicitationReply(reply) ? denySafeResult(options.toolUseID) : reply
-          ),
-        ...(options.agentID ? { agentId: options.agentID } : {})
-      })
-    }).then((reply) => (reply === undefined ? denySafeResult(options.toolUseID) : reply))
+    const promptPerson = (): Promise<PermissionResult | null> =>
+      awaitClaudePromptAnswer<PermissionResult>(deps, options.signal, (settle) => {
+        const subject = claudePermissionSubject(toolName, input)
+        return deps.prompts.register({
+          ...claudePermissionPresentation(options),
+          ...(subject ? { subject } : {}),
+          requestId: options.requestId,
+          toolName,
+          toolUseId: options.toolUseID,
+          input,
+          suggestions: options.suggestions ?? [],
+          // A tool call's card never takes a form's answer.
+          settle: (reply) =>
+            settle(
+              reply && isClaudeElicitationReply(reply) ? denySafeResult(options.toolUseID) : reply
+            ),
+          ...(options.agentID ? { agentId: options.agentID } : {})
+        })
+      }).then((reply) => (reply === undefined ? denySafeResult(options.toolUseID) : reply))
+    if (!needsUserAnswer(toolName, options) && !options.matchedAskRule) {
+      const store = (deps.attachmentStore ?? defaultClaudeAttachmentReadStore)()
+      const attachmentPath = candidateSessionAttachmentReadPath(toolName, input, store)
+      if (attachmentPath && store) {
+        return isClaudeSessionClaimedAttachmentRead(attachmentPath, deps.sessionId, store).then(
+          (allowed) => {
+            if (options.signal.aborted) {
+              return null
+            }
+            if (allowed) {
+              return { behavior: 'allow', updatedInput: input, ...echoed }
+            }
+            return promptPerson()
+          }
+        )
+      }
+    }
+    return promptPerson()
   }
 
   // No card can show the request, or no person can answer it: Claude hears the person declined.
