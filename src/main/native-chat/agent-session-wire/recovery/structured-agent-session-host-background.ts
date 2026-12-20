@@ -129,19 +129,16 @@ export function start(
       )
     },
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
-    onMailHoldReleased: (id) => {
+    onMailHoldReleased: async (id) => {
       if (context.sessions.has(id)) {
         host.wakeQueuedMessages(id)
         return
       }
-      void db.readers
-        .point({ sessionId: id, operation: { kind: 'metadata' } })
-        .then((head) =>
-          head.kind === 'metadata' && head.queueWaitingCount > 0
-            ? host.conversation(id).then(() => host.wakeQueuedMessages(id))
-            : undefined
-        )
-        .catch(() => undefined)
+      const head = await db.readers.point({ sessionId: id, operation: { kind: 'metadata' } })
+      if (head.kind === 'metadata' && head.queueWaitingCount > 0) {
+        await host.conversation(id)
+        host.wakeQueuedMessages(id)
+      }
     },
     unopenedRoots,
     stopRootCommits: db.onSessionCommit(unopenedRoots.committed),

@@ -42,6 +42,6 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   /** True when the session already owns a live provider child (so continuing spawns no new process). */
   hasLiveAgent?: (id: string) => boolean
   /** Wakes queued mail when a never-lifting usage-limit mail hold releases. */
-  onMailHoldReleased?: (id: string) => void
+  onMailHoldReleased?: (id: string) => void | Promise<void>
   now: () => number
 }

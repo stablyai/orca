@@ -155,6 +155,14 @@ function failedTurnLimitFacts(
   if (!limit) {
     return { failedAtUsageLimit: false, limitAwaitsContinue: false }
   }
+  if (!commandTurn) {
+    if (!usageLimitMailHold || usageLimitMailHold.blockedTurnItemId === turnItemId) {
+      return { failedAtUsageLimit: true, limitAwaitsContinue: true }
+    }
+    if (usageLimitMailHold.releasedTurnItemId === turnItemId) {
+      return { failedAtUsageLimit: true, limitAwaitsContinue: false }
+    }
+  }
   const cut = readJournalSqlUsageLimitCut(status)
   if (commandTurn) {
     const released =

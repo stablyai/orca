@@ -108,13 +108,9 @@ function computePublishedQueuedMessages(
       row.deliveryMode === 'steer' &&
       row.unattended === false &&
       row.body.command === undefined
-    const { itemOwner } = row.body
+    const { itemOwner, ...wireBody } = row.body
     const returnedRejection = row.state === 'returned' ? row.returnedRejection : null
-    let body = row.body
-    if (itemOwner !== undefined) {
-      const { itemOwner: _owner, ...wireBody } = body
-      body = wireBody
-    }
+    const body = itemOwner !== undefined ? wireBody : row.body
     published.push({
       messageId: row.messageId,
       position: row.position,
@@ -142,6 +138,7 @@ function computePublishedQueuedMessages(
 type ListMemo = {
   key: string
   floor: string
+  timeDependentHold: boolean
   serialized: string
   list: AgentSessionQueuedMessage[]
   rows: QueuedMessageRow[]
@@ -153,9 +150,8 @@ const publications = new WeakMap<AgentSessionJournal, QueuePublication>()
 const batchSourceLists = new WeakMap<AgentSessionQueuedMessage[], AgentSessionQueuedMessage[]>()
 
 /** A batch-only metadata change keeps the same image source relationships. */
-export function queueBatchSourceList(cards: AgentSessionQueuedMessage[]) {
-  return batchSourceLists.get(cards) ?? cards
-}
+export const queueBatchSourceList = (cards: AgentSessionQueuedMessage[]) =>
+  batchSourceLists.get(cards) ?? cards
 const batchMemos = new WeakMap<
   AgentSessionQueuedMessage[],
   {
@@ -219,11 +215,14 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
   const key = `${journal.queuedMessages.revision()}:${Number(picksApply)}`
   const floor = journal.queuedMessages.pauseMemoKey()
   const memo = listMemos.get(journal)
-  if (memo && memo.key === key && memo.floor === floor) {
+  if (memo && !memo.timeDependentHold && memo.key === key && memo.floor === floor) {
     return memo
   }
   const rows = await journal.queuedMessages.list()
   const pauses = await structuredQueuePauses(journal)
+  const timeDependentHold =
+    journal.queuedMessages.usageLimitMailHold !== undefined &&
+    pauses.some((pause) => pause.reason === 'failed' && pause.mailRuns !== true)
   const list = computePublishedQueuedMessages(rows, pauses, picksApply)
   if (list.length >= 2) {
     list[0]!.batchRevision = queueBatchRevision(journal.physicalCursor().epoch, rows, pauses)
@@ -232,6 +231,7 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
   const next = {
     key,
     floor,
+    timeDependentHold,
     serialized,
     list: memo?.serialized === serialized ? memo.list : list,
     rows,
@@ -258,11 +258,10 @@ export async function readQueuePublication(
 ): Promise<QueuePublication | null> {
   const read = async () => {
     const memo = await publishedQueueRows(journal)
-    const { rows: cardRows, pauses } = memo
-    const personal = { queue: { cards: new Map(cardRows.map((row) => [row.messageId, row])) } }
-    const resumable = visibleResumableQueuePause(pauses, cardRows)
+    const personal = { queue: { cards: new Map(memo.rows.map((row) => [row.messageId, row])) } }
+    const resumable = visibleResumableQueuePause(memo.pauses, memo.rows)
     // The input order indexes pending sends, so a held queue never rescans history.
-    const input = await gate(journal, cardRows)
+    const input = await gate(journal, memo.rows)
     if (!input) {
       return null
     }

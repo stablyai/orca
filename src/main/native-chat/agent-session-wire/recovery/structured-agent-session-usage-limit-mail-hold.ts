@@ -13,7 +13,6 @@ import type { UsageLimitAccountHolds } from './structured-agent-session-usage-li
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import {
   cancelsCut,
-  isUsageLimitCutStillBlocked,
   type UsageLimitContinueAttempt
 } from './structured-agent-session-usage-limit-disposition'
 
@@ -56,7 +55,10 @@ export function evaluateUsageLimitMailHold(args: EvaluateArgs): UsageLimitMailHo
   }
   const effective = holds.withSwitchReset(id, cut)
   if (effective.resetsAt !== undefined) {
-    return isUsageLimitCutStillBlocked(id, cut, holds, now) ? 'blocked' : 'released'
+    const hold = holds.verdict(id, { ...effective, resetsAt: effective.resetsAt }, now)
+    if (!hold.unknownReset) {
+      return hold.resetsAt > now ? 'blocked' : 'released'
+    }
   }
   return cut.turnEndedAt !== undefined && now - cut.turnEndedAt >= USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS
     ? 'released'
@@ -68,33 +70,36 @@ type TrackerDeps = {
   holds: UsageLimitAccountHolds
   attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
   now: () => number
-  onReleased?: (id: string) => void
+  onReleased?: (id: string) => void | Promise<void>
 }
 
 export class UsageLimitMailHoldTracker {
   private readonly released = new Map<string, string>()
-  private readonly blocked = new Map<string, string>()
+  private readonly blocked = new Map<string, HostUsageLimitCut>()
   private readonly woken = new Map<string, string>()
+  private readonly waking = new Map<string, string>()
 
   constructor(private readonly deps: TrackerDeps) {}
 
   observe = (id: string, cut: HostUsageLimitCut | null): UsageLimitMailHoldVerdict => {
     const verdict = evaluateUsageLimitMailHold({ ...this.deps, id, cut, now: this.deps.now() })
     if (!cut) {
-      this.blocked.delete(id)
+      // Keep released/blocked across transient null cuts caused by pending submissions.
       return verdict
     }
     if (verdict === 'released') {
       this.released.set(id, cut.turnItemId)
       this.blocked.delete(id)
     } else if (verdict === 'blocked') {
-      this.blocked.set(id, cut.turnItemId)
+      this.blocked.set(id, cut)
       this.released.delete(id)
       this.woken.delete(id)
+      this.waking.delete(id)
     } else {
       this.released.delete(id)
       this.blocked.delete(id)
       this.woken.delete(id)
+      this.waking.delete(id)
     }
     return verdict
   }
@@ -104,20 +109,59 @@ export class UsageLimitMailHoldTracker {
       return
     }
     const key = attemptIdentity(cut)
-    if (this.woken.get(id) !== key) {
-      this.woken.set(id, key)
-      this.deps.onReleased?.(id)
+    if (this.woken.get(id) === key || this.waking.get(id) === key) {
+      return
     }
+    if (!this.deps.onReleased) {
+      this.woken.set(id, key)
+      return
+    }
+    this.waking.set(id, key)
+    let pending: void | Promise<void>
+    try {
+      pending = this.deps.onReleased(id)
+    } catch {
+      if (this.waking.get(id) === key) {
+        this.waking.delete(id)
+      }
+      return
+    }
+    if (pending !== undefined) {
+      void Promise.resolve(pending).then(
+        () => {
+          if (this.waking.get(id) === key) {
+            this.waking.delete(id)
+            if (this.released.get(id) === cut.turnItemId) {
+              this.woken.set(id, key)
+            }
+          }
+        },
+        () => {
+          if (this.waking.get(id) === key) {
+            this.waking.delete(id)
+          }
+        }
+      )
+      return
+    }
+    this.waking.delete(id)
+    this.woken.set(id, key)
   }
 
   facts = (id: string): JournalUsageLimitMailHoldFacts => {
+    const now = this.deps.now()
     const record = this.deps.host.store.getRecord(id)
     const autoContinueOff = this.deps.host.usageLimitAutoContinue?.isEnabled() === false
     const ephemeral = this.deps.host.ephemeralSession?.(id) === true
-    const releasedTurnItemId = this.released.get(id)
-    const blockedTurnItemId = this.blocked.get(id)
+    const blockedCut = this.blocked.get(id)
+    const blockedVerdict = blockedCut
+      ? evaluateUsageLimitMailHold({ ...this.deps, id, cut: blockedCut, now })
+      : null
+    const releasedTurnItemId =
+      this.released.get(id) ?? (blockedVerdict === 'released' ? blockedCut?.turnItemId : undefined)
+    const blockedTurnItemId = blockedVerdict === 'blocked' ? blockedCut?.turnItemId : undefined
     return {
-      now: this.deps.now(),
+      now,
       ...(autoContinueOff ? { autoContinueOff: true as const } : {}),
       ...(ephemeral ? { ephemeral: true as const } : {}),
       ...(record?.usageLimitContinueCancel ? { cancel: record.usageLimitContinueCancel } : {}),
@@ -127,7 +171,7 @@ export class UsageLimitMailHoldTracker {
   }
 
   retain(shown: ReadonlySet<string>): void {
-    for (const map of [this.released, this.blocked, this.woken]) {
+    for (const map of [this.released, this.blocked, this.woken, this.waking]) {
       for (const id of map.keys()) {
         if (!shown.has(id)) {
           map.delete(id)
@@ -140,5 +184,6 @@ export class UsageLimitMailHoldTracker {
     this.released.clear()
     this.blocked.clear()
     this.woken.clear()
+    this.waking.clear()
   }
 }

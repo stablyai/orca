@@ -32,6 +32,8 @@ import {
   appendUsageLimitedTurn
 } from './structured-agent-session-usage-limited-turn.test-fixture'
 import { usageLimitContinueMutation } from '../../recovery/structured-agent-session-usage-limit-continue-message'
+import { UsageLimitAccountHolds } from '../../recovery/structured-agent-session-usage-limit-account-hold'
+import { UsageLimitMailHoldTracker } from '../../recovery/structured-agent-session-usage-limit-mail-hold'
 import { structuredAgentSessionCompactBody } from '../../operations/structured-agent-session-command-turn'
 
 const RESET = NOW + 60_000
@@ -679,4 +681,61 @@ it('keeps agent mail queued while normal auto-continue is active (#73499)', asyn
   await host.usageLimitContinue.tick()
   expect(await journal.queuedMessages.failureHolds()).toBe(true)
   expect(await current.handoff(mail.value.queued.messageId)).toBeUndefined()
+})
+
+it('preserves blocked holds across null cuts until reset and retries failed async wakes (#73499)', async () => {
+  let clock = NOW
+  const wakes: { resolve: () => void; reject: (error: Error) => void }[] = []
+  const current = await createQueuedMessageTestRig({
+    now: () => clock,
+    usageLimitAutoContinue: {
+      isEnabled: () => false,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {}
+    }
+  })
+  rig = current
+  const tracker = new UsageLimitMailHoldTracker({
+    host: {
+      store: current.store,
+      logger: current.host.deps.logger,
+      usageLimitAutoContinue: {
+        isEnabled: () => false,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {}
+      }
+    },
+    holds: new UsageLimitAccountHolds(),
+    attempts: new Map(),
+    now: () => clock,
+    onReleased: () =>
+      new Promise<void>((resolve, reject) => {
+        wakes.push({ resolve, reject })
+      })
+  })
+  const cut = { turnItemId: 'limit-turn', resetsAt: RESET, turnEndedAt: NOW, chain: 0 }
+
+  expect(tracker.observe(SESSION, cut)).toBe('blocked')
+  expect(tracker.observe(SESSION, null)).toBe('none')
+  expect(tracker.facts(SESSION).blockedTurnItemId).toBe('limit-turn')
+
+  clock = RESET + 1_000
+  expect(tracker.facts(SESSION).blockedTurnItemId).toBeUndefined()
+  expect(tracker.facts(SESSION).releasedTurnItemId).toBe('limit-turn')
+
+  tracker.reconcile(SESSION, cut)
+  tracker.reconcile(SESSION, cut)
+  expect(wakes).toHaveLength(1)
+
+  wakes[0]!.reject(new Error('cold open failed'))
+  await Promise.resolve()
+  await Promise.resolve()
+  tracker.reconcile(SESSION, cut)
+  expect(wakes).toHaveLength(2)
+
+  wakes[1]!.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
+  tracker.reconcile(SESSION, cut)
+  expect(wakes).toHaveLength(2)
 })
