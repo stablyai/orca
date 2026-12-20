@@ -22,7 +22,6 @@ import {
 import type { AiVaultDeleteSessionArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 
 import {
-  AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS,
   isAiVaultScanCancelledError,
   type AiVaultFirstUserPromptArgs,
@@ -51,6 +50,7 @@ import {
   createAiVaultListScanCoordinator,
   invalidateAiVaultHostLegCache,
   resetAiVaultHostLegCacheForTests,
+  runtimeLegCacheKey,
   scanHostLegWithCache
 } from './ai-vault-host-leg-cache'
 import { requestedAiVaultSessionDepth } from '../../../shared/ai-vault/scanning/ai-vault-session-depth'
@@ -120,16 +120,12 @@ async function listAiVaultSessions(
         : [],
     handlerOptions.getUserDataPath
   )
-  // Canonicalize bounded workspace sets so equivalent scopes share a scan.
   const scopePaths = args?.scopePaths ?? []
-  const bounded = scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT
-  const key = JSON.stringify({
-    scopePaths: bounded ? [...new Set(scopePaths)].sort() : scopePaths,
-    executionHostScope,
-    includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true,
-    ...(args?.scopeOnly === true ? { scopeOnly: true } : {}),
-    ...(args?.transientLocalList ? { transientLocalList: true } : {})
-  })
+  const runtimeKey = runtimeLegCacheKey(executionHostScope, args)
+  const key =
+    args?.transientLocalList && parsedHost?.kind !== 'runtime'
+      ? `${runtimeKey}|transient-local`
+      : runtimeKey
   const depth = requestedAiVaultSessionDepth(args)
   const afterFingerprint = parsedHost?.kind === 'runtime' ? args?.afterFingerprint : undefined
   const poll = args?.background === true ? true : args?.wake === true ? 'wake' : undefined
@@ -144,7 +140,7 @@ async function listAiVaultSessions(
       signal: options.signal,
       start: (scanSignal) => {
         const scan = () =>
-          scanAiVaultSessionsByHostScope(args, hostScope, scanSignal, key, dependency)
+          scanAiVaultSessionsByHostScope(args, hostScope, scanSignal, runtimeKey, dependency)
         if (executionHostScope === LOCAL_EXECUTION_HOST_ID) {
           return scan()
         }

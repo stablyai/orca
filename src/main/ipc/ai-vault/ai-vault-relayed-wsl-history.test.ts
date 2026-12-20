@@ -3,7 +3,7 @@
 // client's own store, which only holds the paired machine. Only that machine's relay reaches the
 // host, naming it in `executionHost`; the host's rows pin the machine's pairing. An automatic
 // refresh goes as a poll, which the machine never lets wake the host, whatever this client cached.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { toRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { RelayedWslHostView } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
@@ -227,6 +227,61 @@ describe('Agent Session History for a WSL host relayed through a paired machine'
       expect.objectContaining({ send: expect.objectContaining({ idlePassive: true }) })
     ])
   })
+
+  it.each([
+    [executionHostId, undefined, undefined],
+    ['all', 'History', 'Sidebar']
+  ] as const)(
+    'keeps a warm runtime leg for %s when only the local scan is transient',
+    async (executionHostScope, beforeTitle, afterTitle) => {
+      const local = await import('./ai-vault-local-scan')
+      const scan = vi
+        .spyOn(local, 'scanLocalAiVaultSessionsAsIssue')
+        .mockImplementation(async (args) => ({
+          sessions: [
+            {
+              ...session(),
+              id: 'codex:local',
+              sessionId: 'local',
+              title: args?.transientLocalList ? 'Sidebar' : 'History'
+            }
+          ],
+          issues: [],
+          scannedAt: '2026-12-14T00:00:00.000Z'
+        }))
+      onTestFinished(() => {
+        scan.mockRestore()
+      })
+      let online = true
+      registerAiVaultHandlers(
+        {
+          ...options,
+          getActiveRuntimeAiVaultHostInfos: () => [{ environmentId, executionHostId }],
+          scanRuntimeAiVaultSessions: async (id, args, opts) => {
+            if (!online) {
+              throw new Error('Remote unavailable')
+            }
+            return options.scanRuntimeAiVaultSessions(id, args, opts)
+          }
+        },
+        { handle: () => {} }
+      )
+      const first = await list({ executionHostScope })
+      const remote = first.sessions.filter((row) => row.executionHostId === executionHostId)
+      expect(remote).toHaveLength(1)
+      online = false
+      const next = await list({ executionHostScope, transientLocalList: true })
+      expect(next.issues).toEqual([])
+      expect(next.sessions).toEqual(expect.arrayContaining(remote))
+      const localTitle = (result: AiVaultListResult) =>
+        result.sessions.find((row) => row.executionHostId === 'local')?.title
+      expect(localTitle(first)).toBe(beforeTitle)
+      expect(localTitle(next)).toBe(afterTitle)
+      const forced = await list({ executionHostScope, transientLocalList: true, force: true })
+      expect(forced.issues).toContainEqual(expect.objectContaining({ kind: 'host' }))
+      expect(forced.sessions.some((row) => row.executionHostId === executionHostId)).toBe(false)
+    }
+  )
 
   it('rescans the host once its machine’s control connection is re-created', async () => {
     await list()

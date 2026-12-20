@@ -2,7 +2,11 @@ import type { AiVaultProjectionDependency } from './ai-vault-projection-dependen
 import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
 import { AiVaultScanCoordinator } from '../../ai-vault/scan-lifecycle/ai-vault-scan-coordinator'
 import { aiVaultSessionListCacheGeneration } from '../../ai-vault/listing/cached-session-list'
-import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  AI_VAULT_SCOPE_PATHS_MAX_COUNT,
+  type AiVaultListArgs,
+  type AiVaultListResult
+} from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultCachedDepthServes,
   truncateAiVaultListResult,
@@ -11,6 +15,18 @@ import {
 
 export const AI_VAULT_CACHE_TTL_MS = 15_000
 const LAST_FULL_HOST_LEGS_TTL_MS = 10 * 60_000
+
+export function runtimeLegCacheKey(executionHostScope: string, args?: AiVaultListArgs): string {
+  // Canonicalize bounded workspace sets so equivalent scopes share a scan.
+  const scopePaths = args?.scopePaths ?? []
+  const bounded = scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT
+  return JSON.stringify({
+    scopePaths: bounded ? [...new Set(scopePaths)].sort() : scopePaths,
+    executionHostScope,
+    includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true,
+    ...(args?.scopeOnly === true ? { scopeOnly: true } : {})
+  })
+}
 
 type CachedHostLeg = {
   dependency?: AiVaultProjectionDependency
