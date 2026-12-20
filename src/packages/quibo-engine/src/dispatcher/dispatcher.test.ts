@@ -127,6 +127,39 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     }
   })
 
+  it('stops a running cloud agent once the budget is used up', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const { start } = context.runner
+    let launched: Awaited<ReturnType<typeof start>> | undefined
+    context.runner.start = async (request) => (launched = await start(request))
+    try {
+      await temp.db.query(`UPDATE machines SET kind = 'cloud' WHERE id = 'host'`)
+      const ticket = await createTicket()
+      await temp.db.query(
+        `INSERT INTO ticket_overrides (ticket_id, runner) VALUES ($1, '{"kind":"cloud-only"}')`,
+        [ticket.id]
+      )
+      await dispatcher.start()
+      await vi.waitFor(() => expect(launched).toBeDefined())
+      await temp.db.query(
+        `INSERT INTO budgets (scope_kind, scope_id, limit_amount) VALUES ('global', NULL, 1)`
+      )
+      await temp.db.query(
+        `INSERT INTO spend (ticket_id, machine_id, amount) VALUES ($1, 'host', 1)`,
+        [ticket.id]
+      )
+      await vi.advanceTimersByTimeAsync(CLAIM_HEARTBEAT_MS)
+      await vi.waitFor(async () => {
+        expect(await context.runner.state(launched!)).toBe('dead')
+      })
+      finishRun({ kind: 'crash', reason: 'stopped', cost: 0 })
+      await reaches(ticket.id, 'needs-owner')
+    } finally {
+      await dispatcher.stop()
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     ['a result', 'done' as const],
     ['an approval wait', 'needs-approval' as const]
@@ -251,4 +284,35 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     await reaches(ticket.id, 'needs-owner')
     expect(started).toBe(0)
   })
+
+  it.each([
+    ['last heard from', NOW],
+    ['that never connected', null]
+  ])(
+    'sends a waiting ticket to the owner 30 minutes after a pinned machine %s',
+    async (_case, lastSeenAt) => {
+      await temp.db.query(
+        `INSERT INTO machines (id, owner_id, name, kind, run_agents, last_seen_at)
+         VALUES ('away', 'owner', 'Away', 'computer', true, $1)`,
+        [lastSeenAt]
+      )
+      await context.workflows.save(owner, {
+        name: 'w',
+        steps: [{ name: 'run', needsApproval: false }],
+        runner: { kind: 'machine', machineId: 'away' },
+        requiredSecrets: []
+      })
+      const ticket = await createTicket('w')
+      const statusAfter = async (elapsedMs: number): Promise<TicketStatus> => {
+        context.clock = { now: () => new Date(NOW.getTime() + elapsedMs) }
+        await dispatcher.start()
+        await dispatcher.stop()
+        return (await context.tickets.get(owner, ticket.id)).status
+      }
+      expect(await statusAfter(0)).toBe('waiting')
+      expect(await statusAfter(30 * 60_000 - 1000)).toBe('waiting')
+      expect(await statusAfter(30 * 60_000)).toBe('needs-owner')
+      expect(started).toBe(0)
+    }
+  )
 })

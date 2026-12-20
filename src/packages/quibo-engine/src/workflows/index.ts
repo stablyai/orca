@@ -9,7 +9,7 @@ import {
   type Workflow,
   type WorkflowService
 } from '../contracts'
-import { decideEligibility, type RunnerCandidate } from './rules'
+import { decideEligibility, DEFAULT_RULE, type RunnerCandidate } from './rules'
 
 const runnerRuleSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('local-only') }),
@@ -27,8 +27,6 @@ const workflowSchema = z.object({
   requiredSecrets: z.array(nameSchema).transform((names) => [...new Set(names)]),
   disabled: z.boolean().optional()
 })
-
-const DEFAULT_RULE: RunnerRule = { kind: 'local-only' }
 
 type WorkflowRow = {
   name: string

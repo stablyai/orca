@@ -8,8 +8,11 @@ import {
   type ClaimService,
   type EngineContext,
   type Id,
+  type Machine,
   type Queryable
 } from '../contracts'
+import { cloudBudgetRefusal } from '../budget'
+import { runnerRuleRefusal } from '../workflows/ticket-runner-rule'
 
 type ClaimRow = {
   ticket_id: string
@@ -81,8 +84,8 @@ export function createClaimService(
         if (disabled.length > 0) {
           throw new EngineError('invalid', `Workflow ${ticket.workflow_name} is disabled`)
         }
-        const [machine] = await tx.query<{ run_agents: boolean }>(
-          'SELECT run_agents FROM machines WHERE id = $1',
+        const [machine] = await tx.query<{ run_agents: boolean; kind: Machine['kind'] }>(
+          'SELECT run_agents, kind FROM machines WHERE id = $1',
           [machineId]
         )
         if (!machine) {
@@ -90,6 +93,12 @@ export function createClaimService(
         }
         if (!machine.run_agents) {
           throw new EngineError('forbidden', '"Run agents" is off on that machine')
+        }
+        const refusal =
+          (await runnerRuleRefusal(tx, ticketId, { id: machineId, kind: machine.kind })) ??
+          (await cloudBudgetRefusal(tx, ticketId, machineId))
+        if (refusal) {
+          throw new EngineError('forbidden', refusal)
         }
         // Locking the claim row makes an in-flight heartbeat visible before judging expiry.
         const [current] = await tx.query<ClaimRow>(

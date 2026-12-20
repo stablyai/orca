@@ -9,6 +9,7 @@ import {
   type Ticket,
   type WorkflowStep
 } from '../contracts'
+import { cloudBudgetRefusal } from '../budget'
 import { setTicketStatusWhileClaimed } from './ticket-status'
 
 export type ClaimedRun = {
@@ -35,6 +36,8 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
   let claimLost = false
   let keepClaim = false
   let session: RunSession | null = null
+  let stepRunning = false
+  let budgetStop: string | null = null
 
   const loseClaim = async () => {
     claimLost = true
@@ -43,7 +46,21 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       await context.runner.stop(session)
     }
   }
+  const budgetRefusal = () => cloudBudgetRefusal(context.db, ticket.id, claim.machineId)
+  // Other tickets spend the same budgets, so a step already running can run out too.
+  const stopIfBudgetUsedUp = async () => {
+    if (!stepRunning || budgetStop) {
+      return
+    }
+    budgetStop = await budgetRefusal()
+    if (budgetStop && session) {
+      await context.runner.stop(session)
+    }
+  }
   const heartbeat = setInterval(() => {
+    stopIfBudgetUsedUp().catch((error: unknown) => {
+      console.error(`[dispatcher] budget check for ticket ${ticket.number} failed`, error)
+    })
     context.claims.heartbeat(actor, claim).catch(async (error: unknown) => {
       if (error instanceof EngineError && error.code === 'claim-lost') {
         await loseClaim()
@@ -72,12 +89,19 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
           return
         }
       }
+      const usedUp = await budgetRefusal()
+      if (usedUp) {
+        await finish('needs-owner', usedUp)
+        return
+      }
       const ours = await finish('running', '')
       run.reportStarted()
       const current = await context.tickets.get(actor, ticket.id)
       if (!ours || current.status !== 'running') {
         return
       }
+      stepRunning = true
+      budgetStop = null
       session = await context.runner.start({
         ticket: current,
         project: run.project,
@@ -85,17 +109,21 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         claimNumber: claim.claimNumber,
         holdsClaim: async () => !claimLost && context.claims.holds(actor, claim)
       })
-      // A claim lost while the agent was launching found no session to stop.
-      if (claimLost) {
+      // A claim or budget lost while the agent was launching found no session to stop.
+      if (claimLost || budgetStop) {
         await context.runner.stop(session)
+        if (budgetStop) {
+          await finish('needs-owner', budgetStop)
+        }
         return
       }
       const outcome = await context.runner.outcome(session)
+      stepRunning = false
       await recordCost(context, run, outcome.cost)
       if (outcome.kind !== 'done') {
         // An unknown agent may still be alive: keep the claim so nothing starts a second one.
         keepClaim = outcome.kind === 'unknown'
-        await finish('needs-owner', outcome.reason)
+        await finish('needs-owner', budgetStop ?? outcome.reason)
         return
       }
       if (outcome.summary && !claimLost) {
