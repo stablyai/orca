@@ -19,6 +19,9 @@ import {
   usePluginPanelsStore
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { useTranslate } from '@/i18n/use-translate'
+import { Button } from '@/components/ui/button'
+import { FACTORY_GLANCE_TAB_KEY } from '@/components/factory-page/quibo-factory-view'
+import { appStoreActions } from '@/store/actions'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 type PluginPanelProps = {
@@ -27,6 +30,8 @@ type PluginPanelProps = {
   visible?: boolean
   /** Asks the host to close this hidden panel; it loads again when next shown. */
   onEvict?: () => void
+  /** 'main' is the center pane, which stays visible with the right sidebar closed. */
+  surface?: 'sidebar' | 'main'
 }
 
 function PluginPanelMessage({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -40,7 +45,8 @@ function PluginPanelMessage({ children }: { children: React.ReactNode }): React.
 function PluginPanel({
   tabKey,
   visible = true,
-  onEvict
+  onEvict,
+  surface = 'sidebar'
 }: PluginPanelProps): React.JSX.Element | null {
   const t = useTranslate()
   const panels = usePluginPanels()
@@ -161,32 +167,46 @@ function PluginPanel({
   }
 
   if (declarative) {
-    return guest && panelFrameKey ? (
-      <PluginDeclarativePanel
-        // A dev save keeps the panel (last good tree, memory atoms) and swaps only its guest.
-        key={guest.dev ? `${tabKey}:dev` : panelFrameKey}
-        tabKey={tabKey}
-        hotReload={guest.dev === true}
-        panelId={panel.id}
-        title={panel.title}
-        guest={guest}
-        frameKey={panelFrameKey}
-        sessionToken={entry.sessionToken}
-        onUnresponsive={markUnresponsive}
-        onGuestGone={remountGone}
-      />
+    const view =
+      guest && panelFrameKey ? (
+        <PluginDeclarativePanel
+          surface={surface}
+          // A dev save keeps the panel (last good tree, memory atoms) and swaps only its guest.
+          key={guest.dev ? `${tabKey}:dev` : panelFrameKey}
+          tabKey={tabKey}
+          hotReload={guest.dev === true}
+          panelId={panel.id}
+          title={panel.title}
+          guest={guest}
+          frameKey={panelFrameKey}
+          sessionToken={entry.sessionToken}
+          onUnresponsive={markUnresponsive}
+          onGuestGone={remountGone}
+        />
+      ) : (
+        <PluginPanelMessage>
+          {isWebClientLocation()
+            ? t(
+                'auto.components.right.sidebar.PluginPanel.needsDesktop',
+                'This panel runs only in the Quibo desktop app.'
+              )
+            : t(
+                'auto.components.right.sidebar.PluginPanel.needsIsolatedFrames',
+                'This panel is not available: it needs isolated plugin frames, which are turned off.'
+              )}
+        </PluginPanelMessage>
+      )
+    return surface === 'sidebar' && tabKey === FACTORY_GLANCE_TAB_KEY ? (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="shrink-0 border-b border-border p-2">
+          <Button size="sm" className="w-full" onClick={appStoreActions.openFactoryPage}>
+            {t('app.factoryPage.open', 'Open Factory')}
+          </Button>
+        </div>
+        {view}
+      </div>
     ) : (
-      <PluginPanelMessage>
-        {isWebClientLocation()
-          ? t(
-              'auto.components.right.sidebar.PluginPanel.needsDesktop',
-              'This panel runs only in the Quibo desktop app.'
-            )
-          : t(
-              'auto.components.right.sidebar.PluginPanel.needsIsolatedFrames',
-              'This panel is not available: it needs isolated plugin frames, which are turned off.'
-            )}
-      </PluginPanelMessage>
+      view
     )
   }
 

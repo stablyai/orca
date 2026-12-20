@@ -1,17 +1,20 @@
-import { appStoreActions } from '@/store/actions'
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Blocks,
   BookOpen,
   CalendarClock,
   Files,
-  Layers,
   List,
   PanelLeftDashed,
   Smartphone
 } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
+import { WorkspacesRailButton } from './WorkspacesRailButton'
+import { useFactoryAvailable } from '../factory-page/use-factory-available'
+import { FactoryRailButton } from './FactoryRailButton'
+import { resolveAppRailActiveItem } from './app-rail-active-item'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-controller'
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
@@ -70,6 +73,8 @@ export function AppRail({
   const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
     decodeRailListState(railListState)
   const settingsActive = useAppStoreKey('activeView', (activeView) => activeView === 'settings')
+  const factoryAvailable = useFactoryAvailable()
+  const factoryActive = useAppStoreKey('activeView', (activeView) => activeView === 'factory')
   const workspaceBoardAvailable = useAppStoreKey('settings', (settings) =>
     isWorkspaceBoardAvailable(settings)
   )
@@ -134,8 +139,12 @@ export function AppRail({
   const revealCurrentShown = workspacesActive && listVisible
   // The board is a drawer off the Workspaces list, so its toggle shows under the same condition.
   const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
-  const fixedExtraSlots =
-    (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
+  const fixedExtraSlots = [
+    activityInbox,
+    factoryAvailable,
+    revealCurrentShown,
+    workspaceBoardShown
+  ].filter(Boolean).length
   const partition = partitionAppRail(
     shownDestinations.length,
     Math.max(0, capacity - fixedExtraSlots)
@@ -147,6 +156,7 @@ export function AppRail({
   const renderedItems: AppRailItemId[] = [
     'workspaces',
     ...(activityInbox ? (['activity'] as const) : []),
+    ...(factoryAvailable ? (['factory'] as const) : []),
     ...railDestinations,
     partition.more ? 'more' : 'customize',
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
@@ -155,17 +165,14 @@ export function AppRail({
   ]
   const shownCurrentDestination =
     currentDestination && shownDestinations.includes(currentDestination) ? currentDestination : null
-  const activeItem: AppRailItemId | null = workspacesActive
-    ? 'workspaces'
-    : activityActive
-      ? 'activity'
-      : shownCurrentDestination
-        ? railDestinations.includes(shownCurrentDestination)
-          ? shownCurrentDestination
-          : 'more'
-        : settingsActive
-          ? 'account'
-          : null
+  const activeItem = resolveAppRailActiveItem(
+    (workspacesActive && 'workspaces') ||
+      (activityActive && 'activity') ||
+      (factoryActive && 'factory'),
+    shownCurrentDestination,
+    railDestinations,
+    settingsActive
+  )
   const [lastFocusedItem, setLastFocusedItem] = useState<AppRailItemId | null>(null)
   const tabStopItem =
     lastFocusedItem && renderedItems.includes(lastFocusedItem)
@@ -234,7 +241,6 @@ export function AppRail({
   const navigationLabel = t('appRail.navigationLabel', 'App navigation')
   // The toolbar inside the landmark gets its own name so screen readers don't hear "App navigation" twice.
   const toolsLabel = t('appRail.toolsLabel', 'App tools')
-  const workspacesLabel = t('appRail.workspaces', 'Workspaces')
   // The list rows' labels and icons, so the rail reads the same.
   const destinationLabel = (id: AppRailDestinationId): string => {
     switch (id) {
@@ -355,29 +361,14 @@ export function AppRail({
         onFocus={handleFocus}
       >
         <div className="flex flex-col items-center gap-3.5">
-          <RailItem tooltip={workspacesLabel}>
-            <AppRailButton
-              itemId="workspaces"
-              icon={
-                <Layers
-                  size={APP_RAIL_ICON_SIZE}
-                  strokeWidth={APP_RAIL_ICON_STROKE_WIDTH}
-                  aria-hidden
-                />
-              }
-              label={workspacesLabel}
-              active={workspacesActive}
-              // Expansion describes only the content actually in the list column.
-              aria-expanded={listShowsWorkspaces ? listVisible : undefined}
-              aria-controls={
-                listShowsWorkspaces && listRegionPresent ? WORKSPACE_LIST_REGION_ID : undefined
-              }
-              tabStop={tabStopItem === 'workspaces'}
-              onClick={() =>
-                navigateFromRail(() => activateListRailItem(useAppStore, 'workspaces'))
-              }
-            />
-          </RailItem>
+          <WorkspacesRailButton
+            active={workspacesActive}
+            listShowsWorkspaces={listShowsWorkspaces}
+            listVisible={listVisible}
+            listRegionPresent={listRegionPresent}
+            tabStop={tabStopItem === 'workspaces'}
+            onClick={() => navigateFromRail(() => activateListRailItem(useAppStore, 'workspaces'))}
+          />
           {activityInbox ? (
             <ActivityRailButton
               active={activityActive}
@@ -389,6 +380,7 @@ export function AppRail({
               onClick={() => navigateFromRail(() => activateListRailItem(useAppStore, 'activity'))}
             />
           ) : null}
+          {factoryAvailable ? <FactoryRailButton tabStop={tabStopItem === 'factory'} /> : null}
           {railDestinations.map((id) => (
             <RailItem key={id} tooltip={destinationLabel(id)}>
               <AppRailButton

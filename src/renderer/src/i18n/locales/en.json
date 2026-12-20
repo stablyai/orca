@@ -410,6 +410,11 @@
       "rootDescription": "The app shell could not finish rendering. Retry to remount it, or relaunch Quibo if the error persists.",
       "webTitle": "Quibo web hit a renderer error.",
       "webDescription": "Retry the web client or reconnect to the paired runtime."
+    },
+    "factoryPage": {
+      "title": "Factory",
+      "close": "Close Factory",
+      "open": "Open Factory"
     }
   },
   "browser": {

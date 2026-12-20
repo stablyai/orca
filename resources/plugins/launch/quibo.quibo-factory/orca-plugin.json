@@ -32,6 +32,13 @@
         "title": "Factory",
         "icon": "layers",
         "ui": "components",
+        "entry": "src/factory-glance-panel.tsx"
+      },
+      {
+        "id": "factory-main",
+        "title": "Factory",
+        "icon": "layers",
+        "ui": "components",
         "entry": "src/factory-panel.tsx"
       }
     ],

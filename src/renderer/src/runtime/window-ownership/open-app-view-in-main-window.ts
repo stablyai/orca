@@ -32,6 +32,9 @@ function applyMainWindowViewRequest(request: OpenInMainWindowRequest): void {
         store.openAutomationsPage()
       }
       return
+    case 'factory':
+      store.openFactoryPage()
+      return
     case 'skills':
       store.openSkillsPage()
       return

@@ -7,6 +7,7 @@ import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { FACTORY_MAIN_TAB_KEY } from '../../factory-page/quibo-factory-view'
 import { getVisibleRightSidebarActivityItems } from './right-sidebar-activity-visibility'
 import {
   builtInTabNames,
@@ -135,7 +136,11 @@ export function useRightSidebarActivityItems({
   )
   const pluginPanels = usePluginPanels()
   const visiblePluginPanels = useMemo(
-    () => (pluginSystemEnabled ? pluginPanels : []),
+    // The Factory tab lives in the center pane, so it gets no sidebar entry.
+    () =>
+      pluginSystemEnabled
+        ? pluginPanels.filter((panel) => panel.tabKey !== FACTORY_MAIN_TAB_KEY)
+        : [],
     [pluginPanels, pluginSystemEnabled]
   )
   const pluginStatusBar = usePluginStatusBarOverrides()
