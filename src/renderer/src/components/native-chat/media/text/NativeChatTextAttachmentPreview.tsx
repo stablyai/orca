@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { saveNativeChatAttachment } from '../files/native-chat-attachment-save'
@@ -7,6 +6,7 @@ import { NativeChatAttachmentPreviewHeader } from '../files/NativeChatAttachment
 import { useNativeChatAttachmentPreviewActions } from '../files/use-native-chat-attachment-preview-actions'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { createAttachmentTextPreviewHook } from '../../../../../../shared/attachment-text/use-attachment-text-preview'
@@ -54,12 +54,16 @@ async function exportTextAttachment({
     if (action === 'copy') {
       const content = await source.copyText()
       source.assertCurrent()
-      await window.api.ui.writeClipboardText(content)
+      // Only clipboard write failures toast here; read and staleness errors stay in the banner.
+      const written = await copyClipboardText({
+        text: content,
+        failureMessage: t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy')
+      })
+      if (!written) {
+        return
+      }
       source.assertCurrent()
       onCopied()
-      toast.success(
-        t('components.native-chat.textAttachmentPreview.copiedContents', 'Copied contents')
-      )
     } else {
       await saveNativeChatAttachment(
         path.split(/[\\/]/).at(-1) || 'attachment.txt',
@@ -181,6 +185,10 @@ export function NativeChatTextAttachmentPreview({
         }}
         className="flex h-[88vh] max-h-[calc(100vh-2rem)] min-h-0 w-[calc(100vw-2rem)] max-w-6xl flex-col overflow-hidden sm:max-w-6xl"
       >
+        <span role="status" className="sr-only">
+          {copied &&
+            t('components.native-chat.textAttachmentPreview.copiedContents', 'Copied contents')}
+        </span>
         <NativeChatAttachmentPreviewHeader
           filePath={text !== undefined ? 'pasted.txt' : path}
           title={name}

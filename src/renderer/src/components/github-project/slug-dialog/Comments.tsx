@@ -192,6 +192,7 @@ export function NewCommentForm({
     <div className="flex flex-col gap-2">
       <textarea
         value={draft}
+        disabled={submitting}
         onChange={(e) => setDraft(e.target.value)}
         aria-label={draftLabel}
         placeholder={draftLabel}

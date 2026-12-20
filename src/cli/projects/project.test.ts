@@ -184,6 +184,50 @@ describe('project setup-update --kind git on a WSL host Windows-drive folder', (
   })
 })
 
+describe('project setup-existing-folder --kind folder for a repo-keyed project', () => {
+  it('forwards a re-run for the folder the project already holds, but refuses a new folder', async () => {
+    const docs = resolve(CWD, 'docs')
+    const client = new RuntimeClient('/mock/orca', undefined, null, null)
+    vi.spyOn(client, 'call').mockImplementation(async (method) => ({
+      id: 'req-1',
+      ok: true,
+      _meta: { runtimeId: 'mock-host' },
+      result:
+        method === 'projectHostSetup.list'
+          ? {
+              setups: [{ projectId: 'repo:docs', hostId: 'local', path: docs, setupState: 'ready' }]
+            }
+          : method === 'project.list'
+            ? { projects: [] }
+            : {}
+    }))
+    const run = (path: string, host = 'local') =>
+      PROJECT_HANDLERS['project setup-existing-folder']!({
+        flags: new Map([
+          ['path', path],
+          ['kind', 'folder'],
+          ['host', host],
+          ['project', 'repo:docs']
+        ]),
+        client,
+        cwd: CWD,
+        json: true
+      })
+
+    await run(docs)
+    expect(sentPath('project setup-existing-folder', client)).toBe(docs)
+    // A paired server lists its own setups as local.
+    vi.mocked(client.call).mockClear()
+    await run(docs, 'runtime:env-1')
+    expect(sentPath('project setup-existing-folder', client)).toBe(docs)
+    vi.mocked(client.call).mockClear()
+    await expect(run(resolve(CWD, 'other'))).rejects.toThrow(
+      'Use the Orca app to link folders across hosts'
+    )
+    expect(sentPath('project setup-existing-folder', client)).toBeUndefined()
+  })
+})
+
 describe('empty --kind', () => {
   it('repo add rejects an empty --kind before calling the runtime', async () => {
     const client = createClient()

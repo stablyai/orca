@@ -16,10 +16,7 @@ import { type BotTurnAudience, botTurnAskerLine, botTurnScope } from './bot-turn
 import { botMessageTypist } from './bot-typed-in-orca'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { BOT_WORK_NOTE_TIMEOUT_MS } from './bot-work-record'
-import {
-  botNeedsYouInChatNote,
-  createBotUnansweredQuestionNote
-} from './bot-unanswered-question-note'
+import { botNeedsYouInChatNote, botUnansweredQuestionNote } from './bot-unanswered-question-note'
 
 export type BotTurnNoteSources = {
   audience: (sessionId: string) => BotTurnAudience
@@ -35,8 +32,6 @@ export type BotTurnNoteSources = {
     scope: BotActiveWorkScope,
     agent: BotAgent | undefined
   ) => Promise<BotActiveWorkSection>
-  /** How many of the chat's turns have ended; rejects when the journal can't say. */
-  endedTurns: (sessionId: string) => Promise<number>
   /** The agent, for who typed a turn's message (`botMessageTypist`). */
   bot: (botId: string) => Pick<Bot, 'shares'> | null
   /** Routes idle items to the chat they belong to; undefined while the chat records can't say. */
@@ -102,7 +97,6 @@ export function joinedTurnSections(
 }
 
 export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
-  const unansweredQuestionNote = createBotUnansweredQuestionNote(sources.endedTurns)
   // A slow or failed read keeps what the chat last got (undefined).
   const activeWorkSlot = (
     botId: string,
@@ -119,6 +113,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       undefined
     )
   const sections: TurnSectionsMemo = new Map()
+  const personTurns = new Map<string, number>()
   const idleSaid = new Map<string, Map<number, string>>()
   const needsYouSaid = new Map<string, string>()
   return {
@@ -143,21 +138,16 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       )
     },
     // Like the recent chats: a failed or stalled read means no note this turn, never a held message.
-    turnNote: async (sessionId, botId, message, clientMessageId) => {
+    turnNote: async (sessionId, botId, message, clientMessageId, recorded) => {
       const audience = sources.audience(sessionId)
       const scope = botTurnScope(audience)
       const agent = sources.agent(botId, sessionId)
       const automationRun = Boolean(message?.automationRun)
-      const [unanswered, work] = await Promise.all([
-        scope.ownerAsks && !automationRun
-          ? withTimeout(
-              unansweredQuestionNote(sessionId).catch(() => null),
-              BOT_WORK_NOTE_TIMEOUT_MS,
-              null
-            )
-          : null,
-        activeWorkSlot(botId, audience, agent)
-      ])
+      const personTurn = Boolean(message && !message.from && !automationRun && !message.command)
+      const unanswered = scope.ownerAsks
+        ? botUnansweredQuestionNote(personTurns, sessionId, personTurn, recorded?.personTurns)
+        : null
+      const work = await activeWorkSlot(botId, audience, agent)
       const needsYou =
         !automationRun && work?.needsYou && scope.ownerAsks
           ? botNeedsYouInChatNote(needsYouSaid, sessionId, work.needsYou)
@@ -171,32 +161,33 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       const items = work?.idle
       const lookItems = clientMessageId && work?.idleLookItems?.length ? work.idleLookItems : null
       let idle: ReturnType<typeof botIdleItemsNote> = null
-      if (!unanswered && !needsYou && !work && !asker) {
+      try {
+        if (work) {
+          // No idle items still routes, so the chat lineages drop what they watched.
+          const candidates = items ?? []
+          const route = sources.routeIdleItems(botId, sessionId, candidates)
+          idle = route
+            ? botIdleItemsNote(idleSaid, sessionId, candidates, route, recorded?.idleItems)
+            : null
+        }
+      } catch {
+        idle = null
+      }
+      const lookFacts =
+        lookItems && clientMessageId && sources.isLookOpening?.(botId, sessionId, clientMessageId)
+          ? lookAroundIdleItemFacts(lookItems, agent)
+          : null
+      if (!unanswered && !needsYou && !idle && !lookFacts && !asker) {
         return null
       }
       return {
-        get text() {
-          try {
-            if (work) {
-              // No idle items still routes, so the chat lineages drop what they watched.
-              const candidates = items ?? []
-              const route = sources.routeIdleItems(botId, sessionId, candidates)
-              idle = route ? botIdleItemsNote(idleSaid, sessionId, candidates, route) : null
-            }
-          } catch {
-            idle = null
-          }
-          const lookFacts =
-            lookItems &&
-            clientMessageId &&
-            sources.isLookOpening?.(botId, sessionId, clientMessageId)
-              ? lookAroundIdleItemFacts(lookItems, agent)
-              : null
-          return [unanswered, needsYou?.text, idle?.text, lookFacts, asker]
-            .filter(Boolean)
-            .join('\n\n')
-        },
+        text: [unanswered?.text, needsYou?.text, idle?.text, lookFacts, asker]
+          .filter(Boolean)
+          .join('\n\n'),
+        ...(idle?.idleKey ? { idleKey: idle.idleKey } : {}),
+        ...(unanswered?.turns ? { turns: unanswered.turns } : {}),
         given: () => {
+          unanswered?.given()
           needsYou?.given()
           idle?.given()
         }

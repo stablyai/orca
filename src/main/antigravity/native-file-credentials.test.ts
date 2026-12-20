@@ -265,14 +265,7 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
       }
       return parsed
     })
-    const service = new AntigravityAccountService(
-      stored.store,
-      backend,
-      () => 1,
-      async () => {
-        throw new Error('offline')
-      }
-    )
+    const service = new AntigravityAccountService(stored.store, backend, () => 1)
     const switched = vi.fn()
 
     const error = await service.selectAccount('chosen', switched).catch((reason: unknown) => reason)
@@ -305,14 +298,7 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
       }
       return parseAntigravityNativeCredential(contents)
     })
-    const service = new AntigravityAccountService(
-      stored.store,
-      backend,
-      () => 1,
-      async () => {
-        throw new Error('offline')
-      }
-    )
+    const service = new AntigravityAccountService(stored.store, backend, () => 1)
     const switched = vi.fn()
 
     const error = await service.selectAccount('chosen', switched).catch((reason: unknown) => reason)

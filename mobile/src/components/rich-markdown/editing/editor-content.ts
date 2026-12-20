@@ -1,5 +1,5 @@
 import { blockMarkdown } from '../serialization/html-block-markdown'
-import { isBareUrl } from '../serialization/html-emphasis-delimiter'
+import { bareUrlLink, isBareUrl } from '../serialization/html-emphasis-delimiter'
 import { escapeLiteralHtml } from '../serialization/markdown-escaping'
 import { markdownToHtml } from '../serialization/markdown-to-html'
 import {
@@ -13,7 +13,10 @@ import {
   extractFrontMatter,
   prependFrontMatter
 } from '../../../../../src/shared/markdown/markdown-front-matter'
-import { withoutByteOrderMark } from '../../../../../src/shared/text/byte-order-mark'
+import {
+  splitByteOrderMark,
+  withByteOrderMarkOf
+} from '../../../../../src/shared/text/byte-order-mark'
 
 const LEADING_BLANK_LINES = /^(?:[ \t]*\r?\n)*/
 const FRONT_MATTER_ATTRIBUTE = 'data-front-matter'
@@ -65,7 +68,7 @@ function syncBareUrlLinks(scope: RichMarkdownEditorScope) {
       if (!isBareUrl(link)) {
         return
       }
-      const url = (link.textContent ?? '').replace(/\u00a0/g, ' ')
+      const url = bareUrlLink(link)
       if (link.getAttribute('href') !== url) {
         link.setAttribute('href', url)
         link.setAttribute(BARE_URL_LINK_ATTRIBUTE, url)
@@ -84,10 +87,11 @@ export function emitChange(scope: RichMarkdownEditorScope) {
   showWorkspaceImages(scope)
   const pendingGeneration = scope.documentGeneration
   const body = currentMarkdown(scope)
-  scope.lastMarkdown = prependFrontMatter(
+  const markdown = prependFrontMatter(
     scope.frontMatter,
     body ? `${body}${scope.trailingNewline ? '\n' : ''}` : ''
   )
+  scope.lastMarkdown = withByteOrderMarkOf(scope.bom, markdown)
   post(scope, { type: 'change', markdown: scope.lastMarkdown, generation: pendingGeneration })
 }
 
@@ -99,12 +103,12 @@ export function setMarkdown(scope: RichMarkdownEditorScope, markdown: string, ge
   scope.savedSelectionRange = null
   scope.selectionDroppedOnBlur = false
   scope.lastMarkdown = String(markdown || '')
+  const { bom, text } = splitByteOrderMark(scope.lastMarkdown)
+  scope.bom = bom
   scope.trailingNewline = scope.lastMarkdown.endsWith('\n')
   // Why: the surface drops blank blocks, so the blank lines after the front matter stay with it.
-  const body =
-    extractFrontMatter(scope.lastMarkdown)?.body.replace(LEADING_BLANK_LINES, '') ??
-    scope.lastMarkdown
-  scope.frontMatter = scope.lastMarkdown.slice(0, scope.lastMarkdown.length - body.length)
+  const body = extractFrontMatter(text)?.body.replace(LEADING_BLANK_LINES, '') ?? text
+  scope.frontMatter = text.slice(0, text.length - body.length)
   scope.workspaceImageSources.clear()
   editorElement(scope).innerHTML = frontMatterHtml(scope.frontMatter) + markdownToHtml(scope, body)
   syncTaskCheckboxes(scope)
@@ -117,7 +121,7 @@ function frontMatterHtml(frontMatter: string): string {
   if (!frontMatter) {
     return ''
   }
-  const text = escapeLiteralHtml(withoutByteOrderMark(frontMatter).trimEnd())
+  const text = escapeLiteralHtml(frontMatter.trimEnd())
   return `<pre ${FRONT_MATTER_ATTRIBUTE} contenteditable="false"><code>${text}</code></pre>`
 }
 

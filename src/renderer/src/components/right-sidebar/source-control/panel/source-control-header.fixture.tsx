@@ -169,11 +169,8 @@ function Panel(scenario: Scenario) {
               blocker={null}
               context={{ target: { kind: 'local' }, worktreeId: 'w', worktreePath: '/w' }}
               repoId="repo"
-              hostId="local"
               hostLabel="This Mac"
               workspaceLabel="settings-panel"
-              workspaces={new Map()}
-              onOpenWorkspace={() => {}}
               onSwitched={() => {}}
             />
           ) : undefined

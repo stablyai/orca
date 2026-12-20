@@ -37,10 +37,9 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from './antigravity-transcript-import'
-import { reconcileAntigravityTranscriptHistory } from './antigravity-transcript-reconcile'
+import { forgetReconcileCacheEntry } from './antigravity-transcript-reconcile-cache'
 import { ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED } from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
 import { deliverAntigravityInstructions } from '../acp/launch/acp-instructions'
 import { antigravityOrcaHostSessionMeta } from './antigravity-orca-host-prompt'
 import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environment'
@@ -112,10 +111,9 @@ function scrubAgyHostEnvironment(
 // method via ACP `authenticate`, which agy persists, so a Google chat clears it before launch.
 const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   agent: 'antigravity',
-  command: ACP_CHAT_COMMAND_IGNORING_TERMINAL.antigravity.command,
-  ignoreAgentCommandSetting: true,
+  command: 'agy',
   args: ({ fullAccess, additionalDirs = [] }) => [
-    ...ACP_CHAT_COMMAND_IGNORING_TERMINAL.antigravity.args,
+    'acp',
     ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : []),
     ...additionalDirs.flatMap((dir) => ['--add-dir', dir])
   ],
@@ -151,7 +149,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       if (signedIn) {
         noteAntigravityAgySignedIn(launch)
       } else {
-        clearAntigravityAgySignedInProof()
+        clearAntigravityAgySignedInProof(launch)
       }
     }
   },
@@ -171,14 +169,14 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     },
     // An agy still on a previous account may have written its login back over the selected one
     // (#50100); API-key and Agent Platform overrides verify their credentials without touching it.
-    prepare: async (env, config, _assertCurrent, purpose, envToDelete) => {
+    prepare: async (env, config, _assertCurrent, purpose, envToDelete, invocation) => {
       if (savedChatAuthOverridesAgyHost(config)) {
         return prepareAntigravityOverrideAuth(env, config, purpose)
       }
       if (purpose !== 'listing') {
         await clearStaleAgyOverrideAuthState(env, config, envToDelete)
       }
-      return restoreSelectedAntigravityAccount(env, envToDelete)
+      return restoreSelectedAntigravityAccount(env, envToDelete, invocation)
     }
   },
   minimumVersions: [ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION],
@@ -186,6 +184,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     ...(process.platform === 'win32'
       ? windowsLocalAppDataBinDirectories(env, homePath, 'agy')
       : []),
+    join(homePath, '.gemini', 'bin'),
     join(homePath, '.local', 'bin')
   ],
   // agy has no full-access mode; its flag skips most checks and Orca answers the rest in full access.
@@ -207,7 +206,11 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   directBridgedMcp: true,
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
   compaction: true,
-  reconcileAtRestHistory: reconcileAntigravityTranscriptHistory,
+  reconcileAtRestHistory: async (input) =>
+    (await import('./antigravity-transcript-reconcile')).reconcileAntigravityTranscriptHistory(
+      input
+    ),
+  forgetAtRestHistory: forgetReconcileCacheEntry,
   transcriptImport: ANTIGRAVITY_TRANSCRIPT_IMPORT,
   observeChildSessions: observeAntigravityChildSessions,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,
@@ -254,7 +257,7 @@ const ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC: AcpLaunchSpec = {
       if (signedIn) {
         noteAntigravityAgySignedIn(launch)
       } else {
-        clearAntigravityAgySignedInProof()
+        clearAntigravityAgySignedInProof(launch)
       }
     }
   },

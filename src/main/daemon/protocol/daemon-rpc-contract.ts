@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { HostedProviderRequest } from './daemon-provider-process-protocol'
 import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
 import type { ToolRelayFrontRequest } from './daemon-tool-relay-front-protocol'
@@ -43,6 +44,7 @@ export type CreateOrAttachRequest = {
     sessionId: string
     cols: number
     rows: number
+    cell?: PtyCellSize
     cwd?: string
     env?: Record<string, string>
     envToDelete?: string[]
@@ -100,6 +102,7 @@ export type ResizeRequest = {
     sessionId: string
     cols: number
     rows: number
+    cell?: PtyCellSize
   }
 }
 

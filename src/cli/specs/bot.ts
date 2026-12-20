@@ -6,6 +6,7 @@ import {
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
+import { BOT_LOOK_AROUND_SET_SPEC } from './bot-look-around-set'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
 
@@ -55,12 +56,16 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary: 'Set the model or reasoning effort an existing bot uses',
-    usage: 'orca bot set --bot <name> [--model <id>] [--effort <level>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
+    summary:
+      'Set an existing bot’s default agent, model, or reasoning effort for future chats and automations',
+    usage:
+      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'agent', 'model', 'effort'],
     notes: [
-      'Pass --model, --effort or both. A choice you leave out keeps its current value.',
-      'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
+      'Pass --agent, --model, --effort, or a combination. A choice you leave out keeps its current value unless --agent switches to another agent (which clears the old agent’s model and options) or --model switches to a model that does not support the saved effort (which clears that effort).',
+      'Pass --model default to reset the saved model and options back to defaults (applying any --effort passed in the same call), or --effort default to clear only the saved effort.',
+      'The bot’s host validates the target agent, model, and effort before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',
+      'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.'
     ]
   },
   {
@@ -149,7 +154,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'For a progress note, a question or line notes before your final message, which Orca posts there for you. Anywhere else, use `gh`, `orca linear` or `orca slack`.',
       'On a pull request, each --note posts as an inline review note (up to 30) with --text as the review, and your final message is then not posted; elsewhere notes follow the text as path:line lines.',
-      `--file attaches a file (up to ${CONNECTOR_REPLY_MAX_FILES} files, each up to what Slack takes) in the Slack thread that woke you. Repeat it to send several, and put their words in the same call's --text: they post together as one message. GitHub and Linear take no files: link to it instead.`,
+      `--file attaches a file (up to ${CONNECTOR_REPLY_MAX_FILES} files, within the service's limit) in the Slack or Feishu / Lark chat that woke you. Repeat it to send several, with optional --text in the same call. Services that take no files refuse --file without posting.`,
       `--choice puts a button under your --text in the Slack thread that woke you (up to ${CONNECTOR_REPLY_MAX_CHOICES}, each up to ${CONNECTOR_REPLY_CHOICE_MAX_CHARS} characters). Repeat it for each option. When someone who can ask you presses one, it comes back to you as their next message in the thread, with the label as its text; the first press is the answer and the buttons close. GitHub and Linear take no buttons.`,
       '--card-file <path|-> posts a JSON card (fields, table, charts, image, links) alone in the Slack thread that woke you; - reads stdin. GitHub and Linear take no cards: reply with --text.',
       'In a Slack thread, Orca manages the reactions on the message that woke you, so never add 👀 or ✅ yourself. Use `--react` only when a reaction such as 👍 is your whole response, and then make your final message only NO_REPLY.',
@@ -268,35 +273,5 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'Run it from the conversation, only when its owner says to forget the work or start fresh.'
     ]
   },
-  {
-    path: ['bot', 'look-around', 'set'],
-    hidden: true,
-    summary: 'Change what a bot looks for, how often, or turn Look around on or off',
-    usage:
-      'orca bot look-around set [--bot <name>] [--on|--off] [--every every-4h|every-2h|twice-daily|mornings|custom] [--interval <30m|1h|2h|…>] [--from <HH:MM>] [--to <HH:MM>] [--tz <IANA zone>] [--weekdays-only|--every-day] [--focus <text>] [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'bot',
-      'on',
-      'off',
-      'every',
-      'interval',
-      'from',
-      'to',
-      'tz',
-      'weekdays-only',
-      'every-day',
-      'focus'
-    ],
-    booleanFlags: ['on', 'off', 'weekdays-only', 'every-day'],
-    // Global --focus is a boolean; here it takes text, so `--focus "a b"` and `--focus ""` work.
-    valueFlags: ['focus'],
-    notes: [
-      'Run from a bot’s chat it changes that bot; the chat shows what changed.',
-      '--focus "" clears it, so the bot looks for anything waiting on its owner.',
-      '--every custom looks every --interval (30m to 12h, e.g. 30m, 90m, 2h; default 1h) from --from to --to (24-hour times, default 09:00 and 18:00), same day. --to must be after --from. --interval, --from and --to change only what they name.',
-      '--tz is the IANA zone the hours are read in, e.g. Asia/Shanghai. Pass the owner’s zone: this chat runs on the bot’s host, whose clock may differ from theirs. Without it the zone already saved stays; a setting saved without one reads the host’s clock.',
-      'The presets keep their hours: every-4h and every-2h look 8 AM to 8 PM, twice-daily at 8 AM and 1 PM, mornings at 8 AM.'
-    ]
-  }
+  BOT_LOOK_AROUND_SET_SPEC
 ]
