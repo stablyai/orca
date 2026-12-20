@@ -1,9 +1,9 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 
-const MAX_FILE_BYTES = 256 * 1024
+export const MAX_FILE_BYTES = 256 * 1024
 const MAX_MATCHES = 200
-const SECRET_FILE =
+export const SECRET_FILE =
   /^(?:\.env.*|settings\.local\.json|workspace\.local\.json|\.npmrc|\.netrc|id_(?:rsa|dsa|ecdsa|ed25519).*|.*\.(?:pem|key|p12|pfx|keystore|jks))$/i
 
 /** Injected so a remote project can be read on its own host. */
@@ -28,7 +28,7 @@ export type ProjectFile =
   | { path: string; content: string; problem?: never }
   | { path: string; problem: string; content?: never }
 
-function isInside(root: string, path: string): boolean {
+export function isInside(root: string, path: string): boolean {
   const rest = relative(root, path)
   return rest !== '' && rest !== '..' && !rest.startsWith(`..${sep}`) && !isAbsolute(rest)
 }
@@ -76,12 +76,11 @@ async function expand(fs: ProjectFileSystem, root: string, pattern: string): Pro
   return found
 }
 
-export async function readProjectFiles(
+export async function matchProjectPaths(
   fs: ProjectFileSystem,
   root: string,
-  patterns: readonly string[],
-  extensions: readonly string[]
-): Promise<ProjectFile[]> {
+  patterns: readonly string[]
+): Promise<string[]> {
   const realRoot = await fs.realPath(root)
   const paths = new Set<string>()
   for (const pattern of patterns) {
@@ -89,8 +88,18 @@ export async function readProjectFiles(
       paths.add(path)
     }
   }
+  return [...paths].slice(0, MAX_MATCHES)
+}
+
+export async function readProjectFiles(
+  fs: ProjectFileSystem,
+  root: string,
+  patterns: readonly string[],
+  extensions: readonly string[]
+): Promise<ProjectFile[]> {
+  const realRoot = await fs.realPath(root)
   const files: ProjectFile[] = []
-  for (const path of [...paths].slice(0, MAX_MATCHES)) {
+  for (const path of await matchProjectPaths(fs, realRoot, patterns)) {
     let target: string
     try {
       target = await fs.realPath(join(realRoot, path))

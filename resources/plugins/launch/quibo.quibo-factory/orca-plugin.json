@@ -69,6 +69,13 @@
         "ui": "components"
       },
       {
+        "id": "workflows",
+        "title": "Workflows",
+        "icon": "activity",
+        "entry": "src/workflows-panel.tsx",
+        "ui": "components"
+      },
+      {
         "id": "panels",
         "title": "Panels",
         "icon": "blocks",
