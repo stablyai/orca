@@ -23480,6 +23480,7 @@
         "filesLoadFailed": "Couldn't load files",
         "attach": "Attach file",
         "screenshot": "Capture screen region",
+        "screenshotRemote": "Capture screen region (uploads to remote chat before Send)",
         "screenshotCapturing": "Capturing screenshot…",
         "screenshotPermissionDenied": "Screen Recording permission is off. Allow Orca in System Settings > Privacy & Security > Screen Recording, restart Orca, then try again.",
         "screenshotFailed": "Screenshot failed. Try again.",
