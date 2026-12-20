@@ -3386,7 +3386,7 @@
           "startup": "啟動"
         },
         "bundledCopy": "使用內建的原生 Bun AOT 執行環境執行背景輔助程式，加快啟動並減少記憶體用量。重新啟動後生效。關閉可切回 Electron。",
-        "killSwitched": "依遠端安全政策，已暫停使用 Bun AOT。Orca 會改用標準 Electron 執行環境。",
+        "killSwitched": "依遠端安全政策，已暫時停止使用 Bun AOT。Orca 會改用標準 Electron 執行環境。",
         "disabledAfterFailure": "背景輔助程式啟動失敗，已在此版本中自動暫停使用 Bun AOT。請重新開啟此設定再試一次。",
         "stayOnStandard": "繼續使用標準執行環境"
       },
