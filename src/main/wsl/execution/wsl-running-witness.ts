@@ -63,3 +63,14 @@ export function endWslRunningWitnessDemand(distro: string): void {
     listener()
   }
 }
+
+/**
+ * Before trusting a live wsl.exe as proof the distro runs: a stalled main thread (a long sync task,
+ * a breakpoint) leaves the exit of one a terminate killed queued. Two turns: one can fall short
+ * from a poll-phase callback.
+ */
+export async function settleQueuedWslExits(): Promise<void> {
+  for (let turn = 0; turn < 2; turn += 1) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+}

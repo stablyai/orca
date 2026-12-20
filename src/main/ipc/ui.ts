@@ -30,6 +30,11 @@ import {
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
+import {
+  onCommittedStoreTrustedOrcaHooks,
+  updateStoreUIWithHookTrust,
+  withCommittedStoreTrustedOrcaHooks
+} from '../runtime/client/mutate-trusted-orca-hooks'
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
 
 const UI_JIRA_FILTER_IPC_CHANNELS = [
@@ -68,9 +73,10 @@ export function registerUIHandlers(
   options?: { windowUIStore?: SecondaryWindowUIStore }
 ): void {
   const windowUIStore = options?.windowUIStore ?? appWindowList.ui
-  let lastBroadcastUI: PersistedUIState = store.getUI()
+  let lastBroadcastUI: PersistedUIState = withCommittedStoreTrustedOrcaHooks(store, store.getUI())
 
-  store.onUIChanged((ui) => {
+  const broadcastUI = (rawUI: PersistedUIState): void => {
+    const ui = withCommittedStoreTrustedOrcaHooks(store, rawUI)
     const previousUI = lastBroadcastUI
     lastBroadcastUI = ui
     sendToMainWindow('ui:stateChanged', ui)
@@ -94,14 +100,16 @@ export function registerUIHandlers(
         // Ignore send to a closing secondary window.
       }
     }
-  })
+  }
+  store.onUIChanged(broadcastUI)
+  onCommittedStoreTrustedOrcaHooks(store, broadcastUI)
 
   registerLazyIpcHandleGroup(UI_JIRA_FILTER_IPC_CHANNELS, async (ipc) => {
     const { registerUiJiraFilterHandlers } = await import('./ui-jira-filters-ipc')
     registerUiJiraFilterHandlers(store, ipc)
   })
   ipcMain.handle('ui:get', (event) => {
-    const sharedUI = store.getUI()
+    const sharedUI = withCommittedStoreTrustedOrcaHooks(store, store.getUI())
     const senderWindow = windowOfSender(event.sender)
     if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
       const windowUI = windowUIStore.seed(
@@ -139,11 +147,19 @@ export function registerUIHandlers(
           }
         }
         if (Object.keys(shared).length > 0) {
-          store.updateUI(shared)
+          if (shared.trustedOrcaHooks !== undefined) {
+            await updateStoreUIWithHookTrust(store, shared)
+          } else {
+            store.updateUI(shared)
+          }
         }
         return
       }
-      store.updateUI(args)
+      if (args.trustedOrcaHooks !== undefined) {
+        await updateStoreUIWithHookTrust(store, args)
+      } else {
+        store.updateUI(args)
+      }
       if (args.appRailIntroSeen === true) {
         await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       }

@@ -1,3 +1,4 @@
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import React, { useState } from 'react'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { Trash2, Users } from 'lucide-react'
@@ -16,9 +17,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from './BotAvatar'
 import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActivityLine'
-import type { BotRowLine } from './bot-row-activity-line'
+import { selectBotGroupRowLine, type BotRowLine } from './bot-row-activity-line'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
-import { botGroupRowLine } from '../../../../shared/bots/bot-sidebar-entries'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { BotRowWindowMenuItems } from './BotRowContextMenu'
 import { botErrorMessage, botErrorText } from './bot-presentation'
@@ -79,10 +79,11 @@ export function BotGroupRow({
   const line: BotRowLine = {
     kind: 'activity',
     place: null,
-    ...botGroupRowLine(group, members, t('bots.groups.you', 'You'))
+    ...selectBotGroupRowLine(group, members, t('bots.groups.you', 'You'))
   }
   return (
     <BotSidebarRow
+      entryKey={botSidebarEntryKey(group)}
       avatar={
         <BotGroupFaces faces={botGroupFaces(members, botRefKey)} className="size-8" slot={32} />
       }

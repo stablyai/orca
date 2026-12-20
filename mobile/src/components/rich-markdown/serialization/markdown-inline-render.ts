@@ -103,17 +103,11 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
   const bracketCursor: SearchCursor = [-2, text.length]
   const closeParenFor = createParenCloseLookup(text)
   let output = ''
-  let lineId = 0
   let underscoreId = 0
   let lastWasBreak = false
   let lastIndex = 0
 
   const getCodeSpans = () => (codeSpans ??= createRawMarkdownCodeSpanScanner(text))
-  const trackBreak = (s: string) => {
-    if (stream?.open() && s.includes('\n')) {
-      lineId++
-    }
-  }
   const appendChunk = (chunk: string) => {
     if (!chunk) {
       return
@@ -124,18 +118,14 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
     if (index <= lastIndex) {
       return
     }
-    const plain = text.slice(lastIndex, index)
-    trackBreak(plain)
-    appendChunk(escapeHtml(plain))
+    appendChunk(escapeHtml(text.slice(lastIndex, index)))
     lastWasBreak = false
   }
 
   const emitBracket = (start: number, res: [number, number, boolean], build: () => string) => {
     flushPlainUpTo(start)
     const nextPos = res[1] + 1
-    const raw = text.slice(start, nextPos)
-    trackBreak(raw)
-    appendChunk(res[2] ? build() : escapeHtml(raw))
+    appendChunk(res[2] ? build() : escapeHtml(text.slice(start, nextPos)))
     lastWasBreak = false
     pattern.lastIndex = lastIndex = nextPos
   }
@@ -164,9 +154,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         continue
       }
       flushPlainUpTo(start)
-      const rawCode = text.slice(end, spanEnd - token.length)
-      trackBreak(rawCode)
-      appendChunk(formatCodeSpan(rawCode))
+      appendChunk(formatCodeSpan(text.slice(end, spanEnd - token.length)))
       lastWasBreak = false
       pattern.lastIndex = lastIndex = spanEnd
     } else if (code0 === 33 /* ! */) {
@@ -201,7 +189,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       const urlEnd = scanUrl(
         text,
         end,
-        stream?.open() ? (ch, s, e) => stream!.url(ch, s, e, lineId, underscoreId) : null
+        stream?.open() ? (ch, s, e) => stream!.url(ch, s, e, underscoreId) : null
       )
       const rawUrl = text.slice(start, urlEnd)
       if (!insideLink && urlEnd > end) {
@@ -237,7 +225,6 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         const inner = next?.[0] === token ? text.slice(end, next.index) : null
         if (
           inner !== null &&
-          (token.length === 2 || !inner.includes('\n')) &&
           flanking(text, next!.index, pattern.lastIndex, ch, allowLineBreaks, false) === 2 &&
           (ch === '*' ||
             (isSpaceAt(text, start, true, effectiveBreakBefore) &&
@@ -258,7 +245,6 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         end,
         (flank & 1) !== 0,
         (flank & 2) !== 0,
-        lineId,
         underscoreId
       )
       if (flushed) {
