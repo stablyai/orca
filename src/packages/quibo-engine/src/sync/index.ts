@@ -1,7 +1,7 @@
 import { EngineError, type Database } from '../contracts'
 export { createCentralMemberService } from './central-members'
 import { centralOrg, linkedOrg, refuseOtherOrg, requireSameSchema } from './link'
-import { pull } from './pull'
+import { pull, pullRunAgents } from './pull'
 import { push, type SyncConflict } from './push'
 
 export { createCentralClaimService } from './central-claims'
@@ -32,7 +32,9 @@ async function syncOnce(local: Database, central: Database): Promise<SyncResult>
     refuseOtherOrg()
   }
   const sent = await push(local, central)
-  return { ...sent, pulled: await pull(local, central) }
+  const pulled = await pull(local, central)
+  await pullRunAgents(local, central)
+  return { ...sent, pulled }
 }
 
 const SYNC_INTERVAL_MS = 5000
