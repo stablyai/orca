@@ -10,14 +10,15 @@ import {
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
-import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
 
 const PINNED_DIR_FLAGS =
   constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0)
 
+const errorCode = (error: unknown) =>
+  error instanceof Error && 'code' in error ? error.code : undefined
 const isMissingCode = (error: unknown): boolean => {
-  const code = error instanceof Error && 'code' in error ? error.code : undefined
+  const code = errorCode(error)
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
@@ -31,8 +32,7 @@ function assertInsideRealRoot(realRoot: string, realTarget: string, label: strin
 async function assertDirectoryUnchanged(
   realHome: string,
   segments: readonly string[],
-  expectedDev: number,
-  expectedIno: number
+  expected: { dev: number; ino: number }
 ): Promise<void> {
   let current = realHome
   for (const segment of segments) {
@@ -46,17 +46,23 @@ async function assertDirectoryUnchanged(
     current = resolved
   }
   const finalStats = await lstat(current)
-  if (finalStats.dev !== expectedDev || finalStats.ino !== expectedIno) {
+  if (finalStats.dev !== expected.dev || finalStats.ino !== expected.ino) {
     throw new Error(`Directory identity changed during operation: ${current}`)
   }
 }
 
+type PinOptions = {
+  create: boolean
+  unlinkLeadingSymlink?: boolean
+  rejectLinks?: boolean
+  verifyHome?: (path: string) => Promise<void>
+}
 /** Opens and pins `segments` under `home` without traversing symlinks. On Linux each step walks
  *  through `/proc/self/fd/<fd>` so concurrent symlink swaps cannot redirect writes or unlinks. */
 export async function openPinnedSubdirectory(
   home: string,
   segments: readonly string[],
-  options: { create: boolean; unlinkLeadingSymlink?: boolean; rejectLinks?: boolean }
+  options: PinOptions
 ): Promise<{
   dirPath: string
   assertStillContained: () => Promise<void>
@@ -64,15 +70,16 @@ export async function openPinnedSubdirectory(
 } | null> {
   const realHome = await realpath(home)
   if (process.platform === 'linux') {
-    let currentHandle: FileHandle = await open(realHome, constants.O_RDONLY | constants.O_DIRECTORY)
+    let currentHandle = await open(realHome, PINNED_DIR_FLAGS)
     try {
+      await options.verifyHome?.(`/proc/self/fd/${currentHandle.fd}`)
       for (const segment of segments) {
         const stepPath = join(`/proc/self/fd/${currentHandle.fd}`, segment)
         let nextHandle: FileHandle | null = null
         try {
           nextHandle = await open(stepPath, PINNED_DIR_FLAGS)
         } catch (error: unknown) {
-          const code = error instanceof Error && 'code' in error ? error.code : undefined
+          const code = errorCode(error)
           const isSymlink =
             code === 'ELOOP' ||
             (code === 'ENOTDIR' && (await lstat(stepPath).catch(() => null))?.isSymbolicLink())
@@ -94,9 +101,7 @@ export async function openPinnedSubdirectory(
               return null
             }
             await mkdir(stepPath, { mode: 0o700 }).catch((mkdirError: unknown) => {
-              const mkdirCode =
-                mkdirError instanceof Error && 'code' in mkdirError ? mkdirError.code : undefined
-              if (mkdirCode !== 'EEXIST') {
+              if (errorCode(mkdirError) !== 'EEXIST') {
                 throw mkdirError
               }
             })
@@ -120,6 +125,7 @@ export async function openPinnedSubdirectory(
     }
   }
 
+  await options.verifyHome?.(realHome)
   let currentPath = realHome
   for (const segment of segments) {
     const stepPath = join(currentPath, segment)
@@ -156,8 +162,10 @@ export async function openPinnedSubdirectory(
   const pinnedStats = await lstat(currentPath)
   return {
     dirPath: currentPath,
-    assertStillContained: () =>
-      assertDirectoryUnchanged(realHome, segments, pinnedStats.dev, pinnedStats.ino),
+    assertStillContained: async () => {
+      await options.verifyHome?.(realHome)
+      await assertDirectoryUnchanged(realHome, segments, pinnedStats)
+    },
     close: async () => undefined
   }
 }
@@ -294,23 +302,4 @@ export async function syncBoundedUserFile(
     return false
   }
   return writeBoundedUserBytes(home, subDir, fileName, content, assertCurrent)
-}
-
-/** Clears stale `acp-auth-state.json` inside `<home>/<appDataDir>/cache` without traversing symlinks. */
-export async function clearContainedStaleOverrideAuthState(
-  home: string,
-  appDataDir: string
-): Promise<void> {
-  const pinnedCache = await openPinnedSubdirectory(home, [appDataDir, 'cache'], {
-    create: false
-  }).catch(() => null)
-  if (!pinnedCache) {
-    return
-  }
-  try {
-    await pinnedCache.assertStillContained()
-    await clearStaleAgyOverrideAuthStateAt(join(pinnedCache.dirPath, 'acp-auth-state.json'))
-  } finally {
-    await pinnedCache.close()
-  }
 }

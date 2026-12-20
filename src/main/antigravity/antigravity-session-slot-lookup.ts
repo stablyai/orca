@@ -1,6 +1,8 @@
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
+import { selectedAgyProfile } from './profiles/agy-profile-launch'
 import * as profiles from './profiles/antigravity-profile-paths'
 import * as fs from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { win32, basename, dirname, join, resolve } from 'node:path'
 import { normalizeRuntimePathForComparison as normPath } from '../../shared/file-access/cross-platform-path'
 import * as agyPaths from '../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -80,9 +82,9 @@ export function antigravitySessionSlotRoots(
   if (plat !== 'win32' || !home) {
     return [primary]
   }
-  const geminiDir = join(home, '.gemini')
-  const fallback = join(geminiDir, 'sessions')
-  return isAbsolute(relative(resolve(geminiDir), resolve(primary))) &&
+  const geminiDir = win32.join(home, '.gemini')
+  const fallback = win32.join(geminiDir, 'sessions')
+  return win32.isAbsolute(win32.relative(geminiDir, primary)) &&
     lockKey(fallback) !== lockKey(primary)
     ? [primary, fallback]
     : [primary]
@@ -176,7 +178,14 @@ export async function prepareAntigravitySlotResumeForTerminal(
     return false
   }
   const external = join(userHome, '.gemini', 'antigravity-cli')
-  const profile = input.profileDir
+  const profile =
+    input.profileDir ??
+    (agyProfileRoutingEnabled()
+      ? (await selectedAgyProfile(dataDirectory, userHome))?.profileDir
+      : undefined)
+  if (agyProfileRoutingEnabled() && !profile) {
+    return false
+  }
   if (
     profile &&
     (await profiles.requireAntigravityProfile(dataDirectory, basename(profile), userHome)) !==

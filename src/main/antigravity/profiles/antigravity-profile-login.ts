@@ -1,3 +1,4 @@
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { withProfileLock, withCredentialLock } from './antigravity-profile-lock'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { createHash, randomUUID } from 'node:crypto'
@@ -210,6 +211,12 @@ export function runProfileLogin(
           throw error
         }
         await rm(pending)
+        if (agyProfileRoutingEnabled()) {
+          const hooks = await import('./agy-profile-hooks.js')
+          await hooks.profileHooksAfterLogin(userDataDir, target).catch((error: unknown) => {
+            console.warn('[antigravity] Could not reconcile profile hooks:', error)
+          })
+        }
         return null
       }
       return await withProfileLock(dirname(target), target, () =>

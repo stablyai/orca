@@ -1,3 +1,4 @@
+import { isSystemStore, prepareDefaultStore } from './antigravity-default-store'
 // Per-chat `--app-data-dir` slots for `agy acp`: isolated conversation stores with shared auth,
 // settings, plugin data, MCP credentials and installation identity, plus recoverable lazy migration
 // from canonical stores.
@@ -204,6 +205,10 @@ export async function prepareAntigravitySessionStore(input: {
   const plat = input.platform ?? process.platform
   const { geminiDir, resumeNativeId, assertCurrent } = input
   const { slotDir } = resolveAntigravitySessionSlot(input.dataDirectory, input.sessionId, geminiDir)
+  if (isSystemStore(input)) {
+    const prepare = () => prepareDefaultStore(input, slotDir)
+    return input.forkSlotReserved ? prepare() : withAntigravitySlotTurn(slotDir, prepare)
+  }
   const isOwnedElsewhere =
     input.isConversationOwnedByOtherChat ??
     ((id: string) =>

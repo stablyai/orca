@@ -1,3 +1,4 @@
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { chmod, copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { copyPath } from '../../shared/copy-path'
@@ -119,7 +120,10 @@ export async function agyDiscoveryHomeArgs(
   await mkdir(join(home, 'config'), { mode: 0o700 })
   if (sourceHome) {
     const from = join(sourceHome, appData)
-    for (const path of [join('config', 'skills'), 'skills', join(appData, 'skills')]) {
+    const skills = agyProfileRoutingEnabled()
+      ? []
+      : [join('config', 'skills'), 'skills', join(appData, 'skills')]
+    for (const path of skills) {
       const directory = join(sourceHome, path)
       try {
         if ((await stat(directory)).isDirectory()) {
@@ -158,7 +162,12 @@ export async function agyDiscoveryHomeArgs(
         .then(() => (process.platform === 'win32' ? undefined : chmod(tokenCopy, 0o600)))
         .then(() => true)
     const copied = await copyToken().catch(async (error) => {
-      if (isMissing(error) && appData === 'antigravity-cli' && process.platform !== 'win32') {
+      if (
+        !agyProfileRoutingEnabled() &&
+        isMissing(error) &&
+        appData === 'antigravity-cli' &&
+        process.platform !== 'win32'
+      ) {
         const settlement = await waitForAntigravityCredentialSwitchSettlement(tokenSource)
         if (settlement === 'pending') {
           const recovery = await reconcileAbandonedAntigravityCredentialSwitch(tokenSource)

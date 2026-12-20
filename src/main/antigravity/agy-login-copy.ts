@@ -1,3 +1,4 @@
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 // Where agy keeps its login in a file (SSH, WSL, containers, Linux without a session bus), it reads
 // it from the app data folder it runs with: `<home>/antigravity-acp/antigravity-oauth-token[-unified]`
 // on an Orca home, never agy's own `~/.gemini/antigravity-cli/…`. A copy of the slot agy reads, with
@@ -63,7 +64,9 @@ export async function removeAgyLoginFromAppDataDir(
   folder: string,
   userHome: string
 ): Promise<void> {
-  await publishStrandedAgyLogin([folder], userHome)
+  if (!agyProfileRoutingEnabled()) {
+    await publishStrandedAgyLogin([folder], userHome)
+  }
   const names = new Set([...ANTIGRAVITY_LOGIN_FILES, ...(await readdir(folder).catch(() => []))])
   await Promise.all(
     [...names]
@@ -130,7 +133,9 @@ export async function copyAgyLoginIntoAppDataDir(
   try {
     await sweepTemps(folder)
     // Before the copy below replaces or removes it.
-    await publishStrandedAgyLogin([folder], userHome, undefined, env)
+    if (!agyProfileRoutingEnabled()) {
+      await publishStrandedAgyLogin([folder], userHome, undefined, env)
+    }
     const keyringBypassed = google ? await antigravityUsesFileStoreAsync(env) : false
     const slot = google
       ? await resolveActiveAntigravitySlot({ userHome, keyringBypassed, env })
@@ -157,7 +162,7 @@ export async function copyAgyLoginIntoAppDataDir(
       })
     // Only a missing file means agy has no login; any other read error keeps the copy as it is.
     let source = slot ? await readTarget() : null
-    if (slot && source === null && process.platform !== 'win32') {
+    if (!agyProfileRoutingEnabled() && slot && source === null && process.platform !== 'win32') {
       const settlement = await waitForAntigravityCredentialSwitchSettlement(target)
       if (settlement === 'conflict') {
         return 'pending'
@@ -188,7 +193,7 @@ export async function copyAgyLoginIntoAppDataDir(
       // Unmarked, a login agy strands here later is left as it was before Orca recovered any; agy
       // on its unified login reads no legacy one, so none it strands then is to be recovered.
       await (
-        slot === 'unified' || keyringBypassed
+        agyProfileRoutingEnabled() || slot === 'unified' || keyringBypassed
           ? unmarkAgyLoginAbsent(folder)
           : markAgyLoginAbsent(folder, env)
       ).catch((error: unknown) => {
@@ -198,7 +203,11 @@ export async function copyAgyLoginIntoAppDataDir(
     }
     // First, so the copy is never taken for a login agy stranded here.
     await unmarkAgyLoginAbsent(folder)
-    if (entry?.isFile() && (await readFile(file)).equals(login)) {
+    if (
+      entry?.isFile() &&
+      (!agyProfileRoutingEnabled() || entry.nlink === 1) &&
+      (await readFile(file)).equals(login)
+    ) {
       await chmod(file, 0o600)
     } else {
       staleCopyNeedsReplacement ||= Boolean(entry)

@@ -1,3 +1,5 @@
+import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 // Chats on any method but a Google account run agy in a home Orca owns (`--gemini-dir`), whose
 // settings.json picks the method, so the person's own ~/.gemini login and settings stay untouched.
 
@@ -32,7 +34,7 @@ import {
   classifyAgySettingsBytes
 } from './agy-non-google-auth'
 import {
-  clearContainedStaleOverrideAuthState,
+  openPinnedSubdirectory,
   readBoundedUserFile,
   removeContainedSubdirectoryFile,
   syncBoundedUserFile,
@@ -208,7 +210,7 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
       // Google chats here use agy's login too, so they (and their listings) follow the selected
       // account like terminals; naming runs have their own home and leave agy's login alone.
       const login =
-        role === 'chat' && isGoogle(auth.method)
+        !agyProfileRoutingEnabled() && role === 'chat' && isGoogle(auth.method)
           ? await restoreSelectedAntigravityAccount(env, envToDelete, invocation)
           : undefined
       const copied = await copyAgyLoginIntoOrcaHome(
@@ -254,5 +256,24 @@ export function antigravityAgyNamingAccount(
       await shareAntigravityInstallationId(chatAppDataDir, join(home, ANTIGRAVITY_ACP_HOME))
       return prepared
     }
+  }
+}
+
+/** Clears stale `acp-auth-state.json` inside `<home>/<appDataDir>/cache` without traversing symlinks. */
+async function clearContainedStaleOverrideAuthState(
+  home: string,
+  appDataDir: string
+): Promise<void> {
+  const pinnedCache = await openPinnedSubdirectory(home, [appDataDir, 'cache'], {
+    create: false
+  }).catch(() => null)
+  if (!pinnedCache) {
+    return
+  }
+  try {
+    await pinnedCache.assertStillContained()
+    await clearStaleAgyOverrideAuthStateAt(join(pinnedCache.dirPath, 'acp-auth-state.json'))
+  } finally {
+    await pinnedCache.close()
   }
 }
