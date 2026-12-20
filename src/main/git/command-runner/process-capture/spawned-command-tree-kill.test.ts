@@ -842,3 +842,28 @@ it('refuses abandoned-worker numeric taskkill when creationTimeMs was never boun
   expect(spawnProcessOnWorkerThread).not.toHaveBeenCalled()
   expect(realRoot.exitCode ?? realRoot.signalCode).toBeNull()
 })
+
+it('forwards treeRoots identity to worker taskkill and resolves false when dequeue rejects', async () => {
+  const realRoot = await startRoot()
+  const boundMs = 1_700_000_000_004
+  vi.mocked(isWindowsProcessStartTimeAvailable).mockReturnValue(true)
+  vi.mocked(readWindowsProcessCreationTime).mockImplementation((pid) =>
+    pid === realRoot.pid ? boundMs : null
+  )
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const workerChild = new WorkerThreadChildProcess(22, () => false)
+  workerChild.receive({ type: 'spawn', id: 22, pid: realRoot.pid, creationTimeMs: boundMs })
+  const walker = launchWorkerTaskkill()
+  const pending = killAbandonedWorkerChildTree(workerChild)
+  await vi.waitFor(() => expect(spawnProcessOnWorkerThread).toHaveBeenCalledTimes(1))
+  expect(spawnProcessOnWorkerThread).toHaveBeenLastCalledWith(
+    expect.objectContaining({ treeRoots: [{ pid: realRoot.pid, creationTimeMs: boundMs }] })
+  )
+  walker.receive({
+    type: 'spawn-error',
+    id: 1,
+    error: { message: 'Tree root identity changed' }
+  })
+  await expect(pending).resolves.toBe(false)
+  expect(realRoot.exitCode ?? realRoot.signalCode).toBeNull()
+})

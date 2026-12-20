@@ -6,10 +6,11 @@ import {
   isWindowsProcessStartTimeAvailable,
   readWindowsProcessCreationTime
 } from '../windows/windows-process-table'
-import type {
-  WorkerThreadChildEvent,
-  WorkerThreadServerEvent,
-  WorkerThreadChildRequest
+import {
+  assertWorkerTreeRootsMatch,
+  type WorkerThreadChildEvent,
+  type WorkerThreadServerEvent,
+  type WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
 import {
   serveWorkerThreadChildProcesses,
@@ -213,3 +214,28 @@ it.each([10, 100])(
     expect(spawnProcess).toHaveBeenCalledTimes(2)
   }
 )
+
+it('validates worker treeRoots at dequeue and rejects reassigned, unreadable, empty, or unbound targets', () => {
+  expect(() =>
+    assertWorkerTreeRootsMatch(
+      { treeRoots: [{ pid: 900, creationTimeMs: 111 }] },
+      () => undefined,
+      (pid) => (pid === 900 ? 111 : null)
+    )
+  ).not.toThrow()
+  const invalidSpecs = [
+    { treeRoots: [] },
+    { treeRoots: [{ pid: 900, creationTimeMs: 111 }] },
+    { treeRoots: [{ pid: 900, creationTimeMs: 222 }] },
+    { treeRoots: [{ pid: 900, creationTimeMs: undefined }] }
+  ]
+  for (const [index, spec] of invalidSpecs.entries()) {
+    expect(() =>
+      assertWorkerTreeRootsMatch(
+        spec,
+        () => undefined,
+        () => (index === 1 ? 999 : index === 2 ? null : 111)
+      )
+    ).toThrow('Tree root identity changed')
+  }
+})

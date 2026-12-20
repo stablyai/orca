@@ -6,6 +6,7 @@ import {
   readWindowsProcessCreationTime
 } from '../../../windows/windows-process-table'
 import { WorkerThreadChildProcess } from '../../../worker-thread-child-process/worker-thread-child-process'
+import type { WorkerThreadChildSpec } from '../../../worker-thread-child-process/worker-thread-child-process-protocol'
 
 export type StoppedCommandChild = Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode' | 'kill'> &
   Pick<EventEmitter, 'once' | 'off'>
@@ -148,6 +149,33 @@ export function mergeTrackedWindowsPidTarget(
   }
   // Conflicting creation times for the same PID mean at least one refers to a reused instance; fail closed.
   return { pid: incoming.pid, creationTimeMs: null }
+}
+
+/** Carries verified root identity across the worker queue so dequeue re-checks creation time or live handle. */
+export function buildWorkerTaskkillSpec(
+  program: string,
+  args: string[],
+  targets: readonly TrackedWindowsPidTarget[],
+  root?: StoppedCommandChild
+): WorkerThreadChildSpec {
+  if (root instanceof WorkerThreadChildProcess) {
+    const [first] = targets
+    return first
+      ? {
+          program,
+          args,
+          treeRoot: { id: root.id, pid: first.pid, creationTimeMs: first.creationTimeMs }
+        }
+      : { program, args }
+  }
+  if (!root) {
+    return {
+      program,
+      args,
+      treeRoots: targets.map(({ pid, creationTimeMs }) => ({ pid, creationTimeMs }))
+    }
+  }
+  return { program, args }
 }
 
 /** Shares one taskkill per host per turn, re-verifying liveness, creation time, and admission across the microtask gap. */

@@ -13,7 +13,7 @@ import type {
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
 import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
-import { discoveryQueue } from './worker-thread-child-process-protocol'
+import { assertWorkerTreeRootsMatch, discoveryQueue } from './worker-thread-child-process-protocol'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
 const OUTPUT_HIGH_WATER_BYTES = 256 * 1024
@@ -61,23 +61,11 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
   ): void => {
     let child: ChildProcessWithoutNullStreams
     try {
-      const target = spec.treeRoot
-      if (target) {
-        const { id: owner, pid, creationTimeMs, createdBefore } = target
-        const root = owner === undefined ? undefined : children.get(owner)?.child
-        const born = table?.readWindowsProcessCreationTime(pid)
-        if (
-          (owner !== undefined &&
-            (!root || root.pid !== pid || root.exitCode !== null || root.signalCode !== null)) ||
-          (createdBefore !== undefined
-            ? born == null || born >= createdBefore
-            : creationTimeMs == null
-              ? !root
-              : born !== creationTimeMs)
-        ) {
-          throw new Error('Tree root identity changed')
-        }
-      }
+      assertWorkerTreeRootsMatch(
+        spec,
+        (owner) => children.get(owner)?.child,
+        table?.readWindowsProcessCreationTime
+      )
       const env =
         spec.env !== undefined
           ? spec.env

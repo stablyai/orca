@@ -9,6 +9,7 @@ import { abandonedRootEndCheck } from './windows-abandoned-root-retirement'
 import {
   admitTreeKillPid,
   bindWorkerRootCreationTime,
+  buildWorkerTaskkillSpec,
   canSignalNumericPid,
   childHasExited,
   createTaskkillBatcher,
@@ -63,12 +64,11 @@ export function killAbandonedWorkerChildTree(
   if (typeof creationTimeMs !== 'number') {
     return Promise.resolve(false)
   }
-  const target: TrackedWindowsPidTarget = { pid, creationTimeMs }
   // Pre-filter gone or mismatched PIDs synchronously; batchTaskkill performs the single own-Chromium admission right before dispatch.
-  if (!processIsLive(pid) || !matchesBoundWindowsIdentity(pid, target.creationTimeMs)) {
+  if (!processIsLive(pid) || !matchesBoundWindowsIdentity(pid, creationTimeMs)) {
     return Promise.resolve(false)
   }
-  const kill = batchTaskkill([target], canSpawnOnWorkerThread()).then(
+  const kill = batchTaskkill([{ pid, creationTimeMs }], canSpawnOnWorkerThread()).then(
     (outcome) => outcome === 'ended'
   )
   if (child instanceof WorkerThreadChildProcess) {
@@ -199,7 +199,7 @@ function runTaskkill(
   try {
     if (onWorker) {
       // Process creation blocks its thread on Windows; keep cleanup off main like the Git it ends.
-      killer = spawnProcessOnWorkerThread({ program: taskkill, args })
+      killer = spawnProcessOnWorkerThread(buildWorkerTaskkillSpec(taskkill, args, targets, root))
       killer.stdin.end()
       killer.discardOutput()
     } else {

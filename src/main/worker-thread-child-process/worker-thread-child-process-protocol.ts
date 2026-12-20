@@ -1,3 +1,4 @@
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { WorkerThreadChildPort } from './worker-thread-child-process-server'
 import type { WindowsPowerShellImplementation } from '../providers/shell-launch/windows/powershell'
 import type { RegistryPathRead } from '../pty/environment/windows-path-registry-fallback'
@@ -17,6 +18,13 @@ export type WorkerThreadGitEnvRecipe = {
   untranslatedOutput?: true
 }
 
+export type WorkerThreadTreeRoot = {
+  id?: number
+  pid: number
+  creationTimeMs?: number | null
+  createdBefore?: number
+}
+
 /** Structured-clone-safe subset of ProcessSpec; stdio is always three pipes. */
 export type WorkerThreadChildSpec = {
   program: string
@@ -27,7 +35,40 @@ export type WorkerThreadChildSpec = {
   gitEnvRecipe?: WorkerThreadGitEnvRecipe
   terminationBarrier?: true
   boundOutputAfterExit?: true
-  treeRoot?: { id?: number; pid: number; creationTimeMs?: number | null; createdBefore?: number }
+  treeRoot?: WorkerThreadTreeRoot
+  treeRoots?: readonly WorkerThreadTreeRoot[]
+}
+
+/** Re-verifies bound root identity at dequeue right before the worker spawns taskkill. */
+export function assertWorkerTreeRootsMatch(
+  spec: Pick<WorkerThreadChildSpec, 'treeRoot' | 'treeRoots'>,
+  getRoot: (
+    owner: number
+  ) => Pick<ChildProcessWithoutNullStreams, 'pid' | 'exitCode' | 'signalCode'> | undefined,
+  readCreationTime: ((pid: number) => number | null) | undefined
+): void {
+  const targets = spec.treeRoots ?? (spec.treeRoot ? [spec.treeRoot] : undefined)
+  if (!targets) {
+    return
+  }
+  if (targets.length === 0) {
+    throw new Error('Tree root identity changed')
+  }
+  for (const { id: owner, pid, creationTimeMs, createdBefore } of targets) {
+    const root = owner === undefined ? undefined : getRoot(owner)
+    const born = readCreationTime?.(pid)
+    if (
+      (owner !== undefined &&
+        (!root || root.pid !== pid || root.exitCode !== null || root.signalCode !== null)) ||
+      (createdBefore !== undefined
+        ? born == null || born >= createdBefore
+        : creationTimeMs == null
+          ? !root
+          : born !== creationTimeMs)
+    ) {
+      throw new Error('Tree root identity changed')
+    }
+  }
 }
 
 export type WorkerThreadProviderOwnerSpec = {
