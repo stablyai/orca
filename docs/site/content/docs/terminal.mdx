@@ -136,7 +136,7 @@ To open a different shell, choose **Custom shell** under [Settings → Terminal 
 
 On macOS and Linux, Orca can start an interactive login shell in the background to read your `PATH` and environment. If your startup file launches a terminal multiplexer, each check can leave a detached session running.
 
-Orca sets `ORCA_SHELL_PATH_PROBE=1` for these checks. Check for that variable only around the command that starts the multiplexer. Keep exports and version managers outside the check.
+Orca sets `ORCA_SHELL_PATH_PROBE` for these checks. When it’s set, skip just the command that starts the multiplexer. Keep exports and version managers outside the check.
 
 If you already start Zellij in `~/.config/fish/config.fish`, update the startup block like this.
 
@@ -148,7 +148,7 @@ if status is-interactive; and not set -q ORCA_SHELL_PATH_PROBE
 end
 ```
 
-In bash or zsh, add `[ -z "${ORCA_SHELL_PATH_PROBE-}" ]` to the conditions that start Zellij or tmux.
+In bash or zsh, add `[ -z "${ORCA_SHELL_PATH_PROBE+x}" ]` to the conditions that start Zellij or tmux.
 
 ## Shell history
 
