@@ -30232,7 +30232,9 @@
       "drivePausedWhy": "Orca artık Windows sürücüsündeki projeleri WSL üzerinden açmıyor ve bunları sürücü yolundan açmak şu an duraklatıldı. Bu projeyi Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
       "wayBack": "WSL projelerini şimdilik Windows’tan açmak için Ayarlar’da WSL ana bilgisayarlarını kapatın, ardından Orca’yı yeniden başlatın.",
       "restart": "Orca’yı yeniden başlat",
-      "openSettings": "WSL ana bilgisayarı ayarlarını aç"
+      "openSettings": "WSL ana bilgisayarı ayarlarını aç",
+      "driveNoPathWhy": "Orca artık Windows sürücüsündeki projeleri WSL üzerinden açmıyor ve bu projenin Orca'nın açabileceği bir Windows sürücü yolu yok. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "folderDriveNoPathWhy": "Orca artık Windows sürücüsündeki klasörleri WSL üzerinden açmıyor ve bunların Orca'nın açabileceği bir Windows sürücü yolu yok. Bu klasör çalışma alanlarını Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır."
     }
   },
   "automations": {
@@ -35525,7 +35527,14 @@
       "notConvertible": "Bu proje, bu bilgisayardaki bir Windows sürücüsünde bulunmuyor.",
       "differingState": "Orca bu klasör için WSL yolu ile {{drivePath}} konumunda farklı bilgiler kaydetmiş. Hiçbir değişiklik yapılmadı.",
       "projectSplit": "Bu projede dönüşüme dâhil olmayan bir repository de var. Hiçbir değişiklik yapılmadı.",
-      "wslWorktrees": "Bu çalışma alanlarını WSL Git oluşturdu ve Windows için Git bunları okuyamıyor: {{paths}}. Bunları kaldırın veya bu projeyi WSL üzerinden açmaya devam edin."
+      "wslWorktrees": "Bu çalışma alanlarını WSL Git oluşturdu ve Windows için Git bunları okuyamıyor: {{paths}}. Bunları kaldırın veya bu projeyi WSL üzerinden açmaya devam edin.",
+      "mountsUnreadable": "Orca, {{distro}} tarafından bağlanan sürücüleri okuyamadı, bu yüzden hiçbir şey değişmedi. Yeniden deneyin."
+    },
+    "offline": {
+      "wslWorktrees": "WSL Git bu çalışma alanlarını bir Windows sürücüsünün dışında oluşturdu, bu yüzden Git for Windows bunları kullanamıyor: {{paths}}. Bu projeyi Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "projectSplit": "Bu proje bir Windows sürücüsünde olmayan bir depo da içeriyor, bu yüzden Orca onu {{drivePath}} konumunda açamıyor. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "mixed": "Bu projenin bazı klasörleri bir Windows sürücüsünde değil WSL içinde, bu yüzden Orca onu {{drivePath}} konumunda açamıyor. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "notDriveMount": "{{distro}} içinde bu klasör {{drivePath}} konumundan bağlanmamış, bu yüzden Orca onu orada açamıyor. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır."
     }
   },
   "activityInbox": {

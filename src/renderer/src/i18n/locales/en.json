@@ -29552,7 +29552,9 @@
       "drivePausedWhy": "Orca no longer opens Windows-drive projects through WSL, and opening them at their drive path is paused for now. You can remove this project from Orca. Your files stay where they are.",
       "wayBack": "To open WSL projects from Windows for now, turn off WSL hosts in Settings, then restart Orca.",
       "restart": "Restart Orca",
-      "openSettings": "Open WSL hosts settings"
+      "openSettings": "Open WSL hosts settings",
+      "driveNoPathWhy": "Orca no longer opens Windows-drive projects through WSL, and this one has no Windows drive path Orca can open. You can remove it from Orca. Your files stay where they are.",
+      "folderDriveNoPathWhy": "Orca no longer opens Windows-drive folders through WSL, and these have no Windows drive path Orca can open. You can remove these folder workspaces from Orca. Your files stay where they are."
     }
   },
   "onboarding": {
@@ -30129,7 +30131,14 @@
       "notConvertible": "This project isn’t on a Windows drive on this computer.",
       "differingState": "Orca saved different details for this folder under both its WSL path and {{drivePath}}, so nothing changed.",
       "projectSplit": "This project also holds a repository that isn’t converting, so nothing changed.",
-      "wslWorktrees": "WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Remove them, or keep opening this project through WSL."
+      "wslWorktrees": "WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Remove them, or keep opening this project through WSL.",
+      "mountsUnreadable": "Orca couldn’t read the drives {{distro}} mounts, so nothing changed. Try again."
+    },
+    "offline": {
+      "wslWorktrees": "WSL Git created these workspaces outside a Windows drive, so Git for Windows can’t use them: {{paths}}. You can remove this project from Orca. Your files stay where they are.",
+      "projectSplit": "This project also holds a repository that isn’t on a Windows drive, so Orca can’t open it at {{drivePath}}. You can remove it from Orca. Your files stay where they are.",
+      "mixed": "Some of this project’s folders are inside WSL, not on a Windows drive, so Orca can’t open it at {{drivePath}}. You can remove it from Orca. Your files stay where they are.",
+      "notDriveMount": "In {{distro}}, this folder isn’t mounted from {{drivePath}}, so Orca can’t open it there. You can remove it from Orca. Your files stay where they are."
     }
   },
   "runtime": {

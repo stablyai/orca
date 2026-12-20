@@ -8,6 +8,15 @@ export type WslDriveUncConversionRequest = {
   folderWorkspaceIds?: string[]
 }
 
+/** A WSL Git worktree link D1c rewrites: `file` holds `from`, and is rewritten to `to`. */
+export type WslDriveUncWorktreeLink = {
+  /** `record`: `<commonDir>/worktrees/<id>/gitdir`; `worktree`: the worktree's `.git` file. */
+  kind: 'record' | 'worktree'
+  file: string
+  from: string
+  to: string
+}
+
 export type WslDriveUncConversionBlocker =
   /** A conversion is waiting for the restart that runs it. */
   | { kind: 'conversion-pending' }
@@ -24,7 +33,9 @@ export type WslDriveUncConversionBlocker =
         | 'not-windows-drive-mount'
     }
   | { kind: 'windows-git-missing' }
-  /** WSL Git made these worktrees; their links are Linux paths Windows Git can't follow. */
+  /** The distro's mounts couldn't be read (failed or timed out); retrying may work. */
+  | { kind: 'drive-mounts-unreadable' }
+  /** WSL Git made these worktrees, and their folders aren't on a Windows drive pointing back at the repo. */
   | { kind: 'wsl-authored-worktrees'; repoId: string; paths: string[] }
   /** Its saved state can't be re-keyed; `cause` is optional for older hosts. */
   | {

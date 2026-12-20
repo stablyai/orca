@@ -5,6 +5,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { parseWslUncPath, wslUncDrivePathToWindows } from '../../../../shared/file-access/wsl-paths'
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
 import { useWslDriveUncConversion } from './use-wsl-drive-unc-conversion'
+import { useWslBridgeOfflineSubject } from '../wsl-move/use-wsl-bridge-offline-distro'
 
 /**
  * A project Orca opens through WSL's view of a Windows drive (`\\wsl.localhost\<d>\mnt\c\x`): Git
@@ -19,9 +20,12 @@ export function WslDriveUncConversionRow({
   const t = useTranslate()
   const distro = parseWslUncPath(repo.path)?.distro
   const drivePath = distro ? wslUncDrivePathToWindows(repo.path, distro) : null
+  // Offline, the refusal copy never suggests keeping the project on WSL.
+  const offline = useWslBridgeOfflineSubject(repo) !== null
   const { step, setStep, convert } = useWslDriveUncConversion(
     distro ? { distro, repoIds: [repo.id] } : null,
-    drivePath
+    drivePath,
+    offline
   )
   if (!distro || !drivePath) {
     return null

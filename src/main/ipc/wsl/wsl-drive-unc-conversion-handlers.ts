@@ -31,7 +31,6 @@ import {
 import { WSL_DRIVE_UNC_MAIN_STORE_IDS } from '../../wsl/filesystem/wsl-drive-unc-conversion-stores'
 import type { WslDriveUncPendingRendererRewrite } from '../../../shared/wsl-move/wsl-drive-unc-renderer-store-keys'
 import type { WslMoveRecordStoreRewrittenResult } from '../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
-import { readWorktreeLinks } from './wsl-drive-worktree-links'
 import { readWslDistroDriveMounts } from '../../wsl/filesystem/wsl-drive-unc-mounts'
 
 export { WSL_DRIVE_UNC_CONVERSION_CHANNELS }
@@ -70,7 +69,6 @@ export function registerWslDriveUncConversionHandlers(
           // Host Git on purpose: Git for Windows must be able to own the converted project.
           runWindowsGit: async (gitArgs, cwd) =>
             (await gitExecFileAsync(gitArgs, { cwd, hostGit: true })).stdout,
-          readWorktreeLinks,
           restart: () => {
             if (!event.sender.isDestroyed()) {
               event.sender.send('app:restart-committed')

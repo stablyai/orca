@@ -66,7 +66,7 @@ export function WslBridgeOfflineIndicator({
     settingOn,
     acceptsNewWork
   })
-  const step = next === 'drivePath' && !drive?.drivePath ? 'none' : next
+  const step = next === 'drivePath' && !drive?.drivePath ? 'noDrivePath' : next
   const title = drive
     ? t('wslMove.offline.driveTitle', 'Offline: opened through {{distro}}', { distro })
     : t('wslMove.offline.title', 'Offline: opened from Windows in {{distro}}', { distro })

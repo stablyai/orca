@@ -30268,7 +30268,9 @@
       "drivePausedWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，且在驱动器路径打开目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
       "wayBack": "若要暂时从 Windows 打开 WSL 项目，请在设置中关闭 WSL 主机，然后重启 Orca。",
       "restart": "重启 Orca",
-      "openSettings": "打开 WSL 主机设置"
+      "openSettings": "打开 WSL 主机设置",
+      "driveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，而此项目没有 Orca 可以打开的 Windows 驱动器路径。你可以将其从 Orca 中移除。你的文件会保留在原处。",
+      "folderDriveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹，而这些文件夹没有 Orca 可以打开的 Windows 驱动器路径。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。"
     }
   },
   "automations": {
@@ -35092,7 +35094,14 @@
       "notConvertible": "此项目不在此计算机的 Windows 驱动器上",
       "differingState": "Orca 在此文件夹的 WSL 路径和 {{drivePath}} 下分别保存了不同的详细信息，因此未做任何更改",
       "projectSplit": "此项目还包含一个不参与转换的仓库，因此未做任何更改",
-      "wslWorktrees": "这些工作区由 WSL Git 创建，Git for Windows 无法读取：{{paths}}。请移除它们，或继续通过 WSL 打开此项目。"
+      "wslWorktrees": "这些工作区由 WSL Git 创建，Git for Windows 无法读取：{{paths}}。请移除它们，或继续通过 WSL 打开此项目。",
+      "mountsUnreadable": "Orca 无法读取 {{distro}} 挂载的驱动器，因此未做任何更改。请重试。"
+    },
+    "offline": {
+      "wslWorktrees": "WSL Git 在 Windows 驱动器之外创建了这些工作区，Git for Windows 无法使用它们：{{paths}}。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
+      "projectSplit": "此项目还包含不在 Windows 驱动器上的仓库，因此 Orca 无法在 {{drivePath}} 打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。",
+      "mixed": "此项目的部分文件夹位于 WSL 内，而不在 Windows 驱动器上，因此 Orca 无法在 {{drivePath}} 打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。",
+      "notDriveMount": "在 {{distro}} 中，此文件夹不是从 {{drivePath}} 挂载的，因此 Orca 无法在那里打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。"
     }
   },
   "plugins": {

@@ -30873,7 +30873,9 @@
       "drivePausedWhy": "O Orca não abre mais projetos de unidades do Windows pelo WSL, e abri-los no caminho da unidade está pausado no momento. Você pode remover este projeto do Orca. Seus arquivos continuam onde estão.",
       "wayBack": "Para abrir projetos do WSL pelo Windows por enquanto, desative os hosts do WSL nas Configurações e depois reinicie o Orca.",
       "restart": "Reiniciar o Orca",
-      "openSettings": "Abrir configurações de hosts do WSL"
+      "openSettings": "Abrir configurações de hosts do WSL",
+      "driveNoPathWhy": "O Orca não abre mais projetos de unidades do Windows pelo WSL, e este não tem um caminho de unidade do Windows que o Orca possa abrir. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
+      "folderDriveNoPathWhy": "O Orca não abre mais pastas de unidades do Windows pelo WSL, e estas não têm um caminho de unidade do Windows que o Orca possa abrir. Você pode remover estes espaços de trabalho de pasta do Orca. Seus arquivos continuam onde estão."
     }
   },
   "automations": {
@@ -35739,7 +35741,14 @@
       "notConvertible": "Este projeto não está em uma unidade do Windows neste computador.",
       "differingState": "O Orca salvou detalhes diferentes para esta pasta no caminho WSL e em {{drivePath}}, então nada mudou.",
       "projectSplit": "Este projeto também contém um repositório que não está convertendo, então nada mudou.",
-      "wslWorktrees": "O Git do WSL criou estes espaços de trabalho, e o Git for Windows não consegue lê-los: {{paths}}. Remova-os ou continue abrindo este projeto pelo WSL."
+      "wslWorktrees": "O Git do WSL criou estes espaços de trabalho, e o Git for Windows não consegue lê-los: {{paths}}. Remova-os ou continue abrindo este projeto pelo WSL.",
+      "mountsUnreadable": "O Orca não conseguiu ler as unidades montadas pelo {{distro}}, então nada mudou. Tente novamente."
+    },
+    "offline": {
+      "wslWorktrees": "O WSL Git criou estes espaços de trabalho fora de uma unidade do Windows, então o Git para Windows não pode usá-los: {{paths}}. Você pode remover este projeto do Orca. Seus arquivos continuam onde estão.",
+      "projectSplit": "Este projeto também contém um repositório que não está em uma unidade do Windows, então o Orca não pode abri-lo em {{drivePath}}. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
+      "mixed": "Algumas pastas deste projeto estão dentro do WSL, não em uma unidade do Windows, então o Orca não pode abri-lo em {{drivePath}}. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
+      "notDriveMount": "No {{distro}}, esta pasta não é montada a partir de {{drivePath}}, então o Orca não pode abri-la lá. Você pode removê-la do Orca. Seus arquivos continuam onde estão."
     }
   },
   "plugins": {

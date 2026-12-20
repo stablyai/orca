@@ -6,13 +6,34 @@ import type {
 } from '../../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
 
+/** `offline`: the project is offline, so only Remove (and a retry) can follow; never "keep using WSL". */
+export type WslDriveUncCopyContext = { distro: string; offline: boolean }
+
+/** Whether trying again may succeed without the user removing anything. */
+export function wslDriveUncConversionRetryable(
+  result: Exclude<WslDriveUncConversionResult, { outcome: 'restarting' }>
+): boolean {
+  return (
+    result.outcome !== 'refused' ||
+    result.blockers.every(
+      (blocker) =>
+        blocker.kind === 'drive-mounts-unreadable' || blocker.kind === 'windows-git-missing'
+    )
+  )
+}
+
 export function wslDriveUncConversionMessages(
   result: Exclude<WslDriveUncConversionResult, { outcome: 'restarting' }>,
-  drivePath: string
+  drivePath: string,
+  context: WslDriveUncCopyContext
 ): string[] {
   switch (result.outcome) {
     case 'refused':
-      return result.blockers.map((blocker) => blockerMessage(blocker, drivePath))
+      return result.blockers.map(
+        (blocker) =>
+          (context.offline ? offlineBlockerMessage(blocker, drivePath, context.distro) : null) ??
+          blockerMessage(blocker, drivePath, context.distro)
+      )
     case 'terminals-blocked':
       return [
         translate(
@@ -30,8 +51,57 @@ export function wslDriveUncConversionMessages(
   }
 }
 
-function blockerMessage(blocker: WslDriveUncConversionBlocker, drivePath: string): string {
+/** Offline wording where the usual copy offers a step that needs WSL; null keeps the usual copy. */
+function offlineBlockerMessage(
+  blocker: WslDriveUncConversionBlocker,
+  drivePath: string,
+  distro: string
+): string | null {
+  if (blocker.kind === 'wsl-authored-worktrees') {
+    return translate(
+      'wslDriveUnc.offline.wslWorktrees',
+      'WSL Git created these workspaces outside a Windows drive, so Git for Windows can’t use them: {{paths}}. You can remove this project from Orca. Your files stay where they are.',
+      { paths: blocker.paths.join(', ') }
+    )
+  }
+  if (blocker.kind === 'state-conflict' && blocker.cause === 'project-split') {
+    return translate(
+      'wslDriveUnc.offline.projectSplit',
+      'This project also holds a repository that isn’t on a Windows drive, so Orca can’t open it at {{drivePath}}. You can remove it from Orca. Your files stay where they are.',
+      { drivePath }
+    )
+  }
+  if (blocker.kind !== 'not-convertible') {
+    return null
+  }
+  if (blocker.reason === 'mixed-locations') {
+    return translate(
+      'wslDriveUnc.offline.mixed',
+      'Some of this project’s folders are inside WSL, not on a Windows drive, so Orca can’t open it at {{drivePath}}. You can remove it from Orca. Your files stay where they are.',
+      { drivePath }
+    )
+  }
+  return blocker.reason === 'not-windows-drive-mount'
+    ? translate(
+        'wslDriveUnc.offline.notDriveMount',
+        'In {{distro}}, this folder isn’t mounted from {{drivePath}}, so Orca can’t open it there. You can remove it from Orca. Your files stay where they are.',
+        { distro, drivePath }
+      )
+    : null
+}
+
+function blockerMessage(
+  blocker: WslDriveUncConversionBlocker,
+  drivePath: string,
+  distro: string
+): string {
   switch (blocker.kind) {
+    case 'drive-mounts-unreadable':
+      return translate(
+        'wslDriveUnc.blocker.mountsUnreadable',
+        'Orca couldn’t read the drives {{distro}} mounts, so nothing changed. Try again.',
+        { distro }
+      )
     case 'conversion-pending':
       return translate(
         'wslDriveUnc.blocker.pending',

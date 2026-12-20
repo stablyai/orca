@@ -7,7 +7,7 @@ import { wslSetVersion2Command } from '../../../../../../shared/remote-runtime/w
 import { WslBridgeOfflineIndicator } from '@/components/wsl-move/WslBridgeOfflineIndicator'
 import {
   wslBridgeOfflineDrivePath,
-  wslBridgeOfflineFolderGroupDriveIds,
+  wslBridgeOfflineFolderGroupDriveRows,
   wslBridgeOfflineFolderGroupRows
 } from '@/components/wsl-move/wsl-bridge-offline'
 import { useWslBridgeOfflineSubject } from '@/components/wsl-move/use-wsl-bridge-offline-distro'
@@ -47,12 +47,8 @@ export function FolderGroupWslBridgeOfflineIndicator({
                 appStoreActions.openModal('wsl-drive-unc-convert', {
                   distro,
                   drivePath,
-                  repoIds: [],
-                  folderWorkspaceIds: wslBridgeOfflineFolderGroupDriveIds(
-                    useAppStore.getState(),
-                    group,
-                    distro
-                  )
+                  ...wslBridgeOfflineFolderGroupDriveRows(useAppStore.getState(), group, distro),
+                  onRemove: () => onDelete(group.id, label, hostId)
                 })
             }
           : null
@@ -64,32 +60,37 @@ export function FolderGroupWslBridgeOfflineIndicator({
               'Orca no longer opens Windows-drive folders through WSL. Open these folder workspaces at {{drivePath}} to keep using them, or remove them from Orca. Your files stay where they are.',
               { drivePath: drivePath ?? '' }
             )
-          : offline.drive && step === 'none'
+          : step === 'noDrivePath'
             ? t(
-                'wslMove.offline.folderDrivePausedWhy',
-                'Orca no longer opens Windows-drive folders through WSL, and opening them at their drive path is paused for now. You can remove these folder workspaces from Orca. Your files stay where they are.'
+                'wslMove.offline.folderDriveNoPathWhy',
+                'Orca no longer opens Windows-drive folders through WSL, and these have no Windows drive path Orca can open. You can remove these folder workspaces from Orca. Your files stay where they are.'
               )
-            : step === 'convert'
+            : offline.drive && step === 'none'
               ? t(
-                  'wslMove.offline.folderWsl1',
-                  '{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move these folder workspaces to its host, or remove them from Orca.',
-                  { distro, command: wslSetVersion2Command(distro) }
+                  'wslMove.offline.folderDrivePausedWhy',
+                  'Orca no longer opens Windows-drive folders through WSL, and opening them at their drive path is paused for now. You can remove these folder workspaces from Orca. Your files stay where they are.'
                 )
-              : step === 'restart'
+              : step === 'convert'
                 ? t(
-                    'wslMove.offline.folderRestartWhy',
-                    'WSL hosts are off. Restart Orca to open these folder workspaces from Windows again, or remove them from Orca. Your files stay where they are.'
+                    'wslMove.offline.folderWsl1',
+                    '{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move these folder workspaces to its host, or remove them from Orca.',
+                    { distro, command: wslSetVersion2Command(distro) }
                   )
-                : step === 'none'
+                : step === 'restart'
                   ? t(
-                      'wslMove.offline.folderPausedWhy',
-                      'Orca no longer opens WSL folders from Windows, and moves to WSL hosts are paused for now. You can remove these folder workspaces from Orca. Your files stay where they are.'
+                      'wslMove.offline.folderRestartWhy',
+                      'WSL hosts are off. Restart Orca to open these folder workspaces from Windows again, or remove them from Orca. Your files stay where they are.'
                     )
-                  : t(
-                      'wslMove.offline.folderWhy',
-                      'Orca no longer opens WSL folders from Windows. Move these folder workspaces to the {{distro}} host to keep using them, or remove them from Orca. Your files stay where they are.',
-                      { distro }
-                    )
+                  : step === 'none'
+                    ? t(
+                        'wslMove.offline.folderPausedWhy',
+                        'Orca no longer opens WSL folders from Windows, and moves to WSL hosts are paused for now. You can remove these folder workspaces from Orca. Your files stay where they are.'
+                      )
+                    : t(
+                        'wslMove.offline.folderWhy',
+                        'Orca no longer opens WSL folders from Windows. Move these folder workspaces to the {{distro}} host to keep using them, or remove them from Orca. Your files stay where they are.',
+                        { distro }
+                      )
       }
       only={() => wslBridgeOfflineFolderGroupRows(useAppStore.getState(), group, distro)}
       onRemove={() => onDelete(group.id, label, hostId)}

@@ -27,17 +27,28 @@ function readRequest(data: Record<string, unknown>): WslDriveUncConversionReques
     : null
 }
 
-/** Confirms converting UNC Windows-drive projects to their drive path; nothing changes before Confirm. */
+/**
+ * Confirms opening offline UNC Windows-drive projects at their drive path; nothing changes before
+ * Confirm. A refusal offers only what works while offline: Remove, or a retry where one can help.
+ */
 const WslDriveUncConversionDialog = React.memo(function WslDriveUncConversionDialog() {
   const t = useTranslate()
   const modalData = useAppStoreKey('modalData')
   const request = readRequest(modalData)
   const drivePath = typeof modalData.drivePath === 'string' ? modalData.drivePath : null
-  const { step, convert } = useWslDriveUncConversion(request, drivePath)
+  const onRemove = typeof modalData.onRemove === 'function' ? modalData.onRemove : null
+  const { step, convert } = useWslDriveUncConversion(request, drivePath, true)
   const busy = step.kind === 'converting'
   if (!request || !drivePath) {
     return null
   }
+  const problem = step.kind === 'problem' ? step : null
+  const remove = onRemove
+    ? (): void => {
+        appStoreActions.closeModal()
+        onRemove()
+      }
+    : null
   return (
     <Dialog open onOpenChange={(open) => (!open ? appStoreActions.closeModal() : undefined)}>
       <DialogContent size="confirm" busy={busy}>
@@ -53,14 +64,26 @@ const WslDriveUncConversionDialog = React.memo(function WslDriveUncConversionDia
             )}
           </DialogDescription>
         </DialogHeader>
-        {step.kind === 'problem'
-          ? step.messages.map((message) => <DialogError key={message}>{message}</DialogError>)
-          : null}
-        <DialogFooter>
+        {problem?.messages.map((message) => (
+          <DialogError key={message}>{message}</DialogError>
+        ))}
+        <DialogFooter
+          start={
+            problem && remove ? (
+              <Button type="button" variant="ghost" size="sm" onClick={remove}>
+                {t('wslMove.offline.remove', 'Remove from Orca…')}
+              </Button>
+            ) : undefined
+          }
+        >
           <DialogCancel>{t('wslDriveUnc.cancel', 'Cancel')}</DialogCancel>
-          <Button size="sm" disabled={busy} onClick={() => void convert()}>
-            {t('wslDriveUnc.confirm', 'Restart and convert')}
-          </Button>
+          {!problem || problem.retry ? (
+            <Button size="sm" disabled={busy} onClick={() => void convert()}>
+              {problem
+                ? t('components.ui.dialog.tryAgain', 'Try again')
+                : t('wslDriveUnc.confirm', 'Restart and convert')}
+            </Button>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>

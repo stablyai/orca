@@ -29,7 +29,7 @@ export function wslBridgeOfflineMessage(distro: string, drive = false): string {
 }
 
 const BRIDGE_OFFLINE_REFUSAL = new RegExp(
-  `${WSL_BRIDGE_OFFLINE_CODE} '([^']+)'( \\(windows-drive\\))?`
+  `${WSL_BRIDGE_OFFLINE_CODE} '([^']+)'( ${DRIVE_MARK.replace(/[()]/g, '\\$&')})?`
 )
 
 function messageOf(error: unknown): string {

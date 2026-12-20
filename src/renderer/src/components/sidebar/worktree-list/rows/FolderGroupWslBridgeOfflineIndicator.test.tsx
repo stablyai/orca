@@ -163,7 +163,7 @@ describe('a folder group on a Windows drive seen through WSL', () => {
     expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Open at C:\\notes…' }))
     expect(useAppStore.getState().activeModal).toBe('wsl-drive-unc-convert')
-    expect(useAppStore.getState().modalData).toEqual({
+    expect(useAppStore.getState().modalData).toMatchObject({
       distro: 'Ubuntu',
       drivePath: 'C:\\notes',
       repoIds: [],

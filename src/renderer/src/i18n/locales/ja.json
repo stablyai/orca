@@ -29714,7 +29714,14 @@
       "notConvertible": "このプロジェクトは、このコンピュータの Windows ドライブ上にありません。",
       "differingState": "Orca はこのフォルダーについて、WSL パスと {{drivePath}} の両方で異なる情報を保存しているため、何も変更されていません。",
       "projectSplit": "このプロジェクトには変換対象外のリポジトリも含まれているため、何も変更されていません。",
-      "wslWorktrees": "これらのワークスペースは WSL Git で作成されたため、Git for Windows では読み取れません：{{paths}}。削除するか、引き続き WSL 経由でこのプロジェクトを開いてください。"
+      "wslWorktrees": "これらのワークスペースは WSL Git で作成されたため、Git for Windows では読み取れません：{{paths}}。削除するか、引き続き WSL 経由でこのプロジェクトを開いてください。",
+      "mountsUnreadable": "{{distro}} がマウントしているドライブを読み取れなかったため、何も変更していません。もう一度お試しください。"
+    },
+    "offline": {
+      "wslWorktrees": "WSL Git がこれらのワークスペースを Windows ドライブの外に作成したため、Git for Windows では使用できません: {{paths}}。このプロジェクトは Orca から削除できます。ファイルはそのまま残ります。",
+      "projectSplit": "このプロジェクトには Windows ドライブ上にないリポジトリも含まれているため、{{drivePath}} で開けません。Orca から削除できます。ファイルはそのまま残ります。",
+      "mixed": "このプロジェクトの一部のフォルダーが Windows ドライブ上ではなく WSL 内にあるため、{{drivePath}} で開けません。Orca から削除できます。ファイルはそのまま残ります。",
+      "notDriveMount": "{{distro}} では、このフォルダーは {{drivePath}} からマウントされていないため、そこで開けません。Orca から削除できます。ファイルはそのまま残ります。"
     }
   },
   "localBuild": {
@@ -30347,7 +30354,9 @@
       "drivePausedWhy": "Orca は Windows ドライブ上のプロジェクトを WSL 経由で開かなくなりました。ドライブのパスで開く操作は現在一時停止しています。このプロジェクトは Orca から削除できます。ファイルはそのまま残ります。",
       "wayBack": "当面 WSL プロジェクトを Windows から開くには、設定で WSL ホストをオフにしてから Orca を再起動してください。",
       "restart": "Orca を再起動",
-      "openSettings": "WSL ホストの設定を開く"
+      "openSettings": "WSL ホストの設定を開く",
+      "driveNoPathWhy": "Orca は Windows ドライブ上のプロジェクトを WSL 経由で開かなくなりました。このプロジェクトには Orca が開ける Windows ドライブのパスがありません。Orca から削除できます。ファイルはそのまま残ります。",
+      "folderDriveNoPathWhy": "Orca は Windows ドライブ上のフォルダーを WSL 経由で開かなくなりました。これらには Orca が開ける Windows ドライブのパスがありません。これらのフォルダーワークスペースは Orca から削除できます。ファイルはそのまま残ります。"
     }
   },
   "automations": {

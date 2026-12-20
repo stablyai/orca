@@ -9,7 +9,8 @@ import { getRepoMainWorktreeId } from '../../../shared/worktree/id'
 import type {
   WslDriveUncConversionBlocker,
   WslDriveUncConversionRequest,
-  WslDriveUncConversionResult
+  WslDriveUncConversionResult,
+  WslDriveUncWorktreeLink
 } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import type { WslMoveRefusal } from '../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveTerminalScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
@@ -18,11 +19,9 @@ import {
   listWslDriveUncConversionsForProfile,
   writeWslDriveUncConversion
 } from './wsl-drive-unc-conversion-journal'
-import {
-  windowsGitAvailable,
-  wslAuthoredWorktreePaths,
-  type WslDriveProjectDeps
-} from './wsl-drive-project-windows-git'
+import { windowsGitAvailable } from './wsl-drive-project-windows-git'
+import type { WslDriveProjectRepairDeps } from './wsl-drive-project-worktree-repair'
+import { planWslDriveUncWorktreeLinks } from './wsl-drive-unc-worktree-links'
 import { WslDriveUncKeyCollisionError } from './wsl-drive-unc-identity-rewrite'
 import {
   collectWslDriveUncScope,
@@ -36,8 +35,8 @@ import { rewriteWslDriveUncState, wslDriveUncRewriteRoots } from './wsl-drive-un
 import type { WindowsDriveMount } from './wsl-guest-drive-mountinfo'
 
 export type WslDriveUncConversionRunDeps = Pick<
-  WslDriveProjectDeps,
-  'runWindowsGit' | 'readWorktreeLinks'
+  WslDriveProjectRepairDeps,
+  'runWindowsGit' | 'readWorktreeRecords' | 'checkFolder'
 > & {
   userDataPath: string
   /** The active profile, which the restart's conversion rewrites. */
@@ -63,7 +62,11 @@ export async function startWslDriveUncConversion(
     return refused([{ kind: 'conversion-pending' }])
   }
   const state = await deps.readProfileState()
-  const checked = checkScope(state, request, (await deps.readDriveMounts(request.distro)) ?? [])
+  const mounts = await deps.readDriveMounts(request.distro)
+  if (!mounts) {
+    return refused([{ kind: 'drive-mounts-unreadable' }])
+  }
+  const checked = checkScope(state, request, mounts)
   if ('blockers' in checked) {
     return refused(checked.blockers)
   }
@@ -79,9 +82,9 @@ export async function startWslDriveUncConversion(
     return refused([stateConflict(error)])
   }
   const repos = state.repos.filter((repo) => repoIds.includes(repo.id) && isLocalRepo(repo))
-  const gitBlockers = await windowsGitBlockers(deps, repos, request.distro)
-  if (gitBlockers.length > 0) {
-    return refused(gitBlockers)
+  const git = await windowsGitPlan(deps, repos, request.distro)
+  if (git.blockers.length > 0) {
+    return refused(git.blockers)
   }
   const workspaceKeys = [
     ...new Set([...worktreeIds.keys(), ...repos.map(getRepoMainWorktreeId)]),
@@ -117,6 +120,7 @@ export async function startWslDriveUncConversion(
     phase: 'prepared',
     // The panes slept since the dry run; the startup rewrite adds any id they introduced.
     worktreeIds: [...worktreeIds],
+    worktreeLinks: git.links,
     rewrittenStores: [],
     createdAt: at,
     updatedAt: at
@@ -174,30 +178,35 @@ function checkScope(
     : converting
 }
 
-/** Windows Git runs in the drive path, which is the same folder the distro shows. */
-async function windowsGitBlockers(
-  deps: Pick<WslDriveProjectDeps, 'runWindowsGit' | 'readWorktreeLinks'>,
+/**
+ * Windows Git runs in the drive path, which is the same folder the distro shows. WSL Git's
+ * `/mnt/<x>` worktree links are planned for rewriting; only ones off a Windows drive refuse.
+ */
+async function windowsGitPlan(
+  deps: Pick<WslDriveUncConversionRunDeps, 'runWindowsGit' | 'readWorktreeRecords' | 'checkFolder'>,
   repos: readonly PersistedState['repos'][number][],
   distro: string
-): Promise<WslDriveUncConversionBlocker[]> {
+): Promise<{ blockers: WslDriveUncConversionBlocker[]; links: WslDriveUncWorktreeLink[] }> {
   const gitRepos = repos.flatMap((repo) => {
     const path = repo.kind === 'folder' ? null : wslUncDrivePathToWindows(repo.path, distro)
     return path ? [{ repoId: repo.id, path }] : []
   })
   if (gitRepos.length === 0) {
-    return []
+    return { blockers: [], links: [] }
   }
   if (!(await windowsGitAvailable(deps.runWindowsGit, gitRepos[0].path))) {
-    return [{ kind: 'windows-git-missing' }]
+    return { blockers: [{ kind: 'windows-git-missing' }], links: [] }
   }
   const blockers: WslDriveUncConversionBlocker[] = []
+  const links: WslDriveUncWorktreeLink[] = []
   for (const { repoId, path } of gitRepos) {
-    const paths = await wslAuthoredWorktreePaths(deps, path)
-    if (paths.length > 0) {
-      blockers.push({ kind: 'wsl-authored-worktrees', repoId, paths })
+    const plan = await planWslDriveUncWorktreeLinks(deps, path)
+    links.push(...plan.links)
+    if (plan.untranslatable.length > 0) {
+      blockers.push({ kind: 'wsl-authored-worktrees', repoId, paths: plan.untranslatable })
     }
   }
-  return blockers
+  return { blockers, links }
 }
 
 function refused(blockers: WslDriveUncConversionBlocker[]): WslDriveUncConversionResult {

@@ -24,12 +24,16 @@ import {
   type WslDriveUncConversionStore
 } from './wsl-drive-unc-conversion-stores'
 import { wslHostsGateOpen } from '../host-lifecycle/wsl-host-gate'
-import { isWslDriveUncConversionComplete } from './wsl-drive-unc-conversion-renderer'
+import {
+  isWslDriveUncConversionComplete,
+  WSL_DRIVE_UNC_WORKTREE_LINKS_STEP
+} from './wsl-drive-unc-conversion-renderer'
 import { getHistoryRoot, listWslHistoryRoots } from '../../pty/history/terminal-history-paths'
 import { orchestrationDbFile } from '../../runtime/orchestration/db/orchestration-db-file'
 import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
 import { rewriteWslDriveUncState } from './wsl-drive-unc-state-rewrite'
 import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '../../../shared/wsl-move/wsl-drive-unc-state-dispositions'
+import { applyWslDriveUncWorktreeLinks } from './wsl-drive-unc-worktree-links'
 
 export type WslDriveUncConversionStartupDeps = {
   /** Where the journal lives. */
@@ -82,6 +86,26 @@ async function runOne(
     } catch (error) {
       return { migrationId, outcome: 'resuming', store: 'journal', detail: describe(error) }
     }
+  }
+  // Past the commit the project opens at its drive path, so Git for Windows must follow its worktrees.
+  if (
+    record.worktreeLinks?.length &&
+    !record.rewrittenStores.includes(WSL_DRIVE_UNC_WORKTREE_LINKS_STEP)
+  ) {
+    deps.onProgress?.()
+    try {
+      await applyWslDriveUncWorktreeLinks(record.worktreeLinks)
+    } catch (error) {
+      return {
+        migrationId,
+        outcome: 'resuming',
+        store: WSL_DRIVE_UNC_WORKTREE_LINKS_STEP,
+        detail: describe(error)
+      }
+    }
+    record = update(deps, record, {
+      rewrittenStores: [...record.rewrittenStores, WSL_DRIVE_UNC_WORKTREE_LINKS_STEP]
+    })
   }
   const worktreeIds = new Map(record.worktreeIds)
   for (const store of deps.stores) {

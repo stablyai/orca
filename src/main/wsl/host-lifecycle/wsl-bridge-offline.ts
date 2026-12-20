@@ -31,7 +31,7 @@ let offline = false
 // offline off for the rest of the run, and a later yes never turns it back on (fails safe).
 let stillAllowed: (() => boolean) | null = null
 let projectRoots: (() => readonly string[]) | null = null
-let cachedRoots: { at: number; keys: readonly string[] } | null = null
+let cachedRoots: { at: number; keys: readonly RootKey[] } | null = null
 // Coalesces catalog walks: a burst of refusals (a scan, a status poll) reads the catalog once.
 const ROOTS_TTL_MS = 2_000
 
@@ -111,7 +111,7 @@ function pathKey(path: string): string {
   return path.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
 }
 
-/** An offline project's distro; `drive` for a Windows drive seen through it (opens at its drive path). */
+/** An offline project's distro; `drive` for a Windows drive seen through it, opened at its drive path. */
 export type WslBridgeOfflineSubject = WslUncPathSubject
 
 /**
@@ -131,7 +131,9 @@ function bridgeDistroOf(path: string): (WslBridgeOfflineSubject & { key: string 
   return distro && shared ? { distro, drive: false, key: pathKey(shared) } : null
 }
 
-function rootKeys(): readonly string[] {
+type RootKey = { key: string; drive: boolean }
+
+function rootKeys(): readonly RootKey[] {
   const now = performance.now()
   if (!cachedRoots || now - cachedRoots.at > ROOTS_TTL_MS) {
     let roots: readonly string[] = []
@@ -142,7 +144,10 @@ function rootKeys(): readonly string[] {
     }
     cachedRoots = {
       at: now,
-      keys: roots.flatMap((root) => bridgeDistroOf(root)?.key ?? [])
+      keys: roots.flatMap((root) => {
+        const bridge = bridgeDistroOf(root)
+        return bridge ? [{ key: bridge.key, drive: bridge.drive }] : []
+      })
     }
   }
   return cachedRoots.keys
@@ -160,7 +165,10 @@ export function wslBridgeOfflineSubjectOfPath(
     return null
   }
   const { key } = bridge
-  const covered = rootKeys().some((root) => key === root || key.startsWith(`${root}\\`))
+  // A drive path inside a distro-root project stays uncovered, as before drive rows went offline.
+  const covered = rootKeys().some(
+    (root) => root.drive === bridge.drive && (key === root.key || key.startsWith(`${root.key}\\`))
+  )
   return covered ? { distro: bridge.distro, drive: bridge.drive } : null
 }
 
