@@ -1,3 +1,5 @@
+import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
+import { isConfirmedFileNotFoundError } from '../../../../../../shared/file-write/file-write-disk-precondition'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import { updateClosedEditorLocations } from '@/store/slices/editor/closing/rewrite-recently-closed-editor-tabs'
@@ -77,6 +79,7 @@ export async function settleDeletionEditors(files: FileExplorerDeletionEditor[])
 export function closeDeletedEditors(
   deletedPath: string,
   context: RuntimeFileOperationArgs,
+  saved: readonly FileExplorerDeletionEditor[],
   canUndo: boolean
 ): () => void {
   const owner = editorMoveOwnerFromContext(context, context.worktreeId ?? undefined)
@@ -99,7 +102,8 @@ export function closeDeletedEditors(
       )
     )
   }
-  const retire = ({ id, filePath }: FileExplorerDeletionEditor): void => {
+  const retire = (file: FileExplorerDeletionEditor, verified: boolean): void => {
+    const { id, filePath } = file
     const state = useAppStore.getState()
     const live = openFileIndex(state.openFiles).get(id)
     if (
@@ -119,7 +123,18 @@ export function closeDeletedEditors(
     const workingFile = followsWorkingFileMove(live)
     if (hasPendingEntityTab(null, id)) {
       // One view can be closing while another opens in a different workspace.
-      afterPendingEntityTabs(null, id, () => queueMicrotask(() => retire(live)))
+      afterPendingEntityTabs(null, id, () => queueMicrotask(() => retire(file, verified)))
+    } else if (!verified || live !== file) {
+      // A writer can recreate the same path before the delete reply arrives.
+      void statRuntimePath(context, filePath).catch((error: unknown) => {
+        if (
+          isConfirmedFileNotFoundError(error) &&
+          openFileIndex(useAppStore.getState().openFiles).get(id) === live
+        ) {
+          retire(live, true)
+        }
+      })
+      return
     } else if (shared && workingFile) {
       state.closeUnifiedTabs([...tabs])
     } else {
@@ -132,9 +147,11 @@ export function closeDeletedEditors(
       }
     }
   }
-  // Reopen can add clean views while deletion runs. Only the original set was saved.
+  const original = new Set(saved)
   const current = useAppStore.getState()
-  getFileExplorerDeletionEditors(current, current.openFiles, deletedPath, context).forEach(retire)
+  getFileExplorerDeletionEditors(current, current.openFiles, deletedPath, context).forEach((file) =>
+    retire(file, original.has(file))
+  )
   hide()
   return () => {
     deleted = false

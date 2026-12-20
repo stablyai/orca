@@ -147,7 +147,12 @@ export function useFileDeletion({
               return false
             }
             const { permanent } = deletion
-            let restoreTabs = closeDeletedEditors(node.path, fileContext, undoSnapshot !== null)
+            let restoreTabs = closeDeletedEditors(
+              node.path,
+              fileContext,
+              filesToClose,
+              undoSnapshot !== null
+            )
 
             if (undoSnapshot) {
               const currentContext = (): RuntimeFileOperationArgs => {
@@ -185,7 +190,7 @@ export function useFileDeletion({
                   await assertRestoredFileUnchanged(currentContext(), node, undoSnapshot)
                   const context = currentContext()
                   await deleteRuntimePath(context, node.path, node.isDirectory, { permanent })
-                  restoreTabs = closeDeletedEditors(node.path, context, true)
+                  restoreTabs = closeDeletedEditors(node.path, context, editors, true)
                   await refreshDir(parentDir)
                 }
               })
