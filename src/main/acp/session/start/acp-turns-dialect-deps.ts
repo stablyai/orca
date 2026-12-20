@@ -1,5 +1,5 @@
 import type { InitializeResponse } from '../../generated/acp-protocol.generated'
-import { acpInitializedDialect } from '../../acp-dialects/acp-initialized-dialect'
+import { acpInitializedDialect } from '../../acp-dialects/acp-steering-dialect'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import { acpProcessEnvironment } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
@@ -7,8 +7,8 @@ import type { AcpSessionSteering } from '../../acp-dialects/acp-steering-dialect
 import { askAcpContextReport } from '../../turns/acp-context-report'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 
-/** The dialect its build advertised at initialize, how its turns compact (a slash command, or the spec's own side channel) and
- *  what follows its last prompt. */
+/** The dialect and steering its build advertised at initialize, how its turns compact (a slash
+ *  command, or the spec's own side channel) and what follows its last prompt. */
 export function acpTurnsDialectDeps(
   launch: AcpStructuredLaunch,
   child: AcpStructuredChild,

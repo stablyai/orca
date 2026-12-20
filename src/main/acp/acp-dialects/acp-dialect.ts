@@ -22,7 +22,7 @@ import type { AcpIdleWorkChange } from '../timeline/acp-idle-work'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
-import type { AcpSessionSteering } from './acp-steering-dialect'
+import type { AcpPromptSteering, AcpSessionSteering } from './acp-steering-dialect'
 import type { AcpUpdateNormalization } from './acp-update-normalization-dialect'
 import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
 import type {
@@ -266,10 +266,11 @@ export type AcpDialect = AcpDialectBase & {
   backgroundTaskStop?: AcpBackgroundTaskStop
   injectedPromptIdentity?: true
   /** A second `session/prompt` sent while one runs steers it in place without `session/cancel`;
-   *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
+   *  requires the agent to reply to the active prompt before emitting the steered prompt's updates,
+   *  unless `steerReadEndsPrompt` ends the active turn at the steer read point. */
   promptSteers?: true
-  /** Whether this build accepts a prompt while one runs; without it, overlapping messages queue. */
-  promptSteersAdvertised?: (initialized: InitializeResponse) => boolean
+  /** Gates `promptSteers` on initialize; without confirmation, overlapping messages queue. */
+  promptSteering?: AcpPromptSteering
   /** The agent answers every overlapping prompt only once the last is done, so the steers' read
    *  point, not the active prompt's answer, ends the active turn. */
   steerReadEndsPrompt?: true

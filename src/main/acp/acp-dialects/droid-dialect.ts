@@ -58,7 +58,10 @@ export const DROID_ACP_DIALECT: AcpDialect = {
   skillDescription: ({ description }) => description,
   // Droid 1.33 reads a prompt sent mid-turn at its next model step, then answers both together.
   promptSteers: true,
-  promptSteersAdvertised: ({ agentCapabilities }) =>
-    promptWhileRunningSchema.safeParse(agentCapabilities?._meta).success,
+  promptSteering: {
+    live: true,
+    supported: ({ agentCapabilities }) =>
+      promptWhileRunningSchema.safeParse(agentCapabilities?._meta).success
+  },
   steerReadEndsPrompt: true
 }
