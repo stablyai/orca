@@ -13,12 +13,16 @@ import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 export function bindModelRestoreNeededSubscription(
   session: ConnectPanePtySession
 ): (ptyId: string | null) => void {
+  function ownsView(ptyId: string): boolean {
+    return (
+      !session.disposed &&
+      ptyId === session.transport.getPtyId() &&
+      session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport
+    )
+  }
+
   function handleModelRestoreNeededMarker(event: PtyModelRestoreNeededEvent): void {
-    if (
-      session.disposed ||
-      event.id !== session.transport.getPtyId() ||
-      session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport
-    ) {
+    if (!ownsView(event.id)) {
       return
     }
     const episode = typeof event.hiddenDropEpisode === 'number' ? event.hiddenDropEpisode : null
@@ -103,7 +107,12 @@ export function bindModelRestoreNeededSubscription(
       session.unregisterModelRestoreNeeded = registerPtyModelRestoreNeededHandler(
         ptyId,
         handleModelRestoreNeededMarker,
-        () => session.agentCompletionCoordinator.observeHiddenOutputActivity()
+        () => session.agentCompletionCoordinator.observeHiddenOutputActivity(),
+        (data) => {
+          if (ownsView(ptyId)) {
+            session.salvageRendererQueriesFromDiscardedRestoreData(data)
+          }
+        }
       )
     }
   }

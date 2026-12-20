@@ -257,7 +257,8 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
       ptyId,
       data,
       beforeStatePrefix: previous.statePrefix,
-      afterStatePrefix: next.statePrefix
+      afterStatePrefix: next.statePrefix,
+      beforeTail: previous.tail
     }
     return { before: previous.tail, after: next.tail }
   }

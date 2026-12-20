@@ -8,6 +8,7 @@ export type PtyEscapeBoundary = string | null
 export type PreScannedEscapeBoundary = {
   readonly beforeStatePrefix: string
   readonly afterStatePrefix: string
+  readonly beforeTail?: string
 }
 
 // Absent = ground; most PTYs sit at ground between payloads.

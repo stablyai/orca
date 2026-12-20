@@ -8,7 +8,13 @@ import {
   visibleRendererPtys,
   activeRendererPtys
 } from './visibility-state'
-import { INTERACTIVE_REDRAW_MAX_CHARS, PTY_BATCH_INTERVAL_MS } from './constants'
+import {
+  DROPPED_QUERY_SALVAGE_MAX_CHARS,
+  INTERACTIVE_REDRAW_MAX_CHARS,
+  PTY_BATCH_INTERVAL_MS
+} from './constants'
+import { resolveTerminalInlineImagesEnabled } from '../../../../shared/terminal/images/terminal-inline-images-settings'
+import { extractSixelReadQueries } from '../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import { appendPendingPtyData, makeDroppedOutputPayload, toDroppedOutputSentinel } from './pending'
 import { pendingPtyDataLength, pendingPtyDataText } from './pending-pty-chunks'
 import {
@@ -79,13 +85,12 @@ export function acceptPtyDataForRenderer(
   // Advance before any early return: bytes accepted without a renderer still move the stream's parser.
   // Zero-sequence payloads are query copies salvaged from a provider gap, not stream bytes.
   const isQueryCopy = payload.sequenceChars === 0
+  const preScanned = isQueryCopy
+    ? undefined
+    : session.runtime?.consumeLastPtyEscapeBoundary?.(payload.id, payload.data)
   const startEscapeBoundary = isQueryCopy
     ? ''
-    : advancePtyEscapeBoundary(
-        payload.id,
-        payload.data,
-        session.runtime?.consumeLastPtyEscapeBoundary?.(payload.id, payload.data)
-      )
+    : advancePtyEscapeBoundary(payload.id, payload.data, preScanned)
   const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
   if (!slot) {
     if (!session.ptyWindowHolders.hasAnyLiveWindow()) {
@@ -141,6 +146,33 @@ export function acceptPtyDataForRenderer(
         undefined,
         slot
       )
+    }
+    if (
+      !slot.dispatcherReady ||
+      !payload.data.includes('S') ||
+      !resolveTerminalInlineImagesEnabled(settings?.terminalInlineImages)
+    ) {
+      return
+    }
+    const tail =
+      preScanned?.beforeStatePrefix === startEscapeBoundary ? preScanned.beforeTail : undefined
+    const queries = extractSixelReadQueries(
+      tail ? tail + payload.data : payload.data,
+      DROPPED_QUERY_SALVAGE_MAX_CHARS
+    )
+    if (
+      queries &&
+      !session.runtime?.hasRemoteTerminalViewSubscriber?.(payload.id) &&
+      session.canSendPtyDataToRenderer(payload.id, {}, slot)
+    ) {
+      // Queuing these as dropped output would discard the first visible bytes on reveal.
+      sendPtyDataToRenderer(
+        session,
+        payload.id,
+        { id: payload.id, data: queries, rendererQuery: true },
+        slot
+      )
+      session.updateProducerFlowControl(payload.id)
     }
     return
   }
