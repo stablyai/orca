@@ -1,3 +1,4 @@
+import { SAMPLE_GOALS } from './engine-goals.mjs'
 import { isEngineError } from './engine.mjs'
 import { factoryHost } from './factory-host.mjs'
 import { createPhaseMapper } from './phase-columns.mjs'
@@ -13,7 +14,7 @@ import { createStatusRules, isRecord, text, toTicketCard } from './ticket-card.m
 import { humanNames, isFor, isUnread } from './unread.mjs'
 
 const MAX_ITEMS = 50
-const PRIORITY = ['escalation', 'approval', 'spec', 'blocked']
+const PRIORITY = ['escalation', 'approval', 'spec', 'blocked', 'goal']
 
 
 // The engine's gates are its ticket statuses; its phase for them does not say what is needed.
@@ -31,9 +32,20 @@ function ticketWait(card, target, gates) {
   }
 }
 
+// The engine decides what is off track; this only words it.
+function goalItem(goal) {
+  return {
+    key: `goal:${goal.id}`,
+    reason: 'goal',
+    title: goal.title,
+    detail: `${goal.metric}: ${goal.current} of ${goal.target} · $${goal.spent.toFixed(2)} of $${goal.budget.toFixed(2)} spent · due ${goal.deadline.slice(0, 10)}`,
+    ticket: ''
+  }
+}
+
 /** Everything waiting on the human, most pressing first. */
-export function buildQueue({ tickets, messages, agents, names, rules, column }) {
-  const items = []
+export function buildQueue({ tickets, messages, agents, goals, names, rules, column }) {
+  const items = goals.filter((goal) => goal.offTrack).map(goalItem)
   for (const row of messages) {
     if (row.urgent === true && isUnread(row) && isFor(row, names)) {
       const ticket = row.ticket ?? ''
@@ -78,8 +90,9 @@ export function buildQueue({ tickets, messages, agents, names, rules, column }) 
 /**
  * @param {import('orca/worker').OrcaWorker} orca
  * @param {typeof openReader} openTickets
+ * @param {Pick<ReturnType<typeof import('./engine.mjs').createEngineSource>, 'client'>} [engine]
  */
-function createQueueReader(orca, openTickets) {
+function createQueueReader(orca, openTickets, engine) {
   async function setting(key) {
     return String((await orca.settings.get(key)) ?? '').trim()
   }
@@ -95,8 +108,20 @@ function createQueueReader(orca, openTickets) {
     }
   }
 
+  async function readGoals(sample) {
+    try {
+      const client = sample ? null : await engine?.client()
+      const goals = sample ? SAMPLE_GOALS : ((await client?.goals.list()) ?? [])
+      return { goals, warning: null }
+    } catch (error) {
+      const cause = isEngineError(error) ? error.message : 'The engine is unreachable'
+      return { goals: [], warning: `Off-track goals are not listed. ${cause}` }
+    }
+  }
+
   return async (sample) => {
     const { agents, warning } = await blockedAgents(sample)
+    const { goals, warning: goalWarning } = await readGoals(sample)
     const names = await humanNames(orca)
     const rules = createStatusRules({
       waiters: (await setting('needsHumanWaiters')) || 'human',
@@ -125,9 +150,13 @@ function createQueueReader(orca, openTickets) {
       failed = `Tickets and escalations are not listed. ${safe ? error.message : 'Cannot connect to the database.'}`
     }
     return {
-      items: buildQueue({ tickets, messages, agents, names, rules, column }),
-      warnings: [failed, warning].filter(Boolean),
-      failed: { factory: failed !== null, agents: warning !== null }
+      items: buildQueue({ tickets, messages, agents, goals, names, rules, column }),
+      warnings: [failed, goalWarning, warning].filter(Boolean),
+      failed: {
+        factory: failed !== null,
+        agents: warning !== null,
+        goals: goalWarning !== null
+      }
     }
   }
 }
@@ -135,9 +164,10 @@ function createQueueReader(orca, openTickets) {
 /**
  * @param {import('orca/worker').OrcaWorker} orca
  * @param {typeof openReader} [openTickets] The engine's ticket source, when there is one.
+ * @param {Parameters<typeof createQueueReader>[2]} [engine] Where goals are read from.
  */
-export function registerNeedsOmar(orca, openTickets = openReader) {
-  const readQueue = createQueueReader(orca, openTickets)
+export function registerNeedsOmar(orca, openTickets = openReader, engine) {
+  const readQueue = createQueueReader(orca, openTickets, engine)
   let loaded = []
   orca.panels.handle('needs-omar', async () => {
     const { items, warnings, failed } = await readQueue(await sampleMode(orca))

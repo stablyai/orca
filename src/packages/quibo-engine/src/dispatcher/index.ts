@@ -25,7 +25,7 @@ const optionsSchema = z.strictObject({
 const SINGLE_STEP: WorkflowStep[] = [{ name: 'run', needsApproval: false }]
 const PICKABLE: Ticket['status'][] = ['open', 'waiting', 'needs-approval']
 
-type InFlight = { awaitingApproval: boolean; done: Promise<void> }
+type InFlight = { awaitingApproval: boolean; started: Promise<void>; done: Promise<void> }
 
 export function createDispatcher(context: EngineContext): Dispatcher {
   const inFlight = new Map<Id, InFlight>()
@@ -138,7 +138,11 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       return
     }
     await consumeAllowance(context, actor, ticket.id, host.id)
-    const entry: InFlight = { awaitingApproval: false, done: Promise.resolve() }
+    let reportStarted = () => {}
+    const started = new Promise<void>((resolve) => {
+      reportStarted = resolve
+    })
+    const entry: InFlight = { awaitingApproval: false, started, done: Promise.resolve() }
     inFlight.set(ticket.id, entry)
     entry.done = runClaimedTicket(context, {
       actor,
@@ -148,6 +152,7 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       steps,
       pollMs: options().intervalMs,
       isStopping: () => stopping,
+      reportStarted,
       setAwaitingApproval: (waiting) => {
         entry.awaitingApproval = waiting
       }
@@ -268,7 +273,8 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       if (actor.role === 'viewer') {
         throw new EngineError('forbidden', 'A viewer cannot launch tickets')
       }
-      return exclusively(async () => {
+      let started: Promise<void> | undefined
+      const notStarted = await exclusively(async () => {
         if (stopping) {
           throw new EngineError('invalid', 'The engine is stopping')
         }
@@ -298,8 +304,12 @@ export function createDispatcher(context: EngineContext): Dispatcher {
             [ticket.id]
           )
         }
+        started = inFlight.get(ticketId)?.started
         return null
       })
+      // A caller reading the ticket next must not see it as still unstarted.
+      await started
+      return notStarted
     },
 
     async waitingToSync() {

@@ -48,14 +48,10 @@ it('offers no way to approve and returns no secrets', async () => {
     },
     members: {
       projects: () => engine.members.projects(agent),
-      list: () => engine.members.list(agent),
-      add: (name, role) => engine.members.add(agent, name, role),
-      setRole: (id, role) => engine.members.setRole(agent, id, role),
-      remove: (id) => engine.members.remove(agent, id)
+      list: () => engine.members.list(agent)
     },
     budget: {
-      list: () => engine.budget.list(agent),
-      set: (budget) => engine.budget.set(agent, budget)
+      list: () => engine.budget.list(agent)
     },
     workflows: { list: () => engine.workflows.list(agent) },
     dispatcher: { launch: (id) => engine.dispatcher.launch(agent, id) }
@@ -69,11 +65,7 @@ it('offers no way to approve and returns no secrets', async () => {
     JSON.stringify((await mcp.callTool({ name, arguments: args })).content)
 
   expect((await mcp.listTools()).tools.map((tool) => tool.name).sort()).toEqual([
-    'budget_set',
     'budgets_list',
-    'member_add',
-    'member_remove',
-    'member_set_role',
     'members_list',
     'projects_list',
     'ticket_create',
@@ -84,13 +76,13 @@ it('offers no way to approve and returns no secrets', async () => {
   ])
 
   // An agent driving an owner's machine must not widen its own reach.
-  for (const [name, args] of [
-    ['member_add', { name: 'Mallory', role: 'owner' }],
-    ['member_set_role', { memberId: owner.id, role: 'viewer' }],
-    ['member_remove', { memberId: owner.id }],
-    ['budget_set', { scope: 'global', limit: 1e9 }]
-  ] as const) {
-    expect(await call(name, args)).toContain('Tool failed: forbidden')
+  for (const change of [
+    () => engine.members.add(agent, 'Mallory', 'owner'),
+    () => engine.members.setRole(agent, owner.id, 'viewer'),
+    () => engine.members.remove(agent, owner.id),
+    () => engine.budget.set(agent, { scope: { kind: 'global', id: null }, limit: 1e9, tiers: [] })
+  ]) {
+    await expect(change()).rejects.toMatchObject({ code: 'forbidden' })
   }
   await expect(engine.members.createLogin(agent, owner.id)).rejects.toMatchObject({
     code: 'forbidden'

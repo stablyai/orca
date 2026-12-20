@@ -14,12 +14,13 @@ const KEYS = new Map([
 
 export type Added = { table_name: string; old_row: unknown; new_row: Record<string, unknown> }
 
-/** Which of these added rows central does not have, newest first. */
+/** Which of these added rows and edited tickets central does not show, newest first. */
 export async function missingOnCentral(central: Database, changes: Added[]): Promise<Added[]> {
   const missing: Added[] = []
   for (const change of changes) {
     const key = KEYS.get(change.table_name)
-    if (change.old_row !== null || !key) {
+    // An edited ticket goes missing when a runner loses its claim, so pull cannot put it back.
+    if ((change.old_row !== null && change.table_name !== 'tickets') || !key) {
       continue
     }
     const found = await central.query(`SELECT 1 FROM ${change.table_name} WHERE ${key} = $1`, [
@@ -35,9 +36,13 @@ export async function missingOnCentral(central: Database, changes: Added[]): Pro
 /** Removes refused rows from the local copy. Pull only upserts, so nothing else would. */
 export async function discard(tx: Queryable, rows: Added[]): Promise<void> {
   await tx.query("SELECT set_config('quibo.applying', 'on', true)")
-  for (const { table_name: table, new_row: row } of rows) {
+  for (const { table_name: table, old_row: before, new_row: row } of rows) {
     const key = KEYS.get(table)
     if (!key) {
+      continue
+    }
+    if (before !== null) {
+      await restore(tx, row.id, before)
       continue
     }
     if (table !== 'tickets') {
@@ -57,4 +62,20 @@ export async function discard(tx: Queryable, rows: Added[]): Promise<void> {
       [row.id]
     )
   }
+}
+
+async function restore(tx: Queryable, id: unknown, before: unknown): Promise<void> {
+  const columns = 'title, body, status, priority, workflow_name, reason, project_id, version'
+  await tx.query(
+    `UPDATE tickets SET (${columns}, updated_at) =
+       (SELECT ${columns}, updated_at FROM jsonb_populate_record(NULL::tickets, $2))
+     WHERE id = $1`,
+    [id, JSON.stringify(before)]
+  )
+  // Later edits were made on top of the refused one.
+  await tx.query(
+    `UPDATE outbox SET old_row = $2 WHERE table_name = 'tickets' AND new_row->>'id' = $1
+       AND old_row IS NOT NULL`,
+    [id, JSON.stringify(before)]
+  )
 }

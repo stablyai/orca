@@ -4,9 +4,11 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { build } from 'esbuild'
+import { hashPackagedPluginTree } from '../../desktop-distribution/runtime-verification/verify-packaged-plugin-resources.cjs'
 
 const root = path.resolve(import.meta.dirname, '../../../..')
-const workerDir = path.join(root, 'resources/plugins/launch/quibo.quibo-factory/worker')
+const launchDir = path.join(root, 'resources/plugins/launch')
+const workerDir = path.join(launchDir, 'quibo.quibo-factory/worker')
 
 const result = await build({
   absWorkingDir: root,
@@ -69,7 +71,7 @@ const outputs = [
   [path.join(workerDir, 'THIRD_PARTY_NOTICES.txt'), `${notices.join('\n\n----\n\n')}\n`]
 ]
 
-for (const [file, contents] of outputs) {
+function emit(file, contents) {
   if (!process.argv.includes('--check')) {
     writeFileSync(file, contents)
   } else if (!existsSync(file) || readFileSync(file, 'utf8') !== contents) {
@@ -77,3 +79,17 @@ for (const [file, contents] of outputs) {
     process.exitCode = 1
   }
 }
+
+for (const [file, contents] of outputs) {
+  emit(file, contents)
+}
+
+// Last, because the hashes cover the files written above.
+const indexFile = path.join(launchDir, 'bundled-plugins.json')
+const index = JSON.parse(readFileSync(indexFile, 'utf8'))
+for (const plugin of index.plugins) {
+  plugin.contentHash = hashPackagedPluginTree(path.join(launchDir, plugin.path), {
+    ignoreOsJunk: true
+  })
+}
+emit(indexFile, `${JSON.stringify(index, null, 2)}\n`)
