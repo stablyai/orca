@@ -198,7 +198,6 @@ function BotItemRowView({
       </span>
       {face ? <BotItemRowFace bot={face} /> : null}
       <BotRowHoverCard
-        interactive={Boolean(question)}
         card={({ close }) => (
           <BotItemHoverCard
             bot={bot}

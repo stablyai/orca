@@ -23,21 +23,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { upcomingAt, upcomingShort } from './bot-upcoming-copy'
 import { BOT_ITEM_ROW_HOVER_ACTIONS } from './items/bot-item-row-hover-actions'
-import { BotRowInteractiveCard } from './BotRowInteractiveCard'
 import { useBotRowCardPlacement } from './use-bot-row-card-placement'
 
 type BotRowHoverCardProps = {
   card: React.ReactNode | ((controls: { close: () => void }) => React.ReactNode)
-  /** Interactive controls inside the card: uses a Popover so keyboard focus can reach them. */
-  interactive?: boolean
   children: React.ReactElement
 }
 
 export function BotRowHoverCard(props: BotRowHoverCardProps): React.JSX.Element {
-  if (!props.card) {
-    return props.children
-  }
-  return props.interactive ? <BotRowInteractiveCard {...props} /> : <BotRowPreview {...props} />
+  return props.card ? <BotRowPreview {...props} /> : props.children
 }
 
 function BotRowPreview({ card, children }: BotRowHoverCardProps): React.JSX.Element {

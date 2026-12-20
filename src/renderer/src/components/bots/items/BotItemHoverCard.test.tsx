@@ -22,14 +22,12 @@ vi.mock('@/lib/bot-host-views', () => ({
 }))
 
 import type { Translate } from '@/i18n/use-translate'
-import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { BotItemHoverCard } from './BotItemHoverCard'
-import { BotItemRow } from './BotItemRow'
 import { botItemWaitingCard } from './bot-item-waiting-card'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 
@@ -580,81 +578,4 @@ it('opens the item without discarding an existing composer draft when the final 
   expect(onOpen).toHaveBeenCalledTimes(1)
   expect(readNativeChatComposerDraft(draftScope).text).toBe('Need extra detail for step 1')
   updateNativeChatComposerDraft(draftScope, { text: '' }, 'immediate')
-})
-
-it('reaches and answers hover-card options by keyboard through BotItemRow and restores focus on Escape', async () => {
-  const bot = makeBot()
-  const item: BotItem = makeTestBotItem(302, {
-    uid: 'uid-kb-row-1',
-    title: 'Approve nightly release cut',
-    status: 'needs_you',
-    lastEventId: 'e60',
-    question: {
-      eventId: 'e60',
-      text: 'Cut tonight?',
-      decisions: [
-        {
-          question: 'Cut tonight?',
-          replies: [
-            { label: 'Cut tonight', recommended: true },
-            { label: 'Skip tonight', recommended: false }
-          ]
-        }
-      ]
-    }
-  })
-
-  render(
-    <TooltipProvider>
-      <BotItemRow
-        bot={bot}
-        item={item}
-        stale={false}
-        snoozing={{ snooze: vi.fn(), pick: vi.fn(), dialog: null }}
-        unseen={false}
-        selected={false}
-        selecting={false}
-        now={NOW}
-        onSelect={vi.fn()}
-        onAction={vi.fn()}
-      />
-    </TooltipProvider>
-  )
-
-  const rowButton = document.querySelector<HTMLButtonElement>('[data-bot-item-open]')!
-  act(() => {
-    rowButton.focus()
-    fireEvent.keyDown(rowButton, { key: 'ArrowLeft', bubbles: true, cancelable: true })
-  })
-
-  const recommended = await screen.findByRole('button', { name: /^Cut tonight/ })
-  const plain = screen.getByRole('button', { name: 'Skip tonight' })
-  expect(recommended.tabIndex).toBeGreaterThanOrEqual(0)
-  expect(plain.tabIndex).toBeGreaterThanOrEqual(0)
-  expect(document.activeElement).toBe(recommended)
-
-  await act(async () => {
-    fireEvent.keyDown(recommended, { key: 'Escape', bubbles: true, cancelable: true })
-    await Promise.resolve()
-  })
-  expect(screen.queryByRole('button', { name: /^Cut tonight/ })).toBeNull()
-  expect(document.activeElement).toBe(rowButton)
-
-  act(() => {
-    fireEvent.keyDown(rowButton, { key: 'ArrowLeft', bubbles: true, cancelable: true })
-  })
-  const answerButton = await screen.findByRole('button', { name: /^Cut tonight/ })
-  fireEvent.click(answerButton)
-  await vi.waitFor(() => expect(commentOnBotItem).toHaveBeenCalledTimes(1))
-  expect(commentOnBotItem).toHaveBeenCalledWith(
-    bot,
-    'uid-kb-row-1',
-    'Cut tonight',
-    [],
-    expect.any(String),
-    'e60',
-    false,
-    undefined,
-    undefined
-  )
 })
