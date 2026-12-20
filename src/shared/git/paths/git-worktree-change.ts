@@ -9,8 +9,13 @@ type StatusRow = {
 }
 
 // A modified row can also have an oldPath inherited from a staged rename.
-export function worktreeChange({ path, oldPath, area, status }: StatusRow): GitWorktreeChange {
-  return area === 'unstaged' && status === 'renamed' && oldPath ? { path, oldPath } : path
+function renamedFrom({ area, status, oldPath }: StatusRow): string | undefined {
+  return area === 'unstaged' && status === 'renamed' ? oldPath : undefined
+}
+
+export function worktreeChange(entry: StatusRow): GitWorktreeChange {
+  const oldPath = renamedFrom(entry)
+  return oldPath ? { path: entry.path, oldPath } : entry.path
 }
 
 export function selectedWorktreeChanges(
@@ -25,6 +30,31 @@ export function selectedWorktreeChanges(
     }
   }
   return paths.map((path) => renames.get(path) ?? path)
+}
+
+// Older hosts can accept the destinations and leave their sources unstaged. Do not auto-commit half a move.
+export function unstagedRenameSource(
+  before: readonly StatusRow[],
+  after: readonly StatusRow[]
+): string | undefined {
+  const sources = new Set<string>()
+  for (const entry of before) {
+    const source = renamedFrom(entry)
+    if (source) {
+      sources.add(source)
+    }
+  }
+  if (sources.size === 0) {
+    return undefined
+  }
+  for (const entry of after) {
+    const source =
+      entry.area === 'unstaged' && entry.status === 'deleted' ? entry.path : renamedFrom(entry)
+    if (source && sources.has(source)) {
+      return source
+    }
+  }
+  return undefined
 }
 
 export function worktreeChangePath(change: GitWorktreeChange): string {

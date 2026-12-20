@@ -4,15 +4,15 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { bulkPathspecCommands, gitReportedPath } from '../git-pathspec'
+import {
+  applyIndexRemovals,
+  EMPTY_BLOB_OBJECT_NAMES,
+  forEachIndexEntry,
+  listIntentToAddPaths
+} from './selected-index-entries'
+import { gitReportedPath } from '../git-pathspec'
 import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
 import { getRepoRelativePrefix, selectedRenameSources } from './selected-unstaged-renames'
-
-// Intent-to-add entries record the empty blob (SHA-1 and SHA-256 repositories).
-const EMPTY_BLOB_OBJECT_NAMES = new Set([
-  'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391',
-  '473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813'
-])
 
 export type TrackedIndexEntries = {
   paths: string[]
@@ -26,29 +26,6 @@ export type EmptyIndexRemovalTarget = {
   filePaths: string[]
 }
 
-function collectIndexEntries(
-  lsFilesStageOutput: string,
-  entries: TrackedIndexEntries
-): TrackedIndexEntries {
-  // Iterate instead of spreading: tracked directories can exceed the JS argument limit.
-  for (const record of lsFilesStageOutput.split('\0')) {
-    const match = /^(\d+) ([0-9a-f]+) (\d)\t(.+)$/s.exec(record)
-    if (!match) {
-      continue
-    }
-    const [, mode, oid, stage, entryPath] = match
-    entries.paths.push(entryPath)
-    if (mode !== '160000') {
-      entries.nonGitlinkPaths.add(entryPath)
-    }
-    // Only stage-0 empty-blob entries can be intent-to-add; unmerged stages must hit restore.
-    if (stage === '0' && EMPTY_BLOB_OBJECT_NAMES.has(oid)) {
-      entries.emptyBlobModes.set(entryPath, mode)
-    }
-  }
-  return entries
-}
-
 export async function listTrackedIndexEntries(
   worktreePath: string,
   filePaths: readonly string[],
@@ -59,79 +36,17 @@ export async function listTrackedIndexEntries(
     nonGitlinkPaths: new Set(),
     emptyBlobModes: new Map()
   }
-  const commands = bulkPathspecCommands(
-    ['ls-files', '--stage', '-z', '--'],
-    filePaths,
-    worktreePath,
-    options
-  )
-  for (const args of commands) {
-    const { stdout } = await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
-    collectIndexEntries(stdout, entries)
-  }
-  return entries
-}
-
-/** `git add -N` paths count as tracked, but restoring their empty index entry blanks the new file. */
-export async function listIntentToAddPaths(
-  worktreePath: string,
-  filePaths: readonly string[],
-  options: GitRuntimeOptions
-): Promise<Set<string>> {
-  // Worktree-to-index diffs report A only for intent-to-add entries. Without --no-renames, the
-  // whole-worktree fallback can pair a moved tracked file with its intent-to-add copy as R.
-  const diffArgs = [
-    'diff',
-    '--no-renames',
-    '--name-only',
-    '--relative',
-    '-z',
-    '--diff-filter=A',
-    '--'
-  ]
-  const commands = bulkPathspecCommands(diffArgs, filePaths, worktreePath, options)
-  // Keep one subprocess per discard: past one argv chunk, diff the whole worktree instead.
-  const { stdout } = await gitExecFileAsync(
-    commands.length === 1 ? commands[0] : diffArgs,
-    gitOptionsForWorktree(worktreePath, options)
-  )
-  const reported = new Set(stdout.split('\0'))
-  return new Set(
-    filePaths.filter((filePath) => reported.has(gitReportedPath(filePath, worktreePath, options)))
-  )
-}
-
-function quoteGitPatchPath(filePath: string): string {
-  const bytes = Buffer.from(filePath, 'utf8')
-  let quoted = '"'
-  for (const byte of bytes) {
-    if (byte === 0x22) {
-      quoted += '\\"'
-    } else if (byte === 0x5c) {
-      quoted += '\\\\'
-    } else if (byte === 0x09) {
-      quoted += '\\t'
-    } else if (byte === 0x0a) {
-      quoted += '\\n'
-    } else if (byte === 0x0d) {
-      quoted += '\\r'
-    } else if (byte < 0x20 || byte >= 0x7f) {
-      quoted += `\\${byte.toString(8).padStart(3, '0')}`
-    } else {
-      quoted += String.fromCharCode(byte)
+  await forEachIndexEntry(worktreePath, filePaths, options, ({ path, mode, oid, stage }) => {
+    entries.paths.push(path)
+    if (mode !== '160000') {
+      entries.nonGitlinkPaths.add(path)
     }
-  }
-  return `${quoted}"`
-}
-
-function buildEmptyIndexRemovalPatch(entries: readonly EmptyIndexRemovalTarget[]): string {
+    // Only stage-0 empty-blob entries can be intent-to-add; unmerged stages must hit restore.
+    if (stage === '0' && EMPTY_BLOB_OBJECT_NAMES.has(oid)) {
+      entries.emptyBlobModes.set(path, mode)
+    }
+  })
   return entries
-    .map(({ repoRelativePath, mode }) => {
-      const oldPath = quoteGitPatchPath(`a/${repoRelativePath}`)
-      const newPath = quoteGitPatchPath(`b/${repoRelativePath}`)
-      return `diff --git ${oldPath} ${newPath}\ndeleted file mode ${mode}\n`
-    })
-    .join('')
 }
 
 function isGitApplyRejection(error: unknown): boolean {
@@ -151,10 +66,7 @@ export async function applyEmptyIndexRemovals(
     return []
   }
   try {
-    await gitExecFileAsync(['apply', '--cached', '-'], {
-      ...gitOptionsForWorktree(worktreePath, options),
-      stdin: buildEmptyIndexRemovalPatch(entries)
-    })
+    await applyIndexRemovals(worktreePath, entries, options)
     return entries.flatMap((entry) => entry.filePaths)
   } catch (error) {
     if (!isGitApplyRejection(error)) {
@@ -185,11 +97,11 @@ export async function prepareIntentToAddDiscard(
     renames,
     'discard'
   )
-  if (sources.length) {
+  if (sources.size) {
     // Without --force, checkout-index preserves a recreated source and refuses before the new file is removed.
     await gitExecFileAsync(['checkout-index', '-z', '--stdin'], {
       ...gitOptionsForWorktree(worktreePath, options),
-      stdin: encodeGitPathspecs(sources)
+      stdin: encodeGitPathspecs([...sources.keys()])
     })
   }
   return repoPrefix

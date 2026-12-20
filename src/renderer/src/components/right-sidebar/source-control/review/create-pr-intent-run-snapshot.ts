@@ -82,6 +82,11 @@ export function createCreatePrIntentRunSnapshot({
         operationGitContext(operationTarget),
         selectedWorktreeChanges(stagePaths, latestStatusEntries)
       )
+    } catch (error) {
+      if (!abortIfStale()) {
+        await refreshIntentSnapshot().catch(() => false)
+      }
+      throw error
     } finally {
       setIsExecutingBulk(false)
     }

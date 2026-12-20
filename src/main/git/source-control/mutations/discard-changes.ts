@@ -20,11 +20,11 @@ import { bulkPathspecCommands, gitReportedPath, literalPathspec } from '../git-p
 import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
 import {
-  listIntentToAddPaths,
   listTrackedIndexEntries,
   prepareIntentToAddDiscard,
   removeIntentToAddEntries
 } from './intent-to-add-discard'
+import { listIntentToAddPaths } from './selected-index-entries'
 import { guardTrackedRestore } from './tracked-restore-guard'
 
 const DISCARD_WRITE = ['restore', '--worktree'] as const

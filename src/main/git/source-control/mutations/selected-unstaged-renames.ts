@@ -26,7 +26,7 @@ export async function selectedRenameSources(
   options: GitRuntimeOptions,
   renames: readonly GitUnstagedRename[],
   operation: 'stage' | 'discard'
-): Promise<string[]> {
+): Promise<Map<string, string>> {
   const targets = new Set(
     filePaths.map((file) => repoPrefix + gitReportedPath(file, worktreePath, options))
   )
@@ -38,7 +38,7 @@ export async function selectedRenameSources(
   )
   const originals = new Set(expected.values())
   const staged = new Set<string>()
-  const sources: string[] = []
+  const sources = new Map<string, string>()
   const gitOptions = gitOptionsForWorktree(worktreePath, options)
   // Git pairs a rename only when it sees both sides. Keep just the selected sources between chunks.
   let carry = ''
@@ -62,13 +62,17 @@ export async function selectedRenameSources(
         }
       }
       if (entry.area === 'unstaged' && entry.status === 'renamed' && targets.has(entry.path)) {
-        if (!entry.oldPath?.startsWith(repoPrefix) || entry.oldPath !== expected.get(entry.path)) {
+        if (
+          !entry.indexOid ||
+          !entry.oldPath?.startsWith(repoPrefix) ||
+          entry.oldPath !== expected.get(entry.path)
+        ) {
           throw new Error(
             'The rename changed or is outside this workspace. Refresh Source Control before trying again.'
           )
         }
         expected.delete(entry.path)
-        sources.push(entry.oldPath.slice(repoPrefix.length))
+        sources.set(entry.oldPath.slice(repoPrefix.length), entry.indexOid)
       }
     }
   }

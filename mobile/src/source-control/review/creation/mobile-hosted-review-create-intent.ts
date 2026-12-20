@@ -1,4 +1,7 @@
-import { selectedWorktreeChanges } from '../../../../../src/shared/git/paths/git-worktree-change'
+import {
+  selectedWorktreeChanges,
+  unstagedRenameSource
+} from '../../../../../src/shared/git/paths/git-worktree-change'
 import { translate } from '../../../i18n/mobile-i18n'
 import { requestMobileCommitMessage } from '../../commits/mobile-commit-message-ai'
 import { getStageablePaths } from '../../changes/mobile-git-status'
@@ -98,16 +101,18 @@ async function ensureLocalChangesCommitted(
     }
   }
 
-  const stagePaths = getStageablePaths(currentStatus?.entries ?? [])
+  const beforeStage = currentStatus?.entries ?? []
+  const stagePaths = getStageablePaths(beforeStage)
   if (stagePaths.length > 0) {
     input.onProgress?.('staging')
     const staged = await stageMobileHostedReviewPaths(
       client,
       worktreeId,
-      selectedWorktreeChanges(stagePaths, currentStatus?.entries ?? [])
+      selectedWorktreeChanges(stagePaths, beforeStage)
     )
     if (!staged.ok) {
-      return staged
+      const refreshed = await readMobileHostedReviewGitStatus(client, worktreeId).catch(() => null)
+      return refreshed?.ok ? { ...staged, committed: false, status: refreshed.status } : staged
     }
     const stagedStatus = await readMobileHostedReviewGitStatus(client, worktreeId)
     if (!stagedStatus.ok) {
@@ -133,7 +138,7 @@ async function ensureLocalChangesCommitted(
   }
 
   const hasStagedChanges = currentStatus?.entries.some((entry) => entry.area === 'staged') === true
-  if (!hasStagedChanges) {
+  if (!hasStagedChanges || unstagedRenameSource(beforeStage, currentStatus?.entries ?? [])) {
     return {
       ok: false,
       error: translate(

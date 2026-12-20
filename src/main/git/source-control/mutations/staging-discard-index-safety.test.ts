@@ -8,6 +8,7 @@ import { runProcess } from '@orca/process-host'
 import type * as GitDiscardPathSafety from '../../../../shared/git/paths/git-discard-path-safety'
 import { bulkStageFiles, bulkUnstageFiles, unstageFile } from './staging'
 import { bulkDiscardChanges, discardChanges } from './discard-changes'
+import { applyIndexRemovals } from './selected-index-entries'
 import { applyEmptyIndexRemovals } from './intent-to-add-discard'
 
 const concurrentStageHook = vi.hoisted((): { beforeRemove: (() => Promise<void>) | null } => ({
@@ -139,6 +140,26 @@ describe('staging and discard preserve index authority', () => {
       code: 'ENOENT'
     })
     expect(await git(['status', '--porcelain'])).toBe('')
+  })
+
+  it('keeps both sources when another writer replaces one staged blob before deletion', async () => {
+    await writeFile(path.join(repo, 'a'), 'original\n')
+    await writeFile(path.join(repo, 'b'), 'original\n')
+    gitCommit(repo, 'initial')
+    const expectedOid = (await git(['rev-parse', ':a'])).trim()
+    await writeFile(path.join(repo, 'b'), 'only in the index\n')
+    await git(['add', 'b'])
+    await rm(path.join(repo, 'a'))
+    await rm(path.join(repo, 'b'))
+
+    const sources = ['a', 'b'].map((repoRelativePath) => ({
+      repoRelativePath,
+      mode: '100644',
+      expectedOid
+    }))
+    await expect(applyIndexRemovals(repo, sources, {})).rejects.toMatchObject({ code: 1 })
+    expect(await git(['show', ':a'])).toBe('original\n')
+    expect(await git(['show', ':b'])).toBe('only in the index\n')
   })
 
   it('stages both moves when another writer already staged one deletion', async () => {

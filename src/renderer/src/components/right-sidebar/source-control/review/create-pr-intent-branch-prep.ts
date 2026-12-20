@@ -1,3 +1,4 @@
+import { unstagedRenameSource } from '../../../../../../shared/git/paths/git-worktree-change'
 import { translate } from '@/i18n/i18n'
 import { isBehindOnlyUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
 import {
@@ -84,10 +85,23 @@ export async function runCreatePrIntentBranchPrep({
     }
   }
 
+  const beforeStage = snapshot.entries
   if (!(await stageLatestIntentPaths())) {
     return false
   }
 
+  const pendingSource = unstagedRenameSource(beforeStage, snapshot.entries)
+  if (pendingSource) {
+    setCreatePrIntentNotice({
+      tone: 'destructive',
+      message: translate(
+        'auto.components.right.sidebar.SourceControl.entryStageFailed',
+        'Failed to stage “{{value0}}”',
+        { value0: pendingSource }
+      )
+    })
+    return false
+  }
   const stagedEntries = snapshot.entries.filter((entry) => entry.area === 'staged')
   if (stagedEntries.length === 0) {
     return true
