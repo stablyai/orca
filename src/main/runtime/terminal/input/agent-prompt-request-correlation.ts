@@ -1,6 +1,6 @@
 import type { AgentPromptTurnStartEvidence } from './agent-prompt-submission-verification'
 
-/** Attribute each PTY-wide turn to the oldest eligible queued prompt; one turn cannot settle multiple requests. */
+/** A turn belongs to its named brief or the oldest eligible prompt. It can settle only one request. */
 
 // Stalled entries persist until PTY/generation removal; bound the backlog.
 const REQUESTS_PER_PTY_LIMIT = 1_024
@@ -10,6 +10,7 @@ export type AgentPromptRequestBaseline = {
   requestId: string
   baselineWorkingSequence: number
   baselineExplicitWorkingStartedAt: number | null
+  codexBrief?: { dispatchId: string; enteredAt: number }
 }
 
 type TurnStartClaim = {
@@ -18,6 +19,7 @@ type TurnStartClaim = {
   /** Hook turn-start timestamp, or the lifecycle working sequence the turn was attributed to. */
   value: number
   requestId: string
+  dispatchId?: string
 }
 
 export class AgentPromptRequestCorrelation {
@@ -83,19 +85,43 @@ export class AgentPromptRequestCorrelation {
     ) {
       return false
     }
+    const hook = evidence.kind === 'hook' ? evidence : evidence.hook
+    const brief = hook?.codexBrief
+    // Only a fresh turn naming the Windows brief can jump the queue.
+    const named =
+      hook &&
+      brief &&
+      requests.find(
+        (candidate) =>
+          candidate.generation === generation &&
+          candidate.codexBrief?.dispatchId === brief.dispatchId &&
+          candidate.codexBrief.enteredAt < brief.startedAt &&
+          candidate.codexBrief.enteredAt < hook.workingStartedAt &&
+          isTurnStartAfterBaseline(hook, candidate) &&
+          isTurnStartAfterBaseline(evidence, candidate)
+      )
     let claim: TurnStartClaim | null
     if (evidence.kind === 'lifecycle') {
+      this.reserveNamedLifecycle(ptyId, generation, evidence, named)
       this.allocateLifecycleClaims(ptyId, generation, evidence)
       claim = this.findClaim(ptyId, generation, requestId)
     } else {
-      const first = requests.find(
-        (candidate) =>
-          candidate.generation === generation && isTurnStartAfterBaseline(evidence, candidate)
-      )
+      const first =
+        named ??
+        requests.find(
+          (candidate) =>
+            candidate.generation === generation && isTurnStartAfterBaseline(evidence, candidate)
+        )
       if (first && first.requestId !== requestId) {
         return false
       }
-      claim = this.nextFreeClaim(ptyId, generation, baselineWorkingSequence, evidence, requestId)
+      claim = {
+        generation,
+        kind: 'hook',
+        value: evidence.workingStartedAt,
+        requestId,
+        ...(named && brief ? { dispatchId: brief.dispatchId } : {})
+      }
     }
     if (!claim) {
       return false
@@ -107,6 +133,39 @@ export class AgentPromptRequestCorrelation {
     this.recordClaim(ptyId, claim)
     this.forget(ptyId, generation, requestId)
     return true
+  }
+
+  // The title and the named hook can report the same start on different polls.
+  private reserveNamedLifecycle(
+    ptyId: string,
+    generation: number,
+    evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'lifecycle' }>,
+    named?: AgentPromptRequestBaseline
+  ): void {
+    const { hook, workingSequence } = evidence
+    if (!hook?.codexBrief) {
+      return
+    }
+    const claims = this.claimsByPty.get(ptyId) ?? []
+    const prior = claims.find(
+      (claim) =>
+        claim.generation === generation &&
+        claim.kind === 'hook' &&
+        claim.value === hook.workingStartedAt
+    )
+    if (prior && prior.dispatchId !== hook.codexBrief.dispatchId) {
+      return
+    }
+    const requestId = prior?.requestId ?? named?.requestId
+    const taken = claims.some(
+      (claim) =>
+        claim.generation === generation &&
+        claim.kind === 'lifecycle' &&
+        (claim.value === workingSequence || claim.requestId === requestId)
+    )
+    if (requestId && !taken) {
+      this.recordClaim(ptyId, { generation, kind: 'lifecycle', value: workingSequence, requestId })
+    }
   }
 
   private allocateLifecycleClaims(
@@ -180,12 +239,9 @@ export class AgentPromptRequestCorrelation {
     ptyId: string,
     generation: number,
     baselineWorkingSequence: number,
-    evidence: AgentPromptTurnStartEvidence,
+    evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'lifecycle' }>,
     requestId: string
   ): TurnStartClaim | null {
-    if (evidence.kind === 'hook') {
-      return { generation, kind: 'hook', value: evidence.workingStartedAt, requestId }
-    }
     const claimed = new Set(
       (this.claimsByPty.get(ptyId) ?? [])
         .filter((claim) => claim.generation === generation && claim.kind === 'lifecycle')

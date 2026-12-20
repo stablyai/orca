@@ -278,13 +278,11 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     if (!settlementAgent || withheldFor) {
       return { submits, bytesWritten, prompt: inputAccepted }
     }
-    this.registerAgentPromptRequest(
-      ptyId,
-      generation,
-      options.requestId,
-      baseline.workingSequence,
-      baseline.explicitWorkingStartedAt
-    )
+    const windowsBrief =
+      writeHostPlatform === 'win32' && options.inputKind === 'orchestration'
+        ? activeWrite.prompt
+        : undefined
+    this.registerAgentPromptRequest(ptyId, inputAccepted, windowsBrief)
     const prompt = await settleAcceptedAgentPromptDelivery({
       inputAccepted,
       baseline,

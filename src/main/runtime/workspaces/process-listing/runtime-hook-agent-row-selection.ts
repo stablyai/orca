@@ -1,3 +1,4 @@
+import { getOrcaDispatchBriefPointerDispatchId } from '../../../../shared/orchestration/workers/dispatch-brief-pointer'
 import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
@@ -126,12 +127,15 @@ export function selectLatestAgentStatusRow(args: {
 }
 
 /** The freshest explicit state for a terminal, joined on any of its handles or pane keys. */
-export function selectFreshExplicitAgentStatus(args: HookRowJoin): {
+export function selectFreshExplicitAgentStatus(
+  args: HookRowJoin & { ownsPrompt?: (row: AgentStatusIpcPayload) => boolean }
+): {
   status: NonNullable<RuntimeTerminalAgentStatus['status']>
   updatedAt: number
   stateStartedAt: number
   /** When the main agent's own turn began; null while it rests, even if child work keeps the row working. */
   mainAgentWorkingStartedAt: number | null
+  codexBrief?: { dispatchId: string; startedAt: number }
 } | null {
   const row = selectFreshExplicitAgentStatusRow(args)
   if (!row) {
@@ -139,13 +143,35 @@ export function selectFreshExplicitAgentStatus(args: HookRowJoin): {
   }
   const stateStartedAt =
     typeof row.stateStartedAt === 'number' ? row.stateStartedAt : row.receivedAt
+  const codexBrief = localCodexBrief(row, args.ownsPrompt)
   return {
     status: mapExplicitAgentStateToRuntimeTerminalStatus(row.state),
     updatedAt: row.receivedAt,
     stateStartedAt,
+    ...(codexBrief ? { codexBrief } : {}),
     mainAgentWorkingStartedAt:
       mainAgentState(row) === 'working' ? (row.mainAgent?.stateStartedAt ?? stateStartedAt) : null
   }
+}
+
+function localCodexBrief(
+  row: AgentStatusIpcPayload,
+  ownsPrompt?: (row: AgentStatusIpcPayload) => boolean
+) {
+  if (
+    !ownsPrompt ||
+    row.agentType !== 'codex' ||
+    row.connectionId !== null ||
+    row.isReplay ||
+    row.paneSleep ||
+    row.structuredHost ||
+    !row.turnStartedAt ||
+    !row.prompt
+  ) {
+    return undefined
+  }
+  const dispatchId = getOrcaDispatchBriefPointerDispatchId(row.prompt)
+  return dispatchId && ownsPrompt(row) ? { dispatchId, startedAt: row.turnStartedAt } : undefined
 }
 
 /** Prefer the pane's own key, then its terminal binding when the pane key has moved. */

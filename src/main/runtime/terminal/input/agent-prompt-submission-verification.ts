@@ -19,6 +19,7 @@ export type AgentPromptActivity = Readonly<{
   workingSequence: number
   /** Hook turn start, pinned across same-state pings and available without a window/title. */
   explicitWorkingStartedAt: number | null
+  codexBrief?: { dispatchId: string; startedAt: number; matchesLifecycle?: boolean }
   /** Post-Enter pane bytes can prove delivery when no turn-start edge is observable. */
   outputSequence: number
   status: 'working' | 'permission' | 'idle' | null
@@ -29,9 +30,15 @@ export type AgentPromptWaitTextCache = {
   waitText?: string
 }
 
+type HookTurnStart = {
+  kind: 'hook'
+  workingStartedAt: number
+  codexBrief?: AgentPromptActivity['codexBrief']
+}
+
 export type AgentPromptTurnStartEvidence =
-  | { kind: 'lifecycle'; workingSequence: number }
-  | { kind: 'hook'; workingStartedAt: number }
+  | { kind: 'lifecycle'; workingSequence: number; hook?: HookTurnStart }
+  | HookTurnStart
 
 type AgentPromptVerificationOptions = {
   baseline: AgentPromptActivity
@@ -168,21 +175,25 @@ function agentPromptEffectAccepted(
   allowHookEvidence = true,
   allowOutputEvidence = true
 ): boolean {
+  const hook: HookTurnStart | undefined =
+    allowHookEvidence && observedHookWorkingAfterBaseline(baseline, current)
+      ? {
+          kind: 'hook',
+          workingStartedAt: current.explicitWorkingStartedAt!,
+          ...(current.codexBrief ? { codexBrief: current.codexBrief } : {})
+        }
+      : undefined
   if (current.workingSequence > baseline.workingSequence) {
     return (
       acceptTurnStart?.({
         kind: 'lifecycle',
-        workingSequence: current.workingSequence
+        workingSequence: current.workingSequence,
+        ...(hook?.codexBrief?.matchesLifecycle ? { hook } : {})
       }) ?? true
     )
   }
-  if (allowHookEvidence && observedHookWorkingAfterBaseline(baseline, current)) {
-    return (
-      acceptTurnStart?.({
-        kind: 'hook',
-        workingStartedAt: current.explicitWorkingStartedAt!
-      }) ?? true
-    )
+  if (hook) {
+    return acceptTurnStart?.(hook) ?? true
   }
   return allowOutputEvidence && observedDeliveryEvidence(baseline, current)
 }
