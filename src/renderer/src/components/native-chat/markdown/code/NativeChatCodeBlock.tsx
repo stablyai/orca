@@ -3,6 +3,7 @@ import React, { useContext, useEffect, useRef, useState } from 'react'
 import { WrapText } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getCodeFenceLanguageLabel } from './code-fence-language-label'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
 import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code-block-context'
@@ -32,12 +33,18 @@ export function NativeChatCodeBlock({
   const t = useTranslate()
   const code = extractCodeText(children)
   const { rowKey, growing } = useContext(NativeChatMarkdownCodeBlockContext)
-  // Keep wrap state in the transcript store so windowing and streaming block recuts cannot reset it; never persist it.
+  const defaultWrapped = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatCodeWrap === true
+  )
+  // Keep per-block choices in transcript memory across windowing and streaming block recuts.
   const blockKey =
     rowKey === undefined || sourceLine === undefined ? undefined : `${rowKey}:${sourceLine}`
   const { open: wrapped, setOpen: setWrapped } = useNativeChatDisclosure(
     blockKey && `code-wrap:${blockKey}`,
-    false
+    defaultWrapped,
+    undefined,
+    { keepLocalOverrideOnDefaultChange: true }
   )
   const htmlDocument = !plain && isHtmlDocumentCodeBlock(language, code)
   const { open: previewOpen, setOpen: setPreviewing } = useNativeChatDisclosure(

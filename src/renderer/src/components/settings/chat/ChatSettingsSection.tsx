@@ -18,6 +18,8 @@ import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfa
 import { ChatAgentLaunchSettings } from './ChatAgentLaunchSettings'
 import { getChatLaunchEntriesByKey } from './chat-launch-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { getChatCodeWrapSearchEntry } from './chat-code-wrap-search'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 
 export function ChatSettingsSection({
@@ -52,6 +54,8 @@ export function ChatSettingsSection({
   const title = t('settings.appearance.chat.title', 'Chat UI')
   const appearanceTitle = t('auto.components.settings.Settings.2b4474780a', 'Appearance')
   const launchEntries = getChatLaunchEntriesByKey(t)
+  const codeWrapEntry = getChatCodeWrapSearchEntry()
+  const codeWrapEnabled = settings.nativeChatCodeWrap === true
   const showAllBehavior = matchesSettingsSearch(query, [
     { title },
     { title: getChatBehaviorTitle(t) }
@@ -108,6 +112,23 @@ export function ChatSettingsSection({
               { title: getChatTurnActivityTitle(t) }
             ])}
           />
+          {matchesSettingsSearch(query, [{ title }, codeWrapEntry]) ? (
+            <SettingsGroup>
+              <SearchableSetting
+                {...codeWrapEntry}
+                id={codeWrapEntry.targetSectionId}
+                className="max-w-none"
+                forceVisible={matchesSettingsSearch(query, [{ title }])}
+              >
+                <SettingsSwitchRow
+                  label={codeWrapEntry.title}
+                  description={codeWrapEntry.description}
+                  checked={codeWrapEnabled}
+                  onChange={(checked) => updateSettings({ nativeChatCodeWrap: checked })}
+                />
+              </SearchableSetting>
+            </SettingsGroup>
+          ) : null}
           {showDesktopOnlySettings ? (
             <NativeChatInlineVisualsSetting
               settings={settings}

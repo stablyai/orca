@@ -25,6 +25,8 @@ export type NativeChatGlobalSettings = {
   /** A paired client saved agentDefaultSurface here, so a headless host's Terminal is a choice, not its untouched default. */
   agentDefaultSurfaceChosen?: boolean
   nativeChatAppearance?: NativeChatAppearanceSettings
+  /** Wrap long lines in chat code blocks by default; absent means off. */
+  nativeChatCodeWrap?: boolean
   /** Off keeps chats unnamed without running a naming agent. Absent means on. */
   nativeChatAutoName?: boolean
   /** Antigravity chats name themselves with agy, on the chat's own sign-in. Absent means off. */
