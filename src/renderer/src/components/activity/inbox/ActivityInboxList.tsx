@@ -90,9 +90,13 @@ export function ActivityInboxList({
   // fall outside the first window; force-render it until focus lands and stays there, or the user moves on.
   const [pendingGroupKey, setPendingGroupKey] = useState<string | null>(null)
   const landedGroupFocusRef = useRef(false)
+  // Latched when focus or pointer moves anywhere but the pending header while a restore is outstanding:
+  // checking only the active element at mount misses focus-elsewhere followed by blur back to the body.
+  const movedOnGroupFocusRef = useRef(false)
   const handleToggleGroup = useCallback(
     (groupKey: string) => {
       landedGroupFocusRef.current = false
+      movedOnGroupFocusRef.current = false
       setPendingGroupKey(groupKey)
       onToggleGroup(groupKey)
     },
@@ -131,6 +135,11 @@ export function ActivityInboxList({
       setPendingGroupKey(null)
       return
     }
+    if (movedOnGroupFocusRef.current) {
+      movedOnGroupFocusRef.current = false
+      setPendingGroupKey(null)
+      return
+    }
     for (const header of listRef.current?.querySelectorAll('[data-group-key]') ?? []) {
       if (
         header.getAttribute('data-group-key') === pendingGroupKey &&
@@ -149,6 +158,28 @@ export function ActivityInboxList({
   useEffect(() => {
     restorePendingGroupFocus()
   })
+  useEffect(() => {
+    if (pendingGroupKey === null) {
+      return
+    }
+    const markMovedOn = (target: EventTarget | null): void => {
+      const key =
+        target instanceof Element
+          ? target.closest('[data-group-key]')?.getAttribute('data-group-key')
+          : null
+      if (key !== pendingGroupKey) {
+        movedOnGroupFocusRef.current = true
+      }
+    }
+    const onFocusIn = (event: FocusEvent): void => markMovedOn(event.target)
+    const onPointerDown = (event: PointerEvent): void => markMovedOn(event.target)
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => {
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('pointerdown', onPointerDown)
+    }
+  }, [pendingGroupKey])
   const renderRow = useCallback(
     (row: ActivityInboxListRow) => {
       if (row.type === 'header') {

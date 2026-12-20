@@ -82,6 +82,9 @@ function Harness(): React.JSX.Element {
   }, [])
   return (
     <div ref={attachScrollElement} data-testid="scroller" style={{ overflowY: 'auto' }}>
+      <button type="button" data-testid="other-control">
+        Other
+      </button>
       <ActivityInboxList
         listRows={listRows}
         collapsedGroups={collapsedGroups}
@@ -206,5 +209,97 @@ describe('ActivityInboxList group header focus', () => {
       throw new Error('Bot A header did not mount after the resize')
     }
     expect(document.activeElement).toBe(late)
+  })
+
+  // Drives Bot A to the pending state: expanded across the threshold while the scroller reports no
+  // height, so no header is mounted and focus sits on the body awaiting the late mount.
+  function renderPendingExpansion() {
+    originalOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get: () => 96
+    })
+    const view = render(<Harness />)
+    const scroller = view.getByTestId('scroller')
+    let scrollerHeight = 600
+    Object.defineProperty(scroller, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 800,
+        bottom: scrollerHeight,
+        width: 800,
+        height: scrollerHeight,
+        toJSON: () => ({})
+      })
+    })
+    Object.defineProperty(scroller, 'clientHeight', {
+      configurable: true,
+      get: () => scrollerHeight
+    })
+    Object.defineProperty(scroller, 'clientWidth', {
+      configurable: true,
+      get: () => 800
+    })
+    triggerScrollerResize(scroller)
+    const collapsed = headerButton(view.container, BOT_A)
+    if (!collapsed) {
+      throw new Error('Bot A header is not mounted')
+    }
+    collapsed.focus()
+    fireEvent.click(collapsed)
+    const natural = headerButton(view.container, BOT_A)
+    if (!natural) {
+      throw new Error('Bot A header is not mounted in natural flow')
+    }
+    scrollerHeight = 0
+    natural.focus()
+    fireEvent.click(natural)
+    expect(headerButton(view.container, BOT_A)).toBeNull()
+    expect(document.activeElement).toBe(document.body)
+    return {
+      view,
+      scroller,
+      setScrollerHeight: (height: number) => {
+        scrollerHeight = height
+      }
+    }
+  }
+
+  it('does not steal focus when the user moved on before the delayed mount', () => {
+    const { view, scroller, setScrollerHeight } = renderPendingExpansion()
+    const other = view.getByTestId('other-control')
+    other.focus()
+    fireEvent.pointerDown(scroller)
+    other.blur()
+    expect(document.activeElement).toBe(document.body)
+
+    setScrollerHeight(600)
+    triggerScrollerResize(scroller)
+
+    const late = headerButton(view.container, BOT_A)
+    if (!late) {
+      throw new Error('Bot A header did not mount after the resize')
+    }
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('does not steal focus back after focus landed and dropped to the body', () => {
+    const { view, scroller, setScrollerHeight } = renderPendingExpansion()
+    setScrollerHeight(600)
+    triggerScrollerResize(scroller)
+    const late = headerButton(view.container, BOT_A)
+    if (!late) {
+      throw new Error('Bot A header did not mount after the resize')
+    }
+    expect(document.activeElement).toBe(late)
+
+    late.blur()
+    expect(document.activeElement).toBe(document.body)
+    view.rerender(<Harness />)
+    expect(document.activeElement).toBe(document.body)
   })
 })
