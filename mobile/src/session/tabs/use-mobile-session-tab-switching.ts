@@ -1,5 +1,5 @@
 import { keepsTerminalPaneVisible } from '../../terminal/session/pane-layout/mobile-terminal-pane-layout'
-import { useCallback, useRef } from 'react'
+import { useCallback } from 'react'
 import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../src/shared/shell/launch/startup-cwd-fallback'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { isCachedActiveDocumentRetap } from '../../files/session-documents/mobile-session-active-document-retap'
@@ -16,7 +16,6 @@ export type SwitchSessionTabOptions = {
 }
 
 export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateModel) {
-  const tabSwitchSeqRef = useRef(0)
   const {
     worktreeId,
     client,
@@ -33,6 +32,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
     terminalDiagnosticsRef,
     activeHandleRef,
     activeSessionTabIdRef,
+    tabSwitchSeqRef,
     visibleTerminalHandlesRef,
     activeSessionTabTypeRef,
     pendingSelectionRef,
@@ -246,8 +246,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
   switchSessionTabRef.current = switchSessionTab
   return {
     switchTab,
-    switchSessionTab,
-    tabSwitchSeqRef
+    switchSessionTab
   }
 }
 
