@@ -110,15 +110,11 @@ const INERT_DCS_TAIL_STATE: PartialEscapeTailState = {
   statePrefix: '\x1bP'
 }
 
-const ESCAPE_RESTART_WINDOW = 128
-
 function scanPartialEscapeTailWithState(stream: string): PartialEscapeTailState {
   let state: ScanState = 'ground'
   let start = 0
-  // ESC restarts from every state, including OSC/DCS. Probe near the end to skip completed redraws.
-  const from = stream.length - ESCAPE_RESTART_WINDOW
-  const scanStart = from > 0 ? Math.max(0, stream.indexOf('\x1b', from)) : 0
-  for (let i = scanStart; i < stream.length; i++) {
+  let restartFrom = stream.length - 128
+  for (let i = 0; i < stream.length; i++) {
     if (state === 'ground') {
       // Only ESC leaves ground; skip plain runs. Check dense-stream ESC directly to avoid indexOf setup per sequence.
       const escape = stream.charCodeAt(i) === ESC ? i : stream.indexOf('\x1b', i)
@@ -126,7 +122,12 @@ function scanPartialEscapeTailWithState(stream: string): PartialEscapeTailState 
         return GROUND_PARTIAL_ESCAPE_TAIL_STATE
       }
       start = escape
-      i = escape
+      // ESC restarts even inside OSC/DCS. Wait for a second escape before probing the last 128 units.
+      if (escape < restartFrom && i > 0) {
+        start = Math.max(escape, stream.indexOf('\x1b', restartFrom))
+        restartFrom = 0
+      }
+      i = start
       state = 'esc'
       continue
     }
@@ -315,9 +316,7 @@ export function advancePartialEscapeTailWithState(
   if (INERT_STRING_PREFIXES.has(pendingTail) && !STRING_END_BYTE.test(chunk)) {
     return pendingTail === INERT_OSC_PREFIX ? INERT_OSC_TAIL_STATE : INERT_DCS_TAIL_STATE
   }
-  const result = scanPartialEscapeTailWithState(
-    pendingTail.length === 0 ? chunk : pendingTail + chunk
-  )
+  const result = scanPartialEscapeTailWithState(pendingTail ? pendingTail + chunk : chunk)
   if (result.tail.length <= MAX_PARTIAL_ESCAPE_TAIL_LENGTH) {
     // A split escape can keep an entire redraw alive until the PTY writes again.
     if (result.tail.length > 0 && chunk.length >= 100 * result.tail.length) {
