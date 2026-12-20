@@ -20,6 +20,7 @@ import {
   formatLarkMessageRef,
   larkActionUuid,
   mapLarkActionError,
+  normalizeLarkCardMentions,
   stripNothingSent,
   type ParsedLarkRef
 } from './lark-action-refs'
@@ -27,7 +28,7 @@ import {
 const WAKING_VERIFY_REFUSAL =
   "Couldn't verify whether that Feishu / Lark destination is the conversation that woke you. Nothing sent."
 
-/** Refuses posting/attaching into the waking Feishu conversation (DM, group thread, or same-tenant second app); fails closed on lookup errors. */
+/** Refuses posting/attaching into the waking Feishu conversation (DM, group thread, or same-tenant second app); fails closed on unknown DM or lookup failure. */
 export async function checkNotLarkWaking(
   host: LarkActionHost,
   client: LarkRestClient,
@@ -61,39 +62,28 @@ export async function checkNotLarkWaking(
   }
   const wakingThread = host.stateStore.findThread(parsed.appId, { threadId: parsed.containerId })
   const wakingIsThread = Boolean(wakingThread) || parsed.containerId.startsWith('omt_')
-  // Waking 1:1 DM (non-thread chat_id): a user ref to the DM partner must be refused as use_reply.
+  // Waking 1:1 DM (non-thread chat_id): compare against the DM sender open_id recorded by LarkRouter; fail closed if unknown.
   if (
     dest.kind === 'user' &&
     !wakingIsThread &&
     !parseLarkOwnerOpenIdContainer(parsed.containerId)
   ) {
-    const wakingClient = host.getRestClient(parsed.appId) ?? client
-    try {
-      const members = await wakingClient.listChatMembers(parsed.containerId, { pageSize: 5 })
-      if (
-        !members.hasMore &&
-        members.items.length === 1 &&
-        members.items[0]!.openId === dest.openId
-      ) {
-        return { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
-      }
-    } catch {
+    const dmPeer = host.stateStore
+      .listSeenPeople(parsed.appId)
+      .find((p) => p.dmChatId === parsed.containerId)
+    if (!dmPeer) {
       return { ok: false, refusal: 'refused', message: WAKING_VERIFY_REFUSAL }
     }
-    return null
+    return dmPeer.openId === dest.openId
+      ? { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
+      : null
   }
   if (dest.kind === 'message') {
     const wakingChatId = wakingThread?.chatId ?? (!wakingIsThread ? parsed.containerId : undefined)
-    const couldOverlap = !wakingChatId || !dest.chatId || dest.chatId === wakingChatId
-    if (!couldOverlap) {
+    if (wakingChatId && dest.chatId && dest.chatId !== wakingChatId) {
       return null
     }
-    let msg: Awaited<ReturnType<typeof getLarkMessage>>
-    try {
-      msg = await getLarkMessage(client, dest.messageId)
-    } catch {
-      return { ok: false, refusal: 'refused', message: WAKING_VERIFY_REFUSAL }
-    }
+    const msg = await getLarkMessage(client, dest.messageId).catch(() => null)
     if (!msg) {
       return { ok: false, refusal: 'refused', message: WAKING_VERIFY_REFUSAL }
     }
@@ -131,42 +121,21 @@ export async function sendLarkToDestination(
   content: Record<string, unknown>,
   uuid: string | undefined
 ): Promise<LarkMessageResult | Extract<ConnectorActionResponse, { ok: false }>> {
-  if (dest.kind === 'chat') {
+  if (dest.kind === 'chat' || dest.kind === 'user') {
     return client.sendMessage({
-      receiveIdType: 'chat_id',
-      receiveId: dest.chatId,
+      receiveIdType: dest.kind === 'chat' ? 'chat_id' : 'open_id',
+      receiveId: dest.kind === 'chat' ? dest.chatId : dest.openId,
       msgType,
       content,
       uuid
     })
   }
-  if (dest.kind === 'user') {
-    return client.sendMessage({
-      receiveIdType: 'open_id',
-      receiveId: dest.openId,
-      msgType,
-      content,
-      uuid
-    })
-  }
-  if (dest.kind === 'message') {
-    return replyPreferringThread(
-      (replyInThread) =>
-        client.replyMessage({
-          messageId: dest.messageId,
-          msgType,
-          content,
-          replyInThread,
-          uuid
-        }),
-      host.bridge?.replyInThreadDisabled,
-      dest.appId,
-      dest.chatId
-    )
-  }
-  if (dest.kind === 'thread') {
-    const rootId = await resolveThreadRootId(host, client, dest.appId, dest.threadId)
-    if (!rootId) {
+  if (dest.kind === 'message' || dest.kind === 'thread') {
+    const replyId =
+      dest.kind === 'message'
+        ? dest.messageId
+        : await resolveThreadRootId(host, client, dest.appId, dest.threadId)
+    if (!replyId) {
       return {
         ok: false,
         refusal: 'not_found',
@@ -175,13 +144,7 @@ export async function sendLarkToDestination(
     }
     return replyPreferringThread(
       (replyInThread) =>
-        client.replyMessage({
-          messageId: rootId,
-          msgType,
-          content,
-          replyInThread,
-          uuid
-        }),
+        client.replyMessage({ messageId: replyId, msgType, content, replyInThread, uuid }),
       host.bridge?.replyInThreadDisabled,
       dest.appId,
       dest.chatId
@@ -216,7 +179,7 @@ export async function handleLarkPost(
   args: ConnectorActionArgs,
   context: LocalActionContext
 ): Promise<ConnectorActionResponse> {
-  const resolved = resolveBotLarkClient(host, context.bot, dest.appId)
+  const resolved = await resolveBotLarkClient(host, context.bot, dest.appId)
   if ('error' in resolved) {
     return { ok: false, refusal: 'not_connected', message: resolved.error }
   }
@@ -225,14 +188,15 @@ export async function handleLarkPost(
   if (wakingRefusal) {
     return wakingRefusal
   }
-  const text = args.text?.trim()
-  if (!text) {
+  const rawText = args.text?.trim()
+  if (!rawText) {
     return {
       ok: false,
       refusal: 'invalid_args',
       message: 'Pass message text to post. Nothing sent.'
     }
   }
+  const text = normalizeLarkCardMentions(rawText)
   let fileAlreadySent = false
   try {
     const delivery = prepareAnswerDelivery({ markdown: text })

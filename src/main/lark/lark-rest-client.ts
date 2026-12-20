@@ -1,6 +1,6 @@
 // Typed Feishu/Lark Open API client built on plain fetch transport.
 import { randomUUID } from 'node:crypto'
-import type { LarkRegion } from '../../shared/connector-bot-lark-contract'
+import type { LarkGroupMsgStatus, LarkRegion } from '../../shared/connector-bot-lark-contract'
 import {
   asLarkNumber,
   asLarkRecord,
@@ -11,15 +11,7 @@ import {
   type LarkRestClientOptions
 } from './lark-http-transport'
 import { probeLarkAccess } from './lark-probe-error'
-import type {
-  LarkAccessProbeResult,
-  LarkBotInfo,
-  LarkChatMember,
-  LarkChatSummary,
-  LarkListedMessage,
-  LarkMessageResult
-} from './lark-rest-types'
-import { decodeLarkMentions } from './lark-ws-events'
+import { decodeLarkMentions, type LarkMessageMention } from './lark-ws-events'
 
 export {
   isLarkAuthError,
@@ -28,14 +20,38 @@ export {
   LarkApiError
 } from './lark-http-transport'
 export type { LarkApiErrorRecord, LarkRestClientOptions } from './lark-http-transport'
-export type {
-  LarkAccessProbeResult,
-  LarkBotInfo,
-  LarkChatMember,
-  LarkChatSummary,
-  LarkListedMessage,
-  LarkMessageResult
-} from './lark-rest-types'
+
+export type LarkBotInfo = { openId: string; appName: string; activateStatus: number }
+export type LarkMessageResult = {
+  messageId: string
+  threadId?: string
+  rootId?: string
+  chatId?: string
+}
+export type LarkChatSummary = { chatId: string; name: string; avatar?: string }
+export type LarkChatMember = { openId: string; name: string }
+export type LarkListedMessage = {
+  messageId: string
+  rootId?: string
+  parentId?: string
+  threadId?: string
+  chatId?: string
+  msgType: string
+  createTime?: string
+  deleted?: boolean
+  senderId?: string
+  senderType?: string
+  bodyContent?: string
+  mentions?: LarkMessageMention[]
+}
+export type LarkAccessProbeResult = {
+  status: 'connected' | 'pending_admin' | 'pending_enable' | 'auth_error'
+  botOpenId?: string
+  botName?: string
+  groupMsgStatus: LarkGroupMsgStatus
+  appEnabled?: boolean
+  errorCode?: number | null
+}
 
 type OutboundMsgType = 'text' | 'interactive' | 'file' | 'image' | 'post'
 type PageResult<T> = { items: T[]; hasMore: boolean; pageToken?: string }
@@ -93,10 +109,7 @@ export class LarkRestClient {
   authedGet(path: string): Promise<LarkRawRecord> {
     return this.transport.authedJson('GET', path)
   }
-
-  authedPut(path: string, body: unknown): Promise<LarkRawRecord> {
-    return this.transport.authedJson('PUT', path, body)
-  }
+  authedPut = (path: string, body: unknown) => this.transport.authedJson('PUT', path, body)
 
   async getBotInfo(): Promise<LarkBotInfo> {
     const raw = await this.transport.authedJson('GET', '/open-apis/bot/v3/info')

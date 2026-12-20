@@ -7,11 +7,11 @@ import { LARK_HANDLERS } from '../../cli/lark/lark'
 import { LARK_COMMAND_SPECS } from '../../cli/specs/lark'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { LarkApiError } from './lark-http-transport'
-import type { LarkListedMessage } from './lark-rest-types'
+import type { LarkListedMessage } from './lark-rest-client'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
-import { larkActionUuid } from './lark-action-refs'
+import { larkActionUuid, normalizeLarkCardMentions } from './lark-action-refs'
 import { normalizeLarkEmoji } from './lark-emoji'
 
 const APP_ID = 'cli_test_app'
@@ -135,8 +135,7 @@ function makeFakeRig(overrides: Record<string, unknown> = {}) {
   const context = {
     bot: TEST_BOT,
     runtime: { larkHost: host },
-    wakingTarget: null,
-    actsFor: 'owner'
+    wakingTarget: null
   } as unknown as LocalActionContext
   return { client, host, context, stateStore }
 }
@@ -447,8 +446,9 @@ describe('Feishu / Lark local actions', () => {
     expect(larkActionUuid(undefined)).toBeUndefined()
   })
 
-  it('refuses posting or attaching via user ref into the waking DM, and fails closed when message lookup fails', async () => {
+  it('refuses posting or attaching via user ref into the waking DM using router-recorded sender (no network call), allows other users, and fails closed on unknown DM or failed/empty message lookup', async () => {
     const { context, client, stateStore } = makeFakeRig()
+    stateStore.recordSeenPerson(APP_ID, 'ou_nora', 'Nora', 1_700_000_000_000, 'oc_dm_nora')
     const dmContext: LocalActionContext = {
       ...context,
       wakingTarget: {
@@ -458,16 +458,13 @@ describe('Feishu / Lark local actions', () => {
         worktreeId: 'wt-1'
       }
     }
-    client.listChatMembers.mockResolvedValue({
-      items: [{ openId: 'ou_nora', name: 'Nora' }],
-      hasMore: false
-    })
     const dmPost = await larkChatActions.act(
       { verb: 'post', ref: `lark:${APP_ID}:user:ou_nora`, args: { text: 'dup dm' } },
       dmContext
     )
     expect(dmPost).toMatchObject({ ok: false, refusal: 'use_reply' })
     expect(client.sendMessage).not.toHaveBeenCalled()
+    expect(client.listChatMembers).not.toHaveBeenCalled()
 
     const dir = mkdtempSync(join(tmpdir(), 'lark-attach-wake-'))
     onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
@@ -487,7 +484,25 @@ describe('Feishu / Lark local actions', () => {
     )
     expect(otherDm).toMatchObject({ ok: true })
 
-    // Message lookup failure in waking group thread must fail closed (refuse, never send).
+    // Unknown waking DM partner (no dmChatId recorded) fails closed.
+    const unknownDmContext: LocalActionContext = {
+      ...context,
+      wakingTarget: {
+        key: { source: 'lark', externalId: `${APP_ID}:oc_dm_unknown` },
+        place: 'Unknown',
+        turnId: null,
+        worktreeId: 'wt-1'
+      }
+    }
+    client.sendMessage.mockClear()
+    const unknownDm = await larkChatActions.act(
+      { verb: 'post', ref: `lark:${APP_ID}:user:ou_alex`, args: { text: 'hi' } },
+      unknownDmContext
+    )
+    expect(unknownDm).toMatchObject({ ok: false, refusal: 'refused' })
+    expect(client.sendMessage).not.toHaveBeenCalled()
+
+    // Message lookup failure AND empty lookup in waking group thread both fail closed.
     stateStore.upsertThread({
       appId: APP_ID,
       threadId: 'omt_wake',
@@ -510,6 +525,13 @@ describe('Feishu / Lark local actions', () => {
       threadContext
     )
     expect(failClosed).toMatchObject({ ok: false, refusal: 'refused' })
+
+    client.authedGet.mockResolvedValueOnce({ data: { items: [] } })
+    const emptyClosed = await larkChatActions.act(
+      { verb: 'post', ref: `lark:${APP_ID}:${CHAT_ID}::om_empty`, args: { text: 'hi' } },
+      threadContext
+    )
+    expect(emptyClosed).toMatchObject({ ok: false, refusal: 'refused' })
     expect(client.replyMessage).not.toHaveBeenCalled()
   })
 
@@ -605,6 +627,36 @@ describe('Feishu / Lark local actions', () => {
     )
     expect(fallback).toMatchObject({ ok: true })
     expect(client.uploadFile).toHaveBeenCalledTimes(1)
+
+    // Timeout/5xx on the comment card send returns post_uncertain, never "Nothing sent".
+    client.sendMessage.mockRejectedValueOnce(
+      new LarkApiError({
+        httpStatus: 504,
+        code: null,
+        apiMessage: 'gateway timeout',
+        path: '/open-apis/im/v1/messages'
+      })
+    )
+    const commentTimeout = await larkChatActions.act(
+      {
+        verb: 'attach',
+        ref: `lark:${APP_ID}:${CHAT_ID}`,
+        args: { filePath: pngPath, text: 'See chart', postId: 'p-comment-504' }
+      },
+      context
+    )
+    expect(commentTimeout).toMatchObject({ ok: false, refusal: 'post_uncertain' })
+    if (!commentTimeout.ok) {
+      expect(commentTimeout.message).not.toContain('Nothing sent')
+    }
+  })
+
+  it('normalizes text-style <at user_id=...> tags to Card JSON 2.0 <at id=...></at> mentions', () => {
+    expect(normalizeLarkCardMentions('Hi <at user_id="ou_nora">Nora</at>!')).toBe(
+      'Hi <at id=ou_nora></at>!'
+    )
+    expect(normalizeLarkCardMentions('Hi <at id="ou_nora"></at>!')).toBe('Hi <at id=ou_nora></at>!')
+    expect(normalizeLarkCardMentions('Hi <at id=ou_nora></at>!')).toBe('Hi <at id=ou_nora></at>!')
   })
 
   it('removes only this app’s own reaction and guards same-tenant second app in waking group', async () => {
@@ -660,8 +712,7 @@ describe('Feishu / Lark local actions', () => {
         key: { source: 'lark', externalId: `${APP_ID}:omt_shared` },
         place: 'Ops',
         worktreeId: 'wt-1'
-      },
-      actsFor: 'owner'
+      }
     } as unknown as LocalActionContext
     const crossAppWake = await larkChatActions.act(
       { verb: 'post', ref: `lark:${SECOND_APP}:${CHAT_ID}:omt_shared`, args: { text: 'dup' } },

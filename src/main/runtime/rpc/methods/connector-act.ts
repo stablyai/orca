@@ -95,8 +95,7 @@ export async function actAsBot(
   enforceScopedSource(source, ref, args.workspace)
   const localAnswer = await dispatchLocalConnectorAction(
     { bot, sessionId, source, verb, ref, args },
-    context,
-    turn
+    context
   )
   if (localAnswer !== null) {
     return localAnswer

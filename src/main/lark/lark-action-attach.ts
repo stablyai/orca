@@ -9,10 +9,12 @@ import { prepareLocalOutboundFile } from '../local-connectors/outbound-files'
 import { buildAnswerCard } from './lark-cards'
 import { isLarkDefinite4xx, uploadLarkFileKey } from './lark-outbound-files'
 import type { LarkMessageResult } from './lark-rest-client'
+import { recordLarkSentReply } from './lark-topic-history'
 import { resolveBotLarkClient, type LarkActionHost } from './lark-action-context'
 import {
   larkActionUuid,
   mapLarkActionError,
+  normalizeLarkCardMentions,
   stripNothingSent,
   type ParsedLarkRef
 } from './lark-action-refs'
@@ -35,7 +37,7 @@ export async function handleLarkAttach(
   args: ConnectorActionArgs,
   context: LocalActionContext
 ): Promise<ConnectorActionResponse> {
-  const resolved = resolveBotLarkClient(host, context.bot, dest.appId)
+  const resolved = await resolveBotLarkClient(host, context.bot, dest.appId)
   if ('error' in resolved) {
     return { ok: false, refusal: 'not_connected', message: resolved.error }
   }
@@ -66,17 +68,21 @@ export async function handleLarkAttach(
   try {
     const comment = args.text?.trim()
     if (comment) {
+      // Mark attempted before sending the comment so a 5xx/timeout returns post_uncertain, never "Nothing sent".
+      sendAttempted = true
+      const normalized = normalizeLarkCardMentions(comment)
       const note = await sendLarkToDestination(
         host,
         client,
         dest,
         'interactive',
-        buildAnswerCard({ markdown: comment }),
+        buildAnswerCard({ markdown: normalized }),
         larkActionUuid(args.postId, 't')
       )
       if ('ok' in note) {
         return note
       }
+      recordLarkSentReply(note.messageId, normalized)
       commentPosted = true
     }
     const sendAs = async (

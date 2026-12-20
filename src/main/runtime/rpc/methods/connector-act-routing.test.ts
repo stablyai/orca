@@ -4,10 +4,7 @@ import {
   type LocalChatActions
 } from '../../../local-connectors/chat-actions'
 
-const { postConnectorAction, botTurnFor } = vi.hoisted(() => ({
-  postConnectorAction: vi.fn(),
-  botTurnFor: vi.fn<() => Promise<'owner' | 'someone_else' | 'none'>>(async () => 'owner')
-}))
+const { postConnectorAction } = vi.hoisted(() => ({ postConnectorAction: vi.fn() }))
 let sessionBot: { id: string; name: string } | null = { id: 'bot-1', name: 'Scout' }
 let tidyUp = false
 let lookAround = false
@@ -20,7 +17,7 @@ let wakingTarget: {
 vi.mock('../../../bots/bot-session-tabs', () => ({
   botOfSession: () => sessionBot
 }))
-vi.mock('../../../bots/bot-turn-for', () => ({ botTurnFor }))
+vi.mock('../../../bots/bot-turn-for', () => ({ botTurnFor: async () => 'owner' }))
 vi.mock('../../../connector-cloud/connector-actions', () => ({ postConnectorAction }))
 
 import { CONNECTOR_ACT_METHOD } from './connector-act'
@@ -58,8 +55,6 @@ beforeEach(() => {
   wakingTarget = null
   postConnectorAction.mockReset()
   postConnectorAction.mockResolvedValue({ ok: true, value: { ok: true, result: {} } })
-  botTurnFor.mockReset()
-  botTurnFor.mockResolvedValue('owner')
 })
 
 afterEach(() => {
@@ -195,7 +190,7 @@ describe('connector.act scoped routing', () => {
     expect(postConnectorAction).not.toHaveBeenCalled()
   })
 
-  it('routes local desktop connectors locally without Orca Cloud, preserves Slack turnFor parity, and keeps session/look-around/tidy-up checks', async () => {
+  it('routes local desktop connectors locally without Orca Cloud and keeps session/look-around/tidy-up/wake context checks', async () => {
     const act = vi.fn<LocalChatActions['act']>(async () => ({
       ok: true,
       result: { target: { ref: 'lark:cli_1:oc_2', label: 'Ops' } }
@@ -221,10 +216,7 @@ describe('connector.act scoped routing', () => {
     )
     expect(ok).toEqual({ ok: true, result: { target: { ref: 'lark:cli_1:oc_2', label: 'Ops' } } })
     expect(postConnectorAction).not.toHaveBeenCalled()
-    expect(act.mock.calls[0]?.[1].actsFor).toBe('owner')
 
-    // Non-owner parity with Slack: post/attach carry someone_else, read carries undefined.
-    botTurnFor.mockResolvedValue('someone_else')
     wakingTarget = { key: { source: 'lark', externalId: 'cli_1:oc_1' }, place: 'Ops' }
     await CONNECTOR_ACT_METHOD.handler(
       {
@@ -236,13 +228,7 @@ describe('connector.act scoped routing', () => {
       },
       makeContext({ features: null })
     )
-    expect(act.mock.calls[1]?.[1]).toMatchObject({ actsFor: 'someone_else', wakingTarget })
-
-    await CONNECTOR_ACT_METHOD.handler(
-      { sessionId: 's1', source: 'lark', verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
-      makeContext({ features: null })
-    )
-    expect(act.mock.calls[2]?.[1].actsFor).toBeUndefined()
+    expect(act.mock.calls[1]?.[1]).toMatchObject({ wakingTarget })
 
     lookAround = true
     await expect(
@@ -261,7 +247,7 @@ describe('connector.act scoped routing', () => {
       { sessionId: 's1', source: 'lark', verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
       makeContext({ features: null })
     )
-    expect(act).toHaveBeenCalledTimes(4)
+    expect(act).toHaveBeenCalledTimes(3)
 
     lookAround = false
     tidyUp = true

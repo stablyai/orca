@@ -31,13 +31,11 @@ export async function handleLarkRead(
       message: 'Pass a Feishu / Lark group chat or thread ref to read.'
     }
   }
-  const resolved = resolveBotLarkClient(host, context.bot, dest.appId)
+  const resolved = await resolveBotLarkClient(host, context.bot, dest.appId)
   if ('error' in resolved) {
     return { ok: false, refusal: 'not_connected', message: resolved.error }
   }
-  const { client } = resolved
-  const states = await host.listAppStates(context.bot.id).catch(() => [])
-  const botOpenId = states.find((s) => s.appId === dest.appId)?.botOpenId
+  const { client, botOpenId } = resolved
   let resolvedThreadId =
     dest.kind === 'thread' ? dest.threadId : dest.kind === 'message' ? dest.threadId : undefined
   if (dest.kind === 'message' && !resolvedThreadId) {

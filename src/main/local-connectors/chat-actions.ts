@@ -9,7 +9,6 @@ import type {
   ConnectorActionResponse,
   ConnectorActionVerb
 } from '../../shared/connector-action-contract'
-import type { ConnectorTurnFor } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ReplyTarget } from '../external-conversations/external-conversation-types'
 import type { LocalConnectorSource } from './capabilities'
@@ -23,7 +22,6 @@ export type LocalActionContext = {
   readonly bot: Bot
   readonly runtime: LocalChatActionRuntime
   readonly wakingTarget: ReplyTarget | null
-  readonly actsFor: ConnectorTurnFor | undefined
 }
 
 export type LocalChatActions = {

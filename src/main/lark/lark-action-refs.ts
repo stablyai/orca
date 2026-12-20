@@ -1,4 +1,4 @@
-// Canonical Lark ref parsing/formatting, action dedup UUIDs, and plain-language Feishu error mapping.
+// Canonical Lark ref parsing/formatting, action dedup UUIDs, mention normalization, and error mapping.
 import { createHash } from 'node:crypto'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import {
@@ -85,6 +85,14 @@ export function larkActionUuid(postId: string | undefined, suffix = ''): string 
   return suffix ? `act:${digest}:${suffix}` : `act:${digest}`
 }
 
+/** Normalizes Feishu `<at user_id="ou_...">Name</at>` and quoted `<at id="ou_..."></at>` tags to Card JSON 2.0 `<at id=ou_...></at>`. */
+export function normalizeLarkCardMentions(text: string): string {
+  return text.replace(
+    /<at\s+(?:user_id|id)=["']?([^"'\s>]+)["']?[^>]*>[^<]*<\/at>/gi,
+    '<at id=$1></at>'
+  )
+}
+
 /** Strips any trailing "Nothing sent/changed/deleted." before appending a partial-delivery note. */
 export function stripNothingSent(message: string): string {
   return message.replace(/\s*Nothing (?:sent|changed|deleted)\.?/gi, '').trim()
@@ -94,20 +102,32 @@ const NOT_IN_CHAT_CODES = new Set([230002, 230027])
 const NOT_FOUND_CODES = new Set([230011, 230004])
 const EDIT_LIMIT_CODES = new Set([230072, 230073])
 
+const VERB_COPY: Readonly<
+  Record<string, { nothingDone: string; fallback: (place: string) => string }>
+> = {
+  read: { nothingDone: '', fallback: (place) => `Feishu / Lark refused to read${place}.` },
+  edit: {
+    nothingDone: ' Nothing changed.',
+    fallback: () => 'Feishu / Lark refused to edit that message. Nothing changed.'
+  },
+  delete: {
+    nothingDone: ' Nothing deleted.',
+    fallback: () => 'Feishu / Lark refused to delete that message. Nothing deleted.'
+  },
+  react: { nothingDone: ' Nothing sent.', fallback: () => 'Feishu / Lark refused that reaction.' }
+}
+
 /** Maps Feishu Open API failures to plain-language refusals without leaking raw vendor codes. */
 export function mapLarkActionError(
   error: unknown,
   context: { verb: string; label?: string; isWrite?: boolean }
 ): Extract<ConnectorActionResponse, { ok: false }> {
   const place = context.label ? ` ${context.label}` : ' that Feishu / Lark chat'
-  const nothingDone =
-    context.verb === 'read'
-      ? ''
-      : context.verb === 'edit'
-        ? ' Nothing changed.'
-        : context.verb === 'delete'
-          ? ' Nothing deleted.'
-          : ' Nothing sent.'
+  const copy = VERB_COPY[context.verb] ?? {
+    nothingDone: ' Nothing sent.',
+    fallback: (p: string) => `Feishu / Lark refused to ${context.verb} in${p}. Nothing sent.`
+  }
+  const { nothingDone } = copy
   if (error instanceof LarkApiError) {
     // Check 230002/230027 before isLarkPermissionPendingError: 230027 means not in group / no chat access.
     if (error.code !== null && NOT_IN_CHAT_CODES.has(error.code)) {
@@ -161,15 +181,5 @@ export function mapLarkActionError(
       message: `Feishu / Lark didn't finish answering, so the ${context.verb} may have gone through. Check${place} before trying again.`
     }
   }
-  const fallback =
-    context.verb === 'read'
-      ? `Feishu / Lark refused to read${place}.`
-      : context.verb === 'edit'
-        ? 'Feishu / Lark refused to edit that message. Nothing changed.'
-        : context.verb === 'delete'
-          ? 'Feishu / Lark refused to delete that message. Nothing deleted.'
-          : context.verb === 'react'
-            ? 'Feishu / Lark refused that reaction.'
-            : `Feishu / Lark refused to ${context.verb} in${place}. Nothing sent.`
-  return { ok: false, refusal: 'refused', message: fallback }
+  return { ok: false, refusal: 'refused', message: copy.fallback(place) }
 }

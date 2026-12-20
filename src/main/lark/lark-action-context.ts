@@ -121,12 +121,12 @@ export async function resolveLarkHost(
   return isLarkActionHost(candidate) ? candidate : null
 }
 
-/** Checks that `appId` belongs to `bot` and returns its live REST client. */
-export function resolveBotLarkClient(
+/** Checks that `appId` belongs to `bot` and returns its live REST client and bot open_id. */
+export async function resolveBotLarkClient(
   host: LarkActionHost,
   bot: Bot,
   appId: string
-): { app: BotLarkLink; client: LarkRestClient } | { error: string } {
+): Promise<{ app: BotLarkLink; client: LarkRestClient; botOpenId?: string } | { error: string }> {
   const app = botLarkApps(bot).find((entry) => entry.appId === appId)
   if (!app) {
     return { error: "That Feishu / Lark app isn't connected to this bot. Nothing sent." }
@@ -138,7 +138,9 @@ export function resolveBotLarkClient(
         "This bot's Feishu / Lark connection isn't ready right now. Check Feishu / Lark settings and try again. Nothing sent."
     }
   }
-  return { app, client }
+  const states = await host.listAppStates(bot.id).catch(() => [])
+  const botOpenId = states.find((s) => s.appId === appId)?.botOpenId
+  return { app, client, botOpenId }
 }
 
 /** True only when the message was sent by this bot's own Feishu app. */

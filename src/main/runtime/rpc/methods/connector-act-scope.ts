@@ -16,11 +16,8 @@ import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
 } from '../../../../shared/connectors/external-conversation-link'
-import type { BotActingTurn } from '../../../bots/bot-request-asker'
-import { botTurnFor } from '../../../bots/bot-turn-for'
 import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
 import { getLocalChatActions } from '../../../local-connectors/chat-actions'
-import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
 import { ConnectorActError } from './connector-act-error'
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
@@ -82,8 +79,7 @@ export async function dispatchLocalConnectorAction(
     ref: string | undefined
     args: ConnectorActionArgs
   },
-  context: RpcContext,
-  turn?: BotActingTurn
+  context: RpcContext
 ): Promise<ConnectorActionResponse | null> {
   const effectiveSource: ConnectorSource | null =
     input.source ??
@@ -103,28 +99,9 @@ export async function dispatchLocalConnectorAction(
   const { runtime } = context
   const target =
     runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(input.sessionId)) ?? null
-  const actsFor = await botTurnFor(
-    runtime,
-    input.sessionId,
-    { verifiedSessionId: sessionCallerOf(context.orchestrationCaller)?.sessionId },
-    turn
-  )
-  // Match Slack's cloud path: posts/replies/attaches carry actsFor; other verbs carry only owner.
-  const turnFor =
-    input.verb === 'post' ||
-    input.verb === 'reply' ||
-    input.verb === 'attach' ||
-    actsFor === 'owner'
-      ? actsFor
-      : undefined
   const answer = await adapter.act(
     { verb: input.verb, ref: input.ref, args: input.args },
-    {
-      bot: input.bot,
-      runtime,
-      wakingTarget: target,
-      actsFor: turnFor
-    }
+    { bot: input.bot, runtime, wakingTarget: target }
   )
   if (input.verb === 'post' && answer.ok) {
     await noteBotRequestPost(runtime, input.sessionId, input.ref).catch((error: unknown) =>

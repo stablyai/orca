@@ -114,37 +114,23 @@ export async function prepareLocalOutboundFile(
   if (!limits) {
     return { ok: false, refusal: 'invalid_args', message: localTextOnlyRefusal(source).message }
   }
-  const s = CONNECTOR_SOURCE_NAMES[source]
   const info = await stat(file.path).catch(() => null)
-  if (!info) {
-    return {
-      ok: false,
-      refusal: 'invalid_args',
-      message: `Can't send ${file.name}: file not found.`
-    }
+  const problem: [refusal: 'invalid_args' | 'too_large', detail: string] | null = !info
+    ? ['invalid_args', 'file not found']
+    : !info.isFile()
+      ? ['invalid_args', 'not a regular file']
+      : info.size === 0
+        ? ['invalid_args', 'the file is empty']
+        : info.size > limits.maxBytes
+          ? [
+              'too_large',
+              `too large (${(info.size / MB).toFixed(1)} MB); ${CONNECTOR_SOURCE_NAMES[source]} accepts files up to ${limits.maxBytes / MB} MB`
+            ]
+          : null
+  if (problem) {
+    return { ok: false, refusal: problem[0], message: `Can't send ${file.name}: ${problem[1]}.` }
   }
-  if (!info.isFile()) {
-    return {
-      ok: false,
-      refusal: 'invalid_args',
-      message: `Can't send ${file.name}: not a regular file.`
-    }
-  }
-  if (info.size === 0) {
-    return {
-      ok: false,
-      refusal: 'invalid_args',
-      message: `Can't send ${file.name}: the file is empty.`
-    }
-  }
-  if (info.size > limits.maxBytes) {
-    return {
-      ok: false,
-      refusal: 'too_large',
-      message: `Can't send ${file.name}: too large (${(info.size / MB).toFixed(1)} MB); ${s} accepts files up to ${limits.maxBytes / MB} MB.`
-    }
-  }
-  const imageMime = info.size <= limits.maxImageBytes ? await sniffImageMime(file.path) : null
+  const imageMime = info!.size <= limits.maxImageBytes ? await sniffImageMime(file.path) : null
   return {
     ok: true,
     item: {
