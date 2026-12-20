@@ -26,6 +26,7 @@ import { runProfileLogin, type ProfileLogin } from './antigravity-profile-login'
 import * as paths from './antigravity-profile-paths'
 
 const { lstat, mkdir, readFile, rename, utimes, writeFile } = fs
+vi.mock('node:fs/promises', async (orig) => ({ ...(await orig<typeof fs>()) }))
 const unix = it.skipIf(process.platform === 'win32')
 let data: string
 const target = { runtime: 'host' as const, wslDistro: null }
@@ -320,11 +321,8 @@ unix('rejects lock links during release and stale recovery', async () => {
   expect([...info, await text(decoy)]).toEqual([true, before.mtimeMs, 'safe'])
 })
 it('publishes guards atomically across stale delays and recovers truncated guards', async () => {
-  const [file, deadId, now] = [
-    join(data, 'private'),
-    '12345678-1234-4123-8123-1234567890ab',
-    Date.now
-  ]
+  const [file, deadId] = [join(data, 'private'), '12345678-1234-4123-8123-1234567890ab']
+  const now = Date.now
   const [leaf, guard] = [`${file}.lock`, `${file}.lock.reclaim`]
   const acquire = (retries?: { retries: number; minTimeout: number; maxTimeout: number }) =>
     lock(file, { guard: guardFn(), ...(retries ? { retries } : {}) })
@@ -441,16 +439,11 @@ it('skips host pointer rewrite on inactive reauth, repairs bad UTF-8, checks sel
 })
 it('sweeps aged abandoned temps across lock names while preserving live, mismatched, and unsafe entries', async () => {
   const dir = await mkdir(join(data, 'sweep')).then(() => join(data, 'sweep'))
-  const [leaf, other, dead, pid] = [
-    join(dir, 'p.lock'),
-    join(dir, 'other'),
-    2147483647,
-    process.pid
-  ]
+  const [other, dead, pid] = [join(dir, 'other'), 2147483647, process.pid]
   const tmp = (id: string, base = 'p') => `${base}.lock.tmp-${id}`
-  const [d1, d2, d3, d4, lv, l2, mm, tx, np, tr, fr, lk, sy] = [...Array(13)].map(randomUUID)
-  const seed = (n: string, b: string) =>
-    writeFile(join(dir, n), b).then(() => utimes(join(dir, n), 1, 1))
+  const [d1, d2, d3, d4, lv, l2, mm, fr, lk, sy] = [...Array(10)].map(randomUUID)
+  const seed = (n: string, b: string, at = dir) =>
+    writeFile(join(at, n), b).then(() => utimes(join(at, n), 1, 1))
   await Promise.all([
     seed('leg.lock', ownerJson(pid, 'legacy-owner')),
     seed(tmp(d1), ownerJson(dead, d1)),
@@ -460,21 +453,29 @@ it('sweeps aged abandoned temps across lock names while preserving live, mismatc
     seed(tmp(lv), ownerJson(pid, lv)),
     seed(tmp(l2), ownerJson(pid, 'legacy-owner')),
     seed(tmp(mm), ownerJson(dead, randomUUID())),
-    seed(tmp(tx), 'not-a-lock'),
-    seed(tmp(np), '{"pid":this is a note'),
-    seed(tmp(tr), '{"pid":1,"createdAt":1,"token":"legacy-owner"} trailing'),
     writeFile(join(dir, tmp(fr)), ownerJson(dead, fr)),
     seed('other', 'keep')
   ])
-  await fs.link(other, `${leaf}.tmp-${lk}`)
-  const keep = ['leg.lock', 'other', ...[lv, l2, mm, tx, np, tr, fr, lk].map((k) => tmp(k))]
+  await fs.link(other, join(dir, tmp(lk)))
+  const keep = ['leg.lock', 'other', ...[lv, l2, mm, fr, lk].map((k) => tmp(k))]
   if (process.platform !== 'win32') {
-    await fs.symlink(other, `${leaf}.tmp-${sy}`).then(() => keep.push(tmp(sy)))
+    await fs.symlink(other, join(dir, tmp(sy))).then(() => keep.push(tmp(sy)))
   }
   await codeErr(lock(join(dir, 'leg'), { guard: guardFn() }), 'ELOCKED')
-  const run = (name = 'p') => lock(join(dir, name), { guard: guardFn() }).then((u) => u())
+  const run = (name = 'p', at = dir) => lock(join(at, name), { guard: guardFn() }).then((u) => u())
   await run()
   expect((await fs.readdir(dir)).sort()).toEqual(keep.sort())
+  const neg = await mkdir(join(data, 'neg')).then(() => join(data, 'neg'))
+  const bad = ['not-a-lock', '{"pid":this is a note', '{"pid":01', '{"pid":1,"createdAt":00']
+  const negs = [
+    ...bad.map((b) => [tmp(randomUUID()), b]),
+    [tmp(randomUUID()), '{"pid":1,"createdAt":1,"token":"legacy-owner"} trailing'],
+    [tmp('abcdef12-3456-4789-abcd-0123456789ab'), '{"pid":1,"createdAt":1,"token":"ABCDEF'],
+    [tmp('ABCDEF12-3456-4789-ABCD-0123456789AB'), '{'],
+    ['short.lock.tmp-deadbeef', '{']
+  ]
+  await Promise.all(negs.map(([n, b]) => seed(n, b, neg))).then(() => run('p', neg))
+  expect((await fs.readdir(neg)).sort()).toEqual(negs.map(([n]) => n).sort())
   await run()
   const [late, x] = [randomUUID(), tmp(randomUUID(), 'x').slice(0, 8)]
   await seed(tmp(late, x), ownerJson(dead, late)).then(() => run(randomUUID()))

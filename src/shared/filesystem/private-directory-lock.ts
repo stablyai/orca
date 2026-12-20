@@ -6,7 +6,8 @@ import { openDirectory, type DirectoryHandle } from '../open-directory'
 
 const { O_CREAT, O_EXCL, O_RDWR, O_RDONLY, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = constants
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const TEMP_RE = /\.lock(?:\.reclaim)*\.tmp-([0-9a-f-]{8,64})$/i
+const TEMP_RE =
+  /\.lock(?:\.reclaim)*\.tmp-([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/
 const uid = process.getuid ? BigInt(process.getuid()) : null
 type Sweep = { count: number; drain: boolean; busy: boolean; cursor?: DirectoryHandle }
 type DeadRun = (f: St, t?: string) => Promise<boolean>
@@ -26,10 +27,10 @@ function isAlive(pid: number) {
   }
 }
 function isPrefix(raw: string, exp: string) {
-  const m = /^\{"pid":(\d+)(.*)$/.exec(raw)
-  const n = m && /^,"createdAt":(\d+)(.*)$/.exec(m[2])
-  const [t, p, lo] = [n?.[2] ?? '', ',"token":"', (s: string) => s.toLowerCase()]
-  const ok = p.startsWith(t) || (t.startsWith(p) && lo(`${exp}"}`).startsWith(lo(t.slice(10))))
+  const m = /^\{"pid":([1-9]\d*)(.*)$/.exec(raw)
+  const n = m && /^,"createdAt":(0|[1-9]\d*)(.*)$/.exec(m[2])
+  const [t, p] = [n?.[2] ?? '', ',"token":"']
+  const ok = p.startsWith(t) || (t.startsWith(p) && `${exp}"}`.startsWith(t.slice(10)))
   return !m ? '{"pid":'.startsWith(raw) : !n ? ',"createdAt":'.startsWith(m[2]) : ok
 }
 function checkOwner(raw: string, ms: number, exp?: string): { dead: boolean; token?: string } {
