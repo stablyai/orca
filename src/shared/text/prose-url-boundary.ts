@@ -98,10 +98,11 @@ function cutBeforeCjkProse(text: string): string[] {
   }
   // Keep quoted query values whole; restart only after a confirmed CJK prose cut.
   for (const match of text.matchAll(
-    /(https?:\/\/|www\.)[^\s<>"'`?#]+(?:[?#]+(?:[^\s<>"'`?#][^\s<>"`]*)?)?/gi
+    /(https?:\/\/|www\.)[^\s<>"'`?#]+(?:[?#]+(?:(?:'(?=https?:\/\/|www\.)|[^\s<>"'`?#])[^\s<>"`]*)?)?/gi
   )) {
     let offset = 0
     let hostStart = match[1].length
+    // After a confirmed prose cut, a URL prefix takes priority over an ambiguous DNS label.
     for (const next of match[0].matchAll(CJK_URL_START)) {
       const nextStart = next.index + next[0].length - next[1].length
       const cut = cjkProseCutIndex(match[0].slice(offset, nextStart), hostStart)

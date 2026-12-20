@@ -45,7 +45,7 @@ it.each<[string, string[], number]>([
   ['https://a.com/www.2024年', ['https://a.com/www.2024年'], -1],
   ['https://a.com/wiki/(abc中文)', ['https://a.com/wiki/(abc中文)'], -1],
   ['https://a.com/?q=abc中文', ['https://a.com/?q=abc中文'], -1],
-  ["https://a.com/?q='https://b.com/x中文", ["https://a.com/?q='https://b.com/x中文"], -1],
+  ["https://a.com/?'https://b.com/x中文", ["https://a.com/?'https://b.com/x中文"], -1],
   ['https://a.com/x中文"v1.0"', ['https://a.com/x', '', '中文"v1.0"'], 15],
   ['https://a.com/x中文www.jpg.', ['https://a.com/x中文www.jpg.'], -1],
   ['https://a.com/README中文.md', ['https://a.com/README中文.md'], -1],
