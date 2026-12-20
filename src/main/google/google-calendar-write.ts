@@ -53,6 +53,13 @@ function writeUrl(calendarId: string, eventId: string | null, notify: boolean): 
   return url.toString()
 }
 
+function eventWrite(calendar: CalendarEntry, event: CalendarEvent, notify: boolean) {
+  return {
+    url: writeUrl(calendar.id, event.id, notify),
+    ...(event.etag ? { ifMatch: event.etag } : {})
+  }
+}
+
 function view(
   api: GoogleApi,
   calendar: CalendarEntry,
@@ -201,7 +208,7 @@ export async function updateCalendarEvent(
   }
   const updated = await api.send(
     'calendar',
-    { method: 'PATCH', url: writeUrl(calendar.id, event.id, args.notify), json: patch },
+    { method: 'PATCH', ...eventWrite(calendar, event, args.notify), json: patch },
     parseGoogleJson(EventSchema)
   )
   return view(
@@ -224,7 +231,7 @@ export async function deleteCalendarEvent(
   const { calendar, event } = await targetEvent(api, args)
   await api.send(
     'calendar',
-    { method: 'DELETE', url: writeUrl(calendar.id, event.id, args.notify) },
+    { method: 'DELETE', ...eventWrite(calendar, event, args.notify) },
     () => true
   )
   // Only the organizer's cancel reaches the guests; anyone else just takes it off their calendar.
@@ -270,7 +277,7 @@ export async function respondToCalendarEvent(
     'calendar',
     {
       method: 'PATCH',
-      url: writeUrl(calendar.id, event.id, true),
+      ...eventWrite(calendar, event, true),
       json: {
         attendees: event.attendees.map((attendee) =>
           attendee.self ? { ...attendee, responseStatus: response } : attendee
