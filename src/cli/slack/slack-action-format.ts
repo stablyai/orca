@@ -35,7 +35,14 @@ export function formatActionResult(verb: SlackVerb | 'attach', result: ActionRes
         ...(result.target ? [refViewLine(result.target)] : []),
         result.note ?? 'Nothing is scheduled there.'
       ].join('\n')
-    default:
+    case 'find':
+    case 'check':
+    case 'read':
+    case 'post':
+    case 'attach':
+    case 'react':
+    case 'edit':
+    case 'delete':
       return formatCoreActionResult(verb, result, { formatFindLine: formatSlackFindLine })
   }
 }

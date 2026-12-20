@@ -139,7 +139,11 @@ export async function actionArgs(
         ...(text ? { search: { text }, ...(limit ? { limit } : {}) } : {})
       }
     }
-    default:
+    case 'check':
+    case 'read':
+    case 'react':
+    case 'edit':
+    case 'delete':
       return coreChatActionArgs(verb, flags, cwd)
   }
 }
