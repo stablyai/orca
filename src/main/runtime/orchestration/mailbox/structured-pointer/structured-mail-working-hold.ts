@@ -95,8 +95,8 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
         ...selectOwnedMail(this.admission().deps, {
           ...selection,
           types: ['status'],
-          fromHandle: BOT_ITEM_MAIL_SENDER
-        }).filter((message) => parseBotItemMailOwnerSourced(message.payload))
+          ownerSourcedItemMail: true
+        })
       ].toSorted((a, b) => a.sequence - b.sequence)
       for (const message of urgent) {
         offered.add(`${message.id}:${sessionId}`)

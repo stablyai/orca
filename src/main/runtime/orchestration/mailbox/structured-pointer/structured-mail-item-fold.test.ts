@@ -197,7 +197,22 @@ describe('structured mail: non-image ORCA:ITEMS folding', () => {
     await drain()
     expect(cardIds()).toEqual([[peer]])
 
-    const nonOwner = itemMail({ itemOwner: owner }, 'teammate comment')
+    const nonOwnerIds: string[] = []
+    for (let i = 0; i < 50; i += 1) {
+      nonOwnerIds.push(
+        i === 0
+          ? itemMail({ itemOwner: owner, ownerSourced: 'true' }, `string-flag-${i}`)
+          : i === 1
+            ? db.insertMessage({
+                from: BOT_ITEM_MAIL_SENDER,
+                to: MAILBOX,
+                subject: `invalid-json-${i}`,
+                payload: '{not json',
+                orcaAuthored: 'item-mail'
+              }).id
+            : itemMail({ itemOwner: owner }, `teammate comment ${i}`)
+      )
+    }
     delivery.deliverForHandle(MAILBOX)
     await drain()
     expect(cardIds()).toEqual([[peer]])
@@ -206,6 +221,6 @@ describe('structured mail: non-image ORCA:ITEMS folding', () => {
     delivery.deliverForHandle(MAILBOX)
     await drain()
     expect(cardIds()).toEqual([[peer], [owned]])
-    expect(db.getMessageById(nonOwner)?.delivered_at).toBeNull()
+    expect(nonOwnerIds.every((id) => db.getMessageById(id)?.delivered_at === null)).toBe(true)
   })
 })
