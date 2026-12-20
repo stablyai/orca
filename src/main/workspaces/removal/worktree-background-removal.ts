@@ -20,6 +20,7 @@ import { normalizeLocalBranchRef } from '../../git/worktrees/worktree-operation-
 import { acquireWatcherRemovalGate, type WatcherRemovalGate } from './watcher-removal-gate'
 import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/worktree-change-invalidators'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
+import { deferUntilWslDistroRunning } from '../../wsl/discovery/wsl-distro-deferred-work'
 import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
 import { failureLeftByGit } from './worktree-removal-failure'
 import { assertRetryableRegisteredCheckout } from './worktree-removal-leftover'
@@ -173,16 +174,43 @@ export function retryFailedWorktreeRemoval(
   }
 }
 
+/**
+ * `stoppedDistroOf`: the stopped WSL distro a record's Git would run in. Resuming is no user act
+ * (E9), so such a record stays pending and resumes once that distro runs.
+ */
 export function resumeInterruptedWorktreeRemovals(
-  jobFor: (record: WorktreeRemovalRecord) => BackgroundWorktreeRemovalJob
+  jobFor: (record: WorktreeRemovalRecord) => BackgroundWorktreeRemovalJob,
+  stoppedDistroOf?: (record: WorktreeRemovalRecord) => Promise<string | null>
 ): void {
   if (worktreeRemovalLifetime.closing) {
     return
   }
-  for (const record of pendingWorktreeRemovals.values()) {
-    if (!jobsByWorktreeId.has(record.worktreeId)) {
+  const resume = (record: WorktreeRemovalRecord): void => {
+    if (
+      !worktreeRemovalLifetime.closing &&
+      pendingWorktreeRemovals.get(record.worktreeId) === record &&
+      !jobsByWorktreeId.has(record.worktreeId)
+    ) {
       runBackgroundWorktreeRemoval(record, jobFor(record), Promise.resolve())
     }
+  }
+  for (const record of pendingWorktreeRemovals.values()) {
+    if (jobsByWorktreeId.has(record.worktreeId)) {
+      continue
+    }
+    if (!stoppedDistroOf) {
+      resume(record)
+      continue
+    }
+    void stoppedDistroOf(record)
+      .catch(() => null)
+      .then((distro) =>
+        distro
+          ? deferUntilWslDistroRunning(distro, `worktree-removal:${record.worktreeId}`, () =>
+              resume(record)
+            )
+          : resume(record)
+      )
   }
 }
 

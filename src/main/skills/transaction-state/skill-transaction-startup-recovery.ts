@@ -1,3 +1,4 @@
+import { isWslDistroRunningForBackgroundWork } from '../../wsl/discovery/wsl-background-distro-gate'
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
@@ -224,6 +225,10 @@ async function recoverPendingSkillTransactionsUnobserved(
         throw new Error('skill-transaction-wsl-recovery-unavailable')
       }
       const distro = [...distros][0]
+      // Startup is no user act (E9): a stopped distro keeps its journal for a later launch or install.
+      if (distro && !(await isWslDistroRunningForBackgroundWork(distro))) {
+        continue
+      }
       const filesystem = distro
         ? new WslSkillInstallFilesystem(distro, [
             dirname(pendingTransaction.canonicalPath),

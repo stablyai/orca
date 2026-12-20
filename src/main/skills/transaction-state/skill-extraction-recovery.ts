@@ -8,6 +8,7 @@ import {
   type SkillInstallFilesystem
 } from '../filesystem/skill-install-filesystem'
 import { WslSkillInstallFilesystem } from '../filesystem/skill-wsl-install-filesystem'
+import { isWslDistroRunningForBackgroundWork } from '../../wsl/discovery/wsl-background-distro-gate'
 
 const MAX_PENDING_EXTRACTIONS = 64
 const MAX_EXTRACTION_JOURNAL_BYTES = 64 * 1024
@@ -136,6 +137,10 @@ export async function recoverPendingSkillExtractions(
       )
       if (!isJournal(parsed, journalKey)) {
         throw new Error('skill-extraction-journal-invalid')
+      }
+      // Startup is no user act (E9): a stopped distro keeps its journal for a later launch.
+      if (parsed.wslDistro && !(await isWslDistroRunningForBackgroundWork(parsed.wslDistro))) {
+        continue
       }
       await finishSkillExtractionRecovery(stateDirectory, parsed, filesystemFor(parsed))
       report.recovered += 1
