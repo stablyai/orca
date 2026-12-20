@@ -757,6 +757,17 @@ describe('layout.remoteClient.v1 server contract', () => {
       )
       await flushMicrotasks()
 
+      const opened2 = await applyMethod.handler(
+        {
+          command: { type: 'openBrowserTab', workspace: WS, url: 'https://example.org' }
+        },
+        makeContext(fixture.runtime, { windowKey: MAIN_WINDOW_KEY })
+      )
+      const browserTabId2 = z
+        .object({ ok: z.literal(true), result: z.object({ tabId: z.string() }) })
+        .parse(opened2).result.tabId
+      await flushMicrotasks()
+
       const originGroupId = foldStream(remoteFrames).get(WS)!.groups[0]!.id
       const claimResult = await fixture.runtime.windowOwnership.groups.claimTab(
         { kind: 'tab', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS, tabId: browserTabId },
@@ -774,24 +785,44 @@ describe('layout.remoteClient.v1 server contract', () => {
       )
       await flushMicrotasks()
 
-      // Remote paired desktop still sees one unsplit group containing both tabs in original order.
+      // Remote paired desktop still sees one unsplit group containing all tabs in original order.
       const remoteAfterPopout = foldStream(remoteFrames).get(WS)!
       expect(remoteAfterPopout.groups).toEqual([
-        { id: originGroupId, tabIds: [TAB_ID, browserTabId] }
+        { id: originGroupId, tabIds: [TAB_ID, browserTabId, browserTabId2] }
       ])
       expect(remoteAfterPopout.groupLayout).toEqual({ type: 'leaf', groupId: originGroupId })
 
-      // Host windows remain split: main keeps TAB_ID, tab window holds browserTabId.
+      // Host windows remain split: main keeps TAB_ID + browserTabId2, tab window holds browserTabId.
       expect(
         foldStream(mainFrames)
           .get(WS)!
           .groups.map((g) => g.tabIds)
-      ).toEqual([[TAB_ID]])
+      ).toEqual([[TAB_ID, browserTabId2]])
       expect(
         foldStream(tabWindowFrames)
           .get(WS)!
           .groups.map((g) => g.tabIds)
       ).toEqual([[browserTabId]])
+
+      // Remote reorder across folded tab updates returnTo so the new order sticks.
+      const moveReply = await applyMethod.handler(
+        {
+          command: {
+            type: 'moveTab',
+            workspace: WS,
+            tabId: browserTabId2,
+            toGroupId: originGroupId,
+            index: 1,
+            afterTabId: TAB_ID
+          }
+        },
+        makeContext(fixture.runtime, { connectionId: 'conn-remote-popout' })
+      )
+      expect(moveReply).toMatchObject({ ok: true })
+      await flushMicrotasks()
+      expect(foldStream(remoteFrames).get(WS)!.groups).toEqual([
+        { id: originGroupId, tabIds: [TAB_ID, browserTabId2, browserTabId] }
+      ])
 
       // Remote explicit splitGroup clears returnTo so the requested split appears on the remote stream.
       const splitReply = await applyMethod.handler(
@@ -828,13 +859,13 @@ describe('layout.remoteClient.v1 server contract', () => {
       await flushMicrotasks()
 
       expect(foldStream(remoteFrames).get(WS)!.groups).toEqual([
-        { id: originGroupId, tabIds: [TAB_ID] }
+        { id: originGroupId, tabIds: [TAB_ID, browserTabId2] }
       ])
       expect(
         foldStream(mainFrames)
           .get(WS)!
           .groups.map((g) => g.tabIds)
-      ).toEqual([[TAB_ID]])
+      ).toEqual([[TAB_ID, browserTabId2]])
 
       remoteAbort.abort()
       mainAbort.abort()

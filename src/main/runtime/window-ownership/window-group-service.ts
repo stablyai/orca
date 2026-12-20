@@ -36,20 +36,17 @@ import {
   type GroupLayoutCommand,
   type GroupTransferContext
 } from './window-group-commit'
-import {
-  ownerOfTab,
-  ownershipLevelsOf,
-  ptyTabResolver,
-  shareOf,
-  pruneMissingGroupClaims,
-  splitByWorkspaceOf
-} from './window-group-ownership'
+import * as groupOwnership from './window-group-ownership'
 import {
   editorTabOfFile,
   fileTabElsewhere
 } from '../../../shared/window-ownership/window-group-layout-moves'
 import { executeGroupRelease } from './window-group-release'
-import { executeSplitWorkspaceCommand, splitAnchorOf } from './window-group-routing'
+import {
+  executeSplitWorkspaceCommand,
+  routeFoldedRemoteMoveTab,
+  splitAnchorOf
+} from './window-group-routing'
 import { executeTabsMove } from './window-group-transfer'
 import { listOtherWindowTabsOf } from './window-hidden-tabs-overview'
 import { tabWindowTabsOf, type TabWindowTabs } from './window-tab-window-tabs'
@@ -79,17 +76,17 @@ export class WindowGroupOwnership {
 
   /** What `windowKey` draws of a workspace: all, none, or some of its groups. */
   shareOf(windowKey: string, ws: WorkspaceIdentity): WorkspaceShare {
-    return shareOf(this.state, (key) => this.read(key), windowKey, ws)
+    return groupOwnership.shareOf(this.state, (key) => this.read(key), windowKey, ws)
   }
 
   /** A claimed group's window, else the workspace's owner. */
   ownerOfGroup(ws: WorkspaceIdentity, groupId: string): string {
-    return ownerOfGroup(ownershipLevelsOf(this.state), ws, groupId)
+    return ownerOfGroup(groupOwnership.ownershipLevelsOf(this.state), ws, groupId)
   }
 
   /** The window drawing a tab; reads the layout only when the workspace has a claimed group. */
   ownerOfTab(ws: WorkspaceIdentity, tabId: string | null | undefined): string {
-    return ownerOfTab(this.state, this.state.readWorkspace, ws, tabId ?? undefined)
+    return groupOwnership.ownerOfTab(this.state, this.state.readWorkspace, ws, tabId ?? undefined)
   }
 
   /** The window drawing a bound PTY's pane; the workspace's owner unless its tab is in a tab window. */
@@ -99,9 +96,9 @@ export class WindowGroupOwnership {
       return undefined
     }
     const tabId = this.state.appliedGroups.has(ws)
-      ? ptyTabResolver(this.state, this.read(ws))(ptyId)
+      ? groupOwnership.ptyTabResolver(this.state, this.read(ws))(ptyId)
       : undefined
-    return ownerOfTab(this.state, (key) => this.read(key), ws, tabId)
+    return groupOwnership.ownerOfTab(this.state, (key) => this.read(key), ws, tabId)
   }
 
   deliverLateHeldInput(
@@ -126,7 +123,7 @@ export class WindowGroupOwnership {
       (tab) => tab.id === browserPageId || tab.pageIds?.includes(browserPageId) === true
     )
     const tab = browserTab && layout?.tabs.find((entry) => entry.entityId === browserTab.id)
-    return ownerOfTab(this.state, (key) => this.read(key), ws, tab?.id)
+    return groupOwnership.ownerOfTab(this.state, (key) => this.read(key), ws, tab?.id)
   }
 
   /** S10: the window showing a file, so opening it again focuses that window's tab. */
@@ -136,7 +133,7 @@ export class WindowGroupOwnership {
   ): string {
     const layout = this.state.appliedGroups.has(ws) ? this.read(ws) : undefined
     const tabId = layout ? editorTabOfFile(layout, file) : undefined
-    return ownerOfTab(this.state, (key) => this.read(key), ws, tabId)
+    return groupOwnership.ownerOfTab(this.state, (key) => this.read(key), ws, tabId)
   }
 
   /** True while some group of the workspace is in a tab window. */
@@ -257,7 +254,7 @@ export class WindowGroupOwnership {
       this.ports().windows.focusWindow(owner, 'focus')
       return Promise.resolve({ ok: true, result: { tabId: elsewhere } })
     }
-    const levels = ownershipLevelsOf(this.state)
+    const levels = groupOwnership.ownershipLevelsOf(this.state)
     const crosses = movesAcrossGroupOwners(
       { workspaces: { [command.workspace]: layout } },
       command,
@@ -267,7 +264,7 @@ export class WindowGroupOwnership {
     const anchor = splitAnchorOf(command)
     return crosses || (anchor !== undefined && this.state.appliedGroups.get(ws)?.has(anchor))
       ? executeSplitWorkspaceCommand(this.ctx(), ws, command, visibility, crosses)
-      : null
+      : routeFoldedRemoteMoveTab(this.ctx(), ws, layout, command, visibility)
   }
 
   /**
@@ -280,13 +277,15 @@ export class WindowGroupOwnership {
     }
     const layouts = this.settledLayouts()
     if (
-      pruneMissingGroupClaims(this.state.currentWindowClaims(), layouts).affectedWindowKeys.length
+      groupOwnership.pruneMissingGroupClaims(this.state.currentWindowClaims(), layouts)
+        .affectedWindowKeys.length
     ) {
       void this.deps.enqueueMutation(() =>
         executeClaimMutationReconcile({
           state: this.state,
           ports: this.ports(),
-          mutate: (current) => pruneMissingGroupClaims(current, this.settledLayouts()),
+          mutate: (current) =>
+            groupOwnership.pruneMissingGroupClaims(current, this.settledLayouts()),
           reason: 'item-gone',
           quiesceTimeoutMs: this.deps.quiesceTimeoutMs
         }).then(() => {})
@@ -303,7 +302,9 @@ export class WindowGroupOwnership {
         }
       })
     }
-    const split = JSON.stringify(splitByWorkspaceOf(this.state, (ws) => this.read(ws)))
+    const split = JSON.stringify(
+      groupOwnership.splitByWorkspaceOf(this.state, (ws) => this.read(ws))
+    )
     if (split !== this.lastSplitBroadcast) {
       this.lastSplitBroadcast = split
       // Refresh Window menu enablement and titles when a tab window's tab list changes while focused.

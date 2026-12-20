@@ -249,3 +249,40 @@ export function clearGroupReturnTo(
     ? { windows: nextWindows, windowsToClose: [], affectedWindowKeys }
     : { windows, windowsToClose: [], affectedWindowKeys: [] }
 }
+
+/** Update `returnTo.beforeTabId` for popped-out groups after a remote reorder across a folded strip. */
+export function updateGroupReturnToAnchors(
+  windows: readonly WindowClaims[],
+  workspace: WorkspaceIdentity,
+  beforeTabIdByGroupId: ReadonlyMap<string, string | null>
+): WindowClaimMutationResult {
+  const affectedWindowKeys: string[] = []
+  let changed = false
+  const nextWindows = windows.map((entry) => {
+    let entryChanged = false
+    const claims = entry.claims.map((claim) => {
+      if (
+        claim.kind === 'group' &&
+        workspaceIdentityOf(claim.hostId, claim.workspaceKey) === workspace &&
+        claim.returnTo !== undefined &&
+        beforeTabIdByGroupId.has(claim.groupId)
+      ) {
+        const nextBefore = beforeTabIdByGroupId.get(claim.groupId) ?? null
+        if (claim.returnTo.beforeTabId !== nextBefore) {
+          entryChanged = true
+          return { ...claim, returnTo: { ...claim.returnTo, beforeTabId: nextBefore } }
+        }
+      }
+      return claim
+    })
+    if (!entryChanged) {
+      return entry
+    }
+    changed = true
+    affectedWindowKeys.push(entry.windowKey)
+    return { ...entry, claims }
+  })
+  return changed
+    ? { windows: nextWindows, windowsToClose: [], affectedWindowKeys }
+    : { windows, windowsToClose: [], affectedWindowKeys: [] }
+}

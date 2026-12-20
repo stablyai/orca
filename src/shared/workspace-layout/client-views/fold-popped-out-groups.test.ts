@@ -4,7 +4,7 @@ import type {
   PublishedTab,
   PublishedWorkspaceLayout
 } from '../published-layout/workspace-layout-published'
-import { foldPoppedOutGroups } from './fold-popped-out-groups'
+import { foldPoppedOutGroups, rewriteFoldedRemoteMoveTab } from './fold-popped-out-groups'
 
 function makeTab(id: string, kind: PublishedTab['kind'] = 'terminal'): PublishedTab {
   return {
@@ -101,5 +101,81 @@ describe('foldPoppedOutGroups', () => {
         { groupId: 'g3', returnTo: { groupId: 'g2', beforeTabId: null } }
       ])
     ).toBe(split)
+  })
+
+  it('resolves anchors supplied by pending folds before appending tabs', () => {
+    const split = makeLayout(
+      [
+        { id: 'g0', tabIds: ['A', 'D'] },
+        { id: 'gB', tabIds: ['B'] },
+        { id: 'gC', tabIds: ['C'] }
+      ],
+      {
+        type: 'split',
+        direction: 'horizontal',
+        ratio: 0.5,
+        first: { type: 'leaf', groupId: 'g0' },
+        second: {
+          type: 'split',
+          direction: 'horizontal',
+          ratio: 0.5,
+          first: { type: 'leaf', groupId: 'gB' },
+          second: { type: 'leaf', groupId: 'gC' }
+        }
+      },
+      [makeTab('A'), makeTab('D'), makeTab('B'), makeTab('C')]
+    )
+    const folded = foldPoppedOutGroups(split, [
+      { groupId: 'gB', returnTo: { groupId: 'g0', beforeTabId: 'C' } },
+      { groupId: 'gC', returnTo: { groupId: 'g0', beforeTabId: 'D' } }
+    ])
+    expect(folded.groups).toEqual([{ id: 'g0', tabIds: ['A', 'B', 'C', 'D'] }])
+    expect(folded.tabs.map((tab) => tab.id)).toEqual(['A', 'B', 'C', 'D'])
+  })
+
+  it('rewrites remote moveTab reorders against the folded strip and updates returnTo anchors', () => {
+    const layout = {
+      groups: [
+        { id: 'g0', worktreeId: 'ws', activeTabId: 'A', tabOrder: ['A', 'C'] },
+        { id: 'gB', worktreeId: 'ws', activeTabId: 'B', tabOrder: ['B'] }
+      ]
+    }
+    const folds = [{ groupId: 'gB', returnTo: { groupId: 'g0', beforeTabId: 'C' } }]
+
+    const moveC = rewriteFoldedRemoteMoveTab(layout, folds, {
+      type: 'moveTab',
+      workspace: 'ws',
+      tabId: 'C',
+      toGroupId: 'g0',
+      index: 1,
+      afterTabId: 'A'
+    })
+    expect(moveC?.command).toEqual({
+      type: 'moveTab',
+      workspace: 'ws',
+      tabId: 'C',
+      toGroupId: 'g0',
+      index: 1,
+      afterTabId: 'A'
+    })
+    expect(moveC?.returnToUpdates).toEqual(new Map([['gB', null]]))
+
+    const moveA = rewriteFoldedRemoteMoveTab(layout, folds, {
+      type: 'moveTab',
+      workspace: 'ws',
+      tabId: 'A',
+      toGroupId: 'g0',
+      index: 1,
+      afterTabId: 'B'
+    })
+    expect(moveA?.command).toEqual({
+      type: 'moveTab',
+      workspace: 'ws',
+      tabId: 'A',
+      toGroupId: 'g0',
+      index: 0,
+      afterTabId: null
+    })
+    expect(moveA?.returnToUpdates).toEqual(new Map([['gB', 'A']]))
   })
 })

@@ -1,4 +1,6 @@
 import type { PublishedWorkspaceLayout } from '../published-layout/workspace-layout-published'
+import type { CommandOf } from '../workspace-layout-command-types'
+import type { WorkspaceLayout } from '../workspace-layout-model'
 import { visibleGroupTree } from './workspace-layout-client-visibility'
 
 export type PoppedOutGroupFold = {
@@ -9,15 +11,13 @@ export type PoppedOutGroupFold = {
   }
 }
 
-/** Fold host-local popped-out tab groups back into their origin strip for remote/non-window views. */
-export function foldPoppedOutGroups(
-  layout: PublishedWorkspaceLayout,
+type GroupTabs = { id: string; tabIds: string[] }
+
+function resolveValidFoldMap(
+  groups: readonly { readonly id: string }[],
   folds: readonly PoppedOutGroupFold[]
-): PublishedWorkspaceLayout {
-  if (folds.length === 0 || layout.groups.length <= 1) {
-    return layout
-  }
-  const groupIds = new Set(layout.groups.map((group) => group.id))
+): Map<string, PoppedOutGroupFold> {
+  const groupIds = new Set(groups.map((group) => group.id))
   const foldById = new Map<string, PoppedOutGroupFold>()
   for (const fold of folds) {
     if (
@@ -41,18 +41,40 @@ export function foldPoppedOutGroups(
       .filter(([, fold]) => foldById.has(fold.returnTo.groupId))
       .map(([groupId]) => groupId)
   }
-  if (foldById.size === 0) {
-    return layout
-  }
-  const nextGroups = layout.groups
-    .filter((group) => !foldById.has(group.id))
-    .map((group) => ({ id: group.id, tabIds: [...group.tabIds] }))
+  return foldById
+}
+
+function applyPendingFoldsToGroups(
+  allGroups: readonly GroupTabs[],
+  nextGroups: GroupTabs[],
+  foldById: ReadonlyMap<string, PoppedOutGroupFold>
+): void {
   const targetById = new Map(nextGroups.map((group) => [group.id, group]))
-  for (const group of layout.groups) {
-    const fold = foldById.get(group.id)
-    if (!fold) {
-      continue
+  const pending = allGroups.filter((group) => foldById.has(group.id))
+  while (pending.length > 0) {
+    const pendingTabsByTarget = new Map<string, Set<string>>()
+    for (const group of pending) {
+      const targetId = foldById.get(group.id)!.returnTo.groupId
+      let set = pendingTabsByTarget.get(targetId)
+      if (!set) {
+        set = new Set()
+        pendingTabsByTarget.set(targetId, set)
+      }
+      for (const tabId of group.tabIds) {
+        set.add(tabId)
+      }
     }
+    const readyIdx = pending.findIndex((group) => {
+      const fold = foldById.get(group.id)!
+      const origin = targetById.get(fold.returnTo.groupId)
+      const beforeTabId = fold.returnTo.beforeTabId
+      if (!origin || beforeTabId === null || origin.tabIds.includes(beforeTabId)) {
+        return true
+      }
+      return !pendingTabsByTarget.get(fold.returnTo.groupId)?.has(beforeTabId)
+    })
+    const [group] = pending.splice(Math.max(readyIdx, 0), 1)
+    const fold = foldById.get(group.id)!
     const origin = targetById.get(fold.returnTo.groupId)
     if (!origin) {
       continue
@@ -63,6 +85,28 @@ export function foldPoppedOutGroups(
     const insertAt = before === -1 ? origin.tabIds.length : before
     origin.tabIds.splice(insertAt, 0, ...toInsert)
   }
+}
+
+/** Fold host-local popped-out tab groups back into their origin strip for remote/non-window views. */
+export function foldPoppedOutGroups(
+  layout: PublishedWorkspaceLayout,
+  folds: readonly PoppedOutGroupFold[]
+): PublishedWorkspaceLayout {
+  if (folds.length === 0 || layout.groups.length <= 1) {
+    return layout
+  }
+  const foldById = resolveValidFoldMap(layout.groups, folds)
+  if (foldById.size === 0) {
+    return layout
+  }
+  const nextGroups: GroupTabs[] = layout.groups
+    .filter((group) => !foldById.has(group.id))
+    .map((group) => ({ id: group.id, tabIds: [...group.tabIds] }))
+  applyPendingFoldsToGroups(
+    layout.groups.map((group) => ({ id: group.id, tabIds: [...group.tabIds] })),
+    nextGroups,
+    foldById
+  )
   const orderedIds = nextGroups.flatMap((group) => group.tabIds)
   const tabById = new Map(layout.tabs.map((tab) => [tab.id, tab]))
   const placed = new Set<string>()
@@ -89,5 +133,68 @@ export function foldPoppedOutGroups(
     groups: nextGroups,
     ...(groupLayout ? { groupLayout } : {}),
     tabs: nextTabs
+  }
+}
+
+/** Rewrite a remote same-group reorder into canonical index + updated popped-out `returnTo` anchors. */
+export function rewriteFoldedRemoteMoveTab(
+  layout: Pick<WorkspaceLayout, 'groups'>,
+  folds: readonly PoppedOutGroupFold[],
+  command: CommandOf<'moveTab'>
+): {
+  readonly command: CommandOf<'moveTab'>
+  readonly returnToUpdates: ReadonlyMap<string, string | null>
+} | null {
+  if (folds.length === 0) {
+    return null
+  }
+  const foldById = resolveValidFoldMap(layout.groups, folds)
+  const origin = layout.groups.find((group) => group.id === command.toGroupId)
+  if (!origin || !origin.tabOrder.includes(command.tabId)) {
+    return null
+  }
+  const targetingOrigin = layout.groups.filter(
+    (group) => foldById.get(group.id)?.returnTo.groupId === command.toGroupId
+  )
+  if (targetingOrigin.length === 0) {
+    return null
+  }
+  const originGroup: GroupTabs = { id: origin.id, tabIds: [...origin.tabOrder] }
+  applyPendingFoldsToGroups(
+    targetingOrigin.map((group) => ({ id: group.id, tabIds: [...group.tabOrder] })),
+    [originGroup],
+    foldById
+  )
+  const withoutMoved = originGroup.tabIds.filter((id) => id !== command.tabId)
+  let insertAt: number
+  if (command.afterTabId === null) {
+    insertAt = 0
+  } else if (typeof command.afterTabId === 'string') {
+    const idx = withoutMoved.indexOf(command.afterTabId)
+    insertAt = idx !== -1 ? idx + 1 : Math.max(0, Math.min(command.index, withoutMoved.length))
+  } else {
+    insertAt = Math.max(0, Math.min(command.index, withoutMoved.length))
+  }
+  const nextFoldedOrder = [...withoutMoved]
+  nextFoldedOrder.splice(insertAt, 0, command.tabId)
+  const canonicalSet = new Set(origin.tabOrder)
+  const nextCanonical = nextFoldedOrder.filter((id) => canonicalSet.has(id))
+  const canonicalIndex = nextCanonical.indexOf(command.tabId)
+  const canonicalAfterTabId = canonicalIndex > 0 ? nextCanonical[canonicalIndex - 1]! : null
+  const returnToUpdates = new Map<string, string | null>()
+  for (const group of targetingOrigin) {
+    const fold = foldById.get(group.id)!
+    const tabSet = new Set(group.tabOrder)
+    const firstIdx = nextFoldedOrder.findIndex((id) => tabSet.has(id))
+    if (firstIdx !== -1) {
+      const nextBefore = nextFoldedOrder.slice(firstIdx + 1).find((id) => !tabSet.has(id)) ?? null
+      if (nextBefore !== fold.returnTo.beforeTabId) {
+        returnToUpdates.set(group.id, nextBefore)
+      }
+    }
+  }
+  return {
+    command: { ...command, index: canonicalIndex, afterTabId: canonicalAfterTabId },
+    returnToUpdates
   }
 }
