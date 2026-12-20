@@ -184,7 +184,7 @@ function BotItemCommentField({
       blocked ? { kind: 'not-ready', notice: blocked } : ownerOfSession(),
     [blocked, ownerOfSession]
   )
-  const handlePaste = useNativeChatComposerHandle(composer, {
+  const { handlePasteEvent: handlePaste } = useNativeChatComposerHandle(composer, {
     attachmentScopeKey: scopeKey,
     textareaRef: input,
     isComposing: ime.isComposing,
