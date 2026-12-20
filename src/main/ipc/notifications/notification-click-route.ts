@@ -3,11 +3,13 @@ import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
 import { botItemUidOfPaneKey } from '../../../shared/bots/bot-notification-pane-keys'
-import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import type { BotItemNoticeTarget } from '../../../shared/bots/bot-item-notice-target'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import { selectWorkspace } from '../../window/ownership/workspace-selection'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
 
 export type NotificationClickRoute = {

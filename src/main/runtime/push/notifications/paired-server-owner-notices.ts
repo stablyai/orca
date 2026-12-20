@@ -12,7 +12,11 @@ import {
 } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { OwnerNotice } from './runtime-mobile-notification-controller'
-import { readServerOwnerNotice } from './paired-server-owner-notice-event'
+import {
+  readServerOwnerNotice,
+  ServerNoticeReplay,
+  ServerNoticeStreamMetadata
+} from './paired-server-owner-notice-event'
 
 export { readServerOwnerNotice } from './paired-server-owner-notice-event'
 
@@ -202,8 +206,9 @@ export class PairedServerOwnerNotices {
     event: unknown
   ): void {
     this.failures = 0
-    if (event && typeof event === 'object') {
-      const rec = event as Record<string, unknown>
+    const metadata = ServerNoticeStreamMetadata.safeParse(event)
+    if (metadata.success) {
+      const rec = metadata.data
       if (rec.type === 'ready' && typeof rec.epoch === 'string') {
         const { lastSeq, lastEpoch } = server
         server.lastEpoch = rec.epoch
@@ -268,11 +273,11 @@ export class PairedServerOwnerNotices {
     if (!reply?.ok || this.stopped || this.servers.get(environmentId) !== server) {
       return
     }
-    const res = reply.result as { notifications?: unknown[]; epoch?: string } | null
-    if (typeof res?.epoch === 'string' && res.epoch !== server.lastEpoch) {
+    const replay = ServerNoticeReplay.safeParse(reply.result)
+    if (!replay.success || (replay.data.epoch && replay.data.epoch !== server.lastEpoch)) {
       return
     }
-    for (const missed of res?.notifications ?? []) {
+    for (const missed of replay.data.notifications) {
       this.receive(environmentId, server, executionHost, missed)
     }
   }

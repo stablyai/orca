@@ -4,6 +4,20 @@ import type { RelayedOwnerNotice, ServerHost } from './paired-server-owner-notic
 
 const STALE_MS = 10 * 60_000
 
+export const ServerNoticeStreamMetadata = lazyZodSchema(() =>
+  z.object({
+    type: z.string(),
+    epoch: z.string().optional(),
+    lastSeq: z.number().int().nonnegative().optional(),
+    notificationEpoch: z.string().optional(),
+    notificationSeq: z.number().int().nonnegative().optional()
+  })
+)
+
+export const ServerNoticeReplay = lazyZodSchema(() =>
+  z.object({ notifications: z.array(z.unknown()), epoch: z.string().optional() })
+)
+
 const ServerNoticeEvent = lazyZodSchema(() =>
   z.object({
     type: z.string(),
