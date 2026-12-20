@@ -72,7 +72,10 @@ export function useFileExplorerSelection(
   }, [])
 
   const moveSelection = useCallback((targetPath: string, mode: FileExplorerSelectionMode) => {
-    const orderedPaths = mode === 'replace' ? [] : rowProjectionRef.current.getOrderedPaths()
+    const orderedPaths =
+      mode === 'replace'
+        ? []
+        : rowProjectionRef.current.getOrderedPaths(selectionStateRef.current.anchorPath, targetPath)
     setSelectionState((prev) => updateFileExplorerSelection(prev, orderedPaths, targetPath, mode))
   }, [])
 
@@ -100,7 +103,10 @@ export function useFileExplorerSelection(
       }
 
       // Build order only for modifier selection; frequent large-repo refreshes do not need it.
-      const orderedPaths = rowProjectionRef.current.getOrderedPaths()
+      const orderedPaths = rowProjectionRef.current.getOrderedPaths(
+        selectionStateRef.current.anchorPath,
+        node.path
+      )
       setSelectionState((prev) =>
         updateFileExplorerSelection(prev, orderedPaths, node.path, selectionMode)
       )

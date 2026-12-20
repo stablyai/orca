@@ -181,8 +181,8 @@ export function MobileEmulatorSettingsPane({
           />
 
           <div id={MOBILE_EMULATOR_SETTING_ANCHORS.availability} className="py-3">
-            <div className="flex items-start gap-4">
-              <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+              <div className="min-w-0 grow basis-44 space-y-0.5">
                 <Label>
                   {t(
                     'auto.components.settings.MobileEmulatorSettingsPane.ae1612c58c',
@@ -198,7 +198,6 @@ export function MobileEmulatorSettingsPane({
                   variant="outline"
                   className={cn('text-[11px]', statusBadgeClassName(availability, enabled))}
                 >
-                  {refreshing ? <Loader2 className="size-3 animate-spin" /> : null}
                   {statusText(availability, enabled, t)}
                 </Badge>
                 <Button

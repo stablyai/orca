@@ -98,10 +98,18 @@ export function isMissingJobLogError(stderr: string): boolean {
   return classifyGlabError(stderr).type === 'not_found' && !/project\s+not\s+found/i.test(stderr)
 }
 
+function glabHttpStatus(message: string): string | undefined {
+  return /HTTP\s+(\d{3})/i.exec(message)?.[1]
+}
+
+function isRejectedQueryStatus(status: string): boolean {
+  return status === '400' || status === '422'
+}
+
 /** Older servers reject these optimizations; ordinary permission/transport errors are not capabilities. */
 export function isUnsupportedReviewListFilter(message: string, state: string): boolean {
-  const status = /HTTP\s+(\d{3})/i.exec(message)?.[1]
-  if (status && status !== '400' && status !== '422') {
+  const status = glabHttpStatus(message)
+  if (status && !isRejectedQueryStatus(status)) {
     return false
   }
   return (
@@ -113,4 +121,19 @@ export function isUnsupportedReviewListFilter(message: string, state: string): b
         message
       ))
   )
+}
+
+/** glab writes the HTTP status only to stderr; the per_page reason may sit in the JSON body on stdout. */
+export function isRejectedPerPage(stderr: string, stdout: string): boolean {
+  const status = glabHttpStatus(stderr)
+  return (
+    status !== undefined &&
+    isRejectedQueryStatus(status) &&
+    /per_page/i.test(`${stderr}\n${stdout}`)
+  )
+}
+
+/** Only 500: 502/503/504 are gateway or outage replies, not a fault of the requested page. */
+export function isGlabInternalServerError(stderr: string): boolean {
+  return glabHttpStatus(stderr) === '500'
 }

@@ -41,14 +41,18 @@ import { recoverMobileRelayPairing } from '../src/pairing/mobile-relay-pairing-r
 import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/app-update-runtime'
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { SideSafeArea } from '../src/layout/side-safe-area'
+import { useBelowTopBarGestureResponseDistance } from '../src/navigation/below-top-bar-gesture-response-distance'
 import { BotLinkRouter } from '../src/bots/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
 import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-language-preference'
 import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
+import { FEED_PREVIEW_LAYOUT_KEY, seedFeedPreviewLayout } from '../src/home/feed-preview-layout'
+import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-order'
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
 import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
+import { MobileCrashReportPrompt } from '../src/diagnostics/crash/MobileCrashReportPrompt'
 import {
   NativeScreenErrorBoundary,
   NativeScreenRecovery
@@ -64,14 +68,19 @@ SplashScreen.preventAutoHideAsync()
 // Batch splash-blocking appearance and UI language reads into one AsyncStorage.multiGet query.
 const bootPreferences = multiGetAsyncStorage([
   APPEARANCE_STORAGE_KEY,
-  UI_LANGUAGE_STORAGE_KEY
-]).catch((): readonly (string | null)[] => [null, null])
+  UI_LANGUAGE_STORAGE_KEY,
+  FEED_PREVIEW_LAYOUT_KEY,
+  HOME_TAB_ORDER_KEY
+]).catch((): readonly (string | null)[] => [null, null, null, null])
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
 const appearanceReady = startMobileAppearance(
   bootPreferences.then(([appearance = null]) => appearance)
 )
 // Likewise the UI language: the saved choice and its catalog load under the splash.
 const languageReady = startMobileUiLanguage(bootPreferences.then(([, language = null]) => language))
+// Feed's last shape rides the same read, so its first frame keeps each section's room.
+seedFeedPreviewLayout(bootPreferences.then(([, , layout = null]) => layout))
+seedHomeTabOrder(bootPreferences.then(([, , , tabOrder = null]) => tabOrder))
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
 void ensureDesktopNotificationChannel().catch(() => {})
@@ -95,25 +104,36 @@ function NotificationViewingTracker() {
   const {
     hostId,
     worktreeId,
-    executionHost: routeExecutionHost
+    executionHost: routeExecutionHost,
+    environmentId,
+    sessionId
   } = useGlobalSearchParams<{
     hostId?: string
     worktreeId?: string
     executionHost?: string
+    environmentId?: string
+    sessionId?: string
   }>()
   const executionHost = readWorkspaceRouteExecutionHost(routeExecutionHost)
   useEffect(() => {
     setNotificationViewingWorkspace(
-      notificationViewingOfRoute(pathname, { hostId, worktreeId, executionHost })
+      notificationViewingOfRoute(pathname, {
+        hostId,
+        worktreeId,
+        executionHost,
+        environmentId,
+        sessionId
+      })
     )
     return () => setNotificationViewingWorkspace(null)
-  }, [pathname, hostId, worktreeId, executionHost])
+  }, [pathname, hostId, worktreeId, executionHost, environmentId, sessionId])
   return null
 }
 
 export default function RootLayout() {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const belowTopBar = useBelowTopBarGestureResponseDistance()
   const colorScheme = useMobileColorScheme()
   useFollowDeviceUiLocale()
   const openNotificationRoute = useOpenNotificationRoute()
@@ -268,6 +288,7 @@ export default function RootLayout() {
                       options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
                     />
                     <Stack.Screen name="settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="host-settings" options={{ headerShown: false }} />
                     <Stack.Screen name="appearance-settings" options={{ headerShown: false }} />
                     <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
                     <Stack.Screen name="terminal-font-settings" options={{ headerShown: false }} />
@@ -280,7 +301,11 @@ export default function RootLayout() {
                     <Stack.Screen name="troubleshoot-issue" options={{ headerShown: false }} />
                     <Stack.Screen name="connection-log" options={{ headerShown: false }} />
                     <Stack.Screen name="about" options={{ headerShown: false }} />
-                    <Stack.Screen name="h" options={{ headerShown: false }} />
+                    {/* A session with nothing under it in the host stack (a bot opened from Home) pops this screen instead. */}
+                    <Stack.Screen
+                      name="h"
+                      options={{ headerShown: false, gestureResponseDistance: belowTopBar }}
+                    />
                     <Stack.Screen
                       name="new-workspace"
                       options={{
@@ -299,6 +324,8 @@ export default function RootLayout() {
             </ThemeProvider>
             {isRetiredGithubAndroidApp ? <AppMoveScreen /> : null}
           </NativeScreenErrorBoundary>
+          {/* Outside the boundary: it asks over the recovery screen a failed render leaves. */}
+          <MobileCrashReportPrompt />
         </View>
       </OrcaQueryProvider>
     </RpcClientProvider>

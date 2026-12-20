@@ -60,6 +60,7 @@ export function DragReorderRow({
   presentation,
   liftFromRow = false,
   separatorInset = spacing.md,
+  fixedKeys,
   onMeasure,
   shared,
   scrollOffsetY,
@@ -79,6 +80,8 @@ export function DragReorderRow({
   liftFromRow?: boolean
   /** Where a settings row's hairline starts: at its text. */
   separatorInset?: number
+  /** Rows that hold their slots; no hairline touches them. */
+  fixedKeys: readonly string[]
   onMeasure: (key: string, height: number) => void
   shared: DragSharedState
   scrollOffsetY: SharedValue<number>
@@ -127,7 +130,6 @@ export function DragReorderRow({
           dragPointerAbsY.value = event.absoluteY
           activeTop.value = dragStartTop.value
           activeKey.value = rowKey
-          lift.value = liftTo(1)
           runOnJS(onDragActiveChange)(true)
           runOnJS(triggerMediumImpact)()
         })
@@ -144,7 +146,6 @@ export function DragReorderRow({
             return
           }
           activeKey.value = null
-          lift.value = liftTo(0)
           if (success) {
             const orderedKeys = orderedKeysFromDragReorderPositions(positions.value)
             runOnJS(triggerEdgeBump)()
@@ -167,7 +168,6 @@ export function DragReorderRow({
       dragPointerAbsY,
       activeTop,
       activeKey,
-      lift,
       onDragActiveChange,
       updateDragPosition,
       onCommit
@@ -183,6 +183,9 @@ export function DragReorderRow({
       top: activeKey.value === rowKey ? activeTop.value : (layout.value.tops[rowKey] ?? 0)
     }),
     (current, previous) => {
+      if (current.active !== (previous?.active ?? false)) {
+        lift.value = liftTo(current.active ? 1 : 0)
+      }
       const placement =
         !current.placed || !previous?.placed || current.measurementKey !== previous.measurementKey
       if (placement || current.active || reduceMotion) {
@@ -191,7 +194,7 @@ export function DragReorderRow({
         rowTop.value = withSpring(current.top, ROW_SPRING)
       }
     },
-    [ready, layout, measurementKey, activeKey, rowKey, activeTop, rowTop, reduceMotion]
+    [ready, layout, measurementKey, activeKey, rowKey, activeTop, rowTop, reduceMotion, lift]
   )
   // Rows sit at the top and move by transform, so a drag never lays the list out per frame.
   const rowStyle = useAnimatedStyle(() => {
@@ -232,8 +235,12 @@ export function DragReorderRow({
     if (presentation === 'plain') {
       return {}
     }
-    return { opacity: layout.value.keys.at(-1) === rowKey ? 0 : 1 }
-  }, [layout, rowKey, presentation])
+    const { keys } = layout.value
+    const besideFixed =
+      fixedKeys.length > 0 &&
+      (fixedKeys.includes(rowKey) || fixedKeys.includes(keys[keys.indexOf(rowKey) + 1] ?? ''))
+    return { opacity: besideFixed || keys.at(-1) === rowKey ? 0 : 1 }
+  }, [layout, rowKey, presentation, fixedKeys])
 
   const grip = (
     <Animated.View
