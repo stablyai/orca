@@ -19,7 +19,7 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
 import { closeMemberChat } from './bot-mail-chat'
 import { publishMembershipRevocation } from './bot-group-membership-revocation'
-import { removeBotGroupHome } from './bot-home-workspace'
+import { removeBotGroupHome, syncBotGroupHomeFolderName } from './bot-home-workspace'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
@@ -92,6 +92,7 @@ export async function updateBotGroup(
     )
     // A bot that joins gets a session in every room, as each room's members do.
     const joining: BotGroupMember[][] = []
+    let saved: BotGroup
     try {
       if (joiningBots.length > 0) {
         for (const _room of botGroupRoomMembers(previous)) {
@@ -109,12 +110,12 @@ export async function updateBotGroup(
       if (
         replyMode.kind === 'bot' &&
         input.replyMode &&
-        !bots.some((bot) => bot.id === replyMode.botId)
+        !bots.some((b) => b.id === replyMode.botId)
       ) {
         // A remote member answers when mentioned or in "all"; the default stays on this computer.
         throw new BotFailureError('groupReplierGone')
       }
-      return await retireMembers(groups, {
+      saved = await retireMembers(groups, {
         ...previous,
         name: input.name ?? previous.name,
         members: roster(previous.members, joining[0] ?? []),
@@ -131,6 +132,10 @@ export async function updateBotGroup(
       await closeSessions(groups, joining.flat())
       throw error
     }
+    if (saved.name !== previous.name) {
+      await syncBotGroupHomeFolderName(groups.runtime, saved.folderWorkspaceId, saved.name)
+    }
+    return saved
   })
 }
 
@@ -166,13 +171,8 @@ export function createBotGroupThread(
     if (previous.members.length === 0) {
       throw new BotFailureError('groupEmptyBeforeThread')
     }
-    const members = await startMembers(
-      groups,
-      requireGroupBots(
-        groups,
-        previous.members.map((member) => member.botId)
-      )
-    )
+    const botIds = previous.members.map((member) => member.botId)
+    const members = await startMembers(groups, requireGroupBots(groups, botIds))
     const threadId = `bot-group-thread-${randomUUID()}`
     const group: BotGroup = {
       ...previous,
@@ -218,11 +218,11 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
   const kept = new Set(
     botGroupRoomMembers(group)
       .flat()
-      .map((member) => member.sessionId)
+      .map((m) => m.sessionId)
   )
   const leaving = botGroupRoomMembers(previous)
     .flat()
-    .filter((old) => !kept.has(old.sessionId))
+    .filter((m) => !kept.has(m.sessionId))
   if (leaving.length === 0) {
     groups.store.put(group)
     groups.changed()

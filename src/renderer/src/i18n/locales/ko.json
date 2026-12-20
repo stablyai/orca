@@ -23562,9 +23562,16 @@
         "stagedReadFailed": "Orca가 이 파일을 읽을 수 없습니다. 이동되었거나 변경되었을 수 있습니다. 다시 첨부하세요."
       },
       "composerWorkspace": {
+        "cancelRenameFolder": "취소",
         "copyFailed": "복사하지 못했습니다",
+        "copyFolderName": "이름 복사",
         "copyIdentity": "{{value0}} 복사",
         "detachedCommit": "커밋 {{head}} (브랜치 아님)",
+        "folderNameLabel": "폴더 이름",
+        "renameFolderAria": "폴더 {{value0}} 이름 바꾸기",
+        "renameFolderFailed": "폴더 이름을 바꿀 수 없습니다",
+        "renameFolderPathHint": "표시 이름만 변경되며 폴더 경로는 그대로 유지됩니다.",
+        "saveRenameFolder": "저장",
         "turnWorking": "이 채팅 턴이 끝날 때까지 기다리세요."
       },
       "creationChatNotOpened": "워크트리는 준비되었지만 채팅을 열지 못했습니다. 다시 시도하면 입력한 메시지와 함께 채팅이 열립니다.",
