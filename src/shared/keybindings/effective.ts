@@ -194,7 +194,7 @@ export function getEffectiveKeybindingsForDefinition(
     : definitions
   const groups = keybindingMainProcessConflictGroups(
     definition,
-    claimants.map((other) => other.scope)
+    isKeybindingInterceptedByMainProcess(definition) ? claimants.map((other) => other.scope) : []
   )
   const effective = configured.filter(
     (binding) =>
