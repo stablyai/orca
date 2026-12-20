@@ -4,7 +4,10 @@ import { forkProcess, type ForkSpec } from '@orca/process-host/fork-process'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
+import {
+  ORCA_APPIMAGE_SOURCE_PATH_ENV,
+  resolveRustPtyHostBinary
+} from '../../pty/rust-pty-host/rust-pty-binary-path'
 import {
   isBunAotExecutable,
   isBunCompiledExecutable,
@@ -233,6 +236,8 @@ export function spawnDaemonChildProcess(
     ...hostMallocTunablesDaemonEnv(),
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
     ORCA_USER_DATA_PATH: userDataPath,
+    // AppImage launch strips APPIMAGE/APPDIR; the daemon still needs the source to find the extracted copy.
+    ...(appImage ? { [ORCA_APPIMAGE_SOURCE_PATH_ENV]: appImage.appImagePath } : {}),
     ...(desktopAotRuntime !== null && options.rustPtyHostBin && !process.env.ORCA_TERMINAL_HOST_BIN
       ? { ORCA_TERMINAL_HOST_BIN: options.rustPtyHostBin }
       : {}),
