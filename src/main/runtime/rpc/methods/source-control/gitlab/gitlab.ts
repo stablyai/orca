@@ -232,7 +232,8 @@ export const GITLAB_METHODS = [
         params.type,
         params.projectRef,
         params.includeReviewDetails,
-        params.markViewerComments
+        params.markViewerComments,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({

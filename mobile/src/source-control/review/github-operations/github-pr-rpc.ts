@@ -102,7 +102,8 @@ export function fetchHostedReviewForBranch(
       ...(args.linkedGitLabMR !== undefined ? { linkedGitLabMR: args.linkedGitLabMR } : {}),
       ...(args.currentHeadOid ? { currentHeadOid: args.currentHeadOid } : {}),
       ...(args.force ? { force: true } : {}),
-      ...(args.userRefresh ? { userRefresh: true } : {}),
+      // The user's Refresh alone may start the host's stopped WSL distro (E9).
+      ...(args.userRefresh ? { userRefresh: true, wakeWslDistro: true } : {}),
       // Why: the mobile PR sidebar is only ever open on the selected worktree,
       // so it belongs in the host's fast re-check tier (#11532).
       active: true

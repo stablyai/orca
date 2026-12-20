@@ -30,7 +30,9 @@ export const PrForBranch = lazyZodSchema(() =>
     linkedPRUrl: z.string().max(4096).optional(),
     fallbackPRNumber: z.number().int().positive().nullable().optional(),
     acceptMergedFallbackPR: z.boolean().optional(),
-    currentHeadOid: z.string().nullable().optional()
+    currentHeadOid: z.string().nullable().optional(),
+    /** A user's Refresh, which may start a stopped WSL distro; older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 

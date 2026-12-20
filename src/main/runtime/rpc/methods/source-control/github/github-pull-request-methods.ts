@@ -31,7 +31,8 @@ export const GITHUB_PULL_REQUEST_METHODS = [
         signal,
         params.acceptRevalidationOnly,
         params.selected,
-        params.linkedPRUrl
+        params.linkedPRUrl,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({

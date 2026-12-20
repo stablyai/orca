@@ -22,17 +22,18 @@ type RuntimeGitHubReviewQueryCommandsDeps = {
 export class RuntimeGitHubReviewQueryCommands {
   constructor(private readonly deps: RuntimeGitHubReviewQueryCommandsDeps) {}
 
+  /** `wake`: 'never' where no client act of this read can start the distro, so the hint names a terminal. */
   private readUnlessWslStopped<T>(
     repo: Repo,
     read: (localGitArgs: LocalGitArgs) => Promise<T>,
-    wakeWslDistro: boolean | undefined
+    wake: boolean | undefined | 'never'
   ): Promise<T> {
     const localGitArgs = this.deps.getLocalGitArgs(repo)
     return readGitHubRepoPathUnlessWslStopped(
       repo.path,
       localGitArgs[0]?.wslDistro,
       () => read(localGitArgs),
-      wakeWslDistro === true ? { wake: true } : { retryStartsIt: false }
+      wake === true ? { wake: true } : wake === 'never' ? { retryStartsIt: false } : {}
     )
   }
 
@@ -46,7 +47,7 @@ export class RuntimeGitHubReviewQueryCommands {
       repo,
       (localGitArgs) =>
         getIssue(repo.path, number, getRepoRoutingConnectionId(repo), localGitArgs[0], ownerRepo),
-      false
+      'never'
     )
   }
 
