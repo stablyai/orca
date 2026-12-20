@@ -123,7 +123,6 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
     agent,
     worktreeId: destinationId,
     workspaceExecutionHostId: host.id,
-    autoFocus: true,
     // The launcher may still be waiting for the host to choose chat or terminal.
     beforeSurfaceOpen: () => {
       if (superseded()) {
