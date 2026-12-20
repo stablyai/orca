@@ -116,7 +116,8 @@ export function botGitHubRepoRuledOut(
     return false
   }
   return (botGitHubRepos(bot) ?? []).every(
-    (repo) => seen.fullName !== undefined || (repo.repoId !== undefined && seen.repoId !== undefined)
+    (repo) =>
+      seen.fullName !== undefined || (repo.repoId !== undefined && seen.repoId !== undefined)
   )
 }
 
