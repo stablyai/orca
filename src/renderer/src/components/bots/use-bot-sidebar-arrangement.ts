@@ -25,7 +25,10 @@ import {
 import { useBotsStatusWorkers } from '@/lib/bot-own-work'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
-import { getBotWorkerWorktrees } from '../../../../shared/bots/bot-homes'
+import {
+  createBotWorkerStampsLookup,
+  getBotWorkerWorktrees
+} from '../../../../shared/bots/bot-homes'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -77,20 +80,18 @@ export function useBotHomeWorkers(
   )
   const workersByHome = useMemo(() => {
     const installationIds = installationKey.split('\n')
+    const stampsFor = createBotWorkerStampsLookup(stampedRows, homes.length)
     return homes.map(
       ({ home, bot }, index) =>
         getBotWorkerWorktrees(
           home,
           childrenByParent,
           bot
-            ? {
-                rows: stampedRows,
-                owner: {
-                  botId: bot.id,
-                  hostId: bot.hostId,
-                  installationId: installationIds[index] || undefined
-                }
-              }
+            ? stampsFor({
+                botId: bot.id,
+                hostId: bot.hostId,
+                installationId: installationIds[index] || undefined
+              })
             : undefined
         ).childWorktrees
     )
