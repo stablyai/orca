@@ -35,21 +35,53 @@ export function isClaudeFolderLoginForAccount(
   return true
 }
 
-export function observedClaudeManagedLogin(
-  accounts: ClaudeManagedAccount[],
+/** Resolve a host account summary from its observed folder login without overwriting mismatches. */
+export function resolveObservedClaudeFolderSummary(
   account: ClaudeManagedAccount,
-  login: ClaudeFolderLogin
-): ClaudeManagedAccount[] | null {
-  if (
-    account.email === login.email &&
-    account.organizationUuid === login.organizationUuid &&
-    account.organizationName === login.organizationName
-  ) {
-    return null
+  home: string,
+  login: ClaudeFolderLogin,
+  deps: {
+    accounts: ClaudeManagedAccount[]
+    names: ManagedAccountDisplayNames | undefined
+    saveSettings: (patch: { claudeManagedAccounts: ClaudeManagedAccount[] }) => void
+    findAccount: (id: string) => ClaudeManagedAccount | undefined
+    evictCache: (id: string) => void
   }
-  return accounts.map((entry) =>
+): ClaudeManagedAccountSummary {
+  const base = savedClaudeManagedAccountSummary(account, deps.names)
+  if (!isClaudeFolderLoginForAccount(deps.accounts, account, login)) {
+    return {
+      ...base,
+      home,
+      needsSignIn: true,
+      mismatchedLogin: {
+        email: login.email,
+        organizationUuid: login.organizationUuid,
+        organizationName: login.organizationName
+      }
+    }
+  }
+  const metadataChanged =
+    account.email !== login.email ||
+    account.organizationUuid !== login.organizationUuid ||
+    account.organizationName !== login.organizationName
+  if (!metadataChanged) {
+    return { ...base, ...login, home }
+  }
+  const observed = deps.accounts.map((entry) =>
     entry.id === account.id ? { ...entry, ...login, updatedAt: Date.now() } : entry
   )
+  try {
+    deps.saveSettings({ claudeManagedAccounts: observed })
+  } catch (error) {
+    console.warn('[claude-accounts] Could not save the observed login:', error)
+  }
+  // Settings can commit before a listener throws.
+  const saved = deps.findAccount(account.id) ?? account
+  if (saved.email !== account.email || saved.organizationUuid !== account.organizationUuid) {
+    deps.evictCache(account.id)
+  }
+  return { ...savedClaudeManagedAccountSummary(saved, deps.names), ...login, home }
 }
 
 export function savedClaudeManagedAccountSummary(

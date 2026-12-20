@@ -673,12 +673,22 @@ describe('LarkHostService + LarkBridge', () => {
       expect(
         server.ops.some(
           (op) =>
-            op.kind === 'patch' &&
-            op.messageId === statusOp.messageId &&
+            op.kind === 'reply' &&
+            op.targetId === 'om_plain_root' &&
+            op.messageId !== statusOp.messageId &&
+            op.replyInThread === false &&
             op.content?.includes('Plain reply answer delivered.')
         )
       ).toBe(true)
     )
+    expect(
+      server.ops.some(
+        (op) =>
+          op.kind === 'patch' &&
+          op.messageId === statusOp.messageId &&
+          op.content?.includes('Done · 3s')
+      )
+    ).toBe(true)
     expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
 
     // A later send in the same chat skips reply_in_thread without logging a second fallback warning.

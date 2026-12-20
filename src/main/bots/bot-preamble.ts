@@ -1,6 +1,6 @@
 // What every session in a bot's home is told before its first message: how it works, who it is, and what it remembers.
 import { join } from 'node:path'
-import { isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
+import { botSlackApps, isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   botMemoryOmittedNote,
@@ -144,13 +144,17 @@ export function botNameLine(name: string): string {
   return `Your name is ${name}. If SOUL.md names you differently, use ${name}.`
 }
 
-export function buildBotPreamble(input: {
-  name: string
-  agent: BotAgent
-  soul: string | null
-  memory: string | null
-}): string {
-  const { block } = botRulesSections(input.agent)
+export type BotRulesOwner = Pick<Bot, 'name'> & Partial<Pick<Bot, 'slack' | 'slackApps'>>
+
+export function buildBotPreamble(
+  input: {
+    name: string
+    agent: BotAgent
+    soul: string | null
+    memory: string | null
+  },
+  block = botRulesBlock(input.agent)
+): string {
   const soul = input.soul?.trim() ?? ''
   return [
     `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
@@ -172,9 +176,15 @@ type BotRulesSections = Readonly<{
 const botRulesByKey = new Map<`${BotAgent}:${0 | 1}:${0 | 1}`, BotRulesSections>()
 
 /** Share the build-owned text across sessions on the same provider, sharing, and Slack-card mode. */
-export function botRulesSections(agent: BotAgent): BotRulesSections {
+export function botRulesSections(
+  agent: BotAgent,
+  bot: BotRulesOwner | null = null
+): BotRulesSections {
   const sharing = teamSharingOn()
-  const slackQuestionCards = botItemSlackQuestionCardsEnabled()
+  const slackQuestionCards =
+    botItemSlackQuestionCardsEnabled() &&
+    bot !== null &&
+    botSlackApps({ slack: bot.slack ?? null, slackApps: bot.slackApps }).length > 0
   const key: `${BotAgent}:${0 | 1}:${0 | 1}` = `${agent}:${sharing ? 1 : 0}:${slackQuestionCards ? 1 : 0}`
   const cached = botRulesByKey.get(key)
   if (cached) {
@@ -197,8 +207,8 @@ export function botRulesSections(agent: BotAgent): BotRulesSections {
 }
 
 /** The Orca instructions a running chat holds, as one block: what the update sends and its key hashes. */
-export function botRulesBlock(agent: BotAgent): string {
-  return botRulesSections(agent).block
+export function botRulesBlock(agent: BotAgent, bot: BotRulesOwner | null = null): string {
+  return botRulesSections(agent, bot).block
 }
 
 export type BotHomeFiles = { soul: string | null; memory: string | null }
@@ -217,18 +227,19 @@ export async function readBotHomeFiles(
 /** Read when a conversation's agent starts; a running chat hears of later edits from its turn context. */
 export async function readBotPreamble(
   fs: Pick<BotHomeFilesystem, 'readText'>,
-  bot: Pick<Bot, 'name' | 'agent'>,
+  bot: BotRulesOwner & Pick<Bot, 'agent'>,
   folder: string,
-  onRead?: (files: BotHomeFiles) => void
+  onRead?: (files: BotHomeFiles, block: string) => void
 ): Promise<string> {
   const files = await readBotHomeFiles(fs, folder)
-  onRead?.(files)
-  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files })
+  const block = botRulesBlock(bot.agent, bot)
+  onRead?.(files, block)
+  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files }, block)
 }
 
 /** The preamble for a session in a bot's home workspace, read from the folder it runs in; null elsewhere. */
 export async function botSessionPreamble<
-  B extends Pick<Bot, 'name' | 'agent' | 'folderWorkspaceId'>
+  B extends BotRulesOwner & Pick<Bot, 'agent' | 'folderWorkspaceId'>
 >(
   bots: readonly B[],
   session: {
@@ -240,7 +251,7 @@ export async function botSessionPreamble<
   },
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
   /** `agent` is the one the preamble was rendered for. */
-  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent) => void
+  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent, block: string) => void
 ): Promise<string | null> {
   const bot = bots.find(
     (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === session.workspaceId
@@ -249,7 +260,7 @@ export async function botSessionPreamble<
     return null
   }
   const agent = botSessionAgent(bot.agent, session.provider)
-  return readBotPreamble(fs, { name: bot.name, agent }, session.launchDirectory, (files) =>
-    onRead?.(bot, files, agent)
+  return readBotPreamble(fs, { ...bot, agent }, session.launchDirectory, (files, block) =>
+    onRead?.(bot, files, agent, block)
   )
 }

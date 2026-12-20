@@ -1,6 +1,5 @@
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 import { useAppStore } from '../../../../store/index'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
@@ -13,7 +12,10 @@ import {
   isTerminalPanePasteFocusCurrent,
   isTerminalPanePasteTargetCurrent
 } from './terminal-paste-target-state'
-import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
+import {
+  pasteTextIntoTerminalPane,
+  protectedPanePasteOptions
+} from './terminal-pane-paste-dispatch'
 import {
   formatClipboardImagePasteError,
   formatTerminalPasteExecutionError
@@ -26,8 +28,6 @@ import type {
   ReadClipboardPasteContentOptions
 } from '../../../../../../shared/clipboard/clipboard-paste-content'
 import type { TerminalPaneCloseController } from '../../layout/close/use-terminal-pane-close-actions'
-import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
-import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platform'
 import {
   reportUnpastedClipboardEventFiles,
   requestNativePasteForUnreadWindowsClipboard
@@ -113,25 +113,14 @@ export function createTerminalPanePasteExecution(
   const resolvePaneProtectedMultilinePasteOptions = (
     pane: ManagedPane
   ): TerminalPasteTextOptions | undefined => {
-    const state = useAppStore.getState()
-    const options = resolveProtectedMultilinePasteOptionsForPane({
+    return protectedPanePasteOptions({
+      platform: shortcutPlatform,
       isWindowsClient: forceBracketedMultilineTextPaste,
-      hostPlatform: resolveTerminalInputHostPlatform({
-        clientPlatform: shortcutPlatform,
-        state,
-        statuses: readRuntimeStatuses(),
-        worktreeId,
-        transport: paneTransportsRef.current.get(pane.id) ?? null
-      }),
-      agentStatusByPaneKey: state.agentStatusByPaneKey,
-      paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey,
+      worktreeId,
       tabId,
-      leafId: pane.leafId
+      leafId: pane.leafId,
+      transport: paneTransportsRef.current.get(pane.id)
     })
-    // Why: non-Windows clients keep xterm's own bracketing; only the Windows input-record contract is added.
-    return forceBracketedMultilineTextPaste || options?.windowsInputRecordNewline
-      ? options
-      : undefined
   }
 
   const createPaneClipboardCopiedFiles = (pane: ManagedPane) =>

@@ -256,7 +256,7 @@ describe('LarkBridge status card recall', () => {
     close()
   })
 
-  it("updates a running turn's own card in place when its answer drains before the turn ends", async () => {
+  it("folds a running turn's own card and posts the answer as a new message when its answer drains before the turn ends", async () => {
     const { bridge, routed, owed, deleted, raw, close } = setup({ outcome: 'accepted' })
     await bridge.dispatchInbound(routed('om_msg_0001')) // status card om_card_1
 
@@ -267,9 +267,13 @@ describe('LarkBridge status card recall', () => {
     expect(raw.patchCardMessage).toHaveBeenCalledTimes(1)
     expect(raw.patchCardMessage).toHaveBeenCalledWith(
       'om_card_1',
-      expect.objectContaining({ schema: '2.0' })
+      expect.objectContaining({
+        schema: '2.0',
+        config: expect.objectContaining({ width_mode: 'compact' })
+      })
     )
-    expect(raw.sendMessage).toHaveBeenCalledTimes(1)
+    expect(raw.sendMessage).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(raw.sendMessage.mock.calls[1]?.[0]?.content)).toContain('answer 1')
     close()
   })
 
@@ -429,7 +433,7 @@ describe('LarkBridge status card recall', () => {
     close()
   })
 
-  it('waits for an in-flight activity patch before applying the final answer patch', async () => {
+  it('waits for an in-flight activity patch before applying the final fold patch', async () => {
     const { bridge, routed, owed, emitActivity, advanceNow, raw, close } = setup({
       outcome: 'accepted'
     })
@@ -445,7 +449,7 @@ describe('LarkBridge status card recall', () => {
         patchOrder.push('activity:end')
         return
       }
-      patchOrder.push(content.includes('answer 1') ? 'answer' : 'other')
+      patchOrder.push(content.includes('"expanded":false') ? 'fold' : 'other')
     })
 
     await bridge.dispatchInbound(routed('om_msg_0001'))
@@ -460,7 +464,8 @@ describe('LarkBridge status card recall', () => {
     activityGate.resolve()
     await drainPromise
 
-    expect(patchOrder).toEqual(['activity:start', 'activity:end', 'answer'])
+    expect(patchOrder).toEqual(['activity:start', 'activity:end', 'fold'])
+    expect(raw.sendMessage).toHaveBeenCalledTimes(2)
     close()
   })
 
@@ -499,11 +504,14 @@ describe('LarkBridge status card recall', () => {
     expect(raw.patchCardMessage).toHaveBeenLastCalledWith(
       'om_card_1',
       expect.objectContaining({
-        body: expect.objectContaining({
-          elements: expect.arrayContaining([expect.objectContaining({ content: 'answer 1' })])
-        })
+        body: { elements: [expect.objectContaining({ tag: 'collapsible_panel', expanded: false })] }
       })
     )
+    expect(
+      raw.sendMessage.mock.calls.some((call) =>
+        JSON.stringify(call[0]?.content).includes('answer 1')
+      )
+    ).toBe(true)
     close()
   })
 
@@ -531,7 +539,7 @@ describe('LarkBridge status card recall', () => {
     close()
   })
 
-  it('patches expanded deduplicated steps mid-turn and folds them into the done answer card', async () => {
+  it('patches expanded deduplicated steps mid-turn, folds them in place, and posts a clean new answer card', async () => {
     const { bridge, routed, owed, emitActivity, advanceNow, endTurn, raw, close } = setup({
       outcome: 'accepted'
     })
@@ -613,14 +621,15 @@ describe('LarkBridge status card recall', () => {
     await bridge.drainReplies(APP)
 
     expect(raw.patchCardMessage).toHaveBeenCalledTimes(3)
-    const doneCard = raw.patchCardMessage.mock.calls[2]?.[1]
-    expect(JSON.stringify(doneCard)).not.toContain('"tag":"button"')
-    expect(doneCard).toEqual({
+    const foldedCard = raw.patchCardMessage.mock.calls[2]?.[1]
+    expect(JSON.stringify(foldedCard)).not.toContain('"tag":"button"')
+    expect(foldedCard).toEqual({
       schema: '2.0',
       config: {
         wide_screen_mode: true,
         update_multi: true,
-        summary: { content: 'Root cause: missing date filter on billing rollup.' }
+        width_mode: 'compact',
+        summary: { content: 'Worked for 18s · 4 steps' }
       },
       body: {
         elements: [
@@ -630,22 +639,29 @@ describe('LarkBridge status card recall', () => {
             header: expect.objectContaining({
               title: { tag: 'plain_text', content: 'Worked for 18s · 4 steps' }
             })
-          }),
-          {
-            tag: 'markdown',
-            content: 'Root cause: missing date filter on billing rollup.'
-          },
-          {
-            tag: 'markdown',
-            content: '<font color="grey">Scout</font>'
-          }
+          })
+        ]
+      }
+    })
+    expect(raw.sendMessage).toHaveBeenCalledTimes(2)
+    expect(raw.sendMessage.mock.calls[1]?.[0]?.content).toEqual({
+      schema: '2.0',
+      config: {
+        wide_screen_mode: true,
+        update_multi: true,
+        summary: { content: 'Root cause: missing date filter on billing rollup.' }
+      },
+      body: {
+        elements: [
+          { tag: 'markdown', content: 'Root cause: missing date filter on billing rollup.' },
+          { tag: 'markdown', content: '<font color="grey">Scout</font>' }
         ]
       }
     })
     close()
   })
 
-  it('keeps the newest 20 steps and persists the full step count past 20 actions into the done card', async () => {
+  it('keeps the newest 20 steps and persists the full step count past 20 actions into the folded card', async () => {
     const { bridge, routed, owed, emitActivity, advanceNow, endTurn, raw, close } = setup({
       outcome: 'accepted'
     })
@@ -700,6 +716,7 @@ describe('LarkBridge status card recall', () => {
 
     expect(raw.patchCardMessage.mock.calls.at(-1)?.[1]).toEqual(
       expect.objectContaining({
+        config: expect.objectContaining({ width_mode: 'compact' }),
         body: {
           elements: [
             expect.objectContaining({
@@ -708,7 +725,15 @@ describe('LarkBridge status card recall', () => {
               header: expect.objectContaining({
                 title: { tag: 'plain_text', content: 'Worked for 1m 20s · 25 steps' }
               })
-            }),
+            })
+          ]
+        }
+      })
+    )
+    expect(raw.sendMessage.mock.calls.at(-1)?.[0]?.content).toEqual(
+      expect.objectContaining({
+        body: {
+          elements: [
             { tag: 'markdown', content: 'Reviewed all 25 files.' },
             { tag: 'markdown', content: '<font color="grey">Scout</font>' }
           ]

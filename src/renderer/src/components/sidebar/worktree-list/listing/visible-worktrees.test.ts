@@ -79,9 +79,10 @@ it('folds open SSH Pinned with an already folded project and preserves Local Pin
   expect(setAllProjectsCollapsed(folded, keys, false)).toEqual(new Set(['pinned']))
 })
 
-it('pending shortcuts skip other devices and bot workers, retaining top-level bot workspaces', () => {
+it('pending shortcuts hide bot workers and top-level bot workspaces when hide setting is on', () => {
   const bot = makeTestBot()
   const owner = { botId: bot.id, installationId: 'local-store', how: 'created' } as const
+  const topOwner = { ...owner, placement: 'top-level' } as const
   setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
   publishBots([bot])
   useAppStore.setState({
@@ -98,12 +99,14 @@ it('pending shortcuts skip other devices and bot workers, retaining top-level bo
         id: 'other',
         creatorProvenance: { kind: 'paired-device', deviceId: 'other' }
       }),
-      makeFolderWorkspace({ id: 'worker', botOwner: owner })
+      makeFolderWorkspace({ id: 'worker', botOwner: owner }),
+      makeFolderWorkspace({ id: 'top-folder', botOwner: topOwner })
     ],
     worktreesByRepo: {
       [repo.id]: [
+        { ...worktree, hostId: 'local', id: 'regular' },
         { ...worktree, hostId: 'local', id: 'worker', botOwner: owner },
-        { ...worktree, hostId: 'local', id: 'top', botOwner: { ...owner, placement: 'top-level' } }
+        { ...worktree, hostId: 'local', id: 'top', botOwner: topOwner }
       ]
     }
   })
@@ -111,7 +114,15 @@ it('pending shortcuts skip other devices and bot workers, retaining top-level bo
     getVisibleWorktreeShortcutTargets()
       .map(({ id }) => id)
       .sort()
-  expect(targets()).toEqual(['folder:mine', 'top'])
+  expect(targets()).toEqual(['folder:mine', 'regular'])
   useAppStore.setState({ hideWorkspacesFromOtherDevices: false, hideBotCreatedWorkspaces: false })
-  expect(targets()).toEqual(['folder:mine', 'folder:other', 'folder:worker', 'top', 'worker'])
+  expect(targets()).toEqual([
+    'folder:mine',
+    'folder:other',
+    'folder:top-folder',
+    'folder:worker',
+    'regular',
+    'top',
+    'worker'
+  ])
 })

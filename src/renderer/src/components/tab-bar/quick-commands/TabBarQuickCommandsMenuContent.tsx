@@ -188,7 +188,6 @@ export function TabBarQuickCommandsMenuContent({
         }
         // Why: a narrow strip hides the trigger, so Radix can't return focus there; restore where the shortcut fired unless the user clicked away.
         if (
-          !event.defaultPrevented &&
           !interactedOutsideRef.current &&
           triggerRef.current?.checkVisibility({ visibilityProperty: true }) === false
         ) {
