@@ -9,6 +9,7 @@ export type RecordTable =
   | 'budgets'
   | 'spend'
   | 'doctor_runs'
+  | 'doctor_settings'
 
 const idOf = (value: unknown): Id | null => (typeof value === 'string' ? value : null)
 
@@ -171,6 +172,26 @@ async function doctorRun(tx: Queryable, before: Row | null, after: Row): Promise
       ]
 }
 
+/** The cap is one row for everyone, so the first to reach central wins. */
+async function doctorSettings(
+  tx: Queryable,
+  before: Row | null,
+  after: Row
+): Promise<SyncConflict[]> {
+  const match = ['singleton']
+  const columns = ['max_concurrent', 'max_per_window', 'window_minutes']
+  const written = before
+    ? await change(tx, 'doctor_settings', { match, guard: columns, columns }, before, after)
+    : await insert(tx, 'doctor_settings', after)
+  if (written) {
+    return []
+  }
+  const current = await held(tx, 'doctor_settings', match, columns, after)
+  return current?.same
+    ? []
+    : [{ ticketId: null, field: 'doctor_settings', kept: current?.row ?? null, rejected: after }]
+}
+
 async function machine(tx: Queryable, before: Row | null, after: Row): Promise<void> {
   if (!before) {
     await insert(tx, 'machines', after)
@@ -212,6 +233,8 @@ async function send(
       return allowance(tx, before, after)
     case 'doctor_runs':
       return doctorRun(tx, before, after)
+    case 'doctor_settings':
+      return doctorSettings(tx, before, after)
     case 'machines':
       await machine(tx, before, after)
       return []
