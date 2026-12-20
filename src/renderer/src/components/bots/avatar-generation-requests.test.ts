@@ -287,6 +287,8 @@ describe('avatar generation requests', () => {
     const { result } = renderHook(() => useNewBotPicture({ colors: true, outfits: true }))
     rememberGeneratedPicture(FIRST.png, FIRST.description)
     act(() => result.current.onUpload(FIRST.png, 0))
+    // Pictures made after Use push it out of the caption memory.
+    Array.from({ length: 20 }, (_, i) => rememberGeneratedPicture(`P${i}`, 'x'))
     mocks.uploadBotAvatar.mockRejectedValueOnce(new Error('refused'))
     await result.current.saveUpload(bot({ id: 'b2' }))
     expect(waitingFor(NEW_BOT_KEY)).toEqual(FIRST)

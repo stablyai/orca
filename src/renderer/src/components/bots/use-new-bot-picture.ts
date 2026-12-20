@@ -36,8 +36,8 @@ function firstMascot(chosen: string | undefined): BotPictureValue {
   }
 }
 
-/** An uploaded picture, placed just after the mascot it was chosen from. */
-type NewBotUpload = { png: string; after: number }
+/** An upload, placed after the mascot it was chosen from; a generated one keeps its description. */
+type NewBotUpload = { png: string; after: number; description?: string | null }
 
 export type NewBotPicture = {
   /** For BotPicturePicker. */
@@ -139,7 +139,7 @@ export function useNewBotPicture(
     },
     onUpload: (png, after) => {
       setDirty(true)
-      setUpload({ png, after })
+      setUpload({ png, after, description: generatedPictureDescription(png) })
       setValue({ kind: 'custom' })
     },
     placeUpload: (png) => {
@@ -178,12 +178,12 @@ export function useNewBotPicture(
         ? // Settings can try again if the upload is refused.
           uploadBotAvatar(bot, upload.png).then(
             (saved) => {
-              keepSavedPictureDescription(saved, upload.png)
+              keepSavedPictureDescription(saved, upload.png, upload.description)
               return saved
             },
             (error: unknown) => {
               toast.error(botErrorMessage(error))
-              const description = generatedPictureDescription(upload.png)
+              const description = generatedPictureDescription(upload.png) ?? upload.description
               if (description) {
                 setWaitingPicture(botRefKey(bot), { png: upload.png, description })
                 readyForToast(bot, bot.name)
