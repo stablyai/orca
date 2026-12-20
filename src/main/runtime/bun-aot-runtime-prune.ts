@@ -1,5 +1,5 @@
 import type { Dirent } from 'node:fs'
-import { readdir, readFile, rm } from 'node:fs/promises'
+import { readdir, readFile, rm, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
 import {
@@ -135,7 +135,8 @@ export async function pruneBunAotRuntimes(options: {
     entries.map(async (entry) => {
       if (
         options.pruneChannel &&
-        releaseAssetPolicyChannelForAppVersion(entry.name) !== options.pruneChannel
+        (!entry.isDirectory() ||
+          releaseAssetPolicyChannelForAppVersion(entry.name) !== options.pruneChannel)
       ) {
         return
       }
@@ -155,4 +156,9 @@ export async function pruneBunAotRuntimes(options: {
       }
     })
   )
+
+  if (options.pruneChannel && keepSet.size === 0 && !keepNewerThan) {
+    // Launchers probe whenever the root exists. Leave concurrent writes and other channels intact.
+    await rmdir(rootDir).catch(() => {})
+  }
 }
