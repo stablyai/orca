@@ -1,6 +1,7 @@
-import type {
-  AutomationRun,
-  AutomationRunStatus
+import {
+  getAutomationRunListedAt,
+  type AutomationRun,
+  type AutomationRunStatus
 } from '../../../../../shared/automations/history/automation-run'
 import type { AutomationRunWorkspaceRecord } from './automation-run-view-state'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -22,6 +23,8 @@ export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
     | 'runNumber'
     | 'workspaceId'
     | 'workspaceDisplayName'
+    | 'occurrenceCount'
+    | 'lastOccurrenceAt'
   > & {
     /** Only the spend survives projection; the full usage record stays with the host. */
     estimatedCostUsd: number | null
@@ -44,6 +47,8 @@ export function projectAutomationRunsDashboardRun(run: AutomationRun): Automatio
     runNumber: run.runNumber,
     workspaceId: run.workspaceId,
     workspaceDisplayName: run.workspaceDisplayName,
+    occurrenceCount: run.occurrenceCount,
+    lastOccurrenceAt: run.lastOccurrenceAt,
     estimatedCostUsd: run.usage?.estimatedCostUsd ?? null,
     usageKnown: run.usage?.status === 'known'
   }
@@ -111,7 +116,7 @@ export function buildAutomationRunsDashboardEntries(
         scope: getAutomationRunsScope(row)
       }))
     )
-    .sort((left, right) => right.run.scheduledFor - left.run.scheduledFor)
+    .sort((left, right) => getAutomationRunListedAt(right.run) - getAutomationRunListedAt(left.run))
 }
 
 function matchesStatus(status: AutomationRunStatus, filter: AutomationRunsStatusFilter): boolean {

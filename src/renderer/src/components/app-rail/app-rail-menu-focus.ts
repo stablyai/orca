@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 
 export type AppRailCustomizeRow = {
@@ -40,36 +40,13 @@ export function useMenuHeldInPlace(
  * Radix leaves focus where an outside click put it, which is the body when the click lands on blank space; hand it back
  * to the menu's trigger then. Checked a frame later, after the dismissing click's own focus change.
  */
-export function refocusTriggerIfFocusLost(
-  event: Event,
-  trigger: HTMLElement | null
-): number | undefined {
-  if (event.defaultPrevented || !trigger?.isConnected) {
-    return
-  }
-  const target = new WeakRef(trigger)
-  return requestAnimationFrame(() => {
-    const button = target.deref()
+export function refocusTriggerIfFocusLost(trigger: HTMLElement | null): void {
+  requestAnimationFrame(() => {
     const active = document.activeElement
-    if ((!active || active === document.body || !active.isConnected) && button?.isConnected) {
-      button.focus({ preventScroll: true })
+    if ((!active || active === document.body || !active.isConnected) && trigger?.isConnected) {
+      trigger.focus({ preventScroll: true })
     }
   })
-}
-
-export function useAppRailTriggerFocus(triggerRef: React.RefObject<HTMLElement | null>) {
-  const frame = useRef<number | undefined>(undefined)
-  const cancel = useCallback((): void => {
-    if (frame.current !== undefined) {
-      cancelAnimationFrame(frame.current)
-      frame.current = undefined
-    }
-  }, [])
-  useLayoutEffect(() => cancel, [cancel, triggerRef])
-  return (event: Event): void => {
-    cancel()
-    frame.current = refocusTriggerIfFocusLost(event, triggerRef.current)
-  }
 }
 
 export function useAppRailCustomizeLabel(): string {
