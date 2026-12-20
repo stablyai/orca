@@ -7,10 +7,6 @@ import {
 } from '../terminal-pointer/mailbox-pointer-eligibility'
 import type { StructuredPointerDeliveryDependencies } from '../structured-pointer/structured-mailbox-pointer-host-contract'
 import type { StructuredMailPasses } from '../structured-pointer/structured-mail-passes'
-import {
-  offerMailToAnyAgent,
-  restoredMailNeedsRunningAgent
-} from '../structured-pointer/restored-mail-admission'
 import { scheduleMailRecheck } from './structured-mail-recheck'
 
 type Timer = {
@@ -22,7 +18,7 @@ type Timer = {
 }
 
 export type RetryDelivery = {
-  passes: Pick<StructuredMailPasses, 'noteArrival' | 'arrivalIds'>
+  passes: Pick<StructuredMailPasses, 'noteArrivals' | 'arrivalsFor'>
   deps: Pick<
     StructuredPointerDeliveryDependencies<OrchestrationMessageWaiter>,
     'getMessageWaiters' | 'resolveStructuredTarget' | 'host' | 'getDb'
@@ -46,10 +42,12 @@ export class StructuredMailRetryTimers {
   arm(mailbox: string, sessionId: string, delay: number): void {
     const db = this.delivery?.deps.getDb() ?? null
     const armed = this.pending.get(mailbox)
+    const active = this.delivery?.passes.arrivalsFor(mailbox)
     const arrivals =
-      armed?.db === db && armed.sessionId === sessionId
-        ? armed.arrivals
-        : new Set(this.delivery?.passes.arrivalIds(mailbox))
+      armed?.db === db && armed.sessionId === sessionId ? armed.arrivals : new Set<string>()
+    if (active?.db === db && active.sessionId === sessionId) {
+      active.ids.forEach((id) => arrivals.add(id))
+    }
     this.clear(mailbox)
     const cancel = scheduleMailRecheck(
       Math.max(0, delay),
@@ -69,14 +67,20 @@ export class StructuredMailRetryTimers {
   }
 
   // A reply can join a mailbox whose previous send is already backing off.
-  arrived(mailbox: string, id?: string): void {
-    this.delivery?.passes.noteArrival(mailbox, id)
-    if (id) {
-      this.pending.get(mailbox)?.arrivals.add(id)
+  arrived(mailbox: string, id: string): void {
+    const db = this.delivery?.deps.getDb()
+    const sessionId = this.delivery?.deps.resolveStructuredTarget(mailbox)?.sessionId
+    if (!this.delivery || !db || !sessionId) {
+      return
+    }
+    this.delivery.passes.noteArrivals(mailbox, { db, sessionId, ids: new Set([id]) })
+    const timer = this.pending.get(mailbox)
+    if (timer?.db === db && timer.sessionId === sessionId) {
+      timer.arrivals.add(id)
     }
   }
 
-  // Only the retry's own pass can lift recovery's no-start rule, never the timer itself.
+  // Firing while another card is being sent can't change that card's admission.
   beginPass(mailbox: string, reservedTypes?: ReadonlySet<string>): void {
     const timer = this.pending.get(mailbox)
     if (!timer?.due) {
@@ -85,53 +89,60 @@ export class StructuredMailRetryTimers {
     this.pending.delete(mailbox)
     const { db, sessionId, arrivals } = timer
     if (
+      db &&
+      !db.isClosed &&
+      db === this.delivery?.deps.getDb() &&
+      arrivals.size &&
+      this.delivery.deps.resolveStructuredTarget(mailbox)?.sessionId === sessionId
+    ) {
+      this.delivery.passes.noteArrivals(mailbox, { db, sessionId, ids: arrivals, reservedTypes })
+    }
+  }
+
+  // Check at the actual start, since another card or a reader can take the answer in the meantime.
+  hasPendingReply(mailbox: string, sessionId: string): boolean {
+    const active = this.delivery?.passes.arrivalsFor(mailbox)
+    if (
       !this.delivery ||
-      !arrivals.size ||
-      !db ||
-      db.isClosed ||
-      db !== this.delivery.deps.getDb() ||
+      !active ||
+      active.sessionId !== sessionId ||
+      active.db.isClosed ||
+      active.db !== this.delivery.deps.getDb() ||
       isHostShuttingDown()
     ) {
-      return
+      return false
     }
-    if (restoredMailNeedsRunningAgent(mailbox)) {
-      const { deps } = this.delivery
-      if (
-        deps.resolveStructuredTarget(mailbox)?.sessionId !== sessionId ||
-        deps.host.mailHeld?.(sessionId, mailbox)
-      ) {
-        return
-      }
-      const waiters = deps.getMessageWaiters(mailbox)
-      const held = db.getOutstandingMailboxDelivery(mailbox)?.messageIds
-      const eligible: MessageRow[] = []
-      for (const id of arrivals) {
-        const message = db.getMessageById(id)
-        if (
-          message?.to_handle === mailbox &&
-          !message.read &&
-          message.delivery_contract === 'current_delivery' &&
-          !message.pointer_enter_pending &&
-          !held?.includes(id) &&
-          !reservedTypes?.has(message.type) &&
-          !messageTypeHasOrchestrationWaiter(waiters, message.type) &&
-          // A rejected card stays reserved for a resend outside ordinary inbox selection.
-          (!message.delivered_at || db.getStructuredMailSend(mailbox, id)?.session_id === sessionId)
-        ) {
-          eligible.push(message)
-        }
-      }
-      if (!eligible.length) {
-        return
-      }
-      const narrowed = deps.host.narrowBatch?.(sessionId, eligible, mailbox)
-      if (narrowed && (narrowed.held || !narrowed.messages.length)) {
-        return
-      }
-      offerMailToAnyAgent(mailbox)
+    const { db, ids: arrivals, reservedTypes } = active
+    const { deps } = this.delivery
+    if (
+      deps.resolveStructuredTarget(mailbox)?.sessionId !== sessionId ||
+      deps.host.mailHeld?.(sessionId, mailbox)
+    ) {
+      return false
     }
+    const waiters = deps.getMessageWaiters(mailbox)
+    const held = db.getOutstandingMailboxDelivery(mailbox)?.messageIds
+    const eligible: MessageRow[] = []
     for (const id of arrivals) {
-      this.delivery.passes.noteArrival(mailbox, id)
+      const message = db.getMessageById(id)
+      if (
+        message?.to_handle === mailbox &&
+        !message.read &&
+        message.delivery_contract === 'current_delivery' &&
+        !message.pointer_enter_pending &&
+        !held?.includes(id) &&
+        !reservedTypes?.has(message.type) &&
+        !messageTypeHasOrchestrationWaiter(waiters, message.type) &&
+        // A rejected card stays reserved for a resend outside ordinary inbox selection.
+        (!message.delivered_at || db.getStructuredMailSend(mailbox, id)?.session_id === sessionId)
+      ) {
+        eligible.push(message)
+      }
     }
+    if (!eligible.length) {
+      return false
+    }
+    const narrowed = deps.host.narrowBatch?.(sessionId, eligible, mailbox)
+    return !narrowed || (!narrowed.held && narrowed.messages.length > 0)
   }
 }

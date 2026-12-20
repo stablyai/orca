@@ -249,7 +249,10 @@ export class StructuredMailStartRetry {
 
   /** Settlement hooks bound to one mailbox pass; returns undefined for restored mailboxes that must not auto-start. */
   forMailbox(mailboxHandle: string, owner: string | null) {
-    if (admission.restoredMailNeedsRunningAgent(mailboxHandle)) {
+    if (
+      admission.restoredMailNeedsRunningAgent(mailboxHandle) &&
+      !(owner && this.timers.hasPendingReply(mailboxHandle, owner))
+    ) {
       return undefined
     }
     const mailHeld = this.host?.mailHeld
@@ -316,5 +319,5 @@ export class StructuredMailStartRetry {
 /** What a card's admission asks of the retry owner. */
 export type StructuredMailRetryHooks = Pick<
   StructuredMailStartRetry,
-  'scheduleRefused' | 'clearDeadline' | 'forget' | 'held'
+  'scheduleRefused' | 'clearDeadline' | 'forget' | 'held' | 'timers'
 >

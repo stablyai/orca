@@ -1,10 +1,18 @@
 import { noteQuestionEdge } from '../../db/messages/question-edges'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+
+export type MailArrivals = {
+  db: OrchestrationDb
+  sessionId: string
+  ids: Set<string>
+  reservedTypes?: ReadonlySet<string>
+}
 
 /** One delivery pass per mailbox at a time: edges that arrive during a pass run one more after it,
  *  so none is lost. While a pass runs, what it sends isn't in the chat's journal yet. */
 export class StructuredMailPasses {
   private readonly inFlight = new Set<string>()
-  private readonly arrivals = new Map<string, Set<string>>()
+  private readonly arrivals = new Map<string, MailArrivals>()
   private readonly idle = new Map<string, PromiseWithResolvers<void>>()
   private readonly tails = new Map<string, Promise<unknown>>()
   private readonly rerun = new Map<
@@ -20,18 +28,19 @@ export class StructuredMailPasses {
     return this.inFlight.has(mailboxHandle)
   }
 
-  noteArrival(mailbox: string, id?: string): void {
+  noteArrivals(mailbox: string, next: MailArrivals): void {
     if (!this.inFlight.has(mailbox)) {
       return
     }
-    const arrivals = this.arrivals.get(mailbox) ?? new Set<string>()
-    if (id) {
-      arrivals.add(id)
+    const current = this.arrivals.get(mailbox)
+    if (current?.db === next.db && current.sessionId === next.sessionId) {
+      next.ids.forEach((id) => current.ids.add(id))
+    } else {
+      this.arrivals.set(mailbox, next)
     }
-    this.arrivals.set(mailbox, arrivals)
   }
 
-  arrivalIds(mailbox: string): ReadonlySet<string> | undefined {
+  arrivalsFor(mailbox: string): MailArrivals | undefined {
     return this.arrivals.get(mailbox)
   }
 

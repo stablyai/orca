@@ -73,18 +73,19 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isResend(input) ? input : null
-  const members = (
-    isResend(input)
-      ? input.flatMap(({ row }) => db.getMessageById(row.message_id) ?? [])
-      : [...input]
-  ).toSorted((a, b) => a.sequence - b.sequence)
+  const members = isResend(input)
+    ? input.flatMap(({ row }) => db.getMessageById(row.message_id) ?? [])
+    : [...input]
+  members.sort((a, b) => a.sequence - b.sequence)
   // Before any send: a refusal would only retry, or keep re-offering escalations, for nothing.
   if (members.length === 0 || ctx.deps.host.chatGone?.(sessionId)) {
     return members.length === 0 ? 'next' : 'park'
   }
+  const hasPendingReply = () =>
+    ctx.startRetry?.timers.hasPendingReply(mailboxHandle, sessionId) === true
   const canRetryStart = () =>
     !ctx.deps.host.mailHeld?.(sessionId, mailboxHandle) &&
-    !restoredMailNeedsRunningAgent(mailboxHandle)
+    (!restoredMailNeedsRunningAgent(mailboxHandle) || hasPendingReply())
   const retryRefusal = () =>
     !again && !restoredMailNeedsRunningAgent(mailboxHandle)
       ? ctx.deps.escalationAdmission
@@ -94,11 +95,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   const fence = ctx.deps.host.currentFence(sessionId)
   if (fence === null) {
     const retry = retryRefusal()
-    if (retry) {
-      for (const { id, type } of members) {
-        if (type === 'escalation') {
-          retry(id, mailboxHandle, false)
-        }
+    for (const { id, type } of members) {
+      if (type === 'escalation') {
+        retry?.(id, mailboxHandle, false)
       }
     }
     if (canRetryStart()) {
@@ -244,6 +243,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     expectedRuntimeFence: fence,
     mailboxHandle,
     body,
+    hasPendingReply,
     stillOwed: () => {
       // Every message of the card, one by one: a check that took one makes the card obsolete.
       const owed = ids.map((id) => ctx.authority.owedTo(sessionId, mailboxHandle, [id]))

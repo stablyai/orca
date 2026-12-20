@@ -57,20 +57,18 @@ export class OrchestrationMailboxNotificationCoordinator<
   /** Mail restored across a restart, offered only to a chat whose agent already runs. */
   deliverRestoredForHandle(handle: string): Promise<void> {
     const delivery = this.deps.structuredPointerDelivery
-    const restore = () => {
-      offerRestoredMailOnlyToRunningAgent(handle)
+    // Only a reply still owed to this chat may start it, even within the current pass.
+    offerRestoredMailOnlyToRunningAgent(handle)
+    if (!delivery?.hasArrival(handle)) {
       return delivery?.deliverRestoredForHandle(handle) ?? Promise.resolve()
     }
-    if (!delivery?.hasArrival(handle)) {
-      return restore()
-    }
-    // Recovery must neither interrupt a new message nor inherit its permission to start the chat.
     const db = this.deps.getDb()
     return delivery.afterPass(handle, () => {
       if (!db || db.isClosed || db !== this.deps.getDb() || isHostShuttingDown()) {
         return Promise.resolve()
       }
-      return restore()
+      offerRestoredMailOnlyToRunningAgent(handle)
+      return delivery.deliverRestoredForHandle(handle)
     })
   }
 
@@ -142,7 +140,9 @@ export class OrchestrationMailboxNotificationCoordinator<
       queueMicrotask(() => {
         try {
           this.deps.deliverForHandle(mailboxHandle, reservedTypes)
-          this.deps.structuredPointerDelivery?.noteArrival(mailboxHandle, messageId)
+          if (messageId) {
+            this.deps.structuredPointerDelivery?.noteArrival(mailboxHandle, messageId)
+          }
         } catch (error) {
           this.retryFailedNotification(mailboxHandle, escalationId, error)
         }

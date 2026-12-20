@@ -290,7 +290,7 @@ export function createStructuredMailboxPointerHost(
               const block = running
                 ? null
                 : mailStartBlock(host, input.sessionId, input.mailboxHandle)
-              if (block) {
+              if (block && !(block === 'restoredMail' && input.hasPendingReply?.())) {
                 throw new StructuredMailNoRunningAgentError(block === 'launchFolderMissing')
               }
               if (!input.stillOwed()) {
