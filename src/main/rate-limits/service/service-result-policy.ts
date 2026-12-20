@@ -14,7 +14,10 @@ import {
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import { RateLimitServiceFetchControl } from './service-fetch-control'
 import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
-import { isGrokCliPlanUnsupportedUsage } from '../providers/grok/grok-usage-result'
+import {
+  hasUnverifiableGrokPlanRejectionIdentity,
+  isGrokCliPlanUnsupportedUsage
+} from '../providers/grok/grok-usage-result'
 import {
   API_SPEND_PROVIDERS,
   API_SPEND_SLOTS,
@@ -223,7 +226,11 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       return fresh
     }
 
-    if (!previous || hasKnownProvenanceChange(previous, fresh)) {
+    if (
+      !previous ||
+      hasKnownProvenanceChange(previous, fresh) ||
+      hasUnverifiableGrokPlanRejectionIdentity(previous, fresh)
+    ) {
       return fresh
     }
 

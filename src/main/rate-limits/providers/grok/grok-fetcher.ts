@@ -13,6 +13,7 @@ import {
 } from './grok-auth'
 import {
   billingUsageResult,
+  grokSessionAttemptedAccount,
   grokUsageResult as result,
   parseGrokResetDescription as parseResetDescription,
   resolveGrokBillingConfig as resolveBillingConfig,
@@ -231,9 +232,17 @@ export async function fetchGrokRateLimits(
       }
       cliFallbackError = cliUsage.message
     } else if (readResult.cursorIssued) {
+      const attemptedAccount =
+        cliUsage.reason === 'plan' ? grokSessionAttemptedAccount(cursorSession) : undefined
       return result('unavailable', 'Grok usage is not available yet for Grok Build 2.0 sign-ins', {
         unsupportedUsage: true,
-        ...(cliUsage.reason === 'plan' ? { source: 'cli', failureKind: 'usage-unavailable' } : {})
+        ...(cliUsage.reason === 'plan'
+          ? {
+              source: 'cli',
+              failureKind: 'usage-unavailable',
+              ...(attemptedAccount ? { attemptedAccount } : {})
+            }
+          : {})
       })
     }
   }

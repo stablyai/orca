@@ -349,7 +349,7 @@ it('falls through to xAI session refresh when grok usage --json rejects the plan
   expect(result.weekly?.usedPercent).toBe(31)
   expect(result.usageMetadata?.source).toBe('oauth')
 
-  writeAuth({ 'cursor::session': cursorSession })
+  writeAuth({ 'cursor::session': { ...cursorSession, email: 'Alice@Example.Test' } })
   usageResponse = {
     code: 0,
     signal: null,
@@ -368,10 +368,15 @@ it('falls through to xAI session refresh when grok usage --json rejects the plan
   expect(cursorResult.status).toBe('ok')
   expect(cursorResult.weekly?.usedPercent).toBe(12)
   expect(cursorResult.usageMetadata?.source).toBe('cli')
+  expect(cursorResult.usageMetadata?.attemptedAccount).toEqual({
+    accountId: 'alice@example.test',
+    runtime: 'host',
+    wslDistro: null
+  })
 })
 
-it('reports cursor-only sign-in as unavailable when grok usage --json rejects the plan (#73598)', async () => {
-  writeAuth({ 'cursor::session': cursorSession })
+it('reports cursor-only sign-in as unavailable with session identity when grok usage --json rejects the plan (#73598)', async () => {
+  writeAuth({ 'cursor::session': { ...cursorSession, email: 'Alice@Example.Test' } })
   const runCommand = vi.fn(async ({ args }: { args?: readonly string[] }) =>
     args?.[0] === '--help'
       ? {
@@ -389,19 +394,29 @@ it('reports cursor-only sign-in as unavailable when grok usage --json rejects th
           timedOut: false
         }
   )
-
-  const result = await fetchGrokRateLimits({
+  const cliOptions = {
     resolveEnvironment: async () => ({}),
     resolveCommand: async () => '/usr/local/bin/grok',
     resolveCwd: () => grokHome,
     runCommand
+  }
+
+  const identified = await fetchGrokRateLimits(cliOptions)
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(identified.status).toBe('unavailable')
+  expect(identified.usageMetadata?.unsupportedUsage).toBe(true)
+  expect(identified.usageMetadata?.source).toBe('cli')
+  expect(identified.usageMetadata?.failureKind).toBe('usage-unavailable')
+  expect(identified.usageMetadata?.attemptedAccount).toEqual({
+    accountId: 'alice@example.test',
+    runtime: 'host',
+    wslDistro: null
   })
 
-  expect(fetchMock).not.toHaveBeenCalled()
-  expect(result.status).toBe('unavailable')
-  expect(result.usageMetadata?.unsupportedUsage).toBe(true)
-  expect(result.usageMetadata?.source).toBe('cli')
-  expect(result.usageMetadata?.failureKind).toBe('usage-unavailable')
+  writeAuth({ 'cursor::session': cursorSession })
+  const anonymous = await fetchGrokRateLimits(cliOptions)
+  expect(anonymous.status).toBe('unavailable')
+  expect(anonymous.usageMetadata?.attemptedAccount).toBeUndefined()
 })
 
 it('tries xAI refresh after a CLI usage timeout and preserves the CLI timeout error if unrefreshed (#73598)', async () => {
