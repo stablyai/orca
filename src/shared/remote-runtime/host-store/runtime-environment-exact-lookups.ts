@@ -12,9 +12,12 @@ export function exactEnvironmentLookups(): boolean {
   return exactLookups.getStore() === true
 }
 
-/** Keeps the scope across a queue hand-off; outside one, `run` is returned as it is. */
+/** Runs a queued call in its own caller's scope: a queue starts it from the call before it, which
+ *  may be a relayed one, so a call made outside the scope must leave it. */
 export function bindExactEnvironmentLookups<A extends unknown[], R>(
   run: (...args: A) => R
 ): (...args: A) => R {
-  return exactEnvironmentLookups() ? AsyncResource.bind(run) : run
+  return exactEnvironmentLookups()
+    ? AsyncResource.bind(run)
+    : (...args: A) => exactLookups.exit(() => run(...args))
 }
