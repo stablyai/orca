@@ -97,7 +97,6 @@ function renderDeletionOnDisk(disk: Map<string, Buffer>): {
   const { result } = renderHook(() =>
     useFileDeletion({
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      openFiles: [],
       refreshDir,
       setSelectedPaths,
       isWindows: false
@@ -169,7 +168,6 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
     mode: 'edit'
   })
   await mainLayout.settle()
-  const tabId = useAppStore.getState().openFiles[0].id
   await expect(redoFileExplorer()).resolves.toBe(true)
   expect(disk.has('/repo/notes.md')).toBe(false)
   await mainLayout.settle()
@@ -183,7 +181,11 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
   expect(disk.get('/repo/notes.md')?.toString()).toBe('first\nsaved after undo\n')
 
   await deleteFile('notes.md')
+  await mainLayout.settle()
   await undoFileExplorer()
+  expect(store.reopenClosedTab(FLOATING_TERMINAL_WORKTREE_ID)).toBe(true)
+  await mainLayout.settle()
+  const tabId = useAppStore.getState().openFiles[0].id
   store.setEditorDraft(tabId, 'first\ntyped after undo\n')
   store.markFileDirty(tabId, true)
   const saveTab = (event: Event): void => {

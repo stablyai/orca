@@ -7,6 +7,8 @@ import {
 } from '@/store/slices/editor/tabs/workspace-editor-files'
 import {
   afterPendingTab,
+  afterPendingEntityTabs,
+  hasPendingEntityTab,
   isTabClosePending
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import {
@@ -16,6 +18,7 @@ import {
 import { followsWorkingFileMove } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { hasPendingEditorBufferChange } from '@/components/editor/save/flush/editor-pending-flush'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import type { FileExplorerOperationRoute } from '../navigation/file-explorer-operation-owner'
 import { isPathEqualOrDescendant } from '../navigation/file-explorer-paths'
@@ -72,7 +75,6 @@ export async function settleDeletionEditors(files: FileExplorerDeletionEditor[])
 
 /** Hide in place so Undo never has to reconstruct close order or resurrect evicted tabs. */
 export function closeDeletedEditors(
-  files: FileExplorerDeletionEditor[],
   deletedPath: string,
   context: RuntimeFileOperationArgs,
   canUndo: boolean
@@ -97,24 +99,29 @@ export function closeDeletedEditors(
       )
     )
   }
-  const state = useAppStore.getState()
-  const placements = editorPlacementIndex(state.unifiedTabsByWorktree)
-  const open = openFileIndex(state.openFiles)
-  for (const { id, filePath } of files) {
-    const live = open.get(id)
+  const retire = ({ id, filePath }: FileExplorerDeletionEditor): void => {
+    const state = useAppStore.getState()
+    const live = openFileIndex(state.openFiles).get(id)
     if (
+      !deleted ||
       !live ||
       live.filePath !== filePath ||
       live.isDirty ||
       id in state.editorDrafts ||
+      hasPendingEditorBufferChange(state, id) ||
       !isOpenFileOnMoveOwner(state, live, owner)
     ) {
-      continue
+      return
     }
+    const placements = editorPlacementIndex(state.unifiedTabsByWorktree)
     const tabs = placements.tabIdsByEntityId.get(id) ?? []
     const shared = (placements.workspacesByEntityId.get(id)?.size ?? 0) > 1
     const workingFile = followsWorkingFileMove(live)
     const pending = Array.from(tabs).filter(isTabClosePending)
+    if (pending.length === 0 && hasPendingEntityTab(null, id)) {
+      afterPendingEntityTabs(null, id, () => retire(live))
+      return
+    }
     if (shared && workingFile) {
       state.closeUnifiedTabs([...tabs])
     } else {
@@ -127,6 +134,9 @@ export function closeDeletedEditors(
       }
     }
   }
+  // Reopen can add clean views while deletion runs. Only the original set was saved.
+  const current = useAppStore.getState()
+  getFileExplorerDeletionEditors(current, current.openFiles, deletedPath, context).forEach(retire)
   hide()
   return () => {
     deleted = false
