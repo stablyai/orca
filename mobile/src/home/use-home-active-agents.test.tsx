@@ -31,7 +31,10 @@ afterEach(() => {
 function mount(initial: Props) {
   const root = createRoot(document.createElement('div'))
   roots.push(root)
-  const latest = { activePending: true, activeKeys: [] as string[] }
+  const latest: { activePending: boolean; activeKeys: string[] } = {
+    activePending: true,
+    activeKeys: []
+  }
   function Probe(props: Props) {
     const result = useHomeActiveAgents(
       props.agentList,
