@@ -60,7 +60,7 @@ export function useFileExplorerMoveDrop({
       const operationOwner = getOperationOwnerForPath(sourcePath)
 
       const run = async (): Promise<void> => {
-        const history = beginFileExplorerMove(sourcePath, newPath)
+        const history = beginFileExplorerMove(sourcePath, newPath, activeWorktreeId)
         try {
           const operationGuard = captureFileExplorerOperationGuard(activeWorktreeId, operationOwner)
           const operationRoute = operationGuard.route
@@ -72,6 +72,9 @@ export function useFileExplorerMoveDrop({
             expectedExecutionHostId: operationRoute.expectedExecutionHostId,
             expectedSshTargetId: operationRoute.expectedSshTargetId,
             expectedSshConnectionGeneration: operationRoute.expectedSshConnectionGeneration
+          }
+          if (history.pending) {
+            await history.pending
           }
           operationGuard.assertCurrent()
           await executeOpenEditorPathMove({

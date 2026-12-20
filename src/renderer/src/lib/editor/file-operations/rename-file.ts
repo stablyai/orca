@@ -35,7 +35,7 @@ export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
   const { oldPath, newName, worktreeId, worktreePath, refreshDir } = args
   const parentDir = dirname(oldPath)
   const newPath = joinPath(parentDir, newName)
-  const history = beginFileExplorerMove(oldPath, newPath)
+  const history = beginFileExplorerMove(oldPath, newPath, worktreeId)
 
   try {
     const operationGuard = captureFileExplorerOperationGuard(
@@ -51,6 +51,9 @@ export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
       expectedExecutionHostId: operationRoute.expectedExecutionHostId,
       expectedSshTargetId: operationRoute.expectedSshTargetId,
       expectedSshConnectionGeneration: operationRoute.expectedSshConnectionGeneration
+    }
+    if (history.pending) {
+      await history.pending
     }
     operationGuard.assertCurrent()
     await executeOpenEditorPathMove({

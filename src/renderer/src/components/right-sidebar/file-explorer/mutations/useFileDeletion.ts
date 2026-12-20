@@ -25,7 +25,8 @@ import {
   commitFileExplorerOp,
   dropFileExplorerHistoryThrough,
   getFileExplorerHistoryMark,
-  markFileExplorerDeletion
+  markFileExplorerDeletion,
+  pendingMoveTo
 } from './fileExplorerUndoRedo'
 import {
   deleteRuntimePath,
@@ -103,6 +104,10 @@ export function useFileDeletion({
               }
             }
 
+            const pending = pendingMoveTo(node.path, activeWorktreeId)
+            if (pending) {
+              await pending
+            }
             const operationRoute = operationGuard.assertCurrent()
             const filesToClose = getFileExplorerDeletionEditors(
               useAppStore.getState(),
@@ -229,9 +234,7 @@ export function useFileDeletion({
             return false
           }
         },
-        () => {
-          inFlightRef.current.delete(node.path)
-        }
+        () => void inFlightRef.current.delete(node.path)
       )
     },
     [activeWorktreeId, closeFile, confirm, isWindows, refreshDir]
@@ -324,11 +327,7 @@ export function useFileDeletion({
   )
 
   return useMemo(
-    () => ({
-      deleteShortcutLabel,
-      requestDelete,
-      requestDeleteAll
-    }),
+    () => ({ deleteShortcutLabel, requestDelete, requestDeleteAll }),
     [deleteShortcutLabel, requestDelete, requestDeleteAll]
   )
 }

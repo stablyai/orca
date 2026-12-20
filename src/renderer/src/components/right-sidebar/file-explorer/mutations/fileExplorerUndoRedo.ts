@@ -12,9 +12,18 @@ type ExplorerOp = {
   redo: () => Promise<void>
 }
 
-type RecordedOp = ExplorerOp & { sequence: number }
+// A Trash reply can arrive after a later move. Order by write, drop by completion.
+type RecordedOp = ExplorerOp & { sequence: number; completed: number }
 
-const moving = new Set<{ source: string; destination: string; sequence: number }>()
+type PendingMove = {
+  worktreeId: string | null
+  source: string
+  destination: string
+  sequence: number
+  finished: PromiseWithResolvers<void>
+}
+
+const moving = new Set<PendingMove>()
 const past: RecordedOp[] = []
 const future: RecordedOp[] = []
 let lastSequence = 0
@@ -40,6 +49,21 @@ function clearFuture(through = lastSequence): void {
   }
 }
 
+// Removing an existing destination can let an earlier rename pass its no-clobber check.
+export function pendingMoveTo(path: string, worktreeId: string | null) {
+  const pending: Promise<void>[] = []
+  for (const move of moving) {
+    if (
+      move.worktreeId === worktreeId &&
+      normalizeRuntimePathForComparison(move.destination) ===
+        normalizeRuntimePathForComparison(path)
+    ) {
+      pending.push(move.finished.promise)
+    }
+  }
+  return pending.length ? Promise.all(pending) : undefined
+}
+
 // A watcher can expose a moved path before the rename reply arrives.
 function notePendingMoves(path: string, kind: 'source' | 'destination'): void {
   for (const move of moving) {
@@ -58,10 +82,21 @@ function notePendingMoves(path: string, kind: 'source' | 'destination'): void {
   }
 }
 
-export function beginFileExplorerMove(source: string, destination: string) {
+export function beginFileExplorerMove(
+  source: string,
+  destination: string,
+  worktreeId: string | null = null
+) {
   const start = lastSequence
-  const move = { source, destination, sequence: 0 }
+  const move = {
+    worktreeId,
+    source,
+    destination,
+    sequence: 0,
+    finished: Promise.withResolvers<void>()
+  }
   return {
+    pending: pendingMoveTo(source, worktreeId),
     beginRename: () => {
       if (start >= clearedFrom) {
         notePendingMoves(source, 'source')
@@ -72,9 +107,10 @@ export function beginFileExplorerMove(source: string, destination: string) {
         if (moving.delete(move) && !move.sequence) {
           move.sequence = ++lastSequence
         }
+        move.finished.resolve()
       }
     },
-    commit: (op: ExplorerOp) => commitFileExplorerOp(move.sequence, op)
+    commit: (op: ExplorerOp) => record({ ...op, sequence: move.sequence, completed: move.sequence })
   }
 }
 
@@ -96,17 +132,22 @@ export function markFileExplorerCreation(path: string): number {
 }
 
 export function commitFileExplorerOp(sequence: number, op: ExplorerOp): void {
-  if (sequence <= historyFloor) {
-    return
+  if (sequence >= clearedFrom) {
+    record({ ...op, sequence, completed: ++lastSequence })
   }
-  clearFuture(sequence)
-  restoreToPast({ ...op, sequence })
+}
+
+function record(op: RecordedOp): void {
+  if (op.completed > historyFloor) {
+    clearFuture(op.sequence)
+    restoreToPast(op)
+  }
 }
 
 // Undo must not step past an irreversible change into ops committed at or before its action's mark.
 export function dropFileExplorerHistoryThrough(mark: number): void {
   historyFloor = Math.max(historyFloor, mark)
-  past.splice(0, past.length, ...past.filter((op) => op.sequence > historyFloor))
+  past.splice(0, past.length, ...past.filter((op) => op.completed > historyFloor))
   clearFuture()
 }
 
@@ -120,7 +161,7 @@ export function clearFileExplorerUndoHistory(): void {
 
 // A delayed response can arrive during a replay.
 function restoreToPast(op: RecordedOp): void {
-  if (op.sequence <= historyFloor) {
+  if (op.completed <= historyFloor) {
     return
   }
   const firstNewer = past.findIndex((entry) => entry.sequence > op.sequence)
