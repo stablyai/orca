@@ -12,25 +12,18 @@ import {
 import {
   getDefaultTabsLaunch,
   getEffectiveHooksFromConfig,
-  shouldRunSetupForCreate,
-  type UnattendedSetupTrustContext
+  shouldRunSetupForCreate
 } from '../../../workspace-hooks/effective-hook-config'
-import { getCommittedStoreTrustedOrcaHooks } from '../../client/mutate-trusted-orca-hooks'
 import {
   checkCreatedWorktreeSetupTrust,
   defaultTabsWithoutCommands,
-  sharedSetupLacksApproval
+  folderSharedSetupLacksApproval
 } from '../../../workspace-hooks/created-worktree-setup-trust'
 import type { HookWorkspaceIdentity } from '../../../workspace-hooks/setup-hook-env-vars'
 import { scopeHooksToRepoKind } from '../../../../shared/folder-workspaces/folder-workspace-hooks'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-
-/** Build committed host setup trust from a RuntimeStore for callers that omit approval hashes. */
-export function storeSetupTrustContext(store: RuntimeStore): UnattendedSetupTrustContext {
-  return { trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store), repos: store.getRepos() }
-}
 
 /** Share setup decision between pre-add admission and post-add execution so allowed creates cannot fail after making the worktree. */
 export function resolveRuntimeSetupDecision(
@@ -50,9 +43,6 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   runtimeTarget: { wslDistro?: string } | undefined
   shouldUseSetupRunner: boolean
   warning?: string
-  /** Committed host trust (or store to derive it from) used when a caller omits approval hashes. */
-  trust?: UnattendedSetupTrustContext
-  store?: RuntimeStore
   /** Required for folder workspaces, whose shared directory can't name the workspace. */
   identity?: HookWorkspaceIdentity
 }): Promise<{
@@ -61,7 +51,6 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   warning?: string
   effectiveDecision: SetupDecision
   setupTrustMismatch?: SetupTrustMismatch
-  lacksApproval: boolean
   hookFound: boolean
   shouldRunSetup: boolean
   didStartInProcessSetupHook: boolean
@@ -79,25 +68,25 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
     effectiveDecision,
     request
   )
-  const trust = args.trust ?? (args.store ? storeSetupTrustContext(args.store) : undefined)
-  const lacksApproval = sharedSetupLacksApproval(repo, yamlHooks, effectiveDecision, request, trust)
-  // Only approved content may run; unapproved shared setup fails closed.
-  const runDecision = setupTrustMismatch || lacksApproval ? 'skip' : effectiveDecision
+  const lacksFolderApproval =
+    isFolderRepo(repo) &&
+    folderSharedSetupLacksApproval(repo, yamlHooks, effectiveDecision, request)
+  // Only the approved content may run; the client re-prompts with the branch's.
+  const runDecision = setupTrustMismatch || lacksFolderApproval ? 'skip' : effectiveDecision
   if (setupTrustMismatch) {
     // Automations have no prompt to re-ask; the host log is their record of the skip.
     console.warn(`[hooks] setup skipped for ${worktreePath}: it differs from the approved content`)
   }
-  if (lacksApproval) {
-    const skipped = isFolderRepo(repo)
-      ? 'orca.yaml setup skipped for this folder workspace because it was not approved; approve it in Orca or pass --setup run to run it.'
-      : 'orca.yaml setup skipped because it was not approved; approve it in Orca or pass --setup run to run it.'
+  if (lacksFolderApproval) {
+    const skipped =
+      'orca.yaml setup skipped for this folder workspace because it was not approved; pass --setup run to run it.'
     warning = warning ? `${warning} Also ${skipped}` : skipped
   }
   let defaultTabs: CreateWorktreeResult['defaultTabs']
   try {
     const launch = getDefaultTabsLaunch(yamlHooks, repo, runDecision)
     // Approving the branch's commands opens the command tabs later.
-    defaultTabs = setupTrustMismatch || lacksApproval ? defaultTabsWithoutCommands(launch) : launch
+    defaultTabs = setupTrustMismatch ? defaultTabsWithoutCommands(launch) : launch
   } catch (error) {
     console.warn(`[hooks] default tab commands skipped for ${worktreePath}:`, error)
     defaultTabs = yamlHooks?.defaultTabs
@@ -154,7 +143,6 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
     ...(warning ? { warning } : {}),
     effectiveDecision,
     ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
-    lacksApproval,
     hookFound: Boolean(hooks?.scripts.setup),
     shouldRunSetup,
     didStartInProcessSetupHook
@@ -179,7 +167,6 @@ export function buildRuntimeSetupReceipt(
           didSpawnSetup || prepared.didStartInProcessSetupHook
           ? 'running'
           : 'spawn_failed',
-    ...(terminalHandle ? { terminalHandle } : {}),
-    ...(prepared.lacksApproval ? { unapprovedSharedSetupSkipped: true as const } : {})
+    ...(terminalHandle ? { terminalHandle } : {})
   }
 }

@@ -267,9 +267,7 @@ export const REPO_METHODS = [
     ...notShared('workspace'),
     params: RepoHooksRead,
     handler: async (params, { runtime }) =>
-      runtime.getRepoHooks(hostQualifiedRepoSelector(params.repo, params.repoHostId), {
-        createSource: params.createSource
-      })
+      runtime.getRepoHooks(params.repo, { createSource: params.createSource })
   }),
   defineMethod({
     name: 'repo.hooksCheck',

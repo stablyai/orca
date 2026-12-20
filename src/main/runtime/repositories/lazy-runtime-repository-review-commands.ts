@@ -2,7 +2,6 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { WorkspaceHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
-import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import type { RuntimeHostedReviewCommands } from '../integrations/reviews/runtime-hosted-review-commands'
 import type { RuntimeGitHubRepositoryQueryCommands } from '../integrations/github/runtime-github-repository-query-commands'
 import type { RuntimeRepositoryHooksCommands } from './runtime-repository-hooks-commands'
@@ -148,7 +147,7 @@ export class LazyRuntimeGitHubRepositoryQueryCommands implements RuntimeGitHubRe
 }
 
 type LazyRepositoryHooksCommandsDeps<TRepo extends WorkspaceHookOwner> = {
-  resolveRepo: (selector: RuntimeRepoSelector) => Promise<TRepo>
+  resolveRepo: (selector: string) => Promise<TRepo>
   resolveProjectGroupOwner?: (groupId: string) => WorkspaceHookOwner | null
   readCreateSourceHooks: (
     repo: TRepo,
