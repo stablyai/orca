@@ -158,7 +158,7 @@ export class LarkBridge {
 
   private async dispatch(routed: LarkRoutedMessage): Promise<void> {
     const seam = this.deps.seam()
-    const client = this.deps.getClient(routed.app.appId)
+    let client = this.deps.getClient(routed.app.appId)
     if (!seam || !client) {
       return
     }
@@ -168,7 +168,8 @@ export class LarkBridge {
       routed,
       ensureChat: () => this.deps.host().chat?.ensure()
     })
-    if (!prepared || this.deps.getClient(routed.app.appId) !== client) {
+    client = this.deps.getClient(routed.app.appId)
+    if (!prepared || !client) {
       return
     }
     const { appId } = routed.app

@@ -318,6 +318,11 @@ export class LarkHttpTransport {
     try {
       const url = `${this.baseUrl}${path}`
       return await read(await this.fetchImpl(url, { ...init, signal }))
+    } catch (error) {
+      if (!(error instanceof LarkApiError) && !options?.signal?.aborted) {
+        this.recordError(path, 0, null)
+      }
+      throw error
     } finally {
       clearTimeout(timer)
     }

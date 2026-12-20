@@ -1,6 +1,5 @@
 // Adds the Lark pickup reaction and falls back to a plain-text reply when it fails.
 import type { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
-import { replyLarkText } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError, LarkApiError } from './lark-http-transport'
 import type { LarkRestClient } from './lark-rest-client'
 
@@ -25,10 +24,25 @@ export function trackLarkPickupAck(
         httpStatus: error instanceof LarkApiError ? error.httpStatus : null
       })
       if (!controller.signal.aborted && !isLarkQuotaExceededError(error)) {
-        await replyLarkText(client, messageId, ACK_FALLBACK_TEXT, {
-          maxRateLimitRetries: 0,
-          signal: controller.signal
-        })
+        await client
+          .replyMessage({
+            messageId,
+            msgType: 'text',
+            content: JSON.stringify({ text: ACK_FALLBACK_TEXT }),
+            replyInThread: false,
+            maxRateLimitRetries: 0,
+            signal: controller.signal
+          })
+          .catch((fallbackError: unknown) => {
+            if (!controller.signal.aborted) {
+              console.warn('[lark-bridge] pickup fallback reply failed', {
+                appId,
+                messageId,
+                code: fallbackError instanceof LarkApiError ? fallbackError.code : null,
+                httpStatus: fallbackError instanceof LarkApiError ? fallbackError.httpStatus : null
+              })
+            }
+          })
       }
       return null
     })
