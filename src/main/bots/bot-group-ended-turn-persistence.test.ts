@@ -17,6 +17,7 @@ import { completedGroupReplies } from './bot-group-completed-replies'
 import { readBotGroup } from './bot-group-delivery'
 import { makeBot } from './bot-finished-chat-close.test-fixture'
 import { noteBotGroupMemberReply } from './bot-group-latest'
+import { reserveGroupMailTurn } from './bot-group-peer-requests'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { readBotGroupReplies } from './bot-group-transcript-read'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
@@ -486,6 +487,87 @@ describe('ended group turn persistence and bounded room reads', () => {
     ).rejects.toThrow()
     expect(journal).not.toHaveBeenCalled()
   })
+
+  it.each([false, true])(
+    "posts the asker's final reply after a room member answers (batched with a worker report: %s)",
+    async (withReport) => {
+      const { groups } = openRuntime()
+      seedGroup(groups)
+      const room = groups.store.get('room-1')
+      const peer = { botId: 'bot-1', sessionId: 'bot-group-member-writer' }
+      groups.store.put({ ...room, members: [...room.members, peer] })
+      const post = groups.store.append({
+        id: 'post-1',
+        groupId: room.id,
+        author: { kind: 'owner' },
+        text: 'Which release?',
+        createdAt: 1,
+        turns: [{ ...TURN, operationId: 'op-ask', reply: 'Checking with Writer.' }]
+      })
+      const from = `orca_session_id:${SESSION}`
+      const to = `orca_session_id:${peer.sessionId}`
+      db.admitBotRequest({
+        rootKey: post.id,
+        fromBotId: TURN.botId,
+        toBotId: peer.botId,
+        purpose: 'handoff',
+        depth: 1,
+        record: JSON.stringify({
+          group: {
+            id: room.id,
+            rootRequestId: post.id,
+            rootSequence: post.sequence,
+            sourceSessionId: SESSION,
+            targetSessionId: peer.sessionId
+          }
+        }),
+        message: { id: 'msg-ask', from, to, subject: post.text, type: 'handoff' }
+      })
+      const reply = db.insertMessage({
+        from: to,
+        to: from,
+        subject: 'Re: Which release?',
+        body: 'v2',
+        threadId: 'msg-ask',
+        replyTo: 'msg-ask'
+      })
+      const messages = [{ messageId: reply.id }]
+      if (withReport) {
+        groups.store.bindWorker('worker-1', 'op-ask')
+        const report = db.insertMessage({
+          from: 'dispatch:worker-1',
+          to: from,
+          subject: 'Done',
+          type: 'worker_done'
+        })
+        messages.unshift({ messageId: report.id })
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reservation reads only the session, operation and notice.
+      reserveGroupMailTurn(groups, {
+        sessionId: SESSION,
+        operationId: 'op-wake',
+        body: {
+          from: { orchestration: { message: 'mail-notice', messages } }
+        }
+      } as never)
+      journal.mockResolvedValueOnce({
+        snapshot: turnSnapshot('op-wake', { outcome: 'success' }, say('Writer confirmed v2.'))
+      })
+      await noteBotGroupMemberReply(groups.runtime, SESSION, 'op-wake')
+
+      const wake = groups.store.operationMessage('op-wake')!
+      expect(wake.rootRequestId).toBe(post.id)
+      const detached = readBotGroupReplies(groups, room.id, undefined, {
+        first: post.sequence,
+        last: wake.sequence,
+        throughId: groups.store.roomReplies.latestBotGroupReplyId(room.id, undefined)
+      })
+      expect(detached.replies?.[0]?.turn).toMatchObject({
+        operationId: 'op-wake',
+        reply: 'Writer confirmed v2.'
+      })
+    }
+  )
 
   it('persists outcome and durationMs onto detached reply excerpts for records exceeding 32 KiB', async () => {
     const { groups } = openRuntime()
