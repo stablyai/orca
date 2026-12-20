@@ -181,6 +181,10 @@ export class ProfilePreferences {
     return (items ?? DEFAULT_STATUS_BAR_ITEMS).includes(item)
   }
 
+  getActivityBarPosition(): PersistedState['ui']['activityBarPosition'] {
+    return this[profilePreferencesContext].runtime.state.ui?.activityBarPosition
+  }
+
   getReleaseChannelOverride(): PersistedState['ui']['releaseChannelOverride'] {
     return this[profilePreferencesContext].runtime.state.ui?.releaseChannelOverride
   }
@@ -256,11 +260,8 @@ export class ProfilePreferences {
   }
 
   getChatUiLaunchTipVariant(): ChatUiLaunchTipVariant {
-    return chatUiLaunchTipVariant(
-      parseChatUiLaunchTipAudience(
-        this[profilePreferencesContext].runtime.state.chatUiLaunchTipAudience
-      )
-    )
+    const { state } = this[profilePreferencesContext].runtime
+    return chatUiLaunchTipVariant(parseChatUiLaunchTipAudience(state.chatUiLaunchTipAudience))
   }
 
   getGitHubCache(): PersistedState['githubCache'] {

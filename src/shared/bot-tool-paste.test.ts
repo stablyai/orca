@@ -5,6 +5,14 @@ import { botToolNameFrom } from './bot-tools'
 const paste = (text: string) => parseMcpServersPaste(text, 'darwin')
 
 describe('parseMcpServersPaste', () => {
+  it.each([
+    `// Project tools
+    { "mcpServers": { "docs": { "url": "https://example.com/mcp" } } }`,
+    '/* Project tools */ "docs": { "url": "https://example.com/mcp" }'
+  ])('reads JSONC with a leading comment: %s', (source) => {
+    expect(paste(source)).toEqual([{ name: 'docs', url: 'https://example.com/mcp' }])
+  })
+
   it('reads an mcpServers block with comments and trailing commas, skipping SSE', () => {
     expect(
       paste(`{
@@ -53,6 +61,12 @@ describe('parseMcpServersPaste', () => {
     ])
     expect(paste('{ "command": "uvx", "args": ["mcp-server-fetch"] }')).toEqual([
       { name: 'fetch', command: 'uvx', args: ['mcp-server-fetch'] }
+    ])
+  })
+
+  it('reads a copied JSONC entry ending in a line comment', () => {
+    expect(paste('"docs": { "url": "https://docs.example.com/mcp" }, // internal docs')).toEqual([
+      { name: 'docs', url: 'https://docs.example.com/mcp' }
     ])
   })
 

@@ -97,13 +97,14 @@ describe('listAndRecordWslMovedProjects', () => {
     expect(recorded()).toEqual([MOVED])
   })
 
-  it('never overwrites a record it cannot read', async () => {
+  it("never overwrites another version's record", async () => {
     seedRetainedMove()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    writeFileSync(recordFile(), '{not json')
+    const newer = JSON.stringify({ version: 2, projects: [] })
+    writeFileSync(recordFile(), newer)
 
     await expect(list([repo('repo-1', REPO_PATH)])).resolves.toEqual([MOVED])
-    expect(readFileSync(recordFile(), 'utf8')).toBe('{not json')
+    expect(readFileSync(recordFile(), 'utf8')).toBe(newer)
   })
 
   it('drops a project undone and then removed before it listed again', async () => {

@@ -101,17 +101,23 @@ describe('R38 Move to a replaced distro’s host, through the real plan and regi
     })
   })
 
-  it('releases nothing when the newest move’s projects are on the host', async () => {
+  it('re-takes an older move’s project behind a newest move the host holds', async () => {
     seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
     seedWslMoveCutover(
       rig.userDataPath,
       movedUnderOldGuid('m1', ['repo-2'], { supersedesMigrationId: 'm0' })
     )
     const held = { repoIds: ['repo-2'], folderWorkspaceIds: [], highestGeneration: 2, repos: [] }
-    const { ports, orchestrator } = start({ host: held, rows: [rowOf('repo-1'), rowOf('repo-2')] })
+    const { orchestrator, planned } = start({
+      host: held,
+      rows: [rowOf('repo-1'), rowOf('repo-2')]
+    })
     await moveToHost(orchestrator)
     expect(chain()).toEqual(['m0', 'm1'])
-    expect(ports.preview).not.toHaveBeenCalled()
+    expect(planned()).toMatchObject({
+      outcome: 'ready',
+      plan: { repoIds: ['repo-1'], heldByHost: [] }
+    })
   })
 
   it('says the distro could not be reached and keeps the offer, starting nothing', async () => {

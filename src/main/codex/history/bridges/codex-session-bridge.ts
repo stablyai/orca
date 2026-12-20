@@ -12,7 +12,7 @@ import {
   getOrcaManagedCodexHomePath,
   getSystemCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
-import { listCodexSessionJsonlFilesIncrementally } from '../rollouts/codex-session-file-listing'
+import { listCodexSessionRolloutFilesIncrementally } from '../rollouts/codex-session-file-listing'
 import { linkCodexSessionFile, tryHardlinkCodexSessionFile } from '../rollouts/codex-session-link'
 import type { CodexSessionBridgeIncrementalOptions } from '../rollouts/codex-session-file-listing'
 import { legacyCopyLocks } from './codex-legacy-session-copy-lock-holder'
@@ -83,7 +83,7 @@ export async function syncSystemCodexSessionsIntoManagedHomeIncrementally(
   }
   const hasLegacyCopies = existsSync(join(managedHome, '.orca-session-copies'))
   try {
-    for await (const systemSessionFilePath of listCodexSessionJsonlFilesIncrementally(
+    for await (const systemSessionFilePath of listCodexSessionRolloutFilesIncrementally(
       systemSessionsRoot,
       options
     )) {
