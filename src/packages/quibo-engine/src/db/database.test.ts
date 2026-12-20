@@ -1,9 +1,14 @@
+import { readdirSync } from 'node:fs'
+import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TEST_DSN_ENV } from '../contracts'
 import { createDatabase } from '.'
 import { createTemporaryDatabase, type TemporaryDatabase } from './__fixtures__/temporary-database'
 
 const open = (dsn: string) => createDatabase({ config: { dsn } })
+const LATEST = readdirSync(path.join(__dirname, '..', '..', 'migrations')).filter((file) =>
+  file.endsWith('.sql')
+).length
 
 describe('database DSN', () => {
   it('refuses the factory database however it is written', () => {
@@ -35,7 +40,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('database migrations', () => {
     expect(await temp.db.schemaVersion()).toBe(0)
     await Promise.all([temp.db.migrate(), temp.connect().migrate()])
     await temp.db.migrate()
-    expect(await temp.db.schemaVersion()).toBe(10)
+    expect(await temp.db.schemaVersion()).toBe(LATEST)
   })
 
   it('refuses a newer schema', async () => {

@@ -4,7 +4,9 @@ import {
   createTemporaryDatabase,
   type TemporaryDatabase
 } from '../db/__fixtures__/temporary-database'
+import { createGoalService } from '../goals'
 import { createEventStore, createMemberService, createTicketService } from '../tickets'
+import { createWorkflowService } from '../workflows'
 import { linkLocalDatabase, syncDatabases } from '.'
 
 const owner: Actor = { kind: 'person', memberId: null, machineId: null, role: 'owner' }
@@ -102,6 +104,59 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync between central and local', ()
       expect(saved.map((event) => event.data)).toEqual([
         { field: 'title', kept: 'central title', rejected: 'local title' }
       ])
+    }
+  })
+
+  it('syncs goals, milestones and links both ways, keeping the first reading', async () => {
+    const goals = (context: EngineContext) => createGoalService(context)
+    const goal = {
+      title: 'ship',
+      metric: 'releases',
+      target: 10,
+      budget: 5,
+      deadline: '2026-06-01T00:00:00Z'
+    }
+    const { id } = await goals(local).create(owner, goal)
+    const first = await goals(local).addMilestone(owner, { goalId: id, title: 'first' })
+    const ticket = await local.tickets.create(owner, { projectId, title: 'offline' })
+    await goals(local).link(owner, first.id, ticket.id)
+
+    expect(await sync()).toMatchObject({ conflicts: [] })
+    const second = await goals(central).addMilestone(owner, { goalId: id, title: 'second' })
+    await goals(central).link(owner, second.id, ticket.id)
+    await goals(central).measure(owner, id, 4)
+    await goals(local).measure(owner, id, 7)
+    const { conflicts } = await sync()
+
+    expect(conflicts).toEqual([
+      { ticketId: null, goalId: id, field: 'current', kept: 4, rejected: 7 }
+    ])
+    for (const side of [central, local]) {
+      expect(await goals(side).list(owner)).toMatchObject([
+        {
+          id,
+          current: 4,
+          milestones: [
+            { title: 'first', ticketIds: [] },
+            { title: 'second', ticketIds: [ticket.id] }
+          ]
+        }
+      ])
+    }
+    expect(await local.db.query('SELECT * FROM outbox')).toEqual([])
+  })
+
+  it('copies the disabled flag of a workflow', async () => {
+    const workflow = {
+      name: 'nightly',
+      steps: [{ name: 'run', needsApproval: false }],
+      runner: { kind: 'local-only' as const },
+      requiredSecrets: []
+    }
+    for (const disabled of [true, false]) {
+      await createWorkflowService(central).save(owner, { ...workflow, disabled })
+      await sync()
+      expect(await createWorkflowService(local).get(owner, 'nightly')).toMatchObject({ disabled })
     }
   })
 

@@ -8,6 +8,9 @@ type Batch = {
   members: Row[]
   projects: Row[]
   workflows: Row[]
+  goals: Row[]
+  milestones: Row[]
+  milestoneTickets: Row[]
   tickets: Row[]
   messages: Row[]
   events: EventCopy[]
@@ -36,6 +39,9 @@ async function read(central: Database, position: number): Promise<Batch> {
       members: await rows(tx, 'members t'),
       projects: await rows(tx, 'projects t'),
       workflows: await rows(tx, 'workflows t'),
+      goals: await rows(tx, 'goals t'),
+      milestones: await rows(tx, 'milestones t'),
+      milestoneTickets: await rows(tx, 'milestone_tickets t'),
       tickets: await rows(tx, 'tickets t WHERE id = ANY($1) ORDER BY number', [
         events.map((event) => event.ticket_id)
       ]),
@@ -64,7 +70,7 @@ async function write(local: Database, position: number, batch: Batch): Promise<b
   return local.transaction(async (tx) => {
     await tx.query(`SELECT set_config('quibo.applying', 'on', true)`)
     // Waits out local edits in flight, so their outbox rows are visible below.
-    await tx.query('LOCK TABLE tickets IN SHARE ROW EXCLUSIVE MODE')
+    await tx.query('LOCK TABLE tickets, goals, milestone_tickets IN SHARE ROW EXCLUSIVE MODE')
     const [state] = await tx.query<{ position: number }>(
       'SELECT position FROM sync_state FOR UPDATE'
     )
@@ -76,14 +82,33 @@ async function write(local: Database, position: number, batch: Batch): Promise<b
     await upsert(tx, 'workflows', 'name', batch.workflows)
     // An unsent edit stays visible; pushing it makes an event that fetches the row again.
     const unsent = await tx.query<{ id: string }>(
-      `SELECT new_row->>'id' AS id FROM outbox WHERE table_name = 'tickets'`
+      `SELECT new_row->>'id' AS id FROM outbox WHERE table_name IN ('tickets', 'goals')`
     )
     const pending = new Set(unsent.map((row) => row.id))
+    await upsert(
+      tx,
+      'goals',
+      'id',
+      batch.goals.filter((goal) => !pending.has(String(goal.id)))
+    )
+    await upsert(tx, 'milestones', 'id', batch.milestones)
     await upsert(
       tx,
       'tickets',
       'id',
       batch.tickets.filter((ticket) => !pending.has(String(ticket.id)))
+    )
+    // A ticket in a later batch is linked when that batch arrives.
+    await tx.query(
+      `INSERT INTO milestone_tickets
+       SELECT * FROM jsonb_populate_recordset(NULL::milestone_tickets, $1) l
+       WHERE EXISTS (SELECT 1 FROM tickets WHERE id = l.ticket_id)
+         AND NOT EXISTS (
+           SELECT 1 FROM outbox
+           WHERE table_name = 'milestone_tickets' AND new_row->>'ticket_id' = l.ticket_id
+         )
+       ON CONFLICT (ticket_id) DO UPDATE SET milestone_id = EXCLUDED.milestone_id`,
+      [JSON.stringify(batch.milestoneTickets)]
     )
     await tx.query(
       `INSERT INTO messages SELECT * FROM jsonb_populate_recordset(NULL::messages, $1)
