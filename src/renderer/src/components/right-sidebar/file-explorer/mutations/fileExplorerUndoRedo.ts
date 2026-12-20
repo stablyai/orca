@@ -1,4 +1,5 @@
 /** Keep exact mutation paths/content in memory; OS trash restore has no portable API here. */
+import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
 import { FileWriteRefusedError } from '../../../../../../shared/file-write/file-write-disk-precondition'
 
 const MAX_STEPS = 50
@@ -10,6 +11,7 @@ type ExplorerOp = {
 
 type RecordedOp = ExplorerOp & { sequence: number }
 
+const moving = new Set<{ destination: string; sequence: number }>()
 const past: RecordedOp[] = []
 const future: RecordedOp[] = []
 let lastSequence = 0
@@ -35,34 +37,51 @@ function clearFuture(through = lastSequence): void {
   }
 }
 
-/** `startMark` is getFileExplorerHistoryMark() from before the op touched disk. */
-export function commitFileExplorerOp(startMark: number, op: ExplorerOp): void {
-  // Why: an op still running when a worktree switch cleared history must not land in the new worktree's Undo.
-  if (startMark < clearedFrom) {
-    return
-  }
-  publish({ ...op, sequence: ++lastSequence })
-}
-
-/** Reserve a move's place on disk, but only offer Undo when the layout accepts it. */
-export function beginFileExplorerMove() {
-  const start = lastSequence
-  let sequence = 0
-  return {
-    onDiskMove: () => {
-      sequence = ++lastSequence
-    },
-    commit: (op: ExplorerOp) => {
-      if (start < clearedFrom || sequence <= historyFloor) {
-        return
-      }
-      publish({ ...op, sequence })
+function noteDestination(path: string): void {
+  for (const move of moving) {
+    // A watcher can show the new folder before the rename reply arrives.
+    if (!move.sequence && isPathInsideOrEqual(move.destination, path)) {
+      move.sequence = ++lastSequence
     }
   }
 }
 
-export function getFileExplorerHistoryMark(): number {
-  return lastSequence
+export function beginFileExplorerMove(source: string, destination: string) {
+  const start = lastSequence
+  const move = { destination, sequence: 0 }
+  return {
+    beginRename: () => {
+      if (start >= clearedFrom) {
+        noteDestination(source)
+        moving.add(move)
+      }
+      return () => {
+        if (moving.delete(move) && !move.sequence) {
+          move.sequence = ++lastSequence
+        }
+      }
+    },
+    commit: (op: ExplorerOp) => commitFileExplorerOp(move.sequence, op)
+  }
+}
+
+/** Stamp the request before dispatch, since a Trash reply can arrive after a later rename. */
+export function getFileExplorerHistoryMark(path?: string, started = lastSequence): number {
+  if (started < clearedFrom) {
+    return started
+  }
+  if (path) {
+    noteDestination(path)
+  }
+  return ++lastSequence
+}
+
+export function commitFileExplorerOp(sequence: number, op: ExplorerOp): void {
+  if (sequence <= historyFloor) {
+    return
+  }
+  clearFuture(sequence)
+  restoreToPast({ ...op, sequence })
 }
 
 // Undo must not step past an irreversible change into ops committed at or before its action's mark.
@@ -75,16 +94,12 @@ export function dropFileExplorerHistoryThrough(mark: number): void {
 export function clearFileExplorerUndoHistory(): void {
   // Advance the mark so ops started before the clear are told apart from ops started after it.
   lastSequence += 1
+  moving.clear()
   clearedFrom = lastSequence
   dropFileExplorerHistoryThrough(lastSequence)
 }
 
-function publish(op: RecordedOp): void {
-  clearFuture(op.sequence)
-  restoreToPast(op)
-}
-
-// A reserved move can land during a replay, so order by the operation itself.
+// A delayed response can arrive during a replay.
 function restoreToPast(op: RecordedOp): void {
   if (op.sequence <= historyFloor) {
     return

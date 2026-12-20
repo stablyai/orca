@@ -45,7 +45,7 @@ export async function executeOpenEditorPathMove(args: {
   worktreePath: string
   /** The moved file is a user-named document: main allows any destination, and the move back. */
   documentScoped?: boolean
-  onDiskMove?: () => void
+  beginRename?: () => () => void
 }): Promise<void> {
   const { context, fromPath, toPath, worktreeId, worktreePath } = args
   const operationId = `editor-move-${(moveOperationCounter += 1)}`
@@ -81,6 +81,7 @@ export async function executeOpenEditorPathMove(args: {
   // Wait for autosaves so a trailing write cannot recreate the old path after rename.
   await Promise.all(affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id })))
 
+  const finishRename = args.beginRename?.()
   try {
     await renameRuntimePath(
       context,
@@ -93,11 +94,12 @@ export async function executeOpenEditorPathMove(args: {
       settleEditorPathMove(subOperationId)
     }
     throw err
+  } finally {
+    finishRename?.()
   }
 
   // Release source suppression only after rollback, including on errors, so late forward-rename events stay suppressed.
   try {
-    args.onDiskMove?.()
     // Capture host-close IDs before rekey changes them, but send only after commit.
     const mirrorState = useAppStore.getState()
     const mirroredAffected = affected.filter(

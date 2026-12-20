@@ -117,13 +117,9 @@ export function useFileDeletion({
             const state = useAppStore.getState()
             const worktree = activeWorktreeId ? state.getKnownWorktreeById(activeWorktreeId) : null
             const fileContext = {
-              target: operationRoute.target,
+              ...operationRoute,
               worktreeId: activeWorktreeId,
-              worktreePath: worktree?.path ?? null,
-              connectionId: operationRoute.connectionId,
-              expectedExecutionHostId: operationRoute.expectedExecutionHostId,
-              expectedSshTargetId: operationRoute.expectedSshTargetId,
-              expectedSshConnectionGeneration: operationRoute.expectedSshConnectionGeneration
+              worktreePath: worktree?.path ?? null
             }
 
             const parentDir = dirname(node.path)
@@ -135,13 +131,16 @@ export function useFileDeletion({
                 : await readDeleteUndoSnapshot(fileContext, node)
 
             operationGuard.assertCurrent()
+            let writeMark = options.historyMark
             const deletion = await deleteWithPermanentFallback({
               name: node.name,
               isRemote,
               isWindows,
               confirm,
-              deletePath: (deleteOptions) =>
-                deleteRuntimePath(fileContext, node.path, node.isDirectory, deleteOptions),
+              deletePath: (deleteOptions) => {
+                writeMark = getFileExplorerHistoryMark(node.path, options.historyMark)
+                return deleteRuntimePath(fileContext, node.path, node.isDirectory, deleteOptions)
+              },
               beforePermanentDelete: () => operationGuard.assertCurrent()
             })
             if (!deletion) {
@@ -158,7 +157,7 @@ export function useFileDeletion({
                   connectionId: currentRoute.connectionId
                 }
               }
-              commitFileExplorerOp(options.historyMark, {
+              commitFileExplorerOp(writeMark, {
                 undo: async () => {
                   // Undo must not overwrite a path recreated since deletion.
                   assertFileWriteApplied(

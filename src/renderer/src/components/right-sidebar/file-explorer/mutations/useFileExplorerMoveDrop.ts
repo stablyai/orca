@@ -60,7 +60,7 @@ export function useFileExplorerMoveDrop({
       const operationOwner = getOperationOwnerForPath(sourcePath)
 
       const run = async (): Promise<void> => {
-        const history = beginFileExplorerMove()
+        const history = beginFileExplorerMove(sourcePath, newPath)
         try {
           const operationGuard = captureFileExplorerOperationGuard(activeWorktreeId, operationOwner)
           const operationRoute = operationGuard.route
@@ -75,7 +75,7 @@ export function useFileExplorerMoveDrop({
           }
           operationGuard.assertCurrent()
           await executeOpenEditorPathMove({
-            onDiskMove: history.onDiskMove,
+            beginRename: history.beginRename,
             context: fileContext,
             fromPath: sourcePath,
             toPath: newPath,

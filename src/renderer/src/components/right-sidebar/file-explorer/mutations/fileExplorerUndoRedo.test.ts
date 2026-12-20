@@ -236,20 +236,24 @@ it('leaves out an op that finished after a worktree switch cleared history', asy
   expect(undone).toEqual(['new worktree'])
 })
 
-it('restores a deleted child before undoing a parent move whose layout finished last', async () => {
+it('undoes folder moves between edits at the old and new paths even when the replies arrive in reverse', async () => {
   const undone: string[] = []
-  const move = beginFileExplorerMove()
-  move.onDiskMove()
-  commitFileExplorerOp(getFileExplorerHistoryMark(), {
-    undo: async () => void undone.push('restore guides/a.md'),
+  const op = (path: string) => ({
+    undo: async () => {
+      undone.push(path)
+    },
     redo: async () => {}
   })
-  move.commit({
-    undo: async () => void undone.push('move guides to docs'),
-    redo: async () => {}
-  })
-
+  const move = beginFileExplorerMove('/docs', '/guides')
+  const finish = move.beginRename()
+  const before = getFileExplorerHistoryMark('/docs/a.md')
+  const after = getFileExplorerHistoryMark('/guides/b.md')
+  commitFileExplorerOp(after, op('restore guides/b.md'))
+  finish()
+  move.commit(op('move guides to docs'))
+  commitFileExplorerOp(before, op('restore docs/a.md'))
   await undoFileExplorer()
   await undoFileExplorer()
-  expect(undone).toEqual(['restore guides/a.md', 'move guides to docs'])
+  await undoFileExplorer()
+  expect(undone).toEqual(['restore guides/b.md', 'move guides to docs', 'restore docs/a.md'])
 })
