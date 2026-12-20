@@ -48,10 +48,13 @@ export const memberCommands: Command[] = [
   },
   {
     usage: 'member login <member>',
-    async run([ref]) {
+    options: { reset: { type: 'boolean' } },
+    async run([ref], { reset }) {
       const engine = connectFromEnvironment()
       const { id } = await findMember(engine, ref)
-      const { login, password } = await engine.call('members', 'createLogin', id)
+      const { login, password } = await engine.call('members', 'createLogin', id, {
+        reset: reset === true
+      })
       console.log('Shown once; store it now.')
       print('login', login)
       print('password', password)

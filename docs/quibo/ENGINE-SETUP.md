@@ -106,7 +106,7 @@ quibo-engine member login Sam
 quibo-engine members
 ```
 
-Roles are in [organizations and roles](./ORGS-AND-ROLES.md). `member login` prints a `login` and `password` once: send them to the member privately. Running it again replaces the password.
+Roles are in [organizations and roles](./ORGS-AND-ROLES.md). `member login` prints a `login` and `password` once: send them to the member privately. To replace a lost password, run `quibo-engine member login Sam --reset`.
 
 The member follows steps 1 to 3 on their computer, with a new local database and this central URL:
 
