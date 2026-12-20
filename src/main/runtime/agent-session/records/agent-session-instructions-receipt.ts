@@ -2,7 +2,9 @@
 // agent took the turn that carried them, by the owner that sent them, into the same context.
 import type {
   AgentSessionBotContextKeys,
-  AgentSessionRecord
+  AgentSessionBotContextKeysPatch,
+  AgentSessionRecord,
+  BotContextKey
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionProviderHandleChainHead,
@@ -14,6 +16,30 @@ export type AgentSessionLaunchedInstructions = {
   key: string
   rebuilt: boolean
   botContextKeys?: AgentSessionBotContextKeys
+}
+
+const BOT_CONTEXT_KEY_NAMES: readonly BotContextKey[] = [
+  'soul',
+  'memory',
+  'recentChats',
+  'idleItems',
+  'personTurns'
+]
+
+function mergeBotContextKeys(
+  base: AgentSessionBotContextKeys | undefined,
+  patch: AgentSessionBotContextKeysPatch | undefined
+): AgentSessionBotContextKeys | undefined {
+  const next = { ...base }
+  for (const key of BOT_CONTEXT_KEY_NAMES) {
+    const value = patch?.[key]
+    if (value === null) {
+      delete next[key]
+    } else if (value !== undefined) {
+      next[key] = value
+    }
+  }
+  return BOT_CONTEXT_KEY_NAMES.some((key) => next[key] !== undefined) ? next : undefined
 }
 
 const sameKeys = (a?: AgentSessionBotContextKeys, b?: AgentSessionBotContextKeys): boolean =>
@@ -41,7 +67,7 @@ export type AgentSessionInstructionsReceipt = {
   /** The key the turn sent, taken when it was planned. */
   key?: string
   /** Keys of home files and recent-chats digest this turn vouches for. */
-  botContextKeys?: AgentSessionBotContextKeys
+  botContextKeys?: AgentSessionBotContextKeysPatch
   /** `agentSessionInstructionsContext` when the turn was planned. */
   context: string
 }
@@ -54,7 +80,7 @@ export function recordAgentSessionInstructionsKey(
   const { lease } = record
   const instructionsKey = receipt.key ?? record.instructionsKey
   const botContextKeys = receipt.botContextKeys
-    ? { ...record.botContextKeys, ...receipt.botContextKeys }
+    ? mergeBotContextKeys(record.botContextKeys, receipt.botContextKeys)
     : record.botContextKeys
   if (
     lease.runtimeFence !== receipt.fence ||
@@ -64,8 +90,9 @@ export function recordAgentSessionInstructionsKey(
   ) {
     return record
   }
+  const { botContextKeys: _previous, ...rest } = record
   return {
-    ...record,
+    ...rest,
     ...(instructionsKey !== undefined ? { instructionsKey } : {}),
     ...(botContextKeys !== undefined ? { botContextKeys } : {})
   }
@@ -83,12 +110,14 @@ export function withOpenedAgentSessionInstructionsKey(
   }
   const kept = opened.origin === 'created' ? undefined : record.botContextKeys
   const botContextKeys = launched.botContextKeys
-    ? {
-        ...(kept?.recentChats ? { recentChats: kept.recentChats } : {}),
-        ...(kept?.idleItems ? { idleItems: kept.idleItems } : {}),
-        ...(kept?.personTurns ? { personTurns: kept.personTurns } : {}),
-        ...launched.botContextKeys
-      }
+    ? mergeBotContextKeys(
+        {
+          ...(kept?.recentChats ? { recentChats: kept.recentChats } : {}),
+          ...(kept?.idleItems ? { idleItems: kept.idleItems } : {}),
+          ...(kept?.personTurns ? { personTurns: kept.personTurns } : {})
+        },
+        launched.botContextKeys
+      )
     : kept
   const { botContextKeys: _prev, ...rest } = record
   return { ...rest, instructionsKey: launched.key, ...(botContextKeys ? { botContextKeys } : {}) }
@@ -115,11 +144,15 @@ export function withoutAgentSessionBotContextKeys(
 /** Merge self-edited home file keys into an already-receipted context. */
 export function recordAgentSessionBotContextKeys(
   record: AgentSessionRecord,
-  botContextKeys: AgentSessionBotContextKeys
+  botContextKeys: AgentSessionBotContextKeysPatch
 ): AgentSessionRecord {
   if (!record.botContextKeys) {
     return record
   }
-  const next = { ...record.botContextKeys, ...botContextKeys }
-  return sameKeys(next, record.botContextKeys) ? record : { ...record, botContextKeys: next }
+  const next = mergeBotContextKeys(record.botContextKeys, botContextKeys)
+  if (sameKeys(next, record.botContextKeys)) {
+    return record
+  }
+  const { botContextKeys: _previous, ...rest } = record
+  return { ...rest, ...(next !== undefined ? { botContextKeys: next } : {}) }
 }

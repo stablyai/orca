@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionBotContextKeysPatch } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory, type BotTurnEndMemory } from './bot-turn-end-memory'
 import { launchedBotTurnGiven, type BotTurnGiven } from './bot-turn-given'
@@ -173,6 +174,7 @@ it('invalidates SOUL knowledge after a partial edit while native memory is off',
     }
   }
   const files = fs()
+  const recorded: AgentSessionBotContextKeysPatch[] = []
   const done = endBotTurnMemory(
     {
       fs: files,
@@ -192,7 +194,11 @@ it('invalidates SOUL knowledge after a partial edit while native memory is off',
         row('e1', 3, editSoulBody('Be brief.', 'Agent partial'))
       ],
       openerIds: new Map()
-    })
+    }),
+    undefined,
+    (keys) => {
+      recorded.push(keys)
+    }
   )
   await done
   const after = given.get('s1')!
@@ -200,4 +206,5 @@ it('invalidates SOUL knowledge after a partial edit while native memory is off',
   expect(after.turnActive).toBe(false)
   expect(after.lastTurnCompletedAt).toBe(100)
   expect(files.readText).not.toHaveBeenCalled()
+  expect(recorded).toContainEqual({ soul: null })
 })

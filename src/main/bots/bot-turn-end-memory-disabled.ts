@@ -1,4 +1,4 @@
-import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionBotContextKeysPatch } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { TurnEndedRows } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotTurnGiven as Given } from './bot-turn-given'
 import { botTurnFingerprint as fingerprint } from './bot-turn-memory-update'
@@ -15,7 +15,7 @@ export async function settleDisabledBotTurnEnd(input: {
   readItems: (since: number | null) => Promise<TurnEndedRows>
   compactionGeneration: (sessionId: string) => number
   update: (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>) => void
-  recordBotContextKeys?: (keys: AgentSessionBotContextKeys) => void
+  recordBotContextKeys?: (keys: AgentSessionBotContextKeysPatch) => void
 }): Promise<void> {
   const journal = await input.readItems(null)
   const now = input.given.get(input.sessionId) ?? input.entry
@@ -43,7 +43,7 @@ export async function settleDisabledBotTurnEnd(input: {
     ...(settledAt !== null ? { lastTurnCompletedAt: settledAt, turnActive: false } : {}),
     ...(soul !== undefined ? { soul } : {})
   })
-  if (soul !== null && soul !== undefined) {
+  if (soul !== undefined) {
     input.recordBotContextKeys?.({ soul })
   }
 }

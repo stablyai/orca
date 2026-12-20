@@ -122,9 +122,9 @@ export type AgentSessionLease = {
   deathEvidence: AgentSessionDeathEvidence | null
 }
 
-export type AgentSessionBotContextKeys = Partial<
-  Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns', string>
->
+export type BotContextKey = 'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns'
+export type AgentSessionBotContextKeys = Partial<Record<BotContextKey, string>>
+export type AgentSessionBotContextKeysPatch = Partial<Record<BotContextKey, string | null>>
 export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string

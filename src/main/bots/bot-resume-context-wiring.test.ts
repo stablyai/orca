@@ -62,6 +62,7 @@ async function setupWiredBotChat(options?: {
   soul?: string
   firstRun?: boolean
   legacyNoKeys?: boolean
+  nativeMemoryOn?: boolean
   turnEndWaitMs?: number
   beforeTurnEndRead?: (turnId: string) => Promise<void>
 }) {
@@ -73,13 +74,15 @@ async function setupWiredBotChat(options?: {
     folderWorkspaceId: string
     chatSessionId: string
     firstRun?: true
+    nativeMemory?: { on: boolean }
   } = {
     id: BOT_ID,
     name: 'Pip',
     agent: 'claude',
     folderWorkspaceId: HOME_ID,
     chatSessionId: SESSION,
-    ...(options?.firstRun ? { firstRun: true } : {})
+    ...(options?.firstRun ? { firstRun: true } : {}),
+    ...(options?.nativeMemoryOn === false ? { nativeMemory: { on: false } } : {})
   }
   let memoryRecord = createBotMemoryRecord(localBotHomeFilesystem)
   const makeTurnContext = () => {
@@ -98,7 +101,7 @@ async function setupWiredBotChat(options?: {
       undefined,
       async () => RECENT_DIGEST,
       undefined,
-      undefined,
+      () => botState,
       options?.turnEndWaitMs
     )
   }
@@ -762,3 +765,47 @@ it('resends SOUL.md after partial Claude Edit or Codex diff self-edits, includin
   expect(afterOutside).toContain(SOUL_OUTSIDE.trim())
   await chat.settleTurnEnd(6)
 })
+
+it.each([true, false])(
+  'clears the persisted SOUL.md key after a partial edit so a revert after restart still sends it (native memory %s)',
+  async (nativeMemoryOn) => {
+    const chat = await setupWiredBotChat({ nativeMemoryOn })
+    await chat.sendAndComplete(textMsg('Warm up'))
+    await chat.settleTurnEnd(1)
+    await eventually(() =>
+      expect(rig!.store.getRecord(SESSION)?.botContextKeys?.soul).toBeDefined()
+    )
+
+    await chat.sendAndComplete(textMsg('Refine soul with Edit'), {
+      duringTurn: async (turnId) => {
+        await chat.writeSoul(SOUL_V2)
+        rig!.providerEvents().appendItem(
+          { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-edit` },
+          {
+            kind: 'tool-call',
+            name: 'Edit',
+            state: 'completed',
+            input: {
+              file_path: join(chat.homeDir, 'SOUL.md'),
+              old_string: 'Keep status updates to three lines.',
+              new_string: 'Include the deploy SHA in every update.'
+            }
+          },
+          { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        )
+      }
+    })
+    await chat.settleTurnEnd(2)
+    await eventually(() => {
+      const keys = rig!.store.getRecord(SESSION)?.botContextKeys
+      expect(keys?.soul).toBeUndefined()
+      expect(keys?.recentChats).toBeDefined()
+    })
+
+    await chat.writeSoul(SOUL_V1)
+    await chat.restartOrca()
+    const resumed = await chat.sendAndComplete(textMsg('After restart'))
+    expect(resumed).toContain('Your SOUL.md was updated')
+    expect(resumed).toContain(SOUL_V1.trim())
+  }
+)

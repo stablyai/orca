@@ -1,5 +1,5 @@
 import type {
-  AgentSessionBotContextKeys,
+  AgentSessionBotContextKeysPatch,
   AgentSessionProviderConversationTitle,
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -102,7 +102,7 @@ export type AgentSessionRecordCommand =
     }
   | { kind: 'instructions-key'; receipt: AgentSessionInstructionsReceipt }
   | { kind: 'clear-bot-context-keys'; fence?: number }
-  | { kind: 'bot-context-keys'; keys: AgentSessionBotContextKeys }
+  | { kind: 'bot-context-keys'; keys: AgentSessionBotContextKeysPatch }
   | { kind: 'resume-point'; args: WithoutRecord<typeof reviseAgentSessionProviderResumePoint> }
   | {
       kind: 'release-surface'

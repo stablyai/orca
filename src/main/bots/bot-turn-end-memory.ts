@@ -1,6 +1,6 @@
 // A bot chat's turn end: tags MEMORY.md's new lines, receipts the turn's own committed writes, and
 // records what of SOUL.md, MEMORY.md and memory/ the chat's next turn already knows.
-import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionBotContextKeysPatch } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { toolCallHasSideEffects } from '../../shared/agent-session/requests/tool-call-side-effects'
 import type {
   AgentJournalPlainStatusItem,
@@ -80,7 +80,7 @@ export function endBotTurnMemory(
   turnId: string,
   readItems: (since: number | null) => Promise<TurnEndedRows>,
   writeNote?: (clientMessageId: string, body: AgentJournalPlainStatusItem) => Promise<void>,
-  recordBotContextKeys?: (keys: AgentSessionBotContextKeys) => void
+  recordBotContextKeys?: (keys: AgentSessionBotContextKeysPatch) => void
 ): Promise<unknown> | null {
   const entry = given.get(sessionId)
   if (!entry) {
@@ -280,9 +280,9 @@ export function endBotTurnMemory(
               }
             : {})
         })
-        if (uncompacted && (ownSoul !== null || ownMemory)) {
+        if (uncompacted && (ownSoul !== null || invalidatedSoul || ownMemory)) {
           recordBotContextKeys?.({
-            ...(ownSoul !== null ? { soul: ownSoul } : {}),
+            ...(ownSoul !== null ? { soul: ownSoul } : invalidatedSoul ? { soul: null } : {}),
             ...(ownMemory ? { memory } : {})
           })
         }
