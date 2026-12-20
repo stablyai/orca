@@ -129,15 +129,12 @@ jobs:
         with:
           arches: arm64
 
-      # node-server, Windows E2E and the survival lanes restore these exact keys.
+      # Node server and packaged Windows serve-switch jobs restore this key.
       - name: Warm the Windows x64 server launcher
         if: matrix.os == 'windows-2022'
         uses: ./.github/actions/prepare-windows-cli-launcher
         with:
           arches: x64
-      - name: Warm the Windows agent hook
-        if: matrix.os == 'windows-2022'
-        uses: ./.github/actions/prepare-windows-agent-hook
 
       - name: Warm the Windows server prebuild
         id: orcad-prebuild

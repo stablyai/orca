@@ -15,7 +15,6 @@ on:
       - '.github/actions/restore-pnpm-verification/**'
       - '.github/actions/prepare-native-runtime/**'
       - '.github/actions/prepare-windows-cli-launcher/**'
-      - '.github/actions/prepare-windows-agent-hook/**'
       - 'config/scripts/native-build/windows/windows-rust-build-scope.mjs'
       - '.github/actions/prepare-orcad-prebuilds/**'
       - 'config/scripts/native-build/node-addons/native-dependency-lock-digest.mjs'
