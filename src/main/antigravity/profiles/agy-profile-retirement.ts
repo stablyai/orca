@@ -158,13 +158,12 @@ export function skipAbsent(e: unknown, parent?: string) {
 export const retiredIndexes = new Map<string, ReturnType<typeof historyIndex>>()
 function historyIndex({ root, load }: Store) {
   const waiters = new Set<() => boolean>()
-  const active = () =>
-    waiters.values().some((alive) => alive()) || (inFlight.clear(), assert.fail())
+  const active = () => waiters.values().some((fn) => fn()) || (inFlight.clear(), assert.fail())
   const [dirty, bySlot] = [new Set<string>(), new Map<string, Set<string>>()]
   type Parent = { key: string; slots: string[]; watcher?: FSWatcher }
   const byProfile = new Map<string, Parent>()
   const inventory: { watcher?: FSWatcher } = {}
-  let [retry, gen, tail] = [0, '', Promise.resolve(false)]
+  let [retry, gen, full, opening, tail] = [0, '', true, false, Promise.resolve(false)]
   const close = (item: typeof inventory) => (item.watcher?.close(), (item.watcher = undefined))
   function monitor(item: typeof inventory, dir: string, mark: (name: string | null) => void) {
     const fail = () => ((retry = Date.now() + 30000), close(item), mark(null))
@@ -210,30 +209,31 @@ function historyIndex({ root, load }: Store) {
   const inFlight = new InFlightPromiseDedupe<boolean>(0)
   const parent = (id: string) => antigravitySessionSlotsRoot(join(root, id))
   const changed = (name: string | null) => {
-    if (!name || !/^(?:\.accounts\.json|selected-host)(?:\.|$)/.test(name)) {
-      inFlight.clear()
-      void (name && byProfile.has(parent(name)) ? dirty.add(parent(name)) : close(inventory))
-    }
+    const path = name && parent(name)
+    const invalidate = path ? byProfile.has(path) && dirty.add(path) : (full = true)
+    void (invalidate && inFlight.clear())
   }
   async function run() {
     const live = await load()
     active()
     const e = live ? await privateEntry(root) : undefined
     void (e && !gen.startsWith(`${e.dev}-${e.ino}-`) && close(inventory))
-    const [next, full] = [stamp(e) + live?.revision, !inventory.watcher]
+    const next = stamp(e) + live?.revision
+    void (!inventory.watcher && (opening = full = true))
     if (live && e && (gen !== next || (full && (byProfile.size || dirty.size)))) {
-      await (full && monitor(inventory, root, changed))
+      await (opening && monitor(inventory, root, changed))
       const valid = (id: string) => paths.isValidAntigravityAccountId(id) && !live.byId.has(id)
       const parents = new Set((await readdir(root)).filter(valid).map(parent))
       byProfile.forEach((_, path) => !parents.has(path) && drop(path))
       dirty.forEach((path) => !parents.has(path) && dirty.delete(path))
       parents.forEach((path) => (full || !byProfile.get(path)?.watcher) && dirty.add(path))
+      full = opening = false
       gen = next
     }
     await (live && bounded([...dirty], 32, (path) => (active(), refresh(path))))
     return !!live
   }
-  const cleanup = () => void (!byProfile.size && close(inventory))
+  const cleanup = () => void ((opening || !byProfile.size) && close(inventory))
   const work = () => inFlight.run(root, () => (tail = tail.then(run, run).finally(cleanup)))
   return { dirty, bySlot, work, waiters, inFlight }
 }
