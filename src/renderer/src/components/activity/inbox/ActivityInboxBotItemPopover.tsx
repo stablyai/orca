@@ -272,7 +272,7 @@ export function ActivityInboxBotItemPopoverFrame({
             event.preventDefault()
           }
         }}
-        className="flex h-[var(--radix-popover-content-available-height,calc(100vh-24px))] w-[min(460px,var(--radix-popover-content-available-width,460px))] min-w-[280px] flex-col [--bot-item-gutter:16px] [--bot-item-surface:var(--color-panel-surface)]"
+        className="flex h-[var(--radix-popover-content-available-height,calc(100vh-24px))] w-[min(600px,var(--radix-popover-content-available-width,600px))] min-w-[280px] flex-col [--bot-item-gutter:16px] [--bot-item-surface:var(--color-panel-surface)]"
       >
         <ActivityInboxBotItemPopoverPane
           bot={bot}

@@ -57,3 +57,24 @@ export function SidebarActivityBody({
     />
   ) : null
 }
+
+const SidebarThreads = lazyWithPreload(() => import('./threads/SidebarThreads'))
+
+export function ThreadsSection(props: {
+  onOpen: () => void
+  visible: boolean
+  projectsFirst: boolean
+}) {
+  const { visible } = props
+  return (
+    <RecoverableRenderErrorBoundary
+      boundaryId="sidebar.threads"
+      surface="sidebar"
+      resetKey={visible}
+      reportAsCrash={visible}
+      fallback={visible ? undefined : () => null}
+    >
+      <SidebarThreads.WithFallback {...props} recoveryEnabled={visible} fallback={null} />
+    </RecoverableRenderErrorBoundary>
+  )
+}

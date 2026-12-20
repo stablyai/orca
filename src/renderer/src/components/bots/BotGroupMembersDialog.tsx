@@ -1,3 +1,4 @@
+import { missingText, suggestGroupName } from './bot-group-pick-copy'
 import { botGroupSaveError, type BotGroupSaveError } from './bot-presentation'
 import { botRefKey } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
@@ -7,7 +8,7 @@ import {
   useBotDialogNameRef,
   type BotDialogDismissRef
 } from './bot-dialog-layout'
-import { useImperativeHandle, useMemo, useState } from 'react'
+import { useImperativeHandle, useRef, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -28,15 +29,19 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { BotGroupMemberHostGroup, BotGroupMemberRow } from './BotGroupMemberRow'
 import { useBotPurposes } from './use-bot-purposes'
 import { BotNameSuggestion, takeSuggestionOnTab } from './BotNameSuggestion'
-import { BotPickFilter, BotPickRows, FILTER_FROM, filterByName } from './BotPickList'
+import {
+  BotPickNoMatches,
+  BotPickFilter,
+  BotPickRows,
+  FILTER_FROM,
+  filterByName
+} from './BotPickList'
 import { BotGroupFaceCluster } from './BotGroupFaceCluster'
 import {
   blocksPick,
   groupMemberKeys,
-  groupMissingText,
   isRelayedWslBotHost,
   remoteRoster,
-  suggestGroupName,
   withUnlistedMembers
 } from './bot-group-members-dialog-roster'
 import {
@@ -81,6 +86,7 @@ export function BotGroupMembersDialog({
   const [name, setName] = useState(group?.name ?? '')
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
   const [selected, setSelected] = useState<string[]>(savedKeys)
+  const filterRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [filterUsed, setFilterUsed] = useState(false)
   const [popped, setPopped] = useState<string | null>(null)
@@ -106,7 +112,7 @@ export function BotGroupMembersDialog({
     ? group
       ? t('bots.groups.needsLocalBot', 'This group needs at least one bot on this computer.')
       : t('bots.groups.pickLocalBot', 'Pick a bot on this computer')
-    : groupMissingText(botGroupMissing(order.length, name, group !== undefined))
+    : missingText(botGroupMissing(order.length, name, group !== undefined))
   // Editing saves only a real change: a new name, or other members or order.
   const unchanged =
     group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
@@ -303,6 +309,7 @@ export function BotGroupMembersDialog({
           </div>
           {showFilter ? (
             <BotPickFilter
+              inputRef={filterRef}
               value={query}
               onChange={setQuery}
               onFocus={group ? undefined : () => setFilterUsed(true)}
@@ -311,14 +318,8 @@ export function BotGroupMembersDialog({
           ) : null}
         </div>
         <BotPickRows role="group" labelledBy="bot-group-members" compact={!group}>
-          {!group && showFilter ? (
-            <p
-              role="status"
-              aria-atomic="true"
-              className={noMatches ? 'px-2 py-1.5 text-xs text-muted-foreground' : 'sr-only'}
-            >
-              {noMatches ? t('bots.search.noMatches', 'No matches') : null}
-            </p>
+          {showFilter && noMatches ? (
+            <BotPickNoMatches filterRef={filterRef} onChange={setQuery} />
           ) : null}
           {shownByHost
             ? [...shownByHost].map(([hostId, bots]) => (
@@ -410,4 +411,3 @@ export function BotGroupMembersDialog({
   )
 }
 
-export { suggestGroupName } from './bot-group-members-dialog-roster'

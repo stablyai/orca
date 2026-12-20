@@ -50,6 +50,7 @@ export function NativeChatCommandMetadata({
           })}
         </span>
       ) : null}
+      {exitCode !== undefined && duration ? <span aria-hidden="true">·</span> : null}
       {duration ? <span>{duration}</span> : null}
     </span>
   )

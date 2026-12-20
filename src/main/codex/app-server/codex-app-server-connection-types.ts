@@ -17,6 +17,7 @@ export type CodexAppServerExit = {
   endedBy?: 'protocol' | 'stdin'
   code?: number | null
   signal?: NodeJS.Signals | null
+  ownerLost?: true
   relayStop?: ProviderRelayStopReason
 }
 

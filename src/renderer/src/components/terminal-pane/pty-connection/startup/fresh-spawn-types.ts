@@ -15,6 +15,11 @@ export type PendingStartupCommand = {
 
 export type FreshSpawnOptions = {
   forceBlankRestoredViewport?: boolean
+  /**
+   * A restored pane's unasked start, which main holds while its WSL distro is stopped (E9).
+   * Returns whether `message` was that hold, which it then shows.
+   */
+  onPassiveWslHold?: (message: string) => boolean
   /** Main started the pane without resuming the requested agent session. */
   onAgentResumeUnavailable?: () => void
 }
