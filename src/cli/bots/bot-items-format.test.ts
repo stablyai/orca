@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BotItem, BotItemEvent } from '../../shared/bots/bot-items'
-import { formatBotItemShow } from './bot-items-format'
+import { formatBotItemShow, formatBotItemWrite } from './bot-items-format'
 
 const item: BotItem = {
   uid: 'i-1',
@@ -112,5 +112,22 @@ describe('formatBotItemShow', () => {
     expect(rendered).toContain('e1  Dana Park: Hold until staging is green.')
     expect(rendered).toContain('e2  Dana Park: Needs you → In progress')
     expect(rendered).toContain('e3  Owner: Legacy owner comment.')
+  })
+})
+
+describe('formatBotItemWrite', () => {
+  it('tells the caller when an identical ask was already open', () => {
+    const needsYou: BotItem = { ...item, status: 'needs_you' }
+    expect(
+      formatBotItemWrite({
+        item: needsYou,
+        eventId: null,
+        unchanged: true,
+        askAlreadyOpen: true
+      })
+    ).toBe('item 7 · Needs you · Header polish · Home Chat · ask already open')
+    expect(formatBotItemWrite({ item: needsYou, eventId: null, unchanged: true })).toBe(
+      'item 7 · Needs you · Header polish · Home Chat · nothing changed'
+    )
   })
 })

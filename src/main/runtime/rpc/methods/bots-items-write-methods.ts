@@ -150,7 +150,9 @@ const SET = defineMethod({
     }
     // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
     const advice =
-      status === 'needs_you' && result.eventId !== null ? botItemAskAdvice({ comment, ask }) : null
+      status === 'needs_you' && result.eventId !== null && !outcome.askAlreadyOpen
+        ? botItemAskAdvice({ comment, ask })
+        : null
     return advice ? { ...result, advice } : result
   }
 })

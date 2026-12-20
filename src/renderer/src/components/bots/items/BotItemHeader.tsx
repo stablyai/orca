@@ -22,6 +22,8 @@ import {
   type BotItemStatus
 } from '../../../../../shared/bots/bot-items'
 import { BotItemLinkChips } from './BotItemLinkChips'
+import { useBotItemChatOpen } from './BotItemChatLink'
+import type { BotItemChatTarget } from './bot-item-chat-target'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
@@ -32,9 +34,12 @@ import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/Nati
 import { cn } from '@/lib/class-names'
 import { BOT_ITEM_GUTTER } from './bot-item-gutter'
 
+const CHAT_SLOT = '\u0000'
+
 export function BotItemHeader({
   bot,
   item,
+  chat,
   chatTitle,
   deleted,
   onStatus,
@@ -43,6 +48,7 @@ export function BotItemHeader({
 }: {
   bot: Bot
   item: BotItem
+  chat: BotItemChatTarget
   chatTitle: string
   /** Gone from the host: its status can no longer change. */
   deleted: boolean
@@ -54,6 +60,13 @@ export function BotItemHeader({
   const t = useTranslate()
   const now = useNow(60_000)
   const snoozed = isBotItemSnoozed(item, now)
+  const chatOpen = useBotItemChatOpen(bot, chat)
+  const [beforeChat = '', afterChat = ''] = t(
+    'bots.items.view.subWhere',
+    'Item {{number}} · {{chat}}',
+    { number: item.number, chat: CHAT_SLOT }
+  ).split(CHAT_SLOT)
+  const hasCreatedAt = !Number.isNaN(new Date(item.createdAt).getTime())
   return (
     <div
       ref={headerRef}
@@ -82,13 +95,20 @@ export function BotItemHeader({
           />
           {/* The date stays whole; the chat title truncates, and a narrow pane drops it (the title's
               number and the Chat row already say both). */}
-          <p className="flex min-w-0 gap-1 text-xs text-muted-foreground">
-            <span className="min-w-0 truncate @max-[360px]:hidden">
-              {t('bots.items.view.subWhere', 'Item {{number}} · {{chat}}', {
-                number: item.number,
-                chat: chatTitle
-              })}
-              {Number.isNaN(new Date(item.createdAt).getTime()) ? null : ' ·'}
+          <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+            <span className="flex min-w-0 items-center @max-[360px]:hidden">
+              {beforeChat ? <span className="shrink-0 whitespace-pre">{beforeChat}</span> : null}
+              <button
+                type="button"
+                disabled={chatOpen.disabled}
+                title={chatOpen.title}
+                className="min-w-0 cursor-pointer truncate rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-default"
+                onClick={chatOpen.onClick}
+              >
+                {chatTitle}
+              </button>
+              {afterChat ? <span className="shrink-0 whitespace-pre">{afterChat}</span> : null}
+              {hasCreatedAt ? <span className="shrink-0 whitespace-pre">{' ·'}</span> : null}
             </span>
             <NativeChatMessageTimestamp
               timestamp={item.createdAt}

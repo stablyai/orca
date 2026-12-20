@@ -2,6 +2,7 @@
 // must: it is the question); any other status clears that question. A closed item reopens here.
 import { randomUUID } from 'node:crypto'
 import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../shared/bots/bot-items'
+import type { BotItemAsk } from '../../shared/bots/bot-item-ask'
 import { BotItemError } from './bot-item-error'
 import {
   assertBotItemAddable,
@@ -9,6 +10,7 @@ import {
   assertBotItemText,
   assertCheckedLinksUnchanged,
   botItemCommentData,
+  botItemEventMatchesOpenAsk,
   botItemWaitText,
   linkWords,
   resolveBotItemCloseFields,
@@ -20,6 +22,7 @@ import {
   type BotItemWriteOutcome
 } from './bot-items-input'
 import { BotItemsReads } from './bot-items-reads'
+import { eventRecordOf } from './bot-items-rows'
 import type { BotItemRecord } from './bot-items-schema'
 
 type TextField = 'title' | 'description' | 'doneMeans'
@@ -130,7 +133,7 @@ export class BotItemsEdits extends BotItemsReads {
     const edited = Object.keys(fields).length > 0
     const commentText = changes.comment?.trim() ? changes.comment : undefined
     const images = changes.images?.length ? { images: changes.images } : {}
-    const commentData =
+    const rawCommentData =
       commentText !== undefined || changes.ask
         ? {
             ...botItemCommentData(commentText, changes.ask),
@@ -142,8 +145,13 @@ export class BotItemsEdits extends BotItemsReads {
             ...(changes.suppressSlackOriginCard ? { suppressSlackOriginCard: true as const } : {})
           }
         : undefined
-    // Asking again while already Needs you is a new question, and Waiting on something new a new wait;
-    // the same status with nothing new is no change.
+    const askAlreadyOpen =
+      changes.status === 'needs_you' &&
+      rawCommentData?.ask !== undefined &&
+      this.isOpenIdenticalAsk(item, rawCommentData.ask, changes)
+    const commentData = askAlreadyOpen ? undefined : rawCommentData
+    // Asking again while already Needs you is a new question (unless an identical ask is already open),
+    // and Waiting on something new a new wait; the same status with nothing new is no change.
     const status =
       changes.status !== undefined &&
       (changes.status !== item.status ||
@@ -152,7 +160,12 @@ export class BotItemsEdits extends BotItemsReads {
         ? changes.status
         : undefined
     if (!edited && status === undefined && commentData === undefined) {
-      return { uid, eventId: null, unchanged: true }
+      return {
+        uid,
+        eventId: null,
+        unchanged: true,
+        ...(askAlreadyOpen ? { askAlreadyOpen: true } : {})
+      }
     }
     const passiveRepeatedWait =
       item.status === 'waiting' && status === 'waiting' && !edited && commentData === undefined
@@ -206,7 +219,25 @@ export class BotItemsEdits extends BotItemsReads {
     if (status !== undefined && !reopening) {
       eventId = move(comment)
     }
-    return { uid, eventId }
+    return { uid, eventId, ...(askAlreadyOpen ? { askAlreadyOpen: true } : {}) }
+  }
+
+  private isOpenIdenticalAsk(
+    item: BotItemRecord,
+    ask: BotItemAsk,
+    changes: BotItemSetInput
+  ): boolean {
+    if (item.status !== 'needs_you' || Boolean(changes.images?.length)) {
+      return false
+    }
+    const openAskId = this.waitingAsk(item)
+    const row =
+      openAskId === null
+        ? undefined
+        : this.db
+            .prepare(`SELECT ${this.columns.event} FROM item_events WHERE id = ?`)
+            .get(openAskId)
+    return row !== undefined && botItemEventMatchesOpenAsk(eventRecordOf(row).data, ask, changes)
   }
 
   private writeFields(

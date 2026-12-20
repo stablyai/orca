@@ -362,3 +362,154 @@ it('passes over only events that pair nothing, and keeps "none" only past events
     expect(waitingOf([...none, passed])).toBeUndefined()
   }
 })
+
+it('treats re-posting an identical open ask as a no-op so an in-flight answer to the original id still applies', () => {
+  const { store, uid, comment, view } = item()
+  const askPayload = {
+    context: 'Need a quick call before merging.',
+    questions: [
+      {
+        prompt: HOSTS,
+        options: [{ label: 'Yes', detail: 'Use staging hosts' }, { label: 'No' }],
+        recommended: 0
+      },
+      { prompt: GO, options: [{ label: 'Go ahead' }, { label: 'Wait' }], multi: true }
+    ]
+  }
+  const first = store.set(uid, { status: 'needs_you', ask: askPayload }, AGENT, NOW)
+  const originalAskId = store.get(uid)!.questionEvent!
+  const beforeVersion = store.get(uid)!.version
+  const beforeEvents = store.events(uid, 0, 200)
+  expect(first.askAlreadyOpen).toBeUndefined()
+
+  // Re-posting the exact same ask (including whitespace differences trimmed by schema) is a no-op.
+  const duplicate = store.set(
+    uid,
+    {
+      status: 'needs_you',
+      ask: {
+        ...askPayload,
+        context: `  ${askPayload.context}  `,
+        questions: askPayload.questions.map((q) => ({ ...q, prompt: ` ${q.prompt} ` }))
+      }
+    },
+    AGENT,
+    NOW + 1_000
+  )
+  expect(duplicate).toEqual({ uid, eventId: null, unchanged: true, askAlreadyOpen: true })
+  expect(store.get(uid)).toMatchObject({
+    status: 'needs_you',
+    questionEvent: originalAskId,
+    version: beforeVersion
+  })
+  expect(store.events(uid, 0, 200)).toEqual(beforeEvents)
+  expect(store.viewRows([uid], true).waitingAsks[uid]).toBe(botItemEventId(originalAskId))
+
+  // Editing another field alongside the identical ask still saves the field edit and keeps the ask id.
+  const withTitle = store.set(
+    uid,
+    { title: 'Ship it today', status: 'needs_you', ask: askPayload },
+    AGENT,
+    NOW + 2_000
+  )
+  expect(withTitle.askAlreadyOpen).toBe(true)
+  expect(withTitle.eventId).not.toBeNull()
+  expect(store.get(uid)).toMatchObject({
+    title: 'Ship it today',
+    status: 'needs_you',
+    questionEvent: originalAskId
+  })
+
+  // An in-flight answer targeting the original ask id still applies cleanly.
+  comment(`${HOSTS} → Yes\n${GO} → Go ahead`, originalAskId)
+  expect(store.get(uid)?.status).toBe('working')
+  expect(view().asks.get(botItemEventId(originalAskId))?.answers.every(Boolean)).toBe(true)
+
+  // Once answered (no longer open), posting the same ask again creates a new ask.
+  const reopened = store.set(uid, { status: 'needs_you', ask: askPayload }, AGENT, NOW + 3_000)
+  expect(reopened.unchanged).toBeUndefined()
+  expect(reopened.askAlreadyOpen).toBeUndefined()
+  expect(store.get(uid)?.questionEvent).not.toBe(originalAskId)
+})
+
+it('treats an identical open ask as a no-op for pre-existing items without kept waiting-ask rows', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bot-items-'))
+  try {
+    const path = join(dir, 'items.sqlite')
+    const { store, uid, comment } = item(path)
+    const askPayload = {
+      questions: [{ prompt: MERGE, options: [{ label: 'Yes' }, { label: 'No' }] }]
+    }
+    store.set(uid, { status: 'needs_you', ask: askPayload }, AGENT, NOW)
+    const originalAskId = store.get(uid)!.questionEvent!
+    const file = new DatabaseSync(path)
+    files.push(file)
+    // Simulate an item written before kept waiting asks existed.
+    file.prepare('DELETE FROM item_waiting_asks').run()
+
+    const duplicate = store.set(uid, { status: 'needs_you', ask: askPayload }, AGENT, NOW + 1_000)
+    expect(duplicate).toEqual({ uid, eventId: null, unchanged: true, askAlreadyOpen: true })
+    expect(store.get(uid)?.questionEvent).toBe(originalAskId)
+
+    comment('Yes', originalAskId)
+    expect(store.get(uid)?.status).toBe('working')
+  } finally {
+    files.splice(0).forEach((file) => file.close())
+    stores.splice(0).forEach((store) => store.dispose())
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('still replaces an open ask when question text, options, detail, recommendation, multi, or context changes', () => {
+  const { store, uid, comment, view } = item()
+  const base = {
+    context: 'Initial context',
+    questions: [
+      {
+        prompt: MERGE,
+        options: [{ label: 'Yes', detail: 'Merge now' }, { label: 'No' }],
+        recommended: 0
+      }
+    ]
+  }
+  const variants = [
+    { ...base, context: 'Updated context' },
+    { ...base, questions: [{ ...base.questions[0]!, prompt: 'Merge after CI?' }] },
+    {
+      ...base,
+      questions: [
+        {
+          ...base.questions[0]!,
+          options: [{ label: 'Ship', detail: 'Merge now' }, { label: 'No' }]
+        }
+      ]
+    },
+    {
+      ...base,
+      questions: [
+        {
+          ...base.questions[0]!,
+          options: [{ label: 'Yes', detail: 'Merge tomorrow' }, { label: 'No' }]
+        }
+      ]
+    },
+    { ...base, questions: [{ ...base.questions[0]!, recommended: 1 }] },
+    { ...base, questions: [{ ...base.questions[0]!, multi: true }] }
+  ]
+  store.set(uid, { status: 'needs_you', ask: base }, AGENT, NOW)
+  let previousId = store.get(uid)!.questionEvent!
+
+  for (const variant of variants) {
+    const out = store.set(uid, { status: 'needs_you', ask: variant }, AGENT, NOW)
+    const nextId = store.get(uid)!.questionEvent!
+    expect(out.unchanged).toBeUndefined()
+    expect(out.askAlreadyOpen).toBeUndefined()
+    expect(nextId).not.toBe(previousId)
+    expect(view().asks.get(botItemEventId(previousId))).toMatchObject({
+      waiting: false,
+      ended: 'replaced'
+    })
+    expect(() => comment('Yes', previousId)).toThrow(/new question/)
+    previousId = nextId
+  }
+})

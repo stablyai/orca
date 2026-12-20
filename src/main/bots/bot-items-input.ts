@@ -3,12 +3,18 @@ import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   BOT_ITEM_LIMITS,
+  botItemCommentImages,
   type BotItemActor,
   type BotItemCommentImage,
   type BotItemLinkKind,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
-import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
+import {
+  BotItemAskSchema,
+  botItemAskOf,
+  botItemAskText,
+  type BotItemAsk
+} from '../../shared/bots/bot-item-ask'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
 import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
@@ -167,6 +173,8 @@ export type BotItemWriteOutcome = {
   eventId: number | null
   created?: boolean
   unchanged?: boolean
+  /** Re-posting the ask already open on the item was a no-op. */
+  askAlreadyOpen?: boolean
 }
 
 const TEXT_LIMITS = {
@@ -224,6 +232,51 @@ export function botItemCommentData(
   const text = botItemAskText(parsed.data)
   assertBotItemText('text', text)
   return { text, ask: parsed.data }
+}
+
+/** True when `data` already holds the same ask and routing metadata as an incoming Needs you set. */
+export function botItemEventMatchesOpenAsk(
+  data: Record<string, unknown>,
+  ask: BotItemAsk,
+  changes: Pick<BotItemSetInput, 'images' | 'askedInConversation' | 'chatQuestion'>
+): boolean {
+  if (Boolean(changes.images?.length) || botItemCommentImages(data).length > 0) {
+    return false
+  }
+  if (changes.askedInConversation && data.askedInConversation !== changes.askedInConversation) {
+    return false
+  }
+  if (changes.chatQuestion) {
+    const kept = isBotItemChatQuestion(data.chatQuestion) ? data.chatQuestion : null
+    if (
+      kept?.sessionId !== changes.chatQuestion.sessionId ||
+      kept?.itemId !== changes.chatQuestion.itemId
+    ) {
+      return false
+    }
+  }
+  const existing = botItemAskOf(data)
+  return existing !== null && botItemAsksEqual(existing, ask)
+}
+
+/** True when two parsed asks have identical context, question prompts, options, and flags. */
+export function botItemAsksEqual(a: BotItemAsk, b: BotItemAsk): boolean {
+  if ((a.context ?? '') !== (b.context ?? '') || a.questions.length !== b.questions.length) {
+    return false
+  }
+  return a.questions.every((qa, index) => {
+    const qb = b.questions[index]!
+    return (
+      qa.prompt === qb.prompt &&
+      qa.recommended === qb.recommended &&
+      Boolean(qa.multi) === Boolean(qb.multi) &&
+      qa.options.length === qb.options.length &&
+      qa.options.every((oa, at) => {
+        const ob = qb.options[at]!
+        return oa.label === ob.label && (oa.detail ?? '') === (ob.detail ?? '')
+      })
+    )
+  })
 }
 
 /** Each link once, first spelling kept: what an add checks and then stores. */

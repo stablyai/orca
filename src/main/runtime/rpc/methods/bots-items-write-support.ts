@@ -31,6 +31,7 @@ export type BotItemWriteResult = {
   eventId: string | null
   created?: boolean
   unchanged?: boolean
+  askAlreadyOpen?: boolean
   /** A Needs you ask that may be hard to read: why, and one tip for the bot. */
   advice?: BotItemAskAdvice
 }
@@ -83,7 +84,9 @@ export async function writeResult(
     throw new BotItemError('not_found', 'The item is gone.')
   }
   runtime.botItems.numbers.saw(record.number)
-  runtime.botItems.changed([record])
+  if (!outcome.unchanged) {
+    runtime.botItems.changed([record])
+  }
   const [view] = await runtime.botItems.views([record])
   const [item] = botItemsForClient([view!], context)
   if (outcome.eventId !== null) {
@@ -104,7 +107,9 @@ export async function writeResult(
     )
   }
   // A write from another chat of the bot owes the item's chat a mail.
-  await runtime.botItems.sendOwedMail()
+  if (!outcome.unchanged) {
+    await runtime.botItems.sendOwedMail()
+  }
   const { uid: _uid, eventId, ...rest } = outcome
   return { item: item!, eventId: eventId === null ? null : botItemEventId(eventId), ...rest }
 }
