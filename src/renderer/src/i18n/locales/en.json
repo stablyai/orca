@@ -24763,8 +24763,6 @@
           "menu": "Fork as Background Subagent…",
           "addressFailed": "Couldn’t read this chat’s address, so the subagent couldn’t be told where to report back. Try again."
         },
-        "menuWorktree": "Into a new worktree…",
-        "menuSubagent": "As a background subagent…",
         "fromMessage": "Fork from here",
         "fromMessageTooltip": "Fork from here: a new chat up to this message, with it as an unsent draft you can edit.",
         "fromMessageNothing": "There’s no response before this message to fork from.",
@@ -24773,7 +24771,6 @@
         "terminalHostTooOld": "Update Orca on the host that runs this chat, then fork again.",
         "terminalNoWorktree": "The new worktree isn’t available yet. Try again.",
         "windowTooltip": "Fork from this response: choose the host, workspace and agent, or press Enter for a new tab here.",
-        "menuTabWindow": "In a new tab…",
         "fromMessageTabWindow": "Edit in a new tab…",
         "window": {
           "title": "Fork chat",
