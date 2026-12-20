@@ -230,7 +230,10 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     const accepted = await finish('done', '')
     sent()
     if (accepted && session) {
-      await context.runner.cleanup(session)
+      // The ticket is done whatever happens here; the reconciler retries and flags kept work.
+      await context.runner
+        .cleanup(session)
+        .catch((error) => console.error(`[dispatcher] cleanup of ${ticket.number} failed`, error))
     }
   } catch (error) {
     console.error(`[dispatcher] ticket ${ticket.number} failed`, error)

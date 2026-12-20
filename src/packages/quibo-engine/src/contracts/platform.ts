@@ -23,7 +23,8 @@ export type Queryable = {
 }
 
 export type Database = Queryable & {
-  transaction: <T>(work: (tx: Queryable) => Promise<T>) => Promise<T>
+  /** Work runs again after a deadlock or serialization failure unless `rerun` is false. */
+  transaction: <T>(work: (tx: Queryable) => Promise<T>, options?: { rerun?: boolean }) => Promise<T>
   /** Runs pending migrations under a lock; refuses a newer schema. */
   migrate: () => Promise<void>
   schemaVersion: () => Promise<number>

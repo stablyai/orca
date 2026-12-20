@@ -1,3 +1,4 @@
+import { isUpstreamUpdateFeedEnabled, QUIBO_REPOSITORY_URL } from '../../shared/upstream-services'
 import { access, chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
@@ -119,7 +120,10 @@ export function bunAotRuntimeDownloadUrl(
   const repo = channel ? getReleaseRepoForChannel(channel) : MAIN_RELEASE_REPO
   const normalizedVersion = normalizeTagToVersion(appVersion)
   const exeSuffix = platform === 'win32' ? '.exe' : ''
-  return `https://github.com/${repo}/releases/download/v${normalizedVersion}/orca-runtime-${platform}-${arch}${exeSuffix}`
+  const repoUrl = isUpstreamUpdateFeedEnabled()
+    ? `https://github.com/${repo}`
+    : QUIBO_REPOSITORY_URL
+  return `${repoUrl}/releases/download/v${normalizedVersion}/orca-runtime-${platform}-${arch}${exeSuffix}`
 }
 
 export async function downloadAndVerifyBunAotBinary(options: {

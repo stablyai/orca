@@ -16,6 +16,7 @@ import {
   type UnclearCaseHook
 } from '../contracts'
 import { ticketBranch } from '../runner/orca/session-view'
+import { freeWorktrees } from './free-worktrees'
 import { createGhPullRequestLookup } from './github'
 
 const reconcilerSchema = z.strictObject({
@@ -35,8 +36,8 @@ const UNKNOWN: SessionInspection = { workspace: 'unknown', lastProgressAt: null 
 const SETTLED: ReadonlySet<TicketStatus> = new Set(['done', 'cancelled', 'stopping'])
 
 /**
- * Never starts, stops or requeues anything: requeueing stays with recovery, so this pass cannot
- * cause a second agent.
+ * Never starts or requeues anything: requeueing stays with recovery, so this pass cannot cause a
+ * second agent. It stops only the finished sessions of done tickets, to free their worktrees.
  */
 export function createReconciler(
   context: EngineContext,
@@ -259,9 +260,8 @@ export function createReconciler(
 
   async function pass(): Promise<Finding[]> {
     const findings = await releaseOfflineLeases()
-    const tickets = (await context.tickets.list(engineActor())).filter(
-      (ticket) => !SETTLED.has(ticket.status)
-    )
+    const all = await context.tickets.list(engineActor())
+    const tickets = all.filter((ticket) => !SETTLED.has(ticket.status))
     const projects = await context.members.projects(engineActor())
     const sessions = await observeSessions()
     for (const listed of tickets) {
@@ -286,6 +286,8 @@ export function createReconciler(
         console.error(`Reconciler could not check ticket ${listed.id}`, error)
       }
     }
+    const done = all.filter((ticket) => ticket.status === 'done')
+    findings.push(...(await freeWorktrees(context, engineActor(), report, done, sessions)))
     return findings
   }
 
