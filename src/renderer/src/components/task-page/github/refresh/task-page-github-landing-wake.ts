@@ -1,8 +1,9 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { takeTaskPageOpenWake } from '@/lib/work-items/task-page-open-wake'
 
 /**
- * A Refresh or Retry, or opening or searching a one-repo list, may start its stopped WSL distro.
+ * A Refresh or Retry, or the user opening or searching a one-repo list, may start its stopped WSL distro.
  * The intent is the query and each repo's identity, so a re-run from background state (a host
  * probe, a resolved source context) is no user act (E9).
  */
@@ -19,6 +20,10 @@ export function taskPageGitHubLandingWake(
     query,
     selectedRepos.map((repo) => [repo.id, getRepoExecutionHostId(repo), repo.path])
   ])
+  // An entry the user made opens the list; a launch restore or a source flap shows it as it stands.
+  if (model.settledLandingIntentRef.current === null && !takeTaskPageOpenWake('github')) {
+    model.settledLandingIntentRef.current = intent
+  }
   const userAct = userRefresh || model.settledLandingIntentRef.current !== intent
   return {
     intent,

@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { nextGitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
+import { armTaskPageOpenWake } from '@/lib/work-items/task-page-open-wake'
 import type { WorktreeNavHistoryViewEntry } from '@/store/slices/ui/workspace-navigation-history'
 
 // Replay via setActiveView: open*Page would mutate previousViewBefore* or duplicate history (navigateToIndex).
@@ -20,6 +21,10 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       automationsPageFocusTitleOnOpen: true
     })
     return
+  }
+  if (entry === 'tasks' || entry.kind === 'task-detail') {
+    // Back/Forward is the user's entry into Tasks (E9).
+    armTaskPageOpenWake(entry === 'tasks' ? 'any' : entry.source)
   }
   if (entry === 'tasks') {
     useAppStore.setState((state) => ({
