@@ -122,6 +122,8 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       return
     }
     let stale = false
+    // As GitHub Tasks: a Refresh, search or a one-repo open may start a stopped WSL distro; a fan-out never (E9).
+    const wake = userRefresh || eligibleRepos.length === 1 ? { wakeWslDistro: true } : {}
     // One answer per runtime and capability for this refresh, so N projects on one server probe it once.
     const capabilityChecks: GitLabCapabilityChecks = new Map()
     setGitlabLoading(true)
@@ -137,7 +139,8 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
                 state: 'opened',
                 assignee: isAssignedToMe ? '@me' : undefined,
                 limit: 50,
-                ...(gitlabQuery ? { query: gitlabQuery } : {})
+                ...(gitlabQuery ? { query: gitlabQuery } : {}),
+                ...wake
               })
               .then((result) => {
                 const typed = result as {
@@ -165,7 +168,8 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
                 ...(gitlabMRInvolvement ? { involvement: gitlabMRInvolvement } : {}),
                 page: 1,
                 perPage: 50,
-                ...(gitlabQuery ? { query: gitlabQuery } : {})
+                ...(gitlabQuery ? { query: gitlabQuery } : {}),
+                ...wake
               })
               .then((result) => {
                 const typed = result as {
@@ -277,8 +281,9 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     let stale = false
     setGitlabTodosLoading(true)
     const selector = gitLabTaskRepoSelector(primaryRepo)
+    // Todos read one repo's sign-in, like a one-repo Tasks open: a user act (E9).
     void gitLabApiFor(selector)
-      .todos(selector)
+      .todos({ ...selector, wakeWslDistro: true })
       .then((todos) => {
         if (!stale) {
           setGitlabTodos(todos as GitLabTodo[])
