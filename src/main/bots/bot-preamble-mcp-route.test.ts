@@ -31,16 +31,16 @@ function expectMcpRoute(): void {
     expect(signIn).not.toContain('signed out here')
 
     const woken = bullet(rules, 'Never comment, review or post there')
-    expect(woken).toContain(`\`${BOT_ORCA_CLI} slack\` or an MCP server: that would answer twice`)
+    expect(woken).toContain('a chat app command or an MCP server: that would answer twice')
     expect(woken).toContain('Labels, assignees, status and other edits there are fine')
 
     const elsewhere = bullet(rules, 'Anywhere else, do the work')
-    expect(elsewhere).toContain(`(\`${BOT_ORCA_CLI} slack\` is always you, the bot)`)
+    expect(elsewhere).toContain('(chat app commands always act as you, the bot)')
     expect(elsewhere).toContain(
       'comment or message you write with `gh` or an MCP server for someone other than your owner'
     )
     expect(elsewhere).toContain(`\`${BOT_ORCA_CLI} linear\` adds it itself`)
-    expect(elsewhere).toContain(`\`${BOT_ORCA_CLI} slack\` never gets it`)
+    expect(elsewhere).toContain('chat app commands never get it')
     expect(elsewhere).not.toContain('(Slack is always you')
   }
 }

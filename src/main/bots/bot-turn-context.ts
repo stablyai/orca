@@ -27,7 +27,9 @@ import {
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from './bot-turn-end-memory'
-import { readBotHomeFiles } from './bot-preamble'
+import type { BotAgent } from '../../shared/bot-types'
+import { botRulesBlock, readBotHomeFiles } from './bot-preamble'
+import type { ChatAppSource } from '../../shared/connectors/chat-app-registry'
 import { botTurnFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from './bot-memory-record'
@@ -65,7 +67,9 @@ export function createBotTurnContext(
   unansweredQuestionNote: BotTurnNoteRead = async () => null,
   /** Current metadata, so a rename also reaches an already-running chat. */
   currentBotName: (botId: string) => string | null = () => null,
-  turnEndWaitMs?: number
+  turnEndWaitMs?: number,
+  /** Current connected chat apps, so connection changes refresh an already-running chat on its next turn. */
+  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
@@ -90,9 +94,21 @@ export function createBotTurnContext(
     }
     return given.get(sessionId) ?? entry
   }
-  /** Orca's Tools and Rules, under the bot's current name, go first, where they outrank memory. */
+  /** Orca's Tools and Rules, under the bot's current name and connected chat apps, go first. */
   const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) => {
-    const known = { ...entry.orcaRules, name: currentBotName(entry.botId) ?? entry.orcaRules.name }
+    const nextChatApps =
+      currentBotChatApps && entry.orcaRules.agent
+        ? currentBotChatApps(entry.botId, entry.orcaRules.agent)
+        : null
+    const block =
+      nextChatApps !== null && entry.orcaRules.agent
+        ? botRulesBlock(entry.orcaRules.agent, nextChatApps)
+        : entry.orcaRules.block
+    const known = {
+      ...entry.orcaRules,
+      block,
+      name: currentBotName(entry.botId) ?? entry.orcaRules.name
+    }
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {

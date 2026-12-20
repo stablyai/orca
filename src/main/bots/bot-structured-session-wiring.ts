@@ -28,7 +28,7 @@ import { createBotOwnSkillsTurnSync } from './bot-own-skills-turn-sync'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { botFirstRun } from './bot-first-run'
 import { botOwnSkillFolders } from './bot-own-skills'
-import { botSessionInstructions } from './bot-session-instructions'
+import { botSessionInstructions, botTurnChatApps } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
@@ -90,6 +90,8 @@ export function botStructuredSessionWiring(
     clientName?: (installationId: string) => string | null
     /** Moves saved values an older Orca left behind out of reach; a launch waits for it. */
     scrubToolSecrets?: (bot: Bot, agent?: BotAgent) => Promise<void>
+    /** Connected iMessage bot id on this host, read synchronously from host state. */
+    imessageBotId?: () => string | null
   }
 ): Required<
   Pick<
@@ -163,7 +165,6 @@ export function botStructuredSessionWiring(
           const linked = await linkedSkillListing(projects, store.getRepos(), disabled)
           return linkedSkillsSection(linked, linked)
         }
-        // The running agent rereads the folder, so it is brought up to date before the names go.
         const linked = await linkedSkillProjects(
           { skillProjects: [...projects] },
           store.getRepos(),
@@ -175,29 +176,24 @@ export function botStructuredSessionWiring(
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null
+    (botId) => botById(botId)?.name ?? null,
+    undefined,
+    botTurnChatApps(botById, deps.imessageBotId)
   )
-  // The host's bots at install move their saved values out now, not when each next launches.
-  deps.botsAtInstall?.forEach((bot) => {
-    void deps.scrubToolSecrets?.(bot).catch((error: unknown) => {
-      console.warn("[bots] moving a bot's saved tool values failed; its next launch retries", error)
-    })
-  })
-  /** The bot's linked-skills folder brought up to date; rejects when it can't be. */
+  const warnToolScrub = (error: unknown) =>
+    console.warn("[bots] moving a bot's saved tool values failed; its next launch retries", error)
+  deps.botsAtInstall?.forEach((bot) => void deps.scrubToolSecrets?.(bot).catch(warnToolScrub))
   const syncLinkedSkills = async (bot: Bot) => {
     const store = deps.store()
     const ids = mergeBotEffectiveSkillRepoIds(bot, store)
     const disabled = getBotProjectDisabledSkills(bot, store)
-    return {
-      linked: await linkedSkillProjects(
-        { ...bot, skillProjects: ids },
-        store.getRepos(),
-        botLinkedSkillsFolder(bot.id),
-        disabled
-      ),
-      ids,
+    const linked = await linkedSkillProjects(
+      { ...bot, skillProjects: ids },
+      store.getRepos(),
+      botLinkedSkillsFolder(bot.id),
       disabled
-    }
+    )
+    return { linked, ids, disabled }
   }
   const mentions = createBotSessionMentions({ botById, ...deps })
   return {
@@ -208,7 +204,9 @@ export function botStructuredSessionWiring(
         bot ? [bot] : [],
         { ...record, instructionsEachStart: eachStart },
         launchDirectory,
-        linkedSkills
+        linkedSkills,
+        undefined,
+        deps.imessageBotId?.() ?? null
       )
       return appendBotBoundProjectInstructions(base, bot, deps.store())
     },
@@ -288,7 +286,6 @@ export function botStructuredSessionWiring(
         }
         return linked
       } catch (error) {
-        // The chat starts without the folder; its turns list the skills instead.
         console.warn('[bots] linked project skills could not be prepared', bot.id, error)
         launchScans.delete(record.sessionId)
         liveSkills.delete(record.sessionId)

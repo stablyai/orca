@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { BOT_FIRST_RUN_RULES, buildBotPreamble } from '../../main/bots/bot-preamble'
+import { botConnectedChatApps } from '../../shared/connectors/chat-app-registry'
 import { parseClaude, parseCodex } from './bot-orchestration-eval-agent-stream'
 import { isBotCreatedKickoff } from '../../shared/bot-created-kickoff'
 import type { ConnectorVerdict } from '../bot-automation-eval/bot-automation-eval-connector'
@@ -166,7 +167,8 @@ export async function runBotThread(input: {
       name: botName,
       agent: input.agent,
       soul: input.soul ?? null,
-      memory: input.memory ?? null
+      memory: input.memory ?? null,
+      chatApps: state.bots[0] ? botConnectedChatApps(state.bots[0]) : []
     })
     // As in the app: the rules ride each turn until the owner's first turn has run.
     let inFirstRun = input.firstRun === true

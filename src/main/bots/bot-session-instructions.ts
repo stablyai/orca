@@ -1,6 +1,11 @@
 // A bot session's launch instructions, recorded in its turn context as what its agent was given.
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '../../shared/bot-types'
+import {
+  botConnectedChatApps,
+  type BotChatAppLinks,
+  type ChatAppSource
+} from '../../shared/connectors/chat-app-registry'
 import { botRulesBlock, botSessionPreamble } from './bot-preamble'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import type { BotTurnContext } from './bot-turn-context'
@@ -30,16 +35,29 @@ type BotSessionLaunch = Pick<
   instructionsEachStart: boolean
 }
 
+/** Resolves a bot's live connected chat apps for turn-level rules updates. */
+export function botTurnChatApps(
+  botById: (botId: string) => BotChatAppLinks | undefined,
+  imessageBotId?: () => string | null
+): (botId: string) => readonly ChatAppSource[] | null {
+  return (botId) => {
+    const bot = botById(botId)
+    return bot ? botConnectedChatApps(bot, { imessageBotId: imessageBotId?.() ?? null }) : null
+  }
+}
+
 /** A bot session's preamble, read from the folder it runs in, recorded as what its agent has. */
 export async function botSessionInstructions(
   context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
   bots: readonly (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
-    Partial<Pick<Bot, 'skillProjects'>>)[],
+    Partial<Pick<Bot, 'skillProjects'>> &
+    BotChatAppLinks)[],
   record: BotSessionLaunch,
   launchDirectory: string,
   /** How to use its linked projects' skills; a resumed agent gets it on its next turn. */
   linkedSkills: string | null = null,
-  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem
+  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
+  imessageBotId?: string | null
 ): Promise<string | null> {
   let neverLinked = false
   const preamble = await botSessionPreamble(
@@ -48,10 +66,11 @@ export async function botSessionInstructions(
       sessionId: record.sessionId,
       workspaceId: record.location.workspaceId,
       launchDirectory,
-      provider: record.provider
+      provider: record.provider,
+      imessageBotId
     },
     fs,
-    (bot, files, agent) => {
+    (bot, files, agent, chatApps) => {
       // Unlinking leaves an empty list, so a bot without one never had linked skills to replace.
       neverLinked = bot.skillProjects === undefined
       context.launched(
@@ -61,7 +80,8 @@ export async function botSessionInstructions(
         files,
         startsFresh(record),
         {
-          block: botRulesBlock(agent),
+          agent,
+          block: botRulesBlock(agent, chatApps),
           name: bot.name,
           delivered: rulesDelivered(record),
           recorded: record.instructionsKey ?? null,

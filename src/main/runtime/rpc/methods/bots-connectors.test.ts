@@ -8,6 +8,7 @@ import { hostNeedsConnector } from '../../../connector-cloud/connector-connectio
 import type { ConnectorMachine } from '../../../connector-cloud/connector-machine'
 import type { RpcContext } from '../core'
 import { BOT_CONNECTORS_METHOD } from './bots-connectors'
+import { registerLocalChatActions } from '../../../local-connectors/chat-actions'
 
 vi.mock('node:os', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -125,5 +126,81 @@ describe('orca bot connectors', () => {
     expect(await gitHubLine(false)).toBe(
       "GitHub: `gh`, as your owner. Orca couldn't read gh's sign-in on this computer; `gh auth status` shows it."
     )
+  })
+
+  it('merges local chat apps and workspaces even when Orca Cloud is signed out', async () => {
+    const unregister = registerLocalChatActions({
+      source: 'lark',
+      places: async () => [{ source: 'lark', ref: 'lark:cli_1:workspace', label: 'Acme Corp' }],
+      capabilities: async () => ({
+        source: 'lark',
+        command: 'lark',
+        label: 'Feishu / Lark',
+        available: true,
+        verbs: {
+          find: { status: 'yes' },
+          read: { status: 'partial', reason: 'group read needs permission' },
+          post: { status: 'yes' }
+        }
+      }),
+      act: async () => ({ ok: true, result: {} })
+    })
+    onTestFinished(unregister)
+
+    const bot = {
+      id: 'b-local',
+      name: 'Scout',
+      folderWorkspaceId: 'ada',
+      slack: null,
+      linear: null,
+      github: null,
+      larkApps: [{ appId: 'cli_1', region: 'feishu' as const, tenantName: 'Acme Corp' }]
+    }
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-bot-connectors-local-'))
+    onTestFinished(() => rmSync(userDataPath, { recursive: true, force: true }))
+    const machine = {
+      wantsConnection: () => false,
+      onHelloInputsChanged: () => {},
+      seam: () => null
+    }
+    const cloud = new ConnectorCloud({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no seam, no network calls.
+      machine: machine as unknown as ConnectorMachine,
+      userDataPath,
+      origin: 'https://example.test',
+      account: () => null,
+      isFenced: () => false,
+      mintFor: () => {
+        throw new Error('Should not mint when signed out')
+      }
+    })
+    cloud.connect()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these runtime fields are read.
+    const context = {
+      caller: { kind: 'desktop' },
+      runtime: {
+        bots: { assertEnabled: () => {}, enabled: () => true, list: () => [bot] },
+        getConnectorCloud: () => cloud,
+        lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+        linearStatus: async () => ({ connected: false }),
+        servesWithoutWindow: () => false,
+        imessageHost: {
+          ownerPlace: async () => ({
+            source: 'imessage' as const,
+            externalId: 'imessage:gen_1',
+            label: 'Owner DM',
+            lastUsedAt: 0
+          })
+        }
+      }
+    } as unknown as RpcContext
+
+    const view = await BOT_CONNECTORS_METHOD.handler({ callerSessionId: 'chat-1' }, context)
+    const text = formatBotConnectors(view)
+    expect(text).toContain('Feishu / Lark: `orca lark`, as Scout. Connected.')
+    expect(text).toContain('Actions: find, read, post · read: group read needs permission')
+    expect(text).toContain('iMessage: `orca bot post --to owner`, as your owner. Signed in.')
+    expect(text).toContain('lark:cli_1:workspace  lark: Acme Corp')
+    expect(text).toContain('imessage:gen_1:workspace  imessage: Owner DM')
   })
 })
