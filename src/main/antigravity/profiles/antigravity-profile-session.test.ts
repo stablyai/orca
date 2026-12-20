@@ -129,7 +129,7 @@ it('copies an old conversation for chat, fork and terminal without changing the 
   expect(await resume(a.profileDir, 'different')).toBe(false)
   expect(await resume(a.profileDir, 'old')).toBe(true)
   expect(await read(a.appDataDir, db)).toBe('external')
-  expect(await fs.readdir(external, { recursive: true })).toEqual(before)
+  expect((await fs.readdir(external, { recursive: true })).sort()).toEqual(before.sort())
   expect(await read(external, db)).toBe('external')
   expect(await read(external, log)).toBe('original')
   expect(await fs.readdir(external)).not.toContain('installation_id')
