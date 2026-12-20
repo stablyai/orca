@@ -1,4 +1,12 @@
-import { recheckProviderDescendants } from '../../provider-process/provider-process-teardown'
+import { captureDescendantSnapshot } from '../../pty/process-retirement/pty-descendant-termination'
+import {
+  snapshotWindowsProcessTree,
+  verifyWindowsProcessTreeGone
+} from '../../windows/windows-process-tree-identity'
+import {
+  providerDescendantsGone,
+  recheckProviderDescendants
+} from '../../provider-process/provider-process-teardown'
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
 import type { StructuredAgentResolutionOperation } from '../agent-launch/structured-agent-command-resolution'
 import type { AgentModelCatalogProgress } from './agent-model-catalog-discovery'
@@ -9,6 +17,8 @@ import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from './agent-model-catalog-listin
 /** Half a picker's wait, since the process starts later than the wait a Retry follows. */
 const AGENT_MODEL_CATALOG_SLOW_LISTING_MS = AGENT_MODEL_CATALOG_PICKER_WAIT_MS / 2
 
+type VerifyTree = () => Promise<boolean>
+
 type Observation = {
   read: () => AgentModelCatalogSuccess
   known: (model: string) => boolean
@@ -16,7 +26,7 @@ type Observation = {
 
 /** The abort reason travels through composed signals, including the ACP launch gate. */
 export class AgentModelCatalogRestart extends AgentModelCatalogListingStoppedError {
-  private readonly pending = new Map<() => void, (() => Promise<boolean>) | null>()
+  private readonly pending = new Map<() => void, VerifyTree | null>()
 
   constructor(private readonly finished: () => void) {
     super('Model listing restart requested')
@@ -41,22 +51,30 @@ export class AgentModelCatalogRestart extends AgentModelCatalogListingStoppedErr
     }
   }
 
-  waitForExit(connection: AgentModelCatalogProbeConnection, closed: unknown): void {
+  async waitForExit(
+    connection: AgentModelCatalogProbeConnection,
+    closed: unknown,
+    verifyGraceful?: VerifyTree
+  ): Promise<void> {
     const result = connection.lastCloseResult ?? closed
     const evidence = result && typeof result === 'object' ? result : null
     const rootExited = evidence && 'root' in evidence && evidence.root === 'exited'
-    const treePending =
-      evidence && 'tree' in evidence && evidence.tree != null && evidence.tree !== 'exited'
-    if (rootExited && !treePending) {
+    const tree = evidence && 'tree' in evidence ? evidence.tree : undefined
+    const graceful =
+      tree === null && evidence && !('killDelivered' in evidence && evidence.killDelivered)
+        ? verifyGraceful
+        : undefined
+    if (rootExited && (tree === 'exited' || (await graceful?.()))) {
       return
     }
     const release = this.hold()
     const afterExit = () => {
       const proof = connection.lastCloseResult
-      if (!treePending || proof?.tree === 'exited') {
+      const verify = proof?.[recheckProviderDescendants] ?? graceful
+      if (tree === 'exited' || proof?.tree === 'exited') {
         release()
-      } else if (proof?.[recheckProviderDescendants]) {
-        this.pending.set(release, proof[recheckProviderDescendants])
+      } else if (verify) {
+        this.pending.set(release, verify)
       }
     }
     if (rootExited) {
@@ -78,22 +96,50 @@ export class AgentModelCatalogRestart extends AgentModelCatalogListingStoppedErr
 }
 
 export type AgentModelCatalogProbeConnection = {
+  readonly pid?: number
   readonly lastCloseResult?: ProviderProcessCloseResult | null
   onExit?(listener: () => void): void
   close(): Promise<unknown>
 }
 
+/** A graceful exit can reparent a listing's children before close gets a tree verdict. */
+async function beforeGracefulClose(
+  connection: AgentModelCatalogProbeConnection,
+  pid: number | undefined
+): Promise<VerifyTree | undefined> {
+  if (!pid || !connection.onExit) {
+    return
+  }
+  let exited = false
+  connection.onExit(() => {
+    exited = true
+  })
+  if (process.platform === 'win32') {
+    const tree = await snapshotWindowsProcessTree(pid)
+    return !exited && tree
+      ? async () => (await verifyWindowsProcessTreeGone(tree).catch(() => null)) === 'exited'
+      : undefined
+  }
+  const snapshot = await captureDescendantSnapshot(pid)
+  return !exited && snapshot?.root ? () => providerDescendantsGone(snapshot) : undefined
+}
+
 export async function closeCatalogProbe(
   connection: AgentModelCatalogProbeConnection,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  pid = connection.pid
 ): Promise<void> {
+  const reason: unknown = signal?.reason
+  const verify =
+    reason instanceof AgentModelCatalogRestart
+      ? await beforeGracefulClose(connection, pid).catch(() => undefined)
+      : undefined
   let closed: unknown
   try {
     closed = await connection.close()
   } finally {
-    const reason: unknown = signal?.reason
     if (reason instanceof AgentModelCatalogRestart) {
-      reason.waitForExit(connection, closed)
+      await reason.waitForExit(connection, closed, verify)
     }
   }
 }

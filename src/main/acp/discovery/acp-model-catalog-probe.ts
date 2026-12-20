@@ -143,7 +143,10 @@ export function createAcpModelCatalogProbe(
           }
           // Chats send this identity, and some servers list models only to clients they allowlist.
           const connectionOptions = { clientInfo: acpClientInfo(spec) }
-          const probeStarted = operation?.probeStarted
+          const probeStarted =
+            listing.kind === 'session' && listing.discardSession
+              ? undefined
+              : operation?.probeStarted
           const run = { label: spec.agent, signal: gate.signal, timeoutMs: null, probeStarted }
           // OMP records every model switch as account usage; starting on the picked model records none.
           const launchedModel =

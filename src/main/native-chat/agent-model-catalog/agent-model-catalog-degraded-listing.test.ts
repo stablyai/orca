@@ -152,7 +152,7 @@ it('a retry drops unpublished rows of the stopped probe and keeps both readers',
           () => true
         )
         return runAgentModelCatalogSession(
-          () => ({ close: async () => ({ root: 'exited', tree: null }) }),
+          () => ({ close: async () => ({ root: 'exited', tree: 'exited' }) }),
           async () => {
             started.resolve()
             return stopped.promise
@@ -182,7 +182,7 @@ it('a retry drops unpublished rows of the stopped probe and keeps both readers',
   }
 })
 
-it('does not replace a listing when its agent received a kill but never confirmed exit', async () => {
+it('does not replace a killed listing on root exit alone', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   try {
     const { store } = catalog()
@@ -223,7 +223,7 @@ it('does not replace a listing when its agent received a kill but never confirme
     store.relistScope('fp')
     expect(await read()).toBeNull()
     exited?.()
-    expect((await read())?.models.map((model) => model.id)).toContain('gemini-4-neon')
+    expect(await read()).toBeNull()
   } finally {
     vi.useRealTimers()
   }

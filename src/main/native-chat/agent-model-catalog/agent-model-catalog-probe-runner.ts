@@ -225,7 +225,7 @@ async function runAgentModelCatalogListingOnce(
     clearTimeout(timer)
     clearTimeout(partialTimer)
     options.signal?.removeEventListener('abort', onAbort)
-    await closeCatalogProbe(managed, options.signal)
+    await closeCatalogProbe(managed, options.signal, child.pid)
   }
 }
 

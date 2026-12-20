@@ -96,7 +96,7 @@ export function killProviderWriter(
 }
 
 /** After root exit require two fresh absences without ever signalling a retained PID. */
-async function descendantsGone(snapshot: DescendantSnapshot): Promise<boolean> {
+export async function providerDescendantsGone(snapshot: DescendantSnapshot): Promise<boolean> {
   const pids = new Set(snapshot.descendants.map((row) => row.pid))
   let boundary = Date.now()
   for (let i = 0; i < 2; i++) {
@@ -208,7 +208,7 @@ async function terminatePosixTree(
     return {
       tree: verdict,
       ...(killDelivered ? { killDelivered: true } : {}),
-      [recheckProviderDescendants]: () => descendantsGone(snapshot)
+      [recheckProviderDescendants]: () => providerDescendantsGone(snapshot)
     }
   }
   return killDelivered ? { tree: verdict, killDelivered: true } : verdict
