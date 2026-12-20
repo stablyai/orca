@@ -15,9 +15,17 @@ export async function centralOrg(central: Database): Promise<string> {
 }
 
 export async function requireSameSchema(local: Database, central: Database): Promise<void> {
-  if ((await local.schemaVersion()) !== (await central.schemaVersion())) {
-    throw new EngineError('update-required', 'Database versions differ; update Quibo')
+  const [mine, theirs] = [await local.schemaVersion(), await central.schemaVersion()]
+  if (mine === theirs) {
+    return
   }
+  // Why: a newer local copy means this computer updated first, and updating again cannot help.
+  throw new EngineError(
+    'update-required',
+    mine > theirs
+      ? 'The database owner needs to update first. Once their updated Quibo has started, restart this one'
+      : 'Database versions differ; update Quibo'
+  )
 }
 
 export async function linkedOrg(local: Queryable): Promise<string | undefined> {
