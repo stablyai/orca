@@ -58,6 +58,7 @@ export function readCodexThreadStates(query: CodexThreadStatesQuery): CodexThrea
       .flatMap((row) => (typeof row.id === 'string' ? [row.id] : []))
     return {
       ok: true,
+      dbPath: dbPaths[0].path,
       automation,
       archived,
       ...(query.appThreads ? { appThreads: readCodexAppThreads(db, columns) } : {})

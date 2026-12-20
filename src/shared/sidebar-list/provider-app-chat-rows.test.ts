@@ -45,4 +45,20 @@ describe('groupProviderAppChatsByRepo', () => {
     ])
     expect(new Set(entries.map((entry) => entry.repo))).toEqual(new Set([LOCAL]))
   })
+
+  it('skips hidden local copies and keeps WSL folder case while matching both WSL spellings', () => {
+    const hidden: Repo = { ...LOCAL, hiddenAt: 1 }
+    expect(groupProviderAppChatsByRepo([chat('a', null, 1)], [hidden, RUNTIME], 'local').size).toBe(
+      0
+    )
+
+    const wsl = (id: string, path: string): Repo => ({ ...LOCAL, id, path })
+    const repos = [
+      wsl('upper', '\\\\wsl.localhost\\Ubuntu\\home\\me\\Demo'),
+      wsl('lower', '\\\\wsl.localhost\\Ubuntu\\home\\me\\demo')
+    ]
+    const inWsl = { ...chat('w', null, 1), folder: '\\\\wsl$\\Ubuntu\\home\\me\\Demo' }
+    const grouped = groupProviderAppChatsByRepo([inWsl], repos, 'local')
+    expect([...grouped.keys()]).toEqual(['upper'])
+  })
 })

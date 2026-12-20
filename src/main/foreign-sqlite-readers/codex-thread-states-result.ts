@@ -21,6 +21,8 @@ export type CodexAppThreadRow = {
 
 export type CodexThreadStatesRead = {
   ok: boolean
+  /** The database the answer came from; a cache of earlier answers is only good for the same one. */
+  dbPath?: string
   /** `[threadId, isAutomation]` for the asked threads Codex has a row for. */
   automation: [string, boolean][]
   archived: string[]
@@ -34,6 +36,7 @@ export function codexThreadStatesUnreadable(): CodexThreadStatesRead {
 const resultSchema = lazyZodSchema(() =>
   z.object({
     ok: z.literal(true),
+    dbPath: z.string().optional(),
     automation: z.array(z.tuple([z.string(), z.boolean()])),
     archived: z.array(z.string()),
     appThreads: z

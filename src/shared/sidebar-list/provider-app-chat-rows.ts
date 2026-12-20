@@ -5,19 +5,15 @@ import {
   type ExecutionHostId
 } from '../execution-host/execution-host'
 import type { Repo } from '../repository/repo-types'
+import { normalizeRuntimePathForComparison } from '../file-access/cross-platform-path'
+import { isRepoHidden } from '../project/catalog/hidden-projects'
 import type { ProviderAppChatRow, Row } from './row-types'
 
-/** Sidebar slot for one app chat row: a single 28px line. */
-export const PROVIDER_APP_CHAT_ROW_HEIGHT = 28
+/** Sidebar slot for one app chat row: its 28px line plus the 6px gap the virtualizer adds to non-workspace rows. */
+export const PROVIDER_APP_CHAT_ROW_SLOT = 34
 
 /** `repo` is the local registration that owns the folder, which a header for the same id may not carry. */
 export type ProviderAppChatEntry = { chat: ProviderAppChat; depth: number; repo: Repo }
-
-/** A folder in one spelling for every OS: forward slashes, no trailing slash, case-folded on Windows. */
-function comparablePath(path: string): string {
-  const slashed = path.replace(/\\/g, '/').replace(/\/+$/, '')
-  return /^[a-z]:\//i.test(slashed) || path.includes('\\') ? slashed.toLowerCase() : slashed
-}
 
 /** Files each app chat under the local project at its exact folder, as the apps group them, in the app's order. */
 export function groupProviderAppChatsByRepo(
@@ -27,13 +23,17 @@ export function groupProviderAppChatsByRepo(
 ): Map<string, ProviderAppChatEntry[]> {
   const repoByPath = new Map<string, Repo>()
   for (const repo of repos) {
-    if (getRepoExecutionHostIdOrDefault(repo, defaultHostId) === LOCAL_EXECUTION_HOST_ID) {
-      repoByPath.set(comparablePath(repo.path), repo)
+    // A hidden local copy must not lend its chats to a visible same-id registration on another host.
+    if (
+      getRepoExecutionHostIdOrDefault(repo, defaultHostId) === LOCAL_EXECUTION_HOST_ID &&
+      !isRepoHidden(repo)
+    ) {
+      repoByPath.set(normalizeRuntimePathForComparison(repo.path), repo)
     }
   }
   const chatsByRepo = new Map<string, { repo: Repo; chats: ProviderAppChat[] }>()
   for (const chat of chats) {
-    const owner = repoByPath.get(comparablePath(chat.folder))
+    const owner = repoByPath.get(normalizeRuntimePathForComparison(chat.folder))
     if (owner) {
       const group = chatsByRepo.get(owner.id) ?? { repo: owner, chats: [] }
       group.chats.push(chat)

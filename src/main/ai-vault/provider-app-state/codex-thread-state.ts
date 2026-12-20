@@ -12,7 +12,8 @@ const SESSION_DIRS = new Set(['sessions', 'archived_sessions'])
 const AUTOMATION_CACHE_MAX_HOMES = 16
 
 // A thread's source never changes, so later reads ask the worker only for new ids and archived ones.
-const automationByHome = new Map<string, Map<string, boolean>>()
+type AutomationCache = { dbPath: string | undefined; automation: Map<string, boolean> }
+const automationByHome = new Map<string, AutomationCache>()
 
 /** The Codex home a rollout lives under, live or archived. */
 export function codexHomeOfRollout(rolloutPath: string): string | null {
@@ -50,14 +51,21 @@ export async function readCodexThreadStates(
   if (!location) {
     return states
   }
-  const automation = automationCacheFor(codexHome)
-  const read = await readInWorker({
+  const cache = automationCacheFor(codexHome)
+  let read = await readInWorker({
     ...location,
-    threadIds: threadIds.filter((id) => !automation.has(id))
+    threadIds: threadIds.filter((id) => !cache.automation.has(id))
   })
+  // sqlite_home or CODEX_SQLITE_HOME moved: earlier answers describe another database.
+  if (read.ok && cache.dbPath !== undefined && read.dbPath !== cache.dbPath) {
+    cache.automation.clear()
+    read = await readInWorker({ ...location, threadIds: [...threadIds] })
+  }
   if (!read.ok) {
     return states
   }
+  cache.dbPath = read.dbPath
+  const automation = cache.automation
   for (const [id, isAutomation] of read.automation) {
     automation.set(id, isAutomation)
   }
@@ -71,13 +79,13 @@ export async function readCodexThreadStates(
   return states
 }
 
-function automationCacheFor(codexHome: string): Map<string, boolean> {
+function automationCacheFor(codexHome: string): AutomationCache {
   let cache = automationByHome.get(codexHome)
   if (!cache) {
     if (automationByHome.size >= AUTOMATION_CACHE_MAX_HOMES) {
       automationByHome.clear()
     }
-    cache = new Map()
+    cache = { dbPath: undefined, automation: new Map() }
     automationByHome.set(codexHome, cache)
   }
   return cache

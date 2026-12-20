@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
 import { readClaudeDesktopSessionStates } from './claude-desktop-session-records'
 import { codexHomeOfRollout, readCodexThreadStates } from './codex-thread-state'
@@ -17,6 +17,7 @@ function tempDir(): string {
   return dir
 }
 afterEach(() => {
+  vi.unstubAllEnvs()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -48,6 +49,8 @@ describe('provider app session state', () => {
   })
 
   it('reads exec and archived threads from the one Codex state database, and unknown with two', async () => {
+    // A developer's own CODEX_SQLITE_HOME would point the reader away from the fixture.
+    vi.stubEnv('CODEX_SQLITE_HOME', '')
     const home = tempDir()
     const dbPath = join(home, 'state_5.sqlite')
     const db = new SyncDatabase(dbPath)
@@ -81,6 +84,17 @@ describe('provider app session state', () => {
     archive.close()
     expect((await readCodexThreadStates(home, ids, worker)).get('app')?.archived).toBe(true)
     expect(asked).toEqual([ids, ['gone']])
+    // CODEX_SQLITE_HOME now names another database: cached answers about the first one must not carry over.
+    const moved = tempDir()
+    const other = new SyncDatabase(join(moved, 'state_5.sqlite'))
+    other.exec('CREATE TABLE threads (id TEXT PRIMARY KEY, source TEXT, archived INTEGER)')
+    other.prepare('INSERT INTO threads VALUES (?, ?, ?)').run('app', 'exec', 0)
+    other.close()
+    vi.stubEnv('CODEX_SQLITE_HOME', moved)
+    expect(Object.fromEntries(await readCodexThreadStates(home, ids, worker))).toEqual({
+      app: { automation: true, archived: false }
+    })
+    vi.stubEnv('CODEX_SQLITE_HOME', '')
     // After a downgrade the older database may be the live one, so neither is trusted.
     writeFileSync(join(home, 'state_4.sqlite'), '')
     expect((await readCodexThreadStates(home, ids, worker)).size).toBe(0)
