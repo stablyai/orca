@@ -2,7 +2,10 @@ import type {
   AgentSessionPromptSuggestion,
   AgentSessionStatusSummary
 } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  agentSessionAccountHomesEqual,
+  type AgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -139,7 +142,7 @@ export function createPromptSuggestionFallbackController(deps: PromptSuggestionF
       return
     }
     const startProvider = record.provider
-    const startAccountHome = record.accountHome?.path ?? null
+    const startAccountHome = record.accountHome
     const token = bumpToken(sessionId)
     inFlightTurnBySession.set(sessionId, turnKey)
     const isStillValid = (): boolean => {
@@ -149,7 +152,7 @@ export function createPromptSuggestionFallbackController(deps: PromptSuggestionF
         nativeChatUsesPromptSuggestionFallback(deps.getSettings()) &&
         deps.isWanted(sessionId) &&
         currentRecord?.provider === startProvider &&
-        (currentRecord?.accountHome?.path ?? null) === startAccountHome
+        agentSessionAccountHomesEqual(currentRecord.accountHome, startAccountHome)
       )
     }
 
