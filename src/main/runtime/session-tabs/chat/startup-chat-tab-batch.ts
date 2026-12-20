@@ -39,7 +39,8 @@ export function filterRestorableStartupChatTabChanges(
     RuntimeStore,
     'getLoadValidRepoIds' | 'getRepos' | 'getRepo' | 'getFolderWorkspace' | 'getWorkspaceSession'
   > | null,
-  changes: ReadonlyMap<string, readonly ChatTabChange[]>
+  changes: ReadonlyMap<string, readonly ChatTabChange[]>,
+  onRejectedFolder?: (worktreeId: string) => void
 ): { worktreeId: string; changes: readonly ChatTabChange[] }[] {
   if (changes.size === 0) {
     return []
@@ -55,11 +56,14 @@ export function filterRestorableStartupChatTabChanges(
     const scope = parseWorkspaceKey(worktreeId)
     if (scope?.type === 'folder') {
       // A moved folder's chats outlive its row.
-      return (
+      const restorable =
         !store.getFolderWorkspace ||
         store.getFolderWorkspace(scope.folderWorkspaceId) !== undefined ||
         isRecordedWslMovedFolder(scope.folderWorkspaceId)
-      )
+      if (!restorable) {
+        onRejectedFolder?.(worktreeId)
+      }
+      return restorable
     }
     // Null: load purged no repo's layout, so no open can resurrect one.
     if (loadValidRepoIds === null || (!registeredRepoIds && !store.getRepo)) {
