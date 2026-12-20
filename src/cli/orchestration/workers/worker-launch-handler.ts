@@ -29,6 +29,7 @@ import {
 import { explainOlderRuntimeRunRequired } from '../recovery/older-runtime-run-binding'
 import { withResolvedNextCommands } from '../recovery/orchestration-mutation-recovery'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
+import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
 
@@ -39,7 +40,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     // it came from.
     const wakeNote = await readWorkerStartWakeNote(client)
     await refuseAgentServerRoute('worker-start', ctx)
-    const terminal = getPresentStringFlag(flags, 'terminal')
+    const terminalFlag = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
     if (model || effort) {
@@ -63,6 +64,14 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const parent = getPresentStringFlag(flags, 'parent')
     const item = getOptionalStringFlag(flags, 'item')
     const forQuestion = getOptionalStringFlag(flags, 'for')
+    const on = getPresentStringFlag(flags, 'on')
+    // With --on the terminal lives on that server, so this Orca's tabs cannot name it.
+    const terminal = terminalFlag
+      ? await resolveRecipientReference(client, terminalFlag, {
+          remote: Boolean(on),
+          flag: '--terminal'
+        })
+      : terminalFlag
     const params = {
       task,
       ...(spec ? { spec } : {}),
@@ -73,7 +82,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       ...(item ? { origin: `bot-item:${item}` } : {}),
       ...(forQuestion ? { forQuestion } : {}),
       // An empty --on/--worktree/--repo must fail: a dropped selector silently places the worker here.
-      on: getPresentStringFlag(flags, 'on'),
+      on,
       worktree: getPresentStringFlag(flags, 'worktree'),
       name: getOptionalStringFlag(flags, 'name'),
       repo: getPresentStringFlag(flags, 'repo'),

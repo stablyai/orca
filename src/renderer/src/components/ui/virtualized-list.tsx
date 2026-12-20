@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
+import { useRowMeasurements } from './use-row-measurements'
 
 // Small lists stay in natural flow; windowing pays off only at larger sizes.
 export const VIRTUALIZED_LIST_MIN_ROWS = 50
@@ -57,6 +58,76 @@ export function observeVirtualizedListScrollMargin(
   }
 }
 
+// The observer lives until scroller detach. Keep the rows out of its closure scope.
+function useScrollMargin(
+  containerRef: React.RefObject<HTMLDivElement | null>,
+  scrollElement: HTMLDivElement | null,
+  virtualize: boolean
+): number {
+  const [scrollMargin, setScrollMargin] = useState(0)
+  // Shared scrollers need this list’s offset; measure on attachment/layout shifts, never ordinary renders.
+  useLayoutEffect(() => {
+    if (!virtualize) {
+      return
+    }
+    const container = containerRef.current
+    if (!container || !scrollElement) {
+      return
+    }
+
+    const updateMargin = (): void => {
+      const nextMargin = measureVirtualizedListScrollMargin(container, scrollElement)
+      setScrollMargin((current) => (current === nextMargin ? current : nextMargin))
+    }
+
+    updateMargin()
+    return observeVirtualizedListScrollMargin(container, scrollElement, updateMargin)
+  }, [containerRef, scrollElement, virtualize])
+
+  return scrollMargin
+}
+
+// The virtualizer retains its first callbacks. Keep them outside the scope that holds the rows.
+function scrollOptions(scrollElement: HTMLDivElement | null) {
+  return {
+    getScrollElement: () => scrollElement,
+    // Threshold crossing first attaches the virtualizer. Preserve the scroller's position.
+    initialOffset: () => scrollElement?.scrollTop ?? 0
+  }
+}
+
+function useRowRange(activeIndex: number, stickyIndexes: readonly number[]) {
+  // Written by rangeExtractor during measurement, read by the same render's row loop.
+  const pinnedIndexRef = useRef(-1)
+  const rangeExtractor = useCallback(
+    (range: Parameters<typeof defaultRangeExtractor>[0]) => {
+      const indexes = defaultRangeExtractor(range)
+      const extra: number[] = []
+      if (activeIndex >= 0) {
+        extra.push(activeIndex)
+      }
+      let pinned = -1
+      for (const index of stickyIndexes) {
+        if (index > range.startIndex) {
+          break
+        }
+        pinned = index
+      }
+      pinnedIndexRef.current = pinned
+      if (pinned >= 0) {
+        extra.push(pinned)
+      }
+      if (extra.every((index) => indexes.includes(index))) {
+        return indexes
+      }
+      return [...new Set([...indexes, ...extra])].sort((a, b) => a - b)
+    },
+    [activeIndex, stickyIndexes]
+  )
+
+  return { rangeExtractor, pinnedIndexRef }
+}
+
 export function VirtualizedList<TRow>({
   rows,
   getRowKey,
@@ -98,7 +169,6 @@ export function VirtualizedList<TRow>({
   const containerRef = useRef<HTMLDivElement>(null)
   // The row last revealed, and in which scroller, so a list that reattaches reveals again.
   const revealedRef = useRef<{ key: string; scrollElement: HTMLDivElement } | null>(null)
-  const [scrollMargin, setScrollMargin] = useState(0)
   const virtualize = rows.length >= minimumRows
   const activeIndex = useMemo(
     () =>
@@ -117,76 +187,20 @@ export function VirtualizedList<TRow>({
     })
     return indexes
   }, [getRowKey, rows, stickyRowKeys])
-  // Written by rangeExtractor during measurement, read by the same render's row loop.
-  const pinnedIndexRef = useRef(-1)
-  const rangeExtractor = useCallback(
-    (range: Parameters<typeof defaultRangeExtractor>[0]) => {
-      const indexes = defaultRangeExtractor(range)
-      const extra: number[] = []
-      if (activeIndex >= 0) {
-        extra.push(activeIndex)
-      }
-      let pinned = -1
-      for (const index of stickyIndexes) {
-        if (index > range.startIndex) {
-          break
-        }
-        pinned = index
-      }
-      pinnedIndexRef.current = pinned
-      if (pinned >= 0) {
-        extra.push(pinned)
-      }
-      if (extra.every((index) => indexes.includes(index))) {
-        return indexes
-      }
-      return [...new Set([...indexes, ...extra])].sort((a, b) => a - b)
-    },
-    [activeIndex, stickyIndexes]
-  )
 
-  // Shared scrollers need this list’s offset; measure on attachment/layout shifts, never ordinary renders.
-  useLayoutEffect(() => {
-    if (!virtualize) {
-      return
-    }
-    const container = containerRef.current
-    if (!container || !scrollElement) {
-      return
-    }
-
-    const updateMargin = (): void => {
-      const nextMargin = measureVirtualizedListScrollMargin(container, scrollElement)
-      setScrollMargin((current) => (current === nextMargin ? current : nextMargin))
-    }
-
-    updateMargin()
-    return observeVirtualizedListScrollMargin(container, scrollElement, updateMargin)
-  }, [scrollElement, virtualize])
-
-  // TanStack rebuilds measurements when getItemKey changes, so tie it to the rows and height estimate.
-  const measurementOptions = useMemo(
-    () => ({
-      estimateSize: () => estimateRowHeightPx,
-      getItemKey: (index: number) => {
-        const row = rows[index]
-        return row === undefined ? index : getRowKey(row)
-      }
-    }),
-    [estimateRowHeightPx, getRowKey, rows]
-  )
+  const { rangeExtractor, pinnedIndexRef } = useRowRange(activeIndex, stickyIndexes)
+  const scrollMargin = useScrollMargin(containerRef, scrollElement, virtualize)
+  const measurementOptions = useRowMeasurements(rows, getRowKey, estimateRowHeightPx)
   const virtualizer = useVirtualizer({
     ...measurementOptions,
+    ...scrollOptions(scrollElement),
     count: rows.length,
-    // Why the null half: disabled nulls scrollOffset, so initialOffset() cannot latch 0 pre-attach.
+    // Disabled nulls scrollOffset, so initialOffset() cannot latch 0 pre-attach.
     enabled: virtualize && scrollElement !== null,
-    getScrollElement: () => scrollElement,
     overscan: VIRTUALIZED_LIST_OVERSCAN,
     rangeExtractor,
     scrollMargin,
     scrollPaddingStart: stickyIndexes.length > 0 ? stickyRowHeightPx : 0,
-    // Threshold crossing first attaches the virtualizer; preserve current scroll position instead of its initial zero.
-    initialOffset: () => scrollElement?.scrollTop ?? 0,
     useFlushSync: false
   })
 

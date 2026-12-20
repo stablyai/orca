@@ -167,11 +167,19 @@ export class ProfilePreferences {
     return (items ?? DEFAULT_STATUS_BAR_ITEMS).includes(item)
   }
 
+  getActivityBarPosition(): PersistedState['ui']['activityBarPosition'] {
+    return this[profilePreferencesContext].runtime.state.ui?.activityBarPosition
+  }
+
   getReleaseChannelOverride(): PersistedState['ui']['releaseChannelOverride'] {
     return this[profilePreferencesContext].runtime.state.ui?.releaseChannelOverride
   }
 
   getOnboardingProgress(): OnboardingProgress {
+    return this[profilePreferencesContext].runtime.state.ui ?? {}
+  }
+
+  getActivityMarkRecords(): Partial<PersistedState['ui']> {
     return this[profilePreferencesContext].runtime.state.ui ?? {}
   }
 
@@ -183,10 +191,8 @@ export class ProfilePreferences {
   }
 
   getUI(): PersistedState['ui'] {
-    return getPersistedUI(
-      this[profilePreferencesContext].runtime.state,
-      this[profilePreferencesContext].runtime.activeViewPreference.get()
-    )
+    const { state, activeViewPreference } = this[profilePreferencesContext].runtime
+    return getPersistedUI(state, activeViewPreference.get())
   }
 
   updateUI(updates: Partial<PersistedState['ui']>): void {
@@ -240,11 +246,8 @@ export class ProfilePreferences {
   }
 
   getChatUiLaunchTipVariant(): ChatUiLaunchTipVariant {
-    return chatUiLaunchTipVariant(
-      parseChatUiLaunchTipAudience(
-        this[profilePreferencesContext].runtime.state.chatUiLaunchTipAudience
-      )
-    )
+    const { state } = this[profilePreferencesContext].runtime
+    return chatUiLaunchTipVariant(parseChatUiLaunchTipAudience(state.chatUiLaunchTipAudience))
   }
 
   getGitHubCache(): PersistedState['githubCache'] {

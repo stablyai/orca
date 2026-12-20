@@ -161,6 +161,13 @@ jobs:
           path: ${{ steps.orcad-prebuild.outputs.cache-path }}
           key: ${{ steps.orcad-prebuild.outputs.cache-key }}
 
+      # Keep existing post-job cache saves eligible if the optional helper build fails on main.
+      - uses: ./.github/actions/desktop-rust-cache
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
+        if: matrix.os == 'windows-2022'
+        with:
+          warm: 'true'
+
   # Windows packaging and E2E restore these; PRs no longer save their own copies.
   warm-windows-electron:
     concurrency:
