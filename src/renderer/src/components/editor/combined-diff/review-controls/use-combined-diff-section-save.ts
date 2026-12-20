@@ -18,7 +18,7 @@ import { getDiskBaselineSignature } from '../../../../../../shared/file-write/di
 import { combinedDiffSectionSaveOperation } from '../load-sections/combined-diff-section-connection'
 import { writeEditorSave } from '../../save/queue/editor-save-disk-precondition'
 import { withEditorFileWriteLock } from '../../save/queue/editor-file-write-lock'
-import { editorPathHoldKey } from '../../autosave/editor-autosave-holds'
+import { editorPhysicalFileKey } from '../../model-lifetime/identity/editor-physical-file-key'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { confirmEditorUtf8Conversion } from '../../save/commands/editor-file-save-attempt'
 
@@ -94,7 +94,7 @@ export function useCombinedDiffSectionSave({
         const writer = combinedDiffSectionSaveOperation(file, section.path, operation)
         writer.assertCurrent()
         const writeResult = await withEditorFileWriteLock(
-          editorPathHoldKey(useAppStore.getState(), writer.file, absolutePath),
+          editorPhysicalFileKey(useAppStore.getState(), writer.file, absolutePath),
           () => {
             writer.assertCurrent()
             return writeEditorSave(

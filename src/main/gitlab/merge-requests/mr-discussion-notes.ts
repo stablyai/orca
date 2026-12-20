@@ -42,6 +42,8 @@ function flattenDiscussions(
   const out: MRComment[] = []
   for (const discussion of discussions) {
     const notes = discussion.notes ?? []
+    // GitLab also assigns discussion IDs to standalone comments that cannot be resolved.
+    const threadId = discussion.individual_note ? undefined : discussion.id
     for (const note of notes) {
       if (note.system === true) {
         continue
@@ -70,8 +72,8 @@ function flattenDiscussions(
         url: '',
         isBot: note.author?.state === 'bot',
         ...viewerAuthorship(note.author?.username, viewerUsername),
-        ...(discussion.id ? { threadId: discussion.id } : {}),
-        ...(note.resolvable === true ? { isResolved: note.resolved === true } : {}),
+        ...(threadId ? { threadId } : {}),
+        ...(threadId && note.resolvable === true ? { isResolved: note.resolved === true } : {}),
         ...(path ? { path } : {}),
         ...(hasNewRange
           ? { line: endLine, startLine }

@@ -1,4 +1,5 @@
 /** Extracts redacted tool, detail, reason, and wrap/clipping signals from an Antigravity prompt body. */
+import { isAntigravityComposerRule } from '../../../../shared/terminal/input/antigravity-composer'
 import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
@@ -6,13 +7,12 @@ import {
   replaceWrappedDispatchCapabilities
 } from '../../orchestration/terminal-authority/views/worker-terminal-redaction'
 
-// Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
-export const HORIZONTAL_RULE_RE = new RegExp(String.raw`^\u2500{8,}$`)
 const REASON_LINE_RE = /^Reason:\s*(.+)$/i
 const LEAD_IN_LINE_RE =
   /^(?:Requesting permission for:|Requested Permission(?:\s*\(Editable\))?:)$/i
 const OPENING_BODY_LINE_RE =
   /^(?:Requesting permission for:|Requested Permission(?:\s*\(Editable\))?:|(?:Edit|New file):\s+\S)/i
+// Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
 const TOOL_HEADER_SKIP_RE = new RegExp(String.raw`^[\u25CF\u25CB\u2514\u23BF>\u276F]`)
 
 const MAX_SCAN_LINES = 40
@@ -64,12 +64,12 @@ export function extractAntigravityPromptContext(
 } {
   const lastRuleIndex = rows
     .slice(0, questionIndex)
-    .findLastIndex((line) => HORIZONTAL_RULE_RE.test(line))
+    .findLastIndex((line) => isAntigravityComposerRule(line))
   // A requested command can print a rule of its own, hiding the lines above it from the summary.
   const openingIndex = rows.findIndex(
     (line, index) =>
       index < lastRuleIndex &&
-      HORIZONTAL_RULE_RE.test(line) &&
+      isAntigravityComposerRule(line) &&
       LEAD_IN_LINE_RE.test(rows[index + 1])
   )
   const ruleIndex = openingIndex !== -1 ? openingIndex : lastRuleIndex
@@ -79,7 +79,7 @@ export function extractAntigravityPromptContext(
     headerCandidate &&
     headerCandidate.length <= 40 &&
     !TOOL_HEADER_SKIP_RE.test(headerCandidate) &&
-    !HORIZONTAL_RULE_RE.test(headerCandidate)
+    !isAntigravityComposerRule(headerCandidate)
       ? headerCandidate
       : undefined
   // An embedded rule inside a clipped command cannot establish where the prompt began.

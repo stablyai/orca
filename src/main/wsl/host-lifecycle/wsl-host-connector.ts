@@ -186,6 +186,11 @@ export function createWslHostConnector(options: {
     readOrcadPublicKey: (distro) => readWslDistroOrcadPublicKey(transportFor(distro)),
     connect: (distro, { noBoot, ...connectOptions } = {}) => {
       const options = noBoot ? { ...connectOptions, requireRunning } : connectOptions
+      // Before the join below, which launches without liveness: every background launch is gated.
+      const held = options.background ? liveness.heldLaunchRefusal(distro) : null
+      if (held) {
+        return Promise.reject(held)
+      }
       const key = wslDistroHolderKey(distro)
       const pending = livenessConnects.get(key)
       // Why join: a second plain connect re-armed the liveness watch (an identity read and a watch
@@ -230,6 +235,7 @@ export function createWslHostConnector(options: {
       return connected
     },
     forgetPairingFailures: (environmentId) => pairingRecovery.repairs.forgetFailures(environmentId),
+    forgetLaunchRefusal: (distro) => liveness.forgetLaunchRefusal(distro),
     get: (distro) => manager.get(distro),
     isReachable: async (distro, environmentId) =>
       (await readyWhileRunning(distro, environmentId)) ||
