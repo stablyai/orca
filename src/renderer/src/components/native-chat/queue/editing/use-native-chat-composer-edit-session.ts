@@ -193,13 +193,21 @@ export function useNativeChatComposerEditSession({
 
   const dispatchPtyPickerCommand = useNativeChatPickerCommandDispatch(ptyCommandRouting)
   const dispatchPickerCommand = useCallback(
-    (command: Parameters<typeof dispatchPtyPickerCommand>[0]) =>
-      structuredTransport ? sendStructured(`/${command.name}`) : dispatchPtyPickerCommand(command),
+    (
+      command: Parameters<typeof dispatchPtyPickerCommand>[0],
+      options?: Parameters<typeof dispatchPtyPickerCommand>[1]
+    ) =>
+      structuredTransport
+        ? sendStructured(`/${command.name}`)
+        : dispatchPtyPickerCommand(command, options),
     [structuredTransport, sendStructured, dispatchPtyPickerCommand]
   )
-  // The mouse buttons dispatch the catalog's clear/compact exactly as Enter on a pick does.
+  // The mouse buttons dispatch the catalog's clear/compact exactly as Enter on a pick does, but must prove the terminal line empty first.
   const runConversationCommand = useCallback(
-    (name: string) => runNativeChatConversationCommand(agentCommands, name, dispatchPickerCommand),
+    (name: string) =>
+      runNativeChatConversationCommand(agentCommands, name, (command) =>
+        dispatchPickerCommand(command, { preserveTerminalInput: true })
+      ),
     [agentCommands, dispatchPickerCommand]
   )
   const conversationLabel = (name: string): string | undefined =>

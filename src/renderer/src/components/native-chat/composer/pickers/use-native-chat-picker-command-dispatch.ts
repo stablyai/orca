@@ -42,7 +42,11 @@ export function useNativeChatPickerCommandDispatch(args: {
   clearSkillOrigin: () => void
   clearImageAttachments: () => void
   setNotice: (notice: string | null) => void
-}): (command: Extract<NativeChatPickerItem, { kind: 'command' }>) => void {
+}): (
+  command: Extract<NativeChatPickerItem, { kind: 'command' }>,
+  /** Mouse-triggered (Clear/Compact buttons): refuse unless the terminal line is proven empty, at dispatch and again in the queued writer. Keyboard picks keep their existing route. */
+  options?: { preserveTerminalInput?: boolean }
+) => void {
   const {
     agent,
     disabled,
@@ -63,7 +67,7 @@ export function useNativeChatPickerCommandDispatch(args: {
     setNotice
   } = args
   return useCallback(
-    (command) => {
+    (command, dispatchOptions) => {
       const text = `/${command.name}`
       const target = resolveTarget()
       if (!target || disabled || isDispatchingSessionOption) {
@@ -86,8 +90,12 @@ export function useNativeChatPickerCommandDispatch(args: {
         setActiveSuggestion(0)
         return
       }
-      // The typed writer clears the line before typing; never spend unsent terminal text on it.
-      if (agent === 'codex' && readNativeChatInputLine(readTerminalDraft)) {
+      const preserveTerminalInput = dispatchOptions?.preserveTerminalInput === true
+      // The writers clear or type over the line; never spend unsent terminal text on them. Mouse actions must also prove the line empty (unreadable refuses); keyboard Codex keeps the readable-text guard.
+      const refuseUnsentTerminalInput = preserveTerminalInput
+        ? readNativeChatInputLine(readTerminalDraft) !== ''
+        : agent === 'codex' && !!readNativeChatInputLine(readTerminalDraft)
+      if (refuseUnsentTerminalInput) {
         setNotice(
           translate(
             'components.native-chat.composer.terminalInputUnsent',
@@ -96,10 +104,21 @@ export function useNativeChatPickerCommandDispatch(args: {
         )
         return
       }
+      const preserveOptions = preserveTerminalInput
+        ? {
+            clearInput: '',
+            readInputLine: readTerminalDraft,
+            requireEmptyInputLine: true
+          }
+        : undefined
       const delivery =
         agent === 'codex'
-          ? sendNativeChatTypedCommand(target.ptyId, text)
-          : sendNativeChatMessage(target.ptyId, text)
+          ? preserveOptions
+            ? sendNativeChatTypedCommand(target.ptyId, text, preserveOptions)
+            : sendNativeChatTypedCommand(target.ptyId, text)
+          : preserveOptions
+            ? sendNativeChatMessage(target.ptyId, text, preserveOptions)
+            : sendNativeChatMessage(target.ptyId, text)
       trackPendingSend(delivery)
       emitNativeChatPickerItemAccepted({ agent, itemKind: 'command' })
       // Match typed-command composer cleanup; stale attachments must not ride the next prompt.

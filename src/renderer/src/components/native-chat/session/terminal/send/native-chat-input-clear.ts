@@ -21,11 +21,17 @@ export type NativeChatSendOptions = {
   clearInput?: string | null
   /** The user's text on the agent's input line: '' when empty, null when unreadable. */
   readInputLine?: () => string | null | undefined
+  /** Mouse conversation actions: refuse without clearing or writing unless the line reads exactly empty when this queued write runs; cleanup must then not clear a line this send never proved empty. */
+  requireEmptyInputLine?: boolean
 }
 
 /** Clear a cancelled send's own body; the pre-send clear is sized for the old line, not the body. */
 export function clearUnsubmittedAgentInput(ptyId: string, options?: NativeChatSendOptions): void {
-  if (options?.clearInput === '' || options?.clearInput === null) {
+  if (
+    options?.requireEmptyInputLine ||
+    options?.clearInput === '' ||
+    options?.clearInput === null
+  ) {
     return
   }
   sendRuntimePtyInput(ptyId, AGENT_TUI_CLEAR_INPUT_MAX, 'driving', options?.owner)
@@ -45,6 +51,15 @@ export function clearThenWrite(
     options?.onWriteRejected?.()
     options?.onDeliverySettled?.(false)
     rejectClear()
+  }
+  // Re-read here, inside the queued write: input typed after dispatch must refuse, never be cleared or merged into.
+  if (options?.requireEmptyInputLine) {
+    if (readNativeChatInputLine(options.readInputLine) === '') {
+      writeBody()
+    } else {
+      refuse()
+    }
+    return
   }
   if (options?.clearInput === null) {
     refuse()

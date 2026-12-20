@@ -75,7 +75,7 @@ describe('useNativeChatPickerCommandDispatch terminal line guard', () => {
     ['an empty terminal line', () => ''],
     ['an unreadable terminal line', () => null],
     ['no terminal reader', undefined]
-  ])('types the Codex command with %s', (_label, readTerminalDraft) => {
+  ])('keyboard-types the Codex command with %s', (_label, readTerminalDraft) => {
     const { dispatch, setNotice } = dispatchFor('codex', readTerminalDraft)
 
     dispatch(clearItem)
@@ -84,12 +84,62 @@ describe('useNativeChatPickerCommandDispatch terminal line guard', () => {
     expect(setNotice).not.toHaveBeenCalledWith(expect.stringContaining('unsent input'))
   })
 
-  it('keeps the non-Codex message route when the terminal line holds text', () => {
+  it('keeps the keyboard non-Codex message route when the terminal line holds text', () => {
     const { dispatch } = dispatchFor('claude', () => 'unsent terminal draft')
 
     dispatch(clearItem)
 
     expect(runtimeSend.sendNativeChatTypedCommand).not.toHaveBeenCalled()
     expect(runtimeSend.sendNativeChatMessage).toHaveBeenCalledWith('pty-1', '/clear')
+  })
+
+  it.each([
+    ['readable unsent text', () => 'unsent terminal draft'],
+    ['whitespace-only terminal text', () => '   '],
+    ['an unreadable terminal line', () => null],
+    ['no terminal reader', undefined]
+  ] as const)('refuses the mouse command for %s on both PTY kinds', (_label, readTerminalDraft) => {
+    for (const agent of ['codex', 'claude'] as const) {
+      const { dispatch, setDraft, setNotice, trackPendingSend } = dispatchFor(
+        agent,
+        readTerminalDraft
+      )
+
+      dispatch(clearItem, { preserveTerminalInput: true })
+
+      expect(runtimeSend.sendNativeChatTypedCommand).not.toHaveBeenCalled()
+      expect(runtimeSend.sendNativeChatMessage).not.toHaveBeenCalled()
+      expect(trackPendingSend).not.toHaveBeenCalled()
+      expect(setDraft).not.toHaveBeenCalled()
+      expect(setNotice).toHaveBeenCalledWith(expect.stringContaining('unsent input'))
+    }
+  })
+
+  it('mouse-types the Codex command with the empty-line writer contract', () => {
+    const readTerminalDraft = (): string => ''
+    const { dispatch } = dispatchFor('codex', readTerminalDraft)
+
+    dispatch(clearItem, { preserveTerminalInput: true })
+
+    expect(runtimeSend.sendNativeChatMessage).not.toHaveBeenCalled()
+    expect(runtimeSend.sendNativeChatTypedCommand).toHaveBeenCalledWith('pty-1', '/clear', {
+      clearInput: '',
+      readInputLine: readTerminalDraft,
+      requireEmptyInputLine: true
+    })
+  })
+
+  it('mouse-sends the Claude command with the empty-line writer contract', () => {
+    const readTerminalDraft = (): string => ''
+    const { dispatch } = dispatchFor('claude', readTerminalDraft)
+
+    dispatch(clearItem, { preserveTerminalInput: true })
+
+    expect(runtimeSend.sendNativeChatTypedCommand).not.toHaveBeenCalled()
+    expect(runtimeSend.sendNativeChatMessage).toHaveBeenCalledWith('pty-1', '/clear', {
+      clearInput: '',
+      readInputLine: readTerminalDraft,
+      requireEmptyInputLine: true
+    })
   })
 })

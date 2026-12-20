@@ -135,7 +135,7 @@ export function sendNativeChatTypedCommand(
   ptyId: string,
   command: string,
   /** A seeded draft's clear, confirmed like a message send's; the command's own Ctrl+U reaches one line. */
-  options?: Pick<NativeChatSendOptions, 'clearInput' | 'readInputLine'>
+  options?: Pick<NativeChatSendOptions, 'clearInput' | 'readInputLine' | 'requireEmptyInputLine'>
 ): NativeChatSendHandle {
   const controller = new AbortController()
   return enqueueNativeChatPtySend(
@@ -144,7 +144,7 @@ export function sendNativeChatTypedCommand(
     ({ isCancelled, delay, markSubmitted }) => {
       const finish = (outcome: 'accepted' | 'rejected' | 'unknown'): void => {
         if (!isCancelled() && outcome !== 'accepted') {
-          clearUnsubmittedAgentInput(ptyId)
+          clearUnsubmittedAgentInput(ptyId, options)
         }
         markSubmitted(
           outcome === 'accepted'
@@ -168,7 +168,10 @@ export function sendNativeChatTypedCommand(
           }
         }).then(finish, () => finish('rejected'))
       }
-      if (options?.clearInput !== undefined && options.clearInput !== '') {
+      if (
+        options?.requireEmptyInputLine ||
+        (options?.clearInput !== undefined && options.clearInput !== '')
+      ) {
         clearThenWrite(
           ptyId,
           options,
@@ -184,7 +187,7 @@ export function sendNativeChatTypedCommand(
     {
       onCancelUnsubmitted: () => {
         controller.abort()
-        clearUnsubmittedAgentInput(ptyId)
+        clearUnsubmittedAgentInput(ptyId, options)
       }
     }
   )
