@@ -9,16 +9,30 @@ import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/
 import { isCodexMessageItemType } from '../items/codex-thread-item-identity'
 import type { KeptCodexTurn } from './codex-kept-turn-ordinals'
 
+type MessageReads = Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'>
+type ReportReadError = (threadId: string, error: unknown) => void
+
+export class KeptMessageOrderError extends Error {
+  override readonly name = 'KeptMessageOrderError'
+
+  constructor(
+    readonly threadId: string,
+    cause: unknown
+  ) {
+    super(
+      "Orca couldn't read this chat's saved messages to restore their order. Send again to reconnect.",
+      { cause }
+    )
+  }
+}
+
 /** The chat's saved row for one of its turns: its start and opener, as the live run wrote them. */
 export type SavedTurnTiming = (
   turnId: string
 ) => Promise<Omit<CodexKeptTurnState, 'id' | 'running'>>
 
 /** A saved turn row's start and opener; none when unread (its end then writes Codex's facts). */
-export function savedTurnTiming(
-  reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'>,
-  sessionId: string
-): SavedTurnTiming {
+export function savedTurnTiming(reads: MessageReads, sessionId: string): SavedTurnTiming {
   return async (turnId) => {
     const key = agentJournalItemKey(codexTurnLifecycleIdentity(sessionId, turnId))
     const turn = readAgentJournalTurn((await reads.itemBody(key).catch(() => null)) ?? undefined)
@@ -40,7 +54,8 @@ export function savedTurnTiming(
 export async function seedKeptTurns(
   translator: Pick<CodexJournalTranslator, 'seedTurnOrdinals' | 'seedRunningItems'>,
   turns: readonly KeptCodexTurn[],
-  reads?: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'>
+  reads?: MessageReads,
+  onError?: ReportReadError
 ): Promise<void> {
   for (const turn of turns) {
     const { threadId, turnId, items } = turn
@@ -54,9 +69,28 @@ export async function seedKeptTurns(
     const ids = messages.map((item) => item.id)
     const pending =
       reads && messages.some((item) => item.delivery === 'async')
-        ? await restoreMessageOrder(turn, messages, ids, reads)
+        ? await restoreMessageOrder(turn, messages, ids, reads, onError)
         : undefined
     translator.seedTurnOrdinals(threadId, turnId, ids, pending)
+  }
+}
+
+// A fresh point read can replace a failed reader. Guessing the order could overwrite an update.
+async function readOrderItem(
+  reads: MessageReads,
+  threadId: string,
+  key: string,
+  onError?: ReportReadError
+) {
+  try {
+    return await reads.itemBody(key)
+  } catch (error) {
+    onError?.(threadId, error)
+  }
+  try {
+    return await reads.itemBody(key)
+  } catch (cause) {
+    throw new KeptMessageOrderError(threadId, cause)
   }
 }
 
@@ -64,7 +98,8 @@ async function restoreMessageOrder(
   turn: KeptCodexTurn,
   messages: KeptCodexTurn['items'],
   ids: string[],
-  reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'>
+  reads: MessageReads,
+  onError?: ReportReadError
 ): Promise<number | undefined> {
   const { threadId, turnId } = turn
   // Codex lists updates by completion. Only move a reply past updates saved after its start.
@@ -79,7 +114,7 @@ async function restoreMessageOrder(
       let ordinal = index
       while (ordinal > firstUpdate) {
         const key = agentJournalItemKey({ provider: 'codex', threadId, turnId, ordinal })
-        const saved = await reads.itemBody(key)
+        const saved = await readOrderItem(reads, threadId, key, onError)
         if (
           saved?.kind !== 'message' ||
           saved.role !== 'assistant' ||

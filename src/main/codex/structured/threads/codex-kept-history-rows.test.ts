@@ -63,8 +63,16 @@ it('commits a split history page in order only if both halves still match discov
   ])
 })
 
-/** Reopens the kept agent on a shared server that reads `turns`; returns its translator. */
-async function reopenKept(c: Chat, turns: unknown[]) {
+/** Opens the saved turn through a shared-server rebuild or an interrupted relay. */
+async function reopenKept(
+  c: Chat,
+  turns: unknown[],
+  relay?: {
+    itemBody: Chat['journal']['reads']['itemBody']
+    keep: () => Promise<void>
+    onError: (threadId: string, error: unknown) => void
+  }
+) {
   const translator = createCodexJournalTranslator({
     sink: c.deferred.sink,
     sessionId: SESSION,
@@ -74,8 +82,7 @@ async function reopenKept(c: Chat, turns: unknown[]) {
     connection: {
       request: async () => ({ data: turns, nextCursor: null }),
       relay: {
-        reattached: false,
-        rebuilt: true,
+        ...(relay ? { reattached: true, keep: relay.keep } : { reattached: false, rebuilt: true }),
         ownServer: false,
         releaseOutput: () => {},
         endedWork: () => undefined,
@@ -85,11 +92,18 @@ async function reopenKept(c: Chat, turns: unknown[]) {
     translator,
     chatKey: SESSION,
     threadId: THREAD,
-    journal: c.journal,
+    journal: relay
+      ? { reads: { visitItems: c.journal.reads.visitItems, itemBody: relay.itemBody } }
+      : c.journal,
     timeoutMs: 5_000,
-    onError: (_threadId, error) => {
-      throw error
-    }
+    onError:
+      relay?.onError ??
+      ((_threadId, error) => {
+        throw error
+      })
+  }).catch((error: unknown) => {
+    translator.dispose()
+    throw error
   })
   const notify = (method: string, params: unknown) =>
     translator.handle({
@@ -243,6 +257,61 @@ it.each(['stream', 'renamed'])(
     expect(await c.texts()).toEqual(expected)
   }
 )
+
+it('keeps unread output on a persistent order read failure and recovers a transient failure in place', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  const turnId = 'turn-a'
+  const user = { type: 'userMessage', id: 'u', content: [] }
+  const answer = { type: 'agentMessage', id: 'reply', text: 'Answer' }
+  const note = { type: 'agentMessage', id: 'note', text: 'Update', delivery: 'async' }
+  const saved = await reopenKept(c, [{ id: turnId, status: 'inProgress', items: [user] }])
+  expect(saved.complete(turnId, answer).accepted).toBe(true)
+  expect(saved.complete(turnId, note).accepted).toBe(true)
+  expect((await c.deferred.drained()).ok).toBe(true)
+  saved.translator.dispose()
+  await c.reopen()
+
+  const turn = { id: turnId, status: 'completed', items: [user, note, answer] }
+  const failure = new Error('journal reader exited')
+  const errors: unknown[] = []
+  let kept = false
+  const open = (failures: number) => {
+    let remaining = failures
+    return reopenKept(c, [turn], {
+      keep: async () => {
+        kept = true
+      },
+      onError: (_, error) => errors.push(error),
+      itemBody: async (key) => {
+        if (key === `codex:${THREAD}:${turnId}:2` && remaining > 0) {
+          remaining--
+          throw failure
+        }
+        return c.journal.reads.itemBody(key)
+      }
+    })
+  }
+
+  await expect(open(2)).rejects.toMatchObject({
+    name: 'AgentSessionStartFailure',
+    retry: 'never',
+    cause: { code: 'attach-failed' },
+    fact: { kind: 'startFailed', neverReachedAgent: true, detail: { audience: 'person' } }
+  })
+  expect(kept).toBe(true)
+  expect(await c.texts()).toEqual(['assistant:Answer', 'assistant:Update'])
+
+  kept = false
+  errors.length = 0
+  const resumed = await open(1)
+  expect(errors).toContain(failure)
+  expect(kept).toBe(false)
+  expect(resumed.complete(turnId, { ...answer, text: 'Revised' }).accepted).toBe(true)
+  resumed.translator.flush()
+  expect((await c.deferred.drained()).ok).toBe(true)
+  resumed.translator.dispose()
+  expect(await c.texts()).toEqual(['assistant:Revised', 'assistant:Update'])
+})
 
 async function toolRows(c: Chat) {
   return (await readTestJournalItems(c.journal)).flatMap(({ body }) =>
