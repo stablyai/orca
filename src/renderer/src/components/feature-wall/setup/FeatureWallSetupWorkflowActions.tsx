@@ -1,6 +1,7 @@
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useRequiredField } from '@/components/ui/field-error'
 import { useCallback, useMemo, useState } from 'react'
-import { ArrowUpRight, Plus, Save, Settings } from 'lucide-react'
+import { ArrowUpRight, Check, Plus, Save, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -109,6 +110,8 @@ export function SetupScriptAction(): React.JSX.Element {
   const canConfigure = repo !== null
   const [setupScript, setSetupScript] = useState('pnpm install')
 
+  const { announce, message, clear, statusRegion } = useStatusAnnouncement(1800)
+  const [saving, setSaving] = useState(false)
   const scriptField = useRequiredField(setupScript)
   const [seededFromRepo, setSeededFromRepo] = useState<typeof repo | undefined>(undefined)
   if (seededFromRepo !== repo) {
@@ -146,9 +149,13 @@ export function SetupScriptAction(): React.JSX.Element {
         setup: setupScript.trim()
       }
     }
-    const updated = await updateRepo(repo.id, { hookSettings: nextHookSettings })
+    clear()
+    setSaving(true)
+    const updated = await updateRepo(repo.id, { hookSettings: nextHookSettings }).finally(() =>
+      setSaving(false)
+    )
     if (updated) {
-      toast.success(
+      announce(
         translate(
           'auto.components.feature.wall.FeatureWallSetupWorkflowActions.6299297dac',
           'Setup script saved'
@@ -162,7 +169,7 @@ export function SetupScriptAction(): React.JSX.Element {
         )
       )
     }
-  }, [repo, setupScript, updateRepo])
+  }, [announce, clear, repo, setupScript, updateRepo])
 
   // Why: disabled inputs with the prerequisite in fine print read as broken; lead with the fix.
   if (!canConfigure) {
@@ -185,7 +192,11 @@ export function SetupScriptAction(): React.JSX.Element {
         <Input
           {...scriptField.props}
           value={setupScript}
-          onChange={(event) => setSetupScript(event.target.value)}
+          disabled={saving}
+          onChange={(event) => {
+            clear()
+            setSetupScript(event.target.value)
+          }}
           placeholder={t(
             'auto.components.feature.wall.FeatureWallSetupWorkflowActions.5c5b65044e',
             'pnpm install'
@@ -200,15 +211,19 @@ export function SetupScriptAction(): React.JSX.Element {
           type="button"
           size="sm"
           className="gap-2"
+          disabled={saving}
           onClick={() => {
             if (scriptField.validate()) {
               void handleSaveSetupScript()
             }
           }}
         >
-          <Save className="size-3.5" />
-          {t('auto.components.feature.wall.FeatureWallSetupWorkflowActions.14327073cc', 'Save')}
+          {message ? <Check className="size-3.5" /> : <Save className="size-3.5" />}
+          {message
+            ? t('agentCliUpdate.saved', 'Saved')
+            : t('auto.components.feature.wall.FeatureWallSetupWorkflowActions.14327073cc', 'Save')}
         </Button>
+        {statusRegion}
         {scriptField.hint}
       </div>
       <Button

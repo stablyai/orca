@@ -361,6 +361,7 @@ jobs:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           ORCA_BUILD_COMMIT: ${{ inputs.ref }}
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          XZ_DEFAULTS: --threads=4 --block-size=64MiB
           # beforePack and afterPack fail the package when the template is absent.
           ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
           # Allow upload beyond publisher’s 2h release-age guard; slow mac notarization/Linux build can otherwise silently drop every asset.
@@ -414,6 +415,7 @@ jobs:
         env:
           ORCA_BUILD_COMMIT: ${{ inputs.ref }}
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          XZ_DEFAULTS: --threads=4 --block-size=64MiB
           ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
 
       - name: Validate staged Linux artifacts

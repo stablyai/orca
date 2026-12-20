@@ -2,6 +2,7 @@ import { parseLineColumn } from '../../file-links/file-link-location'
 import { isPositiveSafeInteger } from '../../validation/positive-safe-integer'
 import type { ParsedTerminalFileLink } from './terminal-links'
 import { withFileLabelLocation } from './terminal-file-link-file-label-location'
+import { withoutRspecExampleId } from './terminal-rspec-example-id'
 
 // Python `File "path", line 42`; PyYAML `in "path", line 12, column 5`; Ansible `in 'path': line 12, column 5`;
 // VCS `"path", 12:`;
@@ -161,9 +162,11 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
 // `path(l)func()`. The path scanner may keep `(line`, `(line-line` or pdb's `(line)func(` or `(line)func()-`, so
 // read from the paren and require the anchor these tools print.
 // Cadence Xcelium prints `(path,l|c):`.
+// Catch2 built with MSVC prints `path(l)` alone above each failing test, and Qt Test on Linux and macOS prints
+// `Loc: [path(l)]`; a line ending anchors them only after an extension, as `Photos(3)` can be a folder.
 const PAREN_LINE_SWALLOWED_REGEX = /\(\d+(?:-\d+)?(?:\)[A-Za-z_]\w*\((?:\)-?)?)?$/
 const PAREN_LINE_SUFFIX_REGEX =
-  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\)|(?=(?:[A-Za-z_]\w*|<\w+>)\(\)))|,(\d+)\|(\d+)\):/y
+  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\)|(?=(?:[A-Za-z_]\w*|<\w+>)\(\))|(?<=\.[A-Za-z][\w+]*\(\d+\))(?=\]?\s*$))|,(\d+)\|(\d+)\):/my
 
 function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
@@ -328,7 +331,8 @@ export function createTerminalLineSuffixReader(
 ): (link: ParsedTerminalFileLink) => ParsedTerminalFileLink {
   const lineEnd = readLineEndLocation(lineText)
   return (link) => {
-    let resolved = withOdinLocationSuffix(link, lineText)
+    let resolved = withoutRspecExampleId(link, lineText)
+    resolved = withOdinLocationSuffix(resolved, lineText)
     resolved = withLineBeforePath(resolved, lineText)
     resolved = withQuotedLineSuffix(resolved, lineText)
     resolved = withEnclosedLineSuffix(

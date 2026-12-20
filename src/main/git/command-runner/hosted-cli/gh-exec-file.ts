@@ -18,7 +18,7 @@ import {
   resolveHostGitHubCli
 } from './github-cli-host-fallback'
 import { execFileCaptureToTermination } from '../process-capture/exec-file-capture'
-import { withBridgeCliDistroSlot } from './bridge-cli-distro-gate'
+import { withWslCliDistroSlot } from './wsl-cli-distro-gate'
 import { withConfiguredProxyEnv } from '../../../network/configured-proxy-child-env'
 import { logHostedCliDeadlineKill } from './hosted-cli-deadline-log'
 import type { GitExecOptions } from '../git-exec-options'
@@ -200,7 +200,7 @@ export async function ghExecFileWithScopeAsync(
         await availability
       }
       const command = resolved
-      const { stdout, stderr } = await withBridgeCliDistroSlot(
+      const { stdout, stderr } = await withWslCliDistroSlot(
         command,
         { signal: options.signal, timeoutMs, urgent: !idempotent },
         (remainingMs) =>
