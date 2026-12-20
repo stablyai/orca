@@ -128,3 +128,7 @@ then holds a local synced copy.
   connects as the database owner first. Until then, a member's engine does not start: it logs that
   the database owner needs to update first, shows the same reason in the app for a minute, then
   exits so its service restarts it and tries again.
+
+## Back up and restore
+
+See [ENGINE-BACKUP-RESTORE.md](./ENGINE-BACKUP-RESTORE.md).

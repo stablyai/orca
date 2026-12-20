@@ -37,8 +37,11 @@ const terminalList = z.object({
     z.object({
       handle: z.string(),
       worktreeId: z.string(),
+      tabId: z.string().optional(),
+      leafId: z.string().optional(),
       connected: z.boolean(),
       exitCause: z.object({ kind: z.string() }).nullish(),
+      verdict: z.string().nullish(),
       lastOutputAt: z.number().nullish()
     })
   ),

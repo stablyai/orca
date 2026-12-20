@@ -21,7 +21,10 @@ export type ServiceEnv = Record<string, string>
 
 /** Refuses a file other users could read or swap, since it holds the DSNs and the token. */
 export function readEnvFile(file: string): ServiceEnv {
-  const stats = fs.lstatSync(file)
+  const stats = fs.lstatSync(file, { throwIfNoEntry: false })
+  if (!stats) {
+    throw new EngineError('not-found', `No env file at ${file}`)
+  }
   if (!stats.isFile()) {
     throw new EngineError('invalid', `${file} must be a regular file`)
   }
@@ -75,6 +78,9 @@ export function engineConfigFromEnv(
   env: ServiceEnv,
   defaultOrcaStateDir: string
 ): { config: EngineConfig; secretNames: string[] } {
+  if (!env[ENV_KEYS.dsn]) {
+    throw new EngineError('invalid', `env file: ${ENV_KEYS.dsn} is required`)
+  }
   const parsed = envSchema.safeParse(env)
   if (!parsed.success) {
     throw new EngineError('invalid', `env file: ${z.prettifyError(parsed.error)}`)

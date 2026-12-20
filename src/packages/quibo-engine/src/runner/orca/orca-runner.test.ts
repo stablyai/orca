@@ -31,7 +31,10 @@ const exec: Exec = async (program, args, cwd) => {
     'repo add': {},
     'worktree list': { worktrees: [] },
     'worktree create': { worktree },
-    'agent launch': { outcome: { kind: 'terminal', handle: 'h1' }, worktreeId: 'w1' },
+    'agent launch': {
+      outcome: { kind: 'terminal', handle: 'h1', paneKey: 't:l' },
+      worktreeId: 'w1'
+    },
     'terminal list': { terminals: terminal ? [terminal] : [], truncated: false },
     'terminal close': {},
     'worktree rm': {},
@@ -113,7 +116,19 @@ describe('orca runner', () => {
     }
     await expect(runner().start(request({ claimNumber: 2 }))).rejects.toThrow('cannot-tell')
     expect(ran('worktree rm')).toBe(false)
+    terminal = { handle: 'h1', worktreeId: 'w1', connected: false, verdict: 'unverifiable' }
+    expect(await runner().state(session)).toBe('cannot-tell')
+    terminal = { handle: 'h1', worktreeId: 'w1', connected: false, verdict: 'exited' }
+    expect(await runner().state(session)).toBe('dead')
     terminal = { handle: 'h1', worktreeId: 'w1', connected: false, exitCause: { kind: 'exited' } }
+    expect(await runner().state(session)).toBe('dead')
+  })
+
+  it('stops the agent whose handle an Orca restart reissued', async () => {
+    const session = await runner().start(request())
+    terminal = { handle: 'h2', worktreeId: 'w1', tabId: 't', leafId: 'l', connected: false }
+    await runner().stop(session)
+    expect(orcaCalls).toContainEqual(['terminal', 'close', '--terminal=h2', '--json'])
     expect(await runner().state(session)).toBe('dead')
   })
 
