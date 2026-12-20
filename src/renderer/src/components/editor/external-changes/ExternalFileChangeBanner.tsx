@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -162,18 +163,26 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
         return
       }
 
-      for (const tab of editorModelSiblingTabs(current, live)) {
-        notifyEditorFileCacheStale(tab.id, result.content)
+      // Commit the comparison text before an undo or queued save can see the new signature alone.
+      flushSync(() => {
+        for (const tab of editorModelSiblingTabs(current, live)) {
+          notifyEditorFileCacheStale(tab.id, result.content)
+        }
+      })
+      const latest = useAppStore.getState()
+      const view = currentTab()
+      if (!view) {
+        return
       }
       // Save checks for further frame input, applies transformations and rechecks the disk.
-      const holder = editorModelDraftHolder(current, live)
-      const draft = holder && current.editorDrafts[holder.id]
+      const holder = editorModelDraftHolder(latest, view)
+      const draft = holder && latest.editorDrafts[holder.id]
       if (
         draft === result.content &&
-        !hasEditorFrameFlush(current, live.id) &&
-        !hasPendingEditorSave(editorBufferIdOfView(current, live.id))
+        !hasEditorFrameFlush(latest, view.id) &&
+        !hasPendingEditorSave(editorBufferIdOfView(latest, view.id))
       ) {
-        current.markFileDirty(live.id, false)
+        latest.markFileDirty(view.id, false)
       }
     })
     .catch(() => {
