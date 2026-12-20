@@ -1,7 +1,15 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MobileBrowserPageInput, PageInputStep } from './use-mobile-browser-page-input-queue'
+import {
+  CLIPBOARD_TEXT_WRITE_MAX_BYTES,
+  isClipboardTextByteLengthOverLimit
+} from '../../../../src/shared/clipboard/clipboard-text'
+import {
+  useMobileBrowserPageInputQueue,
+  type MobileBrowserPageInput,
+  type PageInputStep
+} from './use-mobile-browser-page-input-queue'
 import { liveTypingSteps, useMobileBrowserLiveTyping } from './use-mobile-browser-live-typing'
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
@@ -163,5 +171,51 @@ describe('useMobileBrowserLiveTyping pasteText', () => {
     expect(delivered).toBe(false)
     expect(h.blur).toHaveBeenCalledTimes(1)
     expect(h.input().props.value).toBe('')
+  })
+
+  it('delivers composing text before a max-size ASCII paste as two bounded sendText calls with the real input queue', async () => {
+    const sent: string[] = []
+    const sendText = vi.fn(async (text: string) => {
+      sent.push(text)
+      return !isClipboardTextByteLengthOverLimit(text, CLIPBOARD_TEXT_WRITE_MAX_BYTES)
+    })
+    const sendKeypress = vi.fn(async () => true)
+    const mountedRef = { current: true }
+    const focus = vi.fn()
+    const blur = vi.fn()
+    let typing!: ReturnType<typeof useMobileBrowserLiveTyping>
+    function Harness() {
+      const pageInput = useMobileBrowserPageInputQueue({ sendText, sendKeypress, mountedRef })
+      typing = useMobileBrowserLiveTyping({
+        disabled: false,
+        getKeyboardHeight: () => 0,
+        reopenFocusedInputWhenKeyboardHidden: false,
+        pageInput
+      })
+      return createElement('TextInput', typing.inputProps)
+    }
+    act(() => {
+      tree = create(createElement(Harness), {
+        createNodeMock: () => ({ focus, blur })
+      })
+    })
+    const input = () => tree!.root.find((node) => node.type === 'TextInput')
+    act(() => {
+      input().props.onFocus()
+      input().props.onChange({ nativeEvent: { text: 'nihao', isComposing: true } })
+    })
+
+    const maxAsciiPaste = 'a'.repeat(CLIPBOARD_TEXT_WRITE_MAX_BYTES)
+    let delivered = false
+    await act(async () => {
+      delivered = await typing.pasteText(maxAsciiPaste)
+    })
+
+    expect(delivered).toBe(true)
+    expect(sent).toHaveLength(2)
+    expect(sent[0]).toBe('nihao')
+    expect(sent[1]).toBe(maxAsciiPaste)
+    expect(blur).not.toHaveBeenCalled()
+    expect(input().props.value).toBe('')
   })
 })

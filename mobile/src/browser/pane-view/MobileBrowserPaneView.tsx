@@ -140,8 +140,11 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     reopenFocusedInputWhenKeyboardHidden: reopensFocusedInputWhenKeyboardHidden(),
     pageInput
   })
-  const handlePaste = useMobileBrowserPaste({
+  const browserPaste = useMobileBrowserPaste({
     disabled: controlsDisabled,
+    destinationKey: `${tab.browserPageId}\u0000${tab.url}`,
+    loading: tab.loading,
+    onFocusMove: pageInput.onFocusMove,
     pasteText: typing.pasteText,
     onToast
   })
@@ -163,7 +166,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     goForward,
     proceedUnsafe: loadFailure?.proceedUnsafe ?? null,
     onToast,
-    onPaste: () => void handlePaste()
+    onPaste: () => void browserPaste.paste()
   })
   return (
     <View style={styles.root}>
@@ -300,8 +303,11 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
           bottomInset={bottomInset}
           keyboardLift={keyboardLift}
           hostPlatform={hostPlatform}
-          onKey={typing.pressKey}
-          onPaste={() => void handlePaste()}
+          onKey={(key) => {
+            browserPaste.invalidate()
+            typing.pressKey(key)
+          }}
+          onPaste={() => void browserPaste.paste()}
           onDone={typing.blur}
         />
       ) : null}

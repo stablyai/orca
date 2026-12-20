@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   CLIPBOARD_TEXT_WRITE_MAX_BYTES,
   isClipboardTextByteLengthOverLimitWithYield
@@ -6,12 +6,21 @@ import {
 import { translate } from '../../i18n/mobile-i18n'
 import { useClipboardReader, type ClipboardReader } from '../../platform/clipboard/clipboard'
 import { triggerError } from '../../platform/haptics/haptics'
+import type { MobileBrowserPageInput } from './use-mobile-browser-page-input-queue'
 
 type MobileBrowserPasteArgs = {
   disabled: boolean
+  destinationKey: string
+  loading?: boolean
+  onFocusMove?: MobileBrowserPageInput['onFocusMove']
   pasteText: (text: string) => Promise<boolean>
   onToast: (message: string, durationMs?: number) => void
   clipboard?: ClipboardReader
+}
+
+type MobileBrowserPasteResult = {
+  paste: () => Promise<void>
+  invalidate: () => void
 }
 
 function isReplyTooLargeError(error: unknown): boolean {
@@ -21,49 +30,93 @@ function isReplyTooLargeError(error: unknown): boolean {
 /** Reads the device clipboard only on explicit tap so iOS never raises an unsolicited paste prompt. */
 export function useMobileBrowserPaste({
   disabled,
+  destinationKey,
+  loading,
+  onFocusMove,
   pasteText,
   onToast,
   clipboard
-}: MobileBrowserPasteArgs): () => Promise<void> {
+}: MobileBrowserPasteArgs): MobileBrowserPasteResult {
   const defaultClipboard = useClipboardReader()
   const reader = clipboard ?? defaultClipboard
   const mountedRef = useRef(true)
   const disabledRef = useRef(disabled)
+  const prevDisabledRef = useRef(disabled)
   const pastingRef = useRef(false)
+  const destinationGenerationRef = useRef(0)
+  const destinationKeyRef = useRef(destinationKey)
+  const prevLoadingRef = useRef(loading ?? false)
+
+  const invalidate = useCallback(() => {
+    destinationGenerationRef.current += 1
+  }, [])
+
   useLayoutEffect(() => {
     disabledRef.current = disabled
+    if (disabled && !prevDisabledRef.current) {
+      destinationGenerationRef.current += 1
+    }
+    prevDisabledRef.current = disabled
   }, [disabled])
+
+  useLayoutEffect(() => {
+    if (destinationKeyRef.current !== destinationKey) {
+      destinationKeyRef.current = destinationKey
+      destinationGenerationRef.current += 1
+    }
+  }, [destinationKey])
+
+  useLayoutEffect(() => {
+    const isLoading = loading ?? false
+    if (!prevLoadingRef.current && isLoading) {
+      destinationGenerationRef.current += 1
+    }
+    prevLoadingRef.current = isLoading
+  }, [loading])
+
+  useEffect(() => {
+    if (!onFocusMove) {
+      return undefined
+    }
+    return onFocusMove(invalidate)
+  }, [invalidate, onFocusMove])
+
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
     }
   }, [])
-  return useCallback(async () => {
+
+  const paste = useCallback(async () => {
     if (disabledRef.current || pastingRef.current) {
       return
     }
     pastingRef.current = true
+    const generation = destinationGenerationRef.current
+    const isStale = () =>
+      !mountedRef.current || disabledRef.current || destinationGenerationRef.current !== generation
     try {
       let text: string
       try {
         text = await reader.readText()
       } catch (error) {
-        if (mountedRef.current) {
-          triggerError()
-          onToast(
-            isReplyTooLargeError(error)
-              ? translate('session.useTerminalPaste.pasteTooLarge', 'Paste is too large.')
-              : translate(
-                  'session.useTerminalPaste.clipboardReadFailed',
-                  "Couldn't read the clipboard"
-                ),
-            1500
-          )
+        if (isStale()) {
+          return
         }
+        triggerError()
+        onToast(
+          isReplyTooLargeError(error)
+            ? translate('session.useTerminalPaste.pasteTooLarge', 'Paste is too large.')
+            : translate(
+                'session.useTerminalPaste.clipboardReadFailed',
+                "Couldn't read the clipboard"
+              ),
+          1500
+        )
         return
       }
-      if (!mountedRef.current || disabledRef.current) {
+      if (isStale()) {
         return
       }
       if (text.length === 0) {
@@ -71,13 +124,13 @@ export function useMobileBrowserPaste({
         return
       }
       if (await isClipboardTextByteLengthOverLimitWithYield(text, CLIPBOARD_TEXT_WRITE_MAX_BYTES)) {
-        if (mountedRef.current && !disabledRef.current) {
+        if (!isStale()) {
           triggerError()
           onToast(translate('session.useTerminalPaste.pasteTooLarge', 'Paste is too large.'), 1500)
         }
         return
       }
-      if (!mountedRef.current || disabledRef.current) {
+      if (isStale()) {
         return
       }
       await pasteText(text)
@@ -85,4 +138,6 @@ export function useMobileBrowserPaste({
       pastingRef.current = false
     }
   }, [onToast, pasteText, reader])
+
+  return useMemo(() => ({ paste, invalidate }), [invalidate, paste])
 }

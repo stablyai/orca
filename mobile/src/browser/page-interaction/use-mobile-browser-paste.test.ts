@@ -36,18 +36,32 @@ describe('useMobileBrowserPaste', () => {
 
   function mountPaste(options: {
     disabled?: boolean
+    destinationKey?: string
+    loading?: boolean
     readText?: () => Promise<string>
     pasteText?: (text: string) => Promise<boolean>
   }) {
     let disabled = options.disabled ?? false
+    let destinationKey = options.destinationKey ?? 'page-1\u0000https://example.com'
+    let loading = options.loading ?? false
+    const focusListeners = new Set<() => void>()
+    const onFocusMove = (listener: () => void) => {
+      focusListeners.add(listener)
+      return () => {
+        focusListeners.delete(listener)
+      }
+    }
     const readText = vi.fn(options.readText ?? (async () => 'hello'))
     const pasteText = vi.fn(options.pasteText ?? (async () => true))
     const onToast = vi.fn<(message: string, durationMs?: number) => void>()
     const clipboard = createReader(readText)
-    let paste!: () => Promise<void>
+    let result!: { paste: () => Promise<void>; invalidate: () => void }
     const hook = hookMount(() => {
-      paste = useMobileBrowserPaste({
+      result = useMobileBrowserPaste({
         disabled,
+        destinationKey,
+        loading,
+        onFocusMove,
         pasteText,
         onToast,
         clipboard
@@ -63,10 +77,26 @@ describe('useMobileBrowserPaste', () => {
         disabled = next
         hook.update()
       },
+      setDestinationKey(next: string) {
+        destinationKey = next
+        hook.update()
+      },
+      setLoading(next: boolean) {
+        loading = next
+        hook.update()
+      },
+      fireFocusMove() {
+        for (const listener of focusListeners) {
+          listener()
+        }
+      },
       update: hook.update,
       unmount: hook.unmount,
       get paste() {
-        return paste
+        return result.paste
+      },
+      get invalidate() {
+        return result.invalidate
       }
     }
   }
@@ -197,5 +227,108 @@ describe('useMobileBrowserPaste', () => {
     })
     expect(h.pasteText).not.toHaveBeenCalled()
     expect(h.onToast).not.toHaveBeenCalled()
+  })
+
+  it('silently cancels deferred paste when destinationKey changes mid-read', async () => {
+    const pending = deferred<string>()
+    const h = mountPaste({ readText: () => pending.promise })
+    let task!: Promise<void>
+    await act(async () => {
+      task = h.paste()
+    })
+    h.setDestinationKey('page-2\u0000https://other.example')
+    await act(async () => {
+      pending.resolve('secret')
+      await task
+    })
+    expect(h.pasteText).not.toHaveBeenCalled()
+    expect(h.onToast).not.toHaveBeenCalled()
+    expect(triggerError).not.toHaveBeenCalled()
+  })
+
+  it('silently cancels deferred paste when onFocusMove fires mid-read', async () => {
+    const pending = deferred<string>()
+    const h = mountPaste({ readText: () => pending.promise })
+    let task!: Promise<void>
+    await act(async () => {
+      task = h.paste()
+    })
+    h.fireFocusMove()
+    await act(async () => {
+      pending.resolve('secret')
+      await task
+    })
+    expect(h.pasteText).not.toHaveBeenCalled()
+    expect(h.onToast).not.toHaveBeenCalled()
+    expect(triggerError).not.toHaveBeenCalled()
+  })
+
+  it('silently cancels deferred paste when loading transitions false -> true mid-read', async () => {
+    const pending = deferred<string>()
+    const h = mountPaste({ loading: false, readText: () => pending.promise })
+    let task!: Promise<void>
+    await act(async () => {
+      task = h.paste()
+    })
+    h.setLoading(true)
+    await act(async () => {
+      pending.resolve('secret')
+      await task
+    })
+    expect(h.pasteText).not.toHaveBeenCalled()
+    expect(h.onToast).not.toHaveBeenCalled()
+    expect(triggerError).not.toHaveBeenCalled()
+  })
+
+  it('allows deferred paste to finish when loading transitions true -> false mid-read', async () => {
+    const pending = deferred<string>()
+    const h = mountPaste({ loading: true, readText: () => pending.promise })
+    let task!: Promise<void>
+    await act(async () => {
+      task = h.paste()
+    })
+    h.setLoading(false)
+    await act(async () => {
+      pending.resolve('still-valid')
+      await task
+    })
+    expect(h.pasteText).toHaveBeenCalledTimes(1)
+    expect(h.pasteText).toHaveBeenCalledWith('still-valid')
+    expect(h.onToast).not.toHaveBeenCalled()
+    expect(triggerError).not.toHaveBeenCalled()
+  })
+
+  it('silently cancels deferred paste when invalidate is called mid-read', async () => {
+    const pending = deferred<string>()
+    const h = mountPaste({ readText: () => pending.promise })
+    let task!: Promise<void>
+    await act(async () => {
+      task = h.paste()
+    })
+    h.invalidate()
+    await act(async () => {
+      pending.resolve('secret')
+      await task
+    })
+    expect(h.pasteText).not.toHaveBeenCalled()
+    expect(h.onToast).not.toHaveBeenCalled()
+    expect(triggerError).not.toHaveBeenCalled()
+  })
+
+  it('emits zero error haptic and zero toast when disabled mid-read and readText rejects', async () => {
+    const pending = deferred<string>()
+    const h = mountPaste({ readText: () => pending.promise })
+    let task!: Promise<void>
+    await act(async () => {
+      task = h.paste()
+    })
+    h.setDisabled(true)
+    await act(async () => {
+      pending.reject(new Error('denied'))
+      await task
+    })
+    expect(h.pasteText).not.toHaveBeenCalled()
+    expect(h.onToast).not.toHaveBeenCalled()
+    expect(triggerError).not.toHaveBeenCalled()
   })
 })

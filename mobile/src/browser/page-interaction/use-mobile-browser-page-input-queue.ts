@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { CLIPBOARD_TEXT_WRITE_MAX_BYTES } from '../../../../src/shared/clipboard/clipboard-text'
 
 /** One thing the user does to the page: type text, press a key, or (any other command) tap. */
 export type PageInputStep = { text: string } | { key: string } | { run: () => Promise<unknown> }
@@ -84,8 +85,13 @@ export function useMobileBrowserPageInputQueue({
           }
         }
         const last = queue.steps.at(-1)
-        // Text typed while a send is in flight joins the next send.
-        if ('text' in step && last && 'text' in last) {
+        // Text typed while a send is in flight joins the next send, bounded to <= CLIPBOARD_TEXT_WRITE_MAX_BYTES.
+        if (
+          'text' in step &&
+          last &&
+          'text' in last &&
+          (last.text.length + step.text.length) * 3 <= CLIPBOARD_TEXT_WRITE_MAX_BYTES
+        ) {
           last.text += step.text
           const settleLast = last.settle
           return new Promise<boolean>((resolve) => {
