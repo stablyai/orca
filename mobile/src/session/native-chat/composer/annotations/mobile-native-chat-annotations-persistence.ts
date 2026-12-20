@@ -1,7 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import {
   CHAT_ANNOTATIONS_STORAGE_PREFIX,
-  PAGE_STORAGE_MAX_VALUE_CHARS,
   workspaceScopedKey
 } from '../../../../mobile-web-shell/page-storage/page-storage-keys'
 import { readPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
@@ -9,18 +7,28 @@ import {
   DEVICE_STORE_MAX_VALUE_LENGTH,
   encodeDeviceStoreValue
 } from '../../../../device-store/device-store-value-codec'
-import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
+import { mobileNativeChatAnnotationsDeviceKey } from '../../../../drafts/chat-annotation-key'
+import { restoreMobileAnnotations } from './mobile-native-chat-annotations'
+import {
+  clearedLegacy,
+  legacyBackend,
+  optimisticStorage,
+  readLegacySlotRaw,
+  tryClearLegacySlot,
+  type LegacySlotRead
+} from './mobile-native-chat-legacy-annotations'
 import {
   deviceStoreDraftBackend,
   durableDraftRow,
-  workspaceDraftRowKey,
+  draftTextHash,
   type DurableDraftRow,
   type DurableDraftRowBackend
 } from '../../../../drafts/durable-draft-rows'
 import {
   fitSavedAnnotations,
-  hasSavedAnnotationsLegacyClearPending,
-  isUnsupportedSavedAnnotationsVersion,
+  legacyAnnotationsState,
+  type LegacyAnnotationsState,
+  isSavedAnnotationsValue,
   parseSavedAnnotations,
   savedAnnotationsValue,
   type MobileNativeChatSavedTabAnnotations
@@ -28,7 +36,7 @@ import {
 
 export type MobileNativeChatAnnotationsSource = {
   saved: () => Map<string, MobileNativeChatSavedTabAnnotations>
-  restore: (scope: string, saved: MobileNativeChatSavedTabAnnotations) => void
+  restore: (scope: string, saved: MobileNativeChatSavedTabAnnotations, merge: boolean) => void
 }
 
 type Workspace = {
@@ -36,6 +44,7 @@ type Workspace = {
   worktreeId: string
   row: DurableDraftRow
   retainedTabs: ReadonlySet<string> | null
+  legacyUnread?: boolean
   closedTabs: Set<string>
 }
 
@@ -52,71 +61,7 @@ export function mobileNativeChatAnnotationsLegacyKey(hostId: string, worktreeId:
   return workspaceScopedKey(CHAT_ANNOTATIONS_STORAGE_PREFIX, hostId, worktreeId)
 }
 
-export function mobileNativeChatAnnotationsDeviceKey(hostId: string, worktreeId: string): string {
-  return workspaceDraftRowKey('chatAnnotations', { hostId, worktreeId }, 'v1')
-}
-
-const encodeLegacySlot = (value: unknown): string | null =>
-  value === null ? null : JSON.stringify(value)
-
-type LegacySlotRead =
-  | { readonly status: 'empty' }
-  | { readonly status: 'ok'; readonly tabs: Map<string, MobileNativeChatSavedTabAnnotations> }
-  | { readonly status: 'unsupported-version' }
-  | { readonly status: 'read-error' }
-
-async function readLegacySlotRaw(key: string): Promise<LegacySlotRead> {
-  let raw: string | null
-  try {
-    raw = await AsyncStorage.getItem(key)
-  } catch {
-    return { status: 'read-error' }
-  }
-  if (raw === null || raw === '') {
-    return { status: 'empty' }
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (isUnsupportedSavedAnnotationsVersion(parsed)) {
-      return { status: 'unsupported-version' }
-    }
-    return { status: 'ok', tabs: parseSavedAnnotations(parsed) }
-  } catch {
-    return { status: 'ok', tabs: new Map() }
-  }
-}
-
-function legacyBackend(key: string): DurableDraftRowBackend {
-  return {
-    read: async () => {
-      const read = await readLegacySlotRaw(key)
-      if (read.status === 'read-error' || read.status === 'unsupported-version') {
-        return { ok: false }
-      }
-      return {
-        ok: true,
-        value: savedAnnotationsValue(read.status === 'ok' ? read.tabs : new Map())
-      }
-    },
-    write: async (value) => {
-      const fitted = fitSavedAnnotations(
-        value,
-        encodeLegacySlot,
-        (encoded) => (encoded?.length ?? 0) <= PAGE_STORAGE_MAX_VALUE_CHARS
-      )
-      return (await persistMirroredReadBack(key, fitted)) === fitted
-    }
-  }
-}
-
-async function tryClearLegacySlot(key: string): Promise<boolean> {
-  try {
-    const readBack = await persistMirroredReadBack(key, null)
-    return readBack === null || readBack === ''
-  } catch {
-    return false
-  }
-}
+export { mobileNativeChatAnnotationsDeviceKey }
 
 function fitDeviceSavedAnnotations(value: unknown): unknown {
   return fitSavedAnnotations(
@@ -129,78 +74,110 @@ function fitDeviceSavedAnnotations(value: unknown): unknown {
 
 function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDraftRowBackend {
   const store = readPageDeviceStore()
-  if (!store?.available()) {
+  // A shell that only checks the paired host must never receive new annotation rows.
+  if (!store?.available() || !store.scopedAnnotations) {
     return legacyBackend(legacyKey)
   }
   const row = deviceStoreDraftBackend(store, workspace.row.key)
-  let legacyClearPending = false
+  let state: LegacyAnnotationsState | undefined
+
+  async function reconcile(value: unknown, legacy: LegacySlotRead, loading: boolean) {
+    const tabs = parseSavedAnnotations(value)
+    if (legacy.status === 'read-error' || legacy.status === 'unsupported-version') {
+      // Only tabs already known to the device may suppress a later import, even after a clear.
+      if (!state || 'legacyUnread' in state) {
+        state = {
+          legacyUnread: [
+            ...new Set([...(state?.legacyUnread ?? tabs.keys()), ...workspace.closedTabs])
+          ]
+        }
+      }
+      workspace.legacyUnread = 'legacyUnread' in state
+      const pending = savedAnnotationsValue(tabs, state)
+      if (!loading) {
+        await row.write(pending)
+      }
+      return { value: pending, clean: false }
+    }
+
+    if (legacy.status === 'empty') {
+      if (!optimisticStorage) {
+        state = undefined
+      }
+      workspace.legacyUnread = !!state && 'legacyUnread' in state
+      if (loading && (state || !legacyAnnotationsState(value))) {
+        return { value, clean: !state }
+      }
+      const target = fitDeviceSavedAnnotations(savedAnnotationsValue(tabs, state))
+      const written = await row.write(target)
+      return { value: target, clean: written && !state }
+    }
+
+    workspace.legacyUnread = false
+    // A legacy-only session can write a fresh batch while a previous removal is still pending.
+    const hash = draftTextHash(legacy.raw)
+    const migrated =
+      state && 'legacyClearPending' in state && (!state.legacyHash || state.legacyHash === hash)
+    if (!migrated) {
+      const excluded = new Set(
+        !state ? tabs.keys() : 'legacyUnread' in state ? state.legacyUnread : []
+      )
+      const missing = new Map([...legacy.tabs].filter(([id]) => !excluded.has(id)))
+      if (loading) {
+        for (const [id, saved] of missing) {
+          const current = tabs.get(id)
+          if (!current) {
+            tabs.set(id, saved)
+            continue
+          }
+          const sends = new Map(
+            [...(saved.inFlight ?? []), ...(current.inFlight ?? [])].map((send) => [send.id, send])
+          )
+          tabs.set(id, {
+            annotations: restoreMobileAnnotations(current.annotations, saved.annotations),
+            ...(sends.size ? { inFlight: [...sends.values()] } : {})
+          })
+        }
+      } else {
+        // Rehydrate live drafts too, so later saves in another tab cannot undo the import.
+        restore(workspace, savedAnnotationsValue(missing), true)
+      }
+    }
+    if (legacy.raw !== clearedLegacy || !state || 'legacyUnread' in state) {
+      state = { legacyClearPending: true, legacyHash: hash }
+    }
+    const current = loading ? tabs : parseSavedAnnotations(snapshot(workspace))
+    const pending = savedAnnotationsValue(current, state)
+    // A fitted (truncated) migration is not a replacement for the original.
+    if (!(await row.write(pending)) || !(await tryClearLegacySlot(legacyKey, legacy.raw))) {
+      return { value: pending, clean: false }
+    }
+    const clean = savedAnnotationsValue(current)
+    if (!(await row.write(clean))) {
+      return { value: pending, clean: false }
+    }
+    state = undefined
+    return { value: clean, clean: true }
+  }
+
   return {
     read: async () => {
       const [stored, legacy] = await Promise.all([row.read(), readLegacySlotRaw(legacyKey)])
-      if (!stored.ok || isUnsupportedSavedAnnotationsVersion(stored.value)) {
+      if (!stored.ok || (stored.value !== null && !isSavedAnnotationsValue(stored.value))) {
         return { ok: false }
       }
-      const storedTabs = parseSavedAnnotations(stored.value)
-      if (hasSavedAnnotationsLegacyClearPending(stored.value)) {
-        if (legacy.status === 'unsupported-version') {
-          return { ok: true, value: stored.value }
-        }
-        // Durable tombstone/flag means the device row is authoritative; never merge stale legacy back.
-        const legacyClean = legacy.status === 'empty' || (await tryClearLegacySlot(legacyKey))
-        if (legacyClean) {
-          const cleanValue = fitDeviceSavedAnnotations(savedAnnotationsValue(storedTabs))
-          if (await row.write(cleanValue)) {
-            legacyClearPending = false
-            return { ok: true, value: cleanValue }
-          }
-        }
-        legacyClearPending = true
-        return { ok: true, value: stored.value }
-      }
-      if (legacy.status === 'read-error') {
-        // Keep boot non-blocking, but mark legacy cleanup pending so clears cannot strand a stale legacy copy.
-        legacyClearPending = true
-        if (storedTabs.size === 0) {
-          return stored
-        }
-        return {
-          ok: true,
-          value: savedAnnotationsValue(storedTabs, { legacyClearPending: true })
-        }
-      }
-      if (legacy.status !== 'ok' || legacy.tabs.size === 0) {
-        return stored
-      }
-      const merged = new Map([...legacy.tabs, ...storedTabs])
-      const pendingValue = fitDeviceSavedAnnotations(
-        savedAnnotationsValue(merged, { legacyClearPending: true })
-      )
-      if (!(await row.write(pendingValue))) {
-        legacyClearPending = true
-        return { ok: true, value: pendingValue }
-      }
-      if (await tryClearLegacySlot(legacyKey)) {
-        const cleanValue = fitDeviceSavedAnnotations(savedAnnotationsValue(merged))
-        if (await row.write(cleanValue)) {
-          legacyClearPending = false
-          return { ok: true, value: cleanValue }
-        }
-      }
-      legacyClearPending = true
-      return { ok: true, value: pendingValue }
+      state = legacyAnnotationsState(stored.value)
+      const result = await reconcile(stored.value, legacy, true)
+      return { ok: true, value: result.value }
     },
     write: async (value) => {
-      if (legacyClearPending) {
-        legacyClearPending = !(await tryClearLegacySlot(legacyKey))
+      if (!state) {
+        return row.write(fitDeviceSavedAnnotations(value))
       }
-      const targetValue = legacyClearPending
-        ? savedAnnotationsValue(parseSavedAnnotations(value), { legacyClearPending: true })
-        : value
-      const written = await row.write(fitDeviceSavedAnnotations(targetValue))
-      if (!written) {
-        return false
-      }
-      return !legacyClearPending
+      const legacy = await readLegacySlotRaw(legacyKey)
+      const result = await reconcile(snapshot(workspace), legacy, false)
+      // DurableDraftRow remembers the pre-read snapshot only if it still matches what we wrote.
+      return result.clean && JSON.stringify(result.value) === JSON.stringify(value)
     }
   }
 }
@@ -234,15 +211,17 @@ function tabOf(scope: string): { workspace: Workspace; tabId: string } | null {
     : null
 }
 
-function restore(workspace: Workspace, value: unknown): void {
+function restore(workspace: Workspace, value: unknown, merge = false): void {
   for (const [tabId, saved] of parseSavedAnnotations(value)) {
     const live = workspace.retainedTabs?.has(tabId) ?? true
     if (live && !workspace.closedTabs.has(tabId)) {
-      source?.restore(`${workspace.hostId}\0${workspace.worktreeId}\0${tabId}`, saved)
+      source?.restore(`${workspace.hostId}\0${workspace.worktreeId}\0${tabId}`, saved, merge)
     }
   }
-  workspace.retainedTabs = null
-  workspace.closedTabs.clear()
+  if (!workspace.legacyUnread) {
+    workspace.retainedTabs = null
+    workspace.closedTabs.clear()
+  }
 }
 
 function snapshot(workspace: Workspace): unknown {
@@ -289,7 +268,7 @@ export function retainSavedMobileNativeChatAnnotations(
   tabIds: readonly string[]
 ): void {
   const workspace = workspaceFor(hostId, worktreeId)
-  if (workspace.row.state() === 'pending') {
+  if (workspace.row.state() === 'pending' || workspace.legacyUnread) {
     workspace.retainedTabs = new Set(tabIds)
   }
   workspace.row.save('immediate')
@@ -298,7 +277,7 @@ export function retainSavedMobileNativeChatAnnotations(
 export function closeSavedMobileNativeChatAnnotations(scope: string): void {
   const tab = tabOf(scope)
   if (tab) {
-    if (tab.workspace.row.state() === 'pending') {
+    if (tab.workspace.row.state() === 'pending' || tab.workspace.legacyUnread) {
       tab.workspace.closedTabs.add(tab.tabId)
     }
     tab.workspace.row.save('immediate')

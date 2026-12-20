@@ -51,21 +51,33 @@ function parseSavedInFlightAnnotations(value: unknown): MobileNativeChatSavedInF
   return parsed
 }
 
-export function isUnsupportedSavedAnnotationsVersion(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    typeof value.v === 'number' &&
-    Number.isFinite(value.v) &&
-    value.v > MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION
-  )
-}
-
-export function hasSavedAnnotationsLegacyClearPending(value: unknown): boolean {
+export function isSavedAnnotationsValue(
+  value: unknown
+): value is Record<string, unknown> & { tabs: Record<string, unknown> } {
   return (
     isRecord(value) &&
     value.v === MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION &&
-    value.legacyClearPending === true
+    isRecord(value.tabs)
   )
+}
+
+export type LegacyAnnotationsState =
+  | { legacyClearPending: true; legacyHash?: string }
+  | { legacyUnread: readonly string[] }
+
+export function legacyAnnotationsState(value: unknown): LegacyAnnotationsState | undefined {
+  if (!isRecord(value) || value.v !== MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION) {
+    return undefined
+  }
+  if (value.legacyClearPending === true) {
+    return {
+      legacyClearPending: true,
+      ...(typeof value.legacyHash === 'string' ? { legacyHash: value.legacyHash } : {})
+    }
+  }
+  return Array.isArray(value.legacyUnread)
+    ? { legacyUnread: value.legacyUnread.filter((id): id is string => typeof id === 'string') }
+    : undefined
 }
 
 export function isSavedTabAnnotationsKept(entry: MobileNativeChatSavedTabAnnotations): boolean {
@@ -76,11 +88,7 @@ export function parseSavedAnnotations(
   value: unknown
 ): Map<string, MobileNativeChatSavedTabAnnotations> {
   const saved = new Map<string, MobileNativeChatSavedTabAnnotations>()
-  if (
-    !isRecord(value) ||
-    value.v !== MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION ||
-    !isRecord(value.tabs)
-  ) {
+  if (!isSavedAnnotationsValue(value)) {
     return saved
   }
   for (const [tabId, entry] of Object.entries(value.tabs)) {
@@ -119,16 +127,15 @@ export function buildMobileNativeChatSavedTabAnnotations(input: {
 
 export function savedAnnotationsValue(
   tabs: ReadonlyMap<string, MobileNativeChatSavedTabAnnotations>,
-  options?: { readonly legacyClearPending?: boolean }
+  legacy?: LegacyAnnotationsState
 ): unknown {
-  const legacyClearPending = options?.legacyClearPending === true
-  if (tabs.size === 0 && !legacyClearPending) {
+  if (tabs.size === 0 && !legacy) {
     return null
   }
   return {
     v: MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION,
     tabs: Object.fromEntries(tabs),
-    ...(legacyClearPending ? { legacyClearPending: true } : {})
+    ...legacy
   }
 }
 
@@ -138,9 +145,7 @@ export function fitSavedAnnotations<Encoded>(
   encode: (value: unknown) => Encoded,
   fits: (encoded: Encoded) => boolean
 ): Encoded {
-  const options = hasSavedAnnotationsLegacyClearPending(value)
-    ? { legacyClearPending: true }
-    : undefined
+  const options = legacyAnnotationsState(value)
   const tabs = parseSavedAnnotations(value)
   const whole = encode(savedAnnotationsValue(tabs, options))
   if (tabs.size === 0 || fits(whole)) {

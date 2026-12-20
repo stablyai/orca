@@ -145,14 +145,11 @@ export function MobileWebShellScreen({
   useReportedHostAreaServing(ownsHostArea && state.kind !== 'checking')
   // One slot for the failed-update and route notices; the banner and the page's top inset read the same value.
   const [banner, dismissBanner] = useShellBanner(noticeSlot, UPDATE_NOTICE_MESSAGE, notice)
-  const noticeShown = banner !== null
+  const topCovered = banner !== null
   // Edge-to-edge disables adjustResize and zeroes WebView IME insets, so visualViewport never shrinks; publish native keyboard height to the page.
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
   const pageFold = usePageFoldDivision()
-  const pageInsets = pageSafeAreaInsets({
-    insets: pageFold.safeAreaInsets,
-    topCovered: noticeShown
-  })
+  const pageInsets = pageSafeAreaInsets({ insets: pageFold.safeAreaInsets, topCovered })
   const readySessionId = state.kind === 'ready' ? state.sessionId : null
   const keyRail = useShellKeyRail({ sessionId: readySessionId, overlay, routeGrants })
   const connectorReturn = useShellConnectorReturnOwner(!overlay, readySessionId)
@@ -173,6 +170,7 @@ export function MobileWebShellScreen({
   )
   const serveHostFile = useNativeHostFileVerbs(hostId, readySessionId)
   const serveImageAction = useNativeImageActions(readySessionId)
+  const storeScope = { hostId, pathname: route.pathname, ownsHostArea }
   // Read the shell's storage for this host.
   const serveNativeVerb = (verb: BridgeNativeVerb, params: unknown): Promise<unknown> =>
     verb === 'native.storage.read'
@@ -182,7 +180,7 @@ export function MobileWebShellScreen({
         : verb === 'native.image.act'
           ? serveImageAction(params)
           : verb === BRIDGE_STORE_VERB
-            ? serveDeviceStoreVerb(processDeviceStore(), hostId, params)
+            ? serveDeviceStoreVerb(processDeviceStore(), storeScope, params)
             : serveDeviceVerb(verb, params)
   // Both externalLink and cancelled navigation use this filtered opener. Report device-handler failure without throwing from a native frame callback; neither path has a reply.
   const openUrlForPage = (url: string) => {
@@ -395,7 +393,7 @@ export function MobileWebShellScreen({
       style={[
         styles.shellRoot,
         // The page pads system bars from init insets; a visible banner owns the status-bar strip.
-        { paddingTop: noticeShown ? insets.top : 0 },
+        { paddingTop: topCovered ? insets.top : 0 },
         overlay && { backgroundColor: 'transparent' }
       ]}
       testID="mobile-web-shell-ready"

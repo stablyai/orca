@@ -26,6 +26,7 @@ export type PageDeviceStoreWriteResult =
 // memory as they did before the store existed.
 export type PageDeviceStore = {
   readonly available: () => boolean
+  readonly scopedAnnotations?: boolean
   // A key the store can't hold reads as a miss.
   read(table: PageDeviceStoreTable, keys: readonly string[]): Promise<PageDeviceStoreRead>
   // A bad key or a value over the store's cap refuses the call before anything is written. A large call
@@ -139,6 +140,9 @@ export function createPageDeviceStore(
 
   return {
     available,
+    get scopedAnnotations() {
+      return client.getShellSession()?.scopedAnnotations === true
+    },
     // Up to 64 keys a call; keys past the shell's reply budget come back deferred and go out again.
     // A refusal or a dropped frame reads as unavailable: callers have one fallback, memory.
     async read(table, keys) {

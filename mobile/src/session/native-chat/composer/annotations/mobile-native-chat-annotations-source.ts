@@ -68,11 +68,13 @@ setMobileNativeChatAnnotationsSource({
     }
     return saved
   },
-  restore: (scope, saved) => {
+  restore: (scope, saved, merge) => {
     if (saved.inFlight?.length) {
       hydrateSavedMobileNativeChatInFlightAnnotations(scope, saved.inFlight)
     }
-    if (saved.annotations.length > 0) {
+    if (merge) {
+      restoreMobileNativeChatDraftAnnotations(scope, saved.annotations)
+    } else {
       restoreSavedMobileNativeChatDraftAnnotations(scope, saved.annotations)
     }
   }

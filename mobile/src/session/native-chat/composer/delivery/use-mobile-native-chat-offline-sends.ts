@@ -124,7 +124,7 @@ export function useMobileNativeChatOfflineQueue(args: {
       const waiting = readMobileNativeChatOfflineSends(scope).length > 0
       if (!scope || !(offline || waiting || drainingRef.current)) {
         const accepted = await send(text, intent)
-        if (accepted) {
+        if (accepted && !intent?.annotations) {
           recordTerminalInputHistory(text, 'chat')
         }
         return accepted
@@ -171,8 +171,10 @@ export function useMobileNativeChatOfflineQueue(args: {
         )
         setMobileNativeChatDraftText(scope, (current) => (current === submittedText ? '' : current))
       }
-      // A queued message is a sent one to the user, so the terminal's History offers it too.
-      recordTerminalInputHistory(text, 'chat')
+      // Terminal History is shared across workspaces. Keep annotated messages in their chat.
+      if (!intent?.annotations) {
+        recordTerminalInputHistory(text, 'chat')
+      }
       return true
     },
     [offline, readTargetSelection, scope, send]

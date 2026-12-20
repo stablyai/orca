@@ -112,6 +112,7 @@ export function createBridgeInitFrame(args: {
     host: args.host,
     // Copy storage too; held shell state must not be reachable through emitted frames.
     storage: { ...args.storage },
+    scopedAnnotations: true,
     // Omit empty additive fields to preserve previously recorded wire frames.
     ...(args.storageOversize === undefined || args.storageOversize.length === 0
       ? {}

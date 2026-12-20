@@ -16,6 +16,14 @@ import {
 
 import { loadMobileNativeChatDrafts } from '../drafts/mobile-native-chat-draft-persistence'
 import { sharedAgentChatInputLock } from '../../../../bots/shared-agents/shared-agent-chat-held'
+import {
+  clearTerminalInputHistory,
+  loadTerminalInputHistory
+} from '../../../../terminal/history/terminal-input-history'
+import {
+  composeAnnotatedMessageText,
+  createMobileNativeChatAnnotation
+} from '../annotations/mobile-native-chat-annotations'
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
   const { createInMemoryAsyncStorage } =
@@ -76,6 +84,27 @@ describe('useMobileNativeChatOfflineQueue', () => {
     pendingSend = null
     await loadMobileNativeChatDrafts('host', 'worktree')
   })
+
+  it.each([null, 'disconnected'] as const)(
+    'keeps annotated messages out of shared terminal history with lock %s',
+    async (lock) => {
+      await clearTerminalInputHistory()
+      await mount(lock, async () => true)
+      const items = [
+        createMobileNativeChatAnnotation({ quote: 'private reply', comment: 'private note' })!
+      ]
+      const composerText = 'my introduction'
+      await act(async () => {
+        await queue?.send(composeAnnotatedMessageText(composerText, items), {
+          annotations: { items, composerText }
+        })
+        await queue?.send('ordinary message')
+      })
+      expect((await loadTerminalInputHistory()).map((entry) => entry.text)).toEqual([
+        'ordinary message'
+      ])
+    }
+  )
 
   it('queues nothing for a shared agent whose host is away and holds nothing, and shows no composer', async () => {
     const send = vi.fn<Send>().mockResolvedValue(false)

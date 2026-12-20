@@ -272,6 +272,7 @@ const BridgeHostMessageSchema = z.union([
     hostStatus: salvagedOptional('hostStatus', z.looseObject({})).optional(),
     hostStatusComplete: salvagedOptional('hostStatusComplete', z.boolean()).optional(),
     storage: BridgeInitStorageSchema.optional(),
+    scopedAnnotations: salvagedOptional('scopedAnnotations', z.boolean()).optional(),
     refreshTerminalShortcuts: salvagedOptional('refreshTerminalShortcuts', z.boolean()).optional(),
     /**
      * The allowlisted keys the shell holds a value for that `storage` could not carry, because the

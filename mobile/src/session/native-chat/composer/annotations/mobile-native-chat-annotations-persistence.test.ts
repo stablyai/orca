@@ -64,6 +64,7 @@ function createInMemoryDeviceStore(): {
   }
   const store: PageDeviceStore = {
     available: () => true,
+    scopedAnnotations: true,
     read: async (table, keys) => ({
       status: 'ok',
       values: keys.map((key) => tables[table].get(key) ?? null)
@@ -94,7 +95,6 @@ async function bootFreshSessionModules(deviceStore: PageDeviceStore | null = nul
   const draftPersistence = await import('../drafts/mobile-native-chat-draft-persistence')
   const annotationsPersistence = await import('./mobile-native-chat-annotations-persistence')
   const draftAnnotations = await import('./mobile-native-chat-draft-annotations')
-  const savedDrafts = await import('../drafts/mobile-native-chat-saved-drafts')
   const inFlight = await import('../delivery/mobile-native-chat-in-flight-sends')
   const inFlightAnnotations = await import('./mobile-native-chat-in-flight-annotations')
   const offlineSends = await import('../delivery/mobile-native-chat-offline-sends')
@@ -106,7 +106,6 @@ async function bootFreshSessionModules(deviceStore: PageDeviceStore | null = nul
     draftPersistence,
     annotationsPersistence,
     draftAnnotations,
-    savedDrafts,
     inFlight,
     inFlightAnnotations,
     offlineSends,
@@ -156,29 +155,14 @@ const readNotes = (mods: SessionModules, scope: string) =>
 const addNote = (mods: SessionModules, scope: string, quote: string, comment: string, now = 100) =>
   mods.draftAnnotations.addMobileNativeChatDraftAnnotation(scope, { quote, comment, now })!
 
-async function seedLegacySlotAnnotation(
-  hostId: string,
-  worktreeId: string,
-  scope: string,
-  quote: string,
-  comment: string
-): Promise<{ legacyKey: string; deviceKey: string }> {
-  const legacyBoot = await bootAndLoad(null, hostId, worktreeId)
-  legacyBoot.draftAnnotations.addMobileNativeChatDraftAnnotation(scope, {
-    quote,
-    comment,
-    now: 100
-  })
-  await legacyBoot.draftPersistence.flushMobileNativeChatDraftSave(scope)
+async function seedLegacySlotAnnotation() {
+  const scope = 'h\0w\0a'
+  const first = await bootAndLoad(null, 'h', 'w')
+  addNote(first, scope, 'old', 'A')
+  await first.annotationsPersistence.flushMobileNativeChatAnnotationsSave(scope)
   return {
-    legacyKey: legacyBoot.annotationsPersistence.mobileNativeChatAnnotationsLegacyKey(
-      hostId,
-      worktreeId
-    ),
-    deviceKey: legacyBoot.annotationsPersistence.mobileNativeChatAnnotationsDeviceKey(
-      hostId,
-      worktreeId
-    )
+    legacyKey: first.annotationsPersistence.mobileNativeChatAnnotationsLegacyKey('h', 'w'),
+    deviceKey: first.annotationsPersistence.mobileNativeChatAnnotationsDeviceKey('h', 'w')
   }
 }
 
@@ -338,178 +322,215 @@ describe('isolated versioned annotation persistence (legacy & device store)', ()
     expect(tables.draft.has(annotationsDeviceKey)).toBe(false)
   })
 
-  it('retries legacy key cleanup after a stale read-back or rejected delete so cleared notes never resurrect on cold restart', async () => {
-    for (const faultMode of ['stale', 'reject'] as const) {
-      await memoryStorage.clear()
-      const { store, tables } = createInMemoryDeviceStore()
-      const hostId = `host-mig-${faultMode}`
-      const worktreeId = `wt-mig-${faultMode}`
-      const scope = `${hostId}\0${worktreeId}\0tab-1`
+  it('uses only the scoped legacy slot when an older store grants access across workspaces', async () => {
+    const { store, tables } = createInMemoryDeviceStore()
+    const scope = 'h\0w\0a'
+    const { legacyKey, deviceKey } = await seedLegacySlotAnnotation()
+    const first = await bootAndLoad({ ...store, scopedAnnotations: undefined }, 'h', 'w')
+    addNote(first, scope, 'new', 'B')
+    await first.annotationsPersistence.flushMobileNativeChatAnnotationsSave(scope)
+    expect(tables.draft.has(deviceKey)).toBe(false)
+    expect(backingMap.get(legacyKey)).toContain('new')
+    expect(readNotes(await bootAndLoad(store, 'h', 'w'), scope)).toMatchObject([
+      { comment: 'A' },
+      { comment: 'B' }
+    ])
+  })
 
-      // Seed legacy fallback slot first (no device store).
-      const { legacyKey, deviceKey } = await seedLegacySlotAnnotation(
-        hostId,
-        worktreeId,
-        scope,
-        'legacy quote',
-        'legacy comment'
-      )
-      expect(await memoryStorage.getItem(legacyKey)).not.toBeNull()
+  it.each([true, false])(
+    'recovers legacy-only tabs after a failed read (recovered before save: %s)',
+    async (recovered) => {
+      const { store } = createInMemoryDeviceStore()
+      const a = 'h\0w\0a'
+      const b = 'h\0w\0b'
+      const { legacyKey } = await seedLegacySlotAnnotation()
+      const original = backingMap.get(legacyKey)
+      storageFault.readMode = 'reject'
+      const first = await bootAndLoad(store, 'h', 'w')
+      if (recovered) {
+        storageFault.readMode = 'ok'
+      }
+      const added = addNote(first, b, 'new', 'B')
+      await first.annotationsPersistence.flushMobileNativeChatAnnotationsSave(b)
+      if (recovered) {
+        expect(readNotes(first, a)).toMatchObject([{ comment: 'A' }])
+        expect(backingMap.has(legacyKey)).toBe(false)
+      } else {
+        expect(backingMap.get(legacyKey)).toBe(original)
+      }
+      storageFault.readMode = 'ok'
+      const restarted = await bootAndLoad(store, 'h', 'w')
+      expect(readNotes(restarted, a)).toMatchObject([{ comment: 'A' }])
+      expect(readNotes(restarted, b)).toEqual([added])
+      expect(backingMap.has(legacyKey)).toBe(false)
+    }
+  )
 
-      // Switch to device store while legacy delete fails (stale read-back or reject).
-      storageFault.removeMode = faultMode
-      const migrated = await bootAndLoad(store, hostId, worktreeId)
-      expect(readNotes(migrated, scope)).toHaveLength(1)
-      expect(await memoryStorage.getItem(legacyKey)).not.toBeNull()
+  it.each([true, false])(
+    'merges same-tab additions during an unread migration (recovered: %s)',
+    async (recovered) => {
+      const { store } = createInMemoryDeviceStore()
+      const scope = 'h\0w\0a'
+      await seedLegacySlotAnnotation()
+      storageFault.readMode = 'reject'
+      const first = await bootAndLoad(store, 'h', 'w')
+      storageFault.readMode = recovered ? 'ok' : 'reject'
+      addNote(first, scope, 'new', 'B')
+      await first.annotationsPersistence.flushMobileNativeChatAnnotationsSave(scope)
+      storageFault.readMode = 'ok'
+      const second = await bootAndLoad(store, 'h', 'w')
+      expect(readNotes(second, scope).map((note) => note.comment)).toEqual(['A', 'B'])
+    }
+  )
 
-      // Storage recovers; clearing annotations retries deleting the stale legacy key too.
+  it('keeps the only durable copy through refused migration and save, then retries on restart', async () => {
+    const { store } = createInMemoryDeviceStore()
+    const a = 'h\0w\0a'
+    const b = 'h\0w\0b'
+    const { legacyKey } = await seedLegacySlotAnnotation()
+    const original = backingMap.get(legacyKey)
+    const refuse: PageDeviceStore['write'] = async () => ({ written: false, refusal: 'over-cap' })
+    const first = await bootAndLoad({ ...store, write: refuse }, 'h', 'w')
+    expect(readNotes(first, a)).toMatchObject([{ comment: 'A' }])
+    addNote(first, b, 'new', 'B')
+    await first.annotationsPersistence.flushMobileNativeChatAnnotationsSave(b)
+    expect(backingMap.get(legacyKey)).toBe(original)
+    const restarted = await bootAndLoad(store, 'h', 'w')
+    expect(readNotes(restarted, a)).toMatchObject([{ comment: 'A' }])
+    expect(backingMap.has(legacyKey)).toBe(false)
+  })
+
+  it.each([true, false])(
+    'does not erase an unread future version (previous migration: %s)',
+    async (pending) => {
+      const { store } = createInMemoryDeviceStore()
+      const a = 'h\0w\0a'
+      const { legacyKey } = await seedLegacySlotAnnotation()
+      if (pending) {
+        storageFault.removeMode = 'reject'
+        await bootAndLoad(store, 'h', 'w')
+      }
+      const future = JSON.stringify({ v: 2, tabs: { a: 'unknown' } })
+      backingMap.set(legacyKey, future)
       storageFault.removeMode = 'ok'
-      migrated.draftAnnotations.clearMobileNativeChatDraftAnnotations(scope)
-      await migrated.draftPersistence.flushMobileNativeChatDraftSave(scope)
-      expect(await memoryStorage.getItem(legacyKey)).toBeNull()
-      expect(tables.draft.has(deviceKey)).toBe(false)
+      storageFault.readMode = 'reject'
+      const first = await bootAndLoad(store, 'h', 'w')
+      expect(backingMap.get(legacyKey)).toBe(future)
+      storageFault.readMode = 'ok'
+      addNote(first, a, 'new', 'B')
+      await first.annotationsPersistence.flushMobileNativeChatAnnotationsSave(a)
+      await bootAndLoad(store, 'h', 'w')
+      expect(backingMap.get(legacyKey)).toBe(future)
+    }
+  )
 
-      // Cold restart confirms cleared legacy annotation does not resurrect.
-      const restarted = await bootAndLoad(store, hostId, worktreeId)
-      expect(readNotes(restarted, scope)).toEqual([])
+  it('keeps the device marker when the web page accepts cleanup but native storage drops it', async () => {
+    const { store, tables } = createInMemoryDeviceStore()
+    const scope = 'h\0w\0a'
+    const { legacyKey, deviceKey } = await seedLegacySlotAnnotation()
+    const page = await import('../../../../mobile-web-shell/bridge/page-storage/page-async-storage')
+    page.publishPageStorage(Object.fromEntries(backingMap), () => true, 'h', '/h/h/session/w')
+    vi.doMock('@react-native-async-storage/async-storage', () => ({ default: page.default }))
+    try {
+      const first = await bootAndLoad(store, 'h', 'w')
+      expect(readNotes(first, scope)).toHaveLength(1)
+      first.draftAnnotations.clearMobileNativeChatDraftAnnotations(scope)
+      await first.annotationsPersistence.flushMobileNativeChatAnnotationsSave(scope)
+      expect(await page.default.getItem(legacyKey)).toBeNull()
+      expect(backingMap.has(legacyKey)).toBe(true)
+      expect(decodeDeviceStoreValue(tables.draft.get(deviceKey)!)).toMatchObject({
+        tabs: {},
+        legacyClearPending: true
+      })
+      page.publishPageStorage(Object.fromEntries(backingMap), () => true, 'h', '/h/h/session/w')
+      expect(readNotes(await bootAndLoad(store, 'h', 'w'), scope)).toEqual([])
+    } finally {
+      vi.doMock('@react-native-async-storage/async-storage', () => ({ default: memoryStorage }))
     }
   })
 
-  it('persists a durable pending-legacy-clear marker across cold restart when clear fails to delete legacy', async () => {
-    for (const faultMode of ['stale', 'reject'] as const) {
-      await memoryStorage.clear()
+  it.each(['stale', 'reject'] as const)(
+    'does not resurrect a discarded note after %s removal, even on a legacy-only boot',
+    async (mode) => {
       const { store, tables } = createInMemoryDeviceStore()
-      const hostId = `host-durable-${faultMode}`
-      const worktreeId = `wt-durable-${faultMode}`
-      const scope = `${hostId}\0${worktreeId}\0tab-1`
-
-      // Seed legacy fallback slot first (no device store).
-      const { legacyKey, deviceKey } = await seedLegacySlotAnnotation(
-        hostId,
-        worktreeId,
-        scope,
-        'stale legacy quote',
-        'stale legacy comment'
-      )
-      expect(backingMap.has(legacyKey)).toBe(true)
-
-      // Boot 1: migrate to device store while legacy delete fails.
-      storageFault.removeMode = faultMode
-      const migrated = await bootAndLoad(store, hostId, worktreeId)
+      const scope = 'h\0w\0a'
+      const { legacyKey, deviceKey } = await seedLegacySlotAnnotation()
+      storageFault.removeMode = mode
+      const migrated = await bootAndLoad(store, 'h', 'w')
       expect(readNotes(migrated, scope)).toHaveLength(1)
-      expect(backingMap.has(legacyKey)).toBe(true)
-
-      // User clears all annotations while legacy deletion STILL fails.
       migrated.draftAnnotations.clearMobileNativeChatDraftAnnotations(scope)
-      await migrated.draftPersistence.flushMobileNativeChatDraftSave(scope)
-      expect(backingMap.has(legacyKey)).toBe(true)
-      expect(tables.draft.has(deviceKey)).toBe(true)
-      expect(decodeDeviceStoreValue(tables.draft.get(deviceKey)!)).toEqual({
+      await migrated.annotationsPersistence.flushMobileNativeChatAnnotationsSave(scope)
+      expect(backingMap.get(legacyKey)).toEqual('{"v":1,"tabs":{}}')
+      expect(decodeDeviceStoreValue(tables.draft.get(deviceKey)!)).toMatchObject({
         v: 1,
         tabs: {},
         legacyClearPending: true
       })
-
-      // Boot 2: cold restart while legacy deletion STILL fails -> 0 annotations resurrected.
-      const coldStillFailing = await bootAndLoad(store, hostId, worktreeId)
-      expect(readNotes(coldStillFailing, scope)).toEqual([])
-      expect(backingMap.has(legacyKey)).toBe(true)
+      expect(readNotes(await bootAndLoad(null, 'h', 'w'), scope)).toEqual([])
+      const stillFailing = await bootAndLoad(store, 'h', 'w')
+      expect(readNotes(stillFailing, scope)).toEqual([])
       expect(tables.draft.has(deviceKey)).toBe(true)
-
-      // Boot 3: legacy deletion recovers -> removes legacy slot AND deletes the empty device row.
       storageFault.removeMode = 'ok'
-      const coldRecovered = await bootAndLoad(store, hostId, worktreeId)
-      expect(readNotes(coldRecovered, scope)).toEqual([])
+      await stillFailing.annotationsPersistence.flushMobileNativeChatAnnotationsSave(scope)
       expect(backingMap.has(legacyKey)).toBe(false)
       expect(tables.draft.has(deviceKey)).toBe(false)
+      expect(readNotes(await bootAndLoad(store, 'h', 'w'), scope)).toEqual([])
     }
-  })
+  )
 
-  it('keeps legacy cleanup pending when legacy read throws on boot so cleared annotations never resurrect', async () => {
-    for (const clearFault of ['ok', 'reject'] as const) {
-      await memoryStorage.clear()
+  it.each([true, false])(
+    'restores only the missing tab, never the cleared device tab (read recovered: %s)',
+    async (recovered) => {
       const { store, tables } = createInMemoryDeviceStore()
-      const hostId = `host-read-err-${clearFault}`
-      const worktreeId = `wt-read-err-${clearFault}`
-      const scope = `${hostId}\0${worktreeId}\0tab-1`
-
-      // Seed device row cleanly (no legacyClearPending flag) AND copy the same annotation into legacy.
-      const seedDevice = await bootAndLoad(store, hostId, worktreeId)
-      const note = addNote(seedDevice, scope, 'duplicated quote', 'duplicated comment')
-      await seedDevice.draftPersistence.flushMobileNativeChatDraftSave(scope)
-      const legacyKey = seedDevice.annotationsPersistence.mobileNativeChatAnnotationsLegacyKey(
-        hostId,
-        worktreeId
-      )
-      const deviceKey = seedDevice.annotationsPersistence.mobileNativeChatAnnotationsDeviceKey(
-        hostId,
-        worktreeId
-      )
-      backingMap.set(
-        legacyKey,
-        JSON.stringify({ v: 1, tabs: { 'tab-1': { annotations: [note] } } })
-      )
-      expect(tables.draft.has(deviceKey)).toBe(true)
-
-      // Boot 2: legacy read throws while device store read succeeds -> boot stays non-blocking and loads device copy.
+      const a = 'h\0w\0a'
+      const b = 'h\0w\0b'
+      const seed = await bootAndLoad(store, 'h', 'w')
+      const note = addNote(seed, a, 'duplicated', 'A')
+      await seed.annotationsPersistence.flushMobileNativeChatAnnotationsSave(a)
+      const legacyKey = seed.annotationsPersistence.mobileNativeChatAnnotationsLegacyKey('h', 'w')
+      const deviceKey = seed.annotationsPersistence.mobileNativeChatAnnotationsDeviceKey('h', 'w')
+      const raw = JSON.stringify({
+        v: 1,
+        tabs: {
+          a: { annotations: [note] },
+          b: { annotations: [{ ...note, id: 'other', comment: 'B' }] }
+        }
+      })
+      backingMap.set(legacyKey, raw)
       storageFault.readMode = 'reject'
-      const boot2 = await bootFreshSessionModules(store)
-      expect(await boot2.draftPersistence.loadMobileNativeChatDrafts(hostId, worktreeId)).toBe(true)
-      expect(readNotes(boot2, scope)).toEqual([note])
-
-      // User clears annotations under either recovered or still-failing legacy deletion.
-      storageFault.readMode = clearFault === 'ok' ? 'ok' : 'reject'
-      storageFault.removeMode = clearFault
-      boot2.draftAnnotations.clearMobileNativeChatDraftAnnotations(scope)
-      await boot2.draftPersistence.flushMobileNativeChatDraftSave(scope)
-
-      if (clearFault === 'ok') {
-        expect(backingMap.has(legacyKey)).toBe(false)
-        expect(tables.draft.has(deviceKey)).toBe(false)
-      } else {
-        expect(backingMap.has(legacyKey)).toBe(true)
-        expect(tables.draft.has(deviceKey)).toBe(true)
+      const first = await bootAndLoad(store, 'h', 'w')
+      expect(readNotes(first, a)).toEqual([note])
+      if (recovered) {
+        storageFault.readMode = 'ok'
+      }
+      first.draftAnnotations.clearMobileNativeChatDraftAnnotations(a)
+      await first.annotationsPersistence.flushMobileNativeChatAnnotationsSave(a)
+      if (!recovered) {
+        expect(backingMap.get(legacyKey)).toBe(raw)
         expect(decodeDeviceStoreValue(tables.draft.get(deviceKey)!)).toEqual({
           v: 1,
           tabs: {},
-          legacyClearPending: true
+          legacyUnread: ['a']
         })
       }
-
-      // Boot 3: legacy read succeeds again -> cleared annotations must NOT resurrect.
       storageFault.readMode = 'ok'
-      storageFault.removeMode = clearFault === 'ok' ? 'ok' : 'stale'
-      const boot3 = await bootAndLoad(store, hostId, worktreeId)
-      expect(readNotes(boot3, scope)).toEqual([])
-
-      if (clearFault !== 'ok') {
-        // Boot 4: once legacy delete also recovers, both legacy slot and empty device row are removed.
-        storageFault.removeMode = 'ok'
-        const boot4 = await bootAndLoad(store, hostId, worktreeId)
-        expect(readNotes(boot4, scope)).toEqual([])
-        expect(backingMap.has(legacyKey)).toBe(false)
-        expect(tables.draft.has(deviceKey)).toBe(false)
-      }
+      const restarted = await bootAndLoad(store, 'h', 'w')
+      expect(readNotes(restarted, a)).toEqual([])
+      expect(readNotes(restarted, b)).toMatchObject([{ comment: 'B' }])
+      expect(backingMap.has(legacyKey)).toBe(false)
     }
-  })
+  )
 
   it('deletes the device row completely when clearing annotations with no legacy slot present', async () => {
     const { store, tables } = createInMemoryDeviceStore()
-    const hostId = 'host-clean-delete'
-    const worktreeId = 'wt-clean-delete'
-    const scope = `${hostId}\0${worktreeId}\0tab-1`
-
+    const hostId = 'h'
+    const worktreeId = 'w'
+    const scope = 'h\0w\0a'
     const first = await bootAndLoad(store, hostId, worktreeId)
     addNote(first, scope, 'clean quote', 'clean comment')
     await first.draftPersistence.flushMobileNativeChatDraftSave(scope)
-    const legacyKey = first.annotationsPersistence.mobileNativeChatAnnotationsLegacyKey(
-      hostId,
-      worktreeId
-    )
-    const deviceKey = first.annotationsPersistence.mobileNativeChatAnnotationsDeviceKey(
-      hostId,
-      worktreeId
-    )
+    const legacyKey = first.annotationsPersistence.mobileNativeChatAnnotationsLegacyKey('h', 'w')
+    const deviceKey = first.annotationsPersistence.mobileNativeChatAnnotationsDeviceKey('h', 'w')
     expect(backingMap.has(legacyKey)).toBe(false)
     expect(tables.draft.has(deviceKey)).toBe(true)
 
@@ -533,14 +554,9 @@ describe('isolated versioned annotation persistence (legacy & device store)', ()
     await first.draftPersistence.loadMobileNativeChatDrafts('host-a', worktreeId)
     await first.draftPersistence.loadMobileNativeChatDrafts('host-b', worktreeId)
 
-    const keyA = first.annotationsPersistence.mobileNativeChatAnnotationsDeviceKey(
-      'host-a',
-      worktreeId
-    )
-    const keyB = first.annotationsPersistence.mobileNativeChatAnnotationsDeviceKey(
-      'host-b',
-      worktreeId
-    )
+    const { mobileNativeChatAnnotationsDeviceKey: deviceKey } = first.annotationsPersistence
+    const keyA = deviceKey('host-a', worktreeId)
+    const keyB = deviceKey('host-b', worktreeId)
     expect(keyA).not.toBe(keyB)
 
     addNote(first, scopeA, 'host A quote', 'host A comment', 10)

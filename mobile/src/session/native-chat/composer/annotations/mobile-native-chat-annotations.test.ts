@@ -21,7 +21,7 @@ import {
 import {
   buildMobileNativeChatSavedTabAnnotations,
   fitSavedAnnotations,
-  isUnsupportedSavedAnnotationsVersion,
+  isSavedAnnotationsValue,
   MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION,
   parseSavedAnnotations,
   savedAnnotationsValue
@@ -274,8 +274,8 @@ describe('saved draft parsing, persistence retention, and command exemption', ()
     const restored = parseSavedAnnotations(encodedAnnotations)
     expect(restored.get('tab-1')).toEqual(tabAnnotations)
 
-    expect(isUnsupportedSavedAnnotationsVersion({ v: 2, tabs: {} })).toBe(true)
-    expect(isUnsupportedSavedAnnotationsVersion({ v: 1, tabs: {} })).toBe(false)
+    expect(isSavedAnnotationsValue({ v: 2, tabs: {} })).toBe(false)
+    expect(isSavedAnnotationsValue({ v: 1, tabs: {} })).toBe(true)
 
     const big = new Map([
       [

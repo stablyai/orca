@@ -1,4 +1,9 @@
 import type { DeviceStore } from '../../device-store/device-store-contract'
+import {
+  isChatAnnotationKey,
+  mobileNativeChatAnnotationsDeviceKey
+} from '../../drafts/chat-annotation-key'
+import { pageRouteWorkspace } from '../page-storage/page-storage-keys'
 import { DEVICE_STORE_MAX_VALUE_LENGTH } from '../../device-store/device-store-value-codec'
 import {
   BRIDGE_STORE_READ_REPLY_BUDGET_CHARS,
@@ -9,11 +14,27 @@ import {
 
 // The host comes from the shell screen, never from params: it is the only fence between hosts' values.
 export async function serveDeviceStoreVerb(
-  store: DeviceStore,
-  hostId: string,
+  store: Pick<DeviceStore, 'read' | 'write'>,
+  scope: { hostId: string; pathname: string; ownsHostArea: boolean },
   params: unknown
 ): Promise<BridgeStoreReadResult | BridgeStoreWriteResult> {
+  const { hostId, pathname, ownsHostArea } = scope
   const call = storeParamsSchema.parse(params)
+  // Match legacy storage: only host-area documents own multiple workspaces.
+  if (call.table === 'draft' && !ownsHostArea) {
+    const workspace = pageRouteWorkspace(pathname)
+    const allowed =
+      workspace?.hostId === hostId
+        ? mobileNativeChatAnnotationsDeviceKey(hostId, workspace.worktreeId)
+        : null
+    const refused = (key: string) => isChatAnnotationKey(key) && key !== allowed
+    if (call.action === 'write' && call.ops.some(({ key }) => refused(key))) {
+      return { written: false, refusal: 'unavailable' }
+    }
+    if (call.action === 'read' && call.keys.some(refused)) {
+      return { refusal: 'unavailable' }
+    }
+  }
   if (call.action === 'write') {
     return store.write(hostId, call.table, call.ops)
   }
