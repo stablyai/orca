@@ -14,18 +14,17 @@ const LOCK_RETRIES = {
 export async function withFileTransactionLock<T>(
   filePath: string,
   apply: () => Promise<T>,
-  options: { retries?: number; validateParent?: (path: string) => Promise<unknown> } = {}
+  options: { retries?: number; checkParent?: () => Promise<void> } = {}
 ): Promise<T> {
   const directory = dirname(filePath)
-  if (options.validateParent) {
-    await options.validateParent(directory)
-  } else {
+  if (!options.checkParent) {
     await mkdir(directory, { recursive: true, mode: 0o700 })
     await chmod(directory, 0o700)
   }
   let compromised: Error | undefined
   const release = await lock(filePath, {
     realpath: false,
+    checkParent: options.checkParent,
     retries: options.retries ?? LOCK_RETRIES,
     // Track compromised locks so the transaction fails cleanly instead of assuming lock ownership.
     onCompromised: (error) => {

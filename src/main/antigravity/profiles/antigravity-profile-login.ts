@@ -1,7 +1,8 @@
-import { withFileTransactionLock } from '../../filesystem/file-transaction-lock'
-import { randomUUID } from 'node:crypto'
-import { dirname, join } from 'node:path'
-import { rename, rm, writeFile } from 'node:fs/promises'
+import { withProfileLock, withCredentialLock } from './antigravity-profile-lock'
+import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
+import { createHash, randomUUID } from 'node:crypto'
+import { dirname } from 'node:path'
+import { rename, rm } from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
 import type { AntigravityAccountSummary } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
@@ -33,13 +34,8 @@ export function disconnectedAntigravityAccount(
   return { id, displayName, email, subject, profileDir, needsReauth: true }
 }
 
-export const privateLock = { validateParent: paths.profileDirectoryIdentity }
-
-// Keep short-lived credential locks inside the profile so sibling names stay cached.
-export async function withCredentialLock<T>(dir: string, run: () => Promise<T>) {
-  await paths.profileDirectoryIdentity(dirname(dir))
-  return withFileTransactionLock(join(dir, '.credential'), run, privateLock)
-}
+export class ProfilePublicationError extends Error {}
+const digest = (contents: string) => createHash('sha256').update(contents).digest('hex')
 
 export type ProfileLogin = {
   userDataDir: string
@@ -83,7 +79,7 @@ export function runProfileLogin(
       account && (!account.needsReauth || (await lstatIfPresent(target)))
         ? await paths.requireAntigravityProfile(userDataDir, id, userHome)
         : undefined
-    if (prior && account?.needsReauth && !(await paths.hasPendingCommit(prior, id))) {
+    if (prior && account?.needsReauth && !(await paths.pendingCommit(prior, id))) {
       throw new Error('Occupied Antigravity profile.')
     }
     const checkTarget = async (promoted = false) => {
@@ -148,13 +144,20 @@ export function runProfileLogin(
         await assertReserved()
         await live?.assertCurrent()
         beginCommit()
-        const pending = '.orca-pending-commit.json'
-        if (!(await paths.hasPendingCommit(prior ?? dir, id))) {
-          await writeFile(join(prior ?? dir, pending), JSON.stringify({ accountId: id }), {
-            mode: 0o600,
-            flag: 'wx'
-          })
-        }
+        const previous = await paths.pendingCommit(prior ?? dir, id)
+        const marker = paths.pendingPath(prior ?? dir)
+        const pending = paths.pendingPath(target)
+        await writeFileDurable(
+          durableWriteTempPath(marker),
+          marker,
+          JSON.stringify({
+            accountId: id,
+            mode: account ? 'reauth' : 'add',
+            stagedGrantDigest: digest(grant.contents),
+            previousGrantDigest: live?.login && digest(live.login.contents)
+          }),
+          0o600
+        )
         await publishProfileCredential(staged, live)
         if (!live) {
           await assertReserved()
@@ -172,6 +175,10 @@ export function runProfileLogin(
           await checkTarget(true)
           await save(next, account)
         } catch (error) {
+          if (error instanceof ProfilePublicationError) {
+            await rm(pending)
+            throw error
+          }
           // An unreadable commit leaves the marker and grant together for recovery.
           const persisted = await read(id).catch(() => {
             throw error
@@ -189,20 +196,19 @@ export function runProfileLogin(
                 await (live.login
                   ? publishProfileCredential({ ...current, login: live.login }, current)
                   : rm(current.path))
+                await (previous
+                  ? writeFileDurable(durableWriteTempPath(pending), pending, previous, 0o600)
+                  : rm(pending))
               }
             }
           }
           throw error
         }
-        await rm(join(target, pending)).catch(() =>
-          console.warn('[antigravity] Pending marker cleanup failed.')
-        )
+        await rm(pending)
         return null
       }
-      return await withFileTransactionLock(
-        target,
-        () => (prior ? withCredentialLock(prior, commit) : commit()),
-        privateLock
+      return await withProfileLock(dirname(target), target, () =>
+        prior ? withCredentialLock(prior, commit) : commit()
       )
     } finally {
       if (cleanup) {

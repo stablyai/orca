@@ -12,6 +12,7 @@ import {
 } from '../native-credential-slot'
 import {
   ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME,
+  assertCommitted,
   readAntigravityHostPointer,
   requireAntigravityProfile
 } from './antigravity-profile-paths'
@@ -21,7 +22,11 @@ export async function selectedAgyProfile(data: string, userHome = homedir()) {
   if (selection.kind === 'invalid') {
     throw new Error(`Cannot launch agy: ${selection.reason}`)
   }
-  return selection.kind === 'managed' ? selection : null
+  if (selection.kind !== 'managed') {
+    return null
+  }
+  await assertCommitted(selection.profileDir)
+  return selection
 }
 
 export function rejectAgyDirectoryOverrides(args: readonly string[]) {
@@ -88,6 +93,7 @@ async function managedAgyBinary(
   if (unified && !result.supportsUnified) {
     throw new Error('Update agy to use this login.')
   }
+  await assertCommitted(profile)
   return { ...result, unified }
 }
 

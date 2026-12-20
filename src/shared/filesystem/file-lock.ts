@@ -1,3 +1,4 @@
+import { privateDirectoryLock } from './private-directory-lock'
 import { mkdir, realpath, rm, stat, utimes } from 'node:fs/promises'
 
 export type FileLockRetryOptions = {
@@ -10,6 +11,7 @@ export type FileLockRetryOptions = {
 }
 
 export type FileLockOptions = {
+  checkParent?: () => Promise<void>
   stale?: number
   update?: number
   retries?: number | FileLockRetryOptions
@@ -89,53 +91,44 @@ async function resolveLockPath(filePath: string, options: FileLockOptions): Prom
   return `${resolved}.lock`
 }
 
-async function tryAcquireDirectory(lockPath: string, staleMs: number): Promise<boolean> {
-  try {
-    await mkdir(lockPath)
-    return true
-  } catch (error) {
-    const code = getErrorCode(error)
-    const isContention = code === 'EEXIST' || (process.platform === 'win32' && code === 'EPERM')
-    if (!isContention) {
+async function tryAcquireDirectory(
+  lockPath: string,
+  staleMs: number,
+  guard?: ReturnType<typeof privateDirectoryLock>
+): Promise<boolean> {
+  async function acquire() {
+    try {
+      await (guard ? guard.acquire() : mkdir(lockPath))
+      return true
+    } catch (error) {
+      const code = getErrorCode(error)
+      if (code === 'EEXIST' || (process.platform === 'win32' && code === 'EPERM')) {
+        return false
+      }
       throw error
     }
   }
-
-  let info
-  try {
-    info = await stat(lockPath)
-  } catch (error) {
-    if (getErrorCode(error) === 'ENOENT') {
-      // Released concurrently; try acquiring once more immediately.
-      try {
-        await mkdir(lockPath)
-        return true
-      } catch (retryError) {
-        const retryCode = getErrorCode(retryError)
-        if (retryCode === 'EEXIST' || (process.platform === 'win32' && retryCode === 'EPERM')) {
-          return false
-        }
-        throw retryError
-      }
-    }
-    throw error
-  }
-
-  if (Date.now() - info.mtimeMs <= staleMs) {
-    return false
-  }
-
-  await rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
-  try {
-    await mkdir(lockPath)
+  if (await acquire()) {
     return true
-  } catch (error) {
-    const code = getErrorCode(error)
-    if (code === 'EEXIST' || (process.platform === 'win32' && code === 'EPERM')) {
-      return false
-    }
-    throw error
   }
+  try {
+    if (guard) {
+      if (!(await guard.stale(staleMs))) {
+        return false
+      }
+    } else {
+      const info = await stat(lockPath)
+      if (Date.now() - info.mtimeMs <= staleMs) {
+        return false
+      }
+      await rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
+    }
+  } catch (error) {
+    if (getErrorCode(error) !== 'ENOENT') {
+      throw error
+    }
+  }
+  return acquire()
 }
 
 /**
@@ -156,9 +149,10 @@ export async function lock(
   const retryConfig = normalizeRetries(options.retries)
   const startMs = Date.now()
 
+  const guard = options.checkParent && privateDirectoryLock(lockPath, options.checkParent)
   let acquired = false
   for (let attempt = 0; attempt <= retryConfig.retries; attempt += 1) {
-    if (await tryAcquireDirectory(lockPath, staleMs)) {
+    if (await tryAcquireDirectory(lockPath, staleMs, guard)) {
       acquired = true
       break
     }
@@ -228,6 +222,10 @@ export async function lock(
             return
           }
           const now = new Date()
+          await guard?.verify()
+          if (released) {
+            return
+          }
           await utimes(lockPath, now, now)
           expectedMtimeMs = (await stat(lockPath)).mtimeMs
           scheduleRefresh()
@@ -253,6 +251,9 @@ export async function lock(
     stopRefresh()
     if (compromised) {
       return
+    }
+    if (guard) {
+      return guard.release()
     }
     await rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
   }

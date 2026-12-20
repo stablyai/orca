@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { AntigravityAccountState } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
-import { withFileTransactionLock } from '../../filesystem/file-transaction-lock'
+import { withProfileLock, withCredentialLock } from './antigravity-profile-lock'
 import { generationCache, privateEntry } from '../antigravity-private-file'
 import { getMainHttpClient } from '../../network/http-client'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -49,7 +49,7 @@ export const selectedRow = (state: ProfileAccounts) => state.byId.get(state.sele
 const cache = generationCache<ProfileAccounts>()
 const cold = new InFlightPromiseDedupe<ProfileAccounts>(0)
 const limit = 4 * 1024 * 1024
-export class ProfilePublicationError extends Error {}
+
 export async function readManagedLogin(
   state: ProfileAccounts,
   id: string,
@@ -60,9 +60,9 @@ export async function readManagedLogin(
   if (!row || row.needsReauth) {
     throw new Error('Sign in again to use this Antigravity account.')
   }
-  const credential = await profileCredential(
-    await paths.requireAntigravityProfile(data, id, userHome)
-  )
+  const dir = await paths.requireAntigravityProfile(data, id, userHome)
+  await paths.assertCommitted(dir)
+  const credential = await profileCredential(dir)
   const { login } = credential
   if (
     (login.identity ? login.identity.subject !== row.subject : !row.grant) ||
@@ -117,6 +117,13 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       return entry && (await paths.readPrivate(pointer, entry)) === wanted
     }
     if (!force && (await matches())) {
+      const key = state.selectedAccountId ?? ''
+      if (AGY_HOST_SELECTION.current() !== key) {
+        AGY_HOST_SELECTION.note(state)
+      }
+      if (selected && !selected.needsReauth && AGY_HOST_SELECTION.target() !== key) {
+        AGY_HOST_SELECTION.noteVerifiedLogin(key)
+      }
       return
     }
     await paths.writeAntigravityHostPointer(data, dir, { unavailable: selected?.needsReauth })
@@ -128,54 +135,48 @@ export function profileAccounts(data = getProfileUserDataPath()) {
   async function transaction(change?: (s: ProfileAccounts) => Promise<ProfileAccounts>) {
     await paths.profileContext(data)
     await paths.privateDirectory(root, true)
-    await paths.privateDirectory(locks, true)
-    await paths.profileDirectoryIdentity(root)
-    return withFileTransactionLock(
-      join(locks, 'accounts'),
-      async () => {
-        await paths.profileDirectoryIdentity(root)
-        const existing = await load()
-        if (existing && !change) {
-          return existing
+    return withProfileLock(root, join(locks, 'accounts'), async () => {
+      await paths.profileDirectoryIdentity(root)
+      const existing = await load()
+      if (existing && !change) {
+        return existing
+      }
+      const before = existing ?? (await upgrade())
+      const state = change ? await change(before) : before
+      const changed = state !== before
+      if (!existing || changed) {
+        const { byId: _index, ...stored } = state
+        const json = JSON.stringify(stored)
+        if (Buffer.byteLength(json) > limit) {
+          throw new Error('Account metadata is too large.')
         }
-        const before = existing ?? (await upgrade())
-        const state = change ? await change(before) : before
-        const changed = state !== before
-        if (!existing || changed) {
-          const { byId: _index, ...stored } = state
-          const json = JSON.stringify(stored)
-          if (Buffer.byteLength(json) > limit) {
-            throw new Error('Account metadata is too large.')
-          }
-          const invalidate = (existing?.selectedAccountId ?? null) !== state.selectedAccountId
-          if (invalidate) {
-            await paths.writeAntigravityHostPointer(data, null, { unavailable: true })
-          }
-          try {
-            await paths.profileDirectoryIdentity(root)
-            await writeFileDurable(durableWriteTempPath(file), file, json, 0o600)
-          } catch (error) {
-            if (invalidate && existing) {
-              await publish(existing)
-            }
-            throw error
-          }
+        const invalidate = (existing?.selectedAccountId ?? null) !== state.selectedAccountId
+        if (invalidate) {
+          await paths.writeAntigravityHostPointer(data, null, { unavailable: true })
         }
-        await publish(state, !existing || changed).catch((cause: unknown) => {
-          throw new ProfilePublicationError('Antigravity pointer publication failed.', { cause })
-        })
-        const selected = selectedRow(state)
-        if (
-          selected &&
-          existing?.selectedAccountId === selected.id &&
-          selected.updatedAt !== selectedRow(existing)?.updatedAt
-        ) {
-          AGY_HOST_SELECTION.noteVerifiedLogin(selected.id, { repaired: true })
+        try {
+          await paths.profileDirectoryIdentity(root)
+          await writeFileDurable(durableWriteTempPath(file), file, json, 0o600)
+        } catch (error) {
+          if (invalidate && existing) {
+            await publish(existing)
+          }
+          throw error
         }
-        return state
-      },
-      auth.privateLock
-    )
+      }
+      await publish(state, !existing || changed).catch((cause: unknown) => {
+        throw new auth.ProfilePublicationError('Antigravity pointer publication failed.', { cause })
+      })
+      const selected = selectedRow(state)
+      if (
+        selected &&
+        existing?.selectedAccountId === selected.id &&
+        selected.updatedAt !== selectedRow(existing)?.updatedAt
+      ) {
+        AGY_HOST_SELECTION.noteVerifiedLogin(selected.id, { repaired: true })
+      }
+      return state
+    })
   }
   async function read() {
     await paths.profileContext(data)
@@ -257,7 +258,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
         return changed ? { ...state, selectedAccountId: id, revision: randomUUID() } : state
       })
     const dir = id === null ? null : await paths.requireAntigravityProfile(data, id, homedir())
-    const state = dir ? await auth.withCredentialLock(dir, run) : await run()
+    const state = dir ? await withCredentialLock(dir, run) : await run()
     return { state, changed }
   }
   return { read, login, select, rebuildPointer: () => transaction(async (state) => state) }

@@ -243,10 +243,23 @@ export async function profileDirectoryIdentity(dir: string) {
   return [entry.dev, entry.ino, entry.birthtimeNs].join('-')
 }
 
-export async function hasPendingCommit(dir: string, id: string) {
-  const path = join(dir, '.orca-pending-commit.json')
+export const pendingPath = (dir: string) => join(dir, '.orca-pending-commit.json')
+export async function assertCommitted(dir: string) {
+  if (await lstatIfPresent(pendingPath(dir))) {
+    fail('Pending Antigravity sign-in.')
+  }
+}
+export async function pendingCommit(dir: string, id: string) {
+  const path = pendingPath(dir)
   const entry = await lstatIfPresent(path)
-  return entry && JSON.parse(await readPrivate(path, entry))?.accountId === id
+  if (!entry) {
+    return
+  }
+  const contents = await readPrivate(path, entry)
+  if (JSON.parse(contents)?.accountId !== id) {
+    fail('Invalid pending sign-in.')
+  }
+  return contents
 }
 
 let cursor: DirectoryHandle | undefined

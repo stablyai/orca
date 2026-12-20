@@ -350,7 +350,7 @@ it('retries a disconnected login after a crash without cleanup by the previous o
   expect(await read(row.profileDir, cli, token)).toBe(credential())
   expect(await readdir(abandoned)).toContain(cli)
   const marker = join(row.profileDir, '.orca-pending-commit.json')
-  expect(JSON.parse(await readFile(marker, 'utf8'))).toEqual({ accountId: row.id })
+  expect(JSON.parse(await readFile(marker, 'utf8'))).toMatchObject({ accountId: row.id })
   await writeFile(marker, JSON.stringify({ accountId: 'wrong' }))
   start(row)
   await antigravitySignInReleased()

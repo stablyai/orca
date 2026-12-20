@@ -1,3 +1,7 @@
+import * as paths from './antigravity-profile-paths'
+import { selectedAgyProfile, resolveAgyProfileLaunch } from './agy-profile-launch'
+import { withCredentialLock, withProfileLock } from './antigravity-profile-lock'
+import { AGY_HOST_SELECTION } from '../agy-account-selection'
 import {
   chmod,
   symlink,
@@ -5,6 +9,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   realpath,
   rm,
   writeFile
@@ -258,10 +263,21 @@ it.skipIf(process.platform === 'win32').each([true, false])(
     }
     await expect(complete(flow)).rejects.toThrow('interrupted')
     const dir = join(root(), pending)
-    expect(JSON.parse(await readFile(join(dir, '.orca-pending-commit.json'), 'utf8'))).toEqual({
-      accountId: pending
+    expect(JSON.parse(await readFile(paths.pendingPath(dir), 'utf8'))).toMatchObject({
+      accountId: pending,
+      mode: reauth ? 'reauth' : 'add',
+      stagedGrantDigest: expect.stringMatching(/^[a-f0-9]{64}$/)
     })
     expect(await readFile(token(dir), 'utf8')).toBe(credential('a', 2))
+    await expect(
+      resolveAgyProfileLaunch(data, `id:${pending}`, [], { HOME: data })
+    ).rejects.toThrow('Pending')
+    if (reauth) {
+      await expect(selectedAgyProfile(data)).rejects.toThrow('Pending')
+      await expect(profileAccounts().select('a')).rejects.toThrow('Pending')
+      await complete(await profileAccounts().login('a'))
+      expect((await selectedAgyProfile(data))?.accountId).toBe('a')
+    }
   }
 )
 
@@ -280,3 +296,82 @@ it('invalidates cached rows on external replacement and rejects a stale sign-in'
   expect((await store.read()).selectedAccountId).toBeNull()
   await expect(stale.save(stale.account!, stale.account)).rejects.toThrow('changed')
 })
+
+it.skipIf(process.platform === 'win32')(
+  'clears the pending marker after in-place rollback',
+  async () => {
+    const dir = await signIn('a')
+    const flow = await profileAccounts().login('a')
+    flow.save = async () => {
+      throw new Error('interrupted')
+    }
+    await expect(complete(flow)).rejects.toThrow('interrupted')
+    expect(await readFile(token(dir), 'utf8')).toBe(credential('a'))
+    expect((await selectedAgyProfile(data))?.accountId).toBe('a')
+  }
+)
+
+it('recovers a committed switch after pointer readback fails and keeps repeats silent', async () => {
+  const b = await signIn('b')
+  await signIn('a')
+  const store = profileAccounts()
+  const read = paths.readPrivate
+  const failure = vi.spyOn(paths, 'readPrivate').mockImplementation(async (...args) => {
+    const contents = await read(...args)
+    if (args[0] === pointer() && contents === b) {
+      throw new Error('readback')
+    }
+    return contents
+  })
+  await expect(store.select('b')).rejects.toThrow('pointer publication')
+  expect(AGY_HOST_SELECTION.current()).toBe('a')
+  failure.mockRestore()
+  const writes = vi.spyOn(durable, 'writeFileDurable')
+  expect((await store.select('b')).changed).toBe(false)
+  expect(AGY_HOST_SELECTION.current()).toBe('b')
+  expect(AGY_HOST_SELECTION.target()).toBe('b')
+  const revision = AGY_HOST_SELECTION.selectionRevision()
+  expect((await store.select('b')).changed).toBe(false)
+  expect(AGY_HOST_SELECTION.selectionRevision()).toBe(revision)
+  expect(writes).not.toHaveBeenCalled()
+})
+
+it.skipIf(process.platform === 'win32')(
+  'rejects a swapped root before creating the lock parent',
+  async () => {
+    const decoy = join(data, 'decoy')
+    await mkdir(decoy, { mode: 0o700 })
+    const create = paths.privateDirectory
+    vi.spyOn(paths, 'privateDirectory').mockImplementationOnce(async (...args) => {
+      await create(...args)
+      await rename(root(), join(data, 'old'))
+      await symlink(decoy, root())
+    })
+    await expect(profileAccounts().read()).rejects.toThrow()
+    expect(await readdir(decoy)).toEqual([])
+  }
+)
+
+it.skipIf(process.platform === 'win32').each([true, false])(
+  'leaves a replacement lock untouched on release (credential %s)',
+  async (credentialLock) => {
+    const dir = await signIn('a')
+    const decoy = join(data, 'decoy')
+    const lock = credentialLock
+      ? join(decoy, '.credential.lock')
+      : join(decoy, '.locks', 'accounts.lock')
+    await mkdir(lock, { recursive: true, mode: 0o700 })
+    await writeFile(join(lock, 'sentinel'), 'safe')
+    const swap = async () => {
+      const victim = credentialLock ? dir : root()
+      await rename(victim, join(data, 'old'))
+      await symlink(decoy, victim)
+    }
+    await expect(
+      credentialLock
+        ? withCredentialLock(dir, swap)
+        : withProfileLock(root(), join(root(), '.locks', 'accounts'), swap)
+    ).rejects.toThrow()
+    expect(await readFile(join(lock, 'sentinel'), 'utf8')).toBe('safe')
+  }
+)
