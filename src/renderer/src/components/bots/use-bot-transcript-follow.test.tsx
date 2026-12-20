@@ -18,6 +18,7 @@ it("lands a tall card's end above the page's end fade", () => {
     useLayoutEffect(() => {
       const element = follow.scrollRef.current!
       const card = element.querySelector<HTMLElement>('[data-card]')!
+      element.style.setProperty('--native-chat-dock-fade', '24px')
       sized(element, 500)
       Object.defineProperty(element, 'scrollHeight', { configurable: true, value: 2000 })
       sized(card, 800)
@@ -27,10 +28,7 @@ it("lands a tall card's end above the page's end fade", () => {
       scroller = element
     }, [follow])
     return (
-      <div
-        ref={follow.scrollRef}
-        style={{ '--native-chat-dock-fade': '24px' } as React.CSSProperties}
-      >
+      <div ref={follow.scrollRef}>
         <div ref={follow.contentRef}>
           <div data-card />
         </div>
