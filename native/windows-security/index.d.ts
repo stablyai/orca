@@ -86,6 +86,14 @@ export type StdHandleInheritanceFailure = { stream: 'stdin' | 'stdout' | 'stderr
 export declare function clearStdHandleInheritance(): StdHandleInheritanceFailure[]
 
 /**
+ * Runs `fn` with redirected (pipe/disk) std handles temporarily set to NULL via `SetStdHandle`,
+ * then restores the original handles before returning or rethrowing. Prevents Crashpad's
+ * `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` from failing with `ERROR_INVALID_PARAMETER` (0x57) after
+ * `clearStdHandleInheritance()` without letting `crashpad_handler` inherit launcher pipes.
+ */
+export declare function withDetachedStdHandles<T>(fn: () => T): T
+
+/**
  * `exitWatchError` is the Win32 code when the exit can't be observed; the child still runs.
  * `breakawayDenied`: a job this process is in forbids breakaway, so the child stays in it.
  */

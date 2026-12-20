@@ -358,7 +358,8 @@ function loadNativeModule(moduleName) {
       !security.hasNativeExport('driveConnectionsAsync') ||
       !security.hasNativeExport('processResourcesAsync') ||
       !security.hasNativeExport('compareAndWriteGenericCredential') ||
-      !security.hasNativeExport('dpapiUnprotectData')
+      !security.hasNativeExport('dpapiUnprotectData') ||
+      !security.hasNativeExport('withDetachedStdHandles')
     ) {
       throw new Error('stale build without the newest export; rebuild it')
     }
