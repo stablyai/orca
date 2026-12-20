@@ -251,6 +251,46 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     await reaches(ticket.id, 'needs-approval')
   })
 
+  it('drops a run that was reopened and approved before it looked again', async () => {
+    const approvals = createApprovalService(context)
+    let looking = false
+    let look = () => {}
+    const gate = new Promise<void>((resolve) => {
+      look = resolve
+    })
+    context.approvals = {
+      ...approvals,
+      list: async (actor, ticketId) => {
+        looking = true
+        await gate
+        return approvals.list(actor, ticketId)
+      }
+    }
+    await context.workflows.save(owner, {
+      name: 'gated',
+      steps: [
+        { name: 'build', needsApproval: false },
+        { name: 'ship', needsApproval: true }
+      ],
+      runner: { kind: 'any' },
+      requiredSecrets: []
+    })
+    const ticket = await createTicket('gated')
+    await dispatcher.start()
+    finishRun({ kind: 'done', cost: 0, summary: '' })
+    await vi.waitFor(() => expect(looking).toBe(true), { timeout: 5_000 })
+
+    const { version } = await context.tickets.get(owner, ticket.id)
+    await context.tickets.update(owner, ticket.id, version, { status: 'open' })
+    const [approval] = await approvals.list(owner, ticket.id)
+    await approvals.decide(owner, approval.id, 'approved')
+    look()
+
+    // A stale run would launch `ship` and finish; a fresh one builds and asks again.
+    await expect.poll(() => started, { timeout: 5_000 }).toBe(2)
+    await reaches(ticket.id, 'needs-approval')
+  })
+
   it('claims nothing while run agents is off, then lets a running agent finish after switch-off', async () => {
     await context.machines.setRunAgents(owner, 'host', false)
     const ticket = await createTicket()
