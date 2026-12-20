@@ -1,6 +1,8 @@
-// Perf contract + cross-process state-machine & round-trip test for backend-window-host (Item 1801).
-// Guarantees: 0 visibility messages on duplicate focus/companion events (N=10, 10N=100),
-// 1 release per closed/crashed window and 0 on focus-only changes, plus real MessagePort round trip.
+// Perf contract + cross-process state-machine & round-trip test for backend-window-host (Items 1801, 1802, 1897).
+// Guarantees: 0 visibility messages on duplicate focus/visibility/companion events (N=10, 10N=100),
+// 0 extra titles RPCs on unchanged title ticks (N=10, 10N=100),
+// constant 2 control RPCs on backend-restart reseed across N=5 and 10N=50 secondary windows,
+// guarded crash/unregister releases, plus real MessagePort round trip.
 
 import { EventEmitter } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -17,8 +19,13 @@ import {
   BackendRuntimeCoreIpcInvokeParamsSchema,
   BackendRuntimeCoreIpcNotifyParamsSchema
 } from '../../shared/backend/backend-runtime-contract'
+import { BACKEND_WINDOW_HOST_CORE_CHANNEL } from '../../shared/backend/backend-window-host-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+  workspaceIdentityOf
+} from '../../shared/window-ownership/window-claims'
 import { OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL } from '../../shared/window-ownership/window-ownership-contracts'
 import {
   closeTestStores,
@@ -37,7 +44,14 @@ const harness = vi.hoisted(() => ({
   ipcListeners: new Map<string, Set<IpcFn>>(),
   webContentsById: new Map<number, FakeWebContents>(),
   openedWindows: new Map<string, FakeWindow>(),
-  actionLog: new Array<string>()
+  actionLog: new Array<string>(),
+  snapshotRecords: new Array<{
+    windowKey: string
+    kind: 'main' | SecondaryAppWindowKind
+    bounds: null
+    display: null
+    payload?: unknown
+  }>()
 }))
 
 const transferIdOf = (p: unknown): string =>
@@ -122,7 +136,10 @@ vi.mock('electron', async () => {
     }
   }
 })
-vi.mock('../i18n/main-i18n', () => ({ translateMain: (_k: string, fb: string) => fb }))
+vi.mock('../i18n/main-i18n', async () => {
+  const { EventEmitter: EE } = await import('node:events')
+  return { mainI18n: new EE(), translateMain: (_k: string, fb: string) => fb }
+})
 vi.mock('../window/app-window-factory', () => ({
   openAppWindow: (opts: { kind: SecondaryAppWindowKind; windowKey: string }) => {
     harness.actionLog.push(`open:${opts.windowKey}`)
@@ -140,6 +157,14 @@ vi.mock('../window/window-list/app-window-list-coordinator', () => ({
     setWindowPayload: vi.fn((k: string, p: unknown) =>
       harness.actionLog.push(`payload:${k}:${p ? 'set' : 'clear'}`)
     ),
+    getWindowPayload: () => undefined,
+    snapshot: () => harness.snapshotRecords,
+    restoreSecondaryWindowsAfterPrimary: vi.fn(async () => ({
+      restoredKeys: [],
+      failedKeys: [],
+      skippedKeys: [],
+      aborted: false
+    })),
     registerRestoreFilter: () => () => {},
     registerSecondaryWindowOpener: () => () => {},
     ui: { get: () => undefined, seed: vi.fn(), clear: vi.fn(), update: vi.fn() }
@@ -166,6 +191,7 @@ describe('backend window host scaling contract and cross-process round trip', ()
     harness.webContentsById.clear()
     harness.openedWindows.clear()
     harness.actionLog.length = 0
+    harness.snapshotRecords.length = 0
   })
 
   afterEach(async () => {
@@ -218,7 +244,188 @@ describe('backend window host scaling contract and cross-process round trip', ()
     }
   })
 
-  it('triggers exactly 1 release per closed/crashed window and 0 on focus-only table updates', async () => {
+  it('sends constant O(1) control RPCs (2) on backend-restart reseed for N=5 and 10N=50 secondary windows', async () => {
+    const measureReseed = async (windowCount: number): Promise<number> => {
+      resetAppWindowRegistryForTests()
+      const calls: string[] = []
+      const mainWin = new FakeWindow()
+      regWin(mainWin, 'main', MAIN_WINDOW_KEY)
+      const secondaries: FakeWindow[] = []
+      harness.snapshotRecords.length = 0
+      harness.snapshotRecords.push({
+        windowKey: MAIN_WINDOW_KEY,
+        kind: 'main',
+        bounds: null,
+        display: null
+      })
+      for (let i = 0; i < windowCount; i++) {
+        const key = `win-reseed-${i}`
+        const win = new FakeWindow()
+        regWin(win, 'workspace', key)
+        secondaries.push(win)
+        harness.snapshotRecords.push({
+          windowKey: key,
+          kind: 'workspace',
+          bounds: null,
+          display: null,
+          payload: {
+            v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+            claims: [
+              { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: `folder::r-${i}` }
+            ],
+            view: { activeWorkspace: null, activeRepoId: null }
+          }
+        })
+      }
+      const bridge = createBackendWindowHostBridge({
+        backend: {
+          async callRuntimeControl(_method, params) {
+            const parsed = BackendRuntimeCoreIpcInvokeParamsSchema.safeParse(params)
+            const first = parsed.success ? parsed.data.args[0] : undefined
+            const call =
+              typeof first === 'object' && first !== null && 'call' in first
+                ? String(first.call)
+                : 'unknown'
+            calls.push(call)
+            return call === 'restore' ? { restorable: [] } : null
+          }
+        },
+        nativeSettings: null,
+        isQuitting: () => false
+      })
+      try {
+        bridge.onBackendConnectionChanged(true, `inc-${windowCount}`)
+        await vi.waitFor(() => expect(calls).toEqual(['restore', 'finishRestore']))
+        // Duplicate connect for the same incarnation emits 0 additional RPCs.
+        bridge.onBackendConnectionChanged(true, `inc-${windowCount}`)
+        await Promise.resolve()
+        return calls.length
+      } finally {
+        bridge.dispose()
+        secondaries.forEach((w) => w.destroy())
+        mainWin.destroy()
+      }
+    }
+
+    expect(await measureReseed(5)).toBe(2)
+    expect(await measureReseed(50)).toBe(2)
+  })
+
+  it('emits 0 extra titles RPCs on unchanged title ticks at N=10 and 10N=100, and 1 when a title changes', async () => {
+    testState.dir = await mkdtemp(join(tmpdir(), 'backend-win-titles-perf-'))
+    const store = createStore()
+    store.addRepo(
+      makeRepo({ id: 'repo-1', path: testState.dir, kind: 'folder', displayName: 'Alpha' })
+    )
+    const runtime = new OrcaRuntimeService(store)
+    const wsKey = 'folder::repo-1'
+    runtime.windowOwnership.setPorts({
+      catalog: {
+        getMembershipInput: () => ({ rows: [] }),
+        getRestoreCatalogSnapshot: () => ({
+          registeredProjects: new Set(),
+          existingFolderWorkspaces: new Set()
+        }),
+        hasProject: () => true,
+        findWorkspaceRow: () => ({ exists: true, isArchived: false }),
+        getMainActiveWorkspace: () => null,
+        getMainActiveRepoId: () => null,
+        describeClaimTitle: () => store.getRepos()[0]?.displayName ?? 'Alpha',
+        describeClaimTitles: (claims) =>
+          claims.map(() => store.getRepos()[0]?.displayName ?? 'Alpha')
+      }
+    })
+    const coreIpc = createBackendCoreIpcHost()
+    let titleActions = 0
+    let lastTitles: Record<string, string> | null = null
+    const host = installBackendWindowHost({
+      runtime,
+      store,
+      registrar: coreIpc.registrar,
+      callHost: async (p) => {
+        if (p.op === 'window' && p.action.type === 'open') {
+          const { windowKey, kind } = p.action.request
+          queueMicrotask(() => runtime.noteWindowLayoutSubscriptionOpened(windowKey))
+          return {
+            ok: true,
+            row: {
+              windowKey,
+              kind,
+              rendererId: 22,
+              windowId: 22,
+              crashed: false,
+              focused: false
+            }
+          }
+        }
+        if (p.op === 'window' && p.action.type === 'release') {
+          return {
+            rendererId: 1,
+            response: { transferId: p.action.request.transferId, heldInput: {} }
+          }
+        }
+        if (p.op === 'window' && p.action.type === 'titles') {
+          titleActions += 1
+          lastTitles = p.action.titles
+        }
+        return null
+      }
+    })
+    try {
+      coreIpc.notify({
+        channel: 'window:visibility',
+        senderId: 0,
+        args: [
+          {
+            live: true,
+            visible: true,
+            focused: true,
+            battery: false,
+            windows: [
+              {
+                windowKey: MAIN_WINDOW_KEY,
+                kind: 'main',
+                rendererId: 1,
+                windowId: 1,
+                crashed: false,
+                focused: true
+              }
+            ]
+          }
+        ]
+      })
+      runtime.noteWindowLayoutSubscriptionOpened(MAIN_WINDOW_KEY)
+      const claimed = await runtime.windowOwnership.claim(
+        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: wsKey },
+        'new-window',
+        { cause: 'user' }
+      )
+      expect(claimed.ok).toBe(true)
+      const secKey = claimed.ok ? claimed.windowKey : ''
+      await vi.waitFor(() => expect(lastTitles?.[secKey]).toBe('Alpha'))
+
+      const baseline = titleActions
+      const tickUnchanged = (n: number): number => {
+        const before = titleActions
+        for (let i = 0; i < n; i++) {
+          store.updateRepo({ id: 'repo-1' }, { displayName: 'Alpha' })
+        }
+        return titleActions - before
+      }
+      expect(tickUnchanged(10)).toBe(0)
+      expect(tickUnchanged(100)).toBe(0)
+      expect(titleActions).toBe(baseline)
+
+      store.updateRepo({ id: 'repo-1' }, { displayName: 'Beta' })
+      await vi.waitFor(() => expect(lastTitles?.[secKey]).toBe('Beta'))
+      expect(titleActions).toBe(baseline + 1)
+    } finally {
+      host.dispose()
+      coreIpc.dispose()
+    }
+  })
+
+  it('triggers 0 releases on focus-only or unguarded crashed rows, and 1 per unregister or guarded rendererGone', async () => {
     testState.dir = await mkdtemp(join(tmpdir(), 'backend-win-diff-'))
     const runtime = new OrcaRuntimeService(createStore())
     const coreIpc = createBackendCoreIpcHost()
@@ -267,6 +474,7 @@ describe('backend window host scaling contract and cross-process round trip', ()
       expect(unregSpy).toHaveBeenCalledTimes(0)
       expect(crashSpy).toHaveBeenCalledTimes(0)
       expect(actions).toHaveLength(0)
+      // Raw crashed flag in visibility does not fire crash recovery without main's crash-watcher guards.
       for (let i = 0; i < 5; i++) {
         push([
           [MAIN_WINDOW_KEY, 1, false, i % 2 === 0],
@@ -274,6 +482,15 @@ describe('backend window host scaling contract and cross-process round trip', ()
           ['win-2', 3, false, false]
         ])
       }
+      expect(crashSpy).toHaveBeenCalledTimes(0)
+      await coreIpc.invoke(
+        {
+          channel: BACKEND_WINDOW_HOST_CORE_CHANNEL,
+          senderId: 0,
+          args: [{ call: 'rendererGone', args: { windowKey: 'win-1', rendererId: 2 } }]
+        },
+        new AbortController().signal
+      )
       expect(crashSpy).toHaveBeenCalledTimes(1)
       expect(crashSpy).toHaveBeenCalledWith('win-1', 2)
       push([

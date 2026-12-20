@@ -17,10 +17,6 @@ import {
   observeWslOrcadHostResponse,
   wslOrcadHostSupports
 } from '../../../wsl/orcad/wsl-orcad-host-environments'
-import {
-  isHostSpawnFencedForWslMoveUndo,
-  wslMoveUndoSpawnFencedResponse
-} from '../../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-spawn-fence'
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 import {
   BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
@@ -70,9 +66,6 @@ export async function callFromWindow(
   const environment = await resolveEnvironment(getUserDataPath(), args.selector)
   if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
     return manuallyDisconnectedResponse(environment)
-  }
-  if (isHostSpawnFencedForWslMoveUndo(environment.id, args.method)) {
-    return wslMoveUndoSpawnFencedResponse(environment, args.method)
   }
   let callParams = slackSetup?.data ?? args.params
   let expectedPairingRevision = args.expectedEnvironmentPairingRevision

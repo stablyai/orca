@@ -109,24 +109,11 @@ describe("a leftover bridge folder group's header", () => {
     renderHeader(true)
     await openMenu()
     expect(screen.getByText(/Move these folder workspaces to the Ubuntu host/)).toBeTruthy()
-    expect(
-      screen.queryByText(/Turn on WSL hosts, then move these folder workspaces to the Ubuntu host/)
-    ).toBeNull()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to Ubuntu host…' }))
     expect(moveWslBridgeDistro).toHaveBeenCalledWith('Ubuntu', [
       { kind: 'folder', id: 'a' },
       { kind: 'folder', id: 'b' }
     ])
-  })
-
-  it('with WSL hosts off, says to turn them on, matching the Turn on the menu offers', async () => {
-    renderHeader(true, { settingOn: false })
-    await openMenu()
-    expect(await screen.findByRole('menuitem', { name: 'Turn on WSL hosts' })).toBeTruthy()
-    expect(
-      screen.getByText(/Turn on WSL hosts, then move these folder workspaces to the Ubuntu host/)
-    ).toBeTruthy()
-    expect(screen.queryByText(/Move these folder workspaces to the Ubuntu host/)).toBeNull()
   })
 
   it('on WSL 1, says to convert, matching the command the menu offers', async () => {

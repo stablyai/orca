@@ -8,9 +8,14 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
+  AGENT_SESSION_MODEL_SWITCHED_PRESENTATION,
   providerSwitchDividerItemId,
   type AgentSessionProviderHandoff
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import { unlistedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
+import { listedModelDescribing } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import { savedAgentSessionCatalogModels } from '../options/structured-agent-session-pick-reply'
 import {
   encodePersistedAgentSessionProviderHandleChain,
   type StructuredAgentId
@@ -178,30 +183,21 @@ export function queuedPickPermissionMode(
     : picked
 }
 
-export async function appendHarnessSwitchDivider(
-  journal: AgentSessionJournal,
-  args: {
-    dividerItemId: string
-    fromProvider: StructuredAgentId
-    toProvider: StructuredAgentId
-    toModel?: string
-    fence: number
-  }
-): Promise<void> {
-  await journal.appendItem(
-    { provider: 'orca', clientMessageId: args.dividerItemId },
-    {
-      kind: 'status',
-      presentation: AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
-      text: `Switched from ${providerDisplayName(args.fromProvider)} to ${providerDisplayName(args.toProvider)}`,
-      harnessSwitch: {
-        fromAgent: args.fromProvider,
-        toAgent: args.toProvider,
-        ...(args.toModel ? { toModel: args.toModel } : {})
-      }
-    },
-    { fence: args.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
+export async function resolveSwitchModelDisplayLabel(
+  deps: Parameters<typeof savedAgentSessionCatalogModels>[0],
+  agent: StructuredAgentId,
+  modelId: string | undefined,
+  sessionId?: string,
+  workspacePath?: string | null
+): Promise<string | undefined> {
+  type R = { id: string; label?: string; isDefault?: boolean; resolvedModel?: string | null }
+  const pick = (r?: readonly R[]) =>
+    (modelId ? listedModelDescribing(r ?? [], undefined, modelId) : r?.find((m) => m.isDefault))
+      ?.label
+  const live = await savedAgentSessionCatalogModels(deps, agent, sessionId, workspacePath, false)
+  const seed = getAgentSessionOptionLaunchCatalog(agent)?.models
+  const raw = pick(live) ?? pick(seed) ?? (modelId ? unlistedModelLabel(agent, modelId) : undefined)
+  return raw ? raw.slice(0, 512) : undefined
 }
 
 /** Writes the divider the record's last switch owes when the journal lacks it. Idempotent. */
@@ -220,13 +216,16 @@ export async function writeOwedProviderSwitchDivider(
   if (await journal.reads.itemBody(agentJournalItemKey(identity))) {
     return false
   }
-  await appendHarnessSwitchDivider(journal, {
-    dividerItemId: identity.clientMessageId,
-    fromProvider: divider.fromAgent,
-    toProvider: divider.toAgent,
-    toModel: divider.toModel,
-    fence: record.lease.runtimeFence
-  })
+  await journal.appendItem(
+    identity,
+    {
+      kind: 'status',
+      presentation: AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
+      text: `Switched from ${providerDisplayName(divider.fromAgent)} to ${providerDisplayName(divider.toAgent)}`,
+      harnessSwitch: divider
+    },
+    { fence: record.lease.runtimeFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
   return true
 }
 
@@ -283,7 +282,8 @@ export async function buildStructuredAgentSessionProviderHandoffText(
       item.itemId !== currentItemId &&
       !(
         item.body.kind === 'status' &&
-        item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+        (item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION ||
+          item.body.presentation === AGENT_SESSION_MODEL_SWITCHED_PRESENTATION)
       )
   )
   if (priorItems.length === 0) {

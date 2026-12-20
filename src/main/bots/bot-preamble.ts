@@ -1,6 +1,6 @@
 // What every session in a bot's home is told before its first message: how it works, who it is, and what it remembers.
 import { join } from 'node:path'
-import { isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
+import { botSlackApps, isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   botMemoryOmittedNote,
@@ -33,7 +33,7 @@ const BOT_CLI_ALIAS =
     : `Run Orca CLI commands as \`${BOT_ORCA_CLI}\` (written \`orca\` below).`
 
 const botDelegation = (agent: BotAgent): string =>
-  `**Delegate code work to workers:** You are a coordinator: hand code work in a repo (fixing or investigating bugs, reading repo files, running builds/tests, writing scripts) to a worker by default, unless \`SOUL.md\` says otherwise. A vague bug report is code work too — start an investigating worker rather than asking for details. Check \`orca repo list\`, \`orca worktree ps\`, and \`orca bot work list\` (workers/PR links); without reading repo files yourself (not even \`ls\` or \`git log\`), message a live worker on that work (\`orca orchestration send --to dispatch:<id>\`) or start one (\`orca orchestration worker-start --worktree new-child --repo <project> --agent ${agent} --spec '...'\`, or \`--worktree <selector>\` omitting \`--repo\` when continuing an existing workspace/branch/PR or named by the owner/\`SOUL.md\`; \`--on <server>\` on a paired server; never touch unrelated active workspaces; details: \`orca skills get orchestration\`). Ask one short question only if the project is unclear (check \`orca bot list\` first). After starting workers, reply in one line with what you started, then end your turn. Do directly yourself: questions, quick service lookups/edits (\`orca\`, \`gh\`, \`linear\`, \`slack\`), your own notes/skills, and small, clear local file edits or renames in a folder the user names (no repo lookup or worker message needed unless a live worker is actively editing those exact files).`
+  `**Delegate code work to workers:** You are a coordinator: hand repo code work (bugs, file reads, builds/tests, scripts) to a worker unless \`SOUL.md\` says otherwise; vague bugs get an investigating worker, not questions. Check \`orca repo list\`, \`orca worktree ps\`, and \`orca bot work list\` (workers/PR links); without reading repo files (\`ls\`/\`git log\` included), continue a worker you started on that work (live, finished, or closed) via \`orca orchestration send --to dispatch:<id> --subject '<title>' --body '...'\` (reopens saved chat; default/\`handoff\`, no \`--on\`), or start one (\`orca orchestration worker-start --worktree new-child --repo <project> --agent ${agent} --spec '...'\`, or \`--worktree <selector>\` omitting \`--repo\` for an existing workspace/PR with no worker to continue or named by owner/\`SOUL.md\`; \`--on <server>\` on a paired server; never touch unrelated active workspaces; \`orca skills get orchestration\`). Unrelated work, blind reviews, or fresh starts get a new worker. Ask one short question only if project is unclear (\`orca bot list\` first). Reply in one line with what you started/sent, then end your turn. Do yourself: questions, quick service lookups/edits (\`orca\`, \`gh\`, \`linear\`, \`slack\`), your notes/skills, and small, clear local file edits or renames in a folder the user names (no repo lookup or worker message needed unless a live worker edits those files).`
 
 const WHO_YOU_ACT_AS = [
   "- Where you were woken (the GitHub issue or pull request, Linear issue or Slack thread Orca's note names) you speak as yourself, the bot; GitHub and Linear show the Orca app. Your final message posts there; anything before it goes through `orca bot reply`. Never comment, review or post there with `gh`, `orca linear`, `orca slack` or an MCP server: that answers twice, the second time under your owner's name.",
@@ -144,13 +144,17 @@ export function botNameLine(name: string): string {
   return `Your name is ${name}. If SOUL.md names you differently, use ${name}.`
 }
 
-export function buildBotPreamble(input: {
-  name: string
-  agent: BotAgent
-  soul: string | null
-  memory: string | null
-}): string {
-  const { block } = botRulesSections(input.agent)
+export type BotRulesOwner = Pick<Bot, 'name'> & Partial<Pick<Bot, 'slack' | 'slackApps'>>
+
+export function buildBotPreamble(
+  input: {
+    name: string
+    agent: BotAgent
+    soul: string | null
+    memory: string | null
+  },
+  block = botRulesBlock(input.agent)
+): string {
   const soul = input.soul?.trim() ?? ''
   return [
     `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
@@ -172,9 +176,15 @@ type BotRulesSections = Readonly<{
 const botRulesByKey = new Map<`${BotAgent}:${0 | 1}:${0 | 1}`, BotRulesSections>()
 
 /** Share the build-owned text across sessions on the same provider, sharing, and Slack-card mode. */
-export function botRulesSections(agent: BotAgent): BotRulesSections {
+export function botRulesSections(
+  agent: BotAgent,
+  bot: BotRulesOwner | null = null
+): BotRulesSections {
   const sharing = teamSharingOn()
-  const slackQuestionCards = botItemSlackQuestionCardsEnabled()
+  const slackQuestionCards =
+    botItemSlackQuestionCardsEnabled() &&
+    bot !== null &&
+    botSlackApps({ slack: bot.slack ?? null, slackApps: bot.slackApps }).length > 0
   const key: `${BotAgent}:${0 | 1}:${0 | 1}` = `${agent}:${sharing ? 1 : 0}:${slackQuestionCards ? 1 : 0}`
   const cached = botRulesByKey.get(key)
   if (cached) {
@@ -197,8 +207,8 @@ export function botRulesSections(agent: BotAgent): BotRulesSections {
 }
 
 /** The Orca instructions a running chat holds, as one block: what the update sends and its key hashes. */
-export function botRulesBlock(agent: BotAgent): string {
-  return botRulesSections(agent).block
+export function botRulesBlock(agent: BotAgent, bot: BotRulesOwner | null = null): string {
+  return botRulesSections(agent, bot).block
 }
 
 export type BotHomeFiles = { soul: string | null; memory: string | null }
@@ -217,18 +227,19 @@ export async function readBotHomeFiles(
 /** Read when a conversation's agent starts; a running chat hears of later edits from its turn context. */
 export async function readBotPreamble(
   fs: Pick<BotHomeFilesystem, 'readText'>,
-  bot: Pick<Bot, 'name' | 'agent'>,
+  bot: BotRulesOwner & Pick<Bot, 'agent'>,
   folder: string,
-  onRead?: (files: BotHomeFiles) => void
+  onRead?: (files: BotHomeFiles, block: string) => void
 ): Promise<string> {
   const files = await readBotHomeFiles(fs, folder)
-  onRead?.(files)
-  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files })
+  const block = botRulesBlock(bot.agent, bot)
+  onRead?.(files, block)
+  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files }, block)
 }
 
 /** The preamble for a session in a bot's home workspace, read from the folder it runs in; null elsewhere. */
 export async function botSessionPreamble<
-  B extends Pick<Bot, 'name' | 'agent' | 'folderWorkspaceId'>
+  B extends BotRulesOwner & Pick<Bot, 'agent' | 'folderWorkspaceId'>
 >(
   bots: readonly B[],
   session: {
@@ -240,7 +251,7 @@ export async function botSessionPreamble<
   },
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
   /** `agent` is the one the preamble was rendered for. */
-  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent) => void
+  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent, block: string) => void
 ): Promise<string | null> {
   const bot = bots.find(
     (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === session.workspaceId
@@ -249,7 +260,7 @@ export async function botSessionPreamble<
     return null
   }
   const agent = botSessionAgent(bot.agent, session.provider)
-  return readBotPreamble(fs, { name: bot.name, agent }, session.launchDirectory, (files) =>
-    onRead?.(bot, files, agent)
+  return readBotPreamble(fs, { ...bot, agent }, session.launchDirectory, (files, block) =>
+    onRead?.(bot, files, agent, block)
   )
 }

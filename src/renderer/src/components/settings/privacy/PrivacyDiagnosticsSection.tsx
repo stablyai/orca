@@ -10,6 +10,7 @@ import {
   getDiagnosticBundleDescription,
   PrivacyDiagnosticBundleControls
 } from './PrivacyDiagnosticBundleControls'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { diagnosticsErrorText } from './diagnostics-bundle-error-copy'
@@ -17,6 +18,7 @@ import { PRIVACY_SETTING_ANCHORS } from './privacy-search'
 
 export function PrivacyDiagnosticsSection(): React.JSX.Element {
   const t = useTranslate()
+  const { announce, statusRegion } = useStatusAnnouncement()
   const [status, setStatus] = useState<DiagnosticsStatusPayload | null>(null)
   const [bundle, setBundle] = useState<DiagnosticsBundlePayload | null>(null)
   const [previewOpened, setPreviewOpened] = useState(false)
@@ -25,7 +27,6 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
   const [openingPreview, setOpeningPreview] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [discarding, setDiscarding] = useState(false)
-  const [copyingTicket, setCopyingTicket] = useState(false)
   const [deletingTicket, setDeletingTicket] = useState(false)
   const mountedRef = useRef(true)
   const activeBundleSubmissionIdRef = useRef<string | null>(null)
@@ -68,7 +69,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
       setBundle(nextBundle)
       setPreviewOpened(false)
       setTicketId(null)
-      toast.success(
+      announce(
         translate(
           'auto.components.settings.PrivacyDiagnosticsSection.a2b3505c77',
           'Review file created'
@@ -88,7 +89,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         setCollecting(false)
       }
     }
-  }, [])
+  }, [announce])
 
   const handleOpenPreview = useCallback(async (): Promise<void> => {
     if (!bundle) {
@@ -101,7 +102,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         return
       }
       setPreviewOpened(true)
-      toast.success(
+      announce(
         translate(
           'auto.components.settings.PrivacyDiagnosticsSection.db3228e01a',
           'Review file opened'
@@ -121,7 +122,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         setOpeningPreview(false)
       }
     }
-  }, [bundle])
+  }, [announce, bundle])
 
   const handleUploadBundle = useCallback(async (): Promise<void> => {
     if (!bundle) {
@@ -140,7 +141,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
       setBundle(null)
       setPreviewOpened(false)
       setTicketId(upload.ticketId)
-      toast.success(
+      announce(
         translate(
           'auto.components.settings.PrivacyDiagnosticsSection.49fc6c80e8',
           'Diagnostics sent'
@@ -160,7 +161,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         setUploading(false)
       }
     }
-  }, [bundle])
+  }, [announce, bundle])
 
   const handleDiscardBundle = useCallback(async (): Promise<void> => {
     if (!bundle) {
@@ -196,38 +197,6 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
       }
     }
   }, [bundle])
-
-  const handleCopyTicket = useCallback(async (): Promise<void> => {
-    if (!ticketId) {
-      return
-    }
-    setCopyingTicket(true)
-    try {
-      await window.api.ui.writeClipboardText(ticketId)
-      if (!mountedRef.current) {
-        return
-      }
-      toast.success(
-        translate(
-          'auto.components.settings.PrivacyDiagnosticsSection.13eb2c65a1',
-          'Reference ID copied'
-        )
-      )
-    } catch {
-      if (mountedRef.current) {
-        toast.error(
-          translate(
-            'auto.components.settings.PrivacyDiagnosticsSection.7a4944595b',
-            'Could not copy reference ID'
-          )
-        )
-      }
-    } finally {
-      if (mountedRef.current) {
-        setCopyingTicket(false)
-      }
-    }
-  }, [ticketId])
 
   const handleDeleteUploadedBundle = useCallback(async (): Promise<void> => {
     if (!ticketId) {
@@ -287,16 +256,15 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
           openingPreview={openingPreview}
           uploading={uploading}
           discarding={discarding}
-          copyingTicket={copyingTicket}
           deletingTicket={deletingTicket}
           onCollect={handleCollectBundle}
           onOpenPreview={handleOpenPreview}
           onUpload={handleUploadBundle}
           onDiscard={handleDiscardBundle}
-          onCopyTicket={handleCopyTicket}
           onDeleteUploadedBundle={handleDeleteUploadedBundle}
           onDismissTicket={() => setTicketId(null)}
         />
+        {statusRegion}
       </PrivacyDiagnosticsRow>
     </>
   )

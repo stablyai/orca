@@ -5,7 +5,7 @@ import {
 import { readFirstString } from '../../interactive-tool'
 import { failedMainAgentStatus } from '../../../agent-status/lifecycle/main-agent-status'
 import type { HookListenerState } from '../../listener-state'
-import { previousDoneMainAgent } from '../../main-agent-turn-state'
+import { previousDoneVerdict } from '../../main-agent-turn-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import {
@@ -60,6 +60,9 @@ export function normalizeCopilotEvent(
   })
 
   const effectivePrompt = normalizedEventName === 'Notification' ? '' : promptText
+  // Why: SessionEnd after a non-recoverable ErrorOccurred or cancellation must keep both verdict forms.
+  const inheritedVerdict =
+    normalizedEventName === 'SessionEnd' ? previousDoneVerdict(state, paneKey, 'copilot') : {}
 
   return normalizeAgentStatusPayload({
     state: stateName,
@@ -72,12 +75,10 @@ export function normalizeCopilotEvent(
     interactivePrompt: snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
-    // Why: SessionEnd after a non-recoverable ErrorOccurred must not clear that error's verdict.
+    interrupted: inheritedVerdict.interrupted,
     mainAgent:
       normalizedEventName === 'ErrorOccurred' && stateName === 'done'
         ? failedMainAgentStatus()
-        : normalizedEventName === 'SessionEnd'
-          ? previousDoneMainAgent(state, paneKey, 'copilot')
-          : undefined
+        : inheritedVerdict.mainAgent
   })
 }

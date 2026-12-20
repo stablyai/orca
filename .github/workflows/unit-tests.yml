@@ -75,6 +75,8 @@ jobs:
           cache-electron-package: 'true'
 
       - name: Install Electron package binary for tests
+        id: electron-install
+        background: true
         run: node config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs
 
       - name: Find installed Bun
@@ -127,14 +129,19 @@ jobs:
           name: unit-selection-attempt-${{ github.run_attempt }}
           path: ci-shards/
 
-      - name: Record full unit discovery
+      # Prime the existing checkout-local SQLite scan while Electron extracts.
+      - name: Record full unit discovery and prepare worker routing
         if: inputs.phase_diagnostics
         continue-on-error: true
         run: >-
           node --input-type=module -e '
           import { discoverUnitFiles } from "./config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs";
           import { writeAssignment } from "./config/scripts/ci/sharding/ci-shard-assignment.mjs";
-          writeAssignment("ci-shards/unit-discovery.json", { files: discoverUnitFiles() });'
+          import { findSqliteRuntimeTests } from "./config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs";
+          writeAssignment("ci-shards/unit-discovery.json", { files: discoverUnitFiles() });
+          findSqliteRuntimeTests();'
+
+      - wait: electron-install
 
       - name: Test shard
         env:
