@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
-import type {
-  ProjectGroupHeaderDragController,
-  UseProjectGroupHeaderDragArgs
-} from './project-group-header-drag-contract'
+import type { UseProjectGroupHeaderDragArgs } from './project-group-header-drag-contract'
 import { useProjectGroupHeaderDrag } from './project-group-header-drag'
 import {
   createSidebarDragPreview,
@@ -10,6 +7,7 @@ import {
 } from './worktree-sidebar-pointer-drag-dom'
 
 type FloatingDrag = {
+  draggedCount: number
   sourceRow: HTMLElement
   pointer: { pointerX: number; pointerY: number }
   shown: ReturnType<typeof createSidebarDragPreview> | null
@@ -19,7 +17,7 @@ type FloatingDrag = {
 /** A header drag that carries a floating copy of its row, as workspace rows do, with the others sliding open. */
 export function useFloatingProjectGroupHeaderDrag(
   args: Omit<UseProjectGroupHeaderDragArgs, 'floatingPreview'>
-): ProjectGroupHeaderDragController {
+) {
   const drag = useProjectGroupHeaderDrag({ ...args, floatingPreview: true })
   const floatingRef = useRef<FloatingDrag | null>(null)
   const { onHandlePointerDown } = drag
@@ -33,7 +31,7 @@ export function useFloatingProjectGroupHeaderDrag(
     floating.shown = createSidebarDragPreview({
       sourceRow: floating.sourceRow,
       ...floating.pointer,
-      draggedCount: 1
+      draggedCount: floating.draggedCount
     })
     updateSidebarDragPreviewPosition({ ...floating.shown, ...floating.pointer })
     return () => {
@@ -43,7 +41,7 @@ export function useFloatingProjectGroupHeaderDrag(
   }, [draggingGroupId])
   useEffect(() => () => floatingRef.current?.release(), [])
   const onFloatingHandlePointerDown = useCallback(
-    (event: ReactPointerEvent<HTMLElement>, groupId: string) => {
+    (event: ReactPointerEvent<HTMLElement>, groupId: string, draggedCount = 1) => {
       floatingRef.current?.release()
       const onMove = (move: PointerEvent): void => {
         floating.pointer = { pointerX: move.clientX, pointerY: move.clientY }
@@ -57,6 +55,7 @@ export function useFloatingProjectGroupHeaderDrag(
         window.removeEventListener('pointercancel', release)
       }
       const floating: FloatingDrag = {
+        draggedCount,
         sourceRow: event.currentTarget,
         pointer: { pointerX: event.clientX, pointerY: event.clientY },
         shown: null,

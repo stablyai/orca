@@ -12,7 +12,7 @@ import {
   type BotWindowClaim
 } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
@@ -100,6 +100,7 @@ export function useBotSidebarReorder(
     })
   }
 
+  const draggedKeys = useRef<string[]>([])
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
@@ -115,7 +116,10 @@ export function useBotSidebarReorder(
               ) {
                 return true
               }
-              dropInBotFolders(event, id, listRef.current, folderDrag, entries)
+              const keys = draggedKeys.current
+              if (keys.every((key) => dragItemById.has(key))) {
+                dropInBotFolders(event, id, listRef.current, folderDrag, keys, canReorder)
+              }
               return true
             }
             return outside(event, id)
@@ -123,6 +127,17 @@ export function useBotSidebarReorder(
         : undefined,
     getScrollContainer: () => listRef.current
   })
-  useBotFolderDrag(listRef, folderDrag ? drag.state.draggingGroupId : null)
-  return { ...drag, offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined }
+  useBotFolderDrag(listRef, folderDrag ? drag.state.draggingGroupId : null, canReorder)
+  function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
+    const selected = folderDrag?.selectedEntries
+    draggedKeys.current = selected?.some((entry) => entry.id === id)
+      ? selected.map((entry) => entry.id)
+      : [id]
+    drag.onHandlePointerDown(event, id, draggedKeys.current.length)
+  }
+  return {
+    state: drag.state,
+    onHandlePointerDown,
+    offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined
+  }
 }

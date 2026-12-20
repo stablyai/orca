@@ -1,0 +1,64 @@
+import { Pencil } from 'lucide-react'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { BotFolderIconPicker } from './BotFolderIconPicker'
+import { FolderGlyph, folderTint } from './BotFolderMenu'
+
+/** A new folder's icon: the New bot picture tile and pencil, with the picker in a popover. */
+export function BotFolderIconPopover({
+  nameRef,
+  ...props
+}: React.ComponentProps<typeof BotFolderIconPicker> & {
+  nameRef: React.RefObject<HTMLInputElement | null>
+}) {
+  const t = useTranslate()
+  const { icon, color } = props.appearance
+  const fillsTile = typeof icon !== 'string' && icon.type !== 'emoji'
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={t('bots.folders.icon', 'Change icon')}
+          className="group/icon relative size-16 shrink-0 cursor-pointer rounded-[18px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
+          <span
+            className={cn(
+              'flex size-full items-center justify-center overflow-hidden rounded-[inherit] transition-[filter] group-hover/icon:brightness-95',
+              !fillsTile && 'bg-foreground/[0.06]'
+            )}
+            style={typeof icon === 'string' ? folderTint(color) : undefined}
+          >
+            <FolderGlyph
+              folder={props.appearance}
+              className={fillsTile ? 'size-16' : 'size-7 text-4xl'}
+            />
+          </span>
+          <span
+            aria-hidden
+            className="absolute -right-1.5 -bottom-1.5 flex size-[22px] items-center justify-center rounded-full border border-border bg-popover text-muted-foreground shadow-[0_0_0_2px_var(--dialog-surface)] transition-colors group-hover/icon:text-foreground group-aria-expanded/icon:text-foreground"
+          >
+            <Pencil className="size-3" />
+          </span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        sideOffset={12}
+        collisionPadding={16}
+        tone="panel"
+        wheelScroll
+        // Back to the name, so Enter creates the folder rather than reopening this.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          nameRef.current?.focus()
+        }}
+        // The picker's scrollbar sits in this 20px padding.
+        className="w-[min(24rem,var(--radix-popover-content-available-width))] p-5"
+      >
+        <BotFolderIconPicker {...props} />
+      </PopoverContent>
+    </Popover>
+  )
+}

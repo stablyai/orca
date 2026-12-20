@@ -23,18 +23,27 @@ export function filterByName<T>(
 
 export function BotPickFilter({
   value,
+  label,
+  autoFocus,
   inputRef,
   onChange,
   onFocus,
-  compact
+  compact,
+  quiet
 }: {
   value: string
+  /** What the field searches; bots unless given. */
+  label?: string
+  autoFocus?: boolean
   inputRef?: React.Ref<HTMLInputElement>
   onChange: (value: string) => void
   onFocus?: () => void
   compact?: boolean
+  /** No fill or focus halo, matching a folder dialog's name field. */
+  quiet?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const text = label ?? t('bots.groups.filter', 'Filter bots')
   return (
     <div className={compact ? 'relative shrink-0' : 'relative mb-2'}>
       <Search
@@ -45,14 +54,16 @@ export function BotPickFilter({
       />
       <Input
         ref={inputRef}
+        autoFocus={autoFocus}
         density="compact"
         inset={compact ? 'wideLeadingIcon' : 'leadingIcon'}
-        className={compact ? 'h-8.5' : undefined}
+        focusFeedback={quiet ? 'border' : 'default'}
+        className={cn(compact && 'h-8.5', quiet && 'bg-transparent')}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onFocus={onFocus}
-        placeholder={t('bots.groups.filter', 'Filter bots')}
-        aria-label={t('bots.groups.filter', 'Filter bots')}
+        placeholder={text}
+        aria-label={text}
         autoComplete="off"
       />
     </div>
