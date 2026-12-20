@@ -4,7 +4,8 @@ import { dirname, join, relative, sep } from 'node:path'
 
 type PathIdentity = { dev: number; ino: number }
 
-function isMissing(error: unknown): boolean {
+/** Only ENOENT/ENOTDIR mean a path is absent; every other error must surface, not read as missing. */
+export function isMissingPathError(error: unknown): boolean {
   return (
     error instanceof Error &&
     'code' in error &&
@@ -33,7 +34,7 @@ async function assertPathNotRedirected(
     try {
       stats = await lstat(current)
     } catch (error) {
-      if (isMissing(error)) {
+      if (isMissingPathError(error)) {
         return null
       }
       throw error

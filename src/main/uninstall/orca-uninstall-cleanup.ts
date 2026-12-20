@@ -25,7 +25,7 @@ import {
   type PluginHookRemoval
 } from '../agent-hooks/installation/opencode-pi-plugin-hook-files'
 import type { OrcaInstallIdentity } from './orca-install-identity'
-import { removeOrcaOwnedAgentHookDirs } from './orca-uninstall-agent-hook-dirs'
+import { isMissingPathError, removeOrcaOwnedAgentHookDirs } from './orca-uninstall-agent-hook-dirs'
 import { forgetClaudeAgentViewMarkers } from '../claude/agent-view/agent-view-uninstall'
 import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
 import { describeOrcaUninstallPath } from './orca-uninstall-path-display'
@@ -97,10 +97,14 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
   const runtime = join(host.userDataPath, 'agent-hooks')
   // The endpoint server creates userData/agent-hooks independently of hook-script
   // installation, so either directory alone still needs the hook-scripts step.
-  const [scriptsMissing, runtimeMissing] = await Promise.all([
-    access(scripts).catch(() => true),
-    access(runtime).catch(() => true)
-  ])
+  const [scriptsMissing, runtimeMissing] = await Promise.all(
+    [scripts, runtime].map((path) =>
+      access(path).then(
+        () => false,
+        (error: unknown) => isMissingPathError(error)
+      )
+    )
+  )
   return {
     installKind: host.identity.installKind,
     agents: [...registryAgents, ...pluginAgents],

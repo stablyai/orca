@@ -1,5 +1,5 @@
 // @orca-isolated-worker -- Committing uninstall permanently blocks provider startup in this worker.
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -239,3 +239,36 @@ it('plans and removes userData agent-hooks when the home script dir is absent', 
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'plans the hook-scripts step when the runtime dir exists but cannot be accessed',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-uninstall-hook-scripts-'))
+    const runtimeDir = join(root, 'userData', 'agent-hooks')
+    try {
+      mkdirSync(runtimeDir, { recursive: true })
+      writeFileSync(join(runtimeDir, 'endpoint.cmd'), 'endpoint')
+      // EACCES is not absence: only ENOENT/ENOTDIR may skip the step, otherwise the
+      // removal helper must get its chance to report the access failure.
+      chmodSync(runtimeDir, 0o000)
+
+      const host = daemonHost()
+      host.platform = 'win32'
+      host.homeDir = join(root, 'home')
+      host.userDataPath = join(root, 'userData')
+      host.getCliStatus = async () => null
+      host.listHosts = async () => []
+      host.runServiceManager = async () => ({ code: 0, out: '' })
+
+      const plan = await buildOrcaUninstallPlan(host)
+      expect(plan.hookScripts).toMatchObject({ state: 'present' })
+      expect(plan.hookScripts?.location).toContain(runtimeDir)
+
+      const result = await runOrcaUninstallStep({ ...plan, agents: [] }, 'hook-scripts', host)
+      expect(result.hookScripts?.state).toBe('error')
+    } finally {
+      chmodSync(runtimeDir, 0o755)
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
