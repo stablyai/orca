@@ -28,7 +28,7 @@ export type FileCloseResult = {
   closedCount: number
 }
 
-const WINDOWS_PATH_RE = /^[a-zA-Z]:\\|^\\\\/
+const WINDOWS_PATH_RE = /^[a-zA-Z]:[\\/]|^\\\\/
 
 function normalizeRelativeFilePath(value: string): string {
   const slashNormalized = value.replace(/\\/g, '/')

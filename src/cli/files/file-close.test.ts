@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { normalizeCommandPositionals, parseArgs, validateCommandAndFlags } from '../arguments/args'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { FILE_COMMAND_SPECS } from '../specs/file'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionTabsResult } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
@@ -45,24 +47,28 @@ function makeMarkdownTab(
   }
 }
 
+function makeRpcSuccess<T>(result: T, id = 'req-1'): RuntimeRpcSuccess<T> {
+  return {
+    id,
+    ok: true,
+    result,
+    _meta: { runtimeId: 'runtime-1' }
+  } satisfies RuntimeRpcSuccess<T>
+}
+
 function makeTabsEnvelope(
   worktree: string,
   tabs: RuntimeMobileSessionClientTab[]
 ): RuntimeRpcSuccess<RuntimeMobileSessionTabsResult> {
-  return {
-    ok: true,
-    requestId: 'req-1',
-    runtimeId: 'rt-1',
-    result: {
-      worktree,
-      publicationEpoch: 'epoch-1',
-      snapshotVersion: 1,
-      activeGroupId: null,
-      activeTabId: null,
-      activeTabType: null,
-      tabs
-    }
-  }
+  return makeRpcSuccess<RuntimeMobileSessionTabsResult>({
+    worktree,
+    publicationEpoch: 'epoch-1',
+    snapshotVersion: 1,
+    activeGroupId: null,
+    activeTabId: null,
+    activeTabType: null,
+    tabs
+  })
 }
 
 function makeContext(
@@ -131,6 +137,40 @@ describe('matchClosableFileTabs', () => {
         (t) => t.id
       )
     ).toEqual(['win-1'])
+
+    const winForwardSlashTab = makeFileTab({
+      id: 'win-slash-1',
+      relativePath: 'src/App.tsx',
+      filePath: 'C:/work/a/src/App.tsx',
+      mode: 'edit'
+    })
+    expect(
+      matchClosableFileTabs([winForwardSlashTab], 'src/app.tsx', {
+        diffOnly: false,
+        staged: false
+      }).map((t) => t.id)
+    ).toEqual(['win-slash-1'])
+  })
+})
+
+describe('file close CLI argument parsing', () => {
+  it.each([
+    [['file', 'close', '--diff', 'src/App.tsx', '--worktree', 'id:wt-1'], 'diff'],
+    [['file', 'close', '--staged', 'src/App.tsx', '--worktree', 'id:wt-1'], 'staged'],
+    [['file', 'close', '--force', 'src/App.tsx', '--worktree', 'id:wt-1'], 'force'],
+    [['file', 'close', 'src/App.tsx', '--diff', '--worktree', 'id:wt-1'], 'diff']
+  ])('parses %j without consuming path as a flag value', (argv, switchFlag) => {
+    const paths = FILE_COMMAND_SPECS.map((spec) => spec.path)
+    const parsed = normalizeCommandPositionals(
+      FILE_COMMAND_SPECS,
+      parseArgs(argv, paths, FILE_COMMAND_SPECS)
+    )
+
+    expect(parsed.commandPath).toEqual(['file', 'close'])
+    expect(parsed.flags.get(switchFlag)).toBe(true)
+    expect(parsed.flags.get('path')).toBe('src/App.tsx')
+    expect(parsed.flags.get('worktree')).toBe('id:wt-1')
+    expect(() => validateCommandAndFlags(FILE_COMMAND_SPECS, parsed)).not.toThrow()
   })
 })
 
@@ -153,7 +193,12 @@ describe('handleFileClose', () => {
           return makeTabsEnvelope('id:wt-1', tabs)
         }
         if (method === 'session.tabs.close') {
-          return { ok: true, requestId: 'req-2', runtimeId: 'rt-1', result: { closed: true } }
+          return {
+            id: 'req-2',
+            ok: true,
+            result: { closed: true },
+            _meta: { runtimeId: 'runtime-1' }
+          } satisfies RuntimeRpcSuccess<{ closed: boolean }>
         }
         throw new Error(`unexpected ${method}`)
       }
@@ -198,7 +243,12 @@ describe('handleFileClose', () => {
       async (method) =>
         method === 'session.tabs.list'
           ? makeTabsEnvelope('id:wt-1', tabs)
-          : { ok: true, requestId: 'req-2', runtimeId: 'rt-1', result: { closed: true } }
+          : ({
+              id: 'req-2',
+              ok: true,
+              result: { closed: true },
+              _meta: { runtimeId: 'runtime-1' }
+            } satisfies RuntimeRpcSuccess<{ closed: boolean }>)
     )
     await handleFileClose(diffCtx)
     const diffCloseCalls = diffSpy.mock.calls.filter(([m]) => m === 'session.tabs.close')
@@ -213,7 +263,12 @@ describe('handleFileClose', () => {
       async (method) =>
         method === 'session.tabs.list'
           ? makeTabsEnvelope('id:wt-1', tabs)
-          : { ok: true, requestId: 'req-3', runtimeId: 'rt-1', result: { closed: true } },
+          : ({
+              id: 'req-3',
+              ok: true,
+              result: { closed: true },
+              _meta: { runtimeId: 'runtime-1' }
+            } satisfies RuntimeRpcSuccess<{ closed: boolean }>),
       { json: true }
     )
     await handleFileClose(stagedCtx)
@@ -298,7 +353,12 @@ describe('handleFileClose', () => {
                 isPinned: true
               })
             ])
-          : { ok: true, requestId: 'req-4', runtimeId: 'rt-1', result: { closed: true } }
+          : ({
+              id: 'req-4',
+              ok: true,
+              result: { closed: true },
+              _meta: { runtimeId: 'runtime-1' }
+            } satisfies RuntimeRpcSuccess<{ closed: boolean }>)
     )
     await handleFileClose(forceCtx)
     expect(forceSpy).toHaveBeenCalledWith('session.tabs.close', {
@@ -315,12 +375,16 @@ describe('handleFileClose', () => {
         ? makeTabsEnvelope('id:wt-1', [
             makeFileTab({ id: 'tab-1', relativePath: 'src/App.tsx', mode: 'edit' })
           ])
-        : {
+        : ({
+            id: 'req-5',
             ok: true,
-            requestId: 'req-5',
-            runtimeId: 'rt-1',
-            result: { closed: true, refused: true, refusalReason: 'stale-publication' }
-          }
+            result: { closed: true, refused: true, refusalReason: 'stale-publication' },
+            _meta: { runtimeId: 'runtime-1' }
+          } satisfies RuntimeRpcSuccess<{
+            closed: boolean
+            refused: boolean
+            refusalReason: string
+          }>)
     )
 
     await expect(handleFileClose(ctx)).rejects.toMatchObject({
@@ -334,11 +398,11 @@ describe('handleFileClose', () => {
       async (method) => {
         if (method === 'worktree.show') {
           return {
+            id: 'req-6',
             ok: true,
-            requestId: 'req-6',
-            runtimeId: 'rt-1',
-            result: { worktree: { path: '/repo' } }
-          }
+            result: { worktree: { path: '/repo' } },
+            _meta: { runtimeId: 'runtime-1' }
+          } satisfies RuntimeRpcSuccess<{ worktree: { path: string } }>
         }
         throw new Error(`unexpected ${method}`)
       }
@@ -362,7 +426,12 @@ describe('handleFileClose', () => {
                 sourceRelativePath: 'docs/README.md'
               })
             ])
-          : { ok: true, requestId: 'req-7', runtimeId: 'rt-1', result: { closed: true } }
+          : ({
+              id: 'req-7',
+              ok: true,
+              result: { closed: true },
+              _meta: { runtimeId: 'runtime-1' }
+            } satisfies RuntimeRpcSuccess<{ closed: boolean }>)
     )
 
     await handleFileClose(ctx)

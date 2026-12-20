@@ -52,7 +52,7 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
   )
 
   unsubs.push(
-    window.api.ui.onSessionTabCloseRequest(({ requestId, tabId, worktreeId, expiresAt }) => {
+    window.api.ui.onSessionTabCloseRequest(({ requestId, tabId, worktreeId, expiresAt, force }) => {
       const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
       const store = useAppStore.getState()
       const browserTarget = resolveBrowserSessionTabTarget(store, worktreeId, localTabId)
@@ -105,6 +105,10 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
             ? SESSION_TAB_CLOSE_TIMEOUT_ERROR
             : undefined
         )
+        return
+      }
+      if (force === true) {
+        closeAndRespond()
         return
       }
       const visibleId = browserTarget?.workspaceId ?? localTabId

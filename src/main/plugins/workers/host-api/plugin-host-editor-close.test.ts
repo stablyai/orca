@@ -1,10 +1,15 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   PLUGIN_HOST_API,
   PLUGIN_HOST_API_MINOR
 } from '../../../../shared/plugins/workers/plugin-host-api'
 import { PLUGIN_HOST_API_MINOR_SINCE } from '../../../../shared/plugins/workers/plugin-host-api-releases'
 import { createMockHost } from '../../../../shared/plugins/declarative/testing/testing-host'
+import {
+  getPluginHostRendererActions,
+  setPluginHostRendererRequest
+} from '../../view/plugin-host-renderer-actions'
+import { pluginViewReplySchema } from '../../view/plugin-view-reply-schema'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 import { executePluginHostCall } from './plugin-host-methods'
 
@@ -146,5 +151,41 @@ describe('editor.close host API', () => {
       path: 'src/App.tsx'
     })
     expect(result).toEqual({ closed: true })
+  })
+})
+
+describe('pluginViewReplySchema close-file preservation', () => {
+  afterEach(() => {
+    setPluginHostRendererRequest(null)
+  })
+
+  it('preserves closed: true and closed: false when parsing ok replies', () => {
+    expect(pluginViewReplySchema.parse({ requestId: 'req-1', ok: true, closed: true })).toEqual({
+      requestId: 'req-1',
+      ok: true,
+      closed: true
+    })
+    expect(pluginViewReplySchema.parse({ requestId: 'req-2', ok: true, closed: false })).toEqual({
+      requestId: 'req-2',
+      ok: true,
+      closed: false
+    })
+  })
+
+  it('routes getPluginHostRendererActions().closeFile through pluginViewReplySchema.parse', async () => {
+    let closedReply = true
+    setPluginHostRendererRequest(async () =>
+      pluginViewReplySchema.parse({
+        requestId: 'req-close',
+        ok: true,
+        closed: closedReply
+      })
+    )
+    const actions = getPluginHostRendererActions()
+    expect(actions).not.toBeNull()
+    await expect(actions!.closeFile('ws-1', 'src/App.tsx')).resolves.toBe(true)
+
+    closedReply = false
+    await expect(actions!.closeFile('ws-1', 'src/missing.tsx', 'diff')).resolves.toBe(false)
   })
 })

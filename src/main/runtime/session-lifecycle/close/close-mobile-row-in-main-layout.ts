@@ -85,7 +85,10 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
       this,
       {
         ...(notifier?.closeSessionTab
-          ? { closeSessionTabInWindow: (tabId, wt) => notifier.closeSessionTab!(tabId, wt) }
+          ? {
+              closeSessionTabInWindow: (tabId, wt, opts) =>
+                notifier.closeSessionTab!(tabId, wt, opts)
+            }
           : {}),
         ownsMainLayoutTab: (id, tabId) =>
           startedMainTerminalSurfaces(this)?.ownedTabOf(id, tabId)?.id === tabId,

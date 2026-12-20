@@ -242,7 +242,7 @@ export async function handlePluginViewRequest(
       case 'open-file':
         return await openWorkspaceFile(request)
       case 'close-file':
-        return closeWorkspaceFile(request)
+        return await closeWorkspaceFile(request)
       case 'run-action':
         return runBuiltInAction(request)
       case 'open-folder-workspace':

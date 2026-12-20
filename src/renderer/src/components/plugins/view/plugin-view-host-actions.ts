@@ -8,7 +8,10 @@ import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
-import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import {
+  afterPendingEntityTabs,
+  afterPendingTabs
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   selectFolderWorkspaces,
@@ -86,7 +89,7 @@ export async function openWorkspaceFile(
     : fail(requestId, 'editor_unavailable', 'The editor did not open.')
 }
 
-const WINDOWS_ROOT_RE = /^[a-zA-Z]:\\|^\\\\/
+const WINDOWS_ROOT_RE = /^[a-zA-Z]:[\\/]|^\\\\/
 
 function normalizeRelativePath(value: string): string {
   return value
@@ -117,9 +120,9 @@ function matchesCloseMode(fileMode: string, requested?: 'edit' | 'diff'): boolea
   return fileMode === 'edit' || fileMode === 'diff' || fileMode === 'markdown-preview'
 }
 
-export function closeWorkspaceFile(
+export async function closeWorkspaceFile(
   request: Extract<PluginViewRequest, { kind: 'close-file' }>
-): PluginViewReply {
+): Promise<PluginViewReply> {
   const { requestId, worktreeId, relativePath, mode } = request
   const workspace = resolveWorkspace(worktreeId)
   if (!workspace) {
@@ -148,11 +151,11 @@ export function closeWorkspaceFile(
     return { requestId, ok: true, closed: false }
   }
   for (const file of matched) {
-    if (
-      file.isDirty ||
-      file.id in state.editorDrafts ||
-      file.id in state.frameEditorDraftsByFileId
-    ) {
+    const frameBaseline = state.frameEditorDraftsByFileId[file.id]
+    const hasFrameDraft =
+      frameBaseline !== undefined &&
+      (frameBaseline.locallyEdited || frameBaseline.draft?.dirtyDraftContent !== undefined)
+    if (file.isDirty || file.id in state.editorDrafts || hasFrameDraft) {
       return fail(requestId, 'unsaved_changes', 'Cannot close an editor tab with unsaved changes.')
     }
   }
@@ -161,8 +164,28 @@ export function closeWorkspaceFile(
       return fail(requestId, 'tab_pinned', 'Cannot close a pinned editor tab.')
     }
   }
+  const matchedIds = new Set(matched.map((file) => file.id))
+  const matchedTabs = workspaceTabs.filter((tab) => matchedIds.has(tab.entityId))
+  const matchedTabIds = matchedTabs.map((tab) => tab.id)
+  const matchedTabIdSet = new Set(matchedTabIds)
+  const matchedEntityIdsWithTabs = new Set(matchedTabs.map((tab) => tab.entityId))
+  const tablessFileIds = new Set(
+    matched.filter((file) => !matchedEntityIdsWithTabs.has(file.id)).map((file) => file.id)
+  )
   for (const file of matched) {
     useAppStore.getState().closeFile(file.id, { placementWorkspaceId: workspace.id })
+  }
+  const outcomes = await new Promise<(string | null)[]>((resolve) =>
+    afterPendingTabs(matchedTabIds, resolve)
+  )
+  const nextState = useAppStore.getState()
+  const nextTabs = nextState.unifiedTabsByWorktree[workspace.id] ?? []
+  const anyRefused =
+    outcomes.some((outcome) => outcome === null) ||
+    nextTabs.some((tab) => matchedTabIdSet.has(tab.id)) ||
+    nextState.openFiles.some((file) => tablessFileIds.has(file.id))
+  if (anyRefused) {
+    return fail(requestId, 'close_refused', 'The editor tab could not be closed.')
   }
   return { requestId, ok: true, closed: true }
 }

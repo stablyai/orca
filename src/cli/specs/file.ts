@@ -31,6 +31,7 @@ export const FILE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Close open editor or diff tabs for a file in its worktree',
     usage: 'orca file close <path> [--diff] [--staged] [--worktree <selector>] [--force] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'path', 'diff', 'staged', 'worktree', 'force'],
+    booleanFlags: ['diff', 'staged', 'force'],
     positionalArgs: ['path'],
     notes: [
       'Closes matching open editor, markdown, and diff tabs for the path. Pass --diff to close only diff tabs, or --staged to close only staged diff tabs.',

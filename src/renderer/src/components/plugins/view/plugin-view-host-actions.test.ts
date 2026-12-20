@@ -8,6 +8,10 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useCustomEditorViewStore } from '@/store/plugins/file-editors/plugin-custom-editors'
+import {
+  _resetPendingTabsForTests,
+  beginPendingTab
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { closeWorkspaceFile, openFolderWorkspace } from './plugin-view-host-actions'
 
 const REPO = 'repo-1'
@@ -118,6 +122,9 @@ function makeUnifiedTab(file: OpenFile, overrides?: Partial<Tab>): Tab {
     worktreeId: file.worktreeId,
     contentType: file.mode === 'diff' ? 'diff' : 'editor',
     label: file.relativePath,
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
     isPinned: false,
     isPreview: false,
     createdAt: 1,
@@ -149,7 +156,7 @@ function seedFilesInWorktreeA(files: OpenFile[], pinnedIds: ReadonlySet<string> 
 describe('closeWorkspaceFile', () => {
   beforeEach(() => {
     seedVisitedWorktrees()
-    useCustomEditorViewStore.setState({ choiceByFileId: {} })
+    useCustomEditorViewStore.setState({ choices: {} })
     vi.stubGlobal('window', {
       api: {
         runtime: {
@@ -163,6 +170,7 @@ describe('closeWorkspaceFile', () => {
   })
 
   afterEach(() => {
+    _resetPendingTabsForTests()
     vi.unstubAllGlobals()
   })
 
@@ -170,7 +178,7 @@ describe('closeWorkspaceFile', () => {
     const editFile = makeOpenFile({ id: '/work/a/src/App.tsx', relativePath: 'src/App.tsx' })
     seedFilesInWorktreeA([editFile])
 
-    const reply = closeWorkspaceFile({
+    const reply = await closeWorkspaceFile({
       kind: 'close-file',
       requestId: 'req-1',
       worktreeId: WORKTREE_A,
@@ -178,10 +186,8 @@ describe('closeWorkspaceFile', () => {
     })
 
     expect(reply).toEqual({ requestId: 'req-1', ok: true, closed: true })
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().openFiles).toEqual([])
-      expect(useAppStore.getState().unifiedTabsByWorktree[WORKTREE_A] ?? []).toEqual([])
-    })
+    expect(useAppStore.getState().openFiles).toEqual([])
+    expect(useAppStore.getState().unifiedTabsByWorktree[WORKTREE_A] ?? []).toEqual([])
   })
 
   it('closes only the diff tab when mode is diff, leaving the edit tab open', async () => {
@@ -197,7 +203,7 @@ describe('closeWorkspaceFile', () => {
     })
     seedFilesInWorktreeA([editFile, diffFile])
 
-    const reply = closeWorkspaceFile({
+    const reply = await closeWorkspaceFile({
       kind: 'close-file',
       requestId: 'req-2',
       worktreeId: WORKTREE_A,
@@ -206,9 +212,7 @@ describe('closeWorkspaceFile', () => {
     })
 
     expect(reply).toEqual({ requestId: 'req-2', ok: true, closed: true })
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().openFiles.map((f) => f.id)).toEqual([editFile.id])
-    })
+    expect(useAppStore.getState().openFiles.map((f) => f.id)).toEqual([editFile.id])
   })
 
   it('closes only the edit tab when mode is edit, leaving the diff tab open', async () => {
@@ -224,7 +228,7 @@ describe('closeWorkspaceFile', () => {
     })
     seedFilesInWorktreeA([editFile, diffFile])
 
-    const reply = closeWorkspaceFile({
+    const reply = await closeWorkspaceFile({
       kind: 'close-file',
       requestId: 'req-3',
       worktreeId: WORKTREE_A,
@@ -233,9 +237,7 @@ describe('closeWorkspaceFile', () => {
     })
 
     expect(reply).toEqual({ requestId: 'req-3', ok: true, closed: true })
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().openFiles.map((f) => f.id)).toEqual([diffFile.id])
-    })
+    expect(useAppStore.getState().openFiles.map((f) => f.id)).toEqual([diffFile.id])
   })
 
   it('closes both edit and diff tabs when mode is omitted', async () => {
@@ -251,7 +253,7 @@ describe('closeWorkspaceFile', () => {
     })
     seedFilesInWorktreeA([editFile, diffFile])
 
-    const reply = closeWorkspaceFile({
+    const reply = await closeWorkspaceFile({
       kind: 'close-file',
       requestId: 'req-4',
       worktreeId: WORKTREE_A,
@@ -259,9 +261,7 @@ describe('closeWorkspaceFile', () => {
     })
 
     expect(reply).toEqual({ requestId: 'req-4', ok: true, closed: true })
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().openFiles).toEqual([])
-    })
+    expect(useAppStore.getState().openFiles).toEqual([])
   })
 
   it('closes a custom plugin editor tab', async () => {
@@ -273,7 +273,7 @@ describe('closeWorkspaceFile', () => {
     seedFilesInWorktreeA([customFile])
     useCustomEditorViewStore.getState().setChoice(customFile.id, 'acme.draw/canvas')
 
-    const reply = closeWorkspaceFile({
+    const reply = await closeWorkspaceFile({
       kind: 'close-file',
       requestId: 'req-5',
       worktreeId: WORKTREE_A,
@@ -282,16 +282,14 @@ describe('closeWorkspaceFile', () => {
     })
 
     expect(reply).toEqual({ requestId: 'req-5', ok: true, closed: true })
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().openFiles).toEqual([])
-    })
+    expect(useAppStore.getState().openFiles).toEqual([])
   })
 
-  it('returns { ok: true, closed: false } when no matching tab is open', () => {
+  it('returns { ok: true, closed: false } when no matching tab is open', async () => {
     const otherFile = makeOpenFile({ id: '/work/a/src/Other.tsx', relativePath: 'src/Other.tsx' })
     seedFilesInWorktreeA([otherFile])
 
-    const reply = closeWorkspaceFile({
+    const reply = await closeWorkspaceFile({
       kind: 'close-file',
       requestId: 'req-6',
       worktreeId: WORKTREE_A,
@@ -302,7 +300,7 @@ describe('closeWorkspaceFile', () => {
     expect(useAppStore.getState().openFiles.map((f) => f.id)).toEqual([otherFile.id])
   })
 
-  it('refuses dirty tabs (isDirty, editorDrafts, or frameEditorDraftsByFileId) without closing anything', () => {
+  it('refuses dirty tabs (isDirty, editorDrafts, or frameEditorDraftsByFileId) without closing anything', async () => {
     const cleanDiff = makeOpenFile({
       id: 'diff::/work/a/src/App.tsx',
       relativePath: 'src/App.tsx',
@@ -317,7 +315,7 @@ describe('closeWorkspaceFile', () => {
     seedFilesInWorktreeA([cleanDiff, dirtyEdit])
 
     expect(
-      closeWorkspaceFile({
+      await closeWorkspaceFile({
         kind: 'close-file',
         requestId: 'req-7a',
         worktreeId: WORKTREE_A,
@@ -334,7 +332,7 @@ describe('closeWorkspaceFile', () => {
     seedFilesInWorktreeA([draftEdit])
     useAppStore.setState({ editorDrafts: { [draftEdit.id]: 'unsaved text' } })
     expect(
-      closeWorkspaceFile({
+      await closeWorkspaceFile({
         kind: 'close-file',
         requestId: 'req-7b',
         worktreeId: WORKTREE_A,
@@ -343,30 +341,190 @@ describe('closeWorkspaceFile', () => {
     ).toMatchObject({ requestId: 'req-7b', ok: false, code: 'unsaved_changes' })
     expect(useAppStore.getState().openFiles.map((f) => f.id)).toEqual([draftEdit.id])
 
-    const frameDraftEdit = makeOpenFile({
-      id: '/work/a/src/FrameDraft.tsx',
-      relativePath: 'src/FrameDraft.tsx',
+    const frameDirtyDraftEdit = makeOpenFile({
+      id: '/work/a/src/FrameDirtyDraft.tsx',
+      relativePath: 'src/FrameDirtyDraft.tsx',
       mode: 'edit'
     })
-    seedFilesInWorktreeA([frameDraftEdit])
+    seedFilesInWorktreeA([frameDirtyDraftEdit])
     useAppStore.setState({
       editorDrafts: {},
       frameEditorDraftsByFileId: {
-        [frameDraftEdit.id]: { draft: { dirtyDraftContent: 'frame draft' }, locallyEdited: true }
+        [frameDirtyDraftEdit.id]: { draft: { dirtyDraftContent: 'edited' }, locallyEdited: false }
       }
     })
     expect(
-      closeWorkspaceFile({
+      await closeWorkspaceFile({
         kind: 'close-file',
         requestId: 'req-7c',
         worktreeId: WORKTREE_A,
-        relativePath: 'src/FrameDraft.tsx'
+        relativePath: 'src/FrameDirtyDraft.tsx'
       })
     ).toMatchObject({ requestId: 'req-7c', ok: false, code: 'unsaved_changes' })
-    expect(useAppStore.getState().openFiles.map((f) => f.id)).toEqual([frameDraftEdit.id])
+    expect(useAppStore.getState().openFiles.map((f) => f.id)).toEqual([frameDirtyDraftEdit.id])
+
+    const frameLocallyEdited = makeOpenFile({
+      id: '/work/a/src/FrameLocallyEdited.tsx',
+      relativePath: 'src/FrameLocallyEdited.tsx',
+      mode: 'edit'
+    })
+    seedFilesInWorktreeA([frameLocallyEdited])
+    useAppStore.setState({
+      editorDrafts: {},
+      frameEditorDraftsByFileId: {
+        [frameLocallyEdited.id]: { draft: null, locallyEdited: true }
+      }
+    })
+    expect(
+      await closeWorkspaceFile({
+        kind: 'close-file',
+        requestId: 'req-7d',
+        worktreeId: WORKTREE_A,
+        relativePath: 'src/FrameLocallyEdited.tsx'
+      })
+    ).toMatchObject({ requestId: 'req-7d', ok: false, code: 'unsaved_changes' })
+    expect(useAppStore.getState().openFiles.map((f) => f.id)).toEqual([frameLocallyEdited.id])
   })
 
-  it('refuses pinned tabs without closing anything', () => {
+  it('closes a clean file whose frameEditorDraftsByFileId baseline has draft: null and locallyEdited: false', async () => {
+    const cleanFile = makeOpenFile({
+      id: '/work/a/src/CleanBaseline.tsx',
+      relativePath: 'src/CleanBaseline.tsx',
+      mode: 'edit'
+    })
+    seedFilesInWorktreeA([cleanFile])
+    useAppStore.setState({
+      editorDrafts: {},
+      frameEditorDraftsByFileId: {
+        [cleanFile.id]: { draft: null, locallyEdited: false }
+      }
+    })
+
+    const reply = await closeWorkspaceFile({
+      kind: 'close-file',
+      requestId: 'req-clean-baseline',
+      worktreeId: WORKTREE_A,
+      relativePath: 'src/CleanBaseline.tsx'
+    })
+
+    expect(reply).toEqual({ requestId: 'req-clean-baseline', ok: true, closed: true })
+    expect(useAppStore.getState().openFiles).toEqual([])
+  })
+
+  it('matches paths case-insensitively on forward-slash Windows drive roots', async () => {
+    const winWorktree = `${REPO}::C:/work/a`
+    useAppStore.setState({
+      worktreesByRepo: {
+        [REPO]: [makeWorktree({ id: winWorktree, repoId: REPO, path: 'C:/work/a' })]
+      }
+    })
+    const winFile = makeOpenFile({
+      id: 'C:/work/a/src/App.tsx',
+      filePath: 'C:/work/a/src/App.tsx',
+      relativePath: 'src/App.tsx',
+      worktreeId: winWorktree
+    })
+    const tab = makeUnifiedTab(winFile)
+    useAppStore.setState({
+      openFiles: [winFile],
+      activeFileId: winFile.id,
+      activeTabType: 'editor',
+      unifiedTabsByWorktree: { [winWorktree]: [tab] },
+      groupsByWorktree: {
+        [winWorktree]: [
+          {
+            id: 'group-1',
+            worktreeId: winWorktree,
+            activeTabId: tab.id,
+            tabOrder: [tab.id],
+            recentTabIds: [tab.id]
+          }
+        ]
+      }
+    })
+
+    const reply = await closeWorkspaceFile({
+      kind: 'close-file',
+      requestId: 'req-win-slash',
+      worktreeId: winWorktree,
+      relativePath: 'src/app.tsx'
+    })
+
+    expect(reply).toEqual({ requestId: 'req-win-slash', ok: true, closed: true })
+    expect(useAppStore.getState().openFiles).toEqual([])
+  })
+
+  it('awaits pending layout-owner close settlement and reports close_refused when refused', async () => {
+    const editFile = makeOpenFile({
+      id: '/work/a/src/PendingRefuse.tsx',
+      relativePath: 'src/PendingRefuse.tsx'
+    })
+    seedFilesInWorktreeA([editFile])
+    const tabId = `tab:${editFile.id}`
+    const settle = beginPendingTab(tabId, WORKTREE_A, editFile.id, { kind: 'close' })
+
+    let resolved = false
+    const pendingReply = Promise.resolve(
+      closeWorkspaceFile({
+        kind: 'close-file',
+        requestId: 'req-pending-refuse',
+        worktreeId: WORKTREE_A,
+        relativePath: 'src/PendingRefuse.tsx'
+      })
+    ).then((reply) => {
+      resolved = true
+      return reply
+    })
+
+    await Promise.resolve()
+    expect(resolved).toBe(false)
+
+    settle(null)
+    await expect(pendingReply).resolves.toMatchObject({
+      requestId: 'req-pending-refuse',
+      ok: false,
+      code: 'close_refused'
+    })
+  })
+
+  it('awaits pending layout-owner close settlement and reports closed: true once tab is removed', async () => {
+    const editFile = makeOpenFile({
+      id: '/work/a/src/PendingOk.tsx',
+      relativePath: 'src/PendingOk.tsx'
+    })
+    seedFilesInWorktreeA([editFile])
+    const tabId = `tab:${editFile.id}`
+    const settle = beginPendingTab(tabId, WORKTREE_A, editFile.id, { kind: 'close' })
+
+    let resolved = false
+    const pendingReply = Promise.resolve(
+      closeWorkspaceFile({
+        kind: 'close-file',
+        requestId: 'req-pending-ok',
+        worktreeId: WORKTREE_A,
+        relativePath: 'src/PendingOk.tsx'
+      })
+    ).then((reply) => {
+      resolved = true
+      return reply
+    })
+
+    await Promise.resolve()
+    expect(resolved).toBe(false)
+
+    useAppStore.setState({
+      openFiles: [],
+      unifiedTabsByWorktree: { [WORKTREE_A]: [] }
+    })
+    settle(tabId)
+    await expect(pendingReply).resolves.toEqual({
+      requestId: 'req-pending-ok',
+      ok: true,
+      closed: true
+    })
+  })
+
+  it('refuses pinned tabs without closing anything', async () => {
     const cleanDiff = makeOpenFile({
       id: 'diff::/work/a/src/App.tsx',
       relativePath: 'src/App.tsx',
@@ -379,7 +537,7 @@ describe('closeWorkspaceFile', () => {
     })
     seedFilesInWorktreeA([cleanDiff, pinnedEdit], new Set([pinnedEdit.id]))
 
-    const reply = closeWorkspaceFile({
+    const reply = await closeWorkspaceFile({
       kind: 'close-file',
       requestId: 'req-8',
       worktreeId: WORKTREE_A,
@@ -390,8 +548,8 @@ describe('closeWorkspaceFile', () => {
     expect(useAppStore.getState().openFiles.map((f) => f.id)).toEqual([cleanDiff.id, pinnedEdit.id])
   })
 
-  it('returns workspace_not_found for an unknown workspace', () => {
-    const reply = closeWorkspaceFile({
+  it('returns workspace_not_found for an unknown workspace', async () => {
+    const reply = await closeWorkspaceFile({
       kind: 'close-file',
       requestId: 'req-9',
       worktreeId: 'repo-1::/work/missing',
