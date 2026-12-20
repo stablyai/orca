@@ -27,7 +27,7 @@ import {
 } from '../save/queue/editor-save-disk-precondition'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
 import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
-import { flushPendingEditorBuffer } from '../save/flush/editor-pending-flush'
+import { flushPendingEditorBuffer, hasEditorFrameFlush } from '../save/flush/editor-pending-flush'
 import { EXTERNAL_CHANGE_BANNER_FILE_ATTR } from './reload-from-disk/editor-reload-from-disk-feedback'
 
 // External writes preserve unsaved drafts and mark a conflict; expose recovery before a later save can overwrite the newer disk content.
@@ -150,11 +150,12 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
       for (const tab of editorModelSiblingTabs(current, live)) {
         notifyEditorFileCacheStale(tab.id, result.content)
       }
-      // A queued Save still owes its transformations and a guarded write.
+      // Only Save can check pending frame input, apply transformations and recheck the disk.
       const holder = editorModelDraftHolder(current, live)
       const draft = holder && current.editorDrafts[holder.id]
       if (
         draft === result.content &&
+        !hasEditorFrameFlush(current, live.id) &&
         !hasPendingEditorSave(editorBufferIdOfView(current, live.id))
       ) {
         current.markFileDirty(live.id, false)
