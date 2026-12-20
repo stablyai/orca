@@ -318,7 +318,7 @@ function BotItemCommentField({
       return
     }
     // An IME's composing Enter commits its text, never the comment.
-    if (!reply.keyDown(event, input.current) && !ime.ownsKeyDown(event)) {
+    if (!reply.keyDown(event, input.current, ime.isComposing()) && !ime.ownsKeyDown(event)) {
       keyDown(event)
     }
   })

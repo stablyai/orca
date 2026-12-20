@@ -25,6 +25,8 @@ type BotItemReplyKey = Pick<
   | 'metaKey'
   | 'ctrlKey'
   | 'altKey'
+  | 'shiftKey'
+  | 'repeat'
   | 'keyCode'
   | 'nativeEvent'
   | 'preventDefault'
@@ -40,8 +42,8 @@ export type BotItemReplyMark = {
   glowing: boolean
   /** Backspace at the text's start selected the mark: Backspace or Delete again hides it. */
   selected: boolean
-  /** The mark's own keys; true when it took `event`. */
-  keyDown: (event: BotItemReplyKey, text: BotItemReplyCaret | null) => boolean
+  /** The mark's own keys; true when it took `event`. `composing`: the box's IME is composing. */
+  keyDown: (event: BotItemReplyKey, text: BotItemReplyCaret | null, composing?: boolean) => boolean
   placeholder: string
   /** The question's placeholder fits only with the text on its own row, so the box stacks. */
   crowded: boolean
@@ -80,6 +82,10 @@ export function useBotItemReplyMark(
   // Held as the mark it selected, so another question, item or a hidden mark is never selected.
   const markKey = quote ? `${scopeKey}\n${quote.id}` : null
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  // A selection whose mark left is dropped, so the mark coming back is never selected.
+  if (selectedKey !== null && selectedKey !== markKey) {
+    setSelectedKey(null)
+  }
   const selected = markKey !== null && selectedKey === markKey
   // A click anywhere, the mark and its × too, deselects before it acts, as does leaving the box.
   useEffect(() => {
@@ -95,6 +101,7 @@ export function useBotItemReplyMark(
     }
   }, [selected])
   const hide = (): void => {
+    setSelectedKey(null)
     closed.hide()
     focusText()
   }
@@ -102,25 +109,31 @@ export function useBotItemReplyMark(
     quote,
     hide,
     selected,
-    keyDown: (event, text) => {
+    keyDown: (event, text, composing) => {
       // An IME's keys are its own, though they end the selection as typing does.
-      const ime = isImeOwnedKeyboardEvent(event)
+      const ime = composing || isImeOwnedKeyboardEvent(event)
       const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !ime
+      const erase = event.key === 'Backspace' || event.key === 'Delete'
       if (selected) {
         if (MODIFIER_KEYS.has(event.key)) {
           return false
+        }
+        // A held Backspace that selected the mark keeps it until the key is pressed again.
+        if (plain && erase && event.repeat) {
+          event.preventDefault()
+          return true
         }
         setSelectedKey(null)
         if (ime) {
           return false
         }
-        if (plain && (event.key === 'Backspace' || event.key === 'Delete')) {
+        if (plain && erase) {
           event.preventDefault()
           hide()
           return true
         }
-        // Escape and the arrows only leave the selection, the caret where it was.
-        if (event.key === 'Escape' || event.key.startsWith('Arrow')) {
+        // Plain Escape and arrows only leave the selection, the caret where it was.
+        if (plain && !event.shiftKey && (event.key === 'Escape' || event.key.startsWith('Arrow'))) {
           event.preventDefault()
           event.stopPropagation()
           return true
@@ -130,6 +143,7 @@ export function useBotItemReplyMark(
       if (
         markKey &&
         plain &&
+        !event.repeat &&
         event.key === 'Backspace' &&
         text?.selectionStart === 0 &&
         text.selectionEnd === 0
@@ -140,7 +154,10 @@ export function useBotItemReplyMark(
       }
       return false
     },
-    show: closed.show,
+    show: () => {
+      setSelectedKey(null)
+      closed.show()
+    },
     reveal: () => {
       if (question) {
         onReveal?.(question.eventId)
