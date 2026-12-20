@@ -23,6 +23,7 @@ import type { AiReviewHost, AiReviewTarget } from './ai-review-host'
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 
 const REVIEW_TIMEOUT_MS = 10 * 60_000
+const WORKSPACE_REPLACED = 'The workspace was replaced while the review ran.'
 
 export type AiReviewRunContext = {
   host: AiReviewHost
@@ -96,7 +97,7 @@ async function writeReviewerFindings(
       ctx.target.instanceId !== undefined &&
       ctx.host.readInstanceId(ctx.target.worktreeId) !== ctx.target.instanceId
     ) {
-      throw new Error('The workspace was replaced while the review ran.')
+      throw new Error(WORKSPACE_REPLACED)
     }
   }
   await enqueueNoteWrite(ctx.target.worktreeId, async () => {
@@ -133,10 +134,14 @@ async function runReviewer(
     agentCmdOverrides: ctx.target.agentCmdOverrides,
     customReviewers: ctx.customReviewers
   })
+  // The checkout at this path was made again since the run started; its files are not this diff's.
+  const replaced = (): boolean =>
+    ctx.target.instanceId !== undefined &&
+    ctx.host.readInstanceId(worktreeId) !== ctx.target.instanceId
   const fail = (error: string): void =>
     updateAiReviewer(worktreeId, ctx.runId, reviewerId, {
       state: ctx.isCanceled() ? 'canceled' : 'failed',
-      error,
+      error: replaced() && !ctx.isCanceled() ? WORKSPACE_REPLACED : error,
       finishedAt: Date.now()
     })
   if (!resolved.ok) {
@@ -165,7 +170,8 @@ async function runReviewer(
     },
     operation: 'code-review',
     spawnAgent: spawnSourceControlAgent,
-    shouldExecute: () => !ctx.isCanceled(),
+    // Checked right before the reviewer process starts, after account preparation and queuing.
+    shouldExecute: () => !ctx.isCanceled() && !replaced(),
     timeoutMs: REVIEW_TIMEOUT_MS
   })
   if (!result.success) {
