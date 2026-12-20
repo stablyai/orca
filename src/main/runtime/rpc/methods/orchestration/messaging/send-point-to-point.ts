@@ -56,24 +56,15 @@ export function sendPointToPointMessage(args: {
   /** A waiting `check --wait` takes this mail, read before it was stored. */
   takenByWaiter: boolean
   sentSessionRequest: CapturedSentSessionRequest | null
+  bindGroupMail?: ((messageId: string) => void) | null
   mutationReceiptKey: SentSessionRequestReceiptKey | undefined
   withSendWarnings: SendReceipt
 }): { receipt: unknown; finishPublication?: (receipt: unknown) => Promise<unknown> } {
   const { params, runtime, db, from, to, dispatchId, messageRunId, senderPaneKey } = args
-  const {
-    legacyCoordinatorRunId,
-    resolveProcessIncarnation,
-    revalidateLegacyCoordinator,
-    recordMutationReceipt,
-    markWorkerDoneMutationEffectFree,
-    sentSessionRequest,
-    mutationReceiptKey,
-    withSendWarnings
-  } = args
-  revalidateLegacyCoordinator?.()
+  args.revalidateLegacyCoordinator?.()
   const messageType = (params.type ?? 'status') as MessageType
   const processIncarnation = isDispatchMutationMessageType(messageType)
-    ? resolveProcessIncarnation()
+    ? args.resolveProcessIncarnation()
     : undefined
   const commitMessage = (): {
     receipt: object
@@ -103,14 +94,14 @@ export function sendPointToPointMessage(args: {
           }
         : undefined
     const withReportWarnings: SendReceipt = (receipt) => {
-      const sent = withSendWarnings(receipt)
+      const sent = args.withSendWarnings(receipt)
       return staleTaskWarning
         ? { ...sent, warnings: [...(sent.warnings ?? []), staleTaskWarning] }
         : sent
     }
     const senderDispatchId =
       dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined
-    const deliveryRun = messageRunId ?? legacyCoordinatorRunId
+    const deliveryRun = messageRunId ?? args.legacyCoordinatorRunId
     const msg = db.insertMessage({
       from,
       to,
@@ -158,10 +149,10 @@ export function sendPointToPointMessage(args: {
         // directly, since recordReceiptForPostCommitNudge would default a replay nudge.
         if (!dispatch) {
           db.markAsRead([msg.id], { kind: 'orca' })
-          recordMutationReceipt?.(receipt)
+          args.recordMutationReceipt?.(receipt)
           return { receipt, nudge: () => undefined }
         }
-        return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
+        return recordReceiptForPostCommitNudge(args.recordMutationReceipt, receipt, () =>
           runtime.notifyMessageArrived(rejection.to_handle, rejection.type)
         )
       }
@@ -172,7 +163,7 @@ export function sendPointToPointMessage(args: {
       // Suppressed mail is already read; do not wake a waiter to an empty inbox.
       if (reconciled.action === 'suppressed') {
         return recordReceiptForPostCommitNudge(
-          recordMutationReceipt,
+          args.recordMutationReceipt,
           withReportWarnings({ message: exposeMessage(msg) }),
           () => undefined
         )
@@ -183,7 +174,7 @@ export function sendPointToPointMessage(args: {
           message: exposeMessage(rejection),
           lifecycle: reconciled
         })
-        return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
+        return recordReceiptForPostCommitNudge(args.recordMutationReceipt, receipt, () =>
           runtime.notifyMessageArrived(rejection.to_handle, rejection.type)
         )
       }
@@ -198,16 +189,22 @@ export function sendPointToPointMessage(args: {
             }
           : { message: exposeMessage(msg) }
       )
-      return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
+      return recordReceiptForPostCommitNudge(args.recordMutationReceipt, receipt, () =>
         runtime.notifyMessageArrived(msg.to_handle, msg.type)
       )
     }
+    args.bindGroupMail?.(msg.id)
     const receipt = withReportWarnings({ message: exposeMessage(msg) })
-    const publication = prepareSentSessionRequest(runtime, msg.to_handle, sentSessionRequest, msg)
-    const staged = stageSentSessionRequest(db, mutationReceiptKey, publication)
+    const publication = prepareSentSessionRequest(
+      runtime,
+      msg.to_handle,
+      args.sentSessionRequest,
+      msg
+    )
+    const staged = stageSentSessionRequest(db, args.mutationReceiptKey, publication)
     const notify = () => runtime.notifyMessageArrived(msg.to_handle, msg.type)
     return {
-      ...recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
+      ...recordReceiptForPostCommitNudge(args.recordMutationReceipt, receipt, () =>
         staged ? staged.notify(notify) : notify()
       ),
       finishPublication: staged?.finish,
@@ -216,7 +213,7 @@ export function sendPointToPointMessage(args: {
   }
   // Wake the Run only after worker_done mail, settlement and replay receipt commit atomically.
   if (messageType === 'worker_done') {
-    markWorkerDoneMutationEffectFree?.()
+    args.markWorkerDoneMutationEffectFree?.()
   }
   const committed =
     messageType === 'worker_done'

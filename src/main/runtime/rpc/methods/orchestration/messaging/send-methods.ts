@@ -38,6 +38,8 @@ import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-del
 import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
+import { captureGroupPeerMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -55,34 +57,28 @@ export const ORCHESTRATION_SEND_METHODS = [
     replay: (params, { runtime, replayedMutationReceipt, orchestrationMutation }) =>
       replayAcceptedSend(runtime, params, replayedMutationReceipt, orchestrationMutation),
     handler: withPeerMailSend(async (params, context) => {
-      const {
-        runtime,
-        revalidateLegacyCoordinator,
-        orchestrationCompatibilityCallerAuthority,
-        recordMutationReceipt,
-        orchestrationCaller,
-        orchestrationCompatibilityEvidence
-      } = context
+      const { runtime, orchestrationCaller: caller } = context
+      const { revalidateLegacyCoordinator, recordMutationReceipt } = context
       const db = runtime.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
-        authority: orchestrationCompatibilityCallerAuthority,
-        hasSessionCaller: Boolean(orchestrationCaller),
-        evidence: orchestrationCompatibilityEvidence
+        authority: context.orchestrationCompatibilityCallerAuthority,
+        hasSessionCaller: Boolean(caller),
+        evidence: context.orchestrationCompatibilityEvidence
       })
       const sender = orchestrationCallerIdentity(runtime, {
         handle: from,
-        session: orchestrationCaller,
+        session: caller,
         paneKey: reporter.paneKey
       })
       const senderPaneKey = sender.paneKey ?? undefined
       // Why: a session caller was already bound to its own identity at the dispatch entry.
-      if (isDispatchMutationMessageType(params.type) && !orchestrationCaller) {
+      if (isDispatchMutationMessageType(params.type) && !caller) {
         assertLifecycleCallerIsNotAnotherParty(runtime, {
           from,
           fromPaneKey: senderPaneKey,
-          evidence: orchestrationCompatibilityEvidence
+          evidence: context.orchestrationCompatibilityEvidence
         })
       }
       const processIncarnation = () => reporter.processIncarnation() ?? undefined
@@ -143,15 +139,12 @@ export const ORCHESTRATION_SEND_METHODS = [
       to = botRoute.to
       params = botRoute.body === undefined ? params : { ...params, body: botRoute.body }
 
+      const groupMail = captureGroupPeerMailBinding(runtime, sessionCallerOf(caller)?.sessionId)
       const sendWarnings: SendRecipientWarning[] = []
       let messageRunId = routing.run?.id
-      const { capture, planFollowUp } = sentSessionRequestRouting(
-        runtime,
-        to,
-        orchestrationCaller,
-        params
-      )
+      const { capture, planFollowUp } = sentSessionRequestRouting(runtime, to, caller, params)
       const sentSessionRequest = capture && (await capture)
+      const bindGroupMail = groupMail ? await groupMail : null
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
@@ -166,13 +159,10 @@ export const ORCHESTRATION_SEND_METHODS = [
           throw sendRecipientRefusal(db, to, recipient)
         }
         // A paired Orca's former worker may since have taken up local work; it is no longer its to reach.
-        if (
-          orchestrationCaller?.kind === 'peer' &&
-          recipient.runId !== orchestrationCaller.peerRun.run_id
-        ) {
+        if (caller?.kind === 'peer' && recipient.runId !== caller.peerRun.run_id) {
           throw new OrchestrationError(
             'forbidden',
-            `${params.to} now works outside the Run ${orchestrationCaller.peerRun.home_label} coordinates here. No effects were applied.`,
+            `${params.to} now works outside the Run ${caller.peerRun.home_label} coordinates here. No effects were applied.`,
             { effectsApplied: false }
           )
         }
@@ -286,6 +276,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           markWorkerDoneMutationEffectFree: context.markWorkerDoneMutationEffectFree,
           takenByWaiter,
           sentSessionRequest: federatedTarget ? null : sentSessionRequest,
+          bindGroupMail,
           mutationReceiptKey: context.orchestrationMutation,
           withSendWarnings: (s) => finished?.receipt(withSendReceipt(s)) ?? withSendReceipt(s)
         })
@@ -304,6 +295,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         legacyCoordinatorRunId: context.legacyCoordinatorRunId,
         revalidateLegacyCoordinator,
         recordMutationReceipt,
+        bindGroupMail,
         withSendWarnings
       })
     })
