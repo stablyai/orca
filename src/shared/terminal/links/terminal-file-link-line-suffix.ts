@@ -172,6 +172,11 @@ const PAREN_LINE_SUFFIX_REGEX =
 // component sets (`Microsoft VBScript runtime error`, `(null)`), so the script extension anchors it.
 const SCRIPT_HOST_LINE_SUFFIX_REGEX = /(?<=\.(?:vb[es]|jse?|ws[cf]))\((\d+), (\d+)\)(?= \S)/iy
 
+// Nim stack traces print `path(line)   proc`, padded with spaces, and its compiler prints
+// `path(line, column) template/generic instantiation from here`. The text is any proc name or expression, so the Nim
+// extension anchors it.
+const NIM_LINE_SUFFIX_REGEX = /(?<=\.nim(?:s|ble)?)\((\d+)(?:, (\d+))?\)(?= +\S)/iy
+
 function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
   lineText: string,
@@ -356,6 +361,12 @@ export function createTerminalLineSuffixReader(
       lineText,
       PAREN_LINE_SWALLOWED_REGEX,
       SCRIPT_HOST_LINE_SUFFIX_REGEX
+    )
+    resolved = withEnclosedLineSuffix(
+      resolved,
+      lineText,
+      PAREN_LINE_SWALLOWED_REGEX,
+      NIM_LINE_SUFFIX_REGEX
     )
     resolved = withToolLineSuffix(resolved, lineText)
     resolved = withFileLabelLocation(resolved, lineText)

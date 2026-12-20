@@ -4300,6 +4300,8 @@
         "notSetUp": "Não configurado",
         "manage": "Gerenciar",
         "setUp": "Configurar",
+        "saveFailed": "Não foi possível salvar as configurações do provedor. Tente novamente.",
+        "disconnectFailed": "Não foi possível desconectar o provedor. Tente novamente.",
         "cloudSandboxesConnect": "Sandboxes na nuvem:"
       },
       "env": {
@@ -4478,6 +4480,7 @@
           "disableTitle": "Reiniciar para restaurar o runtime padrão",
           "readyTitle": "Runtime Bun AOT pronto",
           "downloadTitle": "Baixando runtime Bun AOT",
+          "pausedTitle": "Runtime Bun AOT pausado",
           "disableDesc": "O Orca voltará para o runtime auxiliar padrão do Electron ao reiniciar.",
           "readyDesc": "Reinicie o Orca para iniciar os auxiliares em segundo plano com o runtime Bun AOT compilado.",
           "downloadDesc": "Baixando o binário auxiliar nativo Bun AOT para sua máquina. Você pode cancelar quando quiser para permanecer no runtime padrão."
@@ -4490,6 +4493,10 @@
         "later": "Reiniciar depois",
         "escapeHatch": "Cancelar e usar runtime padrão",
         "retry": "Tentar baixar novamente",
+        "bundledCopy": "Use o runtime nativo Bun AOT incluído para iniciar os processos auxiliares em segundo plano mais rapidamente e usar menos memória. Reinicie para aplicar. Desative para voltar ao Electron.",
+        "killSwitched": "Pausado temporariamente por uma política de segurança remota. O Orca usará o runtime padrão do Electron.",
+        "disabledAfterFailure": "Pausado automaticamente nesta versão após uma falha ao iniciar um processo auxiliar. Ative novamente para tentar de novo.",
+        "stayOnStandard": "Continuar com o runtime padrão",
         "kw": {
           "bun": "bun",
           "aot": "aot",
@@ -11332,6 +11339,10 @@
           "plainClickLabel": "Clique simples",
           "plainClickDescriptionV2": "Escolha o que um clique faz. Cmd/Ctrl+clique sempre abre o link diretamente.",
           "plainClickAriaLabelV2": "Comportamento dos links com clique simples",
+          "requireCmdClickForFilesLabel": "Exigir ⌘+clique para abrir arquivos",
+          "requireCtrlClickForFilesLabel": "Exigir Ctrl+clique para abrir arquivos",
+          "plainClickNoneWebLinkHintMac": "Os links da web no terminal também exigem ⌘+clique. Nos chats, os links da web continuam abrindo com um clique simples.",
+          "plainClickNoneWebLinkHintNonMac": "Os links da web no terminal também exigem Ctrl+clique. Nos chats, os links da web continuam abrindo com um clique simples.",
           "middleClickLabel": "Clique do meio",
           "middleClickDescription": "Escolha o que um clique da roda do mouse faz em uma URL detectada no terminal.",
           "middleClickAriaLabel": "Clique do meio",

@@ -18,6 +18,19 @@ permissions:
   contents: read
 
 env:
+  ORCA_INSTALL_PATHS: |
+    /*
+    !/*/
+    /.github/actions/
+    /config/
+    /mobile/pnpm-lock.yaml
+    /native/
+    /resources/build/icon.ico
+    /src/packages/
+    /src/shared/archives/
+    /src/shared/filesystem/
+    /src/shared/node-runtime/
+    /src/shared/remote-runtime/orcad-distribution/
   ORCA_COMPAT_OLD_RELEASE: '1.4.304'
   ORCA_COMPAT_OLD_RELEASE_SHA512: 'GNKISpvfZtbN1Wu8F5V5NeJxEbJAypSKS/nDnoIk+0pybkJBxKDYPYJ3lVMvlZupdbzZJlciAAxTTtUmwH5J4g=='
 
@@ -215,12 +228,22 @@ jobs:
       managed_hook_node18: ${{ steps.managed_hook_node18.outcome }}
 
     steps:
-      - name: Checkout
+      - &preflight_checkout
+        name: Checkout
         uses: actions/checkout@v6
         with:
-          # Fetch 50 for merge HEAD^1, no merge-base graph needed. Full-tree checkout omits blob:none to avoid refetching ~30k blobs (23s versus ~11s).
           fetch-depth: 50
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+
+      - &preflight_full_source
+        name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh 50
 
       # The dependency action below restores Node 24 before installing or building packages.
       - name: Prepare Node 18 smoke runtime
@@ -239,13 +262,15 @@ jobs:
         run: node -p '"executable=" + process.execPath' >> "$GITHUB_OUTPUT"
 
       # Choose one root/mobile install: root-only store is 321MB/4.6s versus mixed 537MB/8.6s, saving unused mobile downloads on most PRs.
-      - uses: ./.github/actions/install-node-dependencies
+      - &root_install
+        uses: ./.github/actions/install-node-dependencies
         if: needs.code_paths.outputs.mobile_dependencies != 'true'
         with:
           native-runtime: node
           node-version: '24'
 
-      - uses: ./.github/actions/install-node-dependencies
+      - &root_mobile_install
+        uses: ./.github/actions/install-node-dependencies
         if: needs.code_paths.outputs.mobile_dependencies == 'true'
         with:
           native-runtime: node
@@ -260,6 +285,8 @@ jobs:
         with:
           bun-version-file: config/.bun-version
           no-cache: true
+
+      - wait: full-source
 
       # Run gate scripts directly to avoid repeated package-manager startup.
       - name: Check process-host imports
@@ -416,26 +443,13 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 50
-          persist-credentials: false
+      - *preflight_checkout
+      - *preflight_full_source
 
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies != 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
+      - *root_install
+      - *root_mobile_install
 
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies == 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+      - wait: full-source
 
       - name: Enforce focused code-quality plugins
         if: '!cancelled()'
@@ -481,28 +495,11 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          # Fetch 50 for merge HEAD^1, no merge-base graph needed. Full-tree checkout omits blob:none to avoid refetching ~30k blobs (23s versus ~11s).
-          fetch-depth: 50
-          persist-credentials: false
+      - *preflight_checkout
+      - *preflight_full_source
 
-      # Choose one root/mobile install: root-only store is 321MB/4.6s versus mixed 537MB/8.6s, saving unused mobile downloads on most PRs.
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies != 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
-
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies == 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+      - *root_install
+      - *root_mobile_install
 
       # The dependency installer links the pinned Bun binary used by the project runner.
       - name: Restore main typecheck cache
@@ -512,6 +509,8 @@ jobs:
           key: bun-check-v1-${{ runner.os }}-${{ runner.arch }}-4-${{ hashFiles('config/.bun-version', 'pnpm-lock.yaml', 'config/tsconfig*.json') }}-${{ github.event.pull_request.base.sha }}
           restore-keys: |
             bun-check-v1-${{ runner.os }}-${{ runner.arch }}-4-${{ hashFiles('config/.bun-version', 'pnpm-lock.yaml', 'config/tsconfig*.json') }}-
+
+      - wait: full-source
 
       # Mobile sources resolve their types from mobile/node_modules.
       - uses: ./.github/actions/install-mobile-dependencies
@@ -528,28 +527,11 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          # Fetch 50 for merge HEAD^1, no merge-base graph needed. Full-tree checkout omits blob:none to avoid refetching ~30k blobs (23s versus ~11s).
-          fetch-depth: 50
-          persist-credentials: false
+      - *preflight_checkout
+      - *preflight_full_source
 
-      # Choose one root/mobile install: root-only store is 321MB/4.6s versus mixed 537MB/8.6s, saving unused mobile downloads on most PRs.
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies != 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
-
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies == 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+      - *root_install
+      - *root_mobile_install
 
       # Bun 1.4.3 introduces the compiler used by this job.
       - name: Set up Bun for preflight checks
@@ -557,6 +539,8 @@ jobs:
         with:
           bun-version-file: config/.bun-version
           no-cache: true
+
+      - wait: full-source
 
       # Mobile sources resolve their types from mobile/node_modules.
       - uses: ./.github/actions/install-mobile-dependencies
@@ -628,11 +612,8 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 50
-          persist-credentials: false
+      - *preflight_checkout
+      - *preflight_full_source
 
       - uses: ./.github/actions/install-node-dependencies
         with:
@@ -644,6 +625,8 @@ jobs:
         with:
           bun-version-file: config/.bun-version
           no-cache: true
+
+      - wait: full-source
 
       # Runs every config/scripts/check-*-ratchet(s).mjs, so a new ratchet needs no step here.
       - name: Enforce ratchets
@@ -660,28 +643,13 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          # Fetch 50 for merge HEAD^1, no merge-base graph needed. Full-tree checkout omits blob:none to avoid refetching ~30k blobs (23s versus ~11s).
-          fetch-depth: 50
-          persist-credentials: false
+      - *preflight_checkout
+      - *preflight_full_source
 
-      # Choose one root/mobile install: root-only store is 321MB/4.6s versus mixed 537MB/8.6s, saving unused mobile downloads on most PRs.
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies != 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
+      - *root_install
+      - *root_mobile_install
 
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies == 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+      - wait: full-source
 
       - name: Decide whether the orcad terminal smoke runs
         id: orcad-smoke-scope
@@ -757,10 +725,21 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
-      - name: Checkout
+      - &shallow_checkout
+        name: Checkout
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+
+      - &shallow_full_source
+        name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
 
       - name: Install fish
         id: install-fish
@@ -772,7 +751,7 @@ jobs:
           native-runtime: node
           node-version: '24'
 
-      - wait: install-fish
+      - wait: [full-source, install-fish]
 
       - name: Run fish shell test
         env:
@@ -951,34 +930,10 @@ jobs:
     runs-on: ubuntu-24.04
     # Let the serial Docker gates reach their own deadlines and report cleanup failures.
     timeout-minutes: 90
-    env: &package_install_env
-      ORCA_PACKAGE_INSTALL_PATHS: |
-        /*
-        !/*/
-        /.github/actions/
-        /config/
-        /mobile/pnpm-lock.yaml
-        /native/
-        /resources/build/icon.ico
-        /src/packages/
-        /src/shared/
 
     steps:
-      - &package_checkout
-        name: Checkout
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_PACKAGE_INSTALL_PATHS || '' }}
-
-      - &package_full_source
-        name: Complete checkout during dependency setup
-        id: full-source
-        if: github.event_name == 'pull_request' && !github.event.repository.private
-        background: true
-        shell: bash
-        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+      - *shallow_checkout
+      - *shallow_full_source
 
       # Electron and builder releases fix what this downloads; the lockfile churns far more often.
       - name: Resolve electron-builder download versions
@@ -1216,15 +1171,14 @@ jobs:
     if: needs.code_paths.outputs.package_windows_tests == 'true'
     runs-on: windows-2022
     timeout-minutes: 30
-    env: *package_install_env
 
     steps:
       - &parallel_windows_checkout
         name: Parallelize Windows checkout
         shell: bash
         run: git config --global checkout.workers 0
-      - *package_checkout
-      - *package_full_source
+      - *shallow_checkout
+      - *shallow_full_source
 
       # The Rust wrappers use only Node built-ins and write outside the pnpm workspaces.
       - uses: ./.github/actions/prepare-windows-package-rust
@@ -1261,12 +1215,11 @@ jobs:
     if: needs.code_paths.outputs.package_windows == 'true'
     runs-on: windows-2022
     timeout-minutes: 30
-    env: *package_install_env
 
     steps:
       - *parallel_windows_checkout
-      - *package_checkout
-      - *package_full_source
+      - *shallow_checkout
+      - *shallow_full_source
 
       # The Rust wrappers use only Node built-ins and write outside the pnpm workspaces.
       - uses: ./.github/actions/prepare-windows-package-rust
@@ -1288,7 +1241,7 @@ jobs:
           # Release builds seed this exact path set; PR-local copies cannot serve other PRs.
           key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
           restore-keys: |
-            electron-builder-win-
+            electron-builder-win-electron
 
       # Do not save Node cache post-job: later Electron rebuild mutates the same paths to another ABI.
       - uses: ./.github/actions/install-node-dependencies
