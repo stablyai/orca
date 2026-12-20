@@ -10,6 +10,8 @@ import { readServiceState, writeServiceState } from './service-state'
 export type ServiceManagerOptions = {
   /** Written to the env file on install; without it the file must already exist. */
   dsn?: string
+  /** Same rule as `dsn`; an empty string turns central claims off. */
+  centralDsn?: string
   home?: string
   launchctl?: Launchctl
   entryPoint?: string
@@ -42,6 +44,9 @@ export function createServiceManager(options: ServiceManagerOptions = {}): Servi
       const env = fs.existsSync(paths.envFile) ? readEnvFile(paths.envFile) : {}
       if (options.dsn) {
         env[ENV_KEYS.dsn] = options.dsn
+      }
+      if (options.centralDsn !== undefined) {
+        env[ENV_KEYS.centralDsn] = options.centralDsn
       }
       engineConfigFromEnv(env, path.dirname(paths.envFile))
       writeEnvFile(paths.envFile, env)

@@ -6,6 +6,7 @@ import { EngineError, type EngineConfig } from '../contracts'
 
 export const ENV_KEYS = {
   dsn: 'QUIBO_ENGINE_DSN',
+  centralDsn: 'QUIBO_ENGINE_CENTRAL_DSN',
   token: 'QUIBO_ENGINE_TOKEN',
   host: 'QUIBO_ENGINE_HOST',
   port: 'QUIBO_ENGINE_PORT',
@@ -18,7 +19,7 @@ export const DEFAULT_PORT = 7741
 
 export type ServiceEnv = Record<string, string>
 
-/** Refuses a file other users could read or swap, since it holds the DSN and the token. */
+/** Refuses a file other users could read or swap, since it holds the DSNs and the token. */
 export function readEnvFile(file: string): ServiceEnv {
   const stats = fs.lstatSync(file)
   if (!stats.isFile()) {
@@ -61,6 +62,7 @@ const optionsSchema = z.record(z.string(), z.unknown())
 
 const envSchema = z.object({
   [ENV_KEYS.dsn]: z.string().min(1),
+  [ENV_KEYS.centralDsn]: z.string().optional(),
   [ENV_KEYS.host]: z.string().min(1).default('127.0.0.1'),
   [ENV_KEYS.port]: z.coerce.number().int().min(0).max(65535).default(DEFAULT_PORT),
   [ENV_KEYS.runner]: z.enum(['fake', 'orca']).default('orca'),
@@ -94,6 +96,7 @@ export function engineConfigFromEnv(
   return {
     config: {
       dsn: parsed.data[ENV_KEYS.dsn],
+      centralDsn: parsed.data[ENV_KEYS.centralDsn] || undefined,
       host: parsed.data[ENV_KEYS.host],
       port: parsed.data[ENV_KEYS.port],
       runner,

@@ -4,6 +4,7 @@ import { createBudgetService } from './budget'
 import { createClaimService } from './claims'
 import type { Clock, EngineConfig, EngineContext } from './contracts'
 import { createDatabase } from './db'
+import { createCentralClaimService, startPeriodicSync } from './sync'
 import { createDispatcher } from './dispatcher'
 import { createDoctor } from './doctor'
 import { createDoctorAgent } from './doctor/agents'
@@ -30,7 +31,13 @@ export function createEngine(
   context.events = createEventStore(context)
   context.tickets = createTicketService(context)
   context.members = createMemberService(context)
-  context.claims = createClaimService(context)
+  const central = config.centralDsn
+    ? createDatabase({ ...context, config: { ...config, dsn: config.centralDsn } })
+    : undefined
+  context.claims = central
+    ? createCentralClaimService(context, central)
+    : createClaimService(context)
+  let stopSync: (() => Promise<void>) | undefined
   context.machines = createMachineService(context)
   context.authenticator = createAuthenticator(context)
   context.workflows = createWorkflowService(context)
@@ -49,6 +56,9 @@ export function createEngine(
     ...context,
     async start() {
       await context.db.migrate()
+      if (central) {
+        stopSync = await startPeriodicSync(context.db, central)
+      }
       await doctor.start()
       await context.recovery.reconcile()
       // Why: a taken port must fail before any run is claimed, or stop() waits on that run.
@@ -63,6 +73,8 @@ export function createEngine(
       await reconciler.stop()
       await doctor.stop()
       await context.dispatcher.stop()
+      await stopSync?.()
+      await central?.close()
       await context.db.close()
     }
   }

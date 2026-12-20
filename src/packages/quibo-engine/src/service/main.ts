@@ -14,8 +14,11 @@ async function main(): Promise<void> {
     allowPositionals: true
   })
   const command = positionals[0] ?? 'run'
-  // The DSN comes from the environment, so it never shows in the process list.
-  const manager = createServiceManager({ dsn: process.env[ENV_KEYS.dsn] })
+  // DSNs come from the environment, so they never show in the process list.
+  const manager = createServiceManager({
+    dsn: process.env[ENV_KEYS.dsn],
+    centralDsn: process.env[ENV_KEYS.centralDsn]
+  })
   if (command === 'install') {
     await manager.install()
     console.log('Installed. Run agents is off.')

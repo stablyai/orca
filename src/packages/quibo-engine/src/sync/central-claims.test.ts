@@ -69,6 +69,18 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims on the central database', ()
     expect(granted.filter(Boolean)).toHaveLength(1)
   })
 
+  it('publishes the machine and keeps a local copy of its claim until release', async () => {
+    await a.db.query(
+      `INSERT INTO machines (id, owner_id, name, kind, run_agents)
+       VALUES ('c', 'owner', 'C', 'computer', true)`
+    )
+    const mine = (await a.claims.claim(owner, ticketId, 'c'))!
+    const copy = () => a.db.query('SELECT lease_id FROM claims')
+    expect(await copy()).toEqual([{ lease_id: mine.leaseId }])
+    await a.claims.release(owner, mine)
+    expect(await copy()).toEqual([])
+  })
+
   it('leases by central time and fences the machine that lost the claim', async () => {
     const first = (await claim(a))!
     // b's clock is decades ahead, yet a's lease is still live.
