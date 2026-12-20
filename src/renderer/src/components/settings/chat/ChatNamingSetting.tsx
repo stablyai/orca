@@ -184,12 +184,14 @@ export function ChatNamingSetting({
     environmentId !== null &&
     !followsThisComputer &&
     settings.remoteHostChatNamingPushState?.[environmentId]?.uncertain === true
-  const [resyncing, setResyncing] = useState(false)
+  const [pendingResyncs, setPendingResyncs] = useState<string[]>([])
+  const resyncKey = `${environmentId}@${pausedRevision}`
+  const resyncing = pendingResyncs.includes(resyncKey)
   const resyncChatNaming = async (): Promise<void> => {
     if (resyncing || !environmentId || pausedRevision === undefined) {
       return
     }
-    setResyncing(true)
+    setPendingResyncs((keys) => [...keys, resyncKey])
     try {
       await window.api.runtimeEnvironments.reconcileChatNamingPush?.({
         environmentId,
@@ -200,7 +202,7 @@ export function ChatNamingSetting({
       console.error('Failed to resync chat naming', error)
       toast.error(t('settings.chat.names.resyncFailed', 'Could not resync chat naming.'))
     }
-    setResyncing(false)
+    setPendingResyncs((keys) => keys.filter((key) => key !== resyncKey))
   }
   // Skip the whole group, not just its row, so a filtered-out row leaves no titled empty card.
   if (!forceVisible && !dirty && !matchesSettingsSearch(query, [searchEntry])) {
