@@ -7,6 +7,7 @@ import { withoutRejectedClaudeApiKey } from '../../../claude/configuration/claud
 import { readUserClaudeConfigDir } from '../../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
+import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import { readClaudeSettingsFile } from './claude-settings-proxy'
 
 // An OAuth token is a subscription login, which the fetch handles before this check.
@@ -21,14 +22,16 @@ async function readEffectiveClaudeAuthEnv(configDir?: string, launchEnv?: Record
     ? readUserClaudeConfigDir(launchEnv)
     : (getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env))
   const configEnv = launchEnv ?? (userDir ? { CLAUDE_CONFIG_DIR: userDir } : {})
-  const [shellEnv, user, managed] = await Promise.all([
+  const [shellEnv, user] = await Promise.all([
     // Cached only: a usage poll never starts shell work.
     launchEnv ?? hostShellEnvironment(true).catch(() => ({})),
     readClaudeSettingsFile(
       join(configDir || userDir || join(homedir(), '.claude'), 'settings.json')
-    ),
-    readClaudeSettingsFile(claudeManagedSettingsFile(launchEnv))
+    )
   ])
+  const managedEnv =
+    launchEnv ?? overlayEnvironmentVariables(process.env, shellEnv, process.platform)
+  const managed = await readClaudeSettingsFile(claudeManagedSettingsFile(managedEnv))
   // Claude layers settings env over its launch env, managed settings last.
   const effective = new Map<string, unknown>()
   for (const env of [launchEnv ? {} : process.env, shellEnv, user.env, managed.env]) {

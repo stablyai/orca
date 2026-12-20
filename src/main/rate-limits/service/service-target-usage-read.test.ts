@@ -431,3 +431,19 @@ it('reads WSL Copilot as System default across selection moves, keeps errors att
   service.reconcileProviderUsage()
   expect(await pending).toEqual({ copilot: { accountId: null, reading: null } })
 })
+
+it('forwards explicit refresh to ignoreRejectedTokenHold on Claude target reads', async () => {
+  claudeFetch.mockClear().mockResolvedValue(ok('claude', 42))
+  const service = new RateLimitService()
+  service.setClaudeAuthPreparationResolver(async () => preparation)
+  const selection = () => ({ claude: null, codex: null })
+
+  await service.readUsageForRuntimeTarget(ubuntu, ['claude'], selection, false)
+  expect(claudeFetch).toHaveBeenLastCalledWith(
+    expect.objectContaining({ ignoreRejectedTokenHold: false })
+  )
+  await service.readUsageForRuntimeTarget(ubuntu, ['claude'], selection, true)
+  expect(claudeFetch).toHaveBeenLastCalledWith(
+    expect.objectContaining({ ignoreRejectedTokenHold: true })
+  )
+})

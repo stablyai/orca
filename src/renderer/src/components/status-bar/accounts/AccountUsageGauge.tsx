@@ -8,6 +8,7 @@ import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usa
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { isAntigravitySecondaryBucket } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import {
   getTightestUsageResetAt,
   getTightestUsageSection,
@@ -107,14 +108,39 @@ export function withoutElapsedUsedWindows(
   }
   const keep = (window: RateLimitWindow | null | undefined): RateLimitWindow | null =>
     window && isKept(window) ? window : null
+  let buckets = limits.buckets?.filter(isKept)
+  if (
+    limits.provider === 'antigravity' &&
+    buckets?.length &&
+    buckets.every((bucket) => isAntigravitySecondaryBucket(limits.buckets, bucket))
+  ) {
+    buckets = []
+  }
+  const allBucketsDropped = Boolean(limits.buckets?.length && !buckets?.length)
   return {
     ...limits,
-    session: keep(limits.session),
+    session: allBucketsDropped ? null : keep(limits.session),
     weekly: keep(limits.weekly),
     ...(limits.fableWeekly ? { fableWeekly: keep(limits.fableWeekly) } : {}),
     ...(limits.monthly ? { monthly: keep(limits.monthly) } : {}),
-    ...(limits.buckets ? { buckets: limits.buckets.filter(isKept) } : {})
+    ...(limits.buckets ? { buckets } : {})
   }
+}
+
+/** Valid reset timestamps across all used windows so secondary expiry also ticks the clock. */
+export function cachedUsageExpiryResetTimes(limits: ProviderRateLimits): number[] {
+  return [
+    limits.session,
+    limits.weekly,
+    limits.fableWeekly,
+    limits.monthly,
+    ...(limits.buckets ?? [])
+  ]
+    .filter((window): window is RateLimitWindow =>
+      Boolean(window && Number.isFinite(window.usedPercent) && window.usedPercent > 0)
+    )
+    .map((window) => validResetAt(window.resetsAt))
+    .filter((at): at is number => at !== null)
 }
 
 /** One mini bar and value per account, or all windows in Detailed switcher rows. */
@@ -136,9 +162,7 @@ export function AccountUsageGauge({
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const usageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
   const rawPrimarySections = cached ? primarySections(limits, t) : []
-  const cachedResetTimes = cached
-    ? rawPrimarySections.map((section) => validResetAt(section.window.resetsAt))
-    : []
+  const cachedResetTimes = cached ? cachedUsageExpiryResetTimes(limits) : []
   const cachedNow = useResetCountdownClock(cachedResetTimes)
   const effectiveLimits = cached ? withoutElapsedUsedWindows(limits, cachedNow) : limits
   // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.

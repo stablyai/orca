@@ -6,7 +6,11 @@ import {
   getNextAccountUsageResetAt,
   needsAccountUsageRefresh
 } from './account-card-usage'
-import { withoutElapsedUsedWindows } from '../../status-bar/accounts/AccountUsageGauge'
+import {
+  cachedUsageExpiryResetTimes,
+  withoutElapsedUsedWindows
+} from '../../status-bar/accounts/AccountUsageGauge'
+import { getTightestUsageSection } from '../../status-bar/usage/usage-headline-sections'
 import { canOfferReset } from '../../status-bar/usage/usage-row-actions'
 import { getCodexResetProjection } from '../../status-bar/accounts/codex-switcher-projection'
 import {
@@ -155,6 +159,38 @@ describe('needsAccountUsageRefresh', () => {
         )
       ).toBe(false)
     }
+
+    // Retained exhausted window must not make Claude missing-scope refreshable; ok stays refreshable.
+    const retainedWindow = {
+      usedPercent: 100,
+      windowMinutes: 300,
+      resetsAt: NOW + HOUR,
+      resetDescription: null
+    }
+    expect(
+      needsAccountUsageRefresh(
+        reading({
+          provider: 'claude',
+          session: retainedWindow,
+          weekly: null,
+          status: 'error',
+          error: 'Usage unavailable',
+          usageMetadata: { failureKind: 'missing-scope' }
+        }),
+        NOW
+      )
+    ).toBe(false)
+    expect(
+      needsAccountUsageRefresh(
+        reading({
+          provider: 'claude',
+          session: retainedWindow,
+          weekly: null,
+          status: 'ok'
+        }),
+        NOW
+      )
+    ).toBe(true)
   })
 })
 
@@ -529,5 +565,83 @@ describe('withoutElapsedUsedWindows', () => {
     expect(filtered.session).toBeNull()
     expect(filtered.weekly).toMatchObject({ usedPercent: 31 })
     expect(filtered.buckets?.map((bucket) => bucket.id)).toEqual(['gemini-5h', 'claude-5h'])
+  })
+
+  it('preserves Antigravity pool scope when primary buckets expire and keeps single-pool readings', () => {
+    const expiredGemini = {
+      id: 'gemini-5h',
+      name: 'Gemini 5h',
+      group: 'Gemini',
+      usedPercent: 100,
+      windowMinutes: 300,
+      resetsAt: NOW - 1000,
+      resetDescription: null
+    }
+    const freshThirdParty = {
+      id: 'claude-5h',
+      name: 'Claude 5h',
+      group: 'Claude',
+      usedPercent: 30,
+      windowMinutes: 300,
+      resetsAt: NOW + HOUR,
+      resetDescription: null
+    }
+    const mixedFiltered = withoutElapsedUsedWindows(
+      reading({
+        provider: 'antigravity',
+        session: expiredGemini,
+        weekly: null,
+        buckets: [expiredGemini, freshThirdParty]
+      }),
+      NOW
+    )
+    expect(mixedFiltered.buckets).toEqual([])
+    expect(mixedFiltered.session).toBeNull()
+    expect(getTightestUsageSection(mixedFiltered)).toBeNull()
+
+    const singlePoolFiltered = withoutElapsedUsedWindows(
+      reading({
+        provider: 'antigravity',
+        session: freshThirdParty,
+        weekly: null,
+        buckets: [freshThirdParty]
+      }),
+      NOW
+    )
+    expect(singlePoolFiltered.buckets?.map((bucket) => bucket.id)).toEqual(['claude-5h'])
+    expect(getTightestUsageSection(singlePoolFiltered)?.window.usedPercent).toBe(30)
+  })
+})
+
+describe('cachedUsageExpiryResetTimes', () => {
+  it('includes secondary bucket reset times even when primary windows have no reset time', () => {
+    const geminiNoReset = {
+      id: 'gemini-5h',
+      name: 'Gemini 5h',
+      group: 'Gemini',
+      usedPercent: 20,
+      windowMinutes: 300,
+      resetsAt: null,
+      resetDescription: null
+    }
+    const thirdPartyFuture = {
+      id: 'claude-5h',
+      name: 'Claude 5h',
+      group: 'Claude',
+      usedPercent: 100,
+      windowMinutes: 300,
+      resetsAt: NOW + HOUR,
+      resetDescription: null
+    }
+    expect(
+      cachedUsageExpiryResetTimes(
+        reading({
+          provider: 'antigravity',
+          session: null,
+          weekly: null,
+          buckets: [geminiNoReset, thirdPartyFuture]
+        })
+      )
+    ).toEqual([NOW + HOUR])
   })
 })

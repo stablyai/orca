@@ -198,6 +198,19 @@ it('detects CLAUDE_CODE_OAUTH_TOKEN across effective env layers and overrides', 
       { process: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-oat-proc' } }
     )
   ).toBe(false)
+  const shellManagedHome = mkdtempSync(join(tmpdir(), 'orca-claude-shell-managed-'))
+  homes.push(shellManagedHome)
+  const shellManagedFile = join(shellManagedHome, 'shell-managed-settings.json')
+  writeFileSync(shellManagedFile, JSON.stringify({ env: { CLAUDE_CODE_OAUTH_TOKEN: '' } }))
+  expect(
+    await detectsOAuthEnv(
+      {},
+      {
+        process: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-oat-proc' },
+        shell: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: shellManagedFile }
+      }
+    )
+  ).toBe(false)
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
   expect(await detectsOAuthEnv({}, { shell: { claude_code_oauth_token: 'sk-oat-win' } })).toBe(true)
 })
