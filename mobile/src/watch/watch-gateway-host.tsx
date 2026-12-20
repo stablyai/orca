@@ -34,27 +34,32 @@ export function WatchGatewayHost() {
   openRouteRef.current = openNotificationRoute
   const enabled = watchGatewayEnabled(Platform.OS, OrcaWatchConnectivity)
   const [catalog, setCatalog] = useState<Array<{ id: string; name: string }>>([])
+  const [catalogLoaded, setCatalogLoaded] = useState(false)
   const clients = useAllHostClients(enabled ? catalog.map((host) => host.id) : [])
   const gatewayRef = useRef<ReturnType<typeof startWatchGateway> | null>(null)
   const catalogRef = useRef(catalog)
+  const catalogLoadedRef = useRef(catalogLoaded)
   const clientsRef = useRef(clients)
   catalogRef.current = catalog
+  catalogLoadedRef.current = catalogLoaded
   clientsRef.current = clients
 
   function linkedHosts(): WatchLiveHost[] {
-    const names = new Map(catalogRef.current.map((host) => [host.id, host.name]))
-    return clientsRef.current.flatMap((entry) => {
-      const name = names.get(entry.hostId)
-      return name
-        ? [
-            {
-              hostId: entry.hostId,
-              name,
-              connection: watchConnection(entry.state),
-              client: entry.client
-            }
-          ]
-        : []
+    const clientsById = new Map(clientsRef.current.map((entry) => [entry.hostId, entry]))
+    return catalogRef.current.map((host) => {
+      const entry = clientsById.get(host.id)
+      return entry
+        ? {
+            hostId: host.id,
+            name: host.name,
+            connection: watchConnection(entry.state),
+            client: entry.client
+          }
+        : {
+            hostId: host.id,
+            name: host.name,
+            connection: 'offline'
+          }
     })
   }
 
@@ -79,8 +84,13 @@ export function WatchGatewayHost() {
               name: host.personalName?.trim() || host.name.trim() || host.id
             }))
           )
+          setCatalogLoaded(true)
         })
-        .catch(() => {})
+        .catch(() => {
+          if (!stopped) {
+            setCatalogLoaded(true)
+          }
+        })
     }
     load()
     const timer = setInterval(load, 30_000)
@@ -124,7 +134,9 @@ export function WatchGatewayHost() {
       }
     })
     gatewayRef.current = gateway
-    gateway.setHosts(linkedHosts())
+    if (catalogLoadedRef.current) {
+      gateway.setHosts(linkedHosts())
+    }
     const stopActions = setWatchPromptResponseHandler((response) => {
       gateway.handleNotification(response)
     })
@@ -136,8 +148,11 @@ export function WatchGatewayHost() {
   }, [enabled])
 
   useEffect(() => {
+    if (!catalogLoaded) {
+      return
+    }
     gatewayRef.current?.setHosts(linkedHosts())
-  }, [catalog, clients])
+  }, [catalog, catalogLoaded, clients])
 
   return null
 }
