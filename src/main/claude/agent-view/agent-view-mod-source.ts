@@ -153,12 +153,15 @@ let announceAgain = false
           const sessionIdNow = await $.session.id()
           current = sessionIdNow === session.sessionId && mailIdentity === session
         } catch {}
-        try {
-          if (current) {
+        if (current) {
+          try {
             const result = await $.prompt.submit({ text: String(item.text) })
             submitted = !result || !result.drop
+          } catch {
+            // A throw does not prove the prompt was not queued, so it is neither sent nor refused.
+            submitted = null
           }
-        } catch {}
+        }
         // A failed ack must not skip the rest: Orca has marked them all taken.
         try {
           await post($, 'ack', { id: String(item.id), submitted }, session, ${JSON.stringify(CLAUDE_TERMINAL_MAIL_PATH)})

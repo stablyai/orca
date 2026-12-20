@@ -25,7 +25,8 @@ const Message = lazyZodSchema(() =>
     Identity.extend({
       action: z.literal('ack'),
       id: z.string().max(64),
-      submitted: z.boolean()
+      /** null: submitting threw, so the prompt may or may not have been queued. */
+      submitted: z.boolean().nullable()
     }),
     Identity.extend({ action: z.literal('end') })
   ])
@@ -128,7 +129,9 @@ export class ClaudeTerminalMailBridge {
       return {}
     }
     const submission = session.outbox.find((item) => item.id === message.id && item.taken)
-    submission?.finish(message.submitted ? 'submitted' : 'refused')
+    submission?.finish(
+      message.submitted === null ? 'unverifiable' : message.submitted ? 'submitted' : 'refused'
+    )
     return {}
   }
 

@@ -62,6 +62,15 @@ export function submitPointerThroughChannel(args: {
       }
       return
     }
+    if (outcome === 'refused') {
+      // The flight holds until the release lands: settled first, a working edge would mark the mail delivered.
+      try {
+        args.getDb()?.releaseMailboxPointerEnter(ids, target, releasePhases)
+      } catch {
+        setTimeout(() => settleWith(outcome, releasePhases), REFUSED_PROMPT_RETRY_MS).unref?.()
+        return
+      }
+    }
     // Refused mail waits for its scheduled retry, not the parked delivery this settle drains.
     let excluded: string | null = null
     try {
@@ -75,7 +84,6 @@ export function submitPointerThroughChannel(args: {
           args.redrive(mailboxHandle)
         }
       } else if (outcome === 'refused') {
-        db?.releaseMailboxPointerEnter(ids, target, releasePhases)
         if (state.clearWatermark(mailboxHandle, newestSequence, ptyId, flight)) {
           excluded = mailboxHandle
           setTimeout(() => args.redrive(mailboxHandle, true), REFUSED_PROMPT_RETRY_MS).unref?.()
@@ -89,19 +97,6 @@ export function submitPointerThroughChannel(args: {
     } finally {
       args.settle(ptyId, flight, excluded)
     }
-  }
-  const unsentPhases = [MAILBOX_POINTER_WRITE_ATTEMPTED, MAILBOX_POINTER_ENTER_ATTEMPTED]
-  // The flight holds until the release lands: settled first, a working edge would mark the mail delivered.
-  const releaseUnsent = (): void => {
-    if (state.isCurrentFlight(ptyId, flight)) {
-      try {
-        args.getDb()?.releaseMailboxPointerEnter(ids, target, unsentPhases)
-      } catch {
-        setTimeout(releaseUnsent, REFUSED_PROMPT_RETRY_MS).unref?.()
-        return
-      }
-    }
-    settleWith('refused', unsentPhases)
   }
   try {
     const db = args.getDb()
@@ -117,7 +112,7 @@ export function submitPointerThroughChannel(args: {
     }
   } catch {
     // Unrecorded, the hand-off could never settle the reservation; nothing is sent, so release it.
-    releaseUnsent()
+    settleWith('refused', [MAILBOX_POINTER_WRITE_ATTEMPTED, MAILBOX_POINTER_ENTER_ATTEMPTED])
     return
   }
   // A retired flight's mail may already be marked delivered by a working edge, so only a current
