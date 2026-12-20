@@ -18,12 +18,6 @@ import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-reconcile-commit'
 import type { WindowGroupOwnership } from './window-group-service'
 
-export {
-  runReleaseWindowClaimItems,
-  runReleaseWindowClaims,
-  type ReleaseOptions
-} from './window-ownership-release'
-
 export const workspacesOfClaims = (claims: readonly WindowClaim[]): WorkspaceIdentity[] => [
   ...new Set(
     claims.flatMap((claim) =>

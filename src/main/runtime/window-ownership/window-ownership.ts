@@ -37,13 +37,12 @@ import {
   describeOwnedWindowTitle,
   windowViewOf
 } from './window-ownership-listing'
+import { runGuardedWindowClosing, runWindowClosedTransfer } from './window-ownership-close-release'
 import {
-  runGuardedWindowClosing,
   runReleaseWindowClaimItems,
   runReleaseWindowClaims,
-  runWindowClosedTransfer,
   type ReleaseOptions
-} from './window-ownership-close-release'
+} from './window-ownership-release'
 import {
   listDeadClaimedWindowKeys,
   runDropAllBotClaimsMutation,
