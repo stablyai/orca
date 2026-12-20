@@ -17,6 +17,7 @@ import type {
 
 import type { AcpDialect, AcpDialectNotification, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import type { AcpPromptTurn } from './acp-prompt-turns'
 import { ACP_SUBSTANTIVE_UPDATES } from './acp-session-update'
 import {
   AcpProvisionalFailureNotices,
@@ -33,7 +34,7 @@ import {
 /** Deduplicate failure rows by turn, accepting later reasons when earlier reports lacked one. */
 export class AcpTurnFailures {
   private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence>({ maxEntries: 128 })
-  onMissingReset?: (turn: string) => void
+  quotaRequest?: { prompt: AcpPromptTurn; lookup: () => void }
   readonly provisional: AcpProvisionalFailureNotices
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
@@ -176,14 +177,23 @@ export class AcpTurnFailures {
 
   row(turn: string, report: AcpTurnFailureReport): ProviderTimelineEvent[] {
     const previous = this.rows.peek(turn)
+    const request = this.quotaRequest?.prompt.turn === turn ? this.quotaRequest : undefined
+    // Once the prompt and turn have ended, later notices can add detail but cannot schedule work.
+    if (
+      this.dialect.usageLimitReset &&
+      report.stopReason === 'rate_limit' &&
+      (request ? request.prompt.stopped : this.activeTurn() !== turn)
+    ) {
+      report = { ...report, stopReason: 'error', usageLimit: undefined }
+    }
     const evidence = mergeAcpTurnFailureEvidence(previous, report)
     // A later wait can fill an unknown reset, but moving a confirmed one would invalidate Cancel.
     if (this.dialect.usageLimitReset && previous?.usageLimit?.resetsAt !== undefined) {
       evidence.usageLimit = previous.usageLimit
     }
     const events = this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
-    if (this.onMissingReset && !previous?.usageLimit && this.needsReset(turn)) {
-      this.onMissingReset(turn)
+    if (request && !previous?.usageLimit && this.needsReset(turn)) {
+      request.lookup()
     }
     return events
   }

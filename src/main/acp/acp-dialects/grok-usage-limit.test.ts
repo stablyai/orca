@@ -356,6 +356,7 @@ async function openBackgroundChat(
   }
   return {
     chat,
+    adapter,
     active,
     prompts,
     tick,
@@ -560,6 +561,75 @@ it('reports only the refined failure for an active Grok worker', async () => {
     state: 'scheduled',
     resetsAt: RESET
   })
+})
+
+async function failureWithoutDetail(worker: boolean) {
+  const rig = await openBackgroundChat(BILLING, { worker })
+  const { id, providerId, prompt, journal } = await rig.begin(1)
+  const promptId = `prompt:${id}`
+  const agent = rig.active()
+  agent.notify('_x.ai/session/update', {
+    sessionId: providerId,
+    update: { sessionUpdate: 'turn_completed', prompt_id: promptId, stop_reason: 'error' }
+  })
+  const expectOnlyNextPromptCanRecover = async () => {
+    await eventually(async () => {
+      const rows = await rig.historyItems(SESSION)
+      const details = rows.flatMap(({ body }) =>
+        body.kind === 'status' ? [body.failure?.detail?.text ?? body.text] : []
+      )
+      expect(details).toContain(RELATIVE)
+    })
+    expect(await journal.reads.usageLimitCut()).toBeNull()
+    await rig.tick(NOW + 52 * 3_600_000)
+    expect(rig.prompts()).toHaveLength(1)
+    expect(rig.failures).toHaveLength(1)
+
+    // A fresh prompt on the same connection can still schedule its own continuation.
+    const next = rig.chat.send('new work')
+    expect(await next.result).toMatchObject({ ok: true })
+    await eventually(() => expect(rig.prompts()).toHaveLength(2))
+    agent.notify('_x.ai/queue/changed', {
+      sessionId: providerId,
+      runningPromptId: `prompt:${next.id}`
+    })
+    agent.fail(rig.prompts()[1]!, -32603, 'Internal error', { message: RELATIVE, http_status: 402 })
+    await eventually(async () =>
+      expect(await journal.reads.usageLimitCut()).toMatchObject({ resetsAt: NOW + 103 * 3_600_000 })
+    )
+  }
+  return { rig, agent, prompt, providerId, promptId, expectOnlyNextPromptCanRecover }
+}
+
+it('does not reschedule a worker from a separate completion after its failure was reported', async () => {
+  const { rig, agent, prompt, providerId, promptId, expectOnlyNextPromptCanRecover } =
+    await failureWithoutDetail(true)
+  agent.reply(prompt, { stopReason: 'end_turn' })
+  await eventually(() => expect(rig.failures).toHaveLength(1))
+  expect(rig.failures[0]!.outcome).toBe('failure')
+  const reported = await rig.failures[0]!.read()
+  expect(reported).toMatchObject({ sessionId: SESSION })
+  expect(reported).not.toHaveProperty('quotaStop')
+  agent.notify('_x.ai/session/prompt_complete', {
+    sessionId: providerId,
+    promptId,
+    stopReason: 'error',
+    agentResult: RELATIVE
+  })
+  await expectOnlyNextPromptCanRecover()
+  await eventually(() => expect(rig.failures).toHaveLength(2))
+  expect(rig.failures[1]!.id).not.toBe(rig.failures[0]!.id)
+})
+
+it('honors Stop on the outstanding RPC after an ordinary failure closed its turn', async () => {
+  const { rig, agent, prompt, expectOnlyNextPromptCanRecover } = await failureWithoutDetail(false)
+  await eventually(async () => expect(await rig.outcomes(SESSION)).toEqual(['failure']))
+  const fence = rig.chat.store.getRecord(SESSION)!.lease.runtimeFence
+  expect(await rig.adapter.cancelTurn({ sessionId: SESSION, fence })).toMatchObject({
+    cancelled: true
+  })
+  agent.fail(prompt, -32603, 'Internal error', { message: RELATIVE, http_status: 402 })
+  await expectOnlyNextPromptCanRecover()
 })
 
 it('can resolve a balance error after Grok reported a generic rate limit', async () => {

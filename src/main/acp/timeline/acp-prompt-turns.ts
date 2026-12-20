@@ -98,13 +98,6 @@ export class AcpPromptTurns {
     return turn === this.current?.turn ? this.start(turn, at) : [{ type: 'turn.open', turn, at }]
   }
 
-  /** Keep Stop on its prompt even if teardown discards the flight before the reply arrives. */
-  noteStop(): void {
-    if (this.current && this.dialect.usageLimitReset) {
-      this.current.stopped = true
-    }
-  }
-
   /** Publish diagnostics now. A worker's matching RPC owns the outcome until the session ends. */
   beforeReply(
     turn: string,

@@ -24,8 +24,8 @@ export function withAcpPromptUsageLimit(
   }
   const { failures } = lane.translator
   let reading: Promise<void> | undefined
-  const lookup = (id: string): void => {
-    if (turn !== id || reading || prompt.stopped || connection.kept?.agentExited) {
+  const lookup = (): void => {
+    if (reading || prompt.stopped || connection.kept?.agentExited) {
       return
     }
     reading = read(connection, now())
@@ -44,7 +44,7 @@ export function withAcpPromptUsageLimit(
       .then((usageLimit) => {
         if (
           usageLimit &&
-          failures.onMissingReset === lookup &&
+          failures.quotaRequest?.prompt === prompt &&
           !prompt.stopped &&
           failures.needsReset(turn)
         ) {
@@ -52,13 +52,17 @@ export function withAcpPromptUsageLimit(
         }
       })
   }
-  failures.onMissingReset = lookup
+  failures.quotaRequest = { prompt, lookup }
   const settle = (finish: () => void): void => {
     const done = () => {
-      if (failures.onMissingReset === lookup) {
-        failures.onMissingReset = undefined
+      // The reply can refine a turn already closed by a notice, then start the next prompt.
+      try {
+        finish()
+      } finally {
+        if (failures.quotaRequest?.prompt === prompt) {
+          failures.quotaRequest = undefined
+        }
       }
-      finish()
     }
     if (reading && !prompt.stopped && failures.needsReset(turn)) {
       void reading.then(done)
