@@ -124,14 +124,23 @@ export function moveToFolder(
   }
 }
 
-export function reorderFolder(layout: FolderLayout, id: string, target: string): FolderLayout {
+export function reorderFolder(
+  layout: FolderLayout,
+  id: string,
+  target: string,
+  after: boolean
+): FolderLayout {
   const folders = layout.folders.slice()
   const from = folders.findIndex((f) => f.id === id)
   const to = folders.findIndex((f) => f.id === target)
   if (from === -1 || to === -1 || from === to) {
     return layout
   }
-  folders.splice(to, 0, ...folders.splice(from, 1))
+  const index = to - Number(from < to) + Number(after)
+  if (from === index) {
+    return layout
+  }
+  folders.splice(index, 0, ...folders.splice(from, 1))
   return { ...layout, folders }
 }
 
@@ -165,9 +174,9 @@ export function arrangeFolders<T extends { id: string }>(
     const positions = new Map(keys.map((key, i) => [key, i]))
     return items.sort((a, b) => (positions.get(a.id) ?? -1) - (positions.get(b.id) ?? -1))
   }
-  const visible = ordered(loose, layout.loose)
-  const all = [...visible]
-  const rows: (T | FolderRow<T>)[] = [...visible]
+  const visible: T[] = []
+  const all: T[] = []
+  const rows: (T | FolderRow<T>)[] = []
   for (const folder of layout.folders) {
     const members = ordered(buckets.get(folder.id) ?? [], folder.keys)
     all.push(...members)
@@ -177,5 +186,9 @@ export function arrangeFolders<T extends { id: string }>(
       rows.push(...members)
     }
   }
+  const ungrouped = ordered(loose, layout.loose)
+  rows.push(...ungrouped)
+  visible.push(...ungrouped)
+  all.push(...ungrouped)
   return { rows, visible, all, byKey }
 }
