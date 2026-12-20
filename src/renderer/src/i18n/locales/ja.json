@@ -36074,7 +36074,7 @@
     "loginCli": "Run gc auth login on this host.",
     "cliKeyword": "gc auth login",
     "shortLabel": "PR",
-    "reviewLabel": "pull request",
-    "titleLabel": "Pull Request"
+    "reviewLabel": "プルリクエスト",
+    "titleLabel": "プルリクエスト"
   }
 }

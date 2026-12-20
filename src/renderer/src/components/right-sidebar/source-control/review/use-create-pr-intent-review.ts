@@ -215,7 +215,8 @@ export function useSourceControlCreatePrIntentReview({
               body: fields.body,
               draft: fields.draft,
               worktreePath: token.worktreePath,
-              useTemplate: currentDefaults.useTemplate
+              useTemplate: currentDefaults.useTemplate,
+              repositoryRoute: eligibility.repositoryRoute
             })
 
             if (result.ok) {
