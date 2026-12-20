@@ -67,9 +67,12 @@ it('refuses bytes that are not the labelled picture, which the host cannot alway
 })
 
 it('never reports an upload its host cannot read as a bot without an image', async () => {
-  await expect(readAvatar(UPLOADED, { png: null, avatar: LABEL })).rejects.toMatchObject({
-    code: 'bot_avatar_unavailable'
-  })
+  // Missing, or left empty by a host that stopped while writing it.
+  for (const png of [null, '']) {
+    await expect(readAvatar(UPLOADED, { png, avatar: LABEL })).rejects.toMatchObject({
+      code: 'bot_avatar_unavailable'
+    })
+  }
 })
 
 it('changes the revision with the bytes under a label from before content hashes', async () => {

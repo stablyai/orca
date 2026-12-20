@@ -39,7 +39,7 @@ export const BOT_AVATAR_HANDLERS: Record<string, CommandHandler> = {
     const label = isUploadAvatar(bot.avatar) ? bot.avatar : null
     // An older host sends no label; a picture where the list had none still shows that it changed.
     const sameLabel = readLabel === undefined ? label !== null || png === null : readLabel === label
-    if (sameLabel && label && png === null) {
+    if (sameLabel && label && !png) {
       // Not "no image": a script would cache that under a revision that stays the same.
       throw new RuntimeClientError(
         'bot_avatar_unavailable',
