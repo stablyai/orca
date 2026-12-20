@@ -8,7 +8,7 @@ import { notionBlocksToMarkdown, type NotionBlock } from './notion-blocks-to-mar
 type Node = { type: string; value?: string; url?: string; children?: Node[] }
 
 const parse = (markdown: string): Node =>
-  unified().use(remarkParse).use(remarkGfm).use(remarkMath).parse(markdown) as unknown as Node
+  unified().use(remarkParse).use(remarkGfm).use(remarkMath).parse(markdown)
 const nodes = (node: Node): Node[] => [node, ...(node.children ?? []).flatMap(nodes)]
 const shownText = (node: Node): string =>
   nodes(node)
