@@ -45,9 +45,7 @@ const SEARCH_HOLD_ATTRIBUTE = 'data-bots-search-hold'
 function applyBotsCap(section: HTMLElement, size: number): void {
   const height = size > DEFAULT_CAP ? `${size}px` : ''
   section.style.maxHeight = height
-  if (section.hasAttribute('data-sidebar-threads-split')) {
-    section.style.flexBasis = height
-  }
+  section.style.flexBasis = height
 }
 
 /** A resize the user is making while search holds the height moves the hold with it. */
@@ -234,7 +232,13 @@ export function SidebarSectionSplit({
         projectsFirst ? 'scroll-mt-1 border-t' : 'scroll-mb-1 border-b',
         'has-[>:where([role=status]:not(:empty))]:min-h-22',
         'has-[[data-bot-sidebar-search=single-row]]:min-h-34 has-[[data-bot-sidebar-search=multiple-rows]]:min-h-47',
-        fillsSidebar ? 'flex-1' : threads ? 'max-h-[35%]' : 'max-h-[40%]'
+        fillsSidebar
+          ? 'flex-1'
+          : threads
+            ? 'max-h-[35%]'
+            : collapsed
+              ? 'max-h-[40%]'
+              : 'basis-[40%] max-h-[40%]'
       )}
     >
       {children}
