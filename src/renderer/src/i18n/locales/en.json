@@ -10636,7 +10636,7 @@
               "unavailable": "Status unavailable",
               "savedSealed": "Saved · OS keychain sealed",
               "savedPlaintext": "Saved · unencrypted",
-              "savedNotOsSealed": "Saved · not OS-sealed",
+              "savedUnknown": "Saved · protection unknown",
               "retry": "Retry",
               "cancel": "Cancel",
               "9447604f08": "OpenCode Go API key"

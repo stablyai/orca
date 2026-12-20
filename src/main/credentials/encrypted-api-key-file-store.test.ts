@@ -306,11 +306,18 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
       describeProtectionGap: () => null
     }
 
-    // Saved under a real OS keychain: recorded os-sealed at write time.
+    // Saved under a real OS keychain with the requirement on: recorded os-sealed at write time.
     setSecretStore({ ...sealedStore, describeSealing: () => ({ kind: 'os-keychain' as const }) })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
     await store.save('sk-ossealed-001')
     expect(await store.osSealed()).toBe(true)
     expect(await store.protection()).toBe('sealed')
+    expect(await store.status()).toEqual({
+      configured: true,
+      protection: 'sealed',
+      osSealed: true
+    })
+    expect(readFileSync(store.envelopeFile().path, 'utf8')).toContain(':os-sealed:')
 
     // The keyring later disappears: the persisted status still reflects how it was saved.
     setSecretStore({
@@ -320,7 +327,14 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     })
     expect(await store.osSealed()).toBe(true)
 
-    // Saved under host-key sealing: generic ciphertext, never OS-sealed.
+    // The same trusted backend with the requirement off keeps the generic kind older readers accept.
+    setRequireOsBackedCredentialProtectionResolver(() => false)
+    setSecretStore({ ...sealedStore, describeSealing: () => ({ kind: 'os-keychain' as const }) })
+    await store.save('sk-generic-002')
+    expect(await store.osSealed()).toBe(false)
+    expect(readFileSync(store.envelopeFile().path, 'utf8')).toContain(':encrypted:')
+
+    // Saved under host-key sealing with the requirement off: generic ciphertext, never OS-sealed.
     setSecretStore({
       ...sealedStore,
       describeSealing: () => ({ kind: 'host-key' as const, warning: 'host-held key' })

@@ -67,7 +67,8 @@ describe('resolveCredentialSaveSealing trust taxonomy', () => {
       seal: true,
       refusal: null,
       sealing: { kind: 'os-keychain' },
-      osSealed: true
+      osSealed: true,
+      persistOsSealed: true
     })
   })
 
@@ -84,7 +85,8 @@ describe('resolveCredentialSaveSealing trust taxonomy', () => {
       seal: true,
       refusal: null,
       sealing: hostKey,
-      osSealed: false
+      osSealed: false,
+      persistOsSealed: false
     })
   })
 
@@ -135,8 +137,16 @@ describe('resolveCredentialSaveSealing trust taxonomy', () => {
       seal: false,
       refusal: null,
       sealing: { kind: 'none', reason: 'x' },
-      osSealed: false
+      osSealed: false,
+      persistOsSealed: false
     })
+  })
+
+  it('reports trusted OS sealing without persisting the marker while the requirement is off', () => {
+    install(fakeStore(), { kind: 'os-keychain' }, false)
+    const decision = resolveCredentialSaveSealing()
+    expect(decision.osSealed).toBe(true)
+    expect(decision.persistOsSealed).toBe(false)
   })
 
   it('fails closed on availability probe exceptions whether or not the requirement is on', () => {

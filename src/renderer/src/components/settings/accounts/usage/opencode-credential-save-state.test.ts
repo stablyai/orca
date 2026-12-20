@@ -10,10 +10,10 @@ describe('getOpenCodeCredentialBadge', () => {
     expect(getOpenCodeCredentialBadge(true, 'plaintext', false)).toBe('saved-plaintext')
   })
 
-  it('labels generic ciphertext, unknown protection, and legacy basic_text as not OS-sealed', () => {
-    expect(getOpenCodeCredentialBadge(true, 'sealed', false)).toBe('saved-not-os-sealed')
-    expect(getOpenCodeCredentialBadge(true, null, false)).toBe('saved-not-os-sealed')
-    expect(getOpenCodeCredentialBadge(true, null, true)).toBe('saved-not-os-sealed')
+  it('presents generic ciphertext and unknown legacy provenance as unknown, never definitively not OS-sealed', () => {
+    expect(getOpenCodeCredentialBadge(true, 'sealed', false)).toBe('saved-unknown')
+    expect(getOpenCodeCredentialBadge(true, null, false)).toBe('saved-unknown')
+    expect(getOpenCodeCredentialBadge(true, null, true)).toBe('saved-unknown')
   })
 
   it('keeps checking, unavailable, and not-saved states distinct', () => {

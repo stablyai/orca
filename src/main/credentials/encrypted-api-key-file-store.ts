@@ -21,6 +21,12 @@ type EncryptedApiKeyFileStore = {
   protection: () => Promise<SecretAtRestProtection | null>
   /** Persisted per-file OS-sealed status recorded at save time; legacy envelopes read false. */
   osSealed: () => Promise<boolean>
+  /** One locked snapshot so configured/protection/osSealed can never disagree mid-write. */
+  status: () => Promise<{
+    configured: boolean
+    protection: SecretAtRestProtection | null
+    osSealed: boolean
+  }>
   has: () => Promise<boolean>
   save: (key: string) => Promise<void>
   read: () => Promise<string | null>
@@ -171,7 +177,7 @@ export function createEncryptedApiKeyFileStore({
       await stageCredentialFile(
         getApiKeyPath(),
         encodeApiKeyEnvelope(
-          decision.osSealed ? 'os-sealed' : 'encrypted',
+          decision.persistOsSealed ? 'os-sealed' : 'encrypted',
           getSecretStore().encryptString(trimmed)
         ),
         { durable: true, createDirectory: true }
@@ -277,6 +283,18 @@ export function createEncryptedApiKeyFileStore({
     }
   }
 
+  async function status(): Promise<{
+    configured: boolean
+    protection: SecretAtRestProtection | null
+    osSealed: boolean
+  }> {
+    return {
+      configured: await has(),
+      protection: await protection(),
+      osSealed: await osSealed()
+    }
+  }
+
   async function clear(): Promise<void> {
     cachedApiKey = null
     await rm(getApiKeyPath(), { force: true })
@@ -289,6 +307,7 @@ export function createEncryptedApiKeyFileStore({
     clear: () => inCredentialFileOrder(getApiKeyPath(), clear),
     protection: () => inCredentialFileOrder(getApiKeyPath(), protection),
     osSealed: () => inCredentialFileOrder(getApiKeyPath(), osSealed),
+    status: () => inCredentialFileOrder(getApiKeyPath(), status),
     envelopeFile: () => ({ path: getApiKeyPath(), envelopePrefix })
   }
 }

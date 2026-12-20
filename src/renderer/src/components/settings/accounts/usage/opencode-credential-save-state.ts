@@ -9,9 +9,9 @@ export type OpenCodeCredentialBadge =
   | 'not-saved'
   | 'saved-sealed'
   | 'saved-plaintext'
-  | 'saved-not-os-sealed'
+  | 'saved-unknown'
 
-/** Only an explicit trusted OS-sealed status earns the OS-keychain label; generic ciphertext does not. */
+/** Only persisted explicit OS-sealed status earns the OS-keychain label; generic ciphertext stays honestly unknown. */
 export function getOpenCodeCredentialBadge(
   status: OpenCodeCredentialStatus,
   protection: SecretAtRestProtection | null,
@@ -29,7 +29,7 @@ export function getOpenCodeCredentialBadge(
   if (protection === 'plaintext') {
     return 'saved-plaintext'
   }
-  return protection === 'sealed' && osSealed ? 'saved-sealed' : 'saved-not-os-sealed'
+  return protection === 'sealed' && osSealed ? 'saved-sealed' : 'saved-unknown'
 }
 
 /** The refusal cause when main refused the save for missing OS-backed protection; null for other failures. */

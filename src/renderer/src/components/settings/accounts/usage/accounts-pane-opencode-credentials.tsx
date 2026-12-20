@@ -116,10 +116,10 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
                       'auto.components.settings.AccountsPane.opencodeGo.apiKey.savedPlaintext',
                       'Saved · unencrypted'
                     )
-                  : badge === 'saved-not-os-sealed'
+                  : badge === 'saved-unknown'
                     ? t(
-                        'auto.components.settings.AccountsPane.opencodeGo.apiKey.savedNotOsSealed',
-                        'Saved · not OS-sealed'
+                        'auto.components.settings.AccountsPane.opencodeGo.apiKey.savedUnknown',
+                        'Saved · protection unknown'
                       )
                     : t('auto.components.settings.AccountsPane.23afe8f226', 'Not saved')}
         </Badge>

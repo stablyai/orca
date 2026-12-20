@@ -3,9 +3,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { OpenCodeGoCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/opencode-go-credentials-status'
 import {
   clearOpenCodeGoApiKey,
-  getOpenCodeGoApiKeyOsSealed,
-  getOpenCodeGoApiKeyProtection,
-  hasOpenCodeGoApiKey,
+  getOpenCodeGoApiKeyStatus,
   saveOpenCodeGoApiKey
 } from '../../opencode/accounts/opencode-go-api-key-store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -17,11 +15,12 @@ type CredentialRateLimits = Pick<
 >
 
 async function getOpenCodeGoCredentialsStatus(): Promise<OpenCodeGoCredentialsStatus> {
+  // One locked snapshot: configured, protection, and persisted os-sealed status agree.
+  const status = await getOpenCodeGoApiKeyStatus()
   return {
-    apiKeyConfigured: await hasOpenCodeGoApiKey(),
-    apiKeyProtection: await getOpenCodeGoApiKeyProtection(),
-    // Persisted per-file status from save time, never inferred from today's keyring.
-    apiKeyOsSealed: await getOpenCodeGoApiKeyOsSealed()
+    apiKeyConfigured: status.configured,
+    apiKeyProtection: status.protection,
+    apiKeyOsSealed: status.osSealed
   }
 }
 

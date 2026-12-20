@@ -55,6 +55,8 @@ export type CredentialSaveSealingDecision = {
   sealing: SecretSealing | null
   /** The seal is via an explicit trusted OS keychain now, so status can persist it per file. */
   osSealed: boolean
+  /** Persist the os-sealed marker: only when the requirement is on, keeping the default path byte-compatible with older readers. */
+  persistOsSealed: boolean
 }
 
 /**
@@ -76,7 +78,8 @@ export function resolveCredentialSaveSealing(
         ? refusalMessage('Host secret storage is not initialized')
         : 'SecretStore not initialized — call setSecretStore() during startup before reading or writing secrets',
       sealing: null,
-      osSealed: false
+      osSealed: false,
+      persistOsSealed: false
     }
   }
   const store = getSecretStore()
@@ -92,7 +95,8 @@ export function resolveCredentialSaveSealing(
       seal: false,
       refusal: required ? refusalMessage(detail) : detail,
       sealing: null,
-      osSealed: false
+      osSealed: false,
+      persistOsSealed: false
     }
   }
   let sealing: SecretSealing | null = null
@@ -104,16 +108,23 @@ export function resolveCredentialSaveSealing(
   const trustedOsSealed =
     available && sealing?.kind === 'os-keychain' && store.mockKeychain?.() !== true
   if (!required) {
-    return { seal: available, refusal: null, sealing, osSealed: trustedOsSealed }
+    return {
+      seal: available,
+      refusal: null,
+      sealing,
+      osSealed: trustedOsSealed,
+      persistOsSealed: false
+    }
   }
   if (trustedOsSealed) {
-    return { seal: true, refusal: null, sealing, osSealed: true }
+    return { seal: true, refusal: null, sealing, osSealed: true, persistOsSealed: true }
   }
   return {
     seal: false,
     refusal: refusalMessage(untrustedSealingDetail(store, available, sealing ?? undefined)),
     sealing,
-    osSealed: false
+    osSealed: false,
+    persistOsSealed: false
   }
 }
 
