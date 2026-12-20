@@ -12,7 +12,6 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { scaledType } from './messages/mobile-native-chat-message-styles'
 import { MobileAutomationRowFrame } from './MobileAutomationRowFrame'
 import { mobileNativeChatFirstLine } from './kit/mobile-native-chat-first-line'
-import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 
 /** An automation run's result in its bot's Chat, as its row; opens into the result. */
 export function MobileNativeChatAutomationResultRow({
@@ -26,20 +25,19 @@ export function MobileNativeChatAutomationResultRow({
   fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
   const prose = useNativeChatProseText(fontScale)
   const finished = note.outcome === 'finished'
   const mark: AutomationRowMark = note.trigger === 'schedule' ? 'schedule' : 'event'
   const label = note.trigger === 'schedule' ? say('scheduled') : say('event')
   const said = mobileNativeChatFirstLine(note.result)
   // What it said leads once it finished; else how it stood.
-  const preview = finished
-    ? [t('chat.automation.ran', 'Ran'), said || say('finished')].join(' · ')
-    : [label, say('couldNotFinish')].join(' · ')
+  // The badge says how it came out, so the line says what it did.
+  const preview = finished ? said || say('finished') : [label, say('couldNotFinish')].join(' · ')
   return (
     <MobileAutomationRowFrame
       testID="automation-result-row"
       mark={mark}
+      state={finished ? 'ran' : 'unfinished'}
       name={note.automationName}
       preview={preview}
       timestamp={note.at}

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { Zap } from 'lucide-react-native'
+import { Check, Zap } from 'lucide-react-native'
+import { Text, View } from 'react-native'
 import type { AutomationRowMark } from '../../../../../src/shared/automations/automation-chat-row'
 import { botWaitTimeFormat } from '../../../../../src/shared/bots/bot-row-line'
 import { useMobileNativeChatMessageTimeLabel } from './messages/MobileNativeChatMessageTime'
@@ -13,6 +14,9 @@ import {
   type MobileNativeChatStatusCardProps
 } from './kit/MobileNativeChatStatusCard'
 import { MobileAutomationMark } from './MobileAutomationMark'
+import { radii } from '../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
 /** A time automation wording names ("Runs once at Tue 12:05 AM"): with its day when not today, as
  *  on the desktop, so a short timer across midnight doesn't read as today. */
@@ -24,6 +28,7 @@ export function mobileAutomationWordingTime(at: number, now = Date.now()): strin
  *  happened and when. A run that couldn't start is a red card with its one fix. Both open the details. */
 export function MobileAutomationRowFrame({
   mark,
+  state,
   name,
   preview,
   timestamp,
@@ -33,6 +38,8 @@ export function MobileAutomationRowFrame({
   details
 }: {
   mark: AutomationRowMark
+  /** How a finished run came out, as a badge on its mark: seen at a glance, without reading. */
+  state?: 'ran' | 'unfinished'
   name: string
   /** What happened, such as "Created · Every day at 8:30 AM". */
   preview: string
@@ -65,7 +72,12 @@ export function MobileAutomationRowFrame({
         />
       ) : (
         <MobileNativeChatNotificationRow
-          leading={<MobileAutomationMark mark={mark} />}
+          leading={
+            <View>
+              <MobileAutomationMark mark={mark} />
+              {state ? <StateBadge state={state} /> : null}
+            </View>
+          }
           title={name}
           preview={preview}
           trailing={time?.short}
@@ -82,3 +94,40 @@ export function MobileAutomationRowFrame({
     </>
   )
 }
+
+/** Green with a check when the run finished, amber with "!" when it couldn't. */
+function StateBadge({ state }: { state: 'ran' | 'unfinished' }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  return (
+    <View
+      style={[
+        styles.badge,
+        { backgroundColor: state === 'ran' ? colors.statusGreen : colors.statusAmber }
+      ]}
+    >
+      {state === 'ran' ? (
+        <Check size={7} color="#ffffff" strokeWidth={4} />
+      ) : (
+        <Text style={styles.bang}>!</Text>
+      )}
+    </View>
+  )
+}
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  // Ringed in the chat's ground so it parts from the mark under it.
+  badge: {
+    position: 'absolute',
+    right: -5,
+    bottom: -4,
+    width: 11,
+    height: 11,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    borderColor: colors.chatCanvas,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  bang: { color: '#ffffff', fontSize: 7, lineHeight: 8, fontWeight: '800' }
+}))
