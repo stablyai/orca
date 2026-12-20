@@ -7,6 +7,7 @@ import {
 import { hookMount } from '../../test-support/rpc-recording/react-mounting/hook-mount'
 import { markRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { useMobileBrowserCommands } from './use-mobile-browser-commands'
+import { sendMobileInsertText } from './mobile-browser-streamed-clipboard'
 import { createBrowserPointerController } from './browser-pointer-controller'
 import { computeBrowserFrameGeometry } from './browser-touch-geometry'
 
@@ -320,5 +321,50 @@ describe('mobile browser wheel delivery', () => {
     h.requests[0]!.reject(markRpcDeliveryUnknown(new Error('selector_not_found')))
     await flushBridge()
     expect(h.deltas()).toMatchObject([{ dy: 30 }, { dy: 40 }])
+  })
+})
+
+describe('sendMobileInsertText expectUrl', () => {
+  it('includes expectUrl for absolute URLs and omits it for empty or non-absolute URLs', async () => {
+    const client = createFakeRpcClient()
+    const page = { worktree: 'id:w', page: 'a' }
+
+    const valid = sendMobileInsertText(client, page, 'hello', undefined, 'https://example.com/form')
+    expect(client.requests[0]?.method).toBe('browser.keyboardInsertText')
+    expect(client.requests[0]?.args[1]).toEqual({
+      ...page,
+      text: 'hello',
+      expectUrl: 'https://example.com/form'
+    })
+    client.requests[0]!.resolve(rpcSuccess('0', {}))
+    await valid
+
+    const empty = sendMobileInsertText(client, page, 'empty-url', undefined, '')
+    expect(client.requests[1]?.args[1]).toEqual({ ...page, text: 'empty-url' })
+    expect(Object.hasOwn(Object(client.requests[1]?.args[1]), 'expectUrl')).toBe(false)
+    client.requests[1]!.resolve(rpcSuccess('1', {}))
+    await empty
+
+    const relative = sendMobileInsertText(client, page, 'host-port', undefined, 'localhost:3000')
+    expect(client.requests[2]?.args[1]).toEqual({ ...page, text: 'host-port' })
+    expect(Object.hasOwn(Object(client.requests[2]?.args[1]), 'expectUrl')).toBe(false)
+    client.requests[2]!.resolve(rpcSuccess('2', {}))
+    await relative
+  })
+
+  it('forwards expectUrl from pageInput.queue into browser.keyboardInsertText', async () => {
+    const h = mountBrowser()
+    const pending = h.commands.pageInput.queue([
+      { text: 'paste', expectUrl: 'https://example.com/checkout' }
+    ])
+    expect(h.requests[0]?.method).toBe('browser.keyboardInsertText')
+    expect(h.requests[0]?.args[1]).toEqual({
+      worktree: 'id:w',
+      page: 'a',
+      text: 'paste',
+      expectUrl: 'https://example.com/checkout'
+    })
+    await h.reply(0)
+    expect(await pending).toBe(true)
   })
 })

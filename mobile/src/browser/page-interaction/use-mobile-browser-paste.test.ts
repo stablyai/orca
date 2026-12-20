@@ -1,8 +1,11 @@
-import { act } from 'react-test-renderer'
+import { createElement, useLayoutEffect, useRef } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { CLIPBOARD_TEXT_WRITE_MAX_BYTES } from '../../../../src/shared/clipboard/clipboard-text'
 import type { ClipboardReader } from '../../platform/clipboard/clipboard'
 import { hookMount } from '../../test-support/rpc-recording/react-mounting/hook-mount'
+import { useMobileBrowserLiveTyping } from './use-mobile-browser-live-typing'
+import { useMobileBrowserPageInputQueue } from './use-mobile-browser-page-input-queue'
 import { useMobileBrowserPaste } from './use-mobile-browser-paste'
 
 const triggerError = vi.fn()
@@ -37,12 +40,18 @@ describe('useMobileBrowserPaste', () => {
   function mountPaste(options: {
     disabled?: boolean
     destinationKey?: string
+    expectedUrl?: string
     loading?: boolean
     readText?: () => Promise<string>
-    pasteText?: (text: string) => Promise<boolean>
+    pasteText?: (
+      text: string,
+      pasteOptions?: { shouldSend?: () => boolean; expectUrl?: string }
+    ) => Promise<boolean>
+    pruneStaleSteps?: () => void
   }) {
     let disabled = options.disabled ?? false
     let destinationKey = options.destinationKey ?? 'page-1\u0000https://example.com'
+    let expectedUrl = options.expectedUrl ?? 'https://example.com'
     let loading = options.loading ?? false
     const focusListeners = new Set<() => void>()
     const onFocusMove = (listener: () => void) => {
@@ -53,6 +62,7 @@ describe('useMobileBrowserPaste', () => {
     }
     const readText = vi.fn(options.readText ?? (async () => 'hello'))
     const pasteText = vi.fn(options.pasteText ?? (async () => true))
+    const pruneStaleSteps = vi.fn(options.pruneStaleSteps ?? (() => {}))
     const onToast = vi.fn<(message: string, durationMs?: number) => void>()
     const clipboard = createReader(readText)
     let result!: { paste: () => Promise<void>; invalidate: () => void }
@@ -60,8 +70,10 @@ describe('useMobileBrowserPaste', () => {
       result = useMobileBrowserPaste({
         disabled,
         destinationKey,
+        expectedUrl,
         loading,
         onFocusMove,
+        pruneStaleSteps,
         pasteText,
         onToast,
         clipboard
@@ -72,6 +84,7 @@ describe('useMobileBrowserPaste', () => {
     return {
       readText,
       pasteText,
+      pruneStaleSteps,
       onToast,
       setDisabled(next: boolean) {
         disabled = next
@@ -79,6 +92,10 @@ describe('useMobileBrowserPaste', () => {
       },
       setDestinationKey(next: string) {
         destinationKey = next
+        hook.update()
+      },
+      setExpectedUrl(next: string) {
+        expectedUrl = next
         hook.update()
       },
       setLoading(next: boolean) {
@@ -114,7 +131,10 @@ describe('useMobileBrowserPaste', () => {
       await h.paste()
     })
     expect(h.readText).toHaveBeenCalledTimes(1)
-    expect(h.pasteText).toHaveBeenCalledWith('pasted value')
+    expect(h.pasteText).toHaveBeenCalledWith('pasted value', {
+      shouldSend: expect.any(Function),
+      expectUrl: 'https://example.com'
+    })
     expect(h.onToast).not.toHaveBeenCalled()
     expect(triggerError).not.toHaveBeenCalled()
   })
@@ -184,7 +204,10 @@ describe('useMobileBrowserPaste', () => {
       await first
     })
     expect(h.pasteText).toHaveBeenCalledTimes(1)
-    expect(h.pasteText).toHaveBeenCalledWith('once')
+    expect(h.pasteText).toHaveBeenCalledWith('once', {
+      shouldSend: expect.any(Function),
+      expectUrl: 'https://example.com'
+    })
   })
 
   it('ignores paste when disabled', async () => {
@@ -293,7 +316,10 @@ describe('useMobileBrowserPaste', () => {
       await task
     })
     expect(h.pasteText).toHaveBeenCalledTimes(1)
-    expect(h.pasteText).toHaveBeenCalledWith('still-valid')
+    expect(h.pasteText).toHaveBeenCalledWith('still-valid', {
+      shouldSend: expect.any(Function),
+      expectUrl: 'https://example.com'
+    })
     expect(h.onToast).not.toHaveBeenCalled()
     expect(triggerError).not.toHaveBeenCalled()
   })
@@ -330,5 +356,181 @@ describe('useMobileBrowserPaste', () => {
     expect(h.pasteText).not.toHaveBeenCalled()
     expect(h.onToast).not.toHaveBeenCalled()
     expect(triggerError).not.toHaveBeenCalled()
+  })
+
+  it('captures expectedUrl at tap time and passes shouldSend + expectUrl to pasteText', async () => {
+    const h = mountPaste({
+      expectedUrl: 'https://example.com/form?step=1',
+      readText: async () => 'captured'
+    })
+    await act(async () => {
+      await h.paste()
+    })
+    expect(h.pasteText).toHaveBeenCalledWith('captured', {
+      shouldSend: expect.any(Function),
+      expectUrl: 'https://example.com/form?step=1'
+    })
+    const options = h.pasteText.mock.calls[0]?.[1]
+    expect(options?.shouldSend?.()).toBe(true)
+  })
+
+  it.each([
+    {
+      label: 'destinationKey changes',
+      trigger: (h: ReturnType<typeof mountPaste>) =>
+        h.setDestinationKey('page-2\u0000https://other.example')
+    },
+    {
+      label: 'onFocusMove fires',
+      trigger: (h: ReturnType<typeof mountPaste>) => h.fireFocusMove()
+    },
+    {
+      label: 'loading transitions false -> true',
+      trigger: (h: ReturnType<typeof mountPaste>) => h.setLoading(true)
+    },
+    {
+      label: 'disabled transitions false -> true',
+      trigger: (h: ReturnType<typeof mountPaste>) => h.setDisabled(true)
+    },
+    {
+      label: 'invalidate is called',
+      trigger: (h: ReturnType<typeof mountPaste>) => h.invalidate()
+    }
+  ])(
+    'calls pruneStaleSteps and flips shouldSend to false after pasteText queues when $label',
+    async ({ trigger }) => {
+      const pastePending = deferred<boolean>()
+      let capturedShouldSend: (() => boolean) | undefined
+      const h = mountPaste({
+        loading: false,
+        readText: async () => 'queued-secret',
+        pasteText: async (_text, options) => {
+          capturedShouldSend = options?.shouldSend
+          return pastePending.promise
+        }
+      })
+
+      let task!: Promise<void>
+      await act(async () => {
+        task = h.paste()
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(capturedShouldSend?.()).toBe(true)
+      expect(h.pruneStaleSteps).not.toHaveBeenCalled()
+
+      trigger(h)
+
+      expect(h.pruneStaleSteps).toHaveBeenCalledTimes(1)
+      expect(capturedShouldSend?.()).toBe(false)
+
+      await act(async () => {
+        pastePending.resolve(false)
+        await task
+      })
+    }
+  )
+
+  it('native Return via onKeyCommit cancels a pending clipboard read and prunes an already-queued paste step', async () => {
+    let tree: ReactTestRenderer | null = null
+    onTestFinished(() => {
+      if (tree) {
+        act(() => tree?.unmount())
+        tree = null
+      }
+    })
+    const sentTexts: Array<{ text: string; expectUrl?: string }> = []
+    const sentKeys: string[] = []
+    let blockFirstSend: ReturnType<typeof deferred<boolean>> | null = null
+    const sendText = vi.fn(async (text: string, options?: { expectUrl?: string }) => {
+      sentTexts.push({ text, expectUrl: options?.expectUrl })
+      if (blockFirstSend) {
+        const current = blockFirstSend
+        blockFirstSend = null
+        return current.promise
+      }
+      return true
+    })
+    const sendKeypress = vi.fn(async (key: string) => {
+      sentKeys.push(key)
+      return true
+    })
+    const readPending = deferred<string>()
+    let readTextImpl: () => Promise<string> = () => readPending.promise
+    const clipboard = createReader(() => readTextImpl())
+    const mountedRef = { current: true }
+    const blur = vi.fn()
+    let typing!: ReturnType<typeof useMobileBrowserLiveTyping>
+    let browserPaste!: ReturnType<typeof useMobileBrowserPaste>
+
+    function IntegratedHarness() {
+      const pageInput = useMobileBrowserPageInputQueue({ sendText, sendKeypress, mountedRef })
+      const onKeyCommitRef = useRef<() => void>(() => {})
+      typing = useMobileBrowserLiveTyping({
+        disabled: false,
+        getKeyboardHeight: () => 0,
+        reopenFocusedInputWhenKeyboardHidden: false,
+        pageInput,
+        onKeyCommit: () => onKeyCommitRef.current()
+      })
+      browserPaste = useMobileBrowserPaste({
+        disabled: false,
+        destinationKey: 'page-1\u0000https://example.com/form',
+        expectedUrl: 'https://example.com/form',
+        loading: false,
+        onFocusMove: pageInput.onFocusMove,
+        pruneStaleSteps: pageInput.pruneStaleSteps,
+        pasteText: typing.pasteText,
+        onToast: vi.fn(),
+        clipboard
+      })
+      useLayoutEffect(() => {
+        onKeyCommitRef.current = browserPaste.invalidate
+      }, [browserPaste.invalidate])
+      return createElement('TextInput', typing.inputProps)
+    }
+
+    act(() => {
+      tree = create(createElement(IntegratedHarness), {
+        createNodeMock: () => ({ focus: vi.fn(), blur })
+      })
+    })
+    const input = () => tree!.root.find((node) => node.type === 'TextInput')
+
+    // Case 1: Native Return while clipboard read is still pending cancels paste before queuing.
+    let pendingPaste!: Promise<void>
+    await act(async () => {
+      pendingPaste = browserPaste.paste()
+    })
+    await act(async () => {
+      input().props.onSubmitEditing()
+      readPending.resolve('secret-before-enter')
+      await pendingPaste
+    })
+    expect(sentTexts).toEqual([])
+    expect(sentKeys).toEqual(['Enter'])
+
+    // Case 2: Native Return while paste is already queued behind an in-flight typing RPC prunes it.
+    blockFirstSend = deferred<boolean>()
+    const firstSendGate = blockFirstSend
+    readTextImpl = async () => 'queued-secret'
+    let queuedPaste!: Promise<void>
+    await act(async () => {
+      input().props.onFocus()
+      input().props.onChange({ nativeEvent: { text: 'a', isComposing: false } })
+      queuedPaste = browserPaste.paste()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(sentTexts).toEqual([{ text: 'a', expectUrl: undefined }])
+
+    await act(async () => {
+      input().props.onSubmitEditing()
+      firstSendGate.resolve(true)
+      await queuedPaste
+    })
+    expect(sentTexts).toEqual([{ text: 'a', expectUrl: undefined }])
+    expect(sentKeys).toEqual(['Enter', 'Enter'])
+    expect(blur).not.toHaveBeenCalled()
   })
 })

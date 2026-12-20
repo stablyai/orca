@@ -72,15 +72,22 @@ describe('useMobileBrowserLiveTyping pasteText', () => {
     }
   })
 
-  function mountTyping(queueResult = true) {
+  function mountTyping(
+    queueResult = true,
+    options?: {
+      onKeyCommit?: () => void
+      queueImpl?: (steps: readonly PageInputStep[]) => Promise<boolean>
+    }
+  ) {
     const queue = vi.fn<(steps: readonly PageInputStep[]) => Promise<boolean>>(
-      async () => queueResult
+      options?.queueImpl ?? (async () => queueResult)
     )
     const focus = vi.fn()
     const blur = vi.fn()
     const pageInput: MobileBrowserPageInput = {
       queue,
-      onFocusMove: () => () => {}
+      onFocusMove: () => () => {},
+      pruneStaleSteps: () => {}
     }
     let typing!: ReturnType<typeof useMobileBrowserLiveTyping>
     function Harness() {
@@ -88,7 +95,8 @@ describe('useMobileBrowserLiveTyping pasteText', () => {
         disabled: false,
         getKeyboardHeight: () => 0,
         reopenFocusedInputWhenKeyboardHidden: false,
-        pageInput
+        pageInput,
+        onKeyCommit: options?.onKeyCommit
       })
       return createElement('TextInput', typing.inputProps)
     }
@@ -217,5 +225,65 @@ describe('useMobileBrowserLiveTyping pasteText', () => {
     expect(sent[1]).toBe(maxAsciiPaste)
     expect(blur).not.toHaveBeenCalled()
     expect(input().props.value).toBe('')
+  })
+
+  it('invokes onKeyCommit before sending key step on both native Return and pressKey', () => {
+    const events: string[] = []
+    const h = mountTyping(true, {
+      onKeyCommit: () => events.push('commit'),
+      queueImpl: async (steps) => {
+        events.push(`queue:${JSON.stringify(steps)}`)
+        return true
+      }
+    })
+    act(() => {
+      h.input().props.onSubmitEditing()
+    })
+    act(() => {
+      h.typing.pressKey('Tab')
+    })
+    expect(events).toEqual(['commit', 'queue:[{"key":"Enter"}]', 'commit', 'queue:[{"key":"Tab"}]'])
+  })
+
+  it('forwards shouldSend and expectUrl on queued paste step and skips blur when canceled by shouldSend', async () => {
+    let allow = true
+    let resolveQueue!: (delivered: boolean) => void
+    const h = mountTyping(false, {
+      queueImpl: () =>
+        new Promise<boolean>((resolve) => {
+          resolveQueue = resolve
+        })
+    })
+    act(() => {
+      h.input().props.onFocus()
+    })
+
+    const shouldSend = () => allow
+    let pastePromise!: Promise<boolean>
+    await act(async () => {
+      pastePromise = h.typing.pasteText('secret', {
+        shouldSend,
+        expectUrl: 'https://example.com/login'
+      })
+    })
+
+    expect(h.queue).toHaveBeenCalledWith([
+      { text: 'secret', shouldSend, expectUrl: 'https://example.com/login' }
+    ])
+
+    // Destination changes while queued; newer typing starts in the new field.
+    allow = false
+    act(() => {
+      h.input().props.onChange({ nativeEvent: { text: 'new', isComposing: true } })
+    })
+
+    let delivered = true
+    await act(async () => {
+      resolveQueue(false)
+      delivered = await pastePromise
+    })
+    expect(delivered).toBe(false)
+    expect(h.blur).not.toHaveBeenCalled()
+    expect(h.input().props.value).toBe('new')
   })
 })

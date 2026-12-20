@@ -11,9 +11,14 @@ import type { MobileBrowserPageInput } from './use-mobile-browser-page-input-que
 type MobileBrowserPasteArgs = {
   disabled: boolean
   destinationKey: string
+  expectedUrl?: string
   loading?: boolean
   onFocusMove?: MobileBrowserPageInput['onFocusMove']
-  pasteText: (text: string) => Promise<boolean>
+  pruneStaleSteps?: () => void
+  pasteText: (
+    text: string,
+    options?: { shouldSend?: () => boolean; expectUrl?: string }
+  ) => Promise<boolean>
   onToast: (message: string, durationMs?: number) => void
   clipboard?: ClipboardReader
 }
@@ -31,8 +36,10 @@ function isReplyTooLargeError(error: unknown): boolean {
 export function useMobileBrowserPaste({
   disabled,
   destinationKey,
+  expectedUrl,
   loading,
   onFocusMove,
+  pruneStaleSteps,
   pasteText,
   onToast,
   clipboard
@@ -45,41 +52,49 @@ export function useMobileBrowserPaste({
   const pastingRef = useRef(false)
   const destinationGenerationRef = useRef(0)
   const destinationKeyRef = useRef(destinationKey)
+  const expectedUrlRef = useRef(expectedUrl)
+  const pruneStaleStepsRef = useRef(pruneStaleSteps)
   const prevLoadingRef = useRef(loading ?? false)
 
-  const invalidate = useCallback(() => {
+  const bumpDestination = useCallback(() => {
     destinationGenerationRef.current += 1
+    pruneStaleStepsRef.current?.()
   }, [])
+
+  useLayoutEffect(() => {
+    expectedUrlRef.current = expectedUrl
+    pruneStaleStepsRef.current = pruneStaleSteps
+  }, [expectedUrl, pruneStaleSteps])
 
   useLayoutEffect(() => {
     disabledRef.current = disabled
     if (disabled && !prevDisabledRef.current) {
-      destinationGenerationRef.current += 1
+      bumpDestination()
     }
     prevDisabledRef.current = disabled
-  }, [disabled])
+  }, [bumpDestination, disabled])
 
   useLayoutEffect(() => {
     if (destinationKeyRef.current !== destinationKey) {
       destinationKeyRef.current = destinationKey
-      destinationGenerationRef.current += 1
+      bumpDestination()
     }
-  }, [destinationKey])
+  }, [bumpDestination, destinationKey])
 
   useLayoutEffect(() => {
     const isLoading = loading ?? false
     if (!prevLoadingRef.current && isLoading) {
-      destinationGenerationRef.current += 1
+      bumpDestination()
     }
     prevLoadingRef.current = isLoading
-  }, [loading])
+  }, [bumpDestination, loading])
 
   useEffect(() => {
     if (!onFocusMove) {
       return undefined
     }
-    return onFocusMove(invalidate)
-  }, [invalidate, onFocusMove])
+    return onFocusMove(bumpDestination)
+  }, [bumpDestination, onFocusMove])
 
   useEffect(() => {
     mountedRef.current = true
@@ -94,8 +109,10 @@ export function useMobileBrowserPaste({
     }
     pastingRef.current = true
     const generation = destinationGenerationRef.current
-    const isStale = () =>
-      !mountedRef.current || disabledRef.current || destinationGenerationRef.current !== generation
+    const tapUrl = expectedUrlRef.current
+    const isCurrent = () =>
+      mountedRef.current && !disabledRef.current && destinationGenerationRef.current === generation
+    const isStale = () => !isCurrent()
     try {
       let text: string
       try {
@@ -133,11 +150,11 @@ export function useMobileBrowserPaste({
       if (isStale()) {
         return
       }
-      await pasteText(text)
+      await pasteText(text, { shouldSend: isCurrent, expectUrl: tapUrl })
     } finally {
       pastingRef.current = false
     }
   }, [onToast, pasteText, reader])
 
-  return useMemo(() => ({ paste, invalidate }), [invalidate, paste])
+  return useMemo(() => ({ paste, invalidate: bumpDestination }), [bumpDestination, paste])
 }

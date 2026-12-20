@@ -2,11 +2,13 @@ import { useCallback } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
 import { useClipboardWriter, type ClipboardWriter } from '../../platform/clipboard/clipboard'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { isAbsoluteBrowserUrl } from '../../../../src/shared/browser/client-hosting/browser-expected-url'
 import {
   isStreamedBrowserClipboardKey,
   readStreamedBrowserClipboardText
 } from '../../../../src/shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import {
+  browserInsertText,
   browserKeypress,
   browserPointerDown,
   browserPointerMove,
@@ -86,4 +88,24 @@ export async function sendMobileKeypressWithClipboard(
     )
   )
   return capture ? reply : undefined
+}
+
+export async function sendMobileInsertText(
+  client: RpcClient,
+  page: BrowserPageParams,
+  text: string,
+  options?: { signal?: AbortSignal; timeoutMs?: number },
+  expectUrl?: string
+): Promise<void> {
+  browserInsertText.interpret(
+    await browserInsertText.request(
+      client,
+      {
+        ...page,
+        text,
+        ...(expectUrl && isAbsoluteBrowserUrl(expectUrl) ? { expectUrl } : {})
+      },
+      options
+    )
+  )
 }

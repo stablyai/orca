@@ -1,5 +1,7 @@
 import {
   memo,
+  useLayoutEffect,
+  useRef,
   type CSSProperties,
   type Dispatch,
   type ReactNode,
@@ -134,20 +136,27 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   // Only the blank tab + just made takes the keyboard; coming back to a blank tab later doesn't.
   const addressFocus = useNewBrowserTabAddressFocus(tab.browserPageId)
+  const onKeyCommitRef = useRef<() => void>(() => {})
   const typing = useMobileBrowserLiveTyping({
     disabled: controlsDisabled,
     getKeyboardHeight: currentSoftKeyboardHeight,
     reopenFocusedInputWhenKeyboardHidden: reopensFocusedInputWhenKeyboardHidden(),
-    pageInput
+    pageInput,
+    onKeyCommit: () => onKeyCommitRef.current()
   })
   const browserPaste = useMobileBrowserPaste({
     disabled: controlsDisabled,
     destinationKey: `${tab.browserPageId}\u0000${tab.url}`,
+    expectedUrl: tab.url,
     loading: tab.loading,
     onFocusMove: pageInput.onFocusMove,
+    pruneStaleSteps: pageInput.pruneStaleSteps,
     pasteText: typing.pasteText,
     onToast
   })
+  useLayoutEffect(() => {
+    onKeyCommitRef.current = browserPaste.invalidate
+  }, [browserPaste.invalidate])
   // While typing, a tap on the page (the next field, say) keeps the keyboard up.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   const loadFailure = useMobileBrowserLoadFailure({
@@ -303,10 +312,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
           bottomInset={bottomInset}
           keyboardLift={keyboardLift}
           hostPlatform={hostPlatform}
-          onKey={(key) => {
-            browserPaste.invalidate()
-            typing.pressKey(key)
-          }}
+          onKey={typing.pressKey}
           onPaste={() => void browserPaste.paste()}
           onDone={typing.blur}
         />
