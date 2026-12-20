@@ -57,7 +57,9 @@ export function MobileAgentSimpleRowContent(props: {
       size={16}
     />
   ) : agent.agentType ? (
-    <MobileAgentIcon agentId={agent.agentType} size={14} tint={colors.textMuted} />
+    <View style={styles.toned}>
+      <MobileAgentIcon agentId={agent.agentType} size={14} />
+    </View>
   ) : null
   const needYouCount = workers ? row.workers.filter(rowNeedsYou).length : 0
   const needYou =
@@ -122,6 +124,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: 1
   },
   stale: { opacity: 0.45 },
+  toned: { opacity: 0.55 },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 21 },
   title: {
     ...type.rowTitle,

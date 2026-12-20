@@ -93,7 +93,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const when = at === null ? null : formatTimeAgo(at, now, t)
   // A row on another host names it, unless that is the computer already named.
   const host = view.hostContextLabel === props.computer ? null : view.hostContextLabel
-  const where = [session, props.computer, host, when].filter(Boolean).join(' · ')
+  const where = [props.computer, host, when].filter(Boolean).join(' · ')
   const depth = Math.min(Math.max(0, view.lineageDepth ?? 0), MAX_LINEAGE_STEPS)
   const childCount = view.lineageChildCount ?? 0
   const childLabel =
@@ -215,11 +215,9 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                           index > 0 && styles.faceStacked
                         ]}
                       >
-                        <MobileAgentIcon
-                          agentId={agent.agentType}
-                          size={14}
-                          tint={colors.textMuted}
-                        />
+                        <View style={styles.toned}>
+                          <MobileAgentIcon agentId={agent.agentType} size={14} />
+                        </View>
                       </View>
                     ))}
                     {agentKinds.length > MAX_FACES ? (
@@ -228,10 +226,19 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   </View>
                 ) : null}
               </View>
-              {where ? (
-                <Text style={styles.where} numberOfLines={1}>
-                  {where}
-                </Text>
+              {session || where ? (
+                <View style={styles.whereLine}>
+                  {session ? (
+                    <Text style={[styles.where, styles.session]} numberOfLines={1}>
+                      {session}
+                    </Text>
+                  ) : null}
+                  {where ? (
+                    <Text style={[styles.where, styles.whereRest]} numberOfLines={1}>
+                      {session ? ` · ${where}` : where}
+                    </Text>
+                  ) : null}
+                </View>
               ) : null}
               {props.unsavedName ? <WorktreeUnsavedName name={props.unsavedName} /> : null}
             </View>
@@ -351,6 +358,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   pr: { flexDirection: 'row', alignItems: 'center', gap: 1, flexShrink: 0 },
   prNumber: { ...type.meta, fontWeight: '500' },
   where: { ...type.rowSubtitle, color: colors.textMuted },
+  whereLine: { flexDirection: 'row', minWidth: 0 },
+  // The chat's name gives way early so the time after it always shows.
+  session: { flexShrink: 1, maxWidth: '55%' },
+  whereRest: { flexShrink: 1, minWidth: 0 },
+  // Brand colour, toned down so a column of marks doesn't shout.
+  toned: { opacity: 0.55 },
   children: {
     flexDirection: 'row',
     alignItems: 'center',
