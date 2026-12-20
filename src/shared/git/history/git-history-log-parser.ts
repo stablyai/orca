@@ -159,7 +159,7 @@ export function parseGitHistoryLog(stdout: string): GitHistoryItem[] {
 
     items.push({
       id: hash,
-      parentIds: parents ? parents.split(' ') : [],
+      parentIds: parents ? (parents.includes(' ') ? parents.split(' ') : [parents]) : [],
       subject: commitSubject(message),
       message,
       author: authorName || undefined,
