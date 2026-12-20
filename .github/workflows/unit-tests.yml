@@ -24,7 +24,7 @@ on:
         type: boolean
 
       module_cache:
-        description: Transform cache policy (off, cold producer, or warm restore).
+        description: Transform cache policy (off, job only, cold producer, or warm restore).
         default: 'off'
         type: string
 
@@ -152,6 +152,11 @@ jobs:
         run: |
           ORCA_SHARD_SOURCE_SHA="$(git rev-parse HEAD)"
           export ORCA_SHARD_SOURCE_SHA
+          # Reuse transforms across Vitest projects in this shard only. Never upload them.
+          if [ "${{ inputs.module_cache == 'job' }}" = true ]; then
+            ORCA_UNIT_MODULE_CACHE_PATH="$(mktemp -d "$RUNNER_TEMP/orca-vitest.XXXXXXXX")"
+            export ORCA_UNIT_MODULE_CACHE_PATH
+          fi
           node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts \
             --shard=${{ matrix.shard.index }}/${{ matrix.shard.count }} \
             ${{ (runner.arch == 'ARM64' || inputs.runner == 'ubuntu-24.04') && '--maxWorkers=4' || '' }}

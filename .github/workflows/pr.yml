@@ -783,6 +783,7 @@ jobs:
       node_versions: '["24"]'
       # Free hosted ARM: 32 shards cut per-shard wall-clock while keeping runner cost free.
       runner: ubuntu-24.04-arm
+      module_cache: job
       phase_diagnostics: true
       shards: ${{ needs.unit_plan.outputs.shards || needs.code_paths.outputs.unit_shards }}
       download_selection_plan: ${{ needs.unit_plan.outputs.selection_planned == 'true' }}
