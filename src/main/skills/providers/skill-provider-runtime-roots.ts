@@ -27,13 +27,16 @@ const WSL_PROVIDER_HOMES_PROBE = buildWslCapturedLoginShellCommand(
 
 export function resolveEnvironmentSkillProviderRoots(
   env: NodeJS.ProcessEnv = process.env,
-  userHome: string = homedir()
+  userHome: string = homedir(),
+  unharnessedHome?: string
 ): SkillProviderRootOverrides {
   const roots: SkillProviderRootOverrides = {}
   for (const provider of SKILL_INSTALL_PROVIDERS) {
     const value = provider.homeEnv ? env[provider.homeEnv] : undefined
     const home = resolveProviderHome(
-      provider.id === 'unharnessed' ? expandUnharnessedHome(value, userHome) : value,
+      provider.id === 'unharnessed'
+        ? expandUnharnessedHome(unharnessedHome ?? value, userHome)
+        : value,
       userHome
     )
     if (home) {

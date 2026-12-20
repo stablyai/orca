@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import { dirname, join, parse } from 'node:path'
 import { expect, it } from 'vitest'
 import { resolveEnvironmentSkillProviderRoots } from '../skills/providers/skill-provider-runtime-roots'
+import { resolveSkillProviderRoots } from '../runtime/integrations/skill/runtime-skill-install-authority'
 import { UNHARNESSED_LAUNCH_SPEC } from './unharnessed-acp-launch-spec'
 
 const home = homedir()
@@ -20,4 +21,14 @@ it.each([
   expect(resolveEnvironmentSkillProviderRoots(launchEnv).unharnessed).toBe(
     expected === fallback ? undefined : join(expected, 'skills')
   )
+})
+
+it('uses the Chat launch override for global skills without applying it to other providers', async () => {
+  const launchEnv = { UNHARNESSED_CODING_AGENT_DIR: '~/configured', GROK_HOME: '~/configured' }
+  const host = { getSettings: () => ({ agentDefaultEnv: { unharnessed: launchEnv } }) }
+  const account = await UNHARNESSED_LAUNCH_SPEC.account.resolve({ launchEnv, stateDirectory: home })
+  const roots = await resolveSkillProviderRoots(host, { scope: 'global', homeDirectory: home })
+  expect(account).toMatchObject({ path: join(home, 'configured') })
+  expect(roots.unharnessed).toBe(join(home, 'configured', 'skills'))
+  expect(roots.grok).toBe(resolveEnvironmentSkillProviderRoots().grok)
 })

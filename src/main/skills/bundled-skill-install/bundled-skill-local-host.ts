@@ -31,6 +31,7 @@ export async function localBundledSkillInput(options: {
   includeAgent?: SkillInstallProviderId
   /** Use the app account router when supplied; otherwise ignore CLAUDE_CONFIG_DIR injected by Orca managed-account terminals. */
   claudeConfigDirectory?: string | null
+  unharnessedHome?: string
   selection: BundledSkillSelection
 }): Promise<BundledSkillServiceInput> {
   const { destination, selection } = options
@@ -46,7 +47,11 @@ export async function localBundledSkillInput(options: {
     providerRootOverrides:
       destination.scope === 'global'
         ? withClaudeSkillProviderRoot(
-            resolveEnvironmentSkillProviderRoots(process.env, destination.homeDirectory),
+            resolveEnvironmentSkillProviderRoots(
+              process.env,
+              destination.homeDirectory,
+              options.unharnessedHome
+            ),
             options.claudeConfigDirectory ??
               resolveClaudeDefaultHome(
                 destination.homeDirectory,
