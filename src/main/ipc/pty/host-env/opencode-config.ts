@@ -22,7 +22,8 @@ type OpenCodeSourceConfig = {
 
 export function captureOpenCodeSourceConfig(
   env: Record<string, string>,
-  userDataPath: string
+  userDataPath: string,
+  isAgentHookAllowed?: AgentHookInstallPermission
 ): OpenCodeSourceConfig {
   const isLegacyDirectory = (dir: string | undefined): boolean =>
     isOpenCodeLegacySharedConfigDir(dir, userDataPath)
@@ -36,8 +37,12 @@ export function captureOpenCodeSourceConfig(
     }
   }
   // A daemon or sibling shell can retain a retired path that main no longer sees.
-  openCodeHookService.refreshLegacySharedPlugin()
-  openCode2HookService.refreshLegacySharedPlugin()
+  if (isAgentHookAllowed?.('opencode') ?? true) {
+    openCodeHookService.refreshLegacySharedPlugin()
+  }
+  if (isAgentHookAllowed?.('opencode2') ?? true) {
+    openCode2HookService.refreshLegacySharedPlugin()
+  }
   const directory = resolveOpenCodeSourceConfigDir(env, inheritedEnv)
   return { inheritedEnv, directory: isLegacyDirectory(directory) ? undefined : directory }
 }
@@ -58,14 +63,13 @@ export function applyOpenCodeStatusPluginEnv(
   command: string | undefined,
   isAgentHookAllowed?: AgentHookInstallPermission
 ): 'opencode' | 'opencode2' | null {
-  const usesCanonicalConfigDir = !options.isWsl && !config.directory
   const agent = selectOpenCodeHookAgent(
     options.launchAgent,
     command,
     (candidate) =>
       options.agentStatusHooksEnabled &&
       isTuiAgentEnabled(candidate, options.disabledTuiAgents) &&
-      (!usesCanonicalConfigDir || (isAgentHookAllowed?.(candidate) ?? true)),
+      (options.isWsl === true || (isAgentHookAllowed?.(candidate) ?? true)),
     (candidate) => options.agentsOnPath?.has(candidate) === true
   )
   restoreOrStripOverlayEnv(

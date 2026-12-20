@@ -52,7 +52,7 @@ export function buildPtyHostEnv(
   mergePersistedWindowsPath(baseEnv)
   Object.assign(baseEnv, buildConfiguredProxyEnv(opts.networkProxySettings))
 
-  const openCodeConfig = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath)
+  const openCodeConfig = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath, isAgentHookAllowed)
   const launchCommandHint = resolveSetupAgentSequenceLaunchCommand(baseEnv, opts.launchCommand)
   applyManagedDataAccountEnvironment(baseEnv, { ...opts, launchCommand: launchCommandHint })
   applyClaudeAgentViewEnv(baseEnv, opts)
