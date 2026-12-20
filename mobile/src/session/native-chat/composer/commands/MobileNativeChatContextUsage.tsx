@@ -197,6 +197,9 @@ export function MobileNativeChatContextSection({
       <ListGroup>
         <ListRow
           title={used}
+          // The counts sit at the line's end, so a narrow row or large text wraps them rather than cutting them.
+          wrapTitle
+          titleLines={2}
           titleContent={
             tokens ? (
               <>
