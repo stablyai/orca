@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import {
-  CLAIM_HEARTBEAT_MS,
   EngineError,
   type Actor,
   type Claim,
@@ -10,6 +9,7 @@ import {
   type Machine,
   type Ticket
 } from '../contracts'
+import { findHost } from './host-room'
 import { useMachineAllowance as consumeAllowance } from '../approvals'
 import { followRun, type ClaimedTicket, type InFlight } from './follow-run'
 import { SINGLE_STEP, takeBackRun } from './resume-point'
@@ -20,7 +20,16 @@ const optionsSchema = z.strictObject({
   secretNames: z.array(z.string()).optional(),
   intervalMs: z.number().int().positive().default(2000),
   unsentDir: z.string().optional(),
-  maxConcurrent: z.number().int().positive().default(1)
+  maxConcurrent: z.number().int().positive().default(1),
+  /** Below these the machine claims nothing new; 0 turns a check off. */
+  minFreeDiskBytes: z
+    .number()
+    .nonnegative()
+    .default(2 * 1024 ** 3),
+  minFreeMemoryBytes: z
+    .number()
+    .nonnegative()
+    .default(512 * 1024 ** 2)
 })
 
 const PICKABLE: Ticket['status'][] = ['open', 'waiting', 'needs-approval']
@@ -52,20 +61,6 @@ export function createDispatcher(context: EngineContext): Dispatcher {
     machineId: host?.id ?? null,
     role: 'owner'
   })
-
-  /** Heartbeats the host machine, so it does not read as offline. */
-  const findHost = async (): Promise<{ host?: Machine; machines: Machine[] }> => {
-    const { machineId, secretNames } = options()
-    const machines = await context.machines.list(engineActor())
-    const host = machines.find((machine) => machine.id === machineId)
-    const seenAt = host?.lastSeenAt ? Date.parse(host.lastSeenAt) : 0
-    if (!host || context.clock.now().getTime() - seenAt < CLAIM_HEARTBEAT_MS) {
-      return { host, machines }
-    }
-    await context.machines.seen(engineActor(host), host.id, { secretNames })
-    const refreshed = await context.machines.list(engineActor())
-    return { host: refreshed.find((machine) => machine.id === host.id), machines: refreshed }
-  }
 
   const dispatch = async (ticket: Ticket, host: Machine | undefined, machines: Machine[]) => {
     const actor = engineActor(host)
@@ -199,7 +194,7 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       if (stopping) {
         return
       }
-      const { host, machines } = await findHost()
+      const { host, machines } = await findHost(context, engineActor, options())
       const tickets = (await context.tickets.list(engineActor(host)))
         .filter((ticket) => PICKABLE.includes(ticket.status) && !inFlight.has(ticket.id))
         .sort((a, b) => b.priority - a.priority || a.number - b.number)
@@ -282,7 +277,7 @@ export function createDispatcher(context: EngineContext): Dispatcher {
             reason: ''
           })
         }
-        const { host, machines } = await findHost()
+        const { host, machines } = await findHost(context, engineActor, options())
         // Launch means now, so it does not queue behind the concurrency limit.
         if (!(await attempt(ticket, host, machines))) {
           await context.db.query(
@@ -304,7 +299,7 @@ export function createDispatcher(context: EngineContext): Dispatcher {
         if (!machineId || stopping || inFlight.has(ticket.id) || !context.runner.adopt) {
           return
         }
-        const actor = engineActor((await findHost()).host)
+        const actor = engineActor((await findHost(context, engineActor, options())).host)
         const lapsed = await takeBackRun(context, actor, ticket, machineId)
         if (lapsed) {
           follow({ actor, ...lapsed, readopt: true })
