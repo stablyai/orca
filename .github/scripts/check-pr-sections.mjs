@@ -209,6 +209,85 @@ export function checkProblemSection(body) {
   return { ok: true, reason: 'ok' }
 }
 
+const PROBLEM_DIAGNOSTICS = {
+  missing: 'The PR description has no Problem heading outside code or comments.',
+  empty: 'The Problem section has no answer outside code, comments or subheadings.',
+  'no-reason': 'Explain the problem; a bare N/A, None or TODO is not an assessment.',
+  'too-large': 'The description exceeds this checker’s 65,536 UTF-16 code unit limit.'
+}
+const PROBLEM_FIX =
+  'Use a ## Problem section with a completed answer explaining what goes wrong and for whom. Editing the description runs this check again when workflows are permitted.'
+
+async function github(env, path, method = 'GET') {
+  const response = await fetch(
+    new URL(
+      `/repos/${env.GITHUB_REPOSITORY}${path}`,
+      env.GITHUB_API_URL ?? 'https://api.github.com'
+    ),
+    {
+      method,
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${env.GH_TOKEN}`,
+        'User-Agent': 'orca-pr-sections',
+        'X-GitHub-Api-Version': '2022-11-28'
+      },
+      signal: AbortSignal.timeout(10_000)
+    }
+  )
+  if (!response.ok) {
+    throw new Error(`${method} ${path} returned HTTP ${response.status}`)
+  }
+  return response
+}
+
+// Reads the live body so a re-run after an edit sees the new text, not the triggering event's snapshot.
+async function requireProblem(env) {
+  let body
+  try {
+    body = (await (await github(env, `/pulls/${env.PR_NUMBER}`)).json()).body
+  } catch (error) {
+    console.log(`::error::Could not read the PR description (${error.message}); re-run this job.`)
+    return false
+  }
+  const result = checkProblemSection(body)
+  if (!result.ok) {
+    console.log(`::error::${PROBLEM_DIAGNOSTICS[result.reason]} ${PROBLEM_FIX}`)
+  }
+  return result.ok
+}
+
+// Edits never start PR Checks, so re-run its gate when the edit changes the gate's Problem verdict.
+async function refreshRequiredCheck(env) {
+  const runs = await (
+    await github(
+      env,
+      `/actions/workflows/pr.yml/runs?event=pull_request&head_sha=${env.PR_HEAD_SHA}&per_page=10`
+    )
+  ).json()
+  const run = runs.workflow_runs?.find((candidate) =>
+    candidate.display_title?.startsWith(`PR ${env.PR_NUMBER} |`)
+  )
+  if (!run) {
+    return
+  }
+  const { jobs } = await (
+    await github(env, `/actions/runs/${run.id}/jobs?filter=latest&per_page=100`)
+  ).json()
+  const gate = jobs?.find((job) => job.name === 'PR checks passed')
+  const step = gate?.steps?.find((candidate) => candidate.name === 'Require a Problem section')
+  // An unfinished gate reads the live body itself.
+  if (
+    gate?.status !== 'completed' ||
+    !step ||
+    (step.conclusion === 'success') === checkProblemSection(env.PR_BODY).ok
+  ) {
+    return
+  }
+  await github(env, `/actions/jobs/${gate.id}/rerun`, 'POST')
+  console.log(`Re-ran “PR checks passed”: ${gate.html_url}`)
+}
+
 function main() {
   const action = ['opened', 'edited', 'reopened', 'synchronize'].includes(
     process.env.PR_EVENT_ACTION
@@ -251,26 +330,18 @@ function main() {
 
   // Problem Section
   const probResult = checkProblemSection(process.env.PR_BODY)
-  const probDiagnostics = {
-    missing: 'The PR description has no Problem heading outside code or comments.',
-    empty: 'The Problem section has no answer outside code, comments or subheadings.',
-    'no-reason': 'Explain the problem; a bare N/A, None or TODO is not an assessment.',
-    'too-large': 'The description exceeds this checker’s 65,536 UTF-16 code unit limit.'
-  }
-  const probFix =
-    'Use a ## Problem section with a completed answer explaining what goes wrong and for whom. Editing the description runs this check again when workflows are permitted.'
   const probMessage = probResult.ok
     ? 'The event snapshot has a completed Problem answer.'
-    : probDiagnostics[probResult.reason]
+    : PROBLEM_DIAGNOSTICS[probResult.reason]
 
   if (!probResult.ok) {
-    console.log(`::error::${probMessage} ${probFix}`)
+    console.log(`::error::${probMessage} ${PROBLEM_FIX}`)
     allOk = false
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
-      `## Problem section\n\n${probMessage}\n\n${probResult.ok ? '' : `${probFix}\n\n`}${snapshot}\n\nEvent: ${action}; head: ${head}.\n`
+      `## Problem section\n\n${probMessage}\n\n${probResult.ok ? '' : `${PROBLEM_FIX}\n\n`}${snapshot}\n\nEvent: ${action}; head: ${head}.\n`
     )
   }
 
@@ -278,5 +349,15 @@ function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main()
+  if (process.argv[2] === '--require-problem') {
+    process.exitCode = (await requireProblem(process.env)) ? 0 : 1
+  } else if (process.argv[2] === '--refresh-required-check') {
+    await refreshRequiredCheck(process.env).catch((error) => {
+      console.log(
+        `::warning::Could not re-run “PR checks passed” (${error.message}); re-run it once its PR Checks run finishes.`
+      )
+    })
+  } else {
+    main()
+  }
 }

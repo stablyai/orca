@@ -1474,8 +1474,18 @@ jobs:
       - dependency_isolation
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
 
     steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: .github/scripts/check-pr-sections.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       # Keep E2E advisory while main’s scheduled suite is red, allowing fixes to merge. To gate, add e2e to needs/E2E env and check success-or-skipped outside the strict required-job loop.
       - name: Require successful checks
         env:
@@ -1556,3 +1566,11 @@ jobs:
           check_job package_windows_tests "$PACKAGE_WINDOWS_TESTS" "$PACKAGE_WINDOWS_TESTS_SHOULD_RUN"
           check_job dependency_isolation "$DEPENDENCY_ISOLATION" "$DEPENDENCY_ISOLATION_SHOULD_RUN"
           exit "$failed"
+
+      # Reads the live description, so re-running this job after an edit clears a stale failure.
+      - name: Require a Problem section
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node .github/scripts/check-pr-sections.mjs --require-problem
