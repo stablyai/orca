@@ -94,6 +94,9 @@ export async function materializeVerifiedRuntimeArchive(
   }
 }
 
+const isCodedError = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && typeof error.code === 'string'
+
 /** Attribute download failures to this computer and expose the hash-verified offline cache path. */
 function unreachableArchiveError(
   archive: PinnedRuntimeArchive,
@@ -101,8 +104,7 @@ function unreachableArchiveError(
   error: unknown,
   signal: AbortSignal | undefined
 ): unknown {
-  const localFailure = error instanceof Error && 'code' in error && typeof error.code === 'string'
-  if (signal?.aborted || error instanceof ReleaseMismatchError || localFailure) {
+  if (signal?.aborted || error instanceof ReleaseMismatchError || isCodedError(error)) {
     return error
   }
   const cause = errorMessage(error)
@@ -207,22 +209,17 @@ async function publishVerified(
   await verifyFileSha256(destination, sha256, label)
 }
 
-function nodeRuntimeArchive(target: NodeRuntimeTarget): PinnedRuntimeArchive {
-  const asset = pinnedNodeRuntimeAsset(target)
-  return {
-    label: 'Node',
-    url: nodeRuntimeReleaseUrl(asset.source, asset.archive),
-    archiveSha256: asset.archiveSha256
-  }
-}
-
 async function withNodeDistMirror<T>(
   target: NodeRuntimeTarget,
   options: PinnedRuntimeMaterializeOptions,
   run: (archive: PinnedRuntimeArchive, options: PinnedRuntimeMaterializeOptions) => Promise<T>
 ): Promise<T> {
-  const archive = nodeRuntimeArchive(target)
   const asset = pinnedNodeRuntimeAsset(target)
+  const archive: PinnedRuntimeArchive = {
+    label: 'Node',
+    url: nodeRuntimeReleaseUrl(asset.source, asset.archive),
+    archiveSha256: asset.archiveSha256
+  }
   // Mirrors host only the official tree; unofficial builds have one source URL.
   const mirror = asset.source === 'official' ? configuredNodeDistMirror() : null
   const mirrorUrl = mirror && nodeDistMirrorUrl(mirror, NODE_RUNTIME_PIN.version, asset.archive)
@@ -240,6 +237,9 @@ async function withNodeDistMirror<T>(
       // Combine network failures only; cancellation/local errors retain their own identity.
       if (options.signal?.aborted || !(error instanceof DesktopDownloadUnreachableError)) {
         throw error
+      }
+      if (!(mirrorError instanceof DesktopDownloadUnreachableError) && isCodedError(mirrorError)) {
+        throw mirrorError
       }
       const mirrorReason =
         mirrorError instanceof DesktopDownloadUnreachableError

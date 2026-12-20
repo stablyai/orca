@@ -230,6 +230,36 @@ describe('Windows SSH node download recovery', () => {
       hostDownloadSkipped: true
     })
   })
+
+  it('rethrows coded local mirror errors instead of wrapping them with official fallback network failures', async () => {
+    const cacheRoot = mkdtempSync(join(tmpdir(), 'orca-node-mirror-local-error-'))
+    tempDirs.push(cacheRoot)
+    process.env.NODEJS_ORG_MIRROR = 'https://npmmirror.com/mirrors/node/'
+    delete process.env.NVM_NODEJS_ORG_MIRROR
+    const diskError = Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.startsWith('https://npmmirror.com/')) {
+        throw diskError
+      }
+      throw new Error('offline')
+    })
+
+    const thrown = await stageNodeRuntimeArchive({
+      host: windowsHost,
+      target: 'win32-x64',
+      stageDir: 'C:\\stage',
+      offlineArchivePath: nodeRuntimeArchiveCachePath('win32-x64', cacheRoot),
+      archivePath: () =>
+        materializeNodeRuntimeArchive('win32-x64', cacheRoot, { fetcher, retryDelaysMs: [] }),
+      exec: vi.fn(async () => ''),
+      upload: async () => {},
+      onLocalStage: () => {}
+    }).catch((error: unknown) => error)
+
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(thrown).toBe(diskError)
+    expect(setupFailure(thrown).nodeDownloadBlocked).toBeUndefined()
+  })
 })
 
 describe('hostDownloadSkipped status round-trip and mirror deduplication', () => {
