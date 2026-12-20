@@ -219,8 +219,13 @@ async function attachBotHomeTurnZipOnce(
           body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: reference }] }
         }
       )
-      await clearZipFailure(host, journal, sessionId, reply.itemId).catch(() => {})
-      markTurnChecked(host, checkedKey)
+      const cleared = await clearZipFailure(host, journal, sessionId, reply.itemId).then(
+        () => true,
+        () => false
+      )
+      if (cleared) {
+        markTurnChecked(host, checkedKey)
+      }
     } catch {
       const latest = await journal.reads.item(reply.itemId).catch(() => null)
       const alreadyAttached =
@@ -231,12 +236,31 @@ async function attachBotHomeTurnZipOnce(
             nativeChatAttachmentPaths(entry.text).some(isChatZipAttachmentPath)
         )
       if (alreadyAttached) {
-        markTurnChecked(host, checkedKey)
+        const cleared = await clearZipFailure(host, journal, sessionId, reply.itemId).then(
+          () => true,
+          () => false
+        )
+        if (cleared) {
+          markTurnChecked(host, checkedKey)
+        }
       } else {
         await fail(zip.path)
       }
     }
     return
+  }
+  const hasStoredZip = reply.body.blocks.some(
+    (entry) =>
+      entry.type === 'text' && nativeChatAttachmentPaths(entry.text).some(isChatZipAttachmentPath)
+  )
+  if (hasStoredZip) {
+    const cleared = await clearZipFailure(host, journal, sessionId, reply.itemId).then(
+      () => true,
+      () => false
+    )
+    if (!cleared) {
+      return
+    }
   }
   markTurnChecked(host, checkedKey)
 }

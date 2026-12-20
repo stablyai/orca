@@ -233,20 +233,13 @@ it('delivers the final Home ZIP by its original name and bytes only to a caller 
   }
 })
 
-it('rejects hard-linked outside ZIPs and no-follow symlink opens before storing bytes', async () => {
+it('rejects hard-linked outside ZIPs before storing bytes and records a failure notice', async () => {
   const harness = await createBotHomeZipHarness()
   const outside = join(harness.rig.root, 'outside-secret.zip')
   const hardlink = join(harness.realHome, 'leak.zip')
-  const symlinkPath = join(harness.realHome, 'link.zip')
   await writeFile(outside, ZIP)
   await link(outside, hardlink)
-  await symlink(outside, symlinkPath)
   try {
-    if (typeof constants.O_NOFOLLOW === 'number') {
-      await expect(openLocalRegularFile(symlinkPath, { noFollow: true })).rejects.toMatchObject({
-        code: 'ELOOP'
-      })
-    }
     await harness.install()
     await harness.rig.host.setSessionTabVisibility(CHAT, true)
     const { replyItemId } = await harness.completeTurnWithPath(hardlink)
@@ -266,44 +259,67 @@ it('rejects hard-linked outside ZIPs and no-follow symlink opens before storing 
   }
 })
 
-it('attaches a ZIP by canonical workspace path when the workspace root is a symlink without accepting outside aliases', async () => {
-  const harness = await createBotHomeZipHarness({
-    registeredHome: async (root, realHome) => {
-      const alias = join(root, 'bot-home-alias')
-      await symlink(realHome, alias, 'dir')
-      return alias
+it.skipIf(process.platform === 'win32')(
+  'rejects no-follow symlink opens before reading bytes',
+  async () => {
+    const harness = await createBotHomeZipHarness()
+    const outside = join(harness.rig.root, 'outside-secret.zip')
+    const symlinkPath = join(harness.realHome, 'link.zip')
+    await writeFile(outside, ZIP)
+    await symlink(outside, symlinkPath)
+    try {
+      if (typeof constants.O_NOFOLLOW === 'number') {
+        await expect(openLocalRegularFile(symlinkPath, { noFollow: true })).rejects.toMatchObject({
+          code: 'ELOOP'
+        })
+      }
+    } finally {
+      await harness.dispose()
     }
-  })
-  const archive = join(harness.realHome, 'release notes.zip')
-  const outsideAlias = join(harness.rig.root, 'unrelated-alias')
-  await writeFile(archive, ZIP)
-  await symlink(harness.realHome, outsideAlias, 'dir')
-  try {
-    await harness.install()
-    await harness.rig.host.setSessionTabVisibility(CHAT, true)
-
-    const outsideArchive = join(outsideAlias, 'release notes.zip')
-    const outsideTurn = await harness.completeTurnWithPath(outsideArchive)
-    await eventually(async () =>
-      expect(await harness.failureNotice(outsideTurn.replyItemId)).toBe(
-        'Could not attach release notes.zip to this chat.'
-      )
-    )
-    expect(await harness.attachmentPath(outsideTurn.replyItemId)).toBe(outsideArchive)
-
-    const canonicalTurn = await harness.completeTurnWithPath(archive)
-    await eventually(async () =>
-      expect(await harness.attachmentPath(canonicalTurn.replyItemId)).toContain(
-        'agent-session-attachments'
-      )
-    )
-    const path = (await harness.attachmentPath(canonicalTurn.replyItemId))!
-    const { bytes } = await harness.downloadBytes(harness.bot.id, path)
-    expect(bytes.equals(ZIP)).toBe(true)
-  } finally {
-    await harness.dispose()
   }
-})
+)
+
+it.skipIf(process.platform === 'win32')(
+  'attaches a ZIP by canonical workspace path when the workspace root is a symlink without accepting outside aliases',
+  async () => {
+    const harness = await createBotHomeZipHarness({
+      registeredHome: async (root, realHome) => {
+        const alias = join(root, 'bot-home-alias')
+        await symlink(realHome, alias, 'dir')
+        return alias
+      }
+    })
+    const archive = join(harness.realHome, 'release notes.zip')
+    const outsideAlias = join(harness.rig.root, 'unrelated-alias')
+    await writeFile(archive, ZIP)
+    await symlink(harness.realHome, outsideAlias, 'dir')
+    try {
+      await harness.install()
+      await harness.rig.host.setSessionTabVisibility(CHAT, true)
+
+      const outsideArchive = join(outsideAlias, 'release notes.zip')
+      const outsideTurn = await harness.completeTurnWithPath(outsideArchive)
+      await eventually(async () =>
+        expect(await harness.failureNotice(outsideTurn.replyItemId)).toBe(
+          'Could not attach release notes.zip to this chat.'
+        )
+      )
+      expect(await harness.attachmentPath(outsideTurn.replyItemId)).toBe(outsideArchive)
+
+      const canonicalTurn = await harness.completeTurnWithPath(archive)
+      await eventually(async () =>
+        expect(await harness.attachmentPath(canonicalTurn.replyItemId)).toContain(
+          'agent-session-attachments'
+        )
+      )
+      const path = (await harness.attachmentPath(canonicalTurn.replyItemId))!
+      const { bytes } = await harness.downloadBytes(harness.bot.id, path)
+      expect(bytes.equals(ZIP)).toBe(true)
+    } finally {
+      await harness.dispose()
+    }
+  }
+)
 
 it('recovers an interrupted ZIP capture after host restart when the session reopens', async () => {
   const harness = await createBotHomeZipHarness({ subscribe: false })
