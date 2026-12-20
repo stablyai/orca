@@ -7,7 +7,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import { botHomeLifecycle, type BotHomeResetSeed } from './bot-home-lifecycle'
+import { botHomeLifecycle, type BotHomeHandover, type BotHomeResetSeed } from './bot-home-lifecycle'
 import type { ChatStatusLineHost } from './bot-chat-status-line'
 import { requireStructuredHost } from './bot-structured-host'
 export { requireStructuredHost } from './bot-structured-host'
@@ -39,7 +39,7 @@ export type BotChatHost = StructuredAgentTurnHost &
   BotSessionTabHost &
   ChatStatusLineHost
 
-export type BotChatDependencies = {
+export type BotChatDependencies = BotHomeHandover & {
   bots: Pick<BotController, 'list' | 'setHome'>
   /** Installs the native-chat host on first use. */
   host: () => Promise<BotChatHost>
@@ -63,13 +63,6 @@ export type BotChatDependencies = {
   closeChat: (
     sessionId: string
   ) => Promise<Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>>
-  /** Hands active Runs and chat-bound waits from a replaced Home Chat to its replacement. */
-  handOverRuns?: (
-    bot: Bot,
-    of: BotHomeOf,
-    replacedSessionId: string | null,
-    nextSessionId: string
-  ) => Promise<void>
   /** Ends the mail a replaced Chat never read; its senders hear the bot started a new Chat. */
   dropUnreadMail: (bot: Bot, replacedSessionId: string | null) => Promise<void>
   /** True when the chat is linked to an external conversation thread. */
@@ -243,6 +236,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
   return botChatSessions({
     bots: runtime.bots,
     host: () => requireStructuredHost(runtime),
+    moveRunChat: (run, from, to) => runtime.moveAutomationRunChat(run, from, to),
     createChat: async (bot, sessionId, of, retainSeededAgent) => {
       await startBotSession(runtime, bot, {
         sessionId,

@@ -14,6 +14,11 @@ import {
   isProbeableLocalPath
 } from '../../filesystem/known-sibling-mount-proof'
 import { removeWorktreeMetadataForTargets } from '../loading-store/worktree-metadata/worktree-identity-metadata'
+import {
+  canProveRepoIdsNotWslMoved,
+  isRecordedWslMovedRepo
+} from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { isWslMoveProjectSessionFrozen } from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 // Reclaim externally deleted local checkouts after idle grace; local stat cannot judge remote/WSL paths.
 export const WORKTREE_META_GC_GRACE_MS = 30 * 24 * 60 * 60 * 1000
@@ -91,6 +96,14 @@ function staleCandidate(
   const meta = state.worktreeMeta[key]
   const repo = owners.repoById.get(ownerId)
   if (!repo && owners.projectIds.has(ownerId)) {
+    return null
+  }
+  // A moved repo's checkouts are in its distro: an unmapped drive reads as a deleted folder.
+  if (
+    isRecordedWslMovedRepo(ownerId) ||
+    isWslMoveProjectSessionFrozen({ repoId: ownerId }) ||
+    (!repo && !canProveRepoIdsNotWslMoved())
+  ) {
     return null
   }
   // An archived workspace's checkout is missing on purpose; its row is the workspace.

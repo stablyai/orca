@@ -5,6 +5,28 @@ import {
   type QueuedMessageRow
 } from '../native-chat/agent-session-journal/queued-messages/queued-message-table'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../shared/agent-session/requests/agent-session-queued-message-wire'
+import type { MoveRunChat } from '../automations/run-history/run-writer'
+import { moveBotRunSends } from './bot-run-send-follow'
+
+/** Best effort, so the rest of the queue still moves. A failed write leaves the run recorded on the
+ *  old Chat: this process still follows it to the new one, but after a restart it reattaches to the
+ *  old Chat, where its card is gone, and ends unavailable ('removed'). */
+async function carryRun(
+  moveRunChat: MoveRunChat,
+  card: QueuedMessageRow,
+  from: string,
+  to: string
+): Promise<void> {
+  const message = card.body.automationRun
+  if (!message) {
+    return
+  }
+  try {
+    await moveRunChat({ automationId: message.automation.id, runId: message.runId }, from, to)
+  } catch (error) {
+    console.warn('[bots] could not record the new Chat of a moved run', error)
+  }
+}
 
 export type QueuedCarryHost = Pick<StructuredAgentSessionHost, 'conversation' | 'serialize'> & {
   deps: Pick<StructuredAgentSessionHost['deps'], 'agents'> & {
@@ -52,7 +74,8 @@ function carriedOptions(
 export async function carryQueuedMessages(
   host: QueuedCarryHost,
   from: string | null,
-  to: string
+  to: string,
+  moveRunChat: MoveRunChat
 ): Promise<void> {
   if (!from || !host.deps.store.getConversation(from)) {
     return
@@ -82,6 +105,8 @@ export async function carryQueuedMessages(
           ...(hold ? { holdReason: hold } : {}),
           ...(card.unattended !== undefined ? { unattended: card.unattended } : {})
         })
+        moveBotRunSends(host, card, from, to)
+        await carryRun(moveRunChat, card, from, to)
         await source.withdraw([messageId])
       })
     }

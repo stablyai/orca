@@ -32,6 +32,8 @@ export type MobileWebBundleCompatManifest = {
   minCompatibleRuntimeProtocolVersion: number
   /** Absent from a desktop older than the field, which reads as 0: below every floor. */
   pageVersion?: number
+  /** The desktop that built the page; a page crash report names it. */
+  desktopVersion?: string
 }
 
 export type MobileWebBundleCompatVerdict =

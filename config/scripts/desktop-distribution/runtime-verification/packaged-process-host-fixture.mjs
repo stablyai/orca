@@ -59,7 +59,7 @@ export async function writePackagedProcessHostConsumer(resourcesDir) {
       'assert.deepEqual(observedCommands, [process.execPath])',
       'child = spawnProcess({',
       '  program: process.execPath,',
-      "  args: ['-e', 'setInterval(() => {}, 1000)'],",
+      "  args: ['-e', 'setTimeout(() => {}, 60_000)'],",
       '  detached: true',
       '})',
       'closed = once(child, "close")',

@@ -16,6 +16,7 @@ import { inheritedHomeLaunch } from './bot-start-options'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import { isAgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotHomeSave } from './bot-controller-store'
+import type { MoveRunChat } from '../automations/run-history/run-writer'
 import { carryQueuedMessages } from './bot-chat-queued-carry'
 import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
 import { botHomeRootOf, nameNewHome } from './bot-home-chat-name'
@@ -45,6 +46,18 @@ export type BotHomeResetSeed = [
   canInheritAgent?: (agent: BotAgent) => Promise<boolean>
 ]
 
+/** What a replaced Home Chat's Runs need to follow it to the new one. */
+export type BotHomeHandover = {
+  /** Hands active Runs and chat-bound waits from a replaced Home Chat to its replacement. */
+  handOverRuns?: (
+    bot: Bot,
+    of: BotHomeOf,
+    replacedSessionId: string | null,
+    nextSessionId: string
+  ) => Promise<void>
+  moveRunChat: MoveRunChat
+}
+
 export function botHomeLifecycle(
   deps: Pick<
     BotChatDependencies,
@@ -54,11 +67,11 @@ export function botHomeLifecycle(
     | 'isTabActive'
     | 'activateTab'
     | 'closeChat'
-    | 'handOverRuns'
     | 'dropUnreadMail'
     | 'isThreadLinked'
     | 'homeOfChat'
-  >
+  > &
+    BotHomeHandover
 ) {
   /** Retired first, so a failure restores the old tab and leaves the agent pointing at its old Home.
    *  `requestedBy`: the chat whose agent asked, when one did. */
@@ -140,7 +153,7 @@ export function botHomeLifecycle(
         )
     }
     await deps.handOverRuns?.(saved, of, replaced, sessionId)
-    await carryQueuedMessages(host, replaced, sessionId)
+    await carryQueuedMessages(host, replaced, sessionId, deps.moveRunChat)
     await deps.dropUnreadMail(bot, replaced)
     await nameNewHome(host, saved, of, sessionId, replaced)
     return sessionId
@@ -163,7 +176,7 @@ export function botHomeLifecycle(
     const key = `${saved.id}:${botHomeKey(of)}`
     pendingAdoptions.set(key, { replacedRoot, oldSessionId, nextSessionId })
     await deps.handOverRuns?.(saved, of, oldSessionId, nextSessionId)
-    await carryQueuedMessages(host, oldSessionId, nextSessionId)
+    await carryQueuedMessages(host, oldSessionId, nextSessionId, deps.moveRunChat)
     await deps.dropUnreadMail(saved, replacedRoot)
     if (oldSessionId !== replacedRoot) {
       await deps.dropUnreadMail(saved, oldSessionId)

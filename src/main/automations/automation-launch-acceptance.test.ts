@@ -179,6 +179,7 @@ function chatsOn(host: unknown) {
     createChat: async () => {},
     showTab: async () => {},
     closeChat: async () => ({ stopped: true }),
+    moveRunChat: async () => {},
     dropUnreadMail: async () => {}
   })
 }
