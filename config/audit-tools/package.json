@@ -4,7 +4,7 @@
   "description": "Locked command-line audits, installed separately from the application",
   "dependencies": {
     "knip": "5.88.1",
-    "react-doctor": "0.9.14"
+    "react-doctor": "0.9.23"
   },
   "engines": {
     "node": "24"

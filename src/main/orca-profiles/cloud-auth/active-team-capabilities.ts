@@ -34,6 +34,11 @@ export function getActiveOrcaSessionAccount(): string | null {
   return getActiveCloudSession() ? (active?.profile.cloud?.userId ?? null) : null
 }
 
+/** The active profile's signed-in account, current on every index write; its session may still load. */
+export function getActiveOrcaProfileAccount(): string | null {
+  return active?.profile.cloud?.userId ?? null
+}
+
 export function getActiveTeamCapabilities(): OrcaCloudCapabilities | undefined {
   return getGoverningTeamCapabilities(getActiveCloudSession()?.capabilities)
 }

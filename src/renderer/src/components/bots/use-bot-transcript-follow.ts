@@ -28,12 +28,14 @@ function noCopyText(): null {
 export function useBotTranscriptFollow({
   rows,
   preserveReaderOnViewportResize = false,
+  disableReaderAnchor = false,
   ...input
 }: {
   itemCount: number
   isWorking: boolean
   isVisible: boolean
   preserveReaderOnViewportResize?: boolean
+  disableReaderAnchor?: boolean
   rows?: BotGroupTranscriptRows
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -117,8 +119,9 @@ export function useBotTranscriptFollow({
   const recordAnchor = useBotTranscriptReaderAnchor({
     scrollRef,
     contentRef,
-    readerAtEnd: scroll.readerAtEnd,
-    scrollTo
+    followingEnd: scroll.isFollowingEnd,
+    scrollTo,
+    enabled: !disableReaderAnchor
   })
   const followScroll = scroll.onScroll
   const onScroll = useCallback(
@@ -170,9 +173,11 @@ export function useBotTranscriptFollow({
     toolRunScroll,
     showJump: scroll.showJump,
     jumpToLatest: scroll.scrollToBottom,
+    readerAtEnd: scroll.readerAtEnd,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
-    scrollMessageToTop
+    scrollMessageToTop,
+    programmaticScrollMarks: marks
   }
 }

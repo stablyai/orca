@@ -24,12 +24,6 @@ import {
   type AttachmentBatchSlotGate
 } from '../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { mapWithConcurrencyUntilFailure } from '../../../shared/concurrency/map-with-concurrency'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
-import {
-  isRuntimeEnvironmentManuallyDisconnected,
-  RUNTIME_MANUALLY_DISCONNECTED_MESSAGE
-} from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
 import { stageOneSourceForRuntimeUpload } from '../filesystem/imports/filesystem-runtime-upload-staging'
 import { streamExternalFileSlices } from '../runtime-transfers/runtime-upload-file-stream'
 import {
@@ -41,8 +35,20 @@ import {
   streamAgentSessionAttachmentUpload,
   type AttachmentUploadBody
 } from './agent-session-attachment-upload-stream-client'
+import {
+  ATTACHMENT_CALL_TIMEOUT_MS,
+  environmentCall,
+  resolveAttachmentEnvironmentId,
+  streamedUploadContext,
+  type AgentSessionAttachmentCall
+} from './agent-session-attachment-environment-call'
 
-const ATTACHMENT_CALL_TIMEOUT_MS = 30_000
+export type {
+  AgentSessionAttachmentCall,
+  AgentSessionAttachmentCallOptions
+} from './agent-session-attachment-environment-call'
+export { resolveAttachmentEnvironmentId } from './agent-session-attachment-environment-call'
+
 const STREAM_FRAMES = {
   byteLength: ATTACHMENT_STREAM_FRAME_BYTES,
   window: ATTACHMENT_STREAM_WINDOW_FRAMES
@@ -60,47 +66,6 @@ type UploadContext = AgentSessionAttachmentUploadTarget & {
   signal?: AbortSignal
   translate?: CopyTranslate
   onProgress?: (progress: { sourcePath: string; sentBytes: number; totalBytes: number }) => void
-}
-
-export type AgentSessionAttachmentCallOptions = {
-  abort?: boolean
-  timeoutMs?: number
-  signal?: AbortSignal
-  onDispatched?: () => void
-}
-
-/** One `agentSessionAttachment.*` call on the store's host; `abort` is the cleanup call, sent even
- *  after the transfer's signal fired. */
-export type AgentSessionAttachmentCall = (
-  method: string,
-  params: unknown,
-  options?: AgentSessionAttachmentCallOptions
-) => Promise<unknown>
-
-function environmentCall(context: UploadContext): AgentSessionAttachmentCall {
-  return async (method, params, options) => {
-    if (isRuntimeEnvironmentManuallyDisconnected(context.environmentId)) {
-      throw new Error(RUNTIME_MANUALLY_DISCONNECTED_MESSAGE)
-    }
-    const response = await callRuntimeEnvironment(
-      context.userDataPath,
-      context.environmentId,
-      method,
-      params,
-      options?.timeoutMs ?? ATTACHMENT_CALL_TIMEOUT_MS,
-      context.expectedEnvironmentPairingRevision,
-      undefined,
-      {
-        expectedEnvironmentRuntimeId: context.expectedEnvironmentRuntimeId,
-        signal: options?.abort ? undefined : (options?.signal ?? context.signal),
-        onDispatched: options?.onDispatched
-      }
-    )
-    if (!response.ok) {
-      throw new Error(response.error.message || response.error.code)
-    }
-    return response.result
-  }
 }
 
 type AttachmentUploadOptions = {
@@ -222,7 +187,7 @@ export const uploadBufferToAgentSessionAttachments = (
   uploadBufferWith(environmentCall(context), context.sessionId, name, buffer, {
     signal: context.signal,
     pipelinedChunks: context.pipelinedChunks === true,
-    streamedUpload: context.streamedUpload ? context : undefined
+    streamedUpload: streamedUploadContext(context)
   })
 
 export async function uploadPasteToAgentSessionAttachments(
@@ -242,11 +207,6 @@ export async function uploadPasteToAgentSessionAttachments(
     )
   ).path
 }
-
-/** The id uploads go to: a selector resolves to its server's id, which the manual-disconnect check
- *  keys on. */
-export const resolveAttachmentEnvironmentId = async (userDataPath: string, selector: string) =>
-  (await resolveEnvironment(userDataPath, selector)).id
 
 /** Upload files concurrently while preserving input order; folders are unsupported. */
 export async function uploadExternalPathsToAgentSessionAttachments(
@@ -300,7 +260,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
           {
             signal: context.signal,
             pipelinedChunks: context.pipelinedChunks === true,
-            streamedUpload: context.streamedUpload ? context : undefined,
+            streamedUpload: streamedUploadContext(context),
             slotGate,
             onProgress: context.onProgress
               ? (s, t) => context.onProgress?.({ sourcePath, sentBytes: s, totalBytes: t })

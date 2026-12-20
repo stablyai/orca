@@ -136,6 +136,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
           pairingRevision: pairingRevision(environment),
           runtimeId: environment.runtimeId,
           ...(environment.pairedDeviceId ? { pairedDeviceId: environment.pairedDeviceId } : {}),
+          ...(environment.installationId ? { installationId: environment.installationId } : {}),
           ...desktopWslHostFlags(relayableById.get(environment.id)?.reach ?? null)
         })),
         statusByEnvironmentId
@@ -146,7 +147,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       (await findRelayableEnvironment(userDataPath, environmentId))?.reach != null,
     configuredIds: async () =>
       (await listEnvironments(userDataPath)).map((environment) => environment.id),
-    resolve: async (environmentId, openingMethod, signal, openingBackground) => {
+    resolve: async (environmentId, openingMethod, signal, openingBackground, audience) => {
       if (!(await findRelayableEnvironment(userDataPath, environmentId))) {
         return null
       }
@@ -154,7 +155,10 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       const prepared = await prepareManagedRuntimeRequest(
         userDataPath,
         environmentId,
-        openingBackground ? PHONE_BACKGROUND_PREPARATION : PHONE_CALL_PREPARATION,
+        {
+          ...(openingBackground ? PHONE_BACKGROUND_PREPARATION : PHONE_CALL_PREPARATION),
+          ...(audience === 'computer' ? { audience } : {})
+        },
         openingMethod,
         signal
       )
@@ -188,7 +192,10 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         options?.expected?.pairingRevision,
         undefined,
         {
-          preparation: PHONE_CALL_PREPARATION,
+          preparation: {
+            ...PHONE_CALL_PREPARATION,
+            ...(options?.audience === 'computer' ? { audience: options.audience } : {})
+          },
           ...(options?.background ? { background: true } : {}),
           ...(options?.signal ? { signal: options.signal } : {}),
           ...(options?.expected?.runtimeId

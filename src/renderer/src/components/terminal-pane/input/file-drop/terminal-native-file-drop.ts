@@ -4,6 +4,7 @@ import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { hasControlByte } from '../../../../../../shared/shell/launch/startup-command-submission'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../../../shared/file-access/wsl-paths'
 import { layoutContainsLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
@@ -257,16 +258,18 @@ async function pasteResolvedDropPaths(
     paths: args.paths,
     targetShell: args.targetShell
   })
-  if (args.uploaded && writeResult.failureReason === 'target-stale') {
+  const stale = writeResult.failureReason === 'target-stale'
+  if (args.uploaded && (stale || writeResult.skippedControlPaths)) {
+    // Staging can commit paths we cannot safely send to the terminal.
+    const written = new Set(writeResult.writtenIndices)
+    const unpasted = stale
+      ? args.paths.filter((_, index) => !written.has(index))
+      : args.paths.filter(hasControlByte)
     const layoutRoot = useAppStore.getState().terminalLayoutsByTabId[args.tabId]?.root ?? null
-    reportUnpastedTerminalDropUploads(
-      args.paths.slice(writeResult.pathsWritten),
-      layoutContainsLeafId(layoutRoot, args.pane.leafId)
-    )
-  } else {
-    showTerminalDropWriteFailure(writeResult.failureReason)
+    reportUnpastedTerminalDropUploads(unpasted, layoutContainsLeafId(layoutRoot, args.pane.leafId))
   }
-  if (writeResult.sentAnyPath) {
+  showTerminalDropWriteFailure(writeResult)
+  if (writeResult.writtenIndices.length > 0) {
     recordTerminalUserInputForLeaf(args.tabId, args.pane.leafId)
     if (
       args.previewPaths &&
@@ -276,8 +279,8 @@ async function pasteResolvedDropPaths(
         .getPanes()
         .find((candidate) => candidate.leafId === args.pane.leafId)
       if (pane) {
-        for (const path of args.previewPaths.slice(0, writeResult.pathsWritten)) {
-          recordRecentTerminalImage(pane.terminal, path)
+        for (const index of writeResult.writtenIndices) {
+          recordRecentTerminalImage(pane.terminal, args.previewPaths[index])
         }
       }
     }
