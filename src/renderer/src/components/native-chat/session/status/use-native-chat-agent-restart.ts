@@ -9,13 +9,15 @@ import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-s
 // Why: past this the agent never reported back; the notice keeps its buttons for another try.
 const AGENT_RESTART_SETTLE_MS = 60_000
 
+/** A history prompt an open attempt queued: `lost` once its reply was lost, `detached` once its chat unmounted. */
+type HeldPrompt = { undo: () => void; lost?: true; detached?: true }
 // Per pane: the history prompt of the newest attempt whose outcome is still open; one prompt waits at most.
-const heldPromptUndoByPaneKey = new Map<string, () => void>()
+const heldPromptByPaneKey = new Map<string, HeldPrompt>()
 
 function dropHeldPrompt(paneKey: string): void {
-  const undo = heldPromptUndoByPaneKey.get(paneKey)
-  heldPromptUndoByPaneKey.delete(paneKey)
-  undo?.()
+  const held = heldPromptByPaneKey.get(paneKey)
+  heldPromptByPaneKey.delete(paneKey)
+  held?.undo()
 }
 
 /** A restart's refusal, or Restart with history finding no history to carry. */
@@ -132,7 +134,7 @@ export function useNativeChatAgentRestart(args: {
           }
           undo = commit()
           if (undo) {
-            heldPromptUndoByPaneKey.set(paneKey, undo)
+            heldPromptByPaneKey.set(paneKey, { undo })
           }
           return restartPaneAgent({
             paneKey,
@@ -146,11 +148,9 @@ export function useNativeChatAgentRestart(args: {
         .then((result) => {
           // Only the newest request may report back.
           // A refused restart takes back what it queued; the prompt would reach whichever agent comes next.
-          if (result && !result.ok) {
-            if (undo && heldPromptUndoByPaneKey.get(paneKey) === undo) {
-              heldPromptUndoByPaneKey.delete(paneKey)
-            }
-            undo?.()
+          // Only while it still owns the prompt: removal is by text, so a newer attempt's identical one would go.
+          if (result && !result.ok && undo && heldPromptByPaneKey.get(paneKey)?.undo === undo) {
+            dropHeldPrompt(paneKey)
           }
           if (result && !result.ok && current()) {
             setPhase({
@@ -161,8 +161,18 @@ export function useNativeChatAgentRestart(args: {
             })
           }
         })
-        // A lost reply may still have restarted the agent: the prompt stays and the settle wait decides.
-        .catch(() => {})
+        // A lost reply may still have restarted the agent: the prompt stays and the settle wait decides, unless the
+        // chat is gone and no wait is left to.
+        .catch(() => {
+          const held = heldPromptByPaneKey.get(paneKey)
+          if (held && held.undo === undo) {
+            if (held.detached) {
+              dropHeldPrompt(paneKey)
+            } else {
+              held.lost = true
+            }
+          }
+        })
     },
     [paneKey, agent, sessionId, transcriptPath, launchConfig, phase]
   )
@@ -187,5 +197,22 @@ export function useNativeChatAgentRestart(args: {
     }, AGENT_RESTART_SETTLE_MS)
     return () => clearTimeout(settle)
   }, [phase, paneKey])
+  const phaseRef = useRef(phase)
+  useLayoutEffect(() => {
+    phaseRef.current = phase
+  }, [phase])
+  // Unmounting ends the settle wait: a restart whose reply was lost, and that the chat never saw come back, drops
+  // its prompt; one the host accepted, or still answering, keeps it. Layout, so the phase read is this pane's.
+  useLayoutEffect(
+    () => () => {
+      const held = heldPromptByPaneKey.get(paneKey)
+      if (held?.lost && phaseRef.current.kind === 'restarting') {
+        dropHeldPrompt(paneKey)
+      } else if (held) {
+        held.detached = true
+      }
+    },
+    [paneKey]
+  )
   return useMemo(() => ({ phase, canResume, restart }), [phase, canResume, restart])
 }

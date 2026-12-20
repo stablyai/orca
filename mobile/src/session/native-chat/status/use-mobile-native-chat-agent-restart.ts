@@ -23,14 +23,16 @@ const AGENT_RESTART_SETTLE_MS = 60_000
 // Longer than the host's own waits: 15 s on its window, then its in-place restart.
 const AGENT_RESTART_REQUEST_TIMEOUT_MS = 30_000
 
+/** A history prompt an open attempt queued: `lost` once its reply was lost, `detached` once its chat unmounted. */
+type HeldPrompt = { undo: () => void; lost?: true; detached?: true }
 // Per terminal: the history prompt of the newest attempt whose outcome is still open; one prompt waits at most.
 // Kept apart from the hook, which another chat reuses, so a restart there never takes this chat's prompt.
-const heldPromptUndoByTerminal = new Map<string, () => void>()
+const heldPromptByTerminal = new Map<string, HeldPrompt>()
 
 function dropHeldPrompt(terminal: string): void {
-  const undo = heldPromptUndoByTerminal.get(terminal)
-  heldPromptUndoByTerminal.delete(terminal)
-  undo?.()
+  const held = heldPromptByTerminal.get(terminal)
+  heldPromptByTerminal.delete(terminal)
+  held?.undo()
 }
 
 /** A restart's refusal, or Restart with history finding no history to carry. */
@@ -151,11 +153,11 @@ export function useMobileNativeChatAgentRestart(args: {
       )
       // A newer action or another terminal takes over while the history loads; this one then commits nothing.
       let undo: (() => void) | void = undefined
+      // Only while it still owns the prompt: a newer attempt already took it back and holds its own.
       const takeBack = (): void => {
-        if (terminal && undo && heldPromptUndoByTerminal.get(terminal) === undo) {
-          heldPromptUndoByTerminal.delete(terminal)
+        if (terminal && undo && heldPromptByTerminal.get(terminal)?.undo === undo) {
+          dropHeldPrompt(terminal)
         }
-        undo?.()
       }
       void (prepare ? prepare().catch(() => null) : Promise.resolve(() => {}))
         .then((commit) => {
@@ -169,7 +171,7 @@ export function useMobileNativeChatAgentRestart(args: {
           }
           undo = commit()
           if (undo) {
-            heldPromptUndoByTerminal.set(terminal, undo)
+            heldPromptByTerminal.set(terminal, { undo })
           }
           return nativeChatTerminalAgentRestart.request(
             client,
@@ -195,6 +197,15 @@ export function useMobileNativeChatAgentRestart(args: {
           // A lost reply may still have restarted the agent: the prompt stays for it, and no retry is offered
           // until the chat shows it running or a read asked after the settle wait finds it still gone.
           if (isRpcDeliveryUnknown(error)) {
+            const held = heldPromptByTerminal.get(terminal)
+            if (held && held.undo === undo) {
+              // With the chat gone no wait is left to decide, so the prompt goes.
+              if (held.detached) {
+                dropHeldPrompt(terminal)
+              } else {
+                held.lost = true
+              }
+            }
             if (operationRef.current === operation) {
               setPhase((current) =>
                 current.kind === 'restarting' ? { ...current, unconfirmed: true } : current
@@ -271,6 +282,23 @@ export function useMobileNativeChatAgentRestart(args: {
       void sessionTerminalClose.request(client, { terminal }).catch(() => {})
     }
   }, [client, terminal])
+  const phaseRef = useRef(phase)
+  useLayoutEffect(() => {
+    phaseRef.current = phase
+  }, [phase])
+  // Leaving the chat ends the settle wait: a restart whose reply was lost, and that the chat never saw come back,
+  // drops its prompt; one the host accepted, or still answering, keeps it. Layout, so the phase read is this chat's.
+  useLayoutEffect(
+    () => () => {
+      const held = terminal ? heldPromptByTerminal.get(terminal) : undefined
+      if (terminal && held?.lost && phaseRef.current.kind === 'restarting') {
+        dropHeldPrompt(terminal)
+      } else if (held) {
+        held.detached = true
+      }
+    },
+    [terminal]
+  )
   return useMemo(
     () => ({ phase, canResume, restart, stopRetrying, close, fetchSavedHistory }),
     [phase, canResume, restart, stopRetrying, close, fetchSavedHistory]
