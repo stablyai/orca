@@ -2,6 +2,7 @@ import React from 'react'
 import { EyeOff, Github, Gitlab, List } from 'lucide-react'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { LinearIcon } from '@/components/icons/LinearIcon'
+import { NotionIcon } from '@/components/icons/NotionIcon'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -224,6 +225,14 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
                 onOpen={() => openTaskPage({ taskSource: 'jira' })}
               >
                 <JiraIcon className="size-3.5" />
+              </TaskProviderShortcut>
+            ) : null}
+            {visibleTaskProviders.includes('notion') ? (
+              <TaskProviderShortcut
+                label={t('auto.components.sidebar.SidebarNav.openNotionTasks', 'Open Notion tasks')}
+                onOpen={() => openTaskPage({ taskSource: 'notion' })}
+              >
+                <NotionIcon className="size-3.5" />
               </TaskProviderShortcut>
             ) : null}
           </span>

@@ -79,6 +79,18 @@ export function taskProviderOptions(
           color={selected ? colors.textPrimary : colors.textSecondary}
         />
       )
+    },
+    {
+      value: 'notion',
+      label: 'Notion',
+      subtitle: t('tasks.options.notionDescription', 'Database tasks'),
+      renderIcon: (selected) => (
+        <TaskProviderLogo
+          provider="notion"
+          size={16}
+          color={selected ? colors.textPrimary : colors.textSecondary}
+        />
+      )
     }
   ]
 }

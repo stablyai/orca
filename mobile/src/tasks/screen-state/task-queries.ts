@@ -236,5 +236,7 @@ export function taskListParams(
             query
           }
         : null
+    case 'notion':
+      return null
   }
 }

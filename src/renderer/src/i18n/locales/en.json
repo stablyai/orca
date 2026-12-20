@@ -5994,7 +5994,11 @@
         },
         "shownCount_one": "{{count}} shown",
         "gitlabSearchIssues": "Search GitLab issues or #123",
-        "gitlabSearchMrs": "Search GitLab merge requests"
+        "gitlabSearchMrs": "Search GitLab merge requests",
+        "notionNotConnected": "Notion is not connected",
+        "notionConnectUnavailable": "Connecting Notion is not available yet.",
+        "hideNotion": "Hide Notion",
+        "notion": "Notion"
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -9325,7 +9329,8 @@
           "fee535205b": "Tasks",
           "d599269755": "Hide from sidebar",
           "artifacts": "Artifacts",
-          "skills": "Skills"
+          "skills": "Skills",
+          "openNotionTasks": "Open Notion tasks"
         },
         "SidebarRepositoryFilterSection": {
           "d3a9c4cea1": "Clear",
@@ -12252,7 +12257,9 @@
           "integrationsLink": "Integrations",
           "skillHint": ". After Linear is connected, usage examples stay under Settings → Linear.",
           "incompleteBannerBodyWithLinear": "Expand a provider to connect or hide it. For Linear, set up API access, install the skill and enable Show in Tasks.",
-          "30255b39dc": "Task providers"
+          "30255b39dc": "Task providers",
+          "notion": "Notion",
+          "notionDescription": "Show Notion in Tasks."
         },
         "TerminalAppearanceSection": {
           "db632cb50e": "Dim panes that don’t have focus.",
@@ -14085,7 +14092,8 @@
             "apiKey": "api key",
             "skill": "skill",
             "connect": "connect",
-            "12d2fdff3c": "Task providers"
+            "12d2fdff3c": "Task providers",
+            "notion": "notion"
           }
         },
         "terminal": {
@@ -16908,6 +16916,10 @@
           "noArgs": "No args",
           "repoCustomArgs": "Repository custom args",
           "globalCustomArgs": "Global custom args"
+        },
+        "TaskSourceNotionSetup": {
+          "connectTitle": "Connect Notion",
+          "connectUnavailable": "Not connected. Connecting Notion is not available yet."
         }
       },
       "right": {

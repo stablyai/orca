@@ -99,6 +99,12 @@ export function useTaskSourceProviderReadiness(
         connected: jiraConnected,
         checking: jiraChecking,
         visible: visible.has('jira')
+      },
+      // No Notion client yet, so it is always settled and disconnected.
+      notion: {
+        connected: false,
+        checking: false,
+        visible: visible.has('notion')
       }
     }
   }, [
