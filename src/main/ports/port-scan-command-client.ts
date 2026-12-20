@@ -9,6 +9,7 @@ import {
 } from '../worker-threads/worker-thread-entry-path'
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
 import {
+  DIRECT_LINUX_PORTS,
   PORT_SCAN_COMMAND_TIMEOUT_MS,
   PortScanCommandTimeoutError,
   type DarwinPortScanOperation,
@@ -104,23 +105,21 @@ const WORKER_ENTRY_FILENAME = 'port-scan-command-worker-entry.js'
 
 export type { WorkerEntryLayout }
 
-export function resolveWorkerEntryPath(
-  layout: WorkerEntryLayout = currentWorkerEntryLayout(__dirname)
-): string {
+export function resolveWorkerEntryPath(layout: WorkerEntryLayout): string {
   return resolveWorkerThreadEntryPath(layout, WORKER_ENTRY_FILENAME)
 }
 
-export function createPortScanWorker(workerPath = resolveWorkerEntryPath()): Worker {
-  return spawnWorkerThread(workerPath, { name: 'orca-port-scan' })
-}
-
 function defaultWorkerFactory(): Worker {
-  const workerPath = resolveWorkerEntryPath()
+  const workerPath = resolveWorkerEntryPath(currentWorkerEntryLayout(__dirname))
   // Fail synchronously when no built entry exists rather than await an impossible worker reply.
   if (!existsSync(workerPath)) {
     throw new Error(`Port scan command worker entry not found: ${workerPath}`)
   }
-  return createPortScanWorker(workerPath)
+  return spawnWorkerThread(workerPath, {
+    name: 'orca-port-scan',
+    // The direct walk creates many short-lived descriptor names.
+    ...(DIRECT_LINUX_PORTS ? { resourceLimits: { maxYoungGenerationSizeMb: 1 } } : {})
+  })
 }
 
 let sharedClient: PortScanCommandClient | null = null

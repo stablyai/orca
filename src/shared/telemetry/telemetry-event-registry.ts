@@ -58,8 +58,7 @@ import {
 import {
   codexServerLaunchedSchema,
   codexSharedServerProblemSchema,
-  rustNativeDaemonLaunchSchema,
-  rustSidecarWorkerSchema
+  rustNativeDaemonLaunchSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
 import {
   bunAotRuntimeHealthSchema,
@@ -200,7 +199,6 @@ export const eventSchemas = {
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
-  rust_sidecar_worker: rustSidecarWorkerSchema,
   bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
   bun_aot_runtime_health: bunAotRuntimeHealthSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,

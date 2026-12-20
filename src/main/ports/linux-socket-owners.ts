@@ -1,6 +1,4 @@
 import { readdir, readlink } from 'node:fs/promises'
-import { pendingSocketHelpers } from './linux-native-socket-client'
-import { nativeSocketListing, type SocketListing } from './linux-native-socket-listing'
 import { runPortScanCommand } from './port-scan-command-client'
 
 const LISTING_RETRY_SCANS = 9
@@ -24,22 +22,13 @@ export async function resolveLinuxSocketOwners(
   if (options.requireExact) {
     return walkProcSocketOwners(pids, inodes)
   }
-  const pending = pendingSocketHelpers()
-  if (pending) {
-    const helpers = await pending
-    pids = pids.filter((pid) => !helpers.has(pid))
-  }
   // After a failed listing, don't pay for it and the walk on every scan; retry it every 10th scan.
   if (scansUntilListingRetry > 0) {
     scansUntilListingRetry -= 1
     return walkProcSocketOwners(pids, inodes)
   }
-  const wanted = [...inodes]
-  const native = await nativeSocketListing(wanted, inodes)
-  if (native) {
-    return pickLastHolders(native.holders, pids, inodes)
-  }
-  const listing = await runPortScanCommand('/bin/ls', [], undefined, wanted).catch(() => null)
+  // Both worker paths keep per-descriptor reads off Main and return the same holder listing.
+  const listing = await runPortScanCommand('/bin/ls', [], undefined, [...inodes]).catch(() => null)
   const parsed = listing ? parseSocketHolderListing(listing.stdout) : null
   if (!parsed || parsed.seen === 0) {
     scansUntilListingRetry = LISTING_RETRY_SCANS
@@ -49,7 +38,9 @@ export async function resolveLinuxSocketOwners(
 }
 
 /** Holder lines and the `seen` total from the worker's listing; null when the total line is missing. */
-export function parseSocketHolderListing(output: string): SocketListing | null {
+export function parseSocketHolderListing(
+  output: string
+): { holders: { pid: number; inode: number }[]; seen: number } | null {
   const holders: { pid: number; inode: number }[] = []
   let seen: number | null = null
   for (const line of output.split('\n')) {

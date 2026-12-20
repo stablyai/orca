@@ -23,7 +23,13 @@ process.once('exit', killActivePortScanCommands)
 
 async function handleRequest(request: PortScanCommandRequest): Promise<PortScanCommandResponse> {
   try {
-    const { stdout, spawnMs } = await runPortScanCommandInProcess(request)
+    const { stdout, spawnMs } = await runPortScanCommandInProcess(
+      request.command,
+      request.args,
+      request.darwinOperation,
+      request.linuxSocketInodes,
+      request.deadline
+    )
     return { id: request.id, ok: true, stdout, spawnMs }
   } catch (err) {
     return {
