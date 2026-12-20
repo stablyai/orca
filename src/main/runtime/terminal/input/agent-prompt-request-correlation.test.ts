@@ -9,7 +9,7 @@ const baseline = {
 const worker = {
   ...baseline,
   requestId: 'worker',
-  codexBrief: { dispatchId: 'ctx_worker', enteredAt: 10 }
+  codexBrief: { dispatchId: 'ctx_worker', enteredAt: 9 }
 }
 const hook = {
   kind: 'hook',
@@ -34,6 +34,16 @@ it('reserves a named Codex turn for its brief even if an older request polls fir
   expect(requests.acceptTurnStart('pty', 1, 'worker', 0, null, hook)).toBe(true)
   expect(requests.acceptTurnStart('pty', 1, 'stalled', 0, null, hook)).toBe(false)
   expect(requests.acceptTurnStart('pty', 1, 'stalled', 0, null, title(12))).toBe(false)
+})
+
+it('credits a title between Enter and the named hook to the brief only', () => {
+  const requests = new AgentPromptRequestCorrelation()
+  requests.register('pty', { ...baseline, requestId: 'stalled' })
+  requests.register('pty', worker)
+
+  expect(requests.acceptTurnStart('pty', 1, 'stalled', 0, null, title(10))).toBe(false)
+  expect(requests.acceptTurnStart('pty', 1, 'worker', 0, null, title(10))).toBe(true)
+  expect(requests.acceptTurnStart('pty', 1, 'stalled', 0, null, title(10))).toBe(false)
 })
 
 it('leaves a later title available after an in-order Codex hook', () => {

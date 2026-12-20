@@ -116,7 +116,11 @@ export class AgentPromptRequestCorrelation {
       !this.findClaim(ptyId, generation, requestId)
     let claim: TurnStartClaim | null
     if (evidence.kind === 'lifecycle' && !separate) {
-      if (brief?.lifecycleStartedAt !== undefined && brief.lifecycleStartedAt >= brief.startedAt) {
+      // Codex can set the title after Enter but before its hook starts.
+      if (
+        brief?.lifecycleStartedAt !== undefined &&
+        brief.lifecycleStartedAt >= (bypass?.codexBrief?.enteredAt ?? brief.startedAt)
+      ) {
         this.reserveNamedLifecycle(ptyId, generation, evidence, bypass)
       }
       this.allocateLifecycleClaims(ptyId, generation, evidence)
