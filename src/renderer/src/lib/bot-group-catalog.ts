@@ -83,11 +83,10 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
   const current =
     front && frontThreadId
       ? () => {
-          const tab = useAppStore
-            .getState()
-            .unifiedTabsByWorktree[workspace]?.find((candidate) => candidate.id === front.id)
+          const tab = selectActiveTabForWorktree(useAppStore.getState(), workspace)
           return (
-            tab?.contentType === 'room' &&
+            tab?.id === front.id &&
+            tab.contentType === 'room' &&
             tab.entityId === roomId &&
             !roomTabIsElsewhere(group, tab.id)
           )
