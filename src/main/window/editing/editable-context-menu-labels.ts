@@ -3,6 +3,7 @@ import { translateMain } from '../../i18n/main-i18n'
 /** Labels resolve at menu-build time so they follow the current UI language. */
 export function editableContextMenuLabels() {
   return {
+    copyImage: translateMain('auto.components.browser.pane.BrowserPane.copyImage', 'Copy Image'),
     addLink: translateMain('auto.main.window.editableContextMenu.addLink', 'Add link'),
     format: translateMain('auto.main.window.editableContextMenu.format', 'Format'),
     bold: translateMain('auto.main.window.editableContextMenu.bold', 'Bold'),
