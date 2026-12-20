@@ -54,6 +54,7 @@ import { groupAnswerTurn, saveGroupPeerAnswer } from './bot-group-peer-answer'
 import { noteGroupTurnMailed } from './bot-group-mention-handoffs'
 import { botGroupRoomChat } from './bot-group-automation-run'
 import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
+import { withGroupMemberAgents } from './bot-group-member-agent'
 import type { BotChatLookup } from '../runtime/integrations/automations/runtime-automation-target'
 
 export { startBotGroupsSoon } from './bot-group-recovery'
@@ -234,7 +235,7 @@ export class BotGroupRuntime {
     void nameBotGroupMemberChats(this, [group]).catch((error: unknown) =>
       console.warn('[bot-groups] naming member chats failed', error)
     )
-    return group
+    return withGroupMemberAgents(group)
   }
 
   create = async (input: z.infer<typeof BotGroupCreate>, options?: BotGroupRoomTabOptions) => {

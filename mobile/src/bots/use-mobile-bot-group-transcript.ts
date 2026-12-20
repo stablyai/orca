@@ -298,16 +298,15 @@ export function useMobileBotGroupTranscript(
   const readers = useMemo(
     () =>
       data?.group.members.flatMap((member) => {
-        const bot = bots.find((bot) => bot.id === member.botId)
-        return bot && isBotAgent(bot.agent)
-          ? [
-              {
-                sessionId: member.sessionId,
-                agent: bot.agent,
-                operationIds: turns.get(member.sessionId)?.map((turn) => turn.operationId) ?? [],
-                personOperationIds
-              }
-            ]
+        const bot = bots.find((entry) => entry.id === member.botId)
+        const list = turns.get(member.sessionId)
+        const agent =
+          member.agent ??
+          list?.at(-1)?.agent ??
+          (bot && isBotAgent(bot.agent) ? bot.agent : undefined)
+        const operationIds = list?.map((turn) => turn.operationId) ?? []
+        return agent
+          ? [{ sessionId: member.sessionId, agent, operationIds, personOperationIds }]
           : []
       }) ?? [],
     [data?.group.members, bots, turns, personOperationIds]

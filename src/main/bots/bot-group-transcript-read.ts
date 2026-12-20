@@ -3,6 +3,7 @@ import type { BotGroupReplyRange } from '../../shared/bots/bot-group-command-sch
 import type { BotGroupPostedReply } from '../../shared/bots/bot-group-schema'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { withGroupMemberAgents } from './bot-group-member-agent'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 const REPLY_BUDGET = 512 * 1024 - Buffer.byteLength(',"replies":[]')
@@ -14,7 +15,7 @@ export function readBotGroupReplies(
   threadId: string | undefined,
   range: BotGroupReplyRange
 ): BotGroupTranscript {
-  const group = groups.store.room(groupId, threadId)
+  const group = withGroupMemberAgents(groups.store.room(groupId, threadId))
   const members = new Set(group.members.map((member) => member.sessionId))
   const replies: BotGroupPostedReply[] = []
   const page = { group, messages: [], hasEarlier: false, replies }

@@ -20,12 +20,17 @@ export function useBotGroupReaders(
       return []
     }
     const bySession = new Map<string, BotGroupReader & { personOperationIds: Set<string> }>()
+    const memberAgentBySession = new Map<string, BotGroupTurn['agent']>()
     for (const member of group.members) {
+      if (member.agent) {
+        memberAgentBySession.set(member.sessionId, member.agent)
+      }
       const bot = bots.find((bot) => bot.id === member.botId && bot.hostId === group.hostId)
-      if (bot) {
+      const agent = member.agent ?? bot?.agent
+      if (agent) {
         bySession.set(member.sessionId, {
           sessionId: member.sessionId,
-          agent: bot.agent,
+          agent,
           operationIds: [],
           personOperationIds: new Set()
         })
@@ -44,7 +49,7 @@ export function useBotGroupReaders(
           }
           bySession.set(turn.sessionId, {
             sessionId: turn.sessionId,
-            agent: turn.agent,
+            agent: memberAgentBySession.get(turn.sessionId) ?? turn.agent,
             operationIds,
             personOperationIds
           })

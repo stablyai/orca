@@ -11,6 +11,7 @@ import {
   BotGroupReorder
 } from '../../../../shared/bots/bot-group'
 import { discoverStoredBotGroups } from '../../../bots/bot-group-runtime-registry'
+import { withGroupMemberAgents } from '../../../bots/bot-group-member-agent'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
@@ -57,7 +58,7 @@ export const BOT_GROUP_METHODS = [
     params: null,
     handler: async (_params, { runtime }) => {
       const groups = runtime.bots.enabled() ? await discoverStoredBotGroups(runtime) : null
-      return { groups: groups?.store.listing() ?? [] }
+      return { groups: (groups?.store.listing() ?? []).map(withGroupMemberAgents) }
     }
   }),
   defineMethod({
