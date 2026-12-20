@@ -11,7 +11,8 @@ import type { BotGroupSession } from './BotGroupSessionReader'
 
 /** One member chat's latest pick, as it is saved. */
 type PickSave = {
-  activeAgent: string
+  /** The agent the chat was on before this pick, which it stays on if the pick fails. */
+  fromAgent: string
   /** Resolves with the host's answer, or at once when a newer pick replaces this one. */
   done: Promise<boolean>
   replace: () => void
@@ -39,7 +40,7 @@ export function useBotGroupAgentPick(
     if (!control || sessionId === undefined) {
       return null
     }
-    const { activeAgent, switchTo } = control
+    const { selectedAgent, switchTo } = control
     return {
       ...control,
       ...(worktreeId ? { worktreeId } : {}),
@@ -50,7 +51,7 @@ export function useBotGroupAgentPick(
           replace = () => resolve(true)
         })
         const save: PickSave = {
-          activeAgent,
+          fromAgent: selectedAgent,
           done: Promise.race([saved, replaced]),
           replace,
           settled: false
@@ -83,7 +84,7 @@ export function useBotGroupAgentPick(
               t(
                 'components.native-chat.failureWords.agentSwitchFailed',
                 "Couldn't switch agents, so this chat stays on {{agent}}.",
-                { agent: structuredAgentLabel(save.activeAgent) }
+                { agent: structuredAgentLabel(save.fromAgent) }
               )
             )
           }
