@@ -28,6 +28,8 @@ const ONLY_MARKER_LINES = new RegExp(
  *  sandwiched between unquoted opening and closing markers. */
 const LEAK_OPEN = new RegExp(`^${BOT_QUIET_MARKER}(?:[^\\s_]\\S{0,15})?[ \\t]+`, 'u')
 
+const isMarkerOnlyLine = (text: string): boolean => ONLY_MARKER_LINES.test(text)
+
 export function isQuietBotResult(message: string): boolean {
   if (!message.includes(BOT_QUIET_MARKER)) {
     return false
@@ -37,7 +39,7 @@ export function isQuietBotResult(message: string): boolean {
     isQuietSelfCorrectionLeak(message, {
       marker: BOT_QUIET_MARKER,
       openPattern: LEAK_OPEN,
-      matchesMarker: (text) => ONLY_MARKER_LINES.test(text),
+      matchesMarker: isMarkerOnlyLine,
       isIndentedCodeLine
     })
   )
@@ -128,8 +130,11 @@ function withoutTrailingMarker(message: string, streaming: boolean): string {
     const words = line.trimStart()
     // A partial marker is only possible on the line the model is still writing.
     const streamingLine = !skippedMarker && streamLastLine
-    const matchesMarker = streamingLine ? isGrowingMarker : isQuietBotResult
-    if (matchesMarker(words) || (skippedMarker && !words)) {
+    const matchesMarker = streamingLine ? isGrowingMarker : isMarkerOnlyLine
+    if (
+      (!isIndentedCodeBlock(message, start, line) && matchesMarker(words)) ||
+      (skippedMarker && !words)
+    ) {
       skippedMarker = true
       end = start - 1
       continue
@@ -178,7 +183,7 @@ const MARKER_DRESSING = /^[`*_]*/
 /** A possible whole marker while it is still arriving. */
 function isGrowingMarker(words: string): boolean {
   const bare = words.replace(MARKER_DRESSING, '')
-  return bare.length > 0 && (BOT_QUIET_MARKER.startsWith(bare) || isQuietBotResult(bare))
+  return bare.length > 0 && (BOT_QUIET_MARKER.startsWith(bare) || isMarkerOnlyLine(bare))
 }
 
 /** A quiet answer that said nothing reads "Nothing to report" unless its turn acted. */

@@ -144,6 +144,31 @@ it('reads NO_REPLY-sandwiched self-correction leaks as quiet without catching re
       'output rules: emit NO_REPLY when idle.'
     ],
     [
+      'NO_REPLY Wait for a status change before sending NO_REPLY.\n\nNO_REPLY',
+      'Wait for a status change before sending NO_REPLY.'
+    ],
+    [
+      'NO_REPLY Wait — output strictly `NO_REPLY`.\n\nNO_REPLY',
+      'Wait — output strictly `NO_REPLY`.'
+    ],
+    [
+      'NO_REPLY output rules: only NO_REPLY is allowed when idle.NO_REPLY',
+      'output rules: only NO_REPLY is allowed when idle.'
+    ],
+    [
+      'NO_REPLY Wait for a status change before sending NO_REPLY.NO_REPLY',
+      'Wait for a status change before sending NO_REPLY.'
+    ],
+    [
+      'NO_REPLY means stay silent; never emit NO_REPLY when a user is waiting.NO_REPLY',
+      'means stay silent; never emit NO_REPLY when a user is waiting.'
+    ],
+    [
+      'Example:\n\n    NO_REPLY Wait — output strictly `NO_REPLY`.NO_REPLY',
+      'Example:\n\n    NO_REPLY Wait — output strictly `NO_REPLY`.NO_REPLY'
+    ],
+    ['Example:\n\n    NO_REPLY', 'Example:\n\n    NO_REPLY'],
+    [
       `NO_REPLY минимал Wait — ${'x'.repeat(600)} NO_REPLY.NO_REPLY`,
       `минимал Wait — ${'x'.repeat(600)} NO_REPLY.`
     ]

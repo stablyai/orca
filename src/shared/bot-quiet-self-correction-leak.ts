@@ -1,11 +1,15 @@
 const MAX_SELF_CORRECTION_LEAK_CHARS = 600
 export const LEADING_BLANK_LINES = /^(?:[ \t]*\r?\n)+/
+const LEAK_BLANK_LINE = /\r?\n[ \t]*\r?\n/
 const LEAK_MARKDOWN_BLOCK =
   /^[ \t]*(?:#{1,6}[ \t]|[-*+][ \t]|\d+[.)][ \t]|>|=+[ \t]*\r?$|-{3,}[ \t]*\r?$|\|)/m
 const LEAK_GLUED_CLOSE_PUNCT = /[.!?\u3002\uff01\uff1f\u2026`'"]/
 const LEAK_SENTENCE_END_PUNCT = /[.!?\u3002\uff01\uff1f\u2026][`'"*_)]*$/
-const LEAK_SELF_CORRECTION_CUE =
-  /\b(?:wait|oops|stop|strictly|literally|thinking|thought|delimiter|stray|extra\s+characters?|zero\s+(?:other|extra)|(?:only|just)\s+[`*_]*NO_REPLY|(?:never|do\s+not|don't)\s+(?:output|append|emit|write))\b|を進めないで|NO_REPLY(?:だけ|のみ)/i
+const LEAK_TRAILING_SINGLE_BREAK = /[ \t]*(?:\r?\n[ \t]*)?$/
+const LEAK_SELF_INTERRUPTION_CUE =
+  /\b(?:wait|oops|let\s+me|let's|i'm\s+(?:still\s+)?in(?:side)?\s+(?:thinking|thought)|i\s+accidentally|thinking\s+block|inside\s+(?:thinking|thought)|thought\s+(?:tag|block|already\s+ended)|my\s+(?:thought|delimiter|(?:entire\s+)?final\s+message))\b|(?:^|[\u2014\u2013\u2190-]\s*)stop(?:\b|!)|\u3092\u9032\u3081\u306a\u3044\u3067|\u3042\u3063[\u3001\uff01!]|\u3057\u307e\u3063\u305f|\u5f85\u3063\u3066/i
+const LEAK_MARKER_RETRY_CUE =
+  /\b(?:(?:strictly|literally)\s+(?:only\s+)?[`*_]*NO_REPLY|(?:output|emit|reply\s+with|respond\s+with)\s+(?:strictly\s+|literally\s+)?(?:only|just)\s+[`*_]*NO_REPLY|(?:zero|no)\s+(?:other|extra)\s+characters?|stray\s+(?:text|tokens?|characters?)|(?:never|do\s+not|don't)\s+(?:output|append|emit|write)\b)|(?:!\s*|[\u2014\u2013-]\s*(?:no!\s*)?)(?:only|just)\s+[`*_]*NO_REPLY\b|NO_REPLY[`*_]*(?:\u3060\u3051|\u306e\u307f)|\u3092\u9032\u3081\u306a\u3044\u3067/i
 
 /** Bounded single-line self-correction leaked between an unquoted leading marker and a closing
  *  marker retry, excluding indented code and Markdown block forms. */
@@ -27,6 +31,7 @@ export function isQuietSelfCorrectionLeak(
   if (
     !trimmed.startsWith(marker) ||
     trimmed.length > MAX_SELF_CORRECTION_LEAK_CHARS ||
+    LEAK_BLANK_LINE.test(trimmed) ||
     trimmed.includes('```') ||
     trimmed.includes('~~~') ||
     LEAK_MARKDOWN_BLOCK.test(trimmed)
@@ -60,13 +65,14 @@ export function isQuietSelfCorrectionLeak(
   if (!beforeClose) {
     return false
   }
-  const body = middle.trimEnd()
+  const body = middle.replace(LEAK_TRAILING_SINGLE_BREAK, '')
   if (
     !body ||
     body.includes('\n') ||
     body.includes('\r') ||
     !body.includes(marker) ||
-    !LEAK_SELF_CORRECTION_CUE.test(body)
+    !LEAK_SELF_INTERRUPTION_CUE.test(body) ||
+    !LEAK_MARKER_RETRY_CUE.test(body)
   ) {
     return false
   }
