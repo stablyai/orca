@@ -1,0 +1,16 @@
+body:
+  - type: markdown
+    attributes:
+      value: "Please [search existing discussions](https://github.com/stablyai/orca/discussions) first. Add your experience to a matching thread if you find one."
+  - type: textarea
+    id: question
+    attributes:
+      label: "What do you need help with?"
+      description: "What did you expect, and what happened instead?"
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: "What have you tried?"
+      description: "Optional. Include your Orca version and operating system if relevant. Remove private details from logs and screenshots."
