@@ -133,4 +133,7 @@ it("names this chat's bot on a Reply to its agent rows, and the recorded name on
 
   rerender(<HandleList ref={handle} replyBot={null} />)
   expect(handle.current?.messageReplyBot?.('assistant-1')).toBeNull()
+  // Before the bot catalog resolves the chat's bot, an automation result still quotes the
+  // name its note recorded — as its row's inline Reply does — with no bot id to address.
+  expect(handle.current?.messageReplyBot?.('automation-1')).toEqual({ botName: 'Sage' })
 })

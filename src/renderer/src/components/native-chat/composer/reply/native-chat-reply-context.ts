@@ -11,7 +11,11 @@ export type NativeChatReplySource = {
   botName?: string
 }
 
-export type NativeChatReplyBot = Required<Pick<NativeChatReplySource, 'botId' | 'botName'>>
+/** A Reply's bot: `botId` is absent until the catalog resolves the chat's bot (an automation result still quotes its recorded name). */
+export type NativeChatReplyBot = {
+  botId?: string
+  botName: string
+}
 
 /** Whom a Reply to the agent rows below names: a group member whose turn they belong to, or this chat's own bot. */
 export const NativeChatReplyBotContext = createContext<NativeChatReplyBot | null>(null)

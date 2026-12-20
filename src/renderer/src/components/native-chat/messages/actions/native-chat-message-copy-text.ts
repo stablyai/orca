@@ -64,17 +64,18 @@ export function nativeChatSlotReplyBot(
   messageId: string,
   bot: NativeChatReplyBot | null
 ): NativeChatReplyBot | null {
-  if (!bot) {
-    return null
-  }
   const message = slotMessage(slots, messageId)
   if (!message || message.role === 'user') {
     return null
   }
   const automationResult = automationResultOf(message)
   // A result quotes the name its note recorded, as its row's inline Reply does: a later rename
-  // must not rewrite who the result arrived from.
-  return automationResult ? { ...bot, botName: automationResult.botName || bot.botName } : bot
+  // must not rewrite who the result arrived from. Before the bot catalog resolves this chat's
+  // bot, that recorded name is all a Reply to the result can name.
+  if (automationResult) {
+    return automationResult.botName ? { ...bot, botName: automationResult.botName } : bot
+  }
+  return bot
 }
 
 /** What "Copy message" copies for a row drawing `message`. */

@@ -63,10 +63,13 @@ export function NativeChatAutomationResultRow({
   const status = finished ? say('finished') : say('couldNotFinish')
   const replyMessageId = messageId ?? automationResultNoteClientMessageId(note.runId)
   const replyText = withoutNativeChatVisualDirectiveLines(note.result)
+  // A cleared result will not go to the bot, so neither Reply path offers to quote it to it.
+  const replyExcluded = cleared && note.readWith === undefined
   return (
     <div
       data-native-chat-message-id={replyMessageId}
       data-native-chat-message-author="agent"
+      data-native-chat-reply-unavailable={replyExcluded ? '' : undefined}
       className={`relative ${NATIVE_CHAT_ROW_LANDING_RING}`}
     >
       <NativeChatAutomationRowFrame
@@ -79,14 +82,14 @@ export function NativeChatAutomationResultRow({
         open={open}
         onToggle={() => setOpen(!open)}
         action={
-          replyText.trim() ? (
+          replyText.trim() && !replyExcluded ? (
             <NativeChatReplyAction
               source={{
                 messageId: replyMessageId,
                 author: 'agent',
                 text: replyText,
                 // Same attribution as right-click Reply: this chat's bot id, the note's recorded name.
-                ...(replyBot ? { botId: replyBot.botId } : null),
+                ...(replyBot?.botId ? { botId: replyBot.botId } : null),
                 botName: note.botName || replyBot?.botName
               }}
             />
