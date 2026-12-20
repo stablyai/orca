@@ -11,10 +11,11 @@ import {
 import { mapSettledWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { GitLabWorkItem, GitLabTodo } from '../../../../../shared/gitlab/gitlab-types'
+import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import { getTaskPageRepoSourceContext } from '../../../lib/work-items/task-repo-source-context'
 import { isGitLabIssueFilter, isGitLabMRFilter } from '../task-page-source-context'
 import { gitLabTaskRepoSelector } from './gitlab-task-repo-selector'
+import { useTaskPageGitLabTodosLoading } from './use-task-page-gitlab-todos-loading'
 
 // Leave headroom below the runtime RPC foreground concurrency of eight for sidebar and other callers.
 export const GITLAB_TASK_FETCH_CONCURRENCY = 6
@@ -43,6 +44,7 @@ type GitLabLoadingInput = Pick<
   | 'gitlabView'
   | 'setGitlabTodos'
   | 'setGitlabTodosLoading'
+  | 'setGitlabTodosError'
   | 'activeGitlabFilter'
   | 'gitlabMRInvolvement'
   | 'appliedGitlabSearch'
@@ -61,15 +63,12 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
   const {
     selectedRepos,
     selectedReposKey,
-    primaryRepo,
     taskSource,
     setGitlabItems,
     setGitlabLoading,
     setGitlabError,
     gitlabRefreshNonce,
     gitlabView,
-    setGitlabTodos,
-    setGitlabTodosLoading,
     activeGitlabFilter,
     gitlabMRInvolvement,
     appliedGitlabSearch,
@@ -89,6 +88,8 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
   )
   // Filter chips also bump the nonce; only a bump with the same query is Refresh.
   const lastRefreshRef = useRef({ nonce: gitlabRefreshNonce, query: '' })
+  // The list a settled read answered; a re-run from background state (a host probe) is no user act.
+  const settledIntentRef = useRef<string | null>(null)
   // Fetch issues and MRs separately so a failure stays scoped to its tab.
   useEffect(() => {
     // Consumed before any early return, so a Refresh that loads nothing here is never replayed later.
@@ -96,10 +97,9 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     const userRefresh =
       gitlabRefreshNonce !== lastRefreshRef.current.nonce && query === lastRefreshRef.current.query
     lastRefreshRef.current = { nonce: gitlabRefreshNonce, query }
-    if (taskSource !== 'gitlab') {
-      return
-    }
-    if (gitlabView === 'todos') {
+    if (taskSource !== 'gitlab' || gitlabView === 'todos') {
+      // Coming back to the list is opening it again.
+      settledIntentRef.current = null
       return
     }
     const activeIssueFilter =
@@ -122,8 +122,11 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       return
     }
     let stale = false
-    // As GitHub Tasks: a Refresh, search or a one-repo open may start a stopped WSL distro; a fan-out never (E9).
-    const wake = userRefresh || eligibleRepos.length === 1 ? { wakeWslDistro: true } : {}
+    // A Refresh, or opening or searching one repo's list, may start a stopped WSL distro (E9).
+    const intent = `${query}\0${selectedReposKey}`
+    const userAct = userRefresh || settledIntentRef.current !== intent
+    const wake =
+      userRefresh || (userAct && eligibleRepos.length === 1) ? { wakeWslDistro: true } : {}
     // One answer per runtime and capability for this refresh, so N projects on one server probe it once.
     const capabilityChecks: GitLabCapabilityChecks = new Map()
     setGitlabLoading(true)
@@ -246,6 +249,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       })
       .finally(() => {
         if (!stale) {
+          settledIntentRef.current = intent
           setGitlabLoading(false)
         }
       })
@@ -268,48 +272,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     setGitlabListQueryKey
   ])
 
-  // Todos are user-scoped and ignore repo/chip filters, so fetch them independently.
-  useEffect(() => {
-    if (taskSource !== 'gitlab' || gitlabView !== 'todos') {
-      return
-    }
-    if (!primaryRepo?.path) {
-      setGitlabTodos([])
-      setGitlabTodosLoading(false)
-      return
-    }
-    let stale = false
-    setGitlabTodosLoading(true)
-    const selector = gitLabTaskRepoSelector(primaryRepo)
-    // Todos read one repo's sign-in, like a one-repo Tasks open: a user act (E9).
-    void gitLabApiFor(selector)
-      .todos({ ...selector, wakeWslDistro: true })
-      .then((todos) => {
-        if (!stale) {
-          setGitlabTodos(todos as GitLabTodo[])
-        }
-      })
-      .catch(() => {
-        if (!stale) {
-          setGitlabTodos([])
-        }
-      })
-      .finally(() => {
-        if (!stale) {
-          setGitlabTodosLoading(false)
-        }
-      })
-    return () => {
-      stale = true
-    }
-  }, [
-    taskSource,
-    gitlabView,
-    gitlabRefreshNonce,
-    primaryRepo,
-    setGitlabTodosLoading,
-    setGitlabTodos
-  ])
+  useTaskPageGitLabTodosLoading(model)
   if (gitlabView !== 'todos' && gitlabListQueryKey !== currentListQueryKey) {
     model.gitlabItems = []
     model.displayedGitLabItems = []
