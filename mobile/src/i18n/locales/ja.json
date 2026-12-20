@@ -6402,6 +6402,7 @@
       "setupSubtitle": "{{name}} でこのワークスペースを作成する前に、セットアップの実行有無を選択してください。",
       "setupTitle": "セットアップスクリプトを実行しますか?",
       "skipSetupAndCreate": "セットアップなしで作成",
+      "loadApprovalsFailed": "現在の orca.yaml の承認状態を読み込めませんでした。",
       "trustFailed": "セットアップスクリプトの信頼設定に失敗しました。"
     },
     "worktreeCreateRetry": {
