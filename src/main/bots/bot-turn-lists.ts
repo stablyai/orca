@@ -20,16 +20,13 @@ const EMPTY = '-'
 const UNKNOWN = '?'
 const digest = (key: string) => createHash('sha256').update(key).digest('base64url')
 
-// Both hashes fit the 128-character recentChats field. A legacy combined hash proves neither list.
+// Both hashes fit the 128-character recentChats field.
 export function botListKey({ chats, work }: BotListReceipt): string {
   return `v1.${chats}.${work}`
 }
 
-export function restoredBotLists(key?: string): BotListReceipt {
-  const [version, chats, work] = key?.split('.') ?? []
-  const slot = (value?: string) =>
-    version === 'v1' && value && (value === EMPTY || /^[\w-]{43}$/.test(value)) ? value : UNKNOWN
-  return { chats: slot(chats), work: slot(work) }
+export function unknownBotLists(): BotListReceipt {
+  return { chats: UNKNOWN, work: UNKNOWN }
 }
 
 export function freshBotLists(): BotListReceipt {

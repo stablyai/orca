@@ -53,6 +53,8 @@ export type StructuredAgentSessionTurnContext = {
   launchedInstructions?: (sessionId: string) => AgentSessionLaunchedInstructions | null
   /** A provider proved this input never ran after admitting it on write. */
   unrun?: (sessionId: string, clientMessageId: string) => AgentSessionBotContextKeys | undefined
+  /** An interrupted provider may have lost input already accepted on write. */
+  providerDisconnected?: (sessionId: string) => void
   /** The provider compacted this conversation; earlier turn updates may have been summarized away. */
   compacted?: (sessionId: string) => void
   /** Monotonic per-session compaction counter; lets an in-flight turn drop stale keys in `taken`. */

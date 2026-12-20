@@ -1,7 +1,7 @@
 // What a bot chat's agent was given, as far as Orca knows: per session, in memory.
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { botContextNoteBody, type BotContextChange } from '../../shared/bots/bot-context-note'
-import { type BotListReceipt, restoredBotLists, freshBotLists } from './bot-turn-lists'
+import { type BotListReceipt, freshBotLists, unknownBotLists } from './bot-turn-lists'
 import type { BotMemoryTopics } from './bot-turn-memory-update'
 import {
   botMemoryKnown,
@@ -108,7 +108,8 @@ export function launchedBotTurnGiven(launch: {
     launchedHomeKeys,
     topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
-    lists: resumed ? (kept?.lists ?? restoredBotLists(recordedKeys?.recentChats)) : freshBotLists(),
+    // A failed receipt write can leave a stale digest on disk. Trust only this host's live copy.
+    lists: resumed ? (kept?.lists ?? unknownBotLists()) : freshBotLists(),
     idleItems: resumedKey('idleItems'),
     personTurns: resumedKey('personTurns'),
     firstRunRulesGiven: kept?.firstRunRulesGiven ?? false,
@@ -134,7 +135,7 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     memory: null,
     memoryText: null,
     // An in-flight send can populate even a previously empty list after compaction.
-    lists: restoredBotLists(),
+    lists: unknownBotLists(),
     idleItems: null,
     personTurns: null,
     firstRunRulesGiven: false,

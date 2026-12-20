@@ -5,7 +5,7 @@ import {
   botTurnFingerprint as fingerprint,
   readBotMemoryTopics
 } from './bot-turn-memory-update'
-import { botListKey, botTurnListsUpdate, unrunBotLists } from './bot-turn-lists'
+import { botListKey, botTurnListsUpdate, unknownBotLists, unrunBotLists } from './bot-turn-lists'
 import type { BotTurnNotes } from './bot-turn-notes'
 import { type BotTurnNote, type BotTurnNoteRead, withNoteGiven } from './bot-active-work'
 import {
@@ -164,6 +164,7 @@ export function createBotTurnContext(
         ? { ...botLaunchedInstructions(entry.orcaRules), botContextKeys: entry.launchedHomeKeys }
         : null
     },
+    providerDisconnected: (sessionId) => update(sessionId, { lists: unknownBotLists() }),
     compacted: (sessionId) => {
       compactions.set(sessionId, (compactions.get(sessionId) ?? 0) + 1)
       const entry = given.get(sessionId)
