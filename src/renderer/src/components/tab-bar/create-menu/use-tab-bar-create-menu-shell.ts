@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useAppStore } from '../../../store/index'
 import { useTabCreateMenuOpenBodyFlag } from './use-tab-create-menu-body-flag'
 
@@ -49,6 +50,22 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
     [clearPendingNewTabMenuFocusAnimation, clearPendingNewTabMenuFocusRetry]
   )
 
+  const deferToReopenedMenu = useLatestHandler((tabId: string, stillActive: () => boolean) => {
+    if (!newTabMenuOpen || pendingNewTabMenuFocusRef.current) {
+      return
+    }
+    // Escape restores the trigger and outside clicks can focus another control.
+    queueFocusAfterNewTabMenuClose(() => {
+      if (!stillActive() || document.activeElement !== document.body) {
+        return
+      }
+      focusTerminalTabSurface(tabId, undefined, {
+        onlyIfFocusUnclaimed: true,
+        shouldFocus: stillActive
+      })
+    })
+  })
+
   const queueNewActiveTerminalFocusAfterNewTabMenuClose = useCallback((): void => {
     const previousActiveTabId = useAppStore.getState().activeTabId
     const focusWhenReady = (expiresAt: number, now: number): void => {
@@ -58,7 +75,21 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
         state.activeTabId &&
         state.activeTabId !== previousActiveTabId
       ) {
-        focusTerminalTabSurface(state.activeTabId)
+        const { activeTabId, activeTabType, activeWorktreeId, activeWorkspaceExecutionHostId } =
+          state
+        const stillActive = () => {
+          const latest = useAppStore.getState()
+          return (
+            latest.activeWorktreeId === activeWorktreeId &&
+            latest.activeWorkspaceExecutionHostId === activeWorkspaceExecutionHostId &&
+            latest.activeTabType === activeTabType &&
+            latest.activeTabId === activeTabId
+          )
+        }
+        focusTerminalTabSurface(activeTabId, undefined, {
+          shouldFocus: stillActive,
+          onNewTabMenuOpen: () => deferToReopenedMenu(activeTabId, stillActive)
+        })
         return
       }
       if (now >= expiresAt) {
@@ -73,7 +104,7 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
       // Why: paired web/SSH tab creation is async; await the host snapshot's new terminal instead of the pre-existing active tab.
       focusWhenReady(Date.now() + NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS, Date.now())
     })
-  }, [queueFocusAfterNewTabMenuClose])
+  }, [deferToReopenedMenu, queueFocusAfterNewTabMenuClose])
 
   const queueTerminalTabFocusAfterNewTabMenuClose = useCallback(
     (tabId: string): void => queueFocusAfterNewTabMenuClose(() => focusTerminalTabSurface(tabId)),

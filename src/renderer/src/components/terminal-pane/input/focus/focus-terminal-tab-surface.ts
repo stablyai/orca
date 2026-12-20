@@ -14,6 +14,7 @@ type FocusTerminalTabSurfaceOptions = {
   /** Rename return only: claim an idle chat composer now instead of queueing a replayable reveal request. */
   oneShotChatComposerFocus?: boolean
   shouldFocus?: () => boolean
+  onNewTabMenuOpen?: () => void
   onImeRefocusSkipped?: (activeElement: Element | null) => void
   refreshImeContext?: boolean
 }
@@ -62,10 +63,15 @@ export function focusTerminalTabSurface(
     pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== firstFrameId)
     const secondFrameId = requestAnimationFrame(() => {
       pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== secondFrameId)
+      if (options.shouldFocus?.() === false) {
+        return
+      }
+      if (document.body.hasAttribute('data-tab-create-menu-open')) {
+        options.onNewTabMenuOpen?.()
+        return
+      }
       // A menu or inline rename can take focus while terminal creation and its retries settle.
       if (
-        options.shouldFocus?.() === false ||
-        document.body.hasAttribute('data-tab-create-menu-open') ||
         document.activeElement?.closest('[role="menu"]:not([data-state="closed"])') ||
         document.querySelector('[data-tab-rename-input="true"]')
       ) {
