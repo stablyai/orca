@@ -39,7 +39,11 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
-import { findProjectSetups, resolveProjectIdSelector } from './project-selector'
+import {
+  findProjectSetups,
+  resolveProjectIdSelector,
+  resolveSetupProjectSelector
+} from './project-selector'
 import { resolveRepoPathArgument } from './repo-path-arguments'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callProjectHostSetup, getSetupUpdatePathHostId } from './project-host-setup-rpc'
@@ -137,7 +141,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
       kind,
       displayName: getOptionalStringFlag(flags, 'display-name'),
       // Last, so a bad local flag fails before the name lookup reaches the server.
-      projectId: await resolveProjectIdSelector(client, getRequiredStringFlag(flags, 'project'))
+      ...(await resolveSetupProjectSelector(client, getRequiredStringFlag(flags, 'project')))
     }
     if (kind === 'folder' && isRepoKeyedProjectId(args.projectId)) {
       throw new RuntimeClientError(
@@ -165,7 +169,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
       ),
       folderName: getOptionalStringFlag(flags, 'folder-name'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
-      projectId: await resolveProjectIdSelector(client, getRequiredStringFlag(flags, 'project'))
+      ...(await resolveSetupProjectSelector(client, getRequiredStringFlag(flags, 'project')))
     }
     const result = await callProjectHostSetup<{ result: ProjectHostSetupResult }>(
       client,

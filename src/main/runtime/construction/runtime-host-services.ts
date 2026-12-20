@@ -261,8 +261,8 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
       this.repositoryRegistrations.add(path, kind, hostId, undefined, {
         preserveExistingKind: true
       }),
-    cloneRepo: (args) =>
-      this.repositoryClones.clone(args.url, args.destination, args.hostId, args.folderName),
+    cloneRepo: ({ url, destination, hostId, folderName }) =>
+      this.repositoryClones.cloneWithRegistration(url, destination, hostId, folderName),
     resolveRepositoryMetadata: (repo) => this.repositoryForkBackfill.resolve(repo),
     enqueueRepositoryMetadata: (repos) => void this.repositoryForkBackfill.enqueue(repos),
     invalidateResolvedWorktrees: () => this.invalidateResolvedWorktreeCache(),

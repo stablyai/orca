@@ -63,6 +63,35 @@ describe('reuseSavedCloneTarget', () => {
     await expect(decide(project, 'https://github.com/stablyai/orca')).resolves.toBe(project)
   })
 
+  it('reuses a new live origin after an Azure link without admitting a different port for the old one', async () => {
+    const origin = 'git@ssh.dev.azure.com:v3/org/Proj/Repo'
+    const path = checkout(origin)
+    const project = saved(path, {
+      linkedAzureRemoteKey: 'dev.azure.com/org/Proj/_git/Repo',
+      gitRemoteIdentity: {
+        remoteName: 'origin',
+        canonicalKey: 'ssh.dev.azure.com/v3/org/Proj/Repo',
+        remoteUrl: origin
+      }
+    })
+    const changedPort = 'ssh://git@ssh.dev.azure.com:2222/v3/org/Proj/Repo'
+    git(path, 'remote', 'set-url', 'origin', changedPort)
+    await expect(decide(project, changedPort)).rejects.toThrow('different repository')
+    const refreshed = saved(path, {
+      ...project,
+      gitRemoteIdentity: {
+        remoteName: 'origin',
+        canonicalKey: 'ssh.dev.azure.com/v3/org/Proj/Repo',
+        remoteUrl: changedPort
+      }
+    })
+    await expect(decide(refreshed, changedPort)).resolves.toBe(refreshed)
+    await expect(decide(refreshed, origin)).rejects.toThrow('different repository')
+    const replacement = 'git@ssh.dev.azure.com:v3/org/Proj/Other'
+    git(path, 'remote', 'set-url', 'origin', replacement)
+    await expect(decide(project, replacement)).resolves.toBe(project)
+  })
+
   it('reuses a finished clone of an empty repository, whose HEAD is unborn', async () => {
     const project = saved(checkout(url, { commits: false }))
     await expect(decide(project)).resolves.toBe(project)

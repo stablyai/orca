@@ -44,6 +44,10 @@ export class LazyRuntimeRepositoryCloneController {
   clone: RuntimeRepositoryCloneController['clone'] = async (...args) =>
     (await this.load()).clone(...args)
 
+  cloneWithRegistration: RuntimeRepositoryCloneController['cloneWithRegistration'] = async (
+    ...args
+  ) => (await this.load()).cloneWithRegistration(...args)
+
   cloneForDevice: RuntimeRepositoryCloneController['cloneForDevice'] = async (...args) =>
     (await this.load()).cloneForDevice(...args)
 

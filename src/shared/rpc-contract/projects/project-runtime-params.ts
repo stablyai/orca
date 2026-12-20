@@ -34,6 +34,7 @@ export const ProjectHostSetupExistingFolder = lazyZodSchema(() =>
   z.object({
     projectId: requiredString('Missing project ID'),
     projectProviderIdentity: ProjectProviderIdentity.optional(),
+    projectAzureTransport: z.enum(['https', 'ssh']).optional(),
     hostId: RequestedHostId,
     path: requiredString('Missing project path'),
     kind: z.enum(['git', 'folder']).optional(),
@@ -46,6 +47,7 @@ export const ProjectHostSetupClone = lazyZodSchema(() =>
   z.object({
     projectId: requiredString('Missing project ID'),
     projectProviderIdentity: ProjectProviderIdentity.optional(),
+    projectAzureTransport: z.enum(['https', 'ssh']).optional(),
     hostId: RequestedHostId,
     url: requiredString('Missing clone URL'),
     destination: requiredString('Missing clone destination'),

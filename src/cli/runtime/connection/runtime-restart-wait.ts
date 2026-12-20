@@ -68,6 +68,10 @@ export class RuntimeRestartWait {
     this.budgetMs = options.budgetMs ?? RUNTIME_RESTART_WAIT_BUDGET_MS
   }
 
+  forRequest(skipWait = false): RuntimeRestartWait {
+    return skipWait ? new RuntimeRestartWait(this.userDataPath, { budgetMs: 0 }) : this
+  }
+
   /** A served request ends the restart, so a long-lived client gets a fresh budget next time. */
   settle(runtimeId: string): void {
     this.deadline = null

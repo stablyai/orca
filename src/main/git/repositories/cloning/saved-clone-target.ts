@@ -1,3 +1,7 @@
+import {
+  matchesAzureProjectKey,
+  matchesAzureProjectUrl
+} from '../../../../shared/project/host-setup/azure-setup-remote'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeGitRemoteUrl } from '../../../../shared/git/remotes/git-remote-identity'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
@@ -81,27 +85,17 @@ async function readCloneOrigin(
   return values.get('remote.origin.url') ?? null
 }
 
-/** Require a finished top-level checkout with exactly one origin URL matching the requested repository. */
-async function isFinishedCloneOf(
+async function readFinishedCloneOrigin(
   repoPath: string,
-  url: string,
   hostId: ExecutionHostId,
   signal?: AbortSignal
-): Promise<boolean> {
+): Promise<string | null> {
   const probe = probeIn(repoPath, hostId, signal)
   try {
     const checkout = await isFinishedCheckout(probe)
-    if (!checkout) {
-      return false
-    }
-    const originUrl = await readCloneOrigin(probe, checkout.unbornBranch)
-    if (!originUrl || originUrl.includes('\n')) {
-      return false
-    }
-    const requestedKey = normalizeGitRemoteUrl(url)
-    return requestedKey ? normalizeGitRemoteUrl(originUrl) === requestedKey : originUrl === url
+    return checkout ? await readCloneOrigin(probe, checkout.unbornBranch) : null
   } catch {
-    return false
+    return null
   }
 }
 
@@ -116,21 +110,41 @@ export async function reuseSavedCloneTarget(
   if (!saved || isFolderRepo(saved)) {
     return null
   }
-  const isClone = await isFinishedCloneOf(saved.path, url, hostId, signal)
-  if (signal?.aborted) {
-    throw new Error('Clone aborted')
-  }
-  if (isClone) {
-    const current = findSaved()
-    // Recheck identity after Git I/O; clone itself refuses any remaining nonempty folder.
-    return current?.id === saved.id ? current : null
-  }
   const requestedKey = normalizeGitRemoteUrl(url)
   // Only origin names this project's own repo; upstream metadata and avatars may identify its source fork.
   const storedOrigin =
     saved.gitRemoteIdentity?.remoteName === 'origin' ? saved.gitRemoteIdentity : null
+  const key = saved.linkedAzureRemoteKey
+  const linkedKey =
+    key && requestedKey && matchesAzureProjectKey(requestedKey, key) ? key : undefined
+  // A nonstandard port disables the alias. Ordinary reuse requires an exact stored and live origin.
+  const acceptsEndpoint = (origin: string): boolean =>
+    !linkedKey ||
+    (origin === url && storedOrigin?.remoteUrl === url) ||
+    (matchesAzureProjectUrl(url, linkedKey, true) &&
+      matchesAzureProjectUrl(origin, linkedKey, true))
+  const origin = await readFinishedCloneOrigin(saved.path, hostId, signal)
+  if (signal?.aborted) {
+    throw new Error('Clone aborted')
+  }
+  if (origin && (!acceptsEndpoint(origin) || (linkedKey && origin.includes('\n')))) {
+    throw new Error('Orca has that project recorded as a different repository.')
+  }
+  if (
+    origin &&
+    !origin.includes('\n') &&
+    (requestedKey ? normalizeGitRemoteUrl(origin) === requestedKey : origin === url)
+  ) {
+    const current = findSaved()
+    // Recheck identity after Git I/O; clone itself refuses any remaining nonempty folder.
+    return current?.id === saved.id ? current : null
+  }
   // Keep settings when the same repository needs its missing folder recreated.
-  if (requestedKey && storedOrigin?.canonicalKey === requestedKey) {
+  if (
+    requestedKey &&
+    storedOrigin?.canonicalKey === requestedKey &&
+    acceptsEndpoint(storedOrigin.remoteUrl)
+  ) {
     return null
   }
   throw new Error(

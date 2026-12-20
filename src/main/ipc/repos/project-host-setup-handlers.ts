@@ -176,7 +176,8 @@ export function registerProjectHostSetupHandlers(
           result.repo,
           folderRemote,
           { ...args, hostId: getRepoExecutionHostId(result.repo) },
-          metadata
+          metadata,
+          !result.alreadyExisted
         )
         aligned = buildProjectHostSetupResult(store, repo)
       } catch (err) {
