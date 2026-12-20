@@ -292,7 +292,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
           >
             {t(
               'auto.components.settings.orcaAccount.memoryOnlySession',
-              'Your Orca sign-in is only kept in memory right now because it could not be saved under OS-backed protection. Restore or unlock your OS keychain before quitting Orca, or you will need to sign in again.'
+              'Your Orca sign-in is only kept in memory right now because it could not be saved under OS-backed protection. Before quitting Orca, confirm in Account settings that this warning has cleared — unlocking your OS keychain does not always save it again — or you will need to sign in again.'
             )}
           </p>
         ) : null}
