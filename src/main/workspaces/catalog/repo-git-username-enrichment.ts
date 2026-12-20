@@ -65,11 +65,20 @@ async function enrichRepoGitUsernamesInBackground(
     ) {
       continue
     }
-    attemptedLocations.add(getRepoLocationKey(repo))
-    const { username, authoritative } = await resolveLocalGitUsernameDetailed(repo.path, {
-      ...git,
-      ...(isLocalGitRuntimeRouterInstalled() ? { admissionTier: 'background' as const } : {})
-    })
+    const location = getRepoLocationKey(repo)
+    attemptedLocations.add(location)
+    const { username, authoritative, wslSkipped } = await resolveLocalGitUsernameDetailed(
+      repo.path,
+      {
+        ...git,
+        ...(isLocalGitRuntimeRouterInstalled() ? { admissionTier: 'background' as const } : {})
+      }
+    )
+    // The distro stopped after the check: keep the saved username and retry on a later pass.
+    if (wslSkipped) {
+      attemptedLocations.delete(location)
+      continue
+    }
     // Preserve cached usernames on failure; authoritative empty results clear stale accounts.
     if (!authoritative && !username) {
       continue
