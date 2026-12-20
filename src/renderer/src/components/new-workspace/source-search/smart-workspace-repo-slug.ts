@@ -36,7 +36,11 @@ export async function getRepoSlugCached(
             { repo: getGitHubRuntimeRepoId(sourceContext, repo.id) },
             { timeoutMs: 30_000 }
           )
-        : await window.api.gh.repoSlug({ repoPath: repo.path, repoId: repo.id })
+        : await window.api.gh.repoSlug({
+            repoPath: repo.path,
+            repoId: repo.id,
+            wakeWslDistro: true
+          })
     if (slug) {
       cache.set(cacheKey, slug)
     }

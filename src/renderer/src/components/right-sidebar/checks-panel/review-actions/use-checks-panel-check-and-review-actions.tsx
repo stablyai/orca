@@ -113,7 +113,11 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
                       url: check.url,
                       prRepo: pr?.prRepo ?? null
                     },
-                    { repoId: repo.id, repoOwnerExecutionHostId: getRepoExecutionHostId(repo) }
+                    {
+                      repoId: repo.id,
+                      repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
+                      wakeWslDistro: true
+                    }
                   )
             } catch {
               console.warn('[ChecksPanel] failed to load check details for AI fix prompt')

@@ -125,7 +125,8 @@ export type GitHubSlice = {
       url?: string | null
       prRepo?: GitHubOwnerRepo | null
     },
-    options?: RepoScopedFetchOptions
+    /** `wakeWslDistro`: a check action, a user act that may start a stopped WSL distro. */
+    options?: RepoScopedFetchOptions & { wakeWslDistro?: boolean }
   ) => Promise<PRCheckRunDetails | null>
   fetchPRComments: (
     repoPath: string,

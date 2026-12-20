@@ -248,10 +248,7 @@ export function useComposerProviderRuntimeSync(input: ComposerProviderRuntimeSyn
             { repo: repoId },
             { timeoutMs: 30_000 }
           )
-        : (window.api.gh.repoSlug({ repoPath: selectedRepoPath, repoId }) as Promise<{
-            owner: string
-            repo: string
-          } | null>)
+        : window.api.gh.repoSlug({ repoPath: selectedRepoPath, repoId, wakeWslDistro: true })
     void slugRequest
       .then((result) => {
         if (cancelled) {

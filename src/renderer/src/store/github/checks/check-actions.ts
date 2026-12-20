@@ -284,7 +284,8 @@ export const createCheckActions = (
                 url: args.url,
                 prRepo: args.prRepo ?? null,
                 ...hostedReviewOwnerIpcArgs(options),
-                sourceContext: options?.sourceContext
+                sourceContext: options?.sourceContext,
+                ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
               })
             )
       return normalizeCheckRunDetailsLogTails(rawDetails)

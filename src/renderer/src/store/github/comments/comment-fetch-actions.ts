@@ -88,7 +88,9 @@ export const createCommentFetchActions = (
                 prRepo: options?.prRepo ?? null,
                 noCache: force,
                 ...hostedReviewOwnerIpcArgs(options),
-                sourceContext: options?.sourceContext
+                sourceContext: options?.sourceContext,
+                // Only the user's Refresh may start a stopped WSL distro (E9).
+                ...(options?.userRefresh ? { wakeWslDistro: true } : {})
               })
         // If this read fails, the read it replaced still lands its answer, which is newer than the cache.
         let comments = await reply.catch(async (err: unknown) => {
