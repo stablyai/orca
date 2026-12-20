@@ -47,6 +47,32 @@ describe('isBrowserLinkAllowedForUrl', () => {
     expect(isBrowserLinkAllowedForUrl('https://orca.example.com/web-index.html', false)).toBe(true)
   })
 
+  it('accepts a valid single generated pairing fragment with encoded content', () => {
+    const generated =
+      'http://127.0.0.1:6768/web-index.html#pairing=orca%3A%2F%2Fpair%3Fcode%3Dsynthetic'
+    expect(isBrowserLinkAllowedForUrl(generated, true)).toBe(true)
+    expect(isBrowserLinkAllowedForUrl(generated, false)).toBe(true)
+  })
+
+  it('rejects empty, duplicate, and smuggled pairing fragment suffixes', () => {
+    const base = 'http://127.0.0.1:6768/web-index.html'
+    expect(isBrowserLinkAllowedForUrl(`${base}#pairing=`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl(`${base}#pairing=a&pairing=b`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl(`${base}#pairing=a&other=b`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl(`${base}#pairing=a\tb`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl(`${base}#pairing=a\nb`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl(`${base}#pairing=\ud800`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl(`${base}#pairing=%09`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl(`${base}#pairing=%0a`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl(`${base}#pairing=%00`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl(`${base}#pairing=%20`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl(`${base}#pairing=%7f`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl(`${base}#pairing=a%20b`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl(`${base}#pairing=%zz`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl(`${base}#pairing=%`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl(`${base}#x=1&pairing=synthetic`, true)).toBe(false)
+  })
+
   it('tolerates only the generated pairing fragment, rejecting other direct-call shapes', () => {
     const generated = 'http://127.0.0.1:6768/web-index.html#pairing=synthetic'
     expect(isBrowserLinkAllowedForUrl(generated, true)).toBe(true)

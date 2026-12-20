@@ -104,13 +104,32 @@ export function classifyBrowserLinkUrl(
   return { scheme: url.protocol === 'https:' ? 'https' : 'http', hostname: url.hostname }
 }
 
-// Generated browser links carry exactly one pairing fragment; other fragments classify-reject.
+// Generated browser links carry exactly one pairing fragment; validate the suffix
+// before stripping so empty or duplicate fields and smuggled controls cannot hide in it.
+function isValidPairingFragment(fragment: string): boolean {
+  if (!fragment.startsWith('pairing=')) {
+    return false
+  }
+  const value = fragment.slice('pairing='.length)
+  if (!value || value.includes('#') || value.includes('&')) {
+    return false
+  }
+  if (hasRawControlCharacters(value) || !isWellFormedText(value)) {
+    return false
+  }
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(value)
+  } catch {
+    return false
+  }
+  return !hasRawControlCharacters(decoded) && isWellFormedText(decoded)
+}
+
 export function stripBrowserLinkPairingFragment(browserLinkUrl: string): string {
   const hashIndex = browserLinkUrl.indexOf('#')
   const fragment = hashIndex !== -1 ? browserLinkUrl.slice(hashIndex + 1) : ''
-  return fragment.startsWith('pairing=') && !fragment.includes('#')
-    ? browserLinkUrl.slice(0, hashIndex)
-    : browserLinkUrl
+  return isValidPairingFragment(fragment) ? browserLinkUrl.slice(0, hashIndex) : browserLinkUrl
 }
 
 // Loopback stays allowed over HTTP so local browser use and loopback-terminating tunnels keep working.
