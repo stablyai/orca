@@ -20,6 +20,7 @@ import { isEditorModelDirty } from '../save/queue/editor-save-disk-precondition'
 import {
   externalChangeRecordViewIds,
   updateStaleEditorText,
+  withDiffModifiedText,
   withRecordDiskText
 } from '../model-lifetime/buffer-text/editor-buffer-adapter'
 
@@ -47,6 +48,7 @@ type UseEditorPanelExternalContentEventsParams = {
   ) => Promise<void>
   openFilesRef: MutableRefObject<OpenFile[]>
   editorViewModeRef: MutableRefObject<EditorViewModeByFile>
+  supersedeLoadedReads: (fileId: string) => void
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
   setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
 }
@@ -73,6 +75,7 @@ export function useEditorPanelExternalContentEvents({
   loadFileContent,
   openFilesRef,
   editorViewModeRef,
+  supersedeLoadedReads,
   setFileContents,
   setDiffContents
 }: UseEditorPanelExternalContentEventsParams): void {
@@ -198,22 +201,24 @@ export function useEditorPanelExternalContentEvents({
           ...withRecordDiskText(prev, recordViewIds, file.id, detail.content),
           [file.id]: { content: detail.content, isBinary: false }
         }))
-      }
-      if (file.mode === 'edit' || file.mode === 'markdown-preview') {
         return
       }
-      setDiffContents((prev) => {
-        const existing = prev[file.id]
-        if (!existing || existing.kind !== 'text') {
-          return prev
-        }
-        return { ...prev, [file.id]: { ...existing, modifiedContent: detail.content } }
-      })
+      setDiffContents((prev) => withDiffModifiedText(prev, file.id, detail.content, 'save'))
     }
     const onCacheStale = (event: Event): void => {
       if (event instanceof CustomEvent && typeof event.detail?.fileId === 'string') {
         const fileId: string = event.detail.fileId
-        setFileContents((prev) => updateStaleEditorText(prev, fileId, event.detail.savedContent))
+        const savedContent: string | undefined = event.detail.savedContent
+        setFileContents((prev) => updateStaleEditorText(prev, fileId, savedContent))
+        if (
+          typeof savedContent === 'string' &&
+          openFileIndex(useAppStore.getState().openFiles).get(fileId)?.isDirty
+        ) {
+          // Keep My Edits supplied the disk text. A reload could replace the draft or undo history.
+          supersedeLoadedReads(fileId)
+          setDiffContents((prev) => withDiffModifiedText(prev, fileId, savedContent, 'keep'))
+          return
+        }
         // Why: the visible tab has no other trigger to reload; hidden tabs load lazily on reveal.
         const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
         if (file && isVisibleRef.current && fileId === activeContentFileIdRef.current) {
@@ -235,7 +240,8 @@ export function useEditorPanelExternalContentEvents({
     loadFileContent,
     openFilesRef,
     setDiffContents,
-    setFileContents
+    setFileContents,
+    supersedeLoadedReads
   ])
 }
 

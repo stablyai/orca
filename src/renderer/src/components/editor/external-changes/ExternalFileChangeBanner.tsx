@@ -19,11 +19,14 @@ import {
   editorModelSiblingTabs,
   isEditorBaselineRestampSuperseded,
   isEditorModelDirty,
+  noteEditorBaselineWrite,
   setEditorDiskBaseline,
   trackEditorBaselineRestamp
 } from '../save/queue/editor-save-disk-precondition'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
 import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
+import { flushPendingEditorBuffer } from '../save/flush/editor-pending-flush'
+import { isEditorContentAtBaseline } from '../model-lifetime/buffer-text/editor-content-dirty-state'
 import { EXTERNAL_CHANGE_BANNER_FILE_ATTR } from './reload-from-disk/editor-reload-from-disk-feedback'
 
 // External writes preserve unsaved drafts and mark a conflict; expose recovery before a later save can overwrite the newer disk content.
@@ -43,6 +46,7 @@ export function reloadTabContentFromDisk(
   // Clear every model sibling’s draft before reload because drafts shadow loaded content.
   const siblings = liveTab ? editorModelSiblingTabs(state, liveTab) : [file]
   for (const tab of siblings) {
+    noteEditorBaselineWrite(tab.id)
     state.clearEditorDraft(tab.id)
     state.markFileDirty(tab.id, false)
     state.setExternalMutation(tab.id, null)
@@ -90,15 +94,19 @@ export function reloadTabContentFromDisk(
 
 export function keepTabEditsOverExternalChange(file: OpenFile): void {
   const state = useAppStore.getState()
-  // Clear model-wide or siblings would retain banners and suspended autosave when the read fails.
-  setModelExternalMutation(state, file.id, null)
-  // Advance the disk baseline so dismissal survives restart; a failed read safely leaves the banner eligible to return.
   const target = getRuntimeTargetForFileOwner(state, file.worktreeId, file.runtimeEnvironmentId)
   if (!target) {
     return
   }
+  setModelExternalMutation(state, file.id, null)
+  const currentTab = (): OpenFile | undefined => {
+    const tab = useAppStore.getState().openFiles.find((view) => view.id === file.id)
+    return tab?.externalMutation || isEditorBaselineRestampSuperseded(file.id, restamp)
+      ? undefined
+      : tab
+  }
   // Track the read so an immediate save compares against the disk the user chose to overwrite.
-  const restamp = readRuntimeFileContent({
+  const restamp: Promise<void> = readRuntimeFileContent({
     target,
     filePath: file.filePath,
     relativePath: file.relativePath,
@@ -108,32 +116,58 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     access: editorTabFileAccess(state, file),
     terminalArtifactGrantId: file.terminalArtifactGrantId,
     notebookLimit: true
-  }).then((result) => {
-    if (result.isBinary) {
-      return
-    }
-    const current = useAppStore.getState()
-    const liveFile = current.openFiles.find((openFile) => openFile.id === file.id)
-    // Only stamp if dismissal still stands; newer conflicts and completed saves own the baseline.
-    if (
-      !liveFile ||
-      liveFile.externalMutation === 'changed' ||
-      isEditorBaselineRestampSuperseded(file.id)
-    ) {
-      return
-    }
-    // Move the shared model baseline once for all sibling views.
-    const moved = setEditorDiskBaseline(current, file.id, getDiskBaselineSignature(result.content))
-    // Dirty siblings share the kept text; revealing them must not reload disk.
-    const modelDirty = isEditorModelDirty(current, liveFile)
-    for (const tab of moved) {
-      current.setExternalMutation(tab.id, null)
-      if (!modelDirty && current.editorDrafts[tab.id] === undefined) {
-        notifyEditorFileCacheStale(tab.id)
-      }
-    }
   })
-  trackEditorBaselineRestamp(file.id, restamp)
+    .then((result) => {
+      if (!currentTab()) {
+        return
+      }
+      if (result.isBinary) {
+        useAppStore.getState().setExternalMutation(file.id, 'changed')
+        return
+      }
+      // Rich editors can still have typing that hasn't reached the shared draft.
+      flushPendingEditorBuffer(useAppStore.getState(), file.id)
+      const current = useAppStore.getState()
+      const live = currentTab()
+      if (!live) {
+        return
+      }
+      const moved = setEditorDiskBaseline(
+        current,
+        file.id,
+        getDiskBaselineSignature(result.content)
+      )
+      if (!isEditorModelDirty(current, live)) {
+        for (const tab of moved) {
+          if (current.editorDrafts[tab.id] === undefined) {
+            notifyEditorFileCacheStale(tab.id)
+          }
+        }
+        return
+      }
+
+      for (const tab of editorModelSiblingTabs(current, live)) {
+        notifyEditorFileCacheStale(tab.id, result.content)
+      }
+      // Typing during the read may already have reached the new disk text.
+      const holder = editorModelDraftHolder(current, live)
+      const draft = holder && current.editorDrafts[holder.id]
+      if (
+        draft !== undefined &&
+        isEditorContentAtBaseline(draft, result, live.language === 'markdown')
+      ) {
+        current.markFileDirty(live.id, false)
+      }
+    })
+    .catch(() => {
+      // A failed read or rejected pending edit leaves the original conflict unresolved.
+      if (currentTab()?.isDirty) {
+        useAppStore.getState().setExternalMutation(file.id, 'changed')
+      }
+    })
+  for (const tab of editorModelSiblingTabs(state, file)) {
+    trackEditorBaselineRestamp(tab.id, restamp)
+  }
 }
 
 /** The banner's Overwrite: the one explicit consent to replace the newer disk content. */

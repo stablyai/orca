@@ -135,6 +135,16 @@ export function useEditorPanelContentState({
     [invalidateDiffContent, invalidateFileContent]
   )
 
+  // Loaded text replaced by newer disk text must not be overwritten by a read that started earlier.
+  const supersedeLoadedReads = useCallback((fileId: string): void => {
+    if (fileContentsRef.current[fileId]) {
+      fileReadGenerationRef.current[fileId] = ++fileReadGenerationCounterRef.current
+    }
+    if (diffContentsRef.current[fileId]) {
+      diffReadGenerationRef.current[fileId] = ++diffReadGenerationCounterRef.current
+    }
+  }, [])
+
   const loadFileContent = useEditorPanelFileContentLoader({
     fileLoadRetryAttemptsRef,
     fileReadGenerationCounterRef,
@@ -239,6 +249,7 @@ export function useEditorPanelContentState({
     loadFileContent,
     openFilesRef,
     editorViewModeRef,
+    supersedeLoadedReads,
     setFileContents,
     setDiffContents
   })

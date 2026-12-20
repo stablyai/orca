@@ -4,6 +4,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { DiffContent, FileContent } from '../../loading/editor-panel-content-types'
 import { isEditorContentAtBaseline } from './editor-content-dirty-state'
 import { applyEditorBufferText } from './editor-buffer-adapter'
+import { isEditorBaselinePending } from '../../save/queue/editor-save-disk-precondition'
 import { appStoreActions } from '@/store/actions'
 
 /** Commit loaded-content refs in layout effects: stabilize handler identity without letting discarded renders advance dirty baselines. */
@@ -26,14 +27,20 @@ export function useEditorContentChangeHandler({
 
   return useCallback(
     (file: OpenFile | null, content: string) => {
-      if (
-        !file ||
-        !useAppStore.getState().openFiles.some((candidate) => candidate.id === file.id)
-      ) {
+      const state = useAppStore.getState()
+      const live = file && state.openFiles.find((candidate) => candidate.id === file.id)
+      if (!file || !live) {
         return
       }
       setEditorDraft(file.id, content)
       applyEditorBufferText(useAppStore.getState(), file, content)
+      // Undo can reach the original text while the new disk text is still unknown.
+      if (
+        live.isDirty &&
+        (live.externalMutation === 'changed' || isEditorBaselinePending(state, live))
+      ) {
+        return
+      }
       const ignoreTrailingWhitespace = file.language === 'markdown'
       if (file.mode === 'edit') {
         const loaded = fileContentsRef.current[file.id]

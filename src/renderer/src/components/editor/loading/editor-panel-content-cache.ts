@@ -82,7 +82,10 @@ export function syncEditorPanelContentCache(
       cachedDiffContents.delete(id)
       continue
     }
-    const size = (entry.originalContent?.length ?? 0) + (entry.modifiedContent?.length ?? 0)
+    const size =
+      (entry.originalContent?.length ?? 0) +
+      (entry.modifiedContent?.length ?? 0) +
+      (entry.keptModelContent?.length ?? 0)
     if (openIds.has(id) && size <= MAX_CACHED_CHARS) {
       setWithLRU(cachedDiffContents, id, entry, MAX_CACHED_DIFFS)
     }

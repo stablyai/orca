@@ -1,7 +1,7 @@
 import { DiffTooLargeNotice } from '../diff/large-files/DiffTooLargeNotice'
 import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
+import type { DiffContent } from '../loading/editor-panel-content-types'
 import { getDiffContentSignature } from '../diff/sections/diff-content-signature'
 import { DiffViewer, ImageDiffViewer, MarkdownPreview } from '../editor-lazy-views'
 import { ExternalFileChangeBanner } from '../external-changes/ExternalFileChangeBanner'
@@ -29,7 +29,7 @@ export function EditorDiffFileSurface({
   reloadContent
 }: {
   activeFile: OpenFile
-  diffContent: GitDiffResult | undefined
+  diffContent: DiffContent | undefined
   editBuffer: string | undefined
   resolvedLanguage: string
   sideBySide: boolean
@@ -146,7 +146,8 @@ export function EditorDiffFileSurface({
 
   const diffReloadNonce = activeFile.diffContentReloadNonce ?? 0
   const originalModelKey = `${diffViewStateKey}:original:${getDiffContentSignature(diffContent.originalContent)}`
-  const modifiedModelKey = `${diffViewStateKey}:modified:${getDiffContentSignature(diffContent.modifiedContent)}:${diffReloadNonce}`
+  const modelContent = diffContent.keptModelContent ?? diffContent.modifiedContent
+  const modifiedModelKey = `${diffViewStateKey}:modified:${getDiffContentSignature(modelContent)}:${diffReloadNonce}`
   const diffViewer = (
     <DiffViewer
       // Refresh through modifiedModelKey; keying the widget by content would remount and flash on save.
@@ -158,7 +159,7 @@ export function EditorDiffFileSurface({
       modifiedModelKey={modifiedModelKey}
       originalContent={diffContent.originalContent}
       modifiedContent={modifiedDiffContent}
-      savedContent={diffContent.modifiedContent}
+      savedContent={modelContent}
       largeDiffRenderLimit={diffContent.largeDiffRenderLimit}
       largeDiffSaveContentAvailable={largeDiffSaveContentAvailable}
       language={resolvedLanguage}
@@ -172,11 +173,11 @@ export function EditorDiffFileSurface({
       onSave={isEditable ? (isMarkdown ? markdownDocuments.mdSave : onSave) : undefined}
     />
   )
-  if (activeFile.externalMutation !== 'changed') {
+  if (!isEditable && !externalChangeBanner) {
     return diffViewer
   }
   return (
-    // The parent is not flex; h-full prevents zero-height collapse.
+    // Keep the editor and its change listener mounted as the conflict banner comes and goes.
     <div className="flex h-full min-h-0 flex-col">
       {externalChangeBanner}
       <div className="flex min-h-0 flex-1 flex-col">{diffViewer}</div>
