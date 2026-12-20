@@ -35453,6 +35453,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "Orca bu proje için Git’i Windows üzerinde çalıştırır. Terminaller ve ajanlar {{distro}} içinde çalışmaya devam eder.",
+    "convertedWslWorktrees": "Git for Windows, WSL içindeki Git’in bağladığı bu çalışma alanlarını okuyamıyor: {{paths}}. Windows yollarını kullanmaları için “Onar”ı seçin: projeyle aynı sürücüdekiler WSL terminallerindeki git ile çalışmaya devam eder, başka bir sürücüdekiler ise ardından yalnızca Git for Windows ile çalışır. WSL içindeki Git’in kendi worktree temizliği bunları sonradan kaldırabilir. Ya da birini bir WSL terminalinde git worktree remove ile kaldırın.",
     "checkFailed": "Orca bu projeyi denetleyemedi.",
     "convertFailed": "Orca bu projenin kullandığı Git uygulamasını değiştiremedi.",
     "description": "Bu proje bir Windows sürücüsünde. Burada WSL içindeki Git yavaş çalışır ve Windows’ta yapılan değişiklikleri algılamayabilir. Bunun yerine Git for Windows’u kullanın; terminaller ve ajanlar {{distro}} içinde kalır.",

@@ -29630,6 +29630,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "このプロジェクトでは、Orca は Windows 上で Git を実行します。ターミナルと Agent は引き続き {{distro}} で実行されます。",
+    "convertedWslWorktrees": "これらのワークスペースは WSL の Git でリンクされたため、Git for Windows では読み取れません: {{paths}}。「修復」を選ぶと、Windows のパスを参照するようになります。プロジェクトと同じドライブにあるものは WSL ターミナルの git で引き続き使えますが、別のドライブにあるものはその後 Git for Windows でしか使えません。その後、WSL の Git 自身の worktree のクリーンアップで削除される場合があります。または、WSL ターミナルで git worktree remove を使って削除してください。",
     "checkFailed": "このプロジェクトを確認できませんでした。",
     "convertFailed": "Git を切り替えられませんでした。",
     "description": "このプロジェクトは Windows ドライブ上にあります。ここでは WSL の Git は遅く、Windows で行われた変更を見落とします。代わりに Git for Windows を使用してください。ターミナルと Agent は {{distro}} のままです。",
