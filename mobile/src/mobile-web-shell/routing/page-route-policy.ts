@@ -3,7 +3,10 @@ import { BRIDGE_TERMINAL_KEY_RAIL_GRANT } from '../bridge/native-capabilities/br
 import { BRIDGE_EXTERNAL_NAVIGATION_GRANT } from './cancelled-navigation-target'
 import { BRIDGE_HAPTICS_GRANT } from '../bridge/native-capabilities/bridge-haptics-notify'
 import { BRIDGE_NATIVE_VERB_NAMES } from '../bridge/native-capabilities/bridge-native-verbs'
-import { BRIDGE_ATTACHMENT_FILE_SHARE_GRANT } from '../bridge/protocol/bridge-frame-fields'
+import {
+  BRIDGE_ATTACHMENT_FILE_SHARE_GRANT,
+  BRIDGE_SHELL_GRANTS
+} from '../bridge/protocol/bridge-frame-fields'
 import { BRIDGE_SCREENCAST_BINARY_GRANT } from '../bridge/screencast/bridge-screencast-grant'
 
 export type MobileWebPageRoute = NonNullable<MobileWebBundleManifestRead['routes']>[number]
@@ -214,6 +217,27 @@ export function pageRouteRefusalVerdict(
 }
 
 // Host-area pages navigate all served routes in-page and read their workspace keys, so combine effective grants plus native.storage.read.
+// Keep chat attachment export out of the host-area union so Files/Home pages never inherit it and attachment previews hand off to their own session.
 function hostAreaGrants(entries: readonly MobileWebPageRoute[]): string[] {
-  return [...new Set([...entries.flatMap(effectiveRouteGrants), 'native.storage.read'])]
+  return [
+    ...new Set([
+      ...entries
+        .flatMap(effectiveRouteGrants)
+        .filter((grant) => grant !== BRIDGE_ATTACHMENT_FILE_SHARE_GRANT),
+      'native.storage.read'
+    ])
+  ]
+}
+
+// Restrict chat attachment export to dedicated chat-attachment preview sessions, never host-area or workspace-file previews.
+export function bridgeSessionGrants(
+  route: { params?: Readonly<Record<string, string>> },
+  routeGrants: readonly string[],
+  ownsHostArea: boolean
+): string[] {
+  const scoped =
+    !ownsHostArea && route.params?.source === 'chatAttachment'
+      ? routeGrants
+      : routeGrants.filter((grant) => grant !== BRIDGE_ATTACHMENT_FILE_SHARE_GRANT)
+  return [...BRIDGE_SHELL_GRANTS, ...scoped]
 }

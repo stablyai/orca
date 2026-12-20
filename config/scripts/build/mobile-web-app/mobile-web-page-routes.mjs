@@ -193,7 +193,6 @@ const DECLARED_PAGE_ROUTES = [
       'native.pdf.view',
       'native.document.view',
       'native.file.share',
-      'fileShareAttachment',
       'native.image.act',
       'native.speech.act',
       'native.a11y.announce',

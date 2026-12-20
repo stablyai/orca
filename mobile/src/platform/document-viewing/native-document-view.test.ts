@@ -118,9 +118,12 @@ import {
   BRIDGE_SHELL_GRANTS
 } from '../../mobile-web-shell/bridge/protocol/bridge-frame-fields'
 import {
+  bridgeSessionGrants,
   grantsForRoute,
-  MOBILE_WEB_SHELL_GRANTS
+  MOBILE_WEB_SHELL_GRANTS,
+  routeViewOf
 } from '../../mobile-web-shell/routing/page-route-policy'
+import { servedHere } from '../../navigation/route-handoff.web'
 import { createNativeFileSharer } from '../file-sharing/native-file-share'
 import { downloadMobileFileMedia } from '../../files/media/mobile-file-media-download'
 import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
@@ -460,7 +463,7 @@ it('stages the exact ZIP bytes under the attachment basename for the native shar
   expect(Buffer.concat(fsState.files.get(uri) ?? []).equals(zip)).toBe(true)
 })
 
-it('separates route authorization from shell compatibility for chat ZIP attachment sharing', () => {
+it('separates route authorization from shell compatibility across host-area navigation and preview contexts', () => {
   const zipAttachment =
     '/profile/agent-session-attachments/12345678-1234-1234-1234-123456789abc/release notes.zip'
   // Shell compatibility is per-route via MOBILE_WEB_SHELL_GRANTS, never globally granted to every page.
@@ -468,6 +471,12 @@ it('separates route authorization from shell compatibility for chat ZIP attachme
   expect(MOBILE_WEB_SHELL_GRANTS).toContain(BRIDGE_ATTACHMENT_FILE_SHARE_GRANT)
 
   const routes = [
+    {
+      pathname: '/h/[hostId]',
+      grants: ['navigate'],
+      canOwnHostArea: true as const,
+      canOwnHostAreaAcrossLayouts: true as const
+    },
     {
       pathname: '/h/[hostId]/files/[worktreeId]',
       grants: ['navigate'],
@@ -481,15 +490,53 @@ it('separates route authorization from shell compatibility for chat ZIP attachme
     {
       pathname: '/h/[hostId]/session/[worktreeId]',
       grants: ['navigate'],
-      optionalGrants: ['native.file.share', BRIDGE_ATTACHMENT_FILE_SHARE_GRANT]
+      optionalGrants: ['native.file.share']
     }
   ]
 
-  // A Files-only route on a current shell retains workspace sharing but cannot invoke chat ZIP export.
-  const filesOnlyGranted = [
-    ...BRIDGE_SHELL_GRANTS,
-    ...grantsForRoute(routes, '/h/host-1/files/wt-1')
-  ]
+  // Host-root documents keep Home Chat and Files in-document without widening them to chat ZIP export,
+  // and hand off attachment previews to their dedicated route session.
+  const hostArea = routeViewOf(routes, '/h/host-1', true)
+  expect(hostArea.ownsHostArea).toBe(true)
+  expect(hostArea.routeGrants).toContain('native.file.share')
+  expect(hostArea.routeGrants).not.toContain(BRIDGE_ATTACHMENT_FILE_SHARE_GRANT)
+  const hostAreaGranted = bridgeSessionGrants({ params: undefined }, hostArea.routeGrants, true)
+  const fakeHostAreaClient = {
+    getShellSession: () => ({
+      pageRoutes: hostArea.pageRoutes,
+      pageRouteGrants: hostArea.pageRouteGrants,
+      grants: { native: hostAreaGranted }
+    })
+  } as unknown as Parameters<typeof servedHere>[0]
+  expect(servedHere(fakeHostAreaClient, '/h/host-1/session/wt-1')).toBe(true)
+  expect(servedHere(fakeHostAreaClient, '/h/host-1/files/wt-1')).toBe(true)
+  expect(
+    servedHere(
+      fakeHostAreaClient,
+      `/h/host-1/files/preview/wt-1?source=chatAttachment&absolutePath=${encodeURIComponent(zipAttachment)}`
+    )
+  ).toBe(false)
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: hostAreaGranted,
+      params: { action: 'open', worktreeId: 'wt-1', relativePath: 'release notes.zip' }
+    })
+  ).toMatchObject({ ok: true, verb: 'native.file.share' })
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: hostAreaGranted,
+      params: { action: 'open', attachmentPath: zipAttachment }
+    })
+  ).toMatchObject({ ok: false, refusal: 'ungranted' })
+
+  // A standalone Files-only route retains workspace sharing and cannot invoke chat ZIP export.
+  const filesOnlyGranted = bridgeSessionGrants(
+    { params: undefined },
+    grantsForRoute(routes, '/h/host-1/files/wt-1'),
+    false
+  )
   expect(
     readBridgeNativeVerbCall({
       method: 'native.file.share',
@@ -521,27 +568,50 @@ it('separates route authorization from shell compatibility for chat ZIP attachme
     })
   ).toMatchObject({ ok: false, refusal: 'ungranted' })
 
-  // Authorized Home Chat and attachment-preview routes on a current shell allow stored ZIP attachments only.
-  for (const pathname of ['/h/host-1/session/wt-1', '/h/host-1/files/preview/wt-1']) {
-    const granted = [...BRIDGE_SHELL_GRANTS, ...grantsForRoute(routes, pathname)]
+  // A dedicated preview route grants attachment export only for chatAttachment opens, not worktree previews.
+  const previewView = routeViewOf(routes, '/h/host-1/files/preview/wt-1', false)
+  const worktreePreviewGranted = bridgeSessionGrants(
+    { params: { source: 'worktree', relativePath: 'release notes.zip' } },
+    previewView.routeGrants,
+    previewView.ownsHostArea
+  )
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: worktreePreviewGranted,
+      params: { action: 'open', worktreeId: 'wt-1', relativePath: 'release notes.zip' }
+    })
+  ).toMatchObject({ ok: true, verb: 'native.file.share' })
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: worktreePreviewGranted,
+      params: { action: 'open', attachmentPath: zipAttachment }
+    })
+  ).toMatchObject({ ok: false, refusal: 'ungranted' })
+
+  const chatAttachmentPreviewGranted = bridgeSessionGrants(
+    { params: { source: 'chatAttachment', absolutePath: zipAttachment } },
+    previewView.routeGrants,
+    previewView.ownsHostArea
+  )
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: chatAttachmentPreviewGranted,
+      params: { action: 'open', attachmentPath: zipAttachment }
+    })
+  ).toMatchObject({ ok: true, verb: 'native.file.share' })
+  for (const badPath of [
+    '/profile/agent-session-attachments/12345678-1234-1234-1234-123456789abc/notes.txt',
+    '/tmp/release notes.zip'
+  ]) {
     expect(
       readBridgeNativeVerbCall({
         method: 'native.file.share',
-        granted,
-        params: { action: 'open', attachmentPath: zipAttachment }
+        granted: chatAttachmentPreviewGranted,
+        params: { action: 'open', attachmentPath: badPath }
       })
-    ).toMatchObject({ ok: true, verb: 'native.file.share' })
-    for (const badPath of [
-      '/profile/agent-session-attachments/12345678-1234-1234-1234-123456789abc/notes.txt',
-      '/tmp/release notes.zip'
-    ]) {
-      expect(
-        readBridgeNativeVerbCall({
-          method: 'native.file.share',
-          granted,
-          params: { action: 'open', attachmentPath: badPath }
-        })
-      ).toMatchObject({ ok: false, refusal: 'invalid-params' })
-    }
+    ).toMatchObject({ ok: false, refusal: 'invalid-params' })
   }
 })

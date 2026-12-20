@@ -48,7 +48,7 @@ test('every declared page route, grants included, passes the manifest contract',
   }
 })
 
-test('chat ZIP attachment sharing is scoped to session and preview routes, not the Files-only route', () => {
+test('chat ZIP attachment sharing is scoped to the preview route, not Files or session routes', () => {
   const byPath = new Map(MOBILE_WEB_PAGE_ROUTES.map((route) => [route.pathname, route]))
   expect(byPath.get('/h/[hostId]/files/[worktreeId]')?.optionalGrants).toContain(
     'native.file.share'
@@ -56,10 +56,13 @@ test('chat ZIP attachment sharing is scoped to session and preview routes, not t
   expect(byPath.get('/h/[hostId]/files/[worktreeId]')?.optionalGrants).not.toContain(
     'fileShareAttachment'
   )
-  expect(byPath.get('/h/[hostId]/files/preview/[worktreeId]')?.optionalGrants).toContain(
+  expect(byPath.get('/h/[hostId]/session/[worktreeId]')?.optionalGrants).toContain(
+    'native.file.share'
+  )
+  expect(byPath.get('/h/[hostId]/session/[worktreeId]')?.optionalGrants).not.toContain(
     'fileShareAttachment'
   )
-  expect(byPath.get('/h/[hostId]/session/[worktreeId]')?.optionalGrants).toContain(
+  expect(byPath.get('/h/[hostId]/files/preview/[worktreeId]')?.optionalGrants).toContain(
     'fileShareAttachment'
   )
 })
