@@ -211,10 +211,13 @@ export function endsWithPlusKey(binding: string): boolean {
 
 function parseKeybindingUncached(binding: string): ParsedKeybinding | null {
   // Empty segments are ignored so hand-edited typos like `Mod++K` still load.
-  const rawParts = binding
-    .split('+')
-    .map((part) => part.trim())
-    .filter(Boolean)
+  const rawParts: string[] = []
+  for (const part of binding.split('+')) {
+    const token = part.trim()
+    if (token) {
+      rawParts.push(token)
+    }
+  }
 
   if (rawParts.some((part) => part.toLowerCase() === 'doubletap')) {
     return parseDoubleTapKeybinding(rawParts)
