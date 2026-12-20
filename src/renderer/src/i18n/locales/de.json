@@ -25529,6 +25529,9 @@
           "hostUnreachable": "Orca konnte nicht bestätigen, dass der Host dieses Chats Namen speichern kann. Versuche es erneut, sobald er verbunden ist.",
           "windowOnly": "Nur in diesem Fenster umbenannt",
           "windowOnlyUnavailable": "Das Speichern von Chat-Namen ist auf diesem Host nicht verfügbar oder die Orca-Versionen sind inkompatibel, daher behalten andere Fenster und Geräte den alten Namen."
+        },
+        "chatTab": {
+          "newChat": "Neuer Chat"
         }
       }
     },

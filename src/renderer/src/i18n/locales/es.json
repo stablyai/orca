@@ -24750,6 +24750,9 @@
           "hostUnreachable": "Orca no pudo confirmar si el host de este chat puede guardar nombres. Inténtalo de nuevo cuando esté conectado.",
           "windowOnly": "Renombrado solo en esta ventana",
           "windowOnlyUnavailable": "Guardar nombres de chat no está disponible en este host o las versiones de Orca son incompatibles, por lo que otras ventanas y dispositivos conservan el nombre anterior."
+        },
+        "chatTab": {
+          "newChat": "Nuevo chat"
         }
       }
     },

@@ -25532,6 +25532,9 @@
           "hostUnreachable": "Orca, bu sohbetin ana makinesinin adları kaydedebildiğini doğrulayamadı. Bağlantı kurulduğunda yeniden deneyin.",
           "windowOnly": "Yalnızca bu pencerede yeniden adlandırıldı",
           "windowOnlyUnavailable": "Bu ana makinede sohbet adları kaydedilemiyor veya Orca sürümleri uyumsuz; bu nedenle diğer pencereler ve cihazlar eski adı korur."
+        },
+        "chatTab": {
+          "newChat": "Yeni sohbet"
         }
       }
     },
