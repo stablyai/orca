@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
@@ -92,7 +92,16 @@ export function checkBunAotPolicyFiles(repoRoot, diffBase) {
   for (const channel of BUN_AOT_POLICY_CHANNELS) {
     const relPath = `config/bun-aot-policy/${channel}.json`
     const fullPath = join(repoRoot, relPath)
-    const candidateRaw = existsSync(fullPath) ? readFileSync(fullPath, 'utf8') : null
+    let stats = null
+    try {
+      stats = lstatSync(fullPath)
+    } catch {
+      stats = null
+    }
+    if (stats && !stats.isFile()) {
+      throw new Error(`${relPath} must be a regular file (symlinks are not permitted).`)
+    }
+    const candidateRaw = stats ? readFileSync(fullPath, 'utf8') : null
     const baseRaw = diffBase ? readBaseFileAtRef(repoRoot, diffBase, relPath) : null
     validateBunAotPolicyChange({ channel, baseRaw, candidateRaw })
   }
