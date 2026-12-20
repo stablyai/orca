@@ -52,7 +52,7 @@ function canContinueFromHiddenTail(
     queuedByTerminal.has(terminal) ||
     terminal.cols !== tail.cols ||
     terminal.rows !== tail.rows ||
-    !session.streamPosition.continuesExactlyAt(ptyId, tail.startSeq)
+    !session.streamPosition.followsWithoutGap(ptyId, tail.startSeq)
   ) {
     return false
   }
@@ -76,17 +76,29 @@ export function replayHiddenOutputTail(
   if (!canContinueFromHiddenTail(session, ptyId, tail)) {
     return false
   }
+  // The withheld live deliveries, admitted as they would have been: a stream's first bytes ground xterm first.
+  const data =
+    tail.data &&
+    session.streamPosition.admit(ptyId, tail.data, {
+      startSeq: tail.startSeq,
+      endSeq: tail.endSeq,
+      startsAtGround: true,
+      boundaryUnknown: false
+    })
+  if (data === null) {
+    return false
+  }
   const terminal = session.pane.terminal
   // The transport never saw these bytes, so its cross-chunk carry cannot span them.
   session.transport.resetCrossChunkParserState?.()
-  if (tail.data) {
+  if (data) {
     session.hasReceivedPtyOutput = true
     session.kittyKeyboardModes.scan(tail.data)
     observeTerminalBracketedPasteModeOutput(terminal, tail.data)
-    // Why the replay guard: main already answered the tail's queries at ingestion.
-    session.writeReplayData(tail.data)
+    // Why the replay guard: main already answered the tail's queries at ingestion. xterm holds the write's parse
+    // callback until async APC handlers settle, so Kitty image replies are suppressed too.
+    session.writeReplayData(data)
     recordTerminalOutput(terminal)
-    session.streamPosition.anchor(ptyId, tail.endSeq)
     session.recordRendererOrderedSeq({ seq: tail.endSeq })
     // Advance the continuity point so the next live chunk is not misread as following a gap.
     if (

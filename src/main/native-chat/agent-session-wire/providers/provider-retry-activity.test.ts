@@ -29,6 +29,7 @@ import { createCodexJournalTranslator } from '../../../codex/structured/journal/
 import type { StructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 import {
   claudeProviderFrameActivity,
+  codexProviderFrameActivity,
   createCodexProviderActivityReader
 } from './provider-frame-activity'
 
@@ -55,8 +56,105 @@ function createRecordingSink(): {
   return { sink, activities, written }
 }
 
+const CODEX_CAPACITY_DETAILS = 'Selected model is at capacity. Please try a different model.'
+const CODEX_STREAM_DROP = 'stream disconnected before completion:'
+
+function codexRetryOf(
+  additionalDetails: string,
+  codexErrorInfo: unknown = { responseStreamDisconnected: { httpStatusCode: null } }
+) {
+  return codexProviderFrameActivity('error', {
+    error: { message: 'Reconnecting... 1/5', codexErrorInfo, additionalDetails },
+    willRetry: true
+  })?.retry
+}
+
+function claudeRetryOf(error: string) {
+  return claudeProviderFrameActivity('message:system:api_retry', {
+    type: 'system',
+    subtype: 'api_retry',
+    attempt: 1,
+    max_retries: 10,
+    retry_delay_ms: 1_000,
+    error_status: null,
+    error
+  })?.retry
+}
+
 describe('provider retry activity mapping and clearing', () => {
-  it('maps Codex 429, 5xx, and dropped-connection retries, parses only Reconnecting n/m, and clears on next non-retry frame', () => {
+  it.each([
+    [
+      'Codex ServerOverloaded wrapped as a stream disconnect',
+      codexRetryOf(CODEX_CAPACITY_DETAILS),
+      { kind: 'server_error' }
+    ],
+    [
+      'Codex InternalServerError wrapped as a stream disconnect',
+      codexRetryOf('We’re currently experiencing high demand, which may cause temporary errors.'),
+      { kind: 'server_error' }
+    ],
+    [
+      'Codex 0.136-0.153 InternalServerError with a straight apostrophe',
+      codexRetryOf("We're currently experiencing high demand, which may cause temporary errors."),
+      { kind: 'server_error' }
+    ],
+    [
+      'Codex PolicyCapacityUnavailable wrapped as a stream disconnect',
+      codexRetryOf('Policy-restricted capacity is unavailable. Please try again later.'),
+      { kind: 'server_error' }
+    ],
+    [
+      'Codex bare serverOverloaded',
+      codexRetryOf(CODEX_CAPACITY_DETAILS, 'serverOverloaded'),
+      { kind: 'server_error' }
+    ],
+    [
+      'Codex Connection failed',
+      codexRetryOf(
+        'Connection failed: error sending request for url (https://api.openai.com/v1/responses)'
+      ),
+      { kind: 'connection_error' }
+    ],
+    [
+      'Codex response.failed server_error wrapped as a stream disconnect',
+      codexRetryOf(
+        `${CODEX_STREAM_DROP} An error occurred while processing your request. You can retry your request, or contact us through our help center at help.openai.com if the error persists.`
+      ),
+      { kind: 'temporary_error' }
+    ],
+    [
+      'Codex server-sent websocket close',
+      codexRetryOf(`${CODEX_STREAM_DROP} websocket closed by server before response.completed`),
+      { kind: 'temporary_error' }
+    ],
+    [
+      'Codex HTTP 502',
+      codexRetryOf('unexpected status 502 Bad Gateway: upstream connect error', {
+        responseStreamDisconnected: { httpStatusCode: 502 }
+      }),
+      { kind: 'temporary_error', httpStatus: 502 }
+    ],
+    ['Claude no-status unknown', claudeRetryOf('unknown'), { kind: 'connection_error' }],
+    ['Claude no-status server_error', claudeRetryOf('server_error'), { kind: 'connection_error' }],
+    ['Claude no-status overloaded', claudeRetryOf('overloaded'), { kind: 'server_error' }],
+    ['Claude no-status rate_limit', claudeRetryOf('rate_limit'), { kind: 'rate_limited' }]
+  ])('classifies %s and keeps status only for temporary errors', (_label, retry, expected) => {
+    expect({ kind: retry?.kind, httpStatus: retry?.httpStatus }).toEqual(expected)
+  })
+
+  it.each([
+    'stream closed before response.completed',
+    'idle timeout waiting for SSE',
+    'idle timeout waiting for websocket',
+    'idle timeout sending websocket request',
+    'websocket closed',
+    'IO error: Connection reset by peer (os error 54)',
+    'Transport error: network error: error decoding response body'
+  ])('classifies the Codex transport drop "%s" as a connection error', (drop) => {
+    expect(codexRetryOf(`${CODEX_STREAM_DROP} ${drop}`)?.kind).toBe('connection_error')
+  })
+
+  it('maps Codex 429, 5xx, and stream-disconnect retries, parses only Reconnecting n/m, and clears on next non-retry frame', () => {
     const read = createCodexProviderActivityReader()
 
     const rateLimit = read(
@@ -109,7 +207,7 @@ describe('provider retry activity mapping and clearing', () => {
       }
     })
 
-    const droppedWithoutAttempts = read(
+    const transportWithoutAttempts = read(
       'error',
       {
         error: {
@@ -124,10 +222,10 @@ describe('provider retry activity mapping and clearing', () => {
       },
       BASE_TIME + 2_000
     )
-    expect(droppedWithoutAttempts).toEqual({
-      text: 'Server busy · retrying',
+    expect(transportWithoutAttempts).toEqual({
+      text: 'Temporary error · retrying',
       retry: {
-        kind: 'server_error',
+        kind: 'temporary_error',
         rawMessage: 'stream disconnected before completion: Transport error'
       }
     })

@@ -7,7 +7,7 @@ import {
   initializeJournalDomainDatabase,
   openJournalDomainDatabase
 } from './database/journal-domain-database'
-import { JOURNAL_ENDED_TURN_COUNTS_SCHEMA } from './database/journal-ended-turn-counts'
+import { installJournalEndedTurnCounts } from './database/journal-ended-turn-counts'
 import { journalDatabasePath, journalDomainDatabasePath } from './database/journal-host-database'
 import {
   JournalLegacyCustody,
@@ -41,7 +41,8 @@ export type JournalSqlWorkerWriteResult = {
 export async function openJournalSqlWorkerDatabase(
   filename: string,
   stateDirectory: string,
-  measureWriteVolume?: boolean
+  measureWriteVolume?: boolean,
+  initialized = false
 ): Promise<{
   db: Database.Database
   readOnly: boolean
@@ -55,7 +56,7 @@ export async function openJournalSqlWorkerDatabase(
     filename === journalDomainDatabasePath(stateDirectory)
       ? observeJournalLegacyCustody(sourcePath)
       : undefined
-  if (beforeInitialization) {
+  if (beforeInitialization && !initialized) {
     await initializeJournalDomainDatabase(stateDirectory)
   }
   const opened = openJournalDomainDatabase(filename, measureWriteVolume)
@@ -69,7 +70,7 @@ export async function openJournalSqlWorkerDatabase(
     // Keep hot B-tree index pages warm on the single writer; idleShrinkTimer trims via shrink_memory.
     db.pragma('cache_size = -16384')
     db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
-    runJournalTransaction(db, (writer) => writer.exec(JOURNAL_ENDED_TURN_COUNTS_SCHEMA))
+    runJournalTransaction(db, (writer) => installJournalEndedTurnCounts(writer))
   }
   return { db, readOnly, destinationMain, legacyCustody }
 }

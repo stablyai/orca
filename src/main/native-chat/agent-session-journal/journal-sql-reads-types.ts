@@ -1,3 +1,7 @@
+import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
+import type { CodexHistoryRead } from './journal-domain-codex-history'
+import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
+import type { readJournalDomainPiHistory } from './journal-domain-pi-history'
 import type { NativeChatTaskList } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import type { JournalTurnAttribution } from './journal-domain-turn-attribution'
 import type { JournalRequestFailureRead, JournalRequestMark } from './journal-request-failure'
@@ -18,6 +22,7 @@ import type {
   JournalAcpHistoryRow
 } from './journal-domain-acp-history'
 import type { BotMemorySources } from '../../../shared/bots/bot-memory-source'
+import type { JournalBotAsk } from '../../../shared/bots/bot-ask-row'
 import type { AgentSessionForkedFrom } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentJournalSnapshot,
@@ -53,6 +58,8 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   automationRun(messageId: string, inputIds: readonly string[]): Promise<AgentJournalSnapshot>
   /** Where a bot chat's person messages after `after` came from (all when null), never the rows. */
   botMemorySources(after: number | null): Promise<BotMemorySources>
+  /** The chat's newest `limit` asks, newest first. */
+  botAsks(limit: number): Promise<JournalBotAsk[]>
   /** Automation-result notes since the last clear, with the sends that read them. */
   automationResultNotes(): Promise<AgentJournalSnapshot>
   /** The rows and sends that place these anchors' turns, never the whole conversation. */
@@ -62,6 +69,11 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   ): Promise<JournalOperationWindow>
   /** Whom a turn acts for, by index over the turn's own rows (never the chat's send history). */
   turnAttribution(turnId: string, through: number): Promise<JournalTurnAttribution>
+  /** Whether a turn's opener or a steered send answered `conversation`, stopping on the first match. */
+  turnAnswersConversation(
+    turnId: string,
+    conversation: { source: string; externalId: string }
+  ): Promise<boolean>
   promptItem(end: 'first' | 'last'): Promise<AgentJournalRenderItem | null>
   /** The plan last written in the turn of the chat's newest tool call, or null. */
   latestTaskList(): Promise<NativeChatTaskList | null>
@@ -69,6 +81,9 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     runId: string
   ): Promise<{ items: AgentJournalRenderItem[]; sent: AgentJournalRenderItem[] }>
   turnRanSince(openedAt: number | null): Promise<boolean>
+  /** When the agent was handed (else submitted) its newest accepted send admitted as a person's;
+   *  null when none. */
+  latestPersonAcceptedAt(): Promise<number | null>
   /** How many of the chat's turns have ended, each once. */
   endedTurnCount(): Promise<number>
   sendFingerprints(): Promise<{ clientMessageId: string; fingerprint: string }[]>
@@ -76,6 +91,12 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   /** The newest accepted send whose provider id or opener row is this row. */
   acceptedSendOfRow(itemId: string | null): Promise<AgentJournalSubmission | null>
   historySourceItems(clientMessageIds: readonly string[]): Promise<AgentJournalRenderItem[]>
+  codexHistory(read: CodexHistoryRead, signal: AbortSignal): Promise<CodexHistoryJournalView>
+  piHistory(
+    lineage: ReadonlySet<string>,
+    signal?: AbortSignal
+  ): Promise<ReturnType<typeof readJournalDomainPiHistory>>
+  claudeHistoryHead(sessionId: string, signal: AbortSignal): Promise<ClaudeHistoryHead>
   /** One page of ACP catch-up's turn facts, never saved bodies. */
   acpHistory(read: Omit<JournalAcpHistoryRead, 'kind'>): Promise<JournalAcpHistory>
   /** Position and placement of the named visible rows. */

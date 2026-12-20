@@ -1,5 +1,4 @@
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { collectPersistedTerminalLeafIds } from '../../terminal/surface/mobile-session-layout-projection'
 import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
 
@@ -14,15 +13,23 @@ export function storedPaneBindingIn(
   }
   const layout = session?.terminalLayoutsByTabId?.[tabId]
   // A pane closed out of a split is gone though its sibling keeps the tab.
-  if (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    layout?.root &&
-    !collectPersistedTerminalLeafIds(layout).includes(leafId)
-  ) {
+  if (layout?.root && !collectPersistedTerminalLeafIds(layout).includes(leafId)) {
     return null
   }
   // Why: a tab saved with no layout is one pane, the one the projection lists for it.
   return layout ? layout.ptyIdsByLeafId?.[leafId] : (row.ptyId ?? undefined)
+}
+
+/** Resolves the tab's holding partition first (matching layout apply), falling back to the workspace session. */
+export function storedPaneBindingForTab(
+  pane: RestoredPane,
+  hostIdsForTab: (worktreeId: string, tabId: string) => readonly string[],
+  sessionForHost: (hostId: string) => WorkspaceSessionState | null | undefined,
+  sessionForWorktree: (worktreeId: string) => WorkspaceSessionState | null | undefined
+): string | null | undefined {
+  const hostId = hostIdsForTab(pane.worktreeId, pane.tabId)[0]
+  const session = (hostId ? sessionForHost(hostId) : null) ?? sessionForWorktree(pane.worktreeId)
+  return storedPaneBindingIn(session, pane)
 }
 
 /** The pane keeps a sleep or resume record: it resumes from that, whatever its last terminal did. */

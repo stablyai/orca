@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { hostCopyCodeText } from '@/lib/host-copy/host-copy-text'
 import {
   HOST_ACCOUNT_SIGN_IN_FAILURE_COPY as FAILURE_EN,
   type HostAccountSignInFailureCode,
@@ -23,6 +24,8 @@ export function hostAccountSignInFailureText(
     return FAILURE_COPY[status.errorCode]()
   }
   return (
-    status.error ?? translate('accounts.hostSignIn.errors.failed', 'Sign-in failed. Try again.')
+    hostCopyCodeText(status.errorCode) ??
+    status.error ??
+    translate('accounts.hostSignIn.errors.failed', 'Sign-in failed. Try again.')
   )
 }

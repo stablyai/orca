@@ -62,6 +62,12 @@ function blockedRecordLine(record: WslWorktreeRepairBlockedRecord, t: Translate)
   switch (record.reason) {
     case 'missing':
       return t('wslMove.repair.blockedMissing', '{{path}} (its folder is gone)', record)
+    case 'unreadable':
+      return t(
+        'wslMove.repair.blockedUnreadable',
+        '{{path}} (Orca can’t access its folder)',
+        record
+      )
     case 'out-of-reach':
       return t('wslMove.repair.blockedOutOfReach', '{{path}} (this Git can’t reach it)', record)
     case 'other-repo':

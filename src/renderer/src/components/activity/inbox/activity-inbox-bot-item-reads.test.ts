@@ -36,7 +36,9 @@ vi.mock('@/store', () => ({
 }))
 vi.mock('@/lib/bot-items-seen', () => ({
   markBotItemsSeen: (_bot: unknown, upTo: string) => fake.seenSent.push(upTo),
-  readBotItemsSeen: () => fake.botSeen
+  readBotItemsSeen: () => fake.botSeen,
+  readBotItemsCleared: () => 0,
+  resendBotItemsCleared: () => {}
 }))
 vi.mock('@/lib/bot-item-mark-host-sync', () => ({
   queueBotItemMarkPrunes: (
@@ -49,8 +51,8 @@ vi.mock('@/lib/bot-item-mark-host-sync', () => ({
   }
 }))
 vi.mock('@/components/bots/bot-host-capability', () => ({ botHostTakes: () => fake.canPrune }))
-vi.mock('@/components/bots/items/use-bot-items', () => ({
-  isBotItemsReadCurrent: () => fake.liveCurrent
+vi.mock('./use-bot-needs-you-items', () => ({
+  isBotNeedsYouItemsReadCurrent: () => fake.liveCurrent
 }))
 vi.mock('./activity-inbox', () => ({ isBotDroppedByLiveHost: () => false }))
 
