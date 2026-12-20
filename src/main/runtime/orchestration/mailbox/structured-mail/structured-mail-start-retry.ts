@@ -1,3 +1,4 @@
+import type { StructuredMailPasses } from '../structured-pointer/structured-mail-passes'
 import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
@@ -27,7 +28,7 @@ type MailboxRetryState = {
 /** Schedules bounded retries when a chat transiently fails to start or admit structured mail. */
 export class StructuredMailStartRetry {
   private readonly states = new Map<string, MailboxRetryState>()
-  private readonly timers = new Map<string, () => void>()
+  private readonly timers = new Map<string, { cancel: () => void; arrival: boolean }>()
   /** Sessions whose agent came up with no final hold yet to release: the next one recorded is released once. */
   private readonly readySessions = new Map<string, number>()
   /** Mailboxes each session held as final, so a status edge visits only its own. */
@@ -38,7 +39,8 @@ export class StructuredMailStartRetry {
     private readonly recheck: (mailboxHandle: string) => void,
     delaysMs: readonly number[] = DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS,
     private readonly host?: Pick<StructuredMailboxPointerHost, 'mailHeld' | 'agentReady'>,
-    private readonly getDb?: MailDatabaseOwner
+    private readonly getDb?: MailDatabaseOwner,
+    private readonly passes?: Pick<StructuredMailPasses, 'hasArrival' | 'noteArrival'>
   ) {
     this.delays = delaysMs
   }
@@ -122,6 +124,11 @@ export class StructuredMailStartRetry {
     state.mode = 'refused'
     this.armTimer(mailboxHandle, state.deadline, now)
     return true
+  }
+
+  /** A transient refusal can move a new message from a pass to a timer and back. */
+  hasArrival(mailbox: string): boolean {
+    return this.passes?.hasArrival(mailbox) === true || this.timers.get(mailbox)?.arrival === true
   }
 
   /** Clear pending retry deadline once a fresh send is admitted, preserving non-zero attempt budget until acceptance. */
@@ -309,23 +316,27 @@ export class StructuredMailStartRetry {
   }
 
   private clearTimer(mailboxHandle: string): void {
-    this.timers.get(mailboxHandle)?.()
+    this.timers.get(mailboxHandle)?.cancel()
     this.timers.delete(mailboxHandle)
   }
 
   private armTimer(mailboxHandle: string, deadline: number, now = Date.now()): void {
+    const arrival = this.hasArrival(mailboxHandle)
     this.clearTimer(mailboxHandle)
     const cancel = scheduleMailRecheck(
       Math.max(0, deadline - now),
       () => {
         this.timers.delete(mailboxHandle)
         this.recheck(mailboxHandle)
+        if (arrival) {
+          this.passes?.noteArrival(mailboxHandle)
+        }
       },
       () => this.forget(mailboxHandle),
       this.getDb
     )
     if (cancel) {
-      this.timers.set(mailboxHandle, cancel)
+      this.timers.set(mailboxHandle, { cancel, arrival })
     } else {
       this.forget(mailboxHandle)
     }

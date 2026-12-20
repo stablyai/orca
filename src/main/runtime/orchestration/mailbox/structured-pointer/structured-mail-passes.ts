@@ -6,7 +6,7 @@ export class StructuredMailPasses {
   private readonly inFlight = new Set<string>()
   private readonly arrivals = new Set<string>()
   private readonly idle = new Map<string, PromiseWithResolvers<void>>()
-  private readonly escalationTails = new Map<string, Promise<unknown>>()
+  private readonly tails = new Map<string, Promise<unknown>>()
   private readonly rerun = new Map<
     string,
     {
@@ -41,20 +41,20 @@ export class StructuredMailPasses {
     return idle.promise
   }
 
-  /** A failed escalation waits behind current work without polling its mailbox. */
+  /** Escalations and startup recovery wait behind current work without polling the mailbox. */
   afterPass = async <T>(mailbox: string, run: () => Promise<T>): Promise<T> => {
-    const previous = this.escalationTails.get(mailbox)
+    const previous = this.tails.get(mailbox)
     const pending = (async () => {
       await previous?.catch(() => {})
       await this.whenIdle(mailbox)
       return run()
     })()
-    this.escalationTails.set(mailbox, pending)
+    this.tails.set(mailbox, pending)
     try {
       return await pending
     } finally {
-      if (this.escalationTails.get(mailbox) === pending) {
-        this.escalationTails.delete(mailbox)
+      if (this.tails.get(mailbox) === pending) {
+        this.tails.delete(mailbox)
       }
     }
   }

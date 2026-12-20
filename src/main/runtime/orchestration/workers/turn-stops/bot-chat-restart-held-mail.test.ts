@@ -21,7 +21,8 @@ import {
 import {
   allowBotChatRestartWake,
   offerMailToAnyAgent,
-  offerRestoredMailOnlyToRunningAgent
+  offerRestoredMailOnlyToRunningAgent,
+  restoredMailNeedsRunningAgent
 } from '../../mailbox/structured-pointer/restored-mail-admission'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import { createStructuredMailboxPointerHost } from '../../mailbox/structured-pointer/structured-mailbox-pointer-host'
@@ -327,4 +328,5 @@ it('keeps a new reply deliverable when startup recovery joins its pass', async (
   await Promise.resolve()
   await mailbox.deliverRestoredForHandle(MAILBOX)
   expect(db.getMessageById(reply.id)?.read).toBe(1)
+  expect(restoredMailNeedsRunningAgent(MAILBOX)).toBe(true)
 })

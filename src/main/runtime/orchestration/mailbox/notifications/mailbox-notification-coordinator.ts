@@ -1,3 +1,4 @@
+import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
 import { structuredMailboxCustody } from '../routing/structured-session-mail-target'
@@ -56,11 +57,23 @@ export class OrchestrationMailboxNotificationCoordinator<
   /** Mail restored across a restart, offered only to a chat whose agent already runs. */
   deliverRestoredForHandle(handle: string): Promise<void> {
     const delivery = this.deps.structuredPointerDelivery
-    // Startup recovery may join a new message's pass while its chat is still opening.
-    if (!delivery?.hasArrival(handle)) {
+    const restore = () => {
       offerRestoredMailOnlyToRunningAgent(handle)
+      return delivery?.deliverRestoredForHandle(handle) ?? Promise.resolve()
     }
-    return delivery?.deliverRestoredForHandle(handle) ?? Promise.resolve()
+    if (!delivery?.hasArrival(handle)) {
+      return restore()
+    }
+    // Recovery must neither interrupt a new message nor inherit its permission to start the chat.
+    const db = this.deps.getDb()
+    return delivery.afterPass(handle, async () => {
+      if (!db || db.isClosed || db !== this.deps.getDb() || isHostShuttingDown()) {
+        return
+      }
+      if (!delivery.hasArrival(handle)) {
+        await restore()
+      }
+    })
   }
 
   deliverForTerminal(

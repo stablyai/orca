@@ -53,11 +53,11 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   })
   readonly afterPass = this.passes.afterPass
   readonly noteArrival = this.passes.noteArrival
-  readonly hasArrival = this.passes.hasArrival
+  readonly hasArrival = (mailbox: string): boolean => this.startRetry.hasArrival(mailbox)
   private readonly hold = new StructuredMailWorkingHold(() => this.admission, this.parking)
 
   constructor(private readonly deps: StructuredPointerDeliveryDependencies<TWaiter>) {
-    const { getDb, resolveStructuredTarget: resolve, host, startRetryDelaysMs } = deps
+    const { getDb, resolveStructuredTarget: resolve, host, startRetryDelaysMs: delays } = deps
     this.authority = new mailCustody.StructuredMailAuthority({ ...deps, resolve })
     const recheck = (mailboxHandle: string) => {
       this.settledState.invalidate(mailboxHandle)
@@ -65,7 +65,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       return 'park' as const
     }
     this.overdue = new StructuredMailOverdue(recheck, getDb)
-    this.startRetry = new StructuredMailStartRetry(recheck, startRetryDelaysMs, host, getDb)
+    this.startRetry = new StructuredMailStartRetry(recheck, delays, host, getDb, this.passes)
     this.admission = {
       deps,
       authority: this.authority,
