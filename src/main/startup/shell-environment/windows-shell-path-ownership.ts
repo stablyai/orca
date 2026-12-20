@@ -40,8 +40,12 @@ function externalAdditions(application: AppliedWindowsPath, currentValue: string
   if (currentValue === application.appliedValue) {
     return []
   }
-  // Forced Windows preflight may append newly installed registry paths after hydration.
-  const appliedKeys = new Set(splitPath(application.appliedValue).map(windowsPathSegmentKey))
+  // Registry refresh can restore baseline entries omitted by the launch cap.
+  const appliedKeys = new Set(
+    [...splitPath(application.appliedValue), ...splitPath(application.baselineValue)].map(
+      windowsPathSegmentKey
+    )
+  )
   return splitPath(currentValue).filter(
     (segment) => !appliedKeys.has(windowsPathSegmentKey(segment))
   )

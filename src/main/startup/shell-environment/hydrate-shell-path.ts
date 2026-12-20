@@ -9,6 +9,7 @@ import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/w
 import { parseCapturedPath, shellPathProbe } from './shell-path-probe'
 import { WindowsShellPathOwnership, createWindowsPathKey } from './windows-shell-path-ownership'
 import { bindShellProbeLifetime, spawnShellProbe } from './shell-probe-lifetime'
+import { fitWindowsPathSegments } from '../../../shared/shell/launch/windows-path-budget'
 
 // GUI launches miss shell-profile PATH entries; probe the login shell instead of hardcoding every tool directory.
 
@@ -314,31 +315,31 @@ export function mergePathSegments(segments: string[]): string[] {
   if (segments.length === 0) {
     return []
   }
-  if (process.platform === 'win32') {
+  const windows = process.platform === 'win32'
+  if (windows) {
     windowsPathOwnership.restore(process.env)
   }
   const current = process.env.PATH ?? process.env.Path ?? ''
-  const pathDelimiter = process.platform === 'win32' ? pathWin32.delimiter : delimiter
+  const pathDelimiter = windows ? pathWin32.delimiter : delimiter
   const currentSegments = current.split(pathDelimiter).filter(Boolean)
-  const pathKey =
-    process.platform === 'win32' ? createWindowsPathKey() : (segment: string): string => segment
+  const pathKey = windows ? createWindowsPathKey() : (segment: string): string => segment
   const shellSegments = uniquePathSegments(segments, pathKey)
   const shellSegmentSet = new Set(shellSegments.map(pathKey))
   const existing = new Set(currentSegments.map(pathKey))
-  const added = shellSegments.filter((segment) => !existing.has(pathKey(segment)))
   const merged = [
     ...shellSegments,
     ...currentSegments.filter((segment) => !shellSegmentSet.has(pathKey(segment)))
   ]
-  const next = merged.join(pathDelimiter)
+  const retained = windows ? fitWindowsPathSegments(merged, { env: process.env }) : merged
+  const next = retained.join(pathDelimiter)
   if (next === current) {
     return []
   }
   // Shell ordering must override seeded fallbacks that may resolve stale CLIs.
-  if (process.platform === 'win32') {
+  if (windows) {
     windowsPathOwnership.apply(process.env, next)
   } else {
     process.env.PATH = next
   }
-  return added
+  return retained.filter((segment) => !existing.has(pathKey(segment)))
 }

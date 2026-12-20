@@ -1,0 +1,42 @@
+import { expect, it } from 'vitest'
+import { boundWindowsPathEnv, fitWindowsPathSegments } from './windows-path-budget'
+
+it('bounds every Windows PATH alias without changing the source or losing system directories', () => {
+  const source = {
+    PATH: 'C:\\Windows\\System32',
+    Path: [
+      'C:\\managed',
+      ...Array.from({ length: 400 }, (_, i) => `C:\\tools\\${i}\\${'x'.repeat(80)}`),
+      'C:\\Windows\\System32'
+    ].join(';')
+  }
+  const env = { ...source }
+
+  expect(boundWindowsPathEnv(env, { platform: 'win32' })).toBe(true)
+  expect(source.Path.length).toBeGreaterThan(32_767)
+  expect(env.Path.length).toBeLessThanOrEqual(30_720)
+  expect(env.Path.split(';')[0]).toBe('C:\\managed')
+  expect(env.Path.split(';').at(-1)).toBe('C:\\Windows\\System32')
+  expect(env.PATH).toBe('C:\\Windows\\System32')
+})
+
+it('deduplicates Windows spellings without merging drive-relative and root entries', () => {
+  expect(
+    fitWindowsPathSegments(['C:', 'C:\\', '\\', '"C:/Tools/"', 'c:\\tools'], { maxChars: 25 })
+  ).toEqual(['C:', 'C:\\', '\\', '"C:/Tools/"'])
+  expect(
+    fitWindowsPathSegments(['C:\\seed', 'C:\\agent', 'C:\\Windows'], {
+      maxChars: 19,
+      lowPriorityKeys: new Set(['c:\\seed'])
+    })
+  ).toEqual(['C:\\agent', 'C:\\Windows'])
+})
+
+it('leaves short Windows and non-Windows environments byte-for-byte unchanged', () => {
+  const env = { Path: '"C:/Tools/";c:\\tools' }
+  expect(boundWindowsPathEnv(env, { platform: 'win32' })).toBe(false)
+  expect(env.Path).toBe('"C:/Tools/";c:\\tools')
+  const posix = { PATH: '/tools/'.repeat(5_000) }
+  expect(boundWindowsPathEnv(posix, { platform: 'linux' })).toBe(false)
+  expect(posix.PATH).toBe('/tools/'.repeat(5_000))
+})

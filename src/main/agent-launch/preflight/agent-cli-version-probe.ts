@@ -16,6 +16,12 @@ import {
 import { isPermissionError } from '../../filesystem/permission-errors'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
+import {
+  boundWindowsPathEnv,
+  firstWindowsPathKey,
+  isWindowsNoMemoryExitCode,
+  windowsPathLength
+} from '../../../shared/shell/launch/windows-path-budget'
 
 function warnRefused(program: string, why: string, output = ''): void {
   const said = output.trim().replace(/\s+/g, ' ').slice(0, 200)
@@ -77,11 +83,15 @@ export async function readAgentCliVersion(
 ): Promise<{ version: string | null; started?: false; cwdAccessDenied?: true }> {
   const { prefixArgs = [], operation, timeoutMs = 5_000, ...launch } = input
   assertStructuredAgentResolutionCurrent(operation)
-  const spawnEnv = launch.env ?? process.env
+  const spawnEnv =
+    process.platform === 'win32' ? { ...(launch.env ?? process.env) } : (launch.env ?? process.env)
+  boundWindowsPathEnv(spawnEnv)
+  const effectivePathLength = process.platform === 'win32' ? windowsPathLength(spawnEnv) : null
+  const pathKey = process.platform === 'win32' ? firstWindowsPathKey(spawnEnv) : undefined
   // A bare name the spawn's PATH lacks is an agent this host does not have, not a failed start.
   const absent = await bareCommandAbsentFromSpawnPath(
     launch.program,
-    spawnEnv.PATH ?? spawnEnv.Path,
+    pathKey ? spawnEnv[pathKey] : (spawnEnv.PATH ?? spawnEnv.Path),
     launch.cwd ?? process.cwd(),
     operation?.signal
   )
@@ -93,6 +103,7 @@ export async function readAgentCliVersion(
   try {
     result = await (windowsDiscovery?.runVersion ?? runProcess)({
       ...launch,
+      ...(process.platform === 'win32' ? { env: spawnEnv } : {}),
       args: [...prefixArgs, '--version'],
       terminationBarrier: true,
       signal: operation?.signal,
@@ -134,7 +145,9 @@ export async function readAgentCliVersion(
       ? 'timed out'
       : result.outputTruncated
         ? 'printed too much'
-        : `exited ${result.code ?? result.signal}`
+        : process.platform === 'win32' && isWindowsNoMemoryExitCode(result.code)
+          ? `exited ${result.code} (0xC0000017; effective PATH length=${effectivePathLength ?? 'unknown'} chars; Windows initialization can fail when PATH approaches 32,767 chars)`
+          : `exited ${result.code ?? result.signal}`
     warnRefused(input.program, why, output)
     return { version: null }
   }
