@@ -21,8 +21,11 @@ export function requestHeaders(options: ClientOptions): Record<string, string> {
   }
 }
 
+/** A reply from the engine itself, whose message says what is wrong. */
+export class EngineRefusal extends EngineError {}
+
 export function refusal(code: EngineErrorCode, message: string): EngineError {
-  return new EngineError(code, code === 'unauthorized' ? TOKEN_REJECTED : message)
+  return new EngineRefusal(code, code === 'unauthorized' ? TOKEN_REJECTED : message)
 }
 
 /** Sends once; the engine's refusals keep their code, anything else is 'offline'. */

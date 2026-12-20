@@ -374,7 +374,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('database logins for members', () =>
       memberId: 'leaver'
     })
     await central.members.remove(owner, 'leaver')
-    await expect(leaver.db.query('SELECT 1 FROM tickets')).rejects.toMatchObject(REFUSED)
+    await expect(leaver.db.query('SELECT 1 FROM tickets')).rejects.toThrow('refused the login')
     await expect(by('leaver').db.query('SELECT 1')).rejects.toThrow()
     expect(await authenticator.authenticate('synthetic-token')).toBeNull()
     expect((await central.members.list(owner)).map((m) => m.id)).not.toContain('leaver')
