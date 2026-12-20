@@ -1,6 +1,9 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { once } from 'node:events'
-import { afterEach, describe, expect, it } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import {
   startWslCommandLoop,
@@ -18,7 +21,12 @@ type LoopKind = 'answers' | 'silent' | 'exit-1' | 'exit-97' | 'exit-98'
 // on its own (a terminate gave exit 1 in Windows QA) or by the script's missing-tool exits.
 function loopChild(kind: LoopKind, marker: string): ChildProcessWithoutNullStreams {
   if (kind === 'answers') {
-    return spawn('sh', ['-c', WSL_COMMAND_LOOP_SCRIPT, WSL_COMMAND_LOOP_ARGV0, marker])
+    // SIGKILL skips the script's EXIT trap.
+    const dir = mkdtempSync(join(tmpdir(), 'wsl-loop-exit-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    return spawn('sh', ['-c', WSL_COMMAND_LOOP_SCRIPT, WSL_COMMAND_LOOP_ARGV0, marker], {
+      env: { ...process.env, TMPDIR: dir }
+    })
   }
   if (kind === 'silent') {
     return spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'])
