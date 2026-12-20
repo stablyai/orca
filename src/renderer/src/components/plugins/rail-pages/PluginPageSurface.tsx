@@ -10,6 +10,7 @@ import {
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { closePluginPage, leaveMissingPluginPage } from './plugin-page-navigation'
+import { isOrcaRailName } from './orca-rail-names'
 import { isPluginPageGone } from './plugin-page-presence'
 
 /** Orca's header over a plugin's page, which draws in the frame its panels use. */
@@ -37,13 +38,17 @@ export default function PluginPageSurface({
   }, [gone])
   useMobilePageEscape(tabKey === null ? null : closePluginPage)
   const title = panel?.title ?? ''
+  const source =
+    panel && [title, panel.pluginName].every((name) => isOrcaRailName(name, t))
+      ? panel.pluginKey
+      : panel?.pluginName
   // Without naming Esc: a press inside the page stays in the page.
   const closeLabel = t('auto.components.plugins.railPages.close', 'Close page')
   return (
     <RailPage as="main" aria-label={title}>
       <RailPageHeader
         title={title}
-        meta={panel && panel.pluginName !== title ? panel.pluginName : undefined}
+        meta={source === title ? undefined : source}
         close={{ label: closeLabel, tooltip: closeLabel, onClose: closePluginPage }}
       />
       <RetainedPluginPanels shownTabKey={gone ? null : tabKey} />

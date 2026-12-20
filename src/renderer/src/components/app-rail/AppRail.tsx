@@ -165,7 +165,7 @@ export function AppRail({
           : 'more'
         : settingsActive
           ? 'account'
-          : null
+          : pages.activeItem(partition, shownDestinations)
   const [lastFocusedItem, setLastFocusedItem] = useState<AppRailItemId | null>(null)
   const tabStopItem =
     lastFocusedItem && renderedItems.includes(lastFocusedItem)

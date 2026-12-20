@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { setPluginPageRoute } from '@/store/plugins/navigation/plugin-page-route'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { PluginHostListEntry } from '../../../../shared/plugins/plugin-list-entry'
 import type * as AppRailMoreMenu from './AppRailMoreMenu'
@@ -64,6 +65,7 @@ afterEach(() => {
   vi.useRealTimers()
   useAppStore.setState(useAppStore.getInitialState(), true)
   usePluginPanelsStore.setState(usePluginPanelsStore.getInitialState(), true)
+  setPluginPageRoute(null)
 })
 
 const railView = (): React.JSX.Element => (
@@ -107,4 +109,27 @@ it('moves focus to More when the focused plugin button folds into it', async () 
   await settle()
   expect(item('plugin:acme.two/home')).toBeNull()
   expect(document.activeElement).toBe(item('more'))
+})
+
+it("makes the open page's button the rail's tab stop, or More when it is folded", () => {
+  useAppStore.setState({ activeView: 'plugins' })
+  setPluginPageRoute('plugin:acme.two/home')
+  const tabStops = (): (string | null)[] =>
+    [...document.querySelectorAll('[data-app-rail-item][tabindex="0"]')].map((button) =>
+      button.getAttribute('data-app-rail-item')
+    )
+  const { rerender } = render(railView())
+  expect(tabStops()).toEqual(['plugin:acme.two/home'])
+  rail.capacity = 3
+  rerender(railView())
+  expect(tabStops()).toEqual(['more'])
+})
+
+it("names the plugin when a page would read as one of Orca's own entries", () => {
+  const tasks = pluginWithPage('tasks')
+  setPlugins([{ ...tasks, name: 'TASKS', panels: [{ ...tasks.panels[0]!, title: 'Tasks' }] }, ONE])
+  render(railView())
+  expect(item('tasks')?.getAttribute('aria-label')).toBe('Tasks')
+  expect(item('plugin:acme.tasks/home')?.getAttribute('aria-label')).toBe('Tasks (acme.tasks)')
+  expect(item('plugin:acme.one/home')?.getAttribute('aria-label')).toBe('one: Home')
 })

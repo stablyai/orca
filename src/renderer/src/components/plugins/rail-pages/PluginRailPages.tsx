@@ -21,6 +21,8 @@ import {
 import { usePluginPageRoute } from '@/store/plugins/navigation/plugin-page-route'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useTranslate } from '@/i18n/use-translate'
+import { isOrcaRailName } from './orca-rail-names'
 import { openPluginPage } from './plugin-page-navigation'
 
 type PluginRail<Id> = {
@@ -35,6 +37,8 @@ type PluginRail<Id> = {
     partition: AppRailPartition,
     builtIns: readonly Item[]
   ) => (Item | `plugin:${string}`)[]
+  /** The open page's button, or More when it is folded: where Tab enters the rail. */
+  activeItem: (partition: AppRailPartition, builtIns: readonly unknown[]) => AppRailItemId | null
   buttons: (
     partition: AppRailPartition,
     builtIns: readonly unknown[],
@@ -84,6 +88,7 @@ export function usePluginRailFocusOwner(
 
 /** The enabled plugins' pages for the app rail, in install order below Orca's own. */
 export function usePluginRail<Id>(builtIn: Id | null): PluginRail<Id> {
+  const t = useTranslate()
   const pluginSystemEnabled = useAppStoreKey(
     'settings',
     (settings) => settings?.pluginSystemEnabled === true
@@ -94,12 +99,17 @@ export function usePluginRail<Id>(builtIn: Id | null): PluginRail<Id> {
   const rail = useMemo(() => {
     const pages = (pluginSystemEnabled ? panels : [])
       .filter((panel) => panel.page)
-      .map((panel) => ({
-        tabKey: panel.tabKey,
-        label: pluginPanelAccessibleTitle(panel.pluginName.trim() || panel.pluginKey, panel.title),
-        Icon: resolvePluginPanelIcon(panel.icon, panel.iconPath),
-        current: panel.tabKey === shown
-      }))
+      .map((panel) => {
+        const name = panel.pluginName.trim() || panel.pluginKey
+        const label = pluginPanelAccessibleTitle(name, panel.title)
+        return {
+          tabKey: panel.tabKey,
+          // As in the sidebar, a plugin's entry never reads as one of Orca's own.
+          label: isOrcaRailName(label, t) ? `${label} (${panel.pluginKey})` : label,
+          Icon: resolvePluginPanelIcon(panel.icon, panel.iconPath),
+          current: panel.tabKey === shown
+        }
+      })
     return {
       key: pluginSystemEnabled ? pluginPagesKey(panels) : '',
       count: pages.length,
@@ -107,6 +117,10 @@ export function usePluginRail<Id>(builtIn: Id | null): PluginRail<Id> {
         ...builtIns.slice(0, partition.shownDestinations),
         ...pages.slice(0, pagesShown(partition, builtIns)).map(({ tabKey }) => tabKey)
       ],
+      activeItem: (partition: AppRailPartition, builtIns: readonly unknown[]) => {
+        const index = pages.findIndex((page) => page.current)
+        return index < pagesShown(partition, builtIns) ? (pages[index]?.tabKey ?? null) : 'more'
+      },
       buttons: (
         partition: AppRailPartition,
         builtIns: readonly unknown[],
@@ -133,6 +147,6 @@ export function usePluginRail<Id>(builtIn: Id | null): PluginRail<Id> {
           onSelect: () => openPluginPage(tabKey)
         }))
     }
-  }, [panels, pluginSystemEnabled, shown])
+  }, [panels, pluginSystemEnabled, shown, t])
   return { ...rail, currentDestination: shown === null ? builtIn : null }
 }
