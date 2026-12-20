@@ -81,6 +81,13 @@
         "icon": "activity",
         "entry": "src/machines-panel.tsx",
         "ui": "components"
+      },
+      {
+        "id": "goals",
+        "title": "Goals",
+        "icon": "activity",
+        "entry": "src/goals-panel.tsx",
+        "ui": "components"
       }
     ],
     "settings": [

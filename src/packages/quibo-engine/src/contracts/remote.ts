@@ -1,6 +1,7 @@
 import type { ApprovalService } from './approvals'
 import type { BudgetService } from './budget'
 import type { ClaimService } from './claims'
+import type { GoalService } from './goals'
 import type { Dispatcher, Recovery } from './lifecycle'
 import type { MachineService } from './machines'
 import type { Reconciler } from './reconciler'
@@ -27,6 +28,7 @@ export type EngineOperations = {
   workflows: Remote<Omit<WorkflowService, 'eligibility'>>
   approvals: Remote<ApprovalService>
   budget: Remote<BudgetService>
+  goals: Remote<GoalService>
   dispatcher: Remote<Pick<Dispatcher, 'launch' | 'waitingToSync'>>
   recovery: Remote<Pick<Recovery, 'cancel' | 'remove'>>
   reconciler: Remote<Reconciler>

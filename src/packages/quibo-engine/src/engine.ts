@@ -8,6 +8,7 @@ import { createCentralClaimService, startPeriodicSync } from './sync'
 import { createDispatcher } from './dispatcher'
 import { createDoctor } from './doctor'
 import { createDoctorAgent } from './doctor/agents'
+import { createGoalService } from './goals'
 import { createAuthenticator, createMachineService } from './machines'
 import { createReconciler } from './reconciler'
 import { createRecovery } from './recovery'
@@ -44,6 +45,7 @@ export function createEngine(
   context.runner = config.runner === 'orca' ? createOrcaRunner(context) : createFakeRunner(context)
   context.approvals = createApprovalService(context)
   context.budget = createBudgetService(context)
+  context.goals = createGoalService(context)
   context.dispatcher = createDispatcher(context)
   const recovery = createRecovery(context)
   context.recovery = recovery
