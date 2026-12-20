@@ -111,7 +111,7 @@ export function createTerminalEphemeralActions(
         }
       }))
     },
-    markNativeChatLaunchDraftAdopted: (tabId) => {
+    markNativeChatLaunchDraftAdopted: (tabId, scopeKey) => {
       set((s) => {
         const current = s.nativeChatLaunchDraftByTabId[tabId]
         if (!current || current.adopted) {
@@ -120,7 +120,11 @@ export function createTerminalEphemeralActions(
         return {
           nativeChatLaunchDraftByTabId: {
             ...s.nativeChatLaunchDraftByTabId,
-            [tabId]: { ...current, adopted: true }
+            [tabId]: {
+              ...current,
+              adopted: true,
+              ...(scopeKey ? { adoptedByScopeKey: scopeKey } : {})
+            }
           }
         }
       })

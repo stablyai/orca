@@ -122,6 +122,9 @@ export function useNativeChatPtyComposerSend(args: {
         launchDraft !== null &&
         launchDraft !== undefined &&
         launchDraft.adopted === true &&
+        // Why: adoption is recorded per pane; a sibling sending matching text is not the adopter.
+        (launchDraft.adoptedByScopeKey === undefined ||
+          launchDraft.adoptedByScopeKey === args.draftScopeKey) &&
         (sentFromDraft === launchDraft.text ||
           sentFromDraft.startsWith(`${launchDraft.text}\n`) ||
           sentFromDraft.endsWith(`\n${launchDraft.text}`))

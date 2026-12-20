@@ -80,6 +80,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const { caret, setCaret, activeSuggestion, setActiveSuggestion } = caretState
     useNativeChatLaunchDraftAdoption({
       terminalTabId,
+      draftScopeKey,
       agent,
       launchSeed,
       draft,

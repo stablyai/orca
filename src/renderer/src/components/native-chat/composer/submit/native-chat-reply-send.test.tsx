@@ -621,6 +621,65 @@ describe('replying to a message from a terminal chat', () => {
     expect(storedLaunchDraft()).toBeUndefined()
   })
 
+  it('a sibling sending the adopted text plus more does not retire another pane’s seed', async () => {
+    const adoptedElsewhere: NativeChatLaunchDraft = {
+      ...launchDraft,
+      adoptedByScopeKey: 'pane:owner'
+    }
+    useAppStore.getState().seedNativeChatLaunchDraft(adoptedElsewhere)
+    runtimeSend.sendNativeChatMessage.mockReturnValueOnce({
+      outcome: Promise.resolve<'submitted'>('submitted')
+    })
+    const send = ptySend(
+      'seeded launch text\nmore text',
+      'chat',
+      [],
+      'seeded launch text\nmore text',
+      undefined,
+      {
+        agent: 'copilot',
+        launchDraft: adoptedElsewhere,
+        ownsTabWideLaunchDraft: false
+      }
+    )
+    act(() => {
+      send()
+    })
+    await act(async () => {})
+    expect(runtimeSend.sendNativeChatMessage).toHaveBeenLastCalledWith(
+      'pty-1',
+      'seeded launch text\nmore text',
+      expect.anything()
+    )
+    expect(storedLaunchDraft()).toEqual(adoptedElsewhere)
+    useAppStore.getState().clearNativeChatLaunchDraft('tab-1')
+  })
+
+  it('the adopting pane retires its seed when text appended after it is submitted', async () => {
+    const adoptedHere: NativeChatLaunchDraft = { ...launchDraft, adoptedByScopeKey: ptyScope }
+    useAppStore.getState().seedNativeChatLaunchDraft(adoptedHere)
+    runtimeSend.sendNativeChatMessage.mockReturnValueOnce({
+      outcome: Promise.resolve<'submitted'>('submitted')
+    })
+    const send = ptySend(
+      'seeded launch text\nmore text',
+      'chat',
+      [],
+      'seeded launch text',
+      undefined,
+      {
+        agent: 'copilot',
+        launchDraft: adoptedHere,
+        ownsTabWideLaunchDraft: false
+      }
+    )
+    act(() => {
+      send()
+    })
+    await act(async () => {})
+    expect(storedLaunchDraft()).toBeUndefined()
+  })
+
   it('a sibling send is not refused by an oversized seed it never adopted', async () => {
     const oversized: NativeChatLaunchDraft = {
       ...launchDraft,

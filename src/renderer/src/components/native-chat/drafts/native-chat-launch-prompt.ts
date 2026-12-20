@@ -16,6 +16,8 @@ export type NativeChatLaunchDraft = {
   createdAt: number
   /** Set once a composer copied the text into its draft; blocks re-adoption after the user clears it. */
   adopted?: boolean
+  /** Draft scope of the pane that adopted the seed; absent on entries adopted before pane binding. */
+  adoptedByScopeKey?: string
   /** Accepted mobile submission consumed the TUI-side copy. */
   resolved?: boolean
   /** Read off the input line where the user typed it, rather than typed there by Orca. */
