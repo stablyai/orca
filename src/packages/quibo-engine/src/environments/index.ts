@@ -100,7 +100,7 @@ export function createEnvironmentService(db: Queryable, vaultKey: Buffer): Envir
       )
       const secrets: Record<string, string> = {}
       // Org rows first, so the member's own token wins.
-      for (const row of rows.toSorted(
+      for (const row of [...rows].sort(
         (a, b) => Number(a.owner_id !== null) - Number(b.owner_id !== null)
       )) {
         secrets[row.name] = open(vaultKey, row.ciphertext)
@@ -128,7 +128,7 @@ export function createEnvironmentService(db: Queryable, vaultKey: Buffer): Envir
           environment.name,
           environment.access,
           JSON.stringify(connections),
-          Object.keys(secrets).toSorted()
+          Object.keys(secrets).sort()
         ]
       )
       return { environment: environment.name, access: environment.access, connections, secrets }
