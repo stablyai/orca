@@ -42,11 +42,14 @@ export type SmartGitHubSubmitLookup = {
   repoPath: string
   sourceContext?: TaskSourceContext | null
   intent: SmartGitHubSubmitIntent
+  /** A submit or pasted link may start a stopped WSL distro; typing never does (E9). */
+  wakeWslDistro?: boolean
   workItem: (args: {
     repoPath: string
     repoId: string
     sourceContext?: TaskSourceContext | null
     number: number
+    wakeWslDistro?: boolean
   }) => Promise<GitHubWorkItem | null>
   workItemByOwnerRepo: (args: {
     repoPath: string
@@ -57,6 +60,7 @@ export type SmartGitHubSubmitLookup = {
     host?: string
     number: number
     type: 'issue' | 'pr'
+    wakeWslDistro?: boolean
   }) => Promise<GitHubWorkItem | null>
 }
 
@@ -148,10 +152,15 @@ export function lookupSmartGitHubSubmitItem({
   repoPath,
   sourceContext,
   intent,
+  wakeWslDistro,
   workItem,
   workItemByOwnerRepo
 }: SmartGitHubSubmitLookup): Promise<GitHubWorkItem | null> {
-  const key = getSmartGitHubSubmitLookupCacheKey({ repoId, repoPath, sourceContext, intent })
+  // A waking read never joins a passive one that a stopped distro will refuse.
+  const key =
+    getSmartGitHubSubmitLookupCacheKey({ repoId, repoPath, sourceContext, intent }) +
+    (wakeWslDistro ? '\0wake' : '')
+  const wake = wakeWslDistro ? { wakeWslDistro: true } : {}
   const now = Date.now()
   pruneSmartGitHubSubmitLookupCache(now)
   const cached = smartGitHubSubmitLookupCache.get(key)
@@ -169,13 +178,15 @@ export function lookupSmartGitHubSubmitItem({
           repo: intent.repo,
           ...(intent.host ? { host: intent.host } : {}),
           number: intent.number,
-          type: intent.type
+          type: intent.type,
+          ...wake
         })
       : workItem({
           repoPath,
           repoId,
           sourceContext,
-          number: intent.number
+          number: intent.number,
+          ...wake
         })
   const stampedPromise = promise.then((item) => (item ? { ...item, repoId } : null))
   smartGitHubSubmitLookupCache.set(key, {

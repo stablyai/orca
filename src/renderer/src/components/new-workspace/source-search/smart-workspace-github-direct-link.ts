@@ -60,7 +60,9 @@ export async function resolveSmartWorkspaceGithubDirectLink({
       repo: directLink.slug.repo,
       ...(directLink.slug.host ? { host: directLink.slug.host } : {}),
       number: directLink.number,
-      type: directLink.type
+      type: directLink.type,
+      // A pasted link is a user act, as its slug read is (E9).
+      wakeWslDistro: true
     })
     // Why: transient GHES slug failures must remain retryable.
     handledCrossRepoUrlRef.current = query
@@ -88,6 +90,7 @@ export async function resolveSmartWorkspaceGithubDirectLink({
         number: directLink.number,
         type: directLink.type
       },
+      wakeWslDistro: true,
       workItem: lookupGitHubWorkItemForSource,
       workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
     })
