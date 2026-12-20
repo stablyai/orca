@@ -1,14 +1,13 @@
-import { z } from 'zod'
 import { callOperation } from '../api/operations'
 import type { Actor, Doctor, DoctorAgent, DoctorEngine, EngineContext, Finding } from '../contracts'
-import { doctorLimits, doctorRefusal } from './limits'
+import { configuredDoctorLimits, doctorRefusal, storedDoctorLimits } from './limits'
 
 const DOCTOR: Actor = { kind: 'doctor', memberId: null, machineId: null, role: 'viewer' }
 const RECORDER: Actor = { kind: 'engine', memberId: null, machineId: null, role: 'owner' }
 
 /** Runs one doctor per unclear case and records what it says; it never touches ticket state. */
 export function createDoctor(context: EngineContext, agent: DoctorAgent): Doctor {
-  const limits = z.object(doctorLimits).parse(context.config.options.doctor ?? {})
+  const configured = configuredDoctorLimits(context.config.options.doctor)
   const running = new Set<Promise<void>>()
   const abort = new AbortController()
   const engine: DoctorEngine = (method, args) => callOperation(context, DOCTOR, method, args)
@@ -27,7 +26,7 @@ export function createDoctor(context: EngineContext, agent: DoctorAgent): Doctor
       if (taken.length > 0) {
         return { claimed: false, refused: null }
       }
-      const refused = await doctorRefusal(tx, limits, now)
+      const refused = await doctorRefusal(tx, await storedDoctorLimits(tx, configured), now)
       await tx.query(
         `INSERT INTO doctor_runs (ticket_id, case_key, state, started_at)
          VALUES ($1, $2, $3, $4)`,

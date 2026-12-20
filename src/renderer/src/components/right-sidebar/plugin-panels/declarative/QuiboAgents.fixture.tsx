@@ -48,6 +48,7 @@ const OVERVIEW = {
   error: null,
   base: 'origin/main',
   agents: AGENTS,
+  disabled: [],
   skills: [
     {
       ...file('.claude/skills/open-pr/SKILL.md'),
@@ -76,6 +77,37 @@ const DETAIL = {
   error: null
 }
 
+const ORG = {
+  organisation: 'engine.example.com',
+  definitions: [
+    {
+      kind: 'agent',
+      name: 'code-reviewer',
+      description: 'Reviews every pull request the same way.',
+      disabled: false,
+      version: 3
+    },
+    {
+      kind: 'skill',
+      name: 'release-notes',
+      description: 'Write release notes.',
+      disabled: true,
+      version: 1
+    }
+  ],
+  error: null
+}
+
+const REPLIES: Record<string, unknown> = {
+  agents: OVERVIEW,
+  orgDefinitions: ORG,
+  orgDefinitionOpen: {
+    error: null,
+    version: 3,
+    content: '---\ndescription: Reviews every pull request the same way.\n---\n\nRead the diff.\n'
+  }
+}
+
 /** The shipped Agents view, run in the same declarative runtime the plugin frame uses. */
 function AgentsPanel() {
   const [tree, setTree] = useState<PluginDeclarativeNode | null>(null)
@@ -84,7 +116,7 @@ function AgentsPanel() {
     const runtime = installOrcaDeclarativeRuntime({
       bridge: {
         plugin: {
-          request: async (name: string) => (name === 'agents' ? OVERVIEW : DETAIL),
+          request: async (name: string) => REPLIES[name] ?? DETAIL,
           on: () => ({ dispose: () => undefined })
         }
       },
@@ -146,4 +178,29 @@ export const detail = defineFixture({
   width: 360,
   render: () => <AgentsPanel />,
   interact: openFirstAgent
+})
+
+async function openOrgDefinition(frame: HTMLElement): Promise<void> {
+  await waitForText(frame, 'release-notes')
+  // Why: the organisation's two cards come last, after the project's own Edit buttons.
+  const edits = [...frame.querySelectorAll('button')].filter(
+    (button) => button.textContent === 'Edit'
+  )
+  edits.at(-2)?.click()
+  await waitForText(frame, 'Saved for everyone')
+}
+
+export const organisation = defineFixture({
+  width: 360,
+  render: () => <AgentsPanel />,
+  interact: async (frame) => {
+    await waitForText(frame, 'release-notes')
+    ;[...frame.querySelectorAll('button')].at(-1)?.scrollIntoView({ block: 'end' })
+  }
+})
+
+export const organisationEditor = defineFixture({
+  width: 360,
+  render: () => <AgentsPanel />,
+  interact: openOrgDefinition
 })

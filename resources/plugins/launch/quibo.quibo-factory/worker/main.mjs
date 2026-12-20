@@ -23,9 +23,11 @@ import { registerEngineActions } from './engine-actions.mjs'
 import { startEngineConnectionStatus } from './engine-connection-status.mjs'
 import { registerMachineLabels } from './engine-machine-labels.mjs'
 import { registerGoals } from './engine-goals.mjs'
+import { registerBudgets } from './engine-budgets.mjs'
 import { registerMembers } from './engine-members.mjs'
 import { registerMachines } from './engine-machines.mjs'
 import { registerEngineSession } from './engine-session.mjs'
+import { registerOrgDefinitions } from './engine-definitions.mjs'
 import { registerWorkflows } from './engine-workflows.mjs'
 
 const TICKET_LIMIT = 500
@@ -54,10 +56,12 @@ export default async function activate(orca) {
   registerMachines(orca, engine)
   registerGoals(orca, engine)
   registerMembers(orca, engine)
+  registerBudgets(orca, engine)
   startEngineConnectionStatus(orca, engine)
   registerEngineActions(orca, engine)
   registerEngineSession(orca, engine)
   registerWorkflows(orca, engine)
+  registerOrgDefinitions(orca, engine)
   registerDetail(orca, engine.openTickets)
 
   async function readTickets(envFile, sample, open = openReader) {

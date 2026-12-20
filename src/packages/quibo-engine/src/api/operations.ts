@@ -47,8 +47,10 @@ const OPERATIONS: { [G in keyof EngineOperations]: Record<keyof EngineOperations
     seen: [2, 2]
   },
   workflows: { list: [0, 0], get: [1, 1], save: [1, 1], setOverride: [2, 2] },
+  definitions: { list: [0, 0], get: [2, 2], save: [1, 1], setDisabled: [3, 3] },
   approvals: { list: [0, 1], request: [2, 2], decide: [2, 2], allowMachineOnce: [2, 2] },
   budget: { list: [0, 0], set: [1, 1], record: [1, 1], spend: [1, 1], mayClaim: [2, 2] },
+  doctor: { limits: [0, 0], setLimits: [1, 1] },
   goals: { list: [0, 0], create: [1, 1], addMilestone: [1, 1], link: [2, 2], measure: [2, 2] },
   dispatcher: { launch: [1, 1], waitingToSync: [0, 0] },
   recovery: { cancel: [1, 1], remove: [1, 1] },

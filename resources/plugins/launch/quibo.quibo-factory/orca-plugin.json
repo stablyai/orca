@@ -102,6 +102,13 @@
         "icon": "users",
         "entry": "src/members-panel.tsx",
         "ui": "components"
+      },
+      {
+        "id": "budgets",
+        "title": "Budgets",
+        "icon": "activity",
+        "entry": "src/budgets-panel.tsx",
+        "ui": "components"
       }
     ],
     "settings": [

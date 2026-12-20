@@ -8,6 +8,7 @@ import { createCentralClaimService, createCentralMemberService, startPeriodicSyn
 import { createDispatcher } from './dispatcher'
 import { createDoctor } from './doctor'
 import { createDoctorAgent } from './doctor/agents'
+import { createDoctorSettings } from './doctor/settings'
 import { createGoalService } from './goals'
 import { createAuthenticator, createMachineService } from './machines'
 import { createReconciler } from './reconciler'
@@ -16,6 +17,7 @@ import { createFakeRunner } from './runner/fake'
 import { createOrcaRunner } from './runner/orca'
 import { createEventStore, createMemberService, createTicketService } from './tickets'
 import { createWorkflowService } from './workflows'
+import { createDefinitionService } from './definitions'
 
 export type Engine = EngineContext & {
   start: () => Promise<{ url: string }>
@@ -44,10 +46,12 @@ export function createEngine(
   context.machines = createMachineService(context)
   context.authenticator = createAuthenticator(context)
   context.workflows = createWorkflowService(context)
+  context.definitions = createDefinitionService(context)
   context.runner = config.runner === 'orca' ? createOrcaRunner(context) : createFakeRunner(context)
   context.approvals = createApprovalService(context)
   context.budget = createBudgetService(context)
   context.goals = createGoalService(context)
+  context.doctor = createDoctorSettings(context)
   context.dispatcher = createDispatcher(context)
   const recovery = createRecovery(context)
   context.recovery = recovery

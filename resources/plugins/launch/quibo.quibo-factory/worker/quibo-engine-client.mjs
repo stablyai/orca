@@ -3929,8 +3929,10 @@ var METHODS = {
     seen: true
   },
   workflows: { list: true, get: true, save: true, setOverride: true },
+  definitions: { list: true, get: true, save: true, setDisabled: true },
   approvals: { list: true, request: true, decide: true, allowMachineOnce: true },
   budget: { list: true, set: true, record: true, spend: true, mayClaim: true },
+  doctor: { limits: true, setLimits: true },
   goals: { list: true, create: true, addMilestone: true, link: true, measure: true },
   dispatcher: { launch: true, waitingToSync: true },
   recovery: { cancel: true, remove: true },

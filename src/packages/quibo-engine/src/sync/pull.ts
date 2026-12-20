@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import type { Actor, Database, Queryable } from '../contracts'
+import { RECORD_TABLES, readRecords, writeRecords, type Records } from './pull-records'
 
 const BATCH = 500
 
 type Row = Record<string, unknown>
 type EventCopy = Row & { id: string; sequence: number; ticket_id: string | null; data: Row }
-type Batch = {
+type Batch = Records & {
   members: Row[]
   projects: Row[]
   workflows: Row[]
+  definitions: Row[]
   goals: Row[]
   milestones: Row[]
   milestoneTickets: Row[]
@@ -40,9 +42,14 @@ async function read(central: Database, position: number): Promise<Batch> {
       members: await rows(tx, 'members t'),
       projects: await rows(tx, 'projects t'),
       workflows: await rows(tx, 'workflows t'),
+      definitions: await rows(tx, 'definitions t'),
       goals: await rows(tx, 'goals t'),
       milestones: await rows(tx, 'milestones t'),
       milestoneTickets: await rows(tx, 'milestone_tickets t'),
+      ...(await readRecords(
+        tx,
+        events.map((event) => event.ticket_id)
+      )),
       tickets: await rows(tx, 'tickets t WHERE id = ANY($1) ORDER BY number', [
         events.map((event) => event.ticket_id)
       ]),
@@ -71,7 +78,9 @@ async function write(local: Database, position: number, batch: Batch): Promise<b
   return local.transaction(async (tx) => {
     await tx.query(`SELECT set_config('quibo.applying', 'on', true)`)
     // Waits out local edits in flight, so their outbox rows are visible below.
-    await tx.query('LOCK TABLE tickets, goals, milestone_tickets IN SHARE ROW EXCLUSIVE MODE')
+    await tx.query(
+      `LOCK TABLE tickets, goals, milestone_tickets, ${RECORD_TABLES} IN SHARE ROW EXCLUSIVE MODE`
+    )
     const [state] = await tx.query<{ position: number }>(
       'SELECT position FROM sync_state FOR UPDATE'
     )
@@ -81,6 +90,7 @@ async function write(local: Database, position: number, batch: Batch): Promise<b
     await upsert(tx, 'members', 'id', batch.members)
     await upsert(tx, 'projects', 'id', batch.projects)
     await upsert(tx, 'workflows', 'name', batch.workflows)
+    await upsert(tx, 'definitions', 'kind, name', batch.definitions)
     // An unsent edit stays visible; pushing it makes an event that fetches the row again.
     const unsent = await tx.query<{ id: string }>(
       `SELECT new_row->>'id' AS id FROM outbox WHERE table_name IN ('tickets', 'goals')`
@@ -116,6 +126,7 @@ async function write(local: Database, position: number, batch: Batch): Promise<b
        ON CONFLICT (id) DO NOTHING`,
       [JSON.stringify(batch.messages)]
     )
+    await writeRecords(tx, batch)
     for (const event of batch.events) {
       await tx.query(
         `INSERT INTO events SELECT * FROM jsonb_populate_record(NULL::events, $1)
