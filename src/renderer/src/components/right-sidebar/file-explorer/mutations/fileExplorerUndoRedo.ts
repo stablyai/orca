@@ -21,9 +21,8 @@ let replaying = false
 // The in-flight op's claim on Redo; anything that clears Redo also revokes it.
 let redoClaim: RecordedOp | null = null
 
-function insertPast(op: RecordedOp, index = past.length): void {
-  past.splice(index, 0, op)
-  if (past.length > MAX_STEPS) {
+function trimHistory(): void {
+  if (past.length + future.length > MAX_STEPS) {
     past.shift()
   }
 }
@@ -42,9 +41,7 @@ export function commitFileExplorerOp(startMark: number, op: ExplorerOp): void {
   if (startMark < clearedFrom) {
     return
   }
-  lastSequence += 1
-  insertPast({ ...op, sequence: lastSequence })
-  clearFuture()
+  publish({ ...op, sequence: ++lastSequence })
 }
 
 /** Reserve a move's place on disk, but only offer Undo when the layout accepts it. */
@@ -59,8 +56,7 @@ export function beginFileExplorerMove() {
       if (start < clearedFrom || sequence <= historyFloor) {
         return
       }
-      restoreToPast({ ...op, sequence }, sequence)
-      clearFuture(sequence)
+      publish({ ...op, sequence })
     }
   }
 }
@@ -83,18 +79,25 @@ export function clearFileExplorerUndoHistory(): void {
   dropFileExplorerHistoryThrough(lastSequence)
 }
 
-// Edits committed after the replay started stay above the op, so Undo still reaches them first.
-function restoreToPast(op: RecordedOp, mark: number): void {
+function publish(op: RecordedOp): void {
+  clearFuture(op.sequence)
+  restoreToPast(op)
+}
+
+// A reserved move can land during a replay, so order by the operation itself.
+function restoreToPast(op: RecordedOp): void {
   if (op.sequence <= historyFloor) {
     return
   }
-  const firstNewer = past.findIndex((entry) => entry.sequence > mark)
-  insertPast(op, firstNewer === -1 ? past.length : firstNewer)
+  const firstNewer = past.findIndex((entry) => entry.sequence > op.sequence)
+  past.splice(firstNewer === -1 ? past.length : firstNewer, 0, op)
+  trimHistory()
 }
 
 function restoreToFuture(op: RecordedOp): void {
   if (redoClaim === op) {
     future.push(op)
+    trimHistory()
   }
 }
 
@@ -107,7 +110,6 @@ async function replay(direction: keyof ExplorerOp): Promise<boolean> {
   if (!op) {
     return false
   }
-  const mark = lastSequence
   replaying = true
   redoClaim = op
   try {
@@ -115,14 +117,14 @@ async function replay(direction: keyof ExplorerOp): Promise<boolean> {
     if (undoing) {
       restoreToFuture(op)
     } else {
-      restoreToPast(op, mark)
+      restoreToPast(op)
     }
     return true
   } catch (error) {
     // Only a refusal guarantees no write, so only a refused operation can return to its stack.
     if (error instanceof FileWriteRefusedError) {
       if (undoing) {
-        restoreToPast(op, mark)
+        restoreToPast(op)
       } else {
         restoreToFuture(op)
       }
