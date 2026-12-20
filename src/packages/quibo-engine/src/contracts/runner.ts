@@ -25,6 +25,8 @@ export type RunOutcome =
   | { kind: 'done'; cost: number; summary: string }
   | { kind: 'blocked'; cost: number; reason: string }
   | { kind: 'crash'; cost: number; reason: string }
+  /** The runner's account is out of subscription usage. Null reset when it did not say. */
+  | { kind: 'usage-limit'; cost: number; reason: string; resetsAt: Timestamp | null }
   | { kind: 'unknown'; cost: number; reason: string }
 
 export type RunnerHost = {

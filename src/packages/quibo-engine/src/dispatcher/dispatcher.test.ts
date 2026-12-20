@@ -122,6 +122,30 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     expect(started).toBe(1)
   })
 
+  it('pauses the machine at a usage limit and resumes once it resets', async () => {
+    let now = NOW
+    context.clock.now = () => now
+    finishRun({
+      kind: 'usage-limit',
+      cost: 0,
+      reason: 'limit reached',
+      resetsAt: '2026-01-01T13:00:00.000Z'
+    })
+    const first = await createTicket()
+    await dispatcher.start()
+    await reaches(first.id, 'waiting')
+    const second = await createTicket()
+    await expect
+      .poll(async () => (await context.tickets.get(owner, second.id)).reason, { timeout: 5_000 })
+      .toContain('subscription usage limit until 2026-01-01T13:00:00.000Z')
+    expect(started).toBe(1)
+
+    context.runner.outcome = async () => ({ kind: 'done', cost: 0, summary: '' })
+    now = new Date('2026-01-01T13:00:01.000Z')
+    await reaches(first.id, 'done')
+    await reaches(second.id, 'done')
+  })
+
   it('stops an agent whose claim was lost while it was launching', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const { start } = context.runner

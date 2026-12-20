@@ -15,6 +15,7 @@ import { orcaRunnerOptions } from './runner-options'
 import { createSessionRecords, type SessionRecord } from './session-records'
 import { inspect, probeTerminal } from './session-inspection'
 import { promptFor, stateOf, ticketBranch, ticketSlug, toSession } from './session-view'
+import { usageLimitOutcome } from './usage-limit-message'
 
 export function createOrcaRunnerWith(
   context: Pick<EngineContext, 'config'> & {
@@ -197,6 +198,10 @@ export function createOrcaRunnerWith(
           !entry.restoredUnconfirmed &&
           (entry.address === record.terminalHandle || entry.paneKey === record.paneKey)
       )
+    const limited = usageLimitOutcome(agent?.lastAssistantMessage ?? '')
+    if (limited && ['done', 'blocked', 'waiting'].includes(agent!.state)) {
+      return limited
+    }
     if (agent?.state === 'done' && (agent.prompt || agent.lastAssistantMessage)) {
       return agent.interrupted
         ? { kind: 'blocked', cost: 0, reason: 'the agent was interrupted' }

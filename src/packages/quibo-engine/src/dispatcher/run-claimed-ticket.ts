@@ -13,6 +13,7 @@ import {
 import { stripControls } from '../tickets/access'
 import { cloudBudgetRefusal } from '../budget'
 import { countPersonReopens, setTicketStatusWhileClaimed } from './ticket-status'
+import { usageLimitPause } from './usage-limit'
 import { throughOutage, type Outage } from './through-outage'
 import { keepUnsent, postNotes } from './unsent'
 import { resumePoint } from './resume-point'
@@ -216,10 +217,17 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       stepRunning = false
       // An unknown agent may still be alive: keep the claim so nothing starts a second one.
       keepClaim = outcome.kind === 'unknown'
-      const failed =
+      let failed: { status: 'needs-owner' | 'waiting'; reason: string } | null =
         outcome.kind === 'done'
           ? null
-          : { status: 'needs-owner' as const, reason: budgetStop ?? outcome.reason }
+          : { status: 'needs-owner', reason: budgetStop ?? outcome.reason }
+      if (outcome.kind === 'usage-limit' && actor.machineId) {
+        const pause = usageLimitPause(outcome.resetsAt, context.clock.now())
+        await context.machines.seen(actor, actor.machineId, { blockedReason: pause })
+        // The ticket runs again after the reset, so the stalled agent must not stay around.
+        await context.runner.stop(session)
+        failed = budgetStop ? failed : { status: 'waiting', reason: pause }
+      }
       const summary = outcome.kind === 'done' ? stripControls(outcome.summary) : ''
       const comment = summary.trim()
         ? { id: stepRecordId(run, index, 'comment'), body: summary }

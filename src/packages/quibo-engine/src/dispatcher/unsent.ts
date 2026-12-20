@@ -22,7 +22,9 @@ const entrySchema = z.discriminatedUnion('kind', [
     kind: z.literal('result'),
     actor: z.custom<Actor>(),
     claim: z.custom<Claim>(),
-    status: z.object({ status: z.enum(['done', 'needs-owner']), reason: z.string() }).optional(),
+    status: z
+      .object({ status: z.enum(['done', 'needs-owner', 'waiting']), reason: z.string() })
+      .optional(),
     comment: z.object({ id: z.string(), body: z.string() }).optional(),
     keepClaim: z.boolean()
   })
