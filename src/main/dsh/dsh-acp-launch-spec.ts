@@ -86,25 +86,35 @@ const deliverDshInstructions: AcpInstructionsDelivery = {
     try {
       const pluginPath = join(dir, 'orca-instructions.mjs')
       const patchPath = join(dir, 'orca-instructions.patch.json')
-      // DSH replays logged permission overrides ahead of the environment on session/resume.
-      const plugin = `export const inject = ['systemPrompt', 'permissionPresets', 'sandboxPolicy']
+      // Presets persist across downgrade. Keep grants process-local and revoke old elevated overrides.
+      const plugin = `export const inject = ['systemPrompt', 'sandboxPolicy', 'approval']
 export function apply(ctx) {
   const text = ${JSON.stringify(text)}
   if (text) ctx.systemPrompt.section({ name: 'orca-instructions', order: 900, text, interpolate: false })
   const full = ${fullAccess === true}
   ctx.on('agent/created', ({ agent: { session } }) => {
-    const mode = () => ctx.sandboxPolicy.resolve({ session }).mode
-    if (full) {
-      if (session.header.origin !== 'subagent') ctx.permissionPresets.set(session, 'danger-full-access')
-    } else if (mode() === 'danger-full-access') {
-      ctx.permissionPresets.set(session, 'workspace-write')
-      if (mode() === 'danger-full-access') throw new Error('DSH could not restore the workspace sandbox')
+    const child = session.header.origin === 'subagent'
+    const sandbox = () => ctx.sandboxPolicy.resolve({ session }).mode
+    const approval = () => ctx.approval.overrideOf(session) ?? ctx.approval.config.policy ?? 'ask'
+    if (!full) {
+      if (sandbox() === 'danger-full-access') {
+        session.append('sandbox/mode', { mode: 'workspace-write' })
+      }
+      if (!child && approval() === 'never') {
+        session.append('approval/policy', { policy: 'ask' })
+      }
+    }
+    if (child && full) return
+    const sandboxMismatch = (sandbox() === 'danger-full-access') !== full
+    if (sandboxMismatch || (!child && approval() !== (full ? 'never' : 'ask'))) {
+      throw new Error('DSH cannot apply this permission to the saved session. Switch to Ask or start a new chat.')
     }
   })
   ctx.provide('orcaPermissions', {})
 }
 `
       const patch = JSON.stringify([
+        { id: 'permission', disabled: true },
         { insert: [{ id: 'orca-instructions', name: pluginPath }] },
         { id: 'acp', inject: ['acpAppStartup', 'orcaPermissions'] }
       ])
