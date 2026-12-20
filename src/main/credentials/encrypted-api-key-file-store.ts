@@ -118,6 +118,29 @@ export function createEncryptedApiKeyFileStore({
     }
   }
 
+  function parseEnvelopeOrNull(raw: Buffer): ApiKeyEnvelope | null {
+    try {
+      return decodeApiKeyEnvelope(raw)
+    } catch {
+      return null
+    }
+  }
+
+  async function readEnvelopeSnapshot(): Promise<{
+    missing: boolean
+    envelope: ApiKeyEnvelope | null
+  }> {
+    try {
+      return { missing: false, envelope: parseEnvelopeOrNull(await readFile(getApiKeyPath())) }
+    } catch (error) {
+      const missing = ['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')
+      if (missing) {
+        cachedApiKey = null
+      }
+      return { missing, envelope: null }
+    }
+  }
+
   function readEnvelope(envelope: ApiKeyEnvelope): string {
     if (envelope.kind === 'plaintext') {
       return envelope.payload.toString('utf8')
@@ -128,12 +151,7 @@ export function createEncryptedApiKeyFileStore({
     return getSecretStore().decryptString(envelope.payload)
   }
 
-  async function has(): Promise<boolean> {
-    const keyPath = getApiKeyPath()
-    if (!(await credentialFileExists(keyPath))) {
-      cachedApiKey = null
-      return false
-    }
+  async function hardenForStatus(keyPath: string): Promise<void> {
     try {
       await hardenCredentialFile(keyPath)
     } catch (error) {
@@ -145,21 +163,24 @@ export function createEncryptedApiKeyFileStore({
         )
       }
     }
+  }
+
+  async function has(): Promise<boolean> {
+    const keyPath = getApiKeyPath()
+    if (!(await credentialFileExists(keyPath))) {
+      cachedApiKey = null
+      return false
+    }
+    await hardenForStatus(keyPath)
     return true
   }
 
   async function protection(): Promise<SecretAtRestProtection | null> {
-    const path = getApiKeyPath()
-    if (!(await credentialFileExists(path))) {
-      cachedApiKey = null
+    const { missing, envelope } = await readEnvelopeSnapshot()
+    if (missing) {
       return null
     }
-    try {
-      const envelope = decodeApiKeyEnvelope(await readFile(path))
-      return envelope.kind === 'plaintext' ? 'plaintext' : 'sealed'
-    } catch {
-      return null
-    }
+    return envelope?.kind === 'plaintext' ? 'plaintext' : envelope ? 'sealed' : null
   }
 
   async function save(key: string): Promise<void> {
@@ -272,27 +293,21 @@ export function createEncryptedApiKeyFileStore({
   }
 
   async function osSealed(): Promise<boolean> {
-    const path = getApiKeyPath()
-    if (!(await credentialFileExists(path))) {
-      return false
-    }
-    try {
-      return decodeApiKeyEnvelope(await readFile(path)).kind === 'os-sealed'
-    } catch {
-      return false
-    }
+    const { envelope } = await readEnvelopeSnapshot()
+    return envelope?.kind === 'os-sealed'
   }
 
-  async function status(): Promise<{
-    configured: boolean
-    protection: SecretAtRestProtection | null
-    osSealed: boolean
-  }> {
-    return {
-      configured: await has(),
-      protection: await protection(),
-      osSealed: await osSealed()
+  // One read parsed once: presence, protection, and provenance cannot mix across an
+  // external clear/replace from another process sharing this file.
+  async function status() {
+    const { missing, envelope } = await readEnvelopeSnapshot()
+    if (missing) {
+      return { configured: false, protection: null, osSealed: false }
     }
+    await hardenForStatus(getApiKeyPath())
+    const protection: SecretAtRestProtection | null =
+      envelope?.kind === 'plaintext' ? 'plaintext' : envelope ? 'sealed' : null
+    return { configured: true, protection, osSealed: envelope?.kind === 'os-sealed' }
   }
 
   async function clear(): Promise<void> {
