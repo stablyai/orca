@@ -3892,6 +3892,8 @@ async function request(options, path, timeoutMs, call) {
 }
 
 // src/packages/quibo-engine/src/client/index.ts
+var ACTOR_KINDS = ["person", "agent", "machine", "engine", "doctor"];
+var isActor = (value) => typeof value === "object" && value !== null && "kind" in value && ACTOR_KINDS.includes(value.kind);
 var FIRST_RETRY_MS = 500;
 var MAX_RETRY_MS = 1e4;
 var CONNECT_TIMEOUT_MS = 1e4;
@@ -4104,7 +4106,11 @@ function createEngineClient(options) {
     },
     state: () => state,
     async actor() {
-      return (await request(options, CONNECT_PATH, CONNECT_TIMEOUT_MS)).actor;
+      const { actor } = await request(options, CONNECT_PATH, CONNECT_TIMEOUT_MS);
+      if (!isActor(actor)) {
+        throw new EngineError("offline", "The engine did not say who is signed in");
+      }
+      return actor;
     },
     onState: (listener) => subscribe(stateListeners, listener),
     onEvent: (listener) => subscribe(eventListeners, listener)
