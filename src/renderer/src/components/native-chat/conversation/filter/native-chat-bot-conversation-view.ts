@@ -33,9 +33,13 @@ export function setNativeChatBotConversationView(next: NativeChatBotConversation
 }
 
 function subscribe(listener: () => void): () => void {
+  // Another window may have changed it while nothing here listened.
+  if (listeners.size === 0) {
+    view = null
+  }
   listeners.add(listener)
   const onStorage = (event: StorageEvent): void => {
-    if (event.key === STORAGE_KEY) {
+    if (event.key === STORAGE_KEY || event.key === null) {
       view = null
       listener()
     }

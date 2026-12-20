@@ -123,7 +123,7 @@ describe('nativeChatMyConversationSlots', () => {
     expect(ask?.kind === 'message' && ask.needsYou?.length).toBe(1)
   })
 
-  it('leaves turns a person started, and turns with no coordination opener, untouched', () => {
+  it('keeps the replies of a turn a person started, but drops bot mail that landed inside it', () => {
     const messages = [
       row('p1', 'user', 'Ask Quill to review.'),
       mail('m1'),
@@ -132,8 +132,12 @@ describe('nativeChatMyConversationSlots', () => {
     ]
     const slots = build(messages, ['p1', 'p1', 'p1', 'x'])
     const result = nativeChatMyConversationSlots(slots)
-    expect(result.slots).toEqual(slots)
-    expect(result.hiddenTurns).toBe(0)
+    expect(ids(result.slots)).toEqual(['p1', 'a1', 'a2'])
+  })
+
+  it('returns the same rows when nothing is coordination', () => {
+    const slots = build([row('p1', 'user', 'Hi'), row('a1', 'assistant', 'Hello.')], ['p1', 'p1'])
+    expect(nativeChatMyConversationSlots(slots).slots).toEqual(slots)
   })
 
   it('tells when the live turn is a coordination turn', () => {

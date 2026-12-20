@@ -27,14 +27,19 @@ function isPersonPrompt(message: NativeChatMessage): boolean {
 
 /** A turn another agent or an automation opened: bot-to-bot mail, a worker's task or report, a run. */
 function opensCoordination(message: NativeChatMessage): boolean {
+  // A wait's run that answers back into the connector thread the owner asked in.
+  if (message.automationRun?.toConversation) {
+    return false
+  }
   if (message.automationRun !== undefined || message.automationRunNotStarted !== undefined) {
     return true
   }
+  const senders = message.from?.senders ?? []
   return (
     message.role === 'user' &&
     message.from !== undefined &&
     // Mail finishing a connector conversation answers the person who asked there.
-    !message.from.senders.some((sender) => sender.toConversation)
+    !(senders.length > 0 && senders.every((sender) => sender.toConversation))
   )
 }
 
@@ -61,6 +66,15 @@ function slotMessages(slot: NativeChatMessageSlot): readonly NativeChatMessage[]
   return [slot.message, ...(slot.updates ?? []), ...(slot.itemNotes ?? []), ...(slot.workRun ?? [])]
 }
 
+/** A background update row or fold: bot/worker mail, worker starts, automation rows, terse cards. */
+function isCoordinationRow(slot: NativeChatMessageSlot): boolean {
+  return (
+    slot.botUpdateKey !== undefined ||
+    slot.updates !== undefined ||
+    nativeChatBotChatRowKind(slot.message) === 'update'
+  )
+}
+
 function keepsInHiddenTurn(slot: NativeChatMessageSlot): boolean {
   if (slot.needsYou?.length) {
     return true
@@ -78,7 +92,10 @@ function keepsInHiddenTurn(slot: NativeChatMessageSlot): boolean {
   if (rows.some(isPersonPrompt)) {
     return true
   }
-  if (slot.message.queued || slot.message.unsent) {
+  if (slot.message.queued || slot.message.unsent || slot.message.automationRunNotStarted) {
+    return true
+  }
+  if (slot.receipt !== undefined) {
     return true
   }
   if (rows.some((row) => row.blocks.some(isNativeChatAskCall) || isFailure(row))) {
@@ -97,38 +114,60 @@ export type NativeChatConversationFilterResult = {
   hiddenTurns: number
 }
 
-/** The slots "My conversation" draws. Turns no coordination row opened stay as they are. */
+/** The slots "My conversation" draws. Turns no coordination row opened stay as they are, apart
+ *  from coordination rows that landed inside them. */
 export function nativeChatMyConversationSlots(
-  slots: NativeChatTranscriptSlot[]
+  slots: NativeChatTranscriptSlot[],
+  /** Rows drawn after a message (a worker's approval receipt): their anchor message stays. */
+  anchoredMessageIds?: ReadonlySet<string>
 ): NativeChatConversationFilterResult {
   const personTurns = new Set<string>()
   const coordinationTurns = new Set<string>()
-  for (const slot of slots) {
-    if (slot.kind !== 'message' || slot.turnKey === undefined) {
-      continue
+  slots.forEach((slot, index) => {
+    if (slot.kind !== 'message') {
+      return
     }
     const rows = slotMessages(slot)
-    if (rows.some(isPersonPrompt)) {
+    if (slot.turnKey !== undefined && rows.some(isPersonPrompt)) {
       personTurns.add(slot.turnKey)
     }
-    if (rows.some(opensCoordination)) {
+    const openerAt = rows.findIndex(opensCoordination)
+    if (openerAt === -1) {
+      return
+    }
+    if (slot.turnKey !== undefined) {
       coordinationTurns.add(slot.turnKey)
     }
-  }
+    // A fold can start in an earlier turn and hold the next turn's mail opener; that turn's rows
+    // follow the fold.
+    if (openerAt > 0 || rows[0] !== slot.message) {
+      const next = slots.slice(index + 1).find((later) => later.turnKey !== slot.turnKey)
+      if (next?.turnKey !== undefined) {
+        coordinationTurns.add(next.turnKey)
+      }
+    }
+  })
   const hidden = new Set([...coordinationTurns].filter((key) => !personTurns.has(key)))
-  if (hidden.size === 0) {
-    return { slots: [...slots], hiddenTurns: 0 }
-  }
   const touched = new Set<string>()
   const kept: NativeChatTranscriptSlot[] = []
   for (const slot of slots) {
     const turn = slot.turnKey
     if (turn === undefined || !hidden.has(turn)) {
+      // Coordination rows that landed inside a person's turn (a steer into a worker's turn, mail
+      // folded across turns) still leave the view.
+      if (slot.kind === 'message' && isCoordinationRow(slot) && !slot.needsYou?.length) {
+        touched.add(turn ?? slot.message.id)
+        continue
+      }
       kept.push(slot)
       continue
     }
     if (slot.kind === 'subagent') {
       touched.add(turn)
+      continue
+    }
+    if (slotMessages(slot).some((row) => anchoredMessageIds?.has(row.id))) {
+      kept.push(slot)
       continue
     }
     if (keepsInHiddenTurn(slot)) {
