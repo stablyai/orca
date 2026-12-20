@@ -26,8 +26,7 @@ jobs:
   code_paths:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: detect changes and check repository guards
-    # Sparse checkout fits one vCPU on ubuntu-slim.
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     permissions:
       contents: read
@@ -76,6 +75,9 @@ jobs:
             /.github/scripts/check-pull-request-job-timeouts.mjs
             /.github/workflows/
             /config/.bun-version
+            /config/bun-aot-policy/
+            /config/scripts/release/check-bun-aot-policy.mjs
+            /src/shared/runtime/bun-aot-rollout-policy.ts
             /config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
             /config/scripts/workflow/source-routing/pr-code-change-scope.mjs
             /config/scripts/workflow/source-routing/pr-xterm-patch-prefixes.mjs
@@ -110,6 +112,13 @@ jobs:
 
       - name: Check PR job time limits
         run: bun .github/scripts/check-pull-request-job-timeouts.mjs
+
+      - name: Validate Bun AOT rollout policy files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          DIFF_BASE="$(node config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs "$BASE_SHA")"
+          bun config/scripts/release/check-bun-aot-policy.mjs "$DIFF_BASE"
 
       # Readiness changes eligibility for advisory tests, not the already-tested source.
       - name: Find identical successful required checks
@@ -783,6 +792,7 @@ jobs:
       node_versions: '["24"]'
       # Free hosted ARM: 32 shards cut per-shard wall-clock while keeping runner cost free.
       runner: ubuntu-24.04-arm
+      module_cache: shared
       phase_diagnostics: true
       shards: ${{ needs.unit_plan.outputs.shards || needs.code_paths.outputs.unit_shards }}
       download_selection_plan: ${{ needs.unit_plan.outputs.selection_planned == 'true' }}
@@ -941,12 +951,34 @@ jobs:
     runs-on: ubuntu-24.04
     # Let the serial Docker gates reach their own deadlines and report cleanup failures.
     timeout-minutes: 90
+    env: &package_install_env
+      ORCA_PACKAGE_INSTALL_PATHS: |
+        /*
+        !/*/
+        /.github/actions/
+        /config/
+        /mobile/pnpm-lock.yaml
+        /native/
+        /resources/build/icon.ico
+        /src/packages/
+        /src/shared/
 
     steps:
-      - name: Checkout
+      - &package_checkout
+        name: Checkout
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_PACKAGE_INSTALL_PATHS || '' }}
+
+      - &package_full_source
+        name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
 
       # Electron and builder releases fix what this downloads; the lockfile churns far more often.
       - name: Resolve electron-builder download versions
@@ -975,6 +1007,8 @@ jobs:
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
+
+      - wait: full-source
 
       - uses: ./.github/actions/desktop-rust-cache
         continue-on-error: true
@@ -1106,7 +1140,6 @@ jobs:
 
       - wait: shutdown-fixture-cache
 
-      # The ~60s container gate overlaps the remaining package checks.
       - name: Verify headless serve signal shutdown
         if: '!cancelled()'
         id: headless-serve-shutdown
@@ -1145,10 +1178,11 @@ jobs:
           if dpkg-deb --fsys-tarfile "$deb" | tar -t | grep '/resources/node-runtime' >/dev/null; then
             echo "The deb must not carry the AppImage's Node"; exit 1
           fi
-          if rpm2cpio "$rpm" | cpio --quiet -t | grep '/resources/node-runtime' >/dev/null; then
+          rpm_files="$(rpm2cpio "$rpm" | cpio --quiet -t)"
+          if grep '/resources/node-runtime' <<< "$rpm_files" >/dev/null; then
             echo "The rpm must not carry the AppImage's Node"; exit 1
           fi
-          if rpm2cpio "$rpm" | cpio --quiet -t | grep -F 'usr/lib/.build-id' >/dev/null; then
+          if grep -F 'usr/lib/.build-id' <<< "$rpm_files" >/dev/null; then
             echo "The rpm must not carry /usr/lib/.build-id links; they clash with other Electron RPMs (#53086)"; exit 1
           fi
           appimage_root="$(mktemp -d)"
@@ -1182,12 +1216,15 @@ jobs:
     if: needs.code_paths.outputs.package_windows_tests == 'true'
     runs-on: windows-2022
     timeout-minutes: 30
+    env: *package_install_env
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
+      - &parallel_windows_checkout
+        name: Parallelize Windows checkout
+        shell: bash
+        run: git config --global checkout.workers 0
+      - *package_checkout
+      - *package_full_source
 
       # The Rust wrappers use only Node built-ins and write outside the pnpm workspaces.
       - uses: ./.github/actions/prepare-windows-package-rust
@@ -1199,7 +1236,7 @@ jobs:
           native-runtime: node
           persist-native-cache: 'false'
 
-      - wait: windows-rust
+      - wait: [windows-rust, full-source]
 
       # Files come from WINDOWS_BOUNDARY_TESTS, the same list that decides whether this job runs.
       - name: Test Windows-specific boundaries
@@ -1224,16 +1261,12 @@ jobs:
     if: needs.code_paths.outputs.package_windows == 'true'
     runs-on: windows-2022
     timeout-minutes: 30
+    env: *package_install_env
 
     steps:
-      - name: Parallelize Windows checkout
-        shell: bash
-        run: git config --global checkout.workers 0
-
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
+      - *parallel_windows_checkout
+      - *package_checkout
+      - *package_full_source
 
       # The Rust wrappers use only Node built-ins and write outside the pnpm workspaces.
       - uses: ./.github/actions/prepare-windows-package-rust
@@ -1266,6 +1299,8 @@ jobs:
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
+
+      - wait: full-source
 
       # Without a producer or on a rerun, start a local export early.
       - name: Install mobile dependencies and build the mobile web bundle

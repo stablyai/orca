@@ -19,6 +19,7 @@ import {
   getGitHubWorkItemRequestContext
 } from '../work-items/work-item-routing'
 
+import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 export const createCommentFetchActions = (
   set: Parameters<StateCreator<AppState>>[0],
   get: Parameters<StateCreator<AppState>>[1]
@@ -88,7 +89,8 @@ export const createCommentFetchActions = (
                 prRepo: options?.prRepo ?? null,
                 noCache: force,
                 ...hostedReviewOwnerIpcArgs(options),
-                sourceContext: options?.sourceContext
+                sourceContext: options?.sourceContext,
+                ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
               })
         // If this read fails, the read it replaced still lands its answer, which is newer than the cache.
         let comments = await reply.catch(async (err: unknown) => {
@@ -121,8 +123,13 @@ export const createCommentFetchActions = (
         }))
         return comments
       } catch (err) {
+        const cachedComments = get().commentsCache[cacheKey]?.data
+        // A stopped distro is no empty thread: with nothing cached, the panel shows its Refresh state.
+        if (isWslDistroNotRunningRefusal(err) && !cachedComments) {
+          throw err
+        }
         console.error('Failed to fetch PR comments:', err)
-        return get().commentsCache[cacheKey]?.data ?? null
+        return cachedComments ?? null
       } finally {
         if (ownsInflightRequest(inflightCommentsRequests, cacheKey, requestId)) {
           inflightCommentsRequests.delete(cacheKey)
