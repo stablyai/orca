@@ -1,5 +1,3 @@
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { codeHostReadExecutionScope as workItemSearchScope } from '../../../source-control/code-host-read-execution-scope'
 import { githubWorktreeSharedReadScope } from '../../execution/github-shared-read-scope'
 import { acquire, release } from '../../execution/github-operation-slots'
@@ -11,21 +9,8 @@ import { extractExecError } from '../../../git/command-runner/process-capture/ex
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
+import { envelopeSchema, type Envelope } from './work-item-search-envelope'
 
-const envelopeSchema = lazyZodSchema(() =>
-  z.object({
-    data: z.record(z.string(), z.unknown()).nullish(),
-    errors: z
-      .array(
-        z.object({
-          message: z.string().optional(),
-          path: z.array(z.union([z.string(), z.number()])).optional()
-        })
-      )
-      .optional()
-  })
-)
-type Envelope = z.infer<typeof envelopeSchema>
 export type WorkItemSearchType = 'ISSUE' | 'ISSUE_ADVANCED'
 type SearchRequest = {
   search: string
