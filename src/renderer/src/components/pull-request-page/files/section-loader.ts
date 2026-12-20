@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useRef,
-  type Dispatch,
-  type MutableRefObject,
-  type SetStateAction
-} from 'react'
+import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { removeDiffSectionMeasuredHeight } from '@/components/editor/diff/sections/diff-section-height-cache'
@@ -55,6 +49,8 @@ export function usePRFileSectionLoader(args: {
   sectionsRef: MutableRefObject<DiffSection[]>
   loadedIndicesRef: MutableRefObject<Set<number>>
   loadingIndicesRef: MutableRefObject<Set<number>>
+  /** Sections a Reload or expand click asked for: only their next load may start a stopped distro (E9). */
+  wakeIndicesRef: MutableRefObject<Set<number>>
   generationRef: MutableRefObject<number>
   fileByPath: Map<string, GitHubPRFile>
   repoPath: string
@@ -76,6 +72,7 @@ export function usePRFileSectionLoader(args: {
     sectionsRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    wakeIndicesRef,
     generationRef,
     fileByPath,
     repoPath,
@@ -88,8 +85,6 @@ export function usePRFileSectionLoader(args: {
     setSections,
     setSectionHeights
   } = args
-  // Sections a Reload or expand click asked for: only their next load may start a stopped distro (E9).
-  const wakeIndicesRef = useRef(new Set<number>())
   const loadSection = useCallback(
     (index: number) => {
       const section = sectionsRef.current[index]
@@ -212,6 +207,7 @@ export function usePRFileSectionLoader(args: {
       generationRef,
       loadedIndicesRef,
       loadingIndicesRef,
+      wakeIndicesRef,
       sectionsRef,
       setSections
     ]
@@ -240,13 +236,21 @@ export function usePRFileSectionLoader(args: {
       )
       loadSection(index)
     },
-    [loadSection, loadedIndicesRef, loadingIndicesRef, setSectionHeights, setSections]
+    [
+      loadSection,
+      loadedIndicesRef,
+      loadingIndicesRef,
+      wakeIndicesRef,
+      setSectionHeights,
+      setSections
+    ]
   )
 
   const toggleSection = useCallback(
     (index: number) => {
       const shouldLoadAfterExpand = sectionsRef.current[index]?.collapsed ?? false
-      if (shouldLoadAfterExpand) {
+      // An already loaded section starts no load, so a mark would wait for a later passive one.
+      if (shouldLoadAfterExpand && !loadedIndicesRef.current.has(index)) {
         wakeIndicesRef.current.add(index)
       } else {
         wakeIndicesRef.current.delete(index)
@@ -260,7 +264,7 @@ export function usePRFileSectionLoader(args: {
         window.requestAnimationFrame(() => loadSection(index))
       }
     },
-    [loadSection, sectionsRef, setSections]
+    [loadSection, loadedIndicesRef, wakeIndicesRef, sectionsRef, setSections]
   )
 
   const setAllSectionsCollapsed = useCallback(
@@ -280,7 +284,7 @@ export function usePRFileSectionLoader(args: {
         })
       }
     },
-    [loadSection, loadedIndicesRef, sectionsRef, setSections]
+    [loadSection, loadedIndicesRef, wakeIndicesRef, sectionsRef, setSections]
   )
 
   return { loadSection, retrySection, toggleSection, setAllSectionsCollapsed }

@@ -180,7 +180,8 @@ function PRFilesCombinedDiffSections({
 
   const toggleSection = useCallback(
     (index: number) => {
-      if (sectionsRef.current[index]?.collapsed) {
+      // An already loaded section starts no load, so a mark would wait for a later passive one.
+      if (sectionsRef.current[index]?.collapsed && !loadedIndicesRef.current.has(index)) {
         wakeIndicesRef.current.add(index)
       } else {
         wakeIndicesRef.current.delete(index)
