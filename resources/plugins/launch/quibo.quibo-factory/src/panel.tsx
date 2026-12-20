@@ -36,7 +36,8 @@ const POLL_MS = 10_000
 // Keeps the rendered tree small; a column says how many it left out.
 const VISIBLE_CARDS = 25
 
-const board = atom<Board | null>(null)
+// `organisation` is the one the cards were read from, so Watch cannot act on another.
+const board = atom<(Board & { organisation: string }) | null>(null)
 const machines = atom<MachineLabels | null>(null)
 const filters = atom<Filters>(NO_FILTERS)
 
@@ -54,10 +55,14 @@ async function loadMachines(): Promise<void> {
 
 async function load(): Promise<void> {
   void loadMachines()
+  let organisation = ''
   try {
-    set(board, await plugin.request('tickets', null))
+    // Read first: a switch during the load then leaves a stale value, which is refused.
+    organisation = await plugin.request('organisation', null)
+    set(board, { ...(await plugin.request('tickets', null)), organisation })
   } catch {
-    set(board, { columns: null, unmapped: [], error: 'The plugin worker did not answer' })
+    const error = 'The plugin worker did not answer'
+    set(board, { columns: null, unmapped: [], error, organisation })
   }
 }
 
@@ -85,9 +90,14 @@ async function reviewTicket(id: string): Promise<void> {
   }
 }
 
-type CardProps = { card: TicketCard; showPhase?: boolean; review?: boolean }
+type CardProps = {
+  card: TicketCard
+  organisation: string
+  showPhase?: boolean
+  review?: boolean
+}
 
-function Card({ card, showPhase, review }: CardProps) {
+function Card({ card, organisation, showPhase, review }: CardProps) {
   const { pr } = card
   const { labels, here } = read(machines) ?? {}
   const machine = labels ? (labels[card.id] ?? (card.worker ? here : 'Not assigned')) : null
@@ -136,15 +146,15 @@ function Card({ card, showPhase, review }: CardProps) {
       ) : null}
       <WorktreeButton id={card.id} reveal={review} />
       {labels?.[card.id] && labels[card.id] !== 'cloud' && labels[card.id] !== here ? (
-        <WatchButton id={card.id} />
+        <WatchButton id={card.id} organisation={organisation} />
       ) : null}
     </Box>
   )
 }
 
-type ColumnProps = { title: string; cards: TicketCard[]; showPhase?: boolean; review?: boolean }
+type ColumnProps = Omit<CardProps, 'card'> & { title: string; cards: TicketCard[] }
 
-function Column({ title, cards, showPhase, review }: ColumnProps) {
+function Column({ title, cards, organisation, showPhase, review }: ColumnProps) {
   return (
     <Stack gap="xs">
       <Row justify="between">
@@ -155,7 +165,13 @@ function Column({ title, cards, showPhase, review }: ColumnProps) {
       {cards.length > 0 ? (
         <Grid minItemWidth="lg" gap="xs">
           {cards.slice(0, VISIBLE_CARDS).map((card) => (
-            <Card key={card.id} card={card} showPhase={showPhase} review={review} />
+            <Card
+              key={card.id}
+              card={card}
+              organisation={organisation}
+              showPhase={showPhase}
+              review={review}
+            />
           ))}
         </Grid>
       ) : null}
@@ -170,6 +186,7 @@ type ColumnsProps = {
   columns: NonNullable<Board['columns']>
   unmapped: TicketCard[]
   labels: Board['statusLabels']
+  organisation: string
 }
 
 function FilterBar({ cards, labels }: { cards: TicketCard[]; labels: Board['statusLabels'] }) {
@@ -221,7 +238,7 @@ function FilterBar({ cards, labels }: { cards: TicketCard[]; labels: Board['stat
   )
 }
 
-function Columns({ columns, unmapped, labels }: ColumnsProps) {
+function Columns({ columns, unmapped, labels, organisation }: ColumnsProps) {
   const cards = [...COLUMNS.flatMap((column) => columns[column.id]), ...unmapped]
   const current = read(filters)
   const matches = createMatcher(current, new Set(columns.done))
@@ -242,11 +259,14 @@ function Columns({ columns, unmapped, labels }: ColumnsProps) {
         <Column
           key={column.id}
           title={column.title}
+          organisation={organisation}
           cards={columns[column.id].filter(matches)}
           review={column.id === 'review'}
         />
       ))}
-      {other.length ? <Column title="Other phases" cards={other} showPhase /> : null}
+      {other.length ? (
+        <Column title="Other phases" cards={other} organisation={organisation} showPhase />
+      ) : null}
     </Stack>
   )
 }
@@ -279,6 +299,7 @@ export default function Panel() {
           columns={current.columns}
           unmapped={current.unmapped}
           labels={current.statusLabels}
+          organisation={current.organisation}
         />
       ) : null}
     </Stack>

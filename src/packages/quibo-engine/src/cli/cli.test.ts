@@ -63,7 +63,10 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('ticket CLI', () => {
       runner: { kind: 'local-only' },
       requiredSecrets: []
     })
-    await run('create', 'Ship \u001b[2Jit', '--workflow', 'reviewed')
+    expect((await run('create', 'Ship \u001b[2Jit', '--workflow', 'reviewed')).code).toBe(1)
+    await run('create', 'Ship it', '--workflow', 'reviewed')
+    // Rows stored before control characters were refused must still print safely.
+    await engine.db.query('update tickets set title = $1', ['Ship \u001b[2Jit'])
     expect((await run('list')).text).toBe('#1  open  p0  Ship [2Jit')
     engine.dispatcher.start()
 

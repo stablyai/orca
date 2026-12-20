@@ -13,6 +13,22 @@ export function requireText(value: unknown, field: string): string {
   return value
 }
 
+// Postgres rejects NUL with an opaque error, so refuse control characters up front.
+export function requireSingleLine(value: string, field: string): void {
+  if (/\p{Cc}/u.test(value)) {
+    throw new EngineError('invalid', `${field} cannot contain control characters, tabs or newlines`)
+  }
+}
+
+export function requireMultiLine(value: string, field: string): void {
+  if (/[^\P{Cc}\t\n\r]/u.test(value)) {
+    throw new EngineError(
+      'invalid',
+      `${field} cannot contain control characters other than tabs and newlines`
+    )
+  }
+}
+
 /** A cloud runner's tickets are the ones its machine holds a live claim on. */
 async function holdsClaim(db: Queryable, actor: Actor, ticketId: Id, now: Date): Promise<boolean> {
   const rows = await db.query(
