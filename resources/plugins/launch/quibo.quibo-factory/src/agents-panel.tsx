@@ -1,4 +1,5 @@
 import { atom, Badge, Button, Callout, Card, CodeView, EmptyState, Heading, Link, plugin, read, Row, set, Stack, Text } from 'orca'
+import { watchOrganisation } from './org-switch'
 import type { AgentDetail, AgentFile, AgentMcpServer, AgentOverview } from './agents-protocol'
 import {
   DefinitionActions,
@@ -7,7 +8,13 @@ import {
   editor,
   newDefinition
 } from './definition-editor'
-import { loadOrgDefinitions, orgEditor, OrgDefinitionEditor, OrgSection } from './org-definitions'
+import {
+  forgetOrgDefinitions,
+  loadOrgDefinitions,
+  orgEditor,
+  OrgDefinitionEditor,
+  OrgSection
+} from './org-definitions'
 
 const overview = atom<AgentOverview | null>(null)
 const detail = atom<AgentDetail | null>(null)
@@ -51,6 +58,12 @@ function reload(): void {
 }
 
 export function setup(): void {
+  watchOrganisation(() => {
+    set(overview, null)
+    set(detail, null)
+    forgetOrgDefinitions()
+    return Promise.all([load(), loadOrgDefinitions()])
+  })
   void load()
 }
 

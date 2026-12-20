@@ -18,6 +18,12 @@ const busy = atom(false)
 
 const message = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause))
 
+export function forgetOrgDefinitions(): void {
+  set(list, null)
+  set(orgEditor, null)
+  set(failure, '')
+}
+
 export async function loadOrgDefinitions(): Promise<void> {
   try {
     set(list, await plugin.request('orgDefinitions', {}))

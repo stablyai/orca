@@ -17,14 +17,15 @@ import {
   Stack,
   Text
 } from 'orca'
+import { watchOrganisation } from './org-switch'
 import { COLUMNS } from './columns'
 import { createMatcher, NO_FILTERS, options, STATUSES, type Filters } from './filters'
 import type { MachineLabels } from './machine-labels-protocol'
 import type { Board, TicketCard } from './protocol'
 import { startLiveReload } from './live-reload'
 import { SampleNotice } from './sample-notice'
-import { openTicket, openTicketId, TicketDrawer } from './ticket-detail'
-import { watchTicketActions } from './worker-controls'
+import { openTicket, closeTicket, openTicketId, TicketDrawer } from './ticket-detail'
+import { forgetTicketActions, watchTicketActions } from './worker-controls'
 import { OutageBanner, watchOutage } from './outage-banner'
 import { WatchButton } from './watch-button'
 import { openWorktree, WorktreeButton } from './worktree-button'
@@ -59,6 +60,13 @@ async function load(): Promise<void> {
 }
 
 export function setup(): void {
+  watchOrganisation(() => {
+    closeTicket()
+    forgetTicketActions()
+    set(board, null)
+    set(filters, NO_FILTERS)
+    return load()
+  })
   watchOutage(load)
   watchTicketActions(() => [openTicketId()])
   void load()

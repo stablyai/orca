@@ -35,13 +35,14 @@ function actionsFor(ticket, approvals, machines, person) {
  */
 export function registerEngineActions(orca, engine) {
   // What was loaded stays visible while offline.
-  let loaded = {}
+  let loaded = { organisation: '', tickets: {} }
 
   orca.panels.handle('engine-actions', async ({ ticketIds }) => {
+    const organisation = await engine.organisation()
     try {
       const client = await engine.client()
       if (!client) {
-        return { online: true, tickets: {}, error: null }
+        return { organisation, online: true, tickets: {}, error: null }
       }
       const [tickets, approvals, machines, actor] = await Promise.all([
         client.tickets.list(),
@@ -51,20 +52,23 @@ export function registerEngineActions(orca, engine) {
       ])
       const person = actor.kind === 'person'
       const wanted = new Set(ticketIds)
-      loaded = Object.fromEntries(
-        tickets
-          .filter((ticket) => wanted.has(`T-${ticket.number}`))
-          .map((ticket) => [`T-${ticket.number}`, actionsFor(ticket, approvals, machines, person)])
-      )
-      return { online: true, tickets: loaded, error: null }
+      const entries = tickets
+        .filter((ticket) => wanted.has(`T-${ticket.number}`))
+        .map((ticket) => [`T-${ticket.number}`, actionsFor(ticket, approvals, machines, person)])
+      loaded = { organisation, tickets: Object.fromEntries(entries) }
+      return { organisation, online: true, tickets: loaded.tickets, error: null }
     } catch (error) {
-      return { online: false, tickets: loaded, error: describe(error) }
+      const kept = loaded.organisation === organisation ? loaded.tickets : {}
+      return { organisation, online: false, tickets: kept, error: describe(error) }
     }
   })
 
-  async function act(cardId, run) {
+  async function act({ ticketId: cardId, organisation }, run) {
     try {
       const client = await engine.client()
+      if ((await engine.organisation()) !== organisation) {
+        return { ok: false, error: 'The organisation changed. Refresh and try again.' }
+      }
       const ticketId = client ? await findEngineTicketId(client, cardId) : null
       if (!ticketId) {
         return { ok: false, error: 'The engine has no such ticket' }
@@ -76,15 +80,18 @@ export function registerEngineActions(orca, engine) {
     }
   }
 
-  orca.panels.handle('engine-launch', ({ ticketId }) =>
-    act(ticketId, (client, id) => client.dispatcher.launch(id))
+  orca.panels.handle('engine-launch', (input) =>
+    act(input, (client, id) => client.dispatcher.launch(id))
   )
-  orca.panels.handle('engine-approve', ({ ticketId, approvalId, approved }) =>
-    act(ticketId, (client) =>
-      client.approvals.decide(String(approvalId), approved === true ? 'approved' : 'rejected')
+  orca.panels.handle('engine-approve', (input) =>
+    act(input, (client) =>
+      client.approvals.decide(
+        String(input.approvalId),
+        input.approved === true ? 'approved' : 'rejected'
+      )
     )
   )
-  orca.panels.handle('engine-allow-machine', ({ ticketId, machineId }) =>
-    act(ticketId, (client, id) => client.approvals.allowMachineOnce(id, String(machineId)))
+  orca.panels.handle('engine-allow-machine', (input) =>
+    act(input, (client, id) => client.approvals.allowMachineOnce(id, String(input.machineId)))
   )
 }

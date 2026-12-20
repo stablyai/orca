@@ -26,6 +26,10 @@ export function openTicketId(): string | null {
   return read(open)?.id ?? null
 }
 
+export function closeTicket(): void {
+  set(open, null)
+}
+
 export async function openTicket(id: string): Promise<void> {
   set(open, { id, result: null })
   let result: TicketDetailResult

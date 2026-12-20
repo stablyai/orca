@@ -20,14 +20,25 @@ export function createEngineSource(orca) {
     current = null
   }
 
+  /** Which org is open; card ids like T-1 repeat across orgs. Empty without an engine. */
+  async function organisation() {
+    const url = await setting('engineUrl')
+    return url ? `${url} ${await setting('engineTokenFile')}` : ''
+  }
+
   /** Null when no engine is configured. An unreachable one fails on its first call. */
   async function client() {
+    const asked = await organisation()
     const url = await setting('engineUrl')
     if (!url) {
       close()
       return null
     }
     const token = await readEngineToken(await setting('engineTokenFile'))
+    // A switch while the token was read must not bring the previous org's client back.
+    if ((await organisation()) !== asked) {
+      return client()
+    }
     const key = `${url}\n${token}`
     if (current?.key !== key) {
       close()
@@ -43,6 +54,7 @@ export function createEngineSource(orca) {
 
   return {
     client,
+    organisation,
     async configured() {
       return Boolean(await setting('engineUrl'))
     },

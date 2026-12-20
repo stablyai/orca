@@ -12,6 +12,7 @@ import {
   Switch,
   Text
 } from 'orca'
+import { watchOrganisation } from './org-switch'
 import type { MachineRow, Machines } from './machines-protocol'
 
 const POLL_MS = 5000
@@ -60,6 +61,12 @@ async function setRunAgents(machineId: string, runAgents: boolean): Promise<void
 
 // Hidden component panels are closed, which ends the polling.
 export function setup(): void {
+  watchOrganisation(() => {
+    set(machines, null)
+    set(confirming, false)
+    set(switchError, null)
+    return load()
+  })
   void load()
   setInterval(() => void load(), POLL_MS)
 }

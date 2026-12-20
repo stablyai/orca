@@ -13,6 +13,7 @@ import {
   Stack,
   Text
 } from 'orca'
+import { watchOrganisation } from './org-switch'
 import type { BudgetChange, BudgetSummary, BudgetsView, DoctorCap } from './budgets-protocol'
 
 const view = atom<BudgetsView | null>(null)
@@ -206,6 +207,13 @@ function doctorCard(cap: DoctorCap) {
 }
 
 export function setup(): void {
+  watchOrganisation(() => {
+    set(view, null)
+    set(fields, {})
+    set(picked, '')
+    set(failure, '')
+    return load()
+  })
   void attempt(load)
 }
 

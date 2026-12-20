@@ -90,7 +90,7 @@ export function buildQueue({ tickets, messages, agents, goals, names, rules, col
 /**
  * @param {import('orca/worker').OrcaWorker} orca
  * @param {typeof openReader} openTickets
- * @param {Pick<ReturnType<typeof import('./engine.mjs').createEngineSource>, 'client'>} [engine]
+ * @param {Pick<ReturnType<typeof import('./engine.mjs').createEngineSource>, 'client' | 'organisation'>} [engine]
  */
 function createQueueReader(orca, openTickets, engine) {
   async function setting(key) {
@@ -119,7 +119,11 @@ function createQueueReader(orca, openTickets, engine) {
     }
   }
 
-  return async (sample) => {
+  const currentOrganisation = async (sample) =>
+    sample ? '' : ((await engine?.organisation()) ?? '')
+
+  return async function read(sample) {
+    const organisation = await currentOrganisation(sample)
     const { agents, warning } = await blockedAgents(sample)
     const { goals, warning: goalWarning } = await readGoals(sample)
     const names = await humanNames(orca)
@@ -149,7 +153,12 @@ function createQueueReader(orca, openTickets, engine) {
         error instanceof PgReaderError || error instanceof MissingDsnError || isEngineError(error)
       failed = `Tickets and escalations are not listed. ${safe ? error.message : 'Cannot connect to the database.'}`
     }
+    // A switch mid-read would file one org's cards under the other.
+    if ((await currentOrganisation(sample)) !== organisation) {
+      return read(sample)
+    }
     return {
+      organisation,
       items: buildQueue({ tickets, messages, agents, goals, names, rules, column }),
       warnings: [failed, goalWarning, warning].filter(Boolean),
       failed: {
@@ -168,14 +177,15 @@ function createQueueReader(orca, openTickets, engine) {
  */
 export function registerNeedsOmar(orca, openTickets = openReader, engine) {
   const readQueue = createQueueReader(orca, openTickets, engine)
-  let loaded = []
+  let loaded = { organisation: '', tickets: [] }
   orca.panels.handle('needs-omar', async () => {
-    const { items, warnings, failed } = await readQueue(await sampleMode(orca))
+    const { organisation, items, warnings, failed } = await readQueue(await sampleMode(orca))
     if (!failed.factory) {
-      loaded = items.filter((item) => item.key.startsWith('ticket:'))
+      loaded = { organisation, tickets: items.filter((item) => item.key.startsWith('ticket:')) }
     }
     // Tickets already loaded stay listed, so they can be read while offline.
-    const shown = failed.factory ? [...loaded, ...items] : items
+    const kept = loaded.organisation === organisation ? loaded.tickets : []
+    const shown = failed.factory ? [...kept, ...items] : items
     return { items: shown.slice(0, MAX_ITEMS), total: shown.length, warnings }
   })
   return readQueue

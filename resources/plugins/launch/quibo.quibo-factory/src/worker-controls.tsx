@@ -113,6 +113,12 @@ async function loadTicketActions(ticketIds: string[]): Promise<void> {
   }
 }
 
+/** Another org's ticket actions must not stay under the same card ids. */
+export function forgetTicketActions(): void {
+  set(engineActions, null)
+  set(ticketError, null)
+}
+
 /** Call from a panel's setup with the tickets whose actions are on screen. */
 export function watchTicketActions(visible: () => (string | null)[]): void {
   let busy = false
@@ -156,10 +162,11 @@ export function TicketActions({ ticketId }: { ticketId: string }) {
     return null
   }
   const { approvalId } = actions
+  const target = { ticketId, organisation: state.organisation }
   const decide = (approved: boolean) =>
     approvalId &&
     void ticketAction(ticketId, () =>
-      plugin.request('engine-approve', { ticketId, approvalId, approved })
+      plugin.request('engine-approve', { ...target, approvalId, approved })
     )
   return (
     <Stack gap="xs">
@@ -168,7 +175,7 @@ export function TicketActions({ ticketId }: { ticketId: string }) {
           <Button
             disabled={disabled}
             onPress={() =>
-              void ticketAction(ticketId, () => plugin.request('engine-launch', { ticketId }))
+              void ticketAction(ticketId, () => plugin.request('engine-launch', target))
             }
           >
             Launch
@@ -190,7 +197,7 @@ export function TicketActions({ ticketId }: { ticketId: string }) {
             disabled={disabled}
             onPress={() =>
               void ticketAction(ticketId, () =>
-                plugin.request('engine-allow-machine', { ticketId, machineId: machine.id })
+                plugin.request('engine-allow-machine', { ...target, machineId: machine.id })
               )
             }
           >{`Allow ${machine.name} once`}</Button>

@@ -12,14 +12,15 @@ import {
   Switch,
   Text
 } from 'orca'
+import { watchOrganisation } from './org-switch'
 import { type Budget, BudgetBanner } from './budget-banner'
 import { Compose } from './inbox-compose'
 import type { Inbox } from './inbox-protocol'
 import { startLiveReload } from './live-reload'
 import { openThread, Threads } from './inbox-threads'
-import { watchTicketActions } from './worker-controls'
+import { forgetTicketActions, watchTicketActions } from './worker-controls'
 import { RouterStatus, watchRouter } from './router-status'
-import { openTicketId, TicketDrawer } from './ticket-detail'
+import { closeTicket, openTicketId, TicketDrawer } from './ticket-detail'
 import type { NeedsOmar } from './needs-omar-protocol'
 import { NeedsOmarQueue } from './needs-omar-queue'
 import { SampleNotice } from './sample-notice'
@@ -64,6 +65,12 @@ async function load(): Promise<void> {
 }
 
 export function setup(): void {
+  watchOrganisation(() => {
+    closeTicket()
+    forgetTicketActions()
+    set(queue, null)
+    return load()
+  })
   watchOutage(load)
     watchOutbox(load)
   watchRouter()

@@ -8,6 +8,8 @@ export type TicketActionSet = {
 }
 
 export type EngineActions = {
+  /** Sent back with every action, so a stale board cannot act on another org. */
+  organisation: string
   online: boolean
   /** By card id. Kept from the last answer while offline. */
   tickets: Record<string, TicketActionSet>
@@ -20,13 +22,16 @@ declare module 'orca' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface
   interface PluginRequests {
     'engine-actions': { params: { ticketIds: string[] }; result: EngineActions }
-    'engine-launch': { params: { ticketId: string }; result: EngineActionResult }
+    'engine-launch': {
+      params: { ticketId: string; organisation: string }
+      result: EngineActionResult
+    }
     'engine-approve': {
-      params: { ticketId: string; approvalId: string; approved: boolean }
+      params: { ticketId: string; organisation: string; approvalId: string; approved: boolean }
       result: EngineActionResult
     }
     'engine-allow-machine': {
-      params: { ticketId: string; machineId: string }
+      params: { ticketId: string; organisation: string; machineId: string }
       result: EngineActionResult
     }
   }

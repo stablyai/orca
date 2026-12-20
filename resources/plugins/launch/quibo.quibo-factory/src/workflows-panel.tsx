@@ -1,4 +1,5 @@
 import { atom, Badge, Button, Callout, Card, EmptyState, Heading, Input, plugin, read, Row, Select, set, Stack, Switch, Text, update } from 'orca'
+import { watchOrganisation } from './org-switch'
 import type { RunnerKind, WorkflowsView, WorkflowView } from './workflows-protocol'
 
 const view = atom<WorkflowsView | null>(null)
@@ -41,6 +42,12 @@ async function fetchView(): Promise<string | null> {
 }
 
 export function setup(): void {
+  watchOrganisation(() => {
+    set(view, null)
+    set(draft, null)
+    set(failure, '')
+    return attempt(fetchView)
+  })
   void attempt(fetchView)
 }
 

@@ -52,6 +52,7 @@ export default async function activate(orca) {
   registerAgents(orca, projects.session)
   const monitor = startHealthStatus(orca, projects.health)
   const ticketFeed = createPgFeed({ channel: 'tickets' })
+  orca.panels.handle('organisation', () => engine.organisation())
   registerMachineLabels(orca, engine)
   registerMachines(orca, engine)
   registerGoals(orca, engine)
