@@ -43,7 +43,8 @@ export class WorktreeTerminalMutationLock {
     const waiters = (entry.spawnWaiters ??= new Set())
     waiters.add(ready.resolve)
     try {
-      return await settleBeforeDeadline(() => ready.promise, false, deadline)
+      const released = await settleBeforeDeadline(() => ready.promise, false, deadline)
+      return released && Date.now() < deadline
     } finally {
       waiters.delete(ready.resolve)
     }
