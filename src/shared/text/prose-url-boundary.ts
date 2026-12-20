@@ -44,7 +44,10 @@ const PAREN_OR_SCHEME = new RegExp(String.raw`(${GLUED_CLOSER_SOURCE})|[()]|:\/\
 const CJK_LETTER_SOURCE = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]`
 const CJK_LETTER = new RegExp(CJK_LETTER_SOURCE, 'u')
 const CJK_BOUNDARY_OR_PAREN = new RegExp(`([A-Za-z0-9])(?=${CJK_LETTER_SOURCE})|[()]`, 'gu')
-const CJK_URL_START = new RegExp(`${CJK_LETTER_SOURCE}(https?:\\/\\/|www\\.)`, 'giu')
+const CJK_URL_START = new RegExp(
+  String.raw`${CJK_LETTER_SOURCE}(https?:\/\/|www\.(?=[^./?#:\s<>"'\x60]+\.))`,
+  'giu'
+)
 
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
@@ -94,7 +97,7 @@ function cutBeforeCjkProse(text: string): string[] {
     start = index
   }
   // Keep quoted query values whole; restart only after a confirmed CJK prose cut.
-  for (const match of text.matchAll(/(https?:\/\/|www\.)[^\s<>]+/gi)) {
+  for (const match of text.matchAll(/(https?:\/\/|www\.)[^\s<>"'`?#]+(?:[?#][^\s<>]*)?/gi)) {
     let offset = 0
     let hostStart = match[1].length
     for (const next of match[0].matchAll(CJK_URL_START)) {

@@ -37,11 +37,17 @@ it.each<[string, string[], number]>([
   ['https://a.com这是?', ['https://a.com', '', '这是?'], 13],
   ['https://a中文.com这是', ['https://a中文.com', '', '这是'], 15],
   ['www.a.com这是', ['www.a.com', '', '这是'], 9],
-  ['https://a.com/x中文 https://b.com', ['https://a.com/x', '', '中文 https://b.com'], 15],
+  [
+    'https://a.com中文https://b.com/y中文',
+    ['https://a.com', '', '中文', '', 'https://b.com/y', '', '中文'],
+    13
+  ],
   ['https://a.com/www.2024年', ['https://a.com/www.2024年'], -1],
   ['https://a.com/wiki/(abc中文)', ['https://a.com/wiki/(abc中文)'], -1],
   ['https://a.com/?q=abc中文', ['https://a.com/?q=abc中文'], -1],
   ["https://a.com/?q='https://b.com/x中文", ["https://a.com/?q='https://b.com/x中文"], -1],
+  ['https://a.com/x中文"v1.0"', ['https://a.com/x', '', '中文"v1.0"'], 15],
+  ['https://a.com/x中文www.jpg', ['https://a.com/x中文www.jpg'], -1],
   ['https://a.com/README中文.md', ['https://a.com/README中文.md'], -1],
   ['https://a.com/API文档/index.html', ['https://a.com/API文档/index.html'], -1]
 ])('keeps CJK prose boundaries consistent for %s', (text, pieces, end) => {
