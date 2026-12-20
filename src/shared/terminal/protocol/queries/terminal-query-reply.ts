@@ -10,7 +10,6 @@ const CPR_OR_DSR_PREFIX_RE = new RegExp('^\\u001b\\[\\??[0-9;]*[Rn]')
 const DEVICE_ATTRIBUTES_PREFIX_RE = new RegExp('^\\u001b\\[[?>=]?[0-9;]*c')
 // 4/6 = pixel-size reports, 8 = text-area size in characters (answer to CSI 18t).
 const WINDOW_SIZE_REPORT_PREFIX_RE = new RegExp('^\\u001b\\[[468];[0-9]+;[0-9]+t')
-const SIXEL_GRAPHICS_REPORT_RE = new RegExp('^\\u001b\\[\\?(?:1;0;[0-9]+|2;0;[0-9]+;[0-9]+)S$')
 // `?` optional: private-mode reports carry it (DECRPM), ANSI-mode reports don't.
 const DECRPM_PREFIX_RE = new RegExp('^\\u001b\\[\\??[0-9;]*\\$y')
 // The ? distinguishes Kitty flag replies from Kitty keystrokes, which must stay batched.
@@ -61,11 +60,6 @@ function terminalQueryReplyEnd(data: string, start: number): number {
     }
   }
   return -1
-}
-
-// Only local desktop panes opt in. Older remote viewers rely on the shared byte classifier.
-export function isSixelGraphicsReport(data: string): boolean {
-  return SIXEL_GRAPHICS_REPORT_RE.test(data)
 }
 
 /** Recognize one complete synthetic reply for immediate delivery; keep navigation/keystrokes batched except the documented modified-F3/CPR ambiguity. */

@@ -111,7 +111,13 @@ export function bindModelRestoreNeededSubscription(
         () => session.agentCompletionCoordinator.observeHiddenOutputActivity(),
         (data) => {
           if (ownsView(ptyId)) {
-            answerSixelReadQueries(session.pane.terminal, data)
+            // The addon emits onData synchronously. Keep visible panes on their normal input path.
+            session.answeringHiddenSixelReads = true
+            try {
+              answerSixelReadQueries(session.pane.terminal, data)
+            } finally {
+              session.answeringHiddenSixelReads = false
+            }
           }
         }
       )

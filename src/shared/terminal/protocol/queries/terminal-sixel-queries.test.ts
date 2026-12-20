@@ -3,7 +3,6 @@ import {
   extractHiddenStartupRendererQueryData,
   extractSixelReadQueries
 } from './terminal-reply-query-extraction'
-import { isSixelGraphicsReport, isTerminalQueryReply } from './terminal-query-reply'
 
 describe('SIXEL query salvage', () => {
   const geometryQuery = '\x1b[?2;1;0S'
@@ -15,17 +14,5 @@ describe('SIXEL query salvage', () => {
     expect(extractSixelReadQueries(data, geometryQuery.length + 1)).toBe(geometryQuery)
     expect(extractSixelReadQueries(data, data.length)).toBe(reads)
     expect(extractHiddenStartupRendererQueryData(data, '').statelessQueryData).toBe('\x1b[5n')
-  })
-
-  it('recognizes complete local reports without changing remote viewer reply detection', () => {
-    const geometryReply = '\x1b[?2;0;1048;608S'
-    const paletteReply = '\x1b[?1;0;4096S'
-    expect(isSixelGraphicsReport(geometryReply)).toBe(true)
-    expect(isSixelGraphicsReport(paletteReply)).toBe(true)
-    expect(isSixelGraphicsReport(geometryQuery)).toBe(false)
-    expect(isSixelGraphicsReport(`${paletteReply}x`)).toBe(false)
-    expect(isSixelGraphicsReport('\x1b[1;2S')).toBe(false)
-    expect(isTerminalQueryReply(geometryReply)).toBe(false)
-    expect(isTerminalQueryReply(paletteReply)).toBe(false)
   })
 })
