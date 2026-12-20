@@ -3,7 +3,8 @@ import type { EngineConnection } from './engine-connection'
 
 /** Accepts the short number people see, or the id. */
 export async function findTicket(engine: EngineConnection, ref: string): Promise<Ticket> {
-  const number = /^#?(\d+)$/.exec(ref)?.[1]
+  // Negative numbers are the temporary ones unsynced tickets show.
+  const number = /^#?(-?\d+)$/.exec(ref)?.[1]
   const tickets = await engine.call('tickets', 'list')
   const found = tickets.find((ticket) =>
     number ? ticket.number === Number(number) : ticket.id === ref

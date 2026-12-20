@@ -182,6 +182,22 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('database logins for members', () =>
     ).toEqual([])
   })
 
+  it('never replaces a login password without an explicit reset', async () => {
+    const before = dsns.member!
+    await expect(central.members.createLogin(owner, 'member')).rejects.toMatchObject({
+      code: 'invalid'
+    })
+    await expect(
+      by('admin').db.query(`SELECT quibo_create_login('member', 'synthetic')`)
+    ).rejects.toMatchObject({ code: '23505' })
+    await run(before, 'SELECT 1')
+    const reset = await central.members.createLogin(owner, 'member', { reset: true })
+    logins.push(reset.login)
+    dsns.member = as(admin.dsn, reset.login, reset.password)
+    await run(dsns.member, 'SELECT 1')
+    await expect(run(before, 'SELECT 1')).rejects.toThrow()
+  })
+
   it('never leaves the organization without an owner', async () => {
     const boss = by('boss')
     await boss.members.setRole(actor('boss', 'owner'), 'owner', 'admin')

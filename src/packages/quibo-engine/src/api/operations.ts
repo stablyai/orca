@@ -25,7 +25,7 @@ const OPERATIONS: { [G in keyof EngineOperations]: Record<keyof EngineOperations
     add: [2, 2],
     setRole: [2, 2],
     remove: [1, 1],
-    createLogin: [1, 1],
+    createLogin: [1, 2],
     projects: [0, 0],
     addProject: [1, 1]
   },

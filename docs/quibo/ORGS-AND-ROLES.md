@@ -25,7 +25,7 @@ Rules the engine enforces:
 
 The factory Members panel adds and removes members and changes roles; the engine refuses changes your role does not allow. There is no CLI command or MCP tool for members yet, and the panel does not create logins. The engine API has these operations:
 `members.list`, `members.add(name, role)`, `members.setRole(id, role)`, `members.remove(id)` and
-`members.createLogin(id)`.
+`members.createLogin(id, { reset })`.
 
 Example, using the token file from [Engine setup](./ENGINE-SETUP.md):
 
@@ -39,7 +39,11 @@ The reply is `{"result": ...}` or `{"error": {"code": ..., "message": ...}}`.
 
 ## Member database logins
 
-`members.createLogin(id)` returns a database login and password. The database then limits what
+`members.createLogin(id)` returns a database login and password. It is refused if the member
+already has a login, so re-running it never changes a password. To replace one, call
+`members.createLogin(id, { reset: true })`; the old login stops working. Only an owner or admin can
+do this (only an owner for another owner), and over a member database login never for yourself.
+The database then limits what
 that member can read and change (PostgreSQL row level security). The engine's database user needs
 the `CREATEROLE` permission to create logins. A connection as the database table owner is not
 limited by these rules.

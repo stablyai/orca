@@ -1,5 +1,6 @@
 import type { Database, EngineConfig, EngineContext, Id } from '../contracts'
 import { createDatabase } from '../db'
+import { nameFailedDatabase } from '../db/name-failed-database'
 import { linkLocalDatabase, syncDatabases } from '../sync'
 import { createEventStore, createMemberService } from '../tickets'
 import { ensureOwner } from './host-machine'
@@ -52,7 +53,8 @@ export async function prepareCentralCopy(
     )
     // A linked machine starts offline on what it already has.
     if (!linked || reachable) {
-      throw error
+      // Linking and syncing touch both databases, so only an unreachable central is certain.
+      throw reachable ? error : nameFailedDatabase(error, 'central')
     }
     return null
   } finally {
