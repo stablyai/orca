@@ -1,3 +1,4 @@
+import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { useMemo } from 'react'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -7,11 +8,18 @@ import { isBotHomeTab } from '../../../../shared/bots/bot-home-tab'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatTileTarget } from '../native-chat/pane/routing/native-chat-tile-targets'
 import { useBotTileState } from './bot-tile-state'
+import { useBotTileLifecycle } from './use-bot-tile-lifecycle'
+import {
+  getWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
 
 export function useBotTileSurface(activeWorktreeId: string | null, activeHostId: string | null) {
   const enabled = useBotsEnabled()
   const bots = useBots(enabled)
   const layout = useBotTileState()
+  const ownership = useWindowOwnershipIndex()
+  useBotTileLifecycle(enabled, bots, layout)
   const leaves = useMemo(() => botTileLeaves(layout.root), [layout.root])
   const visible =
     enabled &&
@@ -44,23 +52,22 @@ export function useBotTileSurface(activeWorktreeId: string | null, activeHostId:
       })
     )
   )
-  const targets = useMemo<NativeChatTileTarget[]>(
-    () =>
-      leaves.flatMap((leaf, index) => {
-        const bot = bots.find((item) => item.id === leaf.botId && item.hostId === leaf.hostId)
-        const homeTabId = ids[index]
-        return bot && homeTabId
-          ? [
-              {
-                worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
-                homeTabId,
-                paneId: leaf.paneId,
-                hostId: leaf.hostId
-              }
-            ]
-          : []
-      }),
-    [bots, ids, leaves]
-  )
+  const targets: NativeChatTileTarget[] = leaves.flatMap((leaf, index) => {
+    const bot = bots.find((item) => item.id === leaf.botId && item.hostId === leaf.hostId)
+    const homeTabId = ids[index]
+    return bot &&
+      homeTabId &&
+      readBotHostState(leaf.hostId) === 'live' &&
+      !getWorkspaceMarkerWindowKey(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId, ownership)
+      ? [
+          {
+            worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
+            homeTabId,
+            paneId: leaf.paneId,
+            hostId: leaf.hostId
+          }
+        ]
+      : []
+  })
   return { bots, layout, visible, targets }
 }

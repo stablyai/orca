@@ -8,6 +8,11 @@ import { openBotTile, resizeBotTile, setBotTileSize, useBotTileState } from './b
 vi.mock('@/store/actions', () => ({
   appStoreActions: { setActiveWorktree: () => true, recordFeatureInteraction: () => {} }
 }))
+vi.mock('@/lib/workspace/ownership/window-ownership-index', () => ({
+  useWindowOwnershipIndex: () => ({}),
+  getWorkspaceMarkerWindowKey: () => null
+}))
+vi.mock('@/lib/bot-host-views', () => ({ useBotHostDown: () => null }))
 vi.mock('./BotHomeChat', () => ({ BotHomeChat: () => null }))
 vi.mock('./BotAvatar', () => ({ BotAvatar: () => null }))
 vi.mock('./use-bot-worker-statuses', () => ({ useLiveWorkspaceStatuses: () => new Map() }))

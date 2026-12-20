@@ -1,3 +1,9 @@
+import {
+  getWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
+import { useBotHostDown } from '@/lib/bot-host-views'
+import { BotTileOtherWindow } from './BotTileOtherWindow'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -44,6 +50,10 @@ function TilePane({
 }): React.JSX.Element {
   const bot = bots.find((item) => item.id === leaf.botId && item.hostId === leaf.hostId)
   const workspaceId = bot ? folderWorkspaceKey(bot.folderWorkspaceId) : null
+  const ownership = useWindowOwnershipIndex()
+  const windowKey =
+    workspaceId && bot ? getWorkspaceMarkerWindowKey(workspaceId, bot.hostId, ownership) : null
+  const hostDown = useBotHostDown(leaf.hostId)
   const workspaceIds = useMemo(() => (workspaceId ? [workspaceId] : []), [workspaceId])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
   const status = workspaceId ? statuses.get(workspaceId) : undefined
@@ -67,11 +77,12 @@ function TilePane({
   const focus = useCallback(() => {
     if (
       bot &&
+      !windowKey &&
       appStoreActions.setActiveWorktree(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)
     ) {
       focusBotTile(leaf.paneId)
     }
-  }, [bot, leaf.paneId])
+  }, [bot, leaf.paneId, windowKey])
   return (
     <div
       ref={pane}
@@ -80,7 +91,7 @@ function TilePane({
       data-focused={focused || undefined}
       onPointerDown={focus}
     >
-      {bot && <BotHomeChat workspaceId={folderWorkspaceKey(bot.folderWorkspaceId)} />}
+      {bot && !windowKey && <BotHomeChat workspaceId={folderWorkspaceKey(bot.folderWorkspaceId)} />}
       <div className="flex h-pane-card-header shrink-0 items-center gap-2 border-b border-border px-2 text-2xs">
         {bot && <BotAvatar bot={bot} className="size-5 rounded text-2xs" />}
         {status && <StatusIndicator status={status} />}
@@ -105,7 +116,15 @@ function TilePane({
           <X className="size-3.5" />
         </Button>
       </div>
-      <BotTileChatAnchor paneId={leaf.paneId} />
+      {windowKey && bot ? (
+        <BotTileOtherWindow windowKey={windowKey} bot={bot} />
+      ) : hostDown ? (
+        <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+          Host unavailable
+        </div>
+      ) : (
+        <BotTileChatAnchor paneId={leaf.paneId} />
+      )}
     </div>
   )
 }

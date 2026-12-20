@@ -1,3 +1,6 @@
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { loadBotTileState, saveBotTileState } from './bot-tile-storage'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { useSyncExternalStore } from 'react'
 import { appStoreActions } from '@/store/actions'
@@ -7,6 +10,7 @@ import {
   removeBotTile,
   setBotTileRatio,
   splitBotTile,
+  validateBotTileState,
   type BotTilePath,
   type BotTileWindowState
 } from '../../../../shared/bots/bot-tile-layout'
@@ -17,6 +21,7 @@ import type { TabGroupSplitDirection } from '../../../../shared/workspace-layout
 let state: BotTileWindowState = { root: null, focusedPaneId: null }
 const listeners = new Set<() => void>()
 const sizes = new Map<string, { width: number; height: number }>()
+let restored = false
 let workspaceSize = { width: 0, height: 0 }
 const subscribe = (listener: () => void): (() => void) => {
   listeners.add(listener)
@@ -26,6 +31,9 @@ const snapshot = (): BotTileWindowState => state
 function publish(next: BotTileWindowState): void {
   if (next !== state) {
     state = next
+    if (restored && typeof localStorage !== 'undefined') {
+      saveBotTileState(localStorage, currentWindowKey(), state)
+    }
     listeners.forEach((listener) => listener())
   }
 }
@@ -99,5 +107,31 @@ export function closeBotTile(paneId: string, bots: readonly Bot[]): void {
 export function resizeBotTile(path: BotTilePath, ratio: number): void {
   if (state.root) {
     publish({ ...state, root: setBotTileRatio(state.root, path, ratio) })
+  }
+}
+
+export function restoreBotTiles(): void {
+  if (restored) {
+    return
+  }
+  const saved =
+    typeof localStorage === 'undefined' ? null : loadBotTileState(localStorage, currentWindowKey())
+  restored = true
+  if (!state.root && saved) {
+    publish(saved)
+  } else if (state.root && typeof localStorage !== 'undefined') {
+    saveBotTileState(localStorage, currentWindowKey(), state)
+  }
+}
+
+export function reconcileBotTiles(
+  hasBot: (hostId: ExecutionHostId, botId: string) => boolean
+): void {
+  if (!restored) {
+    return
+  }
+  const next = validateBotTileState(state, hasBot)
+  if (JSON.stringify(state) !== JSON.stringify(next)) {
+    publish(next)
   }
 }
