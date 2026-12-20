@@ -211,6 +211,7 @@ export default function EditorFileTab({
       ref={setNodeRef}
       data-tab-id={file.tabId ?? file.id}
       data-active={isActive ? 'true' : 'false'}
+      data-closes-on-middle-click={!isPinned && !isRenaming}
       data-pinned={isPinned ? 'true' : 'false'}
       {...attributes}
       {...dragListeners}
