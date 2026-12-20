@@ -41,17 +41,21 @@ export async function prepareCentralCopy(
   context.events = createEventStore(context)
   context.members = createMemberService(context)
   const linked = (await local.query('SELECT 1 FROM sync_state')).length > 0
-  try {
-    if (!linked) {
-      await upgradeCentral(context.db)
-      await ensureOwner(context)
-      await linkLocalDatabase(local, context.db)
-    } else {
-      await upgradeCentral(context.db)
-    }
-    await syncDatabases(local, context.db)
+  const currentMember = async (): Promise<Id | null> => {
     const [row] = await context.db.query<{ id: Id | null }>('SELECT quibo_current_member() AS id')
     return row?.id ?? null
+  }
+  try {
+    await upgradeCentral(context.db)
+    if (!linked) {
+      // A member login may not see the owner (cloud runners cannot), and never creates one.
+      if (!(await currentMember())) {
+        await ensureOwner(context)
+      }
+      await linkLocalDatabase(local, context.db)
+    }
+    await syncDatabases(local, context.db)
+    return await currentMember()
   } catch (error) {
     const failure: unknown = await context.db.query('SELECT 1').then(
       () => null,

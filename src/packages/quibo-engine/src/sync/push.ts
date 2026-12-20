@@ -247,7 +247,11 @@ async function replay(tx: Queryable, changes: Change[]): Promise<SyncConflict[]>
     } else if (table === 'events') {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: events.author is a NOT NULL Actor
       author = await signedAuthor(tx, after.author as Actor)
-      await addEvent(tx, { ...after, author })
+      const add = () => addEvent(tx, { ...after, author })
+      // A cloud runner may add its machine but not this history; do not lose the machine with it.
+      await (after.type === 'machine.registered' || after.type === 'machine.token-issued'
+        ? unlessRefused(tx, add, () => undefined)
+        : add())
     } else if (table === 'goals') {
       conflicts.push(...(await saveGoal(tx, before, after)))
     } else if (table === 'milestones') {
