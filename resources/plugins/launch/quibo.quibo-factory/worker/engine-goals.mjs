@@ -2,7 +2,7 @@ import { isEngineError } from './engine.mjs'
 import { organisation, safeMessage } from './engine-workflows.mjs'
 import { sampleMode } from './sample-mode.mjs'
 
-const SAMPLE = [
+export const SAMPLE_GOALS = [
   {
     id: 'sample-launch',
     title: 'Open the beta',
@@ -82,7 +82,7 @@ async function apply(client, input) {
 export function registerGoals(orca, engine) {
   orca.panels.handle('goals', async () => {
     if (await sampleMode(orca)) {
-      return { configured: true, goals: SAMPLE, error: null, sample: true }
+      return { configured: true, goals: SAMPLE_GOALS, error: null, sample: true }
     }
     try {
       const client = await engine.client()
