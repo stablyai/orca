@@ -20,8 +20,8 @@ export const getStatusBarShowBothQuotasEntry = createLocalizedCatalog(() => ({
       'status bar'
     ),
     ...translateSearchKeyword('auto.components.settings.appearance.search.00a028f25f', 'usage'),
-    'quota',
-    'weekly',
-    '5h'
+    ...translateSearchKeyword('auto.components.settings.accounts.search.c759741d77', 'quota'),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.weekly', 'weekly'),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.5h', '5h')
   ]
 }))

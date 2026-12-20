@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getStatusBarUsageSections } from './status-bar-usage-sections'
 
+const NOW = 1_700_000_000_000
+
 const bucket = (name: string, usedPercent: number) => ({
   name,
   usedPercent,
@@ -55,7 +57,7 @@ it('keeps the single tightest headline in Compact by default (#72032)', () => {
 
 it('shows both stacked quotas labeled in Compact when opted in (#72032)', () => {
   expect(
-    getStatusBarUsageSections(codexDual, 'compact', undefined, Date.now(), true, true).map((s) => [
+    getStatusBarUsageSections(codexDual, 'compact', undefined, NOW, true, true).map((s) => [
       s.key,
       s.label,
       s.labelFirst,
@@ -71,12 +73,13 @@ it('keeps the session-only and weekly-only Compact fallbacks when opted in (#720
   const sessionOnly: ProviderRateLimits = { ...codexDual, weekly: null }
   const weeklyOnly: ProviderRateLimits = { ...codexDual, session: null }
   expect(
-    getStatusBarUsageSections(sessionOnly, 'compact', undefined, Date.now(), true, true).map(
-      (s) => [s.key, s.window.usedPercent]
-    )
+    getStatusBarUsageSections(sessionOnly, 'compact', undefined, NOW, true, true).map((s) => [
+      s.key,
+      s.window.usedPercent
+    ])
   ).toEqual([['headline', 20]])
   expect(
-    getStatusBarUsageSections(weeklyOnly, 'compact', undefined, Date.now(), true, true).map((s) => [
+    getStatusBarUsageSections(weeklyOnly, 'compact', undefined, NOW, true, true).map((s) => [
       s.key,
       s.window.usedPercent
     ])
@@ -89,9 +92,10 @@ it('keeps a monthly headline single in Compact even when opted in (#72032)', () 
     monthly: windowOf(90, 43_200)
   }
   expect(
-    getStatusBarUsageSections(monthlyTightest, 'compact', undefined, Date.now(), true, true).map(
-      (s) => [s.key, s.window.usedPercent]
-    )
+    getStatusBarUsageSections(monthlyTightest, 'compact', undefined, NOW, true, true).map((s) => [
+      s.key,
+      s.window.usedPercent
+    ])
   ).toEqual([['headline', 90]])
 })
 
@@ -104,7 +108,7 @@ it('leaves Detailed sections unchanged when opted in (#72032)', () => {
     expected
   )
   expect(
-    getStatusBarUsageSections(codexDual, 'verbose', undefined, Date.now(), true, true).map((s) => [
+    getStatusBarUsageSections(codexDual, 'verbose', undefined, NOW, true, true).map((s) => [
       s.key,
       s.label
     ])
