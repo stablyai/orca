@@ -7,6 +7,13 @@ import type { AvatarGenerationResult } from '../../../../shared/avatar-generatio
 
 const mocks = vi.hoisted(() => ({
   uploadBotAvatar: vi.fn(),
+  readBotGenerationRevision: vi.fn(
+    async (
+      _ref: unknown,
+      revision: number,
+      epoch?: string
+    ): Promise<{ revision: number; epoch?: string }> => ({ revision, epoch })
+  ),
   readHostBots: vi.fn((): Bot[] => []),
   botHostHas: vi.fn(() => true),
   keepSavedPictureDescription: vi.fn(),
@@ -16,10 +23,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/bot-catalog', () => ({
-  readBotGenerationRevision: async (_ref: unknown, revision: number, epoch?: string) => ({
-    revision,
-    epoch
-  }),
+  readBotGenerationRevision: mocks.readBotGenerationRevision,
   uploadBotAvatar: mocks.uploadBotAvatar,
   readHostBots: mocks.readHostBots
 }))
@@ -361,6 +365,25 @@ describe('avatar generation requests', () => {
     expect(mocks.cancel).not.toHaveBeenCalled()
     expect(avatarRequestPending(id)).toBe(false)
     expect(mocks.uploadBotAvatar).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops a landed picture still waiting on the revision read, so it is never uploaded', async () => {
+    let answerRead: (token: { revision: number; epoch?: string }) => void = () => {}
+    mocks.readBotGenerationRevision.mockImplementationOnce(
+      () => new Promise((done) => (answerRead = done))
+    )
+    const land = nextRun()
+    const { id, host: at } = startFor({ kind: 'bot', bot: bot() })
+    await land(made)
+    await flush()
+
+    stopBotPictureGeneration({ hostId: 'local', id: 'b1' })
+    answerRead({ revision: 0 })
+    await flush()
+
+    expect(mocks.cancel).toHaveBeenCalledWith({ requestId: id })
+    expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
+    expect(at.ended).toHaveBeenCalledTimes(1)
   })
 
   it('does not take back a picture whose upload has begun', async () => {

@@ -15,7 +15,7 @@ import type {
 import { botErrorMessage } from './bot-presentation'
 import { keepSavedPictureDescription } from './generated-avatar-descriptions'
 import { beginAutomaticBotPictureUpload, botPictureOpsOpen } from './bot-picture-ops'
-import { notify } from './avatar-generation-request-registry'
+import { notify, requests } from './avatar-generation-request-registry'
 
 /** The last picture made: the square 512 px PNG an upload would save, and what it was asked for. */
 export type GeneratedAvatar = { png: string; description: string }
@@ -51,7 +51,8 @@ export type Request = {
   id: string
   description: string
   agent: AvatarImageAgent
-  status: 'running' | 'landed' | 'failed' | 'applying'
+  /** 'claimed' while the revision to upload against is read, 'applying' once the upload is sent. */
+  status: 'running' | 'landed' | 'failed' | 'claimed' | 'applying'
   made: GeneratedAvatar | null
   failure: AvatarGenerationFailure | null
   owner: Owner
@@ -110,14 +111,16 @@ export function tryApply(request: Request, finish: (request: Request, saved?: Bo
   if (!anchor || anchor.waiting) {
     return
   }
-  // Claimed before the upload starts, so nothing else can issue it.
-  request.status = 'applying'
-  // Rows showing Stop drop it: an upload can't be taken back.
-  notify()
+  // Claimed before the revision read, so nothing else can issue it; it can still be stopped.
+  request.status = 'claimed'
   const { png, description } = request.made
   const automatic = beginAutomaticBotPictureUpload(botRefKey(ref))
-  const upload = async (): Promise<Bot> => {
+  const upload = async (): Promise<Bot | null> => {
     const token = await anchor.revision
+    // Stopped during the read.
+    if (requests.get(request.id) !== request) {
+      return null
+    }
     if (token === null) {
       throw new Error('bot_avatar_home_unreadable')
     }
@@ -128,14 +131,19 @@ export function tryApply(request: Request, finish: (request: Request, saved?: Bo
     if (!request.eligible) {
       throw new Error('bot_avatar_changed')
     }
+    request.status = 'applying'
+    // Rows showing Stop drop it: an upload can't be taken back.
+    notify()
     return uploadBotAvatar(ref, png, { ...token, revision })
   }
   let acknowledged: Bot | undefined
   void upload()
     .then(
       (saved) => {
-        acknowledged = saved
-        keepSavedPictureDescription(saved, png, description, { prefer: 'known' })
+        if (saved) {
+          acknowledged = saved
+          keepSavedPictureDescription(saved, png, description, { prefer: 'known' })
+        }
       },
       (error: unknown) => {
         if (error instanceof Error && error.message === 'bot_avatar_changed') {
@@ -150,7 +158,10 @@ export function tryApply(request: Request, finish: (request: Request, saved?: Bo
       }
     )
     .finally(() => {
-      finish(request, acknowledged)
+      // A stopped run already told its host.
+      if (requests.get(request.id) === request) {
+        finish(request, acknowledged)
+      }
       automatic.end()
     })
 }
