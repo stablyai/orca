@@ -106,6 +106,7 @@ export function closeDeletedEditors(
       !live ||
       live.filePath !== filePath ||
       live.isDirty ||
+      id in state.editorDrafts ||
       !isOpenFileOnMoveOwner(state, live, owner)
     ) {
       continue
@@ -122,7 +123,7 @@ export function closeDeletedEditors(
     // A close already in flight can add its record after the file is gone.
     for (const tabId of canUndo || shared ? tabs : pending) {
       if (isTabClosePending(tabId)) {
-        afterPendingTab(tabId, () => hide(id))
+        afterPendingTab(tabId, () => queueMicrotask(() => hide(id)))
       }
     }
   }

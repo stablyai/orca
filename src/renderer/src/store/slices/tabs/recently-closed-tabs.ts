@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import { isDeletedEditorTab } from '../editor/closing/rewrite-recently-closed-editor-tabs'
+import { isUnavailableClosedEditor } from '../editor/closing/rewrite-recently-closed-editor-tabs'
 
 export type RecentlyClosedTabKind = 'terminal' | 'browser' | 'editor'
 
@@ -53,10 +53,11 @@ export const createRecentlyClosedTabsSlice: StateCreator<
         const editors = s.recentlyClosedEditorTabsByWorktree[worktreeId]
         let editor = 0
         const index = kinds.findIndex(
-          (entry) => entry !== 'editor' || !isDeletedEditorTab(editors?.[editor++])
+          (entry) => entry !== 'editor' || !isUnavailableClosedEditor(editors?.[editor++])
         )
         kind = kinds[index]
-        if (!kind) {
+        // A real editor entry consumes both slots when it opens, after any pending move.
+        if (!kind || (kind === 'editor' && editors?.[editor - 1])) {
           return s
         }
         return {

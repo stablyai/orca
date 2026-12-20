@@ -38,10 +38,41 @@ export type MovingClosedTab = {
 
 export const movingClosedTabs = new Map<ClosedEditorTabSnapshot, MovingClosedTab>()
 
-export function isDeletedEditorTab(file: ClosedEditorTabSnapshot | undefined): boolean {
-  return (
-    file !== undefined && (movingClosedTabs.get(file)?.file ?? file).hiddenByDelete !== undefined
-  )
+export function isUnavailableClosedEditor(file: ClosedEditorTabSnapshot | undefined): boolean {
+  if (!file) {
+    return false
+  }
+  const move = movingClosedTabs.get(file)
+  return !!(move?.open || (move?.file ?? file).hiddenByDelete)
+}
+
+export function takeClosedEditor(
+  state: AppState,
+  workspaceId: string,
+  entry: ClosedEditorTabSnapshot
+): Partial<AppState> {
+  const editors = state.recentlyClosedEditorTabsByWorktree[workspaceId] ?? []
+  const index = editors.indexOf(entry)
+  if (index === -1) {
+    return state
+  }
+  const kinds = state.recentlyClosedTabKindsByWorktree[workspaceId] ?? []
+  let editor = 0
+  const kind = kinds.findIndex((value) => value === 'editor' && editor++ === index)
+  return {
+    recentlyClosedEditorTabsByWorktree: {
+      ...state.recentlyClosedEditorTabsByWorktree,
+      [workspaceId]: editors.toSpliced(index, 1)
+    },
+    ...(kind === -1
+      ? {}
+      : {
+          recentlyClosedTabKindsByWorktree: {
+            ...state.recentlyClosedTabKindsByWorktree,
+            [workspaceId]: kinds.toSpliced(kind, 1)
+          }
+        })
+  }
 }
 
 /** A rename already moved these files on disk, including any waiting on Reopen. */

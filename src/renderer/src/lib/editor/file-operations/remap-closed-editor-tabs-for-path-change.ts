@@ -19,8 +19,17 @@ import type { AppState } from '@/store/types'
 import type { ClosedEditorTabSnapshot } from '@/store/slices/editor/types/open-file'
 import { movedEditorPaths, type EditorPathMove } from './remap-open-editor-tabs-for-path-change'
 
+function linkPreview(state: AppState, moved: ClosedEditorTabSnapshot): ClosedEditorTabSnapshot {
+  const { id, sourceFileId } = resolveMarkdownPreviewTarget(
+    state,
+    moved,
+    moved.runtimeEnvironmentId
+  )
+  return { ...moved, reopenId: id, markdownPreviewSourceFileId: sourceFileId }
+}
+
 function movedTab(
-  state: AppState,
+  state: AppState | null,
   file: ClosedEditorTabSnapshot,
   paths: ReturnType<typeof movedEditorPaths>
 ): ClosedEditorTabSnapshot {
@@ -39,12 +48,7 @@ function movedTab(
     }
   }
   if (file.mode === 'markdown-preview') {
-    const { id, sourceFileId } = resolveMarkdownPreviewTarget(
-      state,
-      moved,
-      file.runtimeEnvironmentId
-    )
-    return { ...moved, reopenId: id, markdownPreviewSourceFileId: sourceFileId }
+    return state ? linkPreview(state, moved) : moved
   }
   return {
     ...moved,
@@ -86,14 +90,14 @@ export function prepareClosedEditorMove(
     if (!paths.followsMove(previous) || changes.has(file)) {
       return
     }
-    const moved = movedTab(before, previous, paths)
+    const moved = movedTab(null, previous, paths)
     const entry = pending ?? { file, pending: 0 }
     changes.set(file, { previous, moved, entry })
     entry.file = moved
     entry.pending++
     movingClosedTabs.set(file, entry)
   }
-  // Reopen removes its entry from history immediately, even when an earlier move is pending.
+  // A pending reopen may have been evicted by later closes.
   for (const [file, pending] of movingClosedTabs) {
     if (pending.open) {
       stage(file)
@@ -112,6 +116,10 @@ export function prepareClosedEditorMove(
         entry.file = entry.file === moved ? previous : movedTab(state, entry.file, reverse)
       }
       if (--entry.pending === 0) {
+        // Only the accepted layout knows which same-path editor got the owner-qualified ID.
+        if (entry.file.mode === 'markdown-preview') {
+          entry.file = linkPreview(state, entry.file)
+        }
         movingClosedTabs.delete(file)
       } else {
         changes.delete(file)
@@ -144,7 +152,7 @@ export function prepareClosedEditorMove(
       for (const id of affectedIds) {
         for (const tabId of placements.tabIdsByEntityId.get(id) ?? []) {
           if (isTabClosePending(tabId)) {
-            afterPendingTab(tabId, () => followPendingClose(move, id))
+            afterPendingTab(tabId, () => queueMicrotask(() => followPendingClose(move, id)))
           }
         }
       }

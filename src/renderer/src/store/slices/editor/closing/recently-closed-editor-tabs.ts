@@ -1,4 +1,8 @@
-import { isDeletedEditorTab, openAfterMove } from './rewrite-recently-closed-editor-tabs'
+import {
+  isUnavailableClosedEditor,
+  openAfterMove,
+  takeClosedEditor
+} from './rewrite-recently-closed-editor-tabs'
 import { closedEditorFileSnapshot } from './closed-editor-file-snapshot'
 import { workspaceEditorFiles } from '../tabs/workspace-editor-files'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
@@ -37,18 +41,12 @@ export function createRecentlyClosedEditorTabs(
   return {
     reopenClosedEditorTab: (worktreeId) => {
       const stack = get().recentlyClosedEditorTabsByWorktree[worktreeId] ?? []
-      const index = stack.findIndex((file) => !isDeletedEditorTab(file))
-      const next = stack[index]
+      const next = stack.find((file) => !isUnavailableClosedEditor(file))
       if (!next) {
         return false
       }
-      set((s) => ({
-        recentlyClosedEditorTabsByWorktree: {
-          ...s.recentlyClosedEditorTabsByWorktree,
-          [worktreeId]: stack.toSpliced(index, 1)
-        }
-      }))
       openAfterMove(worktreeId, next, (entry) => {
+        set((s) => takeClosedEditor(s, worktreeId, entry))
         const { position, reopenId, ...file } = entry
         const groups = get().groupsByWorktree[worktreeId] ?? []
         // A collapsed split's indices describe a group that no longer exists; reopen where an untargeted open would.
