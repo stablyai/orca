@@ -6,6 +6,8 @@ export type Dispatcher = {
   stop: () => Promise<void>
   /** "Launch": run this ticket now. */
   launch: (actor: Actor, ticketId: Id) => Promise<void>
+  /** Local changes and launches the central database has not received yet. */
+  waitingToSync: (actor: Actor) => Promise<number>
 }
 
 export type Recovery = {

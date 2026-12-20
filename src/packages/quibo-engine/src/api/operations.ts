@@ -41,7 +41,7 @@ const OPERATIONS: { [G in keyof EngineOperations]: Record<keyof EngineOperations
   workflows: { list: [0, 0], get: [1, 1], save: [1, 1], setOverride: [2, 2] },
   approvals: { list: [0, 1], request: [2, 2], decide: [2, 2], allowMachineOnce: [2, 2] },
   budget: { list: [0, 0], set: [1, 1], record: [1, 1], spend: [1, 1], mayClaim: [2, 2] },
-  dispatcher: { launch: [1, 1] },
+  dispatcher: { launch: [1, 1], waitingToSync: [0, 0] },
   recovery: { cancel: [1, 1], remove: [1, 1] },
   reconciler: { run: [0, 0] }
 }

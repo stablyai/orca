@@ -27,7 +27,7 @@ export type EngineOperations = {
   workflows: Remote<Omit<WorkflowService, 'eligibility'>>
   approvals: Remote<ApprovalService>
   budget: Remote<BudgetService>
-  dispatcher: Remote<Pick<Dispatcher, 'launch'>>
+  dispatcher: Remote<Pick<Dispatcher, 'launch' | 'waitingToSync'>>
   recovery: Remote<Pick<Recovery, 'cancel' | 'remove'>>
   reconciler: Remote<Reconciler>
 }
