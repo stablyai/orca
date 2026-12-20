@@ -26,11 +26,13 @@ export function isPluginPage(panel: object): panel is PluginPageContribution {
   return 'page' in panel && panel.page === true
 }
 
-/** Adds the pages the file declares. One that breaks a panel rule is left out with its reason. */
-export function mergePluginPages<Manifest extends PluginManifest>(
+/** Adds the pages the file declares. One that breaks a panel rule, or whose entry has a problem, is
+ *  left out with its reason and takes no id. */
+export async function mergePluginPages<Manifest extends PluginManifest>(
   manifest: Manifest,
-  text: string
-): { manifest: Manifest; warnings: string[] } {
+  text: string,
+  entryProblem: (entry: string) => Promise<string | null>
+): Promise<{ manifest: Manifest; warnings: string[] }> {
   const refuse = (reason: string) => ({
     manifest,
     warnings: [`${PLUGIN_PAGES_FILENAME} isn't used: ${reason}`]
@@ -58,13 +60,16 @@ export function mergePluginPages<Manifest extends PluginManifest>(
     const panels = [...contributes.panels, ...pages, page]
     const parsed = parseHostPluginManifest({ ...manifest, contributes: { ...contributes, panels } })
     const accepted = parsed.ok ? parsed.manifest.contributes.panels.at(-1) : undefined
-    if (accepted) {
+    const problem = !parsed.ok
+      ? parsed.error.replaceAll(`contributes.panels[${panels.length - 1}]`, `pages[${index}]`)
+      : accepted
+        ? await entryProblem(accepted.entry)
+        : 'not a page'
+    if (parsed.ok && accepted && problem === null) {
       pages.push(accepted)
-      warnings.push(...((parsed.ok && parsed.warnings) || []))
+      warnings.push(...(parsed.warnings ?? []))
     } else {
-      const error = parsed.ok ? 'not a page' : parsed.error
-      const reason = error.replaceAll(`contributes.panels[${panels.length - 1}]`, `pages[${index}]`)
-      warnings.push(`${PLUGIN_PAGES_FILENAME}: page ${index + 1} is left out: ${reason}`)
+      warnings.push(`${PLUGIN_PAGES_FILENAME}: page ${index + 1} is left out: ${problem}`)
     }
   }
   return {

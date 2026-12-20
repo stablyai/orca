@@ -53,7 +53,8 @@ function entryIdentity(point: PluginContributionPoint, entry: unknown): string {
     return JSON.stringify(Object.entries(entry).filter(([field]) => !displayOnly.includes(field)))
   }
   if (point === 'panels' && 'id' in entry) {
-    return `id:${String(entry.id)}`
+    // Why the kind too: a panel that becomes a page gains a place in the app rail.
+    return `${entry.page === true ? 'page' : 'id'}:${String(entry.id)}`
   }
   if (point === 'commands') {
     const field = (key: string): unknown => (key in entry ? entry[key] : null)

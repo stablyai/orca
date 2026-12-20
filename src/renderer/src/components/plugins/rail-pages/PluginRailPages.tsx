@@ -1,19 +1,33 @@
-import { useMemo } from 'react'
-import { APP_RAIL_ICON_SIZE, AppRailButton, RailItem } from '@/components/app-rail/AppRailButton'
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { railItemOwningFocus } from '@/components/app-rail/app-rail-focus-ownership'
+import {
+  APP_RAIL_ICON_SIZE,
+  AppRailButton,
+  RailItem,
+  type AppRailItemId
+} from '@/components/app-rail/AppRailButton'
 import type { AppRailMoreDestination } from '@/components/app-rail/AppRailMoreMenuContent'
 import type { AppRailPartition } from '@/components/app-rail/app-rail-overflow'
 import {
   pluginPanelAccessibleTitle,
   resolvePluginPanelIcon
 } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
-import { usePluginPanels } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import {
+  collectActivePluginPanels,
+  usePluginPanels,
+  usePluginPanelsStore,
+  type ActivePluginPanel
+} from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { usePluginPageRoute } from '@/store/plugins/navigation/plugin-page-route'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import { openPluginPage } from './plugin-page-navigation'
 
 type PluginRail<Id> = {
   /** Orca's own current page; null while the Plugins view shows a plugin's page instead. */
   currentDestination: Id | null
+  /** Changes with the set of pages, shown or folded. */
+  key: string
   /** Counted after Orca's own pages, so a short rail folds plugin pages first. */
   count: number
   /** What the rail shows of both, in order, for its arrow keys and focus. */
@@ -32,6 +46,41 @@ type PluginRail<Id> = {
 
 const pagesShown = (partition: AppRailPartition, builtIns: readonly unknown[]): number =>
   Math.max(0, partition.shownDestinations - builtIns.length)
+
+const pluginPagesKey = (panels: readonly ActivePluginPanel[]): string =>
+  panels
+    .filter((panel) => panel.page)
+    .map((panel) => panel.tabKey)
+    .join()
+
+/** The rail item that had focus before a change was drawn. Noted here when the plugin pages change:
+ *  turning a plugin off can remove its focused button, or the last reason for More. */
+export function usePluginRailFocusOwner(
+  toolbarRef: React.RefObject<HTMLElement | null>
+): React.RefObject<AppRailItemId | null> {
+  const ownerRef = useRef<AppRailItemId | null>(null)
+  useLayoutEffect(() => {
+    const read = (): string =>
+      useAppStore.getState().settings?.pluginSystemEnabled === true
+        ? pluginPagesKey(collectActivePluginPanels(usePluginPanelsStore.getState().plugins))
+        : ''
+    let key = read()
+    const sample = (): void => {
+      const next = read()
+      if (next !== key && toolbarRef.current) {
+        ownerRef.current = railItemOwningFocus(toolbarRef.current) ?? ownerRef.current
+      }
+      key = next
+    }
+    const stopPlugins = usePluginPanelsStore.subscribe(sample)
+    const stopSettings = subscribeAppStoreKeys(['settings'], sample)
+    return () => {
+      stopPlugins()
+      stopSettings()
+    }
+  }, [toolbarRef])
+  return ownerRef
+}
 
 /** The enabled plugins' pages for the app rail, in install order below Orca's own. */
 export function usePluginRail<Id>(builtIn: Id | null): PluginRail<Id> {
@@ -52,6 +101,7 @@ export function usePluginRail<Id>(builtIn: Id | null): PluginRail<Id> {
         current: panel.tabKey === shown
       }))
     return {
+      key: pluginSystemEnabled ? pluginPagesKey(panels) : '',
       count: pages.length,
       items: <Item,>(partition: AppRailPartition, builtIns: readonly Item[]) => [
         ...builtIns.slice(0, partition.shownDestinations),

@@ -1,10 +1,28 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { pluginUpdateAccessGrowth } from '../../../shared/plugins/approval/plugin-update-access-growth'
+import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
+import { validateDeclaredPluginArtifacts } from '../artifacts/plugin-artifact-validation'
 import { discoverPlugins, isInvalidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { inspectPluginInstallTree } from '../installation/plugin-install-staging'
+import { readPluginPages } from './plugin-pages-file'
+
+const disk = vi.hoisted(() => ({ spelling: new Map<string, string>() }))
+
+// A folder that lists a file under another case than the one that opens it, as on APFS and NTFS.
+vi.mock('node:fs/promises', async (importActual) => {
+  const actual = await importActual<typeof FsPromises>()
+  return {
+    ...actual,
+    readdir: async (path: string, options?: { withFileTypes: true }) =>
+      options
+        ? actual.readdir(path, options)
+        : (await actual.readdir(path)).map((name) => disk.spelling.get(name) ?? name)
+  }
+})
 
 let root: string
 let dir: string
@@ -46,6 +64,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  disk.spelling.clear()
   await rm(root, { recursive: true, force: true })
 })
 
@@ -76,6 +95,40 @@ it('leaves out only the pages that break a panel rule, and never the plugin', as
   ])
   await declare('{ "pages": [')
   expect(await loadedPanels()).toEqual([SIDE])
+})
+
+it('loads a page whose id an earlier page without a file also names', async () => {
+  await declare({
+    pages: [
+      { id: 'home', title: 'Absent', entry: 'absent.html' },
+      { id: 'home', title: 'Home', entry: 'page.html' }
+    ]
+  })
+  expect(await loadedPanels()).toEqual([
+    SIDE,
+    { id: 'home', title: 'Home', entry: 'page.html', page: true }
+  ])
+})
+
+it('leaves out a page spelled in another case than its file, and keeps the plugin valid', async () => {
+  await writeFile(join(dir, 'other.html'), '<p>other</p>')
+  await declare({
+    pages: [
+      { id: 'home', title: 'Home', entry: 'page.html' },
+      { id: 'other', title: 'Other', entry: 'other.html' }
+    ]
+  })
+  disk.spelling.set('page.html', 'Page.html')
+  expect(await loadedPanels()).toEqual([
+    SIDE,
+    { id: 'other', title: 'Other', entry: 'other.html', page: true }
+  ])
+  const read = await readPluginPages(dir, pluginManifestSchema.parse(manifest))
+  expect(read.warnings).toEqual([
+    expect.stringContaining('page 1 is left out: page.html: "page.html" is spelled "Page.html"')
+  ])
+  // `orca plugin validate` checks this manifest, where a page it still held would be an error.
+  expect(await validateDeclaredPluginArtifacts(dir, read.manifest)).toEqual({ ok: true })
 })
 
 it.skipIf(process.platform === 'win32')(
@@ -113,7 +166,7 @@ it('gives no page to a plugin that may not show a panel', async () => {
   expect(await loadedPanels()).toEqual([])
 })
 
-it('shows an update its new page before anything is installed', async () => {
+it('asks before an update adds a page or turns a panel into one', async () => {
   const inspect = async () => {
     const tree = await inspectPluginInstallTree({
       rootDir: dir,
@@ -126,7 +179,12 @@ it('shows an update its new page before anything is installed', async () => {
     return tree.manifest
   }
   const installed = await inspect()
+  // Read before the install, else Orca would replace the running version, then stop the new one.
   await declare({ pages: [{ id: 'home', title: 'Home', entry: 'page.html' }] })
-  // Else Orca would replace the running version, then stop the new one to ask.
   expect(pluginUpdateAccessGrowth(installed, await inspect()).contributions).toEqual(['panels'])
+  await writeFile(join(dir, 'orca-plugin.json'), JSON.stringify({ ...manifest, contributes: {} }))
+  await declare({ pages: [SIDE] })
+  const asPage = await inspect()
+  expect(pluginUpdateAccessGrowth(installed, asPage).contributions).toEqual(['panels'])
+  expect(pluginUpdateAccessGrowth(asPage, asPage).contributions).toEqual([])
 })

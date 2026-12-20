@@ -1,7 +1,7 @@
+import { readdir } from 'node:fs/promises'
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-entry-limits'
 import {
-  isPluginPage,
   mergePluginPages,
   PLUGIN_PAGES_FILENAME,
   PLUGIN_PAGES_MAX_BYTES
@@ -10,6 +10,7 @@ import {
   readContainedPluginArtifactText,
   resolveContainedPluginArtifact
 } from '../artifacts/plugin-contained-artifact'
+import { assertExactPathSpelling } from '../artifacts/plugin-path-spelling'
 
 const isMissing = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && error.code === 'ENOENT'
@@ -36,25 +37,13 @@ export async function readPluginPages<Manifest extends PluginManifest>(
       warnings: isMissing(error) ? [] : [`${PLUGIN_PAGES_FILENAME} isn't used: ${reasonOf(error)}`]
     }
   }
-  const merged = mergePluginPages(manifest, text)
-  const { contributes } = merged.manifest
-  const panels: typeof contributes.panels = []
-  for (const panel of contributes.panels) {
-    const problem = isPluginPage(panel)
-      ? await resolveContainedPluginArtifact(rootDir, panel.entry, PLUGIN_PANEL_ENTRY_MAX_BYTES)
-          .then(() => null)
-          .catch(reasonOf)
-      : null
-    if (problem) {
-      merged.warnings.push(
-        `${PLUGIN_PAGES_FILENAME}: page "${panel.id}" is left out: ${panel.entry}: ${problem}`
-      )
-    } else {
-      panels.push(panel)
+  return mergePluginPages(manifest, text, async (entry) => {
+    try {
+      await resolveContainedPluginArtifact(rootDir, entry, PLUGIN_PANEL_ENTRY_MAX_BYTES)
+      await assertExactPathSpelling(rootDir, entry, (dir) => readdir(dir))
+      return null
+    } catch (error) {
+      return `${entry}: ${reasonOf(error)}`
     }
-  }
-  return {
-    manifest: { ...merged.manifest, contributes: { ...contributes, panels } },
-    warnings: merged.warnings
-  }
+  })
 }

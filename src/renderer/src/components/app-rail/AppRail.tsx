@@ -44,7 +44,7 @@ import { AppRailAccountMenu } from './AppRailAccountMenu'
 import { partitionAppRail } from './app-rail-overflow'
 import { railItemOwningFocus } from './app-rail-focus-ownership'
 import { useWorkspaceListRegionPresent } from './workspace-list-region-presence'
-import { usePluginRail } from '../plugins/rail-pages/PluginRailPages'
+import { usePluginRail, usePluginRailFocusOwner } from '../plugins/rail-pages/PluginRailPages'
 import {
   APP_RAIL_DESTINATION_IDS,
   activateRailDestination,
@@ -99,7 +99,7 @@ export function AppRail({
     setToolbar(node)
   }, [])
   // Focus ownership sampled at the moment a fold/unfold is about to commit; only that transition may recover it.
-  const transitionOwnerRef = useRef<AppRailItemId | null>(null)
+  const transitionOwnerRef = usePluginRailFocusOwner(toolbarRef)
   const capacity = useAppRailSlotCapacity(toolbar, () => {
     transitionOwnerRef.current = toolbarRef.current ? railItemOwningFocus(toolbarRef.current) : null
   })
@@ -125,7 +125,7 @@ export function AppRail({
             railItemOwningFocus(toolbarRef.current) ?? transitionOwnerRef.current
         }
       }),
-    []
+    [transitionOwnerRef]
   )
   // Hidden destinations are left out before partitioning; hidden is never folded.
   const shownDestinations = shownRailDestinationsFromKey(shownDestinationsKey)
@@ -207,9 +207,9 @@ export function AppRail({
         ?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
-    // The shown set and the list state are deps so a sample taken for a change that moved nothing on the rail is
-    // consumed, not kept for a later unrelated transition.
-  }, [renderedKey, shownDestinationsKey, railListState])
+    // The shown set, the plugin pages and the list state are deps so a sample taken for a change that moved nothing on
+    // the rail is consumed, not kept for a later unrelated transition.
+  }, [renderedKey, shownDestinationsKey, pages.key, railListState, transitionOwnerRef])
 
   // Turning the experiment off unmounts the rail (cleanup runs before its nodes leave the DOM): if a rail button or a
   // menu opened from one has focus, hand it to the titlebar's sidebar toggle, else blur. Other focus is untouched.
