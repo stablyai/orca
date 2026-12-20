@@ -117,9 +117,16 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims on the central database', ()
 
     const { conflicts } = await syncDatabases(a.db, central.db)
     expect(conflicts).toEqual([
-      { ticketId, field: 'status', kept: 'open', rejected: 'running', claimLost: true }
+      {
+        ticketId,
+        field: 'status',
+        kept: 'open',
+        rejected: 'running',
+        claimLost: true,
+        claimNumber: first.claimNumber + 1
+      }
     ])
-    expect((await central.tickets.get(owner, ticketId)).status).toBe('open')
+    expect((await central.tickets.get(owner, ticketId)).status).toBe('needs-owner')
     expect((await central.tickets.comments(owner, ticketId)).map((m) => m.body)).toEqual([
       'written offline'
     ])

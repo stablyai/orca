@@ -17,6 +17,8 @@ export type SyncConflict = {
   rejected: unknown
   /** Refused because someone claimed the ticket after this machine last saw it. */
   claimLost?: true
+  /** The claim that outran it. */
+  claimNumber?: number
 }
 
 type Change = {
@@ -64,6 +66,32 @@ async function createTicket(tx: Queryable, ticket: Row): Promise<void> {
   )
 }
 
+const OUTRUN_REASON =
+  'Another machine claimed this ticket while one was offline. Check the work of both.'
+
+/** A status flag set mid-run would be overwritten by the holder, so it waits for the run to end. */
+async function needsPerson(
+  tx: Queryable,
+  ticketId: string,
+  current: Row,
+  changes: Map<string, unknown>,
+  conflicts: SyncConflict[]
+): Promise<boolean> {
+  const status = String(current.status)
+  if (conflicts.some((conflict) => conflict.claimLost)) {
+    return !['running', 'stopping', 'needs-approval', 'needs-owner', 'cancelled'].includes(status)
+  }
+  if (status !== 'running' || changes.get('status') !== 'done') {
+    return false
+  }
+  const outrun = await tx.query(
+    `SELECT 1 FROM events
+     WHERE ticket_id = $1 AND type = 'ticket.conflict' AND data->>'claimNumber' = $2 LIMIT 1`,
+    [ticketId, String(current.claim_number)]
+  )
+  return outrun.length > 0
+}
+
 async function updateTicket(tx: Queryable, before: Row, after: Row): Promise<SyncConflict[]> {
   const ticketId = String(after.id)
   const [found] = await tx.query<{ row: Row }>(
@@ -74,8 +102,8 @@ async function updateTicket(tx: Queryable, before: Row, after: Row): Promise<Syn
   const current = lockable(found)
   const conflicts: SyncConflict[] = []
   const staleClaim = Number(after.claim_number) < Number(current.row.claim_number)
-  const params: unknown[] = [ticketId]
-  const sets: string[] = []
+  const changes = new Map<string, unknown>()
+  const claimNumber = Number(current.row.claim_number)
   for (const field of EDITABLE) {
     const kept = current.row[field]
     const wanted = after[field]
@@ -84,13 +112,18 @@ async function updateTicket(tx: Queryable, before: Row, after: Row): Promise<Syn
     }
     const claimLost = staleClaim && (field === 'status' || field === 'reason')
     if (claimLost) {
-      conflicts.push({ ticketId, field, kept, rejected: wanted, claimLost })
+      conflicts.push({ ticketId, field, kept, rejected: wanted, claimLost, claimNumber })
     } else if (kept === before[field]) {
-      sets.push(`${field} = $${params.push(wanted)}`)
+      changes.set(field, wanted)
     } else {
       conflicts.push({ ticketId, field, kept, rejected: wanted })
     }
   }
+  if (await needsPerson(tx, ticketId, current.row, changes, conflicts)) {
+    changes.set('status', 'needs-owner').set('reason', OUTRUN_REASON)
+  }
+  const params: unknown[] = [ticketId]
+  const sets = [...changes].map(([field, value]) => `${field} = $${params.push(value)}`)
   if (sets.length > 0) {
     await tx.query(
       `UPDATE tickets SET ${sets.join(', ')}, version = version + 1, updated_at = now()

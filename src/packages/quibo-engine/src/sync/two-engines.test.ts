@@ -150,10 +150,12 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('two engines and one central databas
   }, 60_000)
 
   const centralTicket = async (id: string) => {
-    const [row] = await central.db.query<{ status: string; claim_number: string; body: string }>(
-      'SELECT status, claim_number, body FROM tickets WHERE id = $1',
-      [id]
-    )
+    const [row] = await central.db.query<{
+      status: string
+      claim_number: string
+      body: string
+      reason: string
+    }>('SELECT status, claim_number, body, reason FROM tickets WHERE id = $1', [id])
     return row
   }
   const holders = async (id: string) =>
@@ -253,6 +255,13 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('two engines and one central databas
       WAIT
     )
     await expectBStillOwns(id)
+
+    await vi.waitFor(async () => expect(await conflicts()).not.toEqual([]), WAIT)
+    b.runs[0]!.finish()
+    for (const machine of [a, b]) {
+      await sees(machine, id, { status: 'needs-owner' })
+    }
+    expect((await centralTicket(id))?.reason).toContain('while one was offline')
   }, 90_000)
 
   // Several real dispatch, lease and sync rounds against Postgres.
