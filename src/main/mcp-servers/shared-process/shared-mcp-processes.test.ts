@@ -49,6 +49,25 @@ const ID = 'server-0001'
 // Children start slowly when the machine is busy.
 const POLL = { timeout: 15_000 }
 
+// Like SERVER, but ignores SIGTERM/SIGINT and stdin end, so an exit stays pending until force-killed.
+const IGNORE_TERM_SERVER = `
+require('node:fs').appendFileSync(process.argv[2], process.pid + '\\n')
+process.on('SIGTERM', () => {})
+process.on('SIGINT', () => {})
+let buf = ''
+const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
+process.stdin.on('data', (c) => {
+  buf += c
+  for (let i; (i = buf.indexOf('\\n')) >= 0; ) {
+    const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1)
+    if (m.id === undefined) continue
+    if (m.method === 'initialize') send({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'pid', version: '1' } } })
+    else if (m.method === 'tools/call') send({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: process.pid + ':' + process.env.MARK }] } })
+    else send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'no' } })
+  }
+})
+`
+
 describe('SharedMcpProcesses', () => {
   let dir: string
   let http: Server
@@ -59,6 +78,19 @@ describe('SharedMcpProcesses', () => {
   let processes: SharedMcpProcesses
   /** The relay's cut for every call, and the last call's handling. */
   let relay: { cut: AbortController; handling: Promise<void> }
+  /** Holds the next servers() read until released, after capturing its snapshot. */
+  let readGate: Promise<void> | null
+  let releaseRead: (() => void) | null
+  let readsStarted: number
+  /** When set, each prepare invocation records whether this pid was still alive. */
+  let trackedPid: number
+  let prepareSawTrackedAlive: boolean[]
+
+  const holdNextServersRead = (): void => {
+    readGate = new Promise((resolve) => {
+      releaseRead = resolve
+    })
+  }
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'shared-mcp-'))
@@ -68,10 +100,32 @@ describe('SharedMcpProcesses', () => {
     spawned = 0
     started = Promise.resolve()
     relay = { cut: new AbortController(), handling: Promise.resolve() }
+    readGate = null
+    releaseRead = null
+    readsStarted = 0
+    trackedPid = 0
+    prepareSawTrackedAlive = []
     processes = new SharedMcpProcesses({
-      servers: async () => new Map(stored ? [[ID, stored]] : []),
+      servers: async () => {
+        readsStarted += 1
+        const snapshot = new Map(stored ? [[ID, stored]] : [])
+        const gate = readGate
+        readGate = null
+        if (gate) {
+          await gate
+        }
+        return snapshot
+      },
       prepare: async (server) => {
         spawned += 1
+        if (trackedPid) {
+          try {
+            process.kill(trackedPid, 0)
+            prepareSawTrackedAlive.push(true)
+          } catch {
+            prepareSawTrackedAlive.push(false)
+          }
+        }
         await started
         return {
           program: process.execPath,
@@ -109,7 +163,20 @@ describe('SharedMcpProcesses', () => {
     processes.close()
     http.closeAllConnections()
     await new Promise((resolve) => http.close(resolve))
-    rmSync(dir, { recursive: true, force: true })
+    // Children exit asynchronously after close(); on Windows the temp dir stays locked until they do.
+    await expect
+      .poll(
+        () => {
+          try {
+            rmSync(dir, { recursive: true, force: true })
+            return true
+          } catch {
+            return false
+          }
+        },
+        { timeout: 5_000 }
+      )
+      .toBe(true)
   })
 
   async function connect(): Promise<{ client: Client; transport: StreamableHTTPClientTransport }> {
@@ -287,6 +354,78 @@ describe('SharedMcpProcesses', () => {
       await plain.client.close()
     }
   })
+
+  // Spawns three children with held reads; exceeds the default timeout on slow machines.
+  it('does not let a stale reconcile stop the replacement for a newer edit', async () => {
+    const a = await connect()
+    await whoami(a.client)
+    holdNextServersRead()
+    const stale = processes.reconcile(dir)
+    stored = { ...stored!, env: { MARK: 'two' } }
+    await processes.reconcile(dir)
+    const b = await connect()
+    const second = await whoami(b.client)
+    expect(second.mark).toBe('two')
+    releaseRead!()
+    await stale
+    expect((await whoami(b.client)).pid).toBe(second.pid)
+    await a.client.close().catch(() => {})
+    await b.transport.terminateSession()
+    await b.client.close()
+    await stopped(second.pid)
+  }, 30_000)
+
+  // Waits on a real child spawn after a held read; exceeds the default timeout on slow machines.
+  it('does not spawn a server removed while its initialize read was in flight', async () => {
+    holdNextServersRead()
+    const initialize = postInitialize()
+    await expect.poll(() => readsStarted, POLL).toBe(1)
+    stored = null
+    await processes.reconcile(dir)
+    releaseRead!()
+    const response = await initialize
+    expect(response.status).toBe(404)
+    expect(spawned).toBe(0)
+    expect(readPids()).toEqual([])
+  }, 30_000)
+
+  // Spawns three children and waits out a force-kill grace period; exceeds the default timeout.
+  it.skipIf(process.platform === 'win32')(
+    'keeps waiting for the previous exit and never prepares a superseded replacement',
+    async () => {
+      writeFileSync(join(dir, 'ignore-term.cjs'), IGNORE_TERM_SERVER)
+      stored = {
+        name: 'pid',
+        command: 'node',
+        args: [join(dir, 'ignore-term.cjs'), join(dir, 'pids')],
+        env: { MARK: 'one' }
+      }
+      const a = await connect()
+      const first = await whoami(a.client)
+      trackedPid = first.pid
+      let releasePrepare = (): void => {}
+      started = new Promise((resolve) => {
+        releasePrepare = resolve
+      })
+      stored = { ...stored, env: { MARK: 'two' } }
+      // This request's decision stops the first child and queues its replacement behind its exit.
+      await expect(whoami(a.client)).rejects.toThrow()
+      stored = { ...stored, env: { MARK: 'three' } }
+      const bConnect = connect()
+      const cConnect = connect()
+      releasePrepare()
+      await expect.poll(() => spawned >= 2, POLL).toBe(true)
+      expect(prepareSawTrackedAlive[0]).toBe(false)
+      const [b, c] = await Promise.all([bConnect, cConnect])
+      expect((await whoami(c.client)).mark).toBe('three')
+      await stopped(first.pid)
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(spawned).toBe(2)
+      await b.client.close()
+      await c.client.close()
+    },
+    30_000
+  )
 
   it.skipIf(process.platform !== 'linux')(
     'does not leak non-CLOEXEC host descriptors to a shared stdio MCP child on Linux',

@@ -111,6 +111,9 @@ export class SharedMcpProcesses {
   private readonly failed = new Map<string, { fingerprint: string; expiry: NodeJS.Timeout }>()
   /** A stopped child's exit, which the next child of that server waits for. */
   private readonly exiting = new Map<string, Promise<void>>()
+  /** Per-folder read generation: a reconcile, or a decision that stops/starts a child, supersedes
+   *  every servers() read that began before it, whose snapshot must then never act. */
+  private readonly epochs = new Map<string, number>()
   private readonly deps: Deps
 
   constructor(deps: Partial<Deps> = {}) {
@@ -152,43 +155,59 @@ export class SharedMcpProcesses {
     parsed: unknown
   ): Promise<boolean> {
     const key = `${folder}\0${serverId}`
-    const server = (await this.deps.servers(folder)).get(serverId)
-    if (!server) {
-      this.running.get(key)?.stop()
-      throw new RelayRefusal(404, 'This server isn’t shared on this computer any more.')
-    }
     const { isInitializeRequest, SharedMcpProcess, SharedMcpStartFailed } =
       await loadSharedMcpRuntimeModules()
-    // Read after the last await before start(), so concurrent first initializes share one child.
-    let process = this.running.get(key)
-    const fingerprint = fingerprintOf(server)
-    if (process && process.fingerprint !== fingerprint) {
-      process.stop()
-      process = undefined
-    }
-    if (!process) {
-      // A session from a child that stopped, or ran an older command: its agent starts over.
-      if (req.headers['mcp-session-id'] !== undefined) {
-        answerSessionGone(res)
-        return true
+    let process: SharedMcpProcess | undefined
+    let server: McpCommandServer
+    let fingerprint: string
+    for (;;) {
+      // No await between this check and the decisions below, so a snapshot that is still current
+      // here cannot be overtaken by a newer read acting first.
+      const epoch = this.epochOf(folder)
+      const current = (await this.deps.servers(folder)).get(serverId)
+      if (this.epochOf(folder) !== epoch) {
+        continue
       }
-      if (req.method !== 'POST' || !isInitializeRequest(parsed)) {
-        answerNoSession(res)
-        return true
+      if (!current) {
+        this.running.get(key)?.stop()
+        throw new RelayRefusal(404, 'This server isn’t shared on this computer any more.')
       }
-      const failed = this.failed.get(key)
-      if (failed?.fingerprint === fingerprint) {
-        answerUnavailable(req, res, body)
-        return true
+      server = current
+      fingerprint = fingerprintOf(server)
+      const running = this.running.get(key)
+      if (running && running.fingerprint !== fingerprint) {
+        running.stop()
+        this.bumpEpoch(folder)
+        process = undefined
+      } else {
+        process = running
       }
-      // Hung up, revoked, or cut by the relay closing while this waited: nobody waits on a child.
-      if (isCut(res)) {
-        return true
+      if (!process) {
+        // A session from a child that stopped, or ran an older command: its agent starts over.
+        if (req.headers['mcp-session-id'] !== undefined) {
+          answerSessionGone(res)
+          return true
+        }
+        if (req.method !== 'POST' || !isInitializeRequest(parsed)) {
+          answerNoSession(res)
+          return true
+        }
+        const failed = this.failed.get(key)
+        if (failed?.fingerprint === fingerprint) {
+          answerUnavailable(req, res, body)
+          return true
+        }
+        // Hung up, revoked, or cut by the relay closing while this waited: nobody waits on a child.
+        if (isCut(res)) {
+          return true
+        }
+        process = this.start(key, server, fingerprint, SharedMcpProcess)
+        this.bumpEpoch(folder)
       }
-      process = this.start(key, server, fingerprint, SharedMcpProcess)
+      break
     }
     try {
-      return await process.handle(req, res, parsed, normalizeForAntigravity)
+      return await process!.handle(req, res, parsed, normalizeForAntigravity)
     } catch (error) {
       if (error instanceof SharedMcpStartFailed) {
         // Every agent waiting on that start lands here; the first records it. One a newer start
@@ -210,12 +229,14 @@ export class SharedMcpProcesses {
 
   /** Stops the children of servers in `folder` that are gone, no longer shared or changed. */
   async reconcile(folder: string): Promise<void> {
+    // Bumping first supersedes every read already in flight, including when nothing runs yet.
+    const epoch = this.bumpEpoch(folder)
     const prefix = `${folder}\0`
     if (![...this.running.keys()].some((key) => key.startsWith(prefix))) {
       return
     }
     const servers = await this.deps.servers(folder).catch(() => null)
-    if (servers === null) {
+    if (servers === null || this.epochOf(folder) !== epoch) {
       return
     }
     for (const [key, process] of this.running) {
@@ -240,6 +261,16 @@ export class SharedMcpProcesses {
     }
   }
 
+  private epochOf(folder: string): number {
+    return this.epochs.get(folder) ?? 0
+  }
+
+  private bumpEpoch(folder: string): number {
+    const next = this.epochOf(folder) + 1
+    this.epochs.set(folder, next)
+    return next
+  }
+
   private recordFailedStart(key: string, fingerprint: string): void {
     const expiry = setTimeout(() => this.failed.delete(key), FAILED_START_MS)
     expiry.unref()
@@ -258,11 +289,15 @@ export class SharedMcpProcesses {
     ProcessClass: typeof SharedMcpProcess
   ): SharedMcpProcess {
     this.clearFailedStart(key)
-    const process = new ProcessClass(
+    let process!: SharedMcpProcess
+    process = new ProcessClass(
       server.name,
       fingerprint,
       async () => {
         await this.exiting.get(key)
+        if (this.running.get(key) !== process) {
+          throw new Error('shared MCP process superseded before it started')
+        }
         return this.deps.prepare(server)
       },
       (stopped) => {
@@ -270,9 +305,12 @@ export class SharedMcpProcesses {
           this.running.delete(key)
         }
         const exit = Promise.race([stopped.exited, delay(REPLACED_EXIT_MS)])
-        this.exiting.set(key, exit)
-        void exit.then(() => {
-          if (this.exiting.get(key) === exit) {
+        // Why merge: stopping an unspawned replacement must not discard a still-exiting predecessor.
+        const previous = this.exiting.get(key)
+        const combined = previous ? Promise.all([previous, exit]).then(() => undefined) : exit
+        this.exiting.set(key, combined)
+        void combined.then(() => {
+          if (this.exiting.get(key) === combined) {
             this.exiting.delete(key)
           }
         })
