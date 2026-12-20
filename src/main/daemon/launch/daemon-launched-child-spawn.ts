@@ -5,7 +5,7 @@ import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
-  ORCA_APPIMAGE_SOURCE_PATH_ENV,
+  appImageHostBindingEnv,
   resolveRustPtyHostBinary
 } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import {
@@ -42,6 +42,7 @@ import {
 } from './daemon-aot-runtime-relocation'
 import { TERMINAL_SPAWN_ADMISSION_ARG } from '../admission/terminal-spawn-admission-mode'
 import { FD_CLOSING_EXEC_ARGS } from './daemon-fd-closing-exec'
+import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
 
 export { resolveAotDaemonExecutablePath }
 
@@ -163,6 +164,7 @@ function resolveEffectiveDesktopAotDaemonRuntime(
     | 'appImage'
     | 'extractedGeneration'
     | 'disableDesktopBunAot'
+    | 'rustPtyHostBin'
   >
 ): string | null {
   if (
@@ -170,6 +172,14 @@ function resolveEffectiveDesktopAotDaemonRuntime(
     isBunCompiledExecutable() ||
     options.appImage ||
     options.extractedGeneration
+  ) {
+    return null
+  }
+  // Standalone Bun has no node-pty fallback; an AppImage fallback with no durable host runs standard Node.
+  if (
+    process.platform === 'linux' &&
+    !options.rustPtyHostBin &&
+    appImageEphemeralRootOf(process.execPath) !== null
   ) {
     return null
   }
@@ -196,6 +206,7 @@ export function usesBunAotForDaemonChild(
     | 'appImage'
     | 'extractedGeneration'
     | 'disableDesktopBunAot'
+    | 'rustPtyHostBin'
   >
 ): boolean {
   const desktopAotRuntime = resolveEffectiveDesktopAotDaemonRuntime(options)
@@ -236,8 +247,8 @@ export function spawnDaemonChildProcess(
     ...hostMallocTunablesDaemonEnv(),
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
     ORCA_USER_DATA_PATH: userDataPath,
-    // AppImage launch strips APPIMAGE/APPDIR; the daemon still needs the source to find the extracted copy.
-    ...(appImage ? { [ORCA_APPIMAGE_SOURCE_PATH_ENV]: appImage.appImagePath } : {}),
+    // Bind the extracted generation resolved at launch; a mount daemon has APPIMAGE/APPDIR scrubbed.
+    ...(extractedGeneration ? {} : appImageHostBindingEnv(appImage)),
     ...(desktopAotRuntime !== null && options.rustPtyHostBin && !process.env.ORCA_TERMINAL_HOST_BIN
       ? { ORCA_TERMINAL_HOST_BIN: options.rustPtyHostBin }
       : {}),

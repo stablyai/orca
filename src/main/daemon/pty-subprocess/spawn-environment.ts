@@ -258,6 +258,8 @@ export function finalizeDaemonPtyEnvironment(
       upper === 'ORCA_AGENT_HOOK_NODE' ||
       upper === 'ORCA_TERMINAL_HOST_BIN' ||
       upper === 'ORCA_APPIMAGE_SOURCE_PATH' ||
+      upper === 'ORCA_APPIMAGE_GENERATION_ROOT' ||
+      upper === 'ORCA_APPIMAGE_APP_VERSION' ||
       upper === 'ORCA_APP_RESOURCES_PATH'
     ) {
       delete env[key]

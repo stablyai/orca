@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createPtyShellLaunchPlan } from './shell-launch-plan'
-import { createDaemonPtyEnvironment } from './spawn-environment'
+import { createDaemonPtyEnvironment, finalizeDaemonPtyEnvironment } from './spawn-environment'
 import type { PtySubprocessOptions } from './pty-subprocess'
 
 afterEach(() => {
@@ -60,6 +60,23 @@ it('suppresses the Oh-My-Zsh update prompt only for startup commands, keeping ca
   expect(
     launchEnv({ command: 'codex', env: { DISABLE_AUTO_UPDATE: 'false' } }).DISABLE_AUTO_UPDATE
   ).toBe('false')
+})
+
+it('strips daemon AppImage launch bindings from user pane environments', () => {
+  const env: Record<string, string> = {
+    ORCA_APPIMAGE_SOURCE_PATH: '/apps/orca.AppImage',
+    ORCA_APPIMAGE_GENERATION_ROOT: '/cache/orca/appimage/ns/gen',
+    ORCA_APPIMAGE_APP_VERSION: '1.4.316',
+    orca_terminal_host_bin: '/durable/bin/orca-terminal-host',
+    KEEP: 'yes'
+  }
+
+  finalizeDaemonPtyEnvironment(env, undefined)
+
+  const keys = Object.keys(env).map((key) => key.toUpperCase())
+  expect(keys.filter((key) => key.startsWith('ORCA_APPIMAGE_'))).toEqual([])
+  expect(keys).not.toContain('ORCA_TERMINAL_HOST_BIN')
+  expect(env.KEEP).toBe('yes')
 })
 
 it('strips the compatibility layer Windows applied to Orca.exe before spawning a pane (#58145)', () => {

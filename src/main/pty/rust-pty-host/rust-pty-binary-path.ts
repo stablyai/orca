@@ -5,11 +5,12 @@ import { runProcess } from '@orca/process-host'
 import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
 import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import {
-  appImageExtractedResourcesPath,
-  isAppImageExtractionCompleteAsync,
-  readAppImageExtractedVersionAsync,
-  resolveAppImageExtractedRootAsync
-} from '../../cli/appimage/appimage-extracted-resources'
+  isAppImageExecPath,
+  resolveRustPtyHostAppImageContext,
+  rustPtyHostBinaryName,
+  type RustPtyHostAppImageContext,
+  type RustPtyHostAppImageLookup
+} from './rust-pty-appimage-host'
 import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot,
@@ -17,60 +18,17 @@ import {
   type WorkerEntryLayout
 } from '../../worker-threads/worker-thread-entry-path'
 
-/** Passed to AppImage mount daemons, whose APPDIR/APPIMAGE env is scrubbed. */
-export const ORCA_APPIMAGE_SOURCE_PATH_ENV = 'ORCA_APPIMAGE_SOURCE_PATH'
-
-function binaryName(): string {
-  return process.platform === 'win32' ? 'orca-terminal-host.exe' : 'orca-terminal-host'
-}
-
-export type RustPtyHostAppImageContext = {
-  candidates: string[]
-  appImageContext: boolean
-}
-
-function linuxAppImageSourceContext(execPath: string): {
-  sourcePath: string | null
-  appImageContext: boolean
-} {
-  if (process.platform !== 'linux') {
-    return { sourcePath: null, appImageContext: false }
-  }
-  const candidate =
-    process.env[ORCA_APPIMAGE_SOURCE_PATH_ENV]?.trim() || process.env.APPIMAGE?.trim()
-  const sourcePath = candidate && isAbsolute(candidate) ? candidate : null
-  return {
-    sourcePath,
-    appImageContext: sourcePath !== null || appImageEphemeralRootOf(execPath) !== null
-  }
-}
-
-async function resolveAppImageHostContext(
-  execPath: string,
-  binName: string
-): Promise<RustPtyHostAppImageContext> {
-  const { sourcePath, appImageContext } = linuxAppImageSourceContext(execPath)
-  if (!sourcePath) {
-    return { candidates: [], appImageContext }
-  }
-  const appVersion = process.env.ORCA_APP_VERSION?.trim()
-  if (!appVersion) {
-    return { candidates: [], appImageContext }
-  }
-  const root = await resolveAppImageExtractedRootAsync({ appImagePath: sourcePath })
-  if (
-    !root ||
-    !(await isAppImageExtractionCompleteAsync(root)) ||
-    (await readAppImageExtractedVersionAsync(root)) !== appVersion
-  ) {
-    return { candidates: [], appImageContext }
-  }
-  // A generation appears atomically once extracted; until then this path simply fails the X_OK probe.
-  return {
-    candidates: [join(appImageExtractedResourcesPath(root), 'bin', binName)],
-    appImageContext
-  }
-}
+export {
+  ORCA_APPIMAGE_APP_VERSION_ENV,
+  ORCA_APPIMAGE_GENERATION_ROOT_ENV,
+  ORCA_APPIMAGE_SOURCE_PATH_ENV,
+  appImageHostBindingEnv,
+  resolveRustPtyHostAppImageContext
+} from './rust-pty-appimage-host'
+export type {
+  RustPtyHostAppImageContext,
+  RustPtyHostAppImageLookup
+} from './rust-pty-appimage-host'
 
 function platformArchVariants(): string[] {
   const base = `${process.platform}-${process.arch}`
@@ -84,10 +42,10 @@ export function rustPtyHostCandidates(
   layout: WorkerEntryLayout = currentWorkerEntryLayout(__dirname),
   appImageHost: RustPtyHostAppImageContext = {
     candidates: [],
-    appImageContext: linuxAppImageSourceContext(process.execPath).appImageContext
+    appImageContext: process.platform === 'linux' && isAppImageExecPath(process.execPath)
   }
 ): string[] {
-  const binName = binaryName()
+  const binName = rustPtyHostBinaryName()
   const execDir = dirname(process.execPath)
   const scriptDir = resolveEntryScriptDir()
   const envBin = process.env.ORCA_TERMINAL_HOST_BIN?.trim()
@@ -140,7 +98,9 @@ export function rustPtyHostCandidates(
 
   // A detached host outlives its daemon; one backed by an ephemeral AppImage path dies with it.
   return [...new Set(candidates)].filter(
-    (candidate) => !appImageHost.appImageContext || appImageEphemeralRootOf(candidate) === null
+    (candidate) =>
+      !appImageHost.appImageContext ||
+      appImageEphemeralRootOf(candidate.replaceAll('\\', '/')) === null
   )
 }
 
@@ -152,13 +112,15 @@ export function isRustPtyHostEnabled(): boolean {
 }
 
 export async function resolveRustPtyHostBinaryCandidates(
-  layout?: WorkerEntryLayout
+  layout?: WorkerEntryLayout,
+  lookup: RustPtyHostAppImageLookup = {}
 ): Promise<string[]> {
   if (!isRustPtyHostEnabled()) {
     return []
   }
-  const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
-  const appImageHost = await resolveAppImageHostContext(process.execPath, binaryName())
+  const mode =
+    (lookup.platform ?? process.platform) === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
+  const appImageHost = await resolveRustPtyHostAppImageContext(lookup)
   const found: string[] = []
   for (const candidate of rustPtyHostCandidates(layout, appImageHost)) {
     try {
