@@ -1,7 +1,5 @@
-import type { BigIntStats } from 'node:fs'
-import * as auth from './agy-non-google-auth'
+import { stagedNonGoogle } from './agy-non-google-auth'
 import { envSelectsAgyAdcAuth as adc, envValue } from './antigravity-chat-credential'
-import { BoundedMap } from '../../shared/collections/bounded-map'
 import { isProfilePath } from './profiles/antigravity-profile-session'
 import { copyProfileLogin as login } from './profiles/antigravity-slot-credentials'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
@@ -37,8 +35,6 @@ import {
   writeUnifiedSessionFlag
 } from './native-credential-slot'
 
-const decisions = new BoundedMap<string, boolean>({ maxEntries: 32 })
-const stamp = (s: BigIntStats) => [s.dev, s.ino, s.mtimeNs, s.ctimeNs, s.size].join('-')
 const storage = 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE'
 const hosts = new WeakMap<object, string>()
 export const hostEnv = (env: Readonly<Record<string, string>>) =>
@@ -92,7 +88,7 @@ function ignoreMissing(error: unknown): void {
   }
 }
 
-async function stage(source: string, destination: string, classify = true) {
+async function stage(source: string, destination: string) {
   const opened = await openLocalRegularFile(source).catch((error: unknown) => {
     if (isMissing(error)) {
       return null
@@ -106,14 +102,13 @@ async function stage(source: string, destination: string, classify = true) {
     if (opened.stats.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
       throw fileTooLargeError(opened.stats.size, ANTIGRAVITY_SETTINGS_MAX_BYTES)
     }
-    const key = classify && stamp(await opened.handle.stat({ bigint: true }))
     const content = await readLocalFileBounded(
       opened.handle,
       ANTIGRAVITY_SETTINGS_MAX_BYTES,
       opened.stats.size
     )
     await writeFile(destination, content, { mode: 0o600 })
-    return key
+    return content
   } finally {
     await opened.handle.close().catch(() => undefined)
   }
@@ -164,18 +159,13 @@ export async function agyDiscoveryHomeArgs(
     const [config, name] = [join('config', 'config.json'), 'settings.json']
     const env = options?.env ?? process.env
     const shortcut = probe && (envValue(env, 'AGY_LLM_GATEWAY_URL')?.trim() || adc(env))
-    const classify = Boolean(probe && !shortcut)
-    const copy = classify ? stage : copyFile
-    const user = await copy(join(from, name), join(target, name)).catch(ignoreMissing)
-    const file = gateway && (await stage(join(sourceHome, config), join(home, config), classify))
+    const settings =
+      probe && !shortcut
+        ? await stage(join(from, name), join(target, name))
+        : await copyFile(join(from, name), join(target, name)).catch(ignoreMissing)
+    const user = gateway ? await stage(join(sourceHome, config), join(home, config)) : undefined
     await (managed ? login(sourceHome, target) : shareAntigravityInstallationId(from, target))
-    const policy = auth.agyAdminSettingsPath(env)
-    const admin = classify && (await stat(policy, { bigint: true }).then(stamp, ignoreMissing))
-    const key = classify && [gateway, shortcut, user, file, admin].join(':')
-    if (key && !decisions.has(key)) {
-      decisions.set(key, await auth.agyHomeCanAuthWithoutGoogleLogin(folder, env))
-    }
-    if (managed || shortcut || (key && decisions.peek(key))) {
+    if (managed || shortcut || (probe && (await stagedNonGoogle(env, settings, user)))) {
       return ['--gemini-dir', home, '--app-data-dir', appData]
     }
     const keyringBypassed = await antigravityUsesFileStoreAsync(env)

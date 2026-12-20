@@ -2,6 +2,7 @@
 // an LLM gateway (env, ~/.gemini/config/config.json, or MDM admin_settings.json), a custom
 // modelProvider/auth type in settings.json, or Application Default Credentials (AGY_ADC_AUTH).
 
+import { BoundedMap } from '../../shared/collections/bounded-map'
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { join, win32 } from 'node:path'
@@ -43,9 +44,7 @@ const isJsonObject = (value: unknown): value is Record<string, unknown> =>
 const readField = (record: Record<string, unknown>, key: string): unknown =>
   key in record
     ? record[key]
-    : Object.entries(record).find(
-        ([candidate]) => candidate.toLowerCase() === key.toLowerCase()
-      )?.[1]
+    : Object.entries(record).find(([name]) => name.toLowerCase() === key.toLowerCase())?.[1]
 
 const isMissingCode = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
@@ -118,16 +117,6 @@ async function readBoundedAuthSummary(filePath: string): Promise<CachedAuthFile>
   }
 }
 
-function cacheAuthFile(filePath: string, entry: CachedAuthFile): void {
-  if (!parsedConfigCache.has(filePath) && parsedConfigCache.size >= MAX_CONFIG_CACHE_ENTRIES) {
-    const oldest = parsedConfigCache.keys().next().value
-    if (oldest !== undefined) {
-      parsedConfigCache.delete(oldest)
-    }
-  }
-  parsedConfigCache.set(filePath, entry)
-}
-
 async function readCachedAuthFile(filePath: string): Promise<CachedAuthFile> {
   const stats = await stat(filePath, { bigint: true }).catch((error: unknown) =>
     isMissingCode(error) ? ('missing' as const) : ('io-error' as const)
@@ -153,7 +142,10 @@ async function readCachedAuthFile(filePath: string): Promise<CachedAuthFile> {
       if (entry.statKey === 'missing') {
         parsedConfigCache.delete(filePath)
       } else if (entry.statKey !== 'io-error') {
-        cacheAuthFile(filePath, entry)
+        parsedConfigCache.set(filePath, entry)
+        if (parsedConfigCache.size > MAX_CONFIG_CACHE_ENTRIES) {
+          parsedConfigCache.delete(parsedConfigCache.keys().next().value!)
+        }
       }
       return entry
     })
@@ -193,6 +185,23 @@ export function agyAdminSettingsPath(
         'admin_settings.json'
       )
     : '/etc/antigravity/admin_settings.json'
+}
+
+const staged = new BoundedMap<string, AuthFileSummary>({ maxEntries: MAX_CONFIG_CACHE_ENTRIES })
+export async function stagedNonGoogle(env: EnvMap, settings: Buffer | void, config?: Buffer) {
+  const { readBoundedUserFile } = await import('./antigravity-orca-home-config-sync.js')
+  const policy = await readBoundedUserFile(agyAdminSettingsPath(env))
+  const [login, user, admin] = [settings, config, policy].map((bytes) => {
+    if (!bytes) {
+      return EMPTY_SUMMARY
+    }
+    const key = createHash('sha256').update(bytes).digest('hex')
+    if (!staged.has(key)) {
+      staged.set(key, parseAuthSummaryBuffer(bytes))
+    }
+    return staged.peek(key)!
+  })
+  return login.nonGoogleSettings || resolveEffectiveGatewayActive(admin, user)
 }
 
 const isGatewaySummaryActive = (summary: AuthFileSummary): boolean =>
@@ -261,16 +270,8 @@ const readHomeAuthMode = async (
   ) {
     return true
   }
-  const [settingsPath, userConfigPath, adminPath] = agyHomeAuthFilePaths(
-    homePath,
-    childEnv,
-    options
-  )
-  const [settingsFile, userConfigFile, adminFile] = await Promise.all([
-    readCachedAuthFile(settingsPath),
-    readCachedAuthFile(userConfigPath),
-    readCachedAuthFile(adminPath)
-  ])
+  const paths = agyHomeAuthFilePaths(homePath, childEnv, options)
+  const [settingsFile, userConfigFile, adminFile] = await Promise.all(paths.map(readCachedAuthFile))
   if (resolveEffectiveGatewayActive(adminFile.summary, userConfigFile.summary)) {
     return true
   }

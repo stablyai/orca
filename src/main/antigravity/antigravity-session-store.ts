@@ -217,14 +217,26 @@ export async function prepareAntigravitySessionStore(input: {
     !(await hasCommittedAntigravityConversationDb(input.canonicalAppDataDir, id)) &&
     (!live || !(await isOwnedElsewhere(id)))
   const preSlotSource =
-    resumeNativeId && !input.sourceSlotDir && (await canAdoptFromSlot(resumeNativeId))
-      ? await findAntigravitySlotForConversation(input.dataDirectory, resumeNativeId, {
+    input.resumeNativeId && !input.sourceSlotDir && (await canAdoptFromSlot(input.resumeNativeId))
+      ? await findAntigravitySlotForConversation(input.dataDirectory, input.resumeNativeId, {
           ...input,
           excludeSlotDir: slotDir
         })
       : null
   const canon = input.canonicalAppDataDir
-  const prepare = async () => {
+  const managed = isProfilePath(geminiDir)
+  const run = async () => {
+    input.assertCurrent?.()
+    if (live) {
+      return system.prepareDefaultStore(input, slotDir, preSlotSource, canAdoptFromSlot)
+    }
+    if (managed && input.canonicalAppDataDir !== antigravityCanonicalAppDataDir(geminiDir, false)) {
+      throw new Error('Unexpected Antigravity profile store')
+    }
+    const identity = managed ? await ensurePrivateSlot(slotDir) : undefined
+    if (input.isOrcaOwnedHome && agyProfileRoutingEnabled()) {
+      return system.preparePrivateLogin(input, slotDir, migrate)
+    }
     await fs.mkdir(join(slotDir, 'conversations'), { recursive: true, mode: 0o700 })
     if (plat !== 'win32') {
       await fs.chmod(slotDir, 0o700)
@@ -275,21 +287,6 @@ export async function prepareAntigravitySessionStore(input: {
     if (input.clearOverrideAuthState) {
       await clearStaleAgyOverrideAuthStateAt(join(slotDir, 'cache', 'acp-auth-state.json'))
     }
-  }
-  const managed = isProfilePath(geminiDir)
-  const run = async () => {
-    input.assertCurrent?.()
-    if (live) {
-      return system.prepareDefaultStore(input, slotDir, preSlotSource, canAdoptFromSlot)
-    }
-    if (managed && input.canonicalAppDataDir !== antigravityCanonicalAppDataDir(geminiDir, false)) {
-      throw new Error('Unexpected Antigravity profile store')
-    }
-    const identity = managed ? await ensurePrivateSlot(slotDir) : undefined
-    if (input.isOrcaOwnedHome && agyProfileRoutingEnabled()) {
-      return system.preparePrivateLogin(input, slotDir, migrate)
-    }
-    await prepare()
     return migrate(identity)
   }
   async function migrate(identity?: string) {

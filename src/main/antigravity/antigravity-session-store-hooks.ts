@@ -144,11 +144,17 @@ export async function prepareAntigravityCopySlot(input: {
   const parent = input.providerSessionId
   const plat = input.platform ?? process.platform
   const canonical = antigravityCanonicalAppDataDir(input.geminiDir, input.isOrcaOwnedHome)
-  const slotFor = (id: string) =>
-    resolveAntigravitySessionSlot(input.dataDirectory, id, input.geminiDir)
-  const parentSlot = slotFor(input.sourceSessionId).slotDir
+  const parentSlot = resolveAntigravitySessionSlot(
+    input.dataDirectory,
+    input.sourceSessionId,
+    input.geminiDir
+  ).slotDir
   const slotSessionId = input.targetSessionId ?? `copy-${randomUUID()}`
-  const { appDataArg, slotDir } = slotFor(slotSessionId)
+  const { appDataArg, slotDir } = resolveAntigravitySessionSlot(
+    input.dataDirectory,
+    slotSessionId,
+    input.geminiDir
+  )
   if (!isSafeAntigravityConversationId(input.providerSessionId) || slotDir === parentSlot) {
     throw new Error('Antigravity fork requires a separate slot')
   }
