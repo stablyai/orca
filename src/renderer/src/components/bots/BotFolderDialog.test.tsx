@@ -120,8 +120,10 @@ function LiveFolderDialog({
   )
 }
 
-it('never flashes a duplicate warning or invalid input when creating a valid folder', async () => {
+it('blocks duplicate and reserved create names and avoids a duplicate flash when saving a valid folder', async () => {
   const lock = installDeferredLock()
+  const engineering = makeFolder({ id: 'f-eng', name: 'Engineering' })
+  writeLayout({ folders: [engineering], loose: [] }, true)
   let latestLayout: FolderLayout = { folders: [], loose: [] }
   const onSaved = vi.fn()
 
@@ -137,11 +139,27 @@ it('never flashes a duplicate warning or invalid input when creating a valid fol
   )
 
   const input = screen.getByRole('textbox', { name: 'Folder name' })
+  const createButton = screen.getByRole('button', { name: 'Create folder' })
+
+  fireEvent.change(input, { target: { value: '  engineering  ' } })
+  expect(screen.getByRole('alert').textContent).toBe('This name is already in use.')
+  expect(input.getAttribute('aria-invalid')).toBe('true')
+  expect(createButton.hasAttribute('disabled')).toBe(true)
+
+  fireEvent.change(input, { target: { value: 'No folder' } })
+  expect(screen.getByRole('alert').textContent).toBe('This name is already in use.')
+  expect(input.getAttribute('aria-invalid')).toBe('true')
+  expect(createButton.hasAttribute('disabled')).toBe(true)
+
   fireEvent.change(input, { target: { value: 'Release' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Create folder' }))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(input.getAttribute('aria-invalid')).toBe('false')
+  expect(createButton.hasAttribute('disabled')).toBe(false)
+
+  fireEvent.click(createButton)
 
   // Storage published synchronously before the lock promise resolves, updating live layout.
-  expect(latestLayout.folders.map((folder) => folder.name)).toEqual(['Release'])
+  expect(latestLayout.folders.map((folder) => folder.name)).toEqual(['Release', 'Engineering'])
   expect(screen.queryByRole('alert')).toBeNull()
   expect(input.getAttribute('aria-invalid')).toBe('false')
   expect(onSaved).not.toHaveBeenCalled()
@@ -191,35 +209,17 @@ it('keeps eligible rows and Move (N) count stable while moving all eligible entr
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 })
 
-it('blocks genuine duplicate and reserved No folder names in create and rename', () => {
+it('blocks duplicate and reserved rename names and restores conflict errors after a failed rename save', async () => {
+  const lock = installDeferredLock()
   const engineering = makeFolder({ id: 'f-eng', name: 'Engineering' })
   const design = makeFolder({ id: 'f-des', name: 'Design' })
   writeLayout({ folders: [engineering, design], loose: [] }, true)
+  const onSaved = vi.fn()
 
-  render(<LiveFolderDialog action={{ kind: 'new', keys: [] }} />)
-  const createInput = screen.getByRole('textbox', { name: 'Folder name' })
-  const createButton = screen.getByRole('button', { name: 'Create folder' })
-
-  fireEvent.change(createInput, { target: { value: '  engineering  ' } })
-  expect(screen.getByRole('alert').textContent).toBe('This name is already in use.')
-  expect(createInput.getAttribute('aria-invalid')).toBe('true')
-  expect(createButton.hasAttribute('disabled')).toBe(true)
-
-  fireEvent.change(createInput, { target: { value: 'No folder' } })
-  expect(screen.getByRole('alert').textContent).toBe('This name is already in use.')
-  expect(createInput.getAttribute('aria-invalid')).toBe('true')
-  expect(createButton.hasAttribute('disabled')).toBe(true)
-
-  fireEvent.change(createInput, { target: { value: 'Ops' } })
-  expect(screen.queryByRole('alert')).toBeNull()
-  expect(createInput.getAttribute('aria-invalid')).toBe('false')
-  expect(createButton.hasAttribute('disabled')).toBe(false)
-
-  cleanup()
-
-  render(<LiveFolderDialog action={{ kind: 'rename', folder: engineering }} />)
+  render(<LiveFolderDialog action={{ kind: 'rename', folder: engineering }} onSaved={onSaved} />)
   const renameInput = screen.getByRole('textbox', { name: 'Folder name' })
   const saveButton = screen.getByRole('button', { name: 'Save' })
+  const cancelButton = screen.getByRole('button', { name: 'Cancel' })
 
   expect(screen.queryByRole('alert')).toBeNull()
   expect(renameInput.getAttribute('aria-invalid')).toBe('false')
@@ -233,6 +233,42 @@ it('blocks genuine duplicate and reserved No folder names in create and rename',
   expect(screen.getByRole('alert').textContent).toBe('This name is already in use.')
   expect(renameInput.getAttribute('aria-invalid')).toBe('true')
   expect(saveButton.hasAttribute('disabled')).toBe(true)
+
+  fireEvent.change(renameInput, { target: { value: 'Platform' } })
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(renameInput.getAttribute('aria-invalid')).toBe('false')
+  expect(saveButton.hasAttribute('disabled')).toBe(false)
+
+  // Another window creates a folder with the target name before locked validation runs.
+  writeLayout(
+    {
+      folders: [engineering, design, makeFolder({ id: 'f-other', name: 'Platform' })],
+      loose: []
+    },
+    false
+  )
+
+  fireEvent.click(saveButton)
+  act(() => {
+    notifyBotFolders()
+  })
+
+  // Frozen snapshot prevents early duplicate warnings while the lock is still pending.
+  expect(cancelButton.hasAttribute('disabled')).toBe(true)
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(renameInput.getAttribute('aria-invalid')).toBe('false')
+  expect(onSaved).not.toHaveBeenCalled()
+
+  await lock.release()
+
+  expect(onSaved).not.toHaveBeenCalled()
+  expect(cancelButton.hasAttribute('disabled')).toBe(false)
+  expect(saveButton.hasAttribute('disabled')).toBe(true)
+  expect(renameInput.getAttribute('aria-invalid')).toBe('true')
+  expect(screen.getAllByRole('alert').map((el) => el.textContent)).toEqual([
+    'This name is already in use.',
+    'Could not apply the change. Reopen the folder and try again.'
+  ])
 })
 
 it('shows stale error and resumes live layout reads when saveFolders returns false', async () => {
