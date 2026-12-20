@@ -12,9 +12,15 @@ import {
   type ConnectionState,
   type EngineClient,
   type EngineOperations,
+  type Actor,
   type TicketEvent
 } from '../contracts'
 import { request, requestHeaders } from './request'
+
+const ACTOR_KINDS: unknown[] = ['person', 'agent', 'machine', 'engine', 'doctor']
+
+const isActor = (value: unknown): value is Actor =>
+  typeof value === 'object' && value !== null && 'kind' in value && ACTOR_KINDS.includes(value.kind)
 
 const FIRST_RETRY_MS = 500
 const MAX_RETRY_MS = 10_000
@@ -251,6 +257,13 @@ export function createEngineClient(options: ClientOptions): EngineClient {
       setState('offline')
     },
     state: () => state,
+    async actor() {
+      const { actor } = await request(options, CONNECT_PATH, CONNECT_TIMEOUT_MS)
+      if (!isActor(actor)) {
+        throw new EngineError('offline', 'The engine did not say who is signed in')
+      }
+      return actor
+    },
     onState: (listener) => subscribe(stateListeners, listener),
     onEvent: (listener) => subscribe(eventListeners, listener)
   }

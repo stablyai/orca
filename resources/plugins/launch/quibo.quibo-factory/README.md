@@ -96,11 +96,16 @@ queried.
 The Inbox opens with the **Needs Omar** queue, each entry tagged with its reason, in this order:
 
 - **Escalation**: unread urgent mail addressed to the human (within the latest 100 messages).
+- **Approval needed**: a ticket with a step waiting for approval.
 - **Spec approval**: a ticket that needs a human and is in the spec column, or has a gate naming `spec`.
-- **Blocked**: any other ticket that needs a human and is not done, and every factory worker herdr
+- **Blocked**: a ticket the engine stopped for its owner, any other ticket that needs a human and is not done, and every factory worker herdr
   reports as blocked.
 
 The "Needs Omar only" switch hides the rest of the Inbox.
+
+The app signs in with one computer's token. While Run agents is on for that computer, agents there can
+read the token, so it cannot approve, reject or change machines. The panel asks before turning it on
+for that computer; see "Approvals and Run agents" in `docs/quibo/ENGINE-SETUP.md`.
 
 The panel searches ID, title, workflow and owner, and filters by workflow, owner and status. Active
 excludes the done column. A ticket needs a human when `body.humanGates` is not empty or

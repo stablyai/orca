@@ -1,6 +1,8 @@
 export type TicketActionSet = {
   launch: boolean
   approvalId: string | null
+  /** A step waits for approval, but this app's token is a runner's and cannot give it. */
+  approvalBlocked: boolean
   /** Machines this ticket may be allowed on once. */
   allowOnce: { id: string; name: string }[]
 }
