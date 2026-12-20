@@ -124,7 +124,7 @@ export function IntegrationsPane({
             <AzureDevOpsIntegrationCard {...reviewCardProps} />
           </ProviderRow>
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.gitcode}>
-            <GitCodeIntegrationCard host={reviewHostScope} />
+            <GitCodeIntegrationCard host={pickedPreflight?.host ?? null} />
           </ProviderRow>
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.gitea}>
             <GiteaIntegrationCard {...reviewCardProps} />
