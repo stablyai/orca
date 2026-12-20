@@ -1,5 +1,6 @@
 // Endpoint discovery for Feishu/Lark WebSocket Long Connections (`POST /callback/ws/endpoint`).
 import { mainSessionFetch } from '../network/main-session-fetch'
+import { joinLarkRequestUrl } from './lark-endpoint-overrides'
 import {
   asLarkNumber,
   asLarkRecord,
@@ -27,7 +28,7 @@ export async function pullLarkWsEndpoint(opts: {
   appSecret: string
 }): Promise<LarkWsEndpointResult> {
   try {
-    const res = await mainSessionFetch(`${opts.domain.replace(/\/+$/, '')}/callback/ws/endpoint`, {
+    const res = await mainSessionFetch(joinLarkRequestUrl(opts.domain, '/callback/ws/endpoint'), {
       method: 'POST',
       headers: ENDPOINT_HEADERS,
       body: JSON.stringify({ AppID: opts.appId, AppSecret: opts.appSecret }),

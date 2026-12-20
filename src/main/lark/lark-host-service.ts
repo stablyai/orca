@@ -17,6 +17,7 @@ import {
   LarkCredentialStore,
   type LarkAppCredential
 } from './lark-credential-store'
+import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
 import { LarkRestClient } from './lark-rest-client'
 import { resolveLarkOwnerPlace } from './lark-message-text'
 import { invalidateLarkDirectory } from './lark-people-directory'
@@ -57,23 +58,18 @@ export class LarkHostService {
     this.stateStore =
       deps.stateStore ?? new LarkStateStore(join(deps.userDataPath, 'lark-state.json'))
     this.placeNames = createLarkPlaceNamer(this.appsCache, this.clients, this.stateStore, deps)
+    const localBotName = (appId: string): string | undefined => {
+      const app = this.appsCache.get(appId)
+      return app && (this.deps.getBots().find((b) => b.id === app.botId)?.name ?? app.botName)
+    }
     this.bridge = new LarkBridge({
       seam: deps.seam,
       host: deps.host,
       stateStore: this.stateStore,
       getClient: (appId) => this.clients.get(appId) ?? null,
       listConnectedAppIds: () => [...this.clients.keys()],
-      getBotNameForApp: (appId) => {
-        const app = this.appsCache.get(appId)
-        return this.deps.getBots().find((b) => b.id === app?.botId)?.name ?? app?.botName ?? 'Orca'
-      },
-      resolveLocalBotName: (appId) => {
-        const app = this.appsCache.get(appId)
-        if (!app) {
-          return undefined
-        }
-        return this.deps.getBots().find((b) => b.id === app.botId)?.name ?? app.botName
-      },
+      getBotNameForApp: (appId) => localBotName(appId) ?? 'Orca',
+      resolveLocalBotName: localBotName,
       resolveActorName: (appId, openId) =>
         resolveLarkActorName(appId, openId, {
           app: this.appsCache.get(appId),
@@ -188,6 +184,10 @@ export class LarkHostService {
     try {
       return await this.connectApp(credential)
     } catch (error: unknown) {
+      if (error instanceof LarkEndpointOverrideError) {
+        console.warn('[lark] refusing to connect:', error.message)
+        return false
+      }
       console.warn('[lark] connect failed; retrying', credential.appId, error)
       this.scheduleConnectRetry(credential)
       return false
