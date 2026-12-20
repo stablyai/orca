@@ -83,7 +83,8 @@ export async function detectSparseCheckoutCached(
       {
         priority: BACKGROUND_WORKTREE_FS_PRIORITY.interactive,
         signal: options.signal,
-        scopeKey: canonicalWorktreePath(repoPath)
+        scopeKey: canonicalWorktreePath(repoPath),
+        boundStallReleases: true
       }
     )
     retainSparseCheckoutCacheEntry(key, { isSparse, cachedAt: Date.now() })
@@ -115,7 +116,8 @@ async function revalidateInBackground(
       () => detectSparseCheckout(worktreePath, options),
       {
         priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
-        scopeKey: canonicalWorktreePath(repoPath)
+        scopeKey: canonicalWorktreePath(repoPath),
+        boundStallReleases: true
       }
     )
     // An invalidate or remove/recreate can replace the entry while this probe is in flight.

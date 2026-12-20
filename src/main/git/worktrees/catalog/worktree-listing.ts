@@ -33,7 +33,10 @@ import {
 import { resolveRegisteredWorktreePath, translateWorktreePath } from './worktree-path-comparison'
 import { detectSparseCheckoutCached } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import { isRepoSparseCheckoutDisabled } from '../sparse-checkout/worktree-sparse-state'
-import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
+import {
+  BACKGROUND_WORKTREE_FS_CONCURRENCY,
+  withBackgroundWorktreeFsSlot
+} from '../../../lib/worktree-background-fs-semaphore'
 
 const SPARSE_CHECKOUT_DETECTION_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 
@@ -112,7 +115,11 @@ export async function annotateSparseCheckoutStatus(
   if (
     worktrees.length > 1 &&
     (await waitForPromiseWithSignal(
-      isRepoSparseCheckoutDisabled(repoPath, options),
+      withBackgroundWorktreeFsSlot(() => isRepoSparseCheckoutDisabled(repoPath, options), {
+        scopeKey: repoPath,
+        signal: options.signal,
+        boundStallReleases: true
+      }),
       options.signal
     ))
   ) {

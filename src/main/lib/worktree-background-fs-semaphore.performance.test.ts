@@ -182,6 +182,49 @@ describe('worktree background FS libuv-bound contract', () => {
     expect(inFlight).toBe(0)
   })
 
+  // Follow-up to #52161 (issue #75112). Exercise a cold cache and the multi-worktree precheck.
+  it.each([1, 2])(
+    'bounds sparse lookups across stalled repositories with %i worktrees',
+    async (count) => {
+      vi.useFakeTimers()
+      const gate = deferred<boolean>()
+      let active = 0
+      let peak = 0
+      const blocked = async (): Promise<boolean> => {
+        peak = Math.max(peak, ++active)
+        try {
+          return await gate.promise
+        } finally {
+          active--
+        }
+      }
+      vi.spyOn(worktreeSparseState, 'isRepoSparseCheckoutDisabled').mockImplementation(blocked)
+      vi.spyOn(worktreeSparseState, 'detectSparseCheckout').mockImplementation(blocked)
+      const scans = Promise.all(
+        Array.from({ length: 7 }, (_, i) => {
+          const repo = `/mnt/project-${i}`
+          return annotateSparseCheckoutStatus(
+            repo,
+            Array.from({ length: count }, (_, n) => ({
+              path: n ? `${repo}/wt` : repo,
+              head: 'aaa',
+              branch: 'refs/heads/test',
+              isBare: false,
+              isMainWorktree: n === 0
+            }))
+          )
+        })
+      )
+      try {
+        await vi.runAllTimersAsync()
+        expect(peak).toBe(3)
+      } finally {
+        gate.resolve(true)
+        await scans
+      }
+    }
+  )
+
   it('retains > 512 sparse-checkout cache entries without eviction thrashing', async () => {
     const detectSpy = vi.spyOn(worktreeSparseState, 'detectSparseCheckout').mockResolvedValue(false)
     const entryCount = 600

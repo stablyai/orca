@@ -149,34 +149,35 @@ function warnWorktreeAdminFingerprintUnknownOnce(repoId: string, reason: string)
   )
 }
 
+// Each permit covers one serial chain. Never await linked probes from inside another permit.
+function readAdmin<T>(scopeKey: string, read: () => Promise<T>): Promise<T> {
+  return withBackgroundWorktreeFsSlot(read, { scopeKey, boundStallReleases: true })
+}
+
 /** Fingerprint local Git admin state without a subprocess; null requires a real scan.
  * Sparse patterns and opaque packed/reftable tips need periodic unconditional rescans beyond coarse file stamps. */
 export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promise<string | null> {
   try {
-    const commonDir = await resolveGitCommonDirectory(repoPath)
+    const commonDir = await readAdmin(repoPath, () => resolveGitCommonDirectory(repoPath))
     if (!commonDir) {
       return null
     }
     const adminDir = path.join(commonDir, 'worktrees')
-    const names = await readLinkedWorktreeNames(adminDir)
+    const names = await readAdmin(commonDir, () => readLinkedWorktreeNames(adminDir))
     if (names.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES) {
       return null
     }
     const [mainHead, mainExists, packedRefs, reftable] = await Promise.all([
-      readHeadStamp(commonDir, commonDir),
-      readExistenceStamp(repoPath),
+      readAdmin(commonDir, () => readHeadStamp(commonDir, commonDir)),
+      readAdmin(commonDir, () => readExistenceStamp(repoPath)),
       // A tip whose loose ref file was packed away still moves these.
-      readFileStamp(path.join(commonDir, 'packed-refs')),
-      readFileStamp(path.join(commonDir, 'reftable'))
+      readAdmin(commonDir, () => readFileStamp(path.join(commonDir, 'packed-refs'))),
+      readAdmin(commonDir, () => readFileStamp(path.join(commonDir, 'reftable')))
     ])
-    const linked = await mapWithConcurrency(
-      names,
-      LINKED_WORKTREE_PROBE_CONCURRENCY,
-      async (name) =>
-        await withBackgroundWorktreeFsSlot(
-          () => readLinkedWorktreeStamp(commonDir, adminDir, name, reftable !== MISSING),
-          { scopeKey: commonDir }
-        )
+    const linked = await mapWithConcurrency(names, LINKED_WORKTREE_PROBE_CONCURRENCY, (name) =>
+      readAdmin(commonDir, () =>
+        readLinkedWorktreeStamp(commonDir, adminDir, name, reftable !== MISSING)
+      )
     )
     const hash = createHash('sha256')
     hash.update(mainHead).update(FIELD_SEPARATOR)
