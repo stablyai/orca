@@ -283,10 +283,10 @@ export function createPromptSuggestionFallbackController(deps: PromptSuggestionF
       if (nativeChatUsesPromptSuggestionFallback(deps.getSettings())) {
         return
       }
-      for (const sessionId of [...tokenBySession.keys()]) {
+      for (const sessionId of tokenBySession.keys()) {
         bumpToken(sessionId)
       }
-      for (const sessionId of [...publishedFallbackSessions]) {
+      for (const sessionId of publishedFallbackSessions) {
         publishedFallbackSessions.delete(sessionId)
         deps.publish(sessionId, null)
       }
