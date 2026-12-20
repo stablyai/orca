@@ -1,3 +1,4 @@
+import { preserveRegisteredMainWorktreePath } from '../catalog/registered-main-worktree-path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { platform } from 'node:process'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
@@ -113,7 +114,7 @@ async function listWorktreesForSpaceScan(
       signal
     })
     throwIfWorkspaceSpaceScanAborted(signal)
-    return { ok: true, worktrees }
+    return { ok: true, worktrees: await preserveRegisteredMainWorktreePath(store, repo, worktrees) }
   } catch (error) {
     if (error instanceof WorkspaceSpaceScanCancelledError) {
       throw error

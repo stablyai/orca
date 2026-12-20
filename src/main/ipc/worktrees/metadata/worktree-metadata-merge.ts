@@ -61,6 +61,9 @@ export function mergeWorktree(
     ...(git.prunable === true ? { prunable: true } : {}),
     ...(git.prunableReason ? { prunableReason: git.prunableReason } : {}),
     isMainWorktree: git.isMainWorktree,
+    ...(git.registeredMainWorktreePath
+      ? { registeredMainWorktreePath: git.registeredMainWorktreePath }
+      : {}),
     ...(git.removalError ? { removalError: git.removalError } : {}),
     ...(git.removing ? { removing: true } : {}),
     ...(git.removalRecorded ? { removalRecorded: true } : {}),

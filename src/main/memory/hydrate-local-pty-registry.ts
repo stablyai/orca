@@ -1,3 +1,4 @@
+import { preserveRegisteredMainWorktreePath } from '../workspaces/catalog/registered-main-worktree-path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -145,7 +146,7 @@ async function hydrateLocalPtyRegistry(
           signal
         )
         throwIfSignalAborted(signal)
-        return { repo, worktrees }
+        return { repo, worktrees: await preserveRegisteredMainWorktreePath(store, repo, worktrees) }
       }
     )
     throwIfSignalAborted(signal)

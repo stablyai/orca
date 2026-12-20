@@ -1,3 +1,4 @@
+import { preserveRegisteredMainWorktreePath } from '../../../workspaces/catalog/registered-main-worktree-path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -196,7 +197,12 @@ export function readDesktopWorktreeCatalog(
           { family: 'catalog', reason: 'desktop-catalog', cache: 'refresh' },
           () => listRepoWorktreesForDetectedScan(repo, gitOptions)
         )
-        return worktrees.length > 0 ? { kind: 'rows', worktrees } : { kind: 'true-empty' }
+        return worktrees.length > 0
+          ? {
+              kind: 'rows',
+              worktrees: await preserveRegisteredMainWorktreePath(store, repo, worktrees)
+            }
+          : { kind: 'true-empty' }
       },
       ...worktreeCatalogHygienePlan(store, repo, gitOptions, claimsHygiene)
     }
