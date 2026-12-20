@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { resolve } from 'node:path'
+import { claudeThrongVerification } from '../structured/launch/claude-throng-verification'
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
 import { claudeStructuredPermissionOptions } from '../structured/launch/claude-structured-permission-options'
@@ -81,6 +83,34 @@ describe('a kept Claude agent and "your Claude settings"', () => {
   })
 })
 
+function acknowledgedChild(note?: string): RelayedProviderChild {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: already acknowledged, so only the note and replay state are read
+  const child = {
+    attachResult: { launchNote: note },
+    replayAcked: () => true
+  } as unknown as RelayedProviderChild
+  return child
+}
+
+it('preserves pending work if newly enabled Throng conflicts with a launch setting', async () => {
+  const cwd = process.cwd()
+  const kept = acknowledgedChild(claudeRelayKeepFor([], await claudeLaunchToolsKey({})).note)
+  const desired = await claudeThrongVerification(
+    cwd,
+    {
+      ORCA_THRONG_WORKTREE: cwd,
+      ORCA_THRONG_HOOK: resolve('trusted tools', 'throng-stop.mjs'),
+      ORCA_THRONG_NODE: process.execPath
+    },
+    false,
+    { prefixArgs: ['--settings=policy.json'] }
+  )
+  const outgrown = await claudeKeptLaunchOutgrown(kept, desired)
+  expect(await outgrown(false, async () => true)).toBe(false)
+  expect(await outgrown(false, async () => false)).toBe(true)
+  await expect(desired.beforeSpawn?.(cwd, {})).rejects.toThrow('--settings')
+})
+
 it('retires a kept agent when launch hooks are changed or revoked', async () => {
   const launch = (command: string) => ({
     settings: { hooks: { Stop: [{ hooks: [{ type: 'command' as const, command }] }] } }
@@ -89,11 +119,7 @@ it('retires a kept agent when launch hooks are changed or revoked', async () => 
   const key = await claudeLaunchToolsKey(initial)
   const note = claudeRelayKeepFor([], key).note
   expect(note).not.toContain('trusted')
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: already acknowledged, so only the note and replay state are read
-  const child = {
-    attachResult: { launchNote: note },
-    replayAcked: () => true
-  } as unknown as RelayedProviderChild
+  const child = acknowledgedChild(note)
   const unchanged = await claudeKeptLaunchOutgrown(child, initial)
   expect(await unchanged(false, async () => false)).toBeUndefined()
   for (const next of [{}, launch('trusted path/two')]) {

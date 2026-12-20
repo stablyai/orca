@@ -27,8 +27,9 @@ Throng plugin. This setup loads only its two hooks.
    | `ORCA_THRONG_HOOK`     | Saved `throng-stop.mjs`             |
 
 4. Start a new writable native Claude chat there. A failing check after an
-   edit should return the failure to Claude. Launches that already specify
-   `--settings` must keep only one source of launch settings.
+   edit should return the failure to Claude. An existing agent can reconnect
+   to finish pending work. Before starting a new agent, remove any `--settings`
+   flag from Command or Arguments, or disable verification for this worktree.
 
 Unset `ORCA_THRONG_WORKTREE` and restart with a fresh chat to disable the
 hooks. When an existing chat reconnects, Orca replaces a kept agent whose

@@ -1,6 +1,17 @@
 import { stat } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
-import type { ClaudeStructuredSdkOptions } from './claude-structured-launch-types'
+import type {
+  ClaudeStructuredLaunch,
+  ClaudeStructuredSdkOptions
+} from './claude-structured-launch-types'
+
+type Verification = Pick<ClaudeStructuredSdkOptions, 'settings'> &
+  Pick<ClaudeStructuredLaunch, 'beforeSpawn'>
+
+// Launch resolution also runs on reattach. Only a new process needs a valid command.
+function refuseSpawn(message: string): NonNullable<Verification['beforeSpawn']> {
+  return () => Promise.reject(new Error(message))
+}
 
 /**
  * Only the host can opt a trusted worktree into running repository checks.
@@ -12,7 +23,7 @@ export async function claudeThrongVerification(
   env: NodeJS.ProcessEnv,
   readOnly: boolean,
   args: { extraArgs?: Record<string, string | null>; prefixArgs?: readonly string[] }
-): Promise<Pick<ClaudeStructuredSdkOptions, 'settings'>> {
+): Promise<Verification> {
   const root = env.ORCA_THRONG_WORKTREE
   if (!root || readOnly || !isAbsolute(root) || !(await sameWorktree(root, cwd))) {
     return {}
@@ -20,17 +31,16 @@ export async function claudeThrongVerification(
   const command = env.ORCA_THRONG_NODE
   const hook = env.ORCA_THRONG_HOOK
   if (!command || !hook || !isAbsolute(command) || !isAbsolute(hook)) {
-    throw new Error(
-      'Set ORCA_THRONG_NODE and ORCA_THRONG_HOOK to absolute paths or unset ORCA_THRONG_WORKTREE.'
-    )
+    return {
+      beforeSpawn: refuseSpawn(
+        'Set ORCA_THRONG_NODE and ORCA_THRONG_HOOK to absolute paths or unset ORCA_THRONG_WORKTREE.'
+      )
+    }
   }
-  // Both Command and Arguments can supply --settings. Never displace the user's policy.
-  if (
+  // Keep the desired hooks in the relay key, even if a fresh launch would have to stop.
+  const conflict =
     Object.hasOwn(args.extraArgs ?? {}, 'settings') ||
     args.prefixArgs?.some((arg) => arg === '--settings' || arg.startsWith('--settings='))
-  ) {
-    throw new Error('Remove the Claude --settings argument or unset ORCA_THRONG_WORKTREE.')
-  }
   const run = (phase: 'turn-start' | 'stop', timeout: number) => ({
     type: 'command' as const,
     command,
@@ -38,6 +48,13 @@ export async function claudeThrongVerification(
     timeout
   })
   return {
+    ...(conflict
+      ? {
+          beforeSpawn: refuseSpawn(
+            'Remove the Claude --settings argument or unset ORCA_THRONG_WORKTREE.'
+          )
+        }
+      : {}),
     settings: {
       hooks: {
         UserPromptSubmit: [{ hooks: [run('turn-start', 30)] }],
