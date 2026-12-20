@@ -25,7 +25,8 @@ import {
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../../google/google-connect-types'
 import {
   BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
-  BOTS_ITEM_WAITING_CAPABILITY
+  BOTS_ITEM_WAITING_CAPABILITY,
+  BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY
 } from '../../bot-runtime-capabilities'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../orchestration/orchestration-runtime-capabilities'
 
@@ -58,5 +59,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // Renders Discord/Telegram/Lark/iMessage chat origins; without it the host sends `side`.
   BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
   // Shared Bots UI lists Waiting items; without it the host sends them as In progress.
-  BOTS_ITEM_WAITING_CAPABILITY
+  BOTS_ITEM_WAITING_CAPABILITY,
+  // Shared Bots UI shows Needs you items past the legacy age cutoff.
+  BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY
 ] as const
