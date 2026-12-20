@@ -2,62 +2,44 @@ import { expect, it, vi } from 'vitest'
 import { setBotPinnedAt } from './bot-catalog'
 import { readHostBots } from './bot-catalog-snapshot'
 import { refreshBotHost } from './bot-host-refresh'
-import { createPinSaves, withFailedPinReverted } from './bot-pin-revert'
 
-const host = vi.hoisted((): { pinnedAt?: number } => ({}))
+const host = vi.hoisted(() => ({
+  list: vi.fn<() => Promise<unknown>>(),
+  update: vi.fn<() => Promise<unknown>>()
+}))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: async (_target: unknown, method: string) => {
-    if (method === 'bots.list') {
-      return { bots: [{ id: 'a', members: [], pinnedAt: host.pinnedAt }] }
-    }
-    // The host saves the pin, then its answer is lost.
-    host.pinnedAt = 5
-    throw new Error('timed out')
-  }
+  callRuntimeRpc: (_target: unknown, method: string) =>
+    method === 'bots.list' ? host.list() : host.update()
 }))
 
-type Row = { id: string; pinnedAt?: number }
+const listing = (pinnedAt: number | undefined) => ({ bots: [{ id: 'a', members: [], pinnedAt }] })
+const shown = () => readHostBots('local')[0]!
 
-/** setBotPinnedAt's failure path: what the list shows after `ticket`'s save failed. */
-function afterFailure(
-  saves: ReturnType<typeof createPinSaves>,
-  ticket: ReturnType<ReturnType<typeof createPinSaves>['begin']>,
-  shown: Row[],
-  attempted: number | null
-): Row[] {
-  const failed = saves.failed(ticket)
-  return (failed && withFailedPinReverted(shown, 'a', attempted, failed.previous)) ?? shown
-}
-
-it('puts a failed pin back to the host’s, when the refresh failed too', () => {
-  const saves = createPinSaves()
-  const pin = saves.begin('a', undefined)
-  expect(afterFailure(saves, pin, [{ id: 'a', pinnedAt: 9 }], 9)).toEqual([{ id: 'a' }])
-  const unpin = saves.begin('a', 4)
-  expect(afterFailure(saves, unpin, [{ id: 'a' }], null)).toEqual([{ id: 'a', pinnedAt: 4 }])
-})
-
-it('never brings back a pin only shown, when Pin then Unpin both fail', () => {
-  const saves = createPinSaves()
-  // Unpinned on the host; Pin shows 9, then Unpin starts before Pin's save ends.
-  const pin = saves.begin('a', undefined)
-  const unpin = saves.begin('a', 9)
-  // Pin fails first: the newer Unpin owns the row, so nothing moves.
-  expect(afterFailure(saves, pin, [{ id: 'a' }], 9)).toEqual([{ id: 'a' }])
-  // Unpin fails after a refresh showed the host's unpinned bot: it stays unpinned.
-  expect(afterFailure(saves, unpin, [{ id: 'a' }], null)).toEqual([{ id: 'a' }])
-})
-
-it('puts back the pin a host confirmed while a later change was out', () => {
-  const saves = createPinSaves()
-  const pin = saves.begin('a', undefined)
-  const unpin = saves.begin('a', 9)
-  saves.saved(pin, 9)
-  expect(afterFailure(saves, unpin, [{ id: 'a' }], null)).toEqual([{ id: 'a', pinnedAt: 9 }])
+it('puts back the host’s pin, never one only shown, when Unpin then Pin both fail', async () => {
+  // Pinned on the host, which can't be read again after this.
+  host.list.mockResolvedValueOnce(listing(4)).mockRejectedValue(new Error('unreachable'))
+  await refreshBotHost('local')
+  const refusals: ((error: Error) => void)[] = []
+  host.update.mockImplementation(() => new Promise((_, reject) => refusals.push(reject)))
+  const unpin = setBotPinnedAt(shown(), null)
+  // Pin starts before Unpin lands, from the unpinned row Unpin only showed.
+  const pin = setBotPinnedAt(shown(), 9)
+  refusals[0]!(new Error('refused'))
+  await expect(unpin).rejects.toThrow('refused')
+  refusals[1]!(new Error('refused'))
+  await expect(pin).rejects.toThrow('refused')
+  expect(shown().pinnedAt).toBe(4)
 })
 
 it('keeps the pin a later list read shows when the save’s answer is lost', async () => {
+  let saved: number | undefined
+  host.list.mockImplementation(async () => listing(saved))
+  host.update.mockImplementation(async () => {
+    // The host saves the pin, then its answer is lost.
+    saved = 5
+    throw new Error('timed out')
+  })
   await refreshBotHost('local')
-  await expect(setBotPinnedAt(readHostBots('local')[0]!, 5)).rejects.toThrow('timed out')
-  expect(readHostBots('local')[0]!.pinnedAt).toBe(5)
+  await expect(setBotPinnedAt(shown(), 5)).rejects.toThrow('timed out')
+  expect(shown().pinnedAt).toBe(5)
 })
