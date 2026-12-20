@@ -373,4 +373,80 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
     })
     expect(delta).toEqual({ type: 'records', epoch: 'ep-future', seq: 2, workspaces: [] })
   })
+
+  it('strips one-shot browserPagesByWorkspace only after the snapshot workspace has been flushed', () => {
+    const translator = createServerLayoutFrameTranslator(ENV)
+    const base = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')])
+    const page = {
+      id: 'p-1',
+      workspaceId: 'br-1',
+      worktreeId: WT,
+      url: 'about:blank',
+      title: 'report.html',
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 1,
+      browserRuntimeEnvironmentId: null
+    }
+    translator.translate({
+      type: 'snapshot',
+      epoch: 'ep-pages',
+      seq: 1,
+      workspaces: [{ key: WT, layout: { ...base, browserPagesByWorkspace: { 'br-1': [page] } } }]
+    })
+    const deltaWith = (seq: number, customTitle: string, withWorkspace = false) =>
+      translator.translate({
+        type: 'records',
+        epoch: 'ep-pages',
+        seq,
+        workspaces: [
+          {
+            key: WT,
+            change: 'records',
+            ...(withWorkspace ? { workspace: { worktreeId: WT, groups: base.groups } } : {}),
+            tabs: { set: [{ ...base.tabs[0]!, customTitle }] }
+          }
+        ]
+      })
+    deltaWith(2, 'Before Flush', true)
+    expect(translator.serverLayout(WT)?.browserPagesByWorkspace?.['br-1']).toEqual([page])
+    translator.markHydrated([WT])
+    const delta = deltaWith(3, 'After Flush')
+    const ws = delta.type === 'records' ? delta.workspaces[0] : undefined
+    expect(ws?.change === 'records' && ws.workspace?.browserPagesByWorkspace).toBeUndefined()
+    expect(translator.serverLayout(WT)?.browserPagesByWorkspace).toBeUndefined()
+  })
+})
+
+describe('server layout apply routing: a preview open names draft-holding previews', () => {
+  let stopRoute: (() => void) | null = null
+  afterEach(() => {
+    stopRoute?.()
+    stopRoute = null
+  })
+
+  it('sends them under the server tab ids, dropping tabs the server never held', () => {
+    stopRoute = provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+      worktreeId === WT
+        ? {
+            environmentId: ENV,
+            serverTabId: (id) => (id === 'desktop-tab-a' ? 'server-tab-a' : null),
+            desktopTabId: (id) => id,
+            redraw: () => {}
+          }
+        : null
+    )
+    const routed = serverLayoutApplyFor(ENV, WT, {
+      type: 'openEditorTab',
+      tabId: 'tab-b',
+      fileId: ownedEditorFileId('/work/b.ts', WT, ENV),
+      contentType: 'editor',
+      preview: true,
+      dirtyTabIds: ['desktop-tab-a', 'unknown']
+    })
+    expect(routed?.command).toMatchObject({ dirtyTabIds: ['server-tab-a'] })
+  })
 })

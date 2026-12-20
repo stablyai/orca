@@ -3,7 +3,6 @@ import { SkillSetupRow } from './SkillSetupRow'
 // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, RefreshCw, Terminal } from 'lucide-react'
-import { toast } from 'sonner'
 import { IntegrationStatusPill } from '../../integrations/presentation/integration-status-pill'
 import { SkillFreshnessStatusPill } from '../freshness/SkillFreshnessStatusPill'
 import { OnboardingInlineCommandTerminal } from '../../onboarding/OnboardingInlineCommandTerminal'
@@ -188,24 +187,6 @@ export function WslAgentSkillSetupPanel({
     }
   }
 
-  const copyActiveCommand = async (): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(openTerminalCommand)
-      toast.success(
-        t('auto.components.settings.AgentSkillSetupPanel.copiedCommand', 'Copied command.')
-      )
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.AgentSkillSetupPanel.failedToCopyCommand',
-              'Failed to copy command.'
-            )
-      )
-    }
-  }
-
   const statusPill =
     setupCommandFailedCode !== null ? (
       <IntegrationStatusPill tone="attention">
@@ -384,7 +365,7 @@ export function WslAgentSkillSetupPanel({
             variant === 'card' ? 'px-5 pb-5' : 'mt-2'
           )}
         >
-          <SkillSetupCommand command={openTerminalCommand} onCopy={copyActiveCommand} />
+          <SkillSetupCommand command={openTerminalCommand} />
           <OnboardingInlineCommandTerminal
             key={terminalAttempt}
             worktreeId={terminalWorktreeId}

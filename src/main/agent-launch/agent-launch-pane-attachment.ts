@@ -121,12 +121,15 @@ export function listFailedAgentLaunchWorktreeIds(): string[] {
   return [...failedLaunchesByPane.values()].map((failed) => failed.pane.worktreeId)
 }
 
-/** Only the owning launch may spawn into a reserved pane. */
-export function isAgentLaunchRunningIn(
+/** Only the owning launch may spawn into a reserved pane, and after it fails only a Restart may. */
+export function isAgentLaunchHoldingPane(
   worktreeId: string,
   target: TerminalSurfaceCloseTarget
 ): boolean {
-  return runningLaunchesIn(worktreeId, target).length > 0
+  return (
+    runningLaunchesIn(worktreeId, target).length > 0 ||
+    launchesIn(failedLaunchesByPane, worktreeId, target).length > 0
+  )
 }
 
 /** Live processes and persisted bindings both qualify for adoption. */

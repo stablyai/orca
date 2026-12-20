@@ -17,7 +17,7 @@ import {
   selectLineageStoreInstallationId,
   selectSidebarChildrenByParentIdentity
 } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
-import { getBotWorkerWorktrees, isTopLevelBotWorkspace } from '../../../../shared/bots/bot-homes'
+import { getBotWorkerWorktrees } from '../../../../shared/bots/bot-homes'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { botWorkerWorkspaceStatus } from '../../../../shared/bots/bot-sidebar-workspaces'
@@ -40,7 +40,7 @@ let cachedStamped: {
   rows: readonly Worktree[]
 } | null = null
 
-/** All worktree and folder rows carrying a durable `botOwner` stamp, cached per store snapshot. */
+/** All worktree and folder rows carrying a live durable `botOwner` stamp, cached per store snapshot. */
 export function selectStampedBotWorktrees(state: AppState): readonly Worktree[] {
   const byRepo = selectWorktreesByRepo(state)
   const folders = selectFolderWorkspaces(state)
@@ -49,12 +49,10 @@ export function selectStampedBotWorktrees(state: AppState): readonly Worktree[] 
   }
   const next = [
     ...getIndexedAllWorktrees(byRepo).filter((worktree) =>
-      Boolean(worktree.botOwner && !worktree.botOwner.released && !isTopLevelBotWorkspace(worktree))
+      Boolean(worktree.botOwner && !worktree.botOwner.released)
     ),
     ...folders.flatMap((folder) =>
-      folder.botOwner && !folder.botOwner.released && !isTopLevelBotWorkspace(folder)
-        ? [getFolderWorkspaceWorktree(folder)]
-        : []
+      folder.botOwner && !folder.botOwner.released ? [getFolderWorkspaceWorktree(folder)] : []
     )
   ]
   const prev = cachedStamped?.rows

@@ -1,6 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { buildCombinedDiffSections } from './build-combined-diff-sections'
 import {
+  type CombinedDiffViewSuccession,
   claimCombinedDiffView,
   clearCombinedDiffViewMemory,
   markCombinedDiffViewForReload,
@@ -28,8 +30,12 @@ function loadedSection(path: string, edit: Partial<DiffSection> = {}): DiffSecti
   }
 }
 
-function rememberLoadedView(viewKey: string, sections: DiffSection[]) {
-  const lease = claimCombinedDiffView(viewKey, 'worktree')
+function rememberLoadedView(
+  viewKey: string,
+  sections: DiffSection[],
+  succession?: CombinedDiffViewSuccession
+) {
+  const lease = claimCombinedDiffView(viewKey, 'worktree', succession)
   rememberCombinedDiffView(lease, {
     view: {
       entrySignature: '',
@@ -57,4 +63,50 @@ it('keeps an older inactive view loaded when a reload-marked view is closed', ()
     requiresReload: true,
     sections: [draft]
   })
+})
+
+it('keeps the only unsaved text when a newer clean snapshot covers the same diff', () => {
+  const scope = (scopeId: string): CombinedDiffViewSuccession => ({
+    scopeId,
+    contentKey: 'unstaged',
+    isScopeOpen: () => false
+  })
+  const saved = loadedSection('draft.ts', {
+    area: 'unstaged',
+    modifiedContent: 'disk',
+    diffResult: {
+      kind: 'text',
+      originalContent: '',
+      modifiedContent: 'disk',
+      originalIsBinary: false,
+      modifiedIsBinary: false
+    }
+  })
+  const draft = { ...saved, modifiedContent: 'typed\n', dirty: true }
+  const edited = rememberLoadedView('edited', [draft], scope('edited'))
+  const clean = rememberLoadedView('clean', [saved], scope('clean'))
+  releaseCombinedDiffView(edited)
+  releaseCombinedDiffView(clean)
+
+  const inherited = claimCombinedDiffView('next', 'worktree', scope('next'))
+  expect(readCombinedDiffViewMemory('next')?.view?.sections[0]?.modifiedContent).toBe('typed\n')
+  releaseCombinedDiffView(inherited)
+})
+
+it('retains a claimed draft missing from the other split preview when rebuilding the view', () => {
+  const draft = loadedSection('older.ts', {
+    key: 'unstaged:older.ts',
+    area: 'unstaged',
+    dirty: true,
+    modifiedContent: 'older draft'
+  })
+  const sections = buildCombinedDiffSections({
+    treeMode: 'uncommitted',
+    entries: [{ path: 'newer.ts', status: 'modified', area: 'unstaged' }],
+    previousSections: [draft],
+    restoringView: true
+  })
+  expect(sections.find((section) => section.path === 'older.ts')?.modifiedContent).toBe(
+    'older draft'
+  )
 })
