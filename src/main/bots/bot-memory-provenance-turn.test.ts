@@ -537,6 +537,27 @@ describe('where memories came from', () => {
     expect(await s.a.started()).toContain('- X')
   })
 
+  it('also retracts a saved sender when the competing chat names the same person', async () => {
+    const s = await pair('- kept · from: prior\n')
+    s.b.running([said('also saving', asker('Dana')), turn('b', 'running')])
+    s.write('- kept\n- X\n')
+    let competed = false
+    s.onReplace(() => {
+      if (!competed) {
+        competed = true
+        s.b.running([edits('- X')])
+      }
+    })
+    await s.a.ended(said('remember', asker('Dana')), turn('a', 'completed'), edits('- X'))
+    expect(s.read()).toBe('- kept · from: prior\n- X · from: unknown\n')
+    const [row] = await s.history()
+    expect(row.by).toEqual({ kind: 'chat', sessionId: '', source: DANA })
+    expect(row.change.added.map(({ line }) => line)).toEqual(['- X · from: unknown'])
+    await s.a.started()
+    await s.a.ended(said('inspect'))
+    expect(s.read()).toBe('- kept · from: prior\n- X · from: unknown\n')
+  })
+
   it('leaves mixed edits unnamed and tells both chats about the other fact', async () => {
     const s = await pair('')
     s.a.running([turn('t2', 'running'), edits('- first')])

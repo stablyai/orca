@@ -303,7 +303,12 @@ export async function tagBotMemoryFile(
   attribute: (
     text: string,
     change: BotMemoryChange
-  ) => Promise<{ writer: string; label: string | null; partial: ReadonlySet<string> | null }>,
+  ) => Promise<{
+    writer: string
+    label: string | null
+    partial: ReadonlySet<string> | null
+    confirm: () => Promise<boolean>
+  }>,
   /** Of the lines the file has that `before` lacks, those to take back out (see readdGuard);
    *  absent while the record doesn't know the file, when every line reads as new. */
   keepOut?: (added: string[]) => Promise<string[]>
@@ -333,9 +338,17 @@ export async function tagBotMemoryFile(
     const partial = attribution?.partial
     const mark: BotMemoryMark = partial ? (key) => (partial.has(key) ? label : 'unknown') : label
     const tagged = tagBotMemoryChanges(before, kept, mark)
-    if (tagged === current || (await fs.replaceText(path, current, tagged))) {
-      return { text: tagged, kept: botMemoryChange(current, kept), writer: attribution?.writer }
+    if (tagged !== current && !(await fs.replaceText(path, current, tagged))) {
+      continue
     }
+    // A competing edit can land in the journal without changing the bytes we just saved.
+    const confirmed = !attribution || (await attribution.confirm())
+    const text = confirmed ? tagged : tagBotMemoryChanges(before, kept, 'unknown')
+    if (text !== tagged && !(await fs.replaceText(path, tagged, text))) {
+      continue
+    }
+    const writer = confirmed && !partial ? attribution?.writer : ''
+    return { text, kept: botMemoryChange(current, kept), writer }
   }
   return null
 }
