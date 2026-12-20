@@ -39,6 +39,13 @@ export class WorkspaceSelectorGitNotFoundError extends Error {
   }
 }
 
+export function isWorkspaceSelectorNotFoundError(error: unknown): boolean {
+  return (
+    error instanceof WorkspaceSelectorGitNotFoundError ||
+    (error instanceof Error && error.message === WORKSPACE_SELECTOR_NOT_FOUND)
+  )
+}
+
 function selectorTargetsRepo(selector: string, repo: Repo): boolean {
   if (selector.startsWith('id:')) {
     return splitWorktreeIdForFilesystem(selector.slice(3))?.repoId === repo.id

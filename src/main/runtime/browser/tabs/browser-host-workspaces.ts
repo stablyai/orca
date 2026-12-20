@@ -10,7 +10,7 @@ import {
 } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
+import { isWorkspaceSelectorNotFoundError } from '../../workspaces/catalog/missing-git-selector-error'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { rendersBrowserPagesIn } from './browser-tab-listing'
 
@@ -30,8 +30,7 @@ export function resolveBrowserHostWorkspaceSelector<T extends { id: string }>(
       const id = selector.startsWith('id:') ? selector.slice(3) : null
       if (
         id &&
-        error instanceof Error &&
-        error.message === WORKSPACE_SELECTOR_NOT_FOUND &&
+        isWorkspaceSelectorNotFoundError(error) &&
         rendersBrowserPagesIn(snapshots.get(id))
       ) {
         return { id }

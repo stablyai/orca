@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as WorktreeListingModule from '../../../git/worktrees/catalog/worktree-listing'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { WORKTREE_SELECTOR_GIT_NOT_FOUND_CAUSE } from '../../../../shared/worktree/catalog/worktree-scan-failure'
+import { failedWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
+import { WorkspaceSelectorGitNotFoundError } from './missing-git-selector-error'
 
 const { readTranslatedWorktreeGraph, createLocalAdminFingerprintVerifier } = vi.hoisted(() => ({
   readTranslatedWorktreeGraph: vi.fn(),
@@ -69,10 +73,15 @@ function missingRepoFolderError(cwd: string): NodeJS.ErrnoException {
   })
 }
 
-function createHarness(repos: Repo[]) {
+function createHarness(repos: Repo[], worktreeMetaById: Record<string, WorktreeMeta> = {}) {
   const store = partialRuntimeStore({
     getRepos: () => repos,
     getRepo: (id) => repos.find((repo) => repo.id === id),
+    getWorktreeMeta: (id) => worktreeMetaById[id],
+    peekWorktreeMetaForHost: (id, hostId) => {
+      const meta = worktreeMetaById[id]
+      return meta && meta.hostId === hostId ? meta : undefined
+    },
     setWorktreeMeta: () => ({
       displayName: '',
       comment: '',
@@ -266,5 +275,61 @@ describe('missing-Git worktree selector diagnostics', () => {
         message: 'selector_not_found'
       }
     })
+  })
+
+  it('keeps exact-id removal metadata fallback and trash-only retry bypass under missing-Git scans', async () => {
+    const repo = makeGitRepo({ displayName: 'DemoApp', path: '/repos/demo-app' })
+    const worktreePath = '/repos/demo-app-wt'
+    const worktreeId = `${repo.id}::${worktreePath}`
+    const unrecordedId = `${repo.id}::/repos/demo-app-missing`
+    readTranslatedWorktreeGraph.mockRejectedValue(spawnGitEnoent('git'))
+    const { runtime } = createHarness([repo], {
+      [worktreeId]: {
+        displayName: 'wt',
+        comment: '',
+        linkedIssue: null,
+        linkedPR: null,
+        linkedLinearIssue: null,
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: 0,
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        instanceId: 'inst-1'
+      }
+    })
+    failedWorktreeRemovals.set(worktreeId, {
+      worktreeId,
+      repoId: repo.id,
+      repoPath: repo.path,
+      worktreePath,
+      trashPath: '/repos/.orca-trash-1',
+      branch: 'feat',
+      head: 'abc123',
+      deleteBranch: false,
+      force: true,
+      requestedAt: 1
+    })
+    try {
+      const target = await runtime.resolveWorktreeRemovalTarget(
+        `id:${worktreeId}`,
+        LOCAL_EXECUTION_HOST_ID
+      )
+      expect(target).toMatchObject({
+        id: worktreeId,
+        repoId: repo.id,
+        path: worktreePath,
+        instanceId: 'inst-1'
+      })
+      expect(target.registered).toBeUndefined()
+      expect(target.checkoutGuard).toBeUndefined()
+
+      await expect(
+        runtime.resolveWorktreeRemovalTarget(`id:${unrecordedId}`, LOCAL_EXECUTION_HOST_ID)
+      ).rejects.toBeInstanceOf(WorkspaceSelectorGitNotFoundError)
+    } finally {
+      failedWorktreeRemovals.delete(worktreeId)
+    }
   })
 })

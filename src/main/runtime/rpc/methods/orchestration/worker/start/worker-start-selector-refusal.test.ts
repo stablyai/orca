@@ -3,6 +3,7 @@ import { WORKTREE_SELECTOR_GIT_NOT_FOUND_CAUSE } from '../../../../../../../shar
 import { mapRuntimeError } from '../../../../responses/rpc-response'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { WorkspaceSelectorGitNotFoundError } from '../../../../../workspaces/catalog/missing-git-selector-error'
+import { resolveWorkerWorktreeCreationTarget } from './placement/worker-worktree-creation'
 import {
   refuseUnmatchedWorkerSelector,
   translateRemoteRetryWorkspaceError
@@ -116,6 +117,38 @@ describe('refuseUnmatchedWorkerSelector', () => {
         flag: '--worktree',
         value: 'id:repo-1::/repos/demo-app',
         retryOf: 'ctx_prev'
+      }
+    })
+  })
+  it('does not blame an explicit --repo when new-child parent lookup fails with missing Git', async () => {
+    const parentMissingGit = new WorkspaceSelectorGitNotFoundError({
+      id: 'parent-repo',
+      path: '/repos/parent-app',
+      displayName: 'ParentApp'
+    })
+    const error = await refuseUnmatchedWorkerSelector({ flag: '--repo', value: 'dest-repo' }, () =>
+      resolveWorkerWorktreeCreationTarget({
+        runtime: {
+          showManagedWorktree: async () => {
+            throw parentMissingGit
+          }
+        },
+        requestedWorktree: 'new-child',
+        repo: 'dest-repo',
+        callerWorktreeId: 'parent-repo::/repos/parent-app'
+      })
+    ).catch((e: unknown) => e)
+    const reply = mapRuntimeError('req', { runtimeId: 'rt' }, error)
+    expect(error).toBeInstanceOf(OrchestrationError)
+    expect(reply.error).toEqual({
+      code: 'selector_not_found',
+      message:
+        'Orca cannot find Git on PATH to scan "ParentApp" (/repos/parent-app). Install Git or add the existing Git executable\'s directory to PATH, then restart Orca. Cannot resolve the dispatching terminal\'s workspace for --worktree new-child. Nothing was started; no effects were applied.',
+      data: {
+        cause: WORKTREE_SELECTOR_GIT_NOT_FOUND_CAUSE,
+        repoId: 'parent-repo',
+        repoPath: '/repos/parent-app',
+        effectsApplied: false
       }
     })
   })

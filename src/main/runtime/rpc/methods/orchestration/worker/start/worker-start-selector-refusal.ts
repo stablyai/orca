@@ -108,6 +108,27 @@ export function translateRemoteRetryWorkspaceError(
   return error
 }
 
+/** Translates a failed lookup of the caller's own worktree when creating a child or top-level worktree. */
+export function translateCreationParentWorktreeError(
+  error: unknown,
+  requestedWorktree: string
+): unknown {
+  if (error instanceof WorkspaceSelectorGitNotFoundError) {
+    return new OrchestrationError(
+      error.code,
+      `${error.message} Cannot resolve the dispatching terminal's workspace for --worktree ${requestedWorktree}. Nothing was started; no effects were applied.`,
+      { ...error.data, effectsApplied: false }
+    )
+  }
+  if (error instanceof Error && error.message === 'selector_not_found') {
+    return new OrchestrationError(
+      'invalid_argument',
+      `The dispatching terminal's workspace could not be resolved to a git worktree Orca manages, which --worktree ${requestedWorktree} needs; run from one, or pass --worktree new-top-level --repo <selector>.`
+    )
+  }
+  return error
+}
+
 /** Runs before the start is accepted, so a bare not-found names its flag and says nothing started. */
 export async function refuseUnmatchedWorkerSelector<T>(
   label: WorkerStartSelectorLabel,
