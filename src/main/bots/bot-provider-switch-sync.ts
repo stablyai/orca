@@ -12,7 +12,9 @@ import { linkBotOwnSkills } from './bot-own-skills'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import {
   isAgentChatPermissionChoice,
+  isPermissionModeNarrowerThan,
   newChatPermissionMode,
+  newChatPermissionModeForSettings,
   resolveConfiguredChatPermissionForSettings,
   type ConfiguredChatPermission,
   type NewChatPermissionSettings
@@ -26,7 +28,8 @@ export type BotProviderSwitchSyncOptions = {
 export function createBotProviderSwitchSync(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
-    bots: Pick<BotController, 'setHome'>
+    bots: Pick<BotController, 'setHome'> & Partial<Pick<BotController, 'setHomePermissionFollowed'>>
+    getSettings: () => NewChatPermissionSettings
     onSessionObserved?: (record: AgentSessionRecord) => void
   }
 ) {
@@ -43,17 +46,34 @@ export function createBotProviderSwitchSync(
       return
     }
     const rootOf = deps.rootOfSession ?? ((id: string) => id)
+    const homeOf = botHomeOfSession(bot, record.sessionId, rootOf)
+    const settingsMode = newChatPermissionModeForSettings(record.provider, deps.getSettings())
+    // A switch-capped Home stays below the target agent's Settings mode; stop auto-following so
+    // startup or Settings sync does not silently widen it back to the broader override.
+    const switchCapped =
+      permissionModeAssignedByHost === true &&
+      isAgentChatPermissionChoice(record.permissionMode) &&
+      settingsMode !== null &&
+      isPermissionModeNarrowerThan(record.permissionMode, settingsMode)
     const switchedFollowMode =
       !bot.permissionMode && bot.homePermissionFollowed?.[record.sessionId] !== 'picked'
-        ? permissionModeAssignedByHost === false
+        ? permissionModeAssignedByHost === false || switchCapped
           ? ('picked' as const)
           : permissionModeAssignedByHost === true &&
               isAgentChatPermissionChoice(record.permissionMode)
             ? record.permissionMode
             : undefined
         : undefined
+    const persistHomeFollowOnly = async (): Promise<void> => {
+      if (homeOf !== null && switchedFollowMode && deps.bots.setHomePermissionFollowed) {
+        await deps.bots.setHomePermissionFollowed(
+          new Map([[bot.id, { entries: { [record.sessionId]: switchedFollowMode } }]])
+        )
+      }
+    }
     if (source === 'default-follow') {
-      if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
+      if (homeOf !== 'owner') {
+        await persistHomeFollowOnly()
         return
       }
       await deps.bots.setHome(bot.id, 'owner', {
@@ -69,9 +89,11 @@ export function createBotProviderSwitchSync(
       typedBy.by !== 'host' &&
       (typedBy.own === false || (typedBy.own !== true && (bot.shares?.length ?? 0) > 0))
     ) {
+      await persistHomeFollowOnly()
       return
     }
-    if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
+    if (homeOf !== 'owner') {
+      await persistHomeFollowOnly()
       return
     }
     const parsedLaunch = botLaunchFromChoices({ options: record.options })
@@ -150,7 +172,7 @@ export function createConfiguredPermissionMode(deps: {
 export function createBotProviderSwitchWiring(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
-    bots: Pick<BotController, 'setHome'>
+    bots: Pick<BotController, 'setHome'> & Partial<Pick<BotController, 'setHomePermissionFollowed'>>
     getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0] & NewChatPermissionSettings
     onSessionObserved?: (record: AgentSessionRecord) => void
   }

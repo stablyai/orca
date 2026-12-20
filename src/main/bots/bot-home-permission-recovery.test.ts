@@ -29,8 +29,8 @@ import { createBotProviderSwitchSync } from './bot-provider-switch-sync'
 import { makeTestBot } from './bot.test-fixture'
 
 describe('bot Home permission recovery after provider switches', () => {
-  it('preserves the switch permission cap when Codex has a stable broader override', async () => {
-    const settings: NewChatPermissionSettings = {
+  it('preserves the switch permission cap across startup and Settings sync when Codex has a broader override', async () => {
+    let settings: NewChatPermissionSettings = {
       agentPermissionDefault: 'ask',
       agentPermissionOverrides: { codex: 'full-access' }
     }
@@ -59,6 +59,7 @@ describe('bot Home permission recovery after provider switches', () => {
     })
     const sync = createBotProviderSwitchSync({
       botOfRecord: () => storedBot,
+      getSettings: () => settings,
       bots: {
         setHome: async (_id, _of, pointer) => {
           storedBot = {
@@ -72,8 +73,231 @@ describe('bot Home permission recovery after provider switches', () => {
       }
     })
     await sync(switched, 'claude', undefined, 'default-follow', resolved.assignedByHost)
-    expect(storedBot.homePermissionFollowed).toEqual({ 'home-cap': 'ask' })
+    expect(storedBot.homePermissionFollowed).toEqual({ 'home-cap': 'picked' })
     expect(switched.permissionMode).toBe('ask')
+
+    const records = new Map<string, AgentSessionRecord>([['home-cap', switched]])
+    const setOption = vi.fn(
+      async (_caller: unknown, params: { envelope: { sessionId: string }; value: string }) => {
+        const current = records.get(params.envelope.sessionId)!
+        records.set(params.envelope.sessionId, { ...current, permissionMode: params.value })
+        return { ok: true }
+      }
+    )
+    const host = {
+      deps: {
+        store: {
+          readOnly: false,
+          deletedChats: { hasSession: () => false },
+          isSessionUnreadable: () => false,
+          getRecord: (id: string) => records.get(id)
+        }
+      },
+      mutations: { setOption }
+    }
+    const runtime = {
+      bots: {
+        list: () => [storedBot],
+        setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+          const changes = byBot.get(storedBot.id)
+          if (changes) {
+            storedBot = { ...storedBot, homePermissionFollowed: homesFollowed(storedBot, changes) }
+          }
+        }
+      },
+      ensureStructuredAgentSessionHost: async () => undefined,
+      requireStore: () => ({ getSettings: () => settings })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
+    setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+    try {
+      await syncDefaultBotHomePermissions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+        runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+      )
+      expect(records.get('home-cap')?.permissionMode).toBe('ask')
+      expect(setOption).not.toHaveBeenCalled()
+
+      settings = {
+        agentPermissionDefault: 'auto',
+        agentPermissionOverrides: { codex: 'full-access' }
+      }
+      await syncDefaultBotHomePermissions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+        runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+      )
+      expect(records.get('home-cap')?.permissionMode).toBe('ask')
+      expect(setOption).not.toHaveBeenCalled()
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
+  })
+
+  it('keeps un-capped Home switches following Settings while protecting switch-capped teammate Homes', async () => {
+    let settings: NewChatPermissionSettings = {
+      agentPermissionDefault: 'full-access',
+      agentPermissionOverrides: { codex: 'own' }
+    }
+    const { permissionMode: _pinned, ...baseBot } = makeTestBot({
+      id: 'bot-follow',
+      agent: 'claude',
+      chatSessionId: 'home-uncapped',
+      shares: [
+        {
+          kind: 'account',
+          shareId: 'share-alice',
+          accountId: 'acct-alice',
+          name: 'Alice',
+          email: 'alice@example.com',
+          addedAt: 1,
+          homeSessionId: 'home-teammate-capped',
+          homeAgent: { sessionId: 'home-teammate-capped', agent: 'claude' }
+        }
+      ]
+    })
+    let storedBot: Bot = {
+      ...baseBot,
+      homePermissionFollowed: {
+        'home-uncapped': 'full-access',
+        'home-teammate-capped': 'ask'
+      }
+    }
+    const uncappedOutgoing = {
+      ...hostTestRestingOptionsRecord('home-uncapped'),
+      provider: 'claude' as const,
+      permissionMode: 'full-access'
+    }
+    const uncappedResolved = resolveQueuedSwitchPermission(
+      'codex',
+      undefined,
+      uncappedOutgoing,
+      (agent) => resolveConfiguredChatPermissionForSettings(agent, settings)
+    )
+    expect(uncappedResolved).toEqual({ mode: 'own', assignedByHost: true })
+    const uncappedSwitched = commitAgentSessionProviderSwitch(uncappedOutgoing, {
+      provider: 'codex',
+      accountHome: uncappedOutgoing.accountHome,
+      permissionMode: uncappedResolved.mode,
+      permissionModeAssignedByHost: uncappedResolved.assignedByHost,
+      now: HOST_TEST_NOW
+    })
+
+    const teammateOutgoing = {
+      ...hostTestRestingOptionsRecord('home-teammate-capped'),
+      provider: 'claude' as const,
+      permissionMode: 'ask'
+    }
+    const teammateResolved = resolveQueuedSwitchPermission(
+      'codex',
+      undefined,
+      teammateOutgoing,
+      (agent) => resolveConfiguredChatPermissionForSettings(agent, settings)
+    )
+    expect(teammateResolved).toEqual({ mode: 'ask', assignedByHost: true })
+    const teammateSwitched = commitAgentSessionProviderSwitch(teammateOutgoing, {
+      provider: 'codex',
+      accountHome: teammateOutgoing.accountHome,
+      permissionMode: teammateResolved.mode,
+      permissionModeAssignedByHost: teammateResolved.assignedByHost,
+      now: HOST_TEST_NOW + 1
+    })
+
+    const applyFollowed = async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+      const changes = byBot.get(storedBot.id)
+      if (changes) {
+        storedBot = { ...storedBot, homePermissionFollowed: homesFollowed(storedBot, changes) }
+      }
+    }
+    const sync = createBotProviderSwitchSync({
+      botOfRecord: () => storedBot,
+      getSettings: () => settings,
+      bots: {
+        setHome: async (_id, _of, pointer) => {
+          storedBot = {
+            ...storedBot,
+            homePermissionFollowed: homesFollowed(storedBot, {
+              entries: { [pointer.sessionId]: pointer.followedMode ?? null }
+            })
+          }
+          return storedBot
+        },
+        setHomePermissionFollowed: applyFollowed
+      }
+    })
+    await sync(
+      uncappedSwitched,
+      'claude',
+      undefined,
+      'default-follow',
+      uncappedResolved.assignedByHost
+    )
+    await sync(teammateSwitched, 'claude', undefined, undefined, teammateResolved.assignedByHost)
+    expect(storedBot.homePermissionFollowed).toEqual({
+      'home-uncapped': 'own',
+      'home-teammate-capped': 'picked'
+    })
+
+    const records = new Map<string, AgentSessionRecord>([
+      ['home-uncapped', uncappedSwitched],
+      ['home-teammate-capped', teammateSwitched]
+    ])
+    const host = {
+      deps: {
+        store: {
+          readOnly: false,
+          deletedChats: { hasSession: () => false },
+          isSessionUnreadable: () => false,
+          getRecord: (id: string) => records.get(id)
+        }
+      },
+      mutations: {
+        setOption: async (
+          _caller: unknown,
+          params: { envelope: { sessionId: string }; value: string }
+        ) => {
+          const current = records.get(params.envelope.sessionId)!
+          records.set(params.envelope.sessionId, { ...current, permissionMode: params.value })
+          return { ok: true }
+        }
+      }
+    }
+    const runtime = {
+      bots: {
+        list: () => [storedBot],
+        setHomePermissionFollowed: applyFollowed
+      },
+      ensureStructuredAgentSessionHost: async () => undefined,
+      requireStore: () => ({ getSettings: () => settings })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
+    setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+    try {
+      settings = {
+        agentPermissionDefault: 'full-access',
+        agentPermissionOverrides: { codex: 'ask' }
+      }
+      await syncDefaultBotHomePermissions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+        runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+      )
+      expect(records.get('home-uncapped')?.permissionMode).toBe('ask')
+      expect(storedBot.homePermissionFollowed?.['home-uncapped']).toBe('ask')
+      expect(records.get('home-teammate-capped')?.permissionMode).toBe('ask')
+      expect(storedBot.homePermissionFollowed?.['home-teammate-capped']).toBe('picked')
+
+      settings = {
+        agentPermissionDefault: 'full-access',
+        agentPermissionOverrides: { codex: 'full-access' }
+      }
+      await syncDefaultBotHomePermissions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+        runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+      )
+      expect(records.get('home-uncapped')?.permissionMode).toBe('full-access')
+      expect(records.get('home-teammate-capped')?.permissionMode).toBe('ask')
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
   })
 
   it('rechecks switch permissions right before commit and preserves the outgoing cap', async () => {

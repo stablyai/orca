@@ -204,6 +204,16 @@ function switchPermissionBreadth(mode: string | undefined): number {
   return SWITCH_PERMISSION_BREADTH.indexOf(mode ?? '')
 }
 
+/** True when `mode` grants strictly less autonomy than `other` under switch-cap ordering. */
+export function isPermissionModeNarrowerThan(
+  mode: string | undefined,
+  other: string | undefined
+): boolean {
+  const left = switchPermissionBreadth(mode)
+  const right = switchPermissionBreadth(other)
+  return left >= 0 && right >= 0 && left < right
+}
+
 /** Resolves the permission mode for a queued switch pick without widening past the chat or override cap. */
 export function resolveQueuedSwitchedChatPermissionMode(
   fromProvider: string,

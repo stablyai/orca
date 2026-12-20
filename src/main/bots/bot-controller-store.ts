@@ -119,9 +119,7 @@ export async function saveBotHomeChange(
   const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer, now) }
   const keepHomeFollow =
     previousHome === pointer.sessionId &&
-    (!homeAgentChanged ||
-      followedMode === undefined ||
-      placed.homePermissionFollowed?.[pointer.sessionId] === 'picked')
+    (followedMode === undefined || placed.homePermissionFollowed?.[pointer.sessionId] === 'picked')
   const next: Bot = {
     ...placed,
     homePermissionFollowed: homesFollowed(
@@ -142,7 +140,9 @@ export async function saveBotHomeChange(
     previousHome !== pointer.sessionId ||
     homeAgentChanged ||
     agentChanged ||
-    launchChanged
+    launchChanged ||
+    next.homePermissionFollowed?.[pointer.sessionId] !==
+      bot.homePermissionFollowed?.[pointer.sessionId]
   ) {
     await persistBotStore(store).catch(async (error: unknown) => {
       store.saveBot(bot)
