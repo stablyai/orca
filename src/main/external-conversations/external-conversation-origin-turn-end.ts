@@ -9,6 +9,7 @@ import {
   endAdoptedTurn,
   endRepliedTurn,
   legacyTurnWords,
+  stampsName,
   turnReply,
   type ChatTurnEnd,
   type RepliedTurnEnd,
@@ -131,7 +132,10 @@ export async function settleReadTurnEnd(input: {
     return
   }
   const words = originEnd.words(replied)
-  if (!heard && !originEnd.reported) {
+  // A waiting delivery can have announced a local turn. Only the ended turn's own claims count.
+  const waitingOnly =
+    end.news.owedMessageIds && origin === 'local' && !stampsName(turn, linked.link)
+  if ((!heard || waitingOnly) && !originEnd.reported) {
     if (persistedAdopted && turn.opener?.itemId === persistedAdopted.itemId) {
       end.ended.turnId = persistedAdopted.at
       const adopted = endAdoptedTurn(end, deps.promptsAudience, turn)

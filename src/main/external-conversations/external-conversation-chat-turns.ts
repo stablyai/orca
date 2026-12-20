@@ -127,11 +127,7 @@ export class ChatTurns {
     return at
   }
 
-  private tell(
-    paneKey: string,
-    linked: { link: ExternalConversationLink; workspace: { worktreeId: string } },
-    at: number
-  ): boolean {
+  private tell(paneKey: string, linked: LinkedConversation, at: number): boolean {
     if (!this.owns(linked.link)) {
       return false
     }
@@ -276,12 +272,13 @@ export class ChatTurns {
     const live = () => generation === this.generation
     const settle = this.settling.begin(
       paneKey,
-      () => live() && this.notifySettled(linked.link, this.deps.linkedFor(paneKey)?.link)
+      () => live() && this.notifySettled(linked.link, this.deps.linkedFor(paneKey)?.link),
+      !!owedMessageIds
     )
     try {
       this.startedAt.delete(paneKey)
       this.dates.endedTurn(paneKey)
-      const heard = (this.told.delete(paneKey) && !owedMessageIds) || origin === 'delivery'
+      const heard = this.told.delete(paneKey) || origin === 'delivery'
       const adopted = this.prompts.adopted.delete(paneKey)
       const persistedAdopted = linked.link.adoptedTurn
       if (persistedAdopted) {
@@ -299,20 +296,20 @@ export class ChatTurns {
       }
       // A synced Orca-typed turn the thread didn't hear posts its reply too.
       if (mirrored && !heard) {
-        return settle.track(endMirroredTurn(end, mirrored, linked.link))
+        return settle.track(() => endMirroredTurn(end, mirrored, linked.link))
       }
       // Someone in the thread spoke during it: the thread mirrors the chat, so it gets the answer
       // whatever opened the turn.
       if (adopted && !heard) {
         end.leave.settle()
-        return settle.track(endAdoptedTurn(end, this.deps.promptsAudience))
+        return settle.track(() => endAdoptedTurn(end, this.deps.promptsAudience))
       }
       // A turn begun in Orca never reached the conversation, so its end doesn't either.
       if (linked.link.bot?.kind === 'bot-chat' && !heard && !persistedAdopted) {
         end.leave.settle()
         return settle.finish()
       }
-      settle.track(
+      settle.track(() =>
         settleReadTurnEnd({
           end,
           linked,

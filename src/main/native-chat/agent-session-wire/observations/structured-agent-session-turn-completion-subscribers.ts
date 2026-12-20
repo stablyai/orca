@@ -1,6 +1,6 @@
 // Keyed subscriber registry for the turn-completion feed: session-scoped listeners never hear unrelated chats.
 
-import type { ChatStateReader } from './chat-turn-running'
+import { chatAwaitsPerson, chatTurnRunning, type ChatStateReader } from './chat-turn-running'
 import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type {
   AgentSessionAttentionEdge,
@@ -11,11 +11,24 @@ import {
   type TurnCompletionAudience
 } from './structured-agent-session-turn-completion-audience'
 
+/** A missed early read gets one chance at the original cursor when this queue moves. */
+export function queuedTurnEnd(ids?: string[]) {
+  if (!ids?.length) {
+    return undefined
+  }
+  const { promise, resolve } = Promise.withResolvers<boolean>()
+  return { owed: new Set(ids), promise, resolve }
+}
+
 export type StructuredAgentSessionTurnCompletionSubscriber = {
   id: string
   /** When set, only this session's completions, prompts and callbacks reach this subscriber. */
   sessionId?: string
-  emit: (event: AgentSessionTurnCompletionEvent, owedMessageIds?: ReadonlySet<string>) => void
+  emit: (
+    event: AgentSessionTurnCompletionEvent,
+    owedMessageIds?: ReadonlySet<string>,
+    queueAdvanced?: Promise<boolean>
+  ) => void
   /** Older clients misread prompt arms, so delivery requires opt-in. */
   includePrompts?: boolean
   /** Also hears an end live work holds, when it ends, and not again when it is announced. */
@@ -69,6 +82,14 @@ export class TurnCompletionSubscriberRegistry {
     }
   }
 
+  unsubscribe(id: string): void {
+    try {
+      this.remove(id)?.emit({ type: 'end' })
+    } catch {
+      // The transport is already gone.
+    }
+  }
+
   remove(id: string): StructuredAgentSessionTurnCompletionSubscriber | undefined {
     const sessionId = this.subscriberSession.get(id)
     let subscriber: StructuredAgentSessionTurnCompletionSubscriber | undefined
@@ -92,11 +113,12 @@ export class TurnCompletionSubscriberRegistry {
     return subscriber
   }
 
-  hasObserved(): boolean {
-    return this.observed.size > 0
-  }
-
-  notifyObserved(sessionId: string, running: boolean, awaitingPerson = false): void {
+  observe(sessionId: string, state: Parameters<typeof chatTurnRunning>[0]): void {
+    if (!this.observed.size) {
+      return
+    }
+    const running = chatTurnRunning(state)
+    const awaitingPerson = chatAwaitsPerson(state)
     for (const subscriber of this.observed) {
       if (subscriber.sessionId !== undefined && subscriber.sessionId !== sessionId) {
         continue
@@ -139,10 +161,10 @@ export class TurnCompletionSubscriberRegistry {
     event: AgentSessionAttentionEdge,
     audience: TurnCompletionAudience,
     heard?: Set<string>,
-    owedMessageIds?: string[]
+    queued?: ReturnType<typeof queuedTurnEnd>
   ): void {
     const recording = audience === 'held-aware'
-    const owed = owedMessageIds && new Set(owedMessageIds)
+    const owed = queued?.owed
     const sessionId =
       event.type === 'completion' ? event.completion.sessionId : event.prompt.sessionId
     const deliver = (subscriber: StructuredAgentSessionTurnCompletionSubscriber): void => {
@@ -154,7 +176,7 @@ export class TurnCompletionSubscriberRegistry {
         return
       }
       try {
-        subscriber.emit(event, owed)
+        subscriber.emit(event, owed, queued?.promise)
         if (recording) {
           heard?.add(subscriber.id)
         }

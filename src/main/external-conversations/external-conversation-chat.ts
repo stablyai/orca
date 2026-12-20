@@ -133,7 +133,7 @@ export function watchChatNews(
       includeHeld,
       includeQueuedEnds: includeHeld,
       onClosed: (sessionId) => listener({ kind: 'closed', sessionId }),
-      emit: (event, owedMessageIds) => {
+      emit: (event, owedMessageIds, queueAdvanced) => {
         if (event.type === 'prompt') {
           listener({
             kind: 'prompt',
@@ -141,27 +141,19 @@ export function watchChatNews(
             promptId: event.prompt.promptId
           })
         } else if (event.type === 'completion') {
-          const { sessionId, outcome, completedAt } = event.completion
+          const { sessionId, outcome, completedAt, turnId, journalCursor } = event.completion
+          const read = () => endedTurn(chat, sessionId, turnId, journalCursor, !!owedMessageIds)
           listener({
             kind: 'turn-ended',
             sessionId,
             outcome,
             ...(owedMessageIds ? { owedMessageIds } : {}),
-            readTurn: () =>
-              endedTurn(
-                chat,
-                sessionId,
-                event.completion.turnId,
-                event.completion.journalCursor,
-                !!owedMessageIds
-              ),
-            readAttribution: () =>
-              endedTurnAttribution(
-                chat,
-                sessionId,
-                event.completion.turnId,
-                event.completion.journalCursor
-              ),
+            readTurn: async () => {
+              const turn = await read()
+              // Retry a missing early read at settlement, before any post or outbox handoff.
+              return !turn.turnItemId && owedMessageIds && (await queueAdvanced) ? read() : turn
+            },
+            readAttribution: () => endedTurnAttribution(chat, sessionId, turnId, journalCursor),
             at: completedAt
           })
         }
