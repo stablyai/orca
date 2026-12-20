@@ -55,17 +55,18 @@ export function withLaunchModelArgs(
   }
 }
 
-/** Options go before a recorded `--`, after which an agent reads every word as a positional. */
+/** Options go before a recorded `--`, after which an agent reads every word as a positional. The model was quoted
+ *  by the same shell: cmd writes `"--"`, POSIX shells and PowerShell `'--'`. */
 function beforeTerminator(command: string, option: string): string {
-  const at = terminatorIndex(command)
+  const at = terminatorIndex(command, option.startsWith('"') ? '"--"' : "'--'")
   return at === -1
     ? `${command} ${option}`
     : `${command.slice(0, at)}${option} ${command.slice(at)}`
 }
 
-/** Where the first `'--'` word starts, the only form Orca records an agent's `--` in; -1 when there is none.
- *  A bare `--` is a wrapper's own (`env -- codex`), before the agent's arguments. */
-function terminatorIndex(command: string): number {
+/** Where the first `terminator` word starts, the quoted form Orca records an agent's `--` in; -1 when there is
+ *  none. A bare `--` is a wrapper's own (`env -- codex`), before the agent's arguments. */
+function terminatorIndex(command: string, terminator: string): number {
   let start = -1
   let quote: '"' | "'" | null = null
   for (let i = 0; i <= command.length; i++) {
@@ -83,14 +84,15 @@ function terminatorIndex(command: string): number {
       continue
     }
     if (ch === undefined || ch === ' ') {
-      if (start !== -1 && command.slice(start, i) === "'--'") {
+      if (start !== -1 && command.slice(start, i) === terminator) {
         return start
       }
       start = -1
       continue
     }
     start = start === -1 ? i : start
-    if (ch === '"' || ch === "'") {
+    // cmd reads a single quote as a plain character.
+    if (ch === '"' || (ch === "'" && terminator !== '"--"')) {
       quote = ch
     }
   }

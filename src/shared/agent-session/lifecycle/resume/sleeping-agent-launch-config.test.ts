@@ -57,3 +57,27 @@ describe('a restored model goes before a recorded --', () => {
     expect(withLaunchModelArgs(noted)?.agentCommand).toBe(`NOTE="x\\" -- y" codex '-m' 'gpt-5.4'`)
   })
 })
+
+describe('a restored model goes before the terminator as cmd records it', () => {
+  it('reads "--" as the terminator when cmd quoted the launch', () => {
+    const resolved = resolveAgentLaunchCommand({
+      agent: 'codex',
+      cmdOverrides: {},
+      platform: 'win32',
+      shell: 'cmd',
+      agentArgs: '--full-auto -- "fix it"',
+      sessionOptions: { model: 'gpt-5.4' }
+    })
+    if (!resolved.ok) {
+      throw new Error(resolved.error)
+    }
+    const recipe = buildSleepingAgentLaunchConfig({ ...resolved.resumeLaunch })
+    expect(withLaunchModelArgs(recipe)?.agentCommand).toBe(
+      'codex "--full-auto" "-m" "gpt-5.4" "--" "fix it"'
+    )
+    const wrapped = { ...recipe, agentCommand: 'env -- codex "--full-auto"' }
+    expect(withLaunchModelArgs(wrapped)?.agentCommand).toBe(
+      'env -- codex "--full-auto" "-m" "gpt-5.4"'
+    )
+  })
+})
