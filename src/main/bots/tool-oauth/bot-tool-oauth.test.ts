@@ -201,7 +201,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  vi.useRealTimers()
+  vi.restoreAllMocks()
   await settleBotToolRevocations()
   app.server.closeAllConnections()
   app.server.close()
@@ -408,124 +408,84 @@ describe('Orca signing in to a bot’s app', () => {
     expect(stored()?.record.tokens?.refresh_token).toBe('refresh-1')
   })
 
-  it('drops the tokens when the app ends the grant, and keeps them on a server error', async () => {
+  it('logs refresh failures without replaying a possibly rotated token', async () => {
     await signIn()
-    vi.useFakeTimers({ toFake: ['setTimeout'] })
-    const unavailable = async (): Promise<[number, unknown]> => {
-      app.tokenAnswer = unavailable
-      return [503, { error: 'temporarily_unavailable' }]
-    }
-    app.tokenAnswer = unavailable
-    const refreshing = refreshBotToolAccessToken(key, 'access-1')
-    await vi.waitFor(() => expect(app.hitsTo('/token')).toHaveLength(4), { timeout: 5000 })
-    expect(await refreshing).toBeNull()
-    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
-
-    app.tokenAnswer = async () => [400, { error: 'invalid_grant' }]
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    app.tokenAnswer = async () => [
+      503,
+      { error: 'temporarily_unavailable', error_description: 'secret refresh-1 access-1' }
+    ]
     expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
-    expect(app.hitsTo('/token')).toHaveLength(5)
-    expect(botToolSignInState(key)).toEqual({ state: 'lost' })
-    expect(stored()?.record.client).toMatchObject({ client_id: 'orca-client' })
-  })
+    expect(app.hitsTo('/token')).toHaveLength(2)
+    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-1')
+    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
+    expect(warnings.mock.calls).toEqual([['[bot-tool-oauth] refresh failed: HTTP 503']])
 
-  it('recovers from a transient refresh failure and persists the rotated grant', async () => {
-    await signIn()
-    vi.useFakeTimers({ toFake: ['setTimeout'] })
-    clock += 3600_000 - 30_000
-    app.tokenAnswer = async () => [503, { error: 'temporarily_unavailable' }]
-
-    const refreshing = botToolAccessToken(key)
-    await vi.waitFor(() => expect(stored()?.record.tokens?.access_token).toBe('access-2'), {
-      timeout: 5000
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toEqual({
+      token: 'access-2',
+      grant: 1
     })
-    expect(await refreshing).toEqual({ token: 'access-2', grant: 1 })
     expect(stored()?.record.tokens?.refresh_token).toBe('refresh-2')
-
-    // A malformed success may already have rotated the refresh token; never replay it.
-    app.tokenAnswer = async () => [200, { access_token: 'malformed' }]
+    app.tokenAnswer = async () => [200, { access_token: 'secret malformed token' }]
     expect(await refreshBotToolAccessToken(key, 'access-2')).toBeNull()
     expect(app.hitsTo('/token')).toHaveLength(4)
+    expect(warnings.mock.calls).toEqual([
+      ['[bot-tool-oauth] refresh failed: HTTP 503'],
+      ['[bot-tool-oauth] refresh failed: invalid token response']
+    ])
 
-    app.tokenAnswer = async () => [503, { error: 'invalid_client' }]
+    app.tokenAnswer = async () => [400, { error: 'invalid_grant' }]
     expect(await refreshBotToolAccessToken(key, 'access-2')).toBeNull()
-    expect(app.hitsTo('/token')).toHaveLength(5)
     expect(botToolSignInState(key)).toEqual({ state: 'lost' })
-    expect(stored()?.record.client).toBeUndefined()
+    expect(stored()?.record.client).toMatchObject({ client_id: 'orca-client' })
+    expect(warnings).toHaveBeenLastCalledWith('[bot-tool-oauth] refresh failed: HTTP 400')
   })
 
-  it('recovers from discovery outages and bounds retries when discovery stays unavailable', async () => {
-    await signIn()
-    vi.useFakeTimers({ toFake: ['setTimeout'] })
-    let failures = 0
-    let outage = 4
-    setBotToolOAuthDeps({
-      now: () => clock,
-      fetch: async (url, init) => {
-        if (String(url).includes('/.well-known/') && failures < outage) {
-          failures += 1
-          throw new TypeError('fetch failed')
-        }
-        return fetch(url, init)
-      }
-    })
-    const recovered = refreshBotToolAccessToken(key, 'access-1')
-    await vi.waitFor(() => expect(stored()?.record.tokens?.access_token).toBe('access-2'), {
-      timeout: 5000
-    })
-    expect(await recovered).toEqual({ token: 'access-2', grant: 1 })
-    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-2')
-
-    failures = 0
-    outage = Infinity
-    const exhausted = refreshBotToolAccessToken(key, 'access-2')
-    await vi.waitFor(() => expect(failures).toBe(12), { timeout: 5000 })
-    expect(await exhausted).toBeNull()
-    expect(failures).toBe(12)
-    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-2')
-    expect(app.hitsTo('/token')).toHaveLength(2)
-  })
-
-  it('recovers from Chromium and Node failures but keeps security refusals terminal', async () => {
-    await signIn()
-    vi.useFakeTimers({ toFake: ['setTimeout'] })
-    const failures = [
-      new Error('net::ERR_CONNECTION_RESET'),
-      Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })
-    ]
-    setBotToolOAuthDeps({
-      now: () => clock,
-      fetch: async (url, init) => {
-        const failure = String(url).endsWith('/token') ? failures.shift() : undefined
-        if (failure) {
-          throw failure
-        }
-        return fetch(url, init)
-      }
-    })
-    const refreshing = refreshBotToolAccessToken(key, 'access-1')
-    await vi.waitFor(() => expect(stored()?.record.tokens?.access_token).toBe('access-2'), {
-      timeout: 5000
-    })
-    expect(await refreshing).toEqual({ token: 'access-2', grant: 1 })
-    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-2')
-    expect(app.hitsTo('/token')).toHaveLength(2)
-
-    for (const error of [
-      new OAuthFetchRefused('private-endpoint', 'https://private.example'),
-      new Error('net::ERR_CERT_AUTHORITY_INVALID'),
-      new Error('net::ERR_BLOCKED_BY_CLIENT'),
-      new TypeError('fetch failed', {
-        cause: Object.assign(new Error('untrusted certificate'), { code: 'CERT_UNTRUSTED' })
-      })
-    ]) {
-      failures.push(error)
-      const refreshing = refreshBotToolAccessToken(key, 'access-2')
-      await vi.waitFor(() => expect(failures).toHaveLength(0))
-      await vi.runAllTimersAsync()
-      expect(await refreshing).toBeNull()
-      expect(stored()?.record.tokens?.refresh_token).toBe('refresh-2')
-      expect(app.hitsTo('/token')).toHaveLength(2)
+  it.each([
+    { error: new DOMException('secret endpoint', 'TimeoutError'), reason: 'timeout' },
+    { error: new TypeError('secret endpoint access-1'), reason: 'network error' },
+    {
+      error: new OAuthFetchRefused('private-endpoint', 'https://secret.example'),
+      reason: 'request refused: private-endpoint'
     }
+  ])(
+    'logs $reason without exposing transport details or losing the grant',
+    async ({ error, reason }) => {
+      await signIn()
+      const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      let failure: Error | undefined = error
+      setBotToolOAuthDeps({
+        now: () => clock,
+        fetch: async (url, init) => {
+          if (String(url).endsWith('/token') && failure) {
+            const rejected = failure
+            failure = undefined
+            throw rejected
+          }
+          return fetch(url, init)
+        }
+      })
+      expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
+      expect(stored()?.record.tokens?.refresh_token).toBe('refresh-1')
+      expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
+      expect(warnings.mock.calls).toEqual([[`[bot-tool-oauth] refresh failed: ${reason}`]])
+      expect(await refreshBotToolAccessToken(key, 'access-1')).toEqual({
+        token: 'access-2',
+        grant: 1
+      })
+    }
+  )
+
+  it('logs untrusted metadata without sending the refresh token to its endpoint', async () => {
+    await signIn()
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    app.metadata.issuer = 'https://secret.example'
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
+    expect(app.hitsTo('/token')).toHaveLength(1)
+    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-1')
+    expect(warnings.mock.calls).toEqual([
+      ['[bot-tool-oauth] refresh failed: missing or untrusted issuer metadata']
+    ])
   })
 
   it('ends a sign-in the app refused right after a refresh, never one a refresh replaced', async () => {
