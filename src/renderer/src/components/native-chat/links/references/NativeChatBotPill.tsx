@@ -16,15 +16,33 @@ import { shortName } from './native-chat-link-text'
 import { NativeChatReferencePill } from './NativeChatReferencePill'
 import { OrcaReferenceCard, OrcaReferenceLink } from './OrcaReferenceLink'
 
-/** The bot a link names, on the linking chat's computer first: ids can repeat across computers. */
+/** The bot a link names: the linking chat's computer's, else the only one with that id; null when
+ *  several other computers list it, as the link then opens none of them. */
 export function useReferencedBot(botId: string): Bot | null {
   const owner = useNativeChatVisualOwner()
   const bots = useBots(useBotsEnabled())
   const hostId = owner && getRuntimeTargetHostId(owner.target)
   return useMemo(() => {
     const named = bots.filter((bot) => bot.id === botId)
-    return named.find((bot) => bot.hostId === hostId) ?? named[0] ?? null
+    return named.find((bot) => bot.hostId === hostId) ?? (named.length === 1 ? named[0]! : null)
   }, [bots, botId, hostId])
+}
+
+/** A thread's chat on this computer opens as a link from outside opens it, with its worker and item;
+ *  any other link opens the pill's bot. */
+async function openBotReference(
+  reference: Extract<OrcaReference, { kind: 'bot' }>,
+  bot: Bot | null
+): Promise<void> {
+  const outcome = reference.conversation
+    ? await window.api.ui.resolveBotLink(reference.url).catch(() => null)
+    : null
+  if (outcome?.kind === 'chat') {
+    const { openBotLink } = await import('@/hooks/ipc-events/bot-deep-link-open')
+    openBotLink(outcome)
+    return
+  }
+  await openBotLinkHome(reference.botId, reference.conversation ?? null, bot ?? undefined)
 }
 
 export function NativeChatBotPill({
@@ -38,7 +56,7 @@ export function NativeChatBotPill({
 }): React.JSX.Element {
   const t = useTranslate()
   const bot = useReferencedBot(reference.botId)
-  const open = (): void => void openBotLinkHome(reference.botId, reference.conversation ?? null)
+  const open = (): void => void openBotReference(reference, bot)
   const shown = { open, text, children }
   if (bot) {
     return <ListedBotPill bot={bot} {...shown} />

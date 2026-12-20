@@ -8,7 +8,8 @@ import { parseBotDeepLink, type BotDeepLink } from '../../bot-deep-link'
 /** What a link inside Orca names. A new kind of link is one more case here and in the pill that draws it. */
 export type OrcaReference =
   | { kind: 'agent'; address: string; sessionId: OrcaSessionId | null }
-  | { kind: 'bot'; botId: string; conversation?: BotDeepLink['conversation'] }
+  /** `url`: the link as written, which the deep-link resolver reads again whole. */
+  | { kind: 'bot'; botId: string; url: string; conversation?: BotDeepLink['conversation'] }
   | { kind: 'bot-item'; botId: string; number: number }
 
 const DISPATCH_ADDRESS = /^dispatch:ctx_[A-Za-z0-9]{1,64}$/
@@ -31,6 +32,7 @@ export function parseOrcaReference(target: string | null | undefined): OrcaRefer
     ? {
         kind: 'bot',
         botId: bot.botId,
+        url: value,
         ...(bot.conversation ? { conversation: bot.conversation } : {})
       }
     : { kind: 'bot-item', botId: bot.botId, number: bot.botItem }
@@ -38,7 +40,7 @@ export function parseOrcaReference(target: string | null | undefined): OrcaRefer
 
 // Whole tokens only: a longer word, path or address around one is left as text.
 const BARE_REFERENCE =
-  /(?<![\w:/.@-])(?:orca_session_id:[A-Za-z0-9_-]+|dispatch:ctx_[A-Za-z0-9]+|orca:\/\/bot\/[^\s<>()[\]"'`]+)/g
+  /(?<![\w:/.@-])(?:orca_session_id:[A-Za-z0-9_-]+|dispatch:ctx_[A-Za-z0-9]+|orca:\/\/bot\/[^\s<>()[\]"'`]+)(?![\w/\\-])/g
 const TRAILING_PUNCTUATION = /[.,;:!?*_~]+$/
 
 /** Text split at the references written out in it; null when it holds none. */

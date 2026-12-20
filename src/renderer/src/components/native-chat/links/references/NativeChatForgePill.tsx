@@ -1,4 +1,4 @@
-import { createElement, useContext, useMemo, type ReactNode } from 'react'
+import { createElement, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { CircleCheck } from 'lucide-react'
 import gitlabLogo from '@/assets/connector-brands/gitlab.svg'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
@@ -9,6 +9,10 @@ import { getTaskPageGitHubPRIconTone } from '@/components/task-page/github/listi
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  getRepoSlugCacheVersion,
+  subscribeRepoSlugCache
+} from '@/lib/workspace/catalog/repo-slug-cache'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
 import {
   getClosedIssueReason,
@@ -68,13 +72,17 @@ function GitHubPill({ href, text, children }: PillProps): ReactNode {
   const target = useMemo(() => githubPeekTarget(peek, href), [peek, href])
   // Another forge can use the same path, so any other host must be one a repo here has on GitHub.
   const isDotCom = link?.slug.host === 'github.com'
-  const isKnownHost = useAppStoreKey(
-    'repos',
-    (repos) =>
+  const repos = useAppStoreKey('repos')
+  // A repo's GitHub host is known once its slug resolves, which changes the cache, not `repos`.
+  const slugCacheVersion = useSyncExternalStore(subscribeRepoSlugCache, getRepoSlugCacheVersion)
+  const isKnownHost = useMemo(
+    () =>
       isDotCom ||
       target?.source.kind === 'repo' ||
       (target?.source.kind === 'routed' &&
-        readGitHubPreviewRouteRepo(repos, target.source.authorityKey, target.link) !== null)
+        slugCacheVersion >= 0 &&
+        readGitHubPreviewRouteRepo(repos, target.source.authorityKey, target.link) !== null),
+    [isDotCom, target, repos, slugCacheVersion]
   )
   const lookup = useGitHubPeekLookup(
     isKnownHost ? (target?.source ?? null) : null,
@@ -99,9 +107,14 @@ function GitHubPill({ href, text, children }: PillProps): ReactNode {
 function GitLabPill({ link, href, text, children }: PillProps & { link: GitLabLink }): ReactNode {
   const { githubRoutingAuthorityKey } = useContext(NativeChatLinkPeekContext)
   const isMr = link.type === 'mr'
+  const lookup = useGitLabPeekLookup(githubRoutingAuthorityKey, link)
+  // Any server can use GitLab's paths: only gitlab.com and servers this host's projects use count.
+  if (!lookup && link.slug.host.toLowerCase() !== 'gitlab.com') {
+    return children
+  }
   return (
     <ForgePill
-      lookup={useGitLabPeekLookup(githubRoutingAuthorityKey, link)}
+      lookup={lookup}
       icon={<img src={gitlabLogo} alt="" className="size-full" />}
       reference={`${link.slug.path.split('/').at(-1)}${isMr ? '!' : '#'}${link.number}`}
       href={href}

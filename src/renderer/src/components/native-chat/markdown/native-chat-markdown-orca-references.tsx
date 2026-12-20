@@ -15,12 +15,13 @@ import { NativeChatItemPill } from '../links/references/NativeChatItemPill'
 
 // Hast property sanitize must let through to the span renderer, which reads it again from scratch.
 const REFERENCE_PROPERTY = 'dataOrcaReference'
-const SKIPPED = new Set(['code', 'inlineCode', 'linkReference', 'html', 'math', 'inlineMath'])
+const SKIPPED = new Set(['code', 'inlineCode', 'html', 'math', 'inlineMath'])
 
 type MarkdownNode = {
   type: string
   value?: string
   url?: string
+  identifier?: string
   data?: { hName?: string; hProperties?: Record<string, string> }
   children?: MarkdownNode[]
 }
@@ -30,21 +31,46 @@ const referenceData = (target: string): MarkdownNode['data'] => ({
   hProperties: { [REFERENCE_PROPERTY]: target }
 })
 
-function markReferences(node: MarkdownNode): void {
+/** Orca destinations of `[label]: orca://…` definitions, by identifier, for `[words][label]`. */
+function orcaDefinitions(
+  node: MarkdownNode,
+  found = new Map<string, string>()
+): Map<string, string> {
+  if (node.type === 'definition' && node.identifier && parseOrcaReference(node.url)) {
+    const identifier = node.identifier.toUpperCase()
+    if (!found.has(identifier)) {
+      found.set(identifier, node.url ?? '')
+    }
+  }
+  for (const child of node.children ?? []) {
+    orcaDefinitions(child, found)
+  }
+  return found
+}
+
+function markReferences(node: MarkdownNode, definitions: Map<string, string>): void {
   if (SKIPPED.has(node.type) || !node.children) {
     return
   }
   node.children = node.children.flatMap((child) => {
-    if (child.type === 'link') {
-      if (!child.data && parseOrcaReference(child.url)) {
-        child.data = referenceData(child.url ?? '')
+    const target =
+      child.type === 'link'
+        ? child.url
+        : child.type === 'linkReference'
+          ? definitions.get(child.identifier?.toUpperCase() ?? '')
+          : undefined
+    if (child.type === 'link' || child.type === 'linkReference') {
+      if (!child.data && target && parseOrcaReference(target)) {
+        child.data = referenceData(target)
+      } else {
+        markReferences(child, definitions)
       }
       return [child]
     }
     const parts =
       child.type === 'text' && !child.data ? splitOrcaReferences(child.value ?? '') : null
     if (!parts) {
-      markReferences(child)
+      markReferences(child, definitions)
       return [child]
     }
     return parts.map(({ text, reference }): MarkdownNode => ({
@@ -99,12 +125,13 @@ function LinkedBotItemPill({
   text: string
   children: React.ReactNode
 }): React.JSX.Element {
+  const home = useReferencedBot(botId)
   return (
     <NativeChatItemPill
       {...shown}
-      home={useReferencedBot(botId)}
+      home={home}
       number={number}
-      onOpen={() => void openBotLinkItem(botId, number)}
+      onOpen={() => void openBotLinkItem(botId, number, home ?? undefined)}
     />
   )
 }
@@ -132,7 +159,10 @@ export function createNativeChatOrcaLinkExtension(
     )
   }
   return {
-    remarkPlugins: [...items.remarkPlugins, () => markReferences],
+    remarkPlugins: [
+      ...items.remarkPlugins,
+      () => (tree: MarkdownNode) => markReferences(tree, orcaDefinitions(tree))
+    ],
     sanitizeAttributes: {
       span: [...(items.sanitizeAttributes.span ?? []), REFERENCE_PROPERTY]
     },

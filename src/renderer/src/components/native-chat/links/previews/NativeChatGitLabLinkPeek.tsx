@@ -36,6 +36,7 @@ export function NativeChatGitLabPeekBody({
       key={lookup.key}
       gitlab
       lookup={lookup}
+      otherRepoFallback={webBody ?? undefined}
       link={{
         slug: { owner: path.slice(0, cut), repo: path.slice(cut + 1), host: link.slug.host },
         number: link.number,

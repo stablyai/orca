@@ -229,6 +229,10 @@ On GitLab, https://gitlab.com/acme/platform/tools/-/merge_requests/58 is in and 
 - orca_session_id:${working} is on the tests, orca_session_id:${done} has finished its review and [the rollout plan](orca_session_id:${asking}) needs you.
 - [Ask CoS](orca://bot/bot-cos) about [the default link type](item:7), [the release notes](item:8) or [the metrics](item:9).
 
+[Pip again][cos] reads the same as a reference link, and dispatch:ctx_1/../x stays text.
+
+[cos]: orca://bot/bot-cos
+
 Code stays as it is: \`https://github.com/acme/app/pull/412\`. So does a [plain link](https://example.com) and an [unknown host](https://code.example.org/acme/app/issues/3).`
 
 function Reply({ content = REPLY }: { content?: string }): React.JSX.Element {

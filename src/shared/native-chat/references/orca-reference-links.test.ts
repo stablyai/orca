@@ -14,7 +14,11 @@ it('reads agents, bots and bot items, and nothing else', () => {
     address: 'dispatch:ctx_0a1b2c',
     sessionId: null
   })
-  expect(parseOrcaReference('orca://bot/pip')).toEqual({ kind: 'bot', botId: 'pip' })
+  expect(parseOrcaReference('orca://bot/pip')).toEqual({
+    kind: 'bot',
+    botId: 'pip',
+    url: 'orca://bot/pip'
+  })
   expect(parseOrcaReference('orca://bot/pip?botItem=12')).toEqual({
     kind: 'bot-item',
     botId: 'pip',
@@ -43,4 +47,6 @@ it('keeps every character of the text it splits', () => {
     'orca://bot/pip?botItem=12'
   ])
   expect(splitOrcaReferences(`x-${SESSION} /dispatch:ctx_1 orca://pair?code=secret`)).toBeNull()
+  // Never a shorter address cut from a longer token.
+  expect(splitOrcaReferences(`dispatch:ctx_1/../x dispatch:ctx_1_suffix ${SESSION}/x`)).toBeNull()
 })
