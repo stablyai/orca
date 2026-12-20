@@ -29823,7 +29823,7 @@
     "worktreeLinks": "這些工作區由 WSL Git 建立：{{paths}}。轉換會讓它們指向 Windows 路徑，因此與 Git for Windows 建立的工作區一樣，WSL 終端機中的 git 將無法使用它們，並可能將其清除。",
     "worktrees": {
       "unreadable": "Orca 無法讀取這些工作區資料夾：{{paths}}。請確認其所在磁碟機可用，然後再試一次。",
-      "otherRepo": "這些工作區資料夾現在屬於另一個儲存庫：{{paths}}。請用 Git for Windows 修正或移除它們，然後再試一次。"
+      "otherRepo": "這些工作區資料夾現在屬於另一個儲存庫：{{paths}}。請在 WSL 終端機中用 git 修正或移除它們，然後再試一次。"
     },
     "reviewWorktreeLinks": "Orca 會暫停此專案的終端機、重新啟動，並在 {{drivePath}} 重新開啟它。分頁、含歷史記錄的終端機、聊天和設定都會保留。"
   },

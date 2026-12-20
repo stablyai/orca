@@ -94,7 +94,7 @@ function refusalMessages(
     messages.push(
       translate(
         'wslDriveUnc.worktrees.otherRepo',
-        'These workspace folders now belong to another repository: {{paths}}. Fix or remove them with Git for Windows, then try again.',
+        'These workspace folders now belong to another repository: {{paths}}. Fix or remove them with git in a WSL terminal, then try again.',
         { paths: otherRepo }
       )
     )

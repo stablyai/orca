@@ -30113,7 +30113,7 @@
     "worktreeLinks": "WSL Git hat diese Workspaces erstellt: {{paths}}. Beim Konvertieren zeigen sie auf Windows-Pfade, daher kann git in WSL-Terminals sie danach nicht mehr verwenden, wie bei Workspaces, die Git für Windows erstellt, und entfernt sie möglicherweise.",
     "worktrees": {
       "unreadable": "Orca konnte diese Workspace-Ordner nicht lesen: {{paths}}. Prüfe, ob ihr Laufwerk verfügbar ist, und versuche es dann erneut.",
-      "otherRepo": "Diese Workspace-Ordner gehören jetzt zu einem anderen Repository: {{paths}}. Korrigiere oder entferne sie mit Git für Windows und versuche es dann erneut."
+      "otherRepo": "Diese Workspace-Ordner gehören jetzt zu einem anderen Repository: {{paths}}. Korrigiere oder entferne sie mit git in einem WSL-Terminal und versuche es dann erneut."
     },
     "reviewWorktreeLinks": "Orca pausiert die Terminals dieses Projekts, startet neu und öffnet es unter {{drivePath}} erneut. Tabs, Terminals mit ihrem Verlauf, Chats und Einstellungen werden übernommen."
   },

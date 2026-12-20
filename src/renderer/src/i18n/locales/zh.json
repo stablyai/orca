@@ -35106,7 +35106,7 @@
     "worktreeLinks": "这些工作区由 WSL Git 创建：{{paths}}。转换会让它们指向 Windows 路径，因此与 Git for Windows 创建的工作区一样，WSL 终端中的 git 将无法使用它们，并可能将其清理。",
     "worktrees": {
       "unreadable": "Orca 无法读取这些工作区文件夹：{{paths}}。请确认其所在驱动器可用，然后重试。",
-      "otherRepo": "这些工作区文件夹现在属于另一个仓库：{{paths}}。请用 Git for Windows 修复或移除它们，然后重试。"
+      "otherRepo": "这些工作区文件夹现在属于另一个仓库：{{paths}}。请在 WSL 终端中用 git 修复或移除它们，然后重试。"
     },
     "reviewWorktreeLinks": "Orca 会暂停此项目的终端、重启，并在 {{drivePath}} 重新打开它。标签页、带历史记录的终端、聊天和设置都会保留。"
   },
