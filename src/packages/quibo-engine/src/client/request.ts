@@ -4,6 +4,7 @@ import { EngineError, type ClientOptions, type EngineErrorCode } from '../contra
 type Reply = {
   result?: unknown
   protocol?: unknown
+  actor?: unknown
   error?: { code: EngineErrorCode; message: string }
 }
 

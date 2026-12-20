@@ -8,14 +8,15 @@ const PINNED_HOLD = /pinned machine/i
 
 const describe = (error) => (isEngineError(error) ? error.message : 'The engine is unreachable')
 
-function actionsFor(ticket, approvals, machines) {
+function actionsFor(ticket, approvals, machines, person) {
   const pending = approvals.find(
     (approval) => approval.ticketId === ticket.id && approval.decision === 'pending'
   )
-  const allowable = ticket.status === 'needs-owner' && PINNED_HOLD.test(ticket.reason ?? '')
+  const allowable = person && ticket.status === 'needs-owner' && PINNED_HOLD.test(ticket.reason ?? '')
   return {
     launch: LAUNCHABLE.has(ticket.status),
-    approvalId: pending?.id ?? null,
+    approvalId: person ? (pending?.id ?? null) : null,
+    approvalBlocked: !person && Boolean(pending),
     allowOnce: allowable
       ? machines
           .filter(
@@ -42,16 +43,18 @@ export function registerEngineActions(orca, engine) {
       if (!client) {
         return { online: true, tickets: {}, error: null }
       }
-      const [tickets, approvals, machines] = await Promise.all([
+      const [tickets, approvals, machines, actor] = await Promise.all([
         client.tickets.list(),
         client.approvals.list(),
-        client.machines.list()
+        client.machines.list(),
+        client.actor()
       ])
+      const person = actor.kind === 'person'
       const wanted = new Set(ticketIds)
       loaded = Object.fromEntries(
         tickets
           .filter((ticket) => wanted.has(`T-${ticket.number}`))
-          .map((ticket) => [`T-${ticket.number}`, actionsFor(ticket, approvals, machines)])
+          .map((ticket) => [`T-${ticket.number}`, actionsFor(ticket, approvals, machines, person)])
       )
       return { online: true, tickets: loaded, error: null }
     } catch (error) {
