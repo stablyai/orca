@@ -143,6 +143,7 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
                     style={styles.stackedInput}
                     value={projectEditingCommentDraft}
                     onChangeText={setProjectEditingCommentDraft}
+                    editable={!projectMutating}
                     placeholder={t('tasks.projectComments.editComment', 'Edit comment')}
                     onSend={() => void updateProjectRowComment(projectRowItem, comment)}
                     canSend={!projectMutating && projectEditingCommentDraft.trim().length > 0}
