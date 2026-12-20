@@ -114,6 +114,9 @@ describe('ClaudeRuntimeAuthService --account launch', () => {
     await expect(auth.prepareForClaudeLaunch(undefined, { accountId: 'acct-w' })).rejects.toThrow(
       '[claude_pinned:unsupported-host]'
     )
+    await expect(
+      auth.prepareForClaudeLaunch({ runtime: 'wsl', wslDistro: null }, { accountId: 'acct-b' })
+    ).rejects.toThrow('[claude_pinned:unsupported-host]')
     expect(fakes.prepareClaudePinnedAccountLaunch).not.toHaveBeenCalled()
   })
 

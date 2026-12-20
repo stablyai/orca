@@ -81,7 +81,7 @@ export class ClaudeRuntimeAuthService {
         'That Claude account no longer exists. Run `orca account list` and retry.'
       )
     }
-    if (this.wslRouteFor(target) || account.managedAuthRuntime === 'wsl') {
+    if (this.resolveTarget(target).runtime === 'wsl' || account.managedAuthRuntime === 'wsl') {
       throw claudePinnedLaunchError(
         'unsupported-host',
         'Claude --account launches are not supported for WSL terminals yet.'
