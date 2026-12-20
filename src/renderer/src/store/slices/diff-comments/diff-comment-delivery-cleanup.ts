@@ -27,7 +27,7 @@ export function enqueueDeliveredDiffCommentCleanup(
   snapshots: readonly DiffCommentDeliverySnapshot[]
 ): Promise<void> {
   // The list as the cleanup was asked for; a later local removal must not be undone by its answer.
-  const listedAtSend = new Set((readOwnedDiffComments(get(), owner) ?? []).map((note) => note.id))
+  const askedWith = readOwnedDiffComments(get(), owner) ?? []
   return enqueueDiffCommentHostWrite(owner, async () => {
     if (!readOwnedDiffComments(get(), owner)) {
       throw new Error('The workspace copy is gone; review notes were not saved.')
@@ -46,7 +46,9 @@ export function enqueueDeliveredDiffCommentCleanup(
     const authoritative = new Map(saved.map((note) => [note.id, note]))
     // Rule: a cleaned note takes in the host's later notes of its chain that this list did not hold
     // when the cleanup was asked for; one listed then and gone now was removed here, so it stays gone.
-    const unlisted = saved.filter((note) => note.aiReview?.handOver && !listedAtSend.has(note.id))
+    const chainNotes = saved.filter((note) => note.aiReview?.handOver)
+    const listedThen = new Set(chainNotes.length > 0 ? askedWith.map((note) => note.id) : [])
+    const unlisted = chainNotes.filter((note) => !listedThen.has(note.id))
     const reconcile = (notes: DiffComment[]): DiffComment[] | null => {
       const listed = new Set(notes.map((note) => note.id))
       let changed = false
