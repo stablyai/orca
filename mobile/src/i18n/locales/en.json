@@ -5923,7 +5923,8 @@
       "status": "Status",
       "stop": "Stop review",
       "title": "Review with AI",
-      "uncommitted": "Uncommitted"
+      "uncommitted": "Uncommitted",
+      "updatesStopped": "Live review updates stopped. Reopen this sheet to resume them."
     },
     "diff": {
       "truncatedPreview": "... diff truncated for mobile preview ...",

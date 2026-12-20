@@ -122,9 +122,14 @@ export function useMobileAiReview(
         setRun((current) =>
           current?.state === 'running' ? { ...current, state: 'interrupted' } : current
         )
-        if ('message' in payload && typeof payload.message === 'string' && payload.message) {
-          setError(payload.message)
-        }
+        setError(
+          'message' in payload && typeof payload.message === 'string' && payload.message
+            ? payload.message
+            : translate(
+                'sourceControl.aiReview.updatesStopped',
+                'Live review updates stopped. Reopen this sheet to resume them.'
+              )
+        )
         return
       }
       if (!('run' in payload)) {
