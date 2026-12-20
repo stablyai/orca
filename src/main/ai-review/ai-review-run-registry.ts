@@ -8,6 +8,8 @@ type Listener = (status: AiReviewRunStatus) => void
 // Runs live in memory only: after a host restart a client's run id is unknown and reads as interrupted.
 const latestByWorktree = new Map<string, AiReviewRunStatus>()
 const cancelByRun = new Map<string, { worktreeId: string; cancel: () => void }>()
+// Runs asked to cancel that have not finished yet.
+const canceling = new Set<string>()
 const listeners = new Set<{ worktreeId: string | null; listener: Listener }>()
 
 function publish(status: AiReviewRunStatus): void {
@@ -56,6 +58,7 @@ export function updateAiReviewer(
 
 export function finishAiReviewRun(worktreeId: string, runId: string): AiReviewRunStatus | null {
   cancelByRun.delete(runId)
+  canceling.delete(runId)
   const current = latestByWorktree.get(worktreeId)
   if (!current || current.runId !== runId) {
     return null
@@ -71,8 +74,13 @@ export function cancelAiReviewRun(runId: string, worktreeId: string): boolean {
   if (!entry || entry.worktreeId !== worktreeId) {
     return false
   }
+  canceling.add(runId)
   entry.cancel()
   return true
+}
+
+export function isAiReviewRunCanceling(runId: string): boolean {
+  return canceling.has(runId)
 }
 
 export function subscribeAiReviewRuns(worktreeId: string | null, listener: Listener): () => void {

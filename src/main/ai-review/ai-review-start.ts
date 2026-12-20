@@ -10,6 +10,7 @@ import {
   cancelAiReviewRun,
   getLatestAiReviewRun,
   isAiReviewRunActive,
+  isAiReviewRunCanceling,
   startAiReviewRun
 } from './ai-review-run-registry'
 
@@ -56,7 +57,13 @@ function sameReview(
   reviewerIds: readonly string[],
   origin: string | undefined
 ): latest is AiReviewRunStatus {
-  if (!latest || latest.diffHash !== hash || latest.state === 'interrupted') {
+  // A run whose cancel was asked for is ending without reviewing everything.
+  if (
+    !latest ||
+    latest.diffHash !== hash ||
+    latest.state === 'interrupted' ||
+    isAiReviewRunCanceling(latest.runId)
+  ) {
     return false
   }
   // A caller reads findings by its origin, so another origin's run would show it none.
@@ -110,6 +117,18 @@ export async function startAiReview(
     customReviewers,
     target.agentCmdOverrides ?? null
   ])
+  // A request for a checkout replaced during its awaits is stale: it neither reuses nor cancels a run.
+  const assertLiveCheckout = async (): Promise<void> => {
+    if (
+      target.instanceId !== undefined &&
+      host.readInstanceId(target.worktreeId) !== target.instanceId
+    ) {
+      await snapshot?.dispose()
+      throw new Error('The workspace was replaced while this review was starting.')
+    }
+  }
+  let snapshot: Awaited<ReturnType<typeof checkoutAiReviewSnapshot>> | null = null
+  await assertLiveCheckout()
   const latest = getLatestAiReviewRun(target.worktreeId)
   if (
     request.skipIfSameDiff &&
@@ -119,17 +138,10 @@ export async function startAiReview(
     return { run: latest, skipped: true }
   }
   // Reviewers of a snapshot read its own files, never the live working tree.
-  const snapshot = diff.treeOid
+  snapshot = diff.treeOid
     ? await checkoutAiReviewSnapshot(target.cwd, diff.treeOid, target.gitOptions)
     : null
-  // A request for a checkout replaced during its awaits is stale; it must not cancel the live one's run.
-  if (
-    target.instanceId !== undefined &&
-    host.readInstanceId(target.worktreeId) !== target.instanceId
-  ) {
-    await snapshot?.dispose()
-    throw new Error('The workspace was replaced while this review was starting.')
-  }
+  await assertLiveCheckout()
   // No await from this check to the start below, so two callers cannot both pass it.
   const active = getLatestAiReviewRun(target.worktreeId)
   if (isAiReviewRunActive(target.worktreeId)) {
