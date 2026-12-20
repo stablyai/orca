@@ -1,4 +1,10 @@
-import { useCallback, useImperativeHandle, type ForwardedRef } from 'react'
+import {
+  useCallback,
+  useImperativeHandle,
+  useLayoutEffect,
+  useState,
+  type ForwardedRef
+} from 'react'
 import type { ClipboardEventLike } from '../../paste/native-chat-clipboard-payload'
 import type { NativeChatComposerHandle } from '../native-chat-composer-types'
 import { useNativeChatComposerPaste } from '../../paste/use-native-chat-composer-paste'
@@ -11,6 +17,7 @@ import { glowNativeChatComposer } from '../../native-chat-composer-glow'
 import { stripNativeChatAddedText } from '../controls/native-chat-hidden-characters'
 import { useNativeChatScreenshotCapture } from '../controls/use-native-chat-screenshot-capture'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
+import { nativeChatAttachmentOwnerUnchanged } from '../../attachments/uploads/native-chat-resolved-path-ownership'
 
 type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInsertion>[0] &
   Omit<UseNativeChatComposerPasteArgs, 'insertTypedText'> & {
@@ -119,14 +126,32 @@ export function useNativeChatComposerHandle(
   const focusAfterScreenshot = useCallback((): void => {
     focus({ caretAtEnd: true })
   }, [focus])
-  const screenshotOwner = args.resolveAttachmentOwner()
+  const resolveScreenshotOwner = args.resolveAttachmentOwner
+  const [screenshotOwner, setScreenshotOwner] = useState(resolveScreenshotOwner)
+  useLayoutEffect(() => {
+    setScreenshotOwner((current) => {
+      const next = resolveScreenshotOwner()
+      if (current.kind === 'not-ready' && next.kind === 'not-ready') {
+        return current.notice === next.notice ? current : next
+      }
+      if (current.kind === 'not-ready' || next.kind === 'not-ready') {
+        return next
+      }
+      return nativeChatAttachmentOwnerUnchanged(current, next) ? current : next
+    })
+  }, [resolveScreenshotOwner])
   const screenshotDisabled =
     args.disabled === true || args.acceptsImages === false || screenshotOwner.kind === 'not-ready'
   const screenshotUploadsBeforeSend =
     screenshotOwner.kind === 'remote' || screenshotOwner.kind === 'runtime-session'
+  const screenshotOwnerReady = useCallback(
+    () => resolveScreenshotOwner().kind !== 'not-ready',
+    [resolveScreenshotOwner]
+  )
   const screenshot = useNativeChatScreenshotCapture({
     capture: isMacPlatform() ? window.api.nativeChat.captureInteractiveScreenshot : undefined,
     disabled: screenshotDisabled,
+    ownerReady: screenshotOwnerReady,
     attachScreenshot,
     focusComposer: focusAfterScreenshot,
     setNotice: args.setNotice
