@@ -5,7 +5,7 @@ import {
   isTabWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
+import { buildVisibleProjectOptionsFromState } from '../listing/visible-worktree-options-from-state'
 import { resolveFolderFilterRepoIdsForReveal } from '../../../../../../shared/sidebar-list/folders/folder-workspace-project-filter'
 import { resolveVisibleWorkspaceHostIds } from '../../../../../../shared/workspace-view/workspace-host-visibility'
 
@@ -47,11 +47,9 @@ export function projectFilterForFolderReveal(
   return resolveFolderFilterRepoIdsForReveal({
     projectGroupId,
     targetHostId,
-    defaultHostId: targetHostId,
-    filterRepoIds: state.filterRepoIds,
+    ...buildVisibleProjectOptionsFromState(state),
     repos: state.repos,
     projectGroups: state.projectGroups,
-    hiddenProjects: indexHiddenProjects(state.repos, targetHostId),
     visibleHostIds: shown ? new Set([...shown, targetHostId]) : null
   })
 }

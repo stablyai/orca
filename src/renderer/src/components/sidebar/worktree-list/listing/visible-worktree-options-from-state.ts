@@ -18,19 +18,31 @@ import {
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
+export function buildVisibleProjectOptionsFromState(
+  state: ReturnType<typeof useAppStore.getState>
+) {
+  const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
+  return {
+    filterRepoIds: state.filterRepoIds,
+    hiddenProjects: indexHiddenProjects(state.repos, defaultHostId),
+    defaultHostId
+  }
+}
+
 /** Isolate store reads so sidebar, palette and keyboard shortcuts can share the pure visibility filter. */
 export function buildVisibleWorktreeOptionsFromState(
   state: ReturnType<typeof useAppStore.getState>,
   statuses: RuntimeStatuses,
   repoMap: Map<string, Repo>
 ): VisibleWorktreeOptions {
-  const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
   const windowKind = typeof window !== 'undefined' ? window.api?.ownership?.windowKind : undefined
   const thisWindowKey =
     windowKind === 'workspace' || windowKind === 'tab' ? MAIN_WINDOW_KEY : currentWindowKey()
   const actsAsMain = canHidePoppedOut({ effectiveWindowKey: thisWindowKey })
   return {
-    filterRepoIds: state.filterRepoIds,
+    ...buildVisibleProjectOptionsFromState(state),
+    workspaceHostScope: state.workspaceHostScope,
+    visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
     showSleepingWorkspaces: state.showSleepingWorkspaces,
     tabsByWorktree: state.tabsByWorktree,
     ptyIdsByTabId: state.ptyIdsByTabId,
@@ -57,10 +69,6 @@ export function buildVisibleWorktreeOptionsFromState(
       : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
     repoMap,
-    hiddenProjects: indexHiddenProjects(state.repos, defaultHostId),
-    workspaceHostScope: state.workspaceHostScope,
-    visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
-    defaultHostId,
     worktreeLineageById: state.worktreeLineageById,
     lineageParentIdentities: selectSidebarLineageParentIdentities(state, statuses),
     preserveLineageParentOrder: state.sortBy === 'manual'
