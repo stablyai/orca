@@ -84,13 +84,15 @@ function getConfiguredBindings(
       }
       return canonical
     }
-    return override.flatMap((binding) => {
-      const normalized = normalizeKeybindingWithOptions(
-        binding,
-        normalizeOptionsForAction(actionId)
-      )
-      return normalized.ok ? [normalized.value] : []
-    })
+    const configured: string[] = []
+    const options = normalizeOptionsForAction(actionId)
+    for (const binding of override) {
+      const normalized = normalizeKeybindingWithOptions(binding, options)
+      if (normalized.ok) {
+        configured.push(normalized.value)
+      }
+    }
+    return configured
   }
   return definition ? getDefaultBindings(definition, platform) : []
 }
