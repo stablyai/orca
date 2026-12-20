@@ -152,14 +152,9 @@ export function SourceControlTextGenerationDialog({
           successMessage: savedRecipeMessage(actionId, 'global', t)
         }
       ]
+  // Saving updates baseParams, but the open draft and its confirmation must survive that refresh.
   const formKey = open
-    ? JSON.stringify([
-        actionId,
-        baseParams?.agentId ?? '',
-        baseParams?.commandInputTemplate ?? '',
-        baseParams?.agentArgs ?? '',
-        baseParams?.customAgentCommand ?? ''
-      ])
+    ? JSON.stringify([actionId, discoveryHostKey, repo?.id, settings !== null])
     : 'closed'
 
   return (
