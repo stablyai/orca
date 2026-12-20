@@ -79,6 +79,15 @@ export class ComposioCleanup {
     this.write(this.pending().filter((entry) => !done.has(entry.botId)))
   }
 
+  /** The delete that listed this bot didn't happen, so its sign-ins stay ours to keep: drop the
+   *  entry only while the bot is still registered; a partial delete keeps it for the next drain. */
+  drop(botId: string, live: (botId: string) => boolean): void {
+    if (!live(botId)) {
+      return
+    }
+    this.write(this.pending().filter((entry) => entry.botId !== botId))
+  }
+
   /** `from`'s key was shown to reach `to`'s project (a regenerated key): its entries are `to`'s. */
   relabel(from: string, to: string): void {
     const bots = this.pending()

@@ -141,7 +141,25 @@ export async function deleteBotHandler(
     await composioBotsOf(runtime).willDelete(bot.id)
     await forgetDeletedBotTools(runtime, bot)
   }
-  const deleted = await runtime.bots.delete(params)
+  let deleted: { deleted: boolean }
+  try {
+    deleted = await runtime.bots.delete(params)
+  } catch (error) {
+    // A failed rollback keeps the entry for the next drain; the delete error is the one to surface.
+    await composioBotsOf(runtime)
+      .dropPendingCleanup(params.botId)
+      .catch((rollbackError: unknown) =>
+        console.warn('[bots] dropping the pending composio cleanup failed', rollbackError)
+      )
+    throw error
+  }
+  if (!deleted.deleted) {
+    await composioBotsOf(runtime)
+      .dropPendingCleanup(params.botId)
+      .catch((rollbackError: unknown) =>
+        console.warn('[bots] dropping the pending composio cleanup failed', rollbackError)
+      )
+  }
   if (bot) {
     releaseDeletedBotLinks(runtime, bot)
     await composioBotsOf(runtime).forget(bot.id)

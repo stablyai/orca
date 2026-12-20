@@ -279,6 +279,17 @@ export class ComposioBots extends ComposioKeyAccess {
     }
   }
 
+  /** The delete that listed this bot didn't happen: drop the pending entry, so its sign-ins stay
+   *  ours. Keeps entries for bots a partial delete already removed; the next drain finishes those. */
+  async dropPendingCleanup(botId: string): Promise<void> {
+    const key = await this.deps.keys.read()
+    if (!key || (await this.keyState()) !== 'ok') {
+      return
+    }
+    const live = this.deps.botExists ?? ((id) => this.deps.botIds().includes(id))
+    this.cleanup.drop(botId, live)
+  }
+
   /** A Reconnect's new sign-in replaces the app's old ones, so the bot has one account per app. */
   private async dropOtherSignIns(botId: string, kept: ComposioConnection): Promise<void> {
     await this.withKey((api) => api.disconnectOthers(composioUserOfBot(botId), kept)).catch(
