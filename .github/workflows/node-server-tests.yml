@@ -189,6 +189,19 @@ jobs:
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       JOBS: ${{ (github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'max' || '' }}
+      ORCA_SERVER_INSTALL_PATHS: &server_install_paths |
+        .github/actions
+        config
+        native
+        src/packages
+        src/shared
+      ORCA_INTEL_SERVER_PATHS: |
+        /*
+        !/mobile/
+        !/src/renderer/*
+        /src/renderer/src/
+        !/src/renderer/src/*
+        /src/renderer/src/i18n/
     steps:
       - name: Parallelize Windows checkout
         if: (github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && runner.os == 'Windows'
@@ -230,14 +243,14 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/mobile/
-            !/src/renderer/*
-            /src/renderer/src/
-            !/src/renderer/src/*
-            /src/renderer/src/i18n/
+          sparse-checkout-cone-mode: ${{ !github.event.repository.private }}
+          sparse-checkout: ${{ github.event.repository.private && env.ORCA_INTEL_SERVER_PATHS || env.ORCA_SERVER_INSTALL_PATHS }}
+      - name: Complete Intel Mac server checkout
+        id: intel-source
+        if: matrix.os == 'macos-15-intel' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: git sparse-checkout set --no-cone --stdin <<< "$ORCA_INTEL_SERVER_PATHS"
       # The launcher needs only Rust, Node built-ins and checked-in files.
       - uses: ./.github/actions/prepare-windows-cli-launcher
         id: windows-cli
@@ -301,7 +314,7 @@ jobs:
           node "$RUNNER_TEMP/bun-orcad-source/config/scripts/build-orcad-bun.mjs" --out-dir "$RUNNER_TEMP/bun-orcad"
           echo "slot=$RUNNER_TEMP/bun-orcad" >> "$GITHUB_OUTPUT"
           echo "executable=$(command -v bun)" >> "$GITHUB_OUTPUT"
-      - wait: early-headers
+      - wait: [early-headers, intel-source]
       # The selected Node or node-gyp can be newer than the runner image. Check before building.
       - name: Prepare Windows addon headers
         id: windows-headers
@@ -980,12 +993,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      ORCA_TEMPLATE_INSTALL_PATHS: |
-        .github/actions
-        config
-        native
-        src/packages
-        src/shared
+      ORCA_TEMPLATE_INSTALL_PATHS: *server_install_paths
     steps:
       - uses: actions/checkout@v6
         with:
