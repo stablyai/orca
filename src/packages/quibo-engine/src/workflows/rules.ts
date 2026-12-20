@@ -8,6 +8,8 @@ import {
 
 export const MACHINE_OFFLINE_AFTER_MS = 3 * CLAIM_HEARTBEAT_MS
 
+export const DEFAULT_RULE: RunnerRule = { kind: 'local-only' }
+
 export type RunnerCandidate = Pick<
   Machine,
   'id' | 'name' | 'kind' | 'runAgents' | 'secretNames' | 'blockedReason'
@@ -25,20 +27,27 @@ export type RuleInput = {
   now: Date
 }
 
-function permits(input: RuleInput, candidate: RunnerCandidate): boolean {
-  const { rule } = input
-  if (candidate.id === input.allowedMachineId) {
-    return true
+/** Why the ticket's rule keeps this runner off it, or null when it may run there. */
+export function ruleRefusal(
+  rule: RunnerRule,
+  allowedMachineId: string | null,
+  candidate: Pick<Machine, 'id' | 'kind'>,
+  pinnedName?: string
+): string | null {
+  if (candidate.id === allowedMachineId) {
+    return null
   }
   switch (rule.kind) {
     case 'local-only':
-      return candidate.kind === 'computer'
+      return candidate.kind === 'computer' ? null : "Runs only on people's computers"
     case 'cloud-only':
-      return candidate.kind === 'cloud'
+      return candidate.kind === 'cloud' ? null : 'Runs only on cloud runners'
     case 'any':
-      return true
+      return null
     case 'machine':
       return candidate.id === rule.machineId
+        ? null
+        : `Runs only on ${pinnedName ?? 'the pinned machine'}`
   }
 }
 
@@ -67,7 +76,9 @@ export function decideEligibility(input: RuleInput): Eligibility {
     }
   }
 
-  const allowed = machines.filter((candidate) => permits(input, candidate))
+  const allowed = machines.filter(
+    (candidate) => ruleRefusal(rule, input.allowedMachineId, candidate) === null
+  )
   if (
     allowed.length > 0 &&
     allowed.every((candidate) => missingSecrets(requiredSecrets, candidate).length > 0)
@@ -75,14 +86,13 @@ export function decideEligibility(input: RuleInput): Eligibility {
     return needsOwner(`No allowed runner has every required secret: ${requiredSecrets.join(', ')}`)
   }
 
-  if (!permits(input, machine)) {
-    if (rule.kind === 'machine') {
-      const pinned = machines.find((candidate) => candidate.id === rule.machineId)
-      return waiting(`Runs only on ${pinned?.name ?? 'the pinned machine'}`)
-    }
-    return waiting(
-      rule.kind === 'cloud-only' ? 'Runs only on cloud runners' : "Runs only on people's computers"
-    )
+  const pinnedName =
+    rule.kind === 'machine'
+      ? machines.find((candidate) => candidate.id === rule.machineId)?.name
+      : undefined
+  const refusal = ruleRefusal(rule, input.allowedMachineId, machine, pinnedName)
+  if (refusal) {
+    return waiting(refusal)
   }
   if (!machine.runAgents) {
     return waiting(`Run agents is off on ${machine.name}`)

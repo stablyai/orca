@@ -89,6 +89,32 @@ function mayActFor(actor: Actor, machineId: Id): boolean {
   return anyMachine || actor.machineId === machineId
 }
 
+/** The hard stop: why a cloud machine may not spend on the ticket, or null. Computers are never stopped. */
+export async function cloudBudgetRefusal(
+  db: Queryable,
+  ticketId: Id,
+  machineId: Id
+): Promise<string | null> {
+  // Narrowest budget first, so the reason names the most specific one. Tiers never refuse.
+  const [full] = await db.query<BudgetRow>(
+    `${BUDGETS}
+     JOIN machines m ON m.id = $2 AND m.kind = 'cloud'
+     WHERE total.spent >= b.limit_amount AND (
+       b.scope_kind = 'global'
+       OR (b.scope_kind = 'ticket' AND b.scope_id = $1)
+       OR (b.scope_kind = 'machine' AND b.scope_id = $2)
+       OR (b.scope_kind = 'project' AND b.scope_id = (SELECT project_id FROM tickets WHERE id = $1)))
+     ORDER BY array_position(ARRAY['ticket','machine','project','global'], b.scope_kind)
+     LIMIT 1`,
+    [ticketId, machineId]
+  )
+  if (!full) {
+    return null
+  }
+  const name = full.scope_kind === 'global' ? 'overall' : full.scope_kind
+  return `The ${name} budget is used up: ${full.spent} spent of ${full.limit_amount}`
+}
+
 export function createBudgetService(context: EngineContext): BudgetService {
   return {
     async list(actor) {
@@ -187,10 +213,7 @@ export function createBudgetService(context: EngineContext): BudgetService {
       if (!mayActFor(actor, machineId)) {
         forbid('This actor cannot claim for that machine')
       }
-      const [ticket] = await context.db.query<{ project_id: string }>(
-        'SELECT project_id FROM tickets WHERE id = $1',
-        [ticketId]
-      )
+      const [ticket] = await context.db.query('SELECT 1 FROM tickets WHERE id = $1', [ticketId])
       if (!ticket) {
         throw new EngineError('not-found', `No ticket ${ticketId}`)
       }
@@ -208,30 +231,8 @@ export function createBudgetService(context: EngineContext): BudgetService {
           reason: `This machine stopped claiming: ${machine.blocked_reason}`
         }
       }
-      // Only the cloud runner pays per use; on a computer every budget is soft.
-      if (machine.kind !== 'cloud') {
-        return { allowed: true }
-      }
-      // Narrowest budget first, so the reason names the most specific one. Tiers never refuse.
-      const [full] = await context.db.query<BudgetRow>(
-        `${BUDGETS}
-         WHERE total.spent >= b.limit_amount AND (
-           b.scope_kind = 'global'
-           OR (b.scope_kind = 'ticket' AND b.scope_id = $1)
-           OR (b.scope_kind = 'machine' AND b.scope_id = $2)
-           OR (b.scope_kind = 'project' AND b.scope_id = $3))
-         ORDER BY array_position(ARRAY['ticket','machine','project','global'], b.scope_kind)
-         LIMIT 1`,
-        [ticketId, machineId, ticket.project_id]
-      )
-      if (!full) {
-        return { allowed: true }
-      }
-      const name = full.scope_kind === 'global' ? 'overall' : full.scope_kind
-      return {
-        allowed: false,
-        reason: `The ${name} budget is used up: ${full.spent} spent of ${full.limit_amount}`
-      }
+      const reason = await cloudBudgetRefusal(context.db, ticketId, machineId)
+      return reason ? { allowed: false, reason } : { allowed: true }
     }
   }
 }

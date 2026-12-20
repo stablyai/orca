@@ -96,6 +96,12 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine API', () => {
     await temp.drop()
   })
 
+  const allowCloud = (ticketId: string): Promise<unknown> =>
+    engine.db.query(
+      `INSERT INTO ticket_overrides (ticket_id, runner) VALUES ($1, '{"kind":"cloud-only"}')`,
+      [ticketId]
+    )
+
   it('answers 401 without a valid token and 426 to another protocol', async () => {
     for (const token of [undefined, 'qbm_wrong']) {
       for (const [path, method] of [
@@ -133,6 +139,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine API', () => {
     const mine = await create('mine')
     const other = await create('other')
     await engine.machines.setRunAgents(engineActor, cloudMachine, true)
+    await allowCloud(mine)
     await call(cloud, 'claims.claim', mine, cloudMachine)
 
     const all = stream(owner, 0)
@@ -153,6 +160,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine API', () => {
     const made = await call(owner, 'tickets.create', { projectId, title: 'T' })
     const { id } = made.result!
     await engine.machines.setRunAgents(engineActor, cloudMachine, true)
+    await allowCloud(id)
     await call(cloud, 'claims.claim', id, cloudMachine)
     expect((await call(cloud, 'tickets.comment', id, 'held')).status).toBe(200)
     await engine.db.query('UPDATE claims SET expires_at = $1', [new Date(0)])

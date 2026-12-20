@@ -108,4 +108,31 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims', () => {
     await temp.db.query(`UPDATE tickets SET workflow_name = 'w' WHERE id = 't'`)
     await expect(service(temp.db).claim(machine('a'), 't', 'a')).rejects.toThrow('disabled')
   })
+  it('lets a cloud runner claim only what a rule permits and the budget covers', async () => {
+    await temp.db.query(`UPDATE machines SET kind = 'cloud' WHERE id = 'b'`)
+    const claims = service(temp.db)
+    await expect(claims.claim(machine('b'), 't', 'b')).rejects.toThrow(
+      "Runs only on people's computers"
+    )
+
+    await temp.db.query(
+      `INSERT INTO ticket_overrides (ticket_id, runner) VALUES ('t', '{"kind":"cloud-only"}')`
+    )
+    await temp.db.query(
+      `INSERT INTO budgets (scope_kind, scope_id, limit_amount) VALUES ('global', NULL, 1)`
+    )
+    await temp.db.query(`INSERT INTO spend (ticket_id, machine_id, amount) VALUES ('t', 'b', 1)`)
+    await expect(claims.claim(machine('b'), 't', 'b')).rejects.toThrow(
+      'The overall budget is used up: 1 spent of 1'
+    )
+
+    await temp.db.query('UPDATE budgets SET limit_amount = 2')
+    const held = (await claims.claim(machine('b'), 't', 'b'))!
+    await claims.release(machine('b'), held)
+
+    // The budget is a stop for cloud runners only.
+    await temp.db.query(`DELETE FROM ticket_overrides`)
+    await temp.db.query('UPDATE budgets SET limit_amount = 1')
+    await expect(claims.claim(machine('a'), 't', 'a')).resolves.toMatchObject({ machineId: 'a' })
+  })
 })
