@@ -1,16 +1,27 @@
 import { useEffect } from 'react'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { appStoreActions } from '../../store/actions'
 import { useAppStore } from '../../store/index'
 
 /** Main forwards the chord while a browser guest holds focus; the renderer owns the tab-group layout. */
 export function useGuestTabGroupMaximizeShortcut(): void {
   useEffect(
     () =>
-      window.api.ui.onToggleTabGroupMaximize?.(({ worktreeId }) => {
+      window.api.ui.onToggleTabGroupMaximize?.(({ worktreeId, browserWorkspaceId }) => {
+        if (isModalBackdropShown()) {
+          return
+        }
         const store = useAppStore.getState()
         const targetWorktreeId = worktreeId ?? store.activeWorktreeId
-        if (targetWorktreeId) {
-          store.toggleTabGroupMaximize(targetWorktreeId)
+        if (!targetWorktreeId) {
+          return
         }
+        const targetGroupId = browserWorkspaceId
+          ? store.unifiedTabsByWorktree[targetWorktreeId]?.find(
+              (tab) => tab.contentType === 'browser' && tab.entityId === browserWorkspaceId
+            )?.groupId
+          : undefined
+        appStoreActions.toggleTabGroupMaximize(targetWorktreeId, targetGroupId)
       }),
     []
   )

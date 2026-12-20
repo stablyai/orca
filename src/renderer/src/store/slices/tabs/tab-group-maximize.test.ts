@@ -1,6 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '../../index'
 import { createNativeChatSurfaceEntriesSelector } from '@/components/native-chat/pane/routing/NativeChatSurfaceHost'
+import { KEYBINDING_DEFINITIONS } from '../../../../../shared/keybindings/definitions'
+import { bindingsOverlap } from '../../../../../shared/keybindings/effective'
 import { makeStructuredChatTab, makeTabGroup } from './tab-group.test-fixture'
 import { selectMaximizedGroupId } from './tab-group-maximize'
 
@@ -55,8 +57,8 @@ it('restores the split on a second toggle and ignores a lone group', () => {
   expect(useAppStore.getState().maximizedGroupIdByWorktree[WT]).toBeUndefined()
 })
 
-// Window-level chat host must hide sibling groups while another group is maximized, and restore them on collapse.
-it('hides non-maximized groups in the window-level chat host selector and restores them on unmaximize', () => {
+// Window-level chat host keeps sibling groups mounted while hidden so composer state survives maximize/restore.
+it('hides non-maximized groups in place in the window-level chat host selector and restores them on unmaximize', () => {
   const leftChat = makeStructuredChatTab({
     id: 'tab-left',
     worktreeId: WT,
@@ -101,19 +103,35 @@ it('hides non-maximized groups in the window-level chat host selector and restor
   })
 
   const selectEntries = createNativeChatSurfaceEntriesSelector()
-  expect(selectEntries(useAppStore.getState(), WT, true).map((e) => e.groupId)).toEqual([
-    'left',
-    'right'
+  expect(
+    selectEntries(useAppStore.getState(), WT, true).map((e) => [e.groupId, e.isActive])
+  ).toEqual([
+    ['left', true],
+    ['right', true]
   ])
 
   useAppStore.getState().toggleTabGroupMaximize(WT, 'right')
   const maximizedEntries = selectEntries(useAppStore.getState(), WT, true)
-  expect(maximizedEntries.map((e) => e.groupId)).toEqual(['right'])
-  expect(maximizedEntries[0]?.hasSplitGroups).toBe(false)
+  expect(
+    maximizedEntries.map((e) => [e.groupId, e.isActive, e.isFocusedGroup, e.hasSplitGroups])
+  ).toEqual([
+    ['left', false, false, false],
+    ['right', true, true, false]
+  ])
 
   useAppStore.getState().toggleTabGroupMaximize(WT, 'right')
-  expect(selectEntries(useAppStore.getState(), WT, true).map((e) => e.groupId)).toEqual([
-    'left',
-    'right'
+  expect(
+    selectEntries(useAppStore.getState(), WT, true).map((e) => [e.groupId, e.isActive])
+  ).toEqual([
+    ['left', true],
+    ['right', true]
   ])
+})
+
+it('reports Settings conflict overlap against editor.save when bound to Mod+S', () => {
+  const maximizeDef = KEYBINDING_DEFINITIONS.find((def) => def.id === 'tabGroup.toggleMaximize')
+  const saveDef = KEYBINDING_DEFINITIONS.find((def) => def.id === 'editor.save')
+  expect(maximizeDef).toBeDefined()
+  expect(saveDef).toBeDefined()
+  expect(bindingsOverlap(maximizeDef!, 'Mod+S', saveDef!, 'Mod+S', 'darwin')).toBe(true)
 })

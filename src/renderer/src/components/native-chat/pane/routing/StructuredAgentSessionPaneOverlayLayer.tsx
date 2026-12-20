@@ -221,30 +221,15 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
       () =>
         useWindowChatSurface || (!isWorktreeActive && !preparingHandoff)
           ? EMPTY_STRUCTURED_TABS
-          : structuredTabs.filter(
-              (tab) =>
-                groupActiveTabById.get(tab.groupId) === tab.id &&
-                (maximizedGroupId === undefined || tab.groupId === maximizedGroupId)
-            ),
-      [
-        useWindowChatSurface,
-        isWorktreeActive,
-        preparingHandoff,
-        structuredTabs,
-        groupActiveTabById,
-        maximizedGroupId
-      ]
+          : structuredTabs.filter((tab) => groupActiveTabById.get(tab.groupId) === tab.id),
+      [useWindowChatSurface, isWorktreeActive, preparingHandoff, structuredTabs, groupActiveTabById]
     )
     const visibleRoomTabs = useMemo(
       () =>
         !isWorktreeActive
           ? EMPTY_UNIFIED_TABS
-          : roomTabs.filter(
-              (tab) =>
-                groupActiveTabById.get(tab.groupId) === tab.id &&
-                (maximizedGroupId === undefined || tab.groupId === maximizedGroupId)
-            ),
-      [isWorktreeActive, roomTabs, groupActiveTabById, maximizedGroupId]
+          : roomTabs.filter((tab) => groupActiveTabById.get(tab.groupId) === tab.id),
+      [isWorktreeActive, roomTabs, groupActiveTabById]
     )
     const hasSplitGroups = groups.length > 1 && maximizedGroupId === undefined
 
@@ -256,7 +241,11 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
             tab={tab}
             groupId={tab.groupId}
             isActive={isActive(tab)}
-            preparingHandoff={preparingHandoff && groupActiveTabById.get(tab.groupId) === tab.id}
+            preparingHandoff={
+              preparingHandoff &&
+              groupActiveTabById.get(tab.groupId) === tab.id &&
+              (maximizedGroupId === undefined || tab.groupId === maximizedGroupId)
+            }
             isFocusedGroup={isActive(tab) && tab.groupId === activeGroupId}
             hasSplitGroups={hasSplitGroups}
             onFocusOwningGroup={focusOwningGroup}

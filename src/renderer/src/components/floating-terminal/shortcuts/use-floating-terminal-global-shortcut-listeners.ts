@@ -5,6 +5,8 @@ import {
   switchFloatingWorkspaceTab
 } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
+import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
 import { useAppStore } from '@/store/index'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import type { KeybindingActionId, KeybindingContext } from '../../../../../shared/keybindings/types'
@@ -87,7 +89,9 @@ export function useFloatingTerminalGlobalShortcutListeners({
         // Why: a held tab chord switches once; its repeats must not reach the next terminal.
         if (
           FLOATING_TAB_SWITCH_ACTIONS.some(matches) ||
-          (state.layoutByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.type === 'split' &&
+          (!textInputOwnsComposition(event) &&
+            !textFieldClaimsActionKey(event, 'tabGroup.toggleMaximize') &&
+            state.layoutByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.type === 'split' &&
             matches('tabGroup.toggleMaximize'))
         ) {
           consume()
