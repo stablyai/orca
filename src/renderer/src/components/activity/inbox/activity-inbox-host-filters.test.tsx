@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
@@ -13,6 +14,7 @@ import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { THREADS } from '../sidebar/activity-inbox-v1-data-fixture'
 import { botItemActivityMarkKey } from '../../../../../shared/bots/bot-item-activity-marks'
+import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { botRefKey } from '@/lib/bot-hosts'
 
 const HOST_A = toRuntimeExecutionHostId('env_a')
@@ -289,5 +291,91 @@ describe('Activity inbox sidebar Hosts filters', () => {
     expect(
       isOpenedActivityEntryVisible(openedSnapshot, useAppStore.getState(), [botB], [thread])
     ).toBe(false)
+  })
+
+  it('disambiguates twin SSH/local and runtime worktrees when entry.connectionId is null', () => {
+    const sshHidden = toSshExecutionHostId('ssh-hidden')
+    const rtVisible = toRuntimeExecutionHostId('env-visible')
+    const rtHidden = toRuntimeExecutionHostId('env-hidden')
+    const baseState = useAppStore.getState()
+    const twinSshLocal = {
+      ...baseState,
+      botsVisibleHostIds: [LOCAL_EXECUTION_HOST_ID],
+      visibleWorkspaceHostIds: [LOCAL_EXECUTION_HOST_ID],
+      worktreesByRepo: {
+        'repo-ssh': [{ id: 'wt-twin', repoId: 'repo-ssh', hostId: sshHidden }],
+        'repo-local': [{ id: 'wt-twin', repoId: 'repo-local', hostId: LOCAL_EXECUTION_HOST_ID }]
+      },
+      getKnownWorktreeById: (id: string, hostId?: ExecutionHostId) =>
+        id !== 'wt-twin'
+          ? undefined
+          : hostId === LOCAL_EXECUTION_HOST_ID
+            ? { id: 'wt-twin', repoId: 'repo-local', hostId: LOCAL_EXECUTION_HOST_ID }
+            : { id: 'wt-twin', repoId: 'repo-ssh', hostId: sshHidden }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests pass minimal twin-worktree state.
+    const sshLocalState = twinSshLocal as unknown as ReturnType<typeof useAppStore.getState>
+    expect(
+      isActivityWorkspaceVisible(
+        sshLocalState,
+        [],
+        'wt-twin',
+        { connectionId: null },
+        'tab-1:leaf-1',
+        'pty-local-1'
+      )
+    ).toBe(true)
+    expect(isActivityWorkspaceVisible(sshLocalState, [], 'wt-twin', { connectionId: null })).toBe(
+      true
+    )
+
+    const twinRuntime = {
+      ...baseState,
+      botsVisibleHostIds: [rtVisible],
+      visibleWorkspaceHostIds: [rtVisible],
+      worktreesByRepo: {
+        'repo-hidden': [{ id: 'wt-rt', repoId: 'repo-hidden', hostId: rtHidden }],
+        'repo-visible': [{ id: 'wt-rt', repoId: 'repo-visible', hostId: rtVisible }]
+      },
+      getKnownWorktreeById: (id: string, hostId?: ExecutionHostId) =>
+        id !== 'wt-rt'
+          ? undefined
+          : hostId === rtVisible
+            ? { id: 'wt-rt', repoId: 'repo-visible', hostId: rtVisible }
+            : { id: 'wt-rt', repoId: 'repo-hidden', hostId: rtHidden }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests pass minimal twin-worktree state.
+    const runtimeState = twinRuntime as unknown as ReturnType<typeof useAppStore.getState>
+    expect(
+      isActivityWorkspaceVisible(
+        runtimeState,
+        [],
+        'wt-rt',
+        { connectionId: null },
+        'tab-1:leaf-1',
+        toRemoteRuntimePtyId('term-1', 'env-hidden')
+      )
+    ).toBe(false)
+    expect(
+      isActivityWorkspaceVisible(
+        runtimeState,
+        [],
+        'wt-rt',
+        { connectionId: null },
+        'tab-1:leaf-1',
+        toRemoteRuntimePtyId('term-1', 'env-visible')
+      )
+    ).toBe(true)
+    expect(isActivityWorkspaceVisible(runtimeState, [], 'wt-rt', { connectionId: null })).toBe(true)
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests pass minimal twin-worktree state.
+    const bothHiddenState = {
+      ...twinRuntime,
+      botsVisibleHostIds: [LOCAL_EXECUTION_HOST_ID],
+      visibleWorkspaceHostIds: [LOCAL_EXECUTION_HOST_ID]
+    } as unknown as ReturnType<typeof useAppStore.getState>
+    expect(isActivityWorkspaceVisible(bothHiddenState, [], 'wt-rt', { connectionId: null })).toBe(
+      false
+    )
   })
 })

@@ -52,8 +52,12 @@ const createAgentAttentionSelector = () =>
           ptyIdsByTabId
         },
         getAgentStatusEpochNow(state.agentStatusEpoch),
-        botWorkspaceKey ? (worktreeId) => isBotWorkspaceId(state, bots, worktreeId) : null,
-        (worktreeId, entry) => isActivityWorkspaceVisible(state, bots, worktreeId, entry)
+        botWorkspaceKey
+          ? (worktreeId, entry, paneKey) =>
+              isBotWorkspaceId(state, bots, worktreeId, entry, paneKey)
+          : null,
+        (worktreeId, entry, paneKey, ptyId) =>
+          isActivityWorkspaceVisible(state, bots, worktreeId, entry, paneKey, ptyId)
       )
     }
   )
@@ -95,8 +99,11 @@ export function readActivityInboxAttention(state: AppState): boolean {
     hasActivityInboxAgentAttention(
       state,
       getAgentStatusEpochNow(state.agentStatusEpoch),
-      bots.length ? (id) => isBotWorkspaceId(state, bots, id) : null,
-      (worktreeId, entry) => isActivityWorkspaceVisible(state, bots, worktreeId, entry)
+      bots.length
+        ? (id, entry, paneKey) => isBotWorkspaceId(state, bots, id, entry, paneKey)
+        : null,
+      (worktreeId, entry, paneKey, ptyId) =>
+        isActivityWorkspaceVisible(state, bots, worktreeId, entry, paneKey, ptyId)
     ) ||
     (enabled &&
       (hasActivityInboxBotAttention(enabled, botsVisibleHostIds) ||

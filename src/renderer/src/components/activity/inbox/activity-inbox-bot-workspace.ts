@@ -15,11 +15,10 @@ import {
   selectFolderAncestors,
   selectFolderAncestorsByIdentity
 } from '@/components/bots/use-worktree-bot'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
-  getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   getSettingsFocusedExecutionHostId,
   getWorktreeExecutionHostId,
   type ExecutionHostId
@@ -30,6 +29,11 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { isActivityInboxBotHostVisible } from './activity-inbox'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
+import {
+  collectCandidateWorktrees,
+  resolveActivityPaneExecutionHostId,
+  type PaneEntryRef
+} from './activity-inbox-pane-host'
 
 type WorkspaceRef = Pick<Worktree, 'id' | 'hostId'>
 
@@ -49,20 +53,37 @@ export function botOfWorkspace(
   )
 }
 
-/** The same, from the workspace id an agent's row is owned by (all the rail dot's scan has). */
+/** The same, from the workspace id and optional pane routing an agent's row carries. */
 export function isBotWorkspaceId(
   state: AppState,
   bots: readonly Bot[],
-  worktreeId: string
+  worktreeId: string,
+  entry?: PaneEntryRef,
+  paneKey?: string
 ): boolean {
   if (bots.length === 0) {
     return false
   }
-  // A known workspace is checked on its host, as the list's row is; only an unknown id falls back to the bare id.
-  const worktree = state.getKnownWorktreeById(worktreeId)
-  return worktree !== undefined
-    ? botOfWorkspace(state, bots, worktree) !== null
-    : findBotByWorkspace(bots, worktreeId) !== null
+  const entryHostId = resolveActivityPaneExecutionHostId(state, worktreeId, paneKey, entry)
+  if (entryHostId !== undefined) {
+    const worktree = state.getKnownWorktreeById(worktreeId, entryHostId)
+    return worktree !== undefined
+      ? botOfWorkspace(state, bots, worktree) !== null
+      : findBotByWorkspace(bots, worktreeId, entryHostId) !== null
+  }
+  const nonSshOnly = entry?.connectionId === null
+  const candidates = collectCandidateWorktrees(
+    state,
+    worktreeId,
+    nonSshOnly,
+    getIndexedRepoMap(state.repos),
+    getSettingsFocusedExecutionHostId(state.settings)
+  )
+  if (candidates.length > 0) {
+    return candidates.every((wt) => botOfWorkspace(state, bots, wt) !== null)
+  }
+  const eligibleBots = nonSshOnly ? bots.filter((bot) => !bot.hostId.startsWith('ssh:')) : bots
+  return findBotByWorkspace(eligibleBots, worktreeId) !== null
 }
 
 /** Stable primitive key of every workspace owned by `bots` (home folders and nested workspaces), so
@@ -122,44 +143,67 @@ export function isActivityWorkspaceVisible(
   state: AppState,
   bots: readonly Bot[],
   worktreeId: string,
-  entry?: Pick<AgentStatusEntry, 'connectionId'>
+  entry?: PaneEntryRef,
+  paneKey?: string,
+  ptyId?: string
 ): boolean {
   const botsVisibleHostIds = state.botsVisibleHostIds ?? null
   const visibleWorkspaceHostIds = visibleWorkspaceHostIdSetOf(state)
   if (botsVisibleHostIds === null && visibleWorkspaceHostIds === null) {
     return true
   }
-  const entryHostId = entry?.connectionId
-    ? getConnectionExecutionHostId(entry.connectionId)
-    : undefined
-  const worktree = state.getKnownWorktreeById(worktreeId, entryHostId)
-  const ownerBot =
-    bots.length === 0
-      ? null
-      : worktree !== undefined
-        ? botOfWorkspace(state, bots, worktree)
-        : entryHostId !== undefined
-          ? findBotByWorkspace(bots, worktreeId, entryHostId)
-          : findBotByWorkspace(bots, worktreeId)
-  if (ownerBot !== null) {
-    return isActivityInboxBotHostVisible(ownerBot.hostId, botsVisibleHostIds)
-  }
-  if (visibleWorkspaceHostIds === null) {
-    return true
-  }
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
-  const hostId =
-    entryHostId ??
-    (worktree !== undefined
-      ? getWorktreeExecutionHostId(
-          worktree,
-          getIndexedRepoMap(state.repos).get(worktree.repoId),
-          defaultHostId
+  const repoMap = getIndexedRepoMap(state.repos)
+  const entryHostId = resolveActivityPaneExecutionHostId(state, worktreeId, paneKey, entry, ptyId)
+  if (entryHostId !== undefined) {
+    const worktree = state.getKnownWorktreeById(worktreeId, entryHostId)
+    const ownerBot =
+      bots.length === 0
+        ? null
+        : worktree !== undefined
+          ? botOfWorkspace(state, bots, worktree)
+          : findBotByWorkspace(bots, worktreeId, entryHostId)
+    if (ownerBot !== null) {
+      return isActivityInboxBotHostVisible(ownerBot.hostId, botsVisibleHostIds)
+    }
+    return visibleWorkspaceHostIds === null || visibleWorkspaceHostIds.has(entryHostId)
+  }
+  const nonSshOnly = entry?.connectionId === null
+  const candidates = collectCandidateWorktrees(
+    state,
+    worktreeId,
+    nonSshOnly,
+    repoMap,
+    defaultHostId
+  )
+  if (candidates.length > 0) {
+    return candidates.some((wt) => {
+      const ownerBot = bots.length === 0 ? null : botOfWorkspace(state, bots, wt)
+      if (ownerBot !== null) {
+        return isActivityInboxBotHostVisible(ownerBot.hostId, botsVisibleHostIds)
+      }
+      return (
+        visibleWorkspaceHostIds === null ||
+        visibleWorkspaceHostIds.has(
+          getWorktreeExecutionHostId(wt, repoMap.get(wt.repoId), defaultHostId)
         )
-      : entry?.connectionId !== undefined
-        ? getConnectionExecutionHostId(entry.connectionId)
-        : defaultHostId)
-  return visibleWorkspaceHostIds.has(hostId)
+      )
+    })
+  }
+  const candidateBots = bots.filter(
+    (bot) =>
+      (!nonSshOnly || !bot.hostId.startsWith('ssh:')) &&
+      findBotByWorkspace([bot], worktreeId, bot.hostId) !== null
+  )
+  if (candidateBots.length > 0) {
+    return candidateBots.some((bot) =>
+      isActivityInboxBotHostVisible(bot.hostId, botsVisibleHostIds)
+    )
+  }
+  return (
+    visibleWorkspaceHostIds === null ||
+    visibleWorkspaceHostIds.has(nonSshOnly ? LOCAL_EXECUTION_HOST_ID : defaultHostId)
+  )
 }
 
 export function isOpenedActivityEntryVisible(

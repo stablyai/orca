@@ -137,14 +137,21 @@ export function isActivityInboxBotHostVisible(
 export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
-  isBotWorkspace: ((worktreeId: string) => boolean) | null = null,
+  isBotWorkspace:
+    | ((worktreeId: string, entry?: AgentStatusEntry, paneKey?: string) => boolean)
+    | null = null,
   isPaneVisible:
-    | ((worktreeId: string, entry: AgentStatusEntry | undefined) => boolean)
+    | ((
+        worktreeId: string,
+        entry: AgentStatusEntry | undefined,
+        paneKey?: string,
+        ptyId?: string
+      ) => boolean)
     | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
   const runtimeOrchestration = source.runtimeAgentOrchestrationByPaneKey
-  for (const unsupported of Object.values(source.migrationUnsupportedByPtyId)) {
+  for (const [ptyId, unsupported] of Object.entries(source.migrationUnsupportedByPtyId)) {
     // Only a pane with a workspace row has an Activity row to show it; child workers are never listed.
     const paneKey = migrationUnsupportedToAgentStatusEntry(unsupported)?.paneKey
     const worktreeId = paneKey ? projection.rowWorktree(paneKey) : null
@@ -154,7 +161,7 @@ export function hasActivityInboxAgentAttention(
       worktreeId &&
       !isChildWorkerEntry(entry) &&
       runtimeOrchestration?.[paneKey] === undefined &&
-      (!isPaneVisible || isPaneVisible(worktreeId, entry))
+      (!isPaneVisible || isPaneVisible(worktreeId, entry, paneKey, unsupported.ptyId ?? ptyId))
     ) {
       return true
     }
@@ -174,8 +181,8 @@ export function hasActivityInboxAgentAttention(
     if (
       (kind === 'ask' ||
         kind === 'failed' ||
-        (kind === 'outcome' && !isBotWorkspace?.(worktreeId))) &&
-      (!isPaneVisible || isPaneVisible(worktreeId, entry))
+        (kind === 'outcome' && !isBotWorkspace?.(worktreeId, entry, paneKey))) &&
+      (!isPaneVisible || isPaneVisible(worktreeId, entry, paneKey))
     ) {
       return true
     }
