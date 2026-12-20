@@ -146,14 +146,16 @@ export function buildAcpHandshakeLink(input: {
   const resumeCursor = input.restoredModel
     ? (backend?.withModel?.(recordedCursor, input.restoredModel) ?? recordedCursor)
     : recordedCursor
+  const nativeId =
+    started.kind === 'new' && launch.spec.savedSessionId
+      ? launch.spec.savedSessionId(started.response)
+      : started.sessionId
   const link: AgentSessionProviderHandleLink = {
-    linkId:
-      mintLinkId?.() ??
-      agentSessionProviderHandleLinkId(launch.spec.agent, fence, started.sessionId),
+    linkId: mintLinkId?.() ?? agentSessionProviderHandleLinkId(launch.spec.agent, fence, nativeId),
     handle: {
       transport: ACP_HANDLE_TRANSPORT,
       agent: launch.spec.agent,
-      nativeId: started.sessionId,
+      nativeId,
       ...(resumeCursor ? { resumeCursor } : {})
     },
     origin: started.kind === 'new' ? 'created' : 'resumed',

@@ -16,6 +16,9 @@ it.each([
 
 // Headless flags belong to the agent's own argv, never to the interpreter options before its entrypoint.
 it.each([
+  ['unharnessed --mode acp', null],
+  ['unharnessed -p task', null],
+  ['unharnessed -- --mode acp', 'unharnessed'],
   ['sh -p /usr/local/bin/claude', 'claude'],
   ['bash -o json /usr/local/bin/qodercli', 'qoder'],
   ['node -- /usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js --print hi', null],

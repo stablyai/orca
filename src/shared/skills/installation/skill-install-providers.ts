@@ -279,6 +279,12 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     workspaceSegments: null
   },
   {
+    id: 'unharnessed',
+    displayName: 'Unharnessed',
+    globalSegments: ['.unharnessed', 'skills'],
+    workspaceSegments: ['.unharnessed', 'skills']
+  },
+  {
     id: 'reasonix',
     displayName: 'Reasonix',
     globalSegments: null,

@@ -261,6 +261,8 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmdAliases: ['kimi-code'],
     promptInjectionMode: 'stdin-after-start'
   },
+  // prettier-ignore
+  unharnessed: { detectCmd: 'unharnessed', promptInjectionMode: 'argv', argvPromptSeparator: '--' },
   'mistral-vibe': {
     // Installers expose vibe; keep mistral-vibe for wrapped installs.
     detectCmd: 'vibe',

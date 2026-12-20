@@ -28,6 +28,19 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   zcode: isZCodeHeadlessOneShotCommand,
   dsh: isDshNonInteractiveCommand,
   dsb: isDsbHeadlessOneShotCommand,
+  unharnessed: (tokens) => {
+    const end = tokens.indexOf('--')
+    const args = tokens.slice(1, end === -1 ? undefined : end)
+    return (
+      isPrintModeHeadlessOneShotCommand(tokens) ||
+      args.some((arg, i) => {
+        if (arg === '--mode') {
+          return args[i + 1] === 'acp' || args[i + 1] === 'json'
+        }
+        return arg === '--mode=acp' || arg === '--mode=json'
+      })
+    )
+  },
   reasonix: isReasonixHeadlessOneShotCommand
 }
 
