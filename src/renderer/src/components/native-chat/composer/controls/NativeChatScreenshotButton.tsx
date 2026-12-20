@@ -7,16 +7,23 @@ import { useTranslate } from '@/i18n/use-translate'
 export function NativeChatScreenshotButton({
   disabled,
   capturing = false,
+  uploadsBeforeSend = false,
   onScreenshot
 }: {
   disabled?: boolean
   capturing?: boolean
+  uploadsBeforeSend?: boolean
   onScreenshot: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const label = capturing
     ? t('components.native-chat.composer.screenshotCapturing', 'Capturing screenshot…')
-    : t('components.native-chat.composer.screenshot', 'Capture screen region')
+    : uploadsBeforeSend
+      ? t(
+          'components.native-chat.composer.screenshotRemote',
+          'Capture screen region (uploads to remote chat before Send)'
+        )
+      : t('components.native-chat.composer.screenshot', 'Capture screen region')
   return (
     <Tooltip>
       <TooltipTrigger asChild>
