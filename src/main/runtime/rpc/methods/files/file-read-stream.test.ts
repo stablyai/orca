@@ -13,7 +13,9 @@ afterEach(() => void vi.useRealTimers())
 const size = 6 * FRAME + 10
 const content = Buffer.alloc(size, 0).map((_, index) => index % 251)
 
-function start(options: { deviceId?: string; binaryFrames?: boolean; versioned?: boolean } = {}) {
+function start(
+  options: { deviceId?: string; binaryFrames?: boolean; versioned?: 'live' | 'before-read' } = {}
+) {
   const abort = new AbortController()
   const frames: { offset: number; bytes: Uint8Array }[] = []
   const events: MediaFileStreamEvent[] = []
@@ -36,7 +38,9 @@ function start(options: { deviceId?: string; binaryFrames?: boolean; versioned?:
           contentBase64: Buffer.from(bytes).toString('base64'),
           bytesRead: bytes.byteLength,
           eof: offset + length >= size,
-          ...(options.versioned ? { size, mtime: file.mtime } : {})
+          ...(options.versioned
+            ? { size, mtime: options.versioned === 'live' ? file.mtime : 1 }
+            : {})
         }
       }
     },
@@ -86,7 +90,7 @@ describe('streamFileRead', () => {
     expect(await run.settled).toBe('ended')
   })
 
-  it.each([true, false])(
+  it.each(['live', 'before-read', undefined] as const)(
     'fails a short stream whose file is rewritten at the same size (chunk version: %s)',
     async (versioned) => {
       const run = start({ versioned })

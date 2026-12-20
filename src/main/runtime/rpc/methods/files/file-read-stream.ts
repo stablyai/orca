@@ -117,9 +117,8 @@ export async function streamFileRead(
       const offset = params.offset + sent
       const chunk = await file.readChunk(offset, bytes)
       const { size, mtime, ctime } = chunk
-      // A chunk without its file's version is checked by a stat before the stream ends.
-      const restat =
-        index % RESTAT_EVERY_FRAMES === 0 || (mtime === undefined && sent + bytes === length)
+      // A chunk's version is taken before its read, so only a stat after the last read covers it.
+      const restat = index % RESTAT_EVERY_FRAMES === 0 || sent + bytes === length
       if (
         chunk.bytesRead !== bytes ||
         (size !== undefined &&
