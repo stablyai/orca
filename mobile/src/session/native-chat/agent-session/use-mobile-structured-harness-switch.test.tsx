@@ -11,6 +11,7 @@ import {
   AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY
 } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionStagedTargetSelection } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
   mobileHarnessSwitchUnavailableReason,
   structuredAgentSessionHostSupport,
@@ -63,7 +64,7 @@ type HookProps = {
   activeAgent?: string | null
   connected?: boolean
   hostSupport?: StructuredAgentSessionHostSupport | null
-  stagedTargetSelection?: StructuredAgentSessionTargetSelection | null
+  stagedTargetSelection?: StructuredAgentSessionStagedTargetSelection | null
   mutate?: MobileStructuredAgentMutate
 }
 
@@ -174,6 +175,25 @@ describe('useMobileStructuredHarnessSwitch', () => {
     await act(async () => expect(await current?.cancelSwitch()).toBe(true))
     expect(mutateSpy).toHaveBeenLastCalledWith(m, m, { targetSelection: null })
     expect(current?.pendingSwitch).toBeNull()
+  })
+
+  it('names the host-staged model and where an outside change came from', async () => {
+    const cliStage = {
+      agent: 'codex',
+      options: { model: 'gpt-6.3-astra' },
+      modelLabel: 'GPT-6.3 Astra',
+      changedBy: { at: 1, via: 'cli' as const }
+    }
+    await mount({ stagedTargetSelection: cliStage })
+    expect(current?.pendingSwitch).toMatchObject({ modelLabel: 'GPT-6.3 Astra', changedVia: 'cli' })
+    expect(current?.targetModelLabel).toBe('GPT-6.3 Astra')
+    const { modelLabel: _, ...unlabeled } = cliStage
+    await rerender({
+      stagedTargetSelection: { ...unlabeled, changedBy: { at: 2, via: 'settings' } }
+    })
+    expect(current?.pendingSwitch?.changedVia).toBe('settings')
+    expect(current?.targetModelLabel).toBeTruthy()
+    expect(current?.targetModelLabel).not.toBe('gpt-6.3-astra')
   })
 
   it('rolls back optimistic state on refusal and discards late replies after scope change', async () => {

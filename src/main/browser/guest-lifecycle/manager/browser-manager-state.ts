@@ -146,6 +146,7 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     activate?: boolean,
     agentOpened?: boolean
   ): boolean
+  protected abstract allowsNamedTabPopup(guestId: number, browserTabId: string): boolean
 
   protected settingsResolver: (() => BrowserManagerSettings) | null = null
   protected readonly webContentsIdByTabId = new Map<string, number>()

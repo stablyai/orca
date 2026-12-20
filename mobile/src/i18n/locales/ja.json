@@ -607,7 +607,10 @@
       "codexModelRerouted": "Codex がモデルを切り替えました：{{from}} → {{to}}。",
       "verifyGoogleAccount": "Google アカウントを確認",
       "googleVerificationHelp": "Google 確認のヘルプ",
-      "harnessSwitched": "{{from}} から {{to}} に切り替えました"
+      "harnessSwitched": "{{from}} から {{to}} に切り替えました",
+      "changedFromCli": "コマンドラインから変更 · {{when}}",
+      "changedInChat": "このチャットで変更 · {{when}}",
+      "changedAt": "変更 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗:",
@@ -1631,6 +1634,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "次のメッセージから {{agent}} に切り替わります",
+      "viaCli": "CLI 経由",
       "queuedMessageSwitchesTo": "キュー内のメッセージで {{agent}} に切り替わります",
       "currentAgent": "現在",
       "pillLabelWithModel": "次のメッセージで {{agent}} に切り替わります、{{model}}",
@@ -2826,7 +2830,6 @@
       "add": "追加"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "「{{name}}」はモバイルでは利用できません",
       "loadFolderFailed": "フォルダーを読み込めませんでした",
       "loadedOfTotal": "{{total}} 件中 {{loaded}} 件",
       "loading": "読み込み中…",
@@ -3151,7 +3154,9 @@
     "start": {
       "title": "新規作成",
       "sideChatWith": "サイドチャットを始める",
-      "allBots": "すべての Bots"
+      "allBots": "すべての Bots",
+      "search": "検索",
+      "noBots": "ボットはありません"
     },
     "more": {
       "tasksNeedsComputer": "コンピュータに接続すると、そのタスクを確認できます",
@@ -6897,6 +6902,7 @@
       },
       "wslDistroStopped": "WSL ディストリビューション {{distro}} が停止しているため、このスケジュール実行では起動しませんでした。ディストリビューションを起動するか、「今すぐ実行」を使ってください。起動中は以降の実行が行われます。",
       "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
+      "wslBridgeOfflineDrive": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。Windows ドライブのパスで開くか、Orca から削除してください。",
       "botsOff": "設定でボットがオフになっているため、Orca はこの実行をスキップしました。",
       "botsOffByTeam": "チームによってボットがオフになっているため、Orca はこの実行をスキップしました。",
       "botMissing": "このオートメーションを実行するボットはもう存在しません。",
@@ -10308,5 +10314,18 @@
     "clearFilters": "フィルターをクリア",
     "emptyBody": "ワークスペースを作成すると、ここに表示されます。",
     "search": "ワークスペースを検索"
+  },
+  "crashReport": {
+    "sent": "クラッシュレポートが送信されました。",
+    "uiErrorTitle": "Orca で回復可能な UI エラーが発生しました",
+    "closedTitle": "Orca が予期せず終了しました",
+    "uiErrorDescription": "プライバシーに配慮した診断レポートを送信して、失敗した UI の把握にご協力ください。",
+    "closedSummary": "修正に役立つ、プライバシーに配慮したレポートを送信してください。",
+    "uiErrorNotesPlaceholder": "任意: この UI エラーの前に何をしていましたか？",
+    "closedNotesQuestion": "何をしていましたか?（任意）",
+    "notSent": "クラッシュレポートが送信されませんでした。接続を確認して、もう一度お試しください。",
+    "details": "詳細",
+    "sendReport": "レポートを送信",
+    "dontSend": "送信しない"
   }
 }

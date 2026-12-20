@@ -607,7 +607,10 @@
       "codexModelRerouted": "Codex 已切换模型：{{from}} → {{to}}。",
       "verifyGoogleAccount": "验证 Google 账户",
       "googleVerificationHelp": "Google 验证帮助",
-      "harnessSwitched": "已从 {{from}} 切换到 {{to}}"
+      "harnessSwitched": "已从 {{from}} 切换到 {{to}}",
+      "changedFromCli": "已从命令行更改 · {{when}}",
+      "changedInChat": "已在此聊天中更改 · {{when}}",
+      "changedAt": "已更改 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失败:",
@@ -1631,6 +1634,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "发送下一条消息时将切换到 {{agent}}",
+      "viaCli": "通过 CLI",
       "queuedMessageSwitchesTo": "排队的消息将切换到 {{agent}}",
       "currentAgent": "当前",
       "pillLabelWithModel": "下一条消息将切换至 {{agent}}，{{model}}",
@@ -2826,7 +2830,6 @@
       "add": "添加"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} 在移动端不可用",
       "ignored": "被 .gitignore 忽略",
       "loadFolderFailed": "无法加载文件夹",
       "loadedOfTotal": "{{loaded}} / {{total}}",
@@ -3151,7 +3154,9 @@
     "start": {
       "title": "新建",
       "sideChatWith": "发起支线聊天",
-      "allBots": "所有 bots"
+      "allBots": "所有 bots",
+      "search": "搜索",
+      "noBots": "没有 bots"
     },
     "more": {
       "tasksNeedsComputer": "连接电脑后即可查看该电脑上的任务",
@@ -6897,6 +6902,7 @@
       },
       "wslDistroStopped": "WSL 发行版 {{distro}} 已停止，因此本次计划运行没有启动它。请启动该发行版或使用“立即运行”；它运行期间，后续运行会照常进行",
       "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
+      "wslBridgeOfflineDrive": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。",
       "botsOff": "设置中已关闭机器人，因此 Orca 跳过了这次运行",
       "botsOffByTeam": "你的团队已关闭 Bots，因此 Orca 跳过了此次运行",
       "botMissing": "运行这个自动化的机器人已不存在",
@@ -10308,5 +10314,18 @@
     "clearFilters": "清除筛选",
     "emptyBody": "创建工作区后会显示在这里。",
     "search": "搜索工作区"
+  },
+  "crashReport": {
+    "sent": "已发送错误报告",
+    "uiErrorTitle": "Orca 遇到了可恢复的界面错误",
+    "closedTitle": "Orca 意外关闭",
+    "uiErrorDescription": "发送一份保护隐私的诊断报告，帮助我们了解出错的界面部分",
+    "closedSummary": "发送保护隐私的报告，帮助我们修复问题",
+    "uiErrorNotesPlaceholder": "可选：出现此界面错误前你在做什么？",
+    "closedNotesQuestion": "你当时在做什么？（可选）",
+    "notSent": "错误报告未发送。请检查网络连接，然后重试",
+    "details": "详情",
+    "sendReport": "发送报告",
+    "dontSend": "不发送"
   }
 }

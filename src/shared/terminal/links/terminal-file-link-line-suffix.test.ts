@@ -39,8 +39,38 @@ describe('terminal file-link line suffix', () => {
   )
 
   it.each([
+    ['   Loc: [../tests/tst_math.cpp(12)]', 12, '../tests/tst_math.cpp', 12],
+    ['   Loc: [/home/u/my app/tst_math.cpp(12)]', 20, '/home/u/my app/tst_math.cpp', 12],
+    ['   Loc: [tst_math.cpp(12)]', 12, 'tst_math.cpp', 12]
+  ])('reads the line Qt Test prints in %s', (lineText, hoverColumn, pathText, line) => {
+    expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column: null })
+  })
+
+  it.each([
+    [
+      "C:\\jobs\\deploy.vbs(3, 1) Microsoft VBScript runtime error: Type mismatch: 'CInt'",
+      12,
+      'C:\\jobs\\deploy.vbs',
+      3,
+      1
+    ],
+    ['C:\\my jobs\\a.vbs(13, 5) Deploy tool: No config', 14, 'C:\\my jobs\\a.vbs', 13, 5],
+    [
+      'C:\\jobs\\run.vbs(3, 1) (null): The system cannot find the file specified. ',
+      12,
+      'C:\\jobs\\run.vbs',
+      3,
+      1
+    ],
+    ['C:\\jobs\\job.wsf(3, 2) Microsoft VBScript runtime error: x', 12, 'C:\\jobs\\job.wsf', 3, 2]
+  ])('reads the location cscript prints in %s', (lineText, hoverColumn, pathText, line, column) => {
+    expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+  })
+
+  it.each([
     ['./Photos(3)', 4],
-    ['see src/report.pdf(3) for more', 6]
+    ['see src/report.pdf(3) for more', 6],
+    ['see [src/report.pdf(3)] for more', 7]
   ])('reads no line from a parenthesized number in %s', (lineText, hoverColumn) => {
     expect(readingsAt(lineText, hoverColumn).map(({ line }) => line)).toEqual([null])
   })

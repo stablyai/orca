@@ -615,7 +615,10 @@
       "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Verificar conta do Google",
       "googleVerificationHelp": "Ajuda com a verificação do Google",
-      "harnessSwitched": "Mudou de {{from}} para {{to}}"
+      "harnessSwitched": "Mudou de {{from}} para {{to}}",
+      "changedFromCli": "Alterado pela linha de comando · {{when}}",
+      "changedInChat": "Alterado neste chat · {{when}}",
+      "changedAt": "Alterado · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI falhando em",
@@ -1681,6 +1684,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Muda para {{agent}} na sua próxima mensagem",
+      "viaCli": "via CLI",
       "queuedMessageSwitchesTo": "A mensagem na fila muda para {{agent}}",
       "currentAgent": "Atual",
       "pillLabelWithModel": "Muda para {{agent}} na sua próxima mensagem, {{model}}",
@@ -2901,7 +2905,6 @@
       "add": "Adicionar"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} indisponível no celular",
       "loadFolderFailed": "Não foi possível carregar a pasta",
       "loadedOfTotal": "{{loaded}} de {{total}}",
       "loading": "Carregando…",
@@ -3234,7 +3237,9 @@
     "start": {
       "title": "Começar",
       "sideChatWith": "Chat paralelo com",
-      "allBots": "Todos os bots"
+      "allBots": "Todos os bots",
+      "search": "Buscar",
+      "noBots": "Nenhum bot"
     },
     "more": {
       "tasksNeedsComputer": "Conecte um computador para ver as tarefas dele",
@@ -7075,6 +7080,7 @@
       },
       "wslDistroStopped": "A distribuição WSL {{distro}} está parada, então esta execução agendada não a iniciou. Inicie a distribuição ou use Executar agora; as próximas execuções acontecem enquanto ela estiver em execução.",
       "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
+      "wslBridgeOfflineDrive": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. Abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
       "botsOff": "Os bots estão desativados nas Configurações, então o Orca pulou esta execução.",
       "botsOffByTeam": "Os bots foram desativados pela sua equipe, então o Orca ignorou esta execução.",
       "botMissing": "O bot com que esta automação é executada não existe mais.",
@@ -10525,5 +10531,18 @@
     "clearFilters": "Limpar filtros",
     "emptyBody": "Crie um espaço de trabalho e ele aparecerá aqui.",
     "search": "Buscar espaços de trabalho"
+  },
+  "crashReport": {
+    "sent": "Relatório de falha enviado.",
+    "uiErrorTitle": "O Orca encontrou um erro de UI recuperável",
+    "closedTitle": "O Orca foi fechado inesperadamente",
+    "uiErrorDescription": "Envie um relatório de diagnóstico que preserva sua privacidade para nos ajudar a entender a parte da UI que falhou.",
+    "closedSummary": "Envie um relatório que protege sua privacidade para podermos corrigir isso.",
+    "uiErrorNotesPlaceholder": "Opcional: o que você estava fazendo antes deste erro de UI?",
+    "closedNotesQuestion": "O que você estava fazendo? (opcional)",
+    "notSent": "O relatório de falha não foi enviado. Verifique sua conexão e tente novamente.",
+    "details": "Detalhes",
+    "sendReport": "Enviar relatório",
+    "dontSend": "Não enviar"
   }
 }
