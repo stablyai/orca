@@ -21,6 +21,8 @@ const DISCONNECT_FORWARDED_METHODS = new Set([
 ])
 
 export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
+  private activeProtectedCommands = 0
+
   // One-shot Unix requests use shared tokens from mode-0600 metadata (design §3.1).
   protected async handleMessage(
     rawMessage: string,
@@ -158,19 +160,15 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
       this.activeAgentWaitLongPolls += 1
       return null
     }
-    if (this.activeLongPolls >= this.longPollCap) {
-      return 'long-poll capacity reached; retry with backoff'
-    }
     if (longPoll === 'protected-command') {
-      // Leave space for orchestration asks even when many projects await human decisions.
-      if (
-        this.activeAskLongPolls >= Math.ceil(this.askLongPollCap / 2) ||
-        this.activeAskLongPolls + this.activeBrowserHostLongPolls >=
-          Math.max(1, this.specializedLongPollCap - 1)
-      ) {
+      if (this.activeProtectedCommands >= Math.ceil(this.askLongPollCap / 2)) {
         return 'Protected command capacity reached. Retry after a pending review finishes.'
       }
-      longPoll = 'ask'
+      this.activeProtectedCommands += 1
+      return null
+    }
+    if (this.activeLongPolls >= this.longPollCap) {
+      return 'long-poll capacity reached; retry with backoff'
     }
     if (
       (longPoll === 'ask' || longPoll === 'browser-host') &&
@@ -215,8 +213,12 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
       this.activeAgentWaitLongPolls = Math.max(0, this.activeAgentWaitLongPolls - 1)
       return
     }
+    if (longPoll === 'protected-command') {
+      this.activeProtectedCommands = Math.max(0, this.activeProtectedCommands - 1)
+      return
+    }
     this.activeLongPolls = Math.max(0, this.activeLongPolls - 1)
-    if (longPoll === 'ask' || longPoll === 'protected-command') {
+    if (longPoll === 'ask') {
       this.activeAskLongPolls = Math.max(0, this.activeAskLongPolls - 1)
     } else if (longPoll === 'browser-host') {
       this.activeBrowserHostLongPolls = Math.max(0, this.activeBrowserHostLongPolls - 1)

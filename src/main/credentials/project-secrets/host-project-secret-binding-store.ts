@@ -251,7 +251,7 @@ export class HostProjectSecretBindingStore {
 
   /** Resolve secret values on the executing host. Never send the returned env across IPC. */
   async resolveEnv(
-    args: SecretCheckArgs & { stage?: 'build' | 'runtime' | 'all' }
+    args: SecretCheckArgs & { stage?: 'build' | 'runtime' | 'all'; signal?: AbortSignal }
   ): Promise<ProjectSecretReadinessResult> {
     if (args.declarations.length === 0) {
       return { ready: true, resolvedEnv: {}, entries: [] }
@@ -315,7 +315,7 @@ export class HostProjectSecretBindingStore {
 
   /** Check secret readiness fail-closed; strips plaintext resolvedEnv before crossing IPC. */
   async checkReadiness(args: SecretCheckArgs): Promise<ProjectSecretsReadinessSummary> {
-    const result = await this.resolveEnv({ ...args, stage: 'all' })
+    const result = await this.resolveEnv({ ...args, stage: 'all', signal: undefined })
     const protectionGap = hasSecretStore()
       ? getSecretStore().describeProtectionGap()
       : 'Host secret storage is not initialized'

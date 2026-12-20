@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { afterEach, expect, it, vi } from 'vitest'
+import { resolveProjectRuntimeContext } from '../../runtime/project-context/project-runtime-context-resolver'
 import {
   applyProjectRecordUpdates,
   buildStandaloneProjectRecord
@@ -24,13 +25,79 @@ const success = {
   code: 0,
   signal: null,
   timedOut: false,
-  stdout: '  fixture\nvalue\n\n',
+  stdout: '  fixture\nvalue\n\r\n',
   stderr: ''
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.mocked(runProcess).mockReset()
 })
+
+it.each([false, true])(
+  'cancels abandoned field reads only after the last launch leaves (shared=%s)',
+  async (shared) => {
+    vi.useFakeTimers()
+    const declarations = [{ name: 'TOKEN' }, { name: 'NEXT' }]
+    const project = buildStandaloneProjectRecord([], {
+      id: 'demo',
+      displayName: 'Demo',
+      config: { secretDeclarations: declarations }
+    })
+    const resolver = new ProjectSecretResolver({ readHostVaultSecret: async () => null })
+    const gate = Promise.withResolvers<void>()
+    const reads: string[] = []
+    let cancelled = false
+    vi.mocked(runProcess).mockImplementation(async ({ args = [], signal }) => {
+      reads.push(args[2]!)
+      signal?.addEventListener('abort', () => {
+        cancelled = true
+      })
+      await gate.promise
+      return success
+    })
+    const launch = (timeoutMs?: number) =>
+      resolveProjectRuntimeContext({
+        store: {
+          getProjects: () => [project],
+          getRepo: () => undefined,
+          getProjectHostSetups: () => []
+        },
+        projectId: project.id,
+        principal: { kind: 'user-terminal' },
+        timeoutMs,
+        resolveSecrets: (params) =>
+          resolver.resolve({
+            ...params,
+            bindings: declarations.map(({ name }) => ({
+              projectId: project.id,
+              hostId: 'local',
+              name,
+              updatedAt: 1,
+              value: { kind: 'proton-pass', reference: `pass://Team/Service/${name}` }
+            }))
+          })
+      })
+    const short = launch(10)
+    const other = shared ? launch() : undefined
+    await vi.advanceTimersByTimeAsync(11)
+    expect((await short).timedOut).toBe(true)
+    expect(cancelled).toBe(!shared)
+    gate.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    if (other) {
+      expect((await other).env).toEqual({
+        TOKEN: '  fixture\nvalue\n\r',
+        NEXT: '  fixture\nvalue\n\r'
+      })
+    }
+    expect(reads).toEqual(
+      shared
+        ? ['pass://Team/Service/TOKEN', 'pass://Team/Service/NEXT']
+        : ['pass://Team/Service/TOKEN']
+    )
+  }
+)
 
 it('keeps only a field reference on disk and does not reuse values after a lock or disconnect', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-project-pass-'))
@@ -59,7 +126,7 @@ it('keeps only a field reference on disk and does not reuse values after a lock 
       .mockResolvedValueOnce(success)
       .mockResolvedValueOnce({ ...success, code: 1, stderr: 'fixture diagnostic' })
     const host = new HostProjectSecretBindingStore(file)
-    expect((await host.resolveEnv(args)).resolvedEnv).toEqual({ TOKEN: '  fixture\nvalue\n' })
+    expect((await host.resolveEnv(args)).resolvedEnv).toEqual({ TOKEN: '  fixture\nvalue\n\r' })
     const locked = await host.checkReadiness(args)
     expect(locked.ready).toBe(false)
     expect(JSON.stringify(locked)).not.toContain('fixture')

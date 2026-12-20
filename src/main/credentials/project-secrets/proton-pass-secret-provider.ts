@@ -21,16 +21,17 @@ export function captureProtonPassAccess(getProject: () => Project | undefined) {
 
 export async function resolveProtonPassBatch(
   queries: readonly { name: string; reference: string }[],
-  enabled: () => boolean
+  enabled: () => boolean,
+  signal?: AbortSignal
 ): Promise<{ resolved: Map<string, string>; errors: Map<string, string> }> {
   const resolved = new Map<string, string>()
   const errors = new Map<string, string>()
   const fields = new Map<string, FieldResult>()
   for (const { name, reference } of queries) {
-    if (!enabled()) {
+    if (signal?.aborted || !enabled()) {
       break
     }
-    const field = fields.get(reference) ?? (await readProtonPassField(reference))
+    const field = fields.get(reference) ?? (await readProtonPassField(reference, signal))
     fields.set(reference, field)
     if ('error' in field) {
       errors.set(name, field.error)

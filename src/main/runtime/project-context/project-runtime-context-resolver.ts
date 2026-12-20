@@ -39,6 +39,7 @@ export type ResolveProjectRuntimeContextArgs = {
     declarations: readonly ProjectSecretDeclaration[]
     connectors?: ProjectSecretConnectorsConfig
     stage: 'build' | 'runtime'
+    signal?: AbortSignal
   }) => Promise<ProjectSecretReadinessResult>
 }
 
@@ -147,18 +148,22 @@ function filterDeclarationsForPrincipal(
 }
 
 async function resolveWithOptionalTimeout<T>(
-  promise: Promise<T>,
+  start: (signal?: AbortSignal) => Promise<T>,
   timeoutMs: number | undefined
 ): Promise<{ timedOut: false; value: T } | { timedOut: true }> {
   if (!timeoutMs || timeoutMs <= 0) {
-    return { timedOut: false, value: await promise }
+    return { timedOut: false, value: await start() }
   }
+  const controller = new AbortController()
   let timer: NodeJS.Timeout | undefined
   try {
     return await Promise.race([
-      promise.then((value) => ({ timedOut: false as const, value })),
+      start(controller.signal).then((value) => ({ timedOut: false as const, value })),
       new Promise<{ timedOut: true }>((resolve) => {
-        timer = setTimeout(() => resolve({ timedOut: true }), timeoutMs)
+        timer = setTimeout(() => {
+          resolve({ timedOut: true })
+          controller.abort()
+        }, timeoutMs)
         timer.unref?.()
       })
     ])
@@ -243,12 +248,14 @@ export async function resolveProjectRuntimeContext(
       }))
 
   const settled = await resolveWithOptionalTimeout(
-    resolveFn({
-      projectId: project.id,
-      declarations: effectiveDeclarations,
-      connectors: project.config?.secretConnectors,
-      stage
-    }),
+    (signal) =>
+      resolveFn({
+        signal,
+        projectId: project.id,
+        declarations: effectiveDeclarations,
+        connectors: project.config?.secretConnectors,
+        stage
+      }),
     args.timeoutMs
   )
 
