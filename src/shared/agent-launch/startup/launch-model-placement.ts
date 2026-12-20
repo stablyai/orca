@@ -12,6 +12,10 @@ export function insertBeforeTerminator(
   return [...tokens.slice(0, terminator), ...inserted, ...tokens.slice(terminator)]
 }
 
+// What a recipe's schemas accept (workspace-session-sleeping-agents.ts); the model is optional, the rest is not.
+const MAX_MODEL_ARGS = 4096
+const MAX_PLACED = 32 * 1024
+
 export type LaunchModelRecipe = {
   launchModelArgs: string
   launchModelCommand: string
@@ -20,7 +24,7 @@ export type LaunchModelRecipe = {
 
 /** What a pane restart resumes with to keep the launch's model: the resume command and the recorded args, each
  *  with the model in the same place, so a resume can still take the launch's permission flag out of both. Null
- *  when the resume already names a model or the launch chose none. */
+ *  when the resume already names a model, the launch chose none, or a value would not fit a recipe. */
 export function launchModelRecipe(input: {
   agent: TuiAgent
   launchArgs: readonly string[]
@@ -45,9 +49,14 @@ export function launchModelRecipe(input: {
         ? [rawArgs.text, modelText].filter(Boolean).join(' ')
         : `${rawArgs.text.slice(0, at)}${modelText} ${rawArgs.text.slice(at)}`
   }
-  return {
+  const recipe = {
     launchModelArgs: modelText,
     launchModelCommand: input.withArgs(render(placed)),
     launchModelAgentArgs: placedArgs
   }
+  return recipe.launchModelArgs.length <= MAX_MODEL_ARGS &&
+    recipe.launchModelCommand.length <= MAX_PLACED &&
+    recipe.launchModelAgentArgs.length <= MAX_PLACED
+    ? recipe
+    : null
 }

@@ -123,3 +123,12 @@ describe("a restart with the launch model resumes with the thread's own permissi
     }
   )
 })
+
+describe('a model too long to record is left out, not the recipe', () => {
+  it('stores the rest of a launch whose placed command would pass the cap', () => {
+    const recipe = storedRecipe({ agentArgs: `-- "${'x'.repeat(32 * 1024)}"`, model: 'gpt-5.4' })
+    expect(recipe.agentCommand).toContain('x'.repeat(32 * 1024))
+    expect(recipe.launchModelCommand).toBeUndefined()
+    expect(withLaunchModelArgs(recipe)).toBe(recipe)
+  })
+})
