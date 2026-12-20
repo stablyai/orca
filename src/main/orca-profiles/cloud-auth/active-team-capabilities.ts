@@ -15,7 +15,9 @@ import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 type ActiveTeamProfile = {
   root: string
   profile: OrcaProfileSummary
-  session: Pick<OrcaCloudSession, 'identity' | 'capabilities' | 'organizations'> | undefined
+  session:
+    | Pick<OrcaCloudSession, 'identity' | 'capabilities' | 'organizations' | 'policyOnly'>
+    | undefined
   sessionRevision: number
 }
 
@@ -31,7 +33,9 @@ function getActiveCloudSession(): ActiveTeamProfile['session'] {
 
 /** The active profile's authenticated account, fenced by the session owner's clear. */
 export function getActiveOrcaSessionAccount(): string | null {
-  return getActiveCloudSession() ? (active?.profile.cloud?.userId ?? null) : null
+  const session = getActiveCloudSession()
+  // A token-free policy snapshot carries denials, not an authenticated account.
+  return session && !session.policyOnly ? (active?.profile.cloud?.userId ?? null) : null
 }
 
 /** The active profile's signed-in account, current on every index write; its session may still load. */
@@ -186,7 +190,8 @@ export function observeActiveTeamSession(
     ? {
         identity: session.identity,
         capabilities: session.capabilities,
-        organizations: session.organizations
+        organizations: session.organizations,
+        policyOnly: session.policyOnly
       }
     : undefined
   active.sessionRevision++
@@ -223,7 +228,13 @@ export function getActiveManagedAuthGate(now = Date.now()): OrcaManagedAuthGateS
   return evaluateManagedAuthGate(
     loadState,
     {
-      state: cloud && session ? 'connected' : cloud ? 'reconnect-required' : 'local',
+      // A policy-only snapshot must never satisfy requireSignIn as a connected session.
+      state:
+        cloud && session && !session.policyOnly
+          ? 'connected'
+          : cloud
+            ? 'reconnect-required'
+            : 'local',
       cloud,
       organizations: session?.organizations,
       capabilities: session?.capabilities

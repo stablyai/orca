@@ -530,6 +530,53 @@ describe('commitExchangedCloudSession', () => {
     }
   })
 
+  it('retains the pending rotation when a retry only reaches memory-only, then persists it once sealing returns', async () => {
+    signInAs({ ...exchangeFor('user-a', 'a-expired'), expiresAt: 1 })
+    installSealing({ kind: 'none', reason: 'the keyring uses basic_text.' })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.stubGlobal('fetch', async () =>
+      Response.json({
+        accessToken: 'access-a-rotated',
+        refreshToken: 'a-rotated',
+        expiresAt: 4_000_000_000_000,
+        cloud: { cloudProfileId: 'cp-user-a', userId: 'user-a', email: 'user-a@example.test' },
+        capabilities: { flags: {}, refreshedAt: 1 }
+      })
+    )
+    try {
+      setRequireOsBackedCredentialProtectionResolver(() => true)
+      await readFreshOrcaCloudSession(
+        { ...config, refreshEndpoint: 'https://auth.example.test/refresh' },
+        ensureActiveOrcaProfile(userDataPath),
+        userDataPath
+      )
+      expect(readCloudSession(profileId, userDataPath)).toMatchObject({
+        status: 'found',
+        persistence: 'memory-only',
+        session: { refreshToken: 'a-rotated' }
+      })
+
+      // Requirement off while sealing is still unavailable: the retry can only reach
+      // memory-only, so the pending entry must survive for a later retry.
+      setRequireOsBackedCredentialProtectionResolver(() => false)
+      expect(readCloudSession(profileId, userDataPath)).toMatchObject({
+        status: 'found',
+        persistence: 'memory-only',
+        session: { refreshToken: 'a-rotated' }
+      })
+
+      // Once sealing returns, a later read persists the held successor.
+      installSealing({ kind: 'os-keychain' })
+      expect(readCloudSession(profileId, userDataPath)).toMatchObject({
+        status: 'found',
+        persistence: 'encrypted',
+        session: { refreshToken: 'a-rotated' }
+      })
+    } finally {
+      _resetRequireOsBackedCredentialProtectionForTests()
+    }
+  })
+
   it('keeps a Team Browser Use denial across restart after a refused rotation discards the session file', async () => {
     signInAs({ ...exchangeFor('user-a', 'a-expired'), expiresAt: 1 })
     installSealing({ kind: 'none', reason: 'the keyring uses basic_text.' })
@@ -568,6 +615,7 @@ describe('commitExchangedCloudSession', () => {
         capabilities: { flags: { 'desktop.browserUse': false } }
       })
       expect(snapshot?.accessToken).toBe('')
+      expect(snapshot?.policyOnly).toBe(true)
       finish(snapshot)
       expect(isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse)).toBe(true)
     } finally {

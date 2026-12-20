@@ -13,6 +13,7 @@ import {
 } from '../../../shared/secure-storage/secret-store'
 import {
   getOrcaCloudSessionPath,
+  readStoredTeamPolicySession,
   saveOrcaCloudSession,
   type OrcaCloudSession
 } from './profile-cloud-session-store'
@@ -120,6 +121,35 @@ describe('saveOrcaCloudSession OS-backed requirement', () => {
       saveOrcaCloudSession('profile-1', userDataPath, session, { requireSealed: true })
     ).toThrow('no OS keyring')
     expect(existsSync(getOrcaCloudSessionPath('profile-1', userDataPath))).toBe(false)
+  })
+
+  it('updates the policy snapshot on memory-only saves so superseded denials do not resurrect', async () => {
+    delete process.env.ORCA_CLOUD_ALLOW_PLAINTEXT_SESSION
+    installStore(
+      () => false,
+      (value) => Buffer.from(`sealed:${value}`, 'utf8')
+    )
+    const governing: OrcaCloudSession = {
+      ...session,
+      capabilities: {
+        flags: { team_settings: true, 'desktop.browserUse': false },
+        teamPolicy: { orgIds: ['org-1'] },
+        refreshedAt: 1
+      }
+    }
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    expect(
+      saveOrcaCloudSession('profile-1', userDataPath, governing, { spentOnFailure: true })
+    ).toBe('memory-only')
+    await expect(readStoredTeamPolicySession('profile-1', userDataPath)).resolves.toMatchObject({
+      capabilities: { flags: { 'desktop.browserUse': false } }
+    })
+
+    // Requirement off + still unavailable: the save succeeds memory-only with
+    // non-governing capabilities, so the obsolete denial snapshot must go.
+    setRequireOsBackedCredentialProtectionResolver(() => false)
+    expect(saveOrcaCloudSession('profile-1', userDataPath, session)).toBe('memory-only')
+    await expect(readStoredTeamPolicySession('profile-1', userDataPath)).resolves.toBeUndefined()
   })
 
   it('keeps the dev plaintext branch when the requirement is off', () => {

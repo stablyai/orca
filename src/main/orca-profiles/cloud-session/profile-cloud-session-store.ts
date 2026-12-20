@@ -39,6 +39,8 @@ export type OrcaCloudSession = {
   identity?: OrcaCloudSessionIdentity
   /** The last refresh's wake token, kept so a launch can dial before the next refresh. */
   wakeToken?: OrcaCloudWakeToken
+  /** Token-free Team-policy snapshot stand-in: carries denials only, never authenticates. */
+  policyOnly?: boolean
 }
 
 export type OrcaCloudSessionIdentity = { userId: string; cloudProfileId: string }
@@ -153,6 +155,10 @@ export function saveOrcaCloudSession(
     unsavedRotations.delete(key)
     if (persistence !== 'memory-only') {
       removeTeamPolicySnapshot(profileId, userDataPath)
+    } else {
+      // A memory-only save supersedes the snapshot: preserve its current governing
+      // policy, or drop the obsolete snapshot when the session no longer governs.
+      preserveTeamPolicySnapshot(profileId, userDataPath, session)
     }
     observeActiveTeamSession(userDataPath, profileId, session)
     return persistence
@@ -184,8 +190,11 @@ function retryUnsavedRotation(key: string): void {
       unsaved.userDataPath,
       unsaved.session
     )
-    unsavedRotations.delete(key)
+    // Only a persisted successor clears the pending entry. A memory-only result (e.g.
+    // requirement off while sealing is unavailable and plaintext disabled) keeps the
+    // entry so a later read or quit flush retries once sealing returns.
     if (persistence !== 'memory-only') {
+      unsavedRotations.delete(key)
       removeTeamPolicySnapshot(unsaved.profileId, unsaved.userDataPath)
       // Recovery persisted the held successor: refresh auth status so a stale
       // memory-only warning clears. A failed retry keeps the pending entry and warning.

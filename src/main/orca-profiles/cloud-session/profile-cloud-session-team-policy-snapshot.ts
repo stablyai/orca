@@ -7,6 +7,7 @@ import type {
   OrcaCloudOrgSummary
 } from '../../../shared/orca-profiles/orca-profiles'
 import { getOrcaProfileDirectory } from '../profile-storage-paths'
+import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 import type { OrcaCloudSession } from './profile-cloud-session-store'
 
 // A refused rotation discards the spent session file; without this token-free snapshot the
@@ -33,12 +34,20 @@ export function preserveTeamPolicySnapshot(
       removeTeamPolicySnapshot(profileId, userDataPath)
       return
     }
+    // The denial outlives the access token only inside the managed offline-grace window
+    // that already trusts this policy snapshot's refresh time; otherwise it expires
+    // with the session, after which sign-in must refresh policy.
+    const managed = getManagedPolicyState()
+    const graceExpiry =
+      managed.status === 'active' && Number.isFinite(session.capabilities.refreshedAt)
+        ? session.capabilities.refreshedAt + managed.policy.offlineGraceHours * 3_600_000
+        : 0
     writeSecureJsonFile(getTeamPolicySnapshotPath(profileId, userDataPath), {
       version: 1,
       profileId,
       userId: session.identity.userId,
       cloudProfileId: session.identity.cloudProfileId,
-      expiresAt: session.expiresAt,
+      expiresAt: Math.max(session.expiresAt, graceExpiry),
       capabilities: session.capabilities,
       organizations: session.organizations ?? []
     })
@@ -98,6 +107,7 @@ export function readTeamPolicySnapshotSession(
     return {
       accessToken: '',
       refreshToken: '',
+      policyOnly: true,
       expiresAt,
       capabilities: validatedCapabilities,
       organizations,
