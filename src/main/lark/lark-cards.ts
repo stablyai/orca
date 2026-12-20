@@ -55,16 +55,21 @@ const SETTLED_STATUS_ICONS: Record<LarkSettledStatusKind, { token: string; color
 export function buildSettledStatusCard(input: {
   kind: LarkSettledStatusKind
   tookMs?: number
+  footerText?: string
 }): LarkCard2 {
   const title = formatSettledStatusTitle(input)
   const icon = SETTLED_STATUS_ICONS[input.kind]
+  const footerText = input.footerText
+    ? truncateUtf8(input.footerText, LARK_CARD_FOOTER_MAX_BYTES)
+    : undefined
   return makeCard(
     [
       {
         tag: 'div',
         icon: { tag: 'standard_icon', token: icon.token, color: icon.color },
         text: { tag: 'plain_text', content: title, lines: 1 }
-      }
+      },
+      ...(footerText ? [footerElement(footerText)] : [])
     ],
     undefined,
     formatCardSummary(title),

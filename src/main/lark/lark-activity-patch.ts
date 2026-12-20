@@ -9,7 +9,7 @@ import {
 } from './lark-progress-cards'
 import { recordLarkTurnActivity, type LarkTurnActivityState } from './lark-turn-progress'
 
-const INITIAL_STATUS_KEY = `${LARK_WORKING_STATUS_TEXT}\0`
+export const INITIAL_STATUS_KEY = `${LARK_WORKING_STATUS_TEXT}\0`
 
 export function clearTrailingPatchTimer(turn: LarkTurnActivityState): void {
   if (turn.trailingPatchTimer) {
@@ -54,7 +54,12 @@ export async function dispatchLarkActivityPatch<
   patchThrottleMs: number
   getClient: (appId: string) => TClient | null
   isWatching: () => boolean
-  patchCard: (client: TClient, appId: string, messageId: string, card: LarkCard2) => Promise<void>
+  patchCard: (
+    client: TClient,
+    appId: string,
+    messageId: string,
+    card: LarkCard2
+  ) => Promise<boolean>
 }): Promise<void> {
   const { turns, externalId, event, now, patchThrottleMs, getClient, patchCard } = params
   const slot = turns.get(externalId)?.at(-1)
@@ -69,21 +74,33 @@ export async function dispatchLarkActivityPatch<
   if (!slot.statusRef) {
     return
   }
+  const sendPatch = async (
+    liveClient: TClient,
+    render: { statusText: string; key: string }
+  ): Promise<void> => {
+    const messageId = slot.statusRef
+    if (!messageId) {
+      return
+    }
+    slot.lastUpdatedAt = now()
+    const sent = await patchCard(
+      liveClient,
+      slot.accountId,
+      messageId,
+      buildLiveActivityCard(turn, externalId, render.statusText, slot.turnId)
+    )
+    if (sent && slot.statusRef === messageId) {
+      turn.lastPatchedKey = render.key
+    }
+  }
   const next = liveActivityRenderState(turn)
-  if (next.key === (turn.lastPatchedKey ?? INITIAL_STATUS_KEY)) {
+  if (turn.lastPatchedKey !== undefined && next.key === turn.lastPatchedKey) {
     clearTrailingPatchTimer(turn)
     return
   }
   if (client && nowMs - slot.lastUpdatedAt >= patchThrottleMs) {
-    slot.lastUpdatedAt = nowMs
-    turn.lastPatchedKey = next.key
     clearTrailingPatchTimer(turn)
-    await patchCard(
-      client,
-      slot.accountId,
-      slot.statusRef,
-      buildLiveActivityCard(turn, externalId, next.statusText, slot.turnId)
-    )
+    await sendPatch(client, next)
     return
   }
   if (!client || turn.trailingPatchTimer) {
@@ -102,17 +119,10 @@ export async function dispatchLarkActivityPatch<
       return
     }
     const latest = liveActivityRenderState(turn)
-    if (latest.key === (turn.lastPatchedKey ?? INITIAL_STATUS_KEY)) {
+    if (turn.lastPatchedKey !== undefined && latest.key === turn.lastPatchedKey) {
       return
     }
-    slot.lastUpdatedAt = now()
-    turn.lastPatchedKey = latest.key
-    void patchCard(
-      liveClient,
-      slot.accountId,
-      slot.statusRef,
-      buildLiveActivityCard(turn, externalId, latest.statusText, slot.turnId)
-    )
+    void sendPatch(liveClient, latest)
   }, delayMs)
   timer.unref?.()
   turn.trailingPatchTimer = timer
