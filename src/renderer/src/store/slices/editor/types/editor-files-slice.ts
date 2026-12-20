@@ -159,6 +159,7 @@ export type EditorFilesSlice = {
       placementWorkspaceId?: string
       discardUnsavedDraft?: boolean
       preserveUnsavedDraft?: boolean
+      exceptTabIds?: ReadonlySet<string>
     }
   ) => void
   closeAllFiles: () => void

@@ -5,7 +5,8 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   _resetPendingTabsForTests,
-  afterPendingTabs
+  afterPendingTabs,
+  beginPendingTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { SESSION_TAB_CLOSE_FAILED_ERROR } from '../../../../../shared/workspace-layout/client-views/session-tab-close'
 import { registerSessionTabIpcBridge } from './session-tab-ipc-bridge'
@@ -494,5 +495,48 @@ describe('registerSessionTabIpcBridge session tab close force flag', () => {
     await flushMicrotasks()
     expect(respondSessionTabClose).toHaveBeenCalledWith({ requestId: 'req-force-draft' })
     expect(useAppStore.getState().unifiedTabsByWorktree[WORKTREE_ID] ?? []).toEqual([])
+  })
+
+  it('records recentlyClosedEditorTabsByWorktree and removes the file from openFiles on workspace_not_found (closeAsToday)', async () => {
+    seedEditorTab({ isPinned: false, isDirty: false })
+
+    onCloseRequest?.({
+      requestId: 'req-as-today-retire',
+      tabId: TAB_ID,
+      worktreeId: WORKTREE_ID
+    })
+
+    await new Promise<(string | null)[]>((resolve) => afterPendingTabs([TAB_ID], resolve))
+    await flushMicrotasks()
+    expect(respondSessionTabClose).toHaveBeenCalledWith({ requestId: 'req-as-today-retire' })
+    expect(useAppStore.getState().unifiedTabsByWorktree[WORKTREE_ID] ?? []).toEqual([])
+    expect(useAppStore.getState().openFiles).toEqual([])
+    expect(
+      useAppStore
+        .getState()
+        .recentlyClosedEditorTabsByWorktree[WORKTREE_ID]?.map((entry) => entry.reopenId)
+    ).toEqual([FILE_ID])
+  })
+
+  it('suppresses editor tab retirement on workspace_not_found when a separate pending tab exists for the same file', async () => {
+    seedEditorTab({ isPinned: false, isDirty: false })
+    const settleOther = beginPendingTab('tab:other-view', WORKTREE_ID, FILE_ID, {
+      kind: 'open',
+      groupId: 'group-1'
+    })
+
+    onCloseRequest?.({
+      requestId: 'req-other-pending',
+      tabId: TAB_ID,
+      worktreeId: WORKTREE_ID
+    })
+
+    await new Promise<(string | null)[]>((resolve) => afterPendingTabs([TAB_ID], resolve))
+    await flushMicrotasks()
+    expect(respondSessionTabClose).toHaveBeenCalledWith({ requestId: 'req-other-pending' })
+    expect(useAppStore.getState().unifiedTabsByWorktree[WORKTREE_ID] ?? []).toEqual([])
+    expect(useAppStore.getState().recentlyClosedEditorTabsByWorktree[WORKTREE_ID] ?? []).toEqual([])
+    expect(useAppStore.getState().openFiles.map((file) => file.id)).toEqual([FILE_ID])
+    settleOther(null)
   })
 })

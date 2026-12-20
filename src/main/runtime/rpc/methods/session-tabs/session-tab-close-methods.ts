@@ -78,7 +78,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
             context.caller?.kind === 'local-cli' &&
             context.clientKind === undefined &&
             context.pairedDeviceId === undefined &&
-            context.callerScope === undefined &&
+            (context.callerScope === undefined || context.callerScope.kind === 'owner') &&
             context.plugin === undefined
           const result = await context.runtime.closeMobileSessionTab(
             params.worktree,

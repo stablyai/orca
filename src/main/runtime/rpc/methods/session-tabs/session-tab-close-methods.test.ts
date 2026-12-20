@@ -4,6 +4,7 @@ import { OrcaRuntimeService } from '../../../orca-runtime'
 import { delegatedMobileSessionTabClose } from '../../../session-lifecycle/close/mobile-session-tab-close-outcome'
 import type { RpcContext } from '../../core'
 import { LOCAL_CLI_RPC_CALLER } from '../../callers/rpc-caller-identity'
+import { OWNER_RPC_CALLER_SCOPE } from '../../callers/rpc-caller-scope'
 import { SESSION_TAB_CLOSE_METHODS } from './session-tab-close-methods'
 
 const WORKTREE = 'repo-1::/work/a'
@@ -25,7 +26,7 @@ function makeVisibleEditorTabsFrame(): RuntimeMobileSessionTabsResult {
     snapshotVersion: 1,
     activeGroupId: 'group-1',
     activeTabId: TAB_ID,
-    activeTabType: 'editor',
+    activeTabType: 'file',
     tabs: [
       {
         id: TAB_ID,
@@ -63,6 +64,23 @@ describe('session.tabs.close allowWindowEditorForce gating', () => {
     const context: RpcContext = {
       runtime,
       caller: LOCAL_CLI_RPC_CALLER
+    }
+
+    await handler({ worktree: WORKTREE, tabId: TAB_ID, reason: 'user', force: true }, context)
+
+    expect(closeSpy).toHaveBeenCalledWith(
+      WORKTREE,
+      TAB_ID,
+      expect.objectContaining({ force: true, allowWindowEditorForce: true })
+    )
+  })
+
+  it('passes allowWindowEditorForce: true for a local CLI caller with explicit owner callerScope', async () => {
+    const { runtime, closeSpy } = setupCloseRuntime()
+    const context: RpcContext = {
+      runtime,
+      caller: LOCAL_CLI_RPC_CALLER,
+      callerScope: OWNER_RPC_CALLER_SCOPE
     }
 
     await handler({ worktree: WORKTREE, tabId: TAB_ID, reason: 'user', force: true }, context)

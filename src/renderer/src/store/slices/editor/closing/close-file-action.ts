@@ -59,7 +59,7 @@ export function createCloseFileAction(
         )
         return
       }
-      if (!owners?.size && editorContentIsReferenced(state, fileId)) {
+      if (!owners?.size && editorContentIsReferenced(state, fileId, opts?.exceptTabIds)) {
         return
       }
       // Why: stale same-owner records survive tab close; retain other owners and pending drafts.
