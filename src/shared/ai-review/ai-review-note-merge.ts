@@ -53,11 +53,11 @@ export function findingToNote(finding: AiReviewFinding, ctx: AiReviewNoteContext
   }
 }
 
-// A sent note, or one the user edited (`updatedAt`), is no longer the reviewer's to replace.
 function hasAiReviewTag(note: DiffComment): note is ReviewNote {
   return note.aiReview !== undefined
 }
 
+// A sent note, or one the user edited (`updatedAt`), is no longer the reviewer's to replace.
 function isOpenReviewNote(note: DiffComment): note is ReviewNote {
   return hasAiReviewTag(note) && note.sentAt === undefined && note.updatedAt === undefined
 }
