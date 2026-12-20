@@ -5,6 +5,7 @@ import type { TaskPageComposerActionsModel } from '../use-task-page-composer-act
 import { NotionTaskDetail } from './NotionTaskDetail'
 import { NotionTaskList } from './NotionTaskList'
 import { useNotionTaskDetail, useNotionTaskList } from './use-notion-tasks'
+import { openNotionTaskComposer } from './open-notion-task-composer'
 import { useNotionConnection } from '@/components/settings/notion/use-notion-connection'
 import { NotionIcon } from '@/components/icons/NotionIcon'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { NotionTask } from '../../../../../shared/notion/notion-tasks'
+
+type StartWorkspace = (task: NotionTask) => void
 
 function openNotionSettings(): void {
   appStoreActions.openSettingsTarget({ pane: 'tasks', repoId: null })
@@ -51,6 +55,7 @@ export function TaskPageNotionContent({
       target={target}
       repoId={repoId}
       onHide={onHide}
+      onStartWorkspace={(task) => openNotionTaskComposer(task, selectedRepos)}
     />
   )
 }
@@ -58,11 +63,13 @@ export function TaskPageNotionContent({
 function NotionHostContent({
   target,
   repoId,
-  onHide
+  onHide,
+  onStartWorkspace
 }: {
   target: RuntimeClientTarget
   repoId: string | null
   onHide: () => void
+  onStartWorkspace: StartWorkspace
 }): React.JSX.Element {
   const t = useTranslate()
   const { checking, status } = useNotionConnection(target)
@@ -83,7 +90,14 @@ function NotionHostContent({
       />
     )
   }
-  return <ConnectedNotionTasks target={target} repoId={repoId} onHide={onHide} />
+  return (
+    <ConnectedNotionTasks
+      target={target}
+      repoId={repoId}
+      onHide={onHide}
+      onStartWorkspace={onStartWorkspace}
+    />
+  )
 }
 
 function NotionSetupCard({
@@ -116,11 +130,13 @@ function NotionSetupCard({
 function ConnectedNotionTasks({
   target,
   repoId,
-  onHide
+  onHide,
+  onStartWorkspace
 }: {
   target: RuntimeClientTarget
   repoId: string | null
   onHide: () => void
+  onStartWorkspace: StartWorkspace
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
@@ -146,6 +162,7 @@ function ConnectedNotionTasks({
         repoId={repoId}
         pageId={openPageId}
         onBack={() => setOpenPageId(null)}
+        onStartWorkspace={onStartWorkspace}
       />
     )
   }
@@ -165,12 +182,14 @@ function OpenNotionTask({
   target,
   repoId,
   pageId,
-  onBack
+  onBack,
+  onStartWorkspace
 }: {
   target: RuntimeClientTarget
   repoId: string | null
   pageId: string
   onBack: () => void
+  onStartWorkspace: StartWorkspace
 }): React.JSX.Element {
   const { result, reload } = useNotionTaskDetail(target, repoId, pageId)
   return (
@@ -178,6 +197,7 @@ function OpenNotionTask({
       result={result}
       onBack={onBack}
       onReload={reload}
+      onStartWorkspace={onStartWorkspace}
       onOpenExternal={(url) => void openAppHttpLink(url)}
     />
   )

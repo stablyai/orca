@@ -11,6 +11,7 @@ import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../../shared
 import {
   WORKTREE_RENAME_ERROR_DISMISS_RUNTIME_CAPABILITY,
   WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY,
+  WORKTREE_LINKED_NOTION_TASK_RUNTIME_CAPABILITY,
   WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
@@ -141,6 +142,13 @@ async function persistWorktreeMetaUntracked(
         'auto.store.slices.worktrees.metadata.worktree.meta.persist.dismissRenameError',
         'Update the remote runtime to dismiss auto-name errors'
       )
+    )
+  }
+  if (target.kind === 'environment' && updates.linkedWorkItem?.provider === 'notion') {
+    await assertRuntimeEnvironmentCapability(
+      target.environmentId,
+      WORKTREE_LINKED_NOTION_TASK_RUNTIME_CAPABILITY,
+      'Update the remote runtime to link Notion'
     )
   }
   // Old worktree.set strips unknown keys, including clears; gate by presence so dropped fields cannot strand hidden review links.

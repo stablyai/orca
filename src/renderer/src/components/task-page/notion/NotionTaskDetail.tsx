@@ -1,5 +1,5 @@
-import { ArrowLeft, ExternalLink, LoaderCircle } from 'lucide-react'
-import type { NotionGetTaskResult } from '../../../../../shared/notion/notion-tasks'
+import { ArrowLeft, ArrowRight, ExternalLink, LoaderCircle } from 'lucide-react'
+import type { NotionGetTaskResult, NotionTask } from '../../../../../shared/notion/notion-tasks'
 import { NotionTaskStatus, notionTaskMetaLine } from './NotionTaskMeta'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { Button } from '@/components/ui/button'
@@ -10,12 +10,14 @@ export function NotionTaskDetail({
   result,
   onBack,
   onReload,
-  onOpenExternal
+  onOpenExternal,
+  onStartWorkspace
 }: {
   result: NotionGetTaskResult | null
   onBack: () => void
   onReload: () => void
   onOpenExternal: (url: string) => void
+  onStartWorkspace: (task: NotionTask) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const task = result?.ok ? result.task : null
@@ -27,10 +29,16 @@ export function NotionTaskDetail({
           {t('auto.components.TaskPage.notionBack', 'Notion list')}
         </Button>
         {task?.url ? (
-          <Button variant="outline" size="sm" onClick={() => onOpenExternal(task.url)}>
-            <ExternalLink />
-            {t('auto.components.TaskPage.notionOpen', 'Open in Notion')}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => onOpenExternal(task.url)}>
+              <ExternalLink />
+              {t('auto.components.TaskPage.notionOpen', 'Open in Notion')}
+            </Button>
+            <Button size="sm" onClick={() => onStartWorkspace(task)}>
+              {t('auto.components.TaskPage.notionStartWorkspace', 'Start workspace')}
+              <ArrowRight />
+            </Button>
+          </div>
         ) : null}
       </div>
       <RailPageScroll className="min-h-0 flex-1 overflow-auto scrollbar-sleek">
