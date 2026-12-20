@@ -124,10 +124,11 @@ export async function agyDiscoveryHomeArgs(
     userHome?: string
   }
 ): Promise<string[]> {
-  const home = join(folder, 'agy-home')
   const routed = agyProfileRoutingEnabled()
   const managed = sourceHome && routed && isProfilePath(sourceHome)
   const personal = sourceHome && basename(sourceHome) === '.gemini'
+  const gateway = options?.includeUserGatewayConfig ?? personal
+  const home = join(folder, routed && personal && gateway ? '.gemini' : 'agy-home')
   const appData = managed || !sourceHome || personal ? 'antigravity-cli' : ANTIGRAVITY_ACP_HOME
   const target = join(home, appData)
   await mkdir(target, { recursive: true, mode: 0o700 })
@@ -154,7 +155,6 @@ export async function agyDiscoveryHomeArgs(
       }
     }
     await copyFile(join(from, 'settings.json'), join(target, 'settings.json')).catch(ignoreMissing)
-    const gateway = options?.includeUserGatewayConfig ?? personal
     if (gateway) {
       const config = join('config', 'config.json')
       await copyBoundedRegularFile(join(sourceHome, config), join(home, config))
@@ -165,7 +165,7 @@ export async function agyDiscoveryHomeArgs(
     }
     await shareAntigravityInstallationId(from, target)
     const env = options?.env ?? process.env
-    if (routed && personal && gateway && (await nonGoogle(dirname(sourceHome), env))) {
+    if (routed && personal && gateway && (await nonGoogle(folder, env))) {
       return ['--gemini-dir', home, '--app-data-dir', appData]
     }
     const keyringBypassed = await antigravityUsesFileStoreAsync(env)
@@ -187,11 +187,8 @@ export async function agyDiscoveryHomeArgs(
         .then(() => (process.platform === 'win32' ? undefined : chmod(tokenCopy, 0o600)))
         .then(() => true)
     const copied = await copyToken().catch(async (error) => {
-      if (routed) {
-        ignoreMissing(error)
-        return false
-      }
-      if (isMissing(error) && appData === 'antigravity-cli' && process.platform !== 'win32') {
+      const retry = !routed && appData === 'antigravity-cli' && process.platform !== 'win32'
+      if (retry && isMissing(error)) {
         const settlement = await waitForAntigravityCredentialSwitchSettlement(tokenSource)
         if (settlement === 'pending') {
           const recovery = await reconcileAbandonedAntigravityCredentialSwitch(tokenSource)
