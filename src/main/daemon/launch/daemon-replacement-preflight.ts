@@ -7,6 +7,7 @@ import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { checkDaemonHealth, getMacDaemonSystemResolverHealth } from '../health/daemon-health'
 import * as launchPaths from './daemon-launch-paths'
 import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
+import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { getDaemonLaunchIdentity } from '../endpoint/identity/daemon-pid-identity'
 import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
@@ -96,15 +97,16 @@ export async function prepareDaemonReplacement(
   }
   const retireIdle = async (reason: DaemonReplaceReason): Promise<DaemonProcessHandle | null> => {
     options.signal?.throwIfAborted()
-    if (!mayReplace() || !incumbent?.launchNonce || incumbent.startedAtMs === null) {
+    const target = incumbent ?? adoptionIdentity
+    if (!mayReplace() || !target?.launchNonce || target.startedAtMs === null) {
       return reprobeOwner()
     }
     const current = await incarnation.readDaemonPidRecordAsync(pidPath)
-    if (current && !incarnation.sameEndpointIdentity(incumbent, current)) {
+    if (current && !incarnation.sameEndpointIdentity(target, current)) {
       options.releaseAdoptionClient()
       return reprobeOwner()
     }
-    const { pid, startedAtMs, launchNonce } = incumbent
+    const { pid, startedAtMs, launchNonce } = target
     const expected = { pid, startedAtMs, launchNonce }
     if (reason === 'different_app_path' || reason === 'stale_bundle') {
       return staleReplacement.replaceStaleOrMismatchedDaemon(
@@ -151,9 +153,16 @@ export async function prepareDaemonReplacement(
     options.releaseAdoptionClient()
     return reprobeOwner()
   }
+  const isIntentionalSelfRetireDead = async () =>
+    options.attributedReason !== null &&
+    mayReplace() &&
+    endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(socketPath))
   const observed = adoptionIdentity ?? pidRecord
   if (observed && (!incumbent || !incarnation.sameEndpointIdentity(incumbent, observed))) {
-    return reprobeOwner()
+    if (incumbent || !adoptionIdentity || pidRecord || !(await isIntentionalSelfRetireDead())) {
+      return reprobeOwner()
+    }
+    options.onIncumbentReplaced?.(adoptionIdentity, { unprovenLiveOwner: true })
   }
   if (!mayReplace() && adoptionIdentity) {
     return reprobeOwner()
@@ -257,8 +266,16 @@ export async function prepareDaemonReplacement(
   if (liveSessionCount === 0) {
     return retireIdle('failed_health_check')
   }
-  if (adoptionIdentity || observedProbeOwners.length > 0 || health === 'pty-spawn-unhealthy') {
+  if (
+    health === 'pty-spawn-unhealthy' ||
+    ((adoptionIdentity || observedProbeOwners.length > 0) && !(await isIntentionalSelfRetireDead()))
+  ) {
     return reprobeOwner()
+  }
+  for (const owner of [adoptionIdentity, ...observedProbeOwners]) {
+    if (owner) {
+      options.onIncumbentReplaced?.(owner, { unprovenLiveOwner: true })
+    }
   }
   options.releaseAdoptionClient()
   options.signal?.throwIfAborted()
