@@ -82,7 +82,7 @@ export function useTerminalMessageSendAction(
   }
 
   const toggleInputMode = useCallback(() => {
-    if (!activeHandle) {
+    if (!activeHandle || sendingMessageRef.current) {
       return
     }
     const keepKeyboard =

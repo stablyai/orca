@@ -12,7 +12,8 @@ import { useComposerUsageDisplay } from './composer-usage-display-preference'
 import { computeUsagePace, usagePaceMarkerPercent, type UsagePace } from './usage-window-pace'
 
 function windowTitle(entry: UsageWindowEntry, t: Translate): string {
-  const length = formatUsageWindowLength(entry.window.windowMinutes)
+  const length =
+    formatUsageWindowLength(entry.window.windowMinutes) ?? t('common.unknown', 'Unknown')
   switch (entry.kind) {
     case 'session':
       return t('composerUsage.window.sessionTitle', '{{length}} session', { length })
@@ -117,7 +118,9 @@ export function ComposerUsageWindowRow({ entry, now }: { entry: UsageWindowEntry
         </Text>
       </View>
       <UsageBar
-        label={formatUsageWindowLength(entry.window.windowMinutes)}
+        label={
+          formatUsageWindowLength(entry.window.windowMinutes) ?? t('common.unknown', 'Unknown')
+        }
         usedPercent={used}
         unavailable={false}
         display={display}

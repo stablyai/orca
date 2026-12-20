@@ -63,7 +63,8 @@ function useComposerUsageReading(agent: string | null | undefined): Reading | nu
     return null
   }
   const readout = composerUsageMeterReadout(entry.window.usedPercent, display)
-  const length = formatUsageWindowLength(entry.window.windowMinutes)
+  const length =
+    formatUsageWindowLength(entry.window.windowMinutes) ?? t('common.unknown', 'Unknown')
   const provider = USAGE_PROVIDER_NAMES[usage.provider]
   const vars = { provider, window: length, percent: readout.shown }
   const remaining = display === 'remaining'

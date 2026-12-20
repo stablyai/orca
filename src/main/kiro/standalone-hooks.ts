@@ -106,21 +106,28 @@ export function removeKiroStandaloneHooks(): AgentHookInstallStatus {
   return getKiroStandaloneHooksStatus()
 }
 
-/** Agent-config status stays primary; the V3 file adds coverage or surfaces its error. */
+export function appendKiroStatusDetail(detail: string | null, extra: string): string {
+  return detail ? `${detail}; ${extra}` : extra
+}
+
+/** Agent-config status stays primary; the V3 file adds coverage, its path, or its problem. */
 export function withKiroStandaloneHooksStatus(
   primary: AgentHookInstallStatus,
   standalone: AgentHookInstallStatus
 ): AgentHookInstallStatus {
-  if (standalone.state === 'installed' && primary.state === 'not_installed') {
-    return { ...primary, state: 'partial', managedHooksPresent: true }
-  }
-  if (standalone.state !== 'error') {
-    return primary
-  }
-  const detail = `${standalone.configPath}: ${standalone.detail}`
+  const standaloneIncomplete = standalone.state === 'partial' || standalone.state === 'error'
+  const state: AgentHookInstallState =
+    (primary.state === 'not_installed' && standalone.managedHooksPresent) ||
+    (primary.state === 'installed' && standaloneIncomplete)
+      ? 'partial'
+      : primary.state
   return {
     ...primary,
-    state: primary.state === 'installed' ? 'partial' : primary.state,
-    detail: primary.detail ? `${primary.detail}; ${detail}` : detail
+    state,
+    managedHooksPresent: primary.managedHooksPresent || standalone.managedHooksPresent,
+    ...(standalone.managedHooksPresent ? { additionalConfigPaths: [standalone.configPath] } : {}),
+    detail: standaloneIncomplete
+      ? appendKiroStatusDetail(primary.detail, `${standalone.configPath}: ${standalone.detail}`)
+      : primary.detail
   }
 }

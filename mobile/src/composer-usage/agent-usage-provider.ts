@@ -133,7 +133,10 @@ export function composerUsageWindowToggleChoices(
 }
 
 /** "5h", "7d", "30d": the window's length, which is what users call these limits. */
-export function formatUsageWindowLength(windowMinutes: number): string {
+export function formatUsageWindowLength(windowMinutes: number): string | null {
+  if (windowMinutes <= 0 || !Number.isFinite(windowMinutes)) {
+    return null
+  }
   return windowMinutes < 1440
     ? `${Math.max(1, Math.round(windowMinutes / 60))}h`
     : `${Math.round(windowMinutes / 1440)}d`

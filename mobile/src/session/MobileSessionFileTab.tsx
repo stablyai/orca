@@ -21,6 +21,7 @@ export function MobileSessionFileTab({
     <FileReader
       documentId={JSON.stringify([hostId, executionHost, worktreeId, tab.id])}
       client={client}
+      worktreeId={worktreeId}
       doc={controller.fileDocs.get(tab.id)}
       title={tab.title || t('session.activeContent.fileTitle', 'File')}
       relativePath={tab.relativePath}
