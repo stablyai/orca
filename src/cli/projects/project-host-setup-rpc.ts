@@ -78,7 +78,7 @@ export async function assertCliCanSetUpFolder(
   if (!ownSetup) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'This project has no folder set up at that path on this host. Run `orca project setups` to see its folders. To link a folder on another host, use the Orca app.'
+      'This project has no folder set up at that path on this host. Run `orca project setups` with the same --project and --host to see its folders. To link a folder project to another host, use the Orca app.'
     )
   }
 }
