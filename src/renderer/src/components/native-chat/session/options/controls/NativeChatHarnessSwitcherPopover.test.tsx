@@ -329,7 +329,7 @@ it('shows the pending switch footer and clears it on Cancel', async () => {
   render(<Harness onSwitch={onSwitch} />)
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
   await act(async () => fireEvent.click(screen.getByRole('option', { name: 'GPT-6.2-Sol' })))
-  expect(screen.getByRole('status').textContent).toContain('Codex')
+  expect(screen.getByRole('status').textContent).toContain('GPT-6.2-Sol')
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })))
   expect(onSwitch).toHaveBeenLastCalledWith('claude', undefined)
   expect(screen.queryByRole('status')).toBeNull()

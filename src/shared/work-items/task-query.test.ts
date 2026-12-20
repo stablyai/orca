@@ -7,6 +7,37 @@ it('round-trips labels containing a mid-word apostrophe', () => {
   expect(parseTaskQuery("don't is:open").state).toBe('open')
 })
 
+it.each([
+  [`QA's "needs review"`, String.raw`"QA's \"needs review\""`],
+  ['foo"bar', String.raw`"foo\"bar"`],
+  [String.raw`a\b c`, String.raw`"a\\b c"`],
+  ['a b\\', String.raw`"a b\\"`],
+  ["foo-'bar", `"foo-'bar"`],
+  ["'rush", `"'rush"`]
+])('round-trips the label %s without changing trailing free text', (label, serializedLabel) => {
+  const query = withQualifier('is:issue zebra', 'labels', [label])
+  const parsed = { scope: 'issue', labels: [label], freeText: 'zebra' }
+  expect(query).toBe(`is:issue label:${serializedLabel} zebra`)
+  expect(parseTaskQuery(query)).toMatchObject(parsed)
+  expect(parseTaskQuery(stripRepoQualifiers(`repo:o/p ${query}`))).toMatchObject(parsed)
+})
+
+it.each([
+  [String.raw`label:"a b\" zebra`, ['a b\\'], 'zebra'],
+  [String.raw`label:"C:\dir\" zebra`, ['C:\\dir\\'], 'zebra'],
+  [String.raw`label:'a b\' zebra`, ['a b\\'], 'zebra'],
+  [
+    String.raw`label:'it\'s \a \\b' label:path\name zebra`,
+    [String.raw`it's \a \b`, String.raw`path\name`],
+    'zebra'
+  ],
+  [String.raw`label:"unfinished\\path`, [String.raw`unfinished\\path`], '']
+])('parses the hand-written or legacy query %s', (query, labels, freeText) => {
+  const expected = { labels, freeText }
+  expect(parseTaskQuery(query)).toMatchObject(expected)
+  expect(parseTaskQuery(stripRepoQualifiers(`repo:o/p ${query}`))).toMatchObject(expected)
+})
+
 it('removes repo filters without turning quoted search text into filters', () => {
   const query = stripRepoQualifiers(
     'repo:owner/project "repo:literal/name" "is:closed" label:"help wanted" REPO:"other/project"'
@@ -17,7 +48,6 @@ it('removes repo filters without turning quoted search text into filters', () =>
   expect(stripRepoQualifiers("'tab bar' -label:'needs triage' repo:a/b")).toBe(
     '"tab bar" -label:"needs triage"'
   )
-  // The tokenizer cannot escape " inside "...", so mixed-quoted phrases keep their raw quoting.
   const mixedQuotes = `'a" is:closed "b' label:'x" is:merged "y'`
   const mixedQuery = stripRepoQualifiers(`repo:o/p ${mixedQuotes}`)
   expect(mixedQuery).toBe(mixedQuotes)

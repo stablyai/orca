@@ -79,7 +79,9 @@ export function SidebarSectionHeader({
           // The fold button spans the free header width; group/section-header lets summaries react to it.
           fold && 'group/section-header relative h-full flex-1'
         )}
-        data-sidebar-section={fold ? sectionId : undefined}
+        ref={!fold && reorderable ? setActivatorNodeRef : undefined}
+        {...(!fold && reorderable ? listeners : {})}
+        data-sidebar-section={fold || reorderable ? sectionId : undefined}
         data-contextual-tour-target={tourTarget}
       >
         {fold ? (
