@@ -18,9 +18,9 @@ import * as auth from './antigravity-profile-login'
 import { profileCredential } from './antigravity-profile-credential'
 import * as paths from './antigravity-profile-paths'
 
-import { profileIndex, row, metadata, selectedRow, limit } from './agy-profile-index'
+import { profileIndex, row, metadata, selectedRow, limit } from './agy-profile-launch'
 type ProfileAccounts = ReturnType<typeof metadata.parse>
-export { type ProfileAccounts, selectedRow } from './agy-profile-index'
+export { type ProfileAccounts, selectedRow } from './agy-profile-launch'
 export class ProfileWriteError extends Error {}
 const URL = 'https://openidconnect.googleapis.com/v1/userinfo'
 const METHODS = ['', 'consumer', 'business', 'oauth-personal', 'oauth-business']
@@ -100,7 +100,10 @@ export function profileAccounts(data = getProfileUserDataPath()) {
           ensure(Buffer.byteLength(json) <= limit, 'Account metadata is too large.')
           await (invalidate ? writePtr(null, true) : 0)
           await paths.profileDirectoryIdentity(root)
+          const prevGen = metadataOnly && paths.stamp((await privateEntry(root))!)
           await writeFileDurable(durableWriteTempPath(file), file, json, 0o600)
+          const next = prevGen && (await privateEntry(root).catch(() => undefined))
+          void (next && paths.advanceProfileNamesGeneration(root, prevGen, next))
         } catch (error) {
           const restore = invalidate && existing
           await (restore ? publish(restore).catch(() => sel.note(restore)) : undefined)
@@ -198,12 +201,12 @@ export function profileAccounts(data = getProfileUserDataPath()) {
   }
   const rejectLogin = (id: string, at: number) =>
     tx(async (state) => {
-      const current = selectedRow(state)
-      const valid = current?.id === id && !current.needsReauth && current.updatedAt <= at
-      const update = valid && (current.signedOutAt ?? -1) < at
-      const reject = (a: (typeof state.accounts)[number]) =>
-        a === current ? { ...a, signedOutAt: at } : a
-      return update ? metadata.parse({ ...state, accounts: state.accounts.map(reject) }) : state
+      const a = selectedRow(state)
+      if (a?.id !== id || a.needsReauth || a.updatedAt > at || (a.signedOutAt ?? -1) >= at) {
+        return state
+      }
+      const accounts = state.accounts.map((r) => (r === a ? { ...a, signedOutAt: at } : r))
+      return metadata.parse({ ...state, accounts })
     }, true)
   const rebuildPointer = () => repairs.run(file, () => tx(async (state) => state))
   return { read, login, edit, select, rejectLogin, rebuildPointer }
@@ -212,9 +215,7 @@ export function profileAccountState(state: ProfileAccounts): AntigravityAccountS
   const s = selectedRow(state)
   const a = !s || s.needsReauth ? null : s
   return {
-    accounts: state.accounts.map(
-      ({ grant: _grant, retiring: _retiring, signedOutAt: _at, ...summary }) => summary
-    ),
+    accounts: state.accounts.map(({ grant: _g, retiring: _r, signedOutAt: _at, ...row }) => row),
     selectedAccountId: state.selectedAccountId,
     activeAccountId: a?.id ?? null,
     currentAccount: a && {

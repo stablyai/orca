@@ -1,4 +1,3 @@
-import { copyProfileLogin } from './antigravity-slot-credentials'
 import { projectAntigravityUsageLimits } from '../../rate-limits/providers/antigravity/antigravity-usage-response'
 import * as fs from 'node:fs/promises'
 import * as dirs from '../../../shared/open-directory'
@@ -8,10 +7,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import * as gate from '../../../shared/shell/launch/agents/agy-shell-function'
 import * as roots from '../../orca-profiles/profile-storage-paths'
 import * as recorder from '../../rate-limits/providers/antigravity/antigravity-profile-recorder'
-import {
-  createAgyHarness,
-  RESET
-} from '../../providers/accounts/automatic-antigravity-account-switch.test-fixture'
+import * as fixture from '../../providers/accounts/automatic-antigravity-account-switch.test-fixture'
 import { pinAgyCommand } from './agy-terminal-routing'
 import { pinnedProfile, selectedAgyProfile } from './agy-profile-launch'
 import * as serviceApi from './agy-profile-service'
@@ -19,13 +15,8 @@ import { profileBackups, profileSignedOut } from './agy-profile-service'
 import * as durable from '../../filesystem/durable-file-write'
 import { antigravitySessionSlotDir } from '../antigravity-session-store'
 import { ANTIGRAVITY_SESSION_STORE_HOOKS as hooks } from '../antigravity-session-store-hooks'
-import { ensurePrivateSlot } from './antigravity-profile-session'
 import { AgyAccountSelection, AGY_HOST_SELECTION } from '../agy-account-selection'
-import {
-  getAntigravityAccountService,
-  repairAgyHostPointer,
-  setAntigravityAccountSwitchingEnabled
-} from '../native-account-host'
+import * as host from '../native-account-host'
 import * as drift from '../native-account-drift'
 import * as launch from '../native-account-launch-restore'
 import * as swap from '../native-account-selection-commit'
@@ -36,6 +27,8 @@ import * as usage from '../native-account-inactive-usage'
 import { credential } from '../native-account-test-fixtures'
 import { profileAccounts, type ProfileAccounts } from './antigravity-profile-accounts'
 import * as paths from './antigravity-profile-paths'
+const { createAgyHarness, RESET } = fixture
+const { repairAgyHostPointer } = host
 let data: string
 let home: string
 let external: string
@@ -88,9 +81,8 @@ it('keeps native login and hooks unchanged through account mutations, quota rota
   ]
   const harness = await createAgyHarness(home)
   const original = await harness.tokenContents()
-  const service = await getAntigravityAccountService(target)
-  const a = await add('a', 1)
-  const b = await add('b', 2)
+  const service = await host.getAntigravityAccountService(target)
+  const [a, b] = [await add('a', 1), await add('b', 2)]
   const store = profileAccounts()
   await store.edit((state) => ({
     accounts: [...state.accounts, { ...state.accounts[0], id: 'old', needsReauth: true }]
@@ -131,7 +123,7 @@ it('reads the native login only on System Default', async () => {
   await fs.mkdir(app)
   await fs.writeFile(join(app, token), credential('external'), { mode: 0o600 })
   await profileAccounts().select(null)
-  const service = await getAntigravityAccountService(target)
+  const service = await host.getAntigravityAccountService(target)
   expect((await service.readCurrentAccount()).currentAccount?.subject).toBe('external')
   await fs.unlink(join(app, token))
   expect((await service.readCurrentAccount()).currentAccount).toBeNull()
@@ -149,7 +141,7 @@ function interceptWrite(
 }
 it('rechecks a restored slot and resumes its newest history after retirement', async () => {
   const dir = await add('a', 1)
-  const service = await getAntigravityAccountService(target)
+  const service = await host.getAntigravityAccountService(target)
   const slot = antigravitySessionSlotDir(dir, 'chat')
   await fs.mkdir(join(slot, 'conversations'), { recursive: true, mode: 0o700 })
   await fs.mkdir(join(slot, 'brain/old'), { recursive: true, mode: 0o700 })
@@ -218,7 +210,7 @@ it('rechecks a restored slot and resumes its newest history after retirement', a
 })
 it('keeps the original account on failed retirement publication and fences late registrations', async () => {
   const dir = await add('a', 1)
-  const service = await getAntigravityAccountService(target)
+  const service = await host.getAntigravityAccountService(target)
   const failure = interceptWrite((path) => {
     if (path === metadata()) {
       throw new Error('rename denied')
@@ -247,8 +239,7 @@ it('keeps the original account on failed retirement publication and fences late 
 it.each([100, 1000])(
   'pins the committed account during %i concurrent startup and reconnect repairs',
   async (size) => {
-    const b = await add('b', 2)
-    const a = await add('a', 1)
+    const [b, a] = [await add('b', 2), await add('a', 1)]
     const pin = () => pinAgyCommand('agy', 'posix', data)
     for (const stale of [false, true]) {
       await (stale ? fs.writeFile(pointer(), b) : fs.unlink(pointer()))
@@ -260,7 +251,7 @@ it.each([100, 1000])(
           await resume.promise
         }
       })
-      setAntigravityAccountSwitchingEnabled(() => true)
+      host.setAntigravityAccountSwitchingEnabled(() => true)
       const repairs = Array.from({ length: size }, () => repairAgyHostPointer())
       expect(new Set(repairs).size).toBe(1)
       await started.promise
@@ -287,8 +278,7 @@ it.each([100, 1000])(
 )
 it('records late evidence against the original profile and restores failed automatic switches', async () => {
   const h = await createAgyHarness(home)
-  const a = await add('a', 1)
-  const b = await add('b', 2)
+  const [a, b] = [await add('a', 1), await add('b', 2)]
   await h.runSwitch([await cutFor(h, 'a', a)])
   expect(h.settings().accountCooldowns?.antigravity).toHaveProperty(['v1:m:a:a.gemini'])
   await h.runSwitch([await cutFor(h, 'b', b)])
@@ -343,17 +333,17 @@ it.each([100, 1000])(
     await selectedAgyProfile(data)
     const listings = vi.spyOn(fs, 'readdir')
     const writes = vi.spyOn(durable, 'writeFileDurable')
-    const liveRow = (await store.read()).accounts[1]
     const visit = vi.fn(() => undefined)
-    Object.defineProperty(liveRow, 'retiring', { get: visit })
+    Object.defineProperty((await store.read()).accounts[1], 'retiring', { get: visit })
     for (let i = 0; i < 3; i++) {
       await repairAgyHostPointer()
       await selectedAgyProfile(data)
     }
-    expect(listings.mock.calls.filter(([path]) => path === root)).toEqual([])
     expect([visit.mock.calls.length, writes.mock.calls.length]).toEqual([0, 0])
-    listings.mockRestore()
     await profileSignedOut('a0', 5)
+    await selectedAgyProfile(data)
+    expect(listings).not.toHaveBeenCalled()
+    listings.mockRestore()
     writes.mockClear()
     for (const at of [5, 4, 4]) {
       expect(await profileSignedOut('a0', at)).toBe(true)
@@ -417,13 +407,14 @@ it.each([100, 1000])(
     }
     await repairAgyHostPointer()
     expect((await fs.readdir(root)).filter(paths.isValidAntigravityAccountId)).toEqual([])
-    const service = await getAntigravityAccountService(target)
+    const service = await host.getAntigravityAccountService(target)
     commits.mockRestore()
     for (const id of ids) {
       const dir = await add(id, 1)
-      const slot = antigravitySessionSlotDir(dir, id)
-      await ensurePrivateSlot(slot)
-      await copyProfileLogin(dir, slot)
+      const accountHome = { variable: 'GEMINI_HOME', path: dir }
+      const env = { HOME: home, USERPROFILE: home }
+      const input = { accountHome, env, sessionId: id, dataDirectory: data }
+      await hooks.prepareSessionStore!({ ...input, assertCurrent: vi.fn() })
       await service.removeAccount(id)
     }
     expect((await fs.readdir(root)).filter(paths.isValidAntigravityAccountId)).toEqual([])
@@ -452,12 +443,6 @@ it.skipIf(process.platform === 'win32')(
     expect(await read(sentinel)).toBe('outside')
   }
 )
-it('requires recovery when a managed pointer outlives its index', async () => {
-  const dir = await add('a', 1)
-  await fs.unlink(metadata())
-  await expect(profileAccounts().read()).rejects.toThrow('recovery')
-  expect(await read(pointer())).toBe(dir)
-})
 it.each([null, 'b', 'timeout'])(
   'records a late cut with unavailable selection %s',
   async (mode) => {

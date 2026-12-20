@@ -28,11 +28,7 @@ export function profileRecorder(legacy: Recorder): Recorder {
     const state = await profiles.profileAccounts().read()
     if (revision !== state.revision) {
       const live = new Set(state.accounts.map(version))
-      for (const key of cache.keys()) {
-        if (!live.has(key)) {
-          cache.delete(key)
-        }
-      }
+      cache.forEach((_, key) => !live.has(key) && cache.delete(key))
       revision = state.revision
     }
     return state

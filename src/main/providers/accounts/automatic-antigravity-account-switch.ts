@@ -114,18 +114,13 @@ export async function switchAntigravityAfterLimit(
       }
       settings = record(ids, profiles.sourceHome)
     }
-    const profile = managed
-      ? await bound(
-          profiles.profileBackups(paused, now, () => deps.now() < deadlineAt && stillValid())
-        )
-      : undefined
-    const snapshot = managed
-      ? profile
-      : await bound(
-          service.runPromptFreeUsageOp(async ({ store, parseCredential }) =>
-            readAgySwitchBackups(await store.read(), parseCredential, paused, now)
-          )
-        )
+    const ok = () => deps.now() < deadlineAt && stillValid()
+    const profile = managed ? await bound(profiles.profileBackups(paused, now, ok)) : undefined
+    const legacy = () =>
+      service.runPromptFreeUsageOp(async ({ store, parseCredential }) =>
+        readAgySwitchBackups(await store.read(), parseCredential, paused, now)
+      )
+    const snapshot = managed ? profile : await bound(legacy())
     const env = snapshot && stillValid() ? await bound(deps.launchEnvironment(settings)) : undefined
     if (!snapshot || !env || !stillValid()) {
       return run.settle()
