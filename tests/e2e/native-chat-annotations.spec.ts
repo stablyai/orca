@@ -20,6 +20,15 @@ test('conversation annotations preserve quotes, highlight passages and collect e
 }, testInfo) => {
   await waitForSessionReady(orcaPage)
   await orcaPage.emulateMedia({ reducedMotion: 'reduce' })
+  // Settle the theme offer before the simulated Claude terminal can trigger it.
+  await orcaPage.evaluate(async () => {
+    await window.__store!.getState().updateSettings({
+      nativeChatProviders: { claude: true, codex: true },
+      claudeCodeThemeSyncOffer: 'settled',
+      uiLanguage: 'en',
+      theme: 'dark'
+    })
+  })
   await electronApp.evaluate(({ BrowserWindow }) => {
     for (const window of BrowserWindow.getAllWindows()) {
       window.setSize(1280, 900)
@@ -41,17 +50,11 @@ test('conversation annotations preserve quotes, highlight passages and collect e
     })
   )
   await orcaPage.evaluate(
-    async ({ paneKey, worktreeId, sessionId, transcriptPath, tabId }) => {
-      const settings = await window.api.settings.set({
-        nativeChatProviders: { claude: true, codex: true },
-        uiLanguage: 'en',
-        theme: 'dark'
-      })
+    ({ paneKey, worktreeId, sessionId, transcriptPath, tabId }) => {
       const store = window.__store
       if (!store) {
         throw new Error('Store unavailable')
       }
-      store.setState({ settings })
       const state = store.getState()
       state.setAgentStatus(
         paneKey,
@@ -196,18 +199,20 @@ test('conversation annotations preserve quotes, highlight passages and collect e
     const settings = await window.api.settings.set({ uiLanguage: 'en', theme: 'dark' })
     window.__store?.setState({ settings })
   })
+  const prefix = await orcaPage.evaluate(() => {
+    const savedKey = Object.keys(localStorage).find(
+      (key) => key.startsWith('orca:native-chat-annotations:v2:') && key.includes(':note:')
+    )
+    if (!savedKey) {
+      throw new Error('Annotation scope unavailable')
+    }
+    return savedKey.slice(0, savedKey.indexOf(':note:'))
+  })
   await tray.getByRole('button', { name: 'Delete annotation', exact: true }).first().click()
   await tray.getByRole('button', { name: 'Delete annotation', exact: true }).first().click()
   await expect(root.getByRole('textbox')).toHaveText('')
   await orcaPage.evaluate(
-    ({ quote }) => {
-      const savedKey = Object.keys(localStorage).find(
-        (key) => key.startsWith('orca:native-chat-annotations:v2:') && key.includes(':note:')
-      )
-      if (!savedKey) {
-        throw new Error('Annotation scope unavailable')
-      }
-      const prefix = savedKey.slice(0, savedKey.indexOf(':note:'))
+    ({ quote, prefix }) => {
       const scope = decodeURIComponent(prefix.slice('orca:native-chat-annotations:v2:'.length))
       const source = [...document.querySelectorAll('[data-native-chat-quote-source]')].find(
         (element) => element.textContent?.includes(quote)
@@ -229,6 +234,13 @@ test('conversation annotations preserve quotes, highlight passages and collect e
         JSON.stringify({
           version: 1,
           notes: [
+            ...[1, 2, 3, 4].map((index) => ({
+              ...anchor,
+              id: `missing-${index}`,
+              quote: `Removed passage ${index}`,
+              comment: `Review note ${index}`,
+              createdAt: index
+            })),
             {
               ...anchor,
               id: 'legacy-quota-note',
@@ -254,7 +266,7 @@ test('conversation annotations preserve quotes, highlight passages and collect e
       })
       window.dispatchEvent(new StorageEvent('storage', { key }))
     },
-    { quote: FIRST }
+    { quote: FIRST, prefix }
   )
   await expect(editor.getByRole('textbox', { name: 'Comment', exact: true })).toHaveValue(
     'Legacy unfinished comment.'
@@ -273,10 +285,40 @@ test('conversation annotations preserve quotes, highlight passages and collect e
   await root.getByRole('button', { name: 'Retry saving annotations', exact: true }).click()
   await expect(saveStatus).toHaveCount(0)
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await root.getByRole('button', { name: '1 annotation', exact: true }).click()
+  await orcaPage.setViewportSize({ width: 390, height: 620 })
+  await orcaPage.evaluate(async () => {
+    const settings = await window.api.settings.set({ uiLanguage: 'zh', theme: 'light' })
+    window.__store?.setState({ settings })
+  })
+  await root.getByRole('button', { name: '5 条批注', exact: true }).click()
+  const annotations = root.getByRole('region', { name: '批注', exact: true })
+  const locate = annotations.getByRole('button', { name: '定位原文', exact: true })
+  await locate.first().click()
+  const hint = annotations.getByRole('status')
+  await expect(hint).toHaveText('对应原文目前未显示。')
+  const list = annotations.getByRole('list')
+  const rows = list.getByRole('listitem')
+  await expect(rows).toHaveCount(5)
+  const text = await hint.evaluate((element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    const { left, top } = range.getBoundingClientRect()
+    return { left, top }
+  })
+  const firstRow = await rows.first().boundingBox()
+  const viewport = await list.boundingBox()
+  expect(text.left).toBeCloseTo(firstRow!.x, 0)
+  expect(text.top).toBeGreaterThan(viewport!.y + viewport!.height)
+  await annotations.screenshot({ path: testInfo.outputPath('annotations-missing-quote.png') })
+  await rows.last().scrollIntoViewIfNeeded()
   await expect(
-    tray.getByText('Legacy note stays visible when migration fails.', { exact: true })
+    rows.last().getByText('Legacy note stays visible when migration fails.', { exact: true })
   ).toBeVisible()
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+  expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  await expect(hint).toBeInViewport({ ratio: 1 })
+  await locate.last().click()
+  await expect(hint).toHaveCount(0)
   expect(
     await electronApp.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows().every((window) => !window.isVisible())

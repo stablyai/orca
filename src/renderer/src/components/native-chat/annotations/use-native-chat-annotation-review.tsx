@@ -138,10 +138,11 @@ export function useNativeChatAnnotationReview({
                 align="start"
                 side="top"
                 collisionPadding={12}
-                className="w-96 max-w-[calc(100vw-1.5rem)]"
+                wheelScroll
+                className="flex w-96 max-w-[calc(100vw-1.5rem)] flex-col"
                 onCloseAutoFocus={(event) => event.preventDefault()}
               >
-                <ol className="scrollbar-sleek max-h-64 divide-y divide-border overflow-y-auto overscroll-contain p-2 text-sm">
+                <ol className="scrollbar-sleek min-h-0 max-h-64 divide-y divide-border overflow-y-auto overscroll-contain p-2 text-sm">
                   {review.notes.map((note, index) => (
                     <li key={note.id} className="py-2">
                       <div className="flex items-start gap-2">
@@ -168,7 +169,10 @@ export function useNativeChatAnnotationReview({
                   ))}
                 </ol>
                 {missingOriginal ? (
-                  <p role="status" className="py-1 text-xs text-muted-foreground">
+                  <p
+                    role="status"
+                    className="scrollbar-sleek max-h-[calc(var(--radix-popover-content-available-height)/2)] shrink-0 overflow-y-auto overscroll-contain border-t border-border p-2 text-xs text-muted-foreground [overflow-wrap:anywhere]"
+                  >
                     {copy.originalUnavailable}
                   </p>
                 ) : null}
