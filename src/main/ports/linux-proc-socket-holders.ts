@@ -1,5 +1,6 @@
-import { opendirSync, readdirSync, readlinkSync, type Dir } from 'node:fs'
+import { readdirSync, readlinkSync } from 'node:fs'
 import { setImmediate } from 'node:timers/promises'
+import { openDirectorySync, type DirectoryHandle } from '../../shared/open-directory'
 
 const MAX_HOLDERS = 4096
 const BUDGET_MS = 250
@@ -38,9 +39,9 @@ export async function listProcSocketHolders(
       return 'timed out'
     }
     const dir = `/proc/${pid}/fd`
-    let fds: Dir | undefined
+    let fds: DirectoryHandle | undefined
     try {
-      fds = opendirSync(dir)
+      fds = openDirectorySync(dir)
       for (let fd = fds.readSync(); fd; fd = fds.readSync()) {
         if (performance.now() >= nextYield && !(await resume())) {
           return 'timed out'
