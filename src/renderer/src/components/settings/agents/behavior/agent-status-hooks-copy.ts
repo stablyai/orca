@@ -17,6 +17,13 @@ export function getAgentStatusHooksDescription(t: Translate = translate): string
   )
 }
 
+export function getAgentStatusHooksWslDescription(t: Translate = translate): string {
+  return t(
+    'settings.agents.agentStatusHooks.wslDescription',
+    'Show when agents are working, waiting or done. Turning this off stops Orca’s status hooks on this WSL host; hook entries shared with the Windows bridge stay in place.'
+  )
+}
+
 export function getAgentStatusHooksSearchKeywords(): string[] {
   return searchKeywords([
     ['auto.components.settings.agents.search.0d752916f8', 'hooks'],
