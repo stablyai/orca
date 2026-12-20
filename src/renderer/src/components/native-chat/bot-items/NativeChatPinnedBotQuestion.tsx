@@ -99,7 +99,7 @@ export function NativeChatPinnedBotQuestion({
         <>
           {stepper}
           <Button type="button" size="xs" variant="outline" onClick={open}>
-            {t('components.native-chat.needsYou.open', 'Open')}
+            {t('bots.needs.open', 'Open')}
           </Button>
         </>
       }
