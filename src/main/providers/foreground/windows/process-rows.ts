@@ -15,18 +15,22 @@ export type WindowsProcessRow = {
   ppid: number
   name: string
   command: string
+  /** True only when the kernel returned the actual command line (not the `name` fallback after query denial). */
+  hasCommandLine?: true
   creationTimeMs?: number
 }
 
 export type WindowsProcessCandidate = WindowsProcessRow & { depth: number }
 
 function toProcessRow(row: NativeWindowsProcessRow): WindowsProcessRow {
+  const hasCommandLine = row.commandLineUnavailable !== true && row.command.trim().length > 0
   return {
     pid: row.pid,
     ppid: row.ppid,
     name: row.name,
     // Query denial can hide command lines; preserve image-name recognition as fallback.
     command: row.command || row.name,
+    ...(hasCommandLine ? { hasCommandLine: true as const } : {}),
     ...(typeof row.creationTimeMs === 'number' ? { creationTimeMs: row.creationTimeMs } : {})
   }
 }
