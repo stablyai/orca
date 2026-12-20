@@ -147,6 +147,7 @@ export class BackendDocumentPortBroker {
     }
     const { ready, child } = this.deps.acquireReady(admitted.purpose)
     if (!ready) {
+      document.retire()
       throw new Error('Usage is unavailable. Try refreshing the usage view.')
     }
     await ready
@@ -159,7 +160,7 @@ export class BackendDocumentPortBroker {
       !incarnation ||
       !document.isCurrent()
     ) {
-      if (this.documents.get(sender.id) === document && !document.isCurrent()) {
+      if (this.documents.get(sender.id) === document) {
         document.retire()
       }
       throw new Error('The document was replaced before Orca connected.')

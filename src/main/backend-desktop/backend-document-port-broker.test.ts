@@ -400,6 +400,87 @@ describe('per-document MessagePort lifecycle', () => {
     expect(retiredIds).toHaveLength(1)
   })
 
+  it('retires the document when a recovery request finds the backend not ready', async () => {
+    const retiredIds: string[] = []
+    const child = toUtilityChild({ postMessage: vi.fn() })
+    const { contents, frame } = createFakeContents(8, 'frame-token-recovery')
+
+    const broker = new BackendDocumentPortBroker({
+      isDesiredRunning: () => true,
+      onActivity: () => {},
+      onDocumentRetired: (id) => retiredIds.push(id),
+      acquireReady: () => ({ ready: null, child }),
+      getCurrentChild: () => child,
+      getIncarnation: () => undefined,
+      admitRequest: (event, token, purpose) => ({
+        sender: event.sender,
+        senderFrame: event.senderFrame!,
+        role: 'main',
+        webContentsId: event.sender.id,
+        windowKey: 'main',
+        trust: 'full',
+        isRegistered: () => true,
+        token: String(token),
+        purpose: purpose === 'recovery' ? 'recovery' : 'demand'
+      }),
+      createMessageChannel: () => {
+        const pair = createMockPortPair()
+        return { port1: pair.backendSide, port2: toMessagePortMain(pair.rendererSide) }
+      }
+    })
+
+    await expect(
+      broker.handlePortRequest(
+        { sender: contents, senderFrame: frame },
+        '00000000-0000-4000-8000-000000000008',
+        'recovery'
+      )
+    ).rejects.toThrow('Usage is unavailable')
+
+    expect(broker.size).toBe(0)
+    expect(retiredIds).toHaveLength(1)
+  })
+
+  it('retires the document when the backend child disappears before delivery', async () => {
+    const retiredIds: string[] = []
+    const { contents, frame } = createFakeContents(9, 'frame-token-no-child')
+
+    const broker = new BackendDocumentPortBroker({
+      isDesiredRunning: () => true,
+      onActivity: () => {},
+      onDocumentRetired: (id) => retiredIds.push(id),
+      acquireReady: () => ({ ready: Promise.resolve(), child: null }),
+      getCurrentChild: () => null,
+      getIncarnation: () => 'inc-no-child',
+      admitRequest: (event, token, purpose) => ({
+        sender: event.sender,
+        senderFrame: event.senderFrame!,
+        role: 'main',
+        webContentsId: event.sender.id,
+        windowKey: 'main',
+        trust: 'full',
+        isRegistered: () => true,
+        token: String(token),
+        purpose: purpose === 'recovery' ? 'recovery' : 'demand'
+      }),
+      createMessageChannel: () => {
+        const pair = createMockPortPair()
+        return { port1: pair.backendSide, port2: toMessagePortMain(pair.rendererSide) }
+      }
+    })
+
+    await expect(
+      broker.handlePortRequest(
+        { sender: contents, senderFrame: frame },
+        '00000000-0000-4000-8000-000000000009',
+        'demand'
+      )
+    ).rejects.toThrow('The document was replaced before Orca connected.')
+
+    expect(broker.size).toBe(0)
+    expect(retiredIds).toHaveLength(1)
+  })
+
   it('retires a throwing frame during notifyConnectionChanged and still notifies remaining windows', async () => {
     const retiredIds: string[] = []
     const child = toUtilityChild({ postMessage: vi.fn() })
