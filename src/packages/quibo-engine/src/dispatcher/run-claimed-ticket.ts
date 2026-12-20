@@ -60,14 +60,27 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       await context.runner.stop(session)
     }
   }
+  const ignoreLost = (error: unknown) => {
+    if (!(error instanceof EngineError && error.code === 'claim-lost')) {
+      throw error
+    }
+  }
+  // After a long outage the lease has run out, but it stays ours until someone else claims.
+  const renewClaim = () =>
+    context.claims.renew(actor, claim).then(
+      () => {},
+      async (error: unknown) => {
+        if (error instanceof EngineError && error.code === 'claim-lost') {
+          await loseClaim()
+        }
+      }
+    )
   const heartbeat = setInterval(() => {
     stopIfBudgetUsedUp().catch((error: unknown) => {
       console.error(`[dispatcher] budget check for ticket ${ticket.number} failed`, error)
     })
-    context.claims.heartbeat(actor, claim).catch(async (error: unknown) => {
-      if (error instanceof EngineError && error.code === 'claim-lost') {
-        await loseClaim()
-      }
+    renewClaim().catch((error: unknown) => {
+      console.error(`[dispatcher] heartbeat for ticket ${ticket.number} failed`, error)
     })
   }, CLAIM_HEARTBEAT_MS)
 
@@ -112,7 +125,10 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         project: run.project,
         step,
         claimNumber: claim.claimNumber,
-        holdsClaim: async () => !claimLost && online(() => context.claims.holds(actor, claim))
+        holdsClaim: async () => {
+          await renewClaim()
+          return !claimLost && online(() => context.claims.holds(actor, claim))
+        }
       })
       // A claim or budget lost while the agent was launching found no session to stop.
       if (claimLost || budgetStop) {
@@ -147,11 +163,13 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     clearInterval(heartbeat)
     run.reportStarted()
     if (!claimLost && !keepClaim) {
-      await online(async () => {
-        if (await context.claims.holds(actor, claim)) {
-          await context.claims.release(actor, claim)
-        }
-      })
+      // Renewed first: only a live claim can be released.
+      await online(() =>
+        context.claims
+          .renew(actor, claim)
+          .then(() => context.claims.release(actor, claim))
+          .catch(ignoreLost)
+      )
     }
   }
 }

@@ -89,6 +89,20 @@ export function createCentralClaimService(
     })
   const leaseEnd = (since: Date): Date => new Date(since.getTime() + CLAIM_LEASE_MS)
 
+  const extend = (
+    how: 'heartbeat' | 'renew',
+    ...[actor, ref]: Parameters<ClaimService['heartbeat']>
+  ): Promise<Claim> =>
+    online(async () => {
+      const since = context.clock.now()
+      const claim = await claims[how](actor, ref)
+      await context.db.query(
+        'UPDATE claims SET expires_at = $2 WHERE ticket_id = $1 AND lease_id = $3',
+        [claim.ticketId, leaseEnd(since), claim.leaseId]
+      )
+      return claim
+    })
+
   return {
     claim: (actor, ticketId, machineId) =>
       online(async () => {
@@ -102,16 +116,8 @@ export function createCentralClaimService(
         }
         return claim
       }),
-    heartbeat: (actor, ref) =>
-      online(async () => {
-        const since = context.clock.now()
-        const claim = await claims.heartbeat(actor, ref)
-        await context.db.query(
-          'UPDATE claims SET expires_at = $2 WHERE ticket_id = $1 AND lease_id = $3',
-          [claim.ticketId, leaseEnd(since), claim.leaseId]
-        )
-        return claim
-      }),
+    heartbeat: (actor, ref) => extend('heartbeat', actor, ref),
+    renew: (actor, ref) => extend('renew', actor, ref),
     release: (actor, ref) =>
       online(async () => {
         // The ticket's final status must land while the claim still backs it.

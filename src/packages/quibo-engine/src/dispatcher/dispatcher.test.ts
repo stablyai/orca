@@ -100,10 +100,10 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
   it('stops an agent whose claim was lost while it was launching', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const { start } = context.runner
-    const { heartbeat } = context.claims
+    const { renew } = context.claims
     let beat: Promise<unknown> | undefined
-    context.claims.heartbeat = (actor, claim) => {
-      const sent = heartbeat(actor, claim)
+    context.claims.renew = (actor, claim) => {
+      const sent = renew(actor, claim)
       beat = sent.catch(() => {})
       return sent
     }
