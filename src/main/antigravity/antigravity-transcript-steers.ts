@@ -86,7 +86,16 @@ export function matchAntigravityTranscript(
   const cache = createAntigravityPromptMatchCache()
   const base = matchAntigravitySteers(journalTurns, transcriptTurns, cache)
   if (!hasFailures) {
-    return base
+    if (
+      base.matchedPrefix === base.journalTurns.length ||
+      !base.journalTurns.some(
+        (turn, i) => i >= base.matchedPrefix && !turn.importedOnly && turn.hasAssistText
+      )
+    ) {
+      return base
+    }
+    // Removing one missing steer can shorten the prefix even when removing both restores the reply.
+    return alignOptionalAntigravityTurns(journalTurns, transcriptTurns, base, cache, 'exact')
   }
   const dirty = hasDirtyFailureInPrefix(base.journalTurns, transcriptTurns, base.matchedPrefix)
   if (base.matchedPrefix === base.journalTurns.length && !dirty) {
