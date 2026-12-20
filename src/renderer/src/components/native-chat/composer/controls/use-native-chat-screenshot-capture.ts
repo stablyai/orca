@@ -61,12 +61,14 @@ async function runNativeChatScreenshotCapture({
 export function useNativeChatScreenshotCapture({
   capture,
   disabled,
+  ownerReady,
   attachScreenshot,
   focusComposer,
   setNotice
 }: {
   capture?: ScreenshotCapture
   disabled: boolean
+  ownerReady: () => boolean
   attachScreenshot: (png: Uint8Array) => void
   focusComposer: () => void
   setNotice: (notice: string | null) => void
@@ -86,6 +88,15 @@ export function useNativeChatScreenshotCapture({
     if (!capture || disabled || inFlight.current) {
       return
     }
+    if (!ownerReady()) {
+      setNotice(
+        t(
+          'components.native-chat.composer.worktreeNotReady',
+          'Worktree not ready — try again in a moment.'
+        )
+      )
+      return
+    }
     inFlight.current = true
     setCapturing(true)
     setNotice(null)
@@ -102,7 +113,7 @@ export function useNativeChatScreenshotCapture({
         setCapturing(false)
       }
     })
-  }, [attachScreenshot, capture, disabled, focusComposer, setNotice, t])
+  }, [attachScreenshot, capture, disabled, focusComposer, ownerReady, setNotice, t])
 
   return { supported: capture !== undefined, capturing, start }
 }
