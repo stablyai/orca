@@ -1,7 +1,4 @@
-import {
-  resolveAntigravityAutoSwitchStrategy,
-  type AntigravityAutoSwitchStrategy
-} from '../../../shared/agent-accounts/antigravity/antigravity-account-switch-settings'
+import type { AntigravityAutoSwitchStrategy } from '../../../shared/agent-accounts/antigravity/antigravity-account-switch-settings'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -26,6 +23,11 @@ export const agyQuotaGroupMatchesAutoSwitchStrategy = (
   group: AgyQuotaGroup,
   strategy: AntigravityAutoSwitchStrategy
 ): boolean => (strategy === 'either' ? true : group === strategy)
+
+export const isAgyQuotaTrigger = (trigger: {
+  cut: { switchOnly?: true }
+  onward?: { cause?: string }
+}): boolean => (trigger.onward ? trigger.onward.cause === 'quota' : !trigger.cut.switchOnly)
 
 /** Maps an Antigravity model id to its shared quota group; unknown models cool all groups. */
 export const agyQuotaGroup = (model?: string): AgyQuotaGroup => {
@@ -218,12 +220,9 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
     isCurrent: (cut: T) => boolean
     source: string | undefined
     sameHome: boolean
-    autoSwitchStrategy?: AntigravityAutoSwitchStrategy
   }
 ) {
   const { cut, record, subject, onward } = trigger
-  const strategy = resolveAntigravityAutoSwitchStrategy(deps.autoSwitchStrategy)
-  const isQuotaTrigger = !onward || onward.cause === 'quota'
   const handledOk = onward
     ? isOnwardSwitchCutEligible(handled, deps.cutId, onward.accountId, undefined, {
         maxHops: Infinity
@@ -242,30 +241,32 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
     return undefined
   }
   if (!record) {
-    if (subject?.kind !== 'terminal') {
-      return undefined
-    }
-    const group = agyQuotaGroup(subject.model)
-    return isQuotaTrigger && !agyQuotaGroupMatchesAutoSwitchStrategy(group, strategy)
-      ? undefined
-      : { trigger, cutId: deps.cutId, source: deps.source, handle: undefined, group }
+    return subject?.kind === 'terminal'
+      ? {
+          trigger,
+          cutId: deps.cutId,
+          source: deps.source,
+          handle: undefined,
+          group: agyQuotaGroup(subject.model)
+        }
+      : undefined
   }
   const handle = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
   const backend =
     handle?.agent === 'antigravity' && handle.transport === 'acp'
       ? readAgyConversationBackend(handle.resumeCursor)
       : undefined
-  if (
-    backend?.auth !== 'agy-login' ||
-    handle?.agent !== 'antigravity' ||
-    handle.transport !== 'acp'
-  ) {
-    return undefined
-  }
-  const group = agyQuotaGroup(backend.model)
-  return isQuotaTrigger && !agyQuotaGroupMatchesAutoSwitchStrategy(group, strategy)
-    ? undefined
-    : { trigger, cutId: deps.cutId, source: deps.source, handle, group }
+  return backend?.auth === 'agy-login' &&
+    handle?.agent === 'antigravity' &&
+    handle.transport === 'acp'
+    ? {
+        trigger,
+        cutId: deps.cutId,
+        source: deps.source,
+        handle,
+        group: agyQuotaGroup(backend.model)
+      }
+    : undefined
 }
 
 /** Optional veto from a fresh cached reading: only a matching group bucket at 0 remaining vetoes. */

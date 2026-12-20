@@ -1,14 +1,10 @@
-import { sameAntigravityAutoSwitchStrategy } from '../../../shared/agent-accounts/antigravity/antigravity-account-switch-settings'
+import { resolveAntigravityAutoSwitchStrategy } from '../../../shared/agent-accounts/antigravity/antigravity-account-switch-settings'
 import {
-  automaticAccountSwitchAfter,
   cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
 } from '../../../shared/settings/host-owned-settings'
-import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
-import { readAgySwitchBackups } from '../../antigravity/accounts/agy-quota-group'
 import { antigravityChatSignIn } from '../../antigravity/chat/antigravity-chat-account'
-import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'
 import { findAntigravitySessionTranscript } from '../../antigravity/transcripts/antigravity-transcript-import'
 import { getAntigravityAccountService } from '../../antigravity/accounts/native-account-host'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
@@ -17,18 +13,20 @@ import { resolveAntigravityHostHome } from '../../rate-limits/providers/antigrav
 import { antigravityHostAccountHome } from '../../antigravity/acp/antigravity-host-acp'
 import type { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import { hostShellEnvironmentRevision } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
-import {
-  sameAutomaticSwitchSettings,
-  type AccountSwitchSettings,
-  type AccountSwitchStatePatch
-} from './automatic-account-switch'
+import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
 import {
   boundedSwitchAwait,
   SWITCH_BOUNDED_TIMEOUT,
   SWITCH_LOCAL_OP_TIMEOUT_MS
 } from './automatic-switch-onward'
 import { prepareAgyOnwardCut } from './automatic-switch-onward-cuts'
-import { recordAgySourceCooldowns } from './automatic-switch-source-recording'
+import {
+  partitionAgyCutsByStrategy,
+  readAgySwitchSnapshotAndEnv,
+  recordAgySourceAndExcludedCuts,
+  recordExcludedOnlyAgyBatch,
+  sameAgySwitchSettings
+} from './automatic-antigravity-strategy-exclusions'
 import * as quotaCuts from './automatic-antigravity-quota-cuts'
 import { openAgyAttempt, saveLateAgyCooldowns } from './automatic-antigravity-switch-deferral'
 import {
@@ -75,20 +73,12 @@ export async function switchAntigravityAfterLimit(
     if (!eligibleCuts.length) {
       return input.stop?.('person_or_newer_work')
     }
-    const sameSettings = (latest = deps.settings()) =>
-      !antigravitySignInHoldsNativeLogin() &&
-      sameAutomaticSwitchSettings('antigravity', settings, latest) &&
-      sameAntigravityAutoSwitchStrategy(
-        latest.antigravityAutoSwitchStrategy,
-        settings.antigravityAutoSwitchStrategy
-      ) &&
-      latest.antigravityChatAuth === settings.antigravityChatAuth &&
-      latest.nativeChatInheritShellEnvironment === settings.nativeChatInheritShellEnvironment &&
-      latest.nativeChatShellEnvironmentVariables === settings.nativeChatShellEnvironmentVariables
-    const run = await openAgyAttempt(service, input.isCurrent, eligibleCuts, deps.now, sameSettings)
-    if ('result' in run) {
-      return run.result ?? input.stop?.(sameSettings() ? 'could-not-check' : 'person_or_newer_work')
-    }
+    const sameSettings = (latest = deps.settings()) => sameAgySwitchSettings(settings, latest)
+    const { included: strategyEligibleCuts, excluded: strategyExcludedCuts } =
+      partitionAgyCutsByStrategy(
+        eligibleCuts,
+        resolveAntigravityAutoSwitchStrategy(settings.antigravityAutoSwitchStrategy)
+      )
     const signIn = antigravityChatSignIn.get().revision
     const envRev = hostShellEnvironmentRevision()
     const hostTarget = { runtime: 'host' as const, wslDistro: null }
@@ -97,23 +87,40 @@ export async function switchAntigravityAfterLimit(
       sameSettings() &&
       antigravityChatSignIn.get().revision === signIn &&
       hostShellEnvironmentRevision() === envRev
-
     const deadlineAt = now + SWITCH_LOCAL_OP_TIMEOUT_MS
     const bound = <T>(p: Promise<T>) =>
       boundedSwitchAwait(p, deadlineAt, deps.now).catch((e: unknown) =>
         e === SWITCH_BOUNDED_TIMEOUT ? input.stop?.('timeout') : Promise.reject(e)
       )
-    const snapshot = await bound(
-      service.runPromptFreeUsageOp(async ({ store, parseCredential }) =>
-        readAgySwitchBackups(
-          await store.read(),
-          parseCredential,
-          readPausedAccountIds(settings, 'antigravity'),
-          now
-        )
-      )
+    const readSnapshotAndEnv = () =>
+      readAgySwitchSnapshotAndEnv({
+        service,
+        settings,
+        now,
+        stillValid,
+        bound,
+        launchEnvironment: deps.launchEnvironment
+      })
+    const batchCtx = { now, deadlineAt, isCurrent: input.isCurrent, stillValid, settings, deps }
+    if (!strategyEligibleCuts.length) {
+      await recordExcludedOnlyAgyBatch({
+        ...batchCtx,
+        excluded: strategyExcludedCuts,
+        readSnapshotAndEnv
+      })
+      return undefined
+    }
+    const run = await openAgyAttempt(
+      service,
+      input.isCurrent,
+      strategyEligibleCuts,
+      deps.now,
+      sameSettings
     )
-    const env = snapshot && stillValid() ? await bound(deps.launchEnvironment(settings)) : undefined
+    if ('result' in run) {
+      return run.result ?? input.stop?.(sameSettings() ? 'could-not-check' : 'person_or_newer_work')
+    }
+    const { snapshot, env } = await readSnapshotAndEnv()
     if (!snapshot || !env || !stillValid()) {
       return run.settle(
         input.stop?.(!snapshot || !env ? 'could-not-check' : 'person_or_newer_work')
@@ -121,16 +128,19 @@ export async function switchAntigravityAfterLimit(
     }
     const homePath = resolveAntigravityHostHome(env, process.platform)
     const hostHome = antigravityHostAccountHome(homePath)
-    // Record verified source cooldowns independently of current selection, backups, or switch outcome.
-    settings = recordAgySourceCooldowns(
-      eligibleCuts,
-      automaticAccountSwitchAfter(settings, 'antigravity'),
-      now,
-      snapshot.accountIds,
-      hostHome,
-      input.isCurrent,
-      deps
-    )
+    // Record verified source cooldowns and excluded onward stops independently of switch outcome.
+    const recorded = await recordAgySourceAndExcludedCuts({
+      ...batchCtx,
+      allCuts: eligibleCuts,
+      excluded: strategyExcludedCuts,
+      selectedAccountId: snapshot.selectedAccountId,
+      accountIds: snapshot.accountIds,
+      hostHome
+    })
+    settings = recorded.settings
+    if (!recorded.valid) {
+      return run.settle(input.stop?.('person_or_newer_work'))
+    }
     const pickCandidate = quotaCuts.createAgyCandidatePicker(
       snapshot.backups,
       settings.accountCooldowns?.antigravity,
