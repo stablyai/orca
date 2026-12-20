@@ -15,6 +15,7 @@ import {
   reserveRemotePlacement
 } from '../../../../orchestration/db/remote-owned/remote-placements'
 import { routeRemoteOwnedCall } from '../../../../orchestration/federation/remote-owned/remote-owned-route'
+import { getFollowUpDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { observeTerminalWorkerExit } from '../../../../orchestration/workers/lifecycle/worker-exit-observation'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import type { PairedRuntimeConnection } from '../../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -219,7 +220,7 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
     expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
   })
 
-  it('settles idempotently, captures follow-through, rejects a conflict, and survives the one-shot close', async () => {
+  it('settles idempotently, captures the resume session, rejects a conflict, and survives the one-shot close', async () => {
     const { db, runtime, task, dispatch, call } = setupWorker()
     vi.mocked(runtime.getExactWorkerProviderSession).mockReturnValue({
       paneKey: WORKER_PANE,
@@ -383,11 +384,19 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
     }
   })
 
-  it('continues queued follow-up mail after settling instead of leaving it for recovery', async () => {
+  it('starts no follow-through on the still-open terminal, so the planned close cannot fail a successor', async () => {
     const { db, runtime, dispatch, call, activeRunId } = setupWorker()
-    vi.spyOn(runtime, 'showManagedTerminalWorkspace').mockRejectedValue(
-      new Error('workspace gone in fixture')
-    )
+    const showWorkspace = vi
+      .spyOn(runtime, 'showManagedTerminalWorkspace')
+      .mockRejectedValue(new Error('workspace gone in fixture'))
+    vi.mocked(runtime.getExactWorkerProviderSession).mockReturnValue({
+      paneKey: WORKER_PANE,
+      processIncarnation: WORKER_INCARNATION,
+      connectionId: null,
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 'worker-session-1' },
+      observedAt: 1_700_000_000_000
+    })
     db.insertMessage({
       from: 'term_coord',
       to: `dispatch:${dispatch.id}`,
@@ -408,12 +417,46 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
         COORD_EVIDENCE
       )
     ).resolves.toMatchObject({ ok: true })
-    await vi.waitFor(() => {
-      const escalation = db
+    // Background follow-through is fire-and-forget; flushing timers lets it reach placement if it ran.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    for (let flush = 0; flush < 5; flush += 1) {
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    vi.useRealTimers()
+    expect(showWorkspace).not.toHaveBeenCalled()
+    expect(getFollowUpDispatch(db, dispatch.id)).toBeUndefined()
+    expect(db.getDispatchContextById(dispatch.id)?.follow_up_mail_at).toBeTruthy()
+    expect(
+      db
         .getAllMessagesForHandle(`run:${activeRunId}`)
-        .find((message) => message.subject === 'Mail did not reach the finished worker')
-      expect(escalation?.body).toContain('with the mail it had not read before reporting')
+        .some((message) => message.subject === 'Mail did not reach the finished worker')
+    ).toBe(false)
+    expect(db.getWorkerTerminalResourceByOwner(dispatch.id)?.resume_session).toContain(
+      'worker-session-1'
+    )
+
+    observeTerminalWorkerExit(
+      db,
+      'runtime-1',
+      {
+        handle: 'term_worker',
+        paneKey: WORKER_PANE,
+        processIncarnation: WORKER_INCARNATION,
+        error: 'Terminal closed by operator request',
+        options: { workerProcessExited: true, terminationReason: 'operator_close' },
+        processExited: true,
+        processDeathCertified: true,
+        gone: { reason: 'lost', cause: 'it was closed in Orca', lastOutput: undefined }
+      },
+      { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+    )
+    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('completed')
+    expect(db.getWorkerDispatch(dispatch.id)).toMatchObject({
+      state: 'succeeded',
+      stage: 'settled'
     })
+    expect(db.getActiveDispatchForTerminal('term_worker', WORKER_PANE)).toBeUndefined()
+    expect(getFollowUpDispatch(db, dispatch.id)).toBeUndefined()
   })
 
   it('refuses legacy federated attachments without settling the home projection', async () => {
