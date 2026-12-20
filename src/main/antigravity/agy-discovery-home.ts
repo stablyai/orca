@@ -1,4 +1,5 @@
 import { agyHomeCanAuthWithoutGoogleLogin as nonGoogle } from './agy-non-google-auth'
+import { privateEntry } from './antigravity-private-file'
 import { isProfilePath } from './profiles/antigravity-profile-session'
 import { copyProfileLogin } from './profiles/antigravity-slot-credentials'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
@@ -34,6 +35,11 @@ import {
   writeUnifiedSessionFlag
 } from './native-credential-slot'
 
+async function authStamp(path: string) {
+  const entry = await privateEntry(path)
+  const e = entry?.isSymbolicLink() ? await stat(path, { bigint: true }) : entry
+  return e && [e.dev, e.ino, e.mtimeNs, e.ctimeNs, e.size].join('-')
+}
 const storage = 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE'
 const hosts = new WeakMap<object, string>()
 export const hostEnv = (env: Readonly<Record<string, string>>) =>
@@ -154,9 +160,13 @@ export async function agyDiscoveryHomeArgs(
         }
       }
     }
+    const config = join('config', 'config.json')
+    const files = [join(from, 'settings.json'), join(sourceHome, config)]
+    const stamp = async () =>
+      (await Promise.all(files.map(authStamp)).catch(() => null))?.join(':') ?? null
+    const before = routed && personal && gateway ? await stamp() : undefined
     await copyFile(join(from, 'settings.json'), join(target, 'settings.json')).catch(ignoreMissing)
     if (gateway) {
-      const config = join('config', 'config.json')
       await copyBoundedRegularFile(join(sourceHome, config), join(home, config))
     }
     if (managed) {
@@ -165,8 +175,12 @@ export async function agyDiscoveryHomeArgs(
     }
     await shareAntigravityInstallationId(from, target)
     const env = options?.env ?? process.env
-    if (routed && personal && gateway && (await nonGoogle(folder, env))) {
-      return ['--gemini-dir', home, '--app-data-dir', appData]
+    if (before !== undefined) {
+      const stable = before && before === (await stamp())
+      const live = stable && (await nonGoogle(dirname(sourceHome), env))
+      if (stable && before === (await stamp()) ? live : await nonGoogle(folder, env)) {
+        return ['--gemini-dir', home, '--app-data-dir', appData]
+      }
     }
     const keyringBypassed = await antigravityUsesFileStoreAsync(env)
     const slot = await resolveActiveAntigravitySlot({

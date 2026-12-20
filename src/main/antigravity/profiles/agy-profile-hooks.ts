@@ -15,7 +15,6 @@ import { parseTree } from 'jsonc-parser'
 import { refreshAntigravityHookEntries } from '../hook-entry-refresh'
 import * as bundle from '../hooks-json-bundle'
 import * as paths from './antigravity-profile-paths'
-
 type Mode = 'status' | 'install' | 'remove' | 'refresh'
 type Verified = { status: Status; key?: string }
 export const verified = new Map<string, Verified>()
@@ -28,7 +27,6 @@ const missing = (dir: string): Status => ({
   configPath: dir ? configPath(dir) : '',
   detail: null
 })
-
 function profileHookStatus(): Status {
   const statuses = Array.from(verified.values(), (v) => v.status)
   const first = statuses[0] ?? missing('')
@@ -42,34 +40,27 @@ function profileHookStatus(): Status {
     additionalConfigPaths: statuses.slice(1).map((s) => s.configPath)
   }
 }
-
 const stamp = (e?: BigIntStats) => e && [e.dev, e.ino, e.mtimeNs, e.ctimeNs, e.size].join('-')
 const command = (event: Parameters<typeof getAntigravityManagedCommand>[1]) =>
   getAntigravityManagedCommand(getAntigravityManagedScriptPath(), event)
-
 function plan(dir: string, raw: string, mode: Mode) {
   const config = parseHooksJsonText(raw)
   assert(config, 'Could not parse Antigravity profile hooks.')
   const tree = parseTree(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw)
   const status = Hooks.configStatus(configPath(dir), { config, raw }, tree)
   const timeout = bundle.getAntigravityDefaultTimeoutSeconds()
-  if (mode === 'remove') {
-    return {
-      status,
-      next: bundle.removeInstalledConfig(config, raw) ? JSON.stringify(config, null, 2) : raw
-    }
-  }
+  let next = raw
   if (mode === 'refresh') {
-    return { status, next: refreshAntigravityHookEntries(raw, command, timeout, tree) }
+    next = refreshAntigravityHookEntries(raw, command, timeout, tree)
+  } else if (mode === 'remove' && bundle.removeInstalledConfig(config, raw)) {
+    next = JSON.stringify(config, null, 2)
+  } else if (mode === 'install' && status.state !== 'installed') {
+    const matcher = bundle.createAntigravityManagedCommandMatcher()
+    bundle.buildInstalledConfig(config, command, matcher, timeout, raw)
+    next = JSON.stringify(config, null, 2)
   }
-  if (mode === 'status' || status.state === 'installed') {
-    return { status, next: raw }
-  }
-  const matcher = bundle.createAntigravityManagedCommandMatcher()
-  bundle.buildInstalledConfig(config, command, matcher, timeout, raw)
-  return { status, next: JSON.stringify(config, null, 2) }
+  return { status, next }
 }
-
 type Current = () => boolean
 async function update(data: string, dir: string, mode: Mode, current: Current): Promise<Verified> {
   const identity = await paths.profileDirectoryIdentity(dir)
@@ -130,7 +121,6 @@ async function update(data: string, dir: string, mode: Mode, current: Current): 
     await pinned.close()
   }
 }
-
 async function reconcileOne(data: string, dir: string, mode: Mode, current: Current) {
   try {
     const result = await update(data, dir, mode, current)
@@ -143,7 +133,6 @@ async function reconcileOne(data: string, dir: string, mode: Mode, current: Curr
     throw error
   }
 }
-
 export async function reconcileProfileHooks(mode: Mode, shouldContinue = () => true) {
   if (mode === 'install' || mode === 'remove') {
     desired = mode
@@ -154,11 +143,8 @@ export async function reconcileProfileHooks(mode: Mode, shouldContinue = () => t
   const data = getProfileUserDataPath()
   const store = profileAccounts(data)
   const state = mode === 'status' ? await store.load() : await store.read()
-  const live = new Set(
-    (state?.accounts ?? [])
-      .filter((row) => !row.needsReauth && !row.retiring)
-      .map((row) => paths.antigravityProfileDir(data, row.id))
-  )
+  const active = state?.accounts.filter((row) => !row.needsReauth && !row.retiring)
+  const live = new Set(active?.map((row) => paths.antigravityProfileDir(data, row.id)))
   for (const dir of verified.keys()) {
     if (!live.has(dir)) {
       verified.delete(dir)
@@ -181,7 +167,6 @@ export async function reconcileProfileHooks(mode: Mode, shouldContinue = () => t
   }
   return profileHookStatus()
 }
-
 // The login transaction already holds this profile's lock.
 export async function profileHooksAfterLogin(data: string, dir: string) {
   const mode = desired
