@@ -1,5 +1,4 @@
-import { Text, View } from 'react-native'
-import { Check } from 'lucide-react-native'
+import { CircleCheck, X } from 'lucide-react-native'
 import {
   CONNECTOR_OFFER_NAMES,
   type ConnectorOffer,
@@ -11,22 +10,19 @@ import type { ConnectorPage } from '../../../bots/connectors/connector-pages'
 import type { PhoneBot } from '../../../bots/host-bots-operations'
 import { useMobileBotCardHost } from './bot-cards/mobile-bot-card-host'
 import {
-  MobileBotCardActions,
+  MobileBotCardCapsule,
   MobileBotCardFrame,
   MobileBotCardMeta
 } from './bot-cards/MobileBotCardFrame'
+import { MobileBotCardBlocker, MobileBotCardFooter } from './bot-cards/MobileBotCardParts'
+import { MobileGoogleSetupOnComputer } from './bot-cards/MobileGoogleSetupCardParts'
 import { useMobileBotOfferAnswer } from './bot-cards/use-mobile-bot-offer-answer'
-import { MobileNativeChatNoticePill } from './notices/MobileNativeChatNoticePill'
 import { MobileConnectorLogo } from '../../../bots/MobileConnectorSourceIcon'
 import { MobileGhSignedOutLine } from '../../../bots/connectors/MobileGhSignedOutLine'
 import { usePhoneGitHubAccount } from '../../../bots/connectors/use-phone-connector-account'
 import { ghSignedOut } from '../../../../../src/shared/connector-bot-github-contract'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { scaledType } from './messages/mobile-native-chat-message-styles'
 
 type ConnectorCardOffer = ConnectorOffer & { source: ConnectorOfferSource }
 
@@ -112,8 +108,6 @@ export function MobileNativeChatConnectorOfferRow({
   cardId: string
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const bot = useHostBotById(offer.botId)
   const answer = useMobileBotOfferAnswer(offer.botId, cardId)
@@ -148,46 +142,85 @@ export function MobileNativeChatConnectorOfferRow({
       {text}
     </MobileBotCardMeta>
   )
+  const addsAccess = offer.addAccess === true && offer.source !== 'google'
+  const title = offer.workspace ? `${name} · ${offer.workspace}` : name
+  if (connected && !paused && !ghOut && !addsAccess) {
+    return (
+      <MobileBotCardCapsule
+        icon={CircleCheck}
+        label={t('bots.connectorOffer.connectedCapsule', '{{service}} connected', {
+          service: title
+        })}
+        fontScale={fontScale}
+      />
+    )
+  }
+  if (!connected && answer.dismissed) {
+    return (
+      <MobileBotCardCapsule
+        icon={X}
+        label={t('bots.connectorOffer.dismissedCapsule', '{{service}} not now', { service: title })}
+        fontScale={fontScale}
+      />
+    )
+  }
   return (
     <MobileBotCardFrame
-      avatar={<MobileConnectorLogo source={offer.source} />}
-      heading={t('bots.connectorOffer.heading', 'Connect a service')}
-      title={offer.workspace ? `${name} · ${offer.workspace}` : name}
-      meta={connected ? null : meta(connectorDescription(t, offer.source))}
+      tile={<MobileConnectorLogo source={offer.source} size={18} />}
+      title={title}
+      why={
+        connected
+          ? t('bots.connectorOffer.connected', 'Connected')
+          : connectorDescription(t, offer.source)
+      }
+      footer={
+        connected ? (
+          addsAccess && openSetup && !paused ? (
+            <MobileBotCardFooter
+              actions={[
+                {
+                  label:
+                    offer.source === 'github'
+                      ? t('bots.connectors.addGitHubAccess', 'Add repositories or organizations')
+                      : t('bots.connectors.addAnotherWorkspace', 'Add another workspace'),
+                  onPress: openSetup
+                }
+              ]}
+              fontScale={fontScale}
+            />
+          ) : null
+        ) : (
+          <MobileBotCardFooter
+            quiet={!openSetup}
+            actions={[
+              openSetup ? { label: connectLabel, onPress: openSetup } : null,
+              {
+                label: t('chat.botCards.offer.notNow', 'Not now'),
+                disabled: !answer.ready,
+                onPress: answer.dismiss
+              }
+            ]}
+            fontScale={fontScale}
+          />
+        )
+      }
       fontScale={fontScale}
     >
       {paused ? (
-        meta(
-          t('bots.connectorOffer.paused', 'Paused until {{host}} signs in to Orca.', {
+        <MobileBotCardBlocker
+          tone="amber"
+          text={t('bots.connectorOffer.paused', 'Paused until {{host}} signs in to Orca.', {
             host: host?.hostLabel
-          })
-        )
+          })}
+          fontScale={fontScale}
+        />
       ) : connected ? (
         <>
-          <View style={styles.connected}>
-            <Check size={12} color={colors.textMuted} />
-            <Text style={[styles.detail, scaledType(typography.metaSize, fontScale)]}>
-              {t('bots.connectorOffer.connected', 'Connected')}
-            </Text>
-          </View>
           {ghOut && host ? (
             <MobileGhSignedOutLine host={host.hostLabel} card={{ fontScale }} />
           ) : null}
-          {/* As the desktop card's add action. */}
-          {offer.addAccess && offer.source !== 'google' ? (
-            openSetup ? (
-              <MobileBotCardActions>
-                <MobileNativeChatNoticePill
-                  label={
-                    offer.source === 'github'
-                      ? t('bots.connectors.addGitHubAccess', 'Add repositories or organizations')
-                      : t('bots.connectors.addAnotherWorkspace', 'Add another workspace')
-                  }
-                  onPress={openSetup}
-                />
-              </MobileBotCardActions>
-            ) : (
-              meta(
+          {addsAccess && !openSetup
+            ? meta(
                 offer.source === 'github'
                   ? t(
                       'bots.connectorOffer.addGitHubAccess',
@@ -198,44 +231,24 @@ export function MobileNativeChatConnectorOfferRow({
                       'Add another workspace in Orca on your computer, from the card in this chat.'
                     )
               )
-            )
-          ) : null}
+            : null}
         </>
       ) : (
         <>
-          {openSetup
-            ? null
-            : meta(
-                t(
-                  'bots.connectorOffer.onComputer',
-                  'Connect it in Orca on your computer, from the card in this chat.'
-                )
+          {openSetup ? null : (
+            <MobileGoogleSetupOnComputer
+              text={t(
+                'bots.connectorOffer.onComputer',
+                'Connect it in Orca on your computer, from the card in this chat.'
               )}
-          {answer.error ? (
-            <Text style={[styles.error, scaledType(typography.metaSize, fontScale)]}>
-              {answer.error}
-            </Text>
-          ) : null}
-          {answer.dismissed ? null : (
-            <MobileBotCardActions>
-              <MobileNativeChatNoticePill
-                label={t('chat.botCards.offer.notNow', 'Not now')}
-                disabled={!answer.ready}
-                onPress={answer.dismiss}
-              />
-              {openSetup ? (
-                <MobileNativeChatNoticePill label={connectLabel} primary onPress={openSetup} />
-              ) : null}
-            </MobileBotCardActions>
+              fontScale={fontScale}
+            />
           )}
+          {answer.error ? (
+            <MobileBotCardBlocker tone="red" text={answer.error} fontScale={fontScale} />
+          ) : null}
         </>
       )}
     </MobileBotCardFrame>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  connected: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  detail: { color: colors.textMuted },
-  error: { color: colors.statusRed }
-}))

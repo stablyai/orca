@@ -1484,7 +1484,6 @@
         "browse": "Daha fazla uygulamaya göz at"
       },
       "webhookSetup": {
-        "heading": "Webhook kur",
         "on": "Açık",
         "hint": "Servisinizi bu URL’ye yönlendirin",
         "gettingUrl": "URL alınıyor…",
@@ -7978,7 +7977,6 @@
       "google": "Botun Gmail, Takvim ve Drive'ınızda çalışmasını sağlayın ve yeni e-postalarda otomasyon başlatın.",
       "linear": "Botu @ ile anarak veya atayarak ona sorun verin ve Linear olaylarında otomasyon başlatın.",
       "github": "Botu @ ile anarak ona iş verin ve GitHub olaylarında otomasyon başlatın.",
-      "heading": "Bir hizmet bağla",
       "connected": "Bağlandı",
       "paused": "{{host}} üzerinde Orca oturumu açılana kadar duraklatıldı.",
       "onComputer": "Bağlantıyı kurmak için bilgisayarınızda Orca’yı açıp bu sohbetteki kartı kullanın.",

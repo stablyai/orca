@@ -19,7 +19,8 @@ import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { BOT_CARD_AVATAR_SIZE, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
+import { BOT_CARD_AVATAR_SIZE, MobileBotCardFrame, MobileBotCardWhy } from './MobileBotCardFrame'
+import { MobileGoogleSetupOnComputer } from './MobileGoogleSetupCardParts'
 import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
 
@@ -84,29 +85,35 @@ export function MobileRemoteBotOfferCard({
   )
   return (
     <MobileBotCardFrame
-      avatar={
+      tile={
         <MobileBotAvatar
           avatar={{ kind: 'text', text: botInitial(proposal.name) }}
           size={BOT_CARD_AVATAR_SIZE}
         />
       }
-      heading={t('chat.botCards.offer.heading', 'New bot')}
       title={proposal.name}
-      meta={
+      why={
         <>
+          <MobileBotCardWhy fontScale={fontScale}>
+            {t('chat.botCards.offer.heading', 'New bot')}
+          </MobileBotCardWhy>
           <MobileBotOfferRunMetadata host={destination.label} runs={runs} fontScale={fontScale} />
-          <MobileBotCardMeta fontScale={fontScale} lines={3}>
-            {canAccept
-              ? t('chat.botCards.offer.respondOnDesktop', 'Open this chat on desktop to respond.')
-              : t(
-                  'chat.botCards.offer.updateAndRespondOnDesktop',
-                  'Update the proposing server and open this chat on desktop.'
-                )}
-          </MobileBotCardMeta>
         </>
       }
       fontScale={fontScale}
-    />
+    >
+      <MobileGoogleSetupOnComputer
+        text={
+          canAccept
+            ? t('chat.botCards.offer.respondOnDesktop', 'Open this chat on desktop to respond.')
+            : t(
+                'chat.botCards.offer.updateAndRespondOnDesktop',
+                'Update the proposing server and open this chat on desktop.'
+              )
+        }
+        fontScale={fontScale}
+      />
+    </MobileBotCardFrame>
   )
 }
 

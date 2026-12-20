@@ -692,7 +692,6 @@
         "browse": "더 많은 앱 찾아보기"
       },
       "webhookSetup": {
-        "heading": "웹훅 설정",
         "on": "켜짐",
         "hint": "서비스가 이 URL을 호출하도록 설정하세요",
         "gettingUrl": "URL 가져오는 중…",
@@ -7950,7 +7949,6 @@
       "google": "봇이 Gmail, 캘린더, Drive에서 작업할 수 있게 하고, 새 메일로 자동화를 시작하세요.",
       "linear": "봇을 @멘션하거나 할당해 이슈를 맡기고, Linear 이벤트로 자동화를 시작하세요.",
       "github": "봇을 @멘션해 작업을 맡기고, GitHub 이벤트로 자동화를 시작하세요.",
-      "heading": "서비스 연결",
       "connect": "{{service}} 연결"
     },
     "section": {

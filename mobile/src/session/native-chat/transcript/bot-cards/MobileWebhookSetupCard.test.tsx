@@ -32,6 +32,8 @@ vi.mock('react-native', () => ({
   },
   Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove: () => {} }) }
 }))
+// The footer's ⋯ sheet slides with reanimated; this card never puts anything behind it.
+vi.mock('../../../../components/sheets/ActionSheetModal', () => ({ ActionSheetModal: () => null }))
 // The update line reads routes and the host catalog; the card only shows its text.
 vi.mock('../../../../host-update-notice/HostUpdateNotice', () => ({
   useHostUpdateToast: () => ({ message: 'Needs a newer Orca on Mac', action: null })

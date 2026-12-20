@@ -123,7 +123,8 @@ export function MobileBotCardBlocker({
   fontScale
 }: {
   tone: 'red' | 'amber'
-  text: string
+  /** A sentence, or a Text-compatible node such as a line read from a hook. */
+  text: ReactNode
   icon?: LucideIcon
   fontScale: number
 }): React.JSX.Element {
@@ -185,47 +186,8 @@ export function MobileBotCardFooter({
   }
   return (
     <View style={styles.footer}>
-      {primary ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={primary.accessibilityLabel}
-          accessibilityHint={primary.accessibilityHint}
-          accessibilityState={{ disabled: primary.disabled === true, busy: primary.pending }}
-          disabled={primary.disabled || primary.pending}
-          hitSlop={5}
-          onPress={primary.onPress}
-          style={({ pressed }) => [
-            styles.primary,
-            primary.disabled && styles.disabled,
-            pressed && pressedStyle
-          ]}
-        >
-          {primary.pending ? <ActivityIndicator size="small" color={colors.bgBase} /> : null}
-          <Text numberOfLines={1} style={[styles.primaryLabel, scaledType(15, fontScale, 4)]}>
-            {primary.label}
-          </Text>
-        </Pressable>
-      ) : null}
-      {secondary ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={secondary.accessibilityLabel}
-          accessibilityHint={secondary.accessibilityHint}
-          accessibilityState={{ disabled: secondary.disabled === true }}
-          disabled={secondary.disabled}
-          hitSlop={5}
-          onPress={secondary.onPress}
-          style={({ pressed }) => [
-            styles.quiet,
-            secondary.disabled && styles.disabled,
-            pressed && pressedStyle
-          ]}
-        >
-          <Text numberOfLines={1} style={[styles.quietLabel, scaledType(15, fontScale, 4)]}>
-            {secondary.label}
-          </Text>
-        </Pressable>
-      ) : null}
+      {primary ? <FooterButton {...primary} filled fontScale={fontScale} /> : null}
+      {secondary ? <FooterButton {...secondary} filled={false} fontScale={fontScale} /> : null}
       {more.length > 0 ? (
         <>
           <Pressable
@@ -254,6 +216,45 @@ export function MobileBotCardFooter({
         </>
       ) : null}
     </View>
+  )
+}
+
+/** The filled pill, or the quiet text action beside it. */
+function FooterButton({
+  label,
+  onPress,
+  disabled = false,
+  pending = false,
+  accessibilityLabel,
+  accessibilityHint,
+  filled,
+  fontScale
+}: MobileBotCardAction & { filled: boolean; fontScale: number }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled, busy: pending }}
+      disabled={disabled || pending}
+      hitSlop={5}
+      onPress={onPress}
+      style={({ pressed }) => [
+        filled ? styles.primary : styles.quiet,
+        disabled && styles.disabled,
+        pressed && pressedStyle
+      ]}
+    >
+      {filled && pending ? <ActivityIndicator size="small" color={colors.bgBase} /> : null}
+      <Text
+        numberOfLines={1}
+        style={[filled ? styles.primaryLabel : styles.quietLabel, scaledType(15, fontScale, 4)]}
+      >
+        {label}
+      </Text>
+    </Pressable>
   )
 }
 

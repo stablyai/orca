@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { recomputeOn } from '../../../../hooks/recompute-on'
 import { Text, View } from 'react-native'
-import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
+import { Bot, ChevronDown, ChevronUp, X } from 'lucide-react-native'
 import { isBotMascotId } from '../../../../../../src/shared/bot-avatar'
 import { botInitial } from '../../../../../../src/shared/bots/bot-avatar-fallback'
 import {
@@ -23,7 +23,6 @@ import {
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
 import { botCreate } from '../../../../bots/bot-sheet-operations'
 import { publishHostBot, useHostBotById, useHostBotsEntry } from '../../../../bots/host-bot-store'
-import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
 import { workspaceLineageRead, type PhoneBot } from '../../../../bots/host-bots-operations'
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -32,7 +31,6 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
@@ -40,10 +38,13 @@ import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { useMobileBotOfferAnswer } from './use-mobile-bot-offer-answer'
 import {
   BOT_CARD_AVATAR_SIZE,
-  MobileBotCardActions,
+  MobileBotCardCapsule,
+  MobileBotCardFallback,
   MobileBotCardFrame,
-  MobileBotCardMeta
+  MobileBotCardMeta,
+  MobileBotCardWhy
 } from './MobileBotCardFrame'
+import { MobileBotCardBlocker, MobileBotCardFooter } from './MobileBotCardParts'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useNewBotAgentChoices } from '../../../../bots/MobileNewBotPickers'
 import {
@@ -183,7 +184,13 @@ function MobileSameHostBotOfferCard({
   )
   if (!proposer || !state || !host) {
     return (
-      <Text style={[styles.fallback, scaledType(typography.bodySize, fontScale)]}>{fallback}</Text>
+      <MobileBotCardFallback
+        icon={Bot}
+        title={t('chat.botCards.offer.fallbackTitle', 'New bot offer')}
+        meta={t('chat.botCards.finishOnComputer', 'Finish it in Orca on your computer')}
+        fallback={fallback}
+        fontScale={fontScale}
+      />
     )
   }
   const { proposal } = offer
@@ -239,10 +246,40 @@ function MobileSameHostBotOfferCard({
       .finally(() => setBusy(false))
   }
 
+  if (created) {
+    return (
+      <MobileBotCardCapsule
+        icon={Bot}
+        label={[
+          t('chat.botCards.offer.createdCapsule', 'Created {{name}}', { name: view.title }),
+          view.takeover
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+        onPress={() => host.openBotHome(created)}
+        // A chat can hold several created cards; each says which bot it opens.
+        accessibilityLabel={say('openBot', { name: view.title })}
+        fontScale={fontScale}
+        testID={`bot-create-offer-card:${cardId}`}
+      />
+    )
+  }
+  if (!view.open || (teammate && answer.dismissed)) {
+    return (
+      <MobileBotCardCapsule
+        icon={view.open ? X : Bot}
+        label={
+          view.open
+            ? t('chat.botCards.offer.dismissedCapsule', '{{name}} not now', { name: view.title })
+            : `${view.title} · ${view.line.text}`
+        }
+        fontScale={fontScale}
+        testID={`bot-create-offer-card:${cardId}`}
+      />
+    )
+  }
   const Chevron = open ? ChevronUp : ChevronDown
-  const avatar = created ? (
-    <MobileBotAvatar avatar={mobileBotAvatarSource(created)} size={BOT_CARD_AVATAR_SIZE} />
-  ) : (
+  const avatar = (
     <MobileBotAvatar
       avatar={
         proposal.mascot && isBotMascotId(proposal.mascot)
@@ -252,13 +289,14 @@ function MobileSameHostBotOfferCard({
       size={BOT_CARD_AVATAR_SIZE}
     />
   )
+  const shownError = error ?? answer.error
   return (
     <MobileBotCardFrame
-      avatar={avatar}
-      heading={t('chat.botCards.offer.heading', 'New bot')}
+      tile={avatar}
       title={view.title}
-      meta={
+      why={
         <>
+          <MobileBotCardWhy fontScale={fontScale}>{view.line.text}</MobileBotCardWhy>
           <MobileBotOfferRunMetadata
             host={
               host.executionHost && host.executionHost !== LOCAL_EXECUTION_HOST_ID
@@ -268,19 +306,13 @@ function MobileSameHostBotOfferCard({
             runs={runs}
             fontScale={fontScale}
           />
-          <View style={styles.metaLine}>
-            {view.line.kind === 'created' ? <Check size={12} color={colors.textMuted} /> : null}
-            <MobileBotCardMeta fontScale={fontScale} lines={2}>
-              {view.line.text}
-            </MobileBotCardMeta>
-            <Chevron size={14} color={colors.textMuted} style={styles.chevron} />
-          </View>
         </>
       }
+      accessory={<Chevron size={16} color={colors.textMuted} />}
       fontScale={fontScale}
       onToggle={() => {
         setOpen(!open)
-        if (view.open && runs?.create === 'unavailable') {
+        if (runs?.create === 'unavailable') {
           if (client && choices?.unavailable?.[runs.agent] === 'check-failed') {
             forgetOfferAgentChoices(client, choices)
           }
@@ -288,6 +320,27 @@ function MobileSameHostBotOfferCard({
         }
       }}
       expanded={open}
+      footer={
+        <MobileBotCardFooter
+          quiet={teammate}
+          actions={
+            teammate
+              ? [{ label: t('chat.botCards.offer.notNow', 'Not now'), onPress: answer.dismiss }]
+              : view.open.actions === 'rename'
+                ? [{ label: say('rename'), onPress: edit }]
+                : [
+                    {
+                      label: say('create'),
+                      pending: busy,
+                      disabled: !agent,
+                      onPress: create
+                    },
+                    { label: say('edit'), onPress: edit }
+                  ]
+          }
+          fontScale={fontScale}
+        />
+      }
       testID={`bot-create-offer-card:${cardId}`}
     >
       {open ? (
@@ -303,78 +356,33 @@ function MobileSameHostBotOfferCard({
           ))}
         </View>
       ) : null}
-      {view.open?.note ? (
+      {view.open.note ? (
         <MobileBotCardMeta fontScale={fontScale} lines={2}>
           {view.open.note}
         </MobileBotCardMeta>
       ) : null}
-      {view.open && runs?.warning ? (
-        <View style={styles.warning}>
-          <View style={styles.warningDot} />
-          <View style={styles.warningText}>
-            <MobileBotCardMeta fontScale={fontScale} lines={3}>
-              {runs.warning}
-            </MobileBotCardMeta>
-          </View>
-        </View>
+      {runs?.warning ? (
+        <MobileBotCardBlocker tone="amber" text={runs.warning} fontScale={fontScale} />
       ) : null}
-      {!teammate && view.open && view.open.actions !== 'rename' && !runs ? (
-        <MobileBotCardMeta fontScale={fontScale} lines={2}>
-          {t(
+      {!teammate && view.open.actions !== 'rename' && !runs ? (
+        <MobileBotCardBlocker
+          tone="amber"
+          text={t(
             'chat.botCards.offer.unknownAgent',
             '{{bot}} runs an agent this app doesn’t know. Edit to pick one.',
             { bot: proposer.name }
           )}
-        </MobileBotCardMeta>
+          fontScale={fontScale}
+        />
       ) : null}
-      {(error ?? answer.error) ? (
-        <Text style={[styles.error, scaledType(typography.metaSize, fontScale)]}>
-          {error ?? answer.error}
-        </Text>
-      ) : null}
-      {teammate ? (
-        view.open && !answer.dismissed ? (
-          <MobileBotCardActions>
-            <MobileNativeChatNoticePill
-              label={t('chat.botCards.offer.notNow', 'Not now')}
-              onPress={answer.dismiss}
-            />
-          </MobileBotCardActions>
-        ) : null
-      ) : view.open ? (
-        <MobileBotCardActions>
-          {view.open.actions === 'rename' ? (
-            <MobileNativeChatNoticePill label={say('rename')} onPress={edit} />
-          ) : (
-            <>
-              <MobileNativeChatNoticePill label={say('edit')} onPress={edit} />
-              <MobileNativeChatNoticePill
-                label={say('create')}
-                primary
-                disabled={busy || !agent}
-                onPress={create}
-              />
-            </>
-          )}
-        </MobileBotCardActions>
-      ) : created ? (
-        <MobileBotCardActions>
-          <MobileNativeChatNoticePill
-            label={say('open')}
-            // A chat can hold several created cards; each Open says which bot it opens.
-            accessibilityLabel={say('openBot', { name: view.title })}
-            onPress={() => host.openBotHome(created)}
-          />
-        </MobileBotCardActions>
+      {shownError ? (
+        <MobileBotCardBlocker tone="red" text={shownError} fontScale={fontScale} />
       ) : null}
     </MobileBotCardFrame>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  fallback: { color: colors.textMuted },
-  metaLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  chevron: { marginLeft: 'auto' },
   details: {
     gap: spacing.xs,
     paddingTop: spacing.sm,
@@ -382,9 +390,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderTopColor: colors.borderSubtle
   },
   detail: { color: colors.textPrimary },
-  detailLabel: { color: colors.textMuted },
-  error: { color: colors.statusRed },
-  warning: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm - 2 },
-  warningDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.statusAmber },
-  warningText: { flex: 1, minWidth: 0 }
+  detailLabel: { color: colors.textMuted }
 }))

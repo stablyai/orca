@@ -19,14 +19,11 @@ export const BOT_CARD_GLYPH_SIZE = 16
 
 export function MobileBotCardFrame({
   tile,
-  avatar,
   title,
-  heading,
   titleLines = 2,
   why,
-  meta,
   step,
-  trailing,
+  accessory,
   footer,
   fontScale,
   onToggle,
@@ -34,21 +31,15 @@ export function MobileBotCardFrame({
   testID,
   children
 }: {
-  tile?: ReactNode
-  /** @deprecated Older cards' name for the tile. */
-  avatar?: ReactNode
-  title?: string
-  /** @deprecated Older cards' kicker; drawn as the title when there is none. */
-  heading?: string
+  tile: ReactNode
+  title: string
   titleLines?: number
   /** One line of why under the title: a string, or the card's own meta line. */
   why?: ReactNode
-  /** @deprecated Older cards' name for the why line. */
-  meta?: ReactNode
   /** "3 of 4", in a chip on the right. */
   step?: string | null
-  /** @deprecated Older cards' trailing heading text. */
-  trailing?: ReactNode
+  /** On the right when there's no step, e.g. the fold's chevron. */
+  accessory?: ReactNode
   footer?: ReactNode
   fontScale: number
   /** Folds the card's details open from the header. */
@@ -59,21 +50,17 @@ export function MobileBotCardFrame({
 }): React.JSX.Element {
   const card = useThemedStyles(stylesSheet)
   const styles = useThemedStyles(stylesThemedSheet)
-  const name = title ?? heading
-  const under = why ?? meta
   const head = (
     <View style={styles.head}>
-      <View style={styles.tile}>{tile ?? avatar}</View>
+      <View style={styles.tile}>{tile}</View>
       <View style={styles.words}>
-        {name ? (
-          <Text numberOfLines={titleLines} style={[styles.title, scaledType(16, fontScale, 5)]}>
-            {name}
-          </Text>
-        ) : null}
-        {typeof under === 'string' ? (
-          <MobileBotCardWhy fontScale={fontScale}>{under}</MobileBotCardWhy>
+        <Text numberOfLines={titleLines} style={[styles.title, scaledType(16, fontScale, 5)]}>
+          {title}
+        </Text>
+        {typeof why === 'string' ? (
+          <MobileBotCardWhy fontScale={fontScale}>{why}</MobileBotCardWhy>
         ) : (
-          under
+          why
         )}
       </View>
       {step ? (
@@ -81,7 +68,7 @@ export function MobileBotCardFrame({
           {step}
         </Text>
       ) : (
-        trailing
+        accessory
       )}
     </View>
   )
@@ -143,7 +130,7 @@ export function MobileBotCardMeta({
   )
 }
 
-/** @deprecated The card's row of pills, before the footer. */
+/** A left-aligned row of pills, for a card outside the setup anatomy (a tool the bot added). */
 export function MobileBotCardActions({ children }: { children: ReactNode }): React.JSX.Element {
   const styles = useThemedStyles(stylesThemedSheet)
   return <View style={styles.actions}>{children}</View>

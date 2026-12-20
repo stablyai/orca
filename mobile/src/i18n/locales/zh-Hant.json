@@ -1418,7 +1418,6 @@
         "browse": "瀏覽更多應用程式"
       },
       "webhookSetup": {
-        "heading": "設定 Webhook",
         "on": "已開啟",
         "hint": "將你的服務指向此 URL",
         "gettingUrl": "正在取得 URL…",
@@ -7470,7 +7469,6 @@
       "google": "讓機器人使用你的 Gmail、日曆和雲端硬碟，並在收到新郵件時啟動自動化。",
       "linear": "透過 @ 提及機器人或將議題分配給它來交辦工作，並在 Linear 事件發生時啟動自動化。",
       "github": "透過 @ 提及機器人來交辦工作，並在 GitHub 事件發生時啟動自動化。",
-      "heading": "連線服務",
       "connect": "連線 {{service}}"
     },
     "section": {

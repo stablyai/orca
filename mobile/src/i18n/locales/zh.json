@@ -1476,7 +1476,6 @@
         "browse": "浏览更多应用"
       },
       "webhookSetup": {
-        "heading": "设置 Webhook",
         "on": "已开启",
         "hint": "将你的服务指向此 URL",
         "gettingUrl": "正在获取 URL…",
@@ -7424,7 +7423,6 @@
       "google": "让 bot 在你的 Gmail、日历和云端硬盘中工作，并在收到新邮件时启动自动化",
       "linear": "通过 @ 提及 bot 或将议题分配给它来移交议题，并在发生 Linear 事件时启动自动化",
       "github": "通过 @ 提及把工作交给 bot，并在发生 GitHub 事件时启动自动化",
-      "heading": "连接服务",
       "connect": "连接 {{service}}"
     },
     "section": {

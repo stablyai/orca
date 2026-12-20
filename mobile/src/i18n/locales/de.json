@@ -1422,7 +1422,6 @@
         "browse": "Weitere Apps durchsuchen"
       },
       "webhookSetup": {
-        "heading": "Webhook einrichten",
         "on": "Ein",
         "hint": "Diese URL in deinem Dienst als Ziel eintragen",
         "gettingUrl": "URL wird abgerufen…",
@@ -7469,7 +7468,6 @@
       "google": "Lass den Bot in deinem Gmail, Kalender und Drive arbeiten und starte Automatisierungen bei neuen E-Mails.",
       "linear": "Gib dem Bot Issues, indem du ihn @erwähnst oder zuweist, und starte Automatisierungen bei Linear-Ereignissen.",
       "github": "Gib dem Bot Arbeit, indem du ihn @erwähnst, und starte Automatisierungen bei GitHub-Ereignissen.",
-      "heading": "Dienst verbinden",
       "connect": "{{service}} verbinden"
     },
     "groups": {

@@ -4872,7 +4872,10 @@
         "agentOff": "Off in Agent settings on {{computer}}",
         "cantRunOn": "Can’t run on {{computer}}",
         "respondOnDesktop": "Open this chat on desktop to respond.",
-        "updateAndRespondOnDesktop": "Update the proposing server and open this chat on desktop."
+        "updateAndRespondOnDesktop": "Update the proposing server and open this chat on desktop.",
+        "fallbackTitle": "New bot offer",
+        "createdCapsule": "Created {{name}}",
+        "dismissedCapsule": "{{name}} not now"
       },
       "toolAdded": {
         "added": "Added",
@@ -4893,7 +4896,10 @@
         "lastCall": "Last call {{ago}}",
         "copied": "Copied",
         "copyUrl": "Copy URL",
-        "copyFailed": "Retry copy"
+        "copyFailed": "Retry copy",
+        "liveNamed": "Webhook “{{name}}” is live",
+        "live": "This webhook is live",
+        "urlOnComputer": "Copy its URL from Orca on a computer"
       },
       "memory": {
         "added": "Added",
@@ -5072,7 +5078,8 @@
         "importOne": "Import 1 item",
         "importMany": "Import {{count}} items",
         "askedOne": "Asked to import 1 item",
-        "askedMany": "Asked to import {{count}} items"
+        "askedMany": "Asked to import {{count}} items",
+        "dismissedCapsule": "Import from {{app}} not now"
       },
       "composio": {
         "heading": "Composio",
@@ -5134,7 +5141,6 @@
         "fallbackTitle": "Composio setup"
       },
       "webhookSetup": {
-        "heading": "Set up a webhook",
         "on": "On",
         "hint": "Point your service at this URL",
         "gettingUrl": "Getting the URL…",
@@ -5145,8 +5151,7 @@
         "noSecret": "None",
         "sampleCall": "Sample call",
         "sampleNote": "Starts a real run",
-        "send": "Send",
-        "copiedCapsule": "URL copied"
+        "send": "Send"
       },
       "more": "More choices",
       "stepChip": "{{n}} of {{total}}",
@@ -6973,8 +6978,9 @@
       "google": "Let the bot work in your Gmail, Calendar and Drive, and start automations on new mail.",
       "linear": "Hand the bot issues by @mentioning or assigning it, and start automations on Linear events.",
       "github": "Hand the bot work by @mentioning it, and start automations on GitHub events.",
-      "heading": "Connect a service",
-      "connect": "Connect {{service}}"
+      "connect": "Connect {{service}}",
+      "connectedCapsule": "{{service}} connected",
+      "dismissedCapsule": "{{service}} not now"
     },
     "section": {
       "title": "Bots",
