@@ -64,6 +64,11 @@ export class RunningTerminalCommand {
     this.carry = UNFINISHED_PRIVATE_MODES.exec(text)?.[0] ?? ''
   }
 
+  /** Bytes are missing: a half-written enable must not join what comes after them. */
+  noteGap(): void {
+    this.carry = ''
+  }
+
   finish(): TerminalCommandRun {
     return {
       startedAt: this.startedAt,

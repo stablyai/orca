@@ -83,6 +83,7 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
       output.outputSequences.advance(ptyId, droppedChars)
     }
     this.chunkTails.noteGap(ptyId)
+    this.shellCommandMarks.noteGap(ptyId)
     output.forgetScanState(ptyId)
     records.terminalCwds.dropPartialReport(ptyId)
     screens.headlessRetention.dispose(ptyId)

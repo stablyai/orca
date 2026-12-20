@@ -68,6 +68,10 @@ export class ShellCommandMarks {
     this.running.get(ptyId)?.noteOutput(data)
   }
 
+  noteGap(ptyId: string): void {
+    this.running.get(ptyId)?.noteGap()
+  }
+
   notePaintMarks(ptyId: string, marks: CommandPaintMarks): void {
     if (marks.heldFinishStarted) {
       this.finishes.noteCommandStarted(ptyId, 'paint')
