@@ -77,7 +77,7 @@ function normalizeTaskListToken(token: MarkdownToken, lexer: MarkdownLexerConfig
 
 const MARKDOWN_TAB_STOP = 4
 const TAB_INDENTED_LINE = /^ *\t/m
-const FENCE_LINE = /^[ \t]*(`{3,}|~{3,})/
+const FENCE_LINE = /^[ \t]*(`{3,}|~{3,})(.*)$/
 
 function leadingColumns(whitespace: string): number {
   let column = 0
@@ -111,10 +111,12 @@ function expandTaskListTabs(src: string): string {
       const fenceMatch = FENCE_LINE.exec(line)
       if (fence) {
         const expanded = expandLeadingTabs(line, fence.column)
+        // A closing fence carries nothing after it; "```text" inside an open fence is still code.
         if (
           fenceMatch &&
           fenceMatch[1][0] === fence.marker[0] &&
-          fenceMatch[1].length >= fence.marker.length
+          fenceMatch[1].length >= fence.marker.length &&
+          fenceMatch[2].trim() === ''
         ) {
           fence = null
         }

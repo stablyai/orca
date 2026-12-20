@@ -102,4 +102,16 @@ describe('RichMarkdownTaskList tab indentation', () => {
     editor.destroy()
     expect(code).toEqual(['\tx'])
   })
+
+  it('does not close a fence on a line that carries an info string', () => {
+    const editor = createEditor('- [ ] a\n\t- [ ] b\n\n  ```\n  ```text\n  \tx\n  ```\n')
+    const code: string[] = []
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'codeBlock') {
+        code.push(node.textContent)
+      }
+    })
+    editor.destroy()
+    expect(code).toEqual(['```text\n\tx'])
+  })
 })
