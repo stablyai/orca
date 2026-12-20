@@ -37,7 +37,7 @@ export class SessionSearchStagingBudget {
     }
   }
 
-  // Faster FTS writes can outpace Bun's idle GC. Spills already collect on close.
+  // Require a full budget in one window. Slower writes give Bun's idle GC time to run.
   noteCommitted(bytes: number): void {
     if (this.committedBytes !== undefined) {
       this.committedBytes += bytes

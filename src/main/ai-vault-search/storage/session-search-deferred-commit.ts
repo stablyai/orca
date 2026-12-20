@@ -227,6 +227,7 @@ export function commitSessionSearchBatchTransaction(args: {
         })
         args.db.exec('COMMIT')
         if (analyze) {
+          // Once a write succeeds, avoid retrying failed maintenance on every remaining file.
           args.staging.finishAnalysis(refreshed)
         }
         args.onMessagesChanged(delta)
