@@ -3,8 +3,11 @@
 import { withoutHiddenBrowserTabs } from '../../../../../shared/workspace-layout/published-layout/hidden-browser-tabs'
 import { isHiddenHostedBrowserTab } from '../../../../../shared/browser/client-hosting/browser-tab-visibility'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { LayoutContentFacts } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+
+export type BrowserTabFacts = {
+  browserTabs: Readonly<Record<string, Readonly<Record<string, unknown>>>>
+}
 
 /** Main's own frames hide every tab another desktop hosts; a paired server's, only other desktops' own tabs. */
 export function hostedTabsHiddenBy(target: RuntimeClientTarget): 'desktopOnly' | 'everyHosted' {
@@ -19,7 +22,7 @@ export function withoutOtherDesktopsOwnTabs(
   layout: PublishedWorkspaceLayout,
   ownHostClientId: string | null,
   hides: 'desktopOnly' | 'everyHosted' = 'desktopOnly',
-  desktopFacts?: LayoutContentFacts,
+  desktopFacts?: BrowserTabFacts,
   workspaceKey: string = layout.worktreeId
 ): PublishedWorkspaceLayout {
   let hidden: Set<string> | null = null

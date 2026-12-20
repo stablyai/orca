@@ -264,8 +264,7 @@ export function sendLayoutApply(
   callLayoutApply(
     target,
     worktreeId,
-    server?.command ??
-      translateLocalGroupRatios(worktreeId, command, state.groupsByWorktree?.[worktreeId]),
+    server?.command ?? translateLocalGroupRatios(worktreeId, command),
     answer,
     onReplied,
     server ? undefined : handlers.call,

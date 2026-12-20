@@ -131,8 +131,16 @@ export function serverLayoutApplyFor(
     const translated = translateRemoteClientLayoutCommand(command, worktreeId, route, drawn)
     return translated ? { route, command: translated } : null
   }
+  if (command.type === 'setGroupRatios') {
+    return {
+      route,
+      command: translateDrawnGroupRatios(command, route.serverLayout?.(), {
+        worktreeId,
+        browserTabs: drawn.browserTabsByWorktree?.[worktreeId] ?? []
+      })
+    }
+  }
   if (
-    command.type === 'setGroupRatios' ||
     command.type === 'createEmptyGroup' ||
     command.type === 'closeEmptyGroup' ||
     command.type === 'setDefaultTabsApplied' ||
@@ -142,14 +150,7 @@ export function serverLayoutApplyFor(
     command.type === 'openRoomTab'
   ) {
     // Group ids are the server's own: frames carry them unchanged; the mark names no tab; a browser tab keeps its ids.
-    return {
-      route,
-      command: translateDrawnGroupRatios(
-        command,
-        route.serverLayout?.(),
-        drawn.groupsByWorktree?.[worktreeId]
-      )
-    }
+    return { route, command }
   }
   if (command.type === 'openEditorTab') {
     // A new tab has no server id yet: editor tab ids are kept, so the proposed one is the server's.
