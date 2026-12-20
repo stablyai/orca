@@ -141,6 +141,30 @@ function firstGroupId(key: string, placement: TabPlacement): string {
   return placement.groupId ?? workspaceRootGroupId(key)
 }
 
+export function resolveNewTabGroup(
+  workspace: WorkspaceLayout,
+  placement: Pick<TabPlacement, 'groupId' | 'afterTabId'>,
+  context: LayoutContext
+): WorkspaceLayout['groups'][number] | undefined {
+  const isGroupAllowed = (group: WorkspaceLayout['groups'][number]): boolean =>
+    !context.visibility?.group || context.visibility.group(group.id)
+  const explicitGroup = placement.groupId
+    ? workspace.groups.find((entry) => entry.id === placement.groupId && isGroupAllowed(entry))
+    : undefined
+  const anchorGroup = placement.afterTabId
+    ? workspace.groups.find(
+        (group) => isGroupAllowed(group) && group.tabOrder.includes(placement.afterTabId!)
+      )
+    : undefined
+  return (
+    explicitGroup ??
+    anchorGroup ??
+    (context.visibility ? visibleLayoutGroups(workspace, context.visibility)[0] : undefined) ??
+    workspace.groups.find(isGroupAllowed) ??
+    workspace.groups[0]
+  )
+}
+
 /** Place in named group, anchor group or first group (create when absent); preserve pinned-before-unpinned order. */
 export function placeNewTab(
   workspace: WorkspaceLayout,
@@ -154,11 +178,7 @@ export function placeNewTab(
   const anchorGroup = placement.afterTabId
     ? workspace.groups.find((group) => group.tabOrder.includes(placement.afterTabId!))
     : undefined
-  let group =
-    workspace.groups.find((entry) => entry.id === placement.groupId) ??
-    anchorGroup ??
-    (context.visibility ? visibleLayoutGroups(workspace, context.visibility)[0] : undefined) ??
-    workspace.groups[0]
+  let group = resolveNewTabGroup(workspace, placement, context)
   const groups = [...workspace.groups]
   if (!group) {
     group = { id: firstGroupId(key, placement), tabOrder: [] }
