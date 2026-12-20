@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { hashPluginTree } from '../../../main/plugins/artifacts/plugin-content-hash'
 import {
+  readPluginPages,
   validateDeclaredPluginArtifacts,
   validatePluginInstallContent
 } from '../../../main/plugins/artifacts/plugin-artifact-validation'
@@ -124,6 +125,7 @@ export async function validatePluginTarget(target: string): Promise<PluginValida
   const warnings = [
     ...strictPluginArtifactWarnings(manifest, manifestTextReader(root)),
     ...hostCalls.warnings,
+    ...(await readPluginPages(root, manifest)).warnings,
     ...(parsed.warnings ?? [])
   ]
   return {

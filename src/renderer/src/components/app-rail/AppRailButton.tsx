@@ -29,7 +29,7 @@ export function isAppRailItemId(value: unknown): value is AppRailItemId {
 }
 
 type AppRailButtonProps = Omit<React.ComponentProps<'button'>, 'id'> & {
-  itemId: AppRailItemId
+  itemId: AppRailItemId | `plugin:${string}`
   icon: React.ReactNode
   label: string
   active?: boolean

@@ -260,7 +260,7 @@ export const PLUGIN_VIEW_HANDLERS: Record<string, CommandHandler> = {
       ctx,
       result,
       result.kind === 'panel'
-        ? `Showing ${result.title} (${result.pluginKey}/${result.panelId}) in Orca's right sidebar.`
+        ? `Showing ${result.title} (${result.pluginKey}/${result.panelId}) in Orca.`
         : `Opened ${result.filePath} in ${result.title} (${result.pluginKey}/${result.editorId}).`
     )
   },

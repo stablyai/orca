@@ -2,10 +2,15 @@ import type { PluginHostPanel } from '../../../../../shared/plugins/plugin-list-
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { Button } from '../../ui/button'
+import { openPluginPage } from '../rail-pages/plugin-page-navigation'
 import { pluginPanelUnavailableReason } from './plugin-contribution-action-availability'
 
 /** Leaves Settings for the workspace it came from and reveals the panel there. */
-export function openPluginPanelFromSettings(panel: Pick<PluginHostPanel, 'tabKey'>): void {
+export function openPluginPanelFromSettings(panel: Pick<PluginHostPanel, 'tabKey' | 'page'>): void {
+  if (panel.page) {
+    openPluginPage(panel.tabKey)
+    return
+  }
   const state = useAppStore.getState()
   // Why re-check: the store may have moved on since this rendered.
   if (pluginPanelUnavailableReason(state)) {
@@ -22,7 +27,9 @@ export function PluginContributionActionPanel({
   panel: PluginHostPanel
 }): React.JSX.Element {
   const t = useTranslate()
-  const unavailableReason = useAppStore((state) => pluginPanelUnavailableReason(state))
+  const unavailableReason = useAppStore((state) =>
+    panel.page ? null : pluginPanelUnavailableReason(state)
+  )
   return (
     <span className="flex items-center gap-2">
       {unavailableReason ? (

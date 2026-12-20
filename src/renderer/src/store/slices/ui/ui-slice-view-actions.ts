@@ -4,6 +4,7 @@ import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { rewindHistoryIndexPastView } from './workspace-navigation-history'
 import { isAutomationsHistoryEntry } from './automations-page-location'
 import { appendAutomationsPageEntry } from './automations-page-history'
+import { setPluginPageRoute } from '../../plugins/navigation/plugin-page-route'
 
 export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
@@ -174,6 +175,7 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
         routeAppViewToMainWindow({ view: 'plugins' })
         return
       }
+      setPluginPageRoute(null)
       set((state) => ({
         activeView: 'plugins',
         previousViewBeforePlugins:

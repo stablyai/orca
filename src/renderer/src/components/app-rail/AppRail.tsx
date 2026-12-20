@@ -44,6 +44,7 @@ import { AppRailAccountMenu } from './AppRailAccountMenu'
 import { partitionAppRail } from './app-rail-overflow'
 import { railItemOwningFocus } from './app-rail-focus-ownership'
 import { useWorkspaceListRegionPresent } from './workspace-list-region-presence'
+import { usePluginRail } from '../plugins/rail-pages/PluginRailPages'
 import {
   APP_RAIL_DESTINATION_IDS,
   activateRailDestination,
@@ -74,7 +75,7 @@ export function AppRail({
   )
   const autoHide = useAppStore(selectAppRailAutoHide)
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
-  const currentDestination = useAppStore(selectCurrentRailDestination)
+  const { currentDestination, ...pages } = usePluginRail(useAppStore(selectCurrentRailDestination))
   const listRegionPresent = useWorkspaceListRegionPresent()
   const setupProgress = useSetupGuideProgressSnapshot()
   // The account menu's Milestones row and ring read the app-wide setup reading; the rail runs no setup checks itself.
@@ -136,7 +137,7 @@ export function AppRail({
   const fixedExtraSlots =
     (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
   const partition = partitionAppRail(
-    shownDestinations.length,
+    shownDestinations.length + pages.count,
     Math.max(0, capacity - fixedExtraSlots)
   )
   const railDestinations = shownDestinations.slice(0, partition.shownDestinations)
@@ -398,8 +399,10 @@ export function AppRail({
               />
             </RailItem>
           ))}
+          {pages.buttons(partition, shownDestinations)}
           {partition.more ? (
             <AppRailMoreMenu
+              pluginPages={pages.folded(partition, shownDestinations)}
               tabStop={tabStopItem === 'more'}
               customizeRows={customizeRows}
               destinations={foldedDestinations.map((id) => ({

@@ -3,6 +3,7 @@ import { openBotAutomation, openBotAutomations } from '@/components/bots/bot-aut
 import { isSettingsNavigationTarget } from '@/components/settings/navigation/settings-navigation-types'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
+import { openPluginPage } from '@/components/plugins/rail-pages/plugin-page-navigation'
 
 function applyMainWindowViewRequest(request: OpenInMainWindowRequest): void {
   const store = useAppStore.getState()
@@ -42,6 +43,10 @@ function applyMainWindowViewRequest(request: OpenInMainWindowRequest): void {
       store.openMobilePage()
       return
     case 'plugins':
+      if (request.pluginPage) {
+        openPluginPage(request.pluginPage)
+        return
+      }
       store.openPluginsPage()
       return
     case 'activity':

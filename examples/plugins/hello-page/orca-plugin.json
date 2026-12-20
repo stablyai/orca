@@ -1,0 +1,14 @@
+{
+  "manifestVersion": 2,
+  "execution": "sandboxed-ui",
+  "id": "hello-page",
+  "name": "Hello Page",
+  "version": "1.0.0",
+  "description": "Sample plugin with a full page, declared in orca-pages.json, beside an ordinary sidebar panel.",
+  "engines": { "orca": ">=1.4.246" },
+  "pluginApi": 1,
+  "contributes": {
+    "panels": [{ "id": "side", "title": "Hello Side", "icon": "layers", "entry": "panel.html" }]
+  },
+  "capabilities": [{ "kind": "workspace:read" }]
+}

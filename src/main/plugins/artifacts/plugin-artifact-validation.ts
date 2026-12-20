@@ -19,6 +19,9 @@ import {
   resolvePathFromRealRoot
 } from './plugin-contained-artifact'
 
+// From here, because the packaged CLI ships this module and not every one it might import.
+export { readPluginPages } from '../pages/plugin-pages-file'
+
 export type PluginArtifactValidationResult = { ok: true } | { ok: false; error: string }
 
 const PLUGIN_ICON_MAX_BYTES = 2 * 1024 * 1024

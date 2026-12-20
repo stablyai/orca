@@ -1,0 +1,99 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      /* A page fills its viewport: lay out with media queries, never a fixed width. */
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        font:
+          13px/1.5 system-ui,
+          sans-serif;
+        color: var(--orca-foreground, #ddd);
+        background: var(--orca-background, transparent);
+      }
+      .cards {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      }
+      .card {
+        padding: 14px;
+        border: 1px solid var(--orca-border, #555);
+        border-radius: 8px;
+        background: var(--orca-card, transparent);
+      }
+      .card h2 {
+        margin: 0 0 4px;
+        font-size: 13px;
+      }
+      .card p,
+      .card output {
+        margin: 0;
+        color: var(--orca-muted-foreground, #999);
+      }
+      input,
+      button {
+        margin-top: 8px;
+        padding: 5px 9px;
+        border: 1px solid var(--orca-input, #555);
+        border-radius: 6px;
+        color: inherit;
+        background: transparent;
+        font: inherit;
+      }
+      input {
+        width: 100%;
+      }
+      @media (max-width: 640px) {
+        body {
+          padding: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="cards">
+      <section class="card">
+        <h2>Size</h2>
+        <output id="size"></output>
+      </section>
+      <section class="card">
+        <h2>Workspace behind this page</h2>
+        <output id="workspace">None yet</output>
+        <br />
+        <button id="read">Read it</button>
+      </section>
+      <section class="card">
+        <h2>Kept while you work elsewhere</h2>
+        <p>Type here, open a workspace, then come back.</p>
+        <input id="note" aria-label="Note" />
+      </section>
+    </div>
+    <script>
+      'use strict'
+      // Orca injects a frozen window.orca before this script runs, as in a panel.
+      function showSize() {
+        document.getElementById('size').textContent = `${innerWidth} × ${innerHeight}`
+      }
+      addEventListener('resize', showSize)
+      showSize()
+      document.getElementById('read').addEventListener('click', function () {
+        orca.host.call('workspace.readContext').then(
+          function (context) {
+            document.getElementById('workspace').textContent = context
+              ? `${context.displayName} on ${context.branch}`
+              : 'No workspace is open.'
+          },
+          function (error) {
+            document.getElementById('workspace').textContent = `${error.code}: ${error.message}`
+          }
+        )
+      })
+    </script>
+  </body>
+</html>

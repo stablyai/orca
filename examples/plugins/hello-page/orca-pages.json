@@ -1,0 +1,11 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "title": "Hello Page",
+      "icon": "globe",
+      "entry": "page.html",
+      "whenHidden": "keep"
+    }
+  ]
+}

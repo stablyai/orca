@@ -37,6 +37,7 @@ import {
   getRequiredTeamPlugins,
   teamAllowsMemberPluginSource
 } from '../installation/plugin-team-install-policy'
+import { readPluginPages } from '../pages/plugin-pages-file'
 import { logPluginManifestWarnings } from './plugin-manifest-warning-log'
 
 const INSTALLED_PLUGIN_DISCOVERY_CONCURRENCY = 8
@@ -129,7 +130,8 @@ async function readManifestDir(
     installedPublisher ?? localPluginPublisher(parsed.manifest.publisher)
   )
   const pluginKey = qualifiedPluginKey(manifest)
-  logPluginManifestWarnings(rootDir, pluginKey, parsed.warnings ?? [])
+  const pages = await readPluginPages(rootDir, manifest)
+  logPluginManifestWarnings(rootDir, pluginKey, [...(parsed.warnings ?? []), ...pages.warnings])
   if (!satisfiesOrcaEngineRange(hostVersion, manifest.engines.orca)) {
     return {
       pluginKey,
@@ -174,7 +176,7 @@ async function readManifestDir(
   return {
     pluginKey,
     rootDir,
-    manifest,
+    manifest: pages.manifest,
     consentFingerprint: fingerprintPluginConsent(
       manifest,
       isDev
