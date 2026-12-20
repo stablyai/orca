@@ -89,7 +89,8 @@ function TargetItemsReader({
     workers,
     items: items.read?.items,
     access: null,
-    itemCount: 0
+    itemCount: 0,
+    keyPrefix: `${targetKey}:`
   })
   useEffect(() => {
     onReport(targetKey, { items, asks, tree })
@@ -247,7 +248,7 @@ export function useRailBotItems({
     )
     const asks = shownTargets.flatMap((target) =>
       (reports.get(target.key)?.asks ?? []).map((ask) => ({
-        ask: { ...ask, key: `${target.key}:${ask.key}` },
+        ask,
         target
       }))
     )

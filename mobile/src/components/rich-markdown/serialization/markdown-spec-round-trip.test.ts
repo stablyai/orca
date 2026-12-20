@@ -87,7 +87,9 @@ const CORPUS: readonly string[] = [
   'Run this:\n\n\t# install deps\n\t- not a list',
   '    a\n \t- literal\n  \t\tdeeper',
   '    a\n    \u2003',
-  '> a\n>\n    *b*'
+  '> a\n>\n    *b*',
+  // #74941: a checklist with plain items
+  '- [ ] Standup\n- [ ] Review PR\n- Lunch\n\n- [ ] a\n- b'
 ]
 
 const reference = new MarkdownIt()

@@ -1,18 +1,19 @@
 import { Suspense, useRef, useState } from 'react'
-import { Upload } from 'lucide-react'
+import { ImagePlus } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { RepositoryIconColorSection } from '../settings/repository/identity/RepositoryIconColorSection'
-import { IconTile } from '../repo/project-peek/ProjectIconStylePanels'
+import { softMarkColors } from '../../../../shared/repository/appearance/repo-badge-color'
+import { BotFolderColorRow } from './BotFolderColorRow'
 import {
   sanitizeRepoMonogramText,
   sanitizeRepoIcon
 } from '../../../../shared/repository/appearance/repo-icon'
 import { suggestRepoMonogram } from '../../../../shared/repository/appearance/repo-monogram'
-import { FolderGlyph, getFolderIcons } from './BotFolderMenu'
+import { PICKER_CONTENT_CLASS, PICKER_SCROLL_CLASS } from '@/components/ui/picker-scroll-class'
+import { FolderGlyph, folderTint, getFolderIcons } from './BotFolderMenu'
 import type { BotFolder, FolderIcon } from './bot-sidebar-folders'
 
 const EmojiPicker = lazyWithRetry(
@@ -95,14 +96,16 @@ export function BotFolderIconPicker({
     onLoading(false)
   }
   const colors = (
-    <RepositoryIconColorSection
-      compact
-      noColorLabel={t('bots.folders.noColor', 'No color')}
-      badgeColor={color}
-      onClearColor={() => onChange({ icon, color: undefined })}
-      onBadgeColorChange={(value) => onChange({ icon, color: value })}
-    />
+    <BotFolderColorRow color={color} onChange={(value) => onChange({ icon, color: value })} />
   )
+  const light = softMarkColors(color, 'light')
+  const dark = softMarkColors(color, 'dark')
+  const markColors: React.CSSProperties & Record<`--mark-${string}`, string> = {
+    '--mark-bg-light': light.background,
+    '--mark-bg-dark': dark.background,
+    '--mark-fg-light': light.foreground,
+    '--mark-fg-dark': dark.foreground
+  }
   return (
     <Tabs
       value={tab}
@@ -134,28 +137,41 @@ export function BotFolderIconPicker({
         </TabsTrigger>
       </TabsList>
       {/* One height for every tab, so switching never moves the tabs or the footer. */}
-      <div className="h-[220px]">
+      <div className="h-[248px]">
         <TabsContent value="icon" className="flex h-full flex-col">
-          <div className="mb-3">{colors}</div>
-          <div className="scrollbar-sleek -mx-1 grid min-h-0 flex-1 auto-rows-min grid-cols-9 justify-items-center gap-1 overflow-y-auto px-1.5 py-1">
-            {Array.from(getFolderIcons(), ([label, Icon]) => (
-              <IconTile
-                key={label}
-                label={label}
-                selected={icon === label}
-                onClick={() => select(label)}
+          <div className="mb-2">{colors}</div>
+          <div className="@container -mr-5 min-h-0 flex-1">
+            <div className={cn('h-full', PICKER_SCROLL_CLASS)}>
+              <div
+                className={cn(
+                  'grid grid-cols-[repeat(9,minmax(0,2rem))] justify-between gap-y-1',
+                  PICKER_CONTENT_CLASS
+                )}
               >
-                <Icon
-                  className={cn('size-4', !color && 'text-muted-foreground')}
-                  style={{ color }}
-                />
-              </IconTile>
-            ))}
+                {Array.from(getFolderIcons(), ([label, Icon]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-label={label}
+                    title={label}
+                    aria-pressed={icon === label}
+                    onClick={() => select(label)}
+                    className={cn(
+                      'flex size-8 max-w-full items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                      icon === label && 'bg-foreground/[0.08] text-foreground'
+                    )}
+                    style={icon === label ? folderTint(color) : undefined}
+                  >
+                    <Icon className="size-4.5" strokeWidth={1.75} />
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </TabsContent>
         <TabsContent
           value="emoji"
-          className="h-full"
+          className="-mr-5 h-full"
           onKeyDown={(event) => {
             if (
               event.key === 'Enter' &&
@@ -169,6 +185,7 @@ export function BotFolderIconPicker({
           <Suspense fallback={null}>
             <EmojiPicker
               compact
+              roomyHeight={248}
               selectedEmoji={emoji}
               onSetIcon={(value) => {
                 if (value?.type === 'emoji') {
@@ -179,13 +196,14 @@ export function BotFolderIconPicker({
           </Suspense>
         </TabsContent>
         <TabsContent value="letters" className="flex h-full flex-col">
-          <div className="mb-3">{colors}</div>
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2">
+          <div className="mb-2">{colors}</div>
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
             <Input
               value={draft ?? letters}
+              placeholder={suggestion ?? undefined}
               onFocus={(event) => event.currentTarget.select()}
-              variant="identity"
-              className="size-20 text-center"
+              variant="monogram"
+              style={markColors}
               aria-label={t('auto.components.repo.ProjectPeek.lettersInput', 'Up to 2 letters')}
               onChange={(event) => {
                 const text = sanitizeRepoMonogramText(event.target.value.toLocaleUpperCase())
@@ -220,7 +238,7 @@ export function BotFolderIconPicker({
             type="button"
             disabled={loading}
             className={cn(
-              'flex size-full flex-col items-center justify-center gap-3 rounded-md border border-border px-6 text-center outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 *:pointer-events-none',
+              'flex size-full flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-foreground/20 bg-foreground/[0.02] px-6 text-center outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 *:pointer-events-none',
               dragging && 'border-ring bg-accent text-accent-foreground'
             )}
             onDragOver={(event) => {
@@ -245,9 +263,11 @@ export function BotFolderIconPicker({
             onClick={() => input.current?.click()}
           >
             {image ? (
-              <FolderGlyph folder={appearance} className="size-14" />
+              <FolderGlyph folder={appearance} className="size-20" />
             ) : (
-              <Upload className="size-5 text-muted-foreground" />
+              <span className="flex size-10 items-center justify-center rounded-full bg-foreground/[0.06]">
+                <ImagePlus className="size-5 text-muted-foreground" />
+              </span>
             )}
             <span className="flex flex-col gap-1">
               <span className="text-sm font-medium">

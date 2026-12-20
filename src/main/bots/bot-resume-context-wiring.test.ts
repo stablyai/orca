@@ -335,6 +335,17 @@ const textMsg = (
   ...extra
 })
 
+// Provider dispatch can complete before the host persists its context receipt.
+function waitForContextReceipt() {
+  return eventually(() =>
+    expect(rig!.store.getRecord(SESSION)?.botContextKeys).toMatchObject({
+      soul: expect.any(String),
+      memory: expect.any(String),
+      recentChats: expect.any(String)
+    })
+  )
+}
+
 it('skips unchanged SOUL.md/MEMORY.md/digest across idle eviction and Orca restart, sends edits once, and re-sends after compaction', async () => {
   const chat = await setupWiredBotChat()
 
@@ -342,11 +353,7 @@ it('skips unchanged SOUL.md/MEMORY.md/digest across idle eviction and Orca resta
   const first = await chat.sendAndComplete(textMsg('Check the build'))
   expect(first).not.toContain('Your SOUL.md was updated')
   expect(first).toContain(RECENT_DIGEST.text)
-  expect(rig!.store.getRecord(SESSION)?.botContextKeys).toMatchObject({
-    soul: expect.any(String),
-    memory: expect.any(String),
-    recentChats: expect.any(String)
-  })
+  await waitForContextReceipt()
 
   // Resume after idle eviction with unchanged files: sends nothing extra.
   await chat.idleEvict()
@@ -380,6 +387,7 @@ it('skips unchanged SOUL.md/MEMORY.md/digest across idle eviction and Orca resta
 it('treats legacy sessions saved without botContextKeys as unknown and sends once without crashing', async () => {
   const chat = await setupWiredBotChat({ legacyNoKeys: true })
   await chat.sendAndComplete(textMsg('Initial turn'))
+  await waitForContextReceipt()
   await chat.restartOrca()
 
   const resumed = await chat.sendAndComplete(textMsg('Legacy resume'))
@@ -489,6 +497,8 @@ it('delivers first-run rules via launchUpdate for kickoff, takeover, card-answer
 it('persists agent-authored SOUL.md and MEMORY.md edits so an external revert before restart still resends', async () => {
   const chat = await setupWiredBotChat()
   await chat.sendAndComplete(textMsg('Warm up'))
+  await waitForContextReceipt()
+  await chat.settleTurnEnd(1)
   const beforeKeys = rig!.store.getRecord(SESSION)?.botContextKeys
 
   const memoryV2 = `${MEMORY_V1}- 2026-11-05 staging deploys run at noon\n`
@@ -608,6 +618,7 @@ it('does not let a delayed turn end overwrite a newer SOUL.md key after compacti
   await chat.writeSoul(SOUL_V3)
   const turn3 = await chat.sendAndComplete(textMsg('Post-compaction turn'))
   expect(turn3).toContain(SOUL_V3.trim())
+  await waitForContextReceipt()
   const postCompactionSoulKey = rig!.store.getRecord(SESSION)?.botContextKeys?.soul
   expect(postCompactionSoulKey).toBeDefined()
 

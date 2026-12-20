@@ -242,15 +242,16 @@ export function watchWorkspaceLayoutStore(
   }
 }
 
-export function notifyStreamListeners<T>(
-  listeners: Iterable<(event: T) => void>,
+export function notifyStreamListeners<T, Extra = undefined>(
+  listeners: Iterable<(event: T, extra?: Extra) => void>,
   event: T,
   what: string,
-  logFailure: (what: string, error: unknown) => void
+  logFailure: (what: string, error: unknown) => void,
+  extra?: Extra
 ): void {
   for (const listener of listeners) {
     try {
-      listener(event)
+      listener(event, extra)
     } catch (error) {
       logFailure(what, error)
     }
