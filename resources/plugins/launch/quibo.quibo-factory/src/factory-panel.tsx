@@ -126,7 +126,7 @@ export default function FactoryPanel() {
               <Tab value="costs" label="Costs">
                 {content('costs', more)}
               </Tab>
-              <Tab value="projects" label="Projects">
+              <Tab value="projects" label="Local hubs">
                 {content('projects', more)}
               </Tab>
               <Tab value="panels" label="Panels">

@@ -38,7 +38,7 @@
     "settings": [
       {
         "key": "projects",
-        "title": "Projects",
+        "title": "Local hubs",
         "description": "Folders holding a workspace.json, separated by semicolons. The hub named by FACTORY_HUB or ~/.config/factory/hub is listed too.",
         "type": "string",
         "default": ""

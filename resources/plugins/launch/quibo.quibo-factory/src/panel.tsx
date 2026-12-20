@@ -266,6 +266,9 @@ export default function Panel() {
           <Button onPress={() => void load()}>Refresh</Button>
         </Row>
       </Row>
+      <Text size="xs" muted>
+        Factory tickets from the Quibo engine. External tasks (GitHub, Linear and others) are separate.
+      </Text>
       <OutageBanner />
       {newTicketOpen() ? <NewTicket created={load} /> : null}
       {current === null ? <Text muted>Loading tickets</Text> : null}
