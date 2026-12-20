@@ -32,6 +32,7 @@ const looksSecret = ({ line, after }: BotMemoryLine): boolean =>
 
 type ApplyDeps = {
   mayApply?: () => boolean
+  onWritesBegan?: () => void
   memory: Pick<BotMemoryRecord, 'change'>
   fs: Pick<BotHomeFilesystem, 'readText' | 'writeText' | 'replaceText' | 'makeDirectory'>
   /** Told which lines the status move took, once they are in the journal. */
@@ -154,6 +155,7 @@ async function applyTidyUpPlan(
         if (plan.groups && willMake.removed.some(looksSecret)) {
           throw new TidyUpRefused(TIDY_UP_FAILURES.changed)
         }
+        deps.onWritesBegan?.()
         await writeTidyUpFiles(deps.fs, folder, plan, willMake, today, written, signal)
       },
       signal

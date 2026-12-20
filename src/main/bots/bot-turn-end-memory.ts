@@ -190,10 +190,7 @@ export function endBotTurnMemory(
         // Read through the head: an empty window (a refused send's end names no turn row) must
         // not leave the mark at 0, which would make the next end's window the whole chat.
         const scanned = journal.head ?? items.reduce((max, item) => Math.max(max, item.sequence), 0)
-        const soulText =
-          since !== null
-            ? (writtenHomeFileText(ended, entry.folder, 'SOUL.md')?.text ?? null)
-            : null
+        const soulEdit = since !== null ? writtenHomeFileText(ended, entry.folder, 'SOUL.md') : null
         const memory = fingerprint(tagged.text)
         // Only a file the turn changed has anything to take; an unchanged one is already had.
         const changed =
@@ -257,9 +254,16 @@ export function endBotTurnMemory(
           now.memory === memory &&
           !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
         const ownSoul =
-          uncompacted && now.turnEpoch === endEpoch && soulText !== null && now.soul !== null
-            ? fingerprint(soulText)
+          uncompacted && now.turnEpoch === endEpoch && now.soul !== null && soulEdit?.text != null
+            ? fingerprint(soulEdit.text)
             : null
+        // A partial edit leaves the agent's copy unknown, so the next turn sends the file again.
+        const invalidatedSoul =
+          uncompacted &&
+          now.turnEpoch === endEpoch &&
+          now.soul !== null &&
+          soulEdit !== null &&
+          soulEdit.text === null
         const settledAt =
           now.turnEpoch === endEpoch
             ? turnSettledAt(items, turn, turnId, now.lastTurnCompletedAt)
@@ -267,7 +271,7 @@ export function endBotTurnMemory(
         update(sessionId, {
           scannedThrough: scanned,
           ...(settledAt !== null ? { lastTurnCompletedAt: settledAt, turnActive: false } : {}),
-          ...(ownSoul !== null ? { soul: ownSoul } : {}),
+          ...(ownSoul !== null ? { soul: ownSoul } : invalidatedSoul ? { soul: null } : {}),
           ...(ownMemory
             ? {
                 memory,

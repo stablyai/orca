@@ -30,6 +30,13 @@ const writeSoulBody = (content: string) => ({
   state: 'completed' as const
 })
 
+const editSoulBody = (oldString: string, newString: string) => ({
+  kind: 'tool-call' as const,
+  name: 'Edit',
+  input: { file_path: SOUL, old_string: oldString, new_string: newString },
+  state: 'completed' as const
+})
+
 const entry = (overrides: Partial<BotTurnGiven> = {}): BotTurnGiven => ({
   ...launchedBotTurnGiven({
     botId: 'bot-1',
@@ -152,5 +159,45 @@ it('retains SOUL tracking and settles a queued turn end that became disabled', a
   expect(after.turnActive).toBe(false)
   expect(after.lastTurnCompletedAt).toBe(200)
   expect(after.scannedThrough).toBe(7)
+  expect(files.readText).not.toHaveBeenCalled()
+})
+
+it('invalidates SOUL knowledge after a partial edit while native memory is off', async () => {
+  const given = new Map<string, BotTurnGiven>([
+    ['s1', entry({ nativeMemoryOn: false, scannedThrough: 7 })]
+  ])
+  const update: BotTurnEndMemory['update'] = (sessionId, fields) => {
+    const current = given.get(sessionId)
+    if (current) {
+      given.set(sessionId, { ...current, ...fields })
+    }
+  }
+  const files = fs()
+  const done = endBotTurnMemory(
+    {
+      fs: files,
+      chats: NO_BOT_CHAT_JOURNAL,
+      record,
+      given,
+      update,
+      readTopics: async () => new Map(),
+      compactionGeneration: () => 0
+    },
+    's1',
+    't1',
+    async () => ({
+      items: [
+        row('u1', 1, said('edit soul')),
+        turnRow(100),
+        row('e1', 3, editSoulBody('Be brief.', 'Agent partial'))
+      ],
+      openerIds: new Map()
+    })
+  )
+  await done
+  const after = given.get('s1')!
+  expect(after.soul).toBeNull()
+  expect(after.turnActive).toBe(false)
+  expect(after.lastTurnCompletedAt).toBe(100)
   expect(files.readText).not.toHaveBeenCalled()
 })

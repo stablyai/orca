@@ -42,6 +42,7 @@ export function tidyUpCurrentBot(
 export async function applyTidyUpReply(
   deps: Pick<BotTidyUpRunnerDeps, 'power' | 'memory' | 'fs' | 'salvage'> & {
     mayApply: () => boolean
+    onWritesBegan?: () => void
   },
   apply: ReturnType<typeof tidyUpFormat>['apply'],
   run: { botId: string; folder: string; reply: string }

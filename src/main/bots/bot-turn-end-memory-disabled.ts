@@ -30,20 +30,20 @@ export async function settleDisabledBotTurnEnd(input: {
     input.turnId,
     now.lastTurnCompletedAt
   )
-  const soul =
-    soulEdit?.text != null &&
-    input.compactionGeneration(input.sessionId) === input.compactionGen &&
-    now.soul !== null
-      ? fingerprint(soulEdit.text)
-      : null
-  if (settledAt === null && soul === null) {
+  const uncompacted = input.compactionGeneration(input.sessionId) === input.compactionGen
+  const knownSoul =
+    uncompacted && now.soul !== null && soulEdit?.text != null ? fingerprint(soulEdit.text) : null
+  const invalidatedSoul =
+    uncompacted && now.soul !== null && soulEdit !== null && soulEdit.text === null
+  const soul = knownSoul ?? (invalidatedSoul ? null : undefined)
+  if (settledAt === null && soul === undefined) {
     return
   }
   input.update(input.sessionId, {
     ...(settledAt !== null ? { lastTurnCompletedAt: settledAt, turnActive: false } : {}),
-    ...(soul !== null ? { soul } : {})
+    ...(soul !== undefined ? { soul } : {})
   })
-  if (soul !== null) {
+  if (soul !== null && soul !== undefined) {
     input.recordBotContextKeys?.({ soul })
   }
 }

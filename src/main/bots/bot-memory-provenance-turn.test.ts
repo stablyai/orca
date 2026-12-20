@@ -73,6 +73,23 @@ describe('where memories came from', () => {
     expect(await chat.started()).toContain('Owner saved.')
   })
 
+  it('sends a restored SOUL.md after a partial agent edit invalidates the known copy', async () => {
+    const { conversation, writeSoul } = bot('')
+    const chat = conversation('s1')
+    await chat.started()
+    await chat.ended(said('warm up'))
+    await chat.started()
+    writeSoul('Agent partial')
+    await chat.ended(said('edit soul'), {
+      kind: 'tool-call',
+      name: 'Edit',
+      input: { file_path: SOUL, old_string: 'Be brief.', new_string: 'Agent partial' },
+      state: 'completed'
+    })
+    writeSoul('Be brief.')
+    expect(await chat.started()).toContain('Be brief.')
+  })
+
   it('does not record SOUL.md from a disabled turn end that a compaction overtook', async () => {
     let on = true
     const { conversation, writeSoul } = bot('', undefined, () => on)

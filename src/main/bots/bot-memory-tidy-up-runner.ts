@@ -131,11 +131,8 @@ export class BotTidyUpRunner {
     const state = tidyUpState(this.deps.store.get(bot.id))
     // A run being admitted is in the state already; its own slot is judged without it.
     const before = sessionId ? withoutBackgroundRun(state, sessionId) : state
-    return (
-      (sessionId !== undefined || !this.slots.holds(bot.id)) &&
-      tidyUpOwed(bot, before, now) &&
-      this.idle(bot)
-    )
+    const noConflict = sessionId !== undefined || !this.slots.holds(bot.id)
+    return noConflict && tidyUpOwed(bot, before, now) && this.idle(bot)
   }
 
   /** A run recorded without an end that this process never started was cut off by a restart. */
@@ -177,6 +174,7 @@ export class BotTidyUpRunner {
     /** Its chats are read up to here, so a wait for a slot never skips chats spoken during it. */
     let readAt = startedAt
     let chatCount = 0
+    let writesBegan = false
     let releaseSlot: (() => void) | undefined
     let reads: TidyUpReads | undefined
     let applying: Applying | undefined
@@ -283,7 +281,8 @@ export class BotTidyUpRunner {
         ended = reply
       } else {
         const draft = { botId: bot.id, folder, reply: reply.text }
-        const deps = { ...this.deps, mayApply }
+        const onWritesBegan = (): void => void (writesBegan = true)
+        const deps = { ...this.deps, mayApply, onWritesBegan }
         const { outcome, pending } = await applyTidyUpReply(deps, format.apply, draft)
         applying = pending
         ended = applyOutcome(outcome, readAt)
@@ -308,7 +307,7 @@ export class BotTidyUpRunner {
       releaseSlot?.()
       gate.finish()
       start?.dispose()
-      const deferred = gate.deferred() || (!applied && !applying && !mayApply())
+      const deferred = gate.deferred() || (!applied && !applying && !writesBegan && !mayApply())
       // Slept during a run that then failed, however it failed: missed, its chats kept to retry.
       ended = !deferred && 'error' in ended && watch?.slept() ? TIDY_UP_ASLEEP : ended
       watch?.end()

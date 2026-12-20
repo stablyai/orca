@@ -688,14 +688,14 @@ it('keeps first-run rules for the owner when kickoff is refused and an automatio
   expect(ownerTurn).toContain('## First run')
 })
 
-it('does not resend partial Claude Edit or Codex diff SOUL.md self-edits, while still detecting external edits and reverts', async () => {
+it('resends SOUL.md after partial Claude Edit or Codex diff self-edits, including a revert, and still detects external edits', async () => {
   const SOUL_V3 = '# Pip\n\nAdd rollback links to deploy summaries.\n'
   const SOUL_OUTSIDE = '# Pip\n\nPost updates in #release-status.\n'
   const chat = await setupWiredBotChat()
   await chat.sendAndComplete(textMsg('Warm up'))
   await chat.settleTurnEnd(1)
 
-  // Claude partial Edit on SOUL.md: not resent next turn or after restart.
+  // A partial Edit leaves the agent's copy unknown, so restoring SOUL_V1 still resends.
   await chat.sendAndComplete(textMsg('Refine soul with Edit'), {
     duringTurn: async (turnId) => {
       await chat.writeSoul(SOUL_V2)
@@ -716,25 +716,13 @@ it('does not resend partial Claude Edit or Codex diff SOUL.md self-edits, while 
     }
   })
   await chat.settleTurnEnd(2)
-  expect(await chat.sendAndComplete(textMsg('After Claude Edit'))).toBe('After Claude Edit')
-  const historyAfterEdit = await rig!.host.history({ sessionId: SESSION, direction: 'tail' })
-  expect(historyAfterEdit.ok).toBe(true)
-  if (historyAfterEdit.ok) {
-    expect(
-      historyAfterEdit.page.items.some(
-        ({ body }) => body.kind === 'status' && JSON.stringify(body).includes('soul')
-      )
-    ).toBe(false)
-  }
-
-  // External revert back to SOUL_V1 after partial self-edit is detected.
   await chat.writeSoul(SOUL_V1)
-  const afterRevert = await chat.sendAndComplete(textMsg('After revert'))
-  expect(afterRevert).toContain('Your SOUL.md was updated')
-  expect(afterRevert).toContain(SOUL_V1.trim())
-  await chat.settleTurnEnd(4)
+  const afterEdit = await chat.sendAndComplete(textMsg('After Claude Edit'))
+  expect(afterEdit).toContain('Your SOUL.md was updated')
+  expect(afterEdit).toContain(SOUL_V1.trim())
+  await chat.settleTurnEnd(3)
 
-  // Codex patch diff row on SOUL.md: not resent next turn, and external edit afterward still resends.
+  // Codex patch diff on SOUL.md invalidates the known copy as well.
   await chat.sendAndComplete(textMsg('Refine soul with Codex patch'), {
     duringTurn: async (turnId) => {
       await chat.writeSoul(SOUL_V3)
@@ -761,12 +749,16 @@ it('does not resend partial Claude Edit or Codex diff SOUL.md self-edits, while 
       )
     }
   })
+  await chat.settleTurnEnd(4)
+  await chat.writeSoul(SOUL_V1)
+  const afterPatch = await chat.sendAndComplete(textMsg('After Codex patch'))
+  expect(afterPatch).toContain('Your SOUL.md was updated')
+  expect(afterPatch).toContain(SOUL_V1.trim())
   await chat.settleTurnEnd(5)
-  expect(await chat.sendAndComplete(textMsg('After Codex patch'))).toBe('After Codex patch')
-  await chat.settleTurnEnd(6)
 
   await chat.writeSoul(SOUL_OUTSIDE)
   const afterOutside = await chat.sendAndComplete(textMsg('After outside edit'))
   expect(afterOutside).toContain('Your SOUL.md was updated')
   expect(afterOutside).toContain(SOUL_OUTSIDE.trim())
+  await chat.settleTurnEnd(6)
 })

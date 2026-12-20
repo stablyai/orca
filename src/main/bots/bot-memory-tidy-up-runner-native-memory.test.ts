@@ -4,13 +4,22 @@ import { LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
-import { tidyUpState } from './bot-memory-tidy-up'
+import { TIDY_UP_FAILURES, tidyUpState } from './bot-memory-tidy-up'
 import type { BotTurnEnd } from './bot-run-turn-watch'
 import { EMPTY_BOT_LOOK, type BotLookState } from './bot-look-around-state'
 import type { TidyUpFiles } from './bot-memory-ops-pilot'
 
 const NIGHT = new Date(2026, 10, 29, 6, 30).getTime()
 const VALID_DRAFT_REPLY = 'BEGIN MEMORY.md\n- 2026-11-29 remember this\nEND MEMORY.md'
+const TOPIC_DRAFT_REPLY = [
+  'BEGIN memory/topic.md',
+  '# Topic',
+  '- 2026-11-29 file this',
+  'END memory/topic.md',
+  'BEGIN MEMORY.md',
+  '- 2026-11-29 keep this',
+  'END MEMORY.md'
+].join('\n')
 
 const unused = async (): Promise<never> => {
   throw new Error('not used here')
@@ -192,6 +201,60 @@ it('keeps a timed-out apply awaiting reconciliation when native memory turns off
     expect(after.runs.at(-1)?.error).toBeUndefined()
     expect(after.last?.learned).toHaveLength(1)
     expect(notes).toEqual([1])
+    expect(runner.slots.holds('bot-0')).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('records a failed apply after a topic write when native memory turns off mid-apply', async () => {
+  vi.useFakeTimers()
+  try {
+    const { bots, states, ends, deps } = rig(1)
+    const priorRuns = Array.from({ length: LOOK_FAILURES_TO_TURN_OFF - 1 }, (_, i) => ({
+      sessionId: `prior-${i}`,
+      startedAt: NIGHT - (i + 2) * 86_400_000,
+      endedAt: NIGHT - (i + 2) * 86_400_000 + 1000,
+      error: 'failed'
+    }))
+    states.set('bot-0', { ...EMPTY_BOT_LOOK, tidyUp: { runs: priorRuns } })
+    const memoryPath = '/homes/bot-0/MEMORY.md'
+    const topicPath = '/homes/bot-0/memory/topic.md'
+    const memoryText = new Map<string, string>([
+      [memoryPath, '- 2026-11-29 keep this\n- 2026-11-29 file this\n']
+    ])
+    const fs: TidyUpFiles = {
+      readText: async (path) => memoryText.get(path) ?? null,
+      statFile: async () => null,
+      writeText: async (path, text) => {
+        memoryText.set(path, text)
+        if (path === topicPath) {
+          bots[0]!.nativeMemory = { on: false }
+        }
+        return true
+      },
+      replaceText: async () => false,
+      makeDirectory: async () => {}
+    }
+    deps.fs = fs
+    deps.memory = createBotMemoryRecord(fs)
+    let sessionId = ''
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => {
+      sessionId = input.sessionId!
+      return start(bot, input)
+    }
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    ends.get(sessionId)?.({ outcome: 'success', message: TOPIC_DRAFT_REPLY })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(memoryText.has(topicPath)).toBe(true)
+    const after = tidyUpState(states.get('bot-0') ?? {})
+    expect(after.runs.at(-1)?.error).toBe(TIDY_UP_FAILURES.notApplied)
+    expect(after.through).toBeUndefined()
     expect(runner.slots.holds('bot-0')).toBe(false)
     expect(vi.getTimerCount()).toBe(0)
   } finally {
