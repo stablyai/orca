@@ -8,6 +8,11 @@ import { showsFloatingRightSidebarToggle } from '@/components/right-sidebar/visi
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 import Sidebar from '../components/sidebar/index'
+import { ContextSidebar } from '../components/quibo-sidebars/ContextSidebar'
+import {
+  contextSidebarKindForView,
+  moreEntryIdForView
+} from '../components/quibo-sidebars/context-sidebar-model'
 import { AppRail } from '../components/app-rail/AppRail'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/trigger/FloatingTerminalToggleButton'
@@ -167,6 +172,7 @@ export function AppWorkspaceShell(props: {
   const shouldMountRightSidebar =
     layout.showRightSidebarControls && (layout.rightSidebarOpen || hasOpenedRightSidebar)
 
+  const contextKind = contextSidebarKindForView(layout.activeView)
   return (
     // Avoid active-worktree reset keys that remount whole surfaces during wake.
     <RecoverableRenderErrorBoundary
@@ -223,6 +229,14 @@ export function AppWorkspaceShell(props: {
                 />
               }
               list={<WorktreeSidebar layout={layout} scrollRefs={sidebarScrollRefs} />}
+              context={
+                contextKind ? (
+                  <ContextSidebar
+                    kind={contextKind}
+                    activeMoreId={moreEntryIdForView(layout.activeView)}
+                  />
+                ) : null
+              }
             />
             <div
               className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"

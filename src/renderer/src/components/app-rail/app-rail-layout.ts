@@ -1,6 +1,10 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
+import {
+  CONTEXT_SIDEBAR_WIDTH,
+  contextSidebarKindForView
+} from '../quibo-sidebars/context-sidebar-model'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 import type { AppRailIntroStage } from '@/store/slices/ui/ui-slice-contract-contextual'
 
@@ -76,5 +80,10 @@ export function selectLeftColumnWidth(
   state: AppRailPageState & Pick<UISlice, 'sidebarOpen' | 'sidebarWidth'>
 ): number {
   const listShown = showsWorkspaceSidebarForView(state.activeView) && selectWorkspaceListOpen(state)
-  return selectAppRailWidth(state) + (listShown ? state.sidebarWidth : 0)
+  const contextShown = selectAppRailVisible(state) && contextSidebarKindForView(state.activeView)
+  return (
+    selectAppRailWidth(state) +
+    (listShown ? state.sidebarWidth : 0) +
+    (contextShown ? CONTEXT_SIDEBAR_WIDTH : 0)
+  )
 }

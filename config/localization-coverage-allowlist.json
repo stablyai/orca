@@ -468,5 +468,187 @@
     "dynamic": false,
     "count": 1,
     "reason": "Shape of a Telegram bot token, not prose."
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/ContextSidebar.tsx",
+    "kind": "jsx-text",
+    "text": "None yet",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/ContextSidebar.tsx",
+    "kind": "jsx-text",
+    "text": "Sources",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/ContextSidebar.tsx",
+    "kind": "jsx-text",
+    "text": "More",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "Notion",
+    "dynamic": false,
+    "count": 3
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "GitHub",
+    "dynamic": false,
+    "count": 3
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "Slack",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:title",
+    "text": "Saved views",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "Needs you",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "In flight",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "Shipped this week",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:title",
+    "text": "Source",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "All sources",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "Jira",
+    "dynamic": false,
+    "count": 2
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "Linear",
+    "dynamic": false,
+    "count": 2
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:title",
+    "text": "Repo",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "All repos",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:title",
+    "text": "Workflows",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "Triage",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "Build and review",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:title",
+    "text": "Schedule",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:title",
+    "text": "Event",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:title",
+    "text": "Webhook",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "Artifacts",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "Skills",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "Plugins",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
+    "text": "Mobile",
+    "dynamic": false,
+    "count": 1
   }
 ]
