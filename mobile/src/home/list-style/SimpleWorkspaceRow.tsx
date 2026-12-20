@@ -15,7 +15,9 @@ import { PrStateIcon } from '../../source-control/review/status/PrStateIcon'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { agentDotState, formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
+import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
+import { agentListTitle } from '../../agents/agent-list-row-text'
+import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import { WorktreeUnsavedName } from '../../worktree/row-presentation/WorktreeUnsavedName'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
@@ -27,7 +29,6 @@ import type {
 } from '../../worktree/workspace-list/workspace-list-types'
 import { workspaceActivityAt } from './simple-workspace-fold'
 
-const LIVE_AGENT_STATES = new Set(['working', 'monitoring', 'blocked', 'waiting', 'permission'])
 const MAX_FACES = 3
 // One lineage step puts a child's state under its parent's name; deeper steps stop growing.
 export const LINEAGE_STEP = LIST_LEADING_SLOT + spacing.md
@@ -68,17 +69,31 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const sleeping = status !== null && !isWorktreeActive(item)
   const name = item.displayName || item.repo
   const prState = item.linkedPR?.state ?? ''
-  const liveAgents = (item.agents ?? []).flatMap((agent) =>
-    agent.agentType && LIVE_AGENT_STATES.has(agentDotState(agent, now))
-      ? [{ paneKey: agent.paneKey, agentType: agent.agentType }]
-      : []
-  )
+  // Newest first: the right side shows each kind of agent once, the second line names the latest chat.
+  const agents = [...(item.agents ?? [])].sort((a, b) => b.updatedAt - a.updatedAt)
+  const agentKinds = [
+    ...new Map(
+      agents.flatMap((agent) =>
+        agent.agentType
+          ? [[agent.agentType, { paneKey: agent.paneKey, agentType: agent.agentType }]]
+          : []
+      )
+    ).values()
+  ]
+  const latest = agents[0]
+  const latestTitle = latest ? agentListTitle(latest) : null
+  const session =
+    latestTitle &&
+    latestTitle !== name &&
+    latestTitle !== formatAgentTypeLabel(latest?.agentType ?? null)
+      ? latestTitle
+      : null
   const failed = status === 'failed'
   const at = workspaceActivityAt(item)
   const when = at === null ? null : formatTimeAgo(at, now, t)
   // A row on another host names it, unless that is the computer already named.
   const host = view.hostContextLabel === props.computer ? null : view.hostContextLabel
-  const where = [props.computer, host, when].filter(Boolean).join(' · ')
+  const where = [session, props.computer, host, when].filter(Boolean).join(' · ')
   const depth = Math.min(Math.max(0, view.lineageDepth ?? 0), MAX_LINEAGE_STEPS)
   const childCount = view.lineageChildCount ?? 0
   const childLabel =
@@ -117,36 +132,35 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   return (
     <SwipeRowActions
       enabled={!props.isReadOnly && swipe !== undefined}
-      leading={
-        swipe
-          ? {
-              label: item.unread
-                ? t('agents.swipe.read', 'Read')
-                : t('agents.swipe.unread', 'Unread'),
-              accessibilityLabel: item.unread
-                ? t('hostScreen.hostScreenOverlays.markRead', 'Mark as read')
-                : t('hostScreen.hostScreenOverlays.markUnread', 'Mark as unread'),
-              icon: item.unread ? Eye : EyeOff,
-              background: colors.accentBlue,
-              foreground: colors.onAccent,
-              onPress: () => swipe.onToggleRead(item)
-            }
-          : undefined
-      }
+      // Both on the trailing side: a swipe right from the left edge is the system's Back.
       trailing={
         swipe
-          ? {
-              label: swipe.pinned
-                ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
-                : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
-              accessibilityLabel: swipe.pinned
-                ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
-                : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
-              icon: swipe.pinned ? PinOff : Pin,
-              background: colors.textMuted,
-              foreground: colors.onAccent,
-              onPress: () => swipe.onTogglePin(item)
-            }
+          ? [
+              {
+                label: item.unread
+                  ? t('agents.swipe.read', 'Read')
+                  : t('agents.swipe.unread', 'Unread'),
+                accessibilityLabel: item.unread
+                  ? t('hostScreen.hostScreenOverlays.markRead', 'Mark as read')
+                  : t('hostScreen.hostScreenOverlays.markUnread', 'Mark as unread'),
+                icon: item.unread ? Eye : EyeOff,
+                background: colors.accentBlue,
+                foreground: colors.onAccent,
+                onPress: () => swipe.onToggleRead(item)
+              },
+              {
+                label: swipe.pinned
+                  ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
+                  : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
+                accessibilityLabel: swipe.pinned
+                  ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
+                  : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
+                icon: swipe.pinned ? PinOff : Pin,
+                background: colors.textMuted,
+                foreground: colors.onAccent,
+                onPress: () => swipe.onTogglePin(item)
+              }
+            ]
           : undefined
       }
     >
@@ -180,14 +194,19 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   {name}
                 </Text>
                 {item.linkedPR ? (
-                  <PrStateIcon state={prState} size={14} color={prStateColor(prState, colors)} />
+                  <View style={styles.pr}>
+                    <PrStateIcon state={prState} size={14} color={prStateColor(prState, colors)} />
+                    <Text style={[styles.prNumber, { color: prStateColor(prState, colors) }]}>
+                      #{item.linkedPR.number}
+                    </Text>
+                  </View>
                 ) : null}
                 <View style={styles.spacer} />
                 {failed ? (
                   <FailedLabel />
-                ) : liveAgents.length > 0 ? (
+                ) : agentKinds.length > 0 ? (
                   <View style={styles.faces}>
-                    {liveAgents.slice(0, MAX_FACES).map((agent, index) => (
+                    {agentKinds.slice(0, MAX_FACES).map((agent, index) => (
                       <View
                         key={agent.paneKey}
                         style={[
@@ -199,8 +218,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                         <MobileAgentIcon agentId={agent.agentType} size={16} />
                       </View>
                     ))}
-                    {liveAgents.length > MAX_FACES ? (
-                      <Text style={styles.more}>+{liveAgents.length - MAX_FACES}</Text>
+                    {agentKinds.length > MAX_FACES ? (
+                      <Text style={styles.more}>+{agentKinds.length - MAX_FACES}</Text>
                     ) : null}
                   </View>
                 ) : null}
@@ -325,6 +344,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   faceStacked: { marginLeft: -4 },
   more: { ...type.meta, marginLeft: 4, color: colors.textMuted },
+  pr: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 },
+  prNumber: { ...type.meta, fontWeight: '500' },
   where: { ...type.rowSubtitle, color: colors.textMuted },
   children: {
     flexDirection: 'row',

@@ -1,4 +1,6 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CONTENT_RESIZE_MS } from '../../components/motion/sheet-motion-values'
+import type { FoldPhase } from '../../host-screen/workspace-list/host-list-fold'
 import { useSharedNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
@@ -15,19 +17,36 @@ export function useInactiveFolds(sections: readonly Section[], enabled: boolean)
   // Folding only needs the minute; each row ticks its own age.
   const now = useSharedNow(60_000)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set())
-  const toggle = useCallback((key: string) => {
-    setUnfolded((previous) => {
-      const next = new Set(previous)
-      if (!next.delete(key)) {
+  // A section just opened: its older rows ease in at the end of the project.
+  const [opening, setOpening] = useState<string | null>(null)
+  const toggle = useCallback(
+    (key: string) => {
+      const next = new Set(unfolded)
+      const opens = !next.delete(key)
+      if (opens) {
         next.add(key)
       }
-      return next
-    })
-  }, [])
-  const { folded, counts } = useMemo((): { folded: Section[]; counts: Map<string, number> } => {
+      setUnfolded(next)
+      setOpening(opens ? key : null)
+    },
+    [unfolded]
+  )
+  useEffect(() => {
+    if (opening === null) {
+      return
+    }
+    const timer = setTimeout(() => setOpening(null), CONTENT_RESIZE_MS)
+    return () => clearTimeout(timer)
+  }, [opening])
+  const { folded, counts, shownCounts } = useMemo((): {
+    folded: Section[]
+    counts: Map<string, number>
+    shownCounts: Map<string, number>
+  } => {
     const counts = new Map<string, number>()
+    const shownCounts = new Map<string, number>()
     if (!enabled) {
-      return { folded: [...sections], counts }
+      return { folded: [...sections], counts, shownCounts }
     }
     const folded = sections.map((section) => {
       const { shown, folded: hidden } = splitInactiveWorkspaces(section.data, now)
@@ -35,9 +54,11 @@ export function useInactiveFolds(sections: readonly Section[], enabled: boolean)
         return section
       }
       counts.set(section.key, hidden.length)
-      return unfolded.has(section.key) ? section : { ...section, data: shown }
+      shownCounts.set(section.key, shown.length)
+      // Opened rows go after the rest, where the eye already is, not back in their sorted places.
+      return { ...section, data: unfolded.has(section.key) ? [...shown, ...hidden] : shown }
     })
-    return { folded, counts }
+    return { folded, counts, shownCounts }
   }, [enabled, sections, now, unfolded])
   const renderFooter = useCallback(
     (section: Section) => {
@@ -53,7 +74,14 @@ export function useInactiveFolds(sections: readonly Section[], enabled: boolean)
     },
     [counts, unfolded, t, toggle]
   )
-  return { sections: folded, renderFooter }
+  const phaseOf = useCallback(
+    (section: Section, index: number): FoldPhase =>
+      opening === section.key && index >= (shownCounts.get(section.key) ?? Infinity)
+        ? 'unfolding'
+        : 'shown',
+    [opening, shownCounts]
+  )
+  return { sections: folded, renderFooter, phaseOf }
 }
 
 /** Children that need the user, by their parent: what a collapsed children line calls out. */
@@ -71,4 +99,17 @@ export function useChildrenNeedingYou(
     }
     return counts
   }, [rows, parentKeyOf])
+}
+
+type PhaseOf = (section: Section, index: number) => FoldPhase
+
+/** A row's motion: the first fold that moves it, else the second. */
+export function useCombinedFoldPhase(first: PhaseOf, second: PhaseOf): PhaseOf {
+  return useCallback(
+    (section: Section, index: number) => {
+      const phase = first(section, index)
+      return phase === 'shown' ? second(section, index) : phase
+    },
+    [first, second]
+  )
 }

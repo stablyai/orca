@@ -43,6 +43,7 @@ import { SimpleWorkspaceRow } from '../../home/list-style/SimpleWorkspaceRow'
 import { isLastLineageChild } from '../../home/list-style/simple-workspace-fold'
 import {
   useChildrenNeedingYou,
+  useCombinedFoldPhase,
   useInactiveFolds
 } from '../../home/list-style/use-simple-workspace-parts'
 import { useLineageFolds } from '../../home/list-style/use-lineage-folds'
@@ -126,6 +127,8 @@ export function HostWorkspaceList({
     keyOf: rowKeyOf,
     reduced
   })
+  const { phaseOf: lineagePhaseOf, toggle: toggleLineage } = lineage
+  const simplePhase = useCombinedFoldPhase(lineagePhaseOf, inactive.phaseOf)
   const { setActionTarget } = state
   const { openWorktreeSession, setWorktreeUnread, togglePin } = actions
   const canCreate = connState === 'connected' && !isReadOnly
@@ -209,7 +212,7 @@ export function HostWorkspaceList({
         <View style={offline && rowStyles.worktreeRowDimmed}>
           {bots.groupRow(item, view, isReadOnly) ??
             (simple && !view.botFacts && !view.botChatLine && !view.botWorkspace ? (
-              <FoldRow phase={lineage.phaseOf(section, index)} reduced={reduced}>
+              <FoldRow phase={simplePhase(section, index)} reduced={reduced}>
                 <SimpleWorkspaceRow
                   item={item}
                   view={view}
@@ -222,7 +225,7 @@ export function HostWorkspaceList({
                   unsavedName={unsavedRename(renameDrafts, hostId, item)}
                   onPress={openWorktreeSession}
                   onLongPress={item.botHome === true ? undefined : setActionTarget}
-                  onToggleLineage={isSearching ? undefined : lineage.toggle}
+                  onToggleLineage={isSearching ? undefined : toggleLineage}
                   swipe={
                     swipeable(item, view)
                       ? {
@@ -297,7 +300,8 @@ export function HostWorkspaceList({
       offline,
       simple,
       childrenNeedingYou,
-      lineage
+      simplePhase,
+      toggleLineage
     ]
   )
 

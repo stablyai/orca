@@ -15,7 +15,11 @@ import { SimpleSectionBlock } from './SimpleSectionHeading'
 import { SimpleWorkspaceRow } from './SimpleWorkspaceRow'
 import { isLastLineageChild } from './simple-workspace-fold'
 import { useLineageFolds } from './use-lineage-folds'
-import { useChildrenNeedingYou, useInactiveFolds } from './use-simple-workspace-parts'
+import {
+  useChildrenNeedingYou,
+  useCombinedFoldPhase,
+  useInactiveFolds
+} from './use-simple-workspace-parts'
 
 const childKey = (computer: string | undefined, worktreeId: string) =>
   `${computer ?? ''}\u0000${worktreeId}`
@@ -88,7 +92,8 @@ export function useSimpleWorkspaceList(props: {
   )
 
   const { computerTitle, onOpen, renderBotItem } = props
-  const { phaseOf, toggle: toggleLineage } = lineage
+  const { toggle: toggleLineage } = lineage
+  const phaseFor = useCombinedFoldPhase(lineage.phaseOf, folds.phaseOf)
   const renderItem = useCallback(
     (info: { item: WorkspaceListItem; index: number; section: Section }) => {
       const { row, view } = info.item
@@ -96,7 +101,7 @@ export function useSimpleWorkspaceList(props: {
         return renderBotItem(info)
       }
       return (
-        <FoldRow phase={phaseOf(info.section, info.index)} reduced={reduced}>
+        <FoldRow phase={phaseFor(info.section, info.index)} reduced={reduced}>
           <SimpleWorkspaceRow
             item={row}
             view={view}
@@ -120,7 +125,7 @@ export function useSimpleWorkspaceList(props: {
       onOpen,
       searching,
       toggleLineage,
-      phaseOf,
+      phaseFor,
       reduced
     ]
   )
