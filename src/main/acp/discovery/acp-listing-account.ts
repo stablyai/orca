@@ -3,9 +3,18 @@ import type { AgentModelCatalogLookup } from '../../native-chat/agent-model-cata
 import type { StructuredAgentResolutionOperation } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type { AcpLaunchInvocation, AcpLaunchInvocationDeps } from '../launch/acp-launch-invocation'
+import {
+  readAcpCommandModels,
+  type AcpModelConfigInput,
+  type AcpSessionModelDiscovery
+} from './acp-model-discovery-policy'
+import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { runAgentModelCatalogListing } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { resolveAcpLaunchInvocation } from '../launch/acp-structured-launch-resolution'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { enterAcpListingGate } from './acp-listing-launch-gate'
+import { acpRunFolder } from '../launch/acp-private-temp'
+import { join } from 'node:path'
 import { AcpListingRefused } from './acp-listing-refused'
 
 export { AcpListingRefused }
@@ -61,6 +70,63 @@ export async function prepareAcpListingAccount(
       console.warn('[acp-listing] account files not prepared for a model listing:', error)
     })
   assertCurrent()
+}
+
+/** Lists extra models in a disposable folder and private home, as the session's chat does. */
+export async function readAcpSessionCommandListing(options: {
+  listing: AcpSessionModelDiscovery
+  resolved: Pick<
+    AcpLaunchInvocation,
+    'spec' | 'command' | 'prefixArgs' | 'env' | 'envToDelete' | 'antigravityChatAuth'
+  >
+  deps: {
+    runListing?: typeof runAgentModelCatalogListing
+    dataDirectory: string
+  }
+  cwd: string
+  signal?: AbortSignal
+  configInput: AcpModelConfigInput
+  models: readonly AgentSessionModelOption[]
+}): Promise<AgentSessionModelOption[]> {
+  const { listing } = options
+  const commandListing = listing.commandListing
+  if (!commandListing) {
+    return [...options.models]
+  }
+  const prepare = async () => {
+    if (!listing.argsInSessionFolder && !listing.inPrivateFolder) {
+      return { args: commandListing.args }
+    }
+    const folder = await (listing.createSessionFolder?.(options.deps.dataDirectory) ??
+      acpRunFolder(
+        join(options.deps.dataDirectory, 'acp-listing-sessions', options.resolved.spec.agent)
+      ))
+    try {
+      const args = listing.argsInSessionFolder
+        ? await listing.argsInSessionFolder(
+            folder.path,
+            [...commandListing.args],
+            options.resolved.env,
+            options.resolved
+          )
+        : commandListing.args
+      return { args, cwd: folder.path, cleanup: folder.remove }
+    } catch (error) {
+      await folder.remove()
+      throw error
+    }
+  }
+  return readAcpCommandModels({
+    listing: commandListing,
+    resolved: options.resolved,
+    runListing: options.deps.runListing,
+    cwd: options.cwd,
+    signal: options.signal,
+    configInput: options.configInput,
+    optional: true,
+    models: options.models,
+    prepare
+  })
 }
 
 export type AcpListingAccountLaunch = {

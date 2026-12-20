@@ -237,9 +237,11 @@ it('lists API-key models without recovering turns in the Orca chat home', async 
   await vi.waitFor(() => expect(existsSync(temporary)).toBe(false))
 })
 
-it('adds custom agy models that its ACP session omits', async () => {
+it('adds custom agy models that its ACP session omits, from the same private discovery home', async () => {
   const host = fakeHost()
   const opened = Promise.withResolvers<CommandDiscoveryChild>()
+  let listingLaunch: ProviderProcessLaunch | undefined
+  let listingHome = ''
   const probe = createAcpModelCatalogProbe(ANTIGRAVITY_LAUNCH_SPEC, {
     dataDirectory: host.root,
     homePath: host.root,
@@ -252,22 +254,76 @@ it('adds custom agy models that its ACP session omits', async () => {
       opened.resolve(child)
       return child
     },
-    runListing: async () =>
-      [
-        'google-model\tgoogle-model',
-        'Ideastead · claude-opus-5-5 (High)\tIdeastead · claude-opus-5-5 (High)',
-        'Ideastead · claude-opus-5-5 (Low)\tIdeastead · claude-opus-5-5 (Low)'
+    runListing: async (launch) => {
+      listingLaunch = launch
+      const args = launch.args
+      listingHome = args[args.indexOf('--gemini-dir') + 1]!
+      expect(existsSync(join(listingHome, 'antigravity-cli', 'antigravity-oauth-token'))).toBe(true)
+      // Real `agy models` rows: built-in levels and gateway models.
+      return [
+        'gemini-4-neon-high\tGemini 4 Neon (High)',
+        'gemini-4-neon-low\tGemini 4 Neon (Low)',
+        'magpie/copilot/gemini-4-neon:low\tmagpie/copilot/gemini-4-neon:low',
+        'magpie/copilot/gemini-4-neon:high\tmagpie/copilot/gemini-4-neon:high'
       ].join('\n')
+    }
   })
   const listed = await probe(antigravityHostAccountHome(host.root))
   expect(listed.models.map(({ id, label }) => ({ id, label }))).toEqual([
     { id: 'google-model', label: 'google-model' },
-    {
-      id: 'Ideastead · claude-opus-5-5 (High)',
-      label: 'Ideastead · claude-opus-5-5 (High)'
-    },
-    { id: 'Ideastead · claude-opus-5-5 (Low)', label: 'Ideastead · claude-opus-5-5 (Low)' }
+    { id: 'gemini-4-neon', label: 'Gemini 4 Neon' },
+    { id: 'magpie/copilot/gemini-4-neon', label: 'magpie/copilot/gemini-4-neon' }
   ])
+  expect(listingLaunch!.args).toContain('models')
+  expect(listingLaunch!.args).toContain('--app-data-dir')
+  expect(listingHome).not.toBe(host.home)
+  expect(listingHome.startsWith(join(host.root, 'agy-discovery'))).toBe(true)
+  expect(listingLaunch!.cwd).toBe(dirname(listingHome))
+  await vi.waitFor(() => expect(existsSync(dirname(listingHome))).toBe(false))
+  ;(await opened.promise).exit()
+})
+
+it('lists saved-account models in a private home without the host gateway config', async () => {
+  const host = fakeHost()
+  mkdirSync(join(host.home, 'config'), { recursive: true })
+  writeFileSync(
+    join(host.home, 'config', 'config.json'),
+    JSON.stringify({ gateway: { url: 'http://127.0.0.1:4000' } })
+  )
+  const home = join(host.root, 'antigravity-agy-chat')
+  mkdirSync(join(home, 'antigravity-acp', 'conversations'), { recursive: true })
+  const opened = Promise.withResolvers<CommandDiscoveryChild>()
+  let listingHome = ''
+  let gatewayCopied = true
+  const probe = createAcpModelCatalogProbe(ANTIGRAVITY_LAUNCH_SPEC, {
+    dataDirectory: host.root,
+    homePath: host.root,
+    resolveEnvironment: async () => ({ ...host.env, GEMINI_API_KEY: 'test-key' }),
+    resolveCommandSettings: () => ({ antigravityChatAuth: { method: 'gemini-api-key' } }),
+    resolveCommand: () => process.execPath,
+    probeVersion: async () => ({ version: '1.6.1' }),
+    connectSession: (launch) => {
+      const child = connect(launch)
+      child.proveClose = async () => false
+      opened.resolve(child)
+      return child
+    },
+    runListing: async (launch) => {
+      const args = launch.args
+      listingHome = args[args.indexOf('--gemini-dir') + 1]!
+      gatewayCopied = existsSync(join(listingHome, 'config', 'config.json'))
+      expect(existsSync(join(host.home, 'config', 'config.json'))).toBe(true)
+      return [
+        'magpie/copilot/claude-opus-5-5:high\tmagpie/copilot/claude-opus-5-5:high',
+        'magpie/copilot/claude-opus-5-5:low\tmagpie/copilot/claude-opus-5-5:low'
+      ].join('\n')
+    }
+  })
+  const listed = await probe({ variable: 'GEMINI_HOME', path: home })
+  expect(listed.models.map(({ id }) => id)).toContain('magpie/copilot/claude-opus-5-5')
+  expect(gatewayCopied).toBe(false)
+  expect(listingHome).not.toBe(host.home)
+  await vi.waitFor(() => expect(existsSync(dirname(listingHome))).toBe(false))
   ;(await opened.promise).exit()
 })
 

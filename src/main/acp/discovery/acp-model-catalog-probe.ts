@@ -32,7 +32,11 @@ import { acpRunFolder } from '../launch/acp-private-temp'
 import * as discoveryPolicy from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
-import { prepareAcpListingLaunchAccount, resolveAcpListingInvocation } from './acp-listing-account'
+import {
+  readAcpSessionCommandListing,
+  prepareAcpListingLaunchAccount,
+  resolveAcpListingInvocation
+} from './acp-listing-account'
 import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
 import {
   acpProcessCwd,
@@ -246,21 +250,16 @@ export function createAcpModelCatalogProbe(
               assertStructuredAgentResolutionCurrent(operation)
               result = { ...(await listInSession(undefined)), attemptedModels: [launchedModel] }
             }
-            models = result.models
-            attemptedModels = result.attemptedModels
-            configured = result.configured
-            if (listing.commandListing) {
-              models = await discoveryPolicy.readAcpCommandModels({
-                listing: listing.commandListing,
-                resolved,
-                runListing: deps.runListing,
-                cwd: workspace || cwd,
-                signal: gate.signal,
-                configInput: configEffortsInput,
-                optional: true,
-                models
-              })
-            }
+            ;({ models, attemptedModels, configured } = result)
+            models = await readAcpSessionCommandListing({
+              listing,
+              resolved,
+              deps: { runListing: deps.runListing, dataDirectory: deps.dataDirectory },
+              cwd: workspace || cwd,
+              signal: gate.signal,
+              configInput: configEffortsInput,
+              models
+            })
           } else {
             models = await runAgentModelCatalogSession(
               () =>

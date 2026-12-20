@@ -51,26 +51,38 @@ export async function readAcpCommandModels(options: {
   configInput: AcpModelConfigInput
   optional?: boolean
   models?: readonly AgentSessionModelOption[]
+  /** Runs the listing in a disposable folder (and private home) like a chat, then cleans it up. */
+  prepare?: () => Promise<{
+    args: readonly string[]
+    cwd?: string
+    cleanup?: () => Promise<void>
+  }>
 }): Promise<AgentSessionModelOption[]> {
-  const stdout = await (options.runListing ?? runAgentModelCatalogListing)(
-    {
-      command: options.resolved.command,
-      args: [...options.resolved.prefixArgs, ...options.listing.args],
-      cwd: options.cwd,
-      env: options.resolved.env,
-      envToDelete: options.resolved.envToDelete
-    },
-    {
-      site: `${options.resolved.spec.agent}-model-catalog-probe`,
-      signal: options.signal,
-      timeoutMs: null
-    }
-  ).catch((error: unknown) => {
+  let prepared: Awaited<ReturnType<NonNullable<typeof options.prepare>>> | undefined
+  let stdout: string | undefined
+  try {
+    prepared = await options.prepare?.()
+    stdout = await (options.runListing ?? runAgentModelCatalogListing)(
+      {
+        command: options.resolved.command,
+        args: [...options.resolved.prefixArgs, ...(prepared?.args ?? options.listing.args)],
+        cwd: prepared?.cwd ?? options.cwd,
+        env: options.resolved.env,
+        envToDelete: options.resolved.envToDelete
+      },
+      {
+        site: `${options.resolved.spec.agent}-model-catalog-probe`,
+        signal: options.signal,
+        timeoutMs: null
+      }
+    )
+  } catch (error: unknown) {
     if (!options.optional || options.signal?.aborted) {
       throw error
     }
-    return undefined
-  })
+  } finally {
+    await prepared?.cleanup?.()
+  }
   if (stdout === undefined) {
     return [...(options.models ?? [])]
   }
