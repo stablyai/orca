@@ -226,10 +226,10 @@ export async function confirmScriptContent(
         (scriptKind === 'setup' && skippedSetupReview !== 'automation')) &&
       existingHashes.includes(contentHash))
   ) {
-    if (scriptKind === 'setup' && !pairedHost && !versionOnly && scriptContent) {
+    if (scriptKind === 'setup' && scriptContent) {
       return { ...approvedWithHashes(existingHashes), projectSetupApproved: true }
     }
-    return approvedWithHashes(existingHashes)
+    return approvedWithHashes(scriptContent ? existingHashes : [])
   }
 
   const repo = findHookRepo(state, repoId, resolvedHostId)
