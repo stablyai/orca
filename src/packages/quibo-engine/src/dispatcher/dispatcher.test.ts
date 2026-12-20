@@ -127,6 +127,39 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     }
   })
 
+  it('stops a running cloud agent once the budget is used up', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const { start } = context.runner
+    let launched: Awaited<ReturnType<typeof start>> | undefined
+    context.runner.start = async (request) => (launched = await start(request))
+    try {
+      await temp.db.query(`UPDATE machines SET kind = 'cloud' WHERE id = 'host'`)
+      const ticket = await createTicket()
+      await temp.db.query(
+        `INSERT INTO ticket_overrides (ticket_id, runner) VALUES ($1, '{"kind":"cloud-only"}')`,
+        [ticket.id]
+      )
+      await dispatcher.start()
+      await vi.waitFor(() => expect(launched).toBeDefined())
+      await temp.db.query(
+        `INSERT INTO budgets (scope_kind, scope_id, limit_amount) VALUES ('global', NULL, 1)`
+      )
+      await temp.db.query(
+        `INSERT INTO spend (ticket_id, machine_id, amount) VALUES ($1, 'host', 1)`,
+        [ticket.id]
+      )
+      await vi.advanceTimersByTimeAsync(CLAIM_HEARTBEAT_MS)
+      await vi.waitFor(async () => {
+        expect(await context.runner.state(launched!)).toBe('dead')
+      })
+      finishRun({ kind: 'crash', reason: 'stopped', cost: 0 })
+      await reaches(ticket.id, 'needs-owner')
+    } finally {
+      await dispatcher.stop()
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     ['a result', 'done' as const],
     ['an approval wait', 'needs-approval' as const]
