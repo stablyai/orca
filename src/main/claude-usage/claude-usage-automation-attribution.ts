@@ -2,6 +2,7 @@ import type { AutomationRunUsage } from '../../shared/automations/history/automa
 import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
 import type { ClaudeUsagePersistedState } from './types'
 import { estimateCostUsd } from './claude-model-pricing'
+import { priceClaudeUsageRows } from './claude-usage-report-aggregation'
 import { addBillableTokens, NO_TOKENS, type ClaudeBillableTokens } from './claude-billable-tokens'
 import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
 import {
@@ -171,7 +172,14 @@ export async function resolveAutomationRunUsage(
   )
   const locations = scopedLocations.length > 0 ? scopedLocations : session.locationBreakdown
   const totals = locations.reduce<ClaudeBillableTokens>(addBillableTokens, NO_TOKENS)
-  const estimatedCostUsd = estimateCostUsd(session.model, totals)
+  const models = session.locationModelBreakdown
+  const estimatedCostUsd = models
+    ? priceClaudeUsageRows(
+        scopedLocations.length
+          ? models.filter((row) => isRunWorktreeEntry(input.worktreeId, row))
+          : models
+      ).estimatedCostUsd
+    : estimateCostUsd(session.model, totals)
 
   return {
     status: 'known',

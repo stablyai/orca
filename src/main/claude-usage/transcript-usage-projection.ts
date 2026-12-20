@@ -21,8 +21,16 @@ import {
 import { buildClaudeUsageProjectionIntegrity } from './transcript-projection-integrity'
 import { isValidDeferredTokenMax, serializeDeferredTokenMaxima } from './deferred-token-maxima'
 
-/** Bump when a change to projected rows needs saved files reparsed (v3: cross-file duplicate maxima). */
-export const CLAUDE_USAGE_PROJECTION_VERSION = 3
+/** Bump when a change to projected rows needs saved files reparsed. */
+const CLAUDE_USAGE_PROJECTION_VERSION = 4
+
+export function canReuseClaudeUsageProjection(file: ClaudeUsagePersistedFile): boolean {
+  // v3 already has exact per-session totals when every turn in this file used the same model.
+  if (CLAUDE_USAGE_PROJECTION_VERSION === 4 && file.projectionVersion === 3) {
+    return file.dailyAggregates.every((row) => row.model === file.dailyAggregates[0].model)
+  }
+  return file.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION
+}
 
 function retainEncounterOrder(
   order: Map<string, string[]>,

@@ -17,7 +17,7 @@ import {
   mergeClaudeSessions
 } from './usage-aggregation'
 import {
-  CLAUDE_USAGE_PROJECTION_VERSION,
+  canReuseClaudeUsageProjection,
   projectClaudeUsageScanFile
 } from './transcript-usage-projection'
 import { reconcileDeferredClaudeTokenMaxima } from './deferred-token-maxima'
@@ -54,7 +54,7 @@ async function planClaudeUsageFile(
     Array.isArray(previous.dailyAggregates) &&
     Array.isArray(previous.ownedDedupeKeys) &&
     typeof previous.hasDeferredClaims === 'boolean' &&
-    previous.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION
+    canReuseClaudeUsageProjection(previous)
   const previousId = previous?.physicalFileId ?? previous?.parseResumeState?.physicalFileId
   const reusable = Boolean(
     validProjection &&

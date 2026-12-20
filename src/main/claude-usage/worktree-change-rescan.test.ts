@@ -3,6 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { scanClaudeUsageFiles } from './scanner'
+import { resolveAutomationRunUsage } from './claude-usage-automation-attribution'
+import {
+  botRunClaudeUsageState,
+  claudeUsageStateAccess
+} from './claude-usage-automation-attribution.test-fixture'
+import { parseClaudeUsageReport, serializeClaudeUsageReport } from './persisted-usage-report'
 import { normalizeClaudeUsageSourceFiles } from './persisted-projection-validation'
 import { readClaudeUsageSourceCache, writeClaudeUsageSourceCache } from './persisted-source-cache'
 import { listClaudeTranscriptFiles } from './transcript-file-discovery'
@@ -32,6 +38,40 @@ const turn = (sessionId: string, id: number, inputTokens: number, outputTokens =
       usage: { input_tokens: inputTokens, output_tokens: outputTokens }
     }
   })}\n`
+
+it('retains the latest session model and separate subagent prices in the saved report', async () => {
+  const main = join(directory, 'session.jsonl')
+  const child = join(directory, 'subagent.jsonl')
+  const start = Date.parse('2026-10-09T12:00:00Z')
+  const row = (id: number, model: string, input: number) =>
+    `${JSON.stringify({
+      type: 'assistant',
+      sessionId: 'session',
+      timestamp: new Date(start + id * 1000).toISOString(),
+      requestId: `request-${id}`,
+      message: { id: `message-${id}`, model, usage: { input_tokens: input } }
+    })}\n`
+  await writeFile(main, row(2, 'claude-opus-4-6', 2000))
+  await writeFile(child, row(1, 'claude-haiku-4-5', 14000))
+  vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([main, child])
+
+  const scan = await scanClaudeUsageFiles([])
+  const saved = serializeClaudeUsageReport({ ...botRunClaudeUsageState(), ...scan })
+  const restored = await parseClaudeUsageReport(saved)
+  const usage = await resolveAutomationRunUsage(
+    {
+      worktreeId: null,
+      terminalSessionId: null,
+      providerSessionId: 'session',
+      startedAt: start,
+      completedAt: start + 3000
+    },
+    claudeUsageStateAccess(restored)
+  )
+
+  expect(usage.model).toBe('claude-opus-4-6')
+  expect(usage.estimatedCostUsd).toBeCloseTo(0.024, 8)
+})
 
 class WorkerStopped extends Error {}
 

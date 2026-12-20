@@ -155,7 +155,10 @@ export function applyTokenCorrection(
     (entry) => entry.locationKey === projection.projectKey
   )
   const aggregate = daily.get(dailyKey(projection.day, projection.model, projection.projectKey))
-  if (!session || !location || !aggregate) {
+  const model = session?.locationModelBreakdown?.find(
+    (row) => row.model === projection.model && row.worktreeId === location?.worktreeId
+  )
+  if (!session || !location || !aggregate || (session.locationModelBreakdown && !model)) {
     throw new Error('Claude usage checkpoint does not match its cached projection.')
   }
   const input = updated[0] - previous[0]
@@ -171,7 +174,7 @@ export function applyTokenCorrection(
   // A growing turn can cross the long-context threshold; subtract its previous share and add its new one.
   const previousLong = longContextTurnTokens(projection.model, maximaTotals(previous))
   const updatedLong = longContextTurnTokens(projection.model, maximaTotals(updated))
-  for (const target of [location, aggregate]) {
+  for (const target of model ? [location, aggregate, model] : [location, aggregate]) {
     target.inputTokens += input
     target.outputTokens += output
     target.cacheReadTokens += read
