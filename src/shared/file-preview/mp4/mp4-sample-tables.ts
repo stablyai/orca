@@ -45,16 +45,6 @@ function parseSampleSizesAndOffsets(
   ) {
     return null
   }
-  const chunkOffsets = new Float64Array(chunkCount)
-  for (let i = 0; i < chunkCount; i += 1) {
-    const val = is64
-      ? readU64Safe(view, chunkBox.dataStart + 8 + i * 8)
-      : view.getUint32(chunkBox.dataStart + 8 + i * 4, false)
-    if (val === null) {
-      return null
-    }
-    chunkOffsets[i] = val
-  }
   if (stsc.end - stsc.dataStart < 8) {
     return null
   }
@@ -96,7 +86,14 @@ function parseSampleSizesAndOffsets(
       return null
     }
     for (let chunk = firstChunk; chunk < nextFirstChunk; chunk += 1) {
-      let pos = chunkOffsets[chunk - 1]!
+      // Valid stsc runs cover the chunks in order, exactly once.
+      const offset = is64
+        ? readU64Safe(view, chunkBox.dataStart + 8 + (chunk - 1) * 8)
+        : view.getUint32(chunkBox.dataStart + 8 + (chunk - 1) * 4, false)
+      if (offset === null) {
+        return null
+      }
+      let pos = offset
       for (let s = 0; s < samplesPerChunk; s += 1) {
         const size = sampleSizes[sampleIdx]!
         if (pos < 0 || pos + size > fileSize) {
