@@ -201,6 +201,7 @@ export type CreateWorktreeResult = {
     startupPolicy: 'start-immediately' | 'wait-for-setup'
     state: 'running' | 'skipped' | 'not_configured' | 'spawn_failed'
     terminalHandle?: string
+    unapprovedSharedSetupSkipped?: true
   }
   defaultTabs?: WorktreeDefaultTabsLaunch
   /** Setup and default-tab commands were skipped because the created branch's differ from the approved ones. */
