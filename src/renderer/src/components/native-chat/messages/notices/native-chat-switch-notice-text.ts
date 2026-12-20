@@ -19,6 +19,8 @@ import {
   AGENT_PERMISSION_NEXT_MESSAGE_COPY,
   AGENT_PERMISSION_OWN_NEXT_MESSAGE_COPY
 } from '../../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
+import { AGENT_PERMISSION_KEPT_COPY } from '../../../../../../shared/native-chat/transcript/notices/agent-permission-kept-notice'
+import { tuiAgentDisplayName } from '../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { NativeChatNoticeLook } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { nativeChatPermissionModeLabel } from '../../session/options/controls/native-chat-permission-mode-labels'
 
@@ -32,10 +34,17 @@ const UNKNOWN_ACCOUNT_KEYS: Record<AgentAccountUnknownCopy, string> = {
 export function nativeChatSwitchNoticeText(
   look: Extract<
     NativeChatNoticeLook,
-    { kind: 'account-switch' | 'model-fallback' | 'permission-next-message' }
+    { kind: 'account-switch' | 'model-fallback' | 'permission-next-message' | 'permission-kept' }
   >,
   t: Translate
 ): string {
+  if (look.kind === 'permission-kept') {
+    return t('components.native-chat.notices.permissionKept', AGENT_PERMISSION_KEPT_COPY, {
+      agent: tuiAgentDisplayName(look.agent) ?? look.agent,
+      mode: nativeChatPermissionModeLabel(look.mode, t),
+      running: nativeChatPermissionModeLabel(look.running, t)
+    })
+  }
   if (look.kind === 'account-switch') {
     const values =
       'reason' in look && look.reason === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED

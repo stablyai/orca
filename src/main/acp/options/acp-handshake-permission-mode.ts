@@ -17,9 +17,16 @@ import {
   type LivePermissionSession
 } from './acp-live-permission-mode'
 
+export type AcpAdoptedPermissionMismatch = {
+  wanted: AgentChatPermissionMode
+  enforced: AgentChatPermissionMode
+  save: boolean
+}
+
 export type AcpHandshakePermissionResult = {
   deferred?: AgentChatPermissionMode
   fellBackFromAuto?: true
+  adoptedPermission?: AcpAdoptedPermissionMismatch
 }
 
 export function reportedPermission(
@@ -58,24 +65,33 @@ export async function applyAcpHandshakePermissionMode(input: {
     agentName
   })
   let fellBackFromAuto = reconciled.fellBackFromAuto
-  const outcome = (deferred?: AgentChatPermissionMode): AcpHandshakePermissionResult => ({
+  const outcome = (
+    deferred?: AgentChatPermissionMode,
+    adoptedPermission?: AcpAdoptedPermissionMismatch
+  ): AcpHandshakePermissionResult => ({
     ...(deferred ? { deferred } : {}),
-    ...(fellBackFromAuto ? { fellBackFromAuto: true } : {})
+    ...(fellBackFromAuto ? { fellBackFromAuto: true } : {}),
+    ...(adoptedPermission ? { adoptedPermission } : {})
   })
   const mode = child.spec.permissionModeConfig
   if (!mode || input.wanted === 'own') {
     return outcome()
   }
   let wanted: AgentChatPermissionMode = input.wanted ?? 'ask'
-  // An adopted CLI session keeps the mode its agent enforces; asking for no more access skips the write.
+  // An adopted CLI session's agent refuses every mode write, so it keeps the mode it reports.
+  // Never raise Orca's own command approval above the chat's saved pick.
   const enforced =
     reopen && input.adopted && mode.adoptedKeepsEnforcedMode === true
       ? reportedPermission(child)
       : null
-  if (enforced !== null && accessRank(wanted) >= accessRank(enforced)) {
+  if (enforced !== null) {
     setAcpAdoptedEnforcedMode(child, enforced)
-    child.permission = enforced
-    return outcome()
+    const save = accessRank(wanted) >= accessRank(enforced)
+    child.permission = save ? enforced : wanted
+    return outcome(
+      undefined,
+      enforced === wanted ? undefined : { wanted, enforced, save: save && enforced !== wanted }
+    )
   }
   // A kept agent runs with the mode it had; a mid-turn change could be refused and end it.
   if (connection.kept) {
@@ -145,10 +161,6 @@ export function acpPermissionModeSettled(
     return true
   }
   const enforced = acpAdoptedEnforcedMode(session)
-  return (
-    enforced !== undefined &&
-    running === enforced &&
-    mode !== 'own' &&
-    accessRank(mode) >= accessRank(enforced)
-  )
+  // An adopted CLI session refuses every mode write, so another pick cannot move it live.
+  return enforced !== undefined && mode !== 'own'
 }

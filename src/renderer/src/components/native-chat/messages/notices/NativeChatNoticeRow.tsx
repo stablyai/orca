@@ -167,7 +167,11 @@ export function NativeChatNoticeRow({
   if (look.kind === 'host-status') {
     return <NativeChatHostStatusLine presentation={look.presentation} tone={block.tone} />
   }
-  if (look.kind === 'account-switch' || look.kind === 'model-fallback') {
+  if (
+    look.kind === 'account-switch' ||
+    look.kind === 'model-fallback' ||
+    look.kind === 'permission-kept'
+  ) {
     return (
       <p className="min-w-0 max-w-full select-text text-sm text-chat-foreground-faint [overflow-wrap:anywhere]">
         {nativeChatSwitchNoticeText(look, t)}

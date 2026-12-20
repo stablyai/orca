@@ -23437,6 +23437,7 @@
         "accountSwitchToUnknown": "Finishing this turn on {{from}}. Your next message uses the selected account.",
         "accountSwitchBothUnknown": "Finishing this turn on the previous account. Your next message uses the selected account.",
         "accountNotMovedToUnknown": "Couldn't move this chat to the selected account: {{reason}}",
+        "permissionKept": "{{agent}} did not accept {{mode}} for this session, so it stays in {{running}}.",
         "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
         "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
         "modelFallback": "Claude switched models: {{from}} → {{to}}.",

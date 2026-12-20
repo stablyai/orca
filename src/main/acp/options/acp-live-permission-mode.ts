@@ -11,7 +11,7 @@ import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
-import { clearAcpAdoptedEnforcedMode } from './acp-adopted-permission-mode'
+import { acpAdoptedEnforcedMode, clearAcpAdoptedEnforcedMode } from './acp-adopted-permission-mode'
 
 export type LivePermissionSession = Pick<
   AcpStructuredSession,
@@ -104,6 +104,18 @@ export function acpRunningPermission(
   return isAgentChatPermissionMode(reported) ? reported : null
 }
 
+/** Adopted CLI sessions refuse mode writes: keep the local record without failing sends. */
+export function keepAdoptedPermissionMode(
+  session: LivePermissionSession,
+  mode: AgentChatPermissionChoice
+): boolean {
+  if (acpAdoptedEnforcedMode(session) === undefined) {
+    return false
+  }
+  session.permission = mode
+  return true
+}
+
 /** Whether `session` can switch to `mode` live (a write before the send), not by a restart. */
 export function acpModeTakesLive(
   session: LivePermissionSession,
@@ -114,7 +126,13 @@ export function acpModeTakesLive(
     sharedModes !== undefined ||
     session.connection.kept?.agentExited === false ||
     session.spec.permissionModeConfig?.reopenReportsEnforcedMode === true
-  if (!liveCapable || mode === 'own' || unansweredModes.has(session) || refusedModes.has(session)) {
+  if (
+    !liveCapable ||
+    mode === 'own' ||
+    unansweredModes.has(session) ||
+    refusedModes.has(session) ||
+    acpAdoptedEnforcedMode(session) !== undefined
+  ) {
     return false
   }
   return session.spec.permissionModeConfig

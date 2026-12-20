@@ -4,6 +4,7 @@ import type { StructuredAgentSessionProviderOpenResult } from '../../../native-c
 import type { StructuredAgentSessionSetOptionInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { isAutoPermissionOmitted } from '../../launch/acp-launch-permission-modes'
 import { acpRunningPermission } from '../../options/acp-live-permission-mode'
+import { acpAdoptedEnforcedMode } from '../../options/acp-adopted-permission-mode'
 import { AcpAgentError } from '../../transport/acp-errors'
 import { acpAuthenticationRequired, acpSignInRequiredFailure } from '../../turns/acp-prompt-failure'
 import type { AcpStructuredSession } from '../acp-structured-session-contract'
@@ -102,7 +103,14 @@ export function isAcpPermissionModeRefusedByPolicy(
   session: AcpStructuredChild | undefined,
   mode: AgentChatPermissionChoice
 ): boolean {
-  if (!isAcpReadySession(session) || mode !== 'auto') {
+  if (!isAcpReadySession(session) || mode === 'own') {
+    return false
+  }
+  const adoptedEnforced = acpAdoptedEnforcedMode(session)
+  if (adoptedEnforced !== undefined) {
+    return mode !== adoptedEnforced
+  }
+  if (mode !== 'auto') {
     return false
   }
   if (session.autoUnavailableByPolicy) {

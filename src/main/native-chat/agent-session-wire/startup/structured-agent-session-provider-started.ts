@@ -33,6 +33,10 @@ import {
   type OpenedProvider
 } from './structured-agent-session-start-provider-answer'
 import type { StructuredRewindRecoveryEvidence } from '../rewind/structured-rewind-recovery'
+import {
+  recordAdoptedPermissionNotice,
+  saveAdoptedPermissionMode
+} from './structured-agent-session-adopted-permission'
 
 export type StructuredAgentSessionProviderStartedContext = {
   deps: StructuredAgentSessionHostDeps
@@ -124,6 +128,18 @@ function settleReady(
         return ending ?? 'stale'
       }
       local.started = true
+      const adoptedOutcome =
+        event.permissionAdopted?.save === true
+          ? await saveAdoptedPermissionMode(
+              context,
+              event.sessionId,
+              child.fence,
+              event.permissionAdopted.enforced
+            )
+          : 'superseded'
+      if (adoptedOutcome === 'failed') {
+        return refusedStart()
+      }
       const fallbackOutcome =
         event.permissionFallback === 'ask' &&
         canFirstStartAutoFallBack(context.deps, event.sessionId)
@@ -157,6 +173,15 @@ function settleReady(
         !markProviderChildStarted(current, child, event.permissionFallback)
       ) {
         return 'stale'
+      }
+      if (event.permissionAdopted) {
+        await recordAdoptedPermissionNotice(
+          context,
+          event.sessionId,
+          child.fence,
+          event.acquisitionGeneration,
+          event.permissionAdopted
+        )
       }
       await settleUnheldStructuredAgentSessionTurns(
         current.journal,

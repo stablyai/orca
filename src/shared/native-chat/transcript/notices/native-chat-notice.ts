@@ -15,6 +15,10 @@ import {
   readAgentPermissionNextMessageFrame,
   type AgentPermissionNextMessageNotice
 } from './agent-permission-next-message-notice'
+import {
+  readAgentPermissionKeptFrame,
+  type AgentPermissionKeptNotice
+} from './agent-permission-kept-notice'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
 import {
   isAgentSessionHostStatusPresentation,
@@ -83,6 +87,8 @@ export type NativeChatNoticeLook =
   | ({ kind: 'account-switch' } & AgentAccountSwitchNotice)
   /** A permission pick that couldn't apply to the running reply and waits for the next message. */
   | ({ kind: 'permission-next-message' } & AgentPermissionNextMessageNotice)
+  /** An adopted session's agent did not accept the chat's mode and keeps the one it enforces. */
+  | ({ kind: 'permission-kept' } & AgentPermissionKeptNotice)
   /** Faint, as a system row with no notice of its own is. */
   | { kind: 'aside' }
   | {
@@ -201,6 +207,13 @@ export function nativeChatNoticeLook(
       : null
   if (permissionNextMessage) {
     return { kind: 'permission-next-message', ...permissionNextMessage }
+  }
+  const permissionKept =
+    presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION && !block.failure
+      ? readAgentPermissionKeptFrame(block.providerFrame)
+      : null
+  if (permissionKept) {
+    return { kind: 'permission-kept', ...permissionKept }
   }
   // Declared notification kinds select disclosure; prose and nested failures do not.
   if (presentation === undefined && !block.failure && !block.orcaStop) {

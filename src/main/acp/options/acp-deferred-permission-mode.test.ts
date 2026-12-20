@@ -616,23 +616,23 @@ describe('deferred ACP permission mode lifecycle', () => {
     expect(interrupt).not.toHaveBeenCalled()
   })
 
-  it('still requires acquisition to tighten an adopted session below its enforced mode', async () => {
+  it('settles an adopted session below its enforced mode without restarting for a refused write', async () => {
     const fake = makeFakeSession('session')
     setAcpAdoptedEnforcedMode(fake.session, 'full-access')
     expect(acpPermissionModeSettled(fake.session, 'full-access')).toBe(true)
-    expect(acpPermissionModeSettled(fake.session, 'ask')).toBe(false)
+    expect(acpPermissionModeSettled(fake.session, 'ask')).toBe(true)
     const withTurns = Object.assign(fake.session, { turns: { running: false } })
-    expect(acpPermissionModeRequiresAcquisition(withTurns, 'ask')).toBe(true)
+    expect(acpPermissionModeRequiresAcquisition(withTurns, 'ask')).toBe(false)
   })
 
-  it('clears an adopted ceiling once the agent confirms a mode write', async () => {
+  it('never writes a mode an adopted Hermes session refuses', async () => {
     const fake = makeFakeSession('ask')
     fake.setBusy(false)
     setAcpAdoptedEnforcedMode(fake.session, 'ask')
     await applyAcpPermissionModeWithDeferral(fake.session, 'accept-edits', { timeoutMs: 5_000 })
-    expect(fake.writes).toEqual(['workspace_session'])
-    expect(acpRunningPermission(fake.session)).toBe('accept-edits')
-    expect(acpAdoptedEnforcedMode(fake.session)).toBeUndefined()
+    expect(fake.writes).toEqual([])
+    expect(acpRunningPermission(fake.session)).toBe('ask')
+    expect(acpAdoptedEnforcedMode(fake.session)).toBe('ask')
   })
 })
 

@@ -201,7 +201,8 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
   permissionModeConfig: {
     values: { ask: 'ask', 'accept-edits': 'workspace_session', 'full-access': 'session' },
     fullAccessAnswersRequests: true,
-    // Hermes refuses every mode write mid-turn, even one that changes nothing, and for a session its CLI started.
+    // Hermes refuses mode writes mid-turn (even ones that change nothing) and for any session whose
+    // source is not ACP, such as one its CLI started.
     reopenReportsEnforcedMode: true,
     adoptedKeepsEnforcedMode: true
   },

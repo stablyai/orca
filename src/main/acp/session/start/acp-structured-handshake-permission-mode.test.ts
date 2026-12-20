@@ -267,7 +267,7 @@ describe('a chat open while the agent runs a turn', () => {
     })
   })
 
-  it('still tries to tighten an adopted Hermes session that reports full access and fails closed when refused', async () => {
+  it('keeps a stricter adopted Hermes pick without writing or elevating command approval', async () => {
     const refused = new AcpAgentError(
       -32603,
       'session.mutate refused for profile=default: invalid_params: only an ACP session has an editor edit approval policy'
@@ -275,10 +275,11 @@ describe('a chat open while the agent runs a turn', () => {
     expect(
       await openChat(true, 'session', { wanted: 'ask', adopted: true, failure: refused })
     ).toMatchObject({
-      writes: ['ask'],
-      error: refused.message,
+      writes: [],
+      error: OPENED,
       reported: 'full-access',
-      adoptedEnforcedMode: undefined
+      childPermission: 'ask',
+      adoptedEnforcedMode: 'full-access'
     })
   })
 

@@ -10,6 +10,7 @@ import {
   acpPermissionWritesSettled,
   acpRunningPermission,
   isAcpPermissionModeBusy,
+  keepAdoptedPermissionMode,
   type LivePermissionSession,
   nextAcpPermissionPickVersion,
   queueAcpPermissionWrite,
@@ -109,28 +110,30 @@ export function applyAcpPermissionModeWithDeferral(
   const version = nextAcpPermissionPickVersion(session, mode)
   clearDeferredAcpPermissionMode(session)
   failedModes.delete(session)
-  return queueAcpPermissionWrite(session, async (write) => {
-    if (acpPermissionPickVersion(session) !== version) {
-      return
-    }
-    try {
-      await write(mode, bound.timeoutMs, version)
-    } catch (error: unknown) {
-      if (mode !== 'own' && acpPermissionPickVersion(session) === version) {
-        if (isAcpPermissionModeBusy(session, error) && hooks) {
-          syncDeferredAcpCommandPermission(session, mode)
-          deferAcpPermissionMode(session, mode, hooks, false)
+  return keepAdoptedPermissionMode(session, mode)
+    ? Promise.resolve()
+    : queueAcpPermissionWrite(session, async (write) => {
+        if (acpPermissionPickVersion(session) !== version) {
           return
         }
-        failedModes.set(session, { mode, version, error })
-      }
-      throw error
-    }
-    if (acpPermissionPickVersion(session) === version) {
-      failedModes.delete(session)
-      hooks?.onApplied?.()
-    }
-  })
+        try {
+          await write(mode, bound.timeoutMs, version)
+        } catch (error: unknown) {
+          if (mode !== 'own' && acpPermissionPickVersion(session) === version) {
+            if (isAcpPermissionModeBusy(session, error) && hooks) {
+              syncDeferredAcpCommandPermission(session, mode)
+              deferAcpPermissionMode(session, mode, hooks, false)
+              return
+            }
+            failedModes.set(session, { mode, version, error })
+          }
+          throw error
+        }
+        if (acpPermissionPickVersion(session) === version) {
+          failedModes.delete(session)
+          hooks?.onApplied?.()
+        }
+      })
 }
 
 /** Defers applying `mode` until the session goes idle, with bounded retries and turn-end wakeups. */

@@ -298,9 +298,7 @@ export async function initializeAcpStructuredSession(
   if (deferredPermission !== undefined) {
     deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
   }
-  if (takeover && resume) {
-    input.poisoned?.clear(resume.sessionId)
-  }
+  void (takeover && resume && input.poisoned?.clear(resume.sessionId))
   notifyAcpAuthObserved(spec, true, launch, authSnapshot)
   return {
     link,
@@ -310,6 +308,7 @@ export async function initializeAcpStructuredSession(
       ? { steering: 'inject' as const }
       : {}),
     catalogListing: options.startListing(),
-    ...(permissionOutcome.fellBackFromAuto ? { permissionFallback: 'ask' as const } : {})
+    ...(permissionOutcome.fellBackFromAuto ? { permissionFallback: 'ask' as const } : {}),
+    permissionAdopted: permissionOutcome.adoptedPermission
   }
 }
