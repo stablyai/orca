@@ -7,6 +7,7 @@ import {
   type DefaultHermesHomeInput,
   resolveDefaultHermesHome
 } from '../../hermes/hermes-default-home'
+import { expandUnharnessedHome } from '../../unharnessed/unharnessed-home'
 import { qwenTrustConfigDir } from '../../qwen-code/qwen-config-dir'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type { SkillProviderRootOverrides } from './skill-provider-destinations'
@@ -58,7 +59,10 @@ export function resolveEnvironmentSkillProviderRoots(
 ): SkillProviderRootOverrides {
   const roots: SkillProviderRootOverrides = {}
   for (const provider of SKILL_INSTALL_PROVIDERS) {
-    const home = provider.homeEnv ? normalizedRoot(env[provider.homeEnv]) : null
+    const value = provider.homeEnv ? env[provider.homeEnv] : undefined
+    const home = normalizedRoot(
+      provider.id === 'unharnessed' ? expandUnharnessedHome(value, userHome) : value
+    )
     if (home && isUsableProviderHome(home, resolve(userHome), path)) {
       roots[provider.id] = join(home, 'skills')
     }
@@ -153,7 +157,10 @@ export async function resolveWslSkillProviderRoots(
     }
     const roots: SkillProviderRootOverrides = {}
     PROVIDER_HOME_ENVS.forEach(({ id }, index) => {
-      const home = cleanWslPath(values[index])
+      const value = values[index]
+      const home = cleanWslPath(
+        id === 'unharnessed' ? (expandUnharnessedHome(value, userHome, posix) ?? '') : value
+      )
       if (home && isUsableProviderHome(home, userHome, posix)) {
         roots[id] = toWindowsWslPath(`${home}/skills`, distro)
       }
