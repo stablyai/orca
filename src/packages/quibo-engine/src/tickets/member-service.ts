@@ -29,13 +29,18 @@ function checkRole(role: Role): void {
   }
 }
 
+const REFUSALS: Record<string, string> = {
+  'permission denied to create role': 'Creating logins needs CREATEROLE on the database owner',
+  'your own login is managed by someone else': 'Someone else has to create your login'
+}
+
 /** The database's own refusal reads the same as ours. */
 async function refusable<T>(work: Promise<T>): Promise<T> {
   try {
     return await work
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === '42501') {
-      forbid('The database refused this for your role')
+      forbid(REFUSALS[error.message] ?? 'The database refused this for your role')
     }
     throw error
   }
