@@ -230,15 +230,17 @@ export function hangUpNativeChatCliVoiceCall(sessionId: string): boolean {
   return true
 }
 
-/** Mutes or unmutes the call's terminal; false when this chat has no terminal call. */
+/** Mutes or unmutes the call's terminal; false when this chat has no terminal call. A call still
+ *  connecting is left as it is: its terminal takes the mute keys only once the call is placed. */
 export function toggleNativeChatCliVoiceCallMute(sessionId: string): boolean {
   const call = calls.get(sessionId)
   if (!call) {
     return false
   }
-  const ptyId = call.terminalTabId
-    ? useAppStore.getState().ptyIdsByTabId[call.terminalTabId]?.[0]
-    : null
+  const ptyId =
+    call.phase === 'listening' && call.terminalTabId
+      ? useAppStore.getState().ptyIdsByTabId[call.terminalTabId]?.[0]
+      : null
   if (ptyId) {
     sendRuntimePtyInput(ptyId, MUTE_KEYS, 'driving')
     call.muted = !call.muted

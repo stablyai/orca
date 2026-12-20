@@ -54,23 +54,56 @@ function utterancesOf(text: string): string[] {
   return chunks.map((chunk) => chunk.trim()).filter((chunk) => chunk !== '')
 }
 
+// Every call's speaker shares the system's one speech queue, whose cancel() empties all of it. So
+// the queue only ever holds one utterance, each speaker waiting its turn, and a speaker cancels
+// only while that utterance is its own: hanging up one call never cuts another call's reply.
+let turn: Promise<void> = Promise.resolve()
+let speaking: { owner: object; done: () => void } | null = null
+
 function speakOne(
   synth: SpeechSynthesis,
+  owner: object,
   text: string,
-  voice: SpeechSynthesisVoice
+  voice: SpeechSynthesisVoice,
+  signal: AbortSignal
 ): Promise<void> {
-  return new Promise((resolve) => {
-    const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = voice.lang
-    utterance.voice = voice
-    utterance.onend = () => resolve()
-    utterance.onerror = () => resolve()
-    synth.speak(utterance)
-  })
+  const said = turn.then(
+    () =>
+      new Promise<void>((resolve) => {
+        if (signal.aborted) {
+          resolve()
+          return
+        }
+        const utterance = new SpeechSynthesisUtterance(text)
+        utterance.lang = voice.lang
+        utterance.voice = voice
+        const done = (): void => {
+          if (speaking?.done === done) {
+            speaking = null
+          }
+          resolve()
+        }
+        utterance.onend = done
+        utterance.onerror = done
+        speaking = { owner, done }
+        synth.speak(utterance)
+      })
+  )
+  turn = said
+  return said
 }
 
 export function createSystemVoiceCallSpeaker(): VoiceCallSpeaker {
   const synth = window.speechSynthesis
+  const owner = {}
+  const cancel = (): void => {
+    if (speaking?.owner === owner) {
+      const { done } = speaking
+      synth.cancel()
+      // The next speaker's turn never waits on the cancelled utterance's own event.
+      done()
+    }
+  }
   return {
     async speak(text, signal, fallbackLanguage) {
       const lang = detectSpokenLanguage(text) ?? fallbackLanguage ?? getIntlLocale()
@@ -78,19 +111,27 @@ export function createSystemVoiceCallSpeaker(): VoiceCallSpeaker {
       if (!voice || signal.aborted) {
         return
       }
-      const onAbort = (): void => synth.cancel()
+      // Aborted while another call speaks, this one stops waiting for its turn.
+      let stopWaiting = (): void => {}
+      const aborted = new Promise<void>((resolve) => {
+        stopWaiting = resolve
+      })
+      const onAbort = (): void => {
+        cancel()
+        stopWaiting()
+      }
       signal.addEventListener('abort', onAbort, { once: true })
       try {
         for (const chunk of utterancesOf(text)) {
           if (signal.aborted) {
             return
           }
-          await speakOne(synth, chunk, voice)
+          await Promise.race([speakOne(synth, owner, chunk, voice, signal), aborted])
         }
       } finally {
         signal.removeEventListener('abort', onAbort)
       }
     },
-    cancel: () => synth.cancel()
+    cancel
   }
 }

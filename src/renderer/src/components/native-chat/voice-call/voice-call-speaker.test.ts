@@ -72,6 +72,39 @@ describe('createSystemVoiceCallSpeaker', () => {
     expect(spoken[0]?.voice?.localService).toBe(true)
   })
 
+  it('hanging up one call leaves another call’s reply playing', async () => {
+    availableVoices = [voice('Local US', 'en-US', true)]
+    const synth = window.speechSynthesis
+    // Utterances stay in the queue until the test ends them, as a real voice takes time.
+    Reflect.set(synth, 'speak', (utterance: FakeUtterance) => spoken.push(utterance))
+    const first = createSystemVoiceCallSpeaker()
+    const second = createSystemVoiceCallSpeaker()
+    const firstCall = new AbortController()
+    const secondCall = new AbortController()
+    const firstSaid = first.speak('From the first call.', firstCall.signal, 'en-US')
+    const secondSaid = second.speak('From the second call.', secondCall.signal, 'en-US')
+    await vi.waitFor(() => expect(spoken).toHaveLength(1))
+    expect(spoken[0]?.text).toBe('From the first call.')
+
+    // The second call hangs up while the first one speaks: the shared queue is left alone.
+    secondCall.abort()
+    second.cancel()
+    await secondSaid
+    expect(synth.cancel).not.toHaveBeenCalled()
+
+    spoken[0]?.onend?.()
+    await firstSaid
+    expect(spoken).toHaveLength(1)
+
+    // A speaker still cancels its own utterance.
+    const thirdCall = new AbortController()
+    const thirdSaid = first.speak('Again from the first call.', thirdCall.signal, 'en-US')
+    await vi.waitFor(() => expect(spoken).toHaveLength(2))
+    thirdCall.abort()
+    await thirdSaid
+    expect(synth.cancel).toHaveBeenCalledOnce()
+  })
+
   it('refuses playback when only nonlocal voices match the language', async () => {
     availableVoices = [voice('Cloud FR', 'fr-FR', false)]
     const speaker = createSystemVoiceCallSpeaker()

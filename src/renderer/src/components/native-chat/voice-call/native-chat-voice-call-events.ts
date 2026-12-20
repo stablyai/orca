@@ -5,10 +5,18 @@ export type NativeChatVoiceCallStartDetail = { sessionId: string; greeting?: str
 // Accepting a call opens the chat, which can mount after the request: the request waits for it.
 const PENDING_REQUEST_TTL_MS = 10_000
 
-let pending: { detail: NativeChatVoiceCallStartDetail; at: number } | null = null
+// One per chat: a call accepted for another chat leaves this one's request waiting.
+const pending = new Map<string, { detail: NativeChatVoiceCallStartDetail; at: number }>()
 
 export function requestNativeChatVoiceCall(detail: NativeChatVoiceCallStartDetail): void {
-  pending = { detail, at: Date.now() }
+  const now = Date.now()
+  // A chat that never opened never takes its request: it goes with the next one made.
+  for (const [sessionId, request] of pending) {
+    if (now - request.at > PENDING_REQUEST_TTL_MS) {
+      pending.delete(sessionId)
+    }
+  }
+  pending.set(detail.sessionId, { detail, at: now })
   document.dispatchEvent(
     new CustomEvent<NativeChatVoiceCallStartDetail>(NATIVE_CHAT_VOICE_CALL_START_EVENT, { detail })
   )
@@ -42,10 +50,10 @@ export function requestNativeChatVoiceCallForCommand(
 export function takeNativeChatVoiceCallRequest(
   sessionId: string
 ): NativeChatVoiceCallStartDetail | null {
-  if (!pending || pending.detail.sessionId !== sessionId) {
+  const request = pending.get(sessionId)
+  if (!request) {
     return null
   }
-  const { detail, at } = pending
-  pending = null
-  return Date.now() - at <= PENDING_REQUEST_TTL_MS ? detail : null
+  pending.delete(sessionId)
+  return Date.now() - request.at <= PENDING_REQUEST_TTL_MS ? request.detail : null
 }

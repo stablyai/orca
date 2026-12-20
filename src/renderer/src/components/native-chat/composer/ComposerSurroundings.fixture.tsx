@@ -48,6 +48,7 @@ const callRow = (
       phase: 'listening',
       heard: 'Can you check whether the release notes mention the composer layout fix',
       muted: false,
+      canMute: true,
       hangUp: () => {},
       toggleMute: () => {}
     }}

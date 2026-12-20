@@ -16,7 +16,7 @@ export function NativeChatVoiceCallBar(): React.JSX.Element | null {
 export function NativeChatVoiceCallRow({
   call
 }: {
-  call: Pick<NativeChatVoiceCall, 'phase' | 'heard' | 'muted' | 'hangUp' | 'toggleMute'>
+  call: Pick<NativeChatVoiceCall, 'phase' | 'heard' | 'muted' | 'canMute' | 'hangUp' | 'toggleMute'>
 }): React.JSX.Element {
   const t = useTranslate()
   const status = call.muted
@@ -54,6 +54,7 @@ export function NativeChatVoiceCallRow({
             size="icon-xs"
             aria-label={muteLabel}
             aria-pressed={call.muted}
+            disabled={!call.canMute}
             onClick={call.toggleMute}
           >
             {call.muted ? <MicOff className="size-3.5" /> : <Mic className="size-3.5" />}

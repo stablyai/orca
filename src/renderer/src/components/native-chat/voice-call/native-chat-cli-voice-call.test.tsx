@@ -145,6 +145,23 @@ describe('a Claude chat’s call in a terminal copy', () => {
     expect(mocks.paste).toHaveBeenCalledWith(expect.objectContaining({ content: '/voice call' }))
   })
 
+  it('takes no mute before the call is placed in its terminal', async () => {
+    // The terminal is up, but `/voice call` has not reached it yet.
+    mocks.paste.mockReturnValue(new Promise(() => {}))
+    mocks.fork.mockImplementation(async (args: ForkArgs) => {
+      args.onLaunched?.({ tabId: 'term', worktreeId: 'w' })
+    })
+    mocks.state.ptyIdsByTabId = { term: ['pty'] }
+    startNativeChatCliVoiceCall(TARGET)
+    await flush()
+    const muted = renderHook(() => useNativeChatCliVoiceCallMuted('chat'))
+    act(() => {
+      expect(toggleNativeChatCliVoiceCallMute('chat')).toBe(true)
+    })
+    expect(mocks.sendKeys).not.toHaveBeenCalled()
+    expect(muted.result.current).toBe(false)
+  })
+
   it('keeps its mute with the call, not with the chat that shows it', async () => {
     mocks.fork.mockImplementation(async (args: ForkArgs) => {
       args.onLaunched?.({ tabId: 'term', worktreeId: 'w' })

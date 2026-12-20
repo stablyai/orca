@@ -42,19 +42,27 @@ export type StructuredSessionTabPublicationInput = {
   placedByWindow?: boolean
   /** Where the creating paired client opens the chat. */
   placement?: { groupId?: string; afterTabId?: string }
+  /** False once the opener gave up on this open: from then on it records and shows nothing. */
+  wanted?: () => boolean
 }
 
 /** Caller opens require a committed lifetime; legacy opens retain their best-effort Retry surface. */
 export async function admitStructuredSessionTabPublication(
   input: Pick<
     StructuredSessionTabPublicationInput,
-    'sessionId' | 'tabId' | 'navigation' | 'workspaceAuthority'
+    'sessionId' | 'tabId' | 'navigation' | 'workspaceAuthority' | 'wanted'
   >,
   restore: () => Promise<void>
 ): Promise<{ tabId: string; current: string | null; eligible: () => boolean }> {
   let host = getStructuredAgentSessionHost()
   let tabId = input.tabId ?? chatTabId(input.sessionId)
   let committed = false
+  const check = (): void => {
+    input.workspaceAuthority?.check()
+    if (input.wanted?.() === false) {
+      throw new Error('Chat tab publication was superseded')
+    }
+  }
   if (input.navigation === 'caller') {
     await restore()
     host = getStructuredAgentSessionHost()
@@ -63,7 +71,7 @@ export async function admitStructuredSessionTabPublication(
     }
     await host.setSessionTabVisibility(input.sessionId, true, newReopenedChatTabId(), {
       writerFence: input.workspaceAuthority?.writerFence,
-      check: () => input.workspaceAuthority?.check(),
+      check,
       capture: (winner) => {
         if (winner) {
           tabId = winner
@@ -80,7 +88,7 @@ export async function admitStructuredSessionTabPublication(
     const openingHost = host
     await openingHost
       .setSessionTabVisibility(input.sessionId, true, input.tabId, {
-        check: () => input.workspaceAuthority?.check(),
+        check,
         capture: (winner) => {
           if (winner) {
             tabId = winner
@@ -92,7 +100,7 @@ export async function admitStructuredSessionTabPublication(
         input.workspaceAuthority?.committed()
       })
       .catch((error: unknown) => {
-        input.workspaceAuthority?.check()
+        check()
         openingHost.deps.logger.warn('recording an opened chat tab failed', {
           scope: 'tab-visibility-open',
           sessionId: input.sessionId,
@@ -107,6 +115,7 @@ export async function admitStructuredSessionTabPublication(
   const authority = host
   const eligible = () => {
     if (
+      input.wanted?.() === false ||
       input.workspaceAuthority?.current() === false ||
       getStructuredAgentSessionHost() !== authority
     ) {

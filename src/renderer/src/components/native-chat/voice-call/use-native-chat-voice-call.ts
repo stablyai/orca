@@ -38,6 +38,8 @@ export type NativeChatVoiceCall = {
   /** The caller's words in the current turn, as transcribed so far. */
   heard: string
   muted: boolean
+  /** False while a terminal call connects: it can be muted only once it listens. */
+  canMute: boolean
   available: boolean
   start: (greeting?: string) => void
   hangUp: () => void
@@ -281,6 +283,7 @@ export function useNativeChatVoiceCall(
       phase: cliPhase ?? phase,
       heard,
       muted: cliPhase ? cliMuted : muted,
+      canMute: cliPhase !== 'connecting',
       available,
       start,
       hangUp: hangUpCall,

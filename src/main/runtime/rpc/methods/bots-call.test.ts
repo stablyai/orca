@@ -211,11 +211,14 @@ describe('bots.call.answer', () => {
   it('bounds chat-open startup below the CLI deadline and ignores late completion', async () => {
     vi.useFakeTimers()
     let finishOpen: () => void = () => {}
+    let openWanted: () => boolean = () => false
     showBotSessionTab.mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
+      (_runtime: unknown, _bot: unknown, _sessionId: unknown, open: { wanted: () => boolean }) => {
+        openWanted = open.wanted
+        return new Promise<void>((resolve) => {
           finishOpen = resolve
         })
+      }
     )
     const settle = vi.fn()
     take.mockReturnValue({
@@ -229,9 +232,12 @@ describe('bots.call.answer', () => {
     const handled = expect(pending).rejects.toThrow(
       "The bot's chat closed before the call could start."
     )
+    expect(openWanted()).toBe(true)
     await vi.advanceTimersByTimeAsync(BOT_CALL_START_TIMEOUT_MS)
     await handled
     expect(settle).toHaveBeenCalledWith('missed')
+    // The open itself is given up: its tab is not recorded or shown after the bot heard `missed`.
+    expect(openWanted()).toBe(false)
     // Even if tab opening finishes after timeout, focus and start are never dispatched.
     finishOpen()
     await Promise.resolve()

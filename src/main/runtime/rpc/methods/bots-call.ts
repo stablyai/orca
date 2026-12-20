@@ -138,7 +138,12 @@ const BOT_CALL_ANSWER_METHOD = defineMethod({
       if (bot && startBudgetMs > 0) {
         const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
         const opened = await Promise.race([
-          showBotSessionTab(runtime, bot, call.sessionId, { activate: true })
+          // Past the budget the open is given up: it must not show the chat after the bot was told
+          // the call went unanswered.
+          showBotSessionTab(runtime, bot, call.sessionId, {
+            activate: true,
+            wanted: () => !timedOut
+          })
             .then(() => true as const)
             .catch((error: unknown) => {
               if (timedOut) {
