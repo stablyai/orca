@@ -162,7 +162,7 @@ export async function runPsInProcess(
   let ttyNames: ReadonlyMap<string, string> = new Map()
   try {
     const read = await readFreshNativeTable(addon, nativeQuery, registeredSequence, deadline)
-    if (read === 'helper-stalled') {
+    if (read === 'helper-stalled' || (read === DEADLINE_PASSED && addon.isOutOfProcessHelper)) {
       return { ...TIMED_OUT, stalled: true }
     }
     if (read === DEADLINE_PASSED) {

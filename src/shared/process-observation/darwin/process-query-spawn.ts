@@ -135,13 +135,15 @@ export function destroyHelperChild(child: ChildProcess, kill: boolean): void {
   try {
     child.stdin?.destroy()
     child.stdout?.destroy()
-    if (kill) {
+    if (kill && typeof child.pid === 'number' && child.pid > 0) {
       child.kill('SIGKILL')
     }
   } catch {
     /* ignore */
   }
-  child.unref()
+  if (typeof child.pid === 'number' && child.pid > 0) {
+    child.unref()
+  }
 }
 
 export function spawnHelperChild(binaryPath: string): ChildProcess {
@@ -163,8 +165,10 @@ export function spawnHelperChild(binaryPath: string): ChildProcess {
     )
   }
   if (!child.stdin || !child.stdout) {
+    // Absorb any async EMFILE/ENFILE spawn error event so it cannot crash the host process.
+    child.once('error', () => {})
     destroyHelperChild(child, true)
-    throw new ProcessQueryError('unavailable', 'orca-process-query missing stdio pipes')
+    throw new ProcessQueryError('error', 'orca-process-query missing stdio pipes')
   }
   return child
 }
