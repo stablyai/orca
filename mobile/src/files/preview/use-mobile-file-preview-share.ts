@@ -13,9 +13,15 @@ export function useMobileFilePreviewShare(
   scope: string | null,
   worktreeId: string | undefined,
   name: string,
-  relativePath: string
+  relativePath: string,
+  attachmentPath?: string
 ): MobileFilePreviewShare | null {
-  const sharing = useMobileFileExplorerShare(scope, relativePath ? (worktreeId ?? '') : '')
+  const sharing = useMobileFileExplorerShare(
+    scope,
+    relativePath ? (worktreeId ?? '') : '',
+    undefined,
+    attachmentPath
+  )
   const cancel = sharing?.cancel
   const navigation = useNavigation()
   useFocusEffect(useCallback(() => cancel, [cancel]))

@@ -29,7 +29,7 @@ export function claimJournalSqlItemInputs(
     const claim = claimAgentSessionAttachmentsInTransaction(db, {
       stateDirectory,
       sessionId: target.sessionId,
-      body: operation.body,
+      body: operation.stagedAttachment?.body ?? operation.body,
       required: true,
       now: command.savedAt ?? Date.now()
     })

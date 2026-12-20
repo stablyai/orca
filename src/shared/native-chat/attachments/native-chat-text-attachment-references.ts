@@ -24,6 +24,10 @@ export function isChatAttachmentStorePath(path: string): boolean {
   )
 }
 
+export function isChatZipAttachmentPath(path: string): boolean {
+  return /\.zip$/i.test(path) && isChatAttachmentStorePath(path)
+}
+
 export type ChatAttachmentPart = { text: string; path?: string }
 /** Discover exact source tokens independently of their presentation. */
 export function nativeChatTextAttachmentParts(

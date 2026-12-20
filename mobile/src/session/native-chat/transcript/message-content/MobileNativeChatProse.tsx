@@ -14,7 +14,12 @@ import {
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { isAgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
-import { stripNativeChatAttachmentTokens } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import {
+  isChatZipAttachmentPath,
+  nativeChatAttachmentDisplay,
+  stripNativeChatAttachmentTokens
+} from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import { TextAttachmentActions } from '../message-actions/MobileNativeChatTextAttachmentActions'
 import { MobileNativeChatMarkdownRowKeyContext } from '../viewport/mobile-native-chat-disclosure-store'
 import { ImageAttachment } from './MobileNativeChatImageAttachment'
 import { scaledType, stylesSheet, TEXT_SIZE } from '../messages/mobile-native-chat-message-styles'
@@ -44,6 +49,7 @@ export function Prose({
   fontScale,
   onLongPress,
   renderVisual,
+  zipAttachments = false,
   growing = false,
   revealing = false
 }: {
@@ -57,6 +63,7 @@ export function Prose({
   fontScale: number
   /** Assistant prose of a structured chat only. */
   renderVisual?: MobileNativeChatVisualRender
+  zipAttachments?: boolean
   /** The reply may still be growing: a directive still being typed at its tail is held back. */
   growing?: boolean
   revealing?: boolean
@@ -131,13 +138,17 @@ export function Prose({
         />
       ) : null
     }
+    const attachments =
+      zipAttachments && !growing && !revealing
+        ? nativeChatAttachmentDisplay(text, isChatZipAttachmentPath)
+        : null
     return (
       <MobileNativeChatMarkdownRowKeyContext.Provider value={rowKey}>
         <MobileNativeChatMarkdown
           content={
             renderVisual && (growing || revealing)
               ? withoutPendingNativeChatVisualDirectiveTail(text)
-              : text
+              : (attachments?.text ?? text)
           }
           growing={growing || revealing}
           streaming={growing || revealing}
@@ -149,6 +160,7 @@ export function Prose({
           onLongPress={onLongPress}
           renderImage={renderImage}
         />
+        {attachments?.paths.length ? <TextAttachmentActions paths={attachments.paths} /> : null}
       </MobileNativeChatMarkdownRowKeyContext.Provider>
     )
   }

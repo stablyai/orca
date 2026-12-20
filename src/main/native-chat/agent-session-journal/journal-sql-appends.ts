@@ -87,9 +87,15 @@ export abstract class SqlJournalAppends {
   appendClaimingAttachments(
     identity: AgentJournalItemIdentity,
     body: AgentJournalMessageItem,
-    options: JournalItemAppendOptions
+    options: JournalItemAppendOptions,
+    stagedAttachment?: Extract<
+      JournalSqlStoreOperation,
+      { kind: 'item-claiming' }
+    >['stagedAttachment']
   ): Promise<JournalAppendResult> {
-    return this.answerOf(this.write({ kind: 'item-claiming', identity, body, options }))
+    return this.answerOf(
+      this.write({ kind: 'item-claiming', identity, body, options, stagedAttachment })
+    )
   }
 
   appendTombstone(

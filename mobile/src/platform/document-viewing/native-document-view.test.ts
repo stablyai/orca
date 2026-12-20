@@ -21,9 +21,14 @@ const fsState = vi.hoisted(() => {
       return `${prefix}run-${runSeq}`
     },
     files,
-    deleted
+    deleted,
+    shareFile: vi.fn(async (_uri: string, _mime: string) => {})
   }
 })
+
+vi.mock('../../../modules/orca-mobile-web-shell/src/index', () => ({
+  shareFile: fsState.shareFile
+}))
 
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
@@ -108,6 +113,7 @@ import {
   pdfViewParamsSchema,
   readBridgeNativeVerbCall
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import { createNativeFileSharer } from '../file-sharing/native-file-share'
 import { downloadMobileFileMedia } from '../../files/media/mobile-file-media-download'
 import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
@@ -403,4 +409,45 @@ describe('createNativeHostFileHandoff cache reuse, invalidation and failure hand
     await expect(promise).rejects.toThrow('Media download cancelled')
     expect(disposed).toBe(1)
   })
+})
+
+it('stages the exact ZIP bytes under the attachment basename for the native share sheet', async () => {
+  fsState.reset()
+  // A valid empty ZIP with an end-of-central-directory record.
+  const zip = Buffer.from('504b0506000000000000000000000000000000000000', 'hex')
+  const client = makeFakeRpcClient(async (method) => {
+    if (method === 'status.get') {
+      return {
+        id: 'status',
+        ok: true,
+        result: { capabilities: ['native-chat.text-attachment-read.v1'] }
+      }
+    }
+    if (method !== 'agentSessionAttachment.readTextChunk') {
+      throw new Error(`Unexpected RPC: ${method}`)
+    }
+    return {
+      id: 'range',
+      ok: true,
+      result: {
+        bytesRead: zip.length,
+        contentBase64: zip.toString('base64'),
+        snapshot: '0'.repeat(64),
+        size: zip.length,
+        eof: true
+      }
+    }
+  })
+  const share = createNativeFileSharer(
+    () => client,
+    () => true
+  )
+  await share.serve({
+    action: 'open',
+    attachmentPath:
+      '/profile/agent-session-attachments/12345678-1234-1234-1234-123456789abc/release notes.zip'
+  })
+  const uri = 'file:///cache/orca-file-share/run-1/release notes.zip'
+  expect(fsState.shareFile).toHaveBeenLastCalledWith(uri, 'application/zip')
+  expect(Buffer.concat(fsState.files.get(uri) ?? []).equals(zip)).toBe(true)
 })

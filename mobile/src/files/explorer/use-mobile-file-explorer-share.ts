@@ -10,7 +10,8 @@ export function useMobileFileExplorerShare(
   /** The workspace or file shown; switching it abandons an in-flight share. */
   scope: string | null,
   worktreeId: string,
-  showToast?: (message: string) => void
+  showToast?: (message: string) => void,
+  attachmentPath?: string
 ) {
   const t = useMobileTranslation()
   const sharer = useFileSharer()
@@ -18,15 +19,19 @@ export function useMobileFileExplorerShare(
   const [failure, setFailure] = useState<{ message: string; retryable: boolean } | null>(null)
   const pending = useRef<{ cancel: () => void } | null>(null)
 
+  const available = Boolean(worktreeId || attachmentPath)
   const share = (node: Pick<TreeNode, 'name' | 'relativePath'>, onShown?: () => void) => {
-    if (!sharer || !worktreeId || pending.current) {
+    if (!sharer || !available || pending.current) {
       return
     }
     const attempt = { cancel: sharer.cancel }
     pending.current = attempt
     setFailure(null)
     setSharing(node.relativePath)
-    void sharer.share({ worktreeId, relativePath: node.relativePath }).then(
+    const target = attachmentPath
+      ? { attachmentPath }
+      : { worktreeId, relativePath: node.relativePath }
+    void sharer.share(target).then(
       () => {
         if (pending.current === attempt) {
           pending.current = null
@@ -70,8 +75,8 @@ export function useMobileFileExplorerShare(
       cancel()
       setFailure(null)
     },
-    [cancel, scope, worktreeId]
+    [cancel, scope, worktreeId, attachmentPath]
   )
 
-  return sharer && worktreeId ? { sharing, failure, share, cancel } : null
+  return sharer && available ? { sharing, failure, share, cancel } : null
 }

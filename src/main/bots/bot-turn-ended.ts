@@ -23,6 +23,7 @@ import { botOfSession } from './bot-session-tabs'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 import { botSessionAgent } from './bot-preamble'
 import { noteBotGroupMemberReply } from './bot-group-latest'
+import { attachBotHomeTurnZip } from './bot-home-turn-zip'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
@@ -47,6 +48,12 @@ export function botTurnEnded(
 /** A bot session's reply is final: raise its group room and note the reply there. */
 function botTurnReplied(runtime: OrcaRuntimeService, sessionId: string, turnId: string): void {
   if (!isBotGroupMemberSession(sessionId)) {
+    const host = getStructuredAgentSessionHost()
+    if (host && runtime.bots.enabled()) {
+      void attachBotHomeTurnZip(runtime, host, sessionId, turnId).catch((error: unknown) =>
+        console.warn('[bots] could not attach the Home Chat ZIP', error)
+      )
+    }
     return
   }
   const readSince = captureFolderWorkspaceReads()

@@ -169,6 +169,8 @@ export type JournalWriterInputOperation =
       identity: AgentJournalItemIdentity
       body: AgentJournalMessageItem
       options: JournalItemAppendOptions
+      /** A host-staged attachment revises only the reply it read and claims only its own reference. */
+      stagedAttachment?: { epoch: string; revision: number; body: AgentJournalMessageItem }
     }
   | { kind: 'open'; recover?: JournalOpenRecovery }
   | JournalWriterContextOperation
