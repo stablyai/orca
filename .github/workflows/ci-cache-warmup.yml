@@ -21,7 +21,6 @@ on:
       - '.github/actions/restore-pnpm-verification/**'
       - '.github/actions/prepare-native-runtime/**'
       - '.github/actions/prepare-windows-cli-launcher/**'
-      - '.github/actions/prepare-windows-package-rust/**'
       - '.github/actions/prepare-headless-compiler/**'
       - 'config/scripts/runtime-verification/headless-detector/headless-detector-compiler-cache.mjs'
       - '.github/actions/prepare-linux-package-fixture/**'

@@ -54,7 +54,7 @@ runs:
 
     # The hook decides which process Orca treats as the agent; its walk tests must run where it compiles.
     - name: Test the Windows agent hook
-      if: inputs.warm != 'true' || steps.restore.outputs.cache-hit != 'true'
+      if: inputs.warm != 'true'
       shell: bash
       env:
         ORCA_HOOK_BUILD_VERSION: 0.0.0
@@ -71,14 +71,19 @@ runs:
       run: node config/scripts/native-build/build-orca-terminal-host.mjs
 
     # Keep compiled dependencies but force every checkout to compile the actual hook tests.
-    - name: Limit the Windows package cache
+    - name: Prepare and limit the Windows package cache
       id: size
       if: inputs.warm == 'true' && steps.restore.outputs.cache-hit != 'true'
       continue-on-error: true
       shell: pwsh
       env:
         CACHE_PATHS: ${{ steps.rust-scope.outputs.paths }}
+        ORCA_HOOK_BUILD_VERSION: 0.0.0
+        CARGO_INCREMENTAL: '0'
+        CARGO_PROFILE_TEST_DEBUG: '0'
       run: |
+        cargo test --locked --no-run --manifest-path native/windows-agent-hook/Cargo.toml
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         cargo clean --locked --manifest-path native/windows-agent-hook/Cargo.toml --package orca-agent-hook
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         $paths = $env:CACHE_PATHS.Trim() -split '\r?\n'
