@@ -151,12 +151,11 @@ export async function captureNativeChatScreenshot(
         }
         return failedCapture(process.stderr.trim() || `screencapture exited with ${process.code}`)
       }
-      // Electron may report denied before the first request, so only native capture can prompt.
-      if (permissionDenied(environment)) {
-        return { status: 'permission-denied' }
-      }
       const size = await environment.fileSize(outputPath)
       if (size === null || size === 0) {
+        if (permissionDenied(environment)) {
+          return { status: 'permission-denied' }
+        }
         // screencapture exits successfully without creating a file when Escape cancels selection.
         return { status: 'cancelled' }
       }
