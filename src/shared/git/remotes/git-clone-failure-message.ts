@@ -7,7 +7,7 @@ const CLONE_HOST_NOTE =
 const CLONE_KEY_HINT = `${CLONE_HOST_NOTE} A passphrase-protected key cannot prompt there, so load it into an agent on that machine (ssh-add) and retry.`
 const CLONE_HOST_KEY_HINT = `${CLONE_HOST_NOTE} It has not trusted this host key yet — connect once from a shell on that machine to record it in its known_hosts.`
 const CLONE_HTTPS_SIGN_IN_HINT =
-  "This clone can't ask you to sign in. Save a credential for this host on the machine doing the clone (for GitHub, gh auth setup-git), or put the account in the URL: https://<username>@<host>/<owner>/<repo>.git"
+  "This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
 
 /** Git's or GCM's refusal to prompt for an HTTPS sign-in under the clone's prompt guard. */
 const HTTPS_SIGN_IN_PROMPT_REFUSED =
