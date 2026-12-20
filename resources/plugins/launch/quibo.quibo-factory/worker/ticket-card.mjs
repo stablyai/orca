@@ -70,6 +70,7 @@ export function toTicketCard(row, rules) {
         ? rules.autoClose.has(text(row.flow).toLowerCase())
         : null,
     worker: text(body.worker) || text(body.assignee) || text(body.owner),
+    reason: text(body.reason),
     pr: prs[0] ?? null,
     morePrs: Math.max(0, prs.length - 1),
     usage: usageLabel(body),

@@ -25,7 +25,7 @@ import type { Board, TicketCard } from './protocol'
 import { startLiveReload } from './live-reload'
 import { closeNewTicket, NewTicket, newTicketOpen, openNewTicket } from './new-ticket'
 import { SampleNotice } from './sample-notice'
-import { openTicket, closeTicket, openTicketId, TicketPage } from './ticket-detail'
+import { openTicket, closeTicket, openTicketId, refreshTicket, TicketPage } from './ticket-detail'
 import {
   forgetTicketActions,
   loadTicketActions,
@@ -60,6 +60,7 @@ async function loadMachines(): Promise<void> {
 
 async function load(): Promise<void> {
   void loadMachines()
+  void refreshTicket()
   let organisation = ''
   try {
     // Read first: a switch during the load then leaves a stale value, which is refused.
@@ -131,6 +132,11 @@ function Card({ card, organisation, showPhase, review, draggable }: CardProps) {
             </Row>
           )}
           {card.title ? <Text size="sm">{card.title}</Text> : null}
+          {card.reason ? (
+            <Text size="xs" tone="warning">
+              {card.reason}
+            </Text>
+          ) : null}
           {showPhase && card.phase ? <Text size="xs" muted>{`Phase: ${card.phase}`}</Text> : null}
           {card.worker || (pr && !pr.href) || card.usage ? (
             <Row wrap gap="sm">

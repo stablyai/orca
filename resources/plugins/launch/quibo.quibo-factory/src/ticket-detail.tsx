@@ -31,6 +31,18 @@ export function closeTicket(): void {
   set(open, null)
 }
 
+/** Updates the open page in place, so an approval or launch shows without a loading flash. */
+export async function refreshTicket(): Promise<void> {
+  const id = openTicketId()
+  if (id === null || !read(open)?.result) {
+    return
+  }
+  const result = await plugin.request('ticket', { id }).catch(() => null)
+  if (result?.ticket && read(open)?.id === id) {
+    set(open, { id, result })
+  }
+}
+
 export async function openTicket(id: string): Promise<void> {
   set(open, { id, result: null })
   let result: TicketDetailResult
@@ -106,6 +118,11 @@ function Body({ ticket }: { ticket: TicketDetail }) {
           <Text size="xs" muted>{`Agent: ${ticket.worker || 'Unassigned'}`}</Text>
         </Row>
       </Stack>
+      {ticket.reason ? (
+        <Text size="sm" tone="warning">
+          {ticket.reason}
+        </Text>
+      ) : null}
       <WorktreeButton id={ticket.id} />
       <Stack gap="xs">
         <Heading level={3}>Spec</Heading>

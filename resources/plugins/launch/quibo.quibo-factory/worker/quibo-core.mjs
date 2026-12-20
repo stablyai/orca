@@ -49440,6 +49440,7 @@ function createEngineReader(source) {
         flow: ticket.workflowName,
         body: {
           spec: ticket.body,
+          reason: ticket.reason ?? "",
           humanGates: NEEDS_HUMAN.has(ticket.status) ? [ticket.status] : []
         },
         updated_at: ticket.updatedAt

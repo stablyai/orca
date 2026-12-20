@@ -21,7 +21,7 @@ import { startLiveReload } from './live-reload'
 import { openThread, Threads } from './inbox-threads'
 import { forgetTicketActions, watchTicketActions } from './worker-controls'
 import { RouterStatus, watchRouter } from './router-status'
-import { closeTicket, openTicketId, TicketPage } from './ticket-detail'
+import { closeTicket, openTicketId, refreshTicket, TicketPage } from './ticket-detail'
 import type { NeedsOmar } from './needs-omar-protocol'
 import { NeedsOmarQueue } from './needs-omar-queue'
 import { SampleNotice } from './sample-notice'
@@ -60,6 +60,7 @@ async function loadBudget(): Promise<void> {
 async function load(): Promise<void> {
   void loadQueue()
   void loadBudget()
+  void refreshTicket()
   try {
     set(inbox, await plugin.request('messages', null))
   } catch {

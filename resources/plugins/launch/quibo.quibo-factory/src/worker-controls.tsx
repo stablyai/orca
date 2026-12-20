@@ -104,7 +104,16 @@ const ticketError = atom<{ ticketId: string; text: string } | null>(null)
 
 export async function loadTicketActions(ticketIds: string[]): Promise<void> {
   try {
-    set(engineActions, await plugin.request('engine-actions', { ticketIds }))
+    const next = await plugin.request('engine-actions', { ticketIds })
+    const last = read(engineActions)
+    // Several panels ask for their own tickets, so an answer must not drop the others'.
+    const tickets = last?.organisation === next.organisation ? { ...last.tickets } : {}
+    if (next.online) {
+      for (const id of ticketIds) {
+        delete tickets[id]
+      }
+    }
+    set(engineActions, { ...next, tickets: { ...tickets, ...next.tickets } })
   } catch {
     const last = read(engineActions)
     if (last) {
@@ -119,11 +128,17 @@ export function forgetTicketActions(): void {
   set(ticketError, null)
 }
 
+const watched: (() => (string | null)[])[] = []
+
 /** Call from a panel's setup with the tickets whose actions are on screen. */
 export function watchTicketActions(visible: () => (string | null)[]): void {
+  if (watched.push(visible) > 1) {
+    return
+  }
   let busy = false
   setInterval(() => {
-    const ticketIds = [...new Set(visible().filter((id): id is string => Boolean(id)))]
+    const open = watched.flatMap((each) => each())
+    const ticketIds = [...new Set(open.filter((id): id is string => Boolean(id)))]
     if (busy || ticketIds.length === 0) {
       return
     }

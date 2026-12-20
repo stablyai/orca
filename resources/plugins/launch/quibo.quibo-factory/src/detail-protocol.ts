@@ -18,6 +18,8 @@ export type TicketDetail = {
   phase: string
   workflow: string
   worker: string
+  /** Why the engine is holding the ticket; empty when it says nothing. */
+  reason: string
   spec: string
   prs: TicketPr[]
   events: TicketEvent[]
