@@ -2,6 +2,7 @@
 // credential at a time, and committed only over the revision it started from.
 import type { OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { BotToolSignInStatus } from '../../../shared/bot-tool-sign-in'
+import { connectionFailure } from '../../network/connection-failure'
 import {
   commitBotToolOAuth,
   readBotToolOAuth,
@@ -78,17 +79,24 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
   const issuer = record.issuer
   const send = fetchFor(entry.url, AbortSignal.timeout(TOKEN_DEADLINE_MS))
   let reason = 'missing or untrusted issuer metadata'
+  let transientStatus = false
   const fetchFn: OAuthFetch = async (url, init) => {
     try {
       const response = await send(url, init)
       if (!response.ok) {
-        reason = `HTTP ${response.status}`
+        const transient =
+          response.status >= 500 || response.status === 408 || response.status === 429
+        if (!transientStatus || transient) {
+          reason = `HTTP ${response.status}`
+          transientStatus = transient
+        }
       }
       return response
     } catch (error) {
       reason =
         (error instanceof Error && error.name === 'TimeoutError') ||
-        (error instanceof OAuthFetchRefused && error.code === 'timeout')
+        (error instanceof OAuthFetchRefused && error.code === 'timeout') ||
+        connectionFailure(error)?.reason === 'connect_timeout'
           ? 'timeout'
           : error instanceof OAuthFetchRefused
             ? `request refused: ${error.code}`
@@ -112,6 +120,7 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
       return
     }
     reason = 'invalid token response'
+    transientStatus = false
     tokens = await refreshAuthorization(issuer, {
       metadata,
       clientInformation: record.client,

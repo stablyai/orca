@@ -373,3 +373,79 @@ describe('secureOAuthFetch proxy routing', () => {
     })
   })
 })
+
+describe('the fetch every sign-in request goes through', () => {
+  const lookup = async (host: string) =>
+    host === 'internal.example' ? ['10.0.0.5'] : ['93.184.216.34']
+
+  it('refuses plain http off this machine and a private endpoint for a public app', async () => {
+    const fetch = async () => new Response('{}')
+    const secure = secureOAuthFetch({ resource: 'https://app.example/mcp', lookup, fetch })
+    await expect(secure('http://auth.example/token')).rejects.toMatchObject({ code: 'insecure' })
+    await expect(secure('https://internal.example/token')).rejects.toMatchObject({
+      code: 'private-endpoint'
+    })
+    expect(await (await secure('https://auth.example/token')).text()).toBe('{}')
+  })
+
+  it('keeps endpoint checks for a public app that also lists a private address', async () => {
+    const fetch = async () => new Response('{}')
+    const mixed = async (host: string) =>
+      host === 'app.example' ? ['93.184.216.34', '::1'] : await lookup(host)
+    const secure = secureOAuthFetch({ resource: 'https://app.example/mcp', lookup: mixed, fetch })
+    await expect(secure('https://internal.example/token')).rejects.toMatchObject({
+      code: 'private-endpoint'
+    })
+  })
+
+  it('refuses to carry a body to another origin, and too many redirects', async () => {
+    const fetch = async (url: string | URL) =>
+      new Response(null, {
+        status: 307,
+        headers: { location: String(url).includes('loop') ? '/loop' : 'https://other.example/x' }
+      })
+    const secure = secureOAuthFetch({ resource: 'https://app.example/mcp', lookup, fetch })
+    await expect(
+      secure('https://auth.example/token', { method: 'POST', body: 'code=1' })
+    ).rejects.toMatchObject({
+      code: 'redirect-origin'
+    })
+    await expect(secure('https://auth.example/loop')).rejects.toMatchObject({
+      code: 'too-many-redirects'
+    })
+  })
+
+  it('bounds an address lookup that never answers by the request deadline', async () => {
+    const hangingLookup = () => new Promise<readonly string[]>(() => undefined)
+    const fetch = async () => new Response('{}')
+    await expect(
+      secureOAuthFetch({
+        resource: 'https://app.example/mcp',
+        lookup: hangingLookup,
+        fetch,
+        deadlineMs: 20
+      })('https://auth.example/token')
+    ).rejects.toMatchObject({ code: 'timeout' })
+  })
+
+  it('refuses an oversized body and an endpoint that never finishes', async () => {
+    const big = async () => new Response(new Uint8Array(1024 * 1024 + 1))
+    await expect(
+      secureOAuthFetch({ resource: 'https://app.example/mcp', lookup, fetch: big })(
+        'https://auth.example/m'
+      )
+    ).rejects.toBeInstanceOf(OAuthFetchRefused)
+    const hang = (_url: string | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) =>
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+      )
+    await expect(
+      secureOAuthFetch({
+        resource: 'https://app.example/mcp',
+        lookup,
+        fetch: hang,
+        deadlineMs: 20
+      })('https://auth.example/m')
+    ).rejects.toMatchObject({ code: 'timeout' })
+  })
+})
