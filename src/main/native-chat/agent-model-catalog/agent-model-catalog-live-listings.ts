@@ -104,10 +104,19 @@ export function createAgentModelCatalogLiveListings(
       'live'
     )
     if (saved && configuredDefault !== undefined) {
+      const inputRevision = deps.store.inputRevision(fingerprint)
       // In report order, so the latest chat's resolution is the one kept.
       const recording = (recordingDefaults.get(fingerprint) ?? Promise.resolve())
         .then(() =>
-          recordConfiguredDefault(deps, record, fingerprint, configuredDefault, current, saved.live)
+          recordConfiguredDefault(
+            deps,
+            record,
+            fingerprint,
+            configuredDefault,
+            current,
+            saved.live,
+            inputRevision
+          )
         )
         .catch(() => {})
         .then(() => {

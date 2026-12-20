@@ -4,7 +4,6 @@ import { createAgentModelCatalogFences } from './agent-model-catalog-fences'
 import {
   evictAgentModelCatalogEntries,
   invalidateAgentModelCatalogVerification,
-  recordAgentModelCatalogConfiguredDefault,
   recordAgentModelCatalogProbeFailure,
   createAgentModelCatalogSuccessWriter,
   retireAgentModelCatalogObservations,
@@ -19,7 +18,6 @@ import { independentAgentModelCatalog } from '../../../shared/agent-session/opti
 export type { AgentModelCatalogProbe } from './agent-model-catalog-discovery'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 import type {
-  AgentModelCatalogConfiguredChoice,
   AgentModelCatalogEntry,
   AgentModelCatalogSource,
   AgentModelCatalogSuccess
@@ -97,6 +95,8 @@ export class AgentModelCatalogStore {
       retireAgent: (agent) => this.expireFailures(agent),
       invalidateVerification: (fingerprint, forceSave) =>
         invalidateAgentModelCatalogVerification(this.lifetimeState(), fingerprint, forceSave),
+      now: this.now,
+      saveEntry: (entry) => this.persistence?.save(() => [...this.entries.values()], [entry]),
       cap: AGENT_MODEL_CATALOG_MAX_ENTRIES
     })
     this.efforts = createAgentModelEffortDiscovery({
@@ -191,6 +191,8 @@ export class AgentModelCatalogStore {
   observeInputs = (fingerprint: string, stamp: string | undefined): void =>
     this.inputs.observeInputs(fingerprint, stamp)
 
+  inputRevision = (fingerprint: string): number => this.inputs.inputRevision(fingerprint)
+
   refreshInputs = (userInitiated: boolean): void => this.inputs.refreshInputs(userInitiated)
 
   expireScopes = (agent?: string): void => this.inputs.expireScopes(agent)
@@ -251,13 +253,8 @@ export class AgentModelCatalogStore {
   })
 
   /** Learn defaults only for existing catalogs; null clears facts the next chat no longer resolves. */
-  recordConfiguredDefault(
-    fingerprint: string,
-    choice: AgentModelCatalogConfiguredChoice | null,
-    source?: AgentModelCatalogEntry['live']
-  ): void {
-    recordAgentModelCatalogConfiguredDefault(this.lifetimeState(), fingerprint, choice, source)
-  }
+  recordConfiguredDefault: AgentModelCatalogInputs['recordConfiguredDefault'] = (...args) =>
+    this.inputs.recordConfiguredDefault(...args)
 
   private readonly writeSuccess = createAgentModelCatalogSuccessWriter(this.lifetimeState)
 

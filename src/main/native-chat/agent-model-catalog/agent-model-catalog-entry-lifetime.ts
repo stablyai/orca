@@ -14,8 +14,6 @@ import type { createAgentModelEffortDiscovery } from './agent-model-catalog-effo
 import {
   agentModelCatalogEntryWithSuccess,
   agentModelCatalogListingKey,
-  entryWithConfiguredDefault,
-  type AgentModelCatalogConfiguredChoice,
   type AgentModelCatalogEntry,
   type AgentModelCatalogSuccess,
   type AgentModelCatalogSource
@@ -246,29 +244,6 @@ function writeAgentModelCatalogSuccess(
     state.persistence?.save(() => [...state.entries.values()], evicted ? undefined : [entry])
   }
   return entry
-}
-
-export function recordAgentModelCatalogConfiguredDefault(
-  state: {
-    entries: Map<string, AgentModelCatalogEntry>
-    persistence: AgentModelCatalogPersistence | null
-    notify: (fingerprint: string) => void
-    now: () => number
-  },
-  fingerprint: string,
-  choice: AgentModelCatalogConfiguredChoice | null,
-  source?: AgentModelCatalogEntry['live']
-): void {
-  const previous = state.entries.get(fingerprint)
-  const entry = previous && entryWithConfiguredDefault(previous, choice, state.now(), source)
-  if (!previous || !entry) {
-    return
-  }
-  state.entries.set(fingerprint, entry)
-  if (agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry)) {
-    state.persistence?.save(() => [...state.entries.values()], [entry])
-  }
-  state.notify(fingerprint)
 }
 
 export function recordAgentModelCatalogProbeFailure(

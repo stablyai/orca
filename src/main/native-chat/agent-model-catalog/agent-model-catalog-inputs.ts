@@ -1,6 +1,9 @@
 import {
   agentModelCatalogEntry,
+  agentModelCatalogListingKey,
+  entryWithConfiguredDefault,
   serializedAgentModelCatalogListing,
+  type AgentModelCatalogConfiguredChoice,
   type AgentModelCatalogEntry
 } from './agent-model-catalog-entry'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
@@ -28,8 +31,15 @@ export function withoutAgentModelCatalogConfiguredDefault(
   return withSeenRows(rebuilt, entry.seen) ?? entry
 }
 
+type ObservedInputStamp = {
+  current: string | null
+  lastConcrete?: string
+  revision: number
+}
+
 export class AgentModelCatalogInputs {
-  private readonly inputStamps = new Map<string, string | null>()
+  private readonly inputStamps = new Map<string, ObservedInputStamp>()
+  private nextRevision = 0
 
   constructor(
     private readonly state: {
@@ -42,18 +52,30 @@ export class AgentModelCatalogInputs {
       agents: () => Iterable<string>
       retireAgent: (agent: string) => void
       invalidateVerification: (fingerprint: string, forceSave?: boolean) => void
+      now: () => number
+      saveEntry: (entry: AgentModelCatalogEntry) => void
       cap: number
     }
   ) {}
 
   stampFor(fingerprint: string): string | null | undefined {
-    return this.inputStamps.get(fingerprint)
+    return this.inputStamps.get(fingerprint)?.current
+  }
+
+  inputRevision(fingerprint: string): number {
+    return this.inputStamps.get(fingerprint)?.revision ?? 0
   }
 
   /** Hydrate a persisted stamp without triggering scope expiration on startup. */
-  hydrateStamp(fingerprint: string, stamp: string | null): void {
+  hydrateStamp(fingerprint: string, stamp: string | null, revision?: number): void {
+    const existing = this.inputStamps.get(fingerprint)
+    const lastConcrete = stamp ?? existing?.lastConcrete
     this.inputStamps.delete(fingerprint)
-    this.inputStamps.set(fingerprint, stamp)
+    this.inputStamps.set(fingerprint, {
+      current: stamp,
+      ...(lastConcrete !== undefined ? { lastConcrete } : {}),
+      revision: revision ?? existing?.revision ?? 0
+    })
     if (this.inputStamps.size > this.state.cap) {
       this.inputStamps.delete(this.inputStamps.keys().next().value!)
     }
@@ -61,26 +83,47 @@ export class AgentModelCatalogInputs {
 
   observeInputs(fingerprint: string, stamp: string | undefined): void {
     const previous = this.inputStamps.get(fingerprint)
+    const previousStamp = previous?.current
     const observed = stamp ?? null
-    this.hydrateStamp(fingerprint, observed)
     const entry = this.state.entries.get(fingerprint)
+    const priorStamp = previous?.lastConcrete ?? entry?.inputStamp
+    const concreteChanged = observed !== null && priorStamp !== undefined && priorStamp !== observed
+    const revision = concreteChanged ? ++this.nextRevision : (previous?.revision ?? 0)
+    this.hydrateStamp(fingerprint, observed, revision)
     const stampChanged =
-      previous !== observed &&
-      (previous !== undefined || (entry !== undefined && entry.inputStamp !== observed))
+      previousStamp !== observed &&
+      (previousStamp !== undefined || (entry !== undefined && entry.inputStamp !== observed))
     if (stampChanged) {
-      const priorStamp = previous ?? entry?.inputStamp
-      if (
-        observed !== null &&
-        priorStamp !== undefined &&
-        priorStamp !== observed &&
-        entry !== undefined &&
-        entry.configured !== null
-      ) {
+      if (concreteChanged && entry !== undefined && entry.configured !== null) {
         this.state.entries.set(fingerprint, withoutAgentModelCatalogConfiguredDefault(entry))
         this.state.invalidateVerification(fingerprint, true)
       }
       this.expireScope(fingerprint)
     }
+  }
+
+  recordConfiguredDefault(
+    fingerprint: string,
+    choice: AgentModelCatalogConfiguredChoice | null,
+    source?: AgentModelCatalogEntry['live'],
+    expectedInputRevision?: number
+  ): void {
+    if (
+      expectedInputRevision !== undefined &&
+      this.inputRevision(fingerprint) !== expectedInputRevision
+    ) {
+      return
+    }
+    const previous = this.state.entries.get(fingerprint)
+    const entry = previous && entryWithConfiguredDefault(previous, choice, this.state.now(), source)
+    if (!previous || !entry) {
+      return
+    }
+    this.state.entries.set(fingerprint, entry)
+    if (agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry)) {
+      this.state.saveEntry(entry)
+    }
+    this.state.listingWaiters.notify(fingerprint)
   }
 
   expireScope(fingerprint: string): void {

@@ -2,11 +2,14 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
 import {
   agentModelCatalogResultFromEntry,
   type AgentModelCatalogSuccess
 } from './agent-model-catalog-entry'
+import { agentModelCatalogFingerprintForRecord } from './agent-model-catalog-fingerprint'
 import { withoutAgentModelCatalogConfiguredDefault } from './agent-model-catalog-inputs'
+import { createAgentModelCatalogLiveListings } from './agent-model-catalog-live-listings'
 import { createAgentModelCatalogFilePersistence } from './agent-model-catalog-persistence'
 import { AgentModelCatalogStore } from './agent-model-catalog-store'
 
@@ -310,4 +313,118 @@ it('keeps a persisted configured default and verification across undefined snaps
 
   third.observeInputs(fp, 'config-v2')
   expect(third.get(fp)?.configured).toBeNull()
+})
+
+it('clears a live-only configured default across concrete -> undefined -> changed concrete stamp', () => {
+  const store = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  const fp = 'opencode-live-only-gap'
+
+  store.observeInputs(fp, 'config-v1')
+  const live = store.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  store.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
+  expect(store.get(fp)?.inputStamp).toBeUndefined()
+
+  store.observeInputs(fp, undefined)
+  expect(store.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+
+  store.observeInputs(fp, 'config-v1')
+  expect(store.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+
+  store.observeInputs(fp, undefined)
+  expect(store.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+
+  store.observeInputs(fp, 'config-v2')
+  const cleared = store.get(fp)!
+  expect(cleared.configured).toBeNull()
+  expect(cleared.models.find((m) => m.id === 'b')?.isDefault).toBe(false)
+  expect(cleared.models.find((m) => m.id === 'b')?.defaultEffort).toBeUndefined()
+  expect(cleared.models.find((m) => m.id === 'b')?.declaredDefaultEffort).toBeUndefined()
+  expect(agentModelCatalogResultFromEntry(cleared, true, false).listingNamesConfiguredModel).toBe(
+    false
+  )
+
+  const fp2 = 'opencode-unavailable-probe'
+  store.observeInputs(fp2, 'config-v1')
+  store.observeInputs(fp2, undefined)
+  store.recordSuccess(fp2, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  expect(store.get(fp2)?.inputStamp).toBeUndefined()
+})
+
+it('drops a queued live configured default write when observeInputs changes before it commits', async () => {
+  const store = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  const session = agentSessionRecordFixture({
+    sessionId: 'opencode-chat',
+    provider: 'opencode',
+    accountHome: { variable: 'XDG_CONFIG_HOME', path: '/account' },
+    location: { workspaceId: 'ws-1', workspaceKind: 'folder' }
+  })
+  const fp = agentModelCatalogFingerprintForRecord(session)
+  const controller = new AbortController()
+  onTestFinished(() => controller.abort())
+
+  const firstStarted = Promise.withResolvers<void>()
+  const firstGate = Promise.withResolvers<boolean>()
+  const secondStarted = Promise.withResolvers<void>()
+  const secondGate = Promise.withResolvers<boolean>()
+  let callCount = 0
+
+  const liveListings = createAgentModelCatalogLiveListings(
+    {
+      store,
+      getConversation: () => undefined,
+      getRecord: (id) => (id === session.sessionId ? session : undefined),
+      drivesRecord: () => true,
+      resolveAccountHome: async () => session.accountHome!,
+      recordWorkspacePath: async () => '/project',
+      workspaceMayOverrideDefaultModel: () => {
+        callCount += 1
+        if (callCount === 1) {
+          firstStarted.resolve()
+          return firstGate.promise
+        }
+        secondStarted.resolve()
+        return secondGate.promise
+      }
+    },
+    controller.signal
+  )
+
+  store.observeInputs(fp, 'config-v1')
+  store.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  const live = store.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  store.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
+
+  liveListings.recordLiveListing(session.sessionId, {
+    models: models(['a', 'b']),
+    configuredDefault: { modelId: 'b', effort: 'high' }
+  })
+  await firstStarted.promise
+
+  store.observeInputs(fp, 'config-v2')
+  expect(store.get(fp)?.configured).toBeNull()
+
+  liveListings.recordLiveListing(session.sessionId, {
+    models: models(['a', 'b']),
+    configuredDefault: { modelId: 'a', effort: 'low' }
+  })
+
+  firstGate.resolve(false)
+  await secondStarted.promise
+  expect(store.get(fp)?.configured).toBeNull()
+  expect(store.get(fp)?.models.find((m) => m.id === 'b')?.isDefault).toBe(false)
+
+  secondGate.resolve(false)
+  await vi.waitFor(() =>
+    expect(store.get(fp)?.configured).toMatchObject({ modelId: 'a', effort: 'low' })
+  )
 })

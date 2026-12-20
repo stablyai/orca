@@ -91,7 +91,8 @@ export async function recordConfiguredDefault(
   fingerprint: string,
   choice: AgentModelCatalogConfiguredChoice | null,
   current: () => boolean,
-  source?: AgentModelCatalogListing | null
+  source?: AgentModelCatalogListing | null,
+  expectedInputRevision?: number
 ): Promise<void> {
   const accountHome = record.accountHome
   if (!agentModelCatalogDefaultFollowsAccount(record.provider)) {
@@ -114,7 +115,7 @@ export async function recordConfiguredDefault(
     current() &&
     deps.getRecord(record.sessionId)?.lease.runtimeFence === record.lease.runtimeFence
   ) {
-    deps.store.recordConfiguredDefault(fingerprint, choice, source)
+    deps.store.recordConfiguredDefault(fingerprint, choice, source, expectedInputRevision)
   }
 }
 
