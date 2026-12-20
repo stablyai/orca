@@ -105,17 +105,26 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   if (clearPushTarget) {
     persisted.pushTarget = undefined
   }
-  // Checked just before each write, with no await between, so nothing moves it in between.
-  const assertParentUnchanged = (): void => {
+  // Judged after every await, so an account removed meanwhile is not saved.
+  const assertPinWritable = (): void =>
+    assertRepoAccountPinUpdates(
+      target.hostId,
+      metaUpdates,
+      args.store.peekWorktreeMetaForHost?.(target.id, target.hostId)
+    )
+  // Checked just before a lineage write, with no await between, so nothing moves it in between and
+  // a refused pin leaves the request unsaved rather than half saved.
+  const assertLineageWritable = (): void => {
     if (
       lineage?.ifParentWorkspace !== undefined &&
       currentParentWorkspaceKey(args.store, worktree.id) !== lineage.ifParentWorkspace
     ) {
       throw new Error(`${LINEAGE_PARENT_CHANGED}: the workspace was moved since.`)
     }
+    assertPinWritable()
   }
   if (lineage?.noParent === true) {
-    assertParentUnchanged()
+    assertLineageWritable()
     args.store.removeWorktreeLineage?.(target)
   } else if (lineage?.crossStoreParent) {
     // Trusted like any paired mutation, unverified here: a forged ref only nests falsely and readers drop cycles.
@@ -129,7 +138,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
         'Worktree instance identity or lineage storage was unavailable.'
       )
     }
-    assertParentUnchanged()
+    assertLineageWritable()
     const recorded = args.store.setCrossStoreWorkspaceLineage(
       {
         childWorkspaceKey: worktreeWorkspaceKey(worktree.id),
@@ -158,7 +167,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
       .catch((error: unknown) => {
         throw explicitParentError(error)
       })
-    assertParentUnchanged()
+    assertLineageWritable()
     const recorded =
       parent.type === 'folder'
         ? recordFolderParent(args.store, target, worktree, parent)
@@ -184,9 +193,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   if (isRemovedFolderWorkspaceInstance(args.store, worktree.id, executionHostId)) {
     throw new Error('selector_not_found')
   }
-  // Judged at the write, after every await above, so an account removed meanwhile is not saved.
-  const stored = args.store.peekWorktreeMetaForHost?.(target.id, target.hostId)
-  assertRepoAccountPinUpdates(target.hostId, metaUpdates, stored)
+  assertPinWritable()
   args.store.setWorktreeMeta(target, metadataUpdates)
   // Push explicitly for CLI mutations outside renderer optimistic updates.
   args.ports.invalidateResolved()
