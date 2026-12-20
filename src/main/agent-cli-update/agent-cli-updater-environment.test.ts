@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
@@ -171,6 +171,62 @@ describe('the command shown for an npm or bun install', () => {
       'npm install -g @deepseek-ai/dsh@latest'
     )
   })
+
+  it('quotes --prefix paths containing spaces and includes BUN_INSTALL for non-default bun roots', () => {
+    const spacedNpmPlan = {
+      runnable: true,
+      runner: 'npm',
+      prefix: '/opt/my tools',
+      args: ['install', '-g', '--prefix', '/opt/my tools', '@deepseek-ai/dsh@latest']
+    } satisfies Parameters<typeof agentCliUpdateCommand>[1]
+    const defaultBunPlan = {
+      runnable: true,
+      runner: 'bun',
+      prefix: join(homedir(), '.bun'),
+      args: ['add', '-g', '@deepseek-ai/dsh@latest']
+    } satisfies Parameters<typeof agentCliUpdateCommand>[1]
+    const customBunPlan = {
+      runnable: true,
+      runner: 'bun',
+      prefix: '/custom/my bun',
+      args: ['add', '-g', '@deepseek-ai/dsh@latest']
+    } satisfies Parameters<typeof agentCliUpdateCommand>[1]
+
+    expect(shown({ managerOnPath: true }, spacedNpmPlan)).toBe(
+      "npm install -g --prefix '/opt/my tools' @deepseek-ai/dsh@latest"
+    )
+    expect(shown({ kind: 'bun', managerOnPath: true }, defaultBunPlan)).toBe(
+      'bun add -g @deepseek-ai/dsh@latest'
+    )
+    expect(shown({ kind: 'bun', managerOnPath: true }, customBunPlan)).toBe(
+      "BUN_INSTALL='/custom/my bun' bun add -g @deepseek-ai/dsh@latest"
+    )
+    expect(shown({ kind: 'bun', managerOnPath: false }, customBunPlan)).toBe(
+      `PATH=/opt/bin:"$PATH" BUN_INSTALL='/custom/my bun' bun add -g @deepseek-ai/dsh@latest`
+    )
+
+    const savedPlatform = process.platform
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    try {
+      const winSpacedPlan = {
+        runnable: true,
+        runner: 'npm',
+        prefix: 'C:\\Users\\Alice Smith\\AppData\\Roaming\\npm',
+        args: [
+          'install',
+          '-g',
+          '--prefix',
+          'C:\\Users\\Alice Smith\\AppData\\Roaming\\npm',
+          '@deepseek-ai/dsh@latest'
+        ]
+      } satisfies Parameters<typeof agentCliUpdateCommand>[1]
+      expect(agentCliUpdateCommand({ command: 'dsh' }, winSpacedPlan)).toBe(
+        'npm install -g --prefix "C:\\Users\\Alice Smith\\AppData\\Roaming\\npm" @deepseek-ai/dsh@latest'
+      )
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: savedPlatform })
+    }
+  })
 })
 
 describe('agentCliUpdaterLaunch with a package-manager runner', () => {
@@ -201,6 +257,7 @@ describe('agentCliUpdaterLaunch with a package-manager runner', () => {
       const bunPlan = {
         runnable: true,
         runner: 'bun',
+        prefix: join(root, 'owning'),
         args: ['add', '-g', '@deepseek-ai/dsh@latest']
       } satisfies NonNullable<Parameters<typeof agentCliUpdaterLaunch>[2]>
 
@@ -268,7 +325,7 @@ describe('agentCliUpdaterLaunch with a package-manager runner', () => {
             'bin',
             'dsh'
           ),
-          env: { PATH: otherBin },
+          env: { PATH: otherBin, BUN_INSTALL: join(root, 'conflicting-bun') },
           packageManager: {
             kind: 'bun',
             link: join(owningBin, 'dsh'),
@@ -280,7 +337,10 @@ describe('agentCliUpdaterLaunch with a package-manager runner', () => {
       )
       expect(offPathBun).toEqual({
         program: owningBun,
-        env: { PATH: [owningBin, otherBin].join(delimiter) }
+        env: {
+          PATH: [owningBin, otherBin].join(delimiter),
+          BUN_INSTALL: join(root, 'owning')
+        }
       })
 
       await expect(

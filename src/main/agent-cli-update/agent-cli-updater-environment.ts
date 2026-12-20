@@ -1,6 +1,6 @@
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, delimiter, dirname, isAbsolute, posix, resolve, win32 } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { normalizePathEntry } from '../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -8,7 +8,10 @@ import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
 } from '../../shared/shell/launch/environment-overlay'
-import { quotePosixShellUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
+import {
+  quoteCmdDoubleQuoted,
+  quotePosixShellUnlessPlain
+} from '../../shared/shell/launch/shell-argument-quoting'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import { windowsPathSegmentKey } from '../startup/shell-environment/windows-shell-path-ownership'
 import { getSystem32Dir } from '../windows/windows-command-paths'
@@ -87,13 +90,17 @@ export async function agentCliUpdaterLaunch(
   const manager = cli.packageManager
   const program = manager?.link ?? cli.program
   const pathKey = resolvePathEnvKey(env, process.platform)
-  const launchEnv =
+  const pathEnv =
     !manager || (manager.commandOnPath && manager.managerOnPath)
       ? env
       : { ...env, [pathKey]: [dirname(program), env[pathKey]].filter(Boolean).join(delimiter) }
   if (!plan?.runnable || !plan.runner) {
-    return { program, env: launchEnv }
+    return { program, env: pathEnv }
   }
+  const launchEnv =
+    plan.runner === 'bun' && plan.prefix
+      ? overlayEnvironmentVariables(pathEnv, { BUN_INSTALL: plan.prefix }, process.platform)
+      : pathEnv
   const runnerPath = await resolveCliCommandAsync(plan.runner, {
     pathEnv: launchEnv[pathKey] ?? null,
     installDirAllowed: () => false
@@ -104,6 +111,13 @@ export async function agentCliUpdaterLaunch(
   return { program: runnerPath, env: launchEnv }
 }
 
+function quoteRunnerArg(arg: string): string {
+  if (process.platform === 'win32') {
+    return /\s/.test(arg) ? quoteCmdDoubleQuoted(arg) : arg
+  }
+  return quotePosixShellUnlessPlain(arg)
+}
+
 /** The update as the user types it, led by the owning folder only where their PATH leads elsewhere. */
 export function agentCliUpdateCommand(
   cli: Pick<OwnAgentCli, 'command' | 'packageManager'>,
@@ -111,10 +125,15 @@ export function agentCliUpdateCommand(
 ): string {
   const manager = cli.packageManager
   if (plan.runnable && plan.runner) {
-    const command = [plan.runner, ...plan.args].join(' ')
-    return !manager || manager.managerOnPath
-      ? command
-      : `PATH=${quotePosixShellUnlessPlain(dirname(manager.link))}:"$PATH" ${command}`
+    const command = [plan.runner, ...plan.args.map(quoteRunnerArg)].join(' ')
+    const prefixes: string[] = []
+    if (manager && !manager.managerOnPath) {
+      prefixes.push(`PATH=${quotePosixShellUnlessPlain(dirname(manager.link))}:"$PATH"`)
+    }
+    if (plan.runner === 'bun' && plan.prefix && plan.prefix !== join(homedir(), '.bun')) {
+      prefixes.push(`BUN_INSTALL=${quotePosixShellUnlessPlain(plan.prefix)}`)
+    }
+    return prefixes.length > 0 ? `${prefixes.join(' ')} ${command}` : command
   }
   if (!manager) {
     return plan.runnable ? [cli.command, ...plan.args].join(' ') : plan.command

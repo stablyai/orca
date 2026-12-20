@@ -490,7 +490,7 @@ describe('runAgentCliUpdate', () => {
 
     const dshProgram = join(binDir, 'dsh')
     const dshRealPath = join(root, 'lib', 'node_modules', '@deepseek-ai', 'dsh', 'bin', 'dsh')
-    findOwnAgentCli.mockResolvedValue({
+    const dshCli = {
       program: dshProgram,
       realPath: dshRealPath,
       env: { PATH: binDir },
@@ -502,7 +502,8 @@ describe('runAgentCliUpdate', () => {
         commandOnPath: true,
         managerOnPath: true
       }
-    })
+    }
+    findOwnAgentCli.mockResolvedValue(dshCli)
     onDisk = new Map([[dshProgram, '0.2.2']])
     update = () => {
       onDisk.set(dshProgram, '2.0.0')
@@ -512,7 +513,7 @@ describe('runAgentCliUpdate', () => {
     expect(runProcess).toHaveBeenCalledWith(
       expect.objectContaining({
         program: npmBinary,
-        args: ['install', '-g', '@deepseek-ai/dsh@latest']
+        args: ['install', '-g', '--prefix', root, '@deepseek-ai/dsh@latest']
       }),
       expect.anything()
     )
@@ -527,9 +528,33 @@ describe('runAgentCliUpdate', () => {
     const failed = await runAgentCliUpdate('dsh', {})
     expect(failed).toMatchObject({
       ok: false,
-      command: 'npm install -g @deepseek-ai/dsh@latest'
+      command: `npm install -g --prefix ${root} @deepseek-ai/dsh@latest`
     })
     expect(failed.ok ? '' : failed.output).toContain('npm error E404 Not Found')
+
+    // Fails when exit 0 cannot verify the intended install's version.
+    update = () => {
+      onDisk.delete(dshProgram)
+    }
+    const unverifiable = await runAgentCliUpdate('dsh', {})
+    expect(unverifiable).toMatchObject({ ok: false })
+    expect(unverifiable.ok ? '' : unverifiable.output).toContain(dshProgram)
+
+    // Fails when a different already-current copy appears on PATH while the intended install stayed behind.
+    const otherProgram = join(root, 'other', 'bin', 'dsh')
+    onDisk = new Map([
+      [dshProgram, '0.2.2'],
+      [otherProgram, '2.0.0']
+    ])
+    findOwnAgentCli.mockResolvedValueOnce(dshCli).mockResolvedValueOnce({
+      ...dshCli,
+      program: otherProgram,
+      realPath: join(root, 'other', 'lib', 'node_modules', '@deepseek-ai', 'dsh', 'bin', 'dsh')
+    })
+    update = () => {}
+    const shadowed = await runAgentCliUpdate('dsh', {})
+    expect(shadowed).toMatchObject({ ok: false })
+    expect(shadowed.ok ? '' : shadowed.output).toContain(dshProgram)
   })
 })
 

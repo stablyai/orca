@@ -868,26 +868,27 @@ describe.skipIf(process.platform === 'win32')('a CLI in the Nix store', () => {
   })
 })
 
-it('gates dsh updatePlan on npm/bun, writability, managed owners, and local paths', () => {
+it('gates dsh updatePlan and pins detected npm/bun prefixes', () => {
   const pkg = '@deepseek-ai/dsh@latest'
-  const base = { program: '/u/dsh', realPath: '/u/node_modules/@deepseek-ai/dsh/bin/dsh', env: {} }
-  const rest = { command: 'dsh', version: { prefixArgs: [], env: {} } }
-  const run = (o: Partial<Parameters<typeof updatePlan>[1]> = {}) =>
-    updatePlan('dsh', { ...base, ...rest, ...o }, '0.2.2')
-  const flags = { link: '/u/dsh', commandOnPath: true, managerOnPath: true }
-  const pm = (kind: 'npm' | 'bun') => ({ kind, ...flags })
-  const upgradeCommand = `volta install ${pkg}`
-  const managedPackage = { candidateVersion: async () => '0.2.3', upgradeCommand }
-  const npmPlan = { runnable: true, runner: 'npm', args: ['install', '-g', pkg] }
-  const bunPlan = { runnable: true, runner: 'bun', args: ['add', '-g', pkg] }
-  const manual = { runnable: false, command: `npm install -g ${pkg}` }
+  const dsh = 'node_modules/@deepseek-ai/dsh/bin/dsh'
+  const v = { command: 'dsh', env: {}, version: { prefixArgs: [], env: {} } }
+  const b = { program: '/custom/bin/dsh', realPath: `/custom/lib/${dsh}`, ...v }
+  const r = (c: Parameters<typeof updatePlan>[1], s?: 'win32') => updatePlan('dsh', c, '0.2.2', s)
+  const f = { commandOnPath: true, managerOnPath: true }
+  const pm = (kind: 'npm' | 'bun', link: string) => ({ kind, link, ...f })
+  const npm = pm('npm', '/custom/bin/dsh')
+  const a = (p: string) => ['install', '-g', '--prefix', p, pkg]
+  const np = (p: string) => ({ runnable: true, runner: 'npm', prefix: p, args: a(p) })
+  const no = (command: string) => ({ runnable: false, command })
+  const bun = { program: '/custom/bun/bin/dsh', realPath: `/custom/bun/install/global/${dsh}` }
+  const bp = { runnable: true, runner: 'bun', prefix: '/custom/bun', args: ['add', '-g', pkg] }
+  const w = 'C:\\Users\\a\\AppData\\Roaming\\npm'
+  const wc = { ...b, program: `${w}\\dsh.cmd`, realPath: `${w}\\${dsh.replaceAll('/', '\\')}.js` }
   const ro = { runnable: false, message: expect.stringContaining('/ro') }
-  expect(run({ packageManager: pm('npm') })).toEqual(npmPlan)
-  expect(run({ packageManager: pm('bun') })).toEqual(bunPlan)
-  expect(run({ packageManager: pm('npm'), unwritableDirectory: '/ro' })).toMatchObject(ro)
-  expect(run({ packageManager: pm('npm'), managedPackage })).toEqual({
-    runnable: false,
-    command: upgradeCommand
-  })
-  expect(run({ program: '/r/node_modules/.bin/dsh' })).toEqual(manual)
+  const m = { candidateVersion: async () => '0.2.3', upgradeCommand: `volta install ${pkg}` }
+  expect([r({ ...b, packageManager: npm }), r(wc, 'win32')]).toEqual([np('/custom'), np(w)])
+  expect(r({ ...b, ...bun, packageManager: pm('bun', bun.program) })).toEqual(bp)
+  expect(r({ ...b, packageManager: npm, unwritableDirectory: '/ro' })).toMatchObject(ro)
+  expect(r({ ...b, packageManager: npm, managedPackage: m })).toEqual(no(m.upgradeCommand))
+  expect(r({ ...b, program: '/r/node_modules/.bin/dsh' })).toEqual(no(`npm install -g ${pkg}`))
 })

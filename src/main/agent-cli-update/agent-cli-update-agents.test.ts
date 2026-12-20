@@ -390,7 +390,14 @@ describe('dsh updatePlan platform and package-manager gating', () => {
     expect(updatePlan('dsh', globalWin, '0.2.2')).toEqual({
       runnable: true,
       runner: 'npm',
-      args: ['install', '-g', '@deepseek-ai/dsh@latest']
+      prefix: 'C:\\Users\\a\\AppData\\Roaming\\npm',
+      args: [
+        'install',
+        '-g',
+        '--prefix',
+        'C:\\Users\\a\\AppData\\Roaming\\npm',
+        '@deepseek-ai/dsh@latest'
+      ]
     })
     expect(updatePlan('dsh', localWin, '0.2.2')).toEqual({
       runnable: false,

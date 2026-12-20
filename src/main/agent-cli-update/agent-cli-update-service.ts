@@ -261,8 +261,9 @@ async function updateAgentCli(
     }
     // The update may move the binary or leave its launcher untouched, so the CLI a new chat finds is read anew.
     const updated = (await findOwnAgentCli(agent, settings).catch(() => null)) ?? cli
+    const verified = plan.runner && updated.program !== cli.program ? cli : updated
     forgetInstalledVersion(cli)
-    const after = await installedVersion(agent, updated, 'fresh')
+    const after = await installedVersion(agent, verified, 'fresh')
     const target = run.auto?.targetVersion
     if (target) {
       if (!after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0) {
@@ -270,8 +271,10 @@ async function updateAgentCli(
       }
       return { ok: true }
     }
-    const latest = after ? await latestReleaseFor(agent, updated, after, true) : null
-    return await manualUpdateResult(agent, updated, after, latest, result, command, npm)
+    const latest = after ? await latestReleaseFor(agent, verified, after, true) : null
+    return await manualUpdateResult(agent, verified, after, latest, result, command, npm, {
+      requireVerifiedVersion: Boolean(plan.runner)
+    })
   } finally {
     await cleanupNpmRunLogs(npm)
   }

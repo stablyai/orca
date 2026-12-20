@@ -20,7 +20,7 @@ import type { AgentCliReleaseSource } from './agent-cli-latest-release'
 
 /** Runs `args` on the found CLI (or `runner`), or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
-  | { runnable: true; args: readonly string[]; runner?: 'npm' | 'bun' }
+  | { runnable: true; args: readonly string[]; runner?: 'npm' | 'bun'; prefix?: string }
   | { runnable: false; command: string; message?: string }
 
 type AgentCliUpdateDefinition = {
