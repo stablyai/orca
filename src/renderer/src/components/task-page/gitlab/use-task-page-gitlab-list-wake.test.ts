@@ -16,6 +16,8 @@ vi.mock('./use-task-page-gitlab-todos-loading', () => ({
 
 import { useAppStore } from '@/store'
 import { useTaskPageGitLabLoading } from './use-task-page-gitlab-loading'
+import { runTaskPageGitHubLandingRefresh } from '../github/refresh/task-page-github-landing-refresh-run'
+import type { TaskPageGitHubLandingRefreshModel } from '../github/refresh/task-page-github-landing-refresh-model'
 
 beforeEach(() => {
   listIssues.mockClear()
@@ -35,7 +37,7 @@ const repoRow = (): Repo => ({
 })
 
 const setGitlabLoading = vi.fn()
-const model = (selectedReposKey: string) => ({
+const model = (selectedReposKey: string, gitlabView: 'issues' | 'todos' = 'issues') => ({
   selectedRepos: [repoRow()],
   selectedReposKey,
   primaryRepo: repoRow(),
@@ -44,7 +46,7 @@ const model = (selectedReposKey: string) => ({
   setGitlabLoading,
   setGitlabError: vi.fn(),
   gitlabRefreshNonce: 0,
-  gitlabView: 'issues' as const,
+  gitlabView,
   setGitlabTodos: vi.fn(),
   setGitlabTodosLoading: vi.fn(),
   setGitlabTodosError: vi.fn(),
@@ -87,4 +89,39 @@ it.each([
   renderHook(() => useTaskPageGitLabLoading(model('repo-a')))
   await waitFor(() => expect(setGitlabLoading).toHaveBeenLastCalledWith(false))
   expect(listIssues.mock.calls.map(([args]) => args.wakeWslDistro)).toEqual([undefined])
+})
+
+const inTodos: { gitlabView: 'issues' | 'todos' } = { gitlabView: 'todos' }
+
+it('wakes the list the user clicks back to from todos, with no entry pending', async () => {
+  const view = renderHook(
+    ({ gitlabView }) => useTaskPageGitLabLoading(model('repo-a', gitlabView)),
+    {
+      initialProps: inTodos
+    }
+  )
+  view.rerender({ gitlabView: 'issues' })
+  await waitFor(() => expect(setGitlabLoading).toHaveBeenLastCalledWith(false))
+  expect(listIssues.mock.calls.map(([args]) => args.wakeWslDistro)).toEqual([true])
+})
+
+it("wakes the GitLab list the user entered after Tasks' GitHub pass ran first", async () => {
+  enterTasks('gitlab')
+  // The page's GitHub landing pass, on a GitLab page; every value it reads before returning is here.
+  const githubPass = new Proxy<Record<string, unknown>>(
+    {
+      taskResumeApplied: true,
+      taskSource: 'gitlab',
+      githubMode: 'items',
+      selectedRepos: [repoRow()],
+      settledLandingIntentRef: { current: null },
+      retryingSourceKeys: new Set()
+    },
+    { get: (target, key: string) => (key in target ? target[key] : () => {}) }
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pass returns at the non-GitHub branch, after reading only the fields above.
+  runTaskPageGitHubLandingRefresh(githubPass as unknown as TaskPageGitHubLandingRefreshModel)
+  renderHook(() => useTaskPageGitLabLoading(model('repo-a')))
+  await waitFor(() => expect(setGitlabLoading).toHaveBeenLastCalledWith(false))
+  expect(listIssues.mock.calls.map(([args]) => args.wakeWslDistro)).toEqual([true])
 })
