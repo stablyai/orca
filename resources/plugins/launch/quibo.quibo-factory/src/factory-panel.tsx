@@ -30,6 +30,7 @@ const VIEWS = {
   panels
 }
 type View = keyof typeof VIEWS
+const isView = (value: string): value is View => Object.hasOwn(VIEWS, value)
 
 const top = atom('board')
 const orgView = atom<View>('members')
@@ -48,12 +49,20 @@ function start(view: View): void {
 
 function openTop(value: string): void {
   set(top, value)
-  start(value === 'org' ? read(orgView) : value === 'more' ? read(moreView) : (value as View))
+  if (value === 'org') {
+    start(read(orgView))
+  } else if (value === 'more') {
+    start(read(moreView))
+  } else if (isView(value)) {
+    start(value)
+  }
 }
 
 function openSub(group: typeof orgView, value: string): void {
-  set(group, value as View)
-  start(value as View)
+  if (isView(value)) {
+    set(group, value)
+    start(value)
+  }
 }
 
 export function setup(): void {

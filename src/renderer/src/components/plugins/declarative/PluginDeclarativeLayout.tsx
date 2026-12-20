@@ -47,7 +47,7 @@ export function PluginDeclarativeTabs({
       <TabsList
         variant="line"
         aria-label={props.label}
-        className="w-full flex-wrap justify-start gap-y-1.5 group-data-[orientation=horizontal]/tabs:h-auto"
+        className="w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto"
       >
         {items.map((tab) => (
           <TabsTrigger
