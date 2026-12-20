@@ -8,6 +8,7 @@ import {
   createTemporaryDatabase,
   type TemporaryDatabase
 } from '../db/__fixtures__/temporary-database'
+import { createDoctorSettings } from '../doctor/settings'
 import { createEventStore, createMemberService, createTicketService } from '../tickets'
 import { linkLocalDatabase, syncDatabases } from '.'
 
@@ -17,6 +18,7 @@ function services(temp: TemporaryDatabase): EngineContext {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these services read only these
   const context = {
     db: temp.db,
+    config: { options: {} },
     clock: { now: () => new Date('2026-01-01T00:00:00Z') }
   } as EngineContext
   context.events = createEventStore(context)
@@ -46,6 +48,13 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync of approvals, money, machines,
       tiers: [],
       limit: amount
     })
+  const cap = (context: EngineContext, maxConcurrent: number, actor = owner) =>
+    createDoctorSettings(context).setLimits(actor, {
+      maxConcurrent,
+      maxPerWindow: 5,
+      windowMinutes: 60
+    })
+  const caps = 'SELECT max_concurrent AS n FROM doctor_settings'
   const addMachine = (context: EngineContext, id: string) =>
     context.db.query(
       `INSERT INTO machines (id, owner_id, name, kind) VALUES ($1, 'boss', $1, 'computer')`,
@@ -142,21 +151,60 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync of approvals, money, machines,
         { ...me, role: 'owner' },
         { scope: { kind: 'global', id: null }, tiers: [], limit: 5 }
       )
+      await cap(local, 9, { ...me, role: 'owner' })
       await local.tickets.comment(me, ticketId, offline)
 
       const result = await syncDatabases(local.db, asMember)
 
-      expect(result.conflicts).toMatchObject([{ field: 'budgets', kept: null }])
+      expect(result.conflicts).toMatchObject([
+        { field: 'budgets', kept: null },
+        { field: 'doctor_settings', kept: null }
+      ])
       expect(await rows(local, 'SELECT 1 FROM outbox')).toEqual([])
       expect(await both('SELECT 1 FROM budgets')).toEqual([[], []])
       expect((await central.tickets.comments(owner, ticketId)).map((m) => m.body)).toContain(
         offline
       )
+      expect(await both(caps)).toEqual([[], []])
     } finally {
       await asMember.close()
       await central.db.query(`DROP OWNED BY ${login}`)
       await central.db.query(`DROP ROLE ${login}`)
     }
+  })
+
+  it('carries the doctor cap both ways', async () => {
+    await cap(central, 1)
+    await sync()
+    expect(await both(caps)).toEqual([[{ n: 1 }], [{ n: 1 }]])
+
+    await cap(local, 0)
+    expect((await sync()).conflicts).toEqual([])
+    expect(await both(caps)).toEqual([[{ n: 0 }], [{ n: 0 }]])
+  })
+
+  it('keeps the doctor cap that reached central first', async () => {
+    await cap(central, 1)
+    await sync()
+    await cap(central, 2)
+    await cap(local, 3)
+    await cap(local, 4)
+
+    expect((await sync()).conflicts).toMatchObject([
+      { field: 'doctor_settings', kept: { max_concurrent: 2 }, rejected: { max_concurrent: 3 } },
+      { field: 'doctor_settings', kept: { max_concurrent: 2 }, rejected: { max_concurrent: 4 } }
+    ])
+    expect(await both(caps)).toEqual([[{ n: 2 }], [{ n: 2 }]])
+    const logged = `SELECT count(*)::int AS n FROM events WHERE type = 'doctor.conflict'`
+    expect(await rows(central, logged)).toEqual([{ n: 2 }])
+    expect((await sync()).conflicts).toEqual([])
+  })
+
+  it('settles a first cap set on both sides while apart', async () => {
+    await cap(central, 1)
+    await cap(local, 1)
+    expect((await sync()).conflicts).toEqual([])
+    expect(await both(caps)).toEqual([[{ n: 1 }], [{ n: 1 }]])
   })
 
   it('carries machines and finished doctor runs, and one side never stops the other', async () => {

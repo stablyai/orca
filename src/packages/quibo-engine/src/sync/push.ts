@@ -216,7 +216,7 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> 
     }
   }
   // Last, so the history reads edit first, then what happened to it.
-  // A goal is no ticket, so its event carries the goal id in `data`. A budget has neither.
+  // A goal is no ticket, so its event carries the goal id in `data`. A budget and the doctor's cap have neither.
   for (const { ticketId, ...data } of conflicts) {
     await tx.query(
       `INSERT INTO events (id, ticket_id, author, type, data)
@@ -225,12 +225,22 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> 
         randomUUID(),
         ticketId,
         JSON.stringify(await signedAuthor(tx, author)),
-        ticketId ? 'ticket.conflict' : data.goalId ? 'goal.conflict' : 'budget.conflict',
+        conflictType(ticketId, data),
         JSON.stringify(data)
       ]
     )
   }
   return conflicts
+}
+
+function conflictType(ticketId: Id | null, data: { goalId?: Id; field: string }): string {
+  if (ticketId) {
+    return 'ticket.conflict'
+  }
+  if (data.goalId) {
+    return 'goal.conflict'
+  }
+  return data.field === 'doctor_settings' ? 'doctor.conflict' : 'budget.conflict'
 }
 
 /** Sends the outbox, oldest change first. A change leaves it only after central committed. */
