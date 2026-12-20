@@ -4,7 +4,7 @@ import { createBudgetService } from './budget'
 import { createClaimService } from './claims'
 import type { Clock, EngineConfig, EngineContext } from './contracts'
 import { createDatabase } from './db'
-import { createCentralClaimService, startPeriodicSync } from './sync'
+import { createCentralClaimService, createCentralMemberService, startPeriodicSync } from './sync'
 import { createDispatcher } from './dispatcher'
 import { createDoctor } from './doctor'
 import { createDoctorAgent } from './doctor/agents'
@@ -31,10 +31,12 @@ export function createEngine(
   context.db = createDatabase(context)
   context.events = createEventStore(context)
   context.tickets = createTicketService(context)
-  context.members = createMemberService(context)
   const central = config.centralDsn
     ? createDatabase({ ...context, config: { ...config, dsn: config.centralDsn } })
     : undefined
+  context.members = central
+    ? createCentralMemberService(context, central)
+    : createMemberService(context)
   context.claims = central
     ? createCentralClaimService(context, central)
     : createClaimService(context)

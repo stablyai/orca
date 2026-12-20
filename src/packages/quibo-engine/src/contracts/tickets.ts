@@ -34,10 +34,15 @@ export type TicketService = {
   history: (actor: Actor, ticketId: Id) => Promise<TicketEvent[]>
 }
 
+export type MemberLogin = { login: string; password: string }
+
 export type MemberService = {
   list: (actor: Actor) => Promise<Member[]>
   add: (actor: Actor, name: string, role: Role) => Promise<Member>
   setRole: (actor: Actor, memberId: Id, role: Role) => Promise<Member>
+  remove: (actor: Actor, memberId: Id) => Promise<void>
+  /** A new database login for one person; it replaces their previous one. */
+  createLogin: (actor: Actor, memberId: Id) => Promise<MemberLogin>
   projects: (actor: Actor) => Promise<Project[]>
   addProject: (actor: Actor, project: Omit<Project, 'id'>) => Promise<Project>
 }

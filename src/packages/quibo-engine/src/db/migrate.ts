@@ -45,6 +45,10 @@ export async function runMigrations(tx: Queryable): Promise<void> {
       `The database schema (version ${current}) is newer than this Quibo (${migrations.length}): update Quibo`
     )
   }
+  if (current === migrations.length) {
+    // A member login may not create anything, even a table that exists.
+    return
+  }
   await tx.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
     version integer PRIMARY KEY,
     name text NOT NULL,

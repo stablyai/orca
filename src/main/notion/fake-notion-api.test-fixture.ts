@@ -9,8 +9,11 @@ export function createFakeNotionApi(
   options: {
     pageCount?: number
     pageSize?: number
-    /** Answers paths the fake does not know about. */
-    route?: (pathname: string) => unknown
+    /** Answers paths of its own, ahead of the built-in search and user lists. */
+    route?: (
+      pathname: string,
+      request: { method: string; searchParams: URLSearchParams; body: unknown }
+    ) => unknown
   } = {}
 ) {
   const { pageCount = 0, pageSize = 2, route } = options
@@ -60,6 +63,14 @@ export function createFakeNotionApi(
           bot: { workspace_name: 'Fake Workspace' }
         })
       }
+      const body = route?.(pathname, {
+        method,
+        searchParams,
+        body: init?.body ? JSON.parse(String(init.body)) : undefined
+      })
+      if (body !== undefined) {
+        return reply(200, body)
+      }
       if (pathname === '/v1/search' || pathname === '/v1/users') {
         const params =
           method === 'GET' ? Object.fromEntries(searchParams) : JSON.parse(String(init?.body))
@@ -71,10 +82,6 @@ export function createFakeNotionApi(
           has_more: end < pages.length,
           next_cursor: end < pages.length ? String(end) : null
         })
-      }
-      const body = route?.(pathname)
-      if (body !== undefined) {
-        return reply(200, body)
       }
       return failure({ status: 404, code: 'object_not_found' })
     }

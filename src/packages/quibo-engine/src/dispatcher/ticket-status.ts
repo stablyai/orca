@@ -1,4 +1,3 @@
-import { createClaimService } from '../claims'
 import {
   EngineError,
   type Actor,
@@ -10,7 +9,7 @@ import {
 } from '../contracts'
 import { createTicketService } from '../tickets'
 
-/** Writes only while the claim is held; a release waits until the write has committed. */
+/** Writes only while the claim is ours; a release waits until the write has committed. */
 export function setTicketStatusWhileClaimed(
   context: EngineContext,
   actor: Actor,
@@ -23,7 +22,13 @@ export function setTicketStatusWhileClaimed(
     await tx.query('SELECT 1 FROM tickets WHERE id = $1 FOR NO KEY UPDATE', [claim.ticketId])
     const db: Database = { ...context.db, query: tx.query, transaction: (work) => work(tx) }
     const bound = { ...context, db }
-    if (await createClaimService(bound).holds(actor, claim)) {
+    // Expired still counts until released or reclaimed, or an offline result would be dropped.
+    const [ours] = await tx.query(
+      `SELECT 1 FROM claims
+       WHERE ticket_id = $1 AND lease_id = $2 AND claim_number = $3 FOR UPDATE`,
+      [claim.ticketId, claim.leaseId, claim.claimNumber]
+    )
+    if (ours) {
       const tickets = createTicketService(bound)
       await setTicketStatus({ ...bound, tickets }, actor, claim.ticketId, status, reason)
     }

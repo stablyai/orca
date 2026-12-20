@@ -56,7 +56,9 @@ export function TaskPageNotionContent({
       target={target}
       repoId={repoId}
       onHide={onHide}
-      onStartWorkspace={(task) => openNotionTaskComposer(task, selectedRepos)}
+      onStartWorkspace={(task) =>
+        openNotionTaskComposer(task, selectedRepos, accountBackedTaskSourceHostId)
+      }
     />
   )
 }

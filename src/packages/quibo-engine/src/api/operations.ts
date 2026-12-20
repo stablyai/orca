@@ -20,7 +20,15 @@ const OPERATIONS: { [G in keyof EngineOperations]: Record<keyof EngineOperations
     comments: [1, 1],
     history: [1, 1]
   },
-  members: { list: [0, 0], add: [2, 2], setRole: [2, 2], projects: [0, 0], addProject: [1, 1] },
+  members: {
+    list: [0, 0],
+    add: [2, 2],
+    setRole: [2, 2],
+    remove: [1, 1],
+    createLogin: [1, 1],
+    projects: [0, 0],
+    addProject: [1, 1]
+  },
   claims: {
     claim: [2, 2],
     heartbeat: [1, 1],

@@ -1230,8 +1230,8 @@ var require_utils2 = __commonJS({
         return nodeCrypto.createHash("md5").update(string4, "utf-8").digest("hex");
       } catch (e) {
         const data = typeof string4 === "string" ? textEncoder.encode(string4) : string4;
-        const hash2 = await subtleCrypto.digest("MD5", data);
-        return Array.from(new Uint8Array(hash2)).map((b) => b.toString(16).padStart(2, "0")).join("");
+        const hash3 = await subtleCrypto.digest("MD5", data);
+        return Array.from(new Uint8Array(hash3)).map((b) => b.toString(16).padStart(2, "0")).join("");
       }
     }
     async function postgresMd5PasswordHash(user, password, salt) {
@@ -6380,10 +6380,10 @@ var require_util = __commonJS({
     var codegen_1 = require_codegen();
     var code_1 = require_code();
     function toHash(arr) {
-      const hash2 = {};
+      const hash3 = {};
       for (const item of arr)
-        hash2[item] = true;
-      return hash2;
+        hash3[item] = true;
+      return hash3;
     }
     exports.toHash = toHash;
     function alwaysValidSchema(it, schema) {
@@ -25651,7 +25651,7 @@ function isRecursive(inst, stack, resolve3) {
     return PROVEN;
   stack.add(inst);
   let result = NONE;
-  const check2 = (child) => {
+  const check3 = (child) => {
     if (result !== PROVEN && child?._zod) {
       const answer = isRecursive(child, stack, resolve3);
       if (answer > result)
@@ -25680,32 +25680,32 @@ function isRecursive(inst, stack, resolve3) {
     case "object": {
       const raw2 = rawShape(def);
       merge2(raw2 ? shape(raw2, true) : ASSUMED);
-      check2(def.catchall);
+      check3(def.catchall);
       break;
     }
     case "array":
-      check2(def.element);
+      check3(def.element);
       break;
     case "tuple":
       for (const el of def.items)
-        check2(el);
-      check2(def.rest);
+        check3(el);
+      check3(def.rest);
       break;
     case "record":
     case "map":
-      check2(def.keyType);
-      check2(def.valueType);
+      check3(def.keyType);
+      check3(def.valueType);
       break;
     case "set":
-      check2(def.valueType);
+      check3(def.valueType);
       break;
     case "union":
       for (const el of def.options)
-        check2(el);
+        check3(el);
       break;
     case "intersection":
-      check2(def.left);
-      check2(def.right);
+      check3(def.left);
+      check3(def.right);
       break;
     case "optional":
     case "nullable":
@@ -25716,15 +25716,15 @@ function isRecursive(inst, stack, resolve3) {
     case "nonoptional":
     case "promise":
     case "success":
-      check2(def.innerType);
+      check3(def.innerType);
       break;
     case "pipe":
-      check2(def.in);
-      check2(def.out);
+      check3(def.in);
+      check3(def.out);
       break;
     case "function":
-      check2(def.input);
-      check2(def.output);
+      check3(def.input);
+      check3(def.output);
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
@@ -25765,10 +25765,10 @@ function isRecursive(inst, stack, resolve3) {
         if (!value || typeof value !== "object")
           continue;
         if (value._zod)
-          check2(value);
+          check3(value);
         else if (Array.isArray(value))
           for (const el of value)
-            check2(el);
+            check3(el);
       }
     }
   }
@@ -33714,8 +33714,8 @@ function generateChecks(doc, ctx, schema, accessor) {
   if (!schemaChecks || schemaChecks.length === 0)
     return accessor;
   let currentAccessor = accessor;
-  for (const check2 of schemaChecks) {
-    const def = check2._zod.def;
+  for (const check3 of schemaChecks) {
+    const def = check3._zod.def;
     if (def.when && !WHEN_DEFAULTED_CHECKS.has(def.check)) {
       throw new ZodCompileUnsupportedError(`check with a custom "when" condition`);
     }
@@ -33763,7 +33763,7 @@ function generateChecks(doc, ctx, schema, accessor) {
         currentAccessor = generateStringFormatCheck(doc, ctx, def, currentAccessor);
         break;
       case "custom":
-        currentAccessor = generateCustomRefineCheck(doc, ctx, check2, currentAccessor);
+        currentAccessor = generateCustomRefineCheck(doc, ctx, check3, currentAccessor);
         break;
       case "bigint_format":
         generateBigIntFormatCheck(doc, def, currentAccessor);
@@ -33779,7 +33779,7 @@ function generateChecks(doc, ctx, schema, accessor) {
         break;
       case "overwrite": {
         const newAccessor = newVar(ctx);
-        generateOverwriteCheck(doc, ctx, check2, currentAccessor, newAccessor);
+        generateOverwriteCheck(doc, ctx, check3, currentAccessor, newAccessor);
         currentAccessor = newAccessor;
         break;
       }
@@ -33902,8 +33902,8 @@ function generatePropertyCheck(doc, ctx, def, accessor) {
   const propAccessor = `${accessor}[${JSON.stringify(def.property)}]`;
   generateCheck(doc, ctx, def.schema, propAccessor);
 }
-function generateOverwriteCheck(doc, ctx, check2, currentAccessor, newAccessor) {
-  const tx = check2._zod.def.tx;
+function generateOverwriteCheck(doc, ctx, check3, currentAccessor, newAccessor) {
+  const tx = check3._zod.def.tx;
   if (!tx) {
     throw new ZodCompileUnsupportedError("overwrite check without a transform function");
   }
@@ -33919,8 +33919,8 @@ function throwAsync() {
 function pushIssue(issue2) {
   this.issues.push(issue2);
 }
-function generateCustomRefineCheck(doc, ctx, check2, accessor) {
-  const def = check2._zod.def;
+function generateCustomRefineCheck(doc, ctx, check3, accessor) {
+  const def = check3._zod.def;
   if (def.fn) {
     if (isAsyncFunction(def.fn)) {
       throw new ZodCompileAsyncError("z.compile: async .refine() predicates are not supported");
@@ -33933,11 +33933,11 @@ function generateCustomRefineCheck(doc, ctx, check2, accessor) {
     doc.write(`if (!${resVar}) return INVALID;`);
     return accessor;
   }
-  if (check2._zod.check) {
-    if (isAsyncFunction(check2._zod.check)) {
+  if (check3._zod.check) {
+    if (isAsyncFunction(check3._zod.check)) {
       throw new ZodCompileAsyncError("z.compile: async .superRefine() / check functions are not supported");
     }
-    const checkFn = check2._zod.check;
+    const checkFn = check3._zod.check;
     const helperFn = (value) => {
       const fakePayload = { value, issues: [], addIssue: pushIssue };
       const result = checkFn(fakePayload);
@@ -34559,8 +34559,8 @@ function generateNullableCheck(doc, ctx, schema, accessor, buildsValue = true) {
   return outputVar;
 }
 function generateSizeGate(doc, schema, size) {
-  for (const [max, check2] of sizeCaps(schema._zod.def.checks)) {
-    doc.write(`if (${size} > ${numericOperand(max, check2._zod.def.check)}) return INVALID;`);
+  for (const [max, check3] of sizeCaps(schema._zod.def.checks)) {
+    doc.write(`if (${size} > ${numericOperand(max, check3._zod.def.check)}) return INVALID;`);
   }
 }
 function generateArrayCheck(doc, ctx, schema, accessor, buildsValue = true) {
@@ -37860,8 +37860,8 @@ var ZodType = /* @__PURE__ */ $constructor("ZodType", (inst, def) => {
     reg.add(this, meta3);
     return this;
   },
-  refine(check2, params) {
-    return this.check(refine(check2, params));
+  refine(check3, params) {
+    return this.check(refine(check3, params));
   },
   superRefine(refinement, params) {
     return this.check(superRefine(refinement, params));
@@ -48315,7 +48315,7 @@ async function expand(fs, root, pattern) {
   }
   return found;
 }
-async function readProjectFiles(fs, root, patterns2, extensions) {
+async function matchProjectPaths(fs, root, patterns2) {
   const realRoot = await fs.realPath(root);
   const paths = /* @__PURE__ */ new Set();
   for (const pattern of patterns2) {
@@ -48323,8 +48323,12 @@ async function readProjectFiles(fs, root, patterns2, extensions) {
       paths.add(path3);
     }
   }
+  return [...paths].slice(0, MAX_MATCHES);
+}
+async function readProjectFiles(fs, root, patterns2, extensions) {
+  const realRoot = await fs.realPath(root);
   const files = [];
-  for (const path3 of [...paths].slice(0, MAX_MATCHES)) {
+  for (const path3 of await matchProjectPaths(fs, realRoot, patterns2)) {
     let target;
     try {
       target = await fs.realPath(join2(realRoot, path3));
@@ -48741,18 +48745,18 @@ function createReconnectMonitor(options) {
     failures = down.length > 0 ? failures + 1 : 0;
     if (!stopped) {
       const delay2 = failures > 0 ? Math.min(minMs * 2 ** (failures - 1), maxMs) : steadyMs;
-      timer = setTimeout(() => void check2(), delay2);
+      timer = setTimeout(() => void check3(), delay2);
       timer.unref?.();
     }
   }
-  function check2() {
+  function check3() {
     running ??= run().finally(() => {
       running = void 0;
     });
     return running;
   }
   return {
-    check: check2,
+    check: check3,
     offline: () => down,
     stop() {
       stopped = true;
@@ -49006,6 +49010,165 @@ function createProjectSwitcher(options = {}) {
   };
 }
 
+// src/packages/quibo/src/agent-definitions/writer.ts
+import { createHash, randomUUID } from "node:crypto";
+import { lstat, mkdir, readFile as readFile3, realpath as realpath3, rename, rm, writeFile } from "node:fs/promises";
+import { basename as basename3, join as join5 } from "node:path";
+var DefinitionError = class extends Error {
+};
+var DISABLED = ".disabled";
+var MAX_EDIT_BYTES = 16 * 1024;
+var SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+var WINDOWS_DEVICE = /^(?:con|prn|aux|nul|com\d|lpt\d)$/;
+function patternsFor({ kind, paths = {} }) {
+  return kind === "agent" ? paths.definitions ?? DEFAULT_PATHS.definitions : paths.skills ?? DEFAULT_PATHS.skills;
+}
+var hash2 = (content) => createHash("sha256").update(content).digest("hex");
+async function exists(path3) {
+  return lstat(path3).then(
+    () => true,
+    () => false
+  );
+}
+async function locate(project, path3) {
+  const patterns2 = patternsFor(project);
+  const matched = await matchProjectPaths(localFileSystem, project.root, [
+    ...patterns2,
+    ...patterns2.map((pattern) => `${pattern}${DISABLED}`)
+  ]);
+  const enabled = !path3.endsWith(DISABLED);
+  const plain = enabled ? path3 : path3.slice(0, -DISABLED.length);
+  if (!matched.includes(path3) || !/\.md$/i.test(plain) || SECRET_FILE.test(basename3(plain))) {
+    throw new DefinitionError("That file is not a definition of this project");
+  }
+  const root = await realpath3(project.root);
+  const file2 = join5(root, path3);
+  const info = await lstat(file2).catch(() => null);
+  if (!info?.isFile() || !isInside(root, file2) || await realpath3(file2) !== file2) {
+    throw new DefinitionError("Linked or missing files cannot be changed here");
+  }
+  if (info.size > MAX_FILE_BYTES) {
+    throw new DefinitionError("This file is too large to change here");
+  }
+  return { file: file2, enabled };
+}
+function check2(content) {
+  if (Buffer.byteLength(content) > MAX_EDIT_BYTES) {
+    throw new DefinitionError("This file is too large to edit here");
+  }
+  if (!splitDefinition(content)) {
+    throw new DefinitionError("The frontmatter is not valid YAML");
+  }
+}
+async function listDisabledDefinitions({
+  root,
+  paths
+}) {
+  const found = [];
+  for (const kind of ["agent", "skill"]) {
+    const patterns2 = patternsFor({ root, paths, kind }).map((pattern) => `${pattern}${DISABLED}`);
+    for (const path3 of await matchProjectPaths(localFileSystem, root, patterns2)) {
+      if (!await exists(join5(root, path3))) {
+        continue;
+      }
+      const parts = path3.split("/");
+      const name = kind === "skill" ? parts.at(-2) ?? path3 : (parts.at(-1) ?? path3).slice(0, -`.md${DISABLED}`.length);
+      found.push({ kind, path: path3, name });
+    }
+  }
+  return found;
+}
+async function openDefinition({
+  path: path3,
+  ...project
+}) {
+  const { file: file2 } = await locate(project, path3);
+  const content = await readFile3(file2, "utf8");
+  if (redactText(content) !== content) {
+    throw new DefinitionError("This file seems to hold a secret, so edit it outside Quibo");
+  }
+  check2(content);
+  return { content, version: hash2(content) };
+}
+async function saveDefinition({
+  path: path3,
+  content,
+  version: version2,
+  ...project
+}) {
+  const { file: file2 } = await locate(project, path3);
+  check2(content);
+  if (hash2(await readFile3(file2, "utf8")) !== version2) {
+    throw new DefinitionError("The file changed since you opened it. Open it again.");
+  }
+  const temporary = `${file2}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, content, { flag: "wx", mode: (await lstat(file2)).mode });
+    await rename(temporary, file2);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+async function createDefinition({
+  name,
+  content,
+  ...project
+}) {
+  if (!SLUG.test(name) || name.length > 64 || WINDOWS_DEVICE.test(name)) {
+    throw new DefinitionError("Use lowercase letters, numbers and single dashes for the name");
+  }
+  check2(content);
+  const suffix = project.kind === "agent" ? "/*.md" : "/*/SKILL.md";
+  const pattern = patternsFor(project).find(
+    (candidate) => candidate.endsWith(suffix) && !candidate.slice(0, -suffix.length).includes("*")
+  );
+  if (!pattern) {
+    throw new DefinitionError("This project has no folder where Quibo can create one");
+  }
+  const path3 = pattern.replace("*", name);
+  const segments = path3.split("/").filter((segment) => segment !== "." && segment !== "");
+  if (path3.startsWith("/") || path3.startsWith("~") || path3.includes("\\") || segments.includes("..")) {
+    throw new DefinitionError("The configured folder is outside the project");
+  }
+  let folder = await realpath3(project.root);
+  for (const segment of segments.slice(0, -1)) {
+    folder = join5(folder, segment);
+    await mkdir(folder).catch((error62) => {
+      if (error62.code !== "EEXIST") {
+        throw error62;
+      }
+    });
+    if (!(await lstat(folder)).isDirectory()) {
+      throw new DefinitionError("The folder is a link, so nothing was created");
+    }
+  }
+  const file2 = join5(folder, segments.at(-1) ?? "");
+  if (await exists(`${file2}${DISABLED}`)) {
+    throw new DefinitionError("A disabled one already has that name");
+  }
+  await writeFile(file2, content, { flag: "wx" }).catch((error62) => {
+    throw error62.code === "EEXIST" ? new DefinitionError("That name is already used") : error62;
+  });
+  return { path: segments.join("/") };
+}
+async function setDefinitionEnabled({
+  path: path3,
+  enabled,
+  ...project
+}) {
+  const current = await locate(project, path3);
+  if (current.enabled === enabled) {
+    return { path: path3 };
+  }
+  const next = enabled ? path3.slice(0, -DISABLED.length) : `${path3}${DISABLED}`;
+  const target = enabled ? current.file.slice(0, -DISABLED.length) : `${current.file}${DISABLED}`;
+  if (await exists(target)) {
+    throw new DefinitionError("A file with the target name already exists");
+  }
+  await rename(current.file, target);
+  return { path: next };
+}
+
 // src/packages/quibo/src/agent-definitions/review-state.ts
 var TIMEOUT_MS = 1e4;
 async function git(root, args) {
@@ -49069,7 +49232,7 @@ async function readReviewState(root, paths) {
 }
 
 // src/packages/quibo/src/bridge/outbox.ts
-import { randomUUID } from "node:crypto";
+import { randomUUID as randomUUID2 } from "node:crypto";
 var OutboxError = class extends Error {
 };
 var MAX_ENTRIES = 100;
@@ -49194,7 +49357,7 @@ function createOutbox({
         throw new OutboxError("Too many messages are waiting. Send or discard some first.");
       }
       const backlog = entries.some((other) => other.root === root && other.state === "queued");
-      const entry = { id: randomUUID(), root, message, state: "queued" };
+      const entry = { id: randomUUID2(), root, message, state: "queued" };
       entries.push(entry);
       try {
         await persist();
@@ -49302,9 +49465,9 @@ function createEngineReader(source) {
 }
 
 // src/packages/quibo/src/bridge/engine-token.ts
-import { readFile as readFile3, stat as stat5 } from "node:fs/promises";
+import { readFile as readFile4, stat as stat5 } from "node:fs/promises";
 import { homedir as homedir3 } from "node:os";
-import { join as join5 } from "node:path";
+import { join as join6 } from "node:path";
 var EngineSettingsError = class extends Error {
   name = "EngineSettingsError";
 };
@@ -49312,7 +49475,7 @@ async function readEngineToken(file2, platform = process.platform) {
   if (!file2) {
     throw new EngineSettingsError("Set the engine token file in the plugin settings");
   }
-  const path3 = /^~[/\\]/.test(file2) ? join5(homedir3(), file2.slice(2)) : file2;
+  const path3 = /^~[/\\]/.test(file2) ? join6(homedir3(), file2.slice(2)) : file2;
   const info = await stat5(path3).catch(() => {
     throw new EngineSettingsError("Cannot read the engine token file");
   });
@@ -49321,19 +49484,21 @@ async function readEngineToken(file2, platform = process.platform) {
       "The engine token file must be readable by its owner only (chmod 600)"
     );
   }
-  const token = (await readFile3(path3, "utf8")).trim();
+  const token = (await readFile4(path3, "utf8")).trim();
   if (!token) {
     throw new EngineSettingsError("The engine token file is empty");
   }
   return token;
 }
 export {
+  DefinitionError,
   EngineSettingsError,
   HubConfigError,
   McpToolError,
   OutboxError,
   PgReaderError,
   connectMessagesClient,
+  createDefinition,
   createEngineReader,
   createFetchScheduler,
   createFixtureReader,
@@ -49347,9 +49512,13 @@ export {
   findEngineTicketId,
   findHubRoot,
   isFixtureMode,
+  listDisabledDefinitions,
   loadHubConfig,
+  openDefinition,
   readAgentDefinitions,
   readEngineToken,
   readReviewState,
-  resolveHubPath
+  resolveHubPath,
+  saveDefinition,
+  setDefinitionEnabled
 };
