@@ -7,9 +7,17 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { testOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { WORKTREE_SELECTOR_GIT_NOT_FOUND_CAUSE } from '../../../../shared/worktree/catalog/worktree-scan-failure'
+import {
+  folderWorkspaceKey,
+  worktreeWorkspaceKey,
+  type WorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
+import { withTeammateLists } from '../../../bots/team-share/teammate-workspace-lists'
+import { scopeMissingGitSelectorErrorForCaller } from '../../../bots/team-share/teammate-workspace-view'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { failedWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
 import { resolveAgentSessionLaunchDirectory } from '../../agent-session/launch/agent-session-launch-directory'
+import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { WorkspaceSelectorGitNotFoundError } from './missing-git-selector-error'
 import { resolveRuntimeAgentDetectionHost } from './runtime-agent-detection-host'
 import { workspaceRecordGone } from './workspace-record-gone'
@@ -34,8 +42,10 @@ import { _resetWorktreeScanCacheForTests } from '../../../git/worktrees/catalog/
 import { forgetWorktreeCatalogForRepo } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import type { RpcRequest } from '../../rpc/core'
+import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
+import type { RpcContext, RpcMethod, RpcRequest } from '../../rpc/core'
 import { RpcDispatcher } from '../../rpc/dispatcher'
+import { BROWSER_CORE_METHODS } from '../../rpc/methods/browser/browser-core'
 import { TERMINAL_METHODS } from '../../rpc/methods/terminal/terminal'
 import { WORKTREE_CATALOG_METHODS } from '../../rpc/methods/workspaces/worktree-catalog-methods'
 import { WORKTREE_SHOW_METHOD } from '../../rpc/methods/workspaces/worktree-show-method'
@@ -84,6 +94,8 @@ function createHarness(repos: Repo[], worktreeMetaById: Record<string, WorktreeM
   const store = partialRuntimeStore({
     getRepos: () => repos,
     getRepo: (id) => repos.find((repo) => repo.id === id),
+    getProjects: () => [],
+    getProjectGroups: () => [],
     getWorktreeMeta: (id) => worktreeMetaById[id],
     peekWorktreeMetaForHost: (id, hostId) => {
       const meta = worktreeMetaById[id]
@@ -111,10 +123,18 @@ function createHarness(repos: Repo[], worktreeMetaById: Record<string, WorktreeM
   })
   const dispatcher = new RpcDispatcher({
     runtime,
-    methods: [...TERMINAL_METHODS, ...WORKTREE_CATALOG_METHODS, WORKTREE_SHOW_METHOD]
+    methods: [
+      ...TERMINAL_METHODS,
+      ...BROWSER_CORE_METHODS,
+      ...WORKTREE_CATALOG_METHODS,
+      WORKTREE_SHOW_METHOD
+    ]
   })
-  const call = (method: string, params: RpcRequest['params']) =>
-    dispatcher.dispatch({ id: 'req-1', authToken: 'test', method, params })
+  const call = (method: string, params: RpcRequest['params'], callerScope?: RpcCallerScope) =>
+    dispatcher.dispatch(
+      { id: 'req-1', authToken: 'test', method, params },
+      callerScope ? { callerScope, pairedDeviceId: 'share-device', clientKind: 'runtime' } : {}
+    )
   return { runtime, call }
 }
 
@@ -425,8 +445,292 @@ describe('missing-Git worktree selector diagnostics', () => {
           makeRecord(liveWorktreeId)
         )
       ).rejects.toBeInstanceOf(WorkspaceSelectorGitNotFoundError)
+
+      // A failed scan can miss a live twin-host checkout; keep the missing-Git error instead of launchFolderMissing.
+      const twinStore = partialRuntimeStore({
+        getRepos: () => [repo, { ...repo, path: '/remote/demo-app' }]
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: launch directory resolution reads only isWorkspaceGone.
+      setStructuredAgentSessionHost({
+        deps: {
+          isWorkspaceGone: (workspaceId: string, hostId: typeof LOCAL_EXECUTION_HOST_ID) =>
+            workspaceRecordGone(twinStore, workspaceId, hostId)
+        }
+      } as never)
+      await expect(
+        resolveAgentSessionLaunchDirectory(
+          {
+            store: { pinLaunchDirectory: async () => makeRecord(removedWorktreeId) },
+            resolveWorkspacePath: async (workspaceId) =>
+              (await runtime.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path
+          },
+          makeRecord(removedWorktreeId)
+        )
+      ).rejects.toBeInstanceOf(WorkspaceSelectorGitNotFoundError)
     } finally {
       setStructuredAgentSessionHost(null)
     }
+  })
+
+  it('redacts missing-Git repo details outside a workspace teammate’s shared repo set while preserving in-scope diagnostics', async () => {
+    const ownerRepo = makeGitRepo({
+      id: 'repo-owner-secret',
+      displayName: 'OwnerPrivateApp',
+      path: '/repos/owner-private-app'
+    })
+    const sharedRepo = makeGitRepo({
+      id: 'repo-shared-agent',
+      displayName: 'SharedAgentApp',
+      path: '/repos/shared-agent-app'
+    })
+    readTranslatedWorktreeGraph.mockRejectedValue(spawnGitEnoent('git'))
+    const { runtime, call } = createHarness([ownerRepo, sharedRepo])
+    vi.spyOn(runtime, 'browserTabList').mockImplementation(async (params) => {
+      if (params.worktree) {
+        await runtime.resolveRuntimeFileTarget(params.worktree)
+      }
+      return { tabs: [] }
+    })
+
+    const teammateScope: RpcCallerScope = {
+      kind: 'bot-share',
+      botId: 'bot-shared',
+      accountId: 'acct-alice',
+      workspaceTier: true
+    }
+    vi.spyOn(runtime, 'readAgentWorkspaceSet').mockResolvedValue({
+      homeKey: folderWorkspaceKey('home-shared'),
+      keys: new Set<WorkspaceKey>([
+        folderWorkspaceKey('home-shared'),
+        worktreeWorkspaceKey(`${sharedRepo.id}::${sharedRepo.path}`)
+      ]),
+      repoIds: new Set([sharedRepo.id]),
+      groupIds: new Set()
+    })
+
+    // Unshared owner repo: teammate gets bare selector_not_found with no repo name, ID, or path.
+    const unsharedCalls: readonly (readonly [string, RpcRequest['params']])[] = [
+      ['terminal.list', { worktree: `path:${ownerRepo.path}` }],
+      ['terminal.list', { worktree: `name:${ownerRepo.displayName}` }],
+      ['terminal.list', { worktree: ownerRepo.id }],
+      ['browser.tabList', { worktree: `path:${ownerRepo.path}` }],
+      ['browser.tabList', { worktree: `name:${ownerRepo.displayName}` }],
+      ['browser.tabList', { worktree: `id:${ownerRepo.id}::${ownerRepo.path}` }],
+      ['worktree.show', { worktree: `name:${ownerRepo.displayName}`, matchFolderWorkspaces: true }],
+      ['terminal.create', { worktree: `path:${ownerRepo.path}` }]
+    ]
+    for (const [method, params] of unsharedCalls) {
+      const response = await call(method, params, teammateScope)
+      expect(response, `${method} ${JSON.stringify(params)}`).toMatchObject({
+        ok: false,
+        error: {
+          code: 'selector_not_found',
+          message: 'selector_not_found'
+        }
+      })
+      if (!response.ok) {
+        expect(response.error.data).toBeUndefined()
+        expect(response.error.message).not.toContain(ownerRepo.displayName)
+        expect(response.error.message).not.toContain(ownerRepo.path)
+        expect(response.error.message).not.toContain(ownerRepo.id)
+      }
+    }
+
+    // Owner still receives full actionable diagnostics for the same repo.
+    const ownerResponse = await call('terminal.list', { worktree: `path:${ownerRepo.path}` })
+    expect(ownerResponse).toMatchObject({
+      ok: false,
+      error: {
+        code: 'selector_not_found',
+        data: {
+          cause: WORKTREE_SELECTOR_GIT_NOT_FOUND_CAUSE,
+          repoId: ownerRepo.id,
+          repoPath: ownerRepo.path
+        }
+      }
+    })
+
+    // Shared in-scope repo: teammate still receives actionable missing-Git diagnostics.
+    for (const [method, params] of [
+      ['terminal.list', { worktree: `path:${sharedRepo.path}` }],
+      ['worktree.show', { worktree: `name:${sharedRepo.displayName}`, matchFolderWorkspaces: true }]
+    ] as const) {
+      const response = await call(method, params, teammateScope)
+      expect(response, `${method} ${JSON.stringify(params)}`).toMatchObject({
+        ok: false,
+        error: {
+          code: 'selector_not_found',
+          data: {
+            cause: WORKTREE_SELECTOR_GIT_NOT_FOUND_CAUSE,
+            repoId: sharedRepo.id,
+            repoPath: sharedRepo.path
+          }
+        }
+      })
+      if (!response.ok) {
+        expect(response.error.message).toContain(sharedRepo.displayName)
+        expect(response.error.message).toContain(sharedRepo.path)
+      }
+    }
+
+    // Browser listing on an in-scope repo preserves the actionable missing-Git message too.
+    const sharedBrowser = await call(
+      'browser.tabList',
+      { worktree: `id:${sharedRepo.id}::${sharedRepo.path}` },
+      teammateScope
+    )
+    expect(sharedBrowser).toMatchObject({
+      ok: false,
+      error: {
+        code: 'selector_not_found'
+      }
+    })
+    if (!sharedBrowser.ok) {
+      expect(sharedBrowser.error.message).toContain(sharedRepo.displayName)
+      expect(sharedBrowser.error.message).toContain(sharedRepo.path)
+    }
+  })
+
+  it('selects an in-scope repo diagnostic when a duplicate displayName also matches an unshared repo', async () => {
+    const ownerRepo = makeGitRepo({
+      id: 'repo-owner-dup',
+      displayName: 'SharedName',
+      path: '/repos/owner/shared-name'
+    })
+    const sharedRepo = makeGitRepo({
+      id: 'repo-shared-dup',
+      displayName: 'SharedName',
+      path: '/repos/agent/shared-name'
+    })
+    readTranslatedWorktreeGraph.mockRejectedValue(spawnGitEnoent('git'))
+    const { runtime, call } = createHarness([ownerRepo, sharedRepo])
+
+    const teammateScope: RpcCallerScope = {
+      kind: 'bot-share',
+      botId: 'bot-shared',
+      accountId: 'acct-alice',
+      workspaceTier: true
+    }
+    vi.spyOn(runtime, 'readAgentWorkspaceSet').mockResolvedValue({
+      homeKey: 'folder:home-shared',
+      keys: new Set(['folder:home-shared']),
+      repoIds: new Set([sharedRepo.id]),
+      groupIds: new Set()
+    })
+
+    const response = await call(
+      'terminal.list',
+      { worktree: `name:${sharedRepo.displayName}` },
+      teammateScope
+    )
+    expect(response).toMatchObject({
+      ok: false,
+      error: {
+        code: 'selector_not_found',
+        data: {
+          cause: WORKTREE_SELECTOR_GIT_NOT_FOUND_CAUSE,
+          repoId: sharedRepo.id,
+          repoPath: sharedRepo.path
+        }
+      }
+    })
+    if (!response.ok) {
+      expect(response.error.message).toContain(sharedRepo.path)
+      expect(response.error.message).not.toContain(ownerRepo.path)
+      expect(response.error.message).not.toContain(ownerRepo.id)
+    }
+  })
+
+  it('enforces teammate repo scope in withTeammateLists, worker-start OrchestrationError, chats-only scope, and fail-closed lookups', async () => {
+    const ownerRepo = makeGitRepo({
+      id: 'repo-owner-direct',
+      displayName: 'OwnerDirectRepo',
+      path: '/repos/owner-direct'
+    })
+    const sharedRepo = makeGitRepo({
+      id: 'repo-shared-direct',
+      displayName: 'SharedDirectRepo',
+      path: '/repos/shared-direct'
+    })
+    const { runtime } = createHarness([ownerRepo, sharedRepo])
+    const teammateScope: RpcCallerScope = {
+      kind: 'bot-share',
+      botId: 'bot-shared',
+      accountId: 'acct-alice',
+      workspaceTier: true
+    }
+    const chatsOnlyScope: RpcCallerScope = {
+      kind: 'bot-share',
+      botId: 'bot-shared',
+      accountId: 'acct-alice'
+    }
+    const readSet = vi.spyOn(runtime, 'readAgentWorkspaceSet').mockResolvedValue({
+      homeKey: 'folder:home-shared',
+      keys: new Set(['folder:home-shared']),
+      repoIds: new Set([sharedRepo.id]),
+      groupIds: new Set()
+    })
+
+    // Direct withTeammateLists wrapper enforces scope without RpcDispatcher.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: withTeammateLists reads name and handler only.
+    const wrappedOutOfScope = withTeammateLists({
+      name: 'terminal.list',
+      handler: async () => {
+        throw new WorkspaceSelectorGitNotFoundError(ownerRepo)
+      }
+    } as unknown as RpcMethod)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: withTeammateLists reads runtime and callerScope only.
+    const ctx = { runtime, callerScope: teammateScope } as unknown as RpcContext
+    await expect(wrappedOutOfScope.handler({}, ctx)).rejects.toThrow(/^selector_not_found$/)
+
+    // OrchestrationError wrapping missing-Git data for an out-of-scope repo strips repo details.
+    const orchestrationMissingGit = new OrchestrationError(
+      'selector_not_found',
+      `Orca cannot find Git on PATH to scan "${ownerRepo.displayName}" (${ownerRepo.path}). Nothing was started; no effects were applied.`,
+      {
+        cause: WORKTREE_SELECTOR_GIT_NOT_FOUND_CAUSE,
+        repoId: ownerRepo.id,
+        repoPath: ownerRepo.path,
+        effectsApplied: false,
+        flag: '--worktree',
+        value: `name:${ownerRepo.displayName}`
+      }
+    )
+    const scopedOrch = await scopeMissingGitSelectorErrorForCaller(
+      runtime,
+      teammateScope,
+      orchestrationMissingGit
+    )
+    expect(scopedOrch).toBeInstanceOf(OrchestrationError)
+    const orchErr = scopedOrch as OrchestrationError
+    expect(orchErr.code).toBe('selector_not_found')
+    expect(orchErr.message).not.toContain(ownerRepo.path)
+    expect(orchErr.message).not.toContain(ownerRepo.id)
+    expect(orchErr.data).toEqual({
+      effectsApplied: false,
+      flag: '--worktree',
+      value: `name:${ownerRepo.displayName}`
+    })
+
+    // Chats-only teammate gets no repo details even for the shared agent's repo.
+    const chatsOnlyScoped = await scopeMissingGitSelectorErrorForCaller(
+      runtime,
+      chatsOnlyScope,
+      new WorkspaceSelectorGitNotFoundError(sharedRepo)
+    )
+    expect(chatsOnlyScoped).toBeInstanceOf(Error)
+    expect((chatsOnlyScoped as Error).message).toBe('selector_not_found')
+    expect(chatsOnlyScoped).not.toBeInstanceOf(WorkspaceSelectorGitNotFoundError)
+
+    // Fail-closed when readAgentWorkspaceSet throws.
+    readSet.mockRejectedValueOnce(new Error('store_unavailable'))
+    const failClosed = await scopeMissingGitSelectorErrorForCaller(
+      runtime,
+      teammateScope,
+      new WorkspaceSelectorGitNotFoundError(sharedRepo)
+    )
+    expect(failClosed).toBeInstanceOf(Error)
+    expect((failClosed as Error).message).toBe('selector_not_found')
+    expect(failClosed).not.toBeInstanceOf(WorkspaceSelectorGitNotFoundError)
   })
 })
