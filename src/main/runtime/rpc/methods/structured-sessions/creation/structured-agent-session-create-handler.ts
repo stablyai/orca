@@ -52,9 +52,11 @@ async function resolveClientSuppliedAttach(params: z.infer<typeof AttachParams>,
     })
   }
   // Reservation applies options only to a record it creates, so an existing chat is never reseeded.
-  const permissionMode = ctx.runtime.structuredAgentSessionLaunchSeedOptions(params.agent)?.[
-    AGENT_CHAT_PERMISSION_MODE_OPTION_ID
-  ]
+  const permissionMode = ctx.runtime.structuredAgentSessionLaunchSeedOptions(
+    params.agent,
+    'configured',
+    params.location.workspaceId
+  )?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
   const attachParams: AgentSessionAttachParams = {
     ...params,
     ...(permissionMode
@@ -267,7 +269,8 @@ export async function handleStructuredAgentSessionCreateSupport(
   const seedOptions = support.supported
     ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(
         params.agent,
-        params.resumeFrom ? 'configured' : 'chat'
+        params.resumeFrom ? 'configured' : 'chat',
+        params.resumeFrom ? undefined : params.worktree
       )
     : undefined
   return seedOptions ? { ...support, seedOptions } : support

@@ -11,6 +11,7 @@ import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
 import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
 import type { botStructuredSessionWiring, WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
+import { loadedBotGroupMemberBotId } from '../bots/bot-group-permission-sessions'
 import { noteBotHomePermissionPicked } from '../bots/bot-home-permission-sync'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -102,7 +103,13 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
       onPermissionPicked: (sessionId: string, callerKey: string) =>
-        noteBotHomePermissionPicked(this.bots, sessionId, callerKey),
+        noteBotHomePermissionPicked(this.bots, sessionId, callerKey, (id) =>
+          loadedBotGroupMemberBotId(
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
+            this as unknown as OrcaRuntimeService,
+            id
+          )
+        ),
       teammateListsChat: (sessionId: string, workspaceId: string) =>
         this.teammateListsChat(sessionId, workspaceId),
       // The read gate's group membership, so published command availability follows it.

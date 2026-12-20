@@ -1,6 +1,7 @@
 // Carry a bot's Permissions choice into its existing Home chats, through the composer pill's own path.
 import type { Bot } from '../../shared/bot-types'
 import type { BotHomeFollowChanges } from './bot-controller-store'
+import { readBotGroupPermissionSessions } from './bot-group-permission-sessions'
 import { botHomes } from '../../shared/bots/bot-home-of'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
@@ -13,7 +14,12 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 type HomePermissionRuntime = Pick<
   OrcaRuntimeService,
   'bots' | 'ensureStructuredAgentSessionHost' | 'requireStore'
->
+> & {
+  readonly getExistingOrchestrationDbForReceipts?: OrcaRuntimeService['getExistingOrchestrationDbForReceipts']
+  readonly groupMemberSessionsByBot?: () =>
+    | ReadonlyMap<string, readonly string[]>
+    | Promise<ReadonlyMap<string, readonly string[]>>
+}
 
 const permissionSyncQueues = new Map<string, Promise<void>>()
 const defaultPassQueue = new Map<string, Promise<void>>()
@@ -36,7 +42,14 @@ export function syncBotHomePermission(runtime: HomePermissionRuntime, botId: str
     if (!bot) {
       return
     }
-    const changes = await applyBotHomePermission(runtime, bot, false)
+    const groupLookup = await readBotGroupPermissionSessions(runtime)
+    const changes = await applyBotHomePermission(
+      runtime,
+      bot,
+      false,
+      groupLookup.byBotId.get(bot.id) ?? [],
+      groupLookup.readable
+    )
     if (!bot.permissionMode) {
       await saveFollowed(runtime, new Map([[bot.id, changes]]))
     }
@@ -48,12 +61,16 @@ export function syncBotHomePermission(runtime: HomePermissionRuntime, botId: str
 async function applyBotHomePermission(
   runtime: HomePermissionRuntime,
   bot: Bot,
-  followOnly: boolean
+  followOnly: boolean,
+  groupSessionIds: readonly string[],
+  groupSessionsReadable: boolean
 ): Promise<BotHomeFollowChanges> {
   // A reset to Default makes every Home follow; one with no entry takes the default next pass.
-  const changes: BotHomeFollowChanges = followOnly
-    ? { entries: {} }
-    : { replace: true, entries: {} }
+  const changes: BotHomeFollowChanges = {
+    ...(followOnly ? {} : { replace: true as const }),
+    entries: {},
+    ...(groupSessionsReadable ? { activeGroupSessionIds: groupSessionIds } : {})
+  }
   try {
     const settings = bot.permissionMode ? null : runtime.requireStore().getSettings()
     const host: StructuredAgentSessionHost | null = followOnly
@@ -70,7 +87,10 @@ async function applyBotHomePermission(
       import('../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff')
     ])
     const { store } = host.deps
-    for (const { sessionId } of botHomes(bot)) {
+    const sessionIds = [
+      ...new Set([...botHomes(bot).map((home) => home.sessionId), ...groupSessionIds])
+    ]
+    for (const sessionId of sessionIds) {
       const record =
         store.deletedChats.hasSession(sessionId) || store.isSessionUnreadable(sessionId)
           ? null
@@ -162,17 +182,22 @@ async function setHomeMode(
 export function noteBotHomePermissionPicked(
   bots: Pick<HomePermissionRuntime['bots'], 'list' | 'setHomePermissionFollowed'>,
   sessionId: string,
-  callerKey: string
+  callerKey: string,
+  resolveGroupMemberBotId?: (sessionId: string) => string | undefined
 ): void {
   try {
-    // The bot's own Home sync, found by id, so a pass's writes skip the scan below.
+    // The bot's own sync, found by id, so a pass's writes skip the scan below.
     const own = callerKey.startsWith('bot:') ? botById(bots, callerKey.slice(4)) : undefined
-    if (own && botHomes(own).some((home) => home.sessionId === sessionId)) {
+    const memberBotId = resolveGroupMemberBotId?.(sessionId)
+    if (
+      own &&
+      (memberBotId === own.id || botHomes(own).some((home) => home.sessionId === sessionId))
+    ) {
       return
     }
-    const bot = bots
-      .list()
-      .find((entry) => botHomes(entry).some((home) => home.sessionId === sessionId))
+    const bot =
+      (memberBotId ? botById(bots, memberBotId) : undefined) ??
+      bots.list().find((entry) => botHomes(entry).some((home) => home.sessionId === sessionId))
     if (!bot || bot.permissionMode) {
       return
     }
@@ -202,10 +227,15 @@ export function syncDefaultBotHomePermissions(runtime: HomePermissionRuntime): P
 }
 
 async function defaultPass(runtime: HomePermissionRuntime): Promise<void> {
+  const groupLookup = await readBotGroupPermissionSessions(runtime)
   const found = await Promise.all(
     runtime.bots
       .list()
-      .filter((bot) => !bot.permissionMode && botHomes(bot).length > 0)
+      .filter(
+        (bot) =>
+          !bot.permissionMode &&
+          (botHomes(bot).length > 0 || (groupLookup.byBotId.get(bot.id)?.length ?? 0) > 0)
+      )
       .map((listed) =>
         runKeyedSerializedOperation(permissionSyncQueues, listed.id, async () => {
           const bot = botById(runtime.bots, listed.id)
@@ -213,7 +243,17 @@ async function defaultPass(runtime: HomePermissionRuntime): Promise<void> {
             return null
           }
           const requests = syncRequests.get(bot.id)
-          return { bot, requests, changes: await applyBotHomePermission(runtime, bot, true) }
+          return {
+            bot,
+            requests,
+            changes: await applyBotHomePermission(
+              runtime,
+              bot,
+              true,
+              groupLookup.byBotId.get(bot.id) ?? [],
+              groupLookup.readable
+            )
+          }
         })
       )
   )

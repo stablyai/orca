@@ -4,7 +4,11 @@ import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { updateBot } from '../runtime/rpc/methods/bots-update'
-import { syncBotHomePermission, syncDefaultBotHomePermissions } from './bot-home-permission-sync'
+import {
+  noteBotHomePermissionPicked,
+  syncBotHomePermission,
+  syncDefaultBotHomePermissions
+} from './bot-home-permission-sync'
 import { homesFollowed, type BotHomeFollowChanges } from './bot-controller-store'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
@@ -414,6 +418,178 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       expect(bots[0]?.homePermissionFollowed).toEqual({ 'home-converted': 'full-access' })
       expect(records.get('home-picked')?.permissionMode).toBe('auto')
       expect(bots[1]?.homePermissionFollowed).toEqual({ 'home-picked': 'picked' })
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
+  })
+
+  it('syncs bot permissions to existing group member sessions and prunes removed ones (#73013)', async () => {
+    const memberMain = 'bot-group-member-main'
+    const memberThread = 'bot-group-member-thread'
+    const memberRemoved = 'bot-group-member-removed'
+    const records = new Map([
+      ['home-g', { provider: 'claude', permissionMode: 'ask', lease: { runtimeFence: null } }],
+      [memberMain, { provider: 'claude', permissionMode: 'ask', lease: { runtimeFence: null } }],
+      [memberThread, { provider: 'claude', permissionMode: 'ask', lease: { runtimeFence: null } }]
+    ])
+    const host = {
+      deps: {
+        store: {
+          readOnly: false,
+          deletedChats: { hasSession: () => false },
+          isSessionUnreadable: () => false,
+          getRecord: (id: string) => records.get(id)
+        }
+      },
+      mutations: {
+        setOption: async (
+          _caller: unknown,
+          params: { envelope: { sessionId: string }; value: string }
+        ) => {
+          records.get(params.envelope.sessionId)!.permissionMode = params.value
+          return { ok: true }
+        }
+      }
+    }
+    let activeGroupSessions: readonly string[] = [memberMain, memberThread]
+    let saved: Bot = {
+      ...makeTestBot({ id: 'bot-g', agent: 'claude', chatSessionId: 'home-g' }),
+      homePermissionFollowed: {
+        'home-g': 'ask',
+        [memberMain]: 'ask',
+        [memberRemoved]: 'ask'
+      }
+    }
+    const update = async (
+      _id: string,
+      edit: BotHostUpdates | ((c: Bot) => BotHostUpdates | null)
+    ) => {
+      const u = typeof edit === 'function' ? edit(saved) : edit
+      saved = u ? { ...applyBotUpdates(saved, u), updatedAt: saved.updatedAt + 1 } : saved
+      return saved
+    }
+    const runtime = {
+      bots: {
+        list: () => [saved],
+        update,
+        setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+          const changes = byBot.get(saved.id)
+          saved = changes
+            ? { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
+            : saved
+        }
+      },
+      ensureStructuredAgentSessionHost: async () => undefined,
+      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'full-access' }) }),
+      groupMemberSessionsByBot: () => new Map([[saved.id, activeGroupSessions]])
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
+    setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by updateBot.
+    const owner = { runtime } as unknown as RpcContext
+    try {
+      await updateBot({ botId: 'bot-g', updates: { permissionMode: 'auto' } }, owner)
+      expect(records.get('home-g')?.permissionMode).toBe('auto')
+      expect(records.get(memberMain)?.permissionMode).toBe('auto')
+      expect(records.get(memberThread)?.permissionMode).toBe('auto')
+
+      // Reset to default: Home and active group sessions move to Settings default; removed member entry is pruned.
+      await updateBot({ botId: 'bot-g', updates: { permissionMode: null } }, owner)
+      expect(records.get('home-g')?.permissionMode).toBe('full-access')
+      expect(records.get(memberMain)?.permissionMode).toBe('full-access')
+      expect(records.get(memberThread)?.permissionMode).toBe('full-access')
+      expect(saved.homePermissionFollowed).toEqual({
+        'home-g': 'full-access',
+        [memberMain]: 'full-access',
+        [memberThread]: 'full-access'
+      })
+      // Unrelated save without activeGroupSessionIds keeps active group entries intact.
+      expect(homesFollowed(saved)).toEqual(saved.homePermissionFollowed)
+      activeGroupSessions = [memberMain]
+      await syncBotHomePermission(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+        runtime as unknown as Parameters<typeof syncBotHomePermission>[0],
+        saved.id
+      )
+      expect(saved.homePermissionFollowed).toEqual({
+        'home-g': 'full-access',
+        [memberMain]: 'full-access'
+      })
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
+  })
+
+  it('syncs Default bot group member sessions even without a Home chat and respects manual group picks (#73013)', async () => {
+    const memberFollow = 'bot-group-member-follow'
+    const memberPicked = 'bot-group-member-picked'
+    const records = new Map([
+      [memberFollow, { provider: 'claude', permissionMode: 'ask', lease: { runtimeFence: null } }],
+      [memberPicked, { provider: 'claude', permissionMode: 'ask', lease: { runtimeFence: null } }]
+    ])
+    const host = {
+      deps: {
+        store: {
+          readOnly: false,
+          deletedChats: { hasSession: () => false },
+          isSessionUnreadable: () => false,
+          getRecord: (id: string) => records.get(id)
+        }
+      },
+      mutations: {
+        setOption: async (
+          _caller: unknown,
+          params: { envelope: { sessionId: string }; value: string }
+        ) => {
+          records.get(params.envelope.sessionId)!.permissionMode = params.value
+          return { ok: true }
+        }
+      }
+    }
+    const { permissionMode: _pinned, ...baseBot } = makeTestBot({
+      id: 'bot-no-home',
+      agent: 'claude',
+      chatSessionId: null
+    })
+    let saved: Bot = baseBot
+    const botsPort = {
+      list: () => [saved],
+      setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+        const changes = byBot.get(saved.id)
+        saved = changes
+          ? { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
+          : saved
+      }
+    }
+    // Own bot sync write must NOT mark the group member session as manually picked.
+    noteBotHomePermissionPicked(botsPort, memberFollow, `bot:${saved.id}`, (id) =>
+      id === memberFollow || id === memberPicked ? saved.id : undefined
+    )
+    // User pick in the group composer marks only that member session as picked.
+    noteBotHomePermissionPicked(botsPort, memberPicked, 'desktop:main', (id) =>
+      id === memberFollow || id === memberPicked ? saved.id : undefined
+    )
+    await Promise.resolve()
+
+    const runtime = {
+      bots: botsPort,
+      ensureStructuredAgentSessionHost: async () => undefined,
+      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) }),
+      groupMemberSessionsByBot: () => new Map([[saved.id, [memberFollow, memberPicked]]])
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
+    setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+    try {
+      await syncDefaultBotHomePermissions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+        runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+      )
+      expect(records.get(memberFollow)?.permissionMode).toBe('auto')
+      expect(records.get(memberPicked)?.permissionMode).toBe('ask')
+      expect(saved.homePermissionFollowed).toEqual({
+        [memberFollow]: 'auto',
+        [memberPicked]: 'picked'
+      })
     } finally {
       setStructuredAgentSessionHost(null)
     }

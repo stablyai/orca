@@ -43,7 +43,7 @@ import type { Bot } from '../../shared/bot-types'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { hasPairedServerCards } from '../runtime/orchestration/db/federation/paired-server-asks-store'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { botEffectiveLaunchOptions, findReusableEmptyBotChat } from './bot-start-options'
+import * as botStartOptions from './bot-start-options'
 
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */
@@ -65,6 +65,8 @@ export type BotChatTreeHost = BotActivityHost & {
   chatDeleted?: (sessionId: string) => boolean
   /** The effective launch seed options for a bot's new chats, including host defaults. */
   launchOptions?: (bot: Pick<Bot, 'agent' | 'launch'>) => Readonly<Record<string, string>>
+  /** The effective permission mode for a bot's new chats, including host defaults. */
+  permissionMode?: (bot: Pick<Bot, 'agent' | 'permissionMode'>) => string | undefined
 }
 
 function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatTreeWorker {
@@ -129,7 +131,15 @@ export async function openEmptyBotChat(
   const { store, inputs, build } = await readBotChatBase(host, bot)
   const tabbed = new Set((await host.chatTabs(inputs.workspaceId)).map((tab) => tab.sessionId))
   const chats = orderedBaseChats(build.chats.values())
-  return findReusableEmptyBotChat(chats, tabbed, store, bot, reusable, host.launchOptions)
+  return botStartOptions.findReusableEmptyBotChat(
+    chats,
+    tabbed,
+    store,
+    bot,
+    reusable,
+    host.launchOptions,
+    host.permissionMode
+  )
 }
 
 export async function readBotChatTree(
@@ -290,6 +300,7 @@ export function readSharedBotChatTreeParts(
 }
 
 export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTreeHost {
+  const settings = () => runtime.requireStore().getSettings()
   return {
     ...runtimeBotActivityHost(runtime),
     sessionRecords: async () => {
@@ -310,7 +321,8 @@ export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTree
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,
-    launchOptions: (bot) => botEffectiveLaunchOptions(runtime.requireStore().getSettings(), bot)
+    launchOptions: (bot) => botStartOptions.botEffectiveLaunchOptions(settings(), bot),
+    permissionMode: (bot) => botStartOptions.botEffectivePermissionMode(settings(), bot)
   }
 }
 
