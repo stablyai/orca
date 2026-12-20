@@ -174,6 +174,21 @@ describe('useProviderSummaryUsage antigravity lane', () => {
     await vi.waitFor(() => expect(mocks.requestHost).toHaveBeenCalledTimes(2), { timeout: 2000 })
   })
 
+  it('chains host retries on settle so one slow failure cannot spend the budget', async () => {
+    mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    const slow = Promise.withResolvers<void>()
+    mocks.requestHost.mockReturnValueOnce(slow.promise).mockRejectedValue(new Error('down'))
+    renderHook(() => useProviderSummaryUsage(HOST, false, null))
+    expect(mocks.requestHost).toHaveBeenCalledTimes(1)
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    expect(mocks.requestHost).toHaveBeenCalledTimes(1)
+    slow.reject(new Error('slow failure'))
+    await vi.waitFor(() => expect(mocks.requestHost).toHaveBeenCalledTimes(2), { timeout: 2000 })
+    await vi.waitFor(() => expect(mocks.requestHost).toHaveBeenCalledTimes(4), { timeout: 8000 })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(mocks.requestHost).toHaveBeenCalledTimes(4)
+  }, 15000)
+
   it('retries a pending targeted read after its switch-retry expiry', async () => {
     mocks.wslEntry = {
       usage: { kind: 'pending' },

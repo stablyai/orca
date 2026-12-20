@@ -179,10 +179,15 @@ export function AntigravityAccountsSection({
       async () => {
         try {
           if (action === 'List') {
-            await refresh({ fresh: true, quiet: keepShown, invalidateWslCache: true })
-            // Quota reads after the list settles, on the distro that same list resolved.
-            if (!keepShown) {
-              refreshAntigravityUsage(owner, target)
+            const listed = await refresh({
+              fresh: true,
+              quiet: keepShown,
+              invalidateWslCache: true
+            })
+            // Quota reads after the list settles, on the distro that same list resolved;
+            // a failed list resolved none, so it must not dispatch from a stale snapshot.
+            if (!keepShown && listed) {
+              refreshAntigravityUsage(owner, target, listed)
             }
             return
           }

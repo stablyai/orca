@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -109,28 +109,40 @@ export function useProviderSummaryUsage(
     [isHostTargeted]
   )
   const hostEntry = useSyncExternalStore(subscribeHost, readHost, readHost)
+  const hostEntryRef = useRef(hostEntry)
+  hostEntryRef.current = hostEntry
+  // Retries chain on settle: attempt N+1 is scheduled only after attempt N settles without
+  // an entry, so one slow request cannot spend the whole budget joining itself.
   useEffect(() => {
-    if (isHostTargeted) {
-      void requestHostAntigravityTarget().catch(() => {})
-    }
-  }, [isHostTargeted])
-  const hostRetriesRef = useRef(0)
-  const [hostRetryTick, setHostRetryTick] = useState(0)
-  useEffect(() => {
-    hostRetriesRef.current = 0
-  }, [isHostTargeted])
-  useEffect(() => {
-    if (!isHostTargeted || hostEntry || hostRetriesRef.current >= 3) {
+    if (!isHostTargeted) {
       return
     }
-    const delay = [250, 1000, 4000][hostRetriesRef.current]
-    hostRetriesRef.current += 1
-    const timer = setTimeout(() => {
-      void requestHostAntigravityTarget().catch(() => {})
-      setHostRetryTick((tick) => tick + 1)
-    }, delay)
-    return () => clearTimeout(timer)
-  }, [isHostTargeted, hostEntry, hostRetryTick])
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let failures = 0
+    const scheduleRetry = (): void => {
+      if (cancelled || hostEntryRef.current || failures >= 3) {
+        return
+      }
+      const delay = [250, 1000, 4000][failures]
+      failures += 1
+      timer = setTimeout(run, delay)
+    }
+    const run = (): void => {
+      void requestHostAntigravityTarget()
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled && !hostEntryRef.current) {
+            scheduleRetry()
+          }
+        })
+    }
+    run()
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [isHostTargeted])
   const targetedReading =
     targetedKey && targetedEntry?.usage.kind === 'read' ? targetedEntry.usage.reading : null
   const agyTarget = isRemoteAccountScope ? remoteRateLimits?.antigravityTarget : localAgyTarget

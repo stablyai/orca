@@ -1,4 +1,7 @@
-import type { AntigravityAccountTarget } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type {
+  AntigravityAccountState,
+  AntigravityAccountTarget
+} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AntigravityAccountUsage,
@@ -23,7 +26,16 @@ export type HostAntigravityTargetEntry = {
 let hostEntry: HostAntigravityTargetEntry | null = null
 let hostInFlight: Promise<void> | null = null
 let hostInFlightForced = false
+let hostGeneration = 0
 const hostListeners = new Set<() => void>()
+
+function expireHostEntry(): void {
+  if (!hostEntry) {
+    return
+  }
+  hostEntry = null
+  hostListeners.forEach((listener) => listener())
+}
 
 export function subscribeHostAntigravityTarget(listener: () => void): () => void {
   hostListeners.add(listener)
@@ -43,20 +55,32 @@ export function requestHostAntigravityTarget(force = false): Promise<void> {
   }
   if (hostInFlight) {
     // A forced refresh is not satisfied by a non-forced read that started before it (it may
-    // predate an account switch): wait for it to settle, then issue a fresh forced read.
-    // Concurrent forced calls still coalesce with each other.
+    // predate an account switch): suppress that read's publication, expire any prior entry,
+    // wait for it to settle, then issue a fresh forced read. Concurrent forced calls coalesce.
     if (force && !hostInFlightForced) {
+      hostGeneration += 1
+      expireHostEntry()
       return hostInFlight.then(() => requestHostAntigravityTarget(true))
     }
     return hostInFlight
   }
+  if (force) {
+    expireHostEntry()
+  }
   hostInFlightForced = force
+  const generation = ++hostGeneration
   const readTarget = window.api?.rateLimits?.readAntigravityUsageForTarget
   hostInFlight = (
     readTarget ? readTarget({ runtime: 'host', wslDistro: null }, force) : Promise.resolve(null)
   )
     .then((result) => {
       if (!result) {
+        if (force) {
+          throw new Error('Host Antigravity target read returned no result')
+        }
+        return
+      }
+      if (generation !== hostGeneration) {
         return
       }
       hostEntry = {
@@ -66,7 +90,11 @@ export function requestHostAntigravityTarget(force = false): Promise<void> {
       }
       hostListeners.forEach((listener) => listener())
     })
-    .catch(() => {})
+    .catch((error) => {
+      if (force) {
+        throw error
+      }
+    })
     .finally(() => {
       hostInFlight = null
       hostInFlightForced = false
@@ -80,14 +108,20 @@ export function requestHostAntigravityTarget(force = false): Promise<void> {
  *  a remote host refreshes through accounts.list. Never saves an account. */
 export function refreshAntigravityUsage(
   owner: RuntimeClientTarget,
-  target: AntigravityAccountTarget
+  target: AntigravityAccountTarget,
+  // When provided, the distro comes only from this operation's successful list result,
+  // never from a preserved snapshot that a failed list left behind.
+  listedState?: AntigravityAccountState | null
 ): void {
   if (owner.kind === 'local') {
     if (target.runtime === 'wsl') {
       // A default-distro section resolves through the same list snapshot the WSL read uses;
       // unresolved, it must not silently refresh the global lane for the wrong distro.
       const distro =
-        target.wslDistro?.trim() || readAgyListState(owner, target)?.resolvedWslDistro?.trim() || ''
+        target.wslDistro?.trim() ||
+        (listedState !== undefined
+          ? listedState?.resolvedWslDistro?.trim() || ''
+          : readAgyListState(owner, target)?.resolvedWslDistro?.trim() || '')
       if (!distro) {
         return
       }

@@ -91,7 +91,66 @@ describe('refreshAntigravityUsage routing', () => {
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
   })
 
+  it('does not dispatch quota from a stale snapshot after a failed list', () => {
+    mocks.readListState.mockReturnValue({ resolvedWslDistro: 'Ubuntu' })
+    refreshAntigravityUsage(LOCAL, { runtime: 'wsl', wslDistro: null }, null)
+    expect(mocks.requestWsl).not.toHaveBeenCalled()
+    expect(mocks.refreshProviderUsage).not.toHaveBeenCalled()
+  })
+
+  it('dispatches quota for the distro this list resolved, not the snapshot', () => {
+    mocks.readListState.mockReturnValue({ resolvedWslDistro: 'Ubuntu' })
+    refreshAntigravityUsage(LOCAL, { runtime: 'wsl', wslDistro: null }, {
+      resolvedWslDistro: 'Debian'
+    } as never)
+    expect(mocks.requestWsl).toHaveBeenCalledWith('Debian', true)
+  })
+
+  it('does not serve the pre-force passive result while the forced read is in flight', async () => {
+    mocks.readHostTarget.mockResolvedValueOnce(null)
+    await expect(requestHostAntigravityTarget(true)).rejects.toThrow()
+    mocks.readHostTarget.mockClear()
+    const passive = Promise.withResolvers<{ reading: unknown; accounts: unknown[] }>()
+    const forced = Promise.withResolvers<{ reading: unknown; accounts: unknown[] }>()
+    mocks.readHostTarget.mockReturnValueOnce(passive.promise).mockReturnValueOnce(forced.promise)
+    const passiveRequest = requestHostAntigravityTarget(false)
+    const forcedRequest = requestHostAntigravityTarget(true)
+    passive.resolve({ reading: { session: { usedPercent: 1 } }, accounts: [] })
+    await passiveRequest
+    expect(readHostAntigravityTarget()).toBeNull()
+    forced.resolve({ reading: { session: { usedPercent: 9 } }, accounts: [] })
+    await forcedRequest
+    expect(readHostAntigravityTarget()?.reading).toMatchObject({ session: { usedPercent: 9 } })
+  })
+
+  it('does not retain the pre-force entry when the forced read fails', async () => {
+    mocks.readHostTarget.mockRejectedValueOnce(new Error('forced failed'))
+    await expect(requestHostAntigravityTarget(true)).rejects.toThrow('forced failed')
+    expect(readHostAntigravityTarget()).toBeNull()
+  })
+
+  it('coalesces concurrent forced callers into one forced read', async () => {
+    mocks.readHostTarget.mockResolvedValueOnce(null)
+    await expect(requestHostAntigravityTarget(true)).rejects.toThrow()
+    mocks.readHostTarget.mockClear()
+    const passive = Promise.withResolvers<{ reading: unknown; accounts: unknown[] }>()
+    const forced = Promise.withResolvers<{ reading: unknown; accounts: unknown[] }>()
+    mocks.readHostTarget.mockReturnValueOnce(passive.promise).mockReturnValueOnce(forced.promise)
+    const passiveRequest = requestHostAntigravityTarget(false)
+    const forcedA = requestHostAntigravityTarget(true)
+    const forcedB = requestHostAntigravityTarget(true)
+    passive.resolve({ reading: { session: { usedPercent: 1 } }, accounts: [] })
+    await passiveRequest
+    expect(mocks.readHostTarget).toHaveBeenCalledTimes(2)
+    forced.resolve({ reading: { session: { usedPercent: 7 } }, accounts: [] })
+    await Promise.all([forcedA, forcedB])
+    expect(mocks.readHostTarget).toHaveBeenCalledTimes(2)
+  })
+
   it('supersedes a pre-force in-flight host read with a fresh forced read', async () => {
+    mocks.readHostTarget.mockResolvedValueOnce(null)
+    await expect(requestHostAntigravityTarget(true)).rejects.toThrow()
+    mocks.readHostTarget.mockClear()
     const first = Promise.withResolvers<{ reading: unknown; accounts: unknown[] }>()
     const freshReading = { session: { usedPercent: 9 } }
     mocks.readHostTarget
