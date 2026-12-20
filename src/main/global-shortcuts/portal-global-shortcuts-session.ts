@@ -189,14 +189,25 @@ export class PortalGlobalShortcutsSession {
 
   private listen(events: PortalShortcutEvents): void {
     this.connection.onSignal((message: DbusMessage) => {
-      if (message.member === 'NameOwnerChanged' && message.body[0] === PORTAL.destination) {
+      // Only the bus daemon may report an owner change, and only the portal may end its session.
+      if (
+        message.sender === this.dbus.DBUS_DAEMON.destination &&
+        message.interface === this.dbus.DBUS_DAEMON.interface &&
+        message.path === this.dbus.DBUS_DAEMON.path &&
+        message.member === 'NameOwnerChanged' &&
+        message.body[0] === PORTAL.destination
+      ) {
         events.onClosed('The desktop portal restarted')
         return
       }
       if (message.sender !== this.owner) {
         return
       }
-      if (message.interface === SESSION && message.path === this.sessionHandle) {
+      if (
+        message.interface === SESSION &&
+        message.member === 'Closed' &&
+        message.path === this.sessionHandle
+      ) {
         events.onClosed('The desktop portal closed the session')
         return
       }

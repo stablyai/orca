@@ -45,9 +45,10 @@ export function resolveWindowShortcutDispatch(
   }
 
   // The desktop reports this key itself; acting here too would run it twice, passing it would type it into the page.
+  // An IME composition keeps the key, as everywhere else.
   const actionId = getWindowShortcutActionId(action)
   if (actionId && isShortcutManagedByDesktop(actionId, context, context.platform)) {
-    return 'consume'
+    return textInputOwnsComposition(input) ? 'pass' : 'consume'
   }
 
   // Hold and Auto need renderer keyup; consume only single-keydown toggles.

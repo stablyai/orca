@@ -25286,7 +25286,7 @@
         },
         "outsideOrca": {
           "label": "Usar el atajo de dictado fuera de Orca",
-          "description": "Pulsa {{shortcut}} mientras otra app está en primer plano. El texto va al último campo que usaste en Orca.",
+          "description": "Pulsa {{shortcut}} mientras otra app está en primer plano. El texto va al campo de texto enfocado en Orca o, si no hay ninguno, al portapapeles.",
           "desktopKey": "el atajo del escritorio"
         },
         "words": {

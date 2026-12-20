@@ -157,7 +157,7 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
           label={outsideOrcaLabel}
           description={t(
             'components.settings.voice.outsideOrca.description',
-            'Press {{shortcut}} while another app is in front. Text goes to the field you last used in Orca.',
+            'Press {{shortcut}} while another app is in front. The text goes to the text field focused in Orca, or to the clipboard if none is focused.',
             { shortcut }
           )}
           checked={voiceSettings.dictationShortcutOutsideOrca === true}

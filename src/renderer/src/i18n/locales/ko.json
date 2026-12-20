@@ -24994,7 +24994,7 @@
         },
         "outsideOrca": {
           "label": "Orca 밖에서도 받아쓰기 단축키 사용",
-          "description": "다른 앱이 앞에 있을 때 {{shortcut}}을(를) 누르세요. 텍스트는 Orca에서 마지막으로 사용한 필드에 입력됩니다.",
+          "description": "다른 앱이 앞에 있을 때 {{shortcut}}을(를) 누르세요. 텍스트는 Orca에서 포커스된 텍스트 필드에 입력되며, 포커스된 필드가 없으면 클립보드로 복사됩니다.",
           "desktopKey": "데스크톱 단축키"
         },
         "words": {

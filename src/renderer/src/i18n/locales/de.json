@@ -26057,7 +26057,7 @@
         },
         "outsideOrca": {
           "label": "Diktat-Tastenkürzel auch außerhalb von Orca",
-          "description": "Mit {{shortcut}} startet das Diktat auch, wenn eine andere App im Vordergrund ist. Der Text landet im zuletzt in Orca benutzten Feld.",
+          "description": "Über {{shortcut}} startet das Diktat auch, wenn eine andere App im Vordergrund ist. Der Text landet im fokussierten Textfeld in Orca; ist keins fokussiert, in der Zwischenablage.",
           "desktopKey": "das Desktop-Tastenkürzel"
         },
         "words": {

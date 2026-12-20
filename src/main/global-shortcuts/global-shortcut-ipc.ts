@@ -6,31 +6,42 @@ import type {
 import type { KeybindingActionId } from '../../shared/keybindings/types'
 import { registerLazyIpcHandleGroup } from '../ipc/lazy-ipc-handle-group'
 
-// Windows that listen for an action's presses; the most recently focused one gets them, like the in-window key.
-const listenersByAction = new Map<KeybindingActionId, WebContents[]>()
+// Windows that listen for an action's presses.
+const listenersByAction = new Map<KeybindingActionId, Set<WebContents>>()
+// Windows by focus, most recent last; re-subscribing (e.g. after a mode change) must not reorder them.
+const focusOrder: WebContents[] = []
 // A release goes where its press went, even if focus moved in between.
 const pressTargets = new Map<KeybindingActionId, WebContents>()
+// Answers status requests without loading the portal client, also when loading it failed.
+const lastStatus = new Map<KeybindingActionId, GlobalShortcutStatus>()
 const watched = new WeakSet<WebContents>()
 
-function removeListener(contents: WebContents, actionId?: KeybindingActionId): void {
-  for (const [id, listeners] of listenersByAction) {
-    if (actionId === undefined || actionId === id) {
-      const index = listeners.indexOf(contents)
-      if (index !== -1) {
-        listeners.splice(index, 1)
-      }
-    }
+function forget(contents: WebContents): void {
+  for (const listeners of listenersByAction.values()) {
+    listeners.delete(contents)
   }
+  const index = focusOrder.indexOf(contents)
+  if (index !== -1) {
+    focusOrder.splice(index, 1)
+  }
+}
+
+/** The most recently focused live listener; one never focused only when no focused one listens. */
+function pressTarget(actionId: KeybindingActionId): WebContents | undefined {
+  const listeners = listenersByAction.get(actionId)
+  if (!listeners) {
+    return undefined
+  }
+  const live = (contents: WebContents): boolean =>
+    listeners.has(contents) && !contents.isDestroyed()
+  return focusOrder.findLast(live) ?? [...listeners].findLast(live)
 }
 
 export function sendGlobalShortcutEdge(
   actionId: KeybindingActionId,
   edge: GlobalShortcutEdge
 ): void {
-  const target =
-    edge === 'release'
-      ? pressTargets.get(actionId)
-      : listenersByAction.get(actionId)?.findLast((contents) => !contents.isDestroyed())
+  const target = edge === 'release' ? pressTargets.get(actionId) : pressTarget(actionId)
   if (edge === 'release') {
     pressTargets.delete(actionId)
   } else if (target) {
@@ -45,6 +56,7 @@ export function publishGlobalShortcutStatus(
   actionId: KeybindingActionId,
   status: GlobalShortcutStatus
 ): void {
+  lastStatus.set(actionId, status)
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
       window.webContents.send('globalShortcuts:status', { actionId, status })
@@ -52,38 +64,40 @@ export function publishGlobalShortcutStatus(
   }
 }
 
-/** Registers the renderer bridge at startup; the portal client loads on the first status or settings request. */
+function watch(contents: WebContents): void {
+  if (!watched.has(contents)) {
+    watched.add(contents)
+    contents.once('destroyed', () => forget(contents))
+  }
+}
+
+/** Registers the renderer bridge at startup; the portal client loads on the first settings request. */
 export function registerGlobalShortcutIpc(): void {
   ipcMain.on('globalShortcuts:listen', (event, actionId: KeybindingActionId) => {
-    removeListener(event.sender, actionId)
-    const listeners = listenersByAction.get(actionId) ?? []
-    listeners.push(event.sender)
+    const listeners = listenersByAction.get(actionId) ?? new Set<WebContents>()
+    listeners.add(event.sender)
     listenersByAction.set(actionId, listeners)
-    if (!watched.has(event.sender)) {
-      watched.add(event.sender)
-      event.sender.once('destroyed', () => removeListener(event.sender))
-    }
+    watch(event.sender)
   })
   ipcMain.on('globalShortcuts:unlisten', (event, actionId: KeybindingActionId) =>
-    removeListener(event.sender, actionId)
+    listenersByAction.get(actionId)?.delete(event.sender)
   )
   app.on('browser-window-focus', (_event, window) => {
-    for (const listeners of listenersByAction.values()) {
-      const index = listeners.indexOf(window.webContents)
-      if (index !== -1) {
-        listeners.splice(index, 1)
-        listeners.push(window.webContents)
-      }
+    const contents = window.webContents
+    const index = focusOrder.indexOf(contents)
+    if (index !== -1) {
+      focusOrder.splice(index, 1)
     }
+    focusOrder.push(contents)
+    watch(contents)
   })
-  registerLazyIpcHandleGroup(
-    ['globalShortcuts:getStatus', 'globalShortcuts:configure'],
-    async (ipc) => {
-      const service = await import('./global-shortcut-service')
-      ipc.handle('globalShortcuts:getStatus', (_event, actionId: KeybindingActionId) =>
-        service.getGlobalShortcutStatus(actionId)
-      )
-      ipc.handle('globalShortcuts:configure', () => service.configureGlobalShortcuts())
-    }
+  ipcMain.handle(
+    'globalShortcuts:getStatus',
+    (_event, actionId: KeybindingActionId): GlobalShortcutStatus =>
+      lastStatus.get(actionId) ?? { state: 'off' }
   )
+  registerLazyIpcHandleGroup(['globalShortcuts:configure'], async (ipc) => {
+    const service = await import('./global-shortcut-service')
+    ipc.handle('globalShortcuts:configure', () => service.configureGlobalShortcuts())
+  })
 }

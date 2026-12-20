@@ -95,11 +95,18 @@ export function DesktopShortcutSettingRow({
       .then((opened) => setConfigureFailed(!opened))
   }
 
+  // A persistent polite region, so waiting and registered are announced; errors below stay alerts.
+  const liveDescription = (
+    <span aria-live="polite">
+      {checked ? statusDescription(status, description, t) : description}
+    </span>
+  )
+
   return (
     <SettingsRow
       id={id}
       label={label}
-      description={checked ? statusDescription(status, description, t) : description}
+      description={liveDescription}
       note={
         checked && (errors.length > 0 || canConfigure) ? (
           <div className="space-y-1.5 pt-1">

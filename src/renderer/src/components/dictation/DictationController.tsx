@@ -384,9 +384,8 @@ export function DictationController() {
   })
 
   const { isHolding: isAnyHolding } = useGlobalDictationShortcut({
-    voice,
-    canStartDictation: () => canStartDictation(sessionRef.current.phase),
-    isDictationUnderway: () => isDictationUnderway(sessionRef.current.phase),
+    sessionRef,
+    hasPendingStart,
     startDictation,
     stopDictation,
     toggleDictation,

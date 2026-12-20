@@ -26065,7 +26065,7 @@
         },
         "outsideOrca": {
           "label": "在 Orca 之外也使用聽寫快捷鍵",
-          "description": "當其他應用程式在前景時按 {{shortcut}}。文字會進入你在 Orca 中最後使用的欄位。",
+          "description": "當其他應用程式在前景時按 {{shortcut}}。文字會進入 Orca 中目前聚焦的文字欄位；若沒有聚焦的欄位，則複製到剪貼簿。",
           "desktopKey": "桌面快捷鍵"
         },
         "words": {

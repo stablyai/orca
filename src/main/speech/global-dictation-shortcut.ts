@@ -1,5 +1,6 @@
 import { isShortcutManagedByDesktop } from '../../shared/global-shortcuts/desktop-managed-shortcuts'
 import { getEffectiveKeybindingsForAction } from '../../shared/keybindings/effective'
+import { publishGlobalShortcutStatus } from '../global-shortcuts/global-shortcut-ipc'
 import { translateMain } from '../i18n/main-i18n'
 import type { KeybindingService } from '../keybindings/keybinding-service'
 import type { Store } from '../persistence/loading-store/store'
@@ -13,6 +14,8 @@ type Deps = {
 export function startGlobalDictationShortcut({ store, keybindings }: Deps): () => void {
   let unregister: (() => void) | null = null
   let loading = false
+  // Settings show the failure until the switch is turned off; turning it on again retries.
+  let loadFailed = false
   const managed = (): boolean =>
     isShortcutManagedByDesktop('voice.dictation', store.getSettings(), process.platform)
 
@@ -20,9 +23,13 @@ export function startGlobalDictationShortcut({ store, keybindings }: Deps): () =
     if (!managed()) {
       unregister?.()
       unregister = null
+      if (loadFailed) {
+        loadFailed = false
+        publishGlobalShortcutStatus('voice.dictation', { state: 'off' })
+      }
       return
     }
-    if (unregister || loading) {
+    if (unregister || loading || loadFailed) {
       return
     }
     loading = true
@@ -45,7 +52,9 @@ export function startGlobalDictationShortcut({ store, keybindings }: Deps): () =
       })
       .catch((error: unknown) => {
         loading = false
+        loadFailed = true
         console.warn('[speech] Could not load the global shortcut service:', error)
+        publishGlobalShortcutStatus('voice.dictation', { state: 'failed' })
       })
   }
 

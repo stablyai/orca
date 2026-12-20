@@ -26096,7 +26096,7 @@
         },
         "outsideOrca": {
           "label": "Use dictation shortcut outside Orca",
-          "description": "Press {{shortcut}} while another app is in front. Text goes to the field you last used in Orca.",
+          "description": "Press {{shortcut}} while another app is in front. The text goes to the text field focused in Orca, or to the clipboard if none is focused.",
           "desktopKey": "the desktop shortcut"
         },
         "keepLoaded": {

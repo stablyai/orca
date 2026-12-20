@@ -26094,7 +26094,7 @@
         },
         "outsideOrca": {
           "label": "Utiliser le raccourci de dictée en dehors d’Orca",
-          "description": "Appuyez sur {{shortcut}} lorsqu’une autre app est au premier plan. Le texte va dans le dernier champ utilisé dans Orca.",
+          "description": "Appuyez sur {{shortcut}} lorsqu’une autre app est au premier plan. Le texte va dans le champ de texte actif d’Orca ou, s’il n’y en a pas, dans le presse-papiers.",
           "desktopKey": "le raccourci du bureau"
         },
         "words": {

@@ -27420,7 +27420,7 @@
         },
         "outsideOrca": {
           "label": "Usar o atalho de ditado fora do Orca",
-          "description": "Pressione {{shortcut}} enquanto outro app está em primeiro plano. O texto vai para o último campo que você usou no Orca.",
+          "description": "Pressione {{shortcut}} enquanto outro app está em primeiro plano. O texto vai para o campo de texto em foco no Orca ou, se não houver nenhum, para a área de transferência.",
           "desktopKey": "o atalho do desktop"
         },
         "words": {

@@ -26,7 +26,7 @@ const pressed = new Set<KeybindingActionId>()
 let session: PortalGlobalShortcutsSession | null = null
 let sessionGeneration = 0
 let syncQueue: Promise<void> = Promise.resolve()
-// One rebind after the portal drops a bound session; a second drop in a row is reported.
+// One rebind after the portal drops the session; granted again only by a new registration, so a portal that keeps dropping is reported.
 let rebindAfterClose = false
 
 // Ids the desktop stores; derived from the action so they never change.
@@ -117,7 +117,6 @@ async function sync(generation: number): Promise<void> {
     if (generation !== sessionGeneration) {
       return
     }
-    rebindAfterClose = true
     for (const [actionId, entry] of bindable) {
       if (entries.get(actionId) !== entry) {
         continue
@@ -172,6 +171,7 @@ export function registerGlobalShortcut(registration: GlobalShortcutRegistration)
   }
   entries.set(actionId, entry)
   setStatus(actionId, entry, entry.status)
+  rebindAfterClose = true
   scheduleSync()
   return () => {
     if (entries.get(actionId) !== entry) {
@@ -181,10 +181,6 @@ export function registerGlobalShortcut(registration: GlobalShortcutRegistration)
     publishGlobalShortcutStatus(actionId, { state: 'off' })
     scheduleSync()
   }
-}
-
-export function getGlobalShortcutStatus(actionId: KeybindingActionId): GlobalShortcutStatus {
-  return entries.get(actionId)?.status ?? { state: 'off' }
 }
 
 /** Opens the desktop's settings for Orca's shortcuts; false when the portal can't. */

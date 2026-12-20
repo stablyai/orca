@@ -26060,7 +26060,7 @@
         },
         "outsideOrca": {
           "label": "Dikte kısayolunu Orca dışında da kullan",
-          "description": "Başka bir uygulama öndeyken {{shortcut}} tuşuna basın. Metin, Orca'da en son kullandığınız alana gider.",
+          "description": "Başka bir uygulama öndeyken {{shortcut}} tuşuna basın. Metin, Orca'da odaktaki metin alanına gider; odakta alan yoksa panoya kopyalanır.",
           "desktopKey": "masaüstü kısayolu"
         },
         "words": {
