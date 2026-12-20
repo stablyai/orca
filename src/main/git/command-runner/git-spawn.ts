@@ -20,6 +20,7 @@ import {
 } from './host-routing/local-git-runtime-route'
 import { predictLocalGitRunsIn } from './host-routing/git-runs-in'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
+import { gitProxyEnvironment, withBypassArgs } from './git-environment/git-proxy-bypass-args'
 
 export type GitSpawnOptions = SpawnOptions & {
   cwd: string
@@ -51,10 +52,12 @@ export async function gitSpawnAfterWindowsEnvironmentReady(
   if (options.signal?.aborted) {
     throw createAbortError()
   }
-  const policyEnv =
-    classifyGitCommand(args) === 'network'
-      ? (await buildNetworkSshPolicyEnv({ ...options, env }, args)).env
-      : env
+  const network = classifyGitCommand(args) === 'network'
+  // A WSL guest cannot reach this computer's proxy; it uses the distro's own settings.
+  const gitProxy = network && !resolved.wsl ? gitProxyEnvironment(env) : null
+  const policyEnv = network
+    ? (await buildNetworkSshPolicyEnv({ ...options, env: gitProxy?.env ?? env }, args)).env
+    : (gitProxy?.env ?? env)
   const finalOptions = policyEnv === options.env ? options : { ...options, env: policyEnv }
   const finalResolved = await resolveGitCommandAsync(args, {
     cwd: finalOptions.cwd,
@@ -62,7 +65,8 @@ export async function gitSpawnAfterWindowsEnvironmentReady(
     ...(finalOptions.admissionTier ? { admissionTier: finalOptions.admissionTier } : {}),
     ...(finalOptions.env ? { env: finalOptions.env } : {})
   })
-  return withGitAdmission(args, finalOptions, () => spawnResolvedGit(finalResolved, finalOptions))
+  const bypassed = withBypassArgs(finalResolved, gitProxy?.bypassArgs ?? [])
+  return withGitAdmission(args, finalOptions, () => spawnResolvedGit(bypassed, finalOptions))
 }
 
 export async function withGitAdmission(
