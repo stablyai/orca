@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { gitPush } from './remote'
+import { persistWorktreeCreationBase } from '../worktrees/creation/worktree-add-base-config'
 
 describe('first publish without a configured push remote (real Git)', () => {
   const roots: string[] = []
@@ -55,10 +56,18 @@ describe('first publish without a configured push remote (real Git)', () => {
     }
   })
 
-  it('refuses to guess between several remotes when none is origin', async () => {
+  it('publishes to the recorded base remote when several remotes have no origin', async () => {
+    const { worktreePath, remoteBranches } = createUntrackedWorktree(['github', 'gitee'])
+    await persistWorktreeCreationBase(worktreePath, 'feature', 'gitee/master')
+    await gitPush(worktreePath, true)
+    expect(remoteBranches('gitee')).toContain('feature')
+    expect(remoteBranches('github')).toBe('')
+  })
+
+  it('refuses to guess between several remotes without origin or a remote base', async () => {
     const { worktreePath, remoteBranches } = createUntrackedWorktree(['github', 'gitee'])
     await expect(gitPush(worktreePath, true)).rejects.toThrow(
-      'Repo has multiple remotes (gitee, github) and no default is configured.'
+      'Repo has multiple remotes (gitee, github) and no default is configured. Run `git config remote.pushDefault <remote>` to choose one.'
     )
     expect(remoteBranches('github') + remoteBranches('gitee')).toBe('')
   })
