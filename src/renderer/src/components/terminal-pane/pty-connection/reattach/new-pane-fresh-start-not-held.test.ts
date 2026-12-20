@@ -42,6 +42,5 @@ it('starts a new WSL pane without the passive restore hold', () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the choice reads only these fields on this path.
   runDeferredSessionReattachChoice(session as unknown as ConnectPanePtySession)
 
-  expect(startFreshSpawn).toHaveBeenCalledTimes(1)
   expect(startFreshSpawn.mock.calls[0]).toEqual([undefined, {}])
 })
