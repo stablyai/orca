@@ -74,6 +74,7 @@ function reading(
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.requestHost.mockResolvedValue(undefined)
   mocks.rateLimits.antigravity = reading(11)
   mocks.rateLimits.antigravityTarget = { runtime: 'host', wslDistro: null }
   mocks.rateLimits.antigravityAccounts = [{ accountId: 'global' }]
@@ -151,6 +152,26 @@ describe('useProviderSummaryUsage antigravity lane', () => {
     expect(result.current.antigravity.limits).toBe(targeted)
     expect(result.current.antigravity.accountUsage).toBe(accounts)
     expect(mocks.requestHost).toHaveBeenCalled()
+  })
+
+  it('treats an absent live target as the global lane, like refresh routing', () => {
+    mocks.rateLimits.antigravityTarget = undefined as never
+    mocks.hostEntry = {
+      reading: reading(99),
+      accounts: [{ accountId: 'host-acc' }],
+      expiresAt: Date.now() + 60_000
+    }
+    const { result } = renderHook(() => useProviderSummaryUsage(HOST, false, null))
+    expect(result.current.antigravity.limits?.session?.usedPercent).toBe(11)
+    expect(mocks.requestHost).not.toHaveBeenCalled()
+  })
+
+  it('retries a failed initial host-targeted resolution a bounded number of times', async () => {
+    mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    mocks.requestHost.mockRejectedValue(new Error('host read failed'))
+    renderHook(() => useProviderSummaryUsage(HOST, false, null))
+    expect(mocks.requestHost).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(mocks.requestHost).toHaveBeenCalledTimes(2), { timeout: 2000 })
   })
 
   it('retries a pending targeted read after its switch-retry expiry', async () => {

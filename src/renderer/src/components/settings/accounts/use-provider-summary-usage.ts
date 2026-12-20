@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -93,8 +93,12 @@ export function useProviderSummaryUsage(
     }, delay)
     return () => clearTimeout(timer)
   }, [resolvedDistro, targetedKey, targetedRetryAt])
+  // An absent live target means the global lane on both sides (hook and refresh alike).
   const isHostTargeted =
-    !isRemoteAccountScope && accountRuntime.runtime === 'host' && localAgyTarget?.runtime !== 'host'
+    !isRemoteAccountScope &&
+    accountRuntime.runtime === 'host' &&
+    localAgyTarget !== undefined &&
+    localAgyTarget.runtime !== 'host'
   const subscribeHost = useCallback(
     (listener: () => void) =>
       isHostTargeted ? subscribeHostAntigravityTarget(listener) : () => undefined,
@@ -110,6 +114,23 @@ export function useProviderSummaryUsage(
       void requestHostAntigravityTarget().catch(() => {})
     }
   }, [isHostTargeted])
+  const hostRetriesRef = useRef(0)
+  const [hostRetryTick, setHostRetryTick] = useState(0)
+  useEffect(() => {
+    hostRetriesRef.current = 0
+  }, [isHostTargeted])
+  useEffect(() => {
+    if (!isHostTargeted || hostEntry || hostRetriesRef.current >= 3) {
+      return
+    }
+    const delay = [250, 1000, 4000][hostRetriesRef.current]
+    hostRetriesRef.current += 1
+    const timer = setTimeout(() => {
+      void requestHostAntigravityTarget().catch(() => {})
+      setHostRetryTick((tick) => tick + 1)
+    }, delay)
+    return () => clearTimeout(timer)
+  }, [isHostTargeted, hostEntry, hostRetryTick])
   const targetedReading =
     targetedKey && targetedEntry?.usage.kind === 'read' ? targetedEntry.usage.reading : null
   const agyTarget = isRemoteAccountScope ? remoteRateLimits?.antigravityTarget : localAgyTarget

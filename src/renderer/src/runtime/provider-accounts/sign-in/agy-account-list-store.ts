@@ -97,6 +97,10 @@ export function refreshAgyAccountList(
     if (options?.fresh && !entry.coalescingTick) {
       entry.rereadQueued = true
       entry.rereadQuiet = entry.rereadQuiet && quiet
+      // A fresh caller must settle on the queued rerun, not the read it joined, so work
+      // sequenced after this call (quota dispatch) targets the rerun's resolved distro.
+      const first = entry.inFlight
+      return first.then(() => entry.inFlight ?? entry.snapshot.state)
     }
     return entry.inFlight
   }

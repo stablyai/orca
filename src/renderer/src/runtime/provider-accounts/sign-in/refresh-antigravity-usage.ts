@@ -22,6 +22,7 @@ export type HostAntigravityTargetEntry = {
 
 let hostEntry: HostAntigravityTargetEntry | null = null
 let hostInFlight: Promise<void> | null = null
+let hostInFlightForced = false
 const hostListeners = new Set<() => void>()
 
 export function subscribeHostAntigravityTarget(listener: () => void): () => void {
@@ -41,8 +42,15 @@ export function requestHostAntigravityTarget(force = false): Promise<void> {
     return Promise.resolve()
   }
   if (hostInFlight) {
+    // A forced refresh is not satisfied by a non-forced read that started before it (it may
+    // predate an account switch): wait for it to settle, then issue a fresh forced read.
+    // Concurrent forced calls still coalesce with each other.
+    if (force && !hostInFlightForced) {
+      return hostInFlight.then(() => requestHostAntigravityTarget(true))
+    }
     return hostInFlight
   }
+  hostInFlightForced = force
   const readTarget = window.api?.rateLimits?.readAntigravityUsageForTarget
   hostInFlight = (
     readTarget ? readTarget({ runtime: 'host', wslDistro: null }, force) : Promise.resolve(null)
@@ -61,6 +69,7 @@ export function requestHostAntigravityTarget(force = false): Promise<void> {
     .catch(() => {})
     .finally(() => {
       hostInFlight = null
+      hostInFlightForced = false
     })
   return hostInFlight
 }

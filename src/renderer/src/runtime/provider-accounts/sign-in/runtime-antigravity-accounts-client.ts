@@ -185,8 +185,10 @@ export async function selectAntigravityAccount(
     return result
   } finally {
     // Invalidate even if a post-write check failed so stale account A quota never stays pinned.
-    const distro = resolvedDistro || readAgyListState(owner, target)?.resolvedWslDistro
-    clearWslAntigravityDistroCache(target.runtime === 'wsl' ? distro : null)
+    if (owner.kind === 'local') {
+      const distro = resolvedDistro || readAgyListState(owner, target)?.resolvedWslDistro
+      clearWslAntigravityDistroCache(target.runtime === 'wsl' ? distro : null)
+    }
   }
 }
 
