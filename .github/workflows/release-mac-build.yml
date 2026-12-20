@@ -171,7 +171,13 @@ jobs:
         if: hashFiles('native/computer-use-macos/Package.swift') != ''
         background: true
         continue-on-error: true
-        run: swift build --build-tests --package-path native/computer-use-macos
+        run: |
+          # Match the checked-out verifier so older releases can reuse this build too.
+          args=(--build-tests --package-path native/computer-use-macos)
+          if grep -Fq -- '--disable-index-store' config/scripts/runtime-verification/desktop-transport/verify-computer-native.mjs 2>/dev/null; then
+            args+=(--disable-index-store)
+          fi
+          swift build "${args[@]}"
 
       # Older refs keep their original install and target selection.
       - name: Install dependencies

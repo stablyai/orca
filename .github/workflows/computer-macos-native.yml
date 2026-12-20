@@ -64,7 +64,7 @@ jobs:
         id: swift-tests
         background: true
         continue-on-error: true
-        run: swift build --build-tests --package-path native/computer-use-macos
+        run: swift build --build-tests --package-path native/computer-use-macos --disable-index-store
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
