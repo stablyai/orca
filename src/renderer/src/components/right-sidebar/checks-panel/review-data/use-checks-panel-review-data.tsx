@@ -204,9 +204,10 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
           setCommentsLoading(false)
         }
       },
-      () => {
+      (err: unknown) => {
         if (!cancelled && isCurrentAsyncResult(requestKey)) {
           setComments(null)
+          setCommentsError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
           setCommentsLoading(false)
         }
       }
@@ -226,6 +227,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
     fetchPRComments,
     isCurrentAsyncResult,
     setComments,
+    setCommentsError,
     setCommentsLoading
   ])
 
