@@ -300,7 +300,7 @@ export function resolveAppImageCacheRootPath(options: AppImageExtractionOptions)
   return resolve(options.cacheRootPath ?? getAppImageCacheRootPath())
 }
 
-function extractedRootAt(rootPath: string, cacheRootPath: string): AppImageExtractedRoot {
+export function extractedRootAt(rootPath: string, cacheRootPath: string): AppImageExtractedRoot {
   return {
     rootPath,
     payloadLauncherPath: join(rootPath, 'resources', 'bin', LINUX_CLI_COMMAND_NAME),

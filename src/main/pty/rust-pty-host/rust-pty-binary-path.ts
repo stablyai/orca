@@ -1,14 +1,15 @@
 import { constants as fsConstants } from 'node:fs'
-import { access, lstat } from 'node:fs/promises'
+import { access } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
-import {
-  appImageCacheKeyFromStats,
-  appImageNamespaceKey
-} from '../../../shared/desktop-distribution/appimage/appimage-cache-identity'
 import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
-import { getAppImageCacheRootPath } from '../../cli/appimage/appimage-extracted-root'
+import {
+  appImageExtractedResourcesPath,
+  isAppImageExtractionCompleteAsync,
+  readAppImageExtractedVersionAsync,
+  resolveAppImageExtractedRootAsync
+} from '../../cli/appimage/appimage-extracted-resources'
 import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot,
@@ -52,23 +53,22 @@ async function resolveAppImageHostContext(
   if (!sourcePath) {
     return { candidates: [], appImageContext }
   }
-  try {
-    const stats = await lstat(sourcePath)
-    if (!stats.isFile()) {
-      return { candidates: [], appImageContext }
-    }
-    const rootPath = join(
-      getAppImageCacheRootPath(),
-      appImageNamespaceKey(sourcePath),
-      appImageCacheKeyFromStats(stats)
-    )
-    // A generation appears atomically once extracted; until then this path simply fails the X_OK probe.
-    return {
-      candidates: [join(rootPath, 'resources', 'bin', binName)],
-      appImageContext
-    }
-  } catch {
+  const appVersion = process.env.ORCA_APP_VERSION?.trim()
+  if (!appVersion) {
     return { candidates: [], appImageContext }
+  }
+  const root = await resolveAppImageExtractedRootAsync({ appImagePath: sourcePath })
+  if (
+    !root ||
+    !(await isAppImageExtractionCompleteAsync(root)) ||
+    (await readAppImageExtractedVersionAsync(root)) !== appVersion
+  ) {
+    return { candidates: [], appImageContext }
+  }
+  // A generation appears atomically once extracted; until then this path simply fails the X_OK probe.
+  return {
+    candidates: [join(appImageExtractedResourcesPath(root), 'bin', binName)],
+    appImageContext
   }
 }
 

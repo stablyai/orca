@@ -1,13 +1,11 @@
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  appImageCacheKeyFromStats,
-  appImageNamespaceKey
-} from '../../../shared/desktop-distribution/appimage/appimage-cache-identity'
+import { resolveAppImageExtractedRootAsync } from '../../cli/appimage/appimage-extracted-resources'
 import { resolveRustPtyHostBinaryCandidates, rustPtyHostCandidates } from './rust-pty-binary-path'
 
+const APP_VERSION = '1.4.316'
 const mountRoot = '/tmp/.mount_orca-Test01'
 const layout = {
   isPackaged: true,
@@ -18,6 +16,7 @@ const ENV_KEYS = [
   'XDG_CACHE_HOME',
   'APPIMAGE',
   'ORCA_APPIMAGE_SOURCE_PATH',
+  'ORCA_APP_VERSION',
   'ORCA_TERMINAL_HOST_BIN'
 ] as const
 const savedEnv = new Map<string, string | undefined>()
@@ -41,47 +40,63 @@ afterEach(() => {
   }
 })
 
-function setupAppImageFixture(withExtractedCopy: boolean): {
+function writeExecutable(file: string): void {
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, '#!/bin/sh\nexit 0\n')
+  chmodSync(file, 0o755)
+}
+
+async function setupAppImageFixture(
+  state: 'complete' | 'incomplete' | 'mismatched' = 'complete'
+): Promise<{
   appImagePath: string
   extractedHostPath: string
-} {
+}> {
   const root = mkdtempSync(join(tmpdir(), 'orca-rust-pty-appimage-'))
   tempRoots.push(root)
   const appImagePath = join(root, 'orca.AppImage')
   writeFileSync(appImagePath, 'appimage payload')
-  const cacheRoot = join(root, 'cache')
-  const generationRoot = join(
-    cacheRoot,
-    'orca',
-    'appimage',
-    appImageNamespaceKey(appImagePath),
-    appImageCacheKeyFromStats(lstatSync(appImagePath))
-  )
-  const extractedHostPath = join(generationRoot, 'resources', 'bin', 'orca-terminal-host')
-  if (withExtractedCopy) {
-    mkdirSync(join(generationRoot, 'resources', 'bin'), { recursive: true })
-    writeFileSync(extractedHostPath, '#!/bin/sh\nexit 0\n')
-    chmodSync(extractedHostPath, 0o755)
-  }
   delete process.env.APPIMAGE
   delete process.env.ORCA_TERMINAL_HOST_BIN
-  process.env.XDG_CACHE_HOME = cacheRoot
+  process.env.XDG_CACHE_HOME = join(root, 'cache')
   process.env.ORCA_APPIMAGE_SOURCE_PATH = appImagePath
+  process.env.ORCA_APP_VERSION = APP_VERSION
+  const generationRoot = (await resolveAppImageExtractedRootAsync({ appImagePath }))!.rootPath
+  const resources = join(generationRoot, 'resources')
+  const extractedHostPath = join(resources, 'bin', 'orca-terminal-host')
+  if (state === 'incomplete') {
+    return { appImagePath, extractedHostPath }
+  }
+  writeExecutable(join(resources, 'bin', 'orca-ide'))
+  writeExecutable(extractedHostPath)
+  const packageJsonPath = join(resources, 'app.asar.unpacked', 'out', 'package.json')
+  mkdirSync(dirname(packageJsonPath), { recursive: true })
+  writeFileSync(
+    packageJsonPath,
+    JSON.stringify({ version: state === 'mismatched' ? '1.4.317' : APP_VERSION })
+  )
   return { appImagePath, extractedHostPath }
 }
 
 describe.skipIf(process.platform !== 'linux')('rustPtyHostCandidates on Linux AppImage', () => {
   it('spawns from the extracted copy instead of the daemon mount once it exists', async () => {
-    const { extractedHostPath } = setupAppImageFixture(true)
+    const { extractedHostPath } = await setupAppImageFixture('complete')
     expect(await resolveRustPtyHostBinaryCandidates(layout)).toEqual([extractedHostPath])
     const candidates = rustPtyHostCandidates(layout)
     expect(candidates.some((candidate) => candidate.startsWith(mountRoot))).toBe(false)
   })
 
   it('never offers a mount-backed host while the extracted copy is still being unpacked', async () => {
-    setupAppImageFixture(false)
+    await setupAppImageFixture('incomplete')
     const candidates = rustPtyHostCandidates(layout)
     expect(candidates.some((candidate) => candidate.startsWith(mountRoot))).toBe(false)
     expect(await resolveRustPtyHostBinaryCandidates(layout)).toEqual([])
+  })
+
+  it('skips an extracted generation stamped for a different app version', async () => {
+    await setupAppImageFixture('mismatched')
+    expect(await resolveRustPtyHostBinaryCandidates(layout)).toEqual([])
+    const candidates = rustPtyHostCandidates(layout)
+    expect(candidates.some((candidate) => candidate.startsWith(mountRoot))).toBe(false)
   })
 })
