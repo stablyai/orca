@@ -11,6 +11,7 @@ export function MarkdownText(props: TextProps): React.JSX.Element {
   return createElement(TextComponent, {
     ...props,
     ...(props.selectable === true ? { selectable: false } : {}),
-    ...(onLongPress && props.onPress ? { onLongPress } : {})
+    // A span with its own long press keeps it over the row's.
+    ...(onLongPress && props.onPress && !props.onLongPress ? { onLongPress } : {})
   })
 }

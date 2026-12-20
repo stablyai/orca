@@ -1718,6 +1718,15 @@
       "waitingOnCommands_other": "{{count}} komutun tamamlanması bekleniyor",
       "waitingOnTasks_one": "{{count}} arka plan görevinin tamamlanması bekleniyor",
       "waitingOnTasks_other": "{{count}} arka plan görevinin tamamlanması bekleniyor"
+    },
+    "fileLinkActions": {
+      "download": "İndir",
+      "downloadFailed": "{{name}} indirilemedi",
+      "missing": "Bu dosya artık mevcut değil",
+      "folder": "Klasörler indirilemez",
+      "saved": "{{name}} kaydedildi",
+      "shareFailed": "{{name}} paylaşılamadı",
+      "folderShare": "Klasörler paylaşılamaz"
     }
   },
   "common": {
@@ -2870,7 +2879,8 @@
       "shareHostOutdated": "Dosya paylaşmak için bu çalışma alanının çalıştığı yerde Orca’yı güncelleyin",
       "uploadHere": "Buraya yükle",
       "uploadFiles": "Dosya yükle",
-      "noFreeCopyName": "{{name}} kopyası için boş ad yok"
+      "noFreeCopyName": "{{name}} kopyası için boş ad yok",
+      "shareNeedsAppUpdate": "Bunun için Orca Mobile’ın daha yeni bir sürümü gerekiyor"
     },
     "fileExplorerUpload": {
       "waiting": "Bekliyor",

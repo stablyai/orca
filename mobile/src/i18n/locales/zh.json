@@ -1714,6 +1714,15 @@
       "waitingOnCommands_other": "正在等待 {{count}} 条命令执行完毕",
       "waitingOnTasks_one": "正在等待 {{count}} 个后台任务完成",
       "waitingOnTasks_other": "正在等待 {{count}} 个后台任务完成"
+    },
+    "fileLinkActions": {
+      "download": "下载",
+      "downloadFailed": "无法下载 {{name}}",
+      "missing": "此文件已不存在",
+      "folder": "文件夹无法下载",
+      "saved": "已保存 {{name}}",
+      "shareFailed": "无法分享 {{name}}",
+      "folderShare": "文件夹无法分享"
     }
   },
   "common": {
@@ -2866,7 +2875,8 @@
       "shareHostOutdated": "请更新运行此工作区的 Orca 以共享文件",
       "uploadHere": "上传到这里",
       "uploadFiles": "上传文件",
-      "noFreeCopyName": "没有可用于 {{name}} 副本的名称"
+      "noFreeCopyName": "没有可用于 {{name}} 副本的名称",
+      "shareNeedsAppUpdate": "需要更新版本的 Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "等待中",

@@ -21,6 +21,7 @@ import {
   mediaSkippedResultSchema
 } from './bridge-media-verbs'
 import { imageParamsSchema, imageResultSchema } from './bridge-image-verbs'
+import { fileShareParamsSchema, fileShareResultSchema } from './bridge-file-share-verb'
 import { BRIDGE_SPEECH_VERB, speechParamsSchema, speechResultSchema } from './bridge-speech-verbs'
 import { BRIDGE_STORE_VERB, storeParamsSchema, storeResultSchema } from './bridge-store-verb'
 import {
@@ -174,23 +175,6 @@ export const documentViewParamsSchema = z.union([
 export const documentViewResultSchema = z.strictObject({})
 
 export type BridgeDocumentOpenParams = OpenParams<z.infer<typeof documentViewParamsSchema>>
-
-// As native.pdf.view, for any file: the shell downloads it and opens the system share sheet. Cancel abandons a download the user walked away from.
-export const fileShareParamsSchema = z.discriminatedUnion('action', [
-  z.strictObject({
-    action: z.literal('open'),
-    worktreeId: z.string().min(1),
-    relativePath: z.string().min(1),
-    executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional()
-  }),
-  z.strictObject({ action: z.literal('cancel') })
-])
-export const fileShareResultSchema = z.strictObject({})
-
-export type BridgeFileShareParams = Omit<
-  Extract<z.infer<typeof fileShareParamsSchema>, { action: 'open' }>,
-  'action'
->
 
 // The page has no announce call of its own (RNW's is a no-op); the shell speaks for it. Long text is a page bug, so it is refused.
 export const a11yAnnounceParamsSchema = z.strictObject({ message: z.string().min(1).max(500) })

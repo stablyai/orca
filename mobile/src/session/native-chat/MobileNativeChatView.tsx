@@ -48,7 +48,7 @@ import {
 import { MobileNativeChatScrollRootsBoundary } from './transcript/viewport/MobileNativeChatScrollRootsBoundary'
 import { MobileNativeChatRowList } from './transcript/MobileNativeChatRowList'
 import { useMobileNativeChatRowRenderer } from './transcript/projection/use-mobile-native-chat-row-renderer'
-import { MobileNativeChatOpenFileContext } from './links/mobile-native-chat-open-file-context'
+import { MobileNativeChatFileLinkActions } from './links/MobileNativeChatFileLinkActions'
 import { MobileNativeChatLowerRegion } from './lower-region/MobileNativeChatLowerRegion'
 import { MobileNativeChatQueueAbovePromptContext } from './lower-region/mobile-native-chat-lower-region-context'
 import { MobileNativeChatPromptStrip } from './input/prompts/MobileNativeChatPromptStrip'
@@ -404,7 +404,7 @@ export function MobileNativeChatView({
     )
 
   return (
-    <MobileNativeChatOpenFileContext value={onOpenFile}>
+    <MobileNativeChatFileLinkActions onOpenFile={onOpenFile}>
       <GestureHandlerRootView style={styles.gestureRoot}>
         <MobileNativeChatComposerMenuHost testID="native-chat-view" style={rootStyle}>
           {body}
@@ -413,6 +413,6 @@ export function MobileNativeChatView({
           </MobileNativeChatLowerRegion>
         </MobileNativeChatComposerMenuHost>
       </GestureHandlerRootView>
-    </MobileNativeChatOpenFileContext>
+    </MobileNativeChatFileLinkActions>
   )
 }

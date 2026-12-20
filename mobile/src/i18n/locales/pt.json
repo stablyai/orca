@@ -1769,6 +1769,15 @@
       "waitingOnTasks_one": "Aguardando a conclusão de {{count}} tarefa em segundo plano",
       "waitingOnTasks_other": "Aguardando a conclusão de {{count}} tarefas em segundo plano",
       "waitingOnTasks_many": "Aguardando a conclusão de {{count}} tarefas em segundo plano"
+    },
+    "fileLinkActions": {
+      "download": "Baixar",
+      "downloadFailed": "Não foi possível baixar {{name}}",
+      "missing": "Este arquivo não existe mais",
+      "folder": "Não é possível baixar pastas",
+      "saved": "{{name}} salvo",
+      "shareFailed": "Não foi possível compartilhar {{name}}",
+      "folderShare": "Não é possível compartilhar pastas"
     }
   },
   "common": {
@@ -2941,7 +2950,8 @@
       "shareHostOutdated": "Atualize o Orca onde este workspace é executado para compartilhar arquivos",
       "uploadHere": "Enviar para cá",
       "uploadFiles": "Enviar arquivos",
-      "noFreeCopyName": "Nenhum nome livre para uma cópia de {{name}}"
+      "noFreeCopyName": "Nenhum nome livre para uma cópia de {{name}}",
+      "shareNeedsAppUpdate": "Isto requer uma versão mais recente do Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "Aguardando",

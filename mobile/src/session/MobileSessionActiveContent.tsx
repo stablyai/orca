@@ -95,6 +95,7 @@ export function MobileSessionActiveContent(props: {
     notifyTerminalCellBoxChange,
     handleFileTap,
     handleNativeChatFileTap,
+    resolveNativeChatShareableFile,
     handleTerminalInput,
     handleTerminalQueryReply,
     handleSelectionMode,
@@ -337,6 +338,7 @@ export function MobileSessionActiveContent(props: {
                     connState={controller.connState}
                     activeSessionTabId={controller.activeSessionTab?.id}
                     onOpenFile={handleNativeChatFileTap}
+                    onResolveShareableFile={resolveNativeChatShareableFile}
                     images={nativeChatImages}
                     structuredComposer={nativeChatStructuredComposer}
                     onMicPress={dictationEnabled ? handleDictationToggle : undefined}

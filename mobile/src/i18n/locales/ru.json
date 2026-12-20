@@ -1820,6 +1820,15 @@
       "waitingOnTasks_other": "Ожидание завершения {{count}} фоновой задачи",
       "waitingOnTasks_few": "Ожидание завершения {{count}} фоновых задач",
       "waitingOnTasks_many": "Ожидание завершения {{count}} фоновых задач"
+    },
+    "fileLinkActions": {
+      "download": "Скачать",
+      "downloadFailed": "Не удалось скачать {{name}}",
+      "missing": "Этот файл больше не существует",
+      "folder": "Папки нельзя скачать",
+      "saved": "{{name}} сохранён",
+      "shareFailed": "Не удалось поделиться {{name}}",
+      "folderShare": "Папками нельзя поделиться"
     }
   },
   "common": {
@@ -3012,7 +3021,8 @@
       "shareHostOutdated": "Обновите Orca там, где работает это рабочее пространство, чтобы делиться файлами",
       "uploadHere": "Загрузить сюда",
       "uploadFiles": "Загрузить файлы",
-      "noFreeCopyName": "Нет свободного имени для копии {{name}}"
+      "noFreeCopyName": "Нет свободного имени для копии {{name}}",
+      "shareNeedsAppUpdate": "Требуется более новая версия Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "Ожидание",
