@@ -172,6 +172,35 @@ it('retries a failed face read for earlier panes when a later pane attaches', as
   expect(second.join('->')).toEqual([])
 })
 
+it.each(['before', 'after'])(
+  'recovers both panes when the read fails %s rediscovery',
+  async (when) => {
+    const pending = Promise.withResolvers<Blob>()
+    let faces = [fontFace(() => pending.promise)]
+    vi.stubGlobal('window', { queryLocalFonts: async () => faces })
+    const original = renderPane()
+    await setImmediate()
+    original.dispose()
+    const reopened = renderPane({ redraw: true })
+    if (when === 'before') {
+      pending.reject(new Error('transient font read failure'))
+    }
+    await setImmediate()
+    expect(reopened.join('->')).toEqual([[0, 2]])
+
+    faces = [fontFace(), { ...fontFace(), family: 'Menlo' }]
+    renderPane({ fontFamily: 'Menlo' })
+    await setImmediate()
+    const later = renderPane()
+    if (when === 'after') {
+      pending.reject(new Error('transient font read failure'))
+    }
+    await setImmediate()
+    expect(later.join('->')).toEqual([])
+    expect(reopened.displayed()).toEqual([])
+  }
+)
+
 it('isolates incomplete CSS families from a valid quoted family in another pane', async () => {
   vi.stubGlobal('window', { queryLocalFonts: async () => [fontFace()] })
   const invalid = renderPane({ fontFamily: '"unfinished' })
