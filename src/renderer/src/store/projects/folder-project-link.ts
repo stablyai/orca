@@ -9,11 +9,14 @@ import {
   isRuntimePathAbsolute,
   normalizeRuntimePathForComparison
 } from '../../../../shared/file-access/cross-platform-path'
+import { isConfirmedStaleFolderPathStatus } from '../../../../shared/folder-workspaces/folder-workspace-path-status'
 import { resolveExplicitFolderLink } from '../../../../shared/project/host-setup/imported-folder-project-identity'
 import { getProjectIdentityKey } from '../../../../shared/project/host-setup/project-host-setup-projection'
 import type { ProjectHostSetupExistingFolderArgs } from '../../../../shared/project/project-types'
+import { runtimeTargetEnvironmentId } from '../../runtime/rpc/targets/runtime-client-target'
+import { readFolderWorkspacePathStatus } from '../folder-workspaces/folder-workspace-path-status-read'
 import type { AppState } from '../types'
-import { assertNotSshProjectHost } from './project-host-routing'
+import { assertNotSshProjectHost, getProjectSetupRuntimeTarget } from './project-host-routing'
 
 /** Pinned before the destination write so both hosts keep one identity and an interrupted link stays retryable. */
 export async function pinFolderProjectSource(
@@ -78,6 +81,18 @@ export async function pinFolderProjectSource(
   }
   const sourceHost = getRepoExecutionHostId(source)
   assertNotSshProjectHost(state, sourceHost)
+  // The pin is permanent, so a wrong destination path must fail before it is written.
+  const status = await readFolderWorkspacePathStatus(
+    { scope: 'path', path },
+    runtimeTargetEnvironmentId(getProjectSetupRuntimeTarget(hostId))
+  )
+  if (isConfirmedStaleFolderPathStatus(status)) {
+    throw new Error(
+      status.reason === 'missing'
+        ? `Folder does not exist: ${path}. Choose an existing folder.`
+        : `Path is not a folder: ${path}. Choose a folder instead.`
+    )
+  }
   const pinned = await state.updateProjectHostSetup({
     setupId: source.id,
     hostId: sourceHost,
