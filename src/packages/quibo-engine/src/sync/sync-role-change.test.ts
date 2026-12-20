@@ -71,11 +71,12 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync after a role was lowered while
     )
   }
 
-  const onCentral = () =>
-    central.query(`SELECT (SELECT limit_amount::int FROM budgets) AS budget,
+  const stateOf = (db: TemporaryDatabase['db']) =>
+    db.query(`SELECT (SELECT limit_amount::int FROM budgets) AS budget,
       (SELECT count(*)::int FROM doctor_settings) AS caps,
       (SELECT count(*)::int FROM goals) AS goals,
       (SELECT decision FROM approvals) AS decision`)
+  const onCentral = () => stateOf(central)
   const lower = (role: Role) => central.query(`UPDATE members SET role = $1`, [role])
 
   it.each([
@@ -90,6 +91,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync after a role was lowered while
       expect((await sync()).conflicts.map(({ field }) => field)).toEqual(refused)
 
       expect(await onCentral()).toEqual([{ budget: 10, caps: 0, goals: 0, decision }])
+      expect(await stateOf(local)).toEqual(await onCentral())
       expect(await local.query('SELECT 1 FROM outbox')).toEqual([])
       const logged = `SELECT data->>'field' AS field FROM events
       WHERE type LIKE '%.conflict' AND author->>'memberId' = 'dana'`
@@ -98,4 +100,23 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync after a role was lowered while
       )
     }
   )
+
+  it('removes what a refused change added from the local copy', async () => {
+    await lower('viewer')
+    await local.transaction(async (tx) => {
+      await tx.query(`INSERT INTO tickets (id, project_id, title) VALUES ('n', 'p', 'N')`)
+      await tx.query(`INSERT INTO events (id, ticket_id, author, type, data)
+        VALUES ('en', 'n', '{"type":"system","name":"engine"}', 'ticket.created', '{}')`)
+    })
+    // A later change that hangs off the refused ticket.
+    await local.query(`INSERT INTO messages (id, ticket_id, body)
+      VALUES ('m', 'n', 'hi')`)
+
+    await sync()
+
+    const rows = `SELECT ARRAY(SELECT id FROM tickets) AS tickets,
+      ARRAY(SELECT id FROM messages) AS messages,
+      ARRAY(SELECT id FROM events WHERE id IN ('e', 'en')) AS events`
+    expect(await local.query(rows)).toEqual([{ tickets: ['t'], messages: [], events: ['e'] }])
+  })
 })
