@@ -2,7 +2,7 @@ import http from 'node:http'
 import https from 'node:https'
 import type { LookupFunction } from 'node:net'
 import { isIP } from 'node:net'
-import { NULL_BODY_STATUSES } from '../network/readable-web-body'
+import { NULL_BODY_STATUSES, toWebBody } from '../network/readable-web-body'
 
 export type PinnedEndpoint = { address: string }
 
@@ -63,16 +63,12 @@ function toResponse(response: http.IncomingMessage, request: http.ClientRequest)
     response.destroy()
     return new Response(null, { headers, status })
   }
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      response.on('data', (chunk: Buffer) => controller.enqueue(new Uint8Array(chunk)))
-      response.on('end', () => controller.close())
-      response.on('error', (error) => controller.error(error))
-    },
-    cancel: () => {
-      response.destroy()
-      request.destroy()
-    }
+  const bodyless = NULL_BODY_STATUSES.has(status)
+  if (bodyless) {
+    response.resume()
+  }
+  return new Response(bodyless ? null : toWebBody(response, () => request.destroy()), {
+    headers,
+    status
   })
-  return new Response(NULL_BODY_STATUSES.has(status) ? null : body, { headers, status })
 }

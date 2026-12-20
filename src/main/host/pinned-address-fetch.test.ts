@@ -82,4 +82,45 @@ describe('fetchWithPinnedAddresses', () => {
       ])
     ).rejects.toThrow(RangeError)
   })
+
+  it('keeps backpressure instead of buffering a body the consumer has not read', async () => {
+    const total = 8 * 1024 * 1024
+    const chunk = Buffer.alloc(64 * 1024, 0x61)
+    const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+    let written = 0
+    server = http.createServer((_req, res) => {
+      res.on('error', () => {})
+      res.writeHead(200, { 'content-type': 'image/png' })
+      const pump = async (): Promise<void> => {
+        while (written < total) {
+          const accepted = res.write(chunk)
+          written += chunk.length
+          await (accepted
+            ? nextTurn()
+            : new Promise<void>((resolve) => res.once('drain', () => resolve())))
+        }
+        res.end()
+      }
+      void pump().catch(() => {})
+    })
+    await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r))
+
+    const response = await fetchWithPinnedAddresses(
+      `http://rebind.invalid:${portOf(server)}/f.png`,
+      {},
+      [{ address: '127.0.0.1' }]
+    )
+
+    // Leave the body unread: pull-driven delivery stops at the socket buffer, so the server never
+    // gets far past it; a flowing body would drain the whole thing into the response queue.
+    for (let turn = 0; turn < 2000; turn += 1) {
+      await nextTurn()
+    }
+
+    expect(written).toBeLessThan(total / 2)
+
+    if (response.body) {
+      await response.body.cancel().catch(() => {})
+    }
+  })
 })
