@@ -11,7 +11,7 @@ import Sidebar from '../components/sidebar/index'
 import { ContextSidebar } from '../components/quibo-sidebars/ContextSidebar'
 import {
   contextSidebarKindForView,
-  type MoreEntryId
+  moreEntryIdForView
 } from '../components/quibo-sidebars/context-sidebar-model'
 import { AppRail } from '../components/app-rail/AppRail'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -233,9 +233,7 @@ export function AppWorkspaceShell(props: {
                 contextKind ? (
                   <ContextSidebar
                     kind={contextKind}
-                    activeMoreId={
-                      contextKind === 'more' ? (layout.activeView as MoreEntryId) : undefined
-                    }
+                    activeMoreId={moreEntryIdForView(layout.activeView)}
                   />
                 ) : null
               }

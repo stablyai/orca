@@ -3298,8 +3298,7 @@
   "dashboard": {
     "sidebar": {
       "closeActivity": "Turn off activity view",
-      "openActivity": "View activity",
-      "projects": "Projects"
+      "openActivity": "View activity"
     }
   },
   "dashboardPopout": {

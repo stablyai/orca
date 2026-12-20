@@ -87,3 +87,7 @@ export const MORE_ENTRIES: { id: MoreEntryId; label: string }[] = [
   { id: 'plugins', label: 'Plugins' },
   { id: 'mobile', label: 'Mobile' }
 ]
+
+export function moreEntryIdForView(view: TopLevelView): MoreEntryId | undefined {
+  return MORE_ENTRIES.find((entry) => entry.id === view)?.id
+}
