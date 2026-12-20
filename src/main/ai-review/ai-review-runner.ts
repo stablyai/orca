@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type { DiffComment } from '../../shared/file-review/diff-comment-types'
 import { parseAiReviewOutput } from '../../shared/ai-review/ai-review-findings-parser'
-import { applyReviewerFindings, findingToNote } from '../../shared/ai-review/ai-review-note-merge'
+import {
+  aiReviewNoteForFilter,
+  applyReviewerFindings,
+  findingToNote
+} from '../../shared/ai-review/ai-review-note-merge'
 import { renderAiReviewPrompt } from '../../shared/ai-review/ai-review-prompt'
 import type {
   AiReviewCustomReviewer,
@@ -37,11 +41,13 @@ const writeQueues = new Map<string, Promise<void>>()
 function enqueueNoteWrite(worktreeId: string, write: () => Promise<void>): Promise<void> {
   const next = (writeQueues.get(worktreeId) ?? Promise.resolve()).then(write, write)
   writeQueues.set(worktreeId, next)
-  void next.finally(() => {
+  const release = (): void => {
     if (writeQueues.get(worktreeId) === next) {
       writeQueues.delete(worktreeId)
     }
-  })
+  }
+  // Both handlers, so a failed write's rejection stays with the caller and not an unhandled copy.
+  void next.then(release, release)
   return next
 }
 
@@ -61,7 +67,7 @@ async function writeReviewerFindings(
   label: string,
   findings: AiReviewFinding[],
   diff: AiReviewDiff
-): Promise<boolean> {
+): Promise<number | null> {
   const snapshot = diff.treeOid !== undefined
   const notes = findings.map((finding) =>
     findingToNote(finding, {
@@ -76,7 +82,7 @@ async function writeReviewerFindings(
       makeId: randomUUID
     })
   )
-  let written = false
+  let saved: number | null = null
   await enqueueNoteWrite(ctx.target.worktreeId, async () => {
     // A run canceled while this write waited must not replace the reviewer's earlier findings.
     if (ctx.isCanceled()) {
@@ -94,9 +100,13 @@ async function writeReviewerFindings(
     const kind = snapshot ? 'snapshot' : diff.scope === 'branch' ? 'branch' : 'uncommitted'
     const next = applyReviewerFindings(base, reviewerId, notes, kind)
     await ctx.host.writeNotes(ctx.target.selector, next, base)
-    written = true
+    // A concurrent edit can drop a finding that joined another note; count what the list now holds.
+    const filter = { runId: ctx.runId, reviewerId }
+    saved = (ctx.host.readNotes(ctx.target.worktreeId) ?? []).filter(
+      (note) => aiReviewNoteForFilter(note, filter) !== null
+    ).length
   })
-  return written
+  return saved
 }
 
 async function runReviewer(
@@ -153,15 +163,20 @@ async function runReviewer(
   const findings = parsed.generalNote
     ? [...parsed.findings, generalNoteFinding(parsed.generalNote, diff)]
     : parsed.findings
-  let written: boolean
+  let saved: number | null
   try {
-    written = await writeReviewerFindings(ctx, reviewerId, resolved.label, findings, diff)
+    saved = await writeReviewerFindings(ctx, reviewerId, resolved.label, findings, diff)
   } catch (error) {
     fail(`Findings could not be saved: ${error instanceof Error ? error.message : String(error)}`)
     return
   }
-  if (!written) {
+  if (saved === null) {
     fail('Review canceled.')
+    return
+  }
+  // Failed, so a same-diff retry runs this reviewer again instead of reusing a run that lost findings.
+  if (saved < findings.length) {
+    fail(`${findings.length - saved} of ${findings.length} findings could not be saved.`)
     return
   }
   updateAiReviewer(worktreeId, ctx.runId, reviewerId, {

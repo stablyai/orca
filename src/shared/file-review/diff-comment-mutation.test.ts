@@ -32,4 +32,21 @@ describe('mergeDiffCommentMutation', () => {
     expect(merged.body).toBe('edited')
     expect(merged.sentAt).toBeUndefined()
   })
+
+  it('keeps a sent mark set elsewhere when the writer changed neither text nor delivery', () => {
+    const base = [note()]
+    const [merged] = mergeDiffCommentMutation(
+      base,
+      [note({ sentAt: 4 })],
+      [note({ scope: 'branch' })]
+    )
+    expect(merged.scope).toBe('branch')
+    expect(merged.sentAt).toBe(4)
+  })
+
+  it('keeps a person’s edit of a note another writer removed meanwhile', () => {
+    const edited = note({ body: 'my words', updatedAt: 5 })
+    expect(mergeDiffCommentMutation([note()], [], [edited])).toEqual([edited])
+    expect(mergeDiffCommentMutation([note()], [], [note({ scope: 'branch' })])).toEqual([])
+  })
 })

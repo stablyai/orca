@@ -95,12 +95,15 @@ function mergeNoteFields(
       copyField(merged, after, key)
     }
   }
-  // A sent mark belongs to the revision that was sent, so the result keeps only a mark for its own text.
-  const sentAt = matchesDeliveredDiffComment(merged, after)
-    ? after.sentAt
-    : matchesDeliveredDiffComment(merged, current)
-      ? current.sentAt
-      : undefined
+  // A sent mark belongs to the revision that was sent, so the result keeps only a mark for its own text;
+  // a writer that left delivery alone keeps another device's mark on the same text.
+  const isCurrentText = matchesDeliveredDiffComment(merged, current)
+  const sentAt =
+    matchesDeliveredDiffComment(merged, after) && (before.sentAt !== after.sentAt || !isCurrentText)
+      ? after.sentAt
+      : isCurrentText
+        ? current.sentAt
+        : undefined
   return { ...merged, sentAt }
 }
 
@@ -144,9 +147,14 @@ export function mergeDiffCommentMutation(
     ]
   })
   const currentIds = new Set(current.map((comment) => comment.id))
-  const added = requested.filter(
-    (comment) => !baseById.has(comment.id) && !currentIds.has(comment.id)
-  )
+  // New notes, and a person's edit of a note another writer removed meanwhile: what they typed stays.
+  const added = requested.filter((comment) => {
+    if (currentIds.has(comment.id)) {
+      return false
+    }
+    const before = baseById.get(comment.id)
+    return !before || comment.updatedAt !== before.updatedAt
+  })
   return [...retained, ...added]
 }
 
