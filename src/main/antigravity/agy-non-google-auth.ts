@@ -23,7 +23,7 @@ type AuthFileSummary = {
   gatewayHasUrl: boolean
   unusable: boolean
 }
-type CachedAuthFile = { statKey: string; summary: AuthFileSummary }
+type CachedAuthFile = { statKey: string; summary: AuthFileSummary; oversized?: boolean }
 
 const EMPTY_SUMMARY: AuthFileSummary = {
   nonGoogleSettings: false,
@@ -98,7 +98,6 @@ async function readBoundedAuthSummary(filePath: string): Promise<CachedAuthFile>
   let statKey = 'io-error'
   try {
     statKey = statIdentity(await opened.handle.stat({ bigint: true }))
-    assert(opened.stats.size <= ANTIGRAVITY_SETTINGS_MAX_BYTES)
     const buffer = await readLocalFileBounded(
       opened.handle,
       ANTIGRAVITY_SETTINGS_MAX_BYTES,
@@ -106,8 +105,6 @@ async function readBoundedAuthSummary(filePath: string): Promise<CachedAuthFile>
     )
     assert(statKey === statIdentity(await opened.handle.stat({ bigint: true })))
     return { statKey, summary: parseAuthSummaryBuffer(buffer) }
-  } catch {
-    return { statKey: 'io-error', summary: UNUSABLE_SUMMARY }
   } finally {
     await opened.handle.close().catch(() => undefined)
   }
@@ -138,12 +135,18 @@ async function readCachedAuthFile(filePath: string): Promise<CachedAuthFile> {
   if (cached?.statKey === statKey) {
     return cached
   }
+  if (stats.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
+    const entry = { statKey, summary: UNUSABLE_SUMMARY, oversized: true }
+    cacheAuthFile(filePath, entry)
+    return entry
+  }
   const flightKey = `${filePath}\u0000${statKey}`
   const pending = inFlightConfigReads.get(flightKey)
   if (pending) {
     return pending
   }
   const read = readBoundedAuthSummary(filePath)
+    .catch(() => ({ statKey: 'io-error', summary: UNUSABLE_SUMMARY }))
     .then((entry): CachedAuthFile => {
       if (entry.statKey === 'missing') {
         parsedConfigCache.delete(filePath)
@@ -193,20 +196,16 @@ export function agyAdminSettingsPath(
 const staged = new BoundedMap<string, AuthFileSummary>({ maxEntries: MAX_CONFIG_CACHE_ENTRIES })
 export async function stagedNonGoogle(env: EnvMap, settings: Buffer | void, config?: Buffer) {
   const admin = await readCachedAuthFile(agyAdminSettingsPath(env))
-  assert(admin.statKey !== 'io-error', 'Cannot read admin policy')
+  assert(!admin.oversized && admin.statKey !== 'io-error', 'Cannot read admin policy')
   const [login, user] = [settings, config].map((bytes) => {
-    if (!bytes) {
-      return EMPTY_SUMMARY
-    }
-    const key = createHash('sha256').update(bytes).digest('hex')
-    if (!staged.has(key)) {
+    const key = bytes ? createHash('sha256').update(bytes).digest('hex') : ''
+    if (bytes && !staged.has(key)) {
       staged.set(key, parseAuthSummaryBuffer(bytes))
     }
-    return staged.peek(key)!
+    return key ? staged.peek(key)! : EMPTY_SUMMARY
   })
   return login.nonGoogleSettings || resolveEffectiveGatewayActive(admin.summary, user)
 }
-
 const isGatewaySummaryActive = (summary: AuthFileSummary): boolean =>
   summary.gatewayEnabled !== false && summary.gatewayHasUrl
 
