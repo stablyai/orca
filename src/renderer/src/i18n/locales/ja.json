@@ -36039,5 +36039,9 @@
     "agentIcon": "Agent アイコン",
     "timestamp": "最終アクティビティの時刻",
     "status": "ステータス表示"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL ディストリビューション '{{distro}}' は実行されていません。",
+    "startAndRetry": "起動して再試行"
   }
 }

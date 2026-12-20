@@ -36028,5 +36028,9 @@
     "agentIcon": "代理程式圖示",
     "timestamp": "上次活動時間",
     "status": "狀態指示器"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL 發行版「{{distro}}」未在執行。",
+    "startAndRetry": "啟動並重試"
   }
 }
