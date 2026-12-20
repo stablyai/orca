@@ -35533,7 +35533,7 @@
     "offline": {
       "wslWorktrees": "WSL Git bu çalışma alanlarını bir Windows sürücüsünün dışında oluşturdu, bu yüzden Git for Windows bunları kullanamıyor: {{paths}}. Bu projeyi Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
       "projectSplit": "Bu proje bir Windows sürücüsünde olmayan bir depo da içeriyor, bu yüzden Orca onu {{drivePath}} konumunda açamıyor. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
-      "projectSplitNamed": "Bu proje, {{distro}} içindeki Windows sürücü klasörlerinde olmayan {{names}} deposunu da içeriyor, bu yüzden Orca projenin tamamını {{drivePath}} konumunda açamıyor. Geri kalanını {{drivePath}} konumunda açmak için önce {{names}} deposunu Orca'dan kaldırın veya bu projeyi kaldırın. Dosyalarınız olduğu yerde kalır.",
+      "projectSplitNamed": "Orca bu projenin tamamını {{drivePath}} konumunda açamıyor. Proje, {{distro}} içindeki Windows sürücü klasörlerinin dışında kalan {{paths}} öğelerini de içeriyor. Geri kalanını {{drivePath}} konumunda açmak için önce listelenenleri Orca'dan kaldırın veya bu projeyi kaldırın. Dosyalarınız olduğu yerde kalır.",
       "mixed": "Bu projenin bazı klasörleri bir Windows sürücüsünde değil WSL içinde, bu yüzden Orca onu {{drivePath}} konumunda açamıyor. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
       "notDriveMount": "{{distro}} içinde bu klasör {{drivePath}} konumundan bağlanmamış, bu yüzden Orca onu orada açamıyor. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır."
     },

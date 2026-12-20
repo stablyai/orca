@@ -2,6 +2,10 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import type {
   WslDriveUncConversionRequest,
   WslDriveUncConversionResult
@@ -70,8 +74,13 @@ export function useWslDriveUncConversion(
           wslDriveUncConversionMessages(result, drivePath, {
             distro: request.distro,
             offline,
-            repoName: (id) =>
-              useAppStore.getState().repos.find((repo) => repo.id === id)?.displayName ?? id
+            repoPath: (id) =>
+              useAppStore
+                .getState()
+                .repos.find(
+                  (repo) =>
+                    repo.id === id && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+                )?.path ?? id
           })
         )
       ],

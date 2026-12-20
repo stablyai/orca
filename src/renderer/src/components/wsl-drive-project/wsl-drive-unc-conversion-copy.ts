@@ -17,8 +17,8 @@ export type WslDriveUncConversionProblem = Exclude<
 export type WslDriveUncCopyContext = {
   distro: string
   offline: boolean
-  /** A repo's name as the sidebar shows it; the id when it's gone. */
-  repoName?: (repoId: string) => string
+  /** This computer's path of a repo; the id when it's gone. */
+  repoPath?: (repoId: string) => string
 }
 
 /** Before converting: these WSL Git worktrees get Windows-path records, as Repair words it. */
@@ -125,7 +125,7 @@ function singleMessage(
 function offlineBlockerMessage(
   blocker: WslDriveUncConversionBlocker,
   drivePath: string,
-  { distro, repoName }: WslDriveUncCopyContext
+  { distro, repoPath }: WslDriveUncCopyContext
 ): string | null {
   if (blocker.kind === 'wsl-authored-worktrees') {
     return translate(
@@ -136,11 +136,12 @@ function offlineBlockerMessage(
   }
   if (blocker.kind === 'state-conflict' && blocker.cause === 'project-split') {
     if (blocker.repoIds?.length) {
-      const names = blocker.repoIds.map((id) => repoName?.(id) ?? id).join(', ')
+      // Paths, not names: a clone usually shares the project's name.
+      const paths = blocker.repoIds.map((id) => repoPath?.(id) ?? id).join(', ')
       return translate(
         'wslDriveUnc.offline.projectSplitNamed',
-        'This project also holds {{names}}, which isn’t in {{distro}}’s Windows-drive folders, so Orca can’t open the whole project at {{drivePath}}. Remove {{names}} from Orca first to open the rest at {{drivePath}}, or remove this project. Your files stay where they are.',
-        { names, distro, drivePath }
+        'Orca can’t open this whole project at {{drivePath}}. It also holds {{paths}}, outside {{distro}}’s Windows-drive folders. Remove what’s listed from Orca first to open the rest at {{drivePath}}, or remove this project. Your files stay where they are.',
+        { paths, distro, drivePath }
       )
     }
     return translate(
