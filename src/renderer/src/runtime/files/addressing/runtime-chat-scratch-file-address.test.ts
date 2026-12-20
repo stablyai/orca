@@ -7,7 +7,8 @@ describe('chatScratchFileAddress', () => {
   it.each([
     [`/state/chat-scratch/${ID}`, `/state/chat-scratch/${ID}`, ''],
     [`/state/chat-scratch/${ID}/item-1/shots`, `/state/chat-scratch/${ID}`, 'item-1/shots'],
-    [`C:\\state\\chat-scratch\\${ID}\\item-1`, `C:\\state\\chat-scratch\\${ID}`, 'item-1']
+    [`C:\\state\\chat-scratch\\${ID}\\item-1`, `C:\\state\\chat-scratch\\${ID}`, 'item-1'],
+    [`C:/state/chat-scratch/${ID}/item-1`, `C:\\state\\chat-scratch\\${ID}`, 'item-1']
   ])('addresses %s by its chat folder', (folder, root, relativePath) => {
     expect(chatScratchFileAddress(folder)).toEqual({
       root,
