@@ -56,3 +56,30 @@ export function mergeJournalCandidates(
     })
   }
 }
+
+/** The journals a stopped distro held back; its deferred replay recovers only these. */
+export type SkillRecoveryScope = {
+  extractionKeys: ReadonlySet<string>
+  canonicalPaths: ReadonlySet<string>
+}
+
+/** Collects held-back journals per distro, each distro's set becoming its replay's scope. */
+export class DeferredSkillJournals {
+  private readonly byDistro = new Map<
+    string,
+    { extractionKeys: Set<string>; canonicalPaths: Set<string> }
+  >()
+
+  add(distro: string, kind: keyof SkillRecoveryScope, key: string): void {
+    let scope = this.byDistro.get(distro)
+    if (!scope) {
+      scope = { extractionKeys: new Set(), canonicalPaths: new Set() }
+      this.byDistro.set(distro, scope)
+    }
+    scope[kind].add(key)
+  }
+
+  entries(): IterableIterator<[string, SkillRecoveryScope]> {
+    return this.byDistro.entries()
+  }
+}

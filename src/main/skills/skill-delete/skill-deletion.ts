@@ -33,6 +33,7 @@ import {
 } from '../transaction-state/skill-install-lock'
 import { removeSkillInstallReceipt } from '../transaction-state/skill-install-provenance'
 import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
+import { WslSkillInstallFilesystem } from '../filesystem/skill-wsl-install-filesystem'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { recordSkillDeleteOperation } from '../observability/skill-operation-observability'
 
@@ -141,8 +142,11 @@ async function replayKeptSkillDeleteJournal(
   if ((kept.wslDistro ?? null) !== (input.wslDistro ?? null)) {
     return false
   }
-  input.filesystem.authorizeRoots?.(kept.allowedRoots)
-  await recoverSkillDeleteTransaction(input.stateDirectory, lockKeyPath, input.filesystem)
+  // Replay on its own filesystem so the journal's roots never widen this delete's authorization.
+  const replayFilesystem = kept.wslDistro
+    ? new WslSkillInstallFilesystem(kept.wslDistro, kept.allowedRoots)
+    : input.filesystem
+  await recoverSkillDeleteTransaction(input.stateDirectory, lockKeyPath, replayFilesystem)
   return !(await readSkillDeleteRecoveryJournal(input.stateDirectory, lockKeyPath))
 }
 

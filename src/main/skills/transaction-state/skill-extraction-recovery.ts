@@ -27,8 +27,8 @@ export type SkillExtractionJournalV1 = {
 export type SkillExtractionRecoveryReport = {
   scanned: number
   recovered: number
-  /** Journals kept for a stopped distro, by distro; they replay once it runs. */
-  deferredDistros: string[]
+  /** Journals kept for a stopped distro; they replay once it runs. */
+  deferred: { distro: string; journalKey: string }[]
   failures: { journalKey: string; code: string }[]
   truncated: boolean
 }
@@ -82,6 +82,9 @@ function filesystemFor(journal: SkillExtractionJournalV1): SkillInstallFilesyste
   return new WslSkillInstallFilesystem(journal.wslDistro, [journal.destinationRoot])
 }
 
+// Extractions this process is running: their journals are live, not orphaned, so recovery skips them.
+const liveOwnerTokens = new Set<string>()
+
 export async function beginSkillExtractionRecovery(
   stateDirectory: string,
   destinationRoot: string,
@@ -96,6 +99,7 @@ export async function beginSkillExtractionRecovery(
     extractionPath: join(destinationRoot, `${EXTRACTION_ROOT_PREFIX}${ownerToken}`),
     ...(wslDistro ? { wslDistro } : {})
   }
+  liveOwnerTokens.add(ownerToken)
   await writeSkillStateFile(journalPath(stateDirectory, ownerToken), journal)
   return journal
 }
@@ -105,12 +109,18 @@ export async function finishSkillExtractionRecovery(
   journal: SkillExtractionJournalV1,
   filesystem: SkillInstallFilesystem
 ): Promise<void> {
-  await filesystem.remove(journal.extractionPath)
-  await rm(journalPath(stateDirectory, journal.ownerToken), { force: true })
+  try {
+    await filesystem.remove(journal.extractionPath)
+    await rm(journalPath(stateDirectory, journal.ownerToken), { force: true })
+  } finally {
+    liveOwnerTokens.delete(journal.ownerToken)
+  }
 }
 
+/** `only`: replay just these journals, the ones a stopped distro held back. */
 export async function recoverPendingSkillExtractions(
-  stateDirectory: string
+  stateDirectory: string,
+  only?: ReadonlySet<string>
 ): Promise<SkillExtractionRecoveryReport> {
   const directory = join(stateDirectory, 'extraction-journals')
   const entries = await readdir(directory, { withFileTypes: true }).catch((error) => {
@@ -125,12 +135,15 @@ export async function recoverPendingSkillExtractions(
   const report: SkillExtractionRecoveryReport = {
     scanned: 0,
     recovered: 0,
-    deferredDistros: [],
+    deferred: [],
     failures: [],
     truncated: files.length > MAX_PENDING_EXTRACTIONS
   }
   for (const entry of files.slice(0, MAX_PENDING_EXTRACTIONS)) {
     const journalKey = entry.name.slice(0, -'.json'.length)
+    if (liveOwnerTokens.has(journalKey) || (only && !only.has(journalKey))) {
+      continue
+    }
     report.scanned += 1
     try {
       const parsed: unknown = JSON.parse(
@@ -143,7 +156,7 @@ export async function recoverPendingSkillExtractions(
       }
       // Startup is no user act (E9): a stopped distro keeps its journal until it runs.
       if (parsed.wslDistro && !(await isWslDistroRunningForBackgroundWork(parsed.wslDistro))) {
-        report.deferredDistros.push(parsed.wslDistro)
+        report.deferred.push({ distro: parsed.wslDistro, journalKey })
         continue
       }
       await finishSkillExtractionRecovery(stateDirectory, parsed, filesystemFor(parsed))

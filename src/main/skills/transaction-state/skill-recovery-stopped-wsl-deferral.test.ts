@@ -1,9 +1,10 @@
 // Startup must not boot a stopped distro for skill recovery (E9), but the kept journal must still
-// replay once that distro runs, or its staged folders stay stranded.
-import { mkdtemp, rm } from 'node:fs/promises'
+// replay once that distro runs, touching nothing else: a live install's extraction is not orphaned.
+import { randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../wsl/discovery/wsl-background-distro-gate'
 
 const { gate, removed } = vi.hoisted(
@@ -34,6 +35,11 @@ import { recoverPendingSkillTransactions } from './skill-transaction-startup-rec
 const platform = process.platform
 let stateDirectory = ''
 
+beforeEach(async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  stateDirectory = await mkdtemp(join(tmpdir(), 'skill-recovery-wsl-'))
+})
+
 afterEach(async () => {
   Object.defineProperty(process, 'platform', { value: platform })
   gate.running = false
@@ -42,20 +48,48 @@ afterEach(async () => {
   await rm(stateDirectory, { recursive: true, force: true })
 })
 
-it('replays a journal kept for a stopped distro once that distro runs', async () => {
-  Object.defineProperty(process, 'platform', { value: 'win32' })
-  stateDirectory = await mkdtemp(join(tmpdir(), 'skill-recovery-wsl-'))
-  const journal = await beginSkillExtractionRecovery(
+/** A journal an earlier run left behind, which this process never began. */
+async function orphanedExtractionJournal(): Promise<string> {
+  const ownerToken = randomUUID()
+  const destinationRoot = join(stateDirectory, 'skills')
+  const extractionPath = join(destinationRoot, `.orca-skill-extract-${ownerToken}`)
+  await mkdir(join(stateDirectory, 'extraction-journals'), { recursive: true })
+  await writeFile(
+    join(stateDirectory, 'extraction-journals', `${ownerToken}.json`),
+    JSON.stringify({
+      schemaVersion: 1,
+      operation: 'extract',
+      ownerToken,
+      destinationRoot,
+      extractionPath,
+      wslDistro: 'Ubuntu'
+    })
+  )
+  return extractionPath
+}
+
+it('replays only the journal it held back once its distro runs', async () => {
+  const held = await orphanedExtractionJournal()
+  await recoverPendingSkillTransactions(stateDirectory)
+  expect(removed).toEqual([])
+
+  // Written after startup's scan, so it is no journal this drain held back.
+  await orphanedExtractionJournal()
+  gate.running = true
+  await Promise.all(gate.deferred.map((task) => task()))
+
+  expect(removed).toEqual([held])
+})
+
+it("leaves a live install's extraction to that install", async () => {
+  gate.running = true
+  const live = await beginSkillExtractionRecovery(
     stateDirectory,
     join(stateDirectory, 'skills'),
     'Ubuntu'
   )
 
-  const report = await recoverPendingSkillTransactions(stateDirectory)
-  expect(report.deferred).toBe(1)
-  expect(removed).toEqual([])
+  await recoverPendingSkillTransactions(stateDirectory)
 
-  gate.running = true
-  await Promise.all(gate.deferred.map((task) => task()))
-  expect(removed).toEqual([journal.extractionPath])
+  expect(removed).not.toContain(live.extractionPath)
 })

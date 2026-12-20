@@ -23,7 +23,7 @@ import {
   readSkillInstallReceipt,
   writeSkillInstallReceipt
 } from '../transaction-state/skill-install-provenance'
-import { skillDeleteJournalPath } from './skill-delete-recovery'
+import { skillDeleteJournalPath, writeSkillDeleteJournal } from './skill-delete-recovery'
 
 const roots: string[] = []
 
@@ -102,6 +102,27 @@ describe('deleteSkills', () => {
     expect(await exists(directoryAlias)).toBe(false)
     expect(await readdir(join(home, '.agents', 'skills'))).toEqual([])
     expect(await exists(skillDeleteJournalPath(stateDirectory, canonicalDirectory))).toBe(false)
+  })
+
+  it('finishes a delete journal startup kept before reusing its slot', async () => {
+    const { home, stateDirectory, canonicalDirectory, file } = await fixture()
+    const skillsRoot = join(home, '.agents', 'skills')
+    const keptStaging = join(skillsRoot, '.demo.orca-skill-delete-kept')
+    await mkdir(keptStaging)
+    await writeSkillDeleteJournal(stateDirectory, {
+      schemaVersion: 1,
+      operation: 'delete',
+      phase: 'staged',
+      canonicalPath: canonicalDirectory,
+      wslDistro: null,
+      allowedRoots: [skillsRoot],
+      movedCount: 1,
+      moves: [{ sourcePath: canonicalDirectory, stagedPath: keptStaging, kind: 'canonical' }]
+    })
+
+    const result = await run(home, stateDirectory, await request(file))
+    expect(result.skills[0].status).toBe('deleted')
+    expect(await readdir(skillsRoot)).toEqual([])
   })
 
   // File links need the Windows symlink privilege, which stock hosts lack.
