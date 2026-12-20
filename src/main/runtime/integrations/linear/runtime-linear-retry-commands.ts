@@ -151,11 +151,11 @@ export class RuntimeLinearRetryCommands extends RuntimeLinearCommandBase {
         : fields.projectId
           ? [`--project=${this.commandToken(fields.projectId, 'PROJECT_ID')}`]
           : []),
-      // `--label=` replays an explicitly empty set; no token leaves labels omitted.
-      ...(fields.labelIds === undefined
+      // `--no-labels` replays an explicitly empty set; with a template it would conflict, and omitted labels merge the same template labels.
+      ...(fields.labelIds === undefined || (fields.labelIds.length === 0 && fields.templateApplied)
         ? []
         : fields.labelIds.length === 0
-          ? ['--label=']
+          ? ['--no-labels']
           : fields.labelIds.map((labelId) => `--label=${this.commandToken(labelId, 'LABEL_ID')}`))
     ]
   }

@@ -1,7 +1,6 @@
 import type { LinearCreateRequest } from '../../shared/linear/agent-access'
 import {
   getOptionalStringFlag,
-  getOptionalStringFlagAllowingEmpty,
   getPresentNonBlankRepeatedStringFlag,
   getPresentNonBlankStringFlag,
   getPresentStringFlag,
@@ -41,6 +40,13 @@ export async function buildLinearCreateRequest(
       'Use either --template or --no-default-template, not both'
     )
   }
+  // Linear merges template labels into supplied labels, so --no-labels skips the default template and cannot name one.
+  if (templateId !== undefined && flags.get('no-labels') === true) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Use either --template or --no-labels, not both'
+    )
+  }
   const body = await readLinearBody(flags, cwd, { required: false })
   return {
     title: getRequiredStringFlag(flags, 'title'),
@@ -56,20 +62,27 @@ export async function buildLinearCreateRequest(
     parentInput,
     parentCurrent,
     templateId,
-    useDefaultTemplate: flags.get('no-default-template') === true ? false : undefined,
+    useDefaultTemplate:
+      flags.get('no-default-template') === true || flags.get('no-labels') === true
+        ? false
+        : undefined,
     workspaceId,
     writeId: getOptionalWriteId(flags),
     context: buildLinearCurrentContext(cwd, remote)
   }
 }
 
-// `--label=` replays an explicitly empty set; absent --label stays undefined so retries carry no exact-empty constraint.
+// `--no-labels` is the unambiguous empty set; a blank `--label` (e.g. from an unset shell variable) fails closed.
 function getLinearCreateLabels(flags: Map<string, string | boolean>): string[] | undefined {
+  const noLabels = flags.get('no-labels') === true
+  if (noLabels && flags.has('label')) {
+    throw new RuntimeClientError('invalid_argument', 'Use either --label or --no-labels, not both')
+  }
+  if (noLabels) {
+    return []
+  }
   if (!flags.has('label')) {
     return undefined
-  }
-  if (getOptionalStringFlagAllowingEmpty(flags, 'label') === '') {
-    return []
   }
   return getPresentNonBlankRepeatedStringFlag(flags, 'label')
 }

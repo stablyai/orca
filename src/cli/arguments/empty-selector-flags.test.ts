@@ -501,6 +501,7 @@ describe('empty selector flags', () => {
       [['title', 'Follow-up']],
       MIXED_LABELS
     ],
+    ['linear create (blank label)', 'label', ['linear', 'create'], [['title', 'Follow-up']]],
     ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     [

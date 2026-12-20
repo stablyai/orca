@@ -210,6 +210,9 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command === 'linear create' && flag === 'no-default-template') {
     return '--no-default-template Skip the team default issue template'
   }
+  if (command === 'linear create' && flag === 'no-labels') {
+    return '--no-labels             Create with no labels (skips the default template)'
+  }
   if (command === 'worktree create' && flag === 'parent-worktree') {
     return '--parent-worktree <selector> Parent selector such as identity:<identity>, active/current, id:<repo-id>::<path>, branch:<branch>, issue:<number>, path:<path>, folder:<id>, or worktree:<worktreeId>'
   }

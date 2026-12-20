@@ -119,8 +119,8 @@ describe('linear create null clears', () => {
     expect(request.labels).toBeUndefined()
   })
 
-  it('sends an explicit empty label set from --label=', async () => {
-    const parsed = parseArgs(['linear', 'create', '--title', 'Title', '--label='])
+  it('sends an explicit empty label set from --no-labels and skips the default template', async () => {
+    const parsed = parseArgs(['linear', 'create', '--title', 'Title', '--no-labels'])
     const empty = createHarness(parsed.flags)
 
     await empty.run()
@@ -128,6 +128,38 @@ describe('linear create null clears', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mock boundary; the recorded shape is produced by the code under test and only read here.
     const request = empty.call.mock.calls[0]?.[1] as Record<string, unknown>
     expect(request.labels).toEqual([])
+    // Linear merges template labels into supplied labels, so no-labels must also skip the template.
+    expect(request.useDefaultTemplate).toBe(false)
+  })
+
+  it('rejects --no-labels together with --template', async () => {
+    const { call, run } = createHarness([
+      ['title', 'Title'],
+      ['template', 'template-1'],
+      ['no-labels', true]
+    ])
+
+    await expect(run()).rejects.toThrow('Use either --template or --no-labels, not both')
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('rejects a blank --label instead of reading it as an empty label set', async () => {
+    const parsed = parseArgs(['linear', 'create', '--title', 'Title', '--label='])
+    const blank = createHarness(parsed.flags)
+
+    await expect(blank.run()).rejects.toThrow('Missing value for --label')
+    expect(blank.call).not.toHaveBeenCalled()
+  })
+
+  it('rejects --label together with --no-labels', async () => {
+    const { call, run } = createHarness([
+      ['title', 'Title'],
+      ['label', 'Bug'],
+      ['no-labels', true]
+    ])
+
+    await expect(run()).rejects.toThrow('Use either --label or --no-labels, not both')
+    expect(call).not.toHaveBeenCalled()
   })
 
   it('rejects a blank project instead of reading it as omitted or cleared', async () => {

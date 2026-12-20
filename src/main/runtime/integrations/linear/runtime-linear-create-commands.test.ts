@@ -236,7 +236,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
     expect(createIssueForAgentMock).not.toHaveBeenCalled()
   })
 
-  it('pins --label= for an explicit empty label set and no label token when labels are omitted', async () => {
+  it('pins --no-labels for an explicit empty label set and no label token when labels are omitted', async () => {
     const commands = createCommands()
     vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
       id: 'team-1',
@@ -270,7 +270,43 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
     const emptyRetry = await capture([])
     expect(emptyRetry).toContain('--no-default-template')
-    expect(emptyRetry).toMatch(/--label=(?=[\s`]|$)/)
+    expect(emptyRetry).toMatch(/--no-labels(?=[\s`]|$)/)
+    expect(emptyRetry).not.toMatch(/--label=/)
+  })
+
+  it('omits the label token when replaying an empty manual label set with a template', async () => {
+    const commands = createCommands()
+    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+      id: 'team-1',
+      key: 'ENG',
+      name: 'Engineering',
+      workspaceId: 'workspace-1'
+    })
+    vi.spyOn(commands, 'resolveLinearCreateFields').mockResolvedValue({
+      labelIds: [],
+      templateApplied: true
+    })
+    failUnconfirmedCreate()
+
+    let error: unknown
+    try {
+      await commands.linearIssueCreate({
+        title: 'Title',
+        teamInput: 'ENG',
+        labels: [],
+        templateId: 'template-1',
+        writeId: WRITE_ID
+      })
+    } catch (caught) {
+      error = caught
+    }
+
+    expect(error).toMatchObject({ code: 'linear_write_unconfirmed' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test reads the error payload this code produces; optional chaining falls back when absent.
+    const retry = (error as { data?: { nextSteps?: string[] } }).data?.nextSteps?.[0] ?? ''
+    expect(retry).toContain('--template=template-1')
+    expect(retry).not.toContain('--no-labels')
+    expect(retry).not.toMatch(/--label=/)
   })
 
   it('pins an explicit template ID into the unconfirmed retry command', async () => {
