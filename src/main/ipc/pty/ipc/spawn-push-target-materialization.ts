@@ -49,7 +49,8 @@ export function triggerPtySpawnPushTargetMaterialization(
       deps.store,
       parsed.repoId,
       args.worktreeId,
-      { wslUserStart: args.wslPassiveRestore !== true }
+      // Mounting a held pane's view (attach-only) starts nothing, so it is no user start either.
+      { wslUserStart: args.wslPassiveRestore !== true && args.attachOnlyView !== true }
     )
   } catch (error) {
     console.warn(
