@@ -1,3 +1,4 @@
+import { agyHomeCanAuthWithoutGoogleLogin as nonGoogle } from './agy-non-google-auth'
 import { isProfilePath } from './profiles/antigravity-profile-session'
 import { copyProfileLogin } from './profiles/antigravity-slot-credentials'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
@@ -124,20 +125,17 @@ export async function agyDiscoveryHomeArgs(
   }
 ): Promise<string[]> {
   const home = join(folder, 'agy-home')
-  const managed = sourceHome && agyProfileRoutingEnabled() && isProfilePath(sourceHome)
-  const appData =
-    managed || !sourceHome || basename(sourceHome) === '.gemini'
-      ? 'antigravity-cli'
-      : ANTIGRAVITY_ACP_HOME
+  const routed = agyProfileRoutingEnabled()
+  const managed = sourceHome && routed && isProfilePath(sourceHome)
+  const personal = sourceHome && basename(sourceHome) === '.gemini'
+  const appData = managed || !sourceHome || personal ? 'antigravity-cli' : ANTIGRAVITY_ACP_HOME
   const target = join(home, appData)
   await mkdir(target, { recursive: true, mode: 0o700 })
   // agy writes migration markers and configuration here even during discovery.
   await mkdir(join(home, 'config'), { mode: 0o700 })
   if (sourceHome) {
     const from = join(sourceHome, appData)
-    const skills = agyProfileRoutingEnabled()
-      ? []
-      : [join('config', 'skills'), 'skills', join(appData, 'skills')]
+    const skills = routed ? [] : [join('config', 'skills'), 'skills', join(appData, 'skills')]
     for (const path of skills) {
       const directory = join(sourceHome, path)
       try {
@@ -156,7 +154,8 @@ export async function agyDiscoveryHomeArgs(
       }
     }
     await copyFile(join(from, 'settings.json'), join(target, 'settings.json')).catch(ignoreMissing)
-    if (options?.includeUserGatewayConfig ?? basename(sourceHome) === '.gemini') {
+    const gateway = options?.includeUserGatewayConfig ?? personal
+    if (gateway) {
       const config = join('config', 'config.json')
       await copyBoundedRegularFile(join(sourceHome, config), join(home, config))
     }
@@ -166,6 +165,9 @@ export async function agyDiscoveryHomeArgs(
     }
     await shareAntigravityInstallationId(from, target)
     const env = options?.env ?? process.env
+    if (routed && personal && gateway && (await nonGoogle(dirname(sourceHome), env))) {
+      return ['--gemini-dir', home, '--app-data-dir', appData]
+    }
     const keyringBypassed = await antigravityUsesFileStoreAsync(env)
     const slot = await resolveActiveAntigravitySlot({
       userHome: options?.userHome ?? dirname(sourceHome),
@@ -185,7 +187,7 @@ export async function agyDiscoveryHomeArgs(
         .then(() => (process.platform === 'win32' ? undefined : chmod(tokenCopy, 0o600)))
         .then(() => true)
     const copied = await copyToken().catch(async (error) => {
-      if (agyProfileRoutingEnabled()) {
+      if (routed) {
         ignoreMissing(error)
         return false
       }
@@ -213,10 +215,10 @@ export async function agyDiscoveryHomeArgs(
       ignoreMissing(error)
       return false
     })
-    if (agyProfileRoutingEnabled() && !copied && slot === 'unified') {
+    if (routed && !copied && slot === 'unified') {
       throw new Error(SWITCHING)
     }
-    if (copied && slot === 'unified' && (keyringBypassed || agyProfileRoutingEnabled())) {
+    if (copied && slot === 'unified' && (keyringBypassed || routed)) {
       await writeUnifiedSessionFlag(join(target, ANTIGRAVITY_UNIFIED_SESSION_FILE))
     }
     // agy uses the age of its keyring-timeout marker to decide which credential store to read.

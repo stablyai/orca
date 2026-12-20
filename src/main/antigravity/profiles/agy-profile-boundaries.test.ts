@@ -80,6 +80,14 @@ it('copies the desktop unified login for Business and naming without publishing 
   const active = `${token}-unified`
   await fs.writeFile(join(external, 'antigravity-unified-session'), '')
   await fs.writeFile(join(app, token), credential('stale'))
+  const config = join(external, 'config', 'config.json')
+  await fs.writeFile(config, JSON.stringify({ gateway: { url: gateway } }))
+  const probe = await agyDiscoveryHomeArgs(data, external, { env: desktop })
+  expect(await fs.readdir(join(probe[1], cli))).not.toContain(token)
+  await fs.rm(config)
+  await expect(
+    agyDiscoveryHomeArgs(join(data, 'google'), external, { env: desktop })
+  ).rejects.toThrow('switching accounts')
   await fs.writeFile(join(app, active), credential('native'))
   const naming = join(data, 'naming')
   const task = ANTIGRAVITY_LAUNCH_SPEC.textTaskHome(account(), naming)!

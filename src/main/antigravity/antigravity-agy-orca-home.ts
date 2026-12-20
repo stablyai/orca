@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 // Chats on any method but a Google account run agy in a home Orca owns (`--gemini-dir`), whose
 // settings.json picks the method, so the person's own ~/.gemini login and settings stay untouched.
@@ -144,7 +145,6 @@ function orcaHomeAccount(folderName: string, namingSource?: string): AcpAccountB
     ...folder,
     prepare: async (env, config, assertCurrent, purpose = 'chat', envToDelete, invocation) => {
       const auth = resolveAntigravityChatAuthConfig(config)
-
       // Only the final launch env counts: a saved key that didn't decrypt into it leaves agy keyless.
       if (auth.method === 'gemini-api-key' && !envHasGeminiApiKey(env)) {
         throw refusal(await missingKey(), purpose)
@@ -248,9 +248,7 @@ function orcaHomeAccount(folderName: string, namingSource?: string): AcpAccountB
     ...folder,
     prepare: async (...args) => {
       const path = args[0][VARIABLE]
-      if (!path) {
-        throw new Error('Missing Antigravity home')
-      }
+      assert(path, 'Missing Antigravity home')
       const app = join(path, ANTIGRAVITY_ACP_HOME)
       const run = (home: string, dir: string, check = async () => {}) =>
         binding(home, dir, check).prepare!(...args)
@@ -263,19 +261,15 @@ function orcaHomeAccount(folderName: string, namingSource?: string): AcpAccountB
             await chmod(home, 0o700)
             await chmod(dir, 0o700)
             await loginCopy.withPrivateDestination(join(home, 'config'), async (config) => {
-              for (const path of [
-                join(dir, 'settings.json'),
-                ...[config, home, dir].map((d) => join(d, 'skills'))
-              ]) {
-                if ((await privateEntry(path))?.isSymbolicLink()) {
+              const skills = [config, home, dir].map((d) => join(d, 'skills'))
+              for (const path of [join(dir, 'settings.json'), ...skills]) {
+                const e = await privateEntry(path)
+                if (e?.isSymbolicLink() || (e?.isFile() && e.nlink > 1n)) {
                   await unlink(path)
                 }
               }
             })
-            return run(home, dir, async () => {
-              await verify()
-              await check()
-            })
+            return run(home, dir, () => verify().then(check))
           })
         )
         .catch((error) => failListingBoundary(args[3] ?? 'chat', error))
