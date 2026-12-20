@@ -81,10 +81,12 @@ export function createCopilotTranscriptDecoder(scanDirection: 'forward' | 'rever
           taskCompleteText = null
           suppress = true
         }
-        if (text && !suppress) {
-          assistantText = text
-          // Why: only the nearest assistant may be suppressed by a completion; earlier ones stand.
+        // Why: only the nearest assistant may be suppressed by a completion; earlier ones stand.
+        if (!suppress) {
           taskCompleteText = null
+          if (text) {
+            assistantText = text
+          }
         }
       } else if (type === 'session.task_complete') {
         const text = summaryText(data.summary)?.trim()
@@ -121,13 +123,23 @@ export function createCopilotTranscriptDecoder(scanDirection: 'forward' | 'rever
       queued.length = 0
     },
     primeFromSnapshot: (messages: readonly NativeChatMessage[]): void => {
-      const lastAssistant = messages.toReversed().find((message) => message.role === 'assistant')
-      const text = lastAssistant?.blocks
-        .filter((block) => block.type === 'text')
-        .map((block) => block.text)
-        .join('\n')
-        .trim()
-      assistantText = text ? text : null
+      // Why: only an assistant in the latest (still-open) turn may suppress a later completion.
+      let text: string | null = null
+      for (const message of messages.toReversed()) {
+        if (message.role === 'user') {
+          break
+        }
+        if (message.role === 'assistant') {
+          text =
+            message.blocks
+              .filter((block) => block.type === 'text')
+              .map((block) => block.text)
+              .join('\n')
+              .trim() || null
+          break
+        }
+      }
+      assistantText = text
       taskCompleteText = null
     }
   })
