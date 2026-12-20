@@ -1,5 +1,11 @@
 import { toast } from 'sonner'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import {
+  currentWindowKey,
+  ownerWindowKeyOfWorkspace
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
   isLocalPathOpenBlocked,
   showLocalPathOpenBlockedToast
@@ -270,11 +276,19 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
+  // Like a local editor link, keep the absolute file beside its source when another window owns the checkout.
+  const placeInSource =
+    sourceOwner.kind === 'local' &&
+    sourceRoutingWorktreeId &&
+    sourceRoutingWorktreeId !== targetWorktree.id &&
+    getResolvedExecutionHostIdForWorktree(useAppStore.getState(), targetWorktree.id) ===
+      LOCAL_EXECUTION_HOST_ID &&
+    ownerWindowKeyOfWorkspace(targetWorktree.id, LOCAL_EXECUTION_HOST_ID) !== currentWindowKey()
   openResolvedMarkdownPreviewTarget(
     {
       targetAbsolutePath: absolutePath,
-      targetRelativePath: relativePath,
-      targetWorktreeId: targetWorktree.id,
+      targetRelativePath: placeInSource ? absolutePath : relativePath,
+      targetWorktreeId: placeInSource ? sourceRoutingWorktreeId : targetWorktree.id,
       targetRuntimeEnvironmentId: resolvedSourceRuntimeEnvironmentId
     },
     { lineTarget, anchor, context, isCurrent }

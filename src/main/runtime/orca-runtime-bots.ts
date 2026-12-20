@@ -1,14 +1,15 @@
 import type { BotSessionHooks } from '../bots/bot-turn-ended'
 import { UNSET_BOT_SESSION_HOOKS } from '../bots/bot-session-hooks-unset'
 import { join } from 'node:path'
-import type { Bot } from '../../shared/bot-types'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
 import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
-import type { TelegramHostService } from '../telegram/telegram-host-service'
+import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
+import type { IMessageHost } from '../imessage/imessage-host'
+import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
-import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
+import { syncBotAutomationAgents, type BotAutomationSync } from '../bots/bot-automation-agent-sync'
 import { BotController } from '../bots/bot-controller'
 import {
   BotLookAroundStore,
@@ -17,6 +18,7 @@ import {
 } from '../bots/bot-look-around-store'
 import { botsRootFolder, localBotHomeFilesystem } from '../bots/bot-home'
 import { journaledItemsNotice } from '../bots/bot-memory-journal-runtime'
+import { botMemoryEditorSave } from '../bots/bot-memory-editor-save'
 import { hostSalvageStore } from '../bots/bot-memory-salvage-store'
 import type { BotSharePicksStore } from '../bots/sharing/bot-share-picks-store'
 import type { BotShareDownloadPolicy } from '../bots/sharing/bot-share-receive'
@@ -51,6 +53,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   protected servedOrcaProfileId: string | null = null
 
   serveOrcaProfile(profileId: string): void {
+    if (this.servedOrcaProfileId && this.servedOrcaProfileId !== profileId) {
+      this.botItems.slackDrain?.resetForSwitch()
+    }
     this.servedOrcaProfileId = profileId
   }
   /** The host's access-request store, once the desktop connector starts it; null on a host without one. */
@@ -60,12 +65,24 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
   /** Local Telegram host lifecycle manager; lazily initialized once configured or setup starts. */
   telegramHost: TelegramHostService | null = null
-  /** Lazily boots telegramHost on demand when setup or a bot action runs. */
-  ensureTelegramHost: (() => Promise<TelegramHostService | null>) | null = null
+  telegramHostLifecycle: Omit<InstalledTelegramHost, 'stop'> | null = null
+  /** Local Feishu/Lark host lifecycle manager; lazily initialized once a bot has a Lark app or setup starts. */
+  larkHost: LarkHostService | null = null
+  larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
+  imessageHost: IMessageHost | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
   private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
   readonly unsettledBotSessions = new UnsettledBotSessions()
+
+  override beforeEditorSave(path: string): Promise<((saved: string) => void) | null> {
+    return botMemoryEditorSave(path, {
+      bots: () => this.bots.list(),
+      botsRoot: botsRootFolder,
+      fs: localBotHomeFilesystem,
+      record: this.bots.memory
+    })
+  }
 
   /** Every bot record save or removal on this host, for its own readers (webhooks, avatars, the
    *  connector's hello); clients hear `botsChanged`. */
@@ -98,8 +115,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
         this.deleteAutomation(id)
       ),
     botAgentChanged: (bot) =>
-      void syncBotAutomationAgents(this.store?.listAutomations?.() ?? [], bot, (id, agentId) =>
-        this.updateAutomation(id, { agentId })
+      void syncBotAutomationAgents(this.store?.listAutomations?.() ?? [], bot, (entries) =>
+        this.updateAutomations(entries)
       ).catch((error: unknown) => {
         console.warn("[bots] could not move the bot's automations to its new agent", error)
       }),
@@ -112,23 +129,22 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
         ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())
         : null,
     forgetBot: async (botId) => {
-      void this.botSharePicks()
-        .then((picks) => picks.forget(botId))
-        .catch(() => undefined)
+      const pendingPicks = this.botSharePicks()
+      void pendingPicks.then((picks) => picks.forget(botId)).catch(() => undefined)
       this.lookAround.forget(botId)
       this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
       await this.botItems.forgetBot(botId)
       this.bots.memory.removed(botId)
-      void hostSalvageStore()
-        .forget(botId)
-        .catch(() => undefined)
+      const salvage = hostSalvageStore()
+      void salvage.forget(botId).catch(() => undefined)
       await this.forgetSharedBot(botId)
       void (
         this.telegramHost
           ? this.telegramHost.forgetBot(botId)
-          : this.ensureTelegramHost?.().then((host) => host?.forgetBot(botId))
+          : this.telegramHostLifecycle?.startIfConfigured().then((h) => h?.forgetBot(botId))
       )?.catch(() => undefined)
+      void this.larkHost?.forgetBot(botId).catch(() => undefined)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
   })
@@ -260,7 +276,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   }
 
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
-  abstract updateAutomation(id: string, updates: { agentId: Bot['agent'] }): Promise<unknown>
+  abstract updateAutomations(entries: BotAutomationSync['entries']): BotAutomationSync['results']
   abstract notifyMcpServersChanged(): void
 
   protected abstract leaveBotGroups(botId: string): Promise<void>
@@ -320,25 +336,13 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     }
   }
 
-  /** Something a bot's settings or cards show changed on this host; windows and phones re-read.
-   *  Unscoped, every reader re-reads. */
-  notifyBotsChanged(scope: BotChangeScope = {}): void {
-    this.botChangeNotices.changed(scope)
-  }
-
-  /** The agents shared with this computer's account changed. Sent with no bots of its own too: a
-   *  phone listing those agents reads the notice. */
+  notifyBotsChanged = (scope: BotChangeScope = {}): void => this.botChangeNotices.changed(scope)
   readonly notifySharedBotsChanged = (): void => this.emitBotsChanged({ kinds: ['bot'] })
-
   private emitBotsChanged(scope: BotChangeScope): void {
     this.notifier?.botsChanged?.(scope)
     this.emitClientEvent({ type: 'botsChanged', ...scope })
   }
-
-  /** This host's waiting access requests changed; windows and phones re-read them. */
-  notifyBotAccessRequestsChanged(): void {
-    this.botChangeNotices.changed({ kinds: ['access'] })
-  }
+  notifyBotAccessRequestsChanged = (): void => this.botChangeNotices.changed({ kinds: ['access'] })
 
   /** A group's room, members or latest message changed; windows and phones re-read the groups, and
    *  open rooms of `groupIds` (every room when absent) re-read their page. */

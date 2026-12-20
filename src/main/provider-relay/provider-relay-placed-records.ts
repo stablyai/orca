@@ -46,6 +46,26 @@ export function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRu
   return placement
 }
 
+export type ProviderRelayPlacementLogFields = {
+  readonly relayId?: string
+  readonly daemonInstance?: string
+  readonly daemonPid?: number
+}
+
+/** Log-safe relay and daemon identity from the record's current placement; omits tokens and paths. */
+export function providerRelayPlacementLogFields(
+  record: ProviderRelayRunRecord | null | undefined
+): ProviderRelayPlacementLogFields {
+  const placement = record ? currentPlacement(record) : null
+  return placement?.kind === 'relayed'
+    ? {
+        relayId: placement.relayId,
+        daemonInstance: placement.daemon.instance,
+        daemonPid: placement.daemon.pid
+      }
+    : {}
+}
+
 /**
  * The chat's last run, when it ran under a daemon and its recorded owner is still that run's agent
  * (a build that records no placement may have started a later run).

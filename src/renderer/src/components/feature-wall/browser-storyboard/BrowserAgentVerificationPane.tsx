@@ -52,18 +52,32 @@ function terminalEntries(t: Translate = translate): readonly PhasedTerminalEntry
       id: 'verify-prompt',
       entry: {
         kind: 'prompt',
-        text: 'Let me click Try free to verify it still works.'
+        text: t(
+          'auto.components.feature.wall.BrowserAnimatedVisual.verifyPrompt',
+          'Let me click Try free to verify it still works.'
+        )
       },
       minPhase: 'verify-intent'
     },
     {
       id: 'click',
-      entry: { kind: 'tool', tool: 'click', arg: '"Try free"' },
+      entry: {
+        kind: 'tool',
+        tool: 'click',
+        arg: `"${t('auto.components.feature.wall.BrowserAnimatedVisual.tryFree', 'Try free')}"`
+      },
       minPhase: 'click-press'
     },
     {
       id: 'screenshot',
-      entry: { kind: 'tool-muted', tool: 'screenshot', muted: '(capturing page)' },
+      entry: {
+        kind: 'tool-muted',
+        tool: 'screenshot',
+        muted: t(
+          'auto.components.feature.wall.BrowserAnimatedVisual.capturingPage',
+          '(capturing page)'
+        )
+      },
       minPhase: 'screenshot-line'
     },
     {

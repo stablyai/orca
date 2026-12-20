@@ -60,8 +60,8 @@ export const BotMemberSchema = lazyZodSchema(() =>
     workspaceId: z.string().min(1).optional(),
     /** The service's picture of them, as it gave it when they were added; Slack's only. */
     avatarUrl: optionalConnectorAvatarUrl,
-    /** `app`: another Slack app's bot user; `role`: a Discord role. Absent for a person; an unknown kind reads as absent, so a newer one never voids the bot. */
-    kind: z.enum(['app', 'role']).optional().catch(undefined)
+    /** `app`: another Slack app's bot user; `role`: a Discord role; `group`: a Feishu/Lark group. Absent for a person; an unknown kind reads as absent, so a newer one never voids the bot. */
+    kind: z.enum(['app', 'role', 'group']).optional().catch(undefined)
   })
 )
 
@@ -177,6 +177,13 @@ export const BotSchema = lazyZodSchema(() =>
     paused: z.boolean(),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+    /** On Default, by Home chat: the mode Orca last gave it, at creation or from the Settings default,
+     *  or `picked` once it was found on another mode, picked in that chat, which it keeps until a reset
+     *  to Default. A Home with no entry takes the default once. Older hosts drop it. */
+    homePermissionFollowed: z
+      .record(z.string().min(1), z.enum(['picked', 'own', ...AGENT_CHAT_PERMISSION_MODES]))
+      .optional()
+      .catch(undefined),
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),
@@ -203,8 +210,6 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
-    /** Whether Orca Home-chat turns mirror to the owner's Telegram DM; absent is off. */
-    telegramMirror: z.boolean().optional().catch(undefined),
     /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
     larkApps: z
       .array(BotLarkLinkSchema)
@@ -233,6 +238,8 @@ export const BotSchema = lazyZodSchema(() =>
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** The bot's Chat, its one ongoing conversation; null until first opened. */
     chatSessionId: z.string().min(1).nullable().default(null),
+    /** When chatSessionId became its Chat; its row line leaves out what finished before. Older hosts drop it. */
+    chatStartedAt: z.number().optional().catch(undefined),
     /** The agent its Chat belongs to; an in-chat harness switch never changes it. Older hosts drop it. */
     chatAgent: z.enum(BOT_AGENTS).optional().catch(undefined),
     /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */
@@ -246,6 +253,9 @@ export const BotSchema = lazyZodSchema(() =>
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
+    /** Activity's clear of the bot's items through this event: a Needs you item with no newer event, the owner's
+     *  included, stays cleared. Absent is none. Older hosts drop it. */
+    itemsCleared: z.number().int().nonnegative().optional().catch(undefined),
     ...BotSharePeopleFields,
     /** Activity's read / clear / unread marks on its Needs you items, by item uid, shared by every device
      *  its owner uses. Older hosts drop it. */

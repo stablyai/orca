@@ -1,32 +1,40 @@
 import { Suspense } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { isSameBot } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
-import { createConnectorSetupMount } from '../connector-setup-mount'
+import { ConnectorSetupLoadingDialog } from '../ConnectorSetupLoadingDialog'
+import { telegramSetup, useTelegramSetupRequest } from './telegram-setup-request'
+
+export { openTelegramClaim, openTelegramSetup } from './telegram-setup-request'
 
 const BotTelegramSetupDialog = lazyWithRetry(() =>
   import('./BotTelegramSetupDialog').then((m) => ({ default: m.BotTelegramSetupDialog }))
 )
 
-const telegramSetup = createConnectorSetupMount<{ replaceTelegramBotId?: string }>()
-
-/** Opens setup at the app root: Reconnect's link card goes away once the new bot pairs. */
-export const openTelegramSetup = (bot: Bot, replaceTelegramBotId?: string): number =>
-  telegramSetup.open(bot, replaceTelegramBotId ? { replaceTelegramBotId } : {})
-
 export function TelegramSetupMount(): React.JSX.Element | null {
-  const current = telegramSetup.useRequest()
-  const liveBot = useBots().find((entry) => current && isSameBot(entry, current.bot))
+  const t = useTranslate()
+  const current = useTelegramSetupRequest()
+  const liveBot = useBots(Boolean(current)).find(
+    (entry) => current && isSameBot(entry, current.bot)
+  )
   if (!current) {
     return null
   }
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={
+        <ConnectorSetupLoadingDialog
+          title={t('bots.telegram.setupTitle', 'Set up Telegram')}
+          onCancel={() => telegramSetup.close(current.key)}
+        />
+      }
+    >
       <BotTelegramSetupDialog
         key={current.key}
         bot={liveBot ?? current.bot}
         replaceTelegramBotId={current.replaceTelegramBotId}
+        {...(current.initialStep ? { initialStep: current.initialStep } : {})}
         open
         onOpenChange={(open) => {
           if (!open) {

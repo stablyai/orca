@@ -6,13 +6,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useGitHubLinkPeekPrState } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type {
   BotItemGitHubRow,
   BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
 import { isOpenBotItemPrRow } from '../../../../../shared/bots/bot-item-link-order'
+import { appStoreActions } from '@/store/actions'
 
 type PrRead = {
   title: string | null
@@ -99,7 +100,7 @@ function previewedRow(row: BotItemGitHubRow, preview: PrState | null): BotItemGi
 }
 
 export function useBotItemLivePr(row: BotItemGitHubRow, visible: boolean): BotItemGitHubRow {
-  const read = useAppStore((state) => readOf(state.prCache, row))
+  const read = useAppStoreKey('prCache', (prCache) => readOf(prCache, row))
   const live = liveRow(row, read)
   // A PR that may still change is read once on screen through the link card's lookup. Its answer
   // fills a state neither cache has read; merged can't change, so it also beats any other.
@@ -126,13 +127,14 @@ export function useBotItemOpenPrsFirst(
     []
   )
   // Only a card that hides some reads the cache.
-  const open = useAppStore(
-    useShallow((state) =>
+  const open = useAppStoreKey(
+    'prCache',
+    useShallow((prCache: AppState['prCache']) =>
       rows.length <= shown
         ? NONE_READ
         : rows.map((row) =>
             isOpenBotItemPrRow(
-              previewedRow(liveRow(row, readOf(state.prCache, row)), noted.get(row.key) ?? null)
+              previewedRow(liveRow(row, readOf(prCache, row)), noted.get(row.key) ?? null)
             )
           )
     )
@@ -149,7 +151,7 @@ export function useBotItemOpenPrsFirst(
 
 /** Reports the workspaces behind the page's PR rows as visible while it is mounted. */
 export function useBotItemPrWorkspacesVisible(rows: readonly BotItemLinkRow[]): void {
-  const publish = useAppStore((state) => state.setVisibleItemPageReviewWorktreeIds)
+  const publish = appStoreActions.setVisibleItemPageReviewWorktreeIds
   const key = useMemo(
     () =>
       [

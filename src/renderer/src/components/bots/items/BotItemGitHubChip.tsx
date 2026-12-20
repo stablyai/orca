@@ -53,14 +53,25 @@ export function BotItemGitHubChip({
   ]
     .filter(Boolean)
     .join(' · ')
-  const label = byRef
-    ? `${row.repo}#${row.number}`
-    : (row.title ??
-      (row.type === 'pr'
-        ? t('bots.items.link.pr', 'PR #{{number}}', { number: row.number })
-        : t('bots.items.link.issue', 'Issue #{{number}}', {
-            number: row.number
-          })))
+  const title =
+    row.title ??
+    (row.type === 'pr'
+      ? t('bots.items.link.pr', 'PR #{{number}}', { number: row.number })
+      : t('bots.items.link.issue', 'Issue #{{number}}', {
+          number: row.number
+        }))
+  const label = byRef ? `${row.repo}#${row.number}` : title
+  const repo = row.showRepo ? row.repo : null
+  // The title gives way first, then a long other repo; the number always shows.
+  const number = row.title ? `#${row.number}` : null
+  const suffix = repo ? (
+    <span className="grid max-w-32 grid-cols-[minmax(0,1fr)_auto]">
+      <span className="truncate">{repo}</span>
+      {number}
+    </span>
+  ) : (
+    number
+  )
   // Until the lookup answers, and if it fails, the card says what the tooltip would have.
   const fallback = useGitHubLinkPeekFallback(label, tip)
   const chip = (
@@ -68,7 +79,7 @@ export function BotItemGitHubChip({
       icon={gitHubIcon(row)}
       label={byRef ? row.repo : label}
       labelEnd={byRef ? `#${row.number}` : undefined}
-      suffix={byRef ? state : row.title ? `#${row.number}` : null}
+      suffix={byRef ? state : suffix}
       tip={tip}
       tooltip={!card}
       tooltipSide={byRef ? 'left' : 'bottom'}

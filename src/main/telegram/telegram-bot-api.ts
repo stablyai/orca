@@ -3,27 +3,35 @@ import {
   TelegramApiError,
   type TelegramBotFullInfo,
   type TelegramChatMember,
+  type TelegramChatType,
   type TelegramFile,
   type TelegramInlineKeyboardMarkup,
   type TelegramMessage,
   type TelegramUpdate,
+  type TelegramUserProfilePhotos,
   type TelegramWebhookInfo
 } from './telegram-api-types'
 import {
+  buildTelegramReplyParameters,
   DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS,
   TelegramHttpTransport,
   type TelegramFetchFn
 } from './telegram-http-transport'
+import { buildSetMyProfilePhotoForm } from './telegram-profile-photo-payload'
 
 export {
+  buildTelegramReplyParameters,
   DEFAULT_TELEGRAM_API_BASE_URL,
   TELEGRAM_API_BASE_URL_ENV,
   TELEGRAM_MAX_INBOUND_FILE_BYTES,
-  resolveTelegramApiBaseUrl
+  TELEGRAM_UPLOAD_TIMEOUT_MS,
+  resolveTelegramApiBaseUrl,
+  type TelegramReplyParameters
 } from './telegram-http-transport'
 
 export const TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES = 10 * 1024 * 1024
 export const TELEGRAM_MAX_OUTBOUND_DOCUMENT_BYTES = 50 * 1024 * 1024
+export const TELEGRAM_SET_MY_SETTINGS_TIMEOUT_MS = 5_000
 
 export type TelegramParseMode = 'HTML'
 
@@ -36,6 +44,7 @@ export type TelegramBotApiClientOptions = {
 
 type TelegramMediaUploadCommon = {
   chatId: number | string
+  chatType?: TelegramChatType
   filename: string
   mimeType?: string
   caption?: string
@@ -43,6 +52,7 @@ type TelegramMediaUploadCommon = {
   messageThreadId?: number
   replyToMessageId?: number
   signal?: AbortSignal
+  timeoutMs?: number
 }
 
 function stripUndefined(obj: Record<string, unknown>): Record<string, unknown> {
@@ -67,6 +77,27 @@ export class TelegramBotApiClient {
 
   getMe(signal?: AbortSignal): Promise<TelegramBotFullInfo> {
     return this.transport.callJson('getMe', {}, signal)
+  }
+
+  setMySettings(params: {
+    canReadAllGroupMessages?: boolean
+    hasTopicsEnabled?: boolean
+    allowsUsersToCreateTopics?: boolean
+    hasTopicSidebar?: boolean
+    signal?: AbortSignal
+    timeoutMs?: number
+  }): Promise<boolean> {
+    return this.transport.callJson(
+      'setMySettings',
+      stripUndefined({
+        can_read_all_group_messages: params.canReadAllGroupMessages,
+        has_topics_enabled: params.hasTopicsEnabled,
+        allows_users_to_create_topics: params.allowsUsersToCreateTopics,
+        has_topic_sidebar: params.hasTopicSidebar
+      }),
+      params.signal,
+      params.timeoutMs
+    )
   }
 
   getWebhookInfo(signal?: AbortSignal): Promise<TelegramWebhookInfo> {
@@ -107,6 +138,7 @@ export class TelegramBotApiClient {
 
   sendMessage(params: {
     chatId: number | string
+    chatType?: TelegramChatType
     text: string
     parseMode?: TelegramParseMode
     messageThreadId?: number
@@ -122,10 +154,7 @@ export class TelegramBotApiClient {
         text: params.text,
         parse_mode: params.parseMode,
         message_thread_id: params.messageThreadId,
-        reply_parameters:
-          params.replyToMessageId !== undefined
-            ? { message_id: params.replyToMessageId, allow_sending_without_reply: true }
-            : undefined,
+        reply_parameters: buildTelegramReplyParameters(params),
         reply_markup: params.replyMarkup,
         link_preview_options: params.disableWebPagePreview ? { is_disabled: true } : undefined
       }),
@@ -201,18 +230,17 @@ export class TelegramBotApiClient {
     )
   }
 
-  setMessageReaction(params: {
+  setMessageReaction(p: {
     chatId: number | string
     messageId: number
     emoji?: string
     signal?: AbortSignal
+    timeoutMs?: number
   }): Promise<boolean> {
-    const reaction = params.emoji ? [{ type: 'emoji', emoji: params.emoji }] : []
-    return this.transport.callJson(
-      'setMessageReaction',
-      { chat_id: params.chatId, message_id: params.messageId, reaction },
-      params.signal
-    )
+    const reaction = p.emoji ? [{ type: 'emoji', emoji: p.emoji }] : []
+    const body = { chat_id: p.chatId, message_id: p.messageId, reaction }
+    const ms = p.timeoutMs ?? (p.emoji ? undefined : 5_000)
+    return this.transport.callJson('setMessageReaction', body, p.signal, ms)
   }
 
   sendChatAction(params: {
@@ -232,17 +260,21 @@ export class TelegramBotApiClient {
     )
   }
 
-  sendPhoto(params: TelegramMediaUploadCommon & { photo: Uint8Array }): Promise<TelegramMessage> {
-    if (params.photo.byteLength > TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES) {
+  sendPhoto(
+    params: TelegramMediaUploadCommon & { photo: Uint8Array | Blob }
+  ): Promise<TelegramMessage> {
+    const size = params.photo instanceof Blob ? params.photo.size : params.photo.byteLength
+    if (size > TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES) {
       return Promise.reject(uploadLimitError('sendPhoto', 'Photo exceeds Telegram 10 MB limit.'))
     }
     return this.transport.callMultipart('sendPhoto', 'photo', params.photo, params)
   }
 
   sendDocument(
-    params: TelegramMediaUploadCommon & { document: Uint8Array }
+    params: TelegramMediaUploadCommon & { document: Uint8Array | Blob }
   ): Promise<TelegramMessage> {
-    if (params.document.byteLength > TELEGRAM_MAX_OUTBOUND_DOCUMENT_BYTES) {
+    const size = params.document instanceof Blob ? params.document.size : params.document.byteLength
+    if (size > TELEGRAM_MAX_OUTBOUND_DOCUMENT_BYTES) {
       return Promise.reject(
         uploadLimitError('sendDocument', 'Document exceeds Telegram 50 MB limit.')
       )
@@ -250,18 +282,46 @@ export class TelegramBotApiClient {
     return this.transport.callMultipart('sendDocument', 'document', params.document, params)
   }
 
-  getFile(fileId: string, signal?: AbortSignal): Promise<TelegramFile> {
-    return this.transport.callJson('getFile', { file_id: fileId }, signal)
-  }
+  getFile = (fileId: string, signal?: AbortSignal): Promise<TelegramFile> =>
+    this.transport.callJson('getFile', { file_id: fileId }, signal)
 
-  downloadFile(filePath: string, signal?: AbortSignal, maxBytes?: number): Promise<Uint8Array> {
-    return this.transport.downloadFile(filePath, signal, maxBytes)
-  }
+  downloadFile = (filePath: string, signal?: AbortSignal, maxBytes?: number): Promise<Uint8Array> =>
+    this.transport.downloadFile(filePath, signal, maxBytes)
 
-  getChatAdministrators(
+  getChatAdministrators = (
     chatId: number | string,
     signal?: AbortSignal
-  ): Promise<TelegramChatMember[]> {
-    return this.transport.callJson('getChatAdministrators', { chat_id: chatId }, signal)
+  ): Promise<TelegramChatMember[]> =>
+    this.transport.callJson('getChatAdministrators', { chat_id: chatId }, signal)
+
+  getUserProfilePhotos(params: {
+    userId: number
+    offset?: number
+    limit?: number
+    signal?: AbortSignal
+  }): Promise<TelegramUserProfilePhotos> {
+    return this.transport.callJson(
+      'getUserProfilePhotos',
+      stripUndefined({
+        user_id: params.userId,
+        offset: params.offset,
+        limit: params.limit
+      }),
+      params.signal
+    )
+  }
+
+  setMyProfilePhoto(params: {
+    photo: Uint8Array
+    filename?: string
+    signal?: AbortSignal
+  }): Promise<boolean> {
+    let form: FormData
+    try {
+      form = buildSetMyProfilePhotoForm(params.photo, params.filename)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    return this.transport.callFormData('setMyProfilePhoto', form, params.signal)
   }
 }

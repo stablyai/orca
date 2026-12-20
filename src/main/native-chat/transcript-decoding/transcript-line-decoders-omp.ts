@@ -16,12 +16,36 @@ import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { toolResultOutput } from './transcript-record-blocks'
 import { agentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
+import { agentSessionReplyBoundaryBody } from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
+
+const OMP_TODO_REMINDER_PREFIX =
+  /^<system-reminder>\nYou stopped with \d+ incomplete todo item\(s\):/
 
 export function decodeOmpTranscriptLine(
   line: string,
   fallbackId: string
 ): NativeChatMessage | null {
+  return decodeOmpRecord(parseJsonObject(line), fallbackId)
+}
+
+/** Chat reads end the reply where a todo_reminder sends OMP back to work, so the answer stays visible. */
+export function decodeOmpChatTranscriptLine(
+  line: string,
+  fallbackId: string
+): NativeChatMessage | null {
   const record = parseJsonObject(line)
+  const row = decodeOmpRecord(record, fallbackId)
+  return row &&
+    asRecord(record?.message)?.role === 'developer' &&
+    isOmpTodoReminderBlocks(row.blocks)
+    ? { ...row, blocks: [{ type: 'text', ...agentSessionReplyBoundaryBody() }] }
+    : row
+}
+
+function decodeOmpRecord(
+  record: Record<string, unknown> | null,
+  fallbackId: string
+): NativeChatMessage | null {
   if (
     !record ||
     (record.type !== 'message' && record.type !== 'custom_message' && record.type !== 'compaction')
@@ -56,6 +80,7 @@ export function decodeOmpTranscriptLine(
   const role = extractString(message.role)
 
   if (role === 'toolResult') {
+    const callId = extractString(message.toolCallId)
     return {
       id,
       role: 'tool',
@@ -63,6 +88,7 @@ export function decodeOmpTranscriptLine(
         {
           type: 'tool-result',
           output: toolResultOutput(message.content),
+          ...(callId ? { callId } : {}),
           ...(message.isError === true ? { isError: true } : {})
         }
       ],
@@ -124,6 +150,10 @@ export function decodeOmpTranscriptLine(
     }
   }
   return { id, role: role === 'user' ? 'user' : 'system', blocks, timestamp, source: 'transcript' }
+}
+
+function isOmpTodoReminderBlocks(blocks: readonly NativeChatBlock[]): boolean {
+  return blocks.some((block) => block.type === 'text' && OMP_TODO_REMINDER_PREFIX.test(block.text))
 }
 
 function ompServing(
@@ -257,7 +287,13 @@ function ompContentBlock(record: Record<string, unknown> | null): NativeChatBloc
     }
     case 'toolCall': {
       const name = extractString(record.name) ?? 'tool'
-      return { type: 'tool-call', name, input: record.arguments }
+      const callId = extractString(record.id)
+      return {
+        type: 'tool-call',
+        name,
+        input: record.arguments,
+        ...(callId ? { callId } : {})
+      }
     }
     case 'image': {
       const data = extractString(record.data)

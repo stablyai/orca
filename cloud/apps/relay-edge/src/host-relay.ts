@@ -9,16 +9,16 @@
 import { parseRelayHostCapabilities } from '../../../packages/relay-contract/src/control-messages'
 import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-codes'
 import { RELAY_PROTOCOL_LIMITS } from '../../../packages/relay-contract/src/protocol-limits'
-import { CONTROL_CONTINUITY_LIMITS } from '../../../packages/relay-contract/src/control-continuity'
 import { metric } from './metrics'
 import { RelayCredentialStore } from '../../relay/src/credentials/credential-store'
-import type { AssignBody, DeviceRow, VerifyBody, VerifyResult } from './admin'
+import type { AssignBody, DeviceRow, InspectBody, InspectResult, VerifyBody, VerifyResult } from './admin'
 import { verifiesHere, verifyCredential } from './verify'
+import { inspectHost } from './inspect'
 import { ADMIN_JTI_KEY, admitJti, type AdminReplayGuard, type ReplayRefusal, type SeenJtis } from './admin-jti'
 import type { AssignResult, StoredAssignment } from './object-store'
 import type { EdgeClaims } from './env'
-import { KEEPALIVE_PROBE_MS } from './host-relay-base'
-import { HostRelayDirector } from './host-relay-director'
+import { KEEPALIVE_PROBE_MS, KEYS_UNAVAILABLE_AUTH_GRACE_MS, KEYS_UNAVAILABLE_AUTH_JITTER_MS, socketOpen } from './host-relay-base'
+import { ERASED_KEY, HostRelayDirector } from './host-relay-director'
 import { directorConfig } from './director-config'
 
 export type DirectorOwned = { outcome: 'director_owned' }
@@ -74,7 +74,9 @@ export class HostRelay extends HostRelayDirector {
     return { outcome: 'exported', assignment: this.store.assignment(), devices }
   }
 
-  // Erasure: refused while the host is live, as today's guard; otherwise every byte of the object goes.
+  // Erasure: refused while the host is live, as today's guard; otherwise every byte of the object goes
+  // but the bare erased marker (no user data; see ERASED_KEY): set when the host was held here and
+  // not mid-move, kept by a repeat erase of the emptied object.
   // An erasure wipes the recorded jti with everything else: a copy of the token then finds an
   // empty object, and erasing it again changes nothing.
   async adminErase(userId: string, replay?: AdminReplayGuard | null): Promise<{ outcome: 'erased' | 'busy' | 'mismatch' | ReplayRefusal['outcome'] }> {
@@ -85,9 +87,11 @@ export class HostRelay extends HostRelayDirector {
     if (assignment && assignment.userId !== userId) { return { outcome: 'mismatch' } }
     await this.closeSilentControls()
     if (this.liveControls().length > 0 || this.store.activeBases() > 0) { return { outcome: 'busy' } }
+    const erased = assignment ? assignment.cellId === this.config.cellId && !this.store.frozen() : await this.erasedMarker()
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
     this.resetMemoryCaches()
+    if (erased) { await this.ctx.storage.put(ERASED_KEY, true) }
     return { outcome: 'erased' }
   }
 
@@ -128,6 +132,18 @@ export class HostRelay extends HostRelayDirector {
     const refused = await this.claimAdminJti(replay)
     if (refused) { return refused }
     return await verifyCredential(this.store, this.config.cellId, body)
+  }
+
+  // The director's census read (inspect.ts): read-only, like verify. An object nobody pushed
+  // (pushed() reads sqlite_master, so no schema is created) answers none before the jti is
+  // recorded and writes nothing. Otherwise it records the jti, and the first store access in a
+  // fresh isolate may stamp the schema version (openSchema, idempotent, as for verify); neither
+  // changes the host's state. Never refused under DIRECTOR_TAKE_BACK: it changes no placement.
+  async adminInspect(body: InspectBody, replay?: AdminReplayGuard | null): Promise<InspectResult | ReplayRefusal> {
+    if (!this.pushed()) { return { outcome: 'none' } }
+    const refused = await this.claimAdminJti(replay)
+    if (refused) { return refused }
+    return inspectHost(this.store, this.config.cellId, body)
   }
 
   // Health probe (GET /__health/object, health.ts, on the canary object; region-probe.ts, on the
@@ -217,7 +233,7 @@ export class HostRelay extends HostRelayDirector {
           continue
         }
         // Same order as the cells' heartbeat: expired auth past its grace, then the 6 h lease.
-        if (now > a.claims.exp + CONTROL_CONTINUITY_LIMITS.expiredAuthExistingSpliceGraceMs) {
+        if (now > this.authCloseAt(a)) {
           // A host already silent past the limit is gone (asleep, offline): it closes as one, so
           // drop counts stay comparable with the cells, whose pings would have closed it earlier.
           // Its probe is cut short: the expired authorization ends the socket either way.
@@ -227,12 +243,26 @@ export class HostRelay extends HostRelayDirector {
             await this.onSocketGone(ws, RELAY_CLOSE_CODE.PEER_DROPPED, '', Math.min(now, seen + this.config.silenceTimeoutMs + this.config.pingIntervalMs))
             continue
           }
-          const sinceRefreshS = a.lastRefreshAt === undefined ? -1 : Math.round((now - a.lastRefreshAt) / 1000)
-          const seenAgoS = Math.round((now - seen) / 1000)
-          metric(this.env, 'auth_expired_close', sinceRefreshS, a.lastRefreshAt === undefined ? 'never' : 'refreshed', [seenAgoS, a.activeAt === undefined ? -1 : Math.round((now - a.activeAt) / 1000)], this.keepalive(a) ? 'keepalive' : 'legacy', a.place)
-          this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'relay authorization expired')
-          await this.onSocketGone(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, '')
-          continue
+          // Its latest refresh went unjudged (no relay keys): an outage, not a bad credential, so
+          // an open socket is held at most once per token (authHeld.exp, kept when a verified
+          // refresh ends the hold), up to KEYS_UNAVAILABLE_AUTH_GRACE_MS (less jitter) past
+          // exp + grace, and runs on as before (lease, pings, silence). A verified refresh ends
+          // the hold; an invalid one closes the socket.
+          const hold = this.authHold(a)
+          if (a.authHeld?.exp !== a.claims.exp && this.keysUnjudged(a) && socketOpen(ws)) {
+            const until = this.authCloseAt(a) + KEYS_UNAVAILABLE_AUTH_GRACE_MS - Math.round(Math.random() * KEYS_UNAVAILABLE_AUTH_JITTER_MS)
+            a.authHeld = { exp: a.claims.exp, until }
+            this.attach(ws, a)
+            metric(this.env, 'auth_expired_held', Math.round((now - a.keysUnavailableAt!) / 1000), 'held', [Math.round((now - a.claims.exp) / 1000)], this.keepalive(a) ? 'keepalive' : 'legacy', a.place)
+          } else {
+            const sinceRefreshS = a.lastRefreshAt === undefined ? -1 : Math.round((now - a.lastRefreshAt) / 1000)
+            const seenAgoS = Math.round((now - seen) / 1000)
+            const label = hold ? 'keys_unavailable' : a.lastRefreshAt === undefined ? 'never' : 'refreshed'
+            metric(this.env, 'auth_expired_close', sinceRefreshS, label, [seenAgoS, a.activeAt === undefined ? -1 : Math.round((now - a.activeAt) / 1000)], this.keepalive(a) ? 'keepalive' : 'legacy', a.place)
+            this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'relay authorization expired')
+            await this.onSocketGone(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, '')
+            continue
+          }
         }
         if (a.leaseExpiresAt !== undefined && now > a.leaseExpiresAt) {
           this.send(ws, { type: 'drain', graceMs: 0, recovery: 'resolve-director' })
@@ -275,9 +305,11 @@ export class HostRelay extends HostRelayDirector {
       assignment === null ||
       (assignment.cellId !== this.config.cellId && now - (this.store.assignmentUpdatedAt() ?? now) >= this.config.leftRetentionMs)
     if (left && this.ctx.getWebSockets().length === 0) {
+      const erased = assignment === null && (await this.erasedMarker())
       await this.ctx.storage.deleteAlarm()
       await this.ctx.storage.deleteAll()
       this.resetMemoryCaches()
+      if (erased) { await this.ctx.storage.put(ERASED_KEY, true) }
       metric(this.env, 'sweep', 1, 'wiped')
       return 'wiped'
     }

@@ -1,10 +1,7 @@
 import type { ManagedPane } from '../pane-manager-types'
 import { recordTerminalWebglDiagnostic } from '../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
-import {
-  forceFullViewportPresent,
-  paintReplacementCanvasNow,
-  presentEmptiedCanvas
-} from './terminal-render-pause-release'
+import { presentPaneViewport } from './pane-viewport-present'
+import { presentEmptiedCanvas } from './terminal-render-pause-release'
 import { isWebglCanvasBackingReleased } from './terminal-webgl-hidden-canvas-release'
 
 // Hidden-time DPR changes can evade WebGL’s device-pixel observer, leaving stale-scale canvas backing (e.g. 2160px for 1080 CSS pixels at DPR 1). Use xterm’s resize path to recompute device dimensions/backing at current DPR.
@@ -33,7 +30,10 @@ function getXtermRenderer(pane: ManagedPane): XtermRendererInternals | undefined
   )._core?._renderService?._renderer?.value
 }
 
-export function repairPaneWebglCanvasDpr(pane: ManagedPane): PaneWebglCanvasDprRepairState {
+export function repairPaneWebglCanvasDpr(
+  pane: ManagedPane,
+  mode: 'resize' | 'wake' = 'resize'
+): PaneWebglCanvasDprRepairState {
   const renderer = getXtermRenderer(pane)
   const canvas = renderer?._canvas ?? renderer?._gl?.canvas
   if (!renderer || !canvas) {
@@ -70,8 +70,10 @@ export function repairPaneWebglCanvasDpr(pane: ManagedPane): PaneWebglCanvasDprR
     // Refresh cached DPR/dimensions before resize rebuilds backing and layer sizes.
     renderer.handleDevicePixelRatioChange?.()
     renderer.handleResize?.(pane.terminal.cols, pane.terminal.rows)
-    // Resizing the backing wiped it, so DEC 2026 must not leave it blank.
-    if (!presentEmptiedCanvas(pane.terminal)) {
+    if (mode === 'wake') {
+      // The first DPR repair can precede the wake sweep that waits for DEC 2026 to close.
+      presentPaneViewport(pane, true)
+    } else if (!presentEmptiedCanvas(pane.terminal)) {
       pane.terminal.refresh(0, pane.terminal.rows - 1)
     }
   } catch {
@@ -86,10 +88,6 @@ export function repairPaneWebglCanvasDpr(pane: ManagedPane): PaneWebglCanvasDprR
     devicePixelRatio: view.devicePixelRatio
   })
   return 'repaired'
-}
-
-export function repairPaneWebglCanvasDprMismatch(pane: ManagedPane): boolean {
-  return repairPaneWebglCanvasDpr(pane) === 'repaired'
 }
 
 /** Reveal of a released canvas: reallocate and draw past xterm's still-paused renderer so the first painted frame has content. Reuses the cached layout and atlas unless the DPR changed while hidden. */
@@ -129,12 +127,7 @@ export function restoreReleasedPaneWebglCanvas(
         renderer._gl?.viewport?.(0, 0, width, height)
       }
     }
-    // Unlike an ordinary reveal, the released canvas holds no last coherent frame to keep, so a
-    // TUI mid DEC 2026 frame gets this one non-atomic paint instead of up to 1s of blank canvas,
-    // and an already-unpaused renderer paints synchronously instead of waiting for the next RAF.
-    if (!forceFullViewportPresent(pane.terminal) && !paintReplacementCanvasNow(pane.terminal)) {
-      pane.terminal.refresh(0, pane.terminal.rows - 1)
-    }
+    presentPaneViewport(pane, true)
   } catch {
     // Pane may be mid-teardown; xterm's own observers still repaint a frame later.
   }

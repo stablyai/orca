@@ -3,7 +3,10 @@ import { dirname } from 'node:path'
 import { MessageChannelMain, utilityProcess, type UtilityProcess } from 'electron'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
-import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  desktopAppResourcesPathEnv,
+  resolveDesktopBunAotRuntimePath
+} from '../../shared/runtime/desktop-bun-aot-runtime'
 import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
 import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
@@ -34,6 +37,10 @@ import {
   createResettableTimer,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
+import {
+  recordBunAotStartupFailure,
+  startBunAotHelperHealthProbe
+} from '../runtime/bun-aot-runtime-health'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 
 export function spawnBackendChild(args: {
@@ -52,25 +59,38 @@ export function spawnBackendChild(args: {
 }) {
   const msg = backendRoleMessages(args.role)
   const { port1, port2 } = new MessageChannelMain()
-  const desktopAotRuntime = resolveDesktopBunAotRuntimePath()
+  // Desktop Bun AOT bundles only the production usage role; dev runtime role falls back to Electron utilityProcess.
+  const desktopAotRuntime = args.role === 'usage' ? resolveDesktopBunAotRuntimePath() : null
   const entry = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     'backend-entry.js'
   )
   const bridge = desktopAotRuntime
-    ? createBackendParentIpcBridge(
-        spawnProcess({
-          program: desktopAotRuntime,
-          args: buildOrcaInternalChildArgs('backend-entry'),
-          cwd: dirname(desktopAotRuntime),
-          stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-          env: (() => {
-            const env = { ...process.env, ...withInheritedWorkerCompileCacheEnv().env }
-            deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
-            return env
-          })()
-        })
-      )
+    ? (() => {
+        try {
+          return createBackendParentIpcBridge(
+            spawnProcess({
+              program: desktopAotRuntime,
+              args: buildOrcaInternalChildArgs('backend-entry'),
+              cwd: dirname(desktopAotRuntime),
+              stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+              env: (() => {
+                const env = {
+                  ...process.env,
+                  ...withInheritedWorkerCompileCacheEnv().env,
+                  ...desktopAppResourcesPathEnv()
+                }
+                deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
+                env.BUN_OPTIONS = '--smol'
+                return env
+              })()
+            })
+          )
+        } catch (error) {
+          recordBunAotStartupFailure('backend', 'startup_failed')
+          throw error
+        }
+      })()
     : null
   const child = bridge
     ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendParentIpcBridge implements every UtilityProcess method and event consumed by the supervisor.
@@ -86,10 +106,25 @@ export function spawnBackendChild(args: {
         ...withInheritedWorkerCompileCacheEnv(),
         stdio: ['ignore', 'ignore', 'pipe']
       })
+  const healthProbe = startBunAotHelperHealthProbe('backend', bridge !== null)
   let isReady = false,
     settled = false,
     disposed = false,
-    exitHandled = false
+    exitHandled = false,
+    startupFailureRecorded = false
+  const recordUnexpectedAotStartupFailure = (): void => {
+    if (
+      bridge !== null &&
+      !isReady &&
+      !startupFailureRecorded &&
+      !disposed &&
+      !args.isIdleRetired(child) &&
+      args.isDesiredRunning()
+    ) {
+      startupFailureRecorded = true
+      recordBunAotStartupFailure('backend', 'startup_failed')
+    }
+  }
   let incarnation: string | undefined
   let childPid = child.pid
   let closeOwnerWatch: (() => void) | undefined
@@ -150,11 +185,13 @@ export function spawnBackendChild(args: {
     }
     exitHandled = true
     clearAll()
+    const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
+    recordUnexpectedAotStartupFailure()
     recordDurableCrashBreadcrumb('backend_process_exited', {
       pid: childPid ?? null,
       incarnation: incarnation ?? null,
       exitCode: code,
-      expected: disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
+      expected
     })
     failed(new Error(msg.disconnected))
     args.onExited(child)
@@ -167,6 +204,7 @@ export function spawnBackendChild(args: {
         return
       }
       settled = true
+      recordUnexpectedAotStartupFailure()
       startupTimer.clear()
       args.onDisposer(child, ready, () =>
         exitWatcher.ensureDeadForRetry()
@@ -187,6 +225,7 @@ export function spawnBackendChild(args: {
         incarnation = message.incarnation
         settled = true
         startupTimer.clear()
+        healthProbe.markReady(childPid ?? child.pid)
         control.notePeerActivity()
         args.onReady(child, incarnation)
         resolve()

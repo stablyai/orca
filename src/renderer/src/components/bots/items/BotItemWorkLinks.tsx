@@ -11,7 +11,7 @@ import {
   botItemWorkLinks
 } from '../../../../../shared/bots/bot-item-work-links'
 import { BotItemGitHubChip } from './BotItemGitHubChip'
-import { useBotItemFileContext } from './BotItemLinks'
+import { useBotItemFileContext } from './bot-item-link-context'
 import { useBotItemOpenPrsFirst } from './use-bot-item-live-pr'
 
 type BotItemWorkLinksProps = {

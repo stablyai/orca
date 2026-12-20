@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -16,6 +16,7 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 
 const RESET = NOW + 60 * 60_000
 
@@ -37,6 +38,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     after: () => after,
     idle: () => idle,
     stateKey: () => stateVersion,
+    hasOtherAccount: () => true,
     switch: async (request) => {
       const result = await switchHandler(request)
       if (result && !('reasons' in result)) {
@@ -53,6 +55,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     acquiredAccountHome: () => currentHome,
     now: () => NOW + 1000,
     usageLimitAutoContinue: {
+      accountWitness: () => currentHome.path,
       isAccountSwitchingEnabled: () => true,
       isEnabled: () => true,
       isWorkspaceAsleep: () => asleep,
@@ -113,7 +116,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     await rig.host.collaboratorsForTests().clientDelivery.drainStatusWrites()
   }
 
-  const failWithUsageLimit = async (name: string, at: number) => {
+  const failWithUsageLimit = async (name: string, at: number, reset = true) => {
     const turn = { provider: 'orca' as const, clientMessageId: name }
     const turnItemId = agentJournalItemKey(turn)
     // Status row lands before turn completion, matching real provider failure commits.
@@ -123,7 +126,9 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
         kind: 'status',
         tone: 'warning',
         ...agentSessionFailureWords(
-          agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESET } }),
+          agentSessionFailureFact('usageLimitReached', {
+            usageLimit: reset ? { resetsAt: RESET } : {}
+          }),
           { surface: 'row' }
         )
       },
@@ -155,9 +160,12 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     startTurn,
     settleContinuations,
     failWithUsageLimit,
+    selectOther: () => void (currentHome = { ...home, path: `${home.path}-other` }),
     setAfter: (v: number) => void (after = v),
     setAsleep: (v: boolean) => void (asleep = v),
     setIdle: (v: boolean) => void (idle = v),
+    // No answer, as Antigravity's adapter gives.
+    dropOtherAccount: () => void delete adapter.hasOtherAccount,
     bumpState: () => void (stateVersion += '+'),
     setSwitch: (fn: typeof switchHandler) => void (switchHandler = fn)
   }
@@ -351,20 +359,33 @@ it('keeps published status working while switching, folds Failed after into Move
       const s = ctx.rig.host.readStatusSummary(SESSION)
       expect(s?.status).toBe('working')
       expect(s?.turnOutcome ?? s?.usageLimitContinue).toBeUndefined()
+      expect(s?.usageLimitSwitch).toEqual({ turnItemId: turnId })
     })
     const verdict = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turnId)
     releaseSwitch()
     expect(await verdict).toBe('moved')
     await ctx.settleContinuations()
+    expect(ctx.rig.host.readStatusSummary(SESSION)?.usageLimitSwitch).toBeUndefined()
     await eventually(async () => {
       const { items } = await readTestJournalSnapshot(ctx.rig.journal())
       expect(selectStructuredAgentSettledTurns(items).get(userKey('user-silent'))).toBeNull()
     })
     ctx.bumpState()
-    ctx.setSwitch(async ({ cuts }) => ({ reasons: [{ cut: cuts[0], reason: 'no-other-account' }] }))
+    let releaseStays!: () => void
+    const staysGate = new Promise<void>((r) => (releaseStays = r))
+    ctx.setSwitch(async ({ cuts }) => {
+      await staysGate
+      return { reasons: [{ cut: cuts[0], reason: 'no-other-account' }] }
+    })
+    // Only a known other account is announced.
+    ctx.dropOtherAccount()
     await addUser('user-stays')
     await ctx.startTurn('turn-stays')
     const staysTurnId = await ctx.failWithUsageLimit('turn-stays', NOW + 20)
+    // Held as on main, with no switch to announce.
+    await eventually(() => expect(ctx.rig.host.readStatusSummary(SESSION)?.status).toBe('working'))
+    expect(ctx.rig.host.readStatusSummary(SESSION)?.usageLimitSwitch).toBeUndefined()
+    releaseStays()
     expect(await ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, staysTurnId)).toBe(
       'stays'
     )
@@ -493,6 +514,112 @@ it('releases a switched verdict to stays when new work or a provider switch supe
     await eventually(() => expect(readProviderVerdict()).toBe('stays'))
     expect(switchCommits).toBe(3)
     expect(ctx.rig.dispatch).not.toHaveBeenCalled()
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
+
+it.each([
+  [true, false],
+  [false, false],
+  [true, true]
+])(
+  'waits for acceptance when another chat selected the account (reset %s, idle eviction %s)',
+  async (reset, evict) => {
+    const ctx = await setupQuietSwitchRig('codex')
+    const gate = Promise.withResolvers<void>()
+    const entered = Promise.withResolvers<void>()
+    const host = ctx.rig.host
+    const send = host.send.bind(host)
+    let sends = 0
+    host.send = async (...args) => {
+      sends++
+      entered.resolve()
+      await gate.promise
+      return send(...args)
+    }
+    try {
+      await ctx.startTurn('late')
+      if (reset) {
+        ctx.selectOther()
+      } else {
+        ctx.setSwitch(async () => {
+          ctx.selectOther()
+          return undefined
+        })
+      }
+      const turn = await ctx.failWithUsageLimit('late', NOW + 1000, reset)
+      const verdicts: unknown[] = []
+      const observe = () =>
+        host.usageLimitContinue.awaitLimitSwitch(SESSION, turn).then((v) => verdicts.push(v))
+      const first = observe()
+      await entered.promise
+      const second = observe()
+      await host.collaboratorsForTests().clientDelivery.drainStatusWrites()
+      expect(verdicts).toEqual([])
+      expect(ctx.completions).toEqual([])
+      if (evict) {
+        const previous = ctx.fence()
+        await host.serialize(SESSION, () =>
+          host
+            .collaboratorsForTests()
+            .lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+        )
+        expect(ctx.fence()).toBeGreaterThan(previous)
+      }
+      gate.resolve()
+      if (evict) {
+        await eventually(async () => {
+          await host.usageLimitContinue.tick()
+          expect(sends).toBe(2)
+        })
+      }
+      await Promise.all([first, second])
+      expect(verdicts).toEqual(['moved', 'moved'])
+      await ctx.settleContinuations()
+      await host.usageLimitContinue.tick()
+      expect(sends).toBe(evict ? 2 : 1)
+      expect(await host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('moved')
+    } finally {
+      gate.resolve()
+      await ctx.rig.dispose()
+    }
+  }
+)
+
+it('retries stale account attribution without rediscovering clean running-root candidates', async () => {
+  const ctx = await setupQuietSwitchRig('codex')
+  try {
+    await appendUsageLimitedTurn(ctx.journal, { fence: ctx.fence(), resetsAt: RESET })
+    await ctx.rig.restartHostProcess()
+    const { host } = ctx.rig
+    const { sessions, deps } = host.collaboratorsForTests()
+    expect(sessions.has(SESSION)).toBe(false)
+    // Let startup recovery drain before counting the tick's reader requests.
+    await host.usageLimitContinue.recoverUnopenedRoots([])
+
+    using reads = vi.spyOn(deps.journalDatabase.readers, 'database')
+    let witness = 'before'
+    deps.usageLimitAutoContinue!.accountWitness = () => witness
+    ctx.setSwitch(async () => {
+      witness = 'after'
+      return undefined
+    })
+    const attributed: string[] = []
+    deps.launchAccountHome = async (record) => {
+      attributed.push(witness)
+      return record.accountHome
+    }
+
+    await host.usageLimitContinue.tick()
+    await eventually(() => expect(attributed).toEqual(['before', 'after']))
+    await host.usageLimitContinue.recoverUnopenedRoots([])
+
+    expect(
+      reads.mock.calls
+        .map(([operation]) => operation)
+        .filter(({ kind }) => kind === 'running-root-chats')
+    ).toEqual([])
   } finally {
     await ctx.rig.dispose()
   }

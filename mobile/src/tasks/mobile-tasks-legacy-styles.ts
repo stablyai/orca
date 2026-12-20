@@ -18,25 +18,3 @@ export const stylesSheet = themedStyles((_colors, scheme) => ({
 }))
 
 export type MobileTasksStyles = ReturnType<typeof stylesSheet.resolve>
-
-export function getGitLabPipelineStatusStyle(styles: MobileTasksStyles, status: string) {
-  switch (status) {
-    case 'success':
-      return styles.pipelineStatusSuccess
-    case 'failed':
-      return styles.pipelineStatusDanger
-    case 'manual':
-      return styles.pipelineStatusWarning
-    case 'running':
-    case 'pending':
-    case 'created':
-    case 'preparing':
-    case 'waiting_for_resource':
-    case 'scheduled':
-      return styles.pipelineStatusActive
-    case 'canceled':
-    case 'skipped':
-    default:
-      return null
-  }
-}
