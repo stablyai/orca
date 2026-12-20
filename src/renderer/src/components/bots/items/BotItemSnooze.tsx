@@ -171,9 +171,7 @@ export function BotItemSnoozeButton({
               variant="ghost"
               size="icon-sm"
               aria-label={label}
-              // The arrows after it in the row take their narrow touch sizes sooner (BotItemStepper).
-              data-bot-item-snooze=""
-              className="pointer-coarse:size-11 @max-[280px]/item-pane:hidden"
+              className="pointer-coarse:size-11 @max-[280px]/item-pane:hidden pointer-coarse:@max-[333px]/item-pane:hidden"
             >
               <AlarmClock className="size-4" />
             </Button>
