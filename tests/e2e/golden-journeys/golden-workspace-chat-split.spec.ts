@@ -62,25 +62,30 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   const row = (index: number) =>
     page.locator(`[role="option"][data-worktree-id="${worktreeIds[index]}"]`)
   const chats = page.locator('[data-native-chat-root="true"]:visible')
+  const tabIds: string[] = []
+  const overlay = 'data-structured-agent-session-overlay-tab-id'
   for (const index of worktreeIds.keys()) {
     await row(index).click()
     await expect(row(index)).toHaveAttribute('aria-current', 'page')
     await openNewTabMenu(page)
+    // Folder workspaces can already have a chat. Wait for the newly opened editor.
+    const existing = await page
+      .locator(`[${overlay}]`)
+      .evaluateAll((nodes, attr) => nodes.map((node) => node.getAttribute(attr)), overlay)
     await page
       .getByRole('menuitem', { name: /^Claude(?:\s|$)/i })
       .first()
       .click()
-    await expect(chats.getByRole('textbox')).toBeVisible()
-  }
-  // The visible overlay can still belong to a previous tab while a chat opens.
-  const tabIds = await page.evaluate((ids) => {
-    const state = window.__store!.getState()
-    return ids.map(
-      (id) =>
-        state.groupsByWorktree[id]?.find((group) => group.id === state.activeGroupIdByWorktree[id])
-          ?.activeTabId
+    const exclude = existing.map((id) => `:not([${overlay}="${id}"])`).join('')
+    const opened = page.locator(`[${overlay}]${exclude}:visible`)
+    await expect(opened.getByRole('textbox')).toBeVisible()
+    tabIds.push(
+      z
+        .string()
+        .min(1)
+        .parse(await opened.getAttribute(overlay))
     )
-  }, worktreeIds)
+  }
   const editor = (index: number) =>
     page
       .locator(`[data-structured-agent-session-overlay-tab-id="${tabIds[index]}"]:visible`)

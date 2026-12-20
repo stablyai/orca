@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Bookmark, Columns2, Grid2X2, Rows2, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import {
   applyChatLayout,
   captureChatLayout,
@@ -55,6 +56,7 @@ export function ChatLayoutMenu({ split }: { split: WorkspaceChatSplit }) {
 function LayoutList({ split, close }: { split: WorkspaceChatSplit; close: () => void }) {
   const t = useTranslate()
   const key = chatLayoutKey(split.panes)
+  const nameInput = useRef<HTMLInputElement>(null)
   const [name, setName] = useState('')
   const [deleting, setDeleting] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -102,6 +104,9 @@ function LayoutList({ split, close }: { split: WorkspaceChatSplit; close: () => 
       setDeleting(null)
       setName('')
       setError('')
+      if (isKeyboardOrVirtualFocus()) {
+        nameInput.current?.focus({ preventScroll: true })
+      }
     } catch {
       setError(unavailable)
     }
@@ -122,6 +127,7 @@ function LayoutList({ split, close }: { split: WorkspaceChatSplit; close: () => 
         }}
       >
         <Input
+          ref={nameInput}
           density="compact"
           aria-label={placeholder}
           placeholder={placeholder}
@@ -142,6 +148,7 @@ function LayoutList({ split, close }: { split: WorkspaceChatSplit; close: () => 
         <div className="scrollbar-sleek max-h-52 overflow-y-auto border-t pt-1">
           {list.layouts.map((item) => {
             const Icon = { horizontal: Columns2, vertical: Rows2, grid: Grid2X2 }[item.layout]
+            const confirming = deleting === item.name
             const remove = t('workspaceChatSplit.deleteLayout', 'Delete layout {{name}}', {
               name: item.name
             })
@@ -167,30 +174,25 @@ function LayoutList({ split, close }: { split: WorkspaceChatSplit; close: () => 
                   <Icon />
                   <span className="truncate">{item.name}</span>
                 </Button>
-                {deleting === item.name ? (
-                  <>
-                    <Button variant="ghost" size="xs" onClick={() => setDeleting(null)}>
-                      {t('workspaceChatSplit.cancel', 'Cancel')}
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      size="xs"
-                      onClick={() => change(list.layouts.filter((other) => other !== item))}
-                    >
-                      {t('workspaceChatSplit.delete', 'Delete')}
-                    </Button>
-                  </>
-                ) : (
+                {confirming && (
                   <Button
-                    variant="ghost-muted-destructive"
-                    size="icon-xs"
-                    aria-label={remove}
-                    title={remove}
-                    onClick={() => setDeleting(item.name)}
+                    variant="destructive"
+                    size="xs"
+                    onClick={() => change(list.layouts.filter((other) => other !== item))}
                   >
-                    <Trash2 />
+                    {t('workspaceChatSplit.delete', 'Delete')}
                   </Button>
                 )}
+                {/* Keep the trigger in place so a second activation cancels instead of deleting. */}
+                <Button
+                  variant={confirming ? 'ghost' : 'ghost-muted-destructive'}
+                  size={confirming ? 'xs' : 'icon-xs'}
+                  aria-label={confirming ? undefined : remove}
+                  title={confirming ? undefined : remove}
+                  onClick={() => setDeleting(confirming ? null : item.name)}
+                >
+                  {confirming ? t('workspaceChatSplit.cancel', 'Cancel') : <Trash2 />}
+                </Button>
               </div>
             )
           })}
