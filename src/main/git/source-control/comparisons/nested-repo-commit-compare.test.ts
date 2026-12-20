@@ -179,6 +179,13 @@ describe('nested repo paths that are not worktree roots', () => {
     await expectRefused('symlinked')
   })
 
+  // Windows refuses newlines in file names.
+  it.skipIf(process.platform === 'win32')('blame frames a root path with a newline', async () => {
+    const rootRepo = join(root, 'with\nnewline')
+    await initRepoWithCommit(rootRepo, 'root.txt')
+    expect(await getBlame(rootRepo, 'root.txt')).toMatchObject({ kind: 'ready', repoSubpath: '' })
+  })
+
   it('blame trusts a symlinked .git only at the selected root', async () => {
     const linkDir = process.platform === 'win32' ? 'junction' : 'dir'
     const rootRepo = join(root, 'root-repo')

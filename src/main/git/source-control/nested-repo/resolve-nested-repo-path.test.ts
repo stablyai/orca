@@ -20,7 +20,8 @@ describe('hostGitPath for a relative gitdir target', () => {
     ).toBe('\\\\wsl.localhost\\Ubuntu\\home\\u\\repo\\.git\\modules\\modulename')
   })
 
-  it('keeps the name unchanged on POSIX', () => {
+  // node:path is bound to the host, so only a real POSIX host joins POSIX-style.
+  it.skipIf(realPlatform === 'win32')('keeps the name unchanged on POSIX', () => {
     setPlatform('linux')
     expect(hostGitPath('../.git/modules/module:name', '/home/u/repo/sub', {})).toBe(
       '/home/u/repo/.git/modules/module:name'

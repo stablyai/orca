@@ -138,9 +138,10 @@ async function resolveHead(
         ...NON_BARE_PROBE_ARGS,
         '--git-dir',
         '--git-common-dir',
-        '--show-toplevel',
         '--show-prefix',
         '--is-shallow-repository',
+        // Last but the oid --verify prints at the end, so newlines in the root path stay framed.
+        '--show-toplevel',
         '--verify',
         '--quiet',
         'HEAD^{commit}'
@@ -153,7 +154,9 @@ async function resolveHead(
       return null
     }
     const eol = stdout.includes('\r\n') ? '\r\n' : '\n'
-    const [gitDir, commonDir, toplevel, prefix, shallow, oid] = answer.split(eol)
+    const [gitDir, commonDir, prefix, shallow, ...tail] = answer.split(eol)
+    const oid = tail.pop()
+    const toplevel = tail.join(eol)
     if (!gitDir || !commonDir || !toplevel || prefix === undefined || !oid) {
       return null
     }
