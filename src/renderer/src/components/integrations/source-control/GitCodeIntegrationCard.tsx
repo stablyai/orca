@@ -96,6 +96,11 @@ function ConnectionCard({
       statusLabel={integrationStatusLabel(status, t)}
       statusTone={connected ? 'connected' : 'attention'}
     >
+      {!host && (
+        <p className="text-xs text-muted-foreground">
+          {t('gitcode.unavailable', 'GitCode connection unavailable on this host.')}
+        </p>
+      )}
       <ProviderAccountScopeDetails host={host}>
         {(result || failed) && (
           <p className="text-xs text-muted-foreground">
