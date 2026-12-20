@@ -6,6 +6,7 @@ type WorktreeReviewLink = Partial<{
   linkedBitbucketPR: number
   linkedAzureDevOpsPR: number
   linkedGiteaPR: number
+  linkedItems: { provider: 'gitcode'; type: 'pr'; number: number; url: string }[]
 }>
 
 type HostedReviewLookupLink = Partial<{
@@ -14,6 +15,7 @@ type HostedReviewLookupLink = Partial<{
   linkedBitbucketPR: number
   linkedAzureDevOpsPR: number
   linkedGiteaPR: number
+  linkedGitCodePRUrl: string
 }>
 
 export type CreatedHostedReviewLink = {
@@ -23,7 +25,8 @@ export type CreatedHostedReviewLink = {
 
 export function resolveCreatedHostedReviewLink(
   provider: HostedReviewProvider,
-  number: number
+  number: number,
+  url?: string
 ): CreatedHostedReviewLink {
   switch (provider) {
     case 'github':
@@ -40,7 +43,12 @@ export function resolveCreatedHostedReviewLink(
     case 'bitbucket':
       return { worktree: { linkedBitbucketPR: number }, lookup: { linkedBitbucketPR: number } }
     case 'gitcode':
-      return { worktree: {}, lookup: {} }
+      return url
+        ? {
+            worktree: { linkedItems: [{ provider: 'gitcode', type: 'pr', number, url }] },
+            lookup: { linkedGitCodePRUrl: url }
+          }
+        : { worktree: {}, lookup: {} }
     case 'unsupported':
       return { worktree: {}, lookup: {} }
   }

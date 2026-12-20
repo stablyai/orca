@@ -70,7 +70,11 @@ export function useSourceControlHostedReviewCreated({
         setRightSidebarTab(checksTab)
       }
       try {
-        const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
+        const createdLink = resolveCreatedHostedReviewLink(
+          result.provider,
+          result.number,
+          result.url
+        )
         if (worktreeId && result.provider !== 'unsupported') {
           await updateWorktreeMeta(worktreeId, createdLink.worktree)
         }
