@@ -1,14 +1,24 @@
 import type { Terminal } from '@xterm/xterm'
+import {
+  getLayoutBaseCharacterForCode,
+  getLayoutCharacterForCode
+} from '@/lib/keyboard-layout/layout-base-character'
 
 // Repair Windows Ctrl+Alt misclassification as AltGr (#8734), leaving byte encoding to xterm’s protocol-aware service.
 type ThirdLevelShiftBrowserInfo = { isWindows?: boolean }
 
 type ThirdLevelShiftKeyboardEvent = Pick<KeyboardEvent, 'ctrlKey' | 'altKey' | 'metaKey'> & {
+  type?: string
+  key?: string
+  code?: string
+  shiftKey?: boolean
   getModifierState?: (keyArg: string) => boolean
 }
 
 type TerminalWithThirdLevelShift = {
   _core?: {
+    element?: HTMLElement | null
+    updateCursorStyle?: (event: Pick<KeyboardEvent, 'ctrlKey' | 'altKey' | 'metaKey'>) => void
     _isThirdLevelShift?: (
       browser: ThirdLevelShiftBrowserInfo,
       event: ThirdLevelShiftKeyboardEvent
@@ -16,10 +26,68 @@ type TerminalWithThirdLevelShift = {
   }
 }
 
-/** Genuine Windows Ctrl+Alt must reach xterm encoders. Chromium rewrites printable composing Ctrl+Alt to AltGraph (crbug 762557), so retained Ctrl+Alt without AltGraph cannot compose text. */
+const US_UNSHIFTED_CHAR_BY_CODE: ReadonlyMap<string, string> = new Map([
+  ['Minus', '-'],
+  ['Equal', '='],
+  ['BracketLeft', '['],
+  ['BracketRight', ']'],
+  ['Backslash', '\\'],
+  ['Semicolon', ';'],
+  ['Quote', "'"],
+  ['Backquote', '`'],
+  ['Comma', ','],
+  ['Period', '.'],
+  ['Slash', '/']
+])
+
+/** Windows Left Ctrl+Left Alt emulates AltGr without Chromium setting AltGraph (#38597). */
+function isWindowsCtrlAltComposedText(event: ThirdLevelShiftKeyboardEvent): boolean {
+  if (event.type === 'keypress' || event.key === 'Dead') {
+    return true
+  }
+  if (!event.key || [...event.key].length !== 1) {
+    return false
+  }
+  const codePoint = event.key.codePointAt(0)
+  if (codePoint === undefined || codePoint < 0x20) {
+    return false
+  }
+  if (!event.code) {
+    return codePoint >= 0x80
+  }
+  if (event.shiftKey) {
+    const shifted = getLayoutCharacterForCode(event.code, true)
+    if (shifted !== undefined) {
+      return event.code.startsWith('Key')
+        ? event.key.toLowerCase() !== shifted.toLowerCase()
+        : event.key !== shifted
+    }
+    return event.code.startsWith('Key') ? !/^[a-z]$/i.test(event.key) : codePoint >= 0x80
+  }
+  const base = getLayoutBaseCharacterForCode(event.code)
+  if (base !== undefined) {
+    return event.code.startsWith('Key')
+      ? event.key.toLowerCase() !== base.toLowerCase()
+      : event.key !== base
+  }
+  if (/^Key[A-Z]$/.test(event.code)) {
+    return !/^[a-z]$/i.test(event.key)
+  }
+  if (/^Digit[0-9]$/.test(event.code)) {
+    return event.key !== event.code.slice(5)
+  }
+  const usBase = US_UNSHIFTED_CHAR_BY_CODE.get(event.code)
+  return usBase !== undefined ? event.key !== usBase : codePoint >= 0x80
+}
+
+/** Genuine Windows Ctrl+Alt must reach xterm encoders without hijacking Left Ctrl+Left Alt AltGr emulation. */
 export function isGenuineWindowsCtrlAltChord(event: ThirdLevelShiftKeyboardEvent): boolean {
   return (
-    event.ctrlKey && event.altKey && !event.metaKey && event.getModifierState?.('AltGraph') !== true
+    event.ctrlKey &&
+    event.altKey &&
+    !event.metaKey &&
+    event.getModifierState?.('AltGraph') !== true &&
+    !isWindowsCtrlAltComposedText(event)
   )
 }
 
@@ -51,6 +119,17 @@ export function installWindowsCtrlAltChordRepair(
       return thirdLevel
     }
     return !isGenuineWindowsCtrlAltChord(event)
+  }
+  const stockUpdateCursorStyle = core.updateCursorStyle
+  if (typeof stockUpdateCursorStyle === 'function') {
+    core.updateCursorStyle = function (event) {
+      // Ctrl+Alt is never Alt+drag column selection, and Left Ctrl+Left Alt emulates AltGr on Windows.
+      if (event.ctrlKey && event.altKey && !event.metaKey) {
+        this.element?.classList.remove('column-select')
+        return
+      }
+      stockUpdateCursorStyle.call(this, event)
+    }
   }
   return true
 }

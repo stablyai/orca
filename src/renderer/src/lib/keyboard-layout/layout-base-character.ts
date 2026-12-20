@@ -9,6 +9,8 @@ import type { KeyboardLayoutChangeEvent } from '../../../../shared/keybindings/k
 type NavigatorWithKeyboard = Navigator & {
   keyboard?: {
     getLayoutMap: () => Promise<LayoutMapLike>
+    addEventListener?: (type: 'layoutchange', listener: () => void) => void
+    removeEventListener?: (type: 'layoutchange', listener: () => void) => void
   }
 }
 
@@ -23,6 +25,7 @@ let cachedLayoutCharacters: LayoutCharacterCache = {
 }
 let focusListenerAttached = false
 let attachedWindow: Window | null = null
+let attachedKeyboard: NonNullable<NavigatorWithKeyboard['keyboard']> | null = null
 let unsubscribeLayoutChange: (() => void) | null = null
 let refreshGeneration = 0
 let layoutChangeGeneration = 0
@@ -89,6 +92,9 @@ export function prefetchLayoutCharacters(): void {
   focusListenerAttached = true
   attachedWindow = window
   window.addEventListener('focus', refreshOnFocus)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Chromium exposes navigator.keyboard with optional layoutchange events.
+  attachedKeyboard = (window.navigator as NavigatorWithKeyboard).keyboard ?? null
+  attachedKeyboard?.addEventListener?.('layoutchange', refreshOnFocus)
   unsubscribeLayoutChange =
     getKeyboardLayoutAppApi()?.onKeyboardLayoutChanged?.(refreshAfterKeyboardLayoutChange) ?? null
   void refreshLayoutMap()
@@ -103,6 +109,8 @@ function disposeLayoutCharacterPrefetch(): void {
     attachedWindow.removeEventListener('focus', refreshOnFocus)
     attachedWindow = null
   }
+  attachedKeyboard?.removeEventListener?.('layoutchange', refreshOnFocus)
+  attachedKeyboard = null
   unsubscribeLayoutChange?.()
   unsubscribeLayoutChange = null
   focusListenerAttached = false
