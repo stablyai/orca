@@ -1,5 +1,10 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { resolveRemoteFileUrlTarget } from '@/components/editor/monaco/remote-file-url-target'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { getRuntimeGitRemoteFileUrl } from '@/runtime/source-control/git/runtime-git-working-tree-client'
+import { useAppStore } from '@/store/index'
+import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { downloadRuntimeFile } from '@/runtime/files/reads/runtime-file-read-client'
 import { showDownloadedFileToast } from '@/lib/files/download/downloaded-file-toast'
@@ -62,5 +67,47 @@ export async function copyFileToOsClipboard(
     }
   } catch (error) {
     toast.error(extractIpcErrorMessage(error, failureMessage))
+  }
+}
+
+export async function copyRemoteFileUrl(node: TreeNode, worktreeId: string): Promise<void> {
+  try {
+    const guard = captureFileExplorerOperationGuard(worktreeId, node.operationOwner)
+    const resolved = resolveRemoteFileUrlTarget(
+      useAppStore.getState(),
+      {
+        worktreeId,
+        filePath: node.path,
+        relativePath: node.relativePath,
+        runtimeEnvironmentId: runtimeTargetEnvironmentId(guard.route.target)
+      },
+      node.relativePath
+    )
+    if (!resolved || (resolved.git.target.kind === 'local' && resolved.git.connectionId)) {
+      return
+    }
+
+    // The editor RPC requires a line. All supported hosts put it in the fragment.
+    const url = await getRuntimeGitRemoteFileUrl(resolved.git, {
+      relativePath: resolved.relativePath,
+      line: 1
+    })
+    if (!url) {
+      return
+    }
+    const link = new URL(url)
+    if (link.protocol !== 'https:' || link.username || link.password) {
+      return
+    }
+    link.hash = ''
+    guard.assertCurrent()
+    await window.api.ui.writeClipboardText(link.href)
+  } catch {
+    toast.error(
+      translate(
+        'auto.components.editor.richMarkdownLinkClipboard.copyLinkFailed',
+        'Failed to copy link'
+      )
+    )
   }
 }

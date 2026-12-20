@@ -5,13 +5,13 @@ import {
   Copy,
   Download,
   ExternalLink,
-  Link,
   Eye,
   File,
   FilePlus,
   Files,
   FolderPlus,
   Globe,
+  Link,
   ListCollapse,
   Pencil,
   Search,
@@ -25,8 +25,6 @@ import {
   ContextMenuSeparator,
   ContextMenuShortcut
 } from '@/components/ui/context-menu'
-import { resolveRemoteFileUrlTarget } from '@/components/editor/monaco/remote-file-url-target'
-import { getRuntimeGitRemoteFileUrl } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -46,12 +44,17 @@ import type { FileExplorerRowProps } from './FileExplorerRow'
 import {
   shouldShowCollapseFolderAction,
   shouldShowCopyFileAction,
+  shouldShowCopyRemoteUrlAction,
   shouldShowFindInFolderAction,
   shouldShowOpenInTerminalAction,
   shouldShowRemoteDownloadAction,
   shouldShowViewFileAction
 } from './file-explorer-row-action-visibility'
-import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-file-transfer'
+import {
+  copyFileToOsClipboard,
+  copyRemoteFileUrl,
+  downloadRemoteFile
+} from './file-explorer-row-file-transfer'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
 import { appStoreActions } from '@/store/actions'
 
@@ -193,37 +196,8 @@ export function FileExplorerRowContextMenu({
           <ContextMenuShortcut>{copyRelativePathShortcutLabel}</ContextMenuShortcut>
         ) : null}
       </ContextMenuItem>
-      {!node.isDirectory && !node.outsideProject && selectionSize <= 1 && activeWorktreeId && (
-        <ContextMenuItem
-          onSelect={async () => {
-            const state = useAppStore.getState()
-            const resolved = resolveRemoteFileUrlTarget(
-              state,
-              {
-                worktreeId: activeWorktreeId,
-                filePath: node.path,
-                relativePath: node.relativePath,
-                runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, activeWorktreeId)
-              },
-              node.relativePath
-            )
-            if (!resolved) {
-              return
-            }
-            // The editor RPC requires a line. All supported hosts put it in the fragment.
-            const url = await getRuntimeGitRemoteFileUrl(resolved.git, {
-              relativePath: resolved.relativePath,
-              line: 1
-            })
-            if (url) {
-              const link = new URL(url)
-              if (link.protocol === 'https:' && !link.username && !link.password) {
-                link.hash = ''
-                void window.api.ui.writeClipboardText(link.href)
-              }
-            }
-          }}
-        >
+      {activeWorktreeId && shouldShowCopyRemoteUrlAction(node, selectionSize) && (
+        <ContextMenuItem onSelect={() => void copyRemoteFileUrl(node, activeWorktreeId)}>
           <Link />
           {t('auto.components.editor.MonacoGutterContextMenu.7b57b1b468', 'Copy Remote URL')}
         </ContextMenuItem>

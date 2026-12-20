@@ -46,3 +46,14 @@ export function shouldShowCopyFileAction(
     (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ !== true
   )
 }
+
+export function shouldShowCopyRemoteUrlAction(node: TreeNode, selectionSize: number): boolean {
+  // A bare SSH target has no Git provider here. Managed servers own their runtime route.
+  return (
+    selectionSize === 1 &&
+    !node.isDirectory &&
+    !node.outsideProject &&
+    (node.operationOwner?.kind === 'local' || node.operationOwner?.kind === 'runtime') &&
+    (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ !== true
+  )
+}
