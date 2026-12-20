@@ -11,6 +11,11 @@ import type { AcpStructuredChild } from '../children/acp-structured-child'
 /** Saved rows read at once; every carried task is read, in batches of this many. */
 const READ_BATCH = 16
 
+export type KeptAcpEndedWork = {
+  endedSubagents: string[]
+  endedTasks: string[]
+}
+
 /**
  * Background tasks (and subagents) still running when the earlier app quit: their turns ended, so their starts
  * were acked and won't replay. Before output is let through, each is restated from its saved row,
@@ -20,25 +25,36 @@ const READ_BATCH = 16
 export async function carryKeptAcpBackgroundWork(
   child: AcpStructuredChild,
   agent: AgentType
-): Promise<void> {
+): Promise<KeptAcpEndedWork> {
   const { kept } = child.connection
   // One that ended while Orca was closed is restated too: its replayed end then settles the row.
-  const carried = (group: string) =>
-    kept ? [...kept.openWork(group), ...kept.openWork(group, true)] : []
-  const wakeTaskIds = new Set(carried(ACP_WAKE_TASK_WORK))
-  const taskIds = [...new Set([...carried('task'), ...wakeTaskIds])]
+  const openSubagentIds = kept?.openWork('subagent') ?? []
+  const openSubagentSet = new Set(openSubagentIds)
+  const endedSubagents = [...new Set(kept?.openWork('subagent', true) ?? [])].filter(
+    (id) => !openSubagentSet.has(id)
+  )
+  const openTaskIds = kept?.openWork('task') ?? []
+  const openWakeTaskIds = kept?.openWork(ACP_WAKE_TASK_WORK) ?? []
+  const openTaskSet = new Set([...openTaskIds, ...openWakeTaskIds])
+  const endedTaskIds = kept?.openWork('task', true) ?? []
+  const endedWakeTaskIds = kept?.openWork(ACP_WAKE_TASK_WORK, true) ?? []
+  const endedTasks = [...new Set([...endedTaskIds, ...endedWakeTaskIds])].filter(
+    (id) => !openTaskSet.has(id)
+  )
+  const wakeTaskIds = new Set([...openWakeTaskIds, ...endedWakeTaskIds])
+  const taskIds = [...new Set([...openTaskIds, ...endedTaskIds, ...wakeTaskIds])]
   const translator = child.lane?.translator
-  const subagentIds = carried('subagent')
+  const subagentIds = [...new Set([...openSubagentIds, ...endedSubagents])]
   if (translator && subagentIds.length > 0) {
     // The host keeps each subagent's record; this run's evidence keeps it (and the agent) live.
     const join = { thread: translator.providerSessionId }
     const working = subagentIds.map((id) => ({ id, state: 'working' as const }))
     child.lane?.apply(translator.subagents.translate(working, join, Date.now()))
-    translator.children.carryRunning(kept?.openWork('subagent') ?? [])
+    translator.children.carryRunning(openSubagentIds)
   }
   const history = child.events?.journalHistory?.()
   if (taskIds.length === 0 || !translator || !history) {
-    return
+    return { endedSubagents, endedTasks }
   }
   const namespace = translator.providerSessionId
   const rows = new ProviderTimelineRows({
@@ -63,4 +79,5 @@ export async function carryKeptAcpBackgroundWork(
       }
     }
   }
+  return { endedSubagents, endedTasks }
 }

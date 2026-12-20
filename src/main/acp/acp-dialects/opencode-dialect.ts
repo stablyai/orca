@@ -16,7 +16,11 @@ import {
   opencodeToolBackgroundTasks,
   opencodeToolReceiptRunning
 } from './opencode-background-shells'
-import { OPENCODE_CHILD_SESSION_CAPABILITY, openCodeChildUpdate } from './opencode-child-sessions'
+import {
+  OPENCODE_CHILD_SESSION_CAPABILITY,
+  openCodeChildUpdate,
+  opencodeToolSubagents
+} from './opencode-child-sessions'
 import { openCodeGoalNotification } from './opencode-goal-updates'
 import { isProviderBillingRefusal } from './provider-billing-refusal'
 
@@ -215,7 +219,8 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
     openCodeChildUpdate(method, params) ?? openCodeGoalNotification(method, params),
   promptFailure,
   providerRetry,
-  sessionInOtherFolder
+  sessionInOtherFolder,
+  toolSubagents: opencodeToolSubagents
 }
 
 /** OpenCode live ACP dialect: Kilo and Mimo reuse `OPENCODE_ACP_DIALECT` without reactive wakes. */

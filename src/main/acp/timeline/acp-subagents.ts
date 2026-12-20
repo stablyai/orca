@@ -24,6 +24,8 @@ type KnownSubagent = {
   replyDigest?: string
   /** Preserve the first terminal state; only completed runs can publish replies. */
   ended?: NativeChatSubagentState
+  /** Settled from an accepted Stop request until a real provider outcome refines it. */
+  provisionalStop?: true
 }
 
 const OUTCOMES: Record<
@@ -46,6 +48,20 @@ export class AcpSubagents {
   private readonly known = new Map<string, KnownSubagent>()
   private readonly pending: AgentChildWorkEvidence[] = []
   private openCount = 0
+  private onEnded?: (id: string) => ProviderTimelineEvent[]
+
+  setOnEnded(listener: (id: string) => ProviderTimelineEvent[]): void {
+    this.onEnded = listener
+  }
+
+  acknowledgeStop(id: string): void {
+    const subagent = this.known.get(id)
+    if (subagent && subagent.ended === undefined) {
+      subagent.ended = 'stopped'
+      subagent.provisionalStop = true
+      this.openCount -= 1
+    }
+  }
 
   /** Include settled subagents so they cannot be reclassified as background tasks. */
   has(id: string): boolean {
@@ -118,16 +134,29 @@ export class AcpSubagents {
         }
         subagent.run = `acp-child-run:${randomUUID()}`
         subagent.ended = undefined
+        subagent.provisionalStop = undefined
         subagent.replyDigest = undefined
       }
       const ending = update.state !== undefined && acpSubagentOutcome(update.state) !== undefined
+      if (
+        ending &&
+        update.knownOnly === true &&
+        subagent.ended !== undefined &&
+        !subagent.provisionalStop
+      ) {
+        continue
+      }
       // Late live reports must not resurrect an ended run after the host retires its record.
       if (ending || subagent.ended === undefined) {
         this.pending.push(subagentEvidence(update, subagent.run, at))
       }
-      if (ending && subagent.ended === undefined) {
+      if (ending && (subagent.ended === undefined || subagent.provisionalStop)) {
+        if (subagent.ended === undefined) {
+          this.openCount -= 1
+        }
         subagent.ended = update.state
-        this.openCount -= 1
+        subagent.provisionalStop = undefined
+        replies.push(...(this.onEnded?.(update.id) ?? []))
       }
       if (update.result && subagent.ended === 'completed') {
         replies.push(...this.reply(update.id, subagent, update.result))

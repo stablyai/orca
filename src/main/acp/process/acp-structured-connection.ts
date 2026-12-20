@@ -19,6 +19,7 @@ export type AcpKeptSessionLike = Pick<
   | 'agentExited'
   | 'freshOwed'
   | 'replaySettled'
+  | 'replayAcked'
   | 'launchOutgrown'
   | 'owesPrompt'
   | 'replayKey'

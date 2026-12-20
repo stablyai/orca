@@ -83,7 +83,7 @@ export async function carryOnKeptAcpAgent<Opened>(
   const turn = turnId === null ? null : providerTurn(turnId)
   assertAcpStartingSession(child, () => signal.aborted)
   // Before any turn opens here: these calls belong to turns that already ended.
-  await carryKeptAcpBackgroundWork(child, deps.spec.agent)
+  const { endedSubagents, endedTasks } = await carryKeptAcpBackgroundWork(child, deps.spec.agent)
   // The agent runs the mode it had when the last app let go; the chat's own, picked since, is
   // written live as a pick on a running chat is, without holding the reattach.
   if (child.spec.permissionModeConfig && child.permission !== 'own' && !kept.agentExited) {
@@ -156,6 +156,40 @@ export async function carryOnKeptAcpAgent<Opened>(
     }
   }
   kept.releaseOutput()
+  if (endedSubagents.length > 0 || endedTasks.length > 0) {
+    // Settle detached endings whose frames were truncated before replay without touching live reruns.
+    void kept
+      .replaySettled()
+      .then(() => {
+        if (
+          !kept.replayAcked() ||
+          signal.aborted ||
+          child.ended ||
+          child.journalClosed !== null ||
+          !child.lane
+        ) {
+          return
+        }
+        const { lane } = child
+        const { translator } = lane
+        const at = Date.now()
+        for (const id of endedSubagents) {
+          if (
+            !translator.subagents.isEnded(id) &&
+            !translator.children.started(id) &&
+            !translator.children.live().includes(id)
+          ) {
+            lane.apply(translator.reconcileSubagent(id, 'unverifiable', at))
+          }
+        }
+        for (const id of endedTasks) {
+          if (translator.backgroundTasks.runningIds.includes(id)) {
+            lane.apply(translator.reconcileBackgroundTask(id))
+          }
+        }
+      })
+      .catch(() => {})
+  }
   // Probed once output flows: a paused agent couldn't answer within the probe's deadline.
   void child.connection
     .initialize()

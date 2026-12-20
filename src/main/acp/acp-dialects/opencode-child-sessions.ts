@@ -2,11 +2,14 @@
 
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work'
 import { normalizeChildWorkText } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpSessionEvent } from '../protocol/acp-session-events'
-import type { AcpDialectNotification } from './acp-dialect'
+import { acpSubagentOutcome } from '../timeline/acp-subagents'
+import type { AcpDialectNotification, AcpSubagentUpdate } from './acp-dialect'
 
 export const OPENCODE_CHILD_SESSION_CAPABILITY = 'opencode/child-session-updates'
 const CHILD_UPDATE_METHOD = 'opencode/session/child_update'
@@ -56,6 +59,74 @@ function ownTitle<T extends { sessionUpdate: string }>(update: T, title: string 
     update.title.startsWith(prefix)
     ? { ...update, title: update.title.slice(prefix.length) }
     : update
+}
+
+const cancelInputSchema = lazyZodSchema(() => z.object({ ids: z.array(z.string()) }))
+const toolSubagentOutputSchema = lazyZodSchema(() =>
+  z.looseObject({
+    metadata: z
+      .looseObject({
+        sessionID: idSchema.optional().catch(undefined),
+        sessionId: idSchema.optional().catch(undefined),
+        status: z.string().optional().catch(undefined)
+      })
+      .optional()
+      .catch(undefined),
+    error: z.string().optional().catch(undefined)
+  })
+)
+
+function quietlyCancelledSubagents(
+  update: ToolCallUpdate,
+  tool: AgentJournalToolCallItem
+): AcpSubagentUpdate[] {
+  const input = cancelInputSchema.safeParse(tool.input).data
+  const [part] = update.content ?? []
+  if (
+    !input ||
+    update.content?.length !== 1 ||
+    part?.type !== 'content' ||
+    part.content.type !== 'text'
+  ) {
+    return []
+  }
+  const lines = part.content.text.split('\n')
+  const ids = [...new Set(input.ids)]
+  if (lines.length !== ids.length) {
+    return []
+  }
+  return ids.flatMap((id, i) =>
+    lines[i] === `Cancelled ${id}.` ? [{ id, state: 'stopped' as const, knownOnly: true }] : []
+  )
+}
+
+/** Reconcile terminal parent `subagent` / `cancel` tool results when child_update endings are omitted. */
+export function opencodeToolSubagents(
+  update: ToolCallUpdate,
+  tool: AgentJournalToolCallItem
+): AcpSubagentUpdate[] {
+  if (update.status !== 'completed' && update.status !== 'failed') {
+    return []
+  }
+  if (tool.name === 'cancel' && update.status === 'completed') {
+    return quietlyCancelledSubagents(update, tool)
+  }
+  const parsed = toolSubagentOutputSchema.safeParse(update.rawOutput)
+  if (!parsed.success) {
+    return []
+  }
+  const { metadata } = parsed.data
+  const id = metadata?.sessionID ?? metadata?.sessionId
+  const status = metadata?.status?.trim().toLowerCase()
+  const state = status === undefined ? undefined : CHILD_STATES.get(status)
+  if (!id || !state || acpSubagentOutcome(state) === undefined) {
+    return []
+  }
+  const error =
+    state === 'failed'
+      ? normalizeChildWorkText(parsed.data.error, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH)
+      : undefined
+  return [{ id, state, knownOnly: true, ...(error ? { error } : {}) }]
 }
 
 /** A child's status or one of its own frames; nested children name their parent child. */

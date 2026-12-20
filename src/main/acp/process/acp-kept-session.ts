@@ -197,6 +197,10 @@ export class AcpKeptSession {
     return settleRelayedReplay(this.child)
   }
 
+  replayAcked(): boolean {
+    return this.child.replayAcked()
+  }
+
   /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`: until the replay is acked, an owed
    *  fresh agent is pending and nothing else may end it. */
   get launchOutgrown(): boolean | 'pending' | undefined {

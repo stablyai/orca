@@ -96,7 +96,7 @@ export function acpSessionUpdateFields(line: string): AcpUpdateFields | null {
     : { ...fields, child: true, sessionUpdate: fields.sessionUpdate ?? CHILD_STATUS }
 }
 
-const CHILD_ENDED = /"status"\s*:\s*"(?:completed|failed|interrupted)"/
+const CHILD_ENDED = /"status"\s*:\s*"(?:completed|failed|interrupted|cancelled|aborted)"/
 
 /** The OpenCode child session a status line reports ended, if this line is one. */
 export function acpChildSessionEnded(line: string): string | null {

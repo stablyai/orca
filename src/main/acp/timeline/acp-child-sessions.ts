@@ -48,6 +48,7 @@ export class AcpChildSessions {
     private readonly tools: AcpToolTimeline
   ) {
     this.activeCalls = new AcpChildActiveCalls(dialect, subagents, tools)
+    this.subagents.setOnEnded((id) => this.clearEnded(id))
   }
 
   live(): readonly string[] {
@@ -73,9 +74,17 @@ export class AcpChildSessions {
   reconcile(id: string, state: NativeChatSubagentState, at: number): ProviderTimelineEvent[] {
     const events = this.subagents.reconcile(id, state, this.rootSessionId, at)
     if (this.subagents.isEnded(id)) {
-      this.activeCalls.clearChild(id)
+      events.push(...this.clearEnded(id))
     }
     return events
+  }
+
+  acknowledgeStop(id: string): ProviderTimelineEvent[] {
+    this.running.delete(id)
+    this.executing.delete(id)
+    this.activeCalls.clearChild(id)
+    this.subagents.acknowledgeStop(id)
+    return [...this.closeText(`${id}:assistant`), ...this.closeText(`${id}:reasoning`)]
   }
 
   dispose(): void {
@@ -180,14 +189,7 @@ export class AcpChildSessions {
         this.executing.add(child.agentId)
       }
     } else {
-      this.running.delete(child.agentId)
-      this.executing.delete(child.agentId)
-      this.replies.delete(child.agentId)
-      this.activeCalls.clearChild(child.agentId)
-      events.push(
-        ...this.closeText(`${child.agentId}:assistant`),
-        ...this.closeText(`${child.agentId}:reasoning`)
-      )
+      events.push(...this.clearEnded(child.agentId))
     }
     return events
   }
@@ -268,6 +270,14 @@ export class AcpChildSessions {
       text: prior + text.slice(0, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH + 1 - prior.length),
       final: true
     })
+  }
+
+  private clearEnded(id: string): ProviderTimelineEvent[] {
+    this.running.delete(id)
+    this.executing.delete(id)
+    this.replies.delete(id)
+    this.activeCalls.clearChild(id)
+    return [...this.closeText(`${id}:assistant`), ...this.closeText(`${id}:reasoning`)]
   }
 
   private closeText(slot: string): ProviderTimelineEvent[] {

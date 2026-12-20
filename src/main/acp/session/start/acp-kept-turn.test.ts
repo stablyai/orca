@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { RelayedProviderChild } from '../../../provider-relay/relayed-provider-child'
+import type { AcpDialect } from '../../acp-dialects/acp-dialect'
 import { ANTIGRAVITY_ACP_DIALECT } from '../../acp-dialects/antigravity-dialect'
+import { OPENCODE_ACP_DIALECT } from '../../acp-dialects/opencode-dialect'
 import { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import { AcpKeptSession } from '../../process/acp-kept-session'
 import { AcpRelayTurns } from '../../process/acp-relay-turns'
 import type {
+  AcpKeptSessionLike,
   AcpStructuredConnection,
   KeptAcpAdoptedPrompt
 } from '../../process/acp-structured-connection'
@@ -55,13 +59,18 @@ function keptSessionWithPrompts(wholeFlags: readonly boolean[]): AcpKeptSession 
   )
 }
 
-async function carryReplayMessageId(options: {
+function createKeptCarryHarness(options: {
+  dialect?: AcpDialect
+  agent?: string
   promptReplayedWhole?: boolean
   earlierPrompts?: KeptAcpAdoptedPrompt[]
   kept?: AcpStructuredConnection['kept']
-  steerIds?: string[]
-}): Promise<string> {
+  keptOverrides?: Partial<AcpKeptSessionLike>
+}) {
+  const dialect = options.dialect ?? ANTIGRAVITY_ACP_DIALECT
+  const agent = options.agent ?? 'antigravity'
   const steps: StructuredAgentSessionTransitionStep[] = []
+  const evidence: AgentChildWorkEvidence[] = []
   let clock = 1_000
   const lane = new AcpStructuredLane({
     sink: {
@@ -72,15 +81,16 @@ async function carryReplayMessageId(options: {
       }
     },
     sessionId: 'sess-1',
-    agent: 'antigravity',
-    agentName: 'Antigravity',
+    agent,
+    agentName: agent,
     generation: 'gen-1',
     requestGeneration: 'relay-1',
     providerSessionId: PROVIDER_SESSION_ID,
-    dialect: ANTIGRAVITY_ACP_DIALECT,
+    dialect,
     logger: createStructuredAgentSessionLogger(),
     now: () => ++clock,
     onInputAccepted: () => {},
+    onChildWorkEvidence: (batch) => evidence.push(...batch),
     onFailed: (reason) => {
       throw new Error(`lane failed unexpectedly: ${reason}`)
     }
@@ -98,7 +108,10 @@ async function carryReplayMessageId(options: {
       ...(options.earlierPrompts ? { earlierPrompts: () => options.earlierPrompts! } : {}),
       earlierPrompt: () => new Promise(() => undefined),
       openWork: () => [],
-      releaseOutput: () => {}
+      replaySettled: () => Promise.resolve(),
+      replayAcked: () => false,
+      releaseOutput: () => {},
+      ...options.keptOverrides
     }
   } as unknown as AcpStructuredConnection
 
@@ -107,8 +120,8 @@ async function carryReplayMessageId(options: {
     withdrawRequests: () => {},
     withdrawPromptRequests: () => {},
     lane,
-    agentName: 'Antigravity',
-    dialect: ANTIGRAVITY_ACP_DIALECT,
+    agentName: agent,
+    dialect,
     now: () => ++clock,
     settle: () => {},
     sessionLost: (error) => {
@@ -119,22 +132,48 @@ async function carryReplayMessageId(options: {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal child double for carryOnKeptAcpAgent.
   const child = {
     sessionId: 'sess-1',
+    ended: false,
     closed: false,
     journalClosed: null,
     permission: 'own',
     connection,
-    spec: { agent: 'antigravity', dialect: ANTIGRAVITY_ACP_DIALECT },
+    spec: { agent, dialect },
     lane,
     turns
   } as unknown as AcpStructuredChild
 
+  return {
+    child,
+    lane,
+    turns,
+    steps,
+    evidence,
+    nextClock: () => ++clock,
+    dispose: () => {
+      turns.end('test over')
+      lane.dispose()
+    }
+  }
+}
+
+async function carryReplayMessageId(options: {
+  promptReplayedWhole?: boolean
+  earlierPrompts?: KeptAcpAdoptedPrompt[]
+  kept?: AcpStructuredConnection['kept']
+  steerIds?: string[]
+}): Promise<string> {
+  const harness = createKeptCarryHarness({
+    promptReplayedWhole: options.promptReplayedWhole,
+    earlierPrompts: options.earlierPrompts,
+    kept: options.kept ?? undefined
+  })
+
   try {
     await carryOnKeptAcpAgent(
       'opened',
-      child,
+      harness.child,
       {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only agent and dialect are read by carryOnKeptAcpAgent.
-        spec: child.spec as never,
+        spec: harness.child.spec,
         keptWork: async () => ({
           turnId: `p:${PROVIDER_SESSION_ID}:${encodeURIComponent('prompt:m1')}`,
           unansweredSendId: null,
@@ -145,8 +184,8 @@ async function carryReplayMessageId(options: {
       new AbortController().signal
     )
 
-    lane.apply(
-      lane.translator.notification(
+    harness.lane.apply(
+      harness.lane.translator.notification(
         'session/update',
         {
           sessionId: PROVIDER_SESSION_ID,
@@ -155,12 +194,12 @@ async function carryReplayMessageId(options: {
             content: { type: 'text', text: 'Replayed chunk.' }
           }
         },
-        ++clock
+        harness.nextClock()
       )
     )
-    lane.flush()
+    harness.lane.flush()
 
-    const step = steps.find(
+    const step = harness.steps.find(
       (entry) => entry.kind === 'item' && entry.resolution.kind === 'text-snapshot'
     )
     if (step?.kind !== 'item' || step.resolution.kind !== 'text-snapshot') {
@@ -170,8 +209,7 @@ async function carryReplayMessageId(options: {
       ? decodeURIComponent(step.resolution.identity.recordId)
       : ''
   } finally {
-    turns.end('test over')
-    lane.dispose()
+    harness.dispose()
   }
 }
 
@@ -229,5 +267,136 @@ describe('carryOnKeptAcpAgent replay renumbering', () => {
       steerIds: ['m2']
     })
     expect(messageId).not.toContain('carried:')
+  })
+})
+
+describe('carryOnKeptAcpAgent post-replay endedWork settlement', () => {
+  it('settles truncated endedWork subagents after replayAcked while keeping open and restarted subagents live', async () => {
+    const replay = Promise.withResolvers<void>()
+    let acked = false
+    const harness = createKeptCarryHarness({
+      agent: 'opencode',
+      dialect: OPENCODE_ACP_DIALECT,
+      keptOverrides: {
+        agentExited: false,
+        owesPrompt: false,
+        openWork: (group, ended = false) => {
+          if (group !== 'subagent') {
+            return []
+          }
+          return ended ? ['sub_truncated', 'sub_restarted', 'sub_created'] : ['sub_open']
+        },
+        replaySettled: () => replay.promise,
+        replayAcked: () => acked
+      }
+    })
+
+    try {
+      await carryOnKeptAcpAgent(
+        'opened',
+        harness.child,
+        {
+          spec: harness.child.spec,
+          keptWork: async () => ({ turnId: null, unansweredSendId: null })
+        },
+        new AbortController().signal
+      )
+
+      expect(harness.lane.translator.subagents.openIds).toEqual([
+        'sub_open',
+        'sub_truncated',
+        'sub_restarted',
+        'sub_created'
+      ])
+
+      // Replay delivers a restart for sub_restarted and created for sub_created while sub_truncated's end frame was cut.
+      harness.lane.apply(
+        harness.lane.translator.notification(
+          'opencode/session/child_update',
+          {
+            rootSessionId: PROVIDER_SESSION_ID,
+            childSessionId: 'sub_restarted',
+            parentSessionId: PROVIDER_SESSION_ID,
+            type: 'status',
+            status: 'running'
+          },
+          harness.nextClock()
+        )
+      )
+      harness.lane.apply(
+        harness.lane.translator.notification(
+          'opencode/session/child_update',
+          {
+            rootSessionId: PROVIDER_SESSION_ID,
+            childSessionId: 'sub_created',
+            parentSessionId: PROVIDER_SESSION_ID,
+            type: 'status',
+            status: 'created'
+          },
+          harness.nextClock()
+        )
+      )
+
+      acked = true
+      replay.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+
+      const ended = harness.evidence.filter((edge) => edge.type === 'ended')
+      expect(ended).toEqual([
+        expect.objectContaining({
+          type: 'ended',
+          outcome: 'unknown',
+          handle: expect.objectContaining({ id: 'sub_truncated' })
+        })
+      ])
+      expect(harness.lane.translator.subagents.isEnded('sub_truncated')).toBe(true)
+      expect(harness.lane.translator.subagents.openIds).toEqual([
+        'sub_open',
+        'sub_restarted',
+        'sub_created'
+      ])
+      expect(harness.lane.translator.children.started('sub_restarted')).toBe(true)
+    } finally {
+      harness.dispose()
+    }
+  })
+
+  it('leaves truncated endedWork subagents untouched when replaySettled finishes without replayAcked', async () => {
+    const replay = Promise.withResolvers<void>()
+    const harness = createKeptCarryHarness({
+      agent: 'opencode',
+      dialect: OPENCODE_ACP_DIALECT,
+      keptOverrides: {
+        agentExited: false,
+        owesPrompt: false,
+        openWork: (group, ended = false) =>
+          group === 'subagent' && ended ? ['sub_truncated'] : [],
+        replaySettled: () => replay.promise,
+        replayAcked: () => false
+      }
+    })
+
+    try {
+      await carryOnKeptAcpAgent(
+        'opened',
+        harness.child,
+        {
+          spec: harness.child.spec,
+          keptWork: async () => ({ turnId: null, unansweredSendId: null })
+        },
+        new AbortController().signal
+      )
+
+      replay.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+
+      expect(harness.evidence.filter((edge) => edge.type === 'ended')).toEqual([])
+      expect(harness.lane.translator.subagents.isEnded('sub_truncated')).toBe(false)
+      expect(harness.lane.translator.subagents.openIds).toEqual(['sub_truncated'])
+    } finally {
+      harness.dispose()
+    }
   })
 })
