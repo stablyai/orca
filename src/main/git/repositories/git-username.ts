@@ -1,6 +1,7 @@
 import { extractExecError } from '../command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../command-runner/hosted-cli/gh-exec-file'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import type { GitExecOptions } from '../command-runner/git-exec-options'
 import { parseHostedRemote } from '../remotes/hosted-remote-url'
 import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import { resolveDefaultBaseRefViaExec } from '../../../shared/git/refs/git-default-base-ref'
@@ -261,10 +262,11 @@ async function localRepoHasEffectiveGitHubRemote(runGit: GitUsernameRunner): Pro
 
 /** Resolve explicit config, effective GitHub login, then safe author name; unknown returns non-authoritative empty. */
 export async function resolveLocalGitUsernameDetailed(
-  repoPath: string
+  repoPath: string,
+  gitOptions: Pick<GitExecOptions, 'wslDistro' | 'admissionTier'> = {}
 ): Promise<ResolvedGitUsername> {
   const runGit = createGitConfigSnapshotRunner((args) =>
-    gitExecFileAsync(args, { cwd: repoPath, timeout: LOCAL_GIT_READ_TIMEOUT_MS })
+    gitExecFileAsync(args, { ...gitOptions, cwd: repoPath, timeout: LOCAL_GIT_READ_TIMEOUT_MS })
   )
   for (const key of EXPLICIT_USERNAME_CONFIG_KEYS) {
     try {
