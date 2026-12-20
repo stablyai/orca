@@ -144,9 +144,9 @@ export type AcpSessionModelDiscovery = {
   /** Removes a listing session, after its process exits, from an agent that can't delete sessions
    *  over ACP. */
   discardSession?(session: AcpListingSession): Promise<void>
-  /** A session in the chat's folder still reports the commands that chat gets, so a resting chat
-   *  reads them there (current clients ask when a `/` menu opens). */
-  listsCommandsInChatFolder?: true
+  /** Overrides whether a resting chat's `/` menu discovers commands via a throwaway session in its
+   *  folder (`true` opts an `inPrivateFolder` agent in; `false` opts out agents without slash commands). */
+  listsCommandsInChatFolder?: boolean
 }
 
 export type AcpListingSession = {
@@ -167,10 +167,10 @@ export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean
 /** Whether a resting chat's `/` menu can read the agent's commands from a throwaway session in
  *  its folder. */
 export function acpListsCommandsAtRest(discovery: AcpModelDiscovery): boolean {
-  return (
-    acpListingNeedsChatFolder(discovery) ||
-    (discovery.kind === 'session' && discovery.listsCommandsInChatFolder === true)
-  )
+  if (discovery.kind === 'session' && discovery.listsCommandsInChatFolder !== undefined) {
+    return discovery.listsCommandsInChatFolder
+  }
+  return acpListingNeedsChatFolder(discovery)
 }
 
 export type AcpModelListing = Exclude<AcpModelDiscovery, { kind: 'unavailable' }>
