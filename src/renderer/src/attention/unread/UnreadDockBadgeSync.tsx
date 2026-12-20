@@ -57,10 +57,15 @@ export function UnreadDockBadgeSync({
   useEffect(() => {
     if (enabled) {
       wasEnabledRef.current = true
-    } else if (wasEnabledRef.current) {
-      wasEnabledRef.current = false
-      setUnreadDockBadgeCountBestEffort(0)
+      return
     }
+
+    // Clear stale badges when this window starts with the setting disabled. A badge can
+    // outlive the renderer that created it, including after Notification Center dismissal.
+    if (wasEnabledRef.current) {
+      wasEnabledRef.current = false
+    }
+    setUnreadDockBadgeCountBestEffort(0)
   }, [enabled])
 
   if (!enabled) {

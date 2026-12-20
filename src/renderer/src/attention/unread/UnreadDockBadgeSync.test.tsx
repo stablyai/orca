@@ -56,8 +56,9 @@ it('defaults off with no badge IPC and no counting work until enabled, then clea
 
   render(<UnreadDockBadgeSync floatingTerminalOpen={false} />)
 
-  // Default off: no badge call and zero row reads, even across store updates.
-  expect(setUnreadDockBadgeCount).not.toHaveBeenCalled()
+  // Default off: clear any stale badge without subscribing or counting work.
+  expect(setUnreadDockBadgeCount).toHaveBeenCalledTimes(1)
+  expect(setUnreadDockBadgeCount).toHaveBeenLastCalledWith(0)
   expect(unreadReads).toBe(0)
 
   act(() => {
@@ -67,7 +68,7 @@ it('defaults off with no badge IPC and no counting work until enabled, then clea
       }
     })
   })
-  expect(setUnreadDockBadgeCount).not.toHaveBeenCalled()
+  expect(setUnreadDockBadgeCount).toHaveBeenCalledTimes(1)
   expect(unreadReads).toBe(0)
 
   // Turning the setting on mounts the selector, counts, and publishes the badge.
