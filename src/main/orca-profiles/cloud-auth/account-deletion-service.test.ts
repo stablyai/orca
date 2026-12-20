@@ -23,7 +23,8 @@ vi.mock('../cloud-session/profile-cloud-session-owner', () => ({
   readCloudSession: () =>
     state.session ? { status: 'found', session: state.session } : { status: 'missing' },
   takeCloudSessionTicket: () => 1,
-  commitCloudSessionRotation: () => state.session,
+  commitCloudSessionRotation: () =>
+    state.session ? { session: state.session, persistence: 'encrypted' as const } : null,
   signOutRevokedCloudSession: () => {
     state.session = null
     return true

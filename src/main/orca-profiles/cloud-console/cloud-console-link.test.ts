@@ -11,7 +11,8 @@ vi.mock('../cloud-session/profile-cloud-session-refresh', () => ({
     operation: (session: unknown) => Promise<unknown>
   ) => ({
     status: 'ok',
-    value: await operation({ accessToken: 'access-1', capabilities: {} })
+    value: await operation({ accessToken: 'access-1', capabilities: {} }),
+    persistence: 'encrypted' as const
   })
 }))
 

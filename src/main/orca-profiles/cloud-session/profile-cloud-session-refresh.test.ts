@@ -14,7 +14,9 @@ const store = vi.hoisted(() => {
 
 vi.mock('./profile-cloud-session-owner', () => ({
   readCloudSession: () =>
-    store.session ? { status: 'found', session: store.session } : { status: 'missing' },
+    store.session
+      ? { status: 'found', session: store.session, persistence: 'encrypted' as const }
+      : { status: 'missing', persistence: 'none' as const },
   takeCloudSessionTicket: () => 1,
   commitCloudSessionRotation: (
     _profileId: string,
@@ -29,7 +31,7 @@ vi.mock('./profile-cloud-session-owner', () => ({
       expiresAt: next.expiresAt,
       capabilities: next.capabilities
     }
-    return store.session
+    return { session: store.session, persistence: 'encrypted' as const }
   },
   signOutRevokedCloudSession: (
     _profileId: string,

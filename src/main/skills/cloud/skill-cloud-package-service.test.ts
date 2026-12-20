@@ -19,7 +19,11 @@ vi.mock('../../orca-profiles/cloud-session/profile-cloud-session-refresh', () =>
     operation: (session: { accessToken: string }) => Promise<unknown>
   ) => {
     sharing.enabled = false
-    return { status: 'ok', value: await operation({ accessToken: 'token' }) }
+    return {
+      status: 'ok',
+      value: await operation({ accessToken: 'token' }),
+      persistence: 'encrypted' as const
+    }
   }
 }))
 

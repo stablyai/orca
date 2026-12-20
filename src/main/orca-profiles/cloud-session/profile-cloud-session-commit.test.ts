@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSecretStore, type SecretSealing } from '../../../shared/secure-storage/secret-store'
+import {
+  _resetRequireOsBackedCredentialProtectionForTests,
+  setRequireOsBackedCredentialProtectionResolver
+} from '../../../shared/secure-storage/credential-protection-requirement'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
@@ -242,11 +246,12 @@ describe('commitExchangedCloudSession', () => {
     )
     expect(reply.capabilities.refreshedAtSource).toBe('fallback')
     commitCloudSessionCapabilities(profileId, userDataPath, ticket(), reply)
-    const next = commitCloudSessionRotation(profileId, userDataPath, ticket(), session, {
+    const committed = commitCloudSessionRotation(profileId, userDataPath, ticket(), session, {
       ...exchange,
       refreshToken: 'replacement',
       capabilities: reply.capabilities
     })
+    const next = committed?.session
     expect(next?.refreshToken).toBe('replacement')
     const cloud = ensureActiveOrcaProfile(userDataPath).profile.cloud
     expect(cloud?.lastAgentCliLock?.mode).toBe('off')
@@ -282,14 +287,14 @@ describe('commitExchangedCloudSession', () => {
     expect(
       commitCloudSessionCapabilities(profileId, userDataPath, slow, { capabilities: caps('auto') })
     ).toBeNull()
-    const next = commitCloudSessionRotation(
+    const committed = commitCloudSessionRotation(
       profileId,
       userDataPath,
       rotation,
       sessionFromExchange(exchange),
       { ...exchange, refreshToken: 'new', capabilities: caps('auto') }
     )
-    expect(next).toMatchObject({ refreshToken: 'new', capabilities: off })
+    expect(committed?.session).toMatchObject({ refreshToken: 'new', capabilities: off })
     expect(ensureActiveOrcaProfile(userDataPath).profile.cloud?.lastAgentCliLock?.mode).toBe('off')
   })
 
@@ -453,6 +458,61 @@ describe('commitExchangedCloudSession', () => {
       status: 'found',
       persistence: 'memory-only'
     })
+  })
+
+  it('reports a refresh rotated under required-but-untrusted sealing as memory-only, then seals the held successor once trusted again', async () => {
+    signInAs({ ...exchangeFor('user-a', 'a-expired'), expiresAt: 1 })
+    // The backend can still seal, but basic_text no longer qualifies under the requirement.
+    installSealing({ kind: 'none', reason: 'the keyring uses basic_text.' })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.stubGlobal('fetch', async () =>
+      Response.json({
+        accessToken: 'access-a-rotated',
+        refreshToken: 'a-rotated',
+        expiresAt: 4_000_000_000_000,
+        cloud: { cloudProfileId: 'cp-user-a', userId: 'user-a', email: 'user-a@example.test' },
+        capabilities: { flags: {}, refreshedAt: 1 }
+      })
+    )
+    let invalidations = 0
+    const unsubscribe = onOrcaCloudSessionInvalidated(() => {
+      invalidations += 1
+    })
+    try {
+      setRequireOsBackedCredentialProtectionResolver(() => true)
+      const result = await readFreshOrcaCloudSession(
+        { ...config, refreshEndpoint: 'https://auth.example.test/refresh' },
+        ensureActiveOrcaProfile(userDataPath),
+        userDataPath
+      )
+      // Success is reported with its durability: the successor is held in memory only, the
+      // spent file is gone (no replay), and listeners were told so auth status can say so.
+      expect(result).toMatchObject({
+        status: 'found',
+        persistence: 'memory-only',
+        session: { refreshToken: 'a-rotated' }
+      })
+      expect(invalidations).toBe(1)
+      expect(readCloudSession(profileId, userDataPath)).toMatchObject({
+        status: 'found',
+        persistence: 'memory-only',
+        session: { refreshToken: 'a-rotated' }
+      })
+      expect(getCurrentOrcaProfileAuthStatus(userDataPath)).toMatchObject({
+        persistence: 'memory-only'
+      })
+
+      // While this process still holds the successor, restored trusted sealing persists it.
+      installSealing({ kind: 'os-keychain' })
+      expect(readCloudSession(profileId, userDataPath)).toMatchObject({
+        status: 'found',
+        persistence: 'encrypted',
+        session: { refreshToken: 'a-rotated' }
+      })
+    } finally {
+      unsubscribe()
+      _resetRequireOsBackedCredentialProtectionForTests()
+    }
   })
 
   it('drops an exchange the person cancelled, keeping the old account and revoking the new one', async () => {

@@ -160,6 +160,18 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
           {connected ? null : <OrcaSignInWaitNotice className="basis-full" />}
         </OrcaAccountHeader>
 
+        {connected && authStatus?.persistence === 'memory-only' && (
+          <p
+            role="alert"
+            className="rounded-lg border border-status-warning-border bg-status-warning-background px-3 py-2 text-xs leading-snug text-status-warning-text"
+          >
+            {t(
+              'auto.components.settings.orcaAccount.memoryOnlySession',
+              'Your Orca sign-in is only kept in memory right now because it could not be saved under OS-backed protection. Restore or unlock your OS keychain before quitting Orca, or you will need to sign in again.'
+            )}
+          </p>
+        )}
+
         {authStatus?.managedGate?.managed && (
           <p className="text-settings-detail text-muted-foreground">
             {t(
