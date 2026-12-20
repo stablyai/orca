@@ -1,4 +1,11 @@
 import { hasUnsentBrowserNotes } from '@/store/slices/browser/annotations/browser-page-annotation'
+import { flushRemovalPendingEdits } from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import { hasUnsavedEditorDraft } from '@/store/slices/editor/buffers/editor-draft-state'
+import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import {
+  afterPendingTabs,
+  isPendingTab
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { isLocalSessionTabCloseOwned } from '@/runtime/web-session-tabs-sync/closing/local-session-tab-close-owner'
 import { closeMobileSessionTabInStore } from '@/runtime/web-session-tabs-sync/closing/mobile-session-tab-close'
 import {
@@ -78,7 +85,7 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
           Math.max(0, expiresAt - Date.now())
         )
       }
-      const closeAndRespond = (): void => {
+      const closeAndRespond = async (): Promise<void> => {
         if (expiresAt !== undefined && Date.now() >= expiresAt) {
           respond(SESSION_TAB_CLOSE_TIMEOUT_ERROR)
           return
@@ -89,12 +96,55 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
             respond()
             return
           }
-          const closed = closeMobileSessionTabInStore(
-            useAppStore.getState(),
+          if (force !== true && hasTargetUnsavedEditorDraft(worktreeId, localTabId)) {
+            respond('editor_tab_has_unsaved_draft')
+            return
+          }
+          const currentStore = useAppStore.getState()
+          const { targetTabIds, targetEntityIds } = collectCloseTarget(
+            currentStore,
             worktreeId,
             localTabId
           )
-          respond(closed ? undefined : SESSION_TAB_NOT_FOUND_ERROR)
+          const closed = closeMobileSessionTabInStore(currentStore, worktreeId, localTabId, {
+            preserveUnsavedDraft: force !== true
+          })
+          if (!closed) {
+            respond(SESSION_TAB_NOT_FOUND_ERROR)
+            return
+          }
+          let anyRefused = false
+          for (let ids = targetTabIds; ids.length > 0; ids = ids.filter(isPendingTab)) {
+            const outcomes = await new Promise<(string | null)[]>((resolve) =>
+              afterPendingTabs(ids, resolve)
+            )
+            if (outcomes.some((outcome) => outcome === null)) {
+              anyRefused = true
+            }
+          }
+          if (expiresAt !== undefined && Date.now() >= expiresAt) {
+            respond(SESSION_TAB_CLOSE_TIMEOUT_ERROR)
+            return
+          }
+          const nextState = useAppStore.getState()
+          const nextTabs = nextState.unifiedTabsByWorktree[worktreeId] ?? []
+          const targetTabIdSet = new Set(targetTabIds)
+          const stillOpen =
+            targetTabIds.length > 0
+              ? nextTabs.some((tab) => targetTabIdSet.has(tab.id))
+              : nextState.openFiles.some(
+                  (file) => file.worktreeId === worktreeId && file.id === localTabId
+                )
+          if (anyRefused || stillOpen) {
+            respond(
+              force !== true &&
+                [...targetEntityIds].some((id) => hasUnsavedEditorDraft(nextState, id))
+                ? 'editor_tab_has_unsaved_draft'
+                : SESSION_TAB_CLOSE_FAILED_ERROR
+            )
+            return
+          }
+          respond()
         } catch (error) {
           respond(error instanceof Error ? error.message : SESSION_TAB_CLOSE_FAILED_ERROR)
         }
@@ -108,10 +158,10 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
         return
       }
       if (force === true) {
-        closeAndRespond()
+        void closeAndRespond()
         return
       }
-      if (!browserTarget && hasUnsavedEditorDraft(store, worktreeId, localTabId)) {
+      if (!browserTarget && hasTargetUnsavedEditorDraft(worktreeId, localTabId)) {
         respond('editor_tab_has_unsaved_draft')
         return
       }
@@ -119,7 +169,9 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
       cancelConfirmation = guardPinnedTabClose({
         isPinned: isUnifiedTabPinned(store, worktreeId, visibleId),
         tabLabel: resolvePinnedTabLabel(store, worktreeId, visibleId),
-        onClose: closeAndRespond,
+        onClose: () => {
+          void closeAndRespond()
+        },
         onCancel: () => respond(SESSION_TAB_CLOSE_CANCELED_ERROR),
         unsentNotes: browserTarget ? hasUnsentBrowserNotes(store, browserTarget.workspaceId) : false
       })
@@ -178,24 +230,32 @@ function tabDropOf(move: Exclude<RuntimeMobileSessionTabMove, { kind: 'reorder' 
   return { kind: 'move', tabId, groupId, index: move.index }
 }
 
-function hasUnsavedEditorDraft(
+function collectCloseTarget(
   store: ReturnType<typeof useAppStore.getState>,
   worktreeId: string,
   localTabId: string
-): boolean {
-  const candidateFileIds = new Set<string>([localTabId])
-  for (const tab of store.unifiedTabsByWorktree[worktreeId] ?? []) {
-    if (tab.id === localTabId || tab.entityId === localTabId) {
-      candidateFileIds.add(tab.entityId)
+): { targetTabIds: string[]; targetEntityIds: Set<string> } {
+  const workspaceTabs = store.unifiedTabsByWorktree[worktreeId] ?? []
+  const exactTab = workspaceTabs.find((tab) => tab.id === localTabId)
+  if (exactTab) {
+    return {
+      targetTabIds: [exactTab.id],
+      targetEntityIds: new Set([localTabId, exactTab.entityId])
     }
   }
-  for (const id of candidateFileIds) {
-    if (
-      store.editorDrafts[id] !== undefined ||
-      store.frameEditorDraftsByFileId[id]?.draft?.dirtyDraftContent !== undefined
-    ) {
-      return true
-    }
+  const matchingTabs = workspaceTabs.filter(
+    (tab) => tab.entityId === localTabId && isEditorTabContentType(tab.contentType)
+  )
+  return {
+    targetTabIds: matchingTabs.map((tab) => tab.id),
+    targetEntityIds: new Set([localTabId, ...matchingTabs.map((tab) => tab.entityId)])
   }
-  return store.openFiles.some((file) => candidateFileIds.has(file.id) && file.isDirty === true)
+}
+
+function hasTargetUnsavedEditorDraft(worktreeId: string, localTabId: string): boolean {
+  const current = useAppStore.getState()
+  const { targetEntityIds } = collectCloseTarget(current, worktreeId, localTabId)
+  flushRemovalPendingEdits(current, targetEntityIds)
+  const latest = useAppStore.getState()
+  return [...targetEntityIds].some((id) => hasUnsavedEditorDraft(latest, id))
 }

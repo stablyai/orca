@@ -38,7 +38,7 @@ export async function closeMobileEditorSessionTab(
   let windowError: Error | undefined
   if (windowOwns(worktreeId) && ops.closeSessionTabInWindow) {
     try {
-      const forwardForce = Boolean(force && allowWindowEditorForce !== false)
+      const forwardForce = Boolean(force && allowWindowEditorForce === true)
       await ops.closeSessionTabInWindow(
         tab.id,
         worktreeId,

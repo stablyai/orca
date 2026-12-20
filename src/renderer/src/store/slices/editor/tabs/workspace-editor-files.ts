@@ -66,7 +66,7 @@ export function editorContentIsReferenced(
   const references = index.tabIdsByEntityId.get(entityId)
   return Boolean(
     (references && (references.size > 1 || !exceptTabId || !references.has(exceptTabId))) ||
-    hasPendingEntityTab(null, entityId)
+    hasPendingEntityTab(null, entityId, exceptTabId)
   )
 }
 

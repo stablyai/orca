@@ -11,6 +11,11 @@ import {
 import type { AppState } from '../../types'
 import { pickNextActiveTab } from './tab-selection-history'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
+import {
+  preserveLateUnsavedEditorClose,
+  tabHasUnsavedDraft
+} from '../editor/tabs/preserve-late-unsaved-editor-close'
+import { editorContentIsReferenced } from '../editor/tabs/workspace-editor-files'
 
 /** Tab kinds whose close main decides; a terminal's goes through its own close. */
 export function closesThroughLayoutOwner(contentType: Tab['contentType']): boolean {
@@ -67,14 +72,22 @@ export type ContentTabClose = {
   closed?: () => void
   /** Lands an emptied active worktree on the welcome screen; true when it did. */
   landIfEmptied?: () => boolean
+  /** Refuse or restore the close if an editor draft appeared before last-view retirement. */
+  preserveUnsavedDraft?: boolean
 }
 
 /** Return false for kinds/layouts main does not own, allowing caller-local close. */
 export function closeContentTabThroughLayoutOwner(
   get: () => AppState,
-  tab: Pick<Tab, 'id' | 'entityId' | 'worktreeId' | 'groupId' | 'contentType'>,
+  tab: Pick<Tab, 'id' | 'entityId' | 'worktreeId' | 'groupId' | 'contentType'> & { label?: string },
   close: ContentTabClose
 ): boolean {
+  const shouldPreserveDraft = (target: Pick<Tab, 'entityId' | 'contentType'>): boolean =>
+    Boolean(
+      close.preserveUnsavedDraft &&
+      isEditorTabContentType(target.contentType) &&
+      tabHasUnsavedDraft(get, target.entityId)
+    )
   // Today's close of a twin's tab closes its tab-bar entry as today too.
   if (!closesThroughLayoutOwner(tab.contentType) || closingAsToday.has(tab.id)) {
     return false
@@ -88,13 +101,24 @@ export function closeContentTabThroughLayoutOwner(
     afterPendingTab(tab.id, () => {
       const drawn = get().unifiedTabsByWorktree[tab.worktreeId]?.find((e) => e.id === tab.id)
       if (drawn) {
+        if (shouldPreserveDraft(drawn)) {
+          return
+        }
         closeContentTabThroughLayoutOwner(get, drawn, close)
       }
     })
     return true
   }
+  if (shouldPreserveDraft(tab)) {
+    return true
+  }
   const settle = beginPendingTab(tab.id, tab.worktreeId, tab.entityId, { kind: 'close' })
   const dropped = (): void => {
+    if (!editorContentIsReferenced(get(), tab.entityId, tab.id) && shouldPreserveDraft(tab)) {
+      preserveLateUnsavedEditorClose(get, tab)
+      settle(null)
+      return
+    }
     // Waiters first: a closeFile's content cleanup must not undo the selection.
     settle(tab.id)
     close.closed?.()
@@ -103,6 +127,10 @@ export function closeContentTabThroughLayoutOwner(
     }
   }
   const closeAsToday = (): void => {
+    if (shouldPreserveDraft(tab)) {
+      settle(null)
+      return
+    }
     closingAsToday.add(tab.id)
     let closedId: string | null = null
     try {

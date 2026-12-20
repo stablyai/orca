@@ -8,6 +8,8 @@ import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
+import { flushRemovalPendingEdits } from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import { hasUnsavedEditorDraft } from '@/store/slices/editor/buffers/editor-draft-state'
 import {
   afterPendingEntityTabs,
   afterPendingTabs,
@@ -155,10 +157,13 @@ export async function closeWorkspaceFile(
   if (matched.length === 0) {
     return { requestId, ok: true, closed: false }
   }
+  flushRemovalPendingEdits(
+    state,
+    matched.map((file) => file.id)
+  )
+  const latestState = useAppStore.getState()
   for (const file of matched) {
-    const hasFrameDraft =
-      state.frameEditorDraftsByFileId[file.id]?.draft?.dirtyDraftContent !== undefined
-    if (file.isDirty || file.id in state.editorDrafts || hasFrameDraft) {
+    if (hasUnsavedEditorDraft(latestState, file.id)) {
       return fail(requestId, 'unsaved_changes', 'Cannot close an editor tab with unsaved changes.')
     }
   }
@@ -176,7 +181,9 @@ export async function closeWorkspaceFile(
     matched.filter((file) => !matchedEntityIdsWithTabs.has(file.id)).map((file) => file.id)
   )
   for (const file of matched) {
-    useAppStore.getState().closeFile(file.id, { placementWorkspaceId: workspace.id })
+    useAppStore
+      .getState()
+      .closeFile(file.id, { placementWorkspaceId: workspace.id, preserveUnsavedDraft: true })
   }
   let anyRefusedOutcome = false
   for (let ids = matchedTabIds; ids.length > 0; ids = ids.filter(isPendingTab)) {
@@ -194,7 +201,9 @@ export async function closeWorkspaceFile(
     nextTabs.some((tab) => matchedTabIdSet.has(tab.id)) ||
     nextState.openFiles.some((file) => tablessFileIds.has(file.id))
   if (anyRefused) {
-    return fail(requestId, 'close_refused', 'The editor tab could not be closed.')
+    return matched.some((file) => hasUnsavedEditorDraft(nextState, file.id))
+      ? fail(requestId, 'unsaved_changes', 'Cannot close an editor tab with unsaved changes.')
+      : fail(requestId, 'close_refused', 'The editor tab could not be closed.')
   }
   return { requestId, ok: true, closed: true }
 }

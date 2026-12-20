@@ -13,7 +13,7 @@ export function createTabsBulkCloseActions(
   get: TabsSliceGet
 ): Pick<TabsSlice, 'closeUnifiedTabs' | 'closeOtherTabs' | 'closeTabsToRight' | 'closeTabsToLeft'> {
   return {
-    closeUnifiedTabs: (tabIds) => {
+    closeUnifiedTabs: (tabIds, opts) => {
       const before = get()
       const selected = new Set(tabIds)
       const workspaceIds = new Set(
@@ -27,8 +27,9 @@ export function createTabsBulkCloseActions(
           (tab) => selected.has(tab.id) && !isTabClosePending(tab.id)
         )
       )
+      const preserveOpts = opts?.preserveUnsavedDraft ? { preserveUnsavedDraft: true } : undefined
       for (const tab of tabs) {
-        get().closeUnifiedTab(tab.id, { editorRetirementHandled: true })
+        get().closeUnifiedTab(tab.id, { editorRetirementHandled: true, ...preserveOpts })
       }
       // Tabs closed here retire (and tell a mirrored host) now, as when none waits on main: a
       // server tab closing on its layout beside them must not hold their host close until its frame
@@ -39,13 +40,14 @@ export function createTabsBulkCloseActions(
           set,
           get,
           before,
-          tabs.filter((tab) => !waiting.includes(tab))
+          tabs.filter((tab) => !waiting.includes(tab)),
+          preserveOpts
         )()
       }
       if (waiting.length === 0) {
         return
       }
-      const retire = editorTabsRetirement(set, get, before, waiting)
+      const retire = editorTabsRetirement(set, get, before, waiting, preserveOpts)
       const retireAfterAnswers = (): void => {
         const pending = waiting.filter((tab) => isPendingTab(tab.id)).map((tab) => tab.id)
         if (pending.length > 0) {

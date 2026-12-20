@@ -41,7 +41,27 @@ function makeApplyLayoutCommand() {
 }
 
 describe('closeMobileEditorSessionTab force forwarding', () => {
-  it('forwards { force: true } to closeSessionTabInWindow when force is true', async () => {
+  it('forwards { force: true } only when force and allowWindowEditorForce are both true', async () => {
+    const closeSessionTabInWindow = vi.fn(async () => {})
+    await closeMobileEditorSessionTab(
+      makeHost(),
+      {
+        closeSessionTabInWindow,
+        ownsMainLayoutTab: () => false,
+        applyLayoutCommand: makeApplyLayoutCommand()
+      },
+      WORKTREE_ID,
+      EDITOR_TAB,
+      true,
+      true
+    )
+
+    expect(closeSessionTabInWindow).toHaveBeenCalledWith(EDITOR_TAB.id, WORKTREE_ID, {
+      force: true
+    })
+  })
+
+  it('omits { force: true } when allowWindowEditorForce is omitted (fail-closed)', async () => {
     const closeSessionTabInWindow = vi.fn(async () => {})
     await closeMobileEditorSessionTab(
       makeHost(),
@@ -55,9 +75,7 @@ describe('closeMobileEditorSessionTab force forwarding', () => {
       true
     )
 
-    expect(closeSessionTabInWindow).toHaveBeenCalledWith(EDITOR_TAB.id, WORKTREE_ID, {
-      force: true
-    })
+    expect(closeSessionTabInWindow).toHaveBeenCalledWith(EDITOR_TAB.id, WORKTREE_ID, undefined)
   })
 
   it('omits force options when force is false or undefined', async () => {
@@ -71,7 +89,8 @@ describe('closeMobileEditorSessionTab force forwarding', () => {
       },
       WORKTREE_ID,
       EDITOR_TAB,
-      false
+      false,
+      true
     )
 
     expect(closeSessionTabInWindow).toHaveBeenCalledWith(EDITOR_TAB.id, WORKTREE_ID, undefined)

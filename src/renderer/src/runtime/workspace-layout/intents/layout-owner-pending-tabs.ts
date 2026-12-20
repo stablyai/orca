@@ -107,12 +107,30 @@ export function pendingCloseCleansFile(tabId: string): boolean {
   return ask?.kind === 'close' && ask.cleansFile === true
 }
 
-/** Whether a tab showing this entity is still being opened or closed. */
-export function hasPendingEntityTab(worktreeId: string | null, entityId: string): boolean {
+/** Whether a tab showing this entity is still being opened or closed (optionally excluding one tab). */
+export function hasPendingEntityTab(
+  worktreeId: string | null,
+  entityId: string,
+  exceptTabId?: string
+): boolean {
   const workspaces = byEntity.get(entityId)
-  return worktreeId === null
-    ? Boolean(workspaces?.size)
-    : Boolean(workspaces?.get(worktreeId)?.size)
+  if (!workspaces) {
+    return false
+  }
+  const hasOther = (tabs: ReadonlySet<string> | undefined): boolean =>
+    Boolean(
+      tabs &&
+      (exceptTabId === undefined ? tabs.size > 0 : tabs.size > (tabs.has(exceptTabId) ? 1 : 0))
+    )
+  if (worktreeId !== null) {
+    return hasOther(workspaces.get(worktreeId))
+  }
+  for (const tabs of workspaces.values()) {
+    if (hasOther(tabs)) {
+      return true
+    }
+  }
+  return false
 }
 
 /** Whether this workspace is still opening a tab showing this entity. */

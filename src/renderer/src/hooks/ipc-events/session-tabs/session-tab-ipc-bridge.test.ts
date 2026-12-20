@@ -7,11 +7,18 @@ import {
   _resetPendingTabsForTests,
   afterPendingTabs
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { SESSION_TAB_CLOSE_FAILED_ERROR } from '../../../../../shared/workspace-layout/client-views/session-tab-close'
 import { registerSessionTabIpcBridge } from './session-tab-ipc-bridge'
 
 const WORKTREE_ID = 'repo-1::/work/a'
 const FILE_ID = '/work/a/src/App.tsx'
 const TAB_ID = `tab:${FILE_ID}`
+
+async function flushMicrotasks(): Promise<void> {
+  await Promise.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
+}
 
 type CloseRequestListener = (request: {
   requestId: string
@@ -107,9 +114,39 @@ describe('registerSessionTabIpcBridge session tab close force flag', () => {
     vi.unstubAllGlobals()
   })
 
-  it('skips guardPinnedTabClose and closes immediately when force is true', () => {
+  it('skips guardPinnedTabClose and responds only after layout-owner close settles when force is true', async () => {
     const requestConfirmSpy = vi.fn()
     useAppStore.setState({ requestPinnedTabCloseConfirm: requestConfirmSpy })
+
+    let releaseClose!: () => void
+    const closeGate = new Promise<void>((resolve) => {
+      releaseClose = resolve
+    })
+    vi.stubGlobal('window', {
+      api: {
+        ui: {
+          onCloseSessionTab: () => () => {},
+          onSessionTabCloseRequest: (listener: CloseRequestListener) => {
+            onCloseRequest = listener
+            return () => {
+              onCloseRequest = undefined
+            }
+          },
+          respondSessionTabClose,
+          onMoveSessionTab: () => () => {}
+        },
+        runtime: {
+          call: async () => {
+            await closeGate
+            return {
+              ok: true,
+              result: { ok: false, code: 'workspace_not_found', frameSeq: 0 }
+            }
+          }
+        }
+      }
+    })
+    registerSessionTabIpcBridge(unsubs)
 
     onCloseRequest?.({
       requestId: 'req-force',
@@ -119,7 +156,56 @@ describe('registerSessionTabIpcBridge session tab close force flag', () => {
     })
 
     expect(requestConfirmSpy).not.toHaveBeenCalled()
+    await flushMicrotasks()
+    expect(respondSessionTabClose).not.toHaveBeenCalled()
+
+    releaseClose()
+    await new Promise<(string | null)[]>((resolve) => afterPendingTabs([TAB_ID], resolve))
+    await flushMicrotasks()
     expect(respondSessionTabClose).toHaveBeenCalledWith({ requestId: 'req-force' })
+    expect(useAppStore.getState().unifiedTabsByWorktree[WORKTREE_ID] ?? []).toEqual([])
+  })
+
+  it('reports SESSION_TAB_CLOSE_FAILED_ERROR and leaves the tab open when layout-owner refuses close', async () => {
+    seedEditorTab({ isPinned: false, isDirty: false })
+    vi.stubGlobal('window', {
+      api: {
+        ui: {
+          onCloseSessionTab: () => () => {},
+          onSessionTabCloseRequest: (listener: CloseRequestListener) => {
+            onCloseRequest = listener
+            return () => {
+              onCloseRequest = undefined
+            }
+          },
+          respondSessionTabClose,
+          onMoveSessionTab: () => () => {}
+        },
+        runtime: {
+          call: async () => ({
+            ok: true,
+            result: { ok: false, code: 'tab_pinned', frameSeq: 0 }
+          })
+        }
+      }
+    })
+    registerSessionTabIpcBridge(unsubs)
+
+    onCloseRequest?.({
+      requestId: 'req-refused',
+      tabId: TAB_ID,
+      worktreeId: WORKTREE_ID
+    })
+
+    await new Promise<(string | null)[]>((resolve) => afterPendingTabs([TAB_ID], resolve))
+    await flushMicrotasks()
+    expect(respondSessionTabClose).toHaveBeenCalledWith({
+      requestId: 'req-refused',
+      error: SESSION_TAB_CLOSE_FAILED_ERROR
+    })
+    expect(useAppStore.getState().unifiedTabsByWorktree[WORKTREE_ID]?.map((t) => t.id)).toEqual([
+      TAB_ID
+    ])
   })
 
   it('prompts via guardPinnedTabClose when force is omitted on a pinned tab', () => {
@@ -134,6 +220,36 @@ describe('registerSessionTabIpcBridge session tab close force flag', () => {
 
     expect(requestConfirmSpy).toHaveBeenCalledTimes(1)
     expect(respondSessionTabClose).not.toHaveBeenCalled()
+  })
+
+  it('refuses close with editor_tab_has_unsaved_draft when edited while pinned confirmation dialog is open', async () => {
+    seedEditorTab({ isPinned: true, isDirty: false })
+    let confirmClose: (() => void) | undefined
+    useAppStore.setState({
+      requestPinnedTabCloseConfirm: (req) => {
+        confirmClose = req.onConfirm
+      }
+    })
+
+    onCloseRequest?.({
+      requestId: 'req-edit-during-dialog',
+      tabId: TAB_ID,
+      worktreeId: WORKTREE_ID
+    })
+
+    expect(confirmClose).toBeDefined()
+    useAppStore.getState().setEditorDraft(FILE_ID, 'edited while dialog was open')
+    confirmClose?.()
+    await flushMicrotasks()
+
+    expect(respondSessionTabClose).toHaveBeenCalledWith({
+      requestId: 'req-edit-during-dialog',
+      error: 'editor_tab_has_unsaved_draft'
+    })
+    expect(useAppStore.getState().editorDrafts[FILE_ID]).toBe('edited while dialog was open')
+    expect(useAppStore.getState().unifiedTabsByWorktree[WORKTREE_ID]?.map((t) => t.id)).toEqual([
+      TAB_ID
+    ])
   })
 
   it('refuses non-forced close when editorDrafts has unsaved content for unified tabId or file.id even if isDirty is false', () => {
@@ -164,7 +280,7 @@ describe('registerSessionTabIpcBridge session tab close force flag', () => {
     expect(useAppStore.getState().openFiles.map((file) => file.id)).toEqual([FILE_ID])
   })
 
-  it('refuses non-forced close when frameEditorDraftsByFileId holds dirtyDraftContent', () => {
+  it('refuses non-forced close when frameEditorDraftsByFileId holds dirtyDraftContent with locallyEdited: false', () => {
     seedEditorTab({ isPinned: false, isDirty: false })
     useAppStore.setState({
       editorDrafts: {},
@@ -201,9 +317,165 @@ describe('registerSessionTabIpcBridge session tab close force flag', () => {
       worktreeId: WORKTREE_ID
     })
 
-    expect(respondSessionTabClose).toHaveBeenCalledWith({ requestId: 'req-clean-undone' })
+    expect(respondSessionTabClose).not.toHaveBeenCalled()
     await new Promise<(string | null)[]>((resolve) => afterPendingTabs([TAB_ID], resolve))
+    await flushMicrotasks()
+    expect(respondSessionTabClose).toHaveBeenCalledWith({ requestId: 'req-clean-undone' })
     expect(useAppStore.getState().unifiedTabsByWorktree[WORKTREE_ID] ?? []).toEqual([])
+  })
+
+  it('closes a clean editor tab when frameEditorDraftsByFileId retains historical dirtyDraftContent with locallyEdited: true', async () => {
+    seedEditorTab({ isPinned: false, isDirty: false })
+    useAppStore.setState({
+      editorDrafts: {},
+      frameEditorDraftsByFileId: {
+        [FILE_ID]: { draft: { dirtyDraftContent: 'historical frame draft' }, locallyEdited: true }
+      }
+    })
+
+    onCloseRequest?.({
+      requestId: 'req-historical-frame-undone',
+      tabId: TAB_ID,
+      worktreeId: WORKTREE_ID
+    })
+
+    await new Promise<(string | null)[]>((resolve) => afterPendingTabs([TAB_ID], resolve))
+    await flushMicrotasks()
+    expect(respondSessionTabClose).toHaveBeenCalledWith({
+      requestId: 'req-historical-frame-undone'
+    })
+    expect(useAppStore.getState().unifiedTabsByWorktree[WORKTREE_ID] ?? []).toEqual([])
+  })
+
+  it('preserves a late desktop edit during in-flight closeTabs on the asToday path and responds with editor_tab_has_unsaved_draft', async () => {
+    seedEditorTab({ isPinned: false, isDirty: false })
+    let releaseClose!: () => void
+    const closeGate = new Promise<void>((resolve) => {
+      releaseClose = resolve
+    })
+    vi.stubGlobal('window', {
+      api: {
+        ui: {
+          onCloseSessionTab: () => () => {},
+          onSessionTabCloseRequest: (listener: CloseRequestListener) => {
+            onCloseRequest = listener
+            return () => {
+              onCloseRequest = undefined
+            }
+          },
+          respondSessionTabClose,
+          onMoveSessionTab: () => () => {}
+        },
+        runtime: {
+          call: async () => {
+            await closeGate
+            return {
+              ok: true,
+              result: { ok: false, code: 'workspace_not_found', frameSeq: 0 }
+            }
+          }
+        }
+      }
+    })
+    registerSessionTabIpcBridge(unsubs)
+
+    onCloseRequest?.({
+      requestId: 'req-late-as-today',
+      tabId: TAB_ID,
+      worktreeId: WORKTREE_ID
+    })
+
+    await flushMicrotasks()
+    useAppStore.getState().setEditorDraft(FILE_ID, 'late draft before asToday')
+    releaseClose()
+
+    await new Promise<(string | null)[]>((resolve) => afterPendingTabs([TAB_ID], resolve))
+    await flushMicrotasks()
+    expect(respondSessionTabClose).toHaveBeenCalledWith({
+      requestId: 'req-late-as-today',
+      error: 'editor_tab_has_unsaved_draft'
+    })
+    expect(useAppStore.getState().editorDrafts[FILE_ID]).toBe('late draft before asToday')
+    expect(useAppStore.getState().unifiedTabsByWorktree[WORKTREE_ID]?.map((t) => t.id)).toEqual([
+      TAB_ID
+    ])
+  })
+
+  it('preserves a late desktop edit during in-flight closeTabs on the committed frame-drop path, restores via openEditorTab, and responds with editor_tab_has_unsaved_draft', async () => {
+    seedEditorTab({ isPinned: false, isDirty: false })
+    let releaseClose!: () => void
+    const closeGate = new Promise<void>((resolve) => {
+      releaseClose = resolve
+    })
+    const commands: { type?: string; fileId?: string; tabIds?: string[] }[] = []
+    vi.stubGlobal('window', {
+      api: {
+        ui: {
+          onCloseSessionTab: () => () => {},
+          onSessionTabCloseRequest: (listener: CloseRequestListener) => {
+            onCloseRequest = listener
+            return () => {
+              onCloseRequest = undefined
+            }
+          },
+          respondSessionTabClose,
+          onMoveSessionTab: () => () => {}
+        },
+        runtime: {
+          call: async (req: {
+            method?: string
+            params?: { command?: { type?: string; fileId?: string; tabIds?: string[] } }
+          }) => {
+            if (req.method === 'layout.apply' && req.params?.command) {
+              commands.push(req.params.command)
+              if (req.params.command.type === 'closeTabs') {
+                await closeGate
+                useAppStore.setState({
+                  unifiedTabsByWorktree: { [WORKTREE_ID]: [] }
+                })
+                return {
+                  ok: true,
+                  result: { ok: true, frameSeq: 0, result: { closed: [TAB_ID] } }
+                }
+              }
+              if (req.params.command.type === 'openEditorTab') {
+                return {
+                  ok: true,
+                  result: { ok: true, frameSeq: 0, result: { tabId: 'restored-tab' } }
+                }
+              }
+            }
+            return {
+              ok: true,
+              result: { ok: false, code: 'workspace_not_found', frameSeq: 0 }
+            }
+          }
+        }
+      }
+    })
+    registerSessionTabIpcBridge(unsubs)
+
+    onCloseRequest?.({
+      requestId: 'req-late-apply',
+      tabId: TAB_ID,
+      worktreeId: WORKTREE_ID
+    })
+
+    await flushMicrotasks()
+    useAppStore.getState().setEditorDraft(FILE_ID, 'late draft before frame drop')
+    releaseClose()
+
+    await new Promise<(string | null)[]>((resolve) => afterPendingTabs([TAB_ID], resolve))
+    await flushMicrotasks()
+    expect(respondSessionTabClose).toHaveBeenCalledWith({
+      requestId: 'req-late-apply',
+      error: 'editor_tab_has_unsaved_draft'
+    })
+    expect(useAppStore.getState().editorDrafts[FILE_ID]).toBe('late draft before frame drop')
+    expect(useAppStore.getState().openFiles.some((f) => f.id === FILE_ID)).toBe(true)
+    expect(commands.some((cmd) => cmd.type === 'openEditorTab' && cmd.fileId === FILE_ID)).toBe(
+      true
+    )
   })
 
   it('closes an editor tab with editorDrafts when force is true', async () => {
@@ -217,8 +489,10 @@ describe('registerSessionTabIpcBridge session tab close force flag', () => {
       force: true
     })
 
-    expect(respondSessionTabClose).toHaveBeenCalledWith({ requestId: 'req-force-draft' })
+    expect(respondSessionTabClose).not.toHaveBeenCalled()
     await new Promise<(string | null)[]>((resolve) => afterPendingTabs([TAB_ID], resolve))
+    await flushMicrotasks()
+    expect(respondSessionTabClose).toHaveBeenCalledWith({ requestId: 'req-force-draft' })
     expect(useAppStore.getState().unifiedTabsByWorktree[WORKTREE_ID] ?? []).toEqual([])
   })
 })

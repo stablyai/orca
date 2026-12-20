@@ -33,6 +33,7 @@ import { removeTabsAttention } from '../workspace-attention/subject-attention-tr
 import { settleAttentionRemovedBy } from '../workspace-attention/attention-removal-follow-up'
 import { closeContentTabThroughLayoutOwner } from './content-tab-close-through-layout-owner'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
+import { tabHasUnsavedDraft } from '../editor/tabs/preserve-late-unsaved-editor-close'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -58,7 +59,8 @@ export function createTabsCloseActions(
       const retireEditor = opts?.editorRetirementHandled
         ? () => {}
         : editorTabRetirement(set, get, state, tab, {
-            discardUnsavedDraft: opts?.discardUnsavedDraft
+            discardUnsavedDraft: opts?.discardUnsavedDraft,
+            preserveUnsavedDraft: opts?.preserveUnsavedDraft
           })
       forgetDesktopCreatedServerTab(tab.id)
       forgetDesktopCreatedServerTab(tab.entityId)
@@ -235,6 +237,7 @@ export function createTabsCloseActions(
       if (
         closeContentTabThroughLayoutOwner(get, tab, {
           nextActiveTabId,
+          ...(opts?.preserveUnsavedDraft ? { preserveUnsavedDraft: true } : {}),
           ...(isEditorTabContentType(tab.contentType)
             ? { recordClose: opts?.recordClose ?? editorTabReopenRecord(state, tab) }
             : {}),
@@ -269,6 +272,13 @@ export function createTabsCloseActions(
           get().recordFeatureInteraction?.('terminal-tabs')
         }
         return { closedTabId: tabId, wasLastTab, worktreeId }
+      }
+      if (
+        opts?.preserveUnsavedDraft &&
+        isEditorTabContentType(tab.contentType) &&
+        tabHasUnsavedDraft(get, tab.entityId)
+      ) {
+        return null
       }
       closeHere()
       retireEditor()

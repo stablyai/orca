@@ -158,6 +158,7 @@ export type EditorFilesSlice = {
       keepEditorBuffer?: EditorBufferKeepRequest
       placementWorkspaceId?: string
       discardUnsavedDraft?: boolean
+      preserveUnsavedDraft?: boolean
     }
   ) => void
   closeAllFiles: () => void

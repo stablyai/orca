@@ -389,6 +389,106 @@ describe('closeWorkspaceFile', () => {
     expect(useAppStore.getState().openFiles).toEqual([])
   })
 
+  it('closes a clean file after edit-then-undo when frameEditorDraftsByFileId retains a historical dirtyDraftContent with locallyEdited: true', async () => {
+    const undoneFile = makeOpenFile({
+      id: '/work/a/src/UndoneHistoricalFrame.tsx',
+      relativePath: 'src/UndoneHistoricalFrame.tsx',
+      mode: 'edit'
+    })
+    seedFilesInWorktreeA([undoneFile])
+    useAppStore.setState({
+      editorDrafts: {},
+      frameEditorDraftsByFileId: {
+        [undoneFile.id]: {
+          draft: { dirtyDraftContent: 'historical frame draft' },
+          locallyEdited: true
+        }
+      }
+    })
+
+    const reply = await closeWorkspaceFile({
+      kind: 'close-file',
+      requestId: 'req-7e',
+      worktreeId: WORKTREE_A,
+      relativePath: 'src/UndoneHistoricalFrame.tsx'
+    })
+
+    expect(reply).toEqual({ requestId: 'req-7e', ok: true, closed: true })
+    expect(useAppStore.getState().openFiles).toEqual([])
+  })
+
+  it('preserves a late desktop edit made while closeTabs is in flight, restores via openEditorTab, and returns unsaved_changes', async () => {
+    const lateFile = makeOpenFile({
+      id: '/work/a/src/LateEdit.tsx',
+      relativePath: 'src/LateEdit.tsx',
+      mode: 'edit'
+    })
+    seedFilesInWorktreeA([lateFile])
+    const tabId = `tab:${lateFile.id}`
+
+    let releaseClose!: () => void
+    const closeGate = new Promise<void>((resolve) => {
+      releaseClose = resolve
+    })
+    const commands: { type?: string; fileId?: string; tabIds?: string[] }[] = []
+    vi.stubGlobal('window', {
+      api: {
+        runtime: {
+          call: async (req: {
+            method?: string
+            params?: { command?: { type?: string; fileId?: string; tabIds?: string[] } }
+          }) => {
+            if (req.method === 'layout.apply' && req.params?.command) {
+              commands.push(req.params.command)
+              if (req.params.command.type === 'closeTabs') {
+                await closeGate
+                useAppStore.setState({
+                  unifiedTabsByWorktree: { [WORKTREE_A]: [] }
+                })
+                return {
+                  ok: true,
+                  result: { ok: true, frameSeq: 0, result: { closed: [tabId] } }
+                }
+              }
+              if (req.params.command.type === 'openEditorTab') {
+                return {
+                  ok: true,
+                  result: { ok: true, frameSeq: 0, result: { tabId: 'restored-tab' } }
+                }
+              }
+            }
+            return {
+              ok: true,
+              result: { ok: false, code: 'workspace_not_found', frameSeq: 0 }
+            }
+          }
+        }
+      }
+    })
+
+    const pendingReply = closeWorkspaceFile({
+      kind: 'close-file',
+      requestId: 'req-late-edit',
+      worktreeId: WORKTREE_A,
+      relativePath: 'src/LateEdit.tsx'
+    })
+
+    await Promise.resolve()
+    useAppStore.getState().setEditorDraft(lateFile.id, 'typed while close was in flight')
+    releaseClose()
+
+    await expect(pendingReply).resolves.toMatchObject({
+      requestId: 'req-late-edit',
+      ok: false,
+      code: 'unsaved_changes'
+    })
+    expect(useAppStore.getState().editorDrafts[lateFile.id]).toBe('typed while close was in flight')
+    expect(useAppStore.getState().openFiles.some((f) => f.id === lateFile.id)).toBe(true)
+    expect(commands.some((cmd) => cmd.type === 'openEditorTab' && cmd.fileId === lateFile.id)).toBe(
+      true
+    )
+  })
+
   it('closes a clean file whose frameEditorDraftsByFileId baseline has draft: null and locallyEdited: false', async () => {
     const cleanFile = makeOpenFile({
       id: '/work/a/src/CleanBaseline.tsx',
