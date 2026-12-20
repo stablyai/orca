@@ -1,10 +1,11 @@
+import { resolveWindowsShellLaunchArgs } from '../../providers/shell-launch/windows/shell-args'
 import { addOrcaWslInteropEnv } from '../../pty/shell-startup/wsl-orca-env'
 import * as headless from './agy-headless-launch'
 import { pinAgyWorkerPath } from './agy-worker-path'
 import { buildAgentResumeStartupPlan } from '../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import { resolveAcpLaunchInvocation } from '../../acp/launch/acp-structured-launch-resolution'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../antigravity-acp-launch-spec'
-import * as routing from './agy-profile-launch'
+import * as routing from '../../../shared/shell/launch/agents/agy-shell-function'
 import * as paths from '../../orca-profiles/profile-storage-paths'
 import { runProcess } from '@orca/process-host'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -47,6 +48,13 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks()
   await rm(data, { recursive: true, force: true })
+})
+
+it('keeps a fresh Windows PowerShell 5.1 terminal within the CreateProcessW limit', () => {
+  const shell = String.raw`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`
+  const cwd = String.raw`C:\Users\runneradmin\AppData\Local\Temp\orca-serve-switch-123456\userData\home\orca\workspaces\repo\arapaima`
+  const { shellArgs } = resolveWindowsShellLaunchArgs(shell, cwd, cwd)
+  expect([shell, ...shellArgs].join(' ').length + 1).toBeLessThanOrEqual(32_767)
 })
 
 it.skipIf(process.platform === 'win32')(

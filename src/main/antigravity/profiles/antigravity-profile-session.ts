@@ -1,9 +1,6 @@
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { antigravityHostAccountHome } from '../antigravity-host-acp'
-import {
-  agyProfileRoutingEnabled,
-  selectedAgyProfile,
-  rejectAgyDirectoryOverrides
-} from './agy-profile-launch'
+import { selectedAgyProfile, rejectAgyDirectoryOverrides } from './agy-profile-launch'
 import { AcpListingRefused } from '../../acp/discovery/acp-listing-refused'
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'

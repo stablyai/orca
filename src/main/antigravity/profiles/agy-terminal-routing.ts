@@ -2,14 +2,17 @@ import type { SleepingAgentLaunchConfig } from '../../../shared/agent-session/li
 import { requireAntigravityProfile } from './antigravity-profile-paths'
 import { homedir } from 'node:os'
 import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-command-setup-prefix'
-import { stripAgyHostEnvironment } from '../../../shared/shell/launch/agents/agy-shell-function'
+import {
+  agyProfileRoutingEnabled,
+  stripAgyHostEnvironment
+} from '../../../shared/shell/launch/agents/agy-shell-function'
 import { startupProgramTokenIndex } from '../../../shared/agent-launch/startup/powershell-call-operator'
 import {
   tokenizeStartupCommand,
   type AgentStartupShell
 } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import { agyProfileRoutingEnabled, selectedAgyProfile } from './agy-profile-launch'
+import { selectedAgyProfile } from './agy-profile-launch'
 import { appAgyLauncher } from './agy-headless-launch'
 import { usableAgyLauncher } from './agy-worker-path'
 

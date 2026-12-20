@@ -1,3 +1,8 @@
+// Selection and the legacy credential writers must cut over together.
+export function agyProfileRoutingEnabled(): boolean {
+  return false
+}
+
 export const POSIX_AGY_FUNCTION = `if { [ -n "\${ORCA_AGY_LAUNCHER:-}" ] || [ -n "\${ORCA_AGY_UNAVAILABLE:-}" ]; } && ! typeset -f agy >/dev/null 2>&1 && ! alias agy >/dev/null 2>&1; then
   function agy {
     if [ -z "\${ORCA_AGY_LAUNCHER:-}" ]; then

@@ -16,11 +16,6 @@ import {
   requireAntigravityProfile
 } from './antigravity-profile-paths'
 
-// Selection and the legacy credential writers must cut over together.
-export function agyProfileRoutingEnabled(): boolean {
-  return false
-}
-
 export async function selectedAgyProfile(data: string, userHome = homedir()) {
   const selection = await readAntigravityHostPointer(data, { userHome })
   if (selection.kind === 'invalid') {

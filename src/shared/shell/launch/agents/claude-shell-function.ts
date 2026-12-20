@@ -1,4 +1,5 @@
 import {
+  agyProfileRoutingEnabled,
   POSIX_AGY_FUNCTION,
   FISH_AGY_FUNCTION,
   POWERSHELL_AGY_FUNCTION
@@ -198,5 +199,5 @@ function Global:claude {
 }
 }
 Remove-Variable orcaClaudeCommand -ErrorAction SilentlyContinue
-${POWERSHELL_AGY_FUNCTION}`
+${agyProfileRoutingEnabled() ? POWERSHELL_AGY_FUNCTION : ''}`
 }
