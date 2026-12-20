@@ -35,11 +35,19 @@ const events: Pick<EventStore, 'append'> = {
   }
 }
 
+const blockedQueries = async (db: Database): Promise<number> => {
+  const rows = await db.query(
+    `SELECT 1 FROM pg_stat_activity
+     WHERE datname = current_database() AND wait_event_type = 'Lock'`
+  )
+  return rows.length
+}
+
 describe.skipIf(!process.env[TEST_DSN_ENV])('claims', () => {
   let temp: TemporaryDatabase
   let time: number
-  const service = (db: Database) => {
-    const partial = { db, events, clock: { now: () => new Date(time) } }
+  const service = (db: Database, store = events) => {
+    const partial = { db, events: store, clock: { now: () => new Date(time) } }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: claims reads only these three
     return createClaimService(partial as unknown as EngineContext)
   }
@@ -70,6 +78,27 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims', () => {
     ])
     expect(results.filter(Boolean)).toHaveLength(1)
     expect(results.find(Boolean)?.claimNumber).toBe(1)
+  })
+
+  it('releases while another machine is claiming the ticket, without a deadlock', async () => {
+    const claimer = service(temp.connect())
+    let next: ReturnType<typeof claimer.claim> | undefined
+    // Holds the release mid-transaction until the other claim is waiting on its locks.
+    const releaser = service(temp.db, {
+      append: async (tx, event) => {
+        if (event.type === 'claim.released') {
+          next = claimer.claim(machine('b'), 't', 'b')
+          next.catch(() => {})
+          await expect.poll(() => blockedQueries(temp.db)).toBe(1)
+        }
+        return events.append(tx, event)
+      }
+    })
+    const held = await releaser.claim(machine('a'), 't', 'a')
+
+    await releaser.release(machine('a'), held!)
+
+    expect((await next)?.claimNumber).toBe(2)
   })
 
   it('refuses an expired or superseded claim for writes and pushes', async () => {

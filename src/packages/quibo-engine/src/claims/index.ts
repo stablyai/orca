@@ -183,6 +183,8 @@ export function createClaimService(
 
     release: (actor, ref) =>
       context.db.transaction(async (tx) => {
+        // Ticket before claim, as claim() locks them: the event's foreign key needs the ticket.
+        await tx.query('SELECT 1 FROM tickets WHERE id = $1 FOR KEY SHARE', [ref.ticketId])
         const held = await find(tx, actor, ref)
         // Recovery, as the engine, clears expired claims.
         const live = held !== null && (await isLive(tx, held))
