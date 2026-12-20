@@ -30,11 +30,7 @@ import {
   trySyncScopedOwnSkillCopies,
   type CoalescedLinkRequest
 } from './bot-own-skills-scoped-sync'
-import {
-  isBotHomeOwnSkillsSyncSuspended,
-  normalizeBotHomeSuspendKey,
-  registerBotOwnSkillsSuspendListener
-} from './bot-own-skills-suspend'
+import { resolveBotHomeForSkills } from './bot-own-skills-suspend'
 import { type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
 
 export type LinkBotOwnSkillsOptions = {
@@ -185,18 +181,8 @@ export async function linkBotOwnSkills(
   options: LinkBotOwnSkillsOptions = {}
 ): Promise<void> {
   const platform = options.platform ?? process.platform
-  if (isBotHomeOwnSkillsSyncSuspended(home, platform)) {
-    return
-  }
-  // Before the link queue takes over, deletion can cancel this pass without waiting for disk.
-  const cancelled = Promise.withResolvers<null>()
-  const unregister = registerBotOwnSkillsSuspendListener((_botId, keys) => {
-    if (keys.includes(normalizeBotHomeSuspendKey(home, platform))) {
-      cancelled.resolve(null)
-    }
-  })
-  const realHome = await Promise.race([realpath(home), cancelled.promise]).finally(unregister)
-  if (!realHome || isBotHomeOwnSkillsSyncSuspended(realHome, platform)) {
+  const realHome = await resolveBotHomeForSkills(home, platform)
+  if (!realHome) {
     return
   }
   const lockKey = `${platform}:${platform === 'win32' ? realHome.toLowerCase() : realHome}`
