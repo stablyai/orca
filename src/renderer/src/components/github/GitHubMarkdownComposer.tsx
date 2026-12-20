@@ -39,6 +39,7 @@ import {
   getRichMarkdownSpellcheckAttribute,
   useRichMarkdownSpellcheckAttribute
 } from '@/components/editor/rich-markdown/instance/rich-markdown-spellcheck'
+import { useRichMarkdownTypingShortcuts } from '@/components/editor/rich-markdown/instance/rich-markdown-typing-shortcuts'
 import { createGitHubComposerLinkEventHandlers } from './github-markdown-composer-link-events'
 import { useGitHubImagePaste } from './use-github-image-paste'
 import { getMarkdownRichModeUnsupportedReason } from '@/components/editor/markdown/render-mode/markdown-rich-mode'
@@ -278,6 +279,7 @@ function GitHubRichMarkdownComposer({
     cancelHoverBubbleRef.current = cancelHoverBubble
   }, [cancelHoverBubble])
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
+  useRichMarkdownTypingShortcuts(editor)
 
   useEffect(() => {
     if (!editor) {

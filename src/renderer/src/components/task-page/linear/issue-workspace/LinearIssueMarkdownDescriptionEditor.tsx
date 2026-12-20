@@ -25,6 +25,7 @@ import {
   getRichMarkdownSpellcheckAttribute,
   useRichMarkdownSpellcheckAttribute
 } from '@/components/editor/rich-markdown/instance/rich-markdown-spellcheck'
+import { useRichMarkdownTypingShortcuts } from '@/components/editor/rich-markdown/instance/rich-markdown-typing-shortcuts'
 import { recomputeOn } from '@/lib/recompute-on'
 
 type LinearIssueMarkdownDescriptionEditorProps = {
@@ -153,6 +154,7 @@ export function LinearIssueMarkdownDescriptionEditor({
     [codec, language]
   )
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
+  useRichMarkdownTypingShortcuts(editor)
 
   useEffect(() => {
     if (editor) {
