@@ -68,7 +68,7 @@ const envSchema = z.object({
   [ENV_KEYS.centralDsn]: z.string().optional(),
   [ENV_KEYS.host]: z.string().min(1).default('127.0.0.1'),
   [ENV_KEYS.port]: z.coerce.number().int().min(0).max(65535).default(DEFAULT_PORT),
-  [ENV_KEYS.runner]: z.enum(['fake', 'orca']).default('orca'),
+  [ENV_KEYS.runner]: z.enum(['fake', 'orca', 'herdr']).default('orca'),
   [ENV_KEYS.secretNames]: z.string().optional(),
   [ENV_KEYS.options]: z.string().default('{}')
 })
@@ -94,6 +94,11 @@ export function engineConfigFromEnv(
   const runner = parsed.data[ENV_KEYS.runner]
   if (runner === 'orca') {
     options.orcaRunner ??= { stateDir: defaultOrcaStateDir }
+  }
+  if (runner === 'herdr') {
+    options.herdrRunner ??= {
+      stateDir: path.join(path.dirname(defaultOrcaStateDir), 'herdr-runner')
+    }
   }
   const secretNames = (parsed.data[ENV_KEYS.secretNames] ?? '')
     .split(',')

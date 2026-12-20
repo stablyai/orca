@@ -39,7 +39,7 @@ It prints `Engine listening on http://127.0.0.1:7741`. Leave it running and use 
 | `QUIBO_ENGINE_DSN`           | required        | Database URL                                                          |
 | `QUIBO_ENGINE_CENTRAL_DSN`   | off             | Shared database, see [central database](#4-central-database-optional) |
 | `QUIBO_ENGINE_HOST`, `_PORT` | 127.0.0.1, 7741 | Listen address (loopback or Tailscale only)                           |
-| `QUIBO_ENGINE_RUNNER`        | `orca`          | `orca` or `fake` (for trying things out)                              |
+| `QUIBO_ENGINE_RUNNER`        | `orca`          | `orca`, `herdr` or `fake` (for trying things out)                     |
 
 ### Or run it as a service
 

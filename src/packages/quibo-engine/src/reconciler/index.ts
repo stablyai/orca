@@ -46,7 +46,9 @@ export function createReconciler(
   const options = reconcilerSchema.parse(context.config.options.reconciler ?? {})
   const remote = z
     .object({ remote: z.string().optional() })
-    .safeParse(context.config.options.orcaRunner).data?.remote
+    .safeParse(
+      context.config.options[context.config.runner === 'herdr' ? 'herdrRunner' : 'orcaRunner']
+    ).data?.remote
   const pullRequests = hooks.pullRequests ?? createGhPullRequestLookup(undefined, remote)
 
   const engineActor = (): Actor => ({

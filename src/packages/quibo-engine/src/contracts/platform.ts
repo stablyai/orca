@@ -6,7 +6,7 @@ export type EngineConfig = {
   /** 127.0.0.1 or this machine's Tailscale address. */
   host: string
   port: number
-  runner: 'fake' | 'orca'
+  runner: 'fake' | 'orca' | 'herdr'
   /** Module-specific settings, validated by the module that reads them. */
   options: Record<string, unknown>
 }

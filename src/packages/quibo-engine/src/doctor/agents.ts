@@ -86,7 +86,7 @@ const fakeDoctor: DoctorAgent = {
 }
 
 export function createDoctorAgent(context: EngineContext): DoctorAgent {
-  return context.config.runner === 'orca'
+  return context.config.runner !== 'fake'
     ? createClaudeDoctor(doctorOptions.parse(context.config.options.doctor ?? {}))
     : fakeDoctor
 }
