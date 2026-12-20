@@ -18,9 +18,8 @@ import * as auth from './antigravity-profile-login'
 import { profileCredential } from './antigravity-profile-credential'
 import * as paths from './antigravity-profile-paths'
 
-import * as index from './agy-profile-index'
-const { profileIndex, row, metadata, selectedRow, limit } = index
-type ProfileAccounts = index.ProfileAccounts
+import { profileIndex, row, metadata, selectedRow, limit } from './agy-profile-index'
+type ProfileAccounts = ReturnType<typeof metadata.parse>
 export { type ProfileAccounts, selectedRow } from './agy-profile-index'
 export class ProfileWriteError extends Error {}
 const URL = 'https://openidconnect.googleapis.com/v1/userinfo'
@@ -201,11 +200,10 @@ export function profileAccounts(data = getProfileUserDataPath()) {
     tx(async (state) => {
       const current = selectedRow(state)
       const valid = current?.id === id && !current.needsReauth && current.updatedAt <= at
-      if (!valid || (current.signedOutAt ?? -1) >= at) {
-        return state
-      }
-      const accounts = state.accounts.map((a) => (a === current ? { ...a, signedOutAt: at } : a))
-      return metadata.parse({ ...state, accounts })
+      const update = valid && (current.signedOutAt ?? -1) < at
+      const reject = (a: (typeof state.accounts)[number]) =>
+        a === current ? { ...a, signedOutAt: at } : a
+      return update ? metadata.parse({ ...state, accounts: state.accounts.map(reject) }) : state
     }, true)
   const rebuildPointer = () => repairs.run(file, () => tx(async (state) => state))
   return { read, login, edit, select, rejectLogin, rebuildPointer }

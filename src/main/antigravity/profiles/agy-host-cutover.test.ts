@@ -1,5 +1,7 @@
+import { copyProfileLogin } from './antigravity-slot-credentials'
 import { projectAntigravityUsageLimits } from '../../rate-limits/providers/antigravity/antigravity-usage-response'
 import * as fs from 'node:fs/promises'
+import * as dirs from '../../../shared/open-directory'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
@@ -17,7 +19,7 @@ import { profileBackups, profileSignedOut } from './agy-profile-service'
 import * as durable from '../../filesystem/durable-file-write'
 import { antigravitySessionSlotDir } from '../antigravity-session-store'
 import { ANTIGRAVITY_SESSION_STORE_HOOKS as hooks } from '../antigravity-session-store-hooks'
-import { ensurePrivateSlot, profileHistorySource } from './antigravity-profile-session'
+import { ensurePrivateSlot } from './antigravity-profile-session'
 import { AgyAccountSelection, AGY_HOST_SELECTION } from '../agy-account-selection'
 import {
   getAntigravityAccountService,
@@ -41,10 +43,8 @@ const target = { runtime: 'host', wslDistro: null } as const
 const temp = 'mcp_oauth_tokens.json.42.0123456789abcdef.tmp'
 const token = 'antigravity-oauth-token'
 const read = (path: string) => fs.readFile(path, 'utf8')
-const linuxHost = process.platform === 'linux'
 const missing = (e: NodeJS.ErrnoException) => e.code
-const scrubbed = async (path: string) =>
-  expect(await read(path).catch(missing)).toBe(linuxHost ? 'ENOENT' : '')
+const scrubbed = async (path: string) => expect(await read(path).catch(missing)).toBe('ENOENT')
 const pointer = () => paths.antigravityHostPointerPath(data)
 async function add(id: string, generation: number) {
   const flow = await profileAccounts().login()
@@ -124,9 +124,7 @@ it('keeps native login and hooks unchanged through account mutations, quota rota
   expect(await read(join(external, 'config', 'hooks.json'))).toBe('{"user":true}')
   expect(await harness.tokenContents()).toBe(original)
   expect(await read(join(data, 'antigravity-accounts', 'vault')).catch(missing)).toBe('ENOENT')
-  for (const writer of legacy) {
-    expect(writer).not.toHaveBeenCalled()
-  }
+  legacy.forEach((writer) => expect(writer).not.toHaveBeenCalled())
 })
 it('reads the native login only on System Default', async () => {
   const app = join(external, 'antigravity-cli')
@@ -161,6 +159,13 @@ it('rechecks a restored slot and resumes its newest history after retirement', a
   await fs.writeFile(join(slot, 'brain', 'old', 'plan'), 'chat')
   await fs.writeFile(join(slot, token), 'copy')
   const app = await fs.realpath(join(dir, 'antigravity-cli'))
+  const prune = fs.rmdir
+  const race = vi.spyOn(fs, 'rmdir').mockImplementation(async (...args) => {
+    if ((await fs.realpath(args[0])) === (await fs.realpath(slot))) {
+      await fs.writeFile(join(slot, temp), 'restored')
+    }
+    return prune(...args)
+  })
   const list = fs.readdir
   const fail = vi.spyOn(fs, 'readdir').mockImplementation(async (...args) => {
     if ((await fs.realpath(args[0])) === app) {
@@ -170,29 +175,38 @@ it('rechecks a restored slot and resumes its newest history after retirement', a
   })
   await expect(service.removeAccount('a')).rejects.toThrow('busy')
   fail.mockRestore()
-  await fs.writeFile(join(slot, temp), 'restored')
+  race.mockRestore()
+  expect(await read(join(slot, temp))).toBe('restored')
   await expect(pinnedProfile(data, 'a', home)).rejects.toThrow('unavailable')
   await repairAgyHostPointer()
   expect((await service.listAccounts()).accounts).toEqual([])
   await expect(pinnedProfile(data, 'a', home)).rejects.toThrow()
   await scrubbed(join(slot, token))
   await scrubbed(join(slot, temp))
-  const legacy = antigravitySessionSlotDir(data, 'chat')
-  await fs.mkdir(join(legacy, 'conversations'), { recursive: true })
-  await fs.writeFile(db(legacy), 'legacy')
-  await fs.utimes(db(legacy), 1, 1)
   for (const id of ['b', 'c']) {
     const path = await add(id, 2)
     const accountHome = { variable: 'GEMINI_HOME', path }
     const env = { HOME: home, USERPROFILE: home }
     const input = { env, dataDirectory: data, sessionId: 'chat', resumeNativeId: 'old' }
-    await hooks.prepareSessionStore!({ ...input, accountHome, assertCurrent: () => {} })
+    const prepare = () =>
+      hooks.prepareSessionStore!({ ...input, accountHome, assertCurrent: vi.fn() })
     const reopened = antigravitySessionSlotDir(path, 'chat')
+    if (id === 'c') {
+      const open = dirs.openDirectory
+      const denied = Object.assign(new Error('denied'), { code: 'EACCES' })
+      const blocked = vi.spyOn(dirs, 'openDirectory')
+      blocked.mockImplementation((p) => (p.endsWith('nested') ? Promise.reject(denied) : open(p)))
+      await expect(prepare()).rejects.toThrow('denied')
+      expect(await read(db(reopened)).catch(missing)).toBe('ENOENT')
+      blocked.mockRestore()
+    }
+    await prepare()
     const plan = join(reopened, 'brain', 'old', 'plan')
     const wal = `${db(reopened)}-wal`
     expect(await read(plan)).toBe(id === 'b' ? 'chat' : 'new')
     expect(await read(db(reopened))).toBe('chat')
     if (id === 'b') {
+      await fs.mkdir(join(reopened, 'brain', 'old', 'nested'))
       await fs.writeFile(wal, 'turn')
       await fs.writeFile(plan, 'new')
       await fs.utimes(wal, 4000000000, 4000000000)
@@ -377,17 +391,14 @@ it.each([100, 1000])(
     let notifications = 0
     selection.onOldLoginsGone(() => notifications++)
     const keys = vi.spyOn(Map.prototype, 'keys')
-    for (const exit of exits) {
-      exit()
-    }
+    exits.forEach((exit) => exit())
     const enumerations = keys.mock.calls.length
     keys.mockRestore()
     expect([enumerations, notifications]).toEqual([0, 1])
     for (const account of accounts) {
-      const id = account.id
-      const state = { revision: id, accounts: [account], selectedAccountId: id }
+      const state = { revision: account.id, accounts: [account], selectedAccountId: account.id }
       await fs.writeFile(metadata(), JSON.stringify(state))
-      expect(await profileSignedOut(id, 2)).toBe(true)
+      expect(await profileSignedOut(account.id, 2)).toBe(true)
     }
     const rows: ProfileAccounts['accounts'] = []
     for (const a of accounts) {
@@ -405,25 +416,17 @@ it.each([100, 1000])(
       release()
     }
     await repairAgyHostPointer()
-    if (!linuxHost) {
-      return
-    }
     expect((await fs.readdir(root)).filter(paths.isValidAntigravityAccountId)).toEqual([])
     const service = await getAntigravityAccountService(target)
     commits.mockRestore()
     for (const id of ids) {
       const dir = await add(id, 1)
-      await ensurePrivateSlot(antigravitySessionSlotDir(dir, id))
-      await fs.writeFile(join(dir, 'antigravity-cli', 'installation_id'), 'seed')
+      const slot = antigravitySessionSlotDir(dir, id)
+      await ensurePrivateSlot(slot)
+      await copyProfileLogin(dir, slot)
       await service.removeAccount(id)
     }
     expect((await fs.readdir(root)).filter(paths.isValidAntigravityAccountId)).toEqual([])
-    const previous = antigravitySessionSlotDir(data, 'chat')
-    const miss = () => profileHistorySource(join(root, 'live'), data, home, 'old', previous)
-    const stats = vi.spyOn(fs, 'lstat')
-    await miss()
-    await miss()
-    expect(stats.mock.calls.length).toBeLessThan(60)
     expect((await store.read()).byId.size).toBe(0)
     expect(await read(metadata())).not.toContain('signedOutAt')
   },

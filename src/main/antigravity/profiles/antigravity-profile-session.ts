@@ -1,15 +1,10 @@
 import { privateEntry } from '../antigravity-private-file'
-import { profileIndex } from './agy-profile-index'
-import { antigravitySessionSlotsRoot } from '../agy-stranded-login'
+import { retiredSlots, skipAbsent } from './agy-profile-retirement'
 import { isNativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { AGY_HOST_SELECTION } from '../agy-account-selection'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { antigravityHostAccountHome } from '../antigravity-host-acp'
-import {
-  pinnedProfile,
-  selectedAgyProfile,
-  rejectAgyDirectoryOverrides
-} from './agy-profile-launch'
+import * as launch from './agy-profile-launch'
 import { AcpListingRefused } from '../../acp/discovery/acp-listing-refused'
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -34,6 +29,7 @@ import * as slots from '../antigravity-session-slot-lookup'
 import { profileCredential } from './antigravity-profile-credential'
 import * as profiles from './antigravity-profile-paths'
 
+const { selectedAgyProfile, rejectAgyDirectoryOverrides, pinnedProfile } = launch
 export async function agySessionHome(
   data: string,
   userHome: string
@@ -117,12 +113,9 @@ export async function profileHistorySource(
       }
       await walk(`${db}-wal`, true)
       const brain = join(source, 'brain')
-      if ((await privateEntry(brain))?.isDirectory()) {
-        await walk(join(brain, id))
-      }
+      await ((await privateEntry(brain))?.isDirectory() && walk(join(brain, id)))
       if (time > newest || (time === newest && source < best)) {
-        newest = time
-        best = source
+        ;[newest, best] = [time, source]
       }
     }
     return null
@@ -143,33 +136,20 @@ export async function profileHistorySource(
     slots.findInAntigravitySlots(root, consider, { userHome: user, assertCurrent })
   const hit = (await find(profile)) ?? (await find(data))
   const chat = basename(previousSlot)
-  if (!managed || !isNativeChatScratchFolderName(chat)) {
-    return hit ?? best
-  }
-  const { root, load } = profileIndex(data)
-  const live = await load()
-  if (live) {
-    for await (const entry of await openDirectory(root)) {
-      assertCurrent?.()
-      const { name } = entry
-      const saved = live.byId.has(name)
-      if (!entry.isDirectory() || saved || !profiles.isValidAntigravityAccountId(name)) {
-        continue
+  const scan = managed && isNativeChatScratchFolderName(chat)
+  for (const parent of scan ? await retiredSlots(data, chat, assertCurrent) : []) {
+    assertCurrent?.()
+    const slot = join(parent, chat)
+    try {
+      for (const dir of [dirname(parent), parent, slot, join(slot, 'conversations')]) {
+        await profiles.privateDirectory(dir, false)
       }
-      const retired = join(root, name)
-      const parent = antigravitySessionSlotsRoot(retired)
-      const slot = join(parent, chat)
-      try {
-        for (const dir of [retired, parent, slot, join(slot, 'conversations')]) {
-          await profiles.privateDirectory(dir, false)
-        }
-        await consider(slot)
-      } catch {
-        assertCurrent?.()
-      }
+      await consider(slot)
+    } catch (error) {
+      skipAbsent(error)
     }
   }
-  return best
+  return hit ?? best
 }
 
 export function profileAcpSpec(

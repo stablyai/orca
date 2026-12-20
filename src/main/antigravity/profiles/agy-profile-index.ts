@@ -30,17 +30,14 @@ export const metadata = lazyZodSchema(() =>
       selectedAccountId: z.string().min(1).nullable()
     })
     .transform((s) => ({ ...s, byId: new Map(s.accounts.map((a) => [a.id, a])) }))
-    .refine(
-      ({ accounts, byId, selectedAccountId: id }) =>
-        byId.size === accounts.length && (id === null || byId.has(id))
-    )
+    .refine((s) => s.byId.size === s.accounts.length)
+    .refine((s) => s.selectedAccountId === null || s.byId.has(s.selectedAccountId))
 )
 export type ProfileAccounts = z.infer<typeof metadata>
 export const selectedRow = (s: ProfileAccounts) => s.byId.get(s.selectedAccountId ?? '')
 const cache = generationCache<ProfileAccounts>()
 const launches = new InFlightPromiseDedupe<string | null>(0)
 export const limit = 4 * 1024 * 1024
-
 export function profileIndex(data: string) {
   const [root, ptr] = [paths.antigravityProfilesRoot(data), paths.antigravityHostPointerPath(data)]
   const [file, lock] = [join(root, '.accounts.json'), join(root, '.locks', 'accounts')]
@@ -73,7 +70,8 @@ export function profileIndex(data: string) {
     assert(await matches(), 'Incorrect host pointer.')
     sel.note(state)
   }
-  async function locked<T>(run: () => Promise<T>) {
+  async function launch(userHome: string) {
+    await paths.profileContext(data, userHome)
     await paths.privateDirectory(root, true)
     await paths.profileDirectoryIdentity(root)
     const dir = join(root, '.locks')
@@ -81,26 +79,19 @@ export function profileIndex(data: string) {
     const keys = () => Promise.all([root, dir].map(paths.profileDirectoryIdentity))
     const expected = await keys()
     const checkParent = async () => assert.deepEqual(await keys(), expected)
-    return withFileTransactionLock(lock, run, { checkParent })
-  }
-  return { root, ptr, file, lock, load, locked, publish, writePtr }
-}
-
-// The standalone launcher cannot open or upgrade the desktop's encrypted vault.
-export function launchSelection(data: string, userHome: string) {
-  const { file, locked, load, publish, ptr } = profileIndex(data)
-  return launches.run(file, async () => {
-    await paths.profileContext(data, userHome)
-    return locked(async () => {
+    const readSelection = async () => {
       const state = await load()
       if (state) {
-        await publish(state)
-        return state.selectedAccountId
+        return (await publish(state), state.selectedAccountId)
       }
       const vault = join(data, 'antigravity-accounts', 'vault')
       const prior = (await privateEntry(ptr)) ?? (await privateEntry(vault))
       assert(!prior, 'Account recovery required.')
       return null
-    })
-  })
+    }
+    return withFileTransactionLock(lock, readSelection, { checkParent })
+  }
+  return { root, ptr, file, lock, load, launch, publish, writePtr }
 }
+export const launchSelection = (data: string, home: string) =>
+  launches.run(data, () => profileIndex(data).launch(home))

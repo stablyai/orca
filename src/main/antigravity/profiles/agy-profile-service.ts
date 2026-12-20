@@ -28,10 +28,8 @@ class ProfileService extends host.AntigravityAccountService {
     readonly home: string,
     private readonly system: host.AntigravityCredentialBackend
   ) {
-    super(
-      { read: unsupported, write: unsupported },
-      { ...system, write: unsupported, automaticSelection: async () => true }
-    )
+    const disabled = { read: unsupported, write: unsupported }
+    super(disabled, { ...system, write: unsupported, automaticSelection: async () => true })
   }
   override listAccounts = async () => viewState(await readState())
   override readonly readCurrentAccount = async () => {
@@ -60,11 +58,10 @@ class ProfileService extends host.AntigravityAccountService {
     const displayName = normalizeManagedAccountDisplayName(name)
     await store().edit((state) => {
       const row = saved(state, accountId)
-      if ((row.displayName ?? null) !== displayName) {
-        const next = { ...row, displayName: displayName ?? undefined }
-        return { accounts: state.accounts.map((a) => (a === row ? next : a)) }
-      }
-      return undefined
+      const next = { ...row, displayName: displayName ?? undefined }
+      const rename = (a: Row) => (a === row ? next : a)
+      const same = (row.displayName ?? null) === displayName
+      return same ? undefined : { accounts: state.accounts.map(rename) }
     })
     return { accountId, displayName }
   }
@@ -86,42 +83,35 @@ export const sourceHome = (id: string) => ({
   variable: 'GEMINI_HOME',
   path: paths.antigravityProfileDir(getProfileUserDataPath(), id)
 })
-const personal = (row: profiles.ProfileAccounts['accounts'][number]) =>
+type Row = profiles.ProfileAccounts['accounts'][number]
+const unavailable = (row: Row) =>
+  (row.signedOutAt ?? -1) >= row.updatedAt ||
+  profileChallenged(sourceHome(row.id).path, row.updatedAt)
+const personal = (row: Row) =>
   !row.needsReauth && ['consumer', 'oauth-personal', ''].includes(row.authMethod)
-export async function profileBackups(
-  paused: ReadonlySet<string>,
-  now: number,
-  shouldContinue = () => true
-) {
+export async function profileBackups(paused: ReadonlySet<string>, now: number, ok = () => true) {
   const state = await readState()
   const source = profiles.selectedRow(state)
   const accounts: Parameters<typeof quota.readAgySwitchBackups>[0]['accounts'] = []
   const read = (id: string) => profiles.readManagedLogin(state, id).catch(() => null)
-  const verified = source && personal(source) && shouldContinue() && (await read(source.id))
+  const verified = source && personal(source) && ok() && (await read(source.id))
   if (!source || !verified) {
     return
   }
   const logins = new Map([[source.id, verified.login]])
   for (const row of state.accounts) {
-    if (!shouldContinue()) {
+    if (!ok()) {
       return
     }
     const rateLimits = profileReading(row)
     const target = { runtime: 'host' as const, wslDistro: null }
-    accounts.push({
-      ...row,
-      credentials: row.id,
-      usage: rateLimits ? [{ target, rateLimits, source: 'verified-profile' }] : undefined
-    })
-    if (
-      row === source ||
-      !personal(row) ||
-      paused.has(row.id) ||
-      (source.subject && source.subject === row.subject) ||
-      (source.grant && source.grant === row.grant) ||
-      (row.signedOutAt ?? -1) >= row.updatedAt ||
-      profileChallenged(sourceHome(row.id).path, row.updatedAt)
-    ) {
+    const sourceType = 'verified-profile' as const
+    const usage = rateLimits ? [{ target, rateLimits, source: sourceType }] : undefined
+    accounts.push({ ...row, credentials: row.id, usage })
+    const skip = row === source || !personal(row) || paused.has(row.id)
+    const sameUser = source.subject && source.subject === row.subject
+    const sameGrant = source.grant && source.grant === row.grant
+    if (skip || sameUser || sameGrant || unavailable(row)) {
       continue
     }
     const cred = await read(row.id)
@@ -132,7 +122,7 @@ export async function profileBackups(
   const parse = (id: string) => logins.get(id) ?? assert.fail()
   const vault = { accounts, selectedAccountId: source.id }
   const scan = () => quota.readAgySwitchBackups(vault, parse, paused, now)
-  const snapshot = shouldContinue() ? scan() : undefined
+  const snapshot = ok() ? scan() : undefined
   return snapshot && { ...snapshot, profileRevision: state.revision, home: sourceHome(source.id) }
 }
 export const unpublished = (error: unknown) =>
@@ -153,8 +143,7 @@ export function selectAfterLimit(group: Group, now: () => number, revision?: str
       const row = saved(current, accountId)
       const blocked = () =>
         quota.agyReadingVetoesGroup(profileReading(row), group, now(), STALE_THRESHOLD_MS) ||
-        (row.signedOutAt ?? -1) >= row.updatedAt ||
-        profileChallenged(sourceHome(accountId).path, row.updatedAt)
+        unavailable(row)
       const commit = !blocked() && (await guard.prepare())
       if (!commit || blocked()) {
         throw new selection.AntigravitySelectionSuperseded()
