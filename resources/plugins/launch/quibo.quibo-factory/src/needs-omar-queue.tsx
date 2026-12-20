@@ -30,7 +30,7 @@ export function NeedsOmarQueue(props: {
       ) : null}
       {queue.items.map((item) => (
         <Stack key={item.key} gap="xs">
-          <Row justify="between">
+          <Row justify="between" wrap gap="xs">
             <Row gap="xs">
               <Badge tone={REASONS[item.reason].tone}>{REASONS[item.reason].label}</Badge>
               <Text weight="medium">{item.title}</Text>
