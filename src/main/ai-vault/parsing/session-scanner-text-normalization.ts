@@ -1,7 +1,9 @@
+import { flattenRetainedSlice } from '../../../shared/text/flatten-retained-slice'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 
+const SINGLE_SPACED_TEXT = /^[^\s<]+(?: [^\s<]+)*$/
 const SESSION_TITLE_TEXT_LIMIT = 96
 const SESSION_PREVIEW_TEXT_LIMIT = 220
 const ELLIPSIS = '...'
@@ -89,7 +91,7 @@ function normalizeContentText(
 
 function normalizeStringText(value: string, limit: number, dropHiddenBlocks = true): TextBuilder {
   const builder = createTextBuilder(limit)
-  appendNormalizedString(builder, value, undefined, dropHiddenBlocks)
+  appendNormalizedString(builder, value, dropHiddenBlocks)
   return builder
 }
 
@@ -137,19 +139,30 @@ function appendInterPartSpace(builder: TextBuilder): void {
 function appendNormalizedString(
   builder: TextBuilder,
   value: string,
-  maxScanLength?: number,
   dropHiddenBlocks = true
 ): void {
-  const scanEnd = maxScanLength == null ? value.length : Math.min(value.length, maxScanLength)
+  if (
+    !builder.text &&
+    value.length >= 16 &&
+    !value.startsWith('<') &&
+    !isWhitespaceCode(value.charCodeAt(0))
+  ) {
+    // Keep one extra unit for truncation without retaining the entire message.
+    const head = flattenRetainedSlice(value.slice(0, builder.limit + 1))
+    if (SINGLE_SPACED_TEXT.test(head)) {
+      appendVisibleText(builder, head)
+      return
+    }
+  }
+
   let index = 0
-  while (index < scanEnd && !builder.truncated) {
+  while (index < value.length && !builder.truncated) {
     const hiddenBlockEnd = dropHiddenBlocks ? hiddenTextBlockEnd(value, index) : null
     if (hiddenBlockEnd !== null) {
       if (builder.text.length > 0) {
         builder.pendingSpace = true
       }
-      // Clamp hidden-block skips to the scan budget to bound first-prompt work.
-      index = Math.min(hiddenBlockEnd, scanEnd)
+      index = hiddenBlockEnd
       continue
     }
 
@@ -171,15 +184,8 @@ function appendNormalizedString(
     }
 
     const charLength = codePointLength(value, index)
-    // Drop incomplete surrogate pairs at the scan boundary.
-    if (index + charLength > scanEnd) {
-      break
-    }
     appendVisibleText(builder, value.slice(index, index + charLength))
     index += charLength
-  }
-  if (!builder.truncated && scanEnd < value.length && builder.text.length > 0) {
-    builder.truncated = true
   }
 }
 
