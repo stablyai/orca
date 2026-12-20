@@ -3,6 +3,7 @@ import { agentJournalItemKey } from '../../../../shared/agent-session/journal/ag
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type * as wire from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -31,7 +32,12 @@ import {
 } from './structured-agent-session-provider-handoff'
 import { hostSupportsTargetAgent } from './structured-agent-session-provider-switch-commit'
 
-type StageOpts = { now?: () => number; publish?: () => void; botSync?: true }
+type StageOpts = {
+  now?: () => number
+  publish?: () => void
+  botSync?: true
+  groupSourceOptions?: Record<string, string>
+}
 
 export function resolveAdmittedTargetSelection(
   params: {
@@ -169,7 +175,16 @@ export async function stageTargetOnRecord(
   }
   if (target === null || target.agent === rec.provider) {
     const botDim = clearDim ? null : undefined
-    const dim = opts?.botSync ? botDim : ps.isExternalStagedTarget(ex) ? now : undefined
+    const inherited =
+      !opts?.botSync &&
+      !ex &&
+      isBotGroupMemberSession(sessionId) &&
+      deps.resolveDefaultTargetSelection?.(rec) !== undefined
+    const dim = opts?.botSync
+      ? botDim
+      : ps.isExternalStagedTarget(ex) || inherited
+        ? now
+        : undefined
     return !ex && dim === undefined ? ok(null) : commit(null, dim)
   }
   const refusal = refuseUnsupportedTargetPick(deps, rec, target.agent)
@@ -192,6 +207,7 @@ export async function stageTargetOnRecord(
     ...(options && { options }),
     ...(target.permissionMode && { permissionMode: target.permissionMode }),
     ...(modelLabel && { modelLabel }),
+    ...(opts?.groupSourceOptions && { groupSourceOptions: opts.groupSourceOptions }),
     ...(changedBy && { changedBy })
   }
   const same =
@@ -200,26 +216,6 @@ export async function stageTargetOnRecord(
     ex.modelLabel === staged.modelLabel &&
     ps.agentSessionChangeOriginsEqual(ex.changedBy, staged.changedBy, false)
   return same && !clearDim ? ok(ex) : commit(staged, opts?.botSync ? null : undefined)
-}
-
-export async function stageBotLaunchTargets(
-  ctx: StructuredAgentSessionMutationContext & { publishRecordNotes: (id: string) => void },
-  targets: readonly recOpts.LaunchOptionsStageTarget[] | undefined,
-  changedBy?: ps.AgentSessionChangeOrigin
-): Promise<void> {
-  const warn = (m: string, sessionId: string, error: unknown) =>
-    ctx.deps.logger.warn(m, { scope: 'bot-launch-sync', sessionId, error })
-  for (const e of targets ?? []) {
-    const o = { publish: () => ctx.publishRecordNotes(e.sessionId), botSync: true as const }
-    await ctx
-      .serialize(e.sessionId, async () => {
-        const res = await stageTargetOnRecord(ctx, e.sessionId, e.targetSelection, changedBy, o)
-        if (!res.ok) {
-          warn('staging bot target refused', e.sessionId, res.refusal)
-        }
-      })
-      .catch((err: unknown) => warn('staging bot target failed', e.sessionId, err))
-  }
 }
 
 type FlushHost = Pick<StructuredAgentSessionMutationContext, 'sessions'> & {

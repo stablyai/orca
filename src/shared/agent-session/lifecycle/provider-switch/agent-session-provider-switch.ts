@@ -42,6 +42,8 @@ type SwitchModels = {
 }
 export type AgentSessionPendingModelChange = SwitchModels & { changedBy: AgentSessionChangeOrigin }
 export type StructuredAgentSessionStagedTargetSelection = StructuredAgentSessionTargetSelection & {
+  /** Bot defaults for the original provider if the owner switches back before the next group post. */
+  groupSourceOptions?: Record<string, string>
   modelLabel?: string
   changedBy?: AgentSessionChangeOrigin
 }
@@ -258,6 +260,7 @@ export function isStructuredAgentSessionTargetSelection(
         value.permissionMode.length > 0 &&
         value.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE)) &&
     isOptModel(value.modelLabel) &&
+    (value.groupSourceOptions === undefined || isAgentSessionOptions(value.groupSourceOptions)) &&
     (value.changedBy === undefined || isAgentSessionChangeOrigin(value.changedBy))
   )
 }

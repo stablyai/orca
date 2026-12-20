@@ -44,7 +44,7 @@ export function useBotGroupReaders(
           }
           bySession.set(turn.sessionId, {
             sessionId: turn.sessionId,
-            agent: turn.agent,
+            agent: reader?.agent ?? turn.agent,
             operationIds,
             personOperationIds
           })

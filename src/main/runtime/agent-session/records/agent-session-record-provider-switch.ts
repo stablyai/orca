@@ -23,6 +23,7 @@ export type AgentSessionProviderSwitchCommit = {
   options?: Record<string, string>
   permissionMode?: string
   handoff?: AgentSessionProviderHandoff
+  dismissDefault?: true
   /** The transcript divider this switch owes; absent when the chat had no history. */
   divider?: AgentSessionHarnessSwitchRow
   /** Restore the original provider's native handle chain when switching back before sending. */
@@ -102,7 +103,10 @@ export function commitAgentSessionProviderSwitch(
     commit.options && Object.keys(commit.options).length > 0 ? { ...commit.options } : undefined
   const nextFence = nextAgentSessionFence(record.lease)
   const nextLease = { ...record.lease, runtimeFence: nextFence, provenHandleLinkId: null }
-  const divider = commit.divider ? { providerSwitchDivider: commit.divider } : {}
+  const switchFields = {
+    ...(commit.divider ? { providerSwitchDivider: commit.divider } : {}),
+    ...(commit.dismissDefault ? { defaultSwitchDismissedAt: commit.now } : {})
+  }
   if (
     commit.restorePrevious &&
     previousHandoff &&
@@ -123,7 +127,7 @@ export function commitAgentSessionProviderSwitch(
       ...(cleanOptions ? { options: cleanOptions } : {}),
       ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
       ...keptStaged,
-      ...divider,
+      ...switchFields,
       updatedAt: commit.now
     }
   }
@@ -145,7 +149,7 @@ export function commitAgentSessionProviderSwitch(
     ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
     ...(commit.handoff ? { providerHandoff: commit.handoff } : {}),
     ...keptStaged,
-    ...divider,
+    ...switchFields,
     updatedAt: commit.now
   }
 }

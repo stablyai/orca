@@ -14,6 +14,7 @@ import { adapterSupportsCreateIfDeclared } from '../providers/structured-agent-s
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import * as switchRecord from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
 import type { AgentSessionChangeOrigin } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
@@ -211,6 +212,9 @@ export async function commitProviderSwitchOnRecord(
     kind: 'commit-provider-switch',
     commit: {
       provider: target.provider,
+      ...(target.source !== 'default-follow' && isBotGroupMemberSession(sessionId)
+        ? { dismissDefault: true }
+        : {}),
       accountHome: target.accountHome,
       options: target.options,
       permissionMode: target.permissionMode,

@@ -185,12 +185,28 @@ export function structuredSummaryConversationNaming(
     : { conversationName: name, ...provenance }
 }
 
+/** Older group sessions can follow a saved agent at dispatch without a persisted pick. */
+export function statusConversation(
+  deps: Pick<StructuredAgentSessionStatusFeedDeps, 'getConversation' | 'groupDefaultTarget'>,
+  id: string
+) {
+  const record = deps.getConversation(id)
+  if (!record || record.stagedTargetSelection) {
+    return record
+  }
+  const target = deps.groupDefaultTarget?.(id)
+  return target ? { ...record, stagedTargetSelection: target } : record
+}
+
 export function renamedStructuredStatusSummary(
   previous: AgentSessionStatusSummary,
-  deps: Pick<StructuredAgentSessionStatusFeedDeps, 'getConversation' | 'namingFailure'>,
+  deps: Pick<
+    StructuredAgentSessionStatusFeedDeps,
+    'getConversation' | 'namingFailure' | 'groupDefaultTarget'
+  >,
   sessionId: string
 ): AgentSessionStatusSummary | null {
-  const record = deps.getConversation(sessionId)
+  const record = statusConversation(deps, sessionId)
   const {
     conversationName: _name,
     namingError: _error,

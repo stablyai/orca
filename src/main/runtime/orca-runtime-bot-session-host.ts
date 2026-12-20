@@ -85,6 +85,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,
         rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
+        groupMemberBotId: (sessionId) => this.botSessions.groupRoomOf(sessionId)?.member.botId,
         chats: botChatJournal(),
         work: this.botWork,
         lookAround: this.lookAround,
