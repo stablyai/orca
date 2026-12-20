@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import { translate } from '@/i18n/i18n'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   commitRuntimeGit,
   completeRuntimeGitMerge
@@ -132,7 +133,7 @@ export function useSourceControlCommitAction({
             return true
           } catch (error) {
             operationStore.setState({
-              commitError: error instanceof Error ? error.message : 'Commit failed'
+              commitError: readIpcErrorDetail(error) ?? 'Commit failed'
             })
             return false
           }
@@ -178,7 +179,7 @@ export function useSourceControlCommitAction({
             connectionId: sourceControlConnectionId(scope, activeWorktreeId)
           })
         } catch (error) {
-          return { success: false, error: error instanceof Error ? error.message : undefined }
+          return { success: false, error: readIpcErrorDetail(error) }
         }
       },
       () => {

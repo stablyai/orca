@@ -1,11 +1,12 @@
 import { useMemo, type ComponentType, type ReactNode } from 'react'
 import { Columns2 } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   createWorkspaceChatSplitSelector,
+  workspaceChatSplitFields,
   selectedWorkspaceChat,
   useWorkspaceChatSplitStore
 } from '@/components/native-chat/workspace-split/workspace-chat-split'
@@ -34,8 +35,8 @@ export function WorkspaceChatSplitMenuItem({
     () => createWorkspaceChatSplitSelector(split, ownership),
     [split, ownership]
   )
-  const entries = useAppStore(selectEntries)
-  const available = useAppStore((state) => {
+  const entries = useAppStoreFieldsWhen(!!split, workspaceChatSplitFields, selectEntries, null)
+  const available = useAppStoreFields(workspaceChatSplitFields, (state) => {
     const activeId = getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId)
     return (
       state.activeView === 'terminal' &&

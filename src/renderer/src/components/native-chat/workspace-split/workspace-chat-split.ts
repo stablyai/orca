@@ -11,10 +11,29 @@ import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import {
+  SEAM_TAB_MAP_FIELDS,
+  SEAM_WORKSPACE_RECORD_FIELDS
+} from '@/store/workspace-layout/seam-record-fields'
+import {
+  workspaceOwnerKeys,
+  type WorktreeRuntimeOwnerState
+} from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { getActiveSidebarWorkspaceId } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { ShownNativeChatSurfaceEntry } from '../pane/routing/native-chat-surface-slots'
+
+export const workspaceChatSplitFields = [
+  ...workspaceOwnerKeys,
+  'activeWorkspaceKey',
+  'activeView',
+  'activePendingCreationId',
+  SEAM_TAB_MAP_FIELDS[1],
+  SEAM_WORKSPACE_RECORD_FIELDS[0],
+  SEAM_WORKSPACE_RECORD_FIELDS[2]
+] as const
+
+type SplitState = Pick<AppState, (typeof workspaceChatSplitFields)[number]>
 
 export type WorkspaceChatSplitPane = {
   worktreeId: string
@@ -34,7 +53,7 @@ export const useWorkspaceChatSplitStore = create<{ split: WorkspaceChatSplit | n
 }))
 
 export function selectedWorkspaceChat(
-  state: AppState,
+  state: SplitState,
   worktreeId: string,
   ownership = getWindowOwnershipSnapshot()
 ): WorkspaceChatSplitPane | null {
@@ -62,7 +81,7 @@ export function createWorkspaceChatSplitSelector(
   let inputs: unknown[] | undefined
   let ownerInputs: WorktreeRuntimeOwnerState | null = null
   let entries: readonly ShownNativeChatSurfaceEntry[] | null = null
-  return (state: AppState): readonly ShownNativeChatSurfaceEntry[] | null => {
+  return (state: SplitState): readonly ShownNativeChatSurfaceEntry[] | null => {
     if (!split || split.panes.length < 2) {
       return null
     }

@@ -150,6 +150,8 @@ Pass `--branch DAT-111-fix-login` to name the Git branch yourself instead of app
 
 `worktree rm` exits 1 when Orca keeps the workspace because Git lists a checkout at its path or could not be checked; `--json` still reports `removed: false` with `replacementCheckoutAtPath: true`.
 
+For a Git worktree, once any archive hook and the Git checks pass, `worktree rm` stops its terminals and agent sessions even without `--force`, then checks that they exited. Without `--force`, it refuses if Orca cannot prove they exited, possibly after some have already stopped. Pass `--force` to continue without that exit proof. A folder workspace's sessions are stopped best-effort, with no exit check.
+
 `worktree rm` also works from a terminal or agent session inside the workspace it removes. Orca runs its checks first (archive hook, uncommitted changes), answers with `removing: true` and `stopsCaller: true`, and only then stops that workspace's terminals and agent sessions, including the caller, and removes it. A refusal from those checks still reaches the caller, and nothing is stopped. A failure after the answer, such as a terminal that will not stop without `--force`, Git refusing the delete, or a companion cleanup error, reaches only the Orca log and can leave the workspace in place or partially removed. An Orca too old to answer first refuses instead, and nothing is removed.
 
 Agent startup flags:
@@ -255,8 +257,10 @@ close returns a failing `unverifiable` result rather than claiming the processes
 `terminal stop` remains only for compatibility with older tooling.
 
 <Callout title="Terminal handles">
-  Terminal handles are runtime-scoped. If Orca restarts or a command reports a stale terminal
-  handle, run `orca terminal list --json` and reacquire the handle.
+  `orca terminal create --json` returns the handle in `result.terminal.handle`. Pass that value to
+  `--terminal` on the same host. The handle belongs to that Orca runtime. If Orca restarts or
+  reports a stale handle, run `orca terminal list --json` on that host. Check that the terminal is
+  still there before using its current handle.
 </Callout>
 
 `terminal list` reports each terminal's `executionHostId` when Orca can verify it, plus a result-level `hostScope` with covered and omitted host IDs. Treat a missing host identity or scope as **unverifiable**, not local. A missing terminal is evidence that it exited only when its execution host is listed in `hostScope.hostIds`.
@@ -336,6 +340,8 @@ orca file open-changed --mode both --worktree active --json
 
 Paths are relative to the selected worktree; a leading `./` resolves from the current directory locally. `--line` and `--column` are 1-based; a column requires a line. Positions are applied when you select the file, or immediately with `--focus`. Markdown switches to source view for positioning. Older hosts open the file without positioning. `open-changed` reads git status and opens changed files in edit, diff, or both modes. Tabs open without changing what you are looking at; pass `--focus` to be brought to them.
 
+`orca file open` checks where symlinks and Windows junctions lead. Even if the link is in your worktree, the host refuses a target outside its allowed directories. If you trust that file, select it yourself in the desktop app on that host.
+
 ## Built-in browser
 
 Browser commands control Orca's embedded browser tab for the selected worktree. They do not control Chrome, Safari, or the Orca desktop UI. A chat agent's untargeted commands use its chat workspace when Orca can resolve it, even if the agent runs outside that folder. If the workspace cannot be resolved, pass `--worktree` or run from the intended workspace folder; commands acting on an existing page can instead use `--page` with an ID from `orca tab list --json`.
@@ -353,7 +359,7 @@ orca screenshot --worktree active --json
 
 Refs such as `@e3` come from `snapshot`. Re-snapshot after navigation, tab switches, clicks that change the page, and any stale-ref error. For supported page actions, add `--expect-url <absolute-url>` to refuse the action if the page has moved to another URL. The comparison includes the path, query, fragment, and trailing slash. This is a URL precondition, not a lock or proof of page identity; it does not check iframe content. Older hosts that cannot enforce it refuse the flag.
 
-`snapshot --interactive` lists only controls and links, `--delta` returns only what changed since the last `--delta` snapshot, and `--selector <css>` or `--depth <n>` narrow the tree. `screenshot` and `full-screenshot` save the image where the CLI runs and print its path; `screenshot` is in CSS pixels in Orca's desktop browser.
+`snapshot --interactive` lists only controls and links, `--delta` returns only what changed since the last `--delta` snapshot, and `--selector <css>` or `--depth <n>` narrow the tree. `screenshot`, `full-screenshot` and `pdf` save the file where the CLI runs and print its path; `screenshot` is in CSS pixels in Orca's desktop browser.
 
 Tab and capture commands:
 
@@ -543,8 +549,8 @@ orca artifacts delete <id> --json
 - `share` stores the edit token in the active Orca profile and does not print it. `update` / `unshare` resolve by the same local path and profile that originally shared the file.
 - `list` is paged (`nextCursor` → `--cursor`). `delete` takes the artifact id from `list` and does not need the original file.
 - Relative HTML assets are not uploaded — share self-contained HTML or absolute asset URLs.
-- Denied publish/update fails with `artifact_sharing_disabled`; fix Settings instead of retrying.
-- Headless Orca servers have no Orca cloud sign-in, so artifact and skill-sharing commands there fail with `sharing_unavailable_on_host`; share from the desktop app.
+- Denied publish/update fails with `artifact_sharing_disabled`; turn publishing on in Settings, or ask a team admin when the team blocks it, instead of retrying.
+- On an Orca server, artifacts and skills publish under the Orca account signed in on that server; turn publishing on for it in Settings with that server selected. Hosts too old to publish fail with `sharing_unavailable_on_host`; update Orca there.
 - Desktop: open a local HTML or Markdown file and use **Share as artifact**, or manage links from the sidebar **Artifacts** page.
 
 ## Automations, environments, and hooks
@@ -580,6 +586,8 @@ orca environment add --name work-laptop --pairing-code "orca://pair?code=..." --
 orca environment list --json
 orca environment rm --environment <selector> --json
 ```
+
+`environment add` with a code for a server that is already saved updates that server in place, keeping its name and id, once the server answers and accepts the code. Run `orca pair --grant-desktop-control` on the server, then add its new code this way to pick up desktop control.
 
 Agent status hooks:
 

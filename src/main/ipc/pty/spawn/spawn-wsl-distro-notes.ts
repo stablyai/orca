@@ -3,7 +3,7 @@ import {
   noteWslDistrosRunning
 } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { noteWslDefaultDistroWoken } from '../../../wsl/discovery/wsl-default-distro-woken'
-import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
+import { wslLocalPtyPresence } from '../../../agent-hooks/wsl-relay/wsl-local-pty-presence'
 import { isWslTerminalSpawn } from '../host-env/wsl-terminal-spawn'
 
 /**
@@ -29,10 +29,10 @@ export function noteLocalWslTerminalSpawn(args: {
       noteWslDistroWoken(args.wslDistro, args.spawnStartedAt)
       noteWslDistrosRunning([args.wslDistro])
     }
-    wslBridgePtyPresence.noteLive(args.ptyId, args.wslDistro)
+    wslLocalPtyPresence.noteLive(args.ptyId, args.wslDistro)
   } else if (isWslTerminalSpawn(args.shellOverride, args.cwd)) {
     // A WSL shell whose distro the spawn didn't report runs in the default distro.
-    wslBridgePtyPresence.noteLive(args.ptyId, null)
+    wslLocalPtyPresence.noteLive(args.ptyId, null)
     if (!args.reattach) {
       void noteWslDefaultDistroWoken(args.spawnStartedAt).catch(() => {})
     }

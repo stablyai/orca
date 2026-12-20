@@ -188,7 +188,7 @@ describe('Google read output', () => {
   })
 
   it('quotes the Gmail query so a pasted next-page command searches the same mail', () => {
-    const page = (query: string, limit?: number) =>
+    const page = (query: string, limit?: number, serverFlag?: string) =>
       formatGmailSearch(
         {
           account: 'ada@acme.dev',
@@ -206,7 +206,8 @@ describe('Google read output', () => {
           ]
         },
         query,
-        limit
+        limit,
+        serverFlag
       )
         .split('\n')
         .at(-1)
@@ -215,6 +216,9 @@ describe('Google read output', () => {
     )
     expect(page('x', 3)).toBe(
       'Next page: orca gmail search x --page p2 --limit 3 --account ada@acme.dev'
+    )
+    expect(page('x', undefined, '--environment build-server')).toBe(
+      'Next page: orca gmail search x --page p2 --account ada@acme.dev --environment build-server'
     )
   })
 

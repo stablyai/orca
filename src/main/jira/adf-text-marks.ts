@@ -73,6 +73,15 @@ function proseNodes(value: string): PhrasingContent[] {
   return result
 }
 
+function smartLinkNodes(url: string): PhrasingContent[] {
+  const nodes = proseNodes(url)
+  // Jira supplies the whole destination, including punctuation that would end a URL in prose.
+  if (nodes.length > 1 && /^https?:\/\//i.test(url)) {
+    return [{ type: 'link', url, children: [{ type: 'text', value: url }] }]
+  }
+  return nodes
+}
+
 function appendWrapped(
   target: PhrasingContent[],
   wrappers: Wrapper[],
@@ -170,6 +179,23 @@ function joinedTextRuns(children: unknown[]): Record<string, unknown>[] {
   return runs
 }
 
+/** Render the text an ADF `date` node represents (`YYYY-MM-DD`), or null if it has no valid timestamp. */
+export function adfDateText(node: unknown): string | null {
+  const record = adfRecord(node)
+  if (record.type !== 'date') {
+    return null
+  }
+  const timestamp = adfString(adfRecord(record.attrs).timestamp).trim()
+  if (!/^-?\d+$/.test(timestamp)) {
+    return null
+  }
+  const date = new Date(Number(timestamp))
+  if (!Number.isFinite(date.getTime())) {
+    return null
+  }
+  return date.toISOString().split('T')[0]
+}
+
 export function adfInlineNodes(
   value: unknown,
   renderMedia: MediaRenderer,
@@ -208,17 +234,21 @@ export function adfInlineNodes(
     } else if (node.type === 'media' || node.type === 'mediaInline') {
       result.push({ type: 'jiraMedia', value: renderMedia(node) })
     } else if (node.type === 'date') {
-      const timestamp = adfString(adfRecord(node.attrs).timestamp).trim()
-      if (/^-?\d+$/.test(timestamp)) {
-        const date = new Date(Number(timestamp))
-        if (Number.isFinite(date.getTime())) {
-          result.push({ type: 'text', value: date.toISOString().split('T')[0] })
-        }
+      const dateText = adfDateText(node)
+      if (dateText !== null) {
+        result.push({ type: 'text', value: dateText })
       }
     } else {
       const attrs = adfRecord(node.attrs)
-      const text = adfString(attrs.text) || adfString(attrs.shortName) || adfString(attrs.url)
-      result.push(...(text ? proseNodes(text) : adfInlineNodes(node.content, renderMedia, inTable)))
+      const text = adfString(attrs.text) || adfString(attrs.shortName)
+      const url = adfString(attrs.url)
+      if (text) {
+        result.push(...proseNodes(text))
+      } else if (url) {
+        result.push(...smartLinkNodes(url))
+      } else {
+        result.push(...adfInlineNodes(node.content, renderMedia, inTable))
+      }
     }
   }
   return normalizedStyles(result)

@@ -15,6 +15,7 @@ import { RuntimeBrowserTabCreation } from '../../../runtime/browser/tabs/browser
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { orcadClientPageCommand } from '../orcad-client-page-commands'
 import { ElectronServeBrowserProcess } from './electron-serve-browser-process'
+import { inMemoryLayoutSession } from './in-memory-layout-session.test-fixture'
 
 const WORKSPACE = {
   id: folderWorkspaceKey('shared-ws'),
@@ -120,9 +121,14 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
     // Older sidecar: orcad does NOT advertise screencast and still refuses --profile without --headless.
     // A worker workspace stamped to the shared bot, not its Home: resolved by one owner lookup.
     let sharedWorkspace = true
+    const layout = inMemoryLayoutSession()
     const runtime = makeWorkspaceRuntime({
       getBots: () => [bot],
       getRepos: () => [],
+      getRepo: () => undefined,
+      getWorkspaceSession: layout.read,
+      setWorkspaceSession: layout.write,
+      applyLayoutCommand: layout.apply,
       getFolderWorkspace: (id: string) =>
         id === 'shared-ws' && sharedWorkspace
           ? {
@@ -177,22 +183,30 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
       url: 'http://localhost:3000/dashboard',
       worktree: WORKSPACE.id
     })
-    expect(createdShared.browserPageId).toBe('sidecar-1')
+    const sharedPageId = createdShared.browserPageId
     expect(askedRequestIds).toEqual([])
+    // Main's layout lists the streamed tab, as frame-drawn desktops need.
+    expect(layout.savedBrowserPageIds(WORKSPACE.id)).toEqual([sharedPageId])
     expect(processHandle.sessionTabsForWorktree(WORKSPACE.id)).toEqual([
       expect.objectContaining({
-        browserPageId: 'sidecar-1',
+        browserPageId: sharedPageId,
         url: 'http://localhost:3000/dashboard',
         isActive: true
       })
     ])
+    // Clients get the row too: projection keeps it as a live page, not a stale one.
+    const listed = await runtime.listMobileSessionTabs(`id:${WORKSPACE.id}`)
+    expect(listed.tabs).toEqual([expect.objectContaining({ browserPageId: sharedPageId })])
 
     const createdProfile = await runtime.browserTabCreate({
       url: 'http://localhost:3000/admin',
       worktree: WORKSPACE.id,
       profileId: 'isolated-team'
     })
-    expect(createdProfile.browserPageId).toBe('sidecar-2')
+    expect(layout.savedBrowserPageIds(WORKSPACE.id)).toEqual([
+      sharedPageId,
+      createdProfile.browserPageId
+    ])
     expect(sidecarCalls.at(-1)).toMatchObject({
       method: 'browser.tabCreate',
       params: {

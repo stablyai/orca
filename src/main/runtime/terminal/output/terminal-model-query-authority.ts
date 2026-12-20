@@ -3,8 +3,16 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   isHiddenPtyDeliveryGateEnabled,
+  isHiddenRendererPty,
   shouldDropHiddenRendererPtyData
 } from '../../../ipc/pty/delivery/pty-hidden-delivery-gate'
+import {
+  visibleRendererPtys,
+  visibleRendererPtySince
+} from '../../../ipc/pty/delivery/visibility-state'
+
+// Longer than a viewer's reply round trip over a slow link.
+const HOST_PANE_REVEAL_GRACE_MS = 2_000
 
 export type TerminalModelQueryAuthoritySettings = Pick<
   GlobalSettings,
@@ -28,6 +36,20 @@ export function shouldModelAnswerHiddenPtyQueries(opts: {
     isTerminalModelQueryAuthorityEnabled(opts.settings) &&
     !opts.hasRemoteViewSubscriber &&
     shouldDropHiddenRendererPtyData(opts.ptyId, opts.settings)
+  )
+}
+
+/** The host's own pane reports this PTY on screen and answers its queries, so a remote desktop view's reply would be a second one (#9156). */
+export function shouldHostPaneAnswerPtyQueries(ptyId: string, mobileDriven: boolean): boolean {
+  // A just-revealed pane replays hidden output without answering it; let the viewer's in-flight reply through.
+  const since = visibleRendererPtySince.get(ptyId)
+  return (
+    !mobileDriven &&
+    visibleRendererPtys.has(ptyId) &&
+    // A hidden window's pane gets no output, or gets it throttled when it keeps delivery for graphics or a sidecar.
+    !isHiddenRendererPty(ptyId) &&
+    since !== undefined &&
+    performance.now() - since >= HOST_PANE_REVEAL_GRACE_MS
   )
 }
 

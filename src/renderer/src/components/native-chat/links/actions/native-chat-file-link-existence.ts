@@ -19,6 +19,7 @@ import {
   createNativeChatFileLinkChecker,
   type NativeChatFileLinkExistence
 } from '../../../../../../shared/native-chat/file-access/native-chat-file-link-existence'
+import { nativeChatRootName } from '../../../../../../shared/native-chat/file-access/native-chat-root-name'
 
 export const NativeChatFileLinkExistenceContext = createContext<NativeChatFileLinkExistence | null>(
   null
@@ -76,6 +77,7 @@ export function createNativeChatFileLinkExistence(
   })
   return {
     ...checker,
-    windowsHost: isWindowsFileLinkHost(host.cwd ?? host.worktreePath, host.worktreePath)
+    windowsHost: isWindowsFileLinkHost(host.cwd ?? host.worktreePath, host.worktreePath),
+    rootName: nativeChatRootName(host.cwd ?? host.worktreePath)
   }
 }

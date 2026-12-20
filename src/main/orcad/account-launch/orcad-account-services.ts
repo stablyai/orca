@@ -42,7 +42,9 @@ type OrcadAccountServices = {
   attachToRuntime: (
     runtime: Pick<
       OrcaRuntimeService,
-      'setAccountServices' | 'setCommitMessageAgentEnvironmentResolvers'
+      | 'setAccountServices'
+      | 'setCommitMessageAgentEnvironmentResolvers'
+      | 'getAutomaticSwitchRuntime'
     >
   ) => void
 }
@@ -79,9 +81,16 @@ export function createOrcadAccountServices(args: {
   })
   const prepareClaudeAuth: PrepareClaudeAuth = (target) =>
     services.claudeRuntimeAuth.prepareForClaudeLaunch(target)
+  let attachedRuntime: Pick<OrcaRuntimeService, 'getAutomaticSwitchRuntime'> | null = null
   const resumeLaunch = createCodexSessionResumeLaunchPreparation({
     getRuntimeHome: () => codexRuntimeHome,
-    getSettings: () => store.getSettings()
+    getSettings: () => store.getSettings(),
+    getRateLimits: () => services.rateLimits,
+    advanceBlockedSelection: async (input) =>
+      (await attachedRuntime
+        ?.getAutomaticSwitchRuntime()
+        .adapters.get('codex')
+        ?.advanceBlockedSelectionForResume?.(input)) ?? false
   })
   return {
     prepareCodexHome,
@@ -116,6 +125,7 @@ export function createOrcadAccountServices(args: {
     },
     listCodexSessionHomes: () => codexRuntimeHome.getHostCodexHomePathsForSessionDiscovery(),
     attachToRuntime: (runtime) => {
+      attachedRuntime = runtime
       runtime.setAccountServices({
         claudeAccounts: services.claudeAccounts,
         codexAccounts: services.codexAccounts,

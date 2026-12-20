@@ -1,43 +1,106 @@
 import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { ClaudeAgentTeamsService } from './claude-agent-teams-service'
-import type { AgentTeamsTerminalApi } from './claude-agent-teams-types'
+import type { AgentTeamsTerminalApi, TerminalSourceState } from './claude-agent-teams-types'
 
 const PRINT_ARGS = ['/bin/sh', '-c', 'printf "<%s>\\n" "$@"', 'teammate']
 const SPECIAL_ARGS = ['two words', '', "single'quote", 'back\\slash']
 const EXPECTED_OUTPUT = "<two words>\n<>\n<single'quote>\n<back\\slash>\n"
 
-function createTeamHarness() {
+function createTeamHarness(options?: { shell?: string; confirmStop?: boolean }) {
   const service = new ClaudeAgentTeamsService()
   const team = service.createLaunchEnv({
     leaderHandle: 'leader',
-    baseEnv: {},
+    baseEnv: options?.shell ? { SHELL: options.shell } : {},
     shimDir: '/shim',
     shimBin: null
   })
   const commands: (string | undefined)[] = []
+  const handleStates = new Map<string, TerminalSourceState>([['leader', 'live']])
   let nextHandle = 0
+  let confirmStop = options?.confirmStop ?? true
+  let failNextSplitWith: Error | null = null
+  let splitGate: Promise<void> | null = null
+  let releaseSplitGate: (() => void) | null = null
+  let onSplitBlocked: (() => void) | null = null
   const unexpectedTerminalCall = (): never => {
     throw new Error('unexpected terminal operation')
   }
   const api: AgentTeamsTerminalApi = {
     allocateTerminalHandle: () => `teammate-${++nextHandle}`,
-    async splitTerminal(_handle, { command, preAllocatedHandle }) {
+    async splitTerminal(fromHandle, { command, preAllocatedHandle }) {
+      if (splitGate) {
+        const gate = splitGate
+        splitGate = null
+        onSplitBlocked?.()
+        onSplitBlocked = null
+        await gate
+      }
+      if (handleStates.get(fromHandle) !== 'live') {
+        throw new Error('terminal_exited')
+      }
       commands.push(command)
+      if (failNextSplitWith) {
+        const error = failNextSplitWith
+        failNextSplitWith = null
+        throw error
+      }
       if (!preAllocatedHandle) {
         throw new Error('expected a preallocated teammate handle')
       }
+      handleStates.set(preAllocatedHandle, 'live')
       return { handle: preAllocatedHandle, tabId: 'tab', paneRuntimeId: 1, leafId: 'leaf' }
     },
-    closeTerminal: async (handle) => ({ handle, tabId: 'tab', ptyKilled: true }),
+    async closeTerminal(handle) {
+      if (handleStates.get(handle) !== 'live') {
+        throw new Error('terminal_handle_stale')
+      }
+      if (confirmStop) {
+        handleStates.set(handle, 'exited')
+      }
+      return { handle, tabId: 'tab', ptyKilled: confirmStop }
+    },
     readTerminal: unexpectedTerminalCall,
-    sendTerminal: unexpectedTerminalCall,
+    async sendTerminal(handle, action) {
+      if (handleStates.get(handle) !== 'live') {
+        throw new Error('terminal_exited')
+      }
+      return { handle, accepted: true, bytesWritten: action.text?.length ?? 0 }
+    },
     focusTerminal: unexpectedTerminalCall,
-    showTerminal: unexpectedTerminalCall
+    showTerminal: unexpectedTerminalCall,
+    probeTerminalSource: (handle) => handleStates.get(handle) ?? 'unavailable'
   }
-  const tmux = (argv: string[]) =>
-    service.handleTmuxCompat({ ...team, envPane: team.leaderPane, argv }, api)
-  return { tmux, commands }
+  const tmux = (argv: string[], signal?: AbortSignal) =>
+    service.handleTmuxCompat({ ...team, envPane: team.leaderPane, argv }, api, signal)
+  return {
+    tmux,
+    commands,
+    setHandleState: (handle: string, state: TerminalSourceState) => {
+      handleStates.set(handle, state)
+    },
+    holdNextSplit: (): { entered: Promise<void>; release: () => void } => {
+      const entered = new Promise<void>((resolve) => {
+        onSplitBlocked = resolve
+      })
+      splitGate = new Promise<void>((resolve) => {
+        releaseSplitGate = resolve
+      })
+      return {
+        entered,
+        release: () => {
+          releaseSplitGate?.()
+          releaseSplitGate = null
+        }
+      }
+    },
+    setConfirmStop: (value: boolean) => {
+      confirmStop = value
+    },
+    failNextSplit: (error: Error) => {
+      failNextSplitWith = error
+    }
+  }
 }
 
 function runShell(command: string | undefined): string {
@@ -75,5 +138,142 @@ describe.skipIf(process.platform === 'win32')('tmux pane commands', () => {
     expect(respawn.exitCode).toBe(0)
     expect(commands).toHaveLength(2)
     expect(runShell(commands[1])).toBe(EXPECTED_OUTPUT)
+  })
+})
+
+describe('agent-teams tmux concurrency and lifecycle invariants', () => {
+  it('resolves clustered show-options -Av default-shell and quiet unknown options', async () => {
+    const { tmux } = createTeamHarness({ shell: '/bin/zsh' })
+
+    expect(await tmux(['show-options', '-Av', 'default-shell'])).toMatchObject({
+      exitCode: 0,
+      stdout: '/bin/zsh\n'
+    })
+    expect(await tmux(['show-options', '-gq', 'unknown-opt'])).toMatchObject({
+      exitCode: 0,
+      stdout: ''
+    })
+    expect((await tmux(['show-options', '-g', 'unknown-opt'])).exitCode).toBe(1)
+  })
+
+  it('serializes parallel respawn-pane and split-window calls so sibling handles never race', async () => {
+    const { tmux, holdNextSplit } = createTeamHarness()
+    const p2 = (
+      await tmux(['split-window', '-d', '-t', '%1', '-h', '-P', '-F', '#{pane_id}', '--', 'cat'])
+    ).stdout.trim()
+    const p3 = (
+      await tmux(['split-window', '-d', '-t', '%1', '-h', '-P', '-F', '#{pane_id}', '--', 'cat'])
+    ).stdout.trim()
+
+    const gate = holdNextSplit()
+    const pending = Promise.all([
+      tmux(['respawn-pane', '-k', '-t', p2, '--', 'claude-1']),
+      tmux(['respawn-pane', '-k', '-t', p3, '--', 'claude-2']),
+      tmux(['split-window', '-d', '-t', '%1', '-h', '-P', '-F', '#{pane_id}', '--', 'cat']),
+      tmux(['unsupported-cmd'])
+    ])
+    await gate.entered
+    gate.release()
+    const [r2, r3, s4, bad] = await pending
+
+    expect(r2.exitCode).toBe(0)
+    expect(r3.exitCode).toBe(0)
+    expect(s4).toMatchObject({ exitCode: 0, stdout: '%4\n' })
+    expect(bad.exitCode).toBe(1)
+    expect((await tmux(['send-keys', '-t', p3, 'hi'])).exitCode).toBe(0)
+  })
+
+  it('skips unavailable sources without pruning, prunes confirmed exits, and never replays post-spawn errors', async () => {
+    const { tmux, commands, setHandleState, failNextSplit } = createTeamHarness()
+    await tmux(['split-window', '-d', '-t', '%1', '-h', '-P', '-F', '#{pane_id}', '--', 'cat'])
+    const p3 = (
+      await tmux(['split-window', '-d', '-t', '%1', '-h', '-P', '-F', '#{pane_id}', '--', 'cat'])
+    ).stdout.trim()
+
+    // Unobserved disconnect skips p2 as split source without dropping its team entry.
+    setHandleState('teammate-1', 'unavailable')
+    expect((await tmux(['respawn-pane', '-k', '-t', p3, '--', 'claude-2'])).exitCode).toBe(0)
+    expect((await tmux(['list-panes', '-t', '@0', '-F', '#{pane_id}'])).stdout).toBe('%1\n%2\n%3\n')
+
+    // Confirmed exit prunes p2 before spawning and runs the command once.
+    setHandleState('teammate-1', 'exited')
+    const countBefore = commands.length
+    expect((await tmux(['respawn-pane', '-k', '-t', p3, '--', 'claude-2b'])).exitCode).toBe(0)
+    expect(commands.slice(countBefore)).toEqual(['claude-2b'])
+
+    // Post-spawn terminal_split_source_not_found must not replay the command or prune p3.
+    failNextSplit(new Error('terminal_split_source_not_found'))
+    const beforeFail = commands.length
+    const failed = await tmux([
+      'split-window',
+      '-d',
+      '-t',
+      '%1',
+      '-h',
+      '-P',
+      '-F',
+      '#{pane_id}',
+      '--',
+      'once-only'
+    ])
+    expect(failed.exitCode).toBe(1)
+    expect(commands.slice(beforeFail)).toEqual(['once-only'])
+    expect((await tmux(['list-panes', '-t', '@0', '-F', '#{pane_id}'])).stdout).toContain('%3')
+  })
+
+  it('aborts queued commands whose caller timed out before starting an orphan split', async () => {
+    const { tmux, commands, holdNextSplit } = createTeamHarness()
+    const gate = holdNextSplit()
+    const controller = new AbortController()
+
+    const first = tmux([
+      'split-window',
+      '-d',
+      '-t',
+      '%1',
+      '-h',
+      '-P',
+      '-F',
+      '#{pane_id}',
+      '--',
+      'first'
+    ])
+    const aborted = tmux(
+      ['split-window', '-d', '-t', '%1', '-h', '-P', '-F', '#{pane_id}', '--', 'aborted'],
+      controller.signal
+    )
+    await gate.entered
+    controller.abort()
+    const abortedResult = await aborted
+    gate.release()
+    const firstResult = await first
+
+    expect(abortedResult.exitCode).toBe(1)
+    expect(firstResult.exitCode).toBe(0)
+    expect(commands).toEqual(['first'])
+  })
+
+  it('keeps unconfirmed stops sticky across respawn-pane and kill-pane and rejects kill-pane -a', async () => {
+    const { tmux, setHandleState, setConfirmStop } = createTeamHarness()
+    const p2 = (
+      await tmux(['split-window', '-d', '-t', '%1', '-h', '-P', '-F', '#{pane_id}', '--', 'cat'])
+    ).stdout.trim()
+    const p3 = (
+      await tmux(['split-window', '-d', '-t', '%1', '-h', '-P', '-F', '#{pane_id}', '--', 'cat'])
+    ).stdout.trim()
+
+    // Blocked respawn stays blocked even if kill-pane subsequently sees a stale handle.
+    setConfirmStop(false)
+    expect((await tmux(['respawn-pane', '-k', '-t', p2, '--', 'claude-1'])).exitCode).toBe(1)
+    setHandleState('teammate-1', 'exited')
+    expect((await tmux(['kill-pane', '-t', p2])).exitCode).toBe(1)
+
+    // Failed kill also blocks a subsequent respawn even if the handle goes stale.
+    expect((await tmux(['kill-pane', '-t', p3])).exitCode).toBe(1)
+    setHandleState('teammate-2', 'exited')
+    expect((await tmux(['respawn-pane', '-k', '-t', p3, '--', 'claude-2'])).exitCode).toBe(1)
+
+    // kill-pane -a must refuse loudly instead of killing the target pane.
+    expect((await tmux(['kill-pane', '-a', '-t', '%1'])).stderr).toContain('unsupported flag: -a')
   })
 })
