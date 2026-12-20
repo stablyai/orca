@@ -8,7 +8,16 @@ import {
   type RefObject,
   type SetStateAction
 } from 'react'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { markdownKeyEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import {
+  isNativeChatPrimaryModifier,
+  matchesNativeChatAlternateShortcut,
+  matchesNativeChatSendShortcut,
+  nativeChatSendShortcut,
+  type NativeChatSendShortcut
+} from '../../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
@@ -51,6 +60,8 @@ export type UseNativeChatComposerKeyDownArgs = {
   alternateSend?: NativeChatFollowUpBehavior | undefined
   /** Shared hold tracker from the chord preview hook. */
   chordHold?: NativeChatSteerChordHold
+  /** Overrides the persisted send shortcut preference when set. */
+  sendShortcut?: NativeChatSendShortcut
   setActiveSuggestion: Dispatch<SetStateAction<number>>
   setDraft: Dispatch<SetStateAction<string>>
   setCaret: Dispatch<SetStateAction<number>>
@@ -76,16 +87,19 @@ export function useNativeChatComposerKeyDown({
   chordSteersHead = false,
   alternateSend,
   chordHold,
+  sendShortcut,
   setActiveSuggestion,
   setDraft,
   setCaret
 }: UseNativeChatComposerKeyDownArgs): KeyboardEventHandler<HTMLElement> {
+  const configuredSendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
+  const effectiveSendShortcut = sendShortcut ?? configuredSendShortcut
   // Read through a ref: the transcript changes on every streamed frame.
   const recallRef = useRef(recall)
   recallRef.current = recall
   return useCallback(
     (event) => {
-      if (isComposing() || event.nativeEvent.isComposing || event.keyCode === 229) {
+      if (isComposing() || isImeOwnedKeyboardEvent(event)) {
         // IME Enter commits composition; never pick a suggestion or submit a partial draft.
         if (event.key === 'Enter') {
           event.preventDefault()
@@ -113,9 +127,14 @@ export function useNativeChatComposerKeyDown({
           setActiveSuggestion((index) => (index - 1 + items.length) % items.length)
           return
         }
-        // Shift keeps its own meaning: a newline for Enter, focus back for Tab.
-        const picks = (event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey
-        if (picks && items.length > 0) {
+        // Modifiers keep their own meaning: Shift+Enter breaks a line, Shift+Tab moves focus, Mod+Enter sends.
+        const plainPick =
+          (event.key === 'Enter' || event.key === 'Tab') &&
+          !event.shiftKey &&
+          !event.altKey &&
+          !event.metaKey &&
+          !event.ctrlKey
+        if (plainPick && items.length > 0) {
           event.preventDefault()
           if (autocomplete.mode === 'mention') {
             const { files } = mentionFiles
@@ -123,8 +142,13 @@ export function useNativeChatComposerKeyDown({
             return
           }
           const item = autocomplete.items[activeSuggestion] ?? autocomplete.items[0]
-          // Only dispatch a command at a dispatchable prompt position; embedded tokens merely complete.
-          if (event.key === 'Enter' && item.kind === 'command' && autocomplete.dispatchable) {
+          // Only dispatch a command at a dispatchable prompt position when plain Enter sends.
+          if (
+            effectiveSendShortcut === 'enter' &&
+            event.key === 'Enter' &&
+            item.kind === 'command' &&
+            autocomplete.dispatchable
+          ) {
             dispatchPickerCommand(item)
           } else {
             completePickerItem(item)
@@ -132,7 +156,12 @@ export function useNativeChatComposerKeyDown({
           return
         }
         // Why: the files are still on their way, so Enter here is a pick that came early, not a send.
-        if (picks && autocomplete.mode === 'mention' && mentionFiles.loading) {
+        if (
+          plainPick &&
+          autocomplete.mode === 'mention' &&
+          mentionFiles.loading &&
+          (event.key === 'Tab' || effectiveSendShortcut === 'enter')
+        ) {
           event.preventDefault()
           return
         }
@@ -158,33 +187,55 @@ export function useNativeChatComposerKeyDown({
       if (
         autocomplete.mode === 'none' &&
         !recallingDown &&
-        applyMarkdownKey(event, inputRef?.current ?? null)
+        applyMarkdownKey(event, inputRef?.current ?? null, effectiveSendShortcut === 'mod-enter')
       ) {
         event.preventDefault()
         return
       }
-      const modified = event.key === 'Enter' && (isMacPlatform() ? event.metaKey : event.ctrlKey)
-      // Why before Shift+Enter: that adds a newline, and this chord leaves the draft alone.
-      if (modified && event.shiftKey) {
+      const mac = isMacPlatform()
+      const hasContent = draft.trim() !== '' || hasAttachments
+      if (matchesNativeChatSendShortcut(event, effectiveSendShortcut, mac)) {
         event.preventDefault()
-        // A held chord would otherwise steer each card that becomes the head.
         if (!event.repeat) {
+          send()
+        }
+        return
+      }
+      if (matchesNativeChatAlternateShortcut(event, effectiveSendShortcut, mac)) {
+        event.preventDefault()
+        if (hasContent) {
+          if (effectiveSendShortcut === 'mod-enter' && alternateSend === undefined && steerHead) {
+            if (!event.repeat) {
+              steerHead()
+            }
+          } else if (!event.repeat) {
+            // The other thing than the setting, for this one message.
+            if (alternateSend === 'queue') {
+              chordHold?.spend()
+            }
+            send({ alternate: true })
+          }
+        } else if (
+          (chordSteersHead || (effectiveSendShortcut === 'mod-enter' && steerHead !== undefined)) &&
+          !event.repeat &&
+          !chordHold?.spent()
+        ) {
+          // Nothing of its own to steer, so the head card goes; skip if this hold just queued a draft.
           steerHead?.()
         }
         return
       }
-      if (event.key === 'Enter' && !event.shiftKey) {
+      // Why before Shift+Enter: that adds a newline, and this chord leaves the draft alone.
+      if (
+        effectiveSendShortcut === 'enter' &&
+        event.key === 'Enter' &&
+        !event.altKey &&
+        event.shiftKey &&
+        isNativeChatPrimaryModifier(event, mac)
+      ) {
         event.preventDefault()
-        if (!modified) {
-          send()
-        } else if (draft.trim() !== '' || hasAttachments) {
-          // The other thing than the setting, for this one message.
-          if (alternateSend === 'queue') {
-            chordHold?.spend()
-          }
-          send({ alternate: true })
-        } else if (chordSteersHead && !event.repeat && !chordHold?.spent()) {
-          // Nothing of its own to steer, so the head card goes; skip if this hold just queued a draft.
+        // A held chord would otherwise steer each card that becomes the head.
+        if (!event.repeat) {
           steerHead?.()
         }
         return
@@ -237,6 +288,7 @@ export function useNativeChatComposerKeyDown({
       chordSteersHead,
       alternateSend,
       chordHold,
+      effectiveSendShortcut,
       setActiveSuggestion,
       setCaret,
       setDraft
@@ -246,7 +298,8 @@ export function useNativeChatComposerKeyDown({
 
 function applyMarkdownKey(
   event: KeyboardEvent<HTMLElement>,
-  input: NativeChatComposerInput | null
+  input: NativeChatComposerInput | null,
+  enterBreaksLine: boolean
 ) {
   const { key, shiftKey } = event
   if (
@@ -259,6 +312,12 @@ function applyMarkdownKey(
   if (event.altKey || event.metaKey || event.ctrlKey) {
     return false
   }
-  const edit = markdownKeyEdit(input.value, input.selectionStart, input.selectionEnd, key, shiftKey)
+  const edit = markdownKeyEdit(
+    input.value,
+    input.selectionStart,
+    input.selectionEnd,
+    key,
+    shiftKey || (key === 'Enter' && enterBreaksLine)
+  )
   return edit !== null && input.applyTextEdit(edit)
 }

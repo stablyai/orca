@@ -25948,7 +25948,17 @@
         "backgroundCompactionCopy": "Prepare context summaries while the agent works in Codex, Claude, Pi, and OpenCode 2.3.1+. Precomputed summaries count toward usage even if the chat ends before compacting.",
         "backgroundCompactionSearchCompact": "compact",
         "backgroundCompactionSearchBackground": "background",
-        "backgroundCompactionSearchContext": "context"
+        "backgroundCompactionSearchContext": "context",
+        "followUpBehaviorAlternateCopy": "Hold messages and images until the turn ends. {{shortcut}} reverses this for one message. With an empty box, it sends the first queued message now.",
+        "sendShortcutCopy": "Choose which key sends a message. When set to {{shortcut}}, plain Enter inserts a new line.",
+        "sendShortcutEnter": "Enter",
+        "sendShortcutCommandEnterAria": "Command plus Enter",
+        "sendShortcutCtrlEnterAria": "Control plus Enter",
+        "sendShortcutTitle": "Send messages with",
+        "sendShortcutSearchShortcut": "shortcut",
+        "sendShortcutSearchNewline": "newline",
+        "sendShortcutSearchLineBreak": "line break",
+        "sendShortcutSearchSubmit": "submit"
       },
       "voice": {
         "dictationLanguage": {

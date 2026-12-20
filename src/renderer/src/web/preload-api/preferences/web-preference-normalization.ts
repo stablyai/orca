@@ -5,6 +5,7 @@ import {
 } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
 import { isAgentChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { normalizeNativeChatAppearanceSettings } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { normalizeNativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import {
   normalizeAgentDefaultSurface,
   carriedChatUiLaunchSettings
@@ -193,6 +194,11 @@ export function mergeSettings(
       Object.hasOwn(updates, 'nativeChatAppearance')
         ? updates.nativeChatAppearance
         : base.nativeChatAppearance
+    ),
+    nativeChatSendShortcut: normalizeNativeChatSendShortcut(
+      Object.hasOwn(updates, 'nativeChatSendShortcut')
+        ? updates.nativeChatSendShortcut
+        : base.nativeChatSendShortcut
     ),
     newTabMenuLayout: normalizeNewTabMenuLayout(
       Object.hasOwn(updates, 'newTabMenuLayout') ? updates.newTabMenuLayout : base.newTabMenuLayout

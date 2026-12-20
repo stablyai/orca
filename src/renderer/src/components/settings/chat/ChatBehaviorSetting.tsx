@@ -11,8 +11,14 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
+import { NativeChatSendShortcutSetting } from './NativeChatSendShortcutSetting'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { nativeChatQueueFollowUps } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import {
+  getNativeChatAlternateShortcutLabel,
+  nativeChatSendShortcut
+} from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import {
   nativeChatMarksNewMessages,
   nativeChatScrollsToLatestOnSend,
@@ -67,6 +73,7 @@ export function ChatBehaviorSetting({
     entries.idleCompaction,
     entries.backgroundCompaction,
     entries.claudeArtifactTool,
+    entries.sendShortcut,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
@@ -82,7 +89,16 @@ export function ChatBehaviorSetting({
     return null
   }
   const resumeOnRestartEnabled = settings.nativeChatResumeWorkOnRestart === true
+  const sendShortcut = nativeChatSendShortcut(settings)
   const queueFollowUps = nativeChatQueueFollowUps(settings)
+  const queueFollowUpsDescription =
+    sendShortcut === 'mod-enter'
+      ? t(
+          'components.settings.nativeChat.followUpBehaviorAlternateCopy',
+          'Hold messages and images until the turn ends. {{shortcut}} reverses this for one message. With an empty box, it sends the first queued message now.',
+          { shortcut: getNativeChatAlternateShortcutLabel('mod-enter', getShortcutPlatform()) }
+        )
+      : entries.queueFollowUps.description
   const scrollToLatestOnSend = nativeChatScrollsToLatestOnSend(settings)
   const markNewMessages = nativeChatMarksNewMessages(settings)
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
@@ -216,6 +232,18 @@ export function ChatBehaviorSetting({
           ariaLabel={entries.claudeArtifactTool.title}
         />
       </SearchableSetting>
+      <SearchableSetting
+        {...entries.sendShortcut}
+        id={entries.sendShortcut.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatSendShortcutSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          title={entries.sendShortcut.title}
+        />
+      </SearchableSetting>
       {hostQueuesMessages ? (
         <SearchableSetting
           {...entries.queueFollowUps}
@@ -225,7 +253,7 @@ export function ChatBehaviorSetting({
         >
           <SettingsSwitchRow
             label={entries.queueFollowUps.title}
-            description={entries.queueFollowUps.description}
+            description={queueFollowUpsDescription}
             checked={queueFollowUps}
             ariaLabel={entries.queueFollowUps.title}
             onChange={() => updateSettings({ nativeChatQueueFollowUps: !queueFollowUps })}

@@ -147,7 +147,7 @@ export function useNativeChatMentionChatDrill({
           (event.key === 'ArrowRight' && plain && atEnd) ||
           // The chat's own bot alone would be this chat's own bot: its row opens its chats.
           ((event.key === 'Enter' || event.key === 'Tab') &&
-            !event.shiftKey &&
+            plain &&
             highlightedBotId === picker.selfId)
         if (!opens) {
           return false
@@ -168,7 +168,7 @@ export function useNativeChatMentionChatDrill({
           return true
         case 'Enter':
         case 'Tab': {
-          if (event.shiftKey) {
+          if (!plain) {
             return false
           }
           // Nothing to pick (still loading, or nothing matches) is no send either.

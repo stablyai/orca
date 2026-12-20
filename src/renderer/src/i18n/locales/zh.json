@@ -24847,7 +24847,17 @@
         "backgroundCompactionCopy": "在 Codex、Claude、Pi 和 OpenCode 2.3.1+ 中，智能体工作时会预先生成上下文摘要。即使聊天在压缩前结束，生成摘要也会计入用量。",
         "backgroundCompactionSearchCompact": "压缩",
         "backgroundCompactionSearchBackground": "后台",
-        "backgroundCompactionSearchContext": "上下文"
+        "backgroundCompactionSearchContext": "上下文",
+        "followUpBehaviorAlternateCopy": "消息和图片等待至本轮结束。{{shortcut}} 可对单条消息反向操作。输入框为空时，会立即发送首条排队消息。",
+        "sendShortcutCopy": "选择用于发送消息的按键。设为 {{shortcut}} 时，单独按 Enter 会换行。",
+        "sendShortcutEnter": "Enter",
+        "sendShortcutCommandEnterAria": "Command 加 Enter",
+        "sendShortcutCtrlEnterAria": "Ctrl 加 Enter",
+        "sendShortcutTitle": "发送消息快捷键",
+        "sendShortcutSearchShortcut": "快捷键",
+        "sendShortcutSearchNewline": "换行",
+        "sendShortcutSearchLineBreak": "换行符",
+        "sendShortcutSearchSubmit": "提交"
       },
       "voice": {
         "dictationLanguage": {

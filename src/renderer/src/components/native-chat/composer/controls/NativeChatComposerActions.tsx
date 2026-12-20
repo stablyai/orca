@@ -3,11 +3,20 @@ import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext } from 'react'
 import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Loader2, Save, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { getScreenSubmitShortcutLabel } from '@/lib/keyboard/screen-submit-shortcut'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatFollowUpBehavior } from '../../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import {
+  formatNativeChatSendShortcutKeys,
+  getNativeChatAlternateAriaKeyShortcuts,
+  getNativeChatAlternateShortcutLabel,
+  getNativeChatSendAriaKeyShortcuts,
+  nativeChatSendShortcut
+} from '../../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
@@ -114,6 +123,11 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
 }: NativeChatComposerActionsProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
+  const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
+  const platform = getShortcutPlatform()
+  const sendAriaShortcuts = getNativeChatSendAriaKeyShortcuts(sendShortcut, platform)
+  const alternateAriaShortcuts = getNativeChatAlternateAriaKeyShortcuts(sendShortcut, platform)
+  const alternateShortcut = getNativeChatAlternateShortcutLabel(sendShortcut, platform)
   const saveReason =
     editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
   const roomReplies = useContext(NativeChatRoomContext)?.replies
@@ -136,25 +150,40 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     }
   }
   const sendReason = stops ? null : (sendBlockedReason ?? null)
-  const sendHint =
-    sendReason ??
-    (!stops && alternateSend
+  const alternateHint =
+    !stops && alternateSend
       ? alternateSend === 'steer'
         ? steerInterrupts
           ? t(
               'components.native-chat.composer.alternateInterruptHint',
               '{{shortcut}} to interrupt & send',
-              {
-                shortcut: getScreenSubmitShortcutLabel()
-              }
+              { shortcut: alternateShortcut }
             )
           : t('components.native-chat.composer.alternateSteerHint', '{{shortcut}} to steer', {
-              shortcut: getScreenSubmitShortcutLabel()
+              shortcut: alternateShortcut
             })
         : t('components.native-chat.composer.alternateQueueHint', '{{shortcut}} to queue', {
-            shortcut: getScreenSubmitShortcutLabel()
+            shortcut: alternateShortcut
           })
-      : null)
+      : null
+  const showSendShortcut = !stops && !editSession && !sendReason && !sendDisabled
+  const sendHint =
+    sendReason ??
+    (showSendShortcut ? (
+      <span className="flex flex-col gap-0.5">
+        <span className="flex items-center gap-1.5">
+          <span>{t('components.native-chat.composer.send', 'Send')}</span>
+          <ShortcutKeyCombo
+            size="compact"
+            onFill
+            keys={formatNativeChatSendShortcutKeys(sendShortcut, platform)}
+          />
+        </span>
+        {alternateHint ? <span className="text-background/75">{alternateHint}</span> : null}
+      </span>
+    ) : (
+      alternateHint
+    ))
   const interruptsPreview =
     steerInterrupts && isWorking && (steerPreview === 'steer' || steerPreview === 'steer-queued')
   const steerPreviewLabel =
@@ -171,6 +200,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       variant="composer-primary"
       size="sm"
       aria-label={t('components.native-chat.queuedMessages.save', 'Save')}
+      aria-keyshortcuts={sendDisabled ? undefined : sendAriaShortcuts}
       aria-describedby={saveReason ? saveReasonId : undefined}
       className="group-data-[terminal=true]/toolbar:size-8 pointer-coarse:group-data-[terminal=true]/toolbar:size-10"
       disabled={sendDisabled}
@@ -196,6 +226,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           : (sendReason ?? t('components.native-chat.composer.send', 'Send'))
       }
       disabled={sendDisabled || (stops && isStopping)}
+      aria-keyshortcuts={!stops && !sendDisabled ? sendAriaShortcuts : undefined}
       onClick={handleCriticalAction}
       variant={stops ? 'composer-secondary' : 'composer-primary'}
     >
@@ -326,6 +357,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           <NativeChatComposerPrimaryButton
             data-native-chat-steer-preview={steerPreview}
             aria-label={steerPreviewLabel}
+            aria-keyshortcuts={alternateAriaShortcuts}
             onClick={(event) => {
               // As Send: the action can change between a double-click's presses (Steer, then Steer queued).
               if (event.detail <= 1) {

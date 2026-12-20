@@ -5,7 +5,14 @@ import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  getNativeChatAlternateAriaKeyShortcuts,
+  getNativeChatSendAriaKeyShortcuts,
+  matchesNativeChatAlternateShortcut,
+  nativeChatSendShortcut,
+  type NativeChatSendShortcut
+} from '../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
 import { acceptAgentPickerArguments } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import {
@@ -32,17 +39,21 @@ export function preloadAgentLaunchPrompt(): void {
 /** The filled button is the one Enter commits; the other takes Mod+Enter. */
 function AgentLaunchSurfaceButtons({
   entry,
+  sendShortcut,
   disabled,
   terminalBlocked,
   onLaunch
 }: {
   entry: AgentPickerEntry
+  sendShortcut: NativeChatSendShortcut
   disabled?: boolean
   terminalBlocked?: boolean
   onLaunch: (surface: AgentPickerSurface) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const platform = getShortcutPlatform()
+  const primaryBinding = sendShortcut === 'mod-enter' ? 'Mod+Enter' : 'Enter'
+  const alternateBinding = sendShortcut === 'mod-enter' ? 'Mod+Shift+Enter' : 'Mod+Enter'
   return (
     <div className="ml-auto flex max-w-full flex-wrap justify-end gap-1">
       {agentPickerButtonOrder(entry).map((surface) => {
@@ -59,7 +70,9 @@ function AgentLaunchSurfaceButtons({
             size="sm"
             aria-label={name}
             aria-keyshortcuts={
-              primary ? 'Enter' : platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter'
+              primary
+                ? getNativeChatSendAriaKeyShortcuts(sendShortcut, platform)
+                : getNativeChatAlternateAriaKeyShortcuts(sendShortcut, platform)
             }
             aria-description={blocked ? terminalPendingLabel(t) : undefined}
             disabled={disabled || blocked}
@@ -69,7 +82,7 @@ function AgentLaunchSurfaceButtons({
             {primary ? name : agentSurfaceName(surface, t)}
             <span aria-hidden="true">
               <ShortcutKeyCombo
-                keys={formatKeybinding(primary ? 'Enter' : 'Mod+Enter', platform)}
+                keys={formatKeybinding(primary ? primaryBinding : alternateBinding, platform)}
                 renderKey={(key) => (key === 'Enter' ? <CornerDownLeft className="size-3" /> : key)}
                 className="gap-0.5 opacity-60"
                 keyCapClassName="min-w-0 border-0 bg-transparent p-0 text-2xs text-current shadow-none"
@@ -103,6 +116,8 @@ export function AgentLaunchCard({
   onDraftChange: (draft: AgentPickerDraft) => void
   onUse: (draft: AgentPickerDraft) => boolean | void | Promise<boolean>
 }): React.JSX.Element {
+  const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
+  const isMac = getShortcutPlatform() === 'darwin'
   const composer = useRef<NativeChatComposerHandle>(null)
   const focusPending = useRef(true)
   // A launch asked for while the lazy composer is still loading; it submits on mount.
@@ -151,7 +166,7 @@ export function AgentLaunchCard({
         if (
           event.target instanceof Node &&
           event.currentTarget.contains(event.target) &&
-          isScreenSubmitShortcut(event)
+          matchesNativeChatAlternateShortcut(event, sendShortcut, isMac)
         ) {
           event.preventDefault()
           event.stopPropagation()
@@ -194,7 +209,10 @@ export function AgentLaunchCard({
           {...{ entry, draft, getDraft, disabled, onDraftChange }}
           onClosed={() => composer.current?.focus()}
         />
-        <AgentLaunchSurfaceButtons {...{ entry, disabled, terminalBlocked }} onLaunch={launch} />
+        <AgentLaunchSurfaceButtons
+          {...{ entry, sendShortcut, disabled, terminalBlocked }}
+          onLaunch={launch}
+        />
       </div>
     </div>
   )

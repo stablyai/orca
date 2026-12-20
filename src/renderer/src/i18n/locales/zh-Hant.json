@@ -25906,7 +25906,17 @@
         "claudeArtifactToolSearchTokens": "權杖",
         "claudeArtifactToolTitle": "Claude Artifacts",
         "continueInTerminalButtonTitle": "顯示「在終端機中繼續」按鈕",
-        "continueInTerminalButtonSearchCli": "CLI"
+        "continueInTerminalButtonSearchCli": "CLI",
+        "followUpBehaviorAlternateCopy": "將訊息與圖片保留至回合結束。{{shortcut}} 可反轉單則訊息的行為。輸入框為空時，會立即傳送第一則佇列中的訊息。",
+        "sendShortcutCopy": "選擇用於傳送訊息的按鍵。設為 {{shortcut}} 時，單獨按 Enter 會換行。",
+        "sendShortcutEnter": "Enter",
+        "sendShortcutCommandEnterAria": "Command 加 Enter",
+        "sendShortcutCtrlEnterAria": "Ctrl 加 Enter",
+        "sendShortcutTitle": "傳送訊息快捷鍵",
+        "sendShortcutSearchShortcut": "快捷鍵",
+        "sendShortcutSearchNewline": "換行",
+        "sendShortcutSearchLineBreak": "換行符號",
+        "sendShortcutSearchSubmit": "提交"
       },
       "voice": {
         "dictationLanguage": {
