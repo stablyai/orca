@@ -25579,7 +25579,8 @@
           "botWorkActiveBlocker": "Bot-Arbeit aktiv",
           "botWorkspaceSharedBlocker": "Von einem Bot benötigt",
           "botStorageUnverifiedBlocker": "Bot-Status nicht überprüft",
-          "openPrBlocker": "Offener Pull Request"
+          "openPrBlocker": "Offener Pull Request",
+          "wslStoppedBlocker": "WSL-Distribution läuft nicht"
         },
         "confirm": {
           "title_one": "{{count}} Arbeitsbereich löschen?",
@@ -25613,7 +25614,8 @@
           "uncommittedFiles_one": "{{count}} nicht committete Datei",
           "uncommittedFiles_other": "{{count}} nicht committete Dateien",
           "couldntCheck": "Änderungen konnten nicht geprüft werden",
-          "unreachableReconnectOnly": "{{host}} ist nicht erreichbar. Zum Löschen erneut verbinden."
+          "unreachableReconnectOnly": "{{host}} ist nicht erreichbar. Zum Löschen erneut verbinden.",
+          "wslStopped": "Die WSL-Distribution läuft nicht. Öffne darin ein Terminal, um sie zu starten, und aktualisiere dann, um zu löschen."
         },
         "group": {
           "nothingLocal": "Nichts lokal"

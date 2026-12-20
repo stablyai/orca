@@ -31,8 +31,13 @@ export async function withRefusedRepoRowsKept(
     return result
   }
   const previous = await readPrevious()
-  const kept = (previous?.candidates ?? []).filter((candidate) =>
-    refused.has(repoKey(candidate.repoId, candidate.executionHostId))
-  )
+  // Its Git state is unverified while the distro is stopped, so the row can't be removed (E9).
+  const kept = (previous?.candidates ?? [])
+    .filter((candidate) => refused.has(repoKey(candidate.repoId, candidate.executionHostId)))
+    .map((candidate) =>
+      candidate.blockers.includes('wsl-stopped')
+        ? candidate
+        : { ...candidate, blockers: [...candidate.blockers, 'wsl-stopped' as const] }
+    )
   return kept.length === 0 ? result : { ...result, candidates: [...result.candidates, ...kept] }
 }

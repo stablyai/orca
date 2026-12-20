@@ -29,6 +29,12 @@ function getCannotDeleteText(
       'Not a git workspace. Remove the project from Orca instead.'
     )
   }
+  if (candidate.blockers.includes('wsl-stopped')) {
+    return t(
+      'components.workspace.cleanup.row.wslStopped',
+      'Its WSL distro is not running. Open a terminal in it to start it, then refresh to delete.'
+    )
+  }
   if (candidate.blockers.includes('ssh-disconnected')) {
     if (!canForgetLocally) {
       return t(

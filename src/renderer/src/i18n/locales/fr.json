@@ -25463,7 +25463,8 @@
           "botWorkActiveBlocker": "Travail du bot en cours",
           "botWorkspaceSharedBlocker": "Nécessaire à un bot",
           "botStorageUnverifiedBlocker": "État du bot non vérifié",
-          "openPrBlocker": "Pull request ouverte"
+          "openPrBlocker": "Pull request ouverte",
+          "wslStoppedBlocker": "Distribution WSL arrêtée"
         },
         "confirm": {
           "title_one": "Supprimer {{count}} espace de travail ?",
@@ -25500,7 +25501,8 @@
           "uncommittedFiles_other": "{{count}} fichiers non commités",
           "uncommittedFiles_many": "{{count}} fichiers non commités",
           "couldntCheck": "Impossible de vérifier les modifications",
-          "unreachableReconnectOnly": "Impossible de joindre {{host}}. Reconnectez-vous pour supprimer."
+          "unreachableReconnectOnly": "Impossible de joindre {{host}}. Reconnectez-vous pour supprimer.",
+          "wslStopped": "Sa distribution WSL n'est pas en cours d'exécution. Ouvrez-y un terminal pour la démarrer, puis actualisez pour supprimer."
         },
         "group": {
           "nothingLocal": "Rien en local"
