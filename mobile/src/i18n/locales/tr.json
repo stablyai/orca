@@ -10330,6 +10330,13 @@
     "notSent": "Çökme raporu gönderilemedi. Bağlantınızı kontrol edip yeniden deneyin.",
     "details": "Ayrıntılar",
     "sendReport": "Raporu gönder",
+    "test": {
+      "title": "Çökme testi",
+      "message": "Çökme raporlarını kontrol etmek içindir. Her test uygulamada kasıtlı olarak bir hataya neden olur.",
+      "screen": "Bu ekranda hata oluştur",
+      "native": "Yerel kodu çökert",
+      "app": "Uygulamayı çökert"
+    },
     "dontSend": "Gönderme"
   }
 }
