@@ -1,5 +1,5 @@
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as E from '../../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import type { McpSkillsListing } from '../../../mcp-skills/mcp-skills-listing'
@@ -258,5 +258,35 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
     await step('pending')
     await step('connected')
     expect((await invoke()).clientComposed).toBe(true)
+  })
+
+  it('waits briefly within the invoke budget when a first-prompt HTTP MCP server is still connecting', async () => {
+    vi.useFakeTimers()
+    try {
+      let status: Status = 'pending'
+      let checks = 0
+      const conn = connOf(async () => {
+        checks += 1
+        if (checks >= 2) {
+          status = 'connected'
+        }
+        return [http(T, status)]
+      })
+      const sc = sessionOf(undefined, '2.1.248', conn)
+      const prompt = [{ type: 'text', text: `/${T}:code-review check this` }]
+      const sync = (s = sc, o?: { probeStdioServer?: string }) =>
+        M.refreshClaudeMcpSkills(s, { ...o, list: listOf })
+      const body = async () => '---\nname: code-review\n---\nReview carefully.\n'
+      const pending = M.withClaudeMcpSkill(sc, prompt, undefined, body, sync, () => {})
+      await vi.advanceTimersByTimeAsync(150)
+      const expanded = await pending
+      expect(checks).toBeGreaterThanOrEqual(2)
+      expect(expanded.clientComposed).toBe(true)
+      expect(String(E.record(expanded.content[0])?.text)).toContain(
+        `<mcp-skill server="${T}" name="code-review"`
+      )
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

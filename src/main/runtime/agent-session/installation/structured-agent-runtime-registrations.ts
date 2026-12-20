@@ -5,7 +5,6 @@ import { claudeStructuredLaunchPart } from '../../../claude/structured/launch/cl
 import { withClaudeWorkspaceTrust } from '../../../claude/structured/launch/claude-structured-workspace-trust'
 import { withCursorAcpWorkspaceTrust } from '../../../cursor/cursor-acp-workspace-trust'
 import { claudeNamingInvocation } from '../../../claude/conversation-naming/claude-naming-invocation'
-import { createClaudeCommandCatalogProbe } from '../../../claude/command-catalog/claude-command-catalog-probe'
 import { CodexStructuredSessionAdapter } from '../../../codex/structured/session-lifecycle/codex-structured-session-adapter'
 import { createCodexAtRestSkillCatalog } from '../../../codex/structured/catalog/codex-at-rest-skills-probe'
 import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
@@ -20,7 +19,7 @@ import {
 } from '../naming/claude-user-rename'
 import {
   acpAtRestCommandCatalog,
-  claudeAtRestDiscovery,
+  claudeAtRestCommandsConfig,
   codexAtRestSkillRoots
 } from './structured-agent-at-rest-discovery'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
@@ -179,8 +178,7 @@ function createClaudeAdapter(
     ...(deps.claudeCliFlags ? { claudeCliFlags: deps.claudeCliFlags } : {}),
     ...(overlay ? { resolveClaudeLaunchEnv: overlay } : {}),
     resolveClaudeInheritedEnv: context.environment.resolveBaseEnvironment,
-    atRestCommandProbe: createClaudeCommandCatalogProbe(claudeListingDeps(context)),
-    atRestDiscovery: claudeAtRestDiscovery(deps),
+    ...claudeAtRestCommandsConfig(deps, claudeListingDeps(context)),
     onLifecycleEvent: context.deliverLifecycle,
     logger: deps.logger,
     onChildWorkEvidence: (sessionId, evidence, producer) =>

@@ -1,3 +1,4 @@
+import { hasConnectingMcpSkill } from '../../../../shared/agent-session/requests/agent-session-command-menu-query'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import { AT_REST_COMMANDS_READ_BUDGET_MS } from './at-rest-command-catalog'
 
@@ -26,23 +27,35 @@ export function createStructuredAgentSessionCommandReads(
     const live = adapter.readCommands?.(sessionId)
     const record = store.getRecord(sessionId)
     if (live !== undefined || !record) {
+      let refreshSettled = true
       if (live !== undefined && adapter.refreshCommands) {
-        if (commandsOnRequest) {
-          // Desktop subscribes to publish updates, so refresh without blocking the `/` menu.
-          void adapter.refreshCommands(sessionId)
-        } else {
-          let timer: ReturnType<typeof setTimeout> | undefined
-          await Promise.race([
-            adapter.refreshCommands(sessionId),
-            new Promise<void>((resolve) => {
-              timer = setTimeout(resolve, LIVE_COMMANDS_REFRESH_BUDGET_MS)
-            })
-          ])
-          clearTimeout(timer)
-        }
+        let timer: ReturnType<typeof setTimeout> | undefined
+        refreshSettled = false
+        const task = Promise.resolve()
+          .then(() => adapter.refreshCommands!(sessionId))
+          .then(
+            () => {
+              refreshSettled = true
+            },
+            () => {
+              refreshSettled = true
+            }
+          )
+        await Promise.race([
+          task,
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, LIVE_COMMANDS_REFRESH_BUDGET_MS)
+          })
+        ])
+        clearTimeout(timer)
       }
       const commands = adapter.readCommands?.(sessionId) ?? live
-      return { commands, ...(commandsOnRequest ? { commandsPending: false } : {}) }
+      return {
+        commands,
+        ...(commandsOnRequest
+          ? { commandsPending: !refreshSettled || hasConnectingMcpSkill(commands) }
+          : {})
+      }
     }
     const commands = adapter.atRestCommands?.settled
       ? await adapter.atRestCommands.settled(

@@ -18,7 +18,7 @@ export type ClaudeMcpSkillsSources = {
 }
 
 const SEG = '[A-Za-z0-9][A-Za-z0-9._-]{0,63}'
-const SERVER_NAME = new RegExp(`^(?:plugin:${SEG}:)?${SEG}$`)
+export const MCP_SKILL_SERVER_NAME = new RegExp(`^(?:plugin:${SEG}:)?${SEG}$`)
 const INVOCATION = new RegExp(`^\\/((?:plugin:${SEG}:)?${SEG}):(\\S+)(?:\\s([\\s\\S]*))?$`)
 const RAW_PLAN = /^(?:(pro|max(?:_\d+x)?)|(team|enterprise))$/i
 const DISPLAY_PLAN = /^claude (?:(pro|max(?: \d+x)?)|(team|enterprise))$/i
@@ -34,7 +34,7 @@ const httpServerOf = (row: McpServerStatus): McpSkillsServer | null => {
     : null
 }
 
-function mcpSkillsPolicy(settings: unknown, account: unknown, rawPlanType?: string) {
+export function mcpSkillsPolicy(settings: unknown, account: unknown, rawPlanType?: string) {
   const root = record(settings)
   const acct = record(account)
   if (!root || root.withheld === true || !Array.isArray(root.sources) || !acct) {
@@ -62,7 +62,10 @@ function mcpSkillsPolicy(settings: unknown, account: unknown, rawPlanType?: stri
       : { allowed: false, strictPluginOnly: false }
 }
 
-function disambiguatedSkillTokens(serverName: string, skills: readonly McpSkillEntry[]): string[] {
+export function disambiguatedSkillTokens(
+  serverName: string,
+  skills: readonly McpSkillEntry[]
+): string[] {
   const counts = new Map<string, number>()
   skills.forEach((e) => counts.set(e.name, (counts.get(e.name) ?? 0) + 1))
   const segs = skills.map((e) =>
@@ -87,6 +90,15 @@ function disambiguatedSkillTokens(serverName: string, skills: readonly McpSkillE
   })
 }
 
+export function mergeClaudeMcpSkillRows(
+  base: AgentSessionSlashCommand[] | undefined,
+  rows: readonly AgentSessionSlashCommand[]
+): AgentSessionSlashCommand[] | undefined {
+  const claudes = new Set(base?.map((c) => c.name))
+  const own = rows.filter((r) => !claudes.has(r.name))
+  return own.length === 0 ? base : [...(base ?? []), ...own]
+}
+
 export class ClaudeMcpSkills {
   private rows: readonly AgentSessionSlashCommand[] = []
   private offers = new Map<string, McpSkillOffer>()
@@ -101,6 +113,10 @@ export class ClaudeMcpSkills {
   private readonly checkedServers = new Set<string>()
 
   hasCheckedServer = (server: string): boolean => this.checkedServers.has(server)
+  isServerConnecting = (server: string): boolean =>
+    this.rows.some(
+      (r) => r.name === `${server}:` && r.unavailableReason === MCP_SKILL_NOTICES.connecting
+    )
   clearCheckedServer(server: string): void {
     this.resets += 1
     this.checkedServers.delete(server)
@@ -110,9 +126,7 @@ export class ClaudeMcpSkills {
     if (this.merged && this.merged.base === base && this.merged.rows === this.rows) {
       return this.merged.result
     }
-    const claudes = new Set(base?.map((c) => c.name))
-    const own = this.rows.filter((r) => !claudes.has(r.name))
-    const result = own.length === 0 ? base : [...(base ?? []), ...own]
+    const result = mergeClaudeMcpSkillRows(base, this.rows)
     this.merged = { base, rows: this.rows, result }
     return result
   }
@@ -174,7 +188,9 @@ export class ClaudeMcpSkills {
     const servers =
       allowed && status.status === 'fulfilled'
         ? status.value.filter(
-            (r) => SERVER_NAME.test(r.name) && (!policy.strictPluginOnly || isManagedOrPlugin(r))
+            (r) =>
+              MCP_SKILL_SERVER_NAME.test(r.name) &&
+              (!policy.strictPluginOnly || isManagedOrPlugin(r))
           )
         : []
     const listings = await Promise.all(

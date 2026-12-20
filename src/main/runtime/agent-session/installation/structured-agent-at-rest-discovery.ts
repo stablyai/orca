@@ -4,6 +4,8 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
 import { enabledNativeChatVisualsSkill } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import { createClaudeCommandCatalogProbe } from '../../../claude/command-catalog/claude-command-catalog-probe'
+import type { ClaudeModelCatalogProbeDeps } from '../../../claude/model-catalog/claude-model-catalog-probe'
 import type { ClaudeCliLaunch } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import {
   claudeDiscoveryArgs,
@@ -57,6 +59,23 @@ export function claudeAtRestDiscovery(deps: AtRestDiscoveryDeps) {
         linkedRoot: linked.root
       })
     )
+  }
+}
+
+/** Claude's at-rest command probe, discovery flags, and read-only MCP skill scope. */
+export function claudeAtRestCommandsConfig(
+  deps: AtRestDiscoveryDeps,
+  listingDeps: ClaudeModelCatalogProbeDeps
+) {
+  const readOnly = deps.readOnlySession
+  return {
+    atRestCommandProbe: createClaudeCommandCatalogProbe(listingDeps, deps.claudeCliFlags),
+    atRestDiscovery: claudeAtRestDiscovery(deps),
+    ...(readOnly
+      ? {
+          atRestMcpSkills: { readOnlySession: (sessionId: string) => Boolean(readOnly(sessionId)) }
+        }
+      : {})
   }
 }
 
