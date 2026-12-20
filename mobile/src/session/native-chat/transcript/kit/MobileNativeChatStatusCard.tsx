@@ -126,7 +126,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: 32,
     paddingHorizontal: 14,
     borderRadius: radii.control,
-    backgroundColor: colors.cardPillFill,
+    backgroundColor: colors.translucentFill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
