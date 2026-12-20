@@ -3,8 +3,10 @@ import {
   codexThreadMetadataProjection,
   type CodexThreadMetadata
 } from './codex-thread-metadata'
-import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { lstatSync, readdirSync, readlinkSync } from 'node:fs'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { stripWin32LongPathPrefix } from '../../../../shared/file-access/windows-path-access'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { isSqliteSharePath } from '../../../foreign-sqlite-readers/foreign-sqlite-presence'
 import SyncDatabase from '../../../sqlite/sync-database'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
@@ -60,7 +62,8 @@ function findNewestCodexStateDbPath(codexHomePath: string): string | null {
 // account home keeps its databases in the history store.
 export function resolveCodexSqliteHome(
   codexHomePath: string,
-  sqliteHomeEnv: string | null
+  sqliteHomeEnv: string | null,
+  forHistory = false
 ): string {
   let config = ''
   try {
@@ -68,7 +71,11 @@ export function resolveCodexSqliteHome(
   } catch {
     // No readable config: Codex uses its defaults too.
   }
-  const configured = readCodexConfiguredSqliteHome(config) ?? sqliteHomeEnv?.trim()
+  const profile = readCodexConfiguredSqliteHome(config)
+  if (forHistory && profile && !isAbsolute(profile)) {
+    return resolve(codexHomePath, profile)
+  }
+  const configured = profile ?? sqliteHomeEnv?.trim()
   if (!configured) {
     return codexHomePath
   }
@@ -182,9 +189,12 @@ export function readCodexStateDbIndexedThreads(
   threadIds: readonly string[],
   includeMetadata = false
 ): CodexStateDbIndexedThreadsResult {
-  const sqliteHome = resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv)
-  // A queued history read can outlive a running distro. Check the final path after config overrides.
-  if (includeMetadata && process.platform === 'win32' && isSqliteSharePath(sqliteHome)) {
+  if (includeMetadata && !localHistoryPath(join(codexHomePath, 'config.toml'))) {
+    return { kind: 'missing' }
+  }
+  const sqliteHome = resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv, includeMetadata)
+  // A relative environment override belongs to the CLI's working directory, unknown to the scanner.
+  if (includeMetadata && (!isAbsolute(sqliteHome) || !localHistoryPath(sqliteHome))) {
     return { kind: 'missing' }
   }
   const stateDbPaths = findCodexStateDbPaths(sqliteHome)
@@ -199,6 +209,9 @@ export function readCodexStateDbIndexedThreads(
     }
   }
   const stateDbPath = stateDbPaths[0].path
+  if (includeMetadata && !localHistoryPath(stateDbPath)) {
+    return { kind: 'missing' }
+  }
   let db: SyncDatabase | null = null
   try {
     db = new SyncDatabase(stateDbPath, { foreignReadOnly: true, fileMustExist: true, timeout: 250 })
@@ -257,5 +270,30 @@ export function readCodexStateDbIndexedThreads(
     } catch {
       // A close failure cannot change the read-only result already collected.
     }
+  }
+}
+
+// A local drive can link to a sleeping WSL distro. Check parents before following each link.
+function localHistoryPath(path: string, depth = 0): boolean {
+  if (process.platform !== 'win32') {
+    return true
+  }
+  if (depth >= 8 || isSqliteSharePath(stripWin32LongPathPrefix(path))) {
+    return false
+  }
+  const parent = dirname(path)
+  if (parent === path) {
+    return true
+  }
+  if (!localHistoryPath(parent, depth)) {
+    return false
+  }
+  try {
+    return (
+      !lstatSync(path).isSymbolicLink() ||
+      localHistoryPath(resolve(parent, readlinkSync(path)), depth + 1)
+    )
+  } catch (error) {
+    return isDefinitiveAbsence(error)
   }
 }

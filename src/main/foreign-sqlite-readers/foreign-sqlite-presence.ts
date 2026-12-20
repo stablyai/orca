@@ -1,6 +1,6 @@
 import type { Stats } from 'node:fs'
 import { lstat, readdir, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
@@ -77,11 +77,13 @@ const lastLocalIndex = new Map<string, { config: string; path: string }>()
 export async function codexStateAbsent({
   codexHomePath,
   sqliteHomeEnv,
-  countSessions
+  countSessions,
+  forHistory
 }: {
   codexHomePath: string
   sqliteHomeEnv: string | null
   countSessions?: boolean
+  forHistory?: boolean
 }): Promise<boolean> {
   const hint = lastLocalIndex.get(codexHomePath)
   if (hint && !sqliteHomeEnv?.trim()) {
@@ -98,7 +100,7 @@ export async function codexStateAbsent({
     lastLocalIndex.delete(codexHomePath)
   }
   const resolved = await codexDatabaseDirectory(codexHomePath, sqliteHomeEnv)
-  if (!resolved) {
+  if (!resolved || (forHistory && !isAbsolute(resolved.directory))) {
     return false
   }
   const { directory, stamp: config } = resolved

@@ -3,6 +3,7 @@ import {
   CODEX_HISTORY_LOOKUP_TIMEOUT_MS,
   type CodexThreadMetadata
 } from '../codex/history/index/codex-thread-metadata'
+import { stripWin32LongPathPrefix } from '../../shared/file-access/windows-path-access'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { codexStateAbsent, isSqliteSharePath } from './foreign-sqlite-presence'
 import { locateForeignSqliteReaderEntry } from './foreign-sqlite-reader-entry-path'
@@ -34,14 +35,17 @@ function createLane(entry: string): ForeignSqliteReaderLane<Rows> {
     timeoutMs: CODEX_HISTORY_LOOKUP_TIMEOUT_MS,
     workerFactory: () => spawnWorkerThread(entry, { name: 'orca-foreign-sqlite-reader' })
   })
-  return new ForeignSqliteReaderLane<Rows>(kind, parseRows, () => undefined, settings(kind))
+  return new ForeignSqliteReaderLane<Rows>(kind, parseRows, () => undefined, {
+    ...settings(kind),
+    deadlineIncludesQueue: true
+  })
 }
 
 export async function readCodexHistoryMetadata(
   codexHomePath: string,
   threadIds: readonly string[]
 ): Promise<Rows> {
-  if (process.platform === 'win32' && isSqliteSharePath(codexHomePath)) {
+  if (process.platform === 'win32' && isSqliteSharePath(stripWin32LongPathPrefix(codexHomePath))) {
     return
   }
   if (!lane) {
@@ -62,6 +66,12 @@ export async function readCodexHistoryMetadata(
       threadIds,
       includeMetadata: true
     }),
-    whenAbsent<Rows>(() => codexStateAbsent({ codexHomePath, sqliteHomeEnv }), undefined)
+    // On Windows the worker checks for links to sleeping distros before touching the database.
+    process.platform === 'win32'
+      ? undefined
+      : whenAbsent<Rows>(
+          () => codexStateAbsent({ codexHomePath, sqliteHomeEnv, forHistory: true }),
+          undefined
+        )
   )
 }
