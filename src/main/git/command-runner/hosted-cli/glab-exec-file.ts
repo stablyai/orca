@@ -5,7 +5,7 @@ import { resolveCommand } from '../host-routing/wsl-command-resolution'
 import { resolveDefaultWslCliFallback } from './default-wsl-cli-fallback'
 import { isHostCommandMissing } from './github-cli-host-fallback'
 import { execFileCaptureToTermination } from '../process-capture/exec-file-capture'
-import { withBridgeCliDistroSlot } from './bridge-cli-distro-gate'
+import { withWslCliDistroSlot } from './wsl-cli-distro-gate'
 import { logHostedCliDeadlineKill } from './hosted-cli-deadline-log'
 import { retryGlabProjectReadById } from './glab-project-id-fallback'
 import type { GitExecOptions } from '../git-exec-options'
@@ -52,7 +52,7 @@ export function redirectPortedHostnameToEnv(
 export async function glabExecFileAsync(
   args: string[],
   options: GlabExecOptions = {}
-): Promise<{ stdout: string; stderr: string }> {
+): Promise<{ stdout: string; stderr: string; stdoutTruncated?: boolean }> {
   ;({ args, options } = redirectPortedHostnameToEnv(args, options))
   try {
     return await execGlabWithRetries(args, options)
@@ -74,7 +74,7 @@ async function execGlabWithRetries(
   for (let attempt = 0; attempt <= GH_RETRY_DELAYS_MS.length; attempt++) {
     try {
       const command = resolved
-      const { stdout, stderr } = await withBridgeCliDistroSlot(
+      const { stdout, stderr, stdoutTruncated } = await withWslCliDistroSlot(
         command,
         {
           signal: options.signal,
@@ -90,6 +90,7 @@ async function execGlabWithRetries(
               cwd: command.cwd,
               encoding: (options.encoding ?? 'utf-8') as BufferEncoding,
               maxBuffer: options.maxBuffer,
+              allowTruncatedOutput: options.allowTruncatedOutput,
               timeout: remainingMs,
               env,
               signal: options.signal,
@@ -99,7 +100,7 @@ async function execGlabWithRetries(
             command.termination
           )
       )
-      return { stdout: stdout as string, stderr: stderr as string }
+      return { stdout: stdout as string, stderr: stderr as string, stdoutTruncated }
     } catch (err) {
       lastError = err
       const { stderr } = extractExecError(err)

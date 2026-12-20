@@ -325,6 +325,7 @@ export class AcpToolTimeline {
         this.endedCalls.set(key.slice(5), true)
       }
     }
+    this.backgrounded.endTurn()
   }
 
   dispose(): void {

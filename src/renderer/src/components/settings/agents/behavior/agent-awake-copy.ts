@@ -3,6 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { ComputerAwakeMode } from '../../../../../../shared/app-lifecycle/computer-awake-mode'
 import { searchKeywords } from '../../search/settings-search-keywords'
 
+export const AGENT_AWAKE_SEARCH_ENTRY_ID = 'agent-awake'
 const AGENT_AWAKE_TITLE_KEY = 'auto.components.settings.agent-awake-copy.modeTitle'
 const AGENT_AWAKE_DESCRIPTION_WINDOWS_KEY =
   'auto.components.settings.agent-awake-copy.modeDescriptionWindows'
@@ -98,4 +99,13 @@ export function getAgentAwakeSearchKeywords(
         )
       ]
     : keywords
+}
+
+export function getAgentAwakeSearchEntry() {
+  return {
+    title: getAgentAwakeTitle(),
+    id: AGENT_AWAKE_SEARCH_ENTRY_ID,
+    description: getAgentAwakeDescription(),
+    keywords: getAgentAwakeSearchKeywords()
+  }
 }

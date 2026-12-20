@@ -69,6 +69,11 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   headerMarks: {
     flexShrink: 0
   },
+  // Flat runs skip the header, so keep the interrupted-step count aligned on the text column.
+  flatInterrupted: {
+    paddingLeft: TRANSCRIPT_TEXT_INDENT,
+    paddingTop: spacing.xs
+  },
   // The rule runs down the middle of the header's glyph slot; member glyphs start on the words' column.
   members: {
     marginLeft: TRANSCRIPT_GLYPH_SLOT / 2,
