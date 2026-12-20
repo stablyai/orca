@@ -66,20 +66,24 @@ function toUsageEvent(
   if (totalTokens === 0) {
     return null
   }
+  const model = extractString(source.model)
+  const estimatedCostUsd = recordedCost(usage)
   return {
     sessionId: context.sessionId,
     timestamp,
-    // Content keys deduplicate fork copies even when entry IDs change.
+    // Content keys deduplicate fork copies even when entry IDs change; model and cost keep distinct calls apart.
     eventKey: [
       timestamp,
       uncachedInputTokens,
       cacheReadTokens,
       cacheWriteInputTokens,
-      outputTokens
+      outputTokens,
+      model ?? '',
+      estimatedCostUsd ?? ''
     ].join(':'),
-    model: extractString(source.model),
+    model,
     cwd: context.cwd,
-    estimatedCostUsd: recordedCost(usage),
+    estimatedCostUsd,
     inputTokens,
     cachedInputTokens,
     cacheWriteInputTokens,

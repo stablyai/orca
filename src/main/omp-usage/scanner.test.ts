@@ -60,7 +60,13 @@ describe('scanOmpUsageFiles', () => {
     // A fork copies the parent's history before continuing on its own.
     writeTranscript(join(bucket, `2026-12-18T14-00-00-000Z_${FORK_ID}.jsonl`), worktreePath, [
       turn,
-      assistantTurn('2026-12-18T14:01:00.000Z', 1)
+      assistantTurn('2026-12-18T14:01:00.000Z', 1),
+      // Same time and counts as the parent's side call, but a different call: model and cost differ.
+      {
+        ...sideCall,
+        model: 'claude-sonnet-5-5',
+        usage: { ...sideCall.usage, cost: { total: 0.02 } }
+      }
     ])
 
     const result = await scanOmpUsageFiles(
@@ -83,6 +89,7 @@ describe('scanOmpUsageFiles', () => {
       cacheWriteInputTokens: 20
     })
     expect(sessions[PARENT_ID].estimatedCostUsd).toBeCloseTo(0.76)
-    expect(sessions[FORK_ID]).toMatchObject({ eventCount: 1, estimatedCostUsd: 1 })
+    expect(sessions[FORK_ID]).toMatchObject({ eventCount: 2 })
+    expect(sessions[FORK_ID].estimatedCostUsd).toBeCloseTo(1.02)
   })
 })
