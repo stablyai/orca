@@ -6799,6 +6799,7 @@
             "remoteTerminalClosed": "遠端終端機已關閉。",
             "ptyAllocationLimit": "系統無法再分配 pty 裝置。請在 Orca 或其他程式中關閉一些不用的終端機，然後重試。",
             "terminalProcessLimit": "系統無法再啟動終端機行程。請關閉不用的終端機或結束不用的行程，然後重試。",
+            "workspaceGitMissing": "Orca 在 PATH 中找不到 Git。請安裝 Git 或將其所在目錄加入 PATH，然後重新啟動 Orca。",
             "hostTerminalCap": "主機上執行的終端機數量已達到 Orca 允許的上限。請關閉一個不再需要的終端機，然後重試。",
             "copyErrorDetails": "複製錯誤詳細資訊",
             "wslBridgeDistroMissing": "此專案的檔案位於該發行版中。若已移除該發行版，請重新安裝或匯入，或從 Orca 移除此專案。",

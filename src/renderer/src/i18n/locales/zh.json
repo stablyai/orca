@@ -5721,6 +5721,7 @@
             "sourceRestoring": "正在重新连接此终端——正在恢复其输出，会话仍在运行",
             "ptyAllocationLimit": "系统无法再分配 pty 设备，请在 Orca 或其他程序中关闭一些不用的终端，然后重试",
             "terminalProcessLimit": "系统无法再启动终端进程，请关闭不用的终端或退出不用的进程，然后重试",
+            "workspaceGitMissing": "Orca 在 PATH 中找不到 Git。请安装 Git 或将其所在目录添加到 PATH，然后重启 Orca。",
             "hostTerminalCap": "主机上运行的终端数量已达到 Orca 允许的上限，请关闭一个不再需要的终端，然后重试",
             "ownerHostMismatch": "此终端保存的会话属于另一个主机连接，因此 Orca 无法在此重新附加它，请打开新终端以继续",
             "copyErrorDetails": "复制错误详情",

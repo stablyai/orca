@@ -1,4 +1,5 @@
 // Keep diagnostics independent of runner imports and mocks.
+import { win32 } from 'node:path'
 
 /** Prefer stdout/stderr fields: Node may truncate or omit them from message. */
 export function extractExecError(err: unknown): { stderr: string; stdout: string } {
@@ -36,6 +37,18 @@ export function isMissingCommandBinaryError(err: unknown): boolean {
     'syscall' in err &&
     typeof err.syscall === 'string' &&
     err.syscall.startsWith('spawn ')
+  )
+}
+
+/** A missing cwd retains the spawn fields but the Git runner replaces its message. */
+export function isMissingGitBinaryError(error: unknown): boolean {
+  if (!(error instanceof Error) || !isMissingCommandBinaryError(error)) {
+    return false
+  }
+  const { syscall = '' }: NodeJS.ErrnoException = error
+  return (
+    error.message === `${syscall} ENOENT` &&
+    /^git(?:\.exe)?$/i.test(win32.basename(syscall.slice('spawn '.length)))
   )
 }
 

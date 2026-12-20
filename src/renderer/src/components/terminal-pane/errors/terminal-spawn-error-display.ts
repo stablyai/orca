@@ -8,7 +8,8 @@ import {
   PTY_ALLOCATION_HINT,
   TERMINAL_HOST_CAP_HINT,
   TERMINAL_PROCESS_LIMIT_HINT,
-  TERMINAL_SPAWN_ISSUE_REQUEST
+  TERMINAL_SPAWN_ISSUE_REQUEST,
+  WORKSPACE_GIT_MISSING_HINT
 } from '../../../../../shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
 import { withoutTerminalHostCapCounts } from '../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 
@@ -35,6 +36,12 @@ export function localizeTerminalSpawnHints(error: string, t: Translate = transla
   // Why a replacer: a translation containing `$&` would otherwise be read as a substitution.
   // The cap's counts are for agents; the toast keeps its translated hint.
   return withoutTerminalHostCapCounts(error)
+    .replaceAll(WORKSPACE_GIT_MISSING_HINT, () =>
+      t(
+        'auto.components.terminal.pane.TerminalErrorToast.workspaceGitMissing',
+        WORKSPACE_GIT_MISSING_HINT
+      )
+    )
     .replaceAll(LEGACY_PTY_ALLOCATION_HINT, () => ptyAllocation)
     .replaceAll(PTY_ALLOCATION_HINT, () => ptyAllocation)
     .replaceAll(LEGACY_TERMINAL_PROCESS_LIMIT_HINT, () => processLimit)

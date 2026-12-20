@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { readCatalogGitErrorCode } from '../../../shared/plugins/catalog/plugin-catalog-git-error'
-import { isMissingCatalogGit, rethrowMissingCatalogGit } from './plugin-marketplace-git-missing'
+import { isMissingGitBinaryError } from '../../git/command-runner/process-capture/exec-error'
+import { rethrowMissingCatalogGit } from './plugin-marketplace-git-missing'
 
 it('distinguishes host Git lookup failures from missing working directories and other executables', () => {
   const spawnFailure = (binary: string) =>
@@ -8,14 +9,14 @@ it('distinguishes host Git lookup failures from missing working directories and 
       code: 'ENOENT',
       syscall: `spawn ${binary}`
     })
-  expect(isMissingCatalogGit(spawnFailure('git'))).toBe(true)
-  expect(isMissingCatalogGit(spawnFailure('C:\\Windows\\System32\\git'))).toBe(true)
-  expect(isMissingCatalogGit(spawnFailure('wsl.exe'))).toBe(false)
+  expect(isMissingGitBinaryError(spawnFailure('git'))).toBe(true)
+  expect(isMissingGitBinaryError(spawnFailure('C:\\Windows\\System32\\git'))).toBe(true)
+  expect(isMissingGitBinaryError(spawnFailure('wsl.exe'))).toBe(false)
   const missingFolder = Object.assign(
     new Error('Repository folder not found: /gone'),
     spawnFailure('git')
   )
-  expect(isMissingCatalogGit(missingFolder)).toBe(false)
+  expect(isMissingGitBinaryError(missingFolder)).toBe(false)
 })
 
 it('keeps the catalog Git code readable after Electron flattens the rejection to its message', () => {
