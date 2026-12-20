@@ -19,6 +19,10 @@ type TerminalWithThirdLevelShift = {
   _core?: {
     element?: HTMLElement | null
     updateCursorStyle?: (event: Pick<KeyboardEvent, 'ctrlKey' | 'altKey' | 'metaKey'>) => void
+    _keyUp?: (event: KeyboardEvent) => void
+    _keyDownSeen?: boolean
+    _keyPressHandled?: boolean
+    _customKeyEventHandler?: (event: KeyboardEvent) => boolean
     _isThirdLevelShift?: (
       browser: ThirdLevelShiftBrowserInfo,
       event: ThirdLevelShiftKeyboardEvent
@@ -113,12 +117,38 @@ export function installWindowsCtrlAltChordRepair(
     )
     return false
   }
+  const composedThirdLevelCodes = new Set<string>()
   core._isThirdLevelShift = function (browser, event) {
     const thirdLevel = stockClassification.call(this, browser, event)
     if (!thirdLevel || browser?.isWindows !== true) {
+      if (event.type === 'keydown' && event.code) {
+        composedThirdLevelCodes.delete(event.code)
+      }
       return thirdLevel
     }
-    return !isGenuineWindowsCtrlAltChord(event)
+    const composed = !isGenuineWindowsCtrlAltChord(event)
+    if (event.type === 'keydown' && event.code) {
+      if (composed) {
+        composedThirdLevelCodes.add(event.code)
+      } else {
+        composedThirdLevelCodes.delete(event.code)
+      }
+    }
+    return composed
+  }
+  const stockKeyUp = core._keyUp
+  if (typeof stockKeyUp === 'function') {
+    core._keyUp = function (event) {
+      // Skip Kitty release encoding for composed third-level keydowns while clearing pane/preview guards.
+      if (event.code && composedThirdLevelCodes.delete(event.code)) {
+        this._keyDownSeen = false
+        this._customKeyEventHandler?.(event)
+        this.updateCursorStyle?.(event)
+        this._keyPressHandled = false
+        return
+      }
+      stockKeyUp.call(this, event)
+    }
   }
   const stockUpdateCursorStyle = core.updateCursorStyle
   if (typeof stockUpdateCursorStyle === 'function') {

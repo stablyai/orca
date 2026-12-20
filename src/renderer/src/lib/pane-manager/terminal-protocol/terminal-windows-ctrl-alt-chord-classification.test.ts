@@ -236,7 +236,31 @@ describe('installWindowsCtrlAltChordRepair with xterm Terminal (#38597)', () => 
       ctrlKey: true,
       altKey: true
     })
+    dispatchTerminalKey(textarea, 'keyup', {
+      key: '?',
+      code: 'KeyW',
+      keyCode: 87,
+      ctrlKey: true,
+      altKey: true
+    })
     expect(sent).toEqual(['?'])
+
+    dispatchTerminalKey(textarea, 'keydown', {
+      key: 'u',
+      code: 'KeyU',
+      keyCode: 85,
+      ctrlKey: true,
+      altKey: true
+    })
+    dispatchTerminalKey(textarea, 'keyup', {
+      key: 'u',
+      code: 'KeyU',
+      keyCode: 85,
+      ctrlKey: true,
+      altKey: true
+    })
+    expect(sent).toHaveLength(3)
+    expect(sent[2]).toContain(':3u')
   })
 
   it('keeps plain Alt column-select working and clears it on Ctrl+Alt or suppressed Alt keyup', async () => {
