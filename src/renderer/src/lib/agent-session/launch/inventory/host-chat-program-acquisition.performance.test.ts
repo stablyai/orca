@@ -1,5 +1,5 @@
 // Perf contract for #73413: callers inject a getState that copies the whole store, so each store write during discovery reads it once.
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { worktreeLaunchWorkspace } from '../routing/agent-launch-route-input'
 import {
@@ -7,7 +7,14 @@ import {
   acquireAgentLaunchChoices
 } from './host-chat-program-acquisition'
 
-afterEach(() => useAppStore.setState(useAppStore.getInitialState(), true))
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  useAppStore.setState(useAppStore.getInitialState(), true)
+})
 
 it('reads the injected state once per store write while discovery is pending', async () => {
   let reads = 0
