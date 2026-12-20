@@ -187,6 +187,35 @@ describe('callAntigravityAccounts WSL cache invalidation', () => {
     expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu']])
   })
 
+  it('falls through a blank target distro to the host-resolved distro on List', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue(listed)
+    await callAntigravityAccounts(LOCAL, { runtime: 'wsl', wslDistro: '  ' }, 'List', undefined, {
+      invalidateWslCache: true
+    })
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu']])
+  })
+
+  it('falls through a blank target distro to the host-resolved distro on mutations', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue(listed)
+    await callAntigravityAccounts(LOCAL, { runtime: 'wsl', wslDistro: ' ' }, 'AddCurrent')
+    await callAntigravityAccounts(LOCAL, { runtime: 'wsl', wslDistro: '' }, 'Remove', 'acc-1')
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu'], ['Ubuntu']])
+  })
+
+  it('clears nothing when both target and host distro are blank on List', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue({ ...listed, resolvedWslDistro: ' ' })
+    await callAntigravityAccounts(LOCAL, { runtime: 'wsl', wslDistro: '  ' }, 'List', undefined, {
+      invalidateWslCache: true
+    })
+    expect(mocks.invalidateWsl).not.toHaveBeenCalled()
+  })
+
+  it('falls through a blank select target to the host-resolved distro', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue(listed)
+    await selectAntigravityAccount(LOCAL, { runtime: 'wsl', wslDistro: ' ' }, 'acc-1', 'ask')
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu']])
+  })
+
   it('does not invalidate the distro cache for a plain full List', async () => {
     mocks.callRuntimeRpc.mockResolvedValue(listed)
     await callAntigravityAccounts(LOCAL, WSL, 'List')

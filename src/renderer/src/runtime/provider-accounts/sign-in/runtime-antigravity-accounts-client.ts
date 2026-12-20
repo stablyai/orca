@@ -102,7 +102,7 @@ export async function callAntigravityAccounts(
       action === 'Remove' ||
       (action === 'List' && options?.invalidateWslCache === true))
   ) {
-    clearWslCache(owner, target.wslDistro ?? result.resolvedWslDistro)
+    clearWslCache(owner, target.wslDistro?.trim() || result.resolvedWslDistro)
   }
   return result
 }
@@ -123,7 +123,7 @@ export async function renameAntigravityAccount(
     )
     if (owner.kind === 'local' && target.runtime === 'wsl') {
       updateWslAntigravityAccountDisplayName(
-        target.wslDistro ?? result.resolvedWslDistro ?? null,
+        target.wslDistro?.trim() || result.resolvedWslDistro || null,
         result.accountId,
         result.displayName
       )
@@ -172,7 +172,7 @@ export async function selectAntigravityAccount(
     owner.kind === 'local' && !isWebClientLocation()
       ? { movesRunningSessions: true as const }
       : { runningSessions }
-  let resolvedDistro: string | null = target.wslDistro ?? null
+  let resolvedDistro: string | null = target.wslDistro?.trim() || null
   try {
     const result = await callRuntimeRpc<AntigravityAccountSelectResult>(
       owner,
@@ -188,7 +188,7 @@ export async function selectAntigravityAccount(
             : { target, accountId }
       }
     )
-    resolvedDistro = target.wslDistro ?? result.resolvedWslDistro ?? null
+    resolvedDistro = target.wslDistro?.trim() || result.resolvedWslDistro || null
     return result
   } finally {
     // Invalidate even if a post-write check failed so stale account A quota never stays pinned.
