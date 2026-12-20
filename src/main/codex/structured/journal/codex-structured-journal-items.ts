@@ -39,12 +39,12 @@ import {
 import { readCodexJournalString } from './codex-structured-journal-translation-values'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { readCodexDispatchEcho } from '../turns/codex-dispatch-receipt-correlation'
-import { codexCompletedItem, interruptedCodexItemBody } from '../items/codex-unfinished-item-body'
 import {
-  endedJournalReasoning,
-  withJournalReasoningLifecycle,
-  type JournalReasoningLifecycle
-} from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
+  codexCompletedItem,
+  interruptedCodexItemBody,
+  withCodexItemLifecycle
+} from '../items/codex-unfinished-item-body'
+import { endedJournalReasoning } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
 import { codexFileChangeApprovalDetail } from '../prompts/codex-file-change-approval-detail'
 
@@ -127,14 +127,14 @@ export class CodexJournalItems {
     const itemKey = codexStructuredItemKey(event.threadId, item.id)
     const active = event.method === 'item/completed' ? this.activeItems.get(itemKey) : undefined
     const receivedAt = event.observedAt ?? this.deps.now?.() ?? Date.now()
-    const lifecycle: JournalReasoningLifecycle =
+    const lifecycle =
       source === 'history'
         ? endedJournalReasoning()
         : event.method === 'item/completed'
           ? // Without a recorded start, completion cannot establish a duration.
             endedJournalReasoning(active?.startedAt === undefined ? undefined : receivedAt)
-          : { state: 'running' }
-    const translated = withItemLifecycle(
+          : { state: 'running' as const }
+    const translated = withCodexItemLifecycle(
       codexCompletedItem(
         codexJournalItem(item, this.helperName, active?.item),
         active,
@@ -164,6 +164,10 @@ export class CodexJournalItems {
       }
       return { handled: true, admission: CODEX_JOURNAL_ADMITTED }
     }
+    const liveOrcaRow = source === 'live' && identity.provider === 'orca'
+    if (liveOrcaRow && event.method === 'item/completed' && this.deps.mcpApps) {
+      translated.body = this.deps.mcpApps.withResourceLinks(event.threadId, item, translated.body)
+    }
     // Coalescing can delay the first write until completion; preserve the item's start time.
     const startedAt = event.method === 'item/completed' ? active?.startedAt : receivedAt
     const admission = appendCodexTranslatedItem(
@@ -182,7 +186,7 @@ export class CodexJournalItems {
     const body = translated.body
     // Live non-message rows are keyed by item id alone: each write claims the row from an earlier
     // turn's call whose app is still being captured.
-    if (source === 'live' && identity.provider === 'orca') {
+    if (liveOrcaRow) {
       this.deps.mcpApps?.observe(event.threadId, turnId, item, (mcpApp) => {
         if (body?.kind === 'tool-call') {
           const options = this.deps.attributionFor(event.threadId, turnId)
@@ -312,11 +316,4 @@ export class CodexJournalItems {
     }
     return CODEX_JOURNAL_ADMITTED
   }
-}
-
-function withItemLifecycle(
-  item: ReturnType<typeof codexJournalItem>,
-  state: JournalReasoningLifecycle
-): ReturnType<typeof codexJournalItem> {
-  return item.body ? { ...item, body: withJournalReasoningLifecycle(item.body, state) } : item
 }

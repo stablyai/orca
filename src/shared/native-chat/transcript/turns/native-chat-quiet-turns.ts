@@ -70,7 +70,10 @@ function readQuietTurnRow(message: NativeChatMessage): QuietTurnRow {
     hasVisibleOutput: message.blocks.some(
       (block) =>
         isNativeChatAskCall(block) ||
-        (block.type === 'tool-call' && (block.mcpApp !== undefined || block.state === 'failed')) ||
+        (block.type === 'tool-call' &&
+          (block.mcpApp !== undefined ||
+            block.mcpResourceLinks !== undefined ||
+            block.state === 'failed')) ||
         (block.type === 'tool-result' && block.isError === true) ||
         block.type === 'background-task' ||
         block.type === 'subagent-group' ||

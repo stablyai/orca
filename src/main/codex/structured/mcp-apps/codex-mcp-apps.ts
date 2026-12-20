@@ -5,7 +5,10 @@ import {
   readMcpAppResourceUri,
   readMcpAppToolResult
 } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
-import { captureMcpAppSnapshot } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
+import {
+  captureMcpAppSnapshot,
+  type HostedMcpResourceTarget
+} from '../../../native-chat/mcp-apps/mcp-app-snapshot'
 import type { AgentJournalMcpApp } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { McpAppConfirmationRequired } from '../../../native-chat/mcp-apps/mcp-app-confirmation'
 import type { StructuredAgentSessionMcpApps } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
@@ -16,6 +19,13 @@ import {
   type CodexMcpRequest
 } from '../session-lifecycle/codex-mcp-server-status'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
+import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import {
+  captureCodexResourceLinks,
+  hostedMcpResourceTarget,
+  readCodexResourceLink
+} from './codex-mcp-resource-links'
 
 // Codex asks no one before an app-server tool call; the person may take a while to confirm.
 const CODEX_MCP_APP_CALL_TIMEOUT_MS = 5 * 60_000
@@ -70,10 +80,16 @@ async function codexMcpTool(
   return isRecord(definition) ? definition : null
 }
 
-function readResource(request: CodexMcpRequest, threadId: string, server: string, uri: string) {
+function readResource(
+  request: CodexMcpRequest,
+  threadId: string,
+  server: string,
+  uri: string,
+  routing: { originCallId: string } | { target: HostedMcpResourceTarget } | undefined
+) {
   return request(
     'mcpServer/resource/read',
-    { threadId, server, uri },
+    { threadId, server, uri, ...routing },
     { timeoutMs: CODEX_MCP_RPC_TIMEOUT_MS }
   )
 }
@@ -84,7 +100,25 @@ export class CodexMcpAppCapture {
   private queue: Promise<unknown> = Promise.resolve()
   private queued = 0
 
-  constructor(private readonly request: () => CodexMcpRequest | null) {}
+  constructor(
+    private readonly request: () => CodexMcpRequest | null,
+    private readonly connectionForThread?: (
+      threadId: string
+    ) => CodexAppServerConnection | null | undefined
+  ) {}
+
+  withResourceLinks(
+    threadId: string,
+    item: CodexThreadItem,
+    body: AgentJournalItemBody
+  ): AgentJournalItemBody {
+    const connection = this.connectionForThread?.(threadId)
+    if (!connection || body.kind !== 'tool-call') {
+      return body
+    }
+    const links = captureCodexResourceLinks(connection, threadId, item)
+    return links.length ? { ...body, mcpResourceLinks: links } : body
+  }
 
   /** Called for each live write of an item's row; a completed MCP App call captures its app, and
    *  `attach` adds it to the row unless a later write has claimed that row since. */
@@ -99,7 +133,10 @@ export class CodexMcpAppCapture {
     keep(rowWriters, row, writer, 4096)
     const request = this.request()
     const ui = isRecord(item.mcpAppUi) ? item.mcpAppUi : {}
-    const resourceUri = readMcpAppResourceUri(ui.resourceUri ?? item.mcpAppResourceUri)
+    const app = isRecord(item.appContext) ? item.appContext : null
+    const resourceUri = readMcpAppResourceUri(
+      ui.resourceUri ?? item.mcpAppResourceUri ?? app?.resourceUri
+    )
     const { server, tool } = item
     if (
       !request ||
@@ -111,6 +148,9 @@ export class CodexMcpAppCapture {
     ) {
       return
     }
+    const hosted = server === 'codex_apps' && item.environmentId == null && app
+    const hostedTarget = hostedMcpResourceTarget(item)
+    const origin = hosted && app.resourceUri === resourceUri ? { originCallId: item.id } : undefined
     // Codex may reuse an item id in a later turn, for another call.
     const key = codexTurnItemKey(threadId, turnId, item.id)
     let capture = captures.get(key)
@@ -126,11 +166,12 @@ export class CodexMcpAppCapture {
                 server,
                 tool,
                 resourceUri,
+                ...(hostedTarget ? { hostedTarget } : {}),
                 ...(definition ? { toolDefinition: definition } : {}),
                 input: item.arguments,
                 result: readMcpAppToolResult(item.result)
               },
-              (name, uri) => readResource(request, threadId, name, uri)
+              (name, uri) => readResource(request, threadId, name, uri, origin)
             )
           )
       )
@@ -146,13 +187,14 @@ export class CodexMcpAppCapture {
 function liveThread(
   sessions: ReadonlyMap<string, CodexSession>,
   sessionId: string
-): { request: CodexMcpRequest; threadId: string } {
+): { request: CodexMcpRequest; threadId: string; connection: CodexAppServerConnection } {
   const session = sessions.get(sessionId)
   if (!session || session.ended || session.connection.closed || !session.threadId) {
     throw new Error('Codex is not running in this chat. Send a message to start it again.')
   }
   const { connection } = session
   return {
+    connection,
     request: (method, params, options) => connection.request(method, params, options),
     threadId: session.threadId
   }
@@ -163,6 +205,10 @@ export function createCodexMcpApps(
   sessions: ReadonlyMap<string, CodexSession>
 ): StructuredAgentSessionMcpApps {
   return {
+    readResourceLink: (sessionId, id) => {
+      const { connection, threadId } = liveThread(sessions, sessionId)
+      return readCodexResourceLink(connection, threadId, id)
+    },
     callTool: async (sessionId, call) => {
       const { request, threadId } = liveThread(sessions, sessionId)
       const definition = await codexMcpTool(request, threadId, call.server, call.tool)
@@ -187,7 +233,13 @@ export function createCodexMcpApps(
     },
     readResource: async (sessionId, read) => {
       const { request, threadId } = liveThread(sessions, sessionId)
-      return readResource(request, threadId, read.server, read.uri)
+      return readResource(
+        request,
+        threadId,
+        read.server,
+        read.uri,
+        read.hostedTarget ? { target: read.hostedTarget } : undefined
+      )
     }
   }
 }

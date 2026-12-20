@@ -63,6 +63,11 @@ export type NativeChatMcpAppRef = Omit<AgentJournalMcpApp, 'snapshotPath' | 'doc
   itemId: string
 }
 
+/** A download offered by a completed tool call. Its URI and routing stay on the host. */
+export type McpResourceLink = { id: string; name: string }
+export type NativeChatMcpResourceLinks = { itemId: string; links: McpResourceLink[] }
+export type McpResourceLinkContent = { content: string; encoding: 'utf8' | 'base64' }
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 

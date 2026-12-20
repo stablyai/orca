@@ -9,12 +9,33 @@ import {
   readMcpAppPermissions,
   type AgentJournalMcpApp,
   type McpAppSnapshot,
-  type McpAppToolResult
+  type McpAppToolResult,
+  type McpResourceLinkContent
 } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { parseAgentSessionAttachmentStorePath } from '../agent-session-attachments/agent-session-attachment-references'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 import type { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
 import { attachmentContentUploadId } from '../agent-session-attachments/agent-session-attachment-content-id'
+
+export type HostedMcpResourceTarget = { connectorId: string; linkId: string }
+export type McpAppResourceRead = {
+  server: string
+  uri: string
+  hostedTarget?: HostedMcpResourceTarget
+}
+export type StructuredAgentSessionMcpApps = {
+  callTool(
+    sessionId: string,
+    /** `confirmed`: the person allowed a call the agent would otherwise run unasked. */
+    call: { server: string; tool: string; arguments: Record<string, unknown>; confirmed?: boolean }
+  ): Promise<McpAppToolResult>
+  readResource(sessionId: string, read: McpAppResourceRead): Promise<unknown>
+  readResourceLink?(sessionId: string, id: string): Promise<McpResourceLinkContent>
+}
+
+type StoredMcpAppSnapshot = McpAppSnapshot & {
+  hostedTarget?: HostedMcpResourceTarget
+}
 
 export type McpAppCaptureTarget = {
   server: string
@@ -23,6 +44,7 @@ export type McpAppCaptureTarget = {
   toolDefinition?: Record<string, unknown>
   input: unknown
   result: McpAppToolResult | null
+  hostedTarget?: HostedMcpResourceTarget
 }
 
 const SNAPSHOT_FILE = 'mcp-app'
@@ -106,7 +128,8 @@ export async function captureMcpAppSnapshot(
   }
   const csp = readMcpAppCsp(document.meta.csp)
   const permissions = readMcpAppPermissions(document.meta.permissions)
-  const call: Omit<McpAppSnapshot, 'html'> = {
+  const call: Omit<StoredMcpAppSnapshot, 'html'> = {
+    ...(target.hostedTarget ? { hostedTarget: target.hostedTarget } : {}),
     ...(csp ? { csp } : {}),
     ...(permissions ? { permissions } : {}),
     ...(target.toolDefinition ? { tool: target.toolDefinition } : {}),
@@ -142,9 +165,9 @@ export async function captureMcpAppSnapshot(
 }
 
 /** Only this app's files inside this host's store; null for any other path or a gone file. */
-export async function readMcpAppSnapshot(
+async function readStoredMcpAppSnapshot(
   app: Pick<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'>
-): Promise<McpAppSnapshot | null> {
+): Promise<StoredMcpAppSnapshot | null> {
   const store = getAgentSessionAttachmentStore()
   const inStore = (path: string, extension: string): boolean =>
     store !== null &&
@@ -161,9 +184,41 @@ export async function readMcpAppSnapshot(
     ])
     return isRecord(call)
       ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this host wrote it from a checked snapshot.
-        { ...(call as Omit<McpAppSnapshot, 'html'>), html }
+        { ...(call as Omit<StoredMcpAppSnapshot, 'html'>), html }
       : null
   } catch {
     return null
   }
+}
+
+export async function readMcpAppSnapshot(
+  app: Pick<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'>
+): Promise<McpAppSnapshot | null> {
+  const snapshot = await readStoredMcpAppSnapshot(app)
+  if (!snapshot) {
+    return null
+  }
+  const { hostedTarget: _hostedTarget, ...document } = snapshot
+  return document
+}
+
+export async function readMcpAppLinkTarget(
+  app: AgentJournalMcpApp,
+  uri: string
+): Promise<HostedMcpResourceTarget | undefined> {
+  if (app.server !== 'codex_apps') {
+    return undefined
+  }
+  const snapshot = await readStoredMcpAppSnapshot(app)
+  const target = snapshot?.hostedTarget
+  if (
+    !target ||
+    snapshot?.result?.isError ||
+    !snapshot?.result?.content.some(
+      (block) => isRecord(block) && block.type === 'resource_link' && block.uri === uri
+    )
+  ) {
+    return undefined
+  }
+  return target
 }

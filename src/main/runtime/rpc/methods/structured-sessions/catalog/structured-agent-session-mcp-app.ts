@@ -13,7 +13,10 @@ import {
   type AgentSessionMcpAppRequestResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
+import {
+  readMcpAppLinkTarget,
+  readMcpAppSnapshot
+} from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
 import {
   MCP_APP_MODEL_CONTEXT_MAX_BYTES,
@@ -22,14 +25,18 @@ import {
 import { defineMethod, type RpcContext } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 
+async function toolOfRow(ctx: RpcContext, sessionId: string, itemId: string) {
+  const host = await requireInstalledStructuredHost(ctx, sessionId, true)
+  const item = await host.historyItem(sessionId, itemId)
+  return item?.body.kind === 'tool-call' ? item.body : null
+}
+
 async function appOfRow(
   ctx: RpcContext,
   sessionId: string,
   itemId: string
 ): Promise<AgentJournalMcpApp | null> {
-  const host = await requireInstalledStructuredHost(ctx, sessionId, true)
-  const item = await host.historyItem(sessionId, itemId)
-  return item?.body.kind === 'tool-call' ? (item.body.mcpApp ?? null) : null
+  return (await toolOfRow(ctx, sessionId, itemId))?.mcpApp ?? null
 }
 
 async function agentOf(ctx: RpcContext, sessionId: string): Promise<StructuredAgentSessionMcpApps> {
@@ -121,11 +128,25 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppReadResourceParams,
-    handler: ({ sessionId, itemId, uri }, ctx) =>
+    handler: ({ sessionId, itemId, ...read }, ctx) =>
       answer(async () => {
-        const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
+        const row = await toolOfRow(ctx, sessionId, itemId)
         const agent = await agentOf(ctx, sessionId)
-        return agent.readResource(sessionId, { server: app.server, uri })
+        if ('resourceLinkId' in read) {
+          const id = read.resourceLinkId
+          if (!row?.mcpResourceLinks?.some((link) => link.id === id) || !agent.readResourceLink) {
+            throw new Error('This tool call did not offer that resource link.')
+          }
+          return agent.readResourceLink(sessionId, id)
+        }
+        const app = row?.mcpApp ?? notAnApp()
+        const { uri } = read
+        const hostedTarget = await readMcpAppLinkTarget(app, uri)
+        return agent.readResource(sessionId, {
+          server: app.server,
+          uri,
+          ...(hostedTarget ? { hostedTarget } : {})
+        })
       }) satisfies Promise<AgentSessionMcpAppReadResourceResult>
   })
 ]

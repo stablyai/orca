@@ -1,4 +1,5 @@
-import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import type { StructuredAgentSessionMcpApps } from '../../mcp-apps/mcp-app-snapshot'
+export type { StructuredAgentSessionMcpApps } from '../../mcp-apps/mcp-app-snapshot'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import type { PrepareStructuredRewind } from './structured-agent-session-rewind-contract'
@@ -163,15 +164,6 @@ export type StructuredAgentSessionSetOptionInput = {
   fence: number
   /** Stop/close/quit aborts cannot wait for hung option writes; self-bounded adapters may ignore the signal. */
   signal?: AbortSignal
-}
-
-export type StructuredAgentSessionMcpApps = {
-  callTool(
-    sessionId: string,
-    /** `confirmed`: the person allowed a call the agent would otherwise run unasked. */
-    call: { server: string; tool: string; arguments: Record<string, unknown>; confirmed?: boolean }
-  ): Promise<McpAppToolResult>
-  readResource(sessionId: string, read: { server: string; uri: string }): Promise<unknown>
 }
 
 export type StructuredAgentSessionAdapter = AdapterControls & {

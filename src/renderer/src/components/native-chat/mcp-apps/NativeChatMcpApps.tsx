@@ -17,6 +17,7 @@ import { observeTranscriptVisibility } from '../media/images/native-chat-image-v
 import { useNativeChatPaneVisible } from '../pane/ownership/native-chat-pane-lifetime'
 import { MCP_APP_RESERVED_HEIGHT, NativeChatMcpAppFrame } from './NativeChatMcpAppFrame'
 import { readMcpAppDocument, type McpAppRow } from './mcp-app-requests'
+import { NativeChatResourceLink } from './NativeChatResourceLink'
 
 let appVersion: Promise<string> | null = null
 function readAppVersion(): Promise<string> {
@@ -125,25 +126,37 @@ function NativeChatMcpApp({
   )
 }
 
-/** A run's apps show without opening it, as the images its tools returned do. */
+/** A run's apps and downloads show without opening it, as the images its tools returned do. */
 export function NativeChatMcpApps({
   blocks
 }: {
   blocks: readonly NativeChatBlock[]
 }): React.JSX.Element | null {
   const owner = useNativeChatVisualOwner()
-  const apps = useMemo(
-    () => blocks.flatMap((block) => (isToolCallBlock(block) && block.mcpApp ? [block.mcpApp] : [])),
-    [blocks]
-  )
-  if (!owner || apps.length === 0) {
+  const calls = useMemo(() => blocks.filter(isToolCallBlock), [blocks])
+  if (!owner) {
     return null
   }
   return (
     <>
-      {apps.map((app) => (
-        <NativeChatMcpApp key={app.itemId} owner={owner} app={app} />
-      ))}
+      {calls.map(({ mcpApp }) =>
+        mcpApp ? <NativeChatMcpApp key={mcpApp.itemId} owner={owner} app={mcpApp} /> : null
+      )}
+      {calls.flatMap(({ mcpResourceLinks }) =>
+        mcpResourceLinks
+          ? mcpResourceLinks.links.map((link) => (
+              <NativeChatResourceLink
+                key={link.id}
+                row={{
+                  target: owner.target,
+                  sessionId: owner.sessionId,
+                  itemId: mcpResourceLinks.itemId
+                }}
+                link={link}
+              />
+            ))
+          : []
+      )}
     </>
   )
 }

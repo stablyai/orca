@@ -7,7 +7,8 @@ import type {
 } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 import type {
   McpAppSnapshot,
-  McpAppToolResult
+  McpAppToolResult,
+  McpResourceLinkContent
 } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 
 export type McpAppRow = { target: RuntimeClientTarget; sessionId: string; itemId: string }
@@ -97,6 +98,13 @@ export async function callMcpAppTool(
 
 export function readMcpAppResource(row: McpAppRow, uri: string): Promise<unknown> {
   return request(row, 'agentSession.mcpAppReadResource', { uri })
+}
+
+export function readMcpResourceLink(
+  row: McpAppRow,
+  resourceLinkId: string
+): Promise<McpResourceLinkContent> {
+  return request(row, 'agentSession.mcpAppReadResource', { resourceLinkId })
 }
 
 export function setMcpAppModelContext(
