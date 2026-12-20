@@ -102,6 +102,7 @@ function dots(agents: HomeAgentEntry[], bots: PhoneBot[]): Record<string, unknow
     freshHosts: new Set(['mac-1']),
     kept: {},
     hydrated: new Set(['mac-1']),
+    pairings: new Map(),
     worktreeInfo: { 'mac-1': { hostId: 'mac-1', totalWorktrees: 1, activeCount: 0, agents } },
     now: NOW,
     t
@@ -156,6 +157,7 @@ describe('Home bot dots by host-qualified home', () => {
       freshHosts: new Set(['mac-1']),
       kept: {},
       hydrated: new Set(['mac-1']),
+      pairings: new Map(),
       worktreeInfo: {
         'mac-1': {
           hostId: 'mac-1',
@@ -240,6 +242,7 @@ describe('Home bot dots by host-qualified home', () => {
         freshHosts: new Set(['mac-1']),
         kept: {},
         hydrated: new Set(['mac-1', other.id]),
+        pairings: new Map(),
         worktreeInfo: {},
         now: NOW,
         t

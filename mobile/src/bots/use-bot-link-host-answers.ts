@@ -10,6 +10,7 @@ import { useAllHostClients } from '../transport/connection/use-all-host-clients'
 import type { BotLinkHostAnswer } from '../../../src/shared/bots/bot-link-resolution'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { hostBotsKey } from './host-bots-read'
+import { readDirectPairingInstallations } from '../host-descriptors/direct-pairing-installations'
 import { hostConnectionEpoch } from '../query/host-status-query'
 import {
   readBotLinkComputerAnswers,
@@ -121,7 +122,9 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
     () =>
       new Map(
         withoutRelayedTwins(
-          (hosts ?? NO_HOSTS).flatMap((host) => answered.get(host.id) ?? [unreachable(host.id)])
+          (hosts ?? NO_HOSTS).flatMap((host) => answered.get(host.id) ?? [unreachable(host.id)]),
+          // Not subscribed: a later change must not hand the resolver new answers.
+          readDirectPairingInstallations()
         ).map((entry) => [entry.key, entry])
       ),
     [hosts, answered]

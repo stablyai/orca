@@ -159,6 +159,7 @@ export function useHomeBots(args: {
         unreachableHosts.has(hostId) ||
         failed[at] === true)
   )
+  const pairings = useDirectPairingInstallations()
   const computedRelayedTargets = useMemo(
     () =>
       selectHomeRelayedGroupTargets({
@@ -168,9 +169,10 @@ export function useHomeBots(args: {
         botsByHost: rawReads,
         freshHosts: fresh,
         kept,
-        hydrated
+        hydrated,
+        pairings
       }),
-    [hosts, hostStates, unreachableHosts, rawReads, fresh, kept, hydrated]
+    [hosts, hostStates, unreachableHosts, rawReads, fresh, kept, hydrated, pairings]
   )
   // Keep target identity stable across kept-store folds so merged reads settle without re-folding.
   const relayedTargets = useKeptByKey(hashKey(computedRelayedTargets), computedRelayedTargets)
@@ -201,7 +203,6 @@ export function useHomeBots(args: {
       }),
     [rawReads, fresh, relayedTargets, relayedGroupResults]
   )
-  const pairings = useDirectPairingInstallations()
   const hostsWithInstallations = useMemo(() => {
     const runtimesByInstall = new Map<string, Set<string>>()
     for (const host of hosts) {
@@ -230,6 +231,7 @@ export function useHomeBots(args: {
         freshHosts: fresh,
         kept,
         hydrated,
+        pairings,
         worktreeInfo,
         now,
         t
@@ -243,6 +245,7 @@ export function useHomeBots(args: {
       fresh,
       kept,
       hydrated,
+      pairings,
       worktreeInfo,
       now,
       t

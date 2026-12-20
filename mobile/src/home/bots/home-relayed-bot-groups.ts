@@ -3,8 +3,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
+import { withoutReplacedProcesses } from '../../bots/bot-link-host-reads'
 import { hostBotsKey } from '../../bots/host-bots-read'
 import type { KeptComputerBots } from '../../bots/kept-computer-bots'
+import type { DirectPairing } from '../../host-descriptors/direct-pairing-installations'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { HomeComputerBots, HomeRelayedBotGroups } from './home-bots-query'
 import {
@@ -36,6 +38,7 @@ export function selectHomeRelayedGroupTargets(input: {
   freshHosts: ReadonlySet<string>
   kept: Readonly<Record<string, KeptComputerBots | undefined>>
   hydrated: ReadonlySet<string>
+  pairings: ReadonlyMap<string, DirectPairing>
 }): HomeRelayedGroupTarget[] {
   const all: HomeComputerEntry[] = []
   for (const host of input.hosts) {
@@ -57,7 +60,7 @@ export function selectHomeRelayedGroupTargets(input: {
         : []
     )
   )
-  const eligible = all.filter(
+  const eligible = withoutReplacedProcesses(all, input.pairings).filter(
     (entry) =>
       entry.executionHost === LOCAL_EXECUTION_HOST_ID || !switchedOff.has(entry.pairedHostId)
   )

@@ -10,6 +10,11 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import {
+  forgetHostInstallation,
+  readDirectPairingInstallations,
+  recordHostInstallation
+} from '../host-descriptors/direct-pairing-installations'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
@@ -104,7 +109,7 @@ describe('withoutRelayedTwins', () => {
   it('keeps a relayed clone beside the copy this phone pairs with directly', () => {
     const direct = answer('direct', LOCAL_EXECUTION_HOST_ID, 'rt-1')
     const keys = (answers: BotLinkComputerAnswer[]) =>
-      withoutRelayedTwins(answers).map((entry) => entry.key)
+      withoutRelayedTwins(answers, new Map()).map((entry) => entry.key)
     expect(keys([direct, answer('desk', CLONE, 'rt-2')])).toHaveLength(2)
     expect(keys([direct, answer('desk', CLONE, 'rt-1')])).toEqual([direct.key])
     expect(keys([direct, answer('desk', CLONE)])).toEqual([direct.key])
@@ -114,5 +119,20 @@ describe('withoutRelayedTwins', () => {
     const unknown = answer('direct', LOCAL_EXECUTION_HOST_ID)
     expect(keys([unknown, answer('a', CLONE, 'rt-1'), answer('b', OLD, 'rt-2')])).toHaveLength(3)
     expect(keys([answer('a', CLONE, 'rt-1'), unknown])).toEqual([unknown.key])
+  })
+
+  it('opens a restarted server once while a relay still names its old process', () => {
+    recordHostInstallation('direct', 'store', 'rt-old')
+    recordHostInstallation('direct', 'store', 'rt-new')
+    const direct = answer('direct', LOCAL_EXECUTION_HOST_ID, 'rt-new')
+    const keys = (relayedRuntimeId: string) =>
+      withoutRelayedTwins(
+        [direct, answer('desk', CLONE, relayedRuntimeId)],
+        readDirectPairingInstallations()
+      ).map((entry) => entry.key)
+    expect(keys('rt-old')).toEqual([direct.key])
+    // A real copy keeps its own process, so a link can still open on it.
+    expect(keys('rt-copy')).toEqual([direct.key, hostBotsKey('desk', CLONE)])
+    forgetHostInstallation('direct')
   })
 })

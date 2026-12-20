@@ -1,8 +1,9 @@
 // Every paired computer's bots, and its relayed servers', as one list: Home's Bots tab and Feed's section.
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { BotGroup } from '../../../../src/shared/bots/bot-group'
-import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
+import { withoutReplacedProcesses, type BotComputerAnswer } from '../../bots/bot-link-host-reads'
 import { botHomeWorktreeId, hostBotsKey } from '../../bots/host-bots-read'
+import type { DirectPairing } from '../../host-descriptors/direct-pairing-installations'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { pairedNewBotComputers, type NewBotComputer } from '../../bots/new-bot-computers'
 import type { KeptComputerBots } from '../../bots/kept-computer-bots'
@@ -70,6 +71,7 @@ export type HomeBotRowsInput = {
   kept: Readonly<Record<string, KeptComputerBots | undefined>>
   /** Paired computers whose kept answers have been read off the device (or found missing). */
   hydrated: ReadonlySet<string>
+  pairings: ReadonlyMap<string, DirectPairing>
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   now: number
   t: Translate
@@ -153,7 +155,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
         : []
     )
   )
-  const eligible = all.filter(
+  const eligible = withoutReplacedProcesses(all, input.pairings).filter(
     (entry) =>
       entry.executionHost === LOCAL_EXECUTION_HOST_ID || !switchedOff.has(entry.pairedHostId)
   )

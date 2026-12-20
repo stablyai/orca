@@ -150,6 +150,7 @@ describe('relayed bot groups across Home and Host lists', () => {
       freshHosts: new Set(['mac-1']),
       kept: {},
       hydrated: new Set(['mac-1']),
+      pairings: new Map(),
       worktreeInfo: {},
       now: 2000,
       t
@@ -202,6 +203,7 @@ describe('relayed bot groups across Home and Host lists', () => {
       freshHosts: new Set(['mac-1', 'studio-direct']),
       kept: {},
       hydrated: new Set(['mac-1', 'studio-direct']),
+      pairings: new Map(),
       worktreeInfo: {},
       now: 2000,
       t
@@ -623,7 +625,8 @@ describe('relayed bot groups across Home and Host lists', () => {
           lastActivity: {}
         }
       },
-      hydrated: new Set(['mac-1', 'mac-2', 'direct-srv', 'mac-off'])
+      hydrated: new Set(['mac-1', 'mac-2', 'direct-srv', 'mac-off']),
+      pairings: new Map()
     })
 
     expect(targets).toEqual([
@@ -731,6 +734,7 @@ describe('relayed bot groups across Home and Host lists', () => {
       freshHosts: new Set(['mac-1']),
       kept: {},
       hydrated: new Set(['mac-1']),
+      pairings: new Map(),
       worktreeInfo: {},
       now: 2000,
       t
@@ -791,6 +795,7 @@ describe('copies of one store on Home', () => {
       freshHosts: new Set(desks),
       kept: {},
       hydrated: new Set(desks),
+      pairings: new Map(),
       worktreeInfo: {},
       now: 2000,
       t
