@@ -1,3 +1,4 @@
+import type { ForegroundWriteGuard } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { randomUUID } from 'node:crypto'
 import { observePtyForeground } from '../../pty/process-retirement/pty-master-foreground-observation'
@@ -102,6 +103,29 @@ export class LocalPtyProvider implements IPtyProvider {
   writeWithSettlement(id: string, data: string): WriteSettlement {
     return writeLocalPty(id, data) ? WRITE_ACCEPTED : writeRefused('provider_refused_write')
   }
+  async writeToForeground(
+    id: string,
+    data: string,
+    guard: ForegroundWriteGuard
+  ): Promise<WriteSettlement> {
+    if (
+      guard.guardedInput !== 'in-process' ||
+      this.foregroundAuthority !== guard.authorityGeneration ||
+      ptyIncarnations.get(id) !== guard.ptyIncarnationId
+    ) {
+      return writeRefused('provider_refused_write')
+    }
+    const proc:
+      | (pty.IPty & { writeToForeground?(group: number, text: string): Promise<boolean> })
+      | undefined = ptyProcesses.get(id)
+    if (proc?.writeToForeground) {
+      return (await proc.writeToForeground(guard.foregroundPgid, data))
+        ? WRITE_ACCEPTED
+        : writeRefused('provider_refused_write')
+    }
+    return this.writeWithSettlement(id, data)
+  }
+
   resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void {
     resizeLocalPty(id, cols, rows, cell)
   }
@@ -187,6 +211,7 @@ export class LocalPtyProvider implements IPtyProvider {
           ptyId: id,
           ptyIncarnationId: incarnation,
           authorityGeneration: this.foregroundAuthority,
+          guardedInput: 'in-process',
           observationEpoch: ++this.foregroundEpoch,
           capturedAgeMs: Math.max(0, Date.now() - requestedAt)
         }

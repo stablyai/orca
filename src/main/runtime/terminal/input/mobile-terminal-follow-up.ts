@@ -1,3 +1,8 @@
+import {
+  isTerminalForegroundObservation,
+  type ForegroundWriteGuard
+} from '../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import { recognizeAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
 import { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
 import { readTerminalComposerTypedText } from '../../../../shared/terminal/input/terminal-composer-draft'
 import { isPtyActivelyTyping } from '../wait/terminal-delivery-hold'
@@ -8,6 +13,14 @@ import type { TerminalFollowUpTarget } from '../../../../shared/rpc-contract/ter
 
 export abstract class OrcaRuntimeWithMobileFollowUp extends OrcaRuntimeWithCreateAgentPromptRenderGate {
   async mobileFollowUpState(handle: string, target: TerminalFollowUpTarget) {
+    const state = await this.inspectMobileFollowUp(handle, target)
+    return typeof state === 'string' ? state : 'ready'
+  }
+
+  private async inspectMobileFollowUp(
+    handle: string,
+    target: TerminalFollowUpTarget
+  ): Promise<'blocked' | 'draft' | 'unavailable' | ForegroundWriteGuard> {
     const { ptyId, processIncarnation } = this.getTerminalPromptRequestBinding(handle)
     if (
       processIncarnation !== target.incarnationId ||
@@ -19,8 +32,22 @@ export abstract class OrcaRuntimeWithMobileFollowUp extends OrcaRuntimeWithCreat
     if (status.status === 'permission' || (await this.isTerminalAgentApprovalUnseen(handle))) {
       return 'blocked'
     }
-    const foreground = await this.readCommandMarkForeground(ptyId, target.agent)
-    if (foreground !== 'agent') {
+    const inspection = await this.ptyController?.inspectProcess?.(ptyId, {
+      foregroundOnly: true,
+      expectedIncarnationId: target.incarnationId
+    })
+    const foreground = inspection?.foregroundObservation
+    if (
+      !isTerminalForegroundObservation(foreground) ||
+      foreground.verdict !== 'observed' ||
+      foreground.ptyId !== ptyId ||
+      foreground.ptyIncarnationId !== target.incarnationId ||
+      foreground.foregroundKind !== 'non-shell' ||
+      !foreground.foregroundPgid ||
+      !foreground.processName ||
+      recognizeAgentProcess(foreground.processName)?.agent !== target.agent ||
+      foreground.guardedInput === undefined
+    ) {
       return 'unavailable'
     }
     const pty = this.ptysById.get(ptyId)
@@ -61,7 +88,12 @@ export abstract class OrcaRuntimeWithMobileFollowUp extends OrcaRuntimeWithCreat
     if (typed === null || this.headlessTerminals.get(ptyId)?.emulator.isSynchronizedOutput) {
       return 'unavailable'
     }
-    return typed || isPtyActivelyTyping(this.terminalRunFacts, ptyId) ? 'draft' : 'ready'
+    if (typed || isPtyActivelyTyping(this.terminalRunFacts, ptyId)) {
+      return 'draft'
+    }
+    const { authorityGeneration, ptyIncarnationId, foregroundPgid, processName, guardedInput } =
+      foreground
+    return { authorityGeneration, ptyIncarnationId, foregroundPgid, processName, guardedInput }
   }
 
   async sendMobileFollowUp(
@@ -84,24 +116,18 @@ export abstract class OrcaRuntimeWithMobileFollowUp extends OrcaRuntimeWithCreat
           liveOnly: true,
           requireWriteSettlement: true,
           signal,
-          beforeWrite: async (id, bytes) => {
+          guardForeground: async (id, bytes) => {
+            const guard = await this.inspectMobileFollowUp(handle, target)
             if (
               id !== ptyId ||
               bytes !== text ||
-              (await this.mobileFollowUpState(handle, target)) !== 'ready'
-            ) {
-              throw new Error('terminal_guard_not_writable')
-            }
-          },
-          reserveWrite: () => {
-            // Synchronous with provider handoff. Never queue an approved send behind a window move.
-            if (
+              typeof guard === 'string' ||
               signal?.aborted ||
-              revision !== this.terminalRunFacts.readTypedInputRevision(ptyId) ||
-              this.ptyController?.hasPendingHeldInput?.(ptyId) !== false
+              revision !== this.terminalRunFacts.readTypedInputRevision(ptyId)
             ) {
               throw new Error('terminal_guard_not_writable')
             }
+            return guard
           }
         }
       )

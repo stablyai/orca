@@ -117,9 +117,16 @@ export abstract class SessionProcessInspection {
     this._lastActivityAt = Date.now()
   }
 
-  protected writeInput(data: string): void {
+  protected writeInput(data: string, expectedGroup?: number): boolean | Promise<boolean> {
     this.noteInputWritten()
+    if (expectedGroup && this.subprocess.writeToForeground) {
+      return this.subprocess.writeToForeground(expectedGroup, data)
+    }
     this.subprocess.write(data)
+    if (expectedGroup && this.subprocess.isInputClosed?.()) {
+      throw new Error('PTY input closed during foreground write')
+    }
+    return true
   }
 
   /** Set by the shell-ready barrier: a held startup command counts as pending input. */

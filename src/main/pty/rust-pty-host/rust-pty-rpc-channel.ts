@@ -9,6 +9,33 @@ import {
 const DEFAULT_RPC_TIMEOUT_MS = 10_000
 const MAX_CLIENT_QUEUED_WRITE_BYTES = 16 * 1024 * 1024
 
+export type RustPtyBridgeTransport = {
+  isClosed: () => boolean
+  writePty: (ptyId: number, data: string) => void
+  fencedWritePty: (ptyId: number, expectedFgPgid: number, data: string) => void
+  sendControl: (command: Record<string, unknown>) => void
+  callControl: (command: Record<string, unknown>, timeoutMs?: number) => Promise<unknown>
+  unregisterHandle: (ptyId: number) => void
+}
+
+export async function writeRustPtyToForeground(
+  transport: RustPtyBridgeTransport,
+  ptyId: number,
+  expectedFgPgid: number,
+  data: string
+): Promise<boolean> {
+  const result = await transport.callControl({
+    op: 'writeToForeground',
+    ptyId,
+    expectedFgPgid,
+    data
+  })
+  if (typeof result !== 'boolean') {
+    throw new Error('Invalid foreground write response')
+  }
+  return result
+}
+
 type PendingReply = {
   resolve: (payload: unknown) => void
   reject: (error: Error) => void
@@ -152,6 +179,12 @@ export class RustPtyRpcChannel {
   ): Promise<unknown> {
     if (this.isClosed() || this.stdin.destroyed) {
       return Promise.reject(new Error('orca-terminal-host bridge is closed'))
+    }
+    if (
+      command.op === 'writeToForeground' &&
+      (this.waitingForDrain || this.writeQueues.has(Number(command.ptyId)))
+    ) {
+      return Promise.resolve(false)
     }
     if (signal?.aborted) {
       return Promise.reject(signal.reason instanceof Error ? signal.reason : new Error('aborted'))

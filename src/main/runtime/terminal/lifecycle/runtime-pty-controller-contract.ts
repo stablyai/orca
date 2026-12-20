@@ -1,3 +1,4 @@
+import type { ForegroundWriteGuard } from '../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import type { DaemonLaunchNoteChange } from '../../../daemon/protocol/daemon-launch-note-protocol'
 import type {
   TerminalLimitStatus,
@@ -170,7 +171,8 @@ export type RuntimePtyController = {
   writeWithSettlement?(
     ptyId: string,
     data: string,
-    inputKind: TerminalInputKind
+    inputKind: TerminalInputKind,
+    guard?: ForegroundWriteGuard
   ): WriteSettlement | Promise<WriteSettlement>
   /** Attach existing local daemon output without creating, resizing or focusing; refuse uncertain, SSH-scoped or non-daemon sessions. */
   attach?(ptyId: string): Promise<boolean>

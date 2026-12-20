@@ -1,7 +1,10 @@
+import type { ForegroundWriteGuard } from '../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { DaemonPtySessionSpawn } from './daemon-pty-session-spawn'
 import { PtyWriteUnavailableError } from '../../../providers/pty/write-unavailable-error'
 import {
+  WRITE_ACCEPTED,
+  writeUnverifiable,
   writeRefused,
   type WriteSettlement
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
@@ -48,6 +51,34 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
       this.armWriteRecovery(id)
     }
     return settlement
+  }
+
+  async writeToForeground(
+    id: string,
+    data: string,
+    guard: ForegroundWriteGuard
+  ): Promise<WriteSettlement> {
+    if (
+      !this.getPtyAvailability(id) ||
+      this.ptyInventory.currentIncarnation(id) !== guard.ptyIncarnationId
+    ) {
+      return writeRefused('provider_refused_write')
+    }
+    this.markSessionDirty(id)
+    try {
+      const result = await this.client.request<{ accepted: boolean }>('writeToForeground', {
+        sessionId: id,
+        data,
+        guard
+      })
+      if (typeof result.accepted !== 'boolean') {
+        return writeUnverifiable('transport_settlement_lost', true)
+      }
+      return result.accepted ? WRITE_ACCEPTED : writeRefused('provider_refused_write')
+    } catch {
+      // A lost reply may follow a successful PTY write. Never recover or replay this message.
+      return writeUnverifiable('transport_settlement_lost', true)
+    }
   }
 
   protected prepareWrite(id: string): boolean {

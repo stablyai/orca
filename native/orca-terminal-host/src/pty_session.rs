@@ -191,8 +191,11 @@ struct ExitCoordination {
     exit_emitted: bool,
 }
 
+type ForegroundWriteReply = Box<dyn FnOnce(Result<bool, String>) + Send>;
+
 #[cfg(unix)]
 struct QueuedWrite {
+    reply: Option<ForegroundWriteReply>,
     bytes: Vec<u8>,
     expected_fg_pgid: Option<i32>,
 }
@@ -542,6 +545,51 @@ impl PtySession {
         }
     }
 
+    // macOS may accept only 1022 bytes at once. Fence every slice and reply after the last.
+    pub fn write_to_foreground(
+        self: &Arc<Self>,
+        expected: i32,
+        data: Vec<u8>,
+        reply: ForegroundWriteReply,
+    ) {
+        #[cfg(windows)]
+        {
+            let _ = (expected, data);
+            reply(Ok(false));
+        }
+        #[cfg(unix)]
+        {
+            let writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
+            let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
+            if expected <= 0
+                || data.is_empty()
+                || data.len() > MAX_PENDING_WRITE_BYTES
+                || queue.draining
+                || !queue.chunks.is_empty()
+                || self.disposed.load(Ordering::Acquire)
+                || self.input_closed.load(Ordering::Acquire)
+            {
+                return reply(Ok(false));
+            }
+            let Some(file) = writer
+                .as_ref()
+                .and_then(|file| dup_nonblocking_cloexec(file.as_raw_fd()).ok())
+            else {
+                return reply(Ok(false));
+            };
+            queue.queued_bytes = data.len();
+            queue.draining = true;
+            queue.chunks.push_back(QueuedWrite {
+                bytes: data,
+                expected_fg_pgid: Some(expected),
+                reply: Some(reply),
+            });
+            drop(queue);
+            drop(writer);
+            self.spawn_unix_write_drainer(file);
+        }
+    }
+
     pub fn fenced_write(
         self: &Arc<Self>,
         expected_fg_pgid: i32,
@@ -637,6 +685,7 @@ impl PtySession {
                 };
                 queue.queued_bytes += data.len();
                 queue.chunks.push_back(QueuedWrite {
+                    reply: None,
                     bytes: data.to_vec(),
                     expected_fg_pgid,
                 });
@@ -690,6 +739,7 @@ impl PtySession {
                     };
                     queue.queued_bytes += remaining.len();
                     queue.chunks.push_back(QueuedWrite {
+                        reply: None,
                         bytes: remaining,
                         expected_fg_pgid,
                     });
@@ -747,7 +797,15 @@ impl PtySession {
                     };
 
                     let mut offset = 0usize;
+                    // An unresponsive terminal must not submit after the phone's 10 s RPC expires.
+                    let deadline = chunk
+                        .reply
+                        .as_ref()
+                        .map(|_| Instant::now() + Duration::from_secs(5));
                     while offset < chunk.bytes.len() {
+                        if deadline.is_some_and(|limit| Instant::now() >= limit) {
+                            break;
+                        }
                         if session.disposed.load(Ordering::Acquire)
                             || session.input_closed.load(Ordering::Acquire)
                         {
@@ -814,6 +872,15 @@ impl PtySession {
                                 return;
                             }
                         }
+                    }
+                    if let Some(reply) = chunk.reply {
+                        reply(if offset == 0 {
+                            Ok(false)
+                        } else if offset == chunk.bytes.len() {
+                            Ok(true)
+                        } else {
+                            Err("Partial foreground PTY write".to_string())
+                        });
                     }
                 }
             });

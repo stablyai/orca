@@ -110,6 +110,14 @@ export class DaemonRequestRouter {
       case 'setColorQueryReplyColors':
         setPtyOwnerHostColors(request.payload.colors)
         return {}
+      case 'writeToForeground': {
+        const { sessionId, data, guard } = request.payload
+        const accepted = await this.options.host.writeToForeground(sessionId, data, guard)
+        if (accepted) {
+          this.options.attachments.recordInput(sessionId)
+        }
+        return { accepted }
+      }
       case 'write':
         return this.write(client, request.payload.sessionId, request.payload.data)
       case 'resize':

@@ -69,12 +69,12 @@ export async function inspectTerminalHostProcess(args: {
   onTier?: (tier: TerminalHostInspectionTier) => void
 }): Promise<TerminalHostProcessInspection> {
   args.signal?.throwIfAborted()
-  const { sessionId, session, expectedIncarnationId, retiredIncarnation } = args
+  const { sessionId, session, expectedIncarnationId: expected, retiredIncarnation } = args
   if (!session || !session.isAlive) {
     if (
       retiredIncarnation &&
       retiredIncarnation.expiresAt > Date.now() &&
-      expectedIncarnationId === retiredIncarnation.incarnationId
+      expected === retiredIncarnation.incarnationId
     ) {
       return {
         foregroundProcess: null,
@@ -94,10 +94,10 @@ export async function inspectTerminalHostProcess(args: {
     throw new SessionNotFoundError(sessionId)
   }
 
-  const incarnationMatches =
-    !expectedIncarnationId || expectedIncarnationId === session.incarnationId
+  const incarnationMatches = !expected || expected === session.incarnationId
   if (args.foregroundOnly === true) {
     const requestedAt = Date.now()
+    const guardedInput = session.inputWrites
     const sample = incarnationMatches
       ? await session.observeForeground()
       : { verdict: 'unverifiable' as const, reason: 'incarnation_mismatch' }
@@ -109,6 +109,7 @@ export async function inspectTerminalHostProcess(args: {
       foregroundObservation: {
         ptyId: sessionId,
         ptyIncarnationId: session.incarnationId,
+        ...(session.inputWrites === guardedInput ? { guardedInput } : {}),
         authorityGeneration: args.authorityGeneration,
         observationEpoch: args.nextObservationEpoch(),
         capturedAgeMs: Math.max(0, Date.now() - requestedAt),

@@ -1,3 +1,4 @@
+import type { ForegroundWriteGuard } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import { SessionInputClosedError } from '../protocol/daemon-errors'
 import type { Session } from './session'
 import type { SubprocessHandle } from './session-subprocess-handle'
@@ -56,5 +57,45 @@ export function writeSessionInput(session: Session, data: string): void {
   // A native write failure during this call also retires the master.
   if (isSessionInputClosed(session)) {
     throw new SessionInputClosedError(session.sessionId)
+  }
+}
+
+export function createForegroundWriter(
+  sessions: ReadonlyMap<string, Session>,
+  authorityGeneration: string
+) {
+  return async function writeToForeground(
+    sessionId: string,
+    data: string,
+    guard: ForegroundWriteGuard
+  ): Promise<boolean> {
+    const session = sessions.get(sessionId)
+    if (
+      !session?.isAlive ||
+      guard.authorityGeneration !== authorityGeneration ||
+      session.incarnationId !== guard.ptyIncarnationId ||
+      session.inputWrites !== guard.guardedInput
+    ) {
+      return false
+    }
+    const sample = await session.observeForeground()
+    if (
+      sample.verdict !== 'observed' ||
+      sample.foregroundKind !== 'non-shell' ||
+      !sample.foregroundPgid ||
+      sample.foregroundPgid !== guard.foregroundPgid ||
+      !sample.processName ||
+      sample.processName !== guard.processName ||
+      sessions.get(sessionId) !== session ||
+      !session.isAlive ||
+      session.isTerminating ||
+      session.inputWrites !== guard.guardedInput
+    ) {
+      return false
+    }
+    if (isSessionInputClosed(session)) {
+      return false
+    }
+    return session.write(data, guard.foregroundPgid)
   }
 }

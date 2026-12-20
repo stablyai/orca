@@ -20,6 +20,7 @@ import { spawnConptyWithInputReader, type ConptyStartupEvents } from './conpty-s
 export type DisposableNativePty = pty.IPty & {
   destroy?: () => void
   signalProcess?: (signal: string) => void
+  writeToForeground?: (expectedGroup: number, data: string) => Promise<boolean>
   fencedWrite?: (expectedFgPgid: number, data: string) => void
   // node-pty emits these when its master stream retires; writes then become silent no-ops.
   on?: (event: 'close' | 'error', listener: (error?: unknown) => void) => void

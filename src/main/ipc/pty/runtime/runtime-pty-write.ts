@@ -1,3 +1,4 @@
+import type { ForegroundWriteGuard } from '../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { ptyOwnership } from '../provider/ownership-state'
@@ -47,14 +48,14 @@ export function writePtyFromRuntimeController(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options: { waitForSettlement: true }
+  options: { waitForSettlement: true; guard?: ForegroundWriteGuard }
 ): WriteSettlement | Promise<WriteSettlement>
 export function writePtyFromRuntimeController(
   deps: RuntimeWriteDeps,
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options?: { waitForSettlement: true }
+  options?: { waitForSettlement: true; guard?: ForegroundWriteGuard }
 ): boolean | WriteSettlement | Promise<WriteSettlement> {
   const observeAcceptedInput = (): void => {
     if (isDrivingInputKind(inputKind) && ptyOwnership.get(ptyId) === LOCAL_EXECUTION_HOST_ID) {
@@ -75,7 +76,10 @@ export function writePtyFromRuntimeController(
     }
     deps.runtime?.terminalRunFacts?.recordInput(ptyId, inputKind, data)
     try {
-      const result = provider.writeWithSettlement(ptyId, data)
+      const result = options?.guard
+        ? (provider.writeToForeground?.(ptyId, data, options.guard) ??
+          writeRefused('provider_cannot_settle'))
+        : provider.writeWithSettlement(ptyId, data)
       const observe = (settlement: WriteSettlement): WriteSettlement => {
         if (settlement.outcome === 'accepted') {
           observeAcceptedInput()
@@ -110,6 +114,9 @@ export function writePtyFromRuntimeController(
   // Keep phone, CLI and agent writes ordered behind held-input writes during a window move (REVIEW-55731).
   const heldMap = deps.pendingHeldInputWriteByPty
   const heldTail = heldMap?.get(ptyId)
+  if (heldTail && options?.guard) {
+    return writeRefused('provider_refused_write')
+  }
   if (options?.waitForSettlement) {
     return heldMap && heldTail
       ? chainBehindHeldInput(heldMap, ptyId, heldTail, executeSettled)

@@ -1,3 +1,4 @@
+import type { ForegroundWriteGuard } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { HostedProviderRequest } from './daemon-provider-process-protocol'
 import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
@@ -93,6 +94,13 @@ export type WriteRequest = {
     sessionId: string
     data: string
   }
+}
+
+// Separate request so an older daemon can never mistake this for unconditional input.
+export type WriteToForegroundRequest = {
+  id: string
+  type: 'writeToForeground'
+  payload: WriteRequest['payload'] & { guard: ForegroundWriteGuard }
 }
 
 export type ResizeRequest = {
@@ -263,6 +271,7 @@ export type DaemonRequest =
   | HistorySeedProtocol.TerminalHistorySeedTransferRequest
   | CancelCreateOrAttachRequest
   | WriteRequest
+  | WriteToForegroundRequest
   | ResizeRequest
   | PausePtyRequest
   | ResumePtyRequest

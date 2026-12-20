@@ -321,6 +321,34 @@ fn ping_and_version_work() {
 
 #[cfg(unix)]
 #[test]
+fn guarded_write_acknowledges_only_the_complete_foreground_message() {
+    let mut host = HostHarness::start();
+    let spawned = host.call(json!({
+        "op": "spawn",
+        "ptyId": 1,
+        "file": "/bin/sh",
+        "args": ["-c", r#"stty raw -echo; printf 'READY'; IFS= read -r msg; printf 'length=%d' "${#msg}""#],
+        "cols": 80,
+        "rows": 24
+    }));
+    assert_eq!(spawned["ok"], true);
+    host.wait_for_output(1, "READY", Duration::from_secs(5));
+    let group = host.last_fg_pgid[&1];
+    assert!(group > 0);
+    let refused = host.call(json!({
+        "op": "writeToForeground", "ptyId": 1, "expectedFgPgid": group + 1, "data": "wrong"
+    }));
+    assert_eq!(refused["payload"], false);
+    let accepted = host.call(json!({
+        "op": "writeToForeground", "ptyId": 1, "expectedFgPgid": group,
+        "data": format!("{}\n", "x".repeat(4096))
+    }));
+    assert_eq!(accepted["payload"], true);
+    host.wait_for_output(1, "length=4096", Duration::from_secs(5));
+}
+
+#[cfg(unix)]
+#[test]
 fn spawn_write_fenced_write_resize_inspect_and_exit_work() {
     let mut host = HostHarness::start();
 

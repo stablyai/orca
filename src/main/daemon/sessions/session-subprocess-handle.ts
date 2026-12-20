@@ -75,6 +75,7 @@ export type SubprocessHandle = {
   /** POSIX slave path for reading line discipline; absent for ConPTY. */
   slavePath?: string
   write(data: string): void
+  writeToForeground?(expectedGroup: number, data: string): Promise<boolean>
   /** Atomic foreground-PGID-fenced write for POSIX terminal query replies. */
   fencedWrite?(expectedFgPgid: number, data: string): void
   /** True once writes can no longer reach the PTY while the child may still be running. */

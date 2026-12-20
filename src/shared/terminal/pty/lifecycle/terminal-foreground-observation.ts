@@ -5,7 +5,17 @@ export type TerminalForegroundObservation = {
   authorityGeneration: string
   observationEpoch: number
   capturedAgeMs: number
+  /** Absent on owners that cannot acknowledge a write conditioned on this observation. */
+  guardedInput?: number | 'in-process'
 } & TerminalForegroundSample
+
+export type ForegroundWriteGuard = {
+  authorityGeneration: string
+  ptyIncarnationId: string
+  foregroundPgid: number
+  processName: string
+  guardedInput: number | 'in-process'
+}
 
 export type TerminalForegroundSample =
   | {

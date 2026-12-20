@@ -1,3 +1,4 @@
+import type { ForegroundWriteGuard } from '../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import {
   getAgentPromptSubmitDelayMs,
   getWindowsInputRecordPasteBurstMs,
@@ -16,6 +17,7 @@ import {
 
 export type RuntimeTerminalWriteOptions = {
   liveOnly?: true
+  guardForeground?: (ptyId: string, data: string) => Promise<ForegroundWriteGuard>
   inputSource?: TerminalInputSource
   inputKind: TerminalInputKind
   /** Exempts Orca-internal writes whose exact bytes must not be rewritten by plugin hooks. */
@@ -41,7 +43,8 @@ export class RuntimeTerminalWriter {
     private readonly writeWithSettlement?: (
       ptyId: string,
       data: string,
-      inputKind: TerminalInputKind
+      inputKind: TerminalInputKind,
+      guard?: ForegroundWriteGuard
     ) => WriteSettlement | Promise<WriteSettlement>,
     private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false
   ) {}
@@ -185,8 +188,9 @@ export class RuntimeTerminalWriter {
     if (!this.writeWithSettlement) {
       return writeRefused('provider_cannot_settle')
     }
+    const guard = options.guardForeground ? await options.guardForeground(ptyId, data) : undefined
     try {
-      return await this.writeWithSettlement(ptyId, data, options.inputKind)
+      return await this.writeWithSettlement(ptyId, data, options.inputKind, guard)
     } catch {
       return writeUnverifiable('provider_threw_after_handoff', true)
     }
