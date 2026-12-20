@@ -15,8 +15,13 @@ import {
   useNativeChatHeldSends
 } from './native-chat-held-sends'
 
-/** Stops the host's automatic resumes; with `history`, also fetches Orca's saved history of the chat. */
-function stopHostRestarts(paneKey: string, history?: true): Promise<string | null> {
+/** Stops the host's automatic resumes; with `history`, also fetches Orca's saved history of the chat. `sessionId`
+ *  is the conversation the notice offered: a host whose chat moved on cancels and returns nothing. */
+function stopHostRestarts(
+  paneKey: string,
+  sessionId: string | null | undefined,
+  history?: true
+): Promise<string | null> {
   const host = paneAgentHostTerminal(paneKey)
   return callRuntimeRpc<{ history?: string | null }>(
     host ? { kind: 'environment', environmentId: host.environmentId } : { kind: 'local' },
@@ -24,6 +29,7 @@ function stopHostRestarts(paneKey: string, history?: true): Promise<string | nul
     {
       ...(host ? { terminal: host.handle } : { paneKey }),
       cancelRestart: true,
+      ...(sessionId ? { sessionId } : {}),
       ...(history ? { history } : {})
     },
     { timeoutMs: 5_000 }
@@ -57,14 +63,14 @@ export function useNativeChatAgentWatchdogControls(args: {
       state,
       heldCount: held.length,
       onDiscardHeld: () => discardNativeChatHeldSends(paneKey),
-      onStopRetrying: () => void stopHostRestarts(paneKey),
+      onStopRetrying: () => void stopHostRestarts(paneKey, state?.sessionId),
       ...(restart && transcriptPath
         ? {
             // The prompt goes ahead of any kept messages, once the new session runs.
             onRestartWithHistory: () => {
               // After the host's stop, so no automatic resume races the new session.
               restart.restart('fresh', () =>
-                stopHostRestarts(paneKey).then(() =>
+                stopHostRestarts(paneKey, state?.sessionId).then(() =>
                   holdHistoryPrompt(paneKey, chatAgentHistoryRestartPrompt(transcriptPath))
                 )
               )
@@ -75,7 +81,7 @@ export function useNativeChatAgentWatchdogControls(args: {
               // The session file is gone: the new session gets Orca's own saved copy of the chat, or none starts.
               onRestartWithHistory: () => {
                 restart.restart('fresh', () =>
-                  stopHostRestarts(paneKey, true).then((history) =>
+                  stopHostRestarts(paneKey, state?.sessionId, true).then((history) =>
                     history
                       ? holdHistoryPrompt(paneKey, chatAgentSavedHistoryRestartPrompt(history))
                       : null

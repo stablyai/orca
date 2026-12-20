@@ -8,6 +8,7 @@ import type {
   PaneAgentRestartReply,
   PaneAgentRestartResult
 } from '../../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+import type { ChatAgentWatchdogState } from '../../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 
 const PANE_AGENT_RESTART_TIMEOUT_MS = 15_000
 
@@ -20,6 +21,17 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     share: 'not-shared',
     params: TerminalChatAgentState,
     handler: async (params, { runtime }) => {
+      const stateNow = (): Promise<ChatAgentWatchdogState | null> =>
+        params.terminal
+          ? runtime.chatAgentStateForHandle(params.terminal)
+          : runtime.chatAgentStateForPaneKey(params.paneKey ?? '')
+      if (params.sessionId !== undefined) {
+        // Another recovery moved the chat to a different conversation: neither its retries nor its text are this one's.
+        const before = await stateNow()
+        if (before?.sessionId !== params.sessionId) {
+          return params.history ? { chatAgent: before, history: null } : { chatAgent: before }
+        }
+      }
       if (params.cancelRestart) {
         if (params.terminal) {
           await runtime.cancelChatAgentAutoRestart(params.terminal)
@@ -27,9 +39,7 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
           await runtime.cancelChatAgentAutoRestartForPaneKey(params.paneKey)
         }
       }
-      const chatAgent = params.terminal
-        ? await runtime.chatAgentStateForHandle(params.terminal)
-        : await runtime.chatAgentStateForPaneKey(params.paneKey ?? '')
+      const chatAgent = await stateNow()
       return params.history
         ? { chatAgent, history: await runtime.chatAgentSavedHistory(params) }
         : { chatAgent }

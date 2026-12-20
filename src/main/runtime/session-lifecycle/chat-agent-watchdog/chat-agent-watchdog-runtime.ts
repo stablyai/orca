@@ -86,13 +86,17 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
   async chatAgentSavedHistory(target: {
     paneKey?: string
     terminal?: string
+    /** The conversation the person chose; another one's text is not returned. */
+    sessionId?: string
   }): Promise<string | null> {
     const watchdog = await this.loadedChatAgentWatchdog()
     const paneKey = target.terminal
       ? this.chatAgentPaneKeyForHandle(target.terminal)
       : target.paneKey
     const state = paneKey ? watchdog?.recordOf(paneKey)?.state : null
-    return paneKey && state
+    return paneKey &&
+      state &&
+      (target.sessionId === undefined || state.sessionId === target.sessionId)
       ? ((await this.chatAgentHistory?.savedText(paneKey, state)) ?? null)
       : null
   }

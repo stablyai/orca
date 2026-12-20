@@ -250,17 +250,23 @@ export function useMobileNativeChatAgentRestart(args: {
     return () => clearInterval(reads)
   }, [phase, readNow, lastRead, terminal])
   const canResume = sessionId !== null && agent !== null && isResumableTuiAgent(agent)
+  // The conversation the notice offers: a host whose chat moved on cancels nothing and returns no history.
+  const offeredSessionId = tracked.watchdog?.sessionId ?? null
   const stopRetrying = useCallback(() => {
     if (client && terminal) {
       void nativeChatAgentRestartsStop
         .request(
           client,
-          { terminal, cancelRestart: true },
+          {
+            terminal,
+            cancelRestart: true,
+            ...(offeredSessionId ? { sessionId: offeredSessionId } : {})
+          },
           { timeoutMs: AGENT_RESTART_REQUEST_TIMEOUT_MS }
         )
         .then(readNow, () => {})
     }
-  }, [client, terminal, readNow])
+  }, [client, terminal, readNow, offeredSessionId])
   const fetchSavedHistory = useCallback(async (): Promise<string | null> => {
     if (!client || !terminal) {
       return null
@@ -268,13 +274,18 @@ export function useMobileNativeChatAgentRestart(args: {
     const response = await nativeChatAgentSavedHistoryRead
       .request(
         client,
-        { terminal, cancelRestart: true, history: true },
+        {
+          terminal,
+          cancelRestart: true,
+          history: true,
+          ...(offeredSessionId ? { sessionId: offeredSessionId } : {})
+        },
         { timeoutMs: AGENT_RESTART_REQUEST_TIMEOUT_MS }
       )
       .catch(() => null)
     const verdict = response ? nativeChatAgentSavedHistoryRead.interpret(response) : null
     return verdict?.accepted ? verdict.value : null
-  }, [client, terminal])
+  }, [client, terminal, offeredSessionId])
   const close = useCallback(() => {
     // Closing ends any restart still loading its history: it must not queue or restart after this.
     operationRef.current += 1
