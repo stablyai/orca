@@ -8,6 +8,7 @@ import {
 import { useFactoryDefaultLanding } from '@/components/factory-page/use-factory-default-landing'
 import { Button } from '@/components/ui/button'
 import { PluginDeclarativeView } from '@/components/plugins/declarative/PluginDeclarativeView'
+import { MAIL, PANELS, PANEL_CONTENT, reviewTicket } from './quibo-factory.mocks'
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -94,6 +95,7 @@ const TICKET = {
   worker: 'spec-1',
   spec: 'Add an **Export CSV** button to the reports page.\n\n- Columns match the table\n- Dates use ISO 8601',
   prs: [],
+  reason: '',
   events: [
     { id: 1, at: 1_767_000_000_000, kind: 'claimed', cmd: '', by: 'spec-1', text: '' },
     {
@@ -108,7 +110,25 @@ const TICKET = {
   truncated: false
 }
 
-async function answer(name: string): Promise<unknown> {
+function inputField(input: unknown, key: string): string {
+  if (typeof input !== 'object' || input === null) {
+    return ''
+  }
+  const value = Object.entries(input).find(([k]) => k === key)?.[1]
+  return typeof value === 'string' ? value : ''
+}
+
+async function answer(name: string, input?: unknown): Promise<unknown> {
+  if (name === 'panels') {
+    return PANELS
+  }
+  if (name === 'panel-content') {
+    const panel = inputField(input, 'name')
+    return PANEL_CONTENT[panel] ?? { rows: null, data: null, error: 'Unknown panel' }
+  }
+  if (name === 'messages') {
+    return MAIL
+  }
   if (name === 'machine-labels') {
     return MACHINES
   }
@@ -153,7 +173,8 @@ async function answer(name: string): Promise<unknown> {
     return { items, total: items.length, warnings: [] }
   }
   if (name === 'ticket') {
-    return { ticket: TICKET, error: null, sample: true }
+    const id = inputField(input, 'id')
+    return { ticket: id === 'DEMO-110' ? reviewTicket(TICKET) : TICKET, error: null, sample: true }
   }
   if (name === 'engine-actions') {
     const idle = { launch: false, approvalId: null, approvalBlocked: false, allowOnce: [] }
@@ -309,6 +330,49 @@ export const ticket = defineFixture({
     await until(() => Boolean(card()))
     card()?.click()
     await until(() => Boolean(frame.textContent?.includes('Approve spec')))
+  }
+})
+
+async function openTab(frame: HTMLElement, label: string, ready: string): Promise<void> {
+  const tab = () =>
+    [...frame.querySelectorAll<HTMLElement>('[role="tab"]')].find((element) =>
+      element.textContent?.startsWith(label)
+    )
+  await until(() => Boolean(tab()))
+  tab()?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+  await until(() => Boolean(frame.textContent?.includes(ready)))
+}
+
+export const panelsList = defineFixture({
+  width: 1280,
+  render: () => <FactoryScreen />,
+  interact: async (frame) => {
+    await openTab(frame, 'More', 'Health')
+    await openTab(frame, 'Panels', 'CI results')
+    await until(() => Boolean(frame.textContent?.includes('unit tests')))
+  }
+})
+
+export const mail = defineFixture({
+  width: 1280,
+  render: () => <FactoryScreen />,
+  interact: async (frame) => {
+    await openTab(frame, 'Needs you', 'Needs you')
+    await until(() => Boolean(frame.textContent?.includes('last from builder-2')))
+  }
+})
+
+export const pullRequest = defineFixture({
+  width: 1280,
+  render: () => <FactoryScreen />,
+  interact: async (frame) => {
+    const card = () =>
+      [...frame.querySelectorAll<HTMLElement>('span, p, div')].find(
+        (element) => element.textContent === 'DEMO-110'
+      )
+    await until(() => Boolean(card()))
+    card()?.click()
+    await until(() => Boolean(frame.textContent?.includes('checks failing')))
   }
 })
 
