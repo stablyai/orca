@@ -6,7 +6,8 @@ import { Switch } from '@/components/ui/switch'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
@@ -17,11 +18,16 @@ import {
 import { isAgentStatusHooksEnabledForAgent } from '../../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
 import * as hostSetting from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
-import { getAgentStatusHooksDescription, getAgentStatusHooksTitle } from './agent-status-hooks-copy'
+import {
+  getAgentStatusHooksDescription,
+  getAgentStatusHooksTitle,
+  getAgentStatusHooksWslDescription
+} from './agent-status-hooks-copy'
 
 type LocalProps = {
   settings: GlobalSettings
@@ -60,12 +66,18 @@ function RemoteAgentStatusHooksSetting({
     read,
     updateFailedMessage: hostSetting.getHostSettingUpdateFailedMessage(hostLabel, t)
   })
-  const enabled = remote.setting.state === 'ready' ? remote.setting.value : true
+  const isWslHost = useAppStoreKey('runtimeEnvironments', (environments) => {
+    const environment = runtimeEnvironmentById(environments, environmentId)
+    return environment !== undefined && isWslHostRuntimeEnvironment(environment)
+  })
+  const enabled = remote.setting.state === 'ready' && remote.setting.value
   const title = getAgentStatusHooksTitle(t)
   return (
     <SettingsSwitchRow
       label={title}
-      description={getAgentStatusHooksDescription(t)}
+      description={
+        isWslHost ? getAgentStatusHooksWslDescription(t) : getAgentStatusHooksDescription(t)
+      }
       checked={enabled}
       disabled={!hostScope.available || remote.setting.state !== 'ready'}
       onChange={() => void remote.update({ agentStatusHooksEnabled: !enabled }, !enabled)}
