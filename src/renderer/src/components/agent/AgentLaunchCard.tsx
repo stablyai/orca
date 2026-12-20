@@ -135,7 +135,7 @@ export function AgentLaunchCard({
           }
         })
       }
-      if (handle?.submit && pendingLaunch.current) {
+      if (handle?.submit && pendingLaunch.current && handle.isComposing?.() !== true) {
         pendingLaunch.current = false
         handle.submit()
       }
@@ -146,7 +146,7 @@ export function AgentLaunchCard({
   const surface = useRef(entry.defaultSurface)
   const blocked = (next: AgentPickerSurface) => next === 'terminal' && Boolean(terminalBlocked)
   const launch = (next: AgentPickerSurface): void => {
-    if (disabled || blocked(next)) {
+    if (disabled || blocked(next) || composer.current?.isComposing?.() === true) {
       return
     }
     // The composer resolves pastes and pending files, then hands the text to onLaunch.
@@ -166,6 +166,7 @@ export function AgentLaunchCard({
         if (
           event.target instanceof Node &&
           event.currentTarget.contains(event.target) &&
+          composer.current?.isComposing?.() !== true &&
           matchesNativeChatAlternateShortcut(event, sendShortcut, isMac)
         ) {
           event.preventDefault()

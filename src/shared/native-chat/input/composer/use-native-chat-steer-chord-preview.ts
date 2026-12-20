@@ -81,7 +81,7 @@ export function createNativeChatSteerChordPreviewHook({
       return { hold, release }
     })
     const held = chord === 'held'
-    const steersHead = chordSteersHead && steerHead !== undefined
+    const steersHead = (chordSteersHead || chordShift) && steerHead !== undefined
     const enabled = alternateSend !== undefined || steersHead
     const enabledRef = useRef(enabled)
     useEffect(() => {
@@ -184,7 +184,7 @@ export function createNativeChatSteerChordPreviewHook({
       !held || pickerOpen
         ? null
         : hasDraft
-          ? (alternateSend ?? null)
+          ? (alternateSend ?? (chordShift && steersHead ? 'steer-queued' : null))
           : steersHead
             ? 'steer-queued'
             : null
