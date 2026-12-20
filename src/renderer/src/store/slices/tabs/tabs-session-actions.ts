@@ -29,6 +29,7 @@ import {
 import { heldOrder } from '../../workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { liveHostedBrowserTabIds } from '../browser/hydration/browser-hydration-scoped-merge'
 import { legacyEditorTabs } from './legacy-editor-tab-hydration'
+import { layoutSpanningGroups } from './tab-group-reference-repair'
 
 // Cold path: scoped hydration rebuilds the selected workspaces' entries from the session snapshot.
 function replaceWorkspaceRecordKeys<V>(
@@ -129,7 +130,14 @@ function withLiveBrowserRows(
           undefined
       })
       const placed = placeHeldEmptyGroups(
-        { worktreeId: key, tabs: [], groups: savedGroups, groupLayout: tabGroupLayouts[key] },
+        {
+          worktreeId: key,
+          tabs: [],
+          groups: savedGroups,
+          groupLayout: savedGroups.length
+            ? layoutSpanningGroups(savedGroups, tabGroupLayouts[key])
+            : undefined
+        },
         held
       )
       if (placed.workspace.groupLayout) {
