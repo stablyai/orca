@@ -106,4 +106,5 @@ then holds a local synced copy.
 - The local database must start empty.
 - The first start needs the central database to be reachable.
 - Create projects and members in the central database, not in the local copy.
-- A member's computer never upgrades the central schema.
+- A member login never upgrades the central schema. After updating Quibo, start a computer that
+  connects as the database owner first.
