@@ -17,6 +17,9 @@ export function useChecksPanelReviewLinkActions(
     activeWorktreeId,
     branch,
     fetchHostedReviewForBranch,
+    linkedAzureDevOpsPR,
+    linkedBitbucketPR,
+    linkedGiteaPR,
     linkedGitLabMR,
     linkedPR,
     localExecutionScope,
@@ -62,14 +65,22 @@ export function useChecksPanelReviewLinkActions(
       await unlinkGitHubPullRequest()
       return
     }
-    if (linkedGitLabMR === null) {
+    const patch =
+      activeReview.provider === 'gitlab' && linkedGitLabMR !== null
+        ? { linkedGitLabMR: null }
+        : activeReview.provider === 'bitbucket' && linkedBitbucketPR !== null
+          ? { linkedBitbucketPR: null }
+          : activeReview.provider === 'azure-devops' && linkedAzureDevOpsPR !== null
+            ? { linkedAzureDevOpsPR: null }
+            : activeReview.provider === 'gitea' && linkedGiteaPR !== null
+              ? { linkedGiteaPR: null }
+              : null
+    if (!patch) {
       return
     }
-    const result = await updateWorktreeMeta(
-      activeWorktreeId,
-      { linkedGitLabMR: null },
-      { executionHostId: activeWorktree.hostId }
-    )
+    const result = await updateWorktreeMeta(activeWorktreeId, patch, {
+      executionHostId: activeWorktree.hostId
+    })
     if (!result.ok) {
       toast.error(result.error)
     }
@@ -77,6 +88,9 @@ export function useChecksPanelReviewLinkActions(
     activeReview,
     activeWorktree,
     activeWorktreeId,
+    linkedAzureDevOpsPR,
+    linkedBitbucketPR,
+    linkedGiteaPR,
     linkedGitLabMR,
     unlinkGitHubPullRequest,
     updateWorktreeMeta
@@ -122,6 +136,9 @@ export function useChecksPanelReviewLinkActions(
     }
     if (activeReview.provider === 'github') {
       openLinkPullRequestModal(activeWorktree.linkedPR ?? activeReview.number)
+      return
+    }
+    if (activeReview.provider !== 'gitlab') {
       return
     }
     const openedScopeKey = reviewLinkScopeKey

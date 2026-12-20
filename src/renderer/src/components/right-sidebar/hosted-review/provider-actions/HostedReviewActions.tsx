@@ -186,6 +186,19 @@ export default function HostedReviewActions({
     runWorktreeDelete(worktree.id, worktree.hostId ? { expectedHostId: worktree.hostId } : {})
   }, [worktree.hostId, worktree.id])
 
+  if (review.provider !== 'github' && review.provider !== 'gitlab') {
+    return review.state === 'merged' ? (
+      <div className="flex flex-col items-start gap-1.5">
+        <MergedReviewActions
+          isMainWorktree={worktree.isMainWorktree}
+          isDeletingWorktree={isDeletingWorktree}
+          onDeleteWorktree={handleDeleteWorktree}
+        />
+        <HostedReviewActionError message={actionError} />
+      </div>
+    ) : null
+  }
+
   if (review.state === 'draft' && (review.provider === 'github' || review.provider === 'gitlab')) {
     return (
       <DraftReviewActions

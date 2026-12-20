@@ -177,8 +177,18 @@ export function useChecksPanelReviewState(model: ChecksPanelReviewStateInput) {
     hostedReviewCreationSnapshot?.requestKey === hostedReviewCreationRequestKey
       ? hostedReviewCreationSnapshot.data
       : null
+  const linkedNonGitHubProvider =
+    linkedGitLabMR != null
+      ? 'gitlab'
+      : linkedBitbucketPR != null
+        ? 'bitbucket'
+        : linkedAzureDevOpsPR != null
+          ? 'azure-devops'
+          : linkedGiteaPR != null
+            ? 'gitea'
+            : undefined
   const hostedReviewCreateProvider = resolveHostedReviewCreationProvider(
-    hostedReviewCreation?.provider
+    hostedReviewCreation?.provider ?? linkedNonGitHubProvider
   )
   // Only GitHub uses its refresh coordinator; linked reviews disambiguate the provider resolver's null-to-GitHub default.
   const hasNonGitHubLinkedReview =

@@ -15,7 +15,6 @@ import { ChecksPanelBranchActionButtons } from './checks-panel-branch-action-but
 import { isRateLimitRefresh } from '../review-state/checks-panel-review-state-model'
 import { isMacPlatform } from '../../../terminal-pane/links/terminal-link-open-hints'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import type { ChecksPanelEmptyContentModel } from './empty-content-props'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -73,7 +72,6 @@ export function ChecksPanelEmptyContent({
     isPublishingBranch,
     isRemoteOperationActive,
     isSyncingBranch,
-    linkedGitLabMR,
     linkedPR,
     linkedReviewNumber,
     manualRefreshError,
@@ -166,9 +164,7 @@ export function ChecksPanelEmptyContent({
     // Detached HEAD during Git operations does not mean the original branch lost its PR.
     const operationInProgress = conflictOperation !== 'unknown'
     const operationLabel = checksPanelOperationLabel(conflictOperation, t)
-    const emptyReviewIsGitLab =
-      linkedGitLabMR !== null || hostedReviewCreation?.provider === 'gitlab'
-    const emptyReviewCopy = localizedHostedReviewCopy(emptyReviewIsGitLab ? 'gitlab' : 'github', t)
+    const emptyReviewCopy = hostedReviewCreateCopy
     const canPushCreate = hostedReviewCreation?.blockedReason === 'needs_push'
     const shouldPushBeforeCreateReview = createPrPushFirst || canPushCreate
     const canPublishBranch =

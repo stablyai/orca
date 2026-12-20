@@ -107,7 +107,7 @@ export async function refreshChecksPanelHostedReview(
     return 'superseded'
   }
   if (provider !== 'gitlab') {
-    return 'review'
+    return refreshedReview ? 'review' : 'no-review'
   }
   // The published card is the panel's selection. A newer lookup (a title save, say) can publish a
   // replacement while this click waits; a late click must not claim details for the review it

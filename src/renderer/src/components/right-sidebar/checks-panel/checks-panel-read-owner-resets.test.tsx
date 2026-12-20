@@ -496,6 +496,45 @@ describe('manual refresh lookups', () => {
     )
     expect(fetchGitLabDetails).not.toHaveBeenCalled()
   })
+
+  it('reports review vs no-review for non-GitLab hosted review refreshes', async () => {
+    const bitbucketReview = {
+      provider: 'bitbucket' as const,
+      number: 42,
+      title: 'Bitbucket PR',
+      state: 'open' as const,
+      url: 'https://bitbucket.org/acme/app/pull-requests/42',
+      status: 'success' as const,
+      updatedAt: '2026-12-20T00:00:00Z',
+      mergeable: 'MERGEABLE' as const
+    }
+    const foundModel = testDouble<ChecksPanelManualRefreshInput>({
+      ...setters(),
+      repo,
+      branch: 'feature',
+      hostedReviewCacheKey: 'hosted-key',
+      activeGitLabReview: null,
+      fetchGitLabDetails: vi.fn(async () => {}),
+      fetchHostedReviewForBranch: vi.fn(async () => bitbucketReview),
+      linkedPR: null,
+      linkedGitLabMR: null,
+      linkedBitbucketPR: 42,
+      linkedAzureDevOpsPR: null,
+      linkedGiteaPR: null,
+      fallbackGitHubPRNumber: null
+    })
+    await expect(refreshChecksPanelHostedReview(foundModel, 'bitbucket', () => true)).resolves.toBe(
+      'review'
+    )
+
+    const missingModel = testDouble<ChecksPanelManualRefreshInput>({
+      ...foundModel,
+      fetchHostedReviewForBranch: vi.fn(async () => null)
+    })
+    await expect(
+      refreshChecksPanelHostedReview(missingModel, 'bitbucket', () => true)
+    ).resolves.toBe('no-review')
+  })
 })
 
 function PollingHost({

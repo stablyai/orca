@@ -1,7 +1,8 @@
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type {
   HostedReviewInfo,
-  HostedReviewInfo as ChecksPanelReview
+  HostedReviewInfo as ChecksPanelReview,
+  HostedReviewProvider
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { hostedReviewInfoFromGitHubPRInfo as gitHubPRToChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-github'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
@@ -17,6 +18,18 @@ export type ChecksPanelReviewSelectionInput = {
   linkedGiteaPR: number | null
 }
 
+export function isDetailedChecksPanelReviewProvider(
+  provider: HostedReviewProvider | null | undefined
+): provider is 'github' | 'gitlab' {
+  return provider === 'github' || provider === 'gitlab'
+}
+
+export function isNonGitHubHostedReview(
+  review: HostedReviewInfo | null | undefined
+): review is HostedReviewInfo {
+  return review != null && review.provider !== 'github' && review.provider !== 'unsupported'
+}
+
 export function selectChecksPanelReview({
   hostedReview,
   pr,
@@ -27,9 +40,8 @@ export function selectChecksPanelReview({
   linkedAzureDevOpsPR,
   linkedGiteaPR
 }: ChecksPanelReviewSelectionInput): ChecksPanelReview | null {
-  const gitLabHostedReview = hostedReview?.provider === 'gitlab' ? hostedReview : null
-  if (gitLabHostedReview) {
-    return gitLabHostedReview
+  if (isNonGitHubHostedReview(hostedReview)) {
+    return hostedReview
   }
   const hasNonGitHubLinkedReview =
     linkedGitLabMR !== null ||

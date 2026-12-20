@@ -237,6 +237,13 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
   })
   const activeGitLabReview = isGitLabChecksPanelReview(activeReview) ? activeReview : null
   const isGitLabReviewContext = Boolean(activeGitLabReview || linkedGitLabMR !== null)
+  const isNonGitHubReviewContext = Boolean(
+    (activeReview && activeReview.provider !== 'github') ||
+    linkedGitLabMR !== null ||
+    linkedBitbucketPR !== null ||
+    linkedAzureDevOpsPR !== null ||
+    linkedGiteaPR !== null
+  )
   const activeConflictReview = activeReview?.mergeable === 'CONFLICTING' ? activeReview : null
   const prRefreshState = useAppStore((s) =>
     prCacheKey
@@ -348,6 +355,7 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     activeReview,
     activeGitLabReview,
     isGitLabReviewContext,
+    isNonGitHubReviewContext,
     activeConflictReview,
     prRefreshState,
     rawPRRefreshState,

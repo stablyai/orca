@@ -89,7 +89,7 @@ it('refreshes checks on tab entry without waking a stopped WSL distro', async ()
   const fetchComments = vi.fn(async () => {})
   const model = testDouble<EntryModel>({
     activeGitLabReview: null,
-    isGitLabReviewContext: false,
+    isNonGitHubReviewContext: false,
     isFolder: false,
     isPanelVisible: true,
     repo,

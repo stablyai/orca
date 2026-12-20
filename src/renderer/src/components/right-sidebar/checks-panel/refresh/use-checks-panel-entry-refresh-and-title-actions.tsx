@@ -13,6 +13,7 @@ import type { ChecksPanelPollingState } from './use-checks-panel-polling'
 import type { ChecksPanelReviewDataState } from '../review-data/use-checks-panel-review-data'
 import { translate } from '@/i18n/i18n'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { isDetailedChecksPanelReviewProvider } from '../review-state/checks-panel-review'
 
 type ChecksPanelEntryRefreshAndTitleActionsInput = Pick<
   ChecksPanelContextState,
@@ -22,7 +23,7 @@ type ChecksPanelEntryRefreshAndTitleActionsInput = Pick<
   | 'fallbackGitHubPRNumber'
   | 'hostedReviewCacheKey'
   | 'isFolder'
-  | 'isGitLabReviewContext'
+  | 'isNonGitHubReviewContext'
   | 'linkedAzureDevOpsPR'
   | 'linkedBitbucketPR'
   | 'linkedGiteaPR'
@@ -55,6 +56,7 @@ type ChecksPanelEntryRefreshAndTitleActionsInput = Pick<
     | 'titleInputRef'
   > &
   Pick<ChecksPanelReviewState, 'checksFetchedAt' | 'commentsFetchedAt' | 'prFetchedAt'> &
+  Partial<Pick<ChecksPanelReviewState, 'hostedReviewCreateProvider'>> &
   Pick<ChecksPanelPollingState, 'fetchChecks' | 'fetchGitLabDetails'> &
   Pick<ChecksPanelReviewDataState, 'fetchComments'>
 
@@ -78,8 +80,9 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     fetchHostedReviewForBranch,
     fetchPRForBranch,
     hostedReviewCacheKey,
+    hostedReviewCreateProvider,
     isFolder,
-    isGitLabReviewContext,
+    isNonGitHubReviewContext,
     isPanelVisible,
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
@@ -103,24 +106,41 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     titleInputFocusTimerRef,
     titleInputRef
   } = model
+  const useHostedReviewRefresh =
+    isNonGitHubReviewContext ||
+    (hostedReviewCreateProvider !== undefined && hostedReviewCreateProvider !== 'github')
+  const lookupArgs = useCallback(
+    (fallback = fallbackGitHubPRNumber) => ({
+      linkedGitHubPR: linkedPR,
+      fallbackGitHubPR: fallback,
+      currentHeadOid: activeWorktree?.head ?? null,
+      linkedGitLabMR,
+      linkedBitbucketPR,
+      linkedAzureDevOpsPR,
+      linkedGiteaPR
+    }),
+    [
+      activeWorktree?.head,
+      fallbackGitHubPRNumber,
+      linkedAzureDevOpsPR,
+      linkedBitbucketPR,
+      linkedGiteaPR,
+      linkedGitLabMR,
+      linkedPR
+    ]
+  )
   const handleEntryRefresh = useCallback(
     (options: { refreshChecks: boolean; refreshComments: boolean }) => {
       if (!repo || !branch || !activeWorktreeId) {
         return
       }
       // Tab entry is automatic: preserve rate-limit guards and force only panes already known stale.
-      if (isGitLabReviewContext) {
+      if (useHostedReviewRefresh) {
         void fetchHostedReviewForBranch(repo.path, branch, {
           force: true,
           repoId: repo.id,
           repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
-          linkedGitHubPR: linkedPR,
-          fallbackGitHubPR: fallbackGitHubPRNumber,
-          currentHeadOid: activeWorktree?.head ?? null,
-          linkedGitLabMR,
-          linkedBitbucketPR,
-          linkedAzureDevOpsPR,
-          linkedGiteaPR
+          ...lookupArgs()
         })
         // Tab entry is automatic, so it never starts a stopped WSL distro (E9); Refresh does.
         if (activeGitLabReview) {
@@ -138,29 +158,23 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     },
     [
       activeGitLabReview,
-      activeWorktree?.head,
       activeWorktreeId,
       branch,
       enqueueGitHubPRRefresh,
-      fallbackGitHubPRNumber,
       fetchChecks,
       fetchComments,
       fetchGitLabDetails,
       fetchHostedReviewForBranch,
-      isGitLabReviewContext,
-      linkedAzureDevOpsPR,
-      linkedBitbucketPR,
-      linkedGiteaPR,
-      linkedGitLabMR,
-      linkedPR,
-      repo
+      lookupArgs,
+      repo,
+      useHostedReviewRefresh
     ]
   )
 
   // Check freshness on tab entry to catch external changes before TTL expiry; see docs/refresh-on-checks-tab.md.
   const entryKey =
     isPanelVisible && repo && !isFolder && branch
-      ? `${activeWorktreeId ?? ''}::${activeGitLabReview ? hostedReviewCacheKey : prCacheKey}`
+      ? `${activeWorktreeId ?? ''}::${useHostedReviewRefresh ? `${hostedReviewCacheKey}::${hostedReviewCreateProvider}` : prCacheKey}`
       : ''
   const lastEntryKeyRef = useRef<string>('')
   useEffect(() => {
@@ -215,80 +229,65 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     // Details read the panel's live model, so a write that settles after a repo/link switch must not reuse its MR number.
     const requestContextKey = panelContextKey
     const isRequestCurrent = (): boolean => panelContextKeyRef.current === requestContextKey
-    if (activeReview?.provider === 'gitlab') {
+    const hostId = getRepoExecutionHostId(repo)
+    const cardArgs = {
+      repoPath: repo.path,
+      repoId: repo.id,
+      repoOwnerExecutionHostId: hostId,
+      branch,
+      userRefresh: true
+    }
+    if (activeReview?.provider && activeReview.provider !== 'github') {
       const refreshedReview = await refreshHostedReviewCard(fetchHostedReviewForBranch, {
-        repoPath: repo.path,
-        repoId: repo.id,
-        repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
-        branch,
-        currentHeadOid: activeWorktree?.head ?? null,
-        userRefresh: true,
-        linkedGitHubPR: linkedPR,
-        fallbackGitHubPR: fallbackGitHubPRNumber,
-        linkedGitLabMR,
-        linkedBitbucketPR,
-        linkedAzureDevOpsPR,
-        linkedGiteaPR
+        ...cardArgs,
+        ...lookupArgs()
       }).catch(() => null)
-      const refreshedGitLabReview =
-        refreshedReview?.provider === 'gitlab' ? refreshedReview : activeGitLabReview
-      if (refreshedGitLabReview) {
-        await fetchGitLabDetails({
-          mrNumberOverride: refreshedGitLabReview.number,
-          headShaOverride: refreshedGitLabReview.headSha,
-          projectRefOverride: refreshedGitLabReview.gitlabProject,
-          // Why: not commitAsCurrent — an old or fallback MR must not claim the review the panel now shows; the
-          // result-key check lets details land only on the selected review, and a new selection loads its own.
-          isRequestCurrent
-        })
+      if (activeReview.provider === 'gitlab') {
+        const refreshedGitLabReview =
+          refreshedReview?.provider === 'gitlab' ? refreshedReview : activeGitLabReview
+        if (refreshedGitLabReview) {
+          await fetchGitLabDetails({
+            mrNumberOverride: refreshedGitLabReview.number,
+            headShaOverride: refreshedGitLabReview.headSha,
+            projectRefOverride: refreshedGitLabReview.gitlabProject,
+            // Why: not commitAsCurrent — an old or fallback MR must not claim the review the panel now shows.
+            isRequestCurrent
+          })
+        }
       }
       return
     }
     const refreshedPR = await fetchPRForBranch(repo.path, branch, {
       force: true,
       repoId: repo.id,
-      repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
+      repoOwnerExecutionHostId: hostId,
       worktreeId: activeWorktreeId ?? undefined,
       linkedPRNumber: linkedPR,
       fallbackPRNumber: fallbackGitHubPRNumber,
       userRefresh: true
     })
     await refreshHostedReviewCard(fetchHostedReviewForBranch, {
-      repoPath: repo.path,
-      repoId: repo.id,
-      repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
-      branch,
-      currentHeadOid: activeWorktree?.head ?? null,
-      userRefresh: true,
-      linkedGitHubPR: linkedPR,
-      fallbackGitHubPR: refreshedPR?.number ?? fallbackGitHubPRNumber,
-      linkedGitLabMR,
-      linkedBitbucketPR,
-      linkedAzureDevOpsPR,
-      linkedGiteaPR
+      ...cardArgs,
+      ...lookupArgs(refreshedPR?.number ?? fallbackGitHubPRNumber)
     }).catch(() => null)
   }, [
     activeGitLabReview,
     activeReview?.provider,
-    activeWorktree?.head,
     activeWorktreeId,
     branch,
     fallbackGitHubPRNumber,
     fetchGitLabDetails,
     fetchHostedReviewForBranch,
     fetchPRForBranch,
-    linkedAzureDevOpsPR,
-    linkedBitbucketPR,
-    linkedGiteaPR,
-    linkedGitLabMR,
     linkedPR,
+    lookupArgs,
     panelContextKey,
     panelContextKeyRef,
     repo
   ])
 
   const handleStartEdit = useCallback(() => {
-    if (!activeReview) {
+    if (!activeReview || !isDetailedChecksPanelReviewProvider(activeReview.provider)) {
       return
     }
     setTitleDraft(activeReview.title)
@@ -315,7 +314,13 @@ export function useChecksPanelEntryRefreshAndTitleActions(
 
   const handleSaveTitle = useCallback(async () => {
     const nextTitle = titleDraft.trim()
-    if (!repo || !activeReview || !nextTitle || nextTitle === activeReview.title) {
+    if (
+      !repo ||
+      !activeReview ||
+      !isDetailedChecksPanelReviewProvider(activeReview.provider) ||
+      !nextTitle ||
+      nextTitle === activeReview.title
+    ) {
       clearTitleInputFocusTimer()
       setEditingTitle(false)
       return
