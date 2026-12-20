@@ -18,6 +18,18 @@ export const orcaRunnerOptions = z.strictObject({
     .regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/)
     .default('origin'),
   setup: z.enum(['run', 'skip', 'inherit']).default('skip'),
+  /** IANA zone of the host the agents run on; reset times with no zone are read in it. */
+  hostTimeZone: z
+    .string()
+    .refine((zone) => {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: zone })
+        return true
+      } catch {
+        return false
+      }
+    }, 'hostTimeZone must be an IANA time zone')
+    .optional(),
   pollMs: z.number().int().positive().default(5000)
 })
 
