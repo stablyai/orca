@@ -105,6 +105,7 @@ export default function SidebarThreads({
     ],
     (state) => selectFolderAncestorsByIdentity(state, statuses)
   )
+  const botFolderIds = useMemo(() => new Set(bots.map((bot) => bot.folderWorkspaceId)), [bots])
   const groupHomes = useMemo(
     () => new Set<string>(groups.map((group) => folderWorkspaceKey(group.folderWorkspaceId))),
     [groups]
@@ -117,15 +118,17 @@ export default function SidebarThreads({
         (bots.length > 0 &&
           ancestors
             .get(getWorktreeHostIdentity(workspace))
-            ?.some((folder) =>
-              findBotByWorkspace(
-                bots,
-                folderWorkspaceKey(folder.id),
-                getRepoExecutionHostId(folder)
-              )
+            ?.some(
+              (folder) =>
+                botFolderIds.has(folder.id) &&
+                findBotByWorkspace(
+                  bots,
+                  folderWorkspaceKey(folder.id),
+                  getRepoExecutionHostId(folder)
+                )
             ))
       ),
-    [bots, groupHomes, ancestors]
+    [bots, botFolderIds, groupHomes, ancestors]
   )
   const names = useStructuredChatTabNames()
   const live = useMemo(
