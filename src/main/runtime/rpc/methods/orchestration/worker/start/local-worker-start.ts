@@ -1,3 +1,4 @@
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
@@ -70,6 +71,17 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
         : { worktree: existingWorktree }
   })
   const { agent } = resolvedLaunch
+  // Check before creating a worktree or dispatch, including a fallback from Chat to terminal.
+  if (
+    agent === 'unharnessed' &&
+    args.parentPermission &&
+    args.parentPermission.mode !== 'full-access'
+  ) {
+    throw new OrchestrationError(
+      'worker_permission_unsupported',
+      'Unharnessed runs commands without approval. Choose a worker that supports this chat’s permissions.'
+    )
+  }
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined

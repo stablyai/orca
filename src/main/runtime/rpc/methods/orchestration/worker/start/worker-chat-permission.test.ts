@@ -47,9 +47,9 @@ type Case = {
   launched?: AgentChatPermissionChoice
   requiresAcquisition?: boolean
   global: 'ask' | 'full-access'
-  expected: AgentChatPermissionChoice | undefined
+  expected: AgentChatPermissionChoice | 'refused' | undefined
   coordinator?: 'claude' | 'unsupported'
-  worker?: 'claude' | 'codex' | 'pi'
+  worker?: 'claude' | 'codex' | 'pi' | 'unharnessed'
   caller?: 'terminal' | 'missing-record' | 'peer' | 'peer-lineage' | 'peer-retry' | 'peer-follow-up'
   switchAfterStart?: boolean
   followUp?: boolean
@@ -284,6 +284,20 @@ it.each<Case>([
   },
   { name: 'a chat with no saved mode', global: 'full-access', expected: 'ask' },
   {
+    name: 'an Ask coordinator cannot delegate unrestricted commands to Unharnessed',
+    saved: 'ask',
+    worker: 'unharnessed',
+    global: 'full-access',
+    expected: 'refused'
+  },
+  {
+    name: 'a Full access coordinator can start an Unharnessed worker',
+    saved: 'full-access',
+    worker: 'unharnessed',
+    global: 'full-access',
+    expected: undefined
+  },
+  {
     name: 'a worker with no permission modes',
     saved: 'ask',
     worker: 'pi',
@@ -388,6 +402,10 @@ it.each<Case>([
     )
     if (scenario.switchAfterStart) {
       record.permissionMode = 'ask'
+    }
+    if (scenario.expected === 'refused') {
+      await expect(started).rejects.toMatchObject({ code: 'worker_permission_unsupported' })
+      return
     }
     const receipt = await started
     expect(receipt).toMatchObject({ mode: { mode: 'structured' } })
