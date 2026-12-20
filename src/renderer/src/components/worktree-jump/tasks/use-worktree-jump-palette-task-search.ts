@@ -23,6 +23,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { isRuntimeHostKnownUnreachable } from '../../../runtime/hosts/connections/runtime-host-connection-state'
 import { translateHostDisplayLabel } from '../../../runtime/hosts/display/execution-host-label'
+import { taskSearchWslRefusal } from './worktree-jump-palette-task-search-status'
 const TASK_SEARCH_DEBOUNCE_MS = 600
 
 type Input = Pick<
@@ -39,7 +40,14 @@ type SearchSnapshot = {
   pending: boolean
   hasSources: boolean
   loading: boolean
-  failures: { provider: string; hostId: ExecutionHostId; hostLabel: string }[]
+  failures: {
+    requestId: string
+    provider: string
+    hostId: ExecutionHostId
+    hostLabel: string
+    /** The stopped or unverifiable distro's refusal text, which a Retry may lift. */
+    wslRefusal: string | null
+  }[]
 }
 const EMPTY_RESULTS: CmdJTaskSearchResult[] = []
 const EMPTY_FAILURES: string[] = []
@@ -67,6 +75,8 @@ export function useWorktreeJumpPaletteTaskSearch({
   const [snapshot, setSnapshot] = useState<SearchSnapshot | null>(null)
   const [retryNonce, setRetryNonce] = useState(0)
   const forceHostRecheck = useRef(false)
+  // Retry's wake rides only its own search of the refused sources; typing after it is passive (E9).
+  const pendingWake = useRef<{ key: string; requestIds: ReadonlySet<string> } | null>(null)
   const hostLabels = useMemo(
     () => new Map(hostOptions.map((host) => [host.id, translateHostDisplayLabel(host, t)])),
     [hostOptions, t]
@@ -93,7 +103,7 @@ export function useWorktreeJumpPaletteTaskSearch({
     ]
   }
   const searchEnabled = visible && isCmdJTaskSearchQuery(query)
-  const requestKey = JSON.stringify([
+  const searchKey = JSON.stringify([
     query.trim(),
     effectiveFilter,
     defaultHostId,
@@ -108,9 +118,9 @@ export function useWorktreeJumpPaletteTaskSearch({
       repo.kind
     ]),
     connectionScope,
-    [...unreachableHostIds],
-    retryNonce
+    [...unreachableHostIds]
   ])
+  const requestKey = `${searchKey}\0${retryNonce}`
   const buildRequests = useEffectEvent((signal: AbortSignal) =>
     createCmdJTaskSearchRequests({
       query: query.trim(),
@@ -120,6 +130,8 @@ export function useWorktreeJumpPaletteTaskSearch({
       filter: effectiveFilter,
       hostLabels,
       unreachableHostIds,
+      wakeRequestIds:
+        pendingWake.current?.key === requestKey ? pendingWake.current.requestIds : undefined,
       signal
     })
   )
@@ -178,6 +190,9 @@ export function useWorktreeJumpPaletteTaskSearch({
       publish()
     }, TASK_SEARCH_DEBOUNCE_MS + 200)
     const debounce = setTimeout(() => {
+      if (pendingWake.current?.key === requestKey) {
+        pendingWake.current = null
+      }
       recheckSkippedHosts(requests)
       // Account sources go first so many repositories cannot hold their results behind a long queue.
       requests.sort(
@@ -197,12 +212,14 @@ export function useWorktreeJumpPaletteTaskSearch({
           try {
             const results = await request.run()
             resultsByRequest.set(request.id, results)
-          } catch {
+          } catch (error) {
             if (!controller.signal.aborted) {
               failures.push({
+                requestId: request.id,
                 provider: request.provider,
                 hostId: request.hostId,
-                hostLabel: request.hostLabel
+                hostLabel: request.hostLabel,
+                wslRefusal: taskSearchWslRefusal(error)
               })
             }
           } finally {
@@ -268,7 +285,14 @@ export function useWorktreeJumpPaletteTaskSearch({
   )
   const retryTaskSearch = (): void => {
     forceHostRecheck.current = true
-    setRetryNonce((value) => value + 1)
+    const refused = (current?.failures ?? []).filter(({ wslRefusal }) => wslRefusal !== null)
+    pendingWake.current = refused.length
+      ? {
+          key: `${searchKey}\0${retryNonce + 1}`,
+          requestIds: new Set(refused.map(({ requestId }) => requestId))
+        }
+      : null
+    setRetryNonce(retryNonce + 1)
   }
   return {
     taskItems,
@@ -277,6 +301,7 @@ export function useWorktreeJumpPaletteTaskSearch({
     taskSearchPending:
       searchEnabled && (current ? current.pending : sessionSnapshot?.hasSources !== false),
     taskSearchFailures,
+    taskSearchWslRefusals: current?.failures.flatMap(({ wslRefusal }) => wslRefusal ?? []) ?? [],
     retryTaskSearch
   }
 }
