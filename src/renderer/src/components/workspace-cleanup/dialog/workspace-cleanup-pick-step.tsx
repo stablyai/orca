@@ -123,8 +123,8 @@ export function WorkspaceCleanupPickStep({
     clean: t('components.workspace.cleanup.row.noChanges', 'No changes'),
     changed: t('components.workspace.cleanup.browse.presetChanged', 'Has changes')
   }
-  // Locked rows the list doesn't show; a stopped distro's kept rows are listed.
-  const lockedCount = candidates.length - rows.length
+  // Every row that can't be deleted now: unlisted ones and a stopped distro's listed, locked rows.
+  const lockedCount = candidates.length - rows.filter((row) => !row.locked).length
   const sortLabels = {
     oldest: t('components.workspace.cleanup.browse.sortOldest', 'Oldest first'),
     newest: t('components.workspace.cleanup.browse.sortNewest', 'Newest first')

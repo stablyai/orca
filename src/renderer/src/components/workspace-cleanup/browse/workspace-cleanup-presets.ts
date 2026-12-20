@@ -31,6 +31,15 @@ export type WorkspaceCleanupPickRow = {
 
 const REASON_PRIORITY = ['changed', 'merged', 'idle', 'clean'] as const
 
+function isOnlyHeldByStoppedWslDistro(candidate: WorkspaceCleanupCandidate): boolean {
+  return (
+    candidate.blockers.includes('wsl-stopped') &&
+    canQueueWorkspaceCleanupCandidate({
+      blockers: candidate.blockers.filter((blocker) => blocker !== 'wsl-stopped')
+    })
+  )
+}
+
 /** Deletable rows, plus a stopped distro's kept rows locked; oldest activity first, unknown last. */
 export function buildWorkspaceCleanupPickRows(
   candidates: readonly WorkspaceCleanupCandidate[],
@@ -45,7 +54,8 @@ export function buildWorkspaceCleanupPickRows(
     }
     if (!canQueueWorkspaceCleanupCandidate(candidate)) {
       // Its Git state is the last snapshot's, so it shows under All only, with no reason tag.
-      if (candidate.blockers.includes('wsl-stopped')) {
+      // Only when the stopped distro is all that holds it: a main checkout stays unlisted.
+      if (isOnlyHeldByStoppedWslDistro(candidate)) {
         rows.push({ ...listed, presets: new Set(['all']), reason: null, locked: true })
       }
       continue
