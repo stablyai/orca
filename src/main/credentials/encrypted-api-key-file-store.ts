@@ -1,7 +1,6 @@
-import type { BigIntStats } from 'node:fs'
 import * as credentialProtection from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
-import { readFile, rm, stat } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import {
   credentialFileExists,
   hardenCredentialFile,
@@ -12,20 +11,28 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isUnreadableError } from '../../shared/secure-storage/secure-file'
 import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
-import { fileStatSignature } from '../filesystem/file-stat-signature'
 import { ApiKeyFileUnreadableError } from './api-key-file-unreadable-error'
+import { createApiKeyEnvelopeCodec, type ApiKeyEnvelope } from './api-key-envelope-codec'
+import {
+  envelopeHash,
+  readSavedProvenance,
+  writeSavedProvenance,
+  type SavedProvenance
+} from './api-key-save-provenance'
 
 type EncryptedApiKeyFileStore = {
   /** Envelope location and prefix used by orcad's plaintext migration. */
   envelopeFile: () => { path: string; envelopePrefix: string }
   protection: () => Promise<SecretAtRestProtection | null>
-  /** OS-sealed status of the saved envelope (legacy tags, or sealed under a trusted backend now). */
+  /** Whether the saved envelope was OS-sealed at save time (recorded provenance, never current backend). */
   osSealed: () => Promise<boolean>
   /** One locked snapshot so configured/protection/osSealed can never disagree mid-write. */
   status: () => Promise<{
     configured: boolean
     protection: SecretAtRestProtection | null
     osSealed: boolean
+    /** Whether the backend can seal under a trusted OS keychain right now, independent of the saved key. */
+    currentBackendOsSealed: boolean
   }>
   has: () => Promise<boolean>
   save: (key: string) => Promise<void>
@@ -53,10 +60,14 @@ export function createEncryptedApiKeyFileStore({
   let cachedApiKey: CachedApiKey | null = null
   let warnedStatusHardenFailure = false
 
-  type ApiKeyEnvelope = {
-    kind: 'encrypted' | 'plaintext' | 'os-sealed'
-    payload: Buffer
-  }
+  const codec = createApiKeyEnvelopeCodec({
+    envelopePrefix,
+    providerLabel,
+    logScope,
+    onStatError: () => {
+      cachedApiKey = null
+    }
+  })
 
   function getOrcaDir(): string {
     return join(homedir(), '.orca')
@@ -66,63 +77,21 @@ export function createEncryptedApiKeyFileStore({
     return join(getOrcaDir(), fileName)
   }
 
-  function keyFileSignature(stats: BigIntStats): string | null {
-    // Skip stat-only caching on filesystems without stable inodes (e.g. FAT32/synthetic mounts).
-    if (stats.ino === 0n) {
-      return null
-    }
-    return `${fileStatSignature(stats)}:${stats.birthtimeNs}`
+  // Save-time provenance lives in a sidecar bound to the exact envelope bytes by hash, so
+  // status never derives how a key was saved from the backend that happens to be live now.
+  function getProvenancePath(): string {
+    return `${getApiKeyPath()}.provenance.json`
   }
 
-  async function statKeyFile(
-    keyPath: string
-  ): Promise<{ exists: false } | { exists: true; signature: string | null }> {
+  async function recordProvenance(
+    envelopeText: string,
+    provenance: SavedProvenance
+  ): Promise<void> {
     try {
-      const stats = await stat(keyPath, { bigint: true })
-      return { exists: true, signature: keyFileSignature(stats) }
+      await writeSavedProvenance(getProvenancePath(), envelopeText, provenance)
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code
-      if (code === 'ENOENT' || code === 'ENOTDIR') {
-        return { exists: false }
-      }
-      cachedApiKey = null
-      if (isUnreadableError(error)) {
-        console.warn(`[${logScope}] failed to read API key file`, error)
-        throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`)
-      }
-      throw error
-    }
-  }
-
-  function encodeApiKeyEnvelope(kind: ApiKeyEnvelope['kind'], payload: Buffer): string {
-    return `${envelopePrefix}${kind}:${payload.toString('base64')}`
-  }
-
-  function decodeApiKeyEnvelope(raw: Buffer): ApiKeyEnvelope {
-    const text = raw.toString('utf8')
-    if (!text.startsWith(envelopePrefix)) {
-      throw new Error(`${providerLabel} API key could not be decrypted`)
-    }
-    const rest = text.slice(envelopePrefix.length)
-    const separator = rest.indexOf(':')
-    if (separator === -1) {
-      throw new Error(`${providerLabel} API key could not be decrypted`)
-    }
-    const kind = rest.slice(0, separator)
-    if (kind !== 'encrypted' && kind !== 'plaintext' && kind !== 'os-sealed') {
-      throw new Error(`${providerLabel} API key could not be decrypted`)
-    }
-    return {
-      kind,
-      payload: Buffer.from(rest.slice(separator + 1), 'base64')
-    }
-  }
-
-  function parseEnvelopeOrNull(raw: Buffer): ApiKeyEnvelope | null {
-    try {
-      return decodeApiKeyEnvelope(raw)
-    } catch {
-      return null
+      // The envelope is saved; without provenance its protection honestly reads as unknown.
+      console.warn(`[${logScope}] Failed to record ${providerLabel} API key provenance`, error)
     }
   }
 
@@ -130,25 +99,21 @@ export function createEncryptedApiKeyFileStore({
     missing: boolean
     unreadable: boolean // Read failed for a reason other than absence: presence is indeterminate.
     envelope: ApiKeyEnvelope | null
+    rawHash: string | null
   }> {
     try {
-      const envelope = parseEnvelopeOrNull(await readFile(getApiKeyPath()))
-      return { missing: false, unreadable: false, envelope }
+      const raw = await readFile(getApiKeyPath())
+      return {
+        missing: false,
+        unreadable: false,
+        envelope: codec.parseOrNull(raw),
+        rawHash: envelopeHash(raw)
+      }
     } catch (error) {
       const missing = ['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')
       cachedApiKey = null
-      return { missing, unreadable: !missing, envelope: null }
+      return { missing, unreadable: !missing, envelope: null, rawHash: null }
     }
-  }
-
-  function readEnvelope(envelope: ApiKeyEnvelope): string {
-    if (envelope.kind === 'plaintext') {
-      return envelope.payload.toString('utf8')
-    }
-    if (!getSecretStore().isEncryptionAvailable()) {
-      throw new Error(`${providerLabel} API key could not be decrypted`)
-    }
-    return getSecretStore().decryptString(envelope.payload)
   }
 
   async function hardenForStatus(keyPath: string): Promise<void> {
@@ -195,26 +160,28 @@ export function createEncryptedApiKeyFileStore({
     // Leave cache empty after write so a concurrent writer in another process cannot be pinned to stale plaintext.
     cachedApiKey = null
     if (decision.seal) {
-      await stageCredentialFile(
-        getApiKeyPath(),
-        encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed)), // Legacy kind: pre-PR readers/guards accept only it.
-        { durable: true, createDirectory: true }
-      )
+      const envelopeText = codec.encode('encrypted', getSecretStore().encryptString(trimmed)) // Legacy kind: pre-PR readers/guards accept only it.
+      await stageCredentialFile(getApiKeyPath(), envelopeText, {
+        durable: true,
+        createDirectory: true
+      })
+      await recordProvenance(envelopeText, decision.osSealed ? 'os-sealed' : 'sealed')
       return
     }
     console.warn(
       `[${logScope}] safeStorage encryption unavailable — storing ${providerLabel} API key in plaintext`
     )
-    await stageCredentialFile(
-      getApiKeyPath(),
-      encodeApiKeyEnvelope('plaintext', Buffer.from(trimmed, 'utf8')),
-      { durable: true, createDirectory: true }
-    )
+    const plaintextText = codec.encode('plaintext', Buffer.from(trimmed, 'utf8'))
+    await stageCredentialFile(getApiKeyPath(), plaintextText, {
+      durable: true,
+      createDirectory: true
+    })
+    await recordProvenance(plaintextText, 'plaintext')
   }
 
   async function read(): Promise<string | null> {
     const keyPath = getApiKeyPath()
-    const current = await statKeyFile(keyPath)
+    const current = await codec.statKeyFile(keyPath)
     if (!current.exists) {
       cachedApiKey = null
       return null
@@ -240,7 +207,7 @@ export function createEncryptedApiKeyFileStore({
     }
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const before = await statKeyFile(keyPath)
+      const before = await codec.statKeyFile(keyPath)
       if (!before.exists) {
         return null
       }
@@ -248,8 +215,8 @@ export function createEncryptedApiKeyFileStore({
       let value: string
       try {
         raw = await readFile(keyPath)
-        const envelope = decodeApiKeyEnvelope(raw)
-        value = readEnvelope(envelope)
+        const envelope = codec.decode(raw)
+        value = codec.readEnvelope(envelope)
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code
         if (raw === null && (code === 'ENOENT' || code === 'ENOTDIR')) {
@@ -260,7 +227,7 @@ export function createEncryptedApiKeyFileStore({
           throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`)
         }
         if (attempt === 0 && before.signature !== null) {
-          const after = await statKeyFile(keyPath)
+          const after = await codec.statKeyFile(keyPath)
           if (!after.exists) {
             return null
           }
@@ -274,7 +241,7 @@ export function createEncryptedApiKeyFileStore({
       if (before.signature === null) {
         return value
       }
-      const after = await statKeyFile(keyPath)
+      const after = await codec.statKeyFile(keyPath)
       if (!after.exists) {
         return null
       }
@@ -289,37 +256,54 @@ export function createEncryptedApiKeyFileStore({
     return null
   }
 
-  // Legacy `os-sealed` tags keep saved provenance; legacy-kind files derive it from current trust.
-  function envelopeOsSealed(envelope: ApiKeyEnvelope | null): boolean {
-    const now = envelope?.kind === 'encrypted' && credentialProtection.isTrustedOsBackedSealing()
-    return envelope?.kind === 'os-sealed' || now
+  // Saved provenance only: legacy `os-sealed` tags, or a hash-matching sidecar from save
+  // time. Legacy-kind files without recorded provenance report unknown (false) here;
+  // current backend trust is reported separately in status().
+  async function envelopeOsSealed(
+    envelope: ApiKeyEnvelope | null,
+    rawHash: string | null
+  ): Promise<boolean> {
+    if (envelope?.kind === 'os-sealed') {
+      return true
+    }
+    if (!envelope || envelope.kind === 'plaintext') {
+      return false
+    }
+    return (await readSavedProvenance(getProvenancePath(), rawHash)) === 'os-sealed'
   }
 
   async function osSealed(): Promise<boolean> {
-    const { envelope } = await readEnvelopeSnapshot()
-    return envelopeOsSealed(envelope)
+    const { envelope, rawHash } = await readEnvelopeSnapshot()
+    return envelopeOsSealed(envelope, rawHash)
   }
 
   // One read parsed once: presence, protection, and provenance cannot mix across an
   // external clear/replace from another process sharing this file.
   async function status() {
-    const { missing, unreadable, envelope } = await readEnvelopeSnapshot()
+    const { missing, unreadable, envelope, rawHash } = await readEnvelopeSnapshot()
     // An indeterminate read must not report a saved key; callers show status unavailable.
     if (unreadable) {
       throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`)
     }
+    const currentBackendOsSealed = credentialProtection.isTrustedOsBackedSealing()
     if (missing) {
-      return { configured: false, protection: null, osSealed: false }
+      return { configured: false, protection: null, osSealed: false, currentBackendOsSealed }
     }
     await hardenForStatus(getApiKeyPath())
     const protection: SecretAtRestProtection | null =
       envelope?.kind === 'plaintext' ? 'plaintext' : envelope ? 'sealed' : null
-    return { configured: true, protection, osSealed: envelopeOsSealed(envelope) }
+    return {
+      configured: true,
+      protection,
+      osSealed: await envelopeOsSealed(envelope, rawHash),
+      currentBackendOsSealed
+    }
   }
 
   async function clear(): Promise<void> {
     cachedApiKey = null
     await rm(getApiKeyPath(), { force: true })
+    await rm(getProvenancePath(), { force: true })
   }
 
   return {

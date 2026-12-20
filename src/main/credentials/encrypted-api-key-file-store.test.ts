@@ -306,7 +306,7 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
       describeProtectionGap: () => null
     }
 
-    // Saved under a real OS keychain with the requirement on: legacy kind, OS-sealed derived now.
+    // Saved under a real OS keychain with the requirement on: legacy kind, save-time provenance.
     setSecretStore({ ...sealedStore, describeSealing: () => ({ kind: 'os-keychain' as const }) })
     setRequireOsBackedCredentialProtectionResolver(() => true)
     await store.save('fixture-key-ossealed-001')
@@ -315,19 +315,28 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     expect(await store.status()).toEqual({
       configured: true,
       protection: 'sealed',
-      osSealed: true
+      osSealed: true,
+      currentBackendOsSealed: true
     })
     expect(readFileSync(store.envelopeFile().path, 'utf8')).toContain(':encrypted:')
 
-    // The keyring later disappears: derived status follows the current backend.
+    // The keyring later disappears: saved provenance stays OS-sealed; only the separately
+    // reported current-backend readiness flips.
     setSecretStore({
       ...sealedStore,
       isEncryptionAvailable: () => false,
       describeSealing: () => ({ kind: 'none' as const, reason: 'keyring locked' })
     })
-    expect(await store.osSealed()).toBe(false)
+    expect(await store.osSealed()).toBe(true)
+    expect(await store.status()).toEqual({
+      configured: true,
+      protection: 'sealed',
+      osSealed: true,
+      currentBackendOsSealed: false
+    })
 
-    // The same trusted backend with the requirement off also uses the legacy kind.
+    // The same trusted backend with the requirement off also uses the legacy kind, and its
+    // save-time sealing really was the OS keychain, so provenance still records os-sealed.
     setRequireOsBackedCredentialProtectionResolver(() => false)
     setSecretStore({ ...sealedStore, describeSealing: () => ({ kind: 'os-keychain' as const }) })
     await store.save('fixture-key-generic-002')
@@ -344,14 +353,27 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     expect(await store.protection()).toBe('sealed')
     expect(await store.read()).toBe('fixture-key-hostkey-002')
 
-    // A legacy generic encrypted envelope under a trusted backend now derives OS-sealed.
+    // Saved in the basic_text era (sealing available, requirement off): generic provenance.
+    // A later trusted backend must not relabel that unchanged file OS-sealed.
+    setSecretStore({
+      ...sealedStore,
+      describeSealing: () => ({ kind: 'none' as const, reason: 'the keyring uses basic_text.' })
+    })
+    await store.save('fixture-key-basictext-003')
+    setSecretStore({ ...sealedStore, describeSealing: () => ({ kind: 'os-keychain' as const }) })
+    expect(await store.osSealed()).toBe(false)
+    expect(await store.status()).toMatchObject({ osSealed: false, currentBackendOsSealed: true })
+    expect(await store.read()).toBe('fixture-key-basictext-003')
+
+    // A legacy generic encrypted envelope with no recorded provenance reports unknown saved
+    // protection even under a trusted backend now; only current readiness is separate.
     writeFileSync(
       store.envelopeFile().path,
       `orca-deepseek-api-key:v1:encrypted:${Buffer.from('sealed:fixture-key-legacy-001', 'utf8').toString('base64')}`,
       'utf8'
     )
-    setSecretStore({ ...sealedStore, describeSealing: () => ({ kind: 'os-keychain' as const }) })
-    expect(await store.osSealed()).toBe(true)
+    expect(await store.osSealed()).toBe(false)
+    expect(await store.status()).toMatchObject({ osSealed: false, currentBackendOsSealed: true })
     expect(await store.read()).toBe('fixture-key-legacy-001')
     warnSpy.mockRestore()
   })

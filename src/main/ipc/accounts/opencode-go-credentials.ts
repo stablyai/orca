@@ -20,7 +20,8 @@ async function getOpenCodeGoCredentialsStatus(): Promise<OpenCodeGoCredentialsSt
   return {
     apiKeyConfigured: status.configured,
     apiKeyProtection: status.protection,
-    apiKeyOsSealed: status.osSealed
+    apiKeyOsSealed: status.osSealed,
+    apiKeyCurrentBackendOsSealed: status.currentBackendOsSealed
   }
 }
 

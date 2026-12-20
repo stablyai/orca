@@ -88,7 +88,8 @@ describe('encrypted API key status single-read snapshot', () => {
     await expect(store.status()).resolves.toEqual({
       configured: true,
       protection: 'sealed',
-      osSealed: true
+      osSealed: true,
+      currentBackendOsSealed: true
     })
     expect(readState.keyReads).toBe(1)
   })
@@ -109,7 +110,8 @@ describe('encrypted API key status single-read snapshot', () => {
     await expect(store.status()).resolves.toEqual({
       configured: true,
       protection: 'sealed',
-      osSealed: true
+      osSealed: true,
+      currentBackendOsSealed: true
     })
     expect(readState.keyReads).toBe(1)
   })
@@ -128,7 +130,8 @@ describe('encrypted API key status single-read snapshot', () => {
     await expect(store.status()).resolves.toEqual({
       configured: true,
       protection: null,
-      osSealed: false
+      osSealed: false,
+      currentBackendOsSealed: true
     })
   })
 
@@ -138,7 +141,8 @@ describe('encrypted API key status single-read snapshot', () => {
     await expect(store.status()).resolves.toEqual({
       configured: false,
       protection: null,
-      osSealed: false
+      osSealed: false,
+      currentBackendOsSealed: true
     })
     expect(readState.keyReads).toBe(0)
   })
