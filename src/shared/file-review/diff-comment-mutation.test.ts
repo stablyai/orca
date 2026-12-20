@@ -72,7 +72,7 @@ describe('mergeDiffCommentMutation', () => {
     expect(written).toEqual([note({ body: 'edited', aiReview: tag }), note({ id: 'new' })])
   })
 
-  it('keeps a delivered note a reviewer joined after it was captured for sending', () => {
+  it('removes only the delivered finding from a note a reviewer joined after capture', () => {
     const tag = {
       runId: 'r',
       reviewerId: 'x',
@@ -88,7 +88,16 @@ describe('mergeDiffCommentMutation', () => {
       }
     })
     const write = { deliveredDiffCommentSnapshots: [captured] }
-    expect(applyDiffCommentWrite([joined], write)).toEqual([joined])
+    const [left, ...rest] = applyDiffCommentWrite([joined], write)!
+    expect(rest).toEqual([])
+    expect([left.body, left.aiReview?.reviewerId, left.aiReview?.also]).toEqual([
+      'b',
+      'y',
+      undefined
+    ])
     expect(applyDiffCommentWrite([captured], write)).toEqual([])
+    // Another run's revision of the finding was never sent, so it stays whole.
+    const rerun = { ...joined, aiReview: { ...joined.aiReview!, runId: 'r2' } }
+    expect(applyDiffCommentWrite([rerun], write)).toEqual([rerun])
   })
 })

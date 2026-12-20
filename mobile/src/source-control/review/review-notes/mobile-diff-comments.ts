@@ -4,7 +4,7 @@ import type {
 } from '../../../../../src/shared/file-review/diff-comment-types'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
 import { AiReviewNoteTagSchema } from '../../../../../src/shared/ai-review/ai-review-schema'
-import { matchesDeliveredDiffComment } from '../../../../../src/shared/file-review/diff-comment-mutation'
+import { applyDeliveredSnapshots } from '../../../../../src/shared/file-review/diff-comment-delivered-hand-over'
 import {
   mobileDiffReviewCommentMatchesItem,
   type MobileDiffReviewQueueItem
@@ -130,18 +130,12 @@ export function removeMobileDiffComments(
   return comments.filter((comment) => !ids.has(comment.id))
 }
 
+/** The same cleanup the host applies, so the list shown meanwhile matches the host's answer. */
 export function removeDeliveredMobileDiffComments(
   comments: readonly DiffComment[],
   delivered: readonly DiffComment[]
 ): DiffComment[] {
-  if (delivered.length === 0) {
-    return [...comments]
-  }
-  const deliveredById = new Map(delivered.map((comment) => [comment.id, comment]))
-  return comments.filter((comment) => {
-    const snapshot = deliveredById.get(comment.id)
-    return !snapshot || !matchesDeliveredDiffComment(comment, snapshot)
-  })
+  return applyDeliveredSnapshots(comments, delivered)
 }
 
 export function sendableMobileDiffComments(

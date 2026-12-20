@@ -8,6 +8,7 @@ import {
   filterRevisionsStillListed,
   type DiffCommentDeliverySnapshot
 } from '../../../../../shared/file-review/diff-comment-mutation'
+import { createDeliveredCleanup } from '../../../../../shared/file-review/diff-comment-delivered-hand-over'
 import {
   diffCommentSendKey,
   holdNotesForSend
@@ -188,10 +189,18 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
       return false
     }
     // Why: some launch paths report one success twice; only unchanged notes not already being removed need the host.
-    const pending = filterRevisionsStillListed(
-      comments.filter((snapshot) => !cleanupsInFlight.has(diffCommentSendKey(owner, snapshot))),
-      shown
+    const fresh = comments.filter(
+      (snapshot) => !cleanupsInFlight.has(diffCommentSendKey(owner, snapshot))
     )
+    // A tagged note joined or handed over since capture still holds delivered findings, so those look further.
+    const tagged = fresh.filter((snapshot) => snapshot.aiReview)
+    const pending = [
+      ...filterRevisionsStillListed(
+        fresh.filter((snapshot) => !snapshot.aiReview),
+        shown
+      ),
+      ...(tagged.length > 0 && shown.some(createDeliveredCleanup(tagged).touches) ? tagged : [])
+    ]
     if (pending.length === 0) {
       return true
     }

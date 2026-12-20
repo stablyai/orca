@@ -1,6 +1,10 @@
 import type { AiReviewAlsoFlagged, AiReviewNoteTag } from '../ai-review/ai-review-types'
 import { withAlso, withoutPrimaryFinding } from '../ai-review/ai-review-note-merge'
-import type { DiffCommentDeliverySnapshot } from './diff-comment-mutation'
+import {
+  matchesDeliveredDiffComment,
+  sameNoteText,
+  type DiffCommentDeliverySnapshot
+} from './diff-comment-mutation'
 import type { DiffComment } from './diff-comment-types'
 
 type Contribution = Pick<AiReviewAlsoFlagged, 'reviewerId' | 'title' | 'body' | 'severity'> &
@@ -38,29 +42,34 @@ function primaryContribution(note: ContributionHolder, tag: AiReviewNoteTag): Co
 }
 
 /**
- * A note handed over after a delivered note was captured still holds findings that were sent with it;
- * those leave as the delivered note would have. Only tagged snapshots of the same chain count.
+ * Removes from a note the findings a delivered snapshot showed: the same revision whose joined list
+ * changed since capture, or a note handed over from it later in its chain. Others' findings stay.
  */
-export function withoutDeliveredContributions(
+function withoutDeliveredContributions(
   note: DiffComment,
-  snapshots: readonly DiffCommentDeliverySnapshot[],
+  candidates: readonly DiffCommentDeliverySnapshot[],
   takenIds: ReadonlySet<string>
 ): DiffComment | null {
   const tag = note.aiReview
-  if (!tag?.handOver || note.updatedAt !== undefined || note.sentAt !== undefined) {
+  if (!tag || note.sentAt !== undefined) {
     return note
   }
   const delivered = new Set<string>()
-  for (const snapshot of snapshots) {
+  for (const snapshot of candidates) {
     const sent = snapshot.aiReview
-    if (
-      sent &&
-      (sent.handOver?.root ?? snapshot.id) === tag.handOver.root &&
-      (sent.handOver?.count ?? 0) < tag.handOver.count
-    ) {
+    const sameRevision = snapshot.id === note.id && sameNoteText(note, snapshot)
+    const laterInChain =
+      tag.handOver !== undefined &&
+      note.updatedAt === undefined &&
+      chainRoot(snapshot) === tag.handOver.root &&
+      (sent?.handOver?.count ?? 0) < tag.handOver.count
+    if (sent && (sameRevision || laterInChain)) {
       delivered.add(contributionKey(primaryContribution(snapshot, sent), snapshot))
       sent.also?.forEach((entry) => delivered.add(contributionKey(entry, snapshot)))
     }
+  }
+  if (delivered.size === 0) {
+    return note
   }
   const also = (tag.also ?? []).filter((entry) => !delivered.has(contributionKey(entry, note)))
   const left =
@@ -68,4 +77,67 @@ export function withoutDeliveredContributions(
   return delivered.has(contributionKey(primaryContribution(note, tag), note))
     ? withoutPrimaryFinding(left, takenIds)
     : left
+}
+
+function chainRoot(snapshot: DiffCommentDeliverySnapshot): string {
+  return snapshot.aiReview?.handOver?.root ?? snapshot.id
+}
+
+function groupBy(
+  snapshots: readonly DiffCommentDeliverySnapshot[],
+  key: (snapshot: DiffCommentDeliverySnapshot) => string
+): Map<string, DiffCommentDeliverySnapshot[]> {
+  const groups = new Map<string, DiffCommentDeliverySnapshot[]>()
+  for (const snapshot of snapshots) {
+    const group = groups.get(key(snapshot))
+    if (group) {
+      group.push(snapshot)
+    } else {
+      groups.set(key(snapshot), [snapshot])
+    }
+  }
+  return groups
+}
+
+/**
+ * The delivery cleanup each client and the host apply alike, indexed once so whole lists stay linear:
+ * `apply` gives the list once the snapshots leave it, `touches` whether a note would change.
+ */
+export function createDeliveredCleanup(snapshots: readonly DiffCommentDeliverySnapshot[]) {
+  const byId = groupBy(snapshots, (snapshot) => snapshot.id)
+  // Only tagged snapshots can reach a note handed over to another id.
+  const byRoot = groupBy(
+    snapshots.filter((snapshot) => snapshot.aiReview),
+    chainRoot
+  )
+  const cleaned = (note: DiffComment, takenIds: ReadonlySet<string>): DiffComment | null => {
+    const sameId = byId.get(note.id) ?? []
+    const exact = sameId.find((snapshot) => matchesDeliveredDiffComment(note, snapshot))
+    if (exact) {
+      // An older client's snapshot has no tag to tell when others joined, so their findings stay.
+      return exact.aiReview === undefined ? withoutPrimaryFinding(note, takenIds) : null
+    }
+    const root = note.aiReview?.handOver?.root
+    const chain = root === undefined ? [] : (byRoot.get(root) ?? [])
+    return sameId.length + chain.length === 0
+      ? note
+      : withoutDeliveredContributions(note, [...sameId, ...chain], takenIds)
+  }
+  return {
+    apply(notes: readonly DiffComment[]): DiffComment[] {
+      const takenIds = new Set(notes.map((note) => note.id))
+      return notes.flatMap((note) => {
+        const left = cleaned(note, takenIds)
+        return left ? [left] : []
+      })
+    },
+    touches: (note: DiffComment): boolean => cleaned(note, new Set()) !== note
+  }
+}
+
+export function applyDeliveredSnapshots(
+  notes: readonly DiffComment[],
+  snapshots: readonly DiffCommentDeliverySnapshot[]
+): DiffComment[] {
+  return createDeliveredCleanup(snapshots).apply(notes)
 }

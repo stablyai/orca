@@ -1,6 +1,6 @@
 import type { DiffComment } from './diff-comment-types'
-import { withAlso, withoutPrimaryFinding } from '../ai-review/ai-review-note-merge'
-import { withoutDeliveredContributions } from './diff-comment-delivered-hand-over'
+import { withAlso } from '../ai-review/ai-review-note-merge'
+import { applyDeliveredSnapshots } from './diff-comment-delivered-hand-over'
 
 export type DiffCommentDeliverySnapshot = Pick<
   DiffComment,
@@ -32,7 +32,7 @@ export type DiffCommentBaseMutation = {
   keepStoredReviewTags?: true
 }
 
-function sameNoteText(
+export function sameNoteText(
   comment: DiffCommentDeliverySnapshot,
   snapshot: DiffCommentDeliverySnapshot
 ): boolean {
@@ -264,22 +264,7 @@ export function applyDiffCommentWrite(
   const merged =
     written && keepStoredReviewTags ? withStoredReviewTags(written, current ?? []) : written
   if (deliveredDiffCommentSnapshots) {
-    const expected = new Map(deliveredDiffCommentSnapshots.map((note) => [note.id, note]))
-    const listed = merged ?? current
-    const takenIds = new Set(listed?.map((note) => note.id))
-    return listed?.flatMap((note) => {
-      const snapshot = expected.get(note.id)
-      if (!snapshot) {
-        const left = withoutDeliveredContributions(note, deliveredDiffCommentSnapshots, takenIds)
-        return left ? [left] : []
-      }
-      if (!matchesDeliveredDiffComment(note, snapshot)) {
-        return [note]
-      }
-      // An older client's snapshot has no tag to tell when others joined, so their findings stay.
-      const joined = snapshot.aiReview === undefined ? withoutPrimaryFinding(note, takenIds) : null
-      return joined ? [joined] : []
-    })
+    return applyDeliveredSnapshots(merged ?? current ?? [], deliveredDiffCommentSnapshots)
   }
   return merged
 }

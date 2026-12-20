@@ -3,9 +3,9 @@ import type { AppState } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import {
   createDeliveredDiffCommentMatcher,
-  matchesDeliveredDiffComment,
   type DiffCommentDeliverySnapshot
 } from '../../../../../shared/file-review/diff-comment-mutation'
+import { createDeliveredCleanup } from '../../../../../shared/file-review/diff-comment-delivered-hand-over'
 import { readOwnedDiffComments, type DiffCommentOwner } from './diff-comment-owner'
 import { writeDiffCommentsToHost } from './diff-comment-host-write'
 import {
@@ -40,13 +40,12 @@ export function enqueueDeliveredDiffCommentCleanup(
     if (saved.some(createDeliveredDiffCommentMatcher(snapshots))) {
       throw new DeliveredCleanupNotAppliedError()
     }
-    const expected = new Map(snapshots.map((note) => [note.id, note]))
+    const cleanup = createDeliveredCleanup(snapshots)
     const authoritative = new Map(saved.map((note) => [note.id, note]))
     const reconcile = (notes: DiffComment[]): DiffComment[] | null => {
       let changed = false
       const next = notes.flatMap((note) => {
-        const snapshot = expected.get(note.id)
-        if (!snapshot || !matchesDeliveredDiffComment(note, snapshot)) {
+        if (!cleanup.touches(note)) {
           return [note]
         }
         changed = true
