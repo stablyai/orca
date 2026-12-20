@@ -67,6 +67,7 @@ export function SidebarBotsEmptySection({
           onToggle: onToggleFold
         }}
         actions={
+          // A group needs two bots, so its menu row stays disabled here.
           <BotSidebarNewMenu
             open={newMenuOpen}
             onOpenChange={onNewMenuOpenChange}

@@ -16,6 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotShareLink } from './sharing/bot-share-receive-open'
@@ -25,6 +26,7 @@ export function BotSidebarNewMenu({
   open,
   onOpenChange,
   canCreateGroup,
+  hideNewGroupWhenUnavailable = false,
   onNewBot,
   onImport,
   onNewGroup,
@@ -33,6 +35,7 @@ export function BotSidebarNewMenu({
   open: boolean
   onOpenChange: (open: boolean) => void
   canCreateGroup: boolean
+  hideNewGroupWhenUnavailable?: boolean
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
@@ -43,13 +46,9 @@ export function BotSidebarNewMenu({
   const groupLabel = onNewFolder
     ? t('bots.folders.newChat', 'New group chat')
     : t('bots.groups.newGroup', 'New group')
-  const newLabel = canCreateGroup
-    ? onNewFolder
-      ? t('bots.folders.createMenu', 'New bot, group chat or folder')
-      : t('bots.section.new', 'New bot or group')
-    : onNewFolder
-      ? t('bots.folders.createBotMenu', 'New bot or folder')
-      : newBotLabel
+  const newLabel = onNewFolder
+    ? t('bots.folders.createMenu', 'New bot, group chat or folder')
+    : t('bots.section.new', 'New bot or group')
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <Tooltip>
@@ -76,11 +75,22 @@ export function BotSidebarNewMenu({
           <BotIcon />
           {newBotLabel}
         </DropdownMenuItem>
-        {canCreateGroup && (
-          <DropdownMenuItem onSelect={onNewGroup}>
-            <Users />
-            {groupLabel}
-          </DropdownMenuItem>
+        {hideNewGroupWhenUnavailable && !canCreateGroup ? null : (
+          <MenuItemBlockedReason
+            reason={
+              canCreateGroup
+                ? null
+                : t('bots.groups.needsTwoBots', 'A group needs at least two bots.')
+            }
+            label={groupLabel}
+            side="right"
+            render={(blocked) => (
+              <DropdownMenuItem {...blocked} onSelect={onNewGroup}>
+                <Users />
+                {groupLabel}
+              </DropdownMenuItem>
+            )}
+          />
         )}
         {onNewFolder && (
           <DropdownMenuItem onSelect={onNewFolder}>

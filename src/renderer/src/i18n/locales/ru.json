@@ -33788,7 +33788,8 @@
       "continuedInNextMessage": "Продолжено в вашем следующем сообщении",
       "renameThreadNeedsHostUpdate": "Чтобы переименовывать обсуждения, обновите Orca на {{host}}.",
       "claimWindowFailed": "Не удалось добавить эту группу в это окно.",
-      "attachmentsHostUnreachable": "Не удаётся связаться с {{host}}. Проверьте, что хост в сети и подключён, и повторите попытку."
+      "attachmentsHostUnreachable": "Не удаётся связаться с {{host}}. Проверьте, что хост в сети и подключён, и повторите попытку.",
+      "needsTwoBots": "Для группы нужно минимум два бота."
     },
     "host": {
       "errors": {
