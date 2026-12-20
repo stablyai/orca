@@ -40,11 +40,19 @@ describe('a model option is a word, not text', () => {
 
 describe('a restored model goes before a recorded --', () => {
   it('keeps the words after -- positional', () => {
-    const recipe = { ...launchedWithModel(), agentCommand: "codex '--full-auto' '--' 'fix it'" }
+    const recipe = {
+      ...launchedWithModel(),
+      agentCommand: "codex '--full-auto' '--' 'fix it'",
+      agentArgs: "'--full-auto' '--' 'fix it'"
+    }
     expect(withLaunchModelArgs(recipe)?.agentCommand).toBe(
       "codex '--full-auto' '-m' 'gpt-5.4' '--' 'fix it'"
     )
-    const escaped = { ...launchedWithModel(), agentCommand: "codex 'it'\\''s -- ok' '--' 'go'" }
+    const escaped = {
+      ...launchedWithModel(),
+      agentCommand: "codex 'it'\\''s -- ok' '--' 'go'",
+      agentArgs: "'it'\\''s -- ok' '--' 'go'"
+    }
     expect(withLaunchModelArgs(escaped)?.agentCommand).toBe(
       "codex 'it'\\''s -- ok' '-m' 'gpt-5.4' '--' 'go'"
     )
@@ -55,6 +63,20 @@ describe('a restored model goes before a recorded --', () => {
     expect(withLaunchModelArgs(wrapped)?.agentCommand).toBe("env -- codex '-m' 'gpt-5.4'")
     const noted = { ...launchedWithModel(), agentCommand: 'NOTE="x\\" -- y" codex' }
     expect(withLaunchModelArgs(noted)?.agentCommand).toBe(`NOTE="x\\" -- y" codex '-m' 'gpt-5.4'`)
+  })
+
+  it("looks for the agent's -- only in its recorded args, past a wrapper's quoted one", () => {
+    const recipe = {
+      ...launchedWithModel(),
+      agentCommand: "env '--' codex '--full-auto' '--' 'fix it'",
+      agentArgs: "'--full-auto' '--' 'fix it'"
+    }
+    expect(withLaunchModelArgs(recipe)?.agentCommand).toBe(
+      "env '--' codex '--full-auto' '-m' 'gpt-5.4' '--' 'fix it'"
+    )
+    // Without recorded args the quoted -- could be either's: the model is left out, not misplaced.
+    const unknown = { ...launchedWithModel(), agentCommand: "env '--' codex" }
+    expect(withLaunchModelArgs(unknown)).toBe(unknown)
   })
 })
 
@@ -71,7 +93,10 @@ describe('a restored model goes before the terminator as cmd records it', () => 
     if (!resolved.ok) {
       throw new Error(resolved.error)
     }
-    const recipe = buildSleepingAgentLaunchConfig({ ...resolved.resumeLaunch })
+    const recipe = buildSleepingAgentLaunchConfig({
+      ...resolved.resumeLaunch,
+      agentArgs: '"--full-auto" "--" "fix it"'
+    })
     expect(withLaunchModelArgs(recipe)?.agentCommand).toBe(
       'codex "--full-auto" "-m" "gpt-5.4" "--" "fix it"'
     )

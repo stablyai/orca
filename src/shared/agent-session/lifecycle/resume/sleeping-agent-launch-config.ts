@@ -48,17 +48,32 @@ export function withLaunchModelArgs(
   if (!config || !model || namesModel(config.agentCommand ?? config.agentArgs)) {
     return config
   }
-  return {
-    ...config,
-    ...(config.agentCommand ? { agentCommand: beforeTerminator(config.agentCommand, model) } : {}),
-    agentArgs: config.agentArgs ? beforeTerminator(config.agentArgs, model) : model
+  const { agentCommand, agentArgs } = config
+  const placedArgs = agentArgs ? beforeTerminator(agentArgs, model) : model
+  if (!agentCommand) {
+    return { ...config, agentArgs: placedArgs }
   }
+  // The agent's own arguments start where the recorded args do; before them is the user's command (`env '--' codex`).
+  if (agentArgs && agentCommand.endsWith(` ${agentArgs}`)) {
+    const head = agentCommand.slice(0, -agentArgs.length)
+    return { ...config, agentCommand: `${head}${placedArgs}`, agentArgs: placedArgs }
+  }
+  // Without recorded args a quoted `--` may be the wrapper's or the agent's: the model is left out, as a plain
+  // resume does, rather than put where it breaks the launch. A bare `--` is never the agent's.
+  if (terminatorIndex(agentCommand, terminatorFor(model)) !== -1) {
+    return config
+  }
+  return { ...config, agentCommand: `${agentCommand} ${model}`, agentArgs: placedArgs }
 }
 
-/** Options go before a recorded `--`, after which an agent reads every word as a positional. The model was quoted
- *  by the same shell: cmd writes `"--"`, POSIX shells and PowerShell `'--'`. */
+/** The model was quoted by the same shell as the recorded `--`: cmd writes `"--"`, POSIX shells and PowerShell `'--'`. */
+function terminatorFor(model: string): string {
+  return model.startsWith('"') ? '"--"' : "'--'"
+}
+
+/** Options go before the agent's recorded `--`, after which it reads every word as a positional. */
 function beforeTerminator(command: string, option: string): string {
-  const at = terminatorIndex(command, option.startsWith('"') ? '"--"' : "'--'")
+  const at = terminatorIndex(command, terminatorFor(option))
   return at === -1
     ? `${command} ${option}`
     : `${command.slice(0, at)}${option} ${command.slice(at)}`
