@@ -36731,13 +36731,13 @@
     "conflicts": "Merge conflicts",
     "clean": "No merge conflicts",
     "conflictUnknown": "Conflict status unknown",
-    "integration": "GitCode integration",
+    "integration": "Intégration GitCode",
     "viaCli": "Via gc CLI",
     "installCli": "Install the GitCode CLI (gc) on this host.",
     "loginCli": "Run gc auth login on this host.",
     "cliKeyword": "gc auth login",
     "shortLabel": "PR",
-    "reviewLabel": "pull request",
-    "titleLabel": "Pull Request"
+    "reviewLabel": "demande de fusion",
+    "titleLabel": "Demande de fusion"
   }
 }

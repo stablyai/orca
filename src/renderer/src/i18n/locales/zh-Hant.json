@@ -36074,7 +36074,7 @@
     "loginCli": "請在此主機執行 gc auth login。",
     "cliKeyword": "gc auth login",
     "shortLabel": "PR",
-    "reviewLabel": "pull request",
-    "titleLabel": "Pull Request"
+    "reviewLabel": "提取要求",
+    "titleLabel": "提取要求"
   }
 }
