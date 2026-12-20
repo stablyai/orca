@@ -170,10 +170,20 @@ export function isDrvfsLinuxPath(linuxPath: string): boolean {
 // Rule D7: a repo on a Windows drive reached through the distro stays a Windows project.
 const WINDOWS_DRIVE_MOUNT = /^\/mnt\/[a-z](\/|$)/i
 
+/** A `\\wsl.localhost` path's distro; `drive` when it is a Windows drive seen through it (D7). */
+export type WslUncPathSubject = { distro: string; drive: boolean }
+
+export function wslUncPathSubject(path: string): WslUncPathSubject | null {
+  const parsed = parseWslUncPath(path)
+  return parsed
+    ? { distro: parsed.distro, drive: WINDOWS_DRIVE_MOUNT.test(parsed.linuxPath) }
+    : null
+}
+
 /** The distro a `\\wsl.localhost` folder could move to a WSL host of; null for a Windows drive. */
 export function wslHostMovableDistroOfPath(path: string): string | null {
-  const parsed = parseWslUncPath(path)
-  return parsed && !WINDOWS_DRIVE_MOUNT.test(parsed.linuxPath) ? parsed.distro : null
+  const subject = wslUncPathSubject(path)
+  return subject && !subject.drive ? subject.distro : null
 }
 
 /** Drvfs bytes belong to a Windows drive regardless of which distro mounted it. */

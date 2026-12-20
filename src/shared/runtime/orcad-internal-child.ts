@@ -11,10 +11,12 @@ export const ORCA_INTERNAL_CHILD_NAMES = [
   'backend-entry',
   'utility-worker-host-entry',
   'plugin-host-entry',
+  'wsl-transcript-fs-process-entry',
   'run-script',
   'stdio-bridge',
   'read-readiness-pid',
-  'owner-admission'
+  'owner-admission',
+  'cross-ns-socket-probe'
 ] as const
 
 export type OrcaInternalChildName = (typeof ORCA_INTERNAL_CHILD_NAMES)[number]
@@ -42,7 +44,10 @@ const ENTRY_FILENAME_TO_CHILD_NAME: Readonly<Record<string, OrcaInternalChildNam
   'utility-worker-host-entry.ts': 'utility-worker-host-entry',
   'plugin-host-entry.js': 'plugin-host-entry',
   'plugin-host-entry.cjs': 'plugin-host-entry',
-  'plugin-host-entry.ts': 'plugin-host-entry'
+  'plugin-host-entry.ts': 'plugin-host-entry',
+  'wsl-transcript-fs-process-entry.js': 'wsl-transcript-fs-process-entry',
+  'wsl-transcript-fs-process-entry.cjs': 'wsl-transcript-fs-process-entry',
+  'wsl-transcript-fs-process-entry.ts': 'wsl-transcript-fs-process-entry'
 }
 
 export function isOrcaInternalChildName(value: string): value is OrcaInternalChildName {

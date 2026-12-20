@@ -1,5 +1,6 @@
 // An item's file link uses Orca's standard file-link action popover, confined to its bot's folder:
 // a bot wrote the path, so unlike a chat link a click is no grant to read elsewhere or open a folder.
+// In a group's panel it opens beside the room, as the room's chat links do, not in the bot's own chat.
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -23,7 +24,10 @@ import {
   type TerminalFileLinkActionDeps
 } from '@/components/terminal-pane/links/files/terminal-file-link-actions'
 import { openDetectedFilePath } from '@/components/terminal-pane/links/files/terminal-file-open-routing'
-import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/files/terminal-file-open-deps'
+import type {
+  ConfinedFolder,
+  TerminalFileOpenDeps
+} from '@/components/terminal-pane/links/files/terminal-file-open-deps'
 import {
   isTerminalLinkActionActivation,
   isTerminalLinkDirectActivation
@@ -42,8 +46,10 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotOpenFileTarget } from '../../../../../shared/window-ownership/bot-open-request'
 
 export type BotItemFileContext = {
+  /** Where opens land: the bot's folder, or a group room's home with the bot's folder as pathBase. */
   fileLinkContext: NativeChatFileLinkContext
-  runtimeContext: RuntimeFileOperationArgs
+  /** The bot's own folder. */
+  runtimeContext: RuntimeFileOperationArgs & ConfinedFolder
   ownerBot?: RoutableBotHome
 }
 
@@ -63,7 +69,7 @@ function refuseFolder(path: string): void {
 }
 
 function resolveBotItemFileTarget(path: string, context: BotItemFileContext) {
-  const { worktreeId, worktreePath } = context.fileLinkContext
+  const { worktreeId, worktreePath } = context.runtimeContext
   const href = createNativeChatFileHref(path, 'literal')
   const t = resolveNativeChatFileLink(href, context.fileLinkContext)
   if (!t) {
@@ -75,7 +81,7 @@ function resolveBotItemFileTarget(path: string, context: BotItemFileContext) {
       foldUnicode: worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath)
     })
   ) {
-    return { filePath: abs, worktreeId, worktreePath }
+    return { filePath: abs, confineTo: { worktreeId, worktreePath } }
   }
   if (!/^(?:[a-zA-Z]:[\\/]|[/\\])/.test(path)) {
     return null
@@ -94,8 +100,7 @@ function resolveBotItemFileTarget(path: string, context: BotItemFileContext) {
   return f
     ? {
         filePath: abs,
-        worktreeId: folderWorkspaceKey(f.id),
-        worktreePath: f.folderPath,
+        confineTo: { worktreeId: folderWorkspaceKey(f.id), worktreePath: f.folderPath },
         siblingBot: botsByFolder.get(f.id)
       }
     : null
@@ -131,18 +136,20 @@ export function createBotItemOwnerRoute(
 
 function botItemFileDeps(
   path: string,
-  resolved: { worktreeId: string; worktreePath: string },
+  { confineTo }: { confineTo: ConfinedFolder },
   context: BotItemFileContext
 ): TerminalFileLinkActionDeps {
+  const inRoom = context.fileLinkContext.worktreeId !== context.runtimeContext.worktreeId
+  const { worktreeId, worktreePath } = inRoom ? context.fileLinkContext : confineTo
   return {
-    worktreeId: resolved.worktreeId,
-    worktreePath: resolved.worktreePath,
+    worktreeId,
+    worktreePath,
     runtimeEnvironmentId: context.fileLinkContext.runtimeEnvironmentId,
     hostFileOnly: true,
     omitOpenInNewTab: true,
-    confineToWorktree: true,
+    confineTo,
     sourceTabId:
-      selectFocusedTab(useAppStore.getState(), resolved.worktreeId)?.id ??
+      selectFocusedTab(useAppStore.getState(), worktreeId)?.id ??
       context.fileLinkContext.sourceTabId,
     onContainmentRefused: (reason) =>
       reason === 'is-directory' ? refuseFolder(path) : refuse(path),
@@ -178,11 +185,14 @@ export function handleBotItemFileLinkClick(
     return false
   }
   const state = useAppStore.getState()
+  const baseDeps = botItemFileDeps(path, resolved, context)
+  // Only an open landing in a bot's own folder goes to the window that shows that bot.
   const routeBot =
-    resolved.siblingBot ??
-    (resolved.worktreeId === context.fileLinkContext.worktreeId ? context.ownerBot : undefined)
+    baseDeps.worktreeId === resolved.confineTo.worktreeId
+      ? (resolved.siblingBot ?? context.ownerBot)
+      : undefined
   const deps: TerminalFileLinkActionDeps = {
-    ...botItemFileDeps(path, resolved, context),
+    ...baseDeps,
     ...(routeBot ? { openInOwnerWindow: createBotItemOwnerRoute(routeBot, true) } : {})
   }
   if (isTerminalLinkDirectActivation(event)) {
@@ -215,7 +225,7 @@ export function handleBotItemFileLinkClick(
         null,
         null,
         deps,
-        resolveNativeChatHttpLinkSourceOwner(state, resolved.worktreeId)
+        resolveNativeChatHttpLinkSourceOwner(state, deps.worktreeId)
       )
     })
     return false

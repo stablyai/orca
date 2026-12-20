@@ -3,23 +3,17 @@
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess } from '@orca/process-host'
-import type {
-  BotInheritedTool,
-  BotToolProblem,
-  BotTools,
-  BotToolServer,
-  BotToolInput
-} from '../../shared/bot-tools'
+import type { BotToolProblem, BotTools, BotToolServer, BotToolInput } from '../../shared/bot-tools'
 import { runCodexAppServerSession } from '../codex/app-server/codex-app-server-session'
-import { readClaudeInheritedTools } from './bot-tools-claude'
+import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
 import {
   codexTakenToolProblems,
   codexTakenToolProblem,
   codexThread,
   codexToolProblems,
-  readCodexInheritedToolNames,
   readCodexStdioToolNames
 } from './bot-tools-codex'
+import { inheritedTools, ownerServers, takenAgentToolNames } from './bot-tools-inherited'
 import {
   listedBotOwnTools,
   readBotToolServers,
@@ -40,7 +34,14 @@ import {
 import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
 import { lostBotToolLoginProblems, lostBotToolLogins } from './tool-oauth/bot-tool-lost-login'
 
-export { hasBotToolsCli, type BotToolsCli, type BotToolsFolder, type BotToolsHome }
+export {
+  hasBotToolsCli,
+  inheritedTools,
+  takenAgentToolNames,
+  type BotToolsCli,
+  type BotToolsFolder,
+  type BotToolsHome
+}
 
 const CLI_TIMEOUT_MS = 60_000
 
@@ -81,18 +82,6 @@ export function codexSession<T>(
     }
     throw new BotFailureError('toolCodexCheckFailed')
   })
-}
-
-/** The tools the bot gets from its owner's own Claude Code or Codex config; none read for another agent. */
-export async function inheritedTools(cli: BotToolsHome): Promise<BotInheritedTool[]> {
-  if (cli.agent === 'claude') {
-    return await readClaudeInheritedTools(cli.accountHome)
-  }
-  if (cli.agent !== 'codex') {
-    return []
-  }
-  const names = cli.accountHome ? await readCodexInheritedToolNames(cli.accountHome) : []
-  return names.map((name) => ({ name }))
 }
 
 /** The owner's Codex stdio servers, read from the same config.toml as its inherited tools. */
@@ -217,17 +206,12 @@ export async function botToolNameTaken(
   name: string,
   editingName?: string
 ): Promise<BotFailureError | null> {
-  const [servers, inherited] = await Promise.all([
-    readBotToolServers(cli.folder),
-    inheritedTools(cli)
-  ])
+  const [servers, owner] = await Promise.all([readBotToolServers(cli.folder), ownerServers(cli)])
   if (servers.some((server) => server.name === name && server.name !== editingName)) {
     return new BotFailureError('toolNameTaken', { name })
   }
-  const agent = cli.agent === 'claude' ? 'Claude Code' : 'Codex'
-  return inherited.some((tool) => !tool.plugin && tool.name === name)
-    ? new BotFailureError('toolNameTakenByAgent', { agent, name })
-    : null
+  const agent = cli.agent === 'claude' ? 'Claude Code' : formatAgentTypeLabel(cli.agent)
+  return owner.taken.has(name) ? new BotFailureError('toolNameTakenByAgent', { agent, name }) : null
 }
 
 export async function addBotTool(

@@ -32,7 +32,7 @@ import {
   type ClaudeSelectionOutcome
 } from './claude-account-selection-sync'
 import {
-  observedClaudeManagedLogin,
+  resolveObservedClaudeFolderSummary,
   savedClaudeManagedAccountSummary
 } from './observed-claude-managed-login'
 
@@ -124,33 +124,26 @@ export class ClaudeAccountSelection {
   }
 
   private summarize(account: ClaudeManagedAccount, mode?: 'folders'): ClaudeManagedAccountSummary {
-    let summary = this.savedSummary(account)
     if (account.managedAuthRuntime === 'wsl') {
+      const summary = this.savedSummary(account)
       return savedWslClaudeAccountHome(account) ? summary : { ...summary, needsSignIn: true }
     }
     const home = this.runtimeAuth.router.accountHome(account.id)
     if (mode === 'folders') {
-      return { ...summary, home }
+      return { ...this.savedSummary(account), home }
     }
     const login = readClaudeFolderLogin(claudeStateFile(home))
     if (login) {
       const settings = this.store.getSettings()
-      const observed = observedClaudeManagedLogin(settings.claudeManagedAccounts, account, login)
-      if (observed) {
-        try {
-          this.saveSettings({ claudeManagedAccounts: observed })
-        } catch (error) {
-          console.warn('[claude-accounts] Could not save the observed login:', error)
-        }
-        // Settings can commit before a listener throws.
-        const saved = this.findAccount(account.id) ?? account
-        if (saved.email !== account.email || saved.organizationUuid !== account.organizationUuid) {
-          this.rateLimits.evictInactiveClaudeCache(account.id)
-        }
-        summary = this.savedSummary(saved)
-      }
-      return { ...summary, ...login, home }
+      return resolveObservedClaudeFolderSummary(account, home, login, {
+        accounts: settings.claudeManagedAccounts,
+        names: settings.managedAccountDisplayNames,
+        saveSettings: (patch) => this.saveSettings(patch),
+        findAccount: (id) => this.findAccount(id),
+        evictCache: (id) => this.rateLimits.evictInactiveClaudeCache(id)
+      })
     }
+    const summary = this.savedSummary(account)
     return this.runtimeAuth.router.coveredBySystemDefault(account.id)
       ? { ...summary, home, runsOnSystemDefault: true }
       : { ...summary, home, needsSignIn: true }

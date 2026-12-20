@@ -154,7 +154,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     target,
     state,
     contextFloor,
-    enabled: providerVisible
+    enabled: providerVisible && args.readRailOutline !== false
   })
 
   const agentName = structuredAgentLabel(agent)
@@ -205,10 +205,14 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     send,
     agent
   })
+  const monitoring = transportState.backgroundTasks.isMonitoring
+  const liveQueue = transportEnabled && readCurrent && state.status === 'ready'
   const queuedController = useStructuredAgentSessionQueuedMessages({
     ...transportState,
     enabled: queueCapability === 'supported' && transportState.fence !== null,
-    batchCurrent: readCurrent && !conversationBusy,
+    // A running turn no longer blocks Send all; background monitoring alone still does.
+    batchCurrent: readCurrent && !sending && !monitoring,
+    nextWhileMonitoring: liveQueue && monitoring ? state.nextQueuedMessageId : null,
     hasPendingPrompt: prompts.length > 0,
     isWorking,
     chatAgent: agent,

@@ -4,6 +4,7 @@ import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import type { OwnAgentCli } from './agent-cli-own-install'
 import { agentCliUpdateDefinition } from './agent-cli-update-agents'
 import { readAgentCliVersion } from '../agent-launch/preflight/agent-cli-version-probe'
+import { fileIdentity } from '../native-chat/agent-model-catalog/agent-command-paths'
 import { agentModelCatalogInputStamp } from '../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 // An unread version (e.g. a slow first start) is asked again after this, not on every check.
 const UNREAD_RETRY_MS = 10 * 60_000
@@ -26,11 +27,14 @@ export async function installedVersion(
     cwd: homedir(),
     env: cli.version.env
   }
-  const stamp = await agentModelCatalogInputStamp({
+  const programStamp = await agentModelCatalogInputStamp({
     command: cli.program,
     cwd: input.cwd,
     env: cli.env
   })
+  // A mise shim stays the same file when the CLI it runs moves or is replaced.
+  const installed = await fileIdentity(cli.realPath)
+  const stamp = JSON.stringify([installed?.stamp ?? cli.realPath, programStamp])
   const { parseVersion } = agentCliUpdateDefinition(agent)
   const known = recheck === 'fresh' ? undefined : versions.get(cli.program)
   const unchanged = known?.stamp === stamp
