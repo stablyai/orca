@@ -6,7 +6,7 @@ import { codaRowText, readCodaRows } from './session-scanner-coda-rows'
 export function readCodaFirstUserPrompt(db: SyncDatabase, sessionId: string): string | null {
   const rows = readCodaRows(
     db,
-    `SELECT role, content FROM messages
+    `SELECT id, role, content FROM messages
      WHERE session_id = ? AND role = 'user'
      ORDER BY application_position ASC, created_at ASC`,
     [sessionId]

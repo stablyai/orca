@@ -174,15 +174,17 @@ export function parseCodaSqliteSession(args: {
         return null
       }
       const includeTools = Boolean(args.messages?.active)
-      const totalRow = asRecord(
-        db
-          .prepare(
-            `SELECT COUNT(*) AS total FROM messages
-             WHERE session_id = ? AND role IN ('user', 'assistant')`
-          )
-          .get(args.sessionId)
+      // The count must match consumeCodaRow's exclusions, so injected rows are filtered in JS
+      // (codaRowText's JSON block parsing cannot be expressed in SQL).
+      const countRows = readCodaRows(
+        db,
+        `SELECT id, role, content FROM messages
+         WHERE session_id = ? AND role IN ('user', 'assistant')`,
+        [args.sessionId]
       )
-      const totalMessages = totalRow && typeof totalRow.total === 'number' ? totalRow.total : 0
+      const totalMessages = countRows.filter(
+        (row) => !isInjectedContextText(codaRowText(row.role, row.content))
+      ).length
       const totalRowsRow = asRecord(
         db
           .prepare('SELECT COUNT(*) AS total FROM messages WHERE session_id = ?')
@@ -229,6 +231,9 @@ export function parseCodaSqliteSession(args: {
         messages: args.messages
       })
       accumulator.title = normalizeTitleText(extractString(sessionRow.title) ?? '') || null
+      // A titleless session falls back to its opening prompt, which the preview window may not contain.
+      accumulator.firstUserPrompt = readCodaFirstUserPrompt(db, args.sessionId)
+      accumulator.title ??= normalizeTitleText(accumulator.firstUserPrompt ?? '') || null
       accumulator.cwd = extractString(sessionRow.project_dir)
       accumulator.model = extractString(sessionRow.model)
       updateTimeline(accumulator, sessionRow.created_at)
@@ -242,8 +247,6 @@ export function parseCodaSqliteSession(args: {
       if (!includeTools && totalRows > shown.length) {
         accumulator.previewMessagesTruncated = true
       }
-      // The preview window may not contain the opening user message; read it independently.
-      accumulator.firstUserPrompt = readCodaFirstUserPrompt(db, args.sessionId)
       return finalizeSession(accumulator, args.platform)
     }
   })
