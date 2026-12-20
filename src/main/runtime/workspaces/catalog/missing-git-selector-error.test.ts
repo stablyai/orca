@@ -7,6 +7,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { WORKTREE_SELECTOR_GIT_NOT_FOUND_CAUSE } from '../../../../shared/worktree/catalog/worktree-scan-failure'
 import { failedWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
 import { WorkspaceSelectorGitNotFoundError } from './missing-git-selector-error'
+import { resolveRuntimeAgentDetectionHost } from './runtime-agent-detection-host'
 
 const { readTranslatedWorktreeGraph, createLocalAdminFingerprintVerifier } = vi.hoisted(() => ({
   readTranslatedWorktreeGraph: vi.fn(),
@@ -33,6 +34,7 @@ import { RpcDispatcher } from '../../rpc/dispatcher'
 import { TERMINAL_METHODS } from '../../rpc/methods/terminal/terminal'
 import { WORKTREE_CATALOG_METHODS } from '../../rpc/methods/workspaces/worktree-catalog-methods'
 import { WORKTREE_SHOW_METHOD } from '../../rpc/methods/workspaces/worktree-show-method'
+import { resolveQualifiedAgentDetectionHost } from '../../rpc/methods/preflight/preflight-workspace-target'
 
 let nextRepoId = 0
 const createdRepoIds: string[] = []
@@ -331,5 +333,30 @@ describe('missing-Git worktree selector diagnostics', () => {
     } finally {
       failedWorktreeRemovals.delete(worktreeId)
     }
+  })
+
+  it('keeps default-host agent detection fallback for unqualified worktree IDs under missing-Git scans', async () => {
+    const repo = makeGitRepo({ displayName: 'DemoApp', path: '/repos/demo-app' })
+    const worktreeId = `${repo.id}::${repo.path}`
+    readTranslatedWorktreeGraph.mockRejectedValue(spawnGitEnoent('git'))
+    const { runtime } = createHarness([repo])
+
+    await expect(runtime.resolveAgentDetectionHost(worktreeId)).resolves.toEqual({ kind: 'local' })
+    await expect(resolveQualifiedAgentDetectionHost(runtime, { worktreeId })).resolves.toEqual({
+      kind: 'local'
+    })
+
+    await expect(
+      resolveRuntimeAgentDetectionHost(
+        {
+          store: runtime.requireStore(),
+          resolveRepo: async () => repo,
+          resolveWorktree: async () => {
+            throw new Error('selector_ambiguous')
+          }
+        },
+        worktreeId
+      )
+    ).rejects.toThrow('selector_ambiguous')
   })
 })
