@@ -1,8 +1,5 @@
 import { useCallback } from 'react'
-import type {
-  DiffComment,
-  MobileDiffReviewState
-} from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
 import { addMobileDiffComment } from './mobile-diff-comments'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
@@ -12,15 +9,12 @@ type Input = {
   screenState: ReviewScreenState
   currentItem: MobileDiffReviewQueueItem | null
   composerBody: string
-  saveCommentsAndReviewState: (
-    comments: DiffComment[],
-    reviewState: MobileDiffReviewState
-  ) => Promise<void>
+  saveReviewNotes: (comments: DiffComment[]) => Promise<void>
 }
 
 /** Saves the range sheet's text as a note on those lines, for the agent; null when there is nothing to save. */
 export function useMobileDiffReviewRangeNote(input: Input) {
-  const { worktreeId, screenState, currentItem, composerBody, saveCommentsAndReviewState } = input
+  const { worktreeId, screenState, currentItem, composerBody, saveReviewNotes } = input
   return useCallback(
     async (range: {
       startLine: number
@@ -47,13 +41,13 @@ export function useMobileDiffReviewRangeNote(input: Input) {
         return { error: null }
       }
       try {
-        await saveCommentsAndReviewState(result.comments, screenState.reviewState)
+        await saveReviewNotes(result.comments)
       } catch (err) {
         // The screen's banner sits under the open sheet, so the sheet shows why nothing was sent.
         return { error: err instanceof Error ? err.message : null }
       }
       return { comment: result.comment }
     },
-    [composerBody, currentItem, saveCommentsAndReviewState, screenState, worktreeId]
+    [composerBody, currentItem, saveReviewNotes, screenState, worktreeId]
   )
 }

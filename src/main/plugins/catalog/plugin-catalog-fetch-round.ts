@@ -3,10 +3,13 @@ import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import {
   gitSupportsBlobFetch,
-  pluginGitUrlResolvesToHttps,
-  type PluginGitObjectFetcher
+  pluginGitUrlResolvesToHttps
 } from '../installation/plugin-git-repository'
-import { readPluginGitBatchBlobs, type PluginGitTreeEntry } from '../installation/plugin-git-tree'
+import {
+  readPluginGitBatchBlobs,
+  type PluginGitObjectFetcher,
+  type PluginGitTreeEntry
+} from '../installation/plugin-git-tree'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import { reuseCachedCatalogBlobs } from './plugin-catalog-cached-blobs'
 
@@ -22,7 +25,7 @@ export function catalogGitOptions(repository: string): {
 }
 // Keep each ls-tree argv well under the Windows command-line limit.
 export const LS_TREE_PATH_CHUNK_CHARS = 16 * 1024
-// Blobs fetched per request into the blobless clone; object ids ride on the command line.
+// Blobs fetched per request into the blobless clone.
 export const CATALOG_FETCH_ROUND_MAX_OBJECTS = 64
 // Extraction's 64 MiB image budget plus one round of reads that budget later refuses; past it, read sequentially.
 export const CATALOG_BLOB_CACHE_MAX_BYTES = 96 * 1024 * 1024
@@ -49,6 +52,8 @@ export type CatalogFetchState = {
   commitBlobCount: { pending?: Promise<number> }
   blobFetcher: PluginGitObjectFetcher | undefined
   imageCache?: PluginImageCache | null
+  /** A cold cache misses the same images on every 64-object round. Forget misses after this fetch. */
+  missedImageHashes: Set<string>
   /** Buffers satisfied from imageCache, so provenance does not rewrite them back to disk. */
   reusedImages?: Set<Buffer>
 }
@@ -66,6 +71,7 @@ export async function fetchCatalogRound(
     commitBlobCount,
     blobFetcher,
     imageCache,
+    missedImageHashes,
     reusedImages
   }: CatalogFetchState,
   expectedHashes?: ReadonlyMap<string, string>
@@ -100,6 +106,7 @@ export async function fetchCatalogRound(
       listed,
       expectedHashes,
       imageCache,
+      missedImageHashes,
       ...(reusedImages ? { reusedImages } : {}),
       maxRetainedBytes: CATALOG_BLOB_CACHE_MAX_BYTES,
       maxRoundBytes: CATALOG_BLOB_ROUND_MAX_BYTES

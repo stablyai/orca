@@ -29,8 +29,14 @@ export type OrcadBrowserProvider = {
   isAvailable(): boolean
   /** Engine-served capabilities, such as the cookie clears, that an older browser engine lacks. */
   supportsEngineCapability?(capability: string): boolean
+  /** Configured non-default profile on the engine for new tabs, or null for Default. */
+  getEngineDefaultProfileId?(): Promise<string | null>
   /** Streamable engine pages in a workspace, published to clients' session tabs. */
   listEngineSessionTabs?(worktreeId: string): readonly RuntimeMobileSessionBrowserTab[]
+  /** Single-probe reader for synchronous multi-workspace inventory passes. */
+  createEngineSessionTabsReader?(): (
+    worktreeId: string
+  ) => readonly RuntimeMobileSessionBrowserTab[]
   identity?(): RuntimeBrowserIdentity | null
   stop(): Promise<void>
 }
@@ -200,7 +206,9 @@ async function startElectronServeProvider(
   return {
     kind: 'electron',
     supportsEngineCapability: (capability) => processHandle.sidecarWith(capability) !== null,
+    getEngineDefaultProfileId: () => processHandle.getEngineDefaultProfileId(),
     listEngineSessionTabs: (worktreeId) => processHandle.sessionTabsForWorktree(worktreeId),
+    createEngineSessionTabsReader: () => processHandle.createSessionTabsReader(),
     identity: () => electronSidecarIdentity(processHandle),
     factory: (host) => processHandle.createCommands(host),
     isAvailable: () => processHandle.isAvailable(),

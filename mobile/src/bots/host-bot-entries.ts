@@ -21,12 +21,12 @@ import type { ListedHostBots } from './host-bot-listing'
 import {
   drawHostBotGroupEntry,
   hostAgentsByPaneKey,
-  hostBotsById,
   listedHostBotGroups
 } from './host-bot-group-row'
 import { hostBotWorkerLines, type lazyHostBotLineage } from './host-bot-worker-lines'
 import { readersRows } from './mobile-bot-row-line'
 import { hostBotChatItems } from './host-bot-chat-items'
+import { botLineLive } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'
@@ -54,6 +54,7 @@ export function drawHostBotEntries(
 ): { drawn: DrawnBotEntry[]; listed: Set<string>; total: number } {
   const shown = inputs.drawRow
   const { hostId } = listing
+  const hostKey = hostBotsKey(inputs.pairedHostId, hostId)
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, inputs.repoHostIdByRepoId)
   const identity = (row: Worktree) => composeWorktreeHostIdentity(hostOf(row), row.worktreeId)
   const folderHomes = hostRows.flatMap((row) => {
@@ -68,7 +69,6 @@ export function drawHostBotEntries(
     folderHomes
   )
   const agentByPaneKey = hostAgentsByPaneKey(hostRows)
-  const botsById = (listing.groups?.length ?? 0) > 0 ? hostBotsById(listing.bots) : listing.bots
   const query = inputs.search.trim().toLowerCase()
   const lineQuery = toComposedSearchQuery(query)
   const purposes = query && hostId === LOCAL_EXECUTION_HOST_ID ? inputs.purposes : undefined
@@ -91,11 +91,12 @@ export function drawHostBotEntries(
           drawHostBotGroupEntry({
             group,
             hostId: groupHostId,
+            hostKey,
             hostLabel: listing.hostLabel,
             offline,
             drawnHome: shown(home.row),
             sectionListKey: `bot-group:${identity(home.row)}`,
-            bots: botsById,
+            bots: listing.bots,
             agentByPaneKey,
             homeRow: home.row,
             homeActivityAt: activityAt([home.row])
@@ -109,6 +110,8 @@ export function drawHostBotEntries(
     const othersWork = listing.othersWork?.[bot.id]
     const { statusWorkers, allLines, lines, branches } = hostBotWorkerLines({
       listing,
+      botId: bot.id,
+      homeId: home.id,
       homeRow: home.row,
       lineage: lineageOf(),
       drawRow: shown,
@@ -159,11 +162,14 @@ export function drawHostBotEntries(
             branches: branches.map((branch) => ({ id: branch.id, lines: branch.lines.map(place) })),
             home: drawnHome,
             homeIdentity: identity(home.row),
-            hostKey: hostBotsKey(inputs.pairedHostId, hostId),
+            hostKey,
             botId: bot.id,
             folds: inputs.chatFolds,
             steps: inputs.chatSteps,
-            dimmed: bot.paused
+            dimmed: bot.paused,
+            lineLive: botLineLive(
+              statusWorkers.map((worker) => [worker.worktreeId, getWorktreeDotStatus(worker)])
+            )
           })
     // As the desktop's search: a bot whose name doesn't match may match by what it's for, which its row then shows.
     const nameMatches = !query || matchBotSearchText(bot.name, inputs.search) !== null
@@ -179,7 +185,7 @@ export function drawHostBotEntries(
     const workerCounts = countLiveBotWorkspaces(offline ? [] : workspaceStatuses)
     const botFacts = {
       botId: bot.id,
-      avatar: mobileBotAvatarSource(bot),
+      avatar: mobileBotAvatarSource(bot, hostKey),
       status,
       dot,
       foldLive: offline ? null : botFoldLiveStatus(workerCounts),

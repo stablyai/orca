@@ -57,7 +57,11 @@ export function describeRelayHostListing(
     if (!identity) {
       return []
     }
-    const answer = lastVerifiedRuntimeStatus(listing.statusByEnvironmentId.get(host.environmentId))
+    const statusEntry = listing.statusByEnvironmentId.get(host.environmentId)
+    const answer = lastVerifiedRuntimeStatus(statusEntry)
+    // Only a currently verified status proves which process serves the store; an unverified
+    // snapshot's runtimeId may belong to a restarted process (#71906).
+    const liveRuntimeId = statusEntry?.status?.runtimeId
     return [
       {
         hostId: host.hostId,
@@ -67,23 +71,33 @@ export function describeRelayHostListing(
         health: host.health,
         relay: relayVerdict(host.health, answer),
         ...(host.installationId ? { installationId: host.installationId } : {}),
-        ...(answer?.runtimeId ? { runtimeId: answer.runtimeId } : {}),
+        ...(liveRuntimeId ? { runtimeId: liveRuntimeId } : {}),
         ...(identity.stoppedOnDesktop ? { stoppedOnDesktop: true as const } : {}),
         ...(identity.unavailableOnDesktop ? { unavailableOnDesktop: true as const } : {}),
         ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {}),
         ...(getManagedOrcadSshTargetId(identity) ? { managedOverSsh: true as const } : {}),
-        ...(identity.wslDistro ? { wsl: relayedWslHostOf(identity.wslDistro, answer) } : {})
+        ...(identity.wslDistro
+          ? { wsl: relayedWslHostOf(identity.wslDistro, answer, identity.idleOnDesktop) }
+          : {})
       }
     ]
   })
 }
 
 // Only a known older host needs an update; an unanswered one is just not reachable yet.
-function relayedWslHostOf(distro: string, answer: RuntimeStatus | null): MobileRelayHost['wsl'] {
+function relayedWslHostOf(
+  distro: string,
+  answer: RuntimeStatus | null,
+  idle: true | undefined
+): MobileRelayHost['wsl'] {
   const outdated =
     answer !== null &&
     !(answer.capabilities ?? []).includes(DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY)
-  return { distro, ...(outdated ? { clientsNeedUpdate: true as const } : {}) }
+  return {
+    distro,
+    ...(outdated ? { clientsNeedUpdate: true as const } : {}),
+    ...(idle ? { idle } : {})
+  }
 }
 
 export function relayHostFence(identity: DescribedRelayHost['identity']): string {

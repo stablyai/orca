@@ -7,11 +7,8 @@ import type {
   MobileDesktopRelayHosts,
   MobileDesktopRelayHostWatch
 } from './mobile-desktop-relay-hosts'
-import {
-  describeRelayHosts,
-  relayHostFence,
-  type DescribedRelayHost
-} from './mobile-relay-host-descriptions'
+import { relayHostFence, type DescribedRelayHost } from './mobile-relay-host-descriptions'
+import { HeldNotices, type HeldNotice, type RowNoticeGate } from './mobile-relay-host-held-notices'
 
 // The server's own worktreeRowsChanged windows, so a busy agent costs the phone no more than one here would.
 const ROWS_FLUSH_MS = 500
@@ -37,22 +34,6 @@ export type RelayHostRowsSources = Pick<
   noticeGate?: RowNoticeGate
 }
 
-/** `again` re-queues a notice heard while an earlier one was held. */
-export type RowNoticeGate = (
-  environmentId: string,
-  exact: boolean,
-  announce: () => void,
-  again: () => void
-) => void
-
-export function relayHostRowsSources(hosts: MobileDesktopRelayHosts): RelayHostRowsSources {
-  return {
-    watchChanges: (host, expected, callbacks) => hosts.watchChanges(host, expected, callbacks),
-    onStatusChanged: (listener) => hosts.onStatusChanged(listener),
-    describe: () => describeRelayHosts(hosts)
-  }
-}
-
 type OpenWatch = {
   watch: MobileDesktopRelayHostWatch | null
   closed: boolean
@@ -72,6 +53,8 @@ type WatchedServer = {
   open: OpenWatch | null
   // Spent once per hold, so a stream that readies then drops can't loop read, reopen, announce.
   earlyReadAnnounced: boolean
+  // Notices waiting on a read; they outlive a reopened watch, not the hold.
+  notices: HeldNotices
   // Drops the watch if no phone re-reads after an announcement (e.g. Home blurred on an older app).
   unackedReleaseTimer: ReturnType<typeof setTimeout> | null
 }
@@ -90,7 +73,7 @@ export class RelayHostRowsAnnouncer {
 
   constructor(
     private readonly sources: RelayHostRowsSources,
-    changed: (hostId: `runtime:${string}`) => void
+    private readonly changed: (hostId: `runtime:${string}`) => void
   ) {
     this.coalescer = createKeyedTrailingEdgeCoalescer(
       (environmentId) => {
@@ -98,15 +81,12 @@ export class RelayHostRowsAnnouncer {
         if (!server) {
           return
         }
-        const announce = (): void => {
-          if (this.servers.get(environmentId) === server) {
-            changed(toRuntimeExecutionHostId(environmentId))
-            this.armUnacknowledgedRelease(environmentId, server)
-          }
+        const held = this.sources.noticeGate?.(environmentId, this.heldByPlainReader(server.host))
+        if (held) {
+          this.announceAfterRead(server.host, held, true)
+        } else {
+          this.announce(server)
         }
-        const again = (): void => this.coalescer.schedule(environmentId)
-        const gate = this.sources.noticeGate ?? ((_id, _exact, now) => now())
-        gate(environmentId, this.heldByPlainReader(server.host), announce, again)
       },
       { flushMs: ROWS_FLUSH_MS, maxWaitMs: ROWS_MAX_WAIT_MS }
     )
@@ -130,6 +110,7 @@ export class RelayHostRowsAnnouncer {
         plainReaders: new Set(),
         open: null,
         earlyReadAnnounced: false,
+        notices: new HeldNotices(),
         unackedReleaseTimer: null
       }
       this.servers.set(key, server)
@@ -202,6 +183,24 @@ export class RelayHostRowsAnnouncer {
       return null
     }
     return server.open.quietSince
+  }
+
+  /**
+   * Tells phones once a read publishes, if a watch under this pairing still vouches for their rows;
+   * a change `held` through a floor goes out even if the read fails.
+   */
+  announceAfterRead(host: DescribedRelayHost, { slot, read }: HeldNotice, held = false): void {
+    const server = this.servers.get(host.environmentId)
+    server?.notices.after(`${relayHostFence(host.identity)}\0${slot}`, read, held, {
+      vouched: () => this.quietSince(host) !== null,
+      announce: () => this.announce(server),
+      again: () => this.coalescer.schedule(host.environmentId)
+    })
+  }
+
+  private announce(server: WatchedServer): void {
+    this.changed(toRuntimeExecutionHostId(server.host.environmentId))
+    this.armUnacknowledgedRelease(server.host.environmentId, server)
   }
 
   dispose(): void {
@@ -338,6 +337,7 @@ export class RelayHostRowsAnnouncer {
 
   private stop(key: string, server: WatchedServer): void {
     this.clearUnacknowledgedRelease(server)
+    server.notices.clear()
     this.closeWatch(server)
     this.servers.delete(key)
     this.coalescer.cancel(key)

@@ -1,13 +1,16 @@
+import type { IMessageCard } from '../connector-imessage-contract'
 // A bot's connectors as one list: each Slack workspace, Linear workspace and GitHub org it is in,
 // Google, Webhooks, the apps it signed in to through Composio, and the apps it has as tools. The
 // desktop and the phone both list these rows, each from what its own reads say of every service.
 import {
   botDiscordServers,
   botLarkApps,
+  botLarkServiceName,
   botLinearWorkspaces,
   botMembersFrom,
   botSlackApps,
   botTelegramBots,
+  botTelegramHandle,
   type Bot,
   type BotDiscordServer,
   type BotLarkApp,
@@ -57,6 +60,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
     }
   | { kind: 'linear'; linear: BotLinear }
   | { kind: 'discord'; discord: BotDiscordServer }
+  | { kind: 'imessage'; imessage: IMessageCard }
   | { kind: 'telegram'; telegram: BotTelegramLink }
   | { kind: 'lark'; lark: BotLarkApp }
   | {
@@ -224,7 +228,7 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         telegram: tg,
         needsOwner: facts.telegramNeedsOwner?.(tg) ?? false
       },
-      { service: 'Telegram', place: `@${tg.botUsername.replace(/^@+/, '')}` }
+      { service: 'Telegram', place: botTelegramHandle(tg) }
     )
   }
   for (const app of botLarkApps(bot)) {
@@ -236,7 +240,7 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         needsOwner: facts.larkNeedsOwner?.(app) ?? false
       },
       {
-        service: app.region === 'feishu' ? 'Feishu' : 'Lark',
+        service: botLarkServiceName(app),
         place: app.tenantName ?? null,
         hints: [app.botName, app.appId]
       }

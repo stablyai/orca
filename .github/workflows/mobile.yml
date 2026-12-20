@@ -106,6 +106,7 @@ on:
       - 'config/scripts/mobile-web/check-entry/run-mobile-ci-tests.mjs'
       # Mobile typechecks run through the root compiler selection.
       - 'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
+      - 'config/scripts/typecheck/project-execution/bun-typecheck-cache.mjs'
       - 'config/scripts/typecheck/project-execution/tsrs-typecheck-compiler.mjs'
       - 'config/scripts/tool-invocation/pinned-bun-executable.mjs'
       - 'config/oxlint-code-quality-native-plugins.json'
@@ -227,6 +228,7 @@ on:
       - 'config/mobile-ci.vitest.config.mjs'
       - 'config/scripts/mobile-web/check-entry/run-mobile-ci-tests.mjs'
       - 'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
+      - 'config/scripts/typecheck/project-execution/bun-typecheck-cache.mjs'
       - 'config/scripts/typecheck/project-execution/tsrs-typecheck-compiler.mjs'
       - 'config/scripts/tool-invocation/pinned-bun-executable.mjs'
       - 'config/.bun-version'
@@ -251,6 +253,15 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  ORCA_MOBILE_INSTALL_PATHS: |
+    .github/actions
+    config
+    mobile
+    native
+    src/packages
+    src/shared
+
 jobs:
   verify:
     name: Mobile verify
@@ -273,6 +284,15 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: ${{ !github.event.repository.private && env.ORCA_MOBILE_INSTALL_PATHS || '' }}
+
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: '!github.event.repository.private'
+        background: true
+        working-directory: .
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh 2
 
       - uses: ./.github/actions/install-node-dependencies
         with:
@@ -305,7 +325,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - wait: ruby-setup
+      - wait: [full-source, ruby-setup]
 
       # ruby/setup-ruby's bundler-cache saves on every miss; the platform warmup saves this key on main.
       - name: Resolve fastlane bundle cache
@@ -440,6 +460,14 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout: ${{ !github.event.repository.private && env.ORCA_MOBILE_INSTALL_PATHS || '' }}
+
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: '!github.event.repository.private'
+        background: true
+        working-directory: .
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
 
       # Restoring the 650 MB store took longer than downloading these packages.
       - uses: ./.github/actions/install-node-dependencies
@@ -451,6 +479,8 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - wait: full-source
 
       - name: Typecheck
         id: production-types
