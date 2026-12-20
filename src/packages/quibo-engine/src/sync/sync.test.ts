@@ -11,7 +11,10 @@ const owner: Actor = { kind: 'person', memberId: null, machineId: null, role: 'o
 
 function services(temp: TemporaryDatabase): EngineContext {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tickets and members read only these
-  const context = { db: temp.db, clock: { now: () => new Date() } } as EngineContext
+  const context = {
+    db: temp.db,
+    clock: { now: () => new Date('2026-01-01T00:00:00Z') }
+  } as EngineContext
   context.events = createEventStore(context)
   context.members = createMemberService(context)
   context.tickets = createTicketService(context)
