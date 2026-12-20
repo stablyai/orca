@@ -1,93 +1,109 @@
 import { randomUUID } from 'node:crypto'
-import { constants, type BigIntStats } from 'node:fs'
-import { link, lstat, open, unlink, type FileHandle } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
-import { openDirectory } from '../open-directory'
+import { constants, type BigIntStats as St } from 'node:fs'
+import { link, lstat, open, stat, unlink, type FileHandle } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { openDirectory, type DirectoryHandle } from '../open-directory'
 
 const { O_CREAT, O_EXCL, O_RDWR, O_RDONLY, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = constants
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const TEMP_RE = /\.lock(?:\.reclaim)*\.tmp-([0-9a-f-]{8,64})$/i
 const uid = process.getuid ? BigInt(process.getuid()) : null
-const sweeps = new Map<string, number>()
-const sameFile = (a: BigIntStats, b: BigIntStats) => a.dev === b.dev && a.ino === b.ino
-const sameMtime = (a: BigIntStats, b: BigIntStats) => sameFile(a, b) && a.mtimeNs === b.mtimeNs
+type Sweep = { count: number; drain: boolean; busy: boolean; cursor?: DirectoryHandle }
+type DeadRun = (f: St, t?: string) => Promise<boolean>
+const sweeps = new Map<string, Sweep>()
+const sameFile = (a: St, b: St) => a.dev === b.dev && a.ino === b.ino
+const sameMtime = (a: St, b: St) => sameFile(a, b) && a.mtimeNs === b.mtimeNs
 const codeOf = (e: unknown) => (e instanceof Error && 'code' in e ? e.code : undefined)
-const validFile = (s: BigIntStats, max = 1n) =>
-  s.isFile() &&
-  !s.isSymbolicLink() &&
-  s.nlink >= 1n &&
-  s.nlink <= max &&
-  (uid === null || s.uid === uid)
+const ownUid = (s: St) => uid === null || s.uid === uid
+const valid = (s: St, m = 1n) =>
+  s.isFile() && !s.isSymbolicLink() && s.nlink > 0n && s.nlink <= m && ownUid(s)
 
-function readOwner(raw: string, staleMs: number) {
-  let token: string | undefined
+function isAlive(pid: number) {
   try {
-    const { pid, createdAt, token: id } = JSON.parse(raw)
-    token = typeof id === 'string' && /^[0-9a-f-]{8,64}$/i.test(id) ? id : undefined
-    if (!token || !Number.isFinite(createdAt) || !Number.isSafeInteger(pid) || pid <= 0) {
-      return { live: false, token }
-    }
-    if (Date.now() - createdAt >= staleMs) {
-      process.kill(pid, 0)
-    }
-    return { live: true }
-  } catch (error) {
-    return { live: Boolean(codeOf(error) && codeOf(error) !== 'ESRCH'), token }
+    return (process.kill(pid, 0), true)
+  } catch (e) {
+    return Boolean(codeOf(e) && codeOf(e) !== 'ESRCH')
   }
 }
+function checkOwner(raw: string, ms: number, exp?: string): { dead: boolean; token?: string } {
+  try {
+    const o = JSON.parse(raw)
+    const { pid, createdAt, token: id } = o && typeof o === 'object' ? o : {}
+    const okPid = Number.isSafeInteger(pid) && pid > 0
+    if (okPid && ((Number.isFinite(createdAt) && Date.now() - createdAt < ms) || isAlive(pid))) {
+      return { dead: false }
+    }
+    return exp
+      ? { dead: okPid && Number.isFinite(createdAt) && id === exp }
+      : { dead: true, token: typeof id === 'string' && UUID_RE.test(id) ? id : undefined }
+  } catch {
+    return { dead: !exp || raw.startsWith('{"pid":') }
+  }
+}
+function sweepSlot(key: string) {
+  const cur = sweeps.get(key)
+  const old = !cur && sweeps.size >= 16 ? [...sweeps].find(([, v]) => !v.busy) : undefined
+  const slot: Sweep = cur ?? { count: 0, drain: false, busy: false }
+  sweeps.delete(cur ? key : (old?.[0] ?? ''))
+  return (sweeps.set(key, slot), { slot, evicted: old?.[1].cursor })
+}
 export function privateDirectoryLock(path: string, checkParent: () => Promise<void>) {
-  let handle: FileHandle
-  let owned: BigIntStats
-  async function inspect(expected?: BigIntStats, max = 1n, target = path) {
+  let [handle, owned]: [FileHandle, St] = [undefined!, undefined!]
+  async function inspect(expected?: St, max = 1n, target = path) {
     await checkParent()
     const s = await lstat(target, { bigint: true })
-    if (!validFile(s, max) || (expected && !sameFile(expected, s))) {
-      throw new Error(!validFile(s, max) ? 'Unsafe private lock.' : 'Private lock replaced.')
+    if (!valid(s, max) || (expected && !sameFile(expected, s))) {
+      throw new Error(!valid(s, max) ? 'Unsafe private lock.' : 'Private lock replaced.')
     }
     return s
   }
-  const remove = (id: BigIntStats, max = 1n, p = path) => inspect(id, max, p).then(() => unlink(p))
-  const unlinkSame = async (f: BigIntStats, target: string) =>
-    (await inspect(f, 1n, target)).mtimeNs === f.mtimeNs ? unlink(target).then(() => true) : false
-  async function withDead(
-    p: string,
-    entry: BigIntStats,
-    ms: number,
-    max: bigint,
-    run: (f: BigIntStats, t?: string) => Promise<boolean>
-  ): Promise<boolean> {
-    if (entry.size > 512n || Date.now() - Number(entry.mtimeMs) < ms) {
+  const remove = (id: St, max = 1n, p = path) => inspect(id, max, p).then(() => unlink(p))
+  const unlinkSame = async (f: St, p: string) =>
+    (await inspect(f, 1n, p)).mtimeNs === f.mtimeNs ? unlink(p).then(() => true) : false
+  async function withDead(p: string, e: St, ms: number, max: bigint, run: DeadRun, exp?: string) {
+    if (e.size > 512n || Date.now() - Number(e.mtimeMs) < ms) {
       return false
     }
     await checkParent()
     const reader = await open(p, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
     try {
-      const file = await reader.stat({ bigint: true })
-      const ok = validFile(file, max) && sameMtime(entry, file) && file.size <= 512n
-      const owner = ok && file.size ? readOwner(await reader.readFile('utf8'), ms) : null
-      return ok && !owner?.live ? await run(file, owner?.token) : false
+      const f = await reader.stat({ bigint: true })
+      const ok = valid(f, max) && sameMtime(e, f) && f.size <= 512n
+      const o = ok && f.size ? checkOwner(await reader.readFile('utf8'), ms, exp) : { dead: ok }
+      return o.dead ? await run(f, o.token) : false
     } finally {
       await reader.close()
     }
   }
   async function sweep(ms: number) {
-    const [dir, prefix] = [dirname(path), `${basename(path)}.tmp-`]
+    const dir = dirname(path)
     await checkParent()
-    const stream = await openDirectory(dir).catch(() => undefined)
-    if (!stream) {
+    const ps = await stat(dir, { bigint: true }).catch(() => undefined)
+    const { slot, evicted } = ps ? sweepSlot(ps.ino ? `${ps.dev}:${ps.ino}` : dir) : { slot: null }
+    await evicted?.close().catch(() => {})
+    if (!slot || slot.busy || (++slot.count !== 1 && !slot.drain && slot.count % 10 !== 0)) {
       return
     }
+    slot.busy = true
+    const stream = slot.cursor ?? (await openDirectory(dir).catch(() => undefined))
+    slot.cursor = undefined
+    const onFail = async () => (await checkParent(), false as const)
+    let [removed, eof] = [0, !stream]
     try {
-      for (let seen = 0, e = await stream.read(); e && seen < 16; e = await stream.read()) {
-        if (e.name.startsWith(prefix) && UUID_RE.test(e.name.slice(prefix.length))) {
-          seen++
-          const target = join(dir, e.name)
-          await inspect(undefined, 1n, target)
-            .then((st) => withDead(target, st, ms, 1n, (f) => unlinkSame(f, target)))
-            .catch(checkParent)
+      for (let i = 0; stream && !eof && i < 16; i++) {
+        const e = await stream.read().catch(onFail)
+        const m = e ? TEMP_RE.exec(e.name) : ((eof = true), null)
+        if (m) {
+          const t = join(dir, m.input)
+          const kill = (st: St) => withDead(t, st, ms, 1n, (f) => unlinkSame(f, t), m[1])
+          removed += (await inspect(undefined, 1n, t).then(kill).catch(onFail)) ? 1 : 0
         }
       }
+      slot.drain = removed > 0 || (slot.drain && !eof)
+      slot.cursor = eof ? undefined : stream
     } finally {
-      await stream.close().catch(() => {})
+      await (slot.cursor ? 0 : stream?.close().catch(() => {}))
+      slot.busy = false
     }
   }
   return {
@@ -96,8 +112,7 @@ export function privateDirectoryLock(path: string, checkParent: () => Promise<vo
       const token = randomUUID()
       const tmp = `${path}.tmp-${token}`
       const file = await open(tmp, O_CREAT | O_EXCL | O_RDWR | O_NOFOLLOW, 0o600)
-      let info: BigIntStats | undefined
-      let linked = false
+      let [info, linked]: [St | undefined, boolean] = [undefined, false]
       try {
         info = await file.stat({ bigint: true })
         await file.writeFile(JSON.stringify({ pid: process.pid, createdAt: Date.now(), token }))
@@ -106,29 +121,23 @@ export function privateDirectoryLock(path: string, checkParent: () => Promise<vo
         linked = true
         await remove(info, 2n, tmp)
         owned = await inspect(info)
-        const count = (sweeps.get(path) ?? 0) + 1
-        if (sweeps.size >= 256 && !sweeps.has(path)) {
-          sweeps.clear()
-        }
-        if (sweeps.set(path, count) && (count === 1 || count % 10 === 0)) {
-          await sweep(staleMs)
-        }
+        await sweep(staleMs)
         handle = file
       } catch (error) {
         const id = info ?? (await file.stat({ bigint: true }).catch(() => undefined))
         await file.close().catch(() => {})
-        const targets = linked ? [tmp, path] : [tmp]
-        await Promise.allSettled(id ? targets.map((p) => remove(id, linked ? 2n : 1n, p)) : [])
+        await Promise.allSettled(
+          id ? (linked ? [tmp, path] : [tmp]).map((p) => remove(id, linked ? 2n : 1n, p)) : []
+        )
         throw error
       }
     },
-    async stale(staleMs: number): Promise<boolean> {
-      const entry = await inspect(undefined, 2n)
-      return withDead(path, entry, staleMs, 2n, async (file, token) => {
+    async stale(ms: number): Promise<boolean> {
+      return withDead(path, await inspect(undefined, 2n), ms, 2n, async (file, token) => {
         const guard = privateDirectoryLock(`${path}.reclaim`, checkParent)
         const onErr = (e: unknown) =>
-          codeOf(e) === 'EEXIST' ? guard.stale(staleMs).then(() => false) : Promise.reject(e)
-        if (!(await guard.acquire(staleMs).then(() => true, onErr))) {
+          codeOf(e) === 'EEXIST' ? guard.stale(ms).then(() => false) : Promise.reject(e)
+        if (!(await guard.acquire(ms).then(() => true, onErr))) {
           return false
         }
         try {
@@ -137,10 +146,8 @@ export function privateDirectoryLock(path: string, checkParent: () => Promise<vo
             return false
           }
           await unlink(path)
-          if (cur.nlink === 2n && token) {
-            await remove(file, 1n, `${path}.tmp-${token}`).catch(() => {})
-          }
-          return true
+          const sib = cur.nlink === 2n && token ? `${path}.tmp-${token}` : ''
+          return (await (sib ? remove(file, 1n, sib).catch(() => {}) : 0), true)
         } finally {
           await guard.release()
         }
