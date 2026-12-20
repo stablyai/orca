@@ -87,10 +87,28 @@ function refreshChangedTextblocks(tr: Transaction, mapped: DecorationSet): Decor
   return fresh.length === 0 ? kept : kept.add(doc, fresh)
 }
 
+type RenderedNodeRule = { node?: string; preserveWhitespace?: boolean | 'full' }
+/** prosemirror-view also passes the rule of each node it already rendered, which the public type leaves out. */
+type DomChangeParseOptions = ParseOptions & {
+  ruleFromNode?: (node: Node) => RenderedNodeRule | null
+}
+
 class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
-  parse(dom: Node, options: ParseOptions = {}): ProseMirrorNode {
-    const inParagraph = options.topNode?.type.name === 'paragraph'
-    return super.parse(dom, inParagraph ? { ...options, preserveWhitespace: 'full' } : options)
+  parse(dom: Node, options: DomChangeParseOptions = {}): ProseMirrorNode {
+    const { ruleFromNode } = options
+    const softBreakOptions: DomChangeParseOptions = { ...options }
+    if (options.topNode?.type.name === 'paragraph') {
+      softBreakOptions.preserveWhitespace = 'full'
+    }
+    if (ruleFromNode) {
+      // Why: a change that spans paragraphs is read from the document, and the view then supplies each rendered
+      // paragraph's rule itself, ahead of the schema rules below.
+      softBreakOptions.ruleFromNode = (node) => {
+        const rule = ruleFromNode(node)
+        return rule?.node === 'paragraph' ? { ...rule, preserveWhitespace: 'full' } : rule
+      }
+    }
+    return super.parse(dom, softBreakOptions)
   }
 }
 

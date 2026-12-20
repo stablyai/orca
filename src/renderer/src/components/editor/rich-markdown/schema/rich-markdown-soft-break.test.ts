@@ -127,6 +127,31 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
+  it('keeps the soft breaks when a change spanning two paragraphs is read back', () => {
+    withEditor('alpha one\nbeta two\n\nsecond para\nmore here\n', (editor) => {
+      const { doc } = editor.state
+      // The options prosemirror-view passes when the changed range starts outside a paragraph.
+      const viewOptions = {
+        topNode: doc,
+        topMatch: doc.contentMatchAt(0),
+        topOpen: true,
+        from: 0,
+        to: editor.view.dom.childNodes.length,
+        preserveWhitespace: true,
+        ruleFromNode: (node: Node & { pmViewDesc?: { parseRule(): object } }) =>
+          node.pmViewDesc?.parseRule() ?? null
+      }
+      const parsed = createSoftBreakDomChangeParser(editor.schema).parse(
+        editor.view.dom,
+        viewOptions
+      )
+      expect(parsed.toJSON().content).toEqual([
+        { type: 'paragraph', content: [{ type: 'text', text: 'alpha one\nbeta two' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'second para\nmore here' }] }
+      ])
+    })
+  })
+
   it('leaves pasted HTML to the stock parser', () => {
     withEditor('alpha\n', (editor) => {
       const parser = editor.view.someProp('clipboardParser')
