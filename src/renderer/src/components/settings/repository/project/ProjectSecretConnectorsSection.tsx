@@ -4,6 +4,7 @@ import type {
   Project,
   ProjectAwsSecretsManagerConnector,
   ProjectOnePasswordConnector,
+  ProjectSecretConnectorsConfig,
   ProjectUpdateArgs
 } from '../../../../../../shared/project/project-types'
 import { extractAwsRoleName } from '../../../../../../shared/project/cloud/aws-secrets-permissions-policy'
@@ -56,54 +57,47 @@ export function ProjectSecretConnectorsSection({
   const aws = connectors?.awsSecretsManager
   const onepassword = connectors?.onepassword
 
-  const handleSaveAws = async (config: ProjectAwsSecretsManagerConnector): Promise<void> => {
-    await updateProject(project.id, {
+  const saveFailed = t(
+    'settings.project.connectors.saveFailed',
+    'Could not save provider settings. Try again.'
+  )
+  const disconnectFailed = t(
+    'settings.project.connectors.disconnectFailed',
+    'Could not disconnect provider. Try again.'
+  )
+
+  const persistConnectors = async (
+    nextConnectors: ProjectSecretConnectorsConfig,
+    failureMessage: string
+  ): Promise<void> => {
+    const updated = await updateProject(project.id, {
       config: {
         ...project.config,
-        secretConnectors: {
-          ...connectors,
-          awsSecretsManager: config
-        }
+        secretConnectors: nextConnectors
       }
     })
+    if (updated === false) {
+      throw new Error(failureMessage)
+    }
     setOpenProvider(null)
   }
 
-  const handleDisconnectAws = async (): Promise<void> => {
+  const handleSaveAws = (config: ProjectAwsSecretsManagerConnector): Promise<void> =>
+    persistConnectors({ ...connectors, awsSecretsManager: config }, saveFailed)
+
+  const handleDisconnectAws = (): Promise<void> => {
     const nextConnectors = { ...connectors }
     delete nextConnectors.awsSecretsManager
-    await updateProject(project.id, {
-      config: {
-        ...project.config,
-        secretConnectors: nextConnectors
-      }
-    })
-    setOpenProvider(null)
+    return persistConnectors(nextConnectors, disconnectFailed)
   }
 
-  const handleSaveOnePassword = async (config: ProjectOnePasswordConnector): Promise<void> => {
-    await updateProject(project.id, {
-      config: {
-        ...project.config,
-        secretConnectors: {
-          ...connectors,
-          onepassword: config
-        }
-      }
-    })
-    setOpenProvider(null)
-  }
+  const handleSaveOnePassword = (config: ProjectOnePasswordConnector): Promise<void> =>
+    persistConnectors({ ...connectors, onepassword: config }, saveFailed)
 
-  const handleDisconnectOnePassword = async (): Promise<void> => {
+  const handleDisconnectOnePassword = (): Promise<void> => {
     const nextConnectors = { ...connectors }
     delete nextConnectors.onepassword
-    await updateProject(project.id, {
-      config: {
-        ...project.config,
-        secretConnectors: nextConnectors
-      }
-    })
-    setOpenProvider(null)
+    return persistConnectors(nextConnectors, disconnectFailed)
   }
 
   const sectionTitle = t('settings.project.connectors.providersTitle', 'Secret providers')
