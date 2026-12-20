@@ -951,7 +951,10 @@
       "codexModelRerouted": "Codex가 모델을 전환했습니다: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Google 계정 인증",
       "googleVerificationHelp": "Google 인증 도움말",
-      "harnessSwitched": "{{from}}에서 {{to}}(으)로 전환됨"
+      "harnessSwitched": "{{from}}에서 {{to}}(으)로 전환됨",
+      "changedFromCli": "명령줄에서 변경됨 · {{when}}",
+      "changedInChat": "이 채팅에서 변경됨 · {{when}}",
+      "changedAt": "변경됨 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 실패:",
@@ -1278,7 +1281,19 @@
       "serverBusyRetryingInAttempts": "서버 혼잡 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
       "serverBusyRetryingIn": "서버 혼잡 · {{duration}} 후 재시도",
       "serverBusyRetryingAttempts": "서버 혼잡 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
-      "serverBusyRetrying": "서버 혼잡 · 재시도 중"
+      "serverBusyRetrying": "서버 혼잡 · 재시도 중",
+      "connectionProblemRetryingInAttempts": "연결 문제 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetryingIn": "연결 문제 · {{duration}} 후 재시도",
+      "connectionProblemRetryingAttempts": "연결 문제 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetrying": "연결 문제 · 재시도 중",
+      "temporaryErrorRetryingInAttempts": "일시적 오류 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetryingIn": "일시적 오류 · {{duration}} 후 재시도",
+      "temporaryErrorRetryingAttempts": "일시적 오류 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetrying": "일시적 오류 · 재시도 중",
+      "temporaryErrorWithHttpStatusRetryingInAttempts": "일시적 오류 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingIn": "일시적 오류 · {{duration}} 후 재시도 (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingAttempts": "일시적 오류 · 재시도 중 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetrying": "일시적 오류 · 재시도 중 (HTTP {{httpStatus}})"
     },
     "usageLimit": {
       "reached": "{{agent}}이(가) 사용 한도에 도달했습니다.",
@@ -1619,6 +1634,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "다음 메시지부터 {{agent}}(으)로 전환됩니다",
+      "viaCli": "CLI에서",
       "queuedMessageSwitchesTo": "대기열의 메시지가 {{agent}}(으)로 전환됩니다",
       "currentAgent": "현재",
       "pillLabelWithModel": "다음 메시지에서 {{agent}}(으)로 전환됩니다, {{model}}",
@@ -3139,11 +3155,22 @@
     "start": {
       "title": "시작",
       "sideChatWith": "사이드 채팅 시작",
-      "allBots": "모든 Bots"
+      "allBots": "모든 Bots",
+      "search": "검색",
+      "noBots": "봇 없음"
     },
     "more": {
       "tasksNeedsComputer": "컴퓨터를 연결하면 해당 컴퓨터의 작업을 볼 수 있습니다",
-      "settings": "설정"
+      "settings": "설정",
+      "artifacts": "아티팩트",
+      "artifactsOn": "아티팩트를 열 호스트",
+      "alwaysFirst": "항상 맨 앞",
+      "artifactsNeedsComputer": "아티팩트를 지원하는 컴퓨터를 연결하면 볼 수 있습니다",
+      "hostsChanged": "연결된 컴퓨터가 변경되었습니다. 다시 시도하세요.",
+      "inMore": "‘더 보기’에 표시",
+      "reorderExplainer": "드래그하여 순서를 변경하세요. 상위 3개가 탭 바에 표시됩니다.",
+      "saveFailed": "탭 순서를 저장하지 못했습니다. 이전 순서로 되돌렸습니다.",
+      "resetOrder": "초기화"
     }
   },
   "hooks": {
@@ -5786,7 +5813,8 @@
       "versusBase": "{{base}} 대비"
     },
     "diff": {
-      "truncatedPreview": "... 모바일 미리보기에서 diff가 잘렸습니다 ..."
+      "truncatedPreview": "... 모바일 미리보기에서 diff가 잘렸습니다 ...",
+      "noFinalNewline": "파일 끝에 줄바꿈 없음"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "작업 로그를 불러오지 못했습니다",
@@ -7211,6 +7239,9 @@
           "antigravityNoQuotaReportedExit": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다(종료 코드 {{code}}).",
           "antigravitySignedOut": "Antigravity 사용량을 확인할 수 없습니다. 이 계정의 할당량을 보고하려면 `agy`로 로그인하세요.",
           "antigravityRefreshCancelled": "Antigravity 사용량 새로고침이 취소되었습니다.",
+          "antigravityCliTooOld": "Antigravity 사용량을 확인하려면 agy {{minVersion}} 이상이 필요합니다(감지된 버전: {{detectedVersion}}). 상태 표시줄에 할당량을 표시하려면 agy CLI를 업데이트하세요.",
+          "antigravityCliVersionUnreadable": "agy CLI 버전을 읽을 수 없어 Antigravity 사용량을 확인할 수 없습니다. agy를 {{minVersion}} 이상으로 업데이트하세요.",
+          "antigravityUnifiedSessionCliTooOld": "활성 통합 세션의 Antigravity 사용량을 확인하려면 agy {{minVersion}} 이상이 필요합니다(감지된 버전: {{detectedVersion}}). 정확한 할당량을 표시하려면 `agy update`를 실행하세요.",
           "zcodeAccountChanged": "새로고침 중에 ZCode Coding Plan 계정이 변경되었습니다"
         }
       },
@@ -10226,6 +10257,40 @@
       "unread": "읽지 않음"
     }
   },
+  "artifacts": {
+    "checkFailed": "아티팩트 공유를 확인하지 못했습니다. 다시 시도하여 이 컴퓨터를 확인하세요.",
+    "openError": "링크를 열지 못했습니다",
+    "back": "아티팩트로 돌아가기",
+    "phone": "휴대폰 레이아웃 사용",
+    "desktop": "데스크톱 레이아웃 사용",
+    "browser": "브라우저에서 열기",
+    "previewError": "미리보기를 사용할 수 없음",
+    "previewHint": "연결을 확인하거나 브라우저에서 링크를 여세요.",
+    "retry": "다시 시도",
+    "previewLoading": "아티팩트 여는 중…",
+    "results": "검색 결과",
+    "today": "오늘",
+    "week": "지난 7일",
+    "older": "이전",
+    "close": "아티팩트 닫기",
+    "refresh": "아티팩트 새로고침",
+    "search": "아티팩트 검색",
+    "loading": "아티팩트 불러오는 중…",
+    "signIn": "컴퓨터에서 로그인하세요",
+    "error": "아티팩트를 불러오지 못했습니다",
+    "disabled": "이 컴퓨터에서 아티팩트 공유가 꺼져 있습니다.",
+    "unconfigured": "이 컴퓨터에 아티팩트가 설정되어 있지 않습니다.",
+    "signInHint": "{{host}}에서 Orca에 로그인한 다음 다시 시도하세요.",
+    "noResults": "불러온 아티팩트에 일치하는 항목 없음",
+    "clear": "검색 지우기",
+    "empty": "아직 아티팩트가 없습니다",
+    "emptyHint": "Orca에서 게시한 HTML 및 Markdown 파일이 여기에 표시됩니다.",
+    "retryMore": "더 불러오기 다시 시도",
+    "more": "아티팩트 더 불러오기",
+    "expired": "링크가 만료되었습니다",
+    "offline": "컴퓨터 연결 끊김",
+    "reconnect": "컴퓨터를 다시 연결하면 해당 컴퓨터의 아티팩트를 볼 수 있습니다."
+  },
   "homeSessions": {
     "search": "세션 검색",
     "noMatches": "“{{query}}”와 일치하는 세션이 없습니다",
@@ -10249,5 +10314,18 @@
     "clearFilters": "필터 지우기",
     "emptyBody": "워크스페이스를 만들면 여기에 표시됩니다.",
     "search": "워크스페이스 검색"
+  },
+  "crashReport": {
+    "sent": "크래시 보고서가 전송되었습니다.",
+    "uiErrorTitle": "Orca에서 복구 가능한 UI 오류가 발생했습니다",
+    "closedTitle": "Orca가 예기치 않게 종료되었습니다",
+    "uiErrorDescription": "개인정보를 보호하는 진단 보고서를 보내 실패한 UI 영역을 파악하는 데 도움을 주세요.",
+    "closedSummary": "문제를 해결할 수 있도록 개인정보를 보호하는 보고서를 보내 주세요.",
+    "uiErrorNotesPlaceholder": "선택 사항: 이 UI 오류가 발생하기 전에 무엇을 하고 있었나요?",
+    "closedNotesQuestion": "무엇을 하고 있었나요? (선택 사항)",
+    "notSent": "크래시 보고서가 전송되지 않았습니다. 연결 상태를 확인한 후 다시 시도하세요.",
+    "details": "세부 정보",
+    "sendReport": "보고서 보내기",
+    "dontSend": "보내지 않음"
   }
 }

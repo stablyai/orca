@@ -615,7 +615,10 @@
       "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Verificar conta do Google",
       "googleVerificationHelp": "Ajuda com a verificação do Google",
-      "harnessSwitched": "Mudou de {{from}} para {{to}}"
+      "harnessSwitched": "Mudou de {{from}} para {{to}}",
+      "changedFromCli": "Alterado pela linha de comando · {{when}}",
+      "changedInChat": "Alterado neste chat · {{when}}",
+      "changedAt": "Alterado · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI falhando em",
@@ -979,7 +982,19 @@
       "serverBusyRetryingInAttempts": "Servidor ocupado · tentando novamente em {{duration}} ({{attempt}}/{{maxAttempts}})",
       "serverBusyRetryingIn": "Servidor ocupado · tentando novamente em {{duration}}",
       "serverBusyRetryingAttempts": "Servidor ocupado · tentando novamente ({{attempt}}/{{maxAttempts}})",
-      "serverBusyRetrying": "Servidor ocupado · tentando novamente"
+      "serverBusyRetrying": "Servidor ocupado · tentando novamente",
+      "connectionProblemRetryingInAttempts": "Problema de conexão · tentando novamente em {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetryingIn": "Problema de conexão · tentando novamente em {{duration}}",
+      "connectionProblemRetryingAttempts": "Problema de conexão · tentando novamente ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetrying": "Problema de conexão · tentando novamente",
+      "temporaryErrorRetryingInAttempts": "Erro temporário · tentando novamente em {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetryingIn": "Erro temporário · tentando novamente em {{duration}}",
+      "temporaryErrorRetryingAttempts": "Erro temporário · tentando novamente ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetrying": "Erro temporário · tentando novamente",
+      "temporaryErrorWithHttpStatusRetryingInAttempts": "Erro temporário · tentando novamente em {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingIn": "Erro temporário · tentando novamente em {{duration}} (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingAttempts": "Erro temporário · tentando novamente ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetrying": "Erro temporário · tentando novamente (HTTP {{httpStatus}})"
     },
     "usageLimit": {
       "reached": "{{agent}} atingiu seu limite de uso.",
@@ -1669,6 +1684,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Muda para {{agent}} na sua próxima mensagem",
+      "viaCli": "via CLI",
       "queuedMessageSwitchesTo": "A mensagem na fila muda para {{agent}}",
       "currentAgent": "Atual",
       "pillLabelWithModel": "Muda para {{agent}} na sua próxima mensagem, {{model}}",
@@ -3222,11 +3238,22 @@
     "start": {
       "title": "Começar",
       "sideChatWith": "Chat paralelo com",
-      "allBots": "Todos os bots"
+      "allBots": "Todos os bots",
+      "search": "Buscar",
+      "noBots": "Nenhum bot"
     },
     "more": {
       "tasksNeedsComputer": "Conecte um computador para ver as tarefas dele",
-      "settings": "Configurações"
+      "settings": "Configurações",
+      "artifacts": "Artefatos",
+      "artifactsOn": "Abrir artefatos em",
+      "alwaysFirst": "Sempre primeiro",
+      "artifactsNeedsComputer": "Conecte um computador com artefatos para vê-los",
+      "hostsChanged": "Os computadores conectados mudaram. Tente novamente.",
+      "inMore": "Em “Mais”",
+      "reorderExplainer": "Arraste para reordenar. Os 3 primeiros aparecem na barra de abas.",
+      "saveFailed": "Não foi possível salvar a ordem das abas. A ordem anterior foi restaurada.",
+      "resetOrder": "Redefinir"
     }
   },
   "hooks": {
@@ -5943,7 +5970,8 @@
       "versusBase": "versus {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... diff truncado para pré-visualização no celular ..."
+      "truncatedPreview": "... diff truncado para pré-visualização no celular ...",
+      "noFinalNewline": "Sem nova linha no final do arquivo"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "Falha ao carregar log do job",
@@ -7383,6 +7411,9 @@
           "antigravityNoQuotaReportedExit": "O uso do Antigravity não está disponível. O Antigravity CLI não informou nenhuma cota (código {{code}}).",
           "antigravitySignedOut": "O uso do Antigravity não está disponível. Faça login com `agy` para informar a cota desta conta.",
           "antigravityRefreshCancelled": "A atualização de uso do Antigravity foi cancelada.",
+          "antigravityCliTooOld": "O uso do Antigravity requer o agy {{minVersion}} ou mais recente (versão encontrada: {{detectedVersion}}). Atualize a agy CLI para mostrar a cota na barra de status.",
+          "antigravityCliVersionUnreadable": "O uso do Antigravity não está disponível porque não foi possível ler a versão da agy CLI. Atualize o agy para {{minVersion}} ou mais recente.",
+          "antigravityUnifiedSessionCliTooOld": "O uso do Antigravity requer o agy {{minVersion}} ou mais recente para a sessão unificada ativa (versão encontrada: {{detectedVersion}}). Execute `agy update` para mostrar a cota exata.",
           "zcodeAccountChanged": "A conta do ZCode Coding Plan mudou durante a atualização"
         }
       },
@@ -10399,6 +10430,28 @@
     "commandNotStarted": "O comando ainda não começou.",
     "piDialogTooLarge": "O Pi solicitou uma caixa de diálogo grande demais ou que excedeu o limite de diálogos abertos, então o Orca a cancelou."
   },
+  "workspaceRepos": {
+    "defaults": "Padrões do projeto",
+    "load": "Não foi possível carregar os repos. A criação usará os padrões do projeto.",
+    "retry": "Tentar novamente",
+    "title": "Repos",
+    "baseLabel": "Base",
+    "base": "Branch base de {{repo}}",
+    "default": "Branch padrão"
+  },
+  "taskReview": {
+    "repos": "Repos",
+    "conflict": "Conflito",
+    "new": "Não rastreado",
+    "both": "Parcialmente preparado",
+    "staged": "Preparado",
+    "modified": "Não preparado",
+    "noDiff": "Nenhuma prévia de texto disponível",
+    "retry": "Tentar novamente",
+    "summary": "Repos: {{repos}} · Alterações: {{files}}",
+    "unavailable": "Nenhum checkout disponível",
+    "clean": "Sem alterações"
+  },
   "activity": {
     "access": {
       "title": "{{person}} quer fazer um pedido a {{bot}}"
@@ -10420,6 +10473,40 @@
     "filter": {
       "unread": "Não lidas"
     }
+  },
+  "artifacts": {
+    "checkFailed": "Não foi possível verificar o compartilhamento de artefatos. Tente novamente para verificar este computador.",
+    "openError": "Não foi possível abrir o link",
+    "back": "Voltar aos artefatos",
+    "phone": "Usar layout de celular",
+    "desktop": "Usar layout de desktop",
+    "browser": "Abrir no navegador",
+    "previewError": "Prévia indisponível",
+    "previewHint": "Verifique sua conexão ou abra o link no navegador.",
+    "retry": "Tentar novamente",
+    "previewLoading": "Abrindo artefato…",
+    "results": "Resultados da busca",
+    "today": "Hoje",
+    "week": "7 dias anteriores",
+    "older": "Mais antigos",
+    "close": "Fechar artefatos",
+    "refresh": "Atualizar artefatos",
+    "search": "Buscar artefatos",
+    "loading": "Carregando artefatos…",
+    "signIn": "Entre no seu computador",
+    "error": "Não foi possível carregar os artefatos",
+    "disabled": "O compartilhamento de artefatos está desativado neste computador.",
+    "unconfigured": "Os artefatos não estão configurados neste computador.",
+    "signInHint": "Entre no Orca em {{host}} e tente novamente.",
+    "noResults": "Nenhuma correspondência nos artefatos carregados",
+    "clear": "Limpar busca",
+    "empty": "Nenhum artefato ainda",
+    "emptyHint": "Os arquivos HTML e Markdown que você publicar pelo Orca aparecerão aqui.",
+    "retryMore": "Tentar carregar mais novamente",
+    "more": "Carregar mais artefatos",
+    "expired": "Link expirado",
+    "offline": "Computador desconectado",
+    "reconnect": "Reconecte seu computador para ver os artefatos dele."
   },
   "homeSessions": {
     "search": "Buscar sessões",
@@ -10444,5 +10531,18 @@
     "clearFilters": "Limpar filtros",
     "emptyBody": "Crie um espaço de trabalho e ele aparecerá aqui.",
     "search": "Buscar espaços de trabalho"
+  },
+  "crashReport": {
+    "sent": "Relatório de falha enviado.",
+    "uiErrorTitle": "O Orca encontrou um erro de UI recuperável",
+    "closedTitle": "O Orca foi fechado inesperadamente",
+    "uiErrorDescription": "Envie um relatório de diagnóstico que preserva sua privacidade para nos ajudar a entender a parte da UI que falhou.",
+    "closedSummary": "Envie um relatório que protege sua privacidade para podermos corrigir isso.",
+    "uiErrorNotesPlaceholder": "Opcional: o que você estava fazendo antes deste erro de UI?",
+    "closedNotesQuestion": "O que você estava fazendo? (opcional)",
+    "notSent": "O relatório de falha não foi enviado. Verifique sua conexão e tente novamente.",
+    "details": "Detalhes",
+    "sendReport": "Enviar relatório",
+    "dontSend": "Não enviar"
   }
 }

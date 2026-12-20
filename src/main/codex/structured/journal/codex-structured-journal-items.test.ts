@@ -381,3 +381,124 @@ it('journals a Codex model switch in its turn, recognizes it as a notice, and ke
   })
   expect(fold.foldedRows.has(1)).toBe(false)
 })
+
+function textTurnRecorder() {
+  const rows = new Map<string, string>()
+  const tombstones: string[] = []
+  const translator = createCodexJournalTranslator({
+    primaryThreadId: () => 't',
+    sink: {
+      appendItem: (identity, body) => rows.set(agentJournalItemKey(identity), JSON.stringify(body)),
+      appendTombstone: (identity) => {
+        tombstones.push(agentJournalItemKey(identity))
+        rows.delete(agentJournalItemKey(identity))
+      },
+      publish: () => {}
+    }
+  })
+  const send = (method: string, params: Record<string, unknown>) =>
+    translator.handle({
+      type: 'notification',
+      sessionId: 's',
+      threadId: 't',
+      method,
+      params: { threadId: 't', turnId: 'turn-1', ...params }
+    })
+  const message = (method: string, id: string, text = '', extra: Record<string, unknown> = {}) =>
+    send(method, { item: { type: 'agentMessage', id, text, ...extra } })
+  const delta = (itemId: string, text: string) =>
+    send('item/agentMessage/delta', { itemId, delta: text })
+  send('turn/started', { turn: { id: 'turn-1' } })
+  send('item/completed', { item: { type: 'userMessage', id: 'user-1', content: [] } })
+  const completeTurn = (status = 'completed') => {
+    send('turn/completed', { turn: { id: 'turn-1', status } })
+    translator.flush()
+    return [...rows].filter(([key]) => key.startsWith('codex:'))
+  }
+  return { tombstones, translator, send, message, delta, completeTurn }
+}
+
+it('discards explicit-retry drafts once the next attempt streams, reusing their ordinal', () => {
+  const retry = {
+    willRetry: true,
+    error: {
+      message: 'Reconnecting... 1/5',
+      codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }
+    }
+  }
+  const rec = textTurnRecorder()
+  rec.message('item/completed', 'commentary', 'Checking files.')
+  rec.message('item/started', 'draft-1')
+  rec.delta('draft-1', 'Partial persisted draft')
+  rec.translator.flush()
+  rec.send('error', retry)
+  rec.message('item/started', 'draft-2')
+  rec.delta('draft-2', 'Partial buffered draft')
+  rec.send('error', retry)
+  rec.message('item/started', 'final')
+  rec.message('item/completed', 'final', 'Final answer')
+
+  const rows = rec.completeTurn()
+  expect(rows.map(([key]) => key)).toEqual(['codex:t:turn-1:1', 'codex:t:turn-1:2'])
+  expect(rows[0]![1]).toContain('Checking files.')
+  expect(rows[1]![1]).toContain('Final answer')
+  expect(rows[1]![1]).not.toContain('Partial')
+  expect(rec.tombstones).toEqual(['codex:t:turn-1:2', 'codex:t:turn-1:2'])
+
+  const exhausted = textTurnRecorder()
+  exhausted.message('item/started', 'draft')
+  exhausted.delta('draft', 'Partial reply')
+  exhausted.send('error', retry)
+  const exhaustedRows = exhausted.completeTurn('failed')
+  expect(exhausted.tombstones).toEqual([])
+  expect(exhaustedRows.map(([key]) => key)).toEqual(['codex:t:turn-1:1'])
+  expect(exhaustedRows[0]![1]).toContain('Partial reply')
+})
+
+it('discards a draft a silent retry supersedes, but never across a steer or for an async message', () => {
+  for (const replacement of ['started', 'delta-only'] as const) {
+    const rec = textTurnRecorder()
+    rec.message('item/started', 'draft')
+    rec.delta('draft', 'Abandoned draft')
+    rec.translator.flush()
+    if (replacement === 'started') {
+      rec.message('item/started', 'retry')
+    }
+    rec.delta('retry', 'Replacement answer')
+    rec.message('item/completed', 'retry', 'Replacement answer')
+
+    const rows = rec.completeTurn()
+    expect(rows.map(([key]) => key)).toEqual(['codex:t:turn-1:1'])
+    expect(rows[0]![1]).toContain('Replacement answer')
+    expect(rec.tombstones).toEqual(['codex:t:turn-1:1'])
+  }
+
+  const steered = textTurnRecorder()
+  steered.message('item/started', 'cut')
+  steered.delta('cut', 'Partial reply')
+  steered.translator.flush()
+  steered.send('item/started', { item: { type: 'userMessage', id: 'steer', content: [] } })
+  steered.send('item/completed', { item: { type: 'userMessage', id: 'steer', content: [] } })
+  steered.message('item/started', 'next')
+  steered.message('item/completed', 'next', 'Steered answer')
+  const steeredRows = steered.completeTurn()
+  expect(steered.tombstones).toEqual([])
+  expect(steeredRows.map(([key]) => key)).toEqual(['codex:t:turn-1:1', 'codex:t:turn-1:3'])
+  expect(steeredRows[0]![1]).toContain('Partial reply')
+
+  const rec = textTurnRecorder()
+  rec.message('item/started', 'answer')
+  rec.delta('answer', 'Model prefix')
+  rec.translator.flush()
+  rec.message('item/started', 'call-async', 'Async note', { delivery: 'async' })
+  rec.message('item/completed', 'call-async', 'Async note', { delivery: 'async' })
+  rec.delta('answer', ' and suffix')
+  rec.translator.flush()
+
+  expect(rec.tombstones).toEqual([])
+  rec.message('item/completed', 'answer', 'Model prefix and suffix')
+  expect(rec.completeTurn()).toEqual([
+    ['codex:t:turn-1:1', expect.stringContaining('Model prefix and suffix')],
+    ['codex:t:turn-1:2', expect.stringContaining('Async note')]
+  ])
+})

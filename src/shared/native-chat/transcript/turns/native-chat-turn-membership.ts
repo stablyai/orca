@@ -54,22 +54,22 @@ export function structuredAgentTurnAnchors(
   /** Anchored too while it runs with its record above the loaded rows; nothing loaded precedes it. */
   latestTurn?: AgentSessionLatestTurn | null
 ): ReadonlyMap<string, string> {
-  const userItemIds = new Set(
-    items.flatMap((item) =>
+  const userItemIds = new Set<string>()
+  items.forEach((item) => {
+    if (
       item.body.kind === 'message' &&
       item.body.role === 'user' &&
       item.turnScope?.kind !== 'unknown'
-        ? [item.itemId]
-        : []
-    )
-  )
-  const steeredInto = new Map(
-    items.flatMap((item) =>
-      item.turnScope?.kind === 'turn' && userItemIds.has(item.itemId)
-        ? [[item.itemId, item.turnScope.turnItemId] as const]
-        : []
-    )
-  )
+    ) {
+      userItemIds.add(item.itemId)
+    }
+  })
+  const steeredInto = new Map<string, string>()
+  items.forEach((item) => {
+    if (item.turnScope?.kind === 'turn' && userItemIds.has(item.itemId)) {
+      steeredInto.set(item.itemId, item.turnScope.turnItemId)
+    }
+  })
   const aliases = new Map<string, string>()
   // Codex steers reuse the running turn’s provider key; the earliest submission naming it is the opener.
   for (const submission of submissions) {
@@ -272,11 +272,11 @@ export function nativeChatTurnMembership(
   }
   const runningKey = running.kind === 'turn' ? anchors.get(running.turnItemId) : undefined
   const anchoring = new Set(anchors.values())
-  const scopes = nativeChatTurnRowAttribution(
-    messages,
-    journal.items,
-    new Map(journal.items.map((item) => [item.itemId, item.turnScope]))
-  )
+  const byItem = new Map<string, AgentJournalRenderItem['turnScope']>()
+  journal.items.forEach((item) => {
+    byItem.set(item.itemId, item.turnScope)
+  })
+  const scopes = nativeChatTurnRowAttribution(messages, journal.items, byItem)
   const runningRecordLoaded = running.kind === 'turn' && scopes.has(running.turnItemId)
   const unresolvedRowIds = unresolvedNativeChatRowIds(messages, scopes)
   const turnKeys = messages.map((message) => {
