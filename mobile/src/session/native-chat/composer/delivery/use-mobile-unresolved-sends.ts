@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
-import type { UnconfirmedSendDeadlines } from './unconfirmed-send-deadlines'
+import { useCallback, useEffect, useState, useLayoutEffect } from 'react'
+import { createUnconfirmedSendDeadlines } from './unconfirmed-send-deadlines'
+import {
+  mobileNativeChatInFlightSendIds,
+  releaseMobileNativeChatInFlightSends
+} from './mobile-native-chat-in-flight-sends'
 
 type Unresolved = {
   /** Each unresolved send's chat. */
@@ -23,8 +27,29 @@ function count(chats: Map<string, number>, chat: string, by: 1 | -1): void {
 /** Held sends whose outcome is unknown, by chat, until the host records them or they are handed back. */
 export function useMobileUnresolvedSends(
   sessionKey: string,
-  holds: UnconfirmedSendDeadlines<string>
+  draftKey: string | null,
+  sessionId: string | null,
+  connected: boolean
 ) {
+  const owner = JSON.stringify([draftKey, sessionId, sessionKey])
+  const token = useCallback((id: string) => JSON.stringify([owner, id]), [owner])
+  const [holds] = useState(createUnconfirmedSendDeadlines<string>)
+  const [waiting] = useState(
+    () =>
+      new Map<
+        string,
+        { owner: string; id: string; draftKey: string | null; sessionId: string | null }
+      >()
+  )
+  useLayoutEffect(() => holds.setConnected(connected), [holds, connected])
+  const inFlightIds = useCallback(
+    (ids: ReadonlySet<string>) => mobileNativeChatInFlightSendIds(draftKey, sessionId, ids),
+    [draftKey, sessionId]
+  )
+  const heldIds = useCallback(
+    () => [...waiting.values()].filter((entry) => entry.owner === owner).map((entry) => entry.id),
+    [owner, waiting]
+  )
   const [unresolved, setUnresolved] = useState<Unresolved>(() => ({
     ids: new Map(),
     chats: new Map()
@@ -41,21 +66,28 @@ export function useMobileUnresolvedSends(
   // Sends the host recorded while their reply was still out: a lost reply then has nothing to wait on.
   // Kept, not consumed, so each caller handling the same lost reply finds it.
   const [echoed] = useState(() => new Set<string>())
-  // Held right now, read by the settle pass in the same effect where state has not caught up.
-  const [held] = useState(() => new Set<string>())
   useEffect(
     () => () => {
       echoed.clear()
-      held.clear()
+      const pending = holds.keys().flatMap((key) => {
+        const entry = waiting.get(key)
+        return entry
+          ? mobileNativeChatInFlightSendIds(entry.draftKey, entry.sessionId, new Set([entry.id]))
+          : []
+      })
+      holds.clear()
+      waiting.clear()
+      releaseMobileNativeChatInFlightSends(pending)
     },
-    [echoed, held]
+    [echoed, holds, waiting]
   )
   const resolve = useCallback(
     (ids: Iterable<string>) => {
       const previous = latest.current
       let next: { ids: Map<string, string>; chats: Map<string, number> } | null = null
-      for (const id of ids) {
-        held.delete(id)
+      for (const raw of ids) {
+        const id = token(raw)
+        waiting.delete(id)
         const chat = previous.ids.get(id)
         if (chat !== undefined) {
           next ??= { ids: new Map(previous.ids), chats: new Map(previous.chats) }
@@ -67,14 +99,15 @@ export function useMobileUnresolvedSends(
         commit(next)
       }
     },
-    [commit, held, latest]
+    [commit, waiting, token, latest]
   )
   const hold = useCallback(
-    (id: string, fire: () => void) => {
+    (raw: string, fire: () => void) => {
+      const id = token(raw)
       if (echoed.has(id)) {
         return
       }
-      held.add(id)
+      waiting.set(id, { owner, id: raw, draftKey, sessionId })
       const previous = latest.current
       const prior = previous.ids.get(id)
       if (prior !== sessionKey) {
@@ -87,16 +120,16 @@ export function useMobileUnresolvedSends(
       }
       holds.hold(id, fire)
     },
-    [commit, echoed, held, holds, latest, sessionKey]
+    [commit, echoed, waiting, holds, latest, sessionKey, owner, token, draftKey, sessionId]
   )
   const settle = useCallback(
     (ids: ReadonlySet<string>) => {
       for (const id of ids) {
-        holds.cancel(id)
+        holds.cancel(token(id))
       }
       resolve(ids)
     },
-    [holds, resolve]
+    [holds, resolve, token]
   )
   /** The host recorded these before their replies came: a lost reply for one then holds nothing. */
   const noteEchoes = useCallback(
@@ -106,20 +139,22 @@ export function useMobileUnresolvedSends(
     ) => {
       for (const { clientMessageId: id, phase } of sends) {
         // Only a send still awaiting its first outcome, with no hold that a late row cancels.
-        if (settled.has(id) && phase !== 'recorded' && !held.has(id)) {
-          echoed.add(id)
+        if (settled.has(id) && phase !== 'recorded' && !waiting.has(token(id))) {
+          echoed.add(token(id))
           if (echoed.size > ECHOES_KEPT) {
             echoed.delete(echoed.values().next().value!)
           }
         }
       }
     },
-    [echoed, held]
+    [echoed, waiting, token]
   )
-  const replied = useCallback((id: string) => echoed.delete(id), [echoed])
+  const replied = useCallback((id: string) => echoed.delete(token(id)), [echoed, token])
   const hasChat = useCallback((chat: string) => latest.current.chats.has(chat), [latest])
   return {
     hold,
+    heldIds,
+    inFlightIds,
     settle,
     resolve,
     noteEchoes,

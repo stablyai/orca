@@ -159,7 +159,10 @@ export function useMobileNativeChatUnconfirmedSends(args: {
       return
     }
     for (const send of claimMobileNativeChatInFlightSends(
-      (scope, saved) => scope === draftKey && saved.kind === 'terminal'
+      (scope, saved) =>
+        scope === draftKey &&
+        saved.kind === 'terminal' &&
+        (saved.sessionId === null || pendingKey === `${draftKey}\0${saved.sessionId}`)
     )) {
       hold({
         draftKey,
@@ -168,20 +171,20 @@ export function useMobileNativeChatUnconfirmedSends(args: {
         normalizedText: send.normalizedText,
         baselineTailMessageId: send.baselineTailMessageId,
         deadline: null,
-        inFlightId: send.id,
+        inFlightId: send.key,
         restored: true,
         // A TUI holds a mid-turn send with no transcript row until the turn ends, so its absence proves nothing.
         onUnconfirmed: send.queuedDuringWork
           ? () => onSendError(unconfirmedSendMessage())
           : () => {
-              returnMobileNativeChatInFlightSend(send.id)
+              returnMobileNativeChatInFlightSend(send.key)
               onSendError(
                 send.command ? unconfirmedSendMessage() : unconfirmedSendRestoredMessage()
               )
             }
       })
     }
-  }, [draftKey, hold, onSendError, savedInFlightVersion, transcriptReady])
+  }, [draftKey, hold, onSendError, pendingKey, savedInFlightVersion, transcriptReady])
 
   useEffect(() => {
     if (!draftKey || unconfirmedRef.current.length === 0) {

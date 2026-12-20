@@ -18,7 +18,9 @@ export type MobileNativeChatSavedFile = {
 export type MobileNativeChatInFlightSend = {
   id: string
   kind: 'terminal' | 'structured'
+  targetUnavailable?: boolean
   text: string
+  omitFromHistory?: boolean
   composerText?: string
   annotations?: readonly MobileNativeChatDraftAnnotation[]
   skills: readonly AgentJournalSkillRef[]
@@ -43,7 +45,10 @@ export type MobileNativeChatSavedTargetSelection = {
 
 // A message queued while the desktop was out; it comes back paused, never sent by itself.
 export type MobileNativeChatSavedQueuedSend = {
+  sessionId?: string
+  targetUnavailable?: boolean
   text: string
+  omitFromHistory?: boolean
   alternate?: true
   goal?: true
   skills: readonly AgentJournalSkillRef[]
@@ -55,6 +60,7 @@ export type MobileNativeChatSavedQueuedSend = {
 
 export type MobileNativeChatSavedDraft = {
   text: string
+  omitFromHistory?: boolean
   skills: readonly AgentJournalSkillRef[]
   skillOrigin?: string
   images: readonly MobileNativeChatSavedImage[]
@@ -93,6 +99,14 @@ const parseFile = (file: Record<string, unknown>): MobileNativeChatSavedFile | n
     ? { name: file.name, mime: file.mime, byteLength: file.byteLength, path: file.path }
     : null
 
+// Legacy saves predate the privacy bit and contain block quotes in the rendered body.
+function historyPolicy(value: Record<string, unknown>, text: string) {
+  if (typeof value.omitFromHistory === 'boolean') {
+    return { omitFromHistory: value.omitFromHistory }
+  }
+  return /^> [^\n]*\n(?:>[^\n]*\n)*\n\S/m.test(text) ? { omitFromHistory: true } : {}
+}
+
 function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightSend | null {
   if (
     typeof send.id !== 'string' ||
@@ -107,6 +121,10 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
     id: send.id,
     kind: send.kind,
     text: send.text,
+    ...historyPolicy(send, send.text),
+    ...(send.targetUnavailable === true || (send.targetSelection != null && !targetSelection)
+      ? { targetUnavailable: true }
+      : {}),
     skills: parseList(send.skills, parseSkill),
     images: parseList(send.images, parseImage),
     files: parseList(send.files, parseFile),
@@ -152,6 +170,11 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
   const targetSelection = parseTarget(send.targetSelection)
   return {
     text: send.text,
+    ...historyPolicy(send, send.text),
+    ...(send.targetUnavailable === true || (send.targetSelection != null && !targetSelection)
+      ? { targetUnavailable: true }
+      : {}),
+    ...(typeof send.sessionId === 'string' ? { sessionId: send.sessionId } : {}),
     ...(send.alternate === true ? { alternate: true } : {}),
     ...(send.goal === true ? { goal: true } : {}),
     skills: parseList(send.skills, parseSkill),
@@ -175,6 +198,7 @@ export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSa
     const targetSelection = parseSavedTarget(draft.targetSelection)
     const parsed: MobileNativeChatSavedDraft = {
       text: draft.text,
+      ...historyPolicy(draft, draft.text),
       skills: parseList(draft.skills, parseSkill),
       skillOrigin: typeof draft.skillOrigin === 'string' ? draft.skillOrigin : undefined,
       images: parseList(draft.images, parseImage),
@@ -203,6 +227,7 @@ export function isSavedDraftKept(draft: MobileNativeChatSavedDraft): boolean {
 
 export function buildMobileNativeChatSavedDraft(input: {
   text: string
+  omitFromHistory?: boolean
   skills: readonly AgentJournalSkillRef[]
   skillOrigin?: string
   images: readonly { readonly path: string }[]
@@ -220,6 +245,9 @@ export function buildMobileNativeChatSavedDraft(input: {
   )
   const draft: MobileNativeChatSavedDraft = {
     text: input.text,
+    ...(input.omitFromHistory || /^> /m.test(input.text)
+      ? { omitFromHistory: !!input.omitFromHistory }
+      : {}),
     skills: input.text === '' ? [] : input.skills,
     skillOrigin: input.text === '' ? undefined : input.skillOrigin,
     images: input.images.flatMap(({ path }) => (!path || sending.has(path) ? [] : [{ path }])),

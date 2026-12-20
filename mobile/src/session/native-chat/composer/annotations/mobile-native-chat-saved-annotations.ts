@@ -1,3 +1,4 @@
+import { sendIdentity, type SendIdentity } from '../delivery/mobile-native-chat-send-key'
 import {
   consumeSubmittedMobileAnnotations,
   parseMobileNativeChatDraftAnnotations,
@@ -7,8 +8,7 @@ import {
 // Versioned envelope stored in its own workspace slot, isolated from the main chat draft row.
 export const MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION = 1 as const
 
-export type MobileNativeChatSavedInFlightAnnotation = {
-  readonly id: string
+export type MobileNativeChatSavedInFlightAnnotation = SendIdentity & {
   readonly composerText: string
   readonly annotations: readonly MobileNativeChatDraftAnnotation[]
 }
@@ -32,8 +32,18 @@ function parseSavedInFlightAnnotations(value: unknown): MobileNativeChatSavedInF
     if (!isRecord(item) || typeof item.id !== 'string' || !item.id.trim()) {
       continue
     }
-    const id = item.id.trim()
-    if (seen.has(id)) {
+    if (
+      (item.kind !== undefined && item.kind !== 'terminal' && item.kind !== 'structured') ||
+      (item.sessionId != null && typeof item.sessionId !== 'string')
+    ) {
+      continue
+    }
+    const identity: SendIdentity = {
+      id: item.id,
+      ...(item.kind ? { kind: item.kind, sessionId: item.sessionId ?? null } : {})
+    }
+    const key = sendIdentity(identity)
+    if (seen.has(key)) {
       continue
     }
     const annotations = parseMobileNativeChatDraftAnnotations(item.annotations)
@@ -41,9 +51,9 @@ function parseSavedInFlightAnnotations(value: unknown): MobileNativeChatSavedInF
     if (annotations.length === 0 && composerText === null) {
       continue
     }
-    seen.add(id)
+    seen.add(key)
     parsed.push({
-      id,
+      ...identity,
       composerText: composerText ?? '',
       annotations
     })

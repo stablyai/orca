@@ -37,6 +37,7 @@ import {
   clearMobileNativeChatDraftForSend,
   editMobileNativeChatDraft,
   readMobileNativeChatDraftEditGeneration,
+  privateDraft,
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
 import { loadMobileNativeChatDrafts } from './mobile-native-chat-draft-persistence'
@@ -165,6 +166,7 @@ export function useMobileNativeChatDrafts(args: {
       const tail = normalizeImageTranscriptMessages(messagesRef.current).at(-1)
       return {
         draftKey,
+        omitFromHistory: privateDraft(draftKey),
         draftDestination: mobileNativeChatDraftDestination(draftKey),
         draftEditGeneration: readMobileNativeChatDraftEditGeneration(draftKey),
         pendingKey,
@@ -193,8 +195,10 @@ export function useMobileNativeChatDrafts(args: {
       text: string,
       options?: { preserveConversationCommands?: boolean }
     ) => {
-      setMobileNativeChatDraftText(origin.draftDestination, (current) =>
-        appendReturnedDraftText(current, text, options)
+      setMobileNativeChatDraftText(
+        origin.draftDestination,
+        (current) => appendReturnedDraftText(current, text, options),
+        origin.omitFromHistory
       )
     },
     []

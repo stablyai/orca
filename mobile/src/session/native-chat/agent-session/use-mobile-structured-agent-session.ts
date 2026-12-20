@@ -110,6 +110,7 @@ export function useMobileStructuredAgentSession(
   const { approvalPrompt, questionPrompt } = linked
 
   const sends = useMobileStructuredSends({
+    draftKey: args.composerScopeKey,
     ...common,
     cursor: state.cursor,
     submissions: state.submissions,

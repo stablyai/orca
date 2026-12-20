@@ -3,7 +3,10 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
-import { registerSavedMobileNativeChatInFlightSends } from './mobile-native-chat-in-flight-sends'
+import {
+  registerSavedMobileNativeChatInFlightSends,
+  readMobileNativeChatInFlightSendsByScope
+} from './mobile-native-chat-in-flight-sends'
 import { UNCONFIRMED_SEND_DEADLINE_MS } from './unconfirmed-send-deadlines'
 import { useMobileStructuredSends, type MobileStructuredSends } from './use-mobile-structured-sends'
 
@@ -44,6 +47,7 @@ afterEach(() => {
 
 const base: Args = {
   sessionKey: 'chat-a',
+  draftKey: 'scope',
   sessionId: 'chat-a',
   submissions: [],
   queuedMessages: null,
@@ -117,6 +121,37 @@ it('holds a send saved before the chat reopened until the host records it', () =
   )
   expect(show(base).unconfirmed).toBe(true)
   expect(show({ ...base, queuedMessages: echo('reclaimed') }).unconfirmed).toBe(false)
+})
+
+it('does not let an echo in another workspace retire a matching session and client id', () => {
+  vi.useFakeTimers()
+  const scope = 'host\0a\0tab'
+  const other = 'host\0b\0tab'
+  for (const key of [scope, other]) {
+    registerSavedMobileNativeChatInFlightSends(key, [
+      {
+        id: 'duplicate',
+        kind: 'structured',
+        text: key,
+        skills: [],
+        files: [],
+        images: [],
+        sessionId: 'shared',
+        clientMessageId: 'journal',
+        normalizedText: key,
+        baselineTailMessageId: null
+      }
+    ])
+  }
+  const here = { ...base, sessionId: 'shared', sessionKey: 'ws-a', draftKey: scope }
+  const there = { ...here, sessionKey: 'ws-b', draftKey: other, queuedMessages: echo('journal') }
+  expect(show(here).unconfirmed).toBe(true)
+  expect(show(there).unconfirmed).toBe(false)
+  const remaining = readMobileNativeChatInFlightSendsByScope()
+  expect(remaining.has(other)).toBe(false)
+  expect(remaining.get(scope)).toMatchObject([{ id: 'duplicate', text: scope }])
+  expect(show({ ...here, queuedMessages: echo('journal') }).unconfirmed).toBe(false)
+  expect(readMobileNativeChatInFlightSendsByScope().has(scope)).toBe(false)
 })
 
 it('settles a lost reply at once when the host already holds the send', () => {

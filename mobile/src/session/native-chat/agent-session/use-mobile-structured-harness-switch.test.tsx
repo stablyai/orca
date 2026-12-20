@@ -1,3 +1,4 @@
+import { inFlightKey } from '../composer/delivery/mobile-native-chat-send-key'
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { preWorkAgent } from './mobile-structured-agent-session-working'
 import { translate } from '../../../i18n/mobile-i18n'
@@ -307,7 +308,7 @@ describe('useMobileStructuredHarnessSwitch', () => {
       { agent: 'codex' }
     ])
     registerSavedMobileNativeChatInFlightSends(DRAFT_SCOPE, tab1?.inFlight ?? [])
-    returnMobileNativeChatInFlightSend('if-1')
+    returnMobileNativeChatInFlightSend(inFlightKey(DRAFT_SCOPE, tab1!.inFlight[0]!))
     expect(readMobileNativeChatOfflineSends(DRAFT_SCOPE)[0]).toMatchObject({
       text: 'hi',
       paused: 'failed',

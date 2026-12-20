@@ -18,6 +18,9 @@ import type {
 /** A message sent while the desktop was out: it waits on the phone and never sat in the composer. */
 export type MobileNativeChatOfflineSend = {
   readonly id: string
+  readonly sessionId?: string
+  readonly omitFromHistory?: boolean
+  readonly targetUnavailable?: boolean
   /** Send order, kept so messages that come back late line up as they were sent. */
   readonly seq: number
   readonly text: string
@@ -106,16 +109,28 @@ export function returnMobileNativeChatOfflineSend(
 export function returnMobileNativeChatInFlightToOfflineQueue(
   scope: string,
   active: boolean,
-  { id, text, skills, images, files, targetSelection }: MobileNativeChatInFlightSend
+  {
+    text,
+    skills,
+    images,
+    files,
+    targetSelection,
+    sessionId,
+    omitFromHistory,
+    targetUnavailable
+  }: MobileNativeChatInFlightSend
 ): boolean {
-  if (!targetSelection) {
+  if (!targetSelection && !targetUnavailable) {
     return false
   }
   if (active) {
     // Ahead of everything queued, restored saved messages included: it left before any of them.
     returnMobileNativeChatOfflineSend(scope, {
-      id,
+      id: createUuidV4(),
       seq: Number.NEGATIVE_INFINITY,
+      ...(sessionId ? { sessionId } : {}),
+      ...(omitFromHistory ? { omitFromHistory: true } : {}),
+      ...(targetUnavailable ? { targetUnavailable: true } : {}),
       text,
       skills,
       skillOrigin: null,
@@ -138,6 +153,9 @@ export function savedMobileNativeChatOfflineSends(
       : [
           {
             text: send.text,
+            ...(send.sessionId ? { sessionId: send.sessionId } : {}),
+            ...(send.omitFromHistory ? { omitFromHistory: true } : {}),
+            ...(send.targetUnavailable ? { targetUnavailable: true } : {}),
             ...(send.alternate ? { alternate: true as const } : {}),
             ...(send.goal ? { goal: true as const } : {}),
             skills: send.skills,

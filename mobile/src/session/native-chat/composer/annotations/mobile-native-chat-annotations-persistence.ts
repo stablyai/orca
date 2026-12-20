@@ -1,3 +1,4 @@
+import { sendIdentity } from '../delivery/mobile-native-chat-send-key'
 import {
   CHAT_ANNOTATIONS_STORAGE_PREFIX,
   workspaceScopedKey
@@ -131,7 +132,10 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
             continue
           }
           const sends = new Map(
-            [...(saved.inFlight ?? []), ...(current.inFlight ?? [])].map((send) => [send.id, send])
+            [...(saved.inFlight ?? []), ...(current.inFlight ?? [])].map((send) => [
+              sendIdentity(send),
+              send
+            ])
           )
           tabs.set(id, {
             annotations: restoreMobileAnnotations(current.annotations, saved.annotations),

@@ -18,6 +18,7 @@ export type MobileNativeChatPendingMessage = NativeChatPendingSend & {
 
 export type MobileNativeChatSendOrigin = {
   draftKey: string
+  omitFromHistory?: boolean
   draftDestination: MobileNativeChatDraftDestination
   draftEditGeneration: number
   pendingKey: string | null

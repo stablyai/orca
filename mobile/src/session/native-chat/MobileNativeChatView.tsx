@@ -187,6 +187,7 @@ export function MobileNativeChatView({
   const member = isBotGroupMemberSession(sessionId)
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
+    structuredSessionId: structuredActivityUi ? sessionId : null,
     inputLockReason: inputLockReason ?? null,
     held:
       member ||

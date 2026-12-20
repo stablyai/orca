@@ -4,6 +4,7 @@ import {
   type MobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
 import type { MobileNativeChatInFlightSend } from '../drafts/mobile-native-chat-saved-drafts'
+import { composeAnnotatedMessageText } from './mobile-native-chat-annotations'
 import { returnMobileNativeChatInFlightToOfflineQueue } from '../delivery/mobile-native-chat-offline-sends'
 import {
   hydrateSavedMobileNativeChatInFlightAnnotations,
@@ -11,8 +12,7 @@ import {
 } from './mobile-native-chat-in-flight-annotations'
 import {
   restoreMobileNativeChatDraftAnnotations,
-  restoreSavedMobileNativeChatDraftAnnotations,
-  returnedInFlightComposerText
+  restoreSavedMobileNativeChatDraftAnnotations
 } from './mobile-native-chat-draft-annotations'
 import { setMobileNativeChatAnnotationsSource } from './mobile-native-chat-annotations-persistence'
 import {
@@ -20,33 +20,21 @@ import {
   type MobileNativeChatSavedTabAnnotations
 } from './mobile-native-chat-saved-annotations'
 
-/**
- * Restores a cross-agent (`targetSelection`) in-flight send:
- * when annotations are present, puts them back in the tray and queues only non-annotation payload
- * so neither offline drain nor Send all can duplicate annotation Markdown.
- */
+// A single paused card keeps the original recipient, attachments and surviving notes together.
 export function returnTargetSelectionInFlightSend(
   scope: string,
   destination: MobileNativeChatDraftDestination,
   send: MobileNativeChatInFlightSend
 ): boolean {
-  if (!send.targetSelection) {
+  if (!send.targetSelection && !send.targetUnavailable) {
     return false
   }
-  if (!send.annotations?.length && send.composerText === undefined) {
-    return returnMobileNativeChatInFlightToOfflineQueue(scope, destination.active, send)
-  }
-  if (destination.active && send.annotations?.length) {
-    restoreMobileNativeChatDraftAnnotations(destination, send.annotations)
-  }
-  const composerText = returnedInFlightComposerText(send)
-  if (composerText.trim() !== '' || send.images.length > 0 || send.files.length > 0) {
-    returnMobileNativeChatInFlightToOfflineQueue(scope, destination.active, {
-      ...send,
-      text: composerText,
-      annotations: undefined,
-      composerText: undefined
-    })
+  const text =
+    send.composerText === undefined
+      ? send.text
+      : composeAnnotatedMessageText(send.composerText, send.annotations ?? [])
+  if (text.trim() || send.images.length || send.files.length) {
+    returnMobileNativeChatInFlightToOfflineQueue(scope, destination.active, { ...send, text })
   }
   return true
 }

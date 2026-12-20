@@ -45,6 +45,7 @@ export type MobileNativeChatSendOutcome = 'accepted' | 'rejected' | 'unknown' | 
 
 /** How one send goes: `alternate` does the other thing than the host's follow-up setting; `goal` sends the draft as the chat's goal objective. */
 export type MobileNativeChatSendIntent = {
+  omitFromHistory?: boolean
   alternate?: true
   goal?: true
   /** Words as typed, never read as a command (an approval's reply). */
@@ -76,6 +77,8 @@ export type MobileNativeChatSendIntent = {
   // Spelled out, not taken from the queue module: this type is read by programs that must not load the page's storage.
   queued?: {
     id: string
+    omitFromHistory?: boolean
+    sessionId?: string
     images: readonly PendingNativeChatImage[]
     files: readonly PendingNativeChatFile[]
     skills: readonly AgentJournalSkillRef[]

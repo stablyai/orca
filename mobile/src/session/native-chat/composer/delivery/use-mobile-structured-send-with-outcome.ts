@@ -126,9 +126,9 @@ export function useMobileStructuredSendWithOutcome(args: {
       }
       const explicitTarget = intent?.targetSelection ?? intent?.queued?.targetSelection
       if (
-        !switchCapable &&
         explicitTarget &&
-        structuredAgentSessionSendSwitchesAgent(explicitTarget.agent, agent ?? undefined)
+        explicitTarget.agent !== agent &&
+        (!switchCapable || !agent || intent?.goal)
       ) {
         onSendError(
           translate(

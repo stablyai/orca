@@ -14,11 +14,9 @@ import {
   unconfirmedSendMessage,
   unconfirmedSendRestoredMessage
 } from './use-mobile-native-chat-unconfirmed-sends'
-import { createUnconfirmedSendDeadlines } from './unconfirmed-send-deadlines'
 import { returnMobileNativeChatInFlightSend } from '../drafts/mobile-native-chat-draft-store'
 import {
   claimMobileNativeChatInFlightSends,
-  mobileNativeChatInFlightSendIds,
   readMobileNativeChatInFlightSend,
   releaseMobileNativeChatInFlightSends,
   settleMobileNativeChatInFlightSend,
@@ -47,6 +45,7 @@ export type MobileStructuredSends = {
 
 export function useMobileStructuredSends(args: {
   sessionKey: string
+  draftKey?: string | null
   sessionId?: string | null
   connected?: boolean
   cursor?: AgentJournalCursor | null
@@ -57,7 +56,7 @@ export function useMobileStructuredSends(args: {
   confirmRecorded?: ((clientMessageId: string) => Promise<boolean> | null) | null
 }): MobileStructuredSends {
   const { confirmRecorded = null, connected = true, cursor, onSendError } = args
-  const { queuedMessages, sessionId = null, sessionKey, submissions } = args
+  const { queuedMessages, sessionId = null, sessionKey, submissions, draftKey = null } = args
   const [sendsBySession, setSendsBySession] = useState<
     Record<string, readonly MobileStructuredSend[]>
   >({})
@@ -69,16 +68,8 @@ export function useMobileStructuredSends(args: {
   useLayoutEffect(() => {
     sendsBySessionRef.current = sendsBySession
   }, [sendsBySession])
-  // Held sends by journal id; their deadlines pause while the host is out.
-  const [holds] = useState(createUnconfirmedSendDeadlines<string>)
-  // Expired holds whose host lookup is out: a row arriving meanwhile still settles them.
-  const [asking] = useState(() => new Set<string>())
-  // Every held or still-asked send, so the chat's other controls can wait on it.
-  const { hold, settle, resolve, noteEchoes, replied, hasChat, unconfirmed } =
-    useMobileUnresolvedSends(sessionKey, holds)
-  useLayoutEffect(() => {
-    holds.setConnected(connected)
-  }, [connected, holds])
+  const { hold, settle, resolve, noteEchoes, replied, hasChat, unconfirmed, heldIds, inFlightIds } =
+    useMobileUnresolvedSends(sessionKey, draftKey, sessionId, connected)
   const savedInFlightVersion = useMobileNativeChatSavedInFlightVersion()
 
   // Capture chat ownership before asynchronous replies can cross a tab switch.
@@ -184,9 +175,7 @@ export function useMobileStructuredSends(args: {
         handBack()
         return
       }
-      asking.add(clientMessageId)
       void asked.then((onHost) => {
-        asking.delete(clientMessageId)
         resolve([clientMessageId])
         if (onHost) {
           for (const id of inFlightIds()) {
@@ -199,7 +188,7 @@ export function useMobileStructuredSends(args: {
         }
       })
     },
-    [asking, forget, resolve]
+    [forget, resolve]
   )
 
   const isHeld = useCallback(
@@ -213,16 +202,14 @@ export function useMobileStructuredSends(args: {
     (clientMessageId: string, onUnconfirmed: () => void) => {
       if (!mountedRef.current) {
         // The saved copy waits for the chat's next open instead.
-        releaseMobileNativeChatInFlightSends(
-          mobileNativeChatInFlightSendIds(new Set([clientMessageId]))
-        )
+        releaseMobileNativeChatInFlightSends(inFlightIds(new Set([clientMessageId])))
         return
       }
       hold(clientMessageId, () =>
         handBackUnlessRecorded(
           confirmRecorded,
           clientMessageId,
-          () => mobileNativeChatInFlightSendIds(new Set([clientMessageId])),
+          () => inFlightIds(new Set([clientMessageId])),
           () => {
             // The host's record can arrive before the lost reply settles, so read what is still unrecorded now.
             if (isHeld(clientMessageId)) {
@@ -233,7 +220,7 @@ export function useMobileStructuredSends(args: {
         )
       )
     },
-    [confirmRecorded, forget, handBackUnlessRecorded, hold, isHeld]
+    [confirmRecorded, forget, handBackUnlessRecorded, hold, isHeld, inFlightIds]
   )
 
   // Sends saved before the page last closed wait like live ones once their chat opens.
@@ -242,21 +229,22 @@ export function useMobileStructuredSends(args: {
       return
     }
     for (const send of claimMobileNativeChatInFlightSends(
-      (_scope, saved) => saved.kind === 'structured' && saved.sessionId === sessionId
+      (scope, saved) =>
+        scope === draftKey && saved.kind === 'structured' && saved.sessionId === sessionId
     )) {
       const clientMessageId = send.clientMessageId ?? send.id
       if (recorded([clientMessageId]).has(clientMessageId)) {
-        settleMobileNativeChatInFlightSend(send.id, 'sent')
+        settleMobileNativeChatInFlightSend(send.key, 'sent')
         continue
       }
       hold(clientMessageId, () =>
         handBackUnlessRecorded(
           confirmRecorded,
           clientMessageId,
-          () => [send.id],
+          () => [send.key],
           () => {
-            if (readMobileNativeChatInFlightSend(send.id)) {
-              returnMobileNativeChatInFlightSend(send.id)
+            if (readMobileNativeChatInFlightSend(send.key)) {
+              returnMobileNativeChatInFlightSend(send.key)
               onSendError(
                 send.command ? unconfirmedSendMessage() : unconfirmedSendRestoredMessage()
               )
@@ -272,12 +260,13 @@ export function useMobileStructuredSends(args: {
     onSendError,
     recorded,
     savedInFlightVersion,
+    draftKey,
     sessionId
   ])
 
   const sends = sendsBySession[sessionKey] ?? NO_SENDS
   useEffect(() => {
-    const held = [...holds.keys(), ...asking]
+    const held = heldIds()
     if (sends.length === 0 && held.length === 0) {
       return
     }
@@ -293,22 +282,18 @@ export function useMobileStructuredSends(args: {
     // Before settling: a send already held when its row came is not an early echo.
     noteEchoes(sends, settled)
     settle(settled)
-    for (const id of mobileNativeChatInFlightSendIds(settled)) {
+    for (const id of inFlightIds(settled)) {
       settleMobileNativeChatInFlightSend(id, 'sent')
     }
     forget(settled)
-  }, [asking, cursor, forget, holds, noteEchoes, recorded, sends, settle])
+  }, [heldIds, inFlightIds, cursor, forget, noteEchoes, recorded, sends, settle])
 
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
-      const held = holds.keys()
-      holds.clear()
-      // A send still unconfirmed stays saved; the chat's next open waits on it again.
-      releaseMobileNativeChatInFlightSends(mobileNativeChatInFlightSendIds(new Set(held)))
     }
-  }, [holds])
+  }, [])
 
   return {
     optimistic: sends,

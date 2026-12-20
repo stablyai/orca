@@ -96,7 +96,7 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
   if (!store?.available()) {
     return legacyBackend(legacyKey)
   }
-  const row = deviceStoreDraftBackend(store, workspace.row.key)
+  const row = deviceStoreDraftBackend(store, durableDraftRowKey('chat', workspace.worktreeId, ''))
   return {
     read: async () => {
       const [stored, legacy] = await Promise.all([
@@ -133,7 +133,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       worktreeId,
       retainedTabs: null,
       closedTabs: new Set(),
-      row: durableDraftRow(durableDraftRowKey('chat', worktreeId, ''), {
+      row: durableDraftRow(legacyKey, {
         backend: () => deviceStoreBackend(created, legacyKey),
         snapshot: () => snapshot(created),
         restore: (value) => restore(created, value)

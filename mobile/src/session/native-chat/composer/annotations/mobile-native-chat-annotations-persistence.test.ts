@@ -578,111 +578,100 @@ describe('isolated versioned annotation persistence (legacy & device store)', ()
   })
 })
 
-describe('targetSelection in-flight return with annotations (zero duplication)', () => {
-  it('restores pure-annotation targetSelection send to the tray without queueing duplicate Markdown', async () => {
-    const scope = 'host\0wt\0tab-target-pure'
-    const mods = await bootFreshSessionModules()
-    const note = addNote(mods, scope, 'selected passage', 'initial review note')
-    const composed = mods.annotations.composeAnnotatedMessageText('', [note])
-    const sendId = beginAnnotatedInFlightSend(mods, scope, composed, {
-      targetSelection: { agent: 'codex', options: { model: 'gpt-6.3-astra' } },
-      annotations: { items: [note], composerText: '' }
-    })
-    // Consume annotations as if send left the tray before returning.
-    mods.draftAnnotations.consumeMobileNativeChatDraftAnnotations(scope, [note])
-    expect(readNotes(mods, scope)).toHaveLength(0)
-
-    mods.draftStore.returnMobileNativeChatInFlightSend(sendId)
-
-    // Pure-annotation send restores to the tray (editable/deletable) and adds zero duplicate cards to offline queue.
-    expect(mods.offlineSends.readMobileNativeChatOfflineSends(scope)).toHaveLength(0)
-    expect(readNotes(mods, scope)).toEqual([note])
-
-    // Editing and deleting in tray works normally, and resending produces exactly one message.
-    mods.draftAnnotations.updateMobileNativeChatDraftAnnotationItem(
-      scope,
-      note.id,
-      'edited note',
-      200
-    )
-    expect(readNotes(mods, scope)[0]?.comment).toBe('edited note')
-    mods.draftAnnotations.removeMobileNativeChatDraftAnnotationItem(scope, note.id)
-    expect(readNotes(mods, scope)).toHaveLength(0)
-  })
-
-  it('restores text+annotation targetSelection send to tray and queues only raw composerText without annotation Markdown', async () => {
-    const scope = 'host\0wt\0tab-target-mixed'
-    const mods = await bootFreshSessionModules()
-    const note = addNote(mods, scope, 'migration step', 'confirm rollback path')
-    const composerText = 'Please address this before merging:'
-    const composed = mods.annotations.composeAnnotatedMessageText(composerText, [note])
-    const sendId = beginAnnotatedInFlightSend(mods, scope, composed, {
-      targetSelection: { agent: 'codex' },
-      annotations: { items: [note], composerText }
-    })
-    mods.draftAnnotations.consumeMobileNativeChatDraftAnnotations(scope, [note])
-
-    mods.draftStore.returnMobileNativeChatInFlightSend(sendId)
-
-    // Tray gets the annotation back for editing/deleting.
-    const tray = mods.draftInputs.readMobileNativeChatDraftInputs(scope).annotations
-    expect(tray).toEqual([note])
-
-    // Offline queue gets ONLY the raw composer prose with targetSelection — never the annotation Markdown.
-    const queued = mods.offlineSends.readMobileNativeChatOfflineSends(scope)
-    expect(queued).toHaveLength(1)
-    expect(queued[0]?.text).toBe(composerText)
-    expect(queued[0]?.text).not.toContain('> migration step')
-    expect(queued[0]?.targetSelection).toEqual({ agent: 'codex' })
-    expect(queued[0]?.paused).toBe('failed')
-
-    // User edits the annotation in the tray, resumes the offline queue, and sends the tray annotation:
-    // the prose card sends once without annotation Markdown, and the edited annotation sends once.
-    mods.draftAnnotations.updateMobileNativeChatDraftAnnotationItem(
-      scope,
-      note.id,
-      'confirm rollback and add dry-run',
-      200
-    )
-    const offlineHook = await import('../delivery/use-mobile-native-chat-offline-sends')
-    const delivered: Array<{ text: string; target?: string }> = []
-    let queueHandle: ReturnType<typeof offlineHook.useMobileNativeChatOfflineQueue> | null = null
-
-    function QueueHarness() {
-      queueHandle = offlineHook.useMobileNativeChatOfflineQueue({
-        scope,
-        inputLockReason: null,
-        held: false,
-        send: async (text, intent) => {
-          delivered.push({ text, target: intent?.targetSelection?.agent })
-          return true
-        }
-      })
-      return null
+describe('targeted annotation recovery', () => {
+  it('isolates equal send ids through hydration, return and settlement', async () => {
+    const m = await bootFreshSessionModules()
+    const scope = 'host\0a\0tab'
+    const ids = [scope, 'host\0b\0tab', 'other\0a\0tab', 'host\0a\0other', scope]
+    for (const [i, owner] of ids.entries()) {
+      const sessionId = i === 4 ? 'another' : 'same'
+      const send = {
+        id: 'shared',
+        kind: 'structured' as const,
+        sessionId,
+        clientMessageId: 'client',
+        text: 'body',
+        normalizedText: 'body',
+        skills: [],
+        files: [],
+        images: [],
+        baselineTailMessageId: null
+      }
+      m.inFlight.registerSavedMobileNativeChatInFlightSends(owner, [send])
+      if (i > 0) {
+        m.inFlightAnnotations.hydrateSavedMobileNativeChatInFlightAnnotations(owner, [
+          {
+            ...send,
+            composerText: 'B',
+            annotations: [
+              { id: 'note' + i, quote: 'B', comment: 'private', createdAt: 1, updatedAt: 1 }
+            ]
+          }
+        ])
+      }
     }
-
-    let renderer: ReactTestRenderer | null = null
-    await act(async () => {
-      renderer = create(createElement(QueueHarness))
-    })
-    await act(async () => {
-      await queueHandle!.resume()
-    })
-    const editedNotes = mods.draftInputs.readMobileNativeChatDraftInputs(scope).annotations
-    const trayPayload = mods.annotations.composeAnnotatedMessageText('', editedNotes)
-    await act(async () => {
-      await queueHandle!.send(trayPayload, {
-        annotations: { items: editedNotes, composerText: '' }
-      })
-    })
-    act(() => renderer?.unmount())
-
-    expect(delivered).toEqual([
-      { text: composerText, target: 'codex' },
-      { text: '> migration step\n\nconfirm rollback and add dry-run', target: undefined }
-    ])
-    expect(delivered.filter((entry) => entry.text.includes('> migration step'))).toHaveLength(1)
+    const keys = m.inFlight.mobileNativeChatInFlightSendIds(scope, 'same', new Set(['client']))
+    expect(keys).toHaveLength(1)
+    m.draftStore.returnMobileNativeChatInFlightSend(keys[0])
+    expect(m.draftStore.readMobileNativeChatDraftText(scope)).toBe('body')
+    expect(readNotes(m, scope)).toEqual([])
+    expect(
+      [...m.inFlightAnnotations.readMobileNativeChatInFlightAnnotationsByScope().values()].flat()
+    ).toHaveLength(4)
+    const [other] = m.inFlight.mobileNativeChatInFlightSendIds(
+      scope,
+      'another',
+      new Set(['client'])
+    )
+    m.inFlight.settleMobileNativeChatInFlightSend(other, 'sent')
+    expect(
+      [...m.inFlightAnnotations.readMobileNativeChatInFlightAnnotationsByScope().values()]
+        .flat()
+        .map((x) => x.annotations[0].id)
+    ).toEqual(['note1', 'note2', 'note3'])
+    expect([...m.inFlight.readMobileNativeChatInFlightSendsByScope().keys()]).toEqual(
+      ids.slice(1, 4)
+    )
   })
+
+  it.each(['', 'Keep the introduction'])(
+    'keeps a single paused message on its original target with prose %j',
+    async (composerText) => {
+      const { store } = createInMemoryDeviceStore()
+      const scope = 'h\0w\0tab'
+      const first = await bootAndLoad(store, 'h', 'w')
+      const note = addNote(first, scope, 'migration step', 'confirm rollback path')
+      const composed = first.annotations.composeAnnotatedMessageText(composerText, [note])
+      const targetSelection = {
+        agent: 'codex',
+        options: { model: 'synthetic' },
+        permissionMode: 'accept-edits'
+      }
+      const key = beginAnnotatedInFlightSend(first, scope, composed, {
+        targetSelection,
+        annotations: { items: [note], composerText }
+      })
+      first.draftAnnotations.consumeMobileNativeChatDraftAnnotations(scope, [note])
+      await first.draftPersistence.flushMobileNativeChatDraftSave(scope)
+      const restored = await bootAndLoad(store, 'h', 'w')
+      restored.draftStore.setMobileNativeChatDraftText(scope, 'new draft')
+      const newer = addNote(restored, scope, 'different quote', 'later')
+      restored.draftStore.returnMobileNativeChatInFlightSend(key)
+      restored.draftStore.returnMobileNativeChatInFlightSend(key)
+      expect(readNotes(restored, scope)).toEqual([newer])
+      expect(restored.draftStore.readMobileNativeChatDraftText(scope)).toBe('new draft')
+      expect(restored.offlineSends.readMobileNativeChatOfflineSends(scope)).toMatchObject([
+        { text: composed, targetSelection, paused: 'failed', omitFromHistory: true }
+      ])
+      await restored.draftPersistence.flushMobileNativeChatDraftSave(scope)
+      const restarted = await bootAndLoad(store, 'h', 'w')
+      expect(restarted.offlineSends.readMobileNativeChatOfflineSends(scope)).toMatchObject([
+        { text: composed, targetSelection, paused: 'closed', omitFromHistory: true }
+      ])
+      expect(readNotes(restarted, scope)).toEqual([newer])
+      expect(restarted.draftStore.readMobileNativeChatDraftText(scope)).toBe('new draft')
+    }
+  )
 })
 
 describe('deleted annotation tombstones during send', () => {
@@ -800,26 +789,15 @@ describe('deleted annotation tombstones during send', () => {
 
     // Cold boot: register main in-flight send and settle it BEFORE late hydration arrives.
     const second = await bootFreshSessionModules(store)
-    second.inFlight.registerSavedMobileNativeChatInFlightSends(scope, [
-      {
-        id: sendId,
-        kind: 'structured',
-        text,
-        skills: [],
-        images: [],
-        files: [],
-        sessionId: null,
-        normalizedText: text,
-        baselineTailMessageId: null
-      }
-    ])
+    const saved = first.inFlight.readMobileNativeChatInFlightSend(sendId)!.send
+    second.inFlight.registerSavedMobileNativeChatInFlightSends(scope, [saved])
     second.inFlight.settleMobileNativeChatInFlightSend(sendId, 'sent')
 
     // Late hydration arrives with the settled send's metadata: it must be ignored and pruned from storage.
     await second.annotationsPersistence.loadMobileNativeChatAnnotations(hostId, worktreeId)
     await second.annotationsPersistence.flushMobileNativeChatAnnotationsSave(scope)
 
-    expect(second.inFlightAnnotations.readInFlightSendAnnotations(sendId)).toBeNull()
+    expect(second.inFlightAnnotations.readInFlightSendAnnotations(scope, saved)).toBeNull()
     expect(second.inFlightAnnotations.readMobileNativeChatInFlightAnnotationsByScope().size).toBe(0)
     expect(tables.draft.has(deviceKey)).toBe(false)
   })

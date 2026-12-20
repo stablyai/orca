@@ -1,3 +1,4 @@
+import { inFlightKey } from './mobile-native-chat-send-key'
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -38,7 +39,7 @@ function queuedSend(text: string) {
 // A structured send that was on its way when Orca closed; its answer never came.
 const MID_SEND = {
   id: 'mid-send',
-  kind: 'structured',
+  kind: 'structured' as const,
   text: 'mid-send',
   normalizedText: 'mid-send',
   skills: [],
@@ -131,7 +132,7 @@ describe('restoring the offline queue after a restart', () => {
     await act(async () => {
       await loading
     })
-    act(() => returnMobileNativeChatInFlightSend(MID_SEND.id))
+    act(() => returnMobileNativeChatInFlightSend(inFlightKey('host\0in-flight\0tab', MID_SEND)))
 
     expect(queued('in-flight')).toEqual([
       ['mid-send', 'failed'],
