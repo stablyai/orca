@@ -204,4 +204,25 @@ describe('useGitHubWorkItemDetails WSL wake (E9)', () => {
     await act(async () => rereads.invalidate())
     expect(wakes()).toEqual([true, false])
   })
+
+  it('does not keep an open that started no read armed for a later re-read', async () => {
+    loadDetails.mockReturnValue(new Promise(() => {}))
+    await mount()
+    const key = commits[0]!.detailsCacheKey!
+    act(() => root.unmount())
+    root = createRoot(container)
+    loadDetails.mockClear()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(1_000_000)
+    touchWorkItemDetailsCache(key, {
+      details: details('Fresh description'),
+      fetchedAt: 1_000_000,
+      pending: undefined
+    })
+    await mount(true)
+    expect(loadDetails).not.toHaveBeenCalled()
+    await act(async () => rereads.invalidate())
+    vi.useRealTimers()
+    expect(wakes()).toEqual([false])
+  })
 })

@@ -35,20 +35,25 @@ export function useWorkItemDetailsReread(args: {
 
   const openedKey = useRef<string | null>(null)
   const wakeNext = useRef(false)
-  // Claimed when a read starts, so Retry or an opened item's first read wakes once; re-reads stay passive.
-  const claimWake = useCallback(
+  // Claimed when the key is first seen: only the read this open starts may wake, never a later re-read.
+  const claimOpenWake = useCallback(
     (key: string): boolean => {
-      const wake = wakeNext.current || (wakeOnOpen && openedKey.current !== key)
+      const opened = wakeOnOpen && openedKey.current !== key
       openedKey.current = key
-      wakeNext.current = false
-      return wake
+      return opened
     },
     [wakeOnOpen]
   )
+  // Claimed when a read starts, so a Retry joined to a read in flight wakes the next one.
+  const claimRetryWake = useCallback((): boolean => {
+    const wake = wakeNext.current
+    wakeNext.current = false
+    return wake
+  }, [])
   const retryStartingWsl = useCallback((): void => {
     wakeNext.current = true
     invalidateCurrentDetailsCache()
   }, [invalidateCurrentDetailsCache])
 
-  return { invalidateCurrentDetailsCache, claimWake, retryStartingWsl }
+  return { invalidateCurrentDetailsCache, claimOpenWake, claimRetryWake, retryStartingWsl }
 }

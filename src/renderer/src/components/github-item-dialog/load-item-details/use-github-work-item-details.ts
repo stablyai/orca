@@ -151,13 +151,14 @@ export function useGitHubWorkItemDetails({
     (!cachedEntry || !!cachedEntry.rereadOwed)
   const detailsPending = !details && !error && (loading || detailsReadOwed)
 
-  const { invalidateCurrentDetailsCache, claimWake, retryStartingWsl } = useWorkItemDetailsReread({
-    workItem,
-    repoPath,
-    effectiveRepoId,
-    detailsCacheKey,
-    wakeOnOpen
-  })
+  const { invalidateCurrentDetailsCache, claimOpenWake, claimRetryWake, retryStartingWsl } =
+    useWorkItemDetailsReread({
+      workItem,
+      repoPath,
+      effectiveRepoId,
+      detailsCacheKey,
+      wakeOnOpen
+    })
 
   // Invalidation keeps shown details without changing fetch dependencies; a tick starts the one owed read.
   const [refetchTick, setRefetchTick] = useState(0)
@@ -178,6 +179,7 @@ export function useGitHubWorkItemDetails({
     if (invalidOpenedItem) {
       return
     }
+    const openWake = claimOpenWake(detailsCacheKey)
     ensureWorkItemDetailsFetch(
       detailsCacheKey,
       () =>
@@ -190,7 +192,7 @@ export function useGitHubWorkItemDetails({
             target: operationTarget,
             expectedGhAccount,
             item: workItem,
-            wakeWslDistro: claimWake(detailsCacheKey)
+            wakeWslDistro: claimRetryWake() || openWake
           },
           cache,
           binding
@@ -212,7 +214,8 @@ export function useGitHubWorkItemDetails({
     refetchTick,
     binding,
     cache,
-    claimWake
+    claimOpenWake,
+    claimRetryWake
   ])
 
   const addressedWorkItem = useMemo(
