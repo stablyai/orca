@@ -143,7 +143,8 @@ function withoutReviewer(
       : { ...note, aiReview: withAlso(tag, also) }
   }
   const [next, ...rest] = also
-  return next ? promote(note, next, rest) : null
+  // A new id: a person's edit of the note as it was must not land on another finding's text.
+  return next ? { ...promote(note, next, rest), id: `${note.id}:${next.reviewerId}` } : null
 }
 
 function alsoEntry(note: ReviewNote): AiReviewAlsoFlagged {

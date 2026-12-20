@@ -109,4 +109,19 @@ describe('user edits to a finding', () => {
     expect(written.body).toBe('my words')
     expect(written.aiReview?.also?.map((entry) => entry.reviewerId)).toEqual(['codex'])
   })
+
+  it('stay on the finding the user opened when a rerun hands that note to another reviewer', () => {
+    const [shared] = applyReviewerFindings(
+      [note('claude')],
+      'codex',
+      [note('codex')],
+      'uncommitted'
+    )
+    const handedOver = applyReviewerFindings([shared], 'claude', [], 'uncommitted')
+    const edited = { ...shared, body: 'my words', updatedAt: 2 }
+    const written = mergeDiffCommentMutation([shared], handedOver, [edited])
+    const mine = written.find((entry) => entry.body === 'my words')
+    expect(mine?.aiReview?.reviewerId).toBe('claude')
+    expect(written.some((entry) => entry.body === 'codex body')).toBe(true)
+  })
 })

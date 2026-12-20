@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Plus, Trash } from 'lucide-react'
 import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -27,6 +27,20 @@ type Props = {
 
 type AiReviewSettingsValue = NonNullable<GlobalSettings['aiReview']>
 
+// Module scope, so a remounted section still waits for the saves an earlier mount queued.
+let saveQueue: Promise<unknown> = Promise.resolve()
+// A save another settings write overtakes is persisted but never published to the store, so the
+// next save starts from what the host acknowledged, unless the store has moved on since.
+let acknowledged: {
+  value: AiReviewSettingsValue
+  stored: AiReviewSettingsValue | undefined
+} | null = null
+
+function latestAiReviewSettings(): AiReviewSettingsValue {
+  const stored = useAppStore.getState().settings?.aiReview
+  return acknowledged && stored === acknowledged.stored ? acknowledged.value : (stored ?? {})
+}
+
 function reviewerId(label: string, taken: readonly AiReviewCustomReviewer[]): string {
   const base =
     label
@@ -49,17 +63,22 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
   // Saves run one at a time, each built from the settings the previous one left, so quick edits
   // never undo each other. Every save carries the prompt as typed; a failed one is reported and
   // the typed values stay for a retry.
-  const queue = useRef<Promise<unknown>>(Promise.resolve())
   const write = (
     change: (latest: AiReviewSettingsValue) => Partial<AiReviewSettingsValue>
   ): Promise<boolean> => {
     const promptTemplate = template.trim() ? template : undefined
-    const run = queue.current
+    const run = saveQueue
       .then(() => {
-        const latest = useAppStore.getState().settings?.aiReview ?? {}
-        return appStoreActions.updateSettingsOrThrow({
-          aiReview: { ...latest, promptTemplate, ...change(latest) }
-        })
+        const latest = latestAiReviewSettings()
+        return appStoreActions.updateSettingsOrThrow(
+          { aiReview: { ...latest, promptTemplate, ...change(latest) } },
+          (saved) => {
+            acknowledged = {
+              value: saved.aiReview ?? {},
+              stored: useAppStore.getState().settings?.aiReview
+            }
+          }
+        )
       })
       .then(
         () => true,
@@ -68,7 +87,7 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
           return false
         }
       )
-    queue.current = run
+    saveQueue = run
     return run
   }
 

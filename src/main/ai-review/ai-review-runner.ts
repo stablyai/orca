@@ -83,10 +83,12 @@ async function writeReviewerFindings(
     })
   )
   let saved: number | null = null
-  await enqueueNoteWrite(ctx.target.worktreeId, async () => {
-    // A run canceled while this write waited must not replace the reviewer's earlier findings.
+  const canceled = new Error('Review canceled.')
+  // Checked before reading the list and again right before the store write, since resolving the
+  // write's target can await a scan during which the run is canceled or the checkout replaced.
+  const assertStillWritable = (): void => {
     if (ctx.isCanceled()) {
-      return
+      throw canceled
     }
     // A checkout made again at the same path is another workspace; this run reviewed the old one.
     // Without an id at the start there is nothing to compare: the first metadata write assigns one.
@@ -96,10 +98,21 @@ async function writeReviewerFindings(
     ) {
       throw new Error('The workspace was replaced while the review ran.')
     }
-    const base: DiffComment[] = ctx.host.readNotes(ctx.target.worktreeId) ?? []
-    const kind = snapshot ? 'snapshot' : diff.scope === 'branch' ? 'branch' : 'uncommitted'
-    const next = applyReviewerFindings(base, reviewerId, notes, kind)
-    await ctx.host.writeNotes(ctx.target.selector, next, base)
+  }
+  await enqueueNoteWrite(ctx.target.worktreeId, async () => {
+    try {
+      assertStillWritable()
+      const base: DiffComment[] = ctx.host.readNotes(ctx.target.worktreeId) ?? []
+      const kind = snapshot ? 'snapshot' : diff.scope === 'branch' ? 'branch' : 'uncommitted'
+      const next = applyReviewerFindings(base, reviewerId, notes, kind)
+      await ctx.host.writeNotes(ctx.target.selector, next, base, assertStillWritable)
+    } catch (error) {
+      // A canceled run must not replace the reviewer's earlier findings; it reports as canceled.
+      if (error === canceled) {
+        return
+      }
+      throw error
+    }
     // A concurrent edit can drop a finding that joined another note; count what the list now holds.
     const filter = { runId: ctx.runId, reviewerId }
     saved = (ctx.host.readNotes(ctx.target.worktreeId) ?? []).filter(

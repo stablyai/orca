@@ -27,7 +27,13 @@ export type AiReviewHost = {
   resolveTarget(selector: string): Promise<AiReviewTarget>
   readNotes(worktreeId: string): DiffComment[] | undefined
   readInstanceId(worktreeId: string): string | undefined
-  /** Writes the reviewer's result; `base` is the list it was computed from, so concurrent edits merge. */
-  writeNotes(selector: string, next: DiffComment[], base: DiffComment[]): Promise<unknown>
+  /** Writes the reviewer's result; `base` is the list it was computed from, so concurrent edits merge.
+   *  `beforeCommit` runs right before the store write; a throw there skips the write. */
+  writeNotes(
+    selector: string,
+    next: DiffComment[],
+    base: DiffComment[],
+    beforeCommit: () => void
+  ): Promise<unknown>
   notify(title: string, body: string): void
 }
