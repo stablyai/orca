@@ -1,6 +1,7 @@
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
+import { withoutAgentModelCatalogConfiguredDefault } from './agent-model-catalog-inputs'
 
 export const AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS = 6 * 60 * 60_000
 
@@ -47,22 +48,35 @@ export function hydratePersistedAgentModelCatalogEntries(
   state.entries.clear()
   let invalidated = false
   for (const saved of loaded) {
-    const entry = state.failures.get(saved.fingerprint)?.unavailable
-      ? withAgentModelCatalogVerification(saved)
-      : saved
-    if (!inProcess.has(entry.fingerprint)) {
-      invalidated ||= entry !== saved
-      state.entries.set(entry.fingerprint, entry)
-      const observedStamp = state.inputStampFor(entry.fingerprint)
-      if (
-        !isPersistedAgentModelCatalogEntryFresh(entry, clock, state.persistenceTtlMs) ||
-        (observedStamp !== undefined && observedStamp !== entry.inputStamp)
-      ) {
-        state.dueEntries.add(entry.fingerprint)
-      }
-      if (entry.inputStamp !== undefined && observedStamp === undefined) {
-        hydratedStamps.push([entry.fingerprint, entry.inputStamp])
-      }
+    if (inProcess.has(saved.fingerprint)) {
+      continue
+    }
+    const observedStamp = state.inputStampFor(saved.fingerprint)
+    const stampChanged =
+      observedStamp !== undefined &&
+      observedStamp !== null &&
+      saved.inputStamp !== undefined &&
+      observedStamp !== saved.inputStamp
+    let entry =
+      stampChanged && saved.configured !== null
+        ? withoutAgentModelCatalogConfiguredDefault(saved)
+        : saved
+    if (
+      state.failures.get(saved.fingerprint)?.unavailable ||
+      (stampChanged && saved.configured !== null)
+    ) {
+      entry = withAgentModelCatalogVerification(entry)
+    }
+    invalidated ||= entry !== saved
+    state.entries.set(entry.fingerprint, entry)
+    if (
+      !isPersistedAgentModelCatalogEntryFresh(entry, clock, state.persistenceTtlMs) ||
+      (observedStamp !== undefined && observedStamp !== entry.inputStamp)
+    ) {
+      state.dueEntries.add(entry.fingerprint)
+    }
+    if (entry.inputStamp !== undefined && observedStamp === undefined) {
+      hydratedStamps.push([entry.fingerprint, entry.inputStamp])
     }
   }
   for (const [fingerprint, entry] of inProcess) {

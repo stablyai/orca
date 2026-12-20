@@ -95,8 +95,8 @@ export class AgentModelCatalogStore {
       listingWaiters: this.listingWaiters,
       agents: () => agentModelCatalogLaunchAgents(this.retirementRevisions, this.entries),
       retireAgent: (agent) => this.expireFailures(agent),
-      invalidateVerification: (fingerprint) =>
-        invalidateAgentModelCatalogVerification(this.lifetimeState(), fingerprint),
+      invalidateVerification: (fingerprint, forceSave) =>
+        invalidateAgentModelCatalogVerification(this.lifetimeState(), fingerprint, forceSave),
       cap: AGENT_MODEL_CATALOG_MAX_ENTRIES
     })
     this.efforts = createAgentModelEffortDiscovery({

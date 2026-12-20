@@ -1,0 +1,313 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import {
+  agentModelCatalogResultFromEntry,
+  type AgentModelCatalogSuccess
+} from './agent-model-catalog-entry'
+import { withoutAgentModelCatalogConfiguredDefault } from './agent-model-catalog-inputs'
+import { createAgentModelCatalogFilePersistence } from './agent-model-catalog-persistence'
+import { AgentModelCatalogStore } from './agent-model-catalog-store'
+
+const models = (ids: readonly string[]): AgentModelCatalogSuccess['models'] =>
+  ids.map((id) => ({
+    id,
+    label: id,
+    isDefault: false,
+    efforts: [
+      { value: 'low', label: 'Low' },
+      { value: 'high', label: 'High' }
+    ]
+  }))
+
+function createTempStateDir(): Promise<string> {
+  return mkdtemp(join(tmpdir(), 'orca-catalog-configured-')).then((dir) => {
+    onTestFinished(() => rm(dir, { recursive: true, force: true }))
+    return dir
+  })
+}
+
+// Registered after its directory, so it closes first: Windows cannot remove an open database.
+function openTestPersistence(dir: string) {
+  const persistence = createAgentModelCatalogFilePersistence(dir)
+  onTestFinished(() => persistence.close())
+  return persistence
+}
+
+it('keeps a chat-learned configured default across unchanged-stamp re-probes', async () => {
+  const dir = await createTempStateDir()
+  const store = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  await store.attachPersistence(openTestPersistence(dir))
+  const fp = 'opencode-account'
+
+  store.observeInputs(fp, 'config-v1')
+  store.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  const live = store.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  store.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
+
+  store.observeInputs(fp, 'config-v1')
+  store.relistScope(fp)
+  store.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+
+  const entry = store.get(fp)
+  expect(entry?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+  expect(entry?.models.find((m) => m.id === 'b')?.isDefault).toBe(true)
+  expect(agentModelCatalogResultFromEntry(entry!, true, false).listingNamesConfiguredModel).toBe(
+    true
+  )
+})
+
+it('clears a stale chat-learned default on observeInputs change and does not re-certify it on rediscovery', async () => {
+  const dir = await createTempStateDir()
+  let now = 1_000_000
+  const store = new AgentModelCatalogStore({ now: () => now })
+  await store.attachPersistence(openTestPersistence(dir))
+  const fp = 'opencode-account'
+
+  store.observeInputs(fp, 'config-v1')
+  store.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  const live = store.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  store.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
+  await store.flushPersistence()
+
+  const before = store.get(fp)!
+  expect(before.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+  expect(before.models.find((m) => m.id === 'b')?.isDefault).toBe(true)
+  expect(before.models.find((m) => m.id === 'b')?.declaredDefaultEffort).toBe('high')
+  expect(agentModelCatalogResultFromEntry(before, true, false).listingNamesConfiguredModel).toBe(
+    true
+  )
+
+  store.observeInputs(fp, 'config-v2')
+  const cleared = store.get(fp)!
+  expect(cleared.configured).toBeNull()
+  expect(cleared.inputStamp).toBeUndefined()
+  expect(cleared.verifiedAt).toBeUndefined()
+  expect(cleared.models.find((m) => m.id === 'b')?.isDefault).toBe(false)
+  expect(cleared.models.find((m) => m.id === 'b')?.defaultEffort).toBeUndefined()
+  expect(cleared.models.find((m) => m.id === 'b')?.declaredDefaultEffort).toBeUndefined()
+  expect(agentModelCatalogResultFromEntry(cleared, true, false).listingNamesConfiguredModel).toBe(
+    false
+  )
+  expect(store.shouldRefresh(fp)).toBe(true)
+
+  await store.flushPersistence()
+  const persistedAfterChange = await openTestPersistence(dir).load()
+  expect(persistedAfterChange.find((row) => row.fingerprint === fp)?.configured).toBeNull()
+
+  now += 1_000
+  store.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  await store.flushPersistence()
+
+  const rediscovered = store.get(fp)!
+  expect(rediscovered.configured).toBeNull()
+  expect(rediscovered.inputStamp).toBe('config-v2')
+  expect(rediscovered.models.find((m) => m.id === 'b')?.isDefault).toBe(false)
+  expect(
+    agentModelCatalogResultFromEntry(rediscovered, true, false).listingNamesConfiguredModel
+  ).toBe(false)
+
+  const reloaded = new AgentModelCatalogStore({ now: () => now + 1_000 })
+  await reloaded.attachPersistence(openTestPersistence(dir))
+  expect(reloaded.get(fp)?.configured).toBeNull()
+  expect(reloaded.get(fp)?.inputStamp).toBe('config-v2')
+})
+
+it('clears a stale persisted default during restart hydration when inputStamp already changed and saves', async () => {
+  const dir = await createTempStateDir()
+  const fp = 'opencode-account'
+
+  const first = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  await first.attachPersistence(openTestPersistence(dir))
+  first.observeInputs(fp, 'config-v1')
+  first.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  const live = first.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  first.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
+  await first.flushPersistence()
+
+  const second = new AgentModelCatalogStore({ now: () => 1_001_000 })
+  const basePersistence = openTestPersistence(dir)
+  const save = vi.fn(basePersistence.save)
+  second.observeInputs(fp, 'config-v2')
+  await second.attachPersistence({
+    load: basePersistence.load,
+    save,
+    flush: basePersistence.flush
+  })
+
+  const hydrated = second.get(fp)!
+  expect(hydrated.configured).toBeNull()
+  expect(hydrated.inputStamp).toBeUndefined()
+  expect(hydrated.models.find((m) => m.id === 'b')?.isDefault).toBe(false)
+  expect(agentModelCatalogResultFromEntry(hydrated, true, false).listingNamesConfiguredModel).toBe(
+    false
+  )
+  expect(second.shouldRefresh(fp)).toBe(true)
+  expect(save).toHaveBeenCalledTimes(1)
+
+  await second.flushPersistence()
+  const reloaded = await openTestPersistence(dir).load()
+  expect(reloaded.find((row) => row.fingerprint === fp)?.configured).toBeNull()
+})
+
+it('preserves seen rows, unavailable state, and fastModeSupport when clearing a configured default', () => {
+  let now = 1_000_000
+  const store = new AgentModelCatalogStore({ now: () => now })
+  const fp = 'antigravity-account'
+
+  store.observeInputs(fp, 'config-v1')
+  store.recordSuccess(
+    fp,
+    'antigravity',
+    {
+      origin: 'live-session',
+      models: models(['a', 'b', 'seen-only']),
+      fastModeSupport: { supported: true }
+    },
+    'live'
+  )
+  now += 10
+  store.recordSuccess(
+    fp,
+    'antigravity',
+    {
+      origin: 'probe',
+      models: models(['a', 'b']),
+      unavailable: { reason: 'notSignedIn' }
+    },
+    'discovery'
+  )
+  store.recordConfiguredDefault(fp, { modelId: 'b' })
+
+  const before = store.get(fp)!
+  expect(before.configured?.modelId).toBe('b')
+  expect(before.seen?.models.map((m) => m.id)).toContain('seen-only')
+  expect(before.unavailable).toBe(true)
+  expect(before.fastModeSupport).toEqual({ supported: true })
+
+  const direct = withoutAgentModelCatalogConfiguredDefault(before)
+  expect(direct.configured).toBeNull()
+  expect(direct.models.map((m) => m.id)).toEqual(['a', 'b', 'seen-only'])
+  expect(direct.models.find((m) => m.id === 'b')?.isDefault).toBe(false)
+  expect(direct.seen).toEqual(before.seen)
+  expect(direct.unavailable).toBe(true)
+  expect(direct.fastModeSupport).toEqual({ supported: true })
+  expect(direct.inputStamp).toBe(before.inputStamp)
+  expect(direct.verifiedAt).toBe(before.verifiedAt)
+
+  store.observeInputs(fp, 'config-v2')
+  const after = store.get(fp)!
+  expect(after.configured).toBeNull()
+  expect(after.models.map((m) => m.id)).toEqual(['a', 'b', 'seen-only'])
+  expect(after.seen).toEqual(before.seen)
+  expect(after.unavailable).toBe(true)
+  expect(after.fastModeSupport).toEqual({ supported: true })
+})
+
+it('persists configured: null immediately when inputStamp changes on an unverified live-only entry', async () => {
+  const dir = await createTempStateDir()
+  const fp = 'opencode-live-only'
+
+  const store = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  await store.attachPersistence(openTestPersistence(dir))
+  store.observeInputs(fp, 'config-v1')
+  const live = store.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  store.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
+  await store.flushPersistence()
+
+  expect(store.get(fp)?.inputStamp).toBeUndefined()
+  expect(store.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+
+  store.observeInputs(fp, 'config-v2')
+  expect(store.get(fp)?.configured).toBeNull()
+  await store.flushPersistence()
+
+  const reloaded = new AgentModelCatalogStore({ now: () => 1_001_000 })
+  await reloaded.attachPersistence(openTestPersistence(dir))
+  expect(reloaded.get(fp)?.configured).toBeNull()
+})
+
+it('keeps a live-only chat-learned default across a failed snapshot followed by the first concrete stamp', () => {
+  const store = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  const fp = 'opencode-cold-recover'
+
+  const live = store.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  store.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
+
+  store.observeInputs(fp, undefined)
+  store.observeInputs(fp, 'config-v1')
+
+  const entry = store.get(fp)!
+  expect(entry.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+  expect(entry.models.find((m) => m.id === 'b')?.isDefault).toBe(true)
+})
+
+it('keeps a persisted configured default and verification across undefined snapshot and unchanged recover', async () => {
+  const dir = await createTempStateDir()
+  const fp = 'opencode-persisted-recover'
+
+  const first = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  await first.attachPersistence(openTestPersistence(dir))
+  first.observeInputs(fp, 'config-v1')
+  first.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  const live = first.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  first.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
+  await first.flushPersistence()
+
+  const second = new AgentModelCatalogStore({ now: () => 1_001_000 })
+  await second.attachPersistence(openTestPersistence(dir))
+  second.observeInputs(fp, undefined)
+  expect(second.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+  expect(second.get(fp)?.inputStamp).toBe('config-v1')
+  expect(second.get(fp)?.verifiedAt).toBe(1_000_000)
+
+  second.observeInputs(fp, 'config-v1')
+  expect(second.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+  expect(second.get(fp)?.inputStamp).toBe('config-v1')
+  expect(second.get(fp)?.verifiedAt).toBe(1_000_000)
+
+  const third = new AgentModelCatalogStore({ now: () => 1_002_000 })
+  third.observeInputs(fp, undefined)
+  await third.attachPersistence(openTestPersistence(dir))
+  expect(third.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+  expect(third.get(fp)?.inputStamp).toBe('config-v1')
+  expect(third.get(fp)?.verifiedAt).toBe(1_000_000)
+  expect(third.shouldRefresh(fp)).toBe(true)
+
+  third.observeInputs(fp, 'config-v1')
+  expect(third.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+
+  third.observeInputs(fp, 'config-v2')
+  expect(third.get(fp)?.configured).toBeNull()
+})
