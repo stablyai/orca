@@ -116,9 +116,16 @@ export async function streamFileRead(
       }
       const offset = params.offset + sent
       const chunk = await file.readChunk(offset, bytes)
+      const { size, mtime, ctime } = chunk
+      // A chunk without its file's version is checked by a stat before the stream ends.
+      const restat =
+        index % RESTAT_EVERY_FRAMES === 0 || (mtime === undefined && sent + bytes === length)
       if (
         chunk.bytesRead !== bytes ||
-        (index % RESTAT_EVERY_FRAMES === 0 && !sameMediaFileVersion(await file.stat(), version))
+        (size !== undefined &&
+          mtime !== undefined &&
+          !sameMediaFileVersion({ size, mtime, ctime }, version)) ||
+        (restat && !sameMediaFileVersion(await file.stat(), version))
       ) {
         throw new Error('The file changed on its host while it was being read.')
       }

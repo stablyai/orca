@@ -28,6 +28,9 @@ type FileRewrite = { link: string; image: string }
 /** Set on a link whose file is drawn under its paragraph, so no hover card repeats it. */
 export const NATIVE_CHAT_PREVIEWED_LINK_PROPERTY = 'dataNativeChatImagePreviewed'
 
+/** Set on an image this plugin adds under a paragraph, as opposed to one the reply wrote. */
+export const NATIVE_CHAT_LINKED_PREVIEW_PROPERTY = 'dataNativeChatLinkedPreview'
+
 /** A definition's destination, resolved once however many references share it. */
 type ResolvedDefinition = {
   title?: string | null
@@ -115,7 +118,12 @@ function linkedFilePreviews(
   return previews.length > 0
     ? {
         type: 'paragraph',
-        children: previews.map((url) => ({ type: 'image', url, alt: '' }))
+        children: previews.map((url) => ({
+          type: 'image',
+          url,
+          alt: '',
+          data: { hProperties: { [NATIVE_CHAT_LINKED_PREVIEW_PROPERTY]: '' } }
+        }))
       }
     : null
 }

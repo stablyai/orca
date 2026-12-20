@@ -4,14 +4,18 @@ import { AUDIO_WAVEFORM_MAX_BYTES } from '../../../../../../shared/native-chat/m
 const READ_BYTES = 4 * 1024 * 1024
 
 /** A player URL's bytes, or null past the waveform limit. Media grants allow no fetch, so they read over IPC. */
-export async function readNativeChatAudioBytes(src: string): Promise<ArrayBuffer | null> {
+export async function readNativeChatAudioBytes(
+  src: string,
+  signal: AbortSignal
+): Promise<ArrayBuffer | null> {
   if (!src.startsWith(`${MEDIA_PREVIEW_SCHEME}://`)) {
-    const blob = await (await fetch(src)).blob()
+    const blob = await (await fetch(src, { signal })).blob()
     return blob.size <= AUDIO_WAVEFORM_MAX_BYTES ? blob.arrayBuffer() : null
   }
   const pieces: Uint8Array<ArrayBuffer>[] = []
   let total = 0
   while (total <= AUDIO_WAVEFORM_MAX_BYTES) {
+    signal.throwIfAborted()
     const piece = await window.api.fs.readPreviewRange({
       url: src,
       offset: total,

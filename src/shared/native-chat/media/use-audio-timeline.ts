@@ -13,7 +13,7 @@ const waveformDecodes = new PrioritySemaphore(1)
  *  with `drawOnPlay`, it is not read until the first play. */
 export function useAudioTimeline(
   src: string | undefined,
-  readBytes: (src: string) => Promise<ArrayBuffer | null>,
+  readBytes: (src: string, signal: AbortSignal) => Promise<ArrayBuffer | null>,
   drawOnPlay = false
 ) {
   const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -35,7 +35,7 @@ export function useAudioTimeline(
     void (async () => {
       const release = await waveformDecodes.acquire(0, controller.signal)
       try {
-        const bytes = await read(wanted)
+        const bytes = await read(wanted, controller.signal)
         const bars = bytes && !controller.signal.aborted ? await decodeAudioWaveform(bytes) : null
         if (bars && !controller.signal.aborted) {
           setDrawn({ src: wanted, bars })

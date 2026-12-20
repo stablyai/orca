@@ -6,7 +6,7 @@ import { playableMobileFileMediaMime } from '../../../files/media/mobile-file-me
 import { MobileFileMediaPreview } from '../../../files/media/MobileFileMediaPreview'
 import { refreshTerminalArtifactSourceAfterGrantFailure } from '../../../files/terminal-artifacts/mobile-terminal-artifact-grant-refresh'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useNativeChatMediaLoad } from '../preferences/native-chat-media-load'
@@ -50,7 +50,7 @@ function MediaCard({
   const name = getRuntimePathBasename(pathText)
   const audio = playableMobileFileMediaMime(pathText)?.startsWith('audio/') === true
   const shape = audio ? styles.audio : styles.video
-  const captionSize = { fontSize: typography.metaSize * fontScale }
+  const captionSize = { fontSize: type.meta.fontSize * fontScale }
   const audioName = audio ? (
     <Text style={[styles.caption, styles.audioCaption, captionSize]} numberOfLines={1}>
       {name}

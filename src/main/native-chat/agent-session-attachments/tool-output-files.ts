@@ -36,8 +36,7 @@ const MEDIA_EXTENSIONS = new Map([
   ['audio/m4a', '.m4a'],
   ['audio/x-m4a', '.m4a'],
   ['audio/x-flac', '.flac'],
-  ['audio/opus', '.opus'],
-  ['audio/webm', '.webm']
+  ['audio/opus', '.opus']
 ])
 
 type OutputPart = { mimeType: string; data: string } | { path: string }

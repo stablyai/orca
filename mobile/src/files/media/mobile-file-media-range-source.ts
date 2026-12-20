@@ -108,16 +108,6 @@ export async function openMobileFileMediaRangeSource(
       : chunkRead.request(client, { ...worktreeParams!, offset, length }, rpcOpts(s))
 
   let chunksSinceStat = 0
-  let changed: Error | null = null
-  // Runs beside the reads, which fail once it finds another version.
-  const recheckVersion = (checkSignal: AbortSignal): void => {
-    chunksSinceStat = 0
-    verifyStatUnchanged(checkSignal).catch((error: unknown) => {
-      if (error instanceof Error && error.message === FILE_CHANGED_ERROR) {
-        changed = error
-      }
-    })
-  }
   const fetchSingleChunk = async (offset: number, length: number, chunkSignal: AbortSignal) => {
     checkActive(chunkSignal)
     let chunkReply = await requestChunk(offset, length, chunkSignal)
@@ -151,9 +141,6 @@ export async function openMobileFileMediaRangeSource(
     return { bytes, eof: chunk.eof }
   }
   const readChunk = async (offset: number, length: number, chunkSignal: AbortSignal) => {
-    if (changed) {
-      throw changed
-    }
     const first = await fetchSingleChunk(offset, length, chunkSignal)
     let out = first.bytes
     if (out.byteLength < length) {
@@ -175,7 +162,8 @@ export async function openMobileFileMediaRangeSource(
     }
     chunksSinceStat += 1
     if (chunksSinceStat >= STAT_REVALIDATE_EVERY_CHUNKS) {
-      recheckVersion(chunkSignal)
+      chunksSinceStat = 0
+      await verifyStatUnchanged(chunkSignal)
     }
     return out
   }

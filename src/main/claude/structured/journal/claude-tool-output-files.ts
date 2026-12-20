@@ -32,8 +32,10 @@ export function claudeToolOutputFiles(
     return {}
   }
   const saved = tool.name.startsWith('mcp__') ? result.content.flatMap(namedFile) : []
-  return {
-    ...nativeChatOutputFiles(saved),
-    ...(storesImages ? storeToolOutputFiles(result.content) : {})
-  }
+  const stored = storesImages ? storeToolOutputFiles(result.content) : {}
+  return nativeChatOutputFiles([
+    ...saved,
+    ...(stored.outputImagePaths ?? []),
+    ...(stored.outputMediaPaths ?? [])
+  ])
 }

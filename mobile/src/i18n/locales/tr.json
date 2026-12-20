@@ -5271,7 +5271,7 @@
     },
     "nativeChatMedia": {
       "heading": "Video ve ses",
-      "footer": "Kapalıyken sohbet bir küçük resim gösterir ve dosyayı dokunduğunuzda yükler. Otomatik yükleme daha fazla veri kullanır.",
+      "footer": "Kapalıyken sohbet, bir videonun yalnızca küçük resmi için gereken kısmını, kalanını ise dokunduğunuzda yükler. Otomatik yükleme daha fazla veri kullanır.",
       "loadAutomatically": "Otomatik yükle"
     }
   },

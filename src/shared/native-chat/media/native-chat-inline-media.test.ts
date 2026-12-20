@@ -7,6 +7,8 @@ describe('nativeChatMediaPath', () => {
     ['out/My%20clip.WEBM', 'out/My clip.WEBM'],
     ['file:///work/voice.mp3', '/work/voice.mp3'],
     ['C:\\work\\demo.mov', 'C:\\work\\demo.mov'],
+    ['file://wsl.localhost/Ubuntu/home/me/clip.mp4', '//wsl.localhost/Ubuntu/home/me/clip.mp4'],
+    ['\\\\wsl$\\Ubuntu\\home\\me\\voice.mp3', '\\\\wsl$\\Ubuntu\\home\\me\\voice.mp3'],
     ['#orca-native-chat-file-path=%2Fwork%2F100%25.m4a', '/work/100%.m4a']
   ])('reads %s as a host file', (href, path) => {
     expect(nativeChatMediaPath(href)).toBe(path)

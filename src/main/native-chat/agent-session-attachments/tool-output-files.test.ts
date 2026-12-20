@@ -39,6 +39,8 @@ it.each([
     },
     /video\.webm$/
   ],
+  // An extension the player reads as video would draw audio as a blank video.
+  ['an MCP WebM audio part', { type: 'audio', mimeType: 'audio/webm', data }, /audio\.weba$/],
   [
     'a Codex audio item',
     { type: 'inputAudio', audioUrl: `data:audio/wav;base64,${data}` },

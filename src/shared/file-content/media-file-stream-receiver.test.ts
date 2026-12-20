@@ -72,6 +72,18 @@ describe('MediaFileStreamReceiver', () => {
     expect(acks.at(-1)).toBe(5)
   })
 
+  it('does not cover a frame already handed to a reader that left', async () => {
+    const { stream, send } = receiver(4)
+    stream.event({ type: 'start', ...version })
+    send(1)
+    const abandoned = stream.take(3 * FRAME)
+    send(2)
+    send(3)
+    expect((await abandoned)[0]).toBe(3)
+    expect(stream.covers(3 * FRAME)).toBe(false)
+    expect(stream.covers(4 * FRAME)).toBe(true)
+  })
+
   it('sends the newest ack once an earlier one is answered', async () => {
     const replies = Promise.withResolvers<void>()
     const { stream, acks, send } = receiver(9, replies.promise)

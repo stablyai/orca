@@ -124,7 +124,7 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
           title={t('settings.nativeChatMedia.heading', 'Video and audio')}
           footer={t(
             'settings.nativeChatMedia.footer',
-            'When off, chat shows a thumbnail and loads the file when you tap it. Loading automatically uses more data.'
+            'When off, chat loads only enough of a video for its thumbnail, and the rest when you tap it. Loading automatically uses more data.'
           )}
         >
           <ListRow

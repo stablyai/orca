@@ -10,6 +10,7 @@ export const MEDIA_FILE_MIME_TYPES: Record<string, string> = {
   '.oga': 'audio/ogg',
   '.flac': 'audio/flac',
   '.opus': 'audio/ogg',
+  '.weba': 'audio/webm',
   '.mp4': 'video/mp4',
   '.m4v': 'video/mp4',
   '.mov': 'video/quicktime',

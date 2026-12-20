@@ -11,7 +11,7 @@ import { useAudioTimeline } from '../../../../../src/shared/native-chat/media/us
 import { MobileLoadErrorState } from '../../../components/feedback/MobileStateView'
 import { mobileMediaBlob } from '../../../files/media/mobile-media-preview-cache'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, typography } from '../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
@@ -67,6 +67,7 @@ export function MobileNativeChatAudioTimeline({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const [failed, setFailed] = useState(false)
+  const [seekFocused, setSeekFocused] = useState(false)
   const { audioRef, audioProps, time, duration, playing, bars, toggle, seek } = useAudioTimeline(
     uri,
     readAudioBytes
@@ -96,10 +97,13 @@ export function MobileNativeChatAudioTimeline({
       >
         <Icon size={18} color={colors.textPrimary} fill={colors.textPrimary} />
       </Pressable>
-      <View style={styles.waveform}>
+      <View style={[styles.waveform, seekFocused && styles.waveformFocused]}>
         <MobileNativeChatWaveform bars={bars} played={duration > 0 ? time / duration : 0} />
         <input
           type="range"
+          // The input is invisible, so the waveform shows its keyboard focus.
+          onFocus={(event) => setSeekFocused(event.currentTarget.matches(':focus-visible'))}
+          onBlur={() => setSeekFocused(false)}
           aria-label={t('chat.nativeChatMedia.position', 'Position')}
           aria-valuetext={`${formatAudioTime(time)} / ${formatAudioTime(duration)}`}
           min={0}
@@ -134,11 +138,18 @@ export const audioTimelineStylesSheet = themedStyleSheet((colors) => ({
   },
   play: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   waveform: { flex: 1, height: 36 },
+  waveformFocused: {
+    borderRadius: radii.mark,
+    outlineColor: colors.accentBlue,
+    outlineStyle: 'solid',
+    outlineWidth: 2,
+    outlineOffset: 2
+  },
   time: {
     minWidth: 36,
     textAlign: 'right',
     color: colors.textSecondary,
-    fontSize: typography.metaSize,
+    fontSize: type.meta.fontSize,
     fontVariant: ['tabular-nums']
   }
 }))

@@ -13,7 +13,7 @@ afterEach(() => void vi.useRealTimers())
 const size = 6 * FRAME + 10
 const content = Buffer.alloc(size, 0).map((_, index) => index % 251)
 
-function start(options: { deviceId?: string; binaryFrames?: boolean } = {}) {
+function start(options: { deviceId?: string; binaryFrames?: boolean; versioned?: boolean } = {}) {
   const abort = new AbortController()
   const frames: { offset: number; bytes: Uint8Array }[] = []
   const events: MediaFileStreamEvent[] = []
@@ -35,7 +35,8 @@ function start(options: { deviceId?: string; binaryFrames?: boolean } = {}) {
         return {
           contentBase64: Buffer.from(bytes).toString('base64'),
           bytesRead: bytes.byteLength,
-          eof: offset + length >= size
+          eof: offset + length >= size,
+          ...(options.versioned ? { size, mtime: file.mtime } : {})
         }
       }
     },
@@ -47,7 +48,7 @@ function start(options: { deviceId?: string; binaryFrames?: boolean } = {}) {
   )
   const ack = (receivedBytes: number, close?: boolean) =>
     ackFileReadStream(context, { streamId: 9, receivedBytes, close })
-  return { abort, frames, events, settled, ack }
+  return { abort, file, frames, events, settled, ack }
 }
 
 describe('streamFileRead', () => {
@@ -84,6 +85,21 @@ describe('streamFileRead', () => {
     run.ack(0, true)
     expect(await run.settled).toBe('ended')
   })
+
+  it.each([true, false])(
+    'fails a short stream whose file is rewritten at the same size (chunk version: %s)',
+    async (versioned) => {
+      const run = start({ versioned })
+      await vi.advanceTimersByTimeAsync(0)
+      run.file.mtime = 2
+      for (let sent = 1; sent <= 6; sent += 1) {
+        run.ack(sent * FRAME)
+        await vi.advanceTimersByTimeAsync(10)
+      }
+      expect(await run.settled).toBe('The file changed on its host while it was being read.')
+      expect(run.events.map(({ type }) => type)).toEqual(['start'])
+    }
+  )
 
   it('stops for a closed connection and for a reader gone quiet', async () => {
     const closed = start()

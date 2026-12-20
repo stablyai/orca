@@ -5271,7 +5271,7 @@
     },
     "nativeChatMedia": {
       "heading": "Video und Audio",
-      "footer": "Wenn deaktiviert, zeigt der Chat ein Vorschaubild und lädt die Datei, sobald du darauf tippst. Automatisches Laden verbraucht mehr Daten.",
+      "footer": "Wenn deaktiviert, lädt der Chat von einem Video nur so viel, wie das Vorschaubild braucht, und den Rest, sobald du darauf tippst. Automatisches Laden verbraucht mehr Daten.",
       "loadAutomatically": "Automatisch laden"
     }
   },

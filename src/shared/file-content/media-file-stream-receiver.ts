@@ -27,6 +27,8 @@ type Waiter = { resolve: (bytes: Uint8Array) => void; reject: (error: Error) => 
 export class MediaFileStreamReceiver {
   private readonly frames = new Map<number, Uint8Array>()
   private readonly waiters = new Map<number, Waiter>()
+  // Frames handed out ahead of `consumedTo`; the host never resends them.
+  private readonly taken = new Set<number>()
   private received = 0
   private acked = 0
   private acksInFlight = 0
@@ -57,7 +59,8 @@ export class MediaFileStreamReceiver {
       offset < start + length &&
       offset < Math.max(start + this.received, this.consumedTo) + bufferBytes &&
       (offset - start) % MEDIA_FILE_STREAM_FRAME_BYTES === 0 &&
-      !this.waiters.has(offset)
+      !this.waiters.has(offset) &&
+      !this.taken.has(offset)
     )
   }
 
@@ -135,7 +138,10 @@ export class MediaFileStreamReceiver {
     // In-order reads advance here; an out-of-order one leaves its predecessor readable.
     if (offset === this.consumedTo) {
       this.consumedTo = offset + bytes
+      this.taken.delete(offset)
       this.sendAck()
+    } else {
+      this.taken.add(offset)
     }
   }
 
@@ -146,6 +152,11 @@ export class MediaFileStreamReceiver {
       for (const held of this.frames.keys()) {
         if (held < keepFrom) {
           this.frames.delete(held)
+        }
+      }
+      for (const handed of this.taken) {
+        if (handed < keepFrom) {
+          this.taken.delete(handed)
         }
       }
       this.sendAck()

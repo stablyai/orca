@@ -124,7 +124,7 @@ async function resolveChatFilePath(
   if (typeof targetPath !== 'string' || !isAbsolute(targetPath)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
-  const resolvedTarget = await writtenChatFile(resolve(targetPath))
+  const resolvedTarget = resolve(targetPath)
   if (isRefusedAutomaticLoadPath(resolvedTarget)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
@@ -278,7 +278,8 @@ export async function resolveLocalRequestPath(
   }
   // Device names must be refused before any automatic load, even inside projects.
   const automaticLoad = ['document-resource', 'chat-image', 'chat-media'].includes(fileAccess.kind)
-  if (automaticLoad && isRefusedAutomaticLoadPath(resolve(targetPath))) {
+  // Also waits out an attachment still being written, which a project root can hold.
+  if (automaticLoad && isRefusedAutomaticLoadPath(await writtenChatFile(resolve(targetPath)))) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   // The default textual root check refuses outside paths without contacting shares.

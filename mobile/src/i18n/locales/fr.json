@@ -5408,7 +5408,7 @@
     },
     "nativeChatMedia": {
       "heading": "Vidéo et audio",
-      "footer": "Si cette option est désactivée, le chat affiche une miniature et charge le fichier quand vous la touchez. Le chargement automatique utilise plus de données.",
+      "footer": "Si cette option est désactivée, le chat ne charge d’une vidéo que ce qu’il faut pour sa miniature, et le reste quand vous la touchez. Le chargement automatique utilise plus de données.",
       "loadAutomatically": "Charger automatiquement"
     }
   },

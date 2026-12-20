@@ -52,7 +52,9 @@ export async function resolveMobileNativeChatMedia(
   return typeof opened === 'string' ? mobileFileMedia(owner, opened) : null
 }
 
-type MediaFile = { status: 'ready'; media: MobileFileMedia } | { status: 'missing' | 'failed' }
+type MediaFile =
+  | { status: 'ready'; media: MobileFileMedia; scope: string }
+  | { status: 'missing' | 'failed' }
 
 /** Null while the host is asked or away. */
 export function useMobileNativeChatMediaFile(
@@ -66,10 +68,16 @@ export function useMobileNativeChatMediaFile(
       return
     }
     let live = true
+    const { worktreeId, cwd, nativeChatContext } = source
+    const scope = JSON.stringify([worktreeId, cwd, nativeChatContext, pathText])
     resolveMobileNativeChatMedia(source, pathText).then(
-      (media) => live && setFile(media ? { status: 'ready', media } : { status: 'missing' }),
-      // A file already found keeps playing through a reconnect's failed check.
-      () => live && setFile((held) => (held?.status === 'ready' ? held : { status: 'failed' }))
+      (media) => live && setFile(media ? { status: 'ready', media, scope } : { status: 'missing' }),
+      // A file already found keeps playing through a reconnect's failed check, not a new path's.
+      () =>
+        live &&
+        setFile((held) =>
+          held?.status === 'ready' && held.scope === scope ? held : { status: 'failed' }
+        )
     )
     return () => {
       live = false
