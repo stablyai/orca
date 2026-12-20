@@ -55,7 +55,7 @@ export const BRIDGE_RELAYED_GROUP_ROUTE_GRANT = 'relayedGroupRoute'
 // This shell forwards orca://<source>/link return links into the focused page; older shells never do.
 export const BRIDGE_CONNECTOR_RETURN_GRANT = 'connectorReturn'
 
-// This shell accepts chat ZIP attachment paths in native.file.share; older shells only share workspace files.
+// Route-scoped optional grant: lets chat/attachment-preview routes export stored chat ZIPs via native.file.share; older shells omit it and Files-only routes never declare it.
 export const BRIDGE_ATTACHMENT_FILE_SHARE_GRANT = 'fileShareAttachment'
 
 // Granted to every page this shell opens, whatever its route declares.
@@ -67,6 +67,5 @@ export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_CHAT_VISUAL_FRAME_GRANT,
   BRIDGE_LONG_EXTERNAL_LINK_GRANT,
   BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
-  BRIDGE_CONNECTOR_RETURN_GRANT,
-  BRIDGE_ATTACHMENT_FILE_SHARE_GRANT
+  BRIDGE_CONNECTOR_RETURN_GRANT
 ]

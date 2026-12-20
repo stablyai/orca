@@ -27,7 +27,7 @@ import {
 import { readTurnEndedItems } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botHomeRootOf } from './bot-home-chat-name'
-import { readConfinedBotHomeZip } from './bot-home-turn-zip-read'
+import { readConfinedBotHomeZip, type BotHomeZipReadResult } from './bot-home-turn-zip-read'
 import { botOfSession } from './bot-session-tabs'
 import { isUntaggedUserMessage, realTurnCompleted } from './bot-turn-rows'
 
@@ -170,10 +170,23 @@ async function attachBotHomeTurnZipOnce(
     return
   }
   const fail = async (zipPath: string, reason: ZipFailureReason = 'failed') => {
-    await recordZipFailure(host, journal, sessionId, reply.itemId, zipPath, reason).catch(
-      (error: unknown) => console.warn('[bots] could not record Home Chat ZIP failure note', error)
+    const recorded = await recordZipFailure(
+      host,
+      journal,
+      sessionId,
+      reply.itemId,
+      zipPath,
+      reason
+    ).then(
+      () => true,
+      (error: unknown) => {
+        console.warn('[bots] could not record Home Chat ZIP failure note', error)
+        return false
+      }
     )
-    markTurnChecked(host, checkedKey)
+    if (recorded) {
+      markTurnChecked(host, checkedKey)
+    }
   }
   for (const [index, block] of reply.body.blocks.entries()) {
     if (block.type !== 'text') {
@@ -193,7 +206,9 @@ async function attachBotHomeTurnZipOnce(
     if (!zip) {
       continue
     }
-    const read = await readConfinedBotHomeZip(runtime, bot, zip.path)
+    const read = await readConfinedBotHomeZip(runtime, bot, zip.path).catch(
+      (): BotHomeZipReadResult => ({ ok: false, reason: 'failed' })
+    )
     if (!read.ok) {
       await fail(zip.path, read.reason)
       return

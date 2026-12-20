@@ -49,7 +49,7 @@ export async function readConfinedBotHomeZip(
   }
   const params = { worktree, relativePath }
   const scope = { botId: bot.id }
-  const confined = await confineBotShareFolderRead(runtime, scope, params)
+  const confined = await confineBotShareFolderRead(runtime, scope, params).catch(() => null)
   if (!confined?.relativePath) {
     return { ok: false, reason: 'failed' }
   }
@@ -61,6 +61,7 @@ export async function readConfinedBotHomeZip(
     return { ok: false, reason: 'failed' }
   }
   const { handle, stats } = opened
+  let result: BotHomeZipReadResult = { ok: false, reason: 'failed' }
   try {
     if (stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
       return { ok: false, reason: 'too-large' }
@@ -98,8 +99,9 @@ export async function readConfinedBotHomeZip(
     } catch (error) {
       return { ok: false, reason: error instanceof FileTooLargeError ? 'too-large' : 'failed' }
     }
-    const after = await handle.stat()
+    const after = await handle.stat().catch(() => null)
     if (
+      !after ||
       after.nlink !== 1 ||
       after.dev !== stats.dev ||
       after.ino !== stats.ino ||
@@ -109,8 +111,15 @@ export async function readConfinedBotHomeZip(
     ) {
       return { ok: false, reason: 'failed' }
     }
-    return { ok: true, bytes }
+    result = { ok: true, bytes }
   } finally {
-    await handle.close()
+    const closeFailed = await handle.close().then(
+      () => false,
+      () => true
+    )
+    if (closeFailed) {
+      result = { ok: false, reason: 'failed' }
+    }
   }
+  return result
 }

@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
 import { link, mkdir, readdir, symlink, unlink, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalItemKey,
@@ -13,7 +13,7 @@ import { attachmentTextChunkSchema } from '../../shared/attachment-text/attachme
 import { formatNativeChatFileReference } from '../../shared/native-chat/input/composer/agent-image-paste'
 import { nativeChatAttachmentPaths } from '../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { openLocalRegularFile } from '../filesystem/local-file-io/local-regular-file-read'
+import * as localRegularFileRead from '../filesystem/local-file-io/local-regular-file-read'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
@@ -269,7 +269,9 @@ it.skipIf(process.platform === 'win32')(
     await symlink(outside, symlinkPath)
     try {
       if (typeof constants.O_NOFOLLOW === 'number') {
-        await expect(openLocalRegularFile(symlinkPath, { noFollow: true })).rejects.toMatchObject({
+        await expect(
+          localRegularFileRead.openLocalRegularFile(symlinkPath, { noFollow: true })
+        ).rejects.toMatchObject({
           code: 'ELOOP'
         })
       }
@@ -371,6 +373,74 @@ it('records an explicit failure notice when an interrupted ZIP source is missing
     )
     expect(await harness.attachmentPath(replyItemId)).toBe(archive)
   } finally {
+    await harness.dispose()
+  }
+})
+
+it('turns rejected post-read handle stat and close into a single visible failure without restart', async () => {
+  const harness = await createBotHomeZipHarness()
+  const archive = join(harness.realHome, 'release notes.zip')
+  await writeFile(archive, ZIP)
+  const realOpen = localRegularFileRead.openLocalRegularFile
+  let failMode: 'stat' | 'close' = 'stat'
+  const openSpy = vi
+    .spyOn(localRegularFileRead, 'openLocalRegularFile')
+    .mockImplementation(async (filePath, options) => {
+      const opened = await realOpen(filePath, options)
+      const wrappedHandle = new Proxy(opened.handle, {
+        get(target, prop, receiver) {
+          if (prop === 'stat' && failMode === 'stat') {
+            return () => Promise.reject(new Error('EIO on post-read stat'))
+          }
+          if (prop === 'close' && failMode === 'close') {
+            return async () => {
+              await target.close()
+              throw new Error('EIO on close')
+            }
+          }
+          const value = Reflect.get(target, prop, receiver)
+          return typeof value === 'function' ? value.bind(target) : value
+        }
+      })
+      return { handle: wrappedHandle, stats: opened.stats }
+    })
+  try {
+    await harness.install()
+    await harness.rig.host.setSessionTabVisibility(CHAT, true)
+
+    failMode = 'stat'
+    const statTurn = await harness.completeTurnWithPath(archive)
+    await eventually(async () =>
+      expect(await harness.failureNotice(statTurn.replyItemId)).toBe(
+        'Could not attach release notes.zip to this chat.'
+      )
+    )
+    expect(await harness.attachmentPath(statTurn.replyItemId)).toBe(archive)
+
+    failMode = 'close'
+    const closeTurn = await harness.completeTurnWithPath(archive)
+    await eventually(async () =>
+      expect(await harness.failureNotice(closeTurn.replyItemId)).toBe(
+        'Could not attach release notes.zip to this chat.'
+      )
+    )
+    expect(await harness.attachmentPath(closeTurn.replyItemId)).toBe(archive)
+
+    // Re-running on an already-recorded failure keeps exactly one notice per reply.
+    const page = await harness.rig.host.history({ sessionId: CHAT, direction: 'tail', limit: 50 })
+    expect(page.ok).toBe(true)
+    const notices = (page.ok ? page.page.items : []).filter(
+      (item) =>
+        item.body.kind === 'status' &&
+        item.body.text === 'Could not attach release notes.zip to this chat.'
+    )
+    expect(notices).toHaveLength(2)
+    const storedEntries = await readdir(join(harness.rig.root, 'agent-session-attachments')).catch(
+      () => []
+    )
+    expect(storedEntries).toEqual([])
+  } finally {
+    openSpy.mockRestore()
     await harness.dispose()
   }
 })

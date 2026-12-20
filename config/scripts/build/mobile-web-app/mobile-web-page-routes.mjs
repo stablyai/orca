@@ -54,7 +54,7 @@ const DECLARED_PAGE_ROUTES = [
     grants: ['navigate', 'storage', 'externalLink', 'haptics'],
     optionalGrants: [DEVICE_STORE_GRANT]
   },
-  // Explorer grants cover preview too so push stays in document under opening session’s grants; uncovered target hands off and reopens under its own.
+  // Explorer grants cover workspace preview; chat attachment sharing stays off Files-only routes.
   // externalLink serves layout wall/in-document Markdown preview; clipboard.write serves preview Source Copy. Census checks relation.
   {
     pathname: '/h/[hostId]/files/[worktreeId]',
@@ -70,7 +70,7 @@ const DECLARED_PAGE_ROUTES = [
       DEVICE_STORE_GRANT
     ]
   },
-  // Preview itself uses Markdown externalLink and Source Copy clipboard; explorer inherits same grants for in-document hop.
+  // Preview itself uses Markdown externalLink, Source Copy clipboard, and chat ZIP attachment sharing when opened from chat.
   {
     pathname: '/h/[hostId]/files/preview/[worktreeId]',
     grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
@@ -79,6 +79,7 @@ const DECLARED_PAGE_ROUTES = [
       'native.pdf.view',
       'native.document.view',
       'native.file.share',
+      'fileShareAttachment',
       'native.image.act',
       DEVICE_STORE_GRANT
     ]
@@ -192,6 +193,7 @@ const DECLARED_PAGE_ROUTES = [
       'native.pdf.view',
       'native.document.view',
       'native.file.share',
+      'fileShareAttachment',
       'native.image.act',
       'native.speech.act',
       'native.a11y.announce',
