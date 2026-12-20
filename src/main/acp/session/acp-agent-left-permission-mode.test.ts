@@ -334,3 +334,12 @@ it('sends a waiting message in the mode picked while it waited', async () => {
   expect(chat.started).toEqual([`1:ask:${FIRST}`, `1:session:${NEXT}`])
   expect(chat.cancelled()).toBe(false)
 })
+
+it('keeps mail queued while a message waits, after a pick the agent has not confirmed', async () => {
+  const chat = await answeringChat()
+  await chat.moveItself('acceptEdits')
+  await chat.sendUntilSettling()
+  chat.agent.on('session/set_config_option', () => {})
+  await chat.pick('full-access')
+  expect(chat.adapter.steeringMode!(HOST_TEST_SESSION)).toBe('queue')
+})

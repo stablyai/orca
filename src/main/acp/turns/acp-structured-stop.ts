@@ -47,10 +47,15 @@ export function interruptAcpTurn(
   session.lane.agentTurn.end('cancelled', reason)
 }
 
-/** The agent confirmed a mode, then moved off it with no pick since, e.g. into plan mode. */
+const waitingForAnswer = new WeakSet<LivePermissionSession>()
+
+/** The agent confirmed a mode, then moved off it with no pick since (e.g. into plan mode), or a
+ *  message still waits for that answer to end. */
 export function acpAgentLeftMode(session: LivePermissionSession): boolean {
   const mode = session.confirmedPermission
-  return mode !== undefined && acpRunningPermission(session) !== mode
+  return (
+    waitingForAnswer.has(session) || (mode !== undefined && acpRunningPermission(session) !== mode)
+  )
 }
 
 /** Wait for turn completion or grace expiry using the Date.now clock; null grace never expires. */
@@ -127,7 +132,12 @@ export async function settleAcpPermissionTransition(
       return null
     }
     const pick = acpPermissionPickVersion(session)
-    await awaitAcpTurnEnd(session, Date.now(), null, input.signal)
+    waitingForAnswer.add(session)
+    try {
+      await awaitAcpTurnEnd(session, Date.now(), null, input.signal)
+    } finally {
+      waitingForAnswer.delete(session)
+    }
     // The caller re-reads a newer pick.
     return acpPermissionPickVersion(session) === pick ? null : settled()
   }
