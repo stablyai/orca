@@ -6,8 +6,7 @@ import type { BotGroupMessage } from '../../../../shared/bots/bot-group'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import {
   NATIVE_CHAT_RAIL_MAX_TICKS,
-  nativeChatRailTickCapacity,
-  type NativeChatRailItem
+  nativeChatRailTickCapacity
 } from '../native-chat/viewport/rail/native-chat-message-rail-items'
 import {
   NATIVE_CHAT_RAIL_MIN_WIDTH_PX,
@@ -25,28 +24,18 @@ export function useBotGroupMessageRail({
   scrollRef,
   listRef,
   messages,
-  ownerRows,
-  hasEarlier
+  ownerRows
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>
   listRef: React.RefObject<BotGroupMessageListHandle | null>
   messages: readonly TimelineMessage[]
   ownerRows: ReadonlyMap<string, NativeChatMessage>
-  /** Older history exists above the loaded window, so the list should offer it. */
-  hasEarlier: boolean
 }): NativeChatMessageRailState {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [wideEnough, setWideEnough] = useState(true)
   const [maxTicks, setMaxTicks] = useState(NATIVE_CHAT_RAIL_MAX_TICKS)
 
-  const previousItemsRef = useRef<readonly NativeChatRailItem[]>([])
-  const items = useMemo(
-    () => buildBotGroupRailItems(messages, ownerRows, previousItemsRef.current),
-    [messages, ownerRows]
-  )
-  useEffect(() => {
-    previousItemsRef.current = items
-  }, [items])
+  const items = useMemo(() => buildBotGroupRailItems(messages, ownerRows), [messages, ownerRows])
 
   const clickedRef = useRef<string | null>(null)
   const readActiveId = useCallback(() => {
@@ -58,29 +47,36 @@ export function useBotGroupMessageRail({
     const clicked = clickedRef.current
     if (clicked !== null) {
       // Keep a clicked tick lit until the reader scrolls away from where the jump landed.
-      const top = list.rowTop(clicked)
+      const index = items.find((item) => item.id === clicked)?.slotIndex
+      const top = index == null ? null : list.rowTop(index)
       if (top !== null && Math.abs(top - element.scrollTop) <= ACTIVE_FOLD_SLACK_PX + 1) {
         return
       }
       clickedRef.current = null
     }
     const current = items
+    if (current.length === 0) {
+      return
+    }
     const atEnd = element.scrollTop + element.clientHeight >= element.scrollHeight - 2
     if (atEnd) {
       setActiveId(current.at(-1)?.id ?? null)
       return
     }
+    // Binary search the last owner post whose row starts at or above the fold.
     const fold = element.scrollTop + ACTIVE_FOLD_SLACK_PX
+    let low = 0
+    let high = current.length - 1
     let active = current[0]!.id
-    for (const item of current) {
-      const top = list.rowTop(item.id)
-      if (top === null) {
-        continue
-      }
-      if (top <= fold) {
+    while (low <= high) {
+      const middle = (low + high) >> 1
+      const item = current[middle]!
+      const top = item.slotIndex === null ? null : list.rowTop(item.slotIndex)
+      if (top !== null && top <= fold) {
         active = item.id
+        low = middle + 1
       } else {
-        break
+        high = middle - 1
       }
     }
     setActiveId(active)
@@ -138,8 +134,8 @@ export function useBotGroupMessageRail({
   return useMemo(
     () => ({
       items,
-      // Older unloaded history is reached from the searchable list, so offer it even for short rooms.
-      listMode: items.length > maxTicks || (hasEarlier && items.length > 0),
+      // Always list on hover, so the text filter is reachable even in a short room.
+      listMode: true,
       maxTicks,
       activeId: items.length === 0 ? null : activeId,
       onActivate,
@@ -150,16 +146,6 @@ export function useBotGroupMessageRail({
       focusId,
       onFocusItem: setFocusId
     }),
-    [
-      items,
-      activeId,
-      onActivate,
-      wideEnough,
-      maxTicks,
-      previewId,
-      previewReply,
-      focusId,
-      hasEarlier
-    ]
+    [items, activeId, onActivate, wideEnough, maxTicks, previewId, previewReply, focusId]
   )
 }

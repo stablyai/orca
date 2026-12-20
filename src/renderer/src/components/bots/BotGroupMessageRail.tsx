@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref
+} from 'react'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { NativeChatMessageRail } from '../native-chat/viewport/rail/NativeChatMessageRail'
@@ -28,20 +36,34 @@ function widePane(scrollRef: React.RefObject<HTMLDivElement | null>): boolean {
   return (scrollRef.current?.clientWidth ?? 0) >= NATIVE_CHAT_RAIL_MIN_WIDTH_PX
 }
 
+/** Lets the room cancel an older-history jump, e.g. when the reader jumps to latest. */
+export type BotGroupMessageRailHandle = { cancelJump: () => void }
+
+const BOT_GROUP_RAIL_COMMIT_WAIT_MS = 1000
+
 type CommittedRoom = {
   messages: readonly TimelineMessage[]
   hasEarlier: boolean
   loadEarlier: () => Promise<unknown> | undefined
 }
 
-/** Resolves after the next commit, so the rows a settled page added can be read. */
-function nextCommit(waiters: Set<() => void>): Promise<void> {
-  return new Promise((resolve) => waiters.add(resolve))
+/** Resolves after the next commit or after `timeoutMs`, so the rows a settled page added can be read. */
+function commitOrTimeout(waiters: Set<() => void>, timeoutMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      waiters.delete(done)
+      clearTimeout(timer)
+      resolve()
+    }
+    const timer = setTimeout(done, timeoutMs)
+    waiters.add(done)
+  })
 }
 
 /** The native chat message rail over a desktop group room: one tick per message the owner sent,
  *  jumping to it in the shared transcript and paging older history in when it is not loaded. */
 export function BotGroupMessageRail({
+  ref,
   roomId,
   group,
   threadId,
@@ -54,6 +76,7 @@ export function BotGroupMessageRail({
   listRef,
   leaveEnd
 }: {
+  ref?: Ref<BotGroupMessageRailHandle>
   roomId: string
   group: Pick<BotGroup, 'id' | 'hostId'> | undefined
   threadId: string | undefined
@@ -66,7 +89,7 @@ export function BotGroupMessageRail({
   listRef: React.RefObject<BotGroupMessageListHandle | null>
   leaveEnd: () => void
 }): React.JSX.Element {
-  const loadedRail = useBotGroupMessageRail({ scrollRef, listRef, messages, ownerRows, hasEarlier })
+  const loadedRail = useBotGroupMessageRail({ scrollRef, listRef, messages, ownerRows })
   const outline = useBotGroupRailOutline({
     group,
     threadId,
@@ -127,7 +150,15 @@ export function BotGroupMessageRail({
     [listRef]
   )
 
+  const cancelJump = useCallback(() => {
+    jumpRef.current?.abort()
+    jumpRef.current = null
+    setPendingId(null)
+  }, [])
+  useImperativeHandle(ref, () => ({ cancelJump }), [cancelJump])
+
   const loadUntilLoaded = useCallback(async (id: string, signal: AbortSignal): Promise<boolean> => {
+    let stalls = 0
     for (let pages = 0; pages <= BOT_GROUP_RAIL_MAX_EARLIER_PAGES; pages += 1) {
       if (signal.aborted) {
         return false
@@ -139,14 +170,21 @@ export function BotGroupMessageRail({
       if (!room.hasEarlier || pages === BOT_GROUP_RAIL_MAX_EARLIER_PAGES) {
         return false
       }
+      const oldestBefore = oldestLoadedSequence(room.messages)
       const page = room.loadEarlier()
       if (page) {
-        await page
+        await page.catch(() => undefined)
       }
       if (signal.aborted) {
         return false
       }
-      await nextCommit(waitersRef.current)
+      // The page may already have committed, or added nothing; never wait on a commit forever.
+      await commitOrTimeout(waitersRef.current, BOT_GROUP_RAIL_COMMIT_WAIT_MS)
+      const oldestAfter = oldestLoadedSequence(committedRef.current.messages)
+      stalls = oldestAfter === oldestBefore && !page ? stalls + 1 : 0
+      if (stalls >= 5) {
+        return committedRef.current.messages.some((message) => message.id === id)
+      }
     }
     return false
   }, [])

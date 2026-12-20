@@ -69,7 +69,7 @@ describe('buildBotGroupRailItems', () => {
     ])
   })
 
-  it('skips detached reply rows and keeps item identity when nothing changed', () => {
+  it('skips detached reply rows', () => {
     const messages = [
       post('m1', 1, owner, 'Hello'),
       post('d1', 2, owner, 'Detached', { detached: true })
@@ -77,7 +77,6 @@ describe('buildBotGroupRailItems', () => {
     const ownerRows = new Map(messages.map((m) => [m.id, ownerRow(m)]))
     const first = buildBotGroupRailItems(messages, ownerRows)
     expect(first.map((item) => item.id)).toEqual(['m1'])
-    expect(buildBotGroupRailItems([...messages], ownerRows, first)).toBe(first)
   })
 
   it('previews the bots replies under a post as one line', () => {

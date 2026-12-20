@@ -36,8 +36,8 @@ type BotGroupFileContext = BotGroupFileContexts extends ReadonlyMap<string, infe
 
 /** Lets the message rail find and reach a loaded post's row, mounted or not. */
 export type BotGroupMessageListHandle = {
-  /** The row's top in scroll coordinates, or null when the post is not loaded. */
-  rowTop: (messageId: string) => number | null
+  /** A timeline row's unclamped top in scroll coordinates, or null when it is not measured. */
+  rowTop: (index: number) => number | null
   /** Bring the post's row to the top of the transcript. */
   scrollToMessage: (messageId: string) => boolean
 }
@@ -254,10 +254,7 @@ export function BotGroupMessageList({
   useImperativeHandle(
     ref,
     () => ({
-      rowTop: (messageId) => {
-        const index = latestMessagesRef.current.findIndex((message) => message.id === messageId)
-        return index === -1 ? null : (virtualizer.getOffsetForIndex(index, 'start')?.[0] ?? null)
-      },
+      rowTop: (index) => virtualizer.measurementsCache[index]?.start ?? null,
       scrollToMessage: (messageId) => {
         const index = latestMessagesRef.current.findIndex((message) => message.id === messageId)
         if (index === -1) {

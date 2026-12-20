@@ -11,8 +11,7 @@ type TimelineMessage = BotGroupMessage & { detached?: true }
  *  post's row in the room timeline, so a tick maps straight to its virtualized row. */
 export function buildBotGroupRailItems(
   messages: readonly TimelineMessage[],
-  ownerRows: ReadonlyMap<string, NativeChatMessage>,
-  previous: readonly NativeChatRailItem[] = []
+  ownerRows: ReadonlyMap<string, NativeChatMessage>
 ): readonly NativeChatRailItem[] {
   const items: NativeChatRailItem[] = []
   messages.forEach((message, index) => {
@@ -26,28 +25,15 @@ export function buildBotGroupRailItems(
       ? { text: run.automation.name, imageCount: 0 }
       : nativeChatUserMessagePreview(row)
     const hasImages = preview.imageCount > 0
-    const prior = previous[items.length]
-    const same =
-      prior?.id === message.id &&
-      prior.slotIndex === index &&
-      prior.text === preview.text &&
-      prior.hasImages === hasImages &&
-      prior.timestamp === message.createdAt
-    items.push(
-      same
-        ? prior
-        : {
-            id: message.id,
-            slotIndex: index,
-            text: preview.text,
-            hasImages,
-            timestamp: message.createdAt
-          }
-    )
+    items.push({
+      id: message.id,
+      slotIndex: index,
+      text: preview.text,
+      hasImages,
+      timestamp: message.createdAt
+    })
   })
-  return items.length === previous.length && items.every((item, index) => item === previous[index])
-    ? previous
-    : items
+  return items
 }
 
 /** The reply preview under a hovered tick: the bots' finished replies to that post, in order. */

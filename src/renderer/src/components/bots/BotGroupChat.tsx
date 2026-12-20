@@ -39,7 +39,7 @@ import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { BotGroupSessionReader, useBotGroupSessions } from './BotGroupSessionReader'
 import { useBotGroupReaders } from './use-bot-group-readers'
 import { BotGroupMessageList, type BotGroupMessageListHandle } from './BotGroupMessageList'
-import { BotGroupMessageRail } from './BotGroupMessageRail'
+import { BotGroupMessageRail, type BotGroupMessageRailHandle } from './BotGroupMessageRail'
 import { botErrorText } from './bot-presentation'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { nativeChatFindQuery } from '../native-chat/viewport/find/native-chat-find-query'
@@ -118,6 +118,7 @@ export function BotGroupChat({
     group?.members.some((member) => sessions.get(member.sessionId)?.isWorking) ?? false
   const [rows] = useState(() => new BotGroupTranscriptRows())
   const messageListRef = useRef<BotGroupMessageListHandle>(null)
+  const messageRailRef = useRef<BotGroupMessageRailHandle>(null)
   const ownerRows = useMemo(
     () =>
       new Map(
@@ -264,13 +265,18 @@ export function BotGroupChat({
               toolRunScroll={follow.toolRunScroll}
               forwardedGesture={follow.forwardedGesture}
               showJump={follow.showJump}
-              onJump={follow.jumpToLatest}
+              onJump={() => {
+                // Going back to the live discussion ends an older-history rail jump still paging.
+                messageRailRef.current?.cancelJump()
+                follow.jumpToLatest()
+              }}
               deferToolRunMount
               memoryKey={`bot-group:${roomId}`}
               overlays={
                 <>
                   <NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />
                   <BotGroupMessageRail
+                    ref={messageRailRef}
                     roomId={roomId}
                     group={data?.group}
                     threadId={threadId}

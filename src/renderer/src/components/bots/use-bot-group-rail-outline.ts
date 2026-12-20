@@ -6,10 +6,19 @@ import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-grou
 import type { BotGroupTranscript } from '../../../../shared/bots/bot-group-transcript'
 import type { NativeChatRailOutlineEntry } from '../native-chat/viewport/rail/native-chat-message-rail-items'
 
+/** Pages read per pass; a pass that stops earlier than the room's start resumes on the next pass. */
+const BOT_GROUP_RAIL_OUTLINE_PAGES_PER_PASS = 50
 /** Bound the outline read for very long rooms. */
-const BOT_GROUP_RAIL_OUTLINE_MAX_PAGES = 50
+const BOT_GROUP_RAIL_OUTLINE_MAX_PAGES = 500
 
-type OutlineState = { key: string; entries: readonly NativeChatRailOutlineEntry[] }
+type OutlineCache = {
+  room: string
+  /** Owner posts read so far that are older than the loaded window, oldest first. */
+  entries: NativeChatRailOutlineEntry[]
+  /** Sequence to read before next; null once the room's start was reached. */
+  nextBefore: number | null
+  pagesRead: number
+}
 
 function outlineEntry(message: BotGroupMessage): NativeChatRailOutlineEntry {
   return {
@@ -22,7 +31,8 @@ function outlineEntry(message: BotGroupMessage): NativeChatRailOutlineEntry {
 }
 
 /** The owner's posts older than the loaded window, oldest first, so the rail can list and reach
- *  them. Reads only while older history exists and the room is visible. */
+ *  them. Reads only while older history exists and the room is visible, and keeps what it read
+ *  for the room so loading earlier pages never re-reads the same history. */
 export function useBotGroupRailOutline({
   group,
   threadId,
@@ -39,8 +49,9 @@ export function useBotGroupRailOutline({
 }): readonly NativeChatRailOutlineEntry[] | null {
   const groupId = group?.id
   const hostId = group?.hostId
-  const key = `${hostId ?? ''}:${groupId ?? ''}:${threadId ?? ''}:${oldestSequence ?? ''}`
-  const [state, setState] = useState<OutlineState | null>(null)
+  const room = `${hostId ?? ''}:${groupId ?? ''}:${threadId ?? ''}`
+  const [cache, setCache] = useState<OutlineCache | null>(null)
+  const [pass, setPass] = useState(0)
 
   useEffect(() => {
     if (!groupId || !hostId || !isVisible || !hasEarlier || oldestSequence === undefined) {
@@ -48,9 +59,24 @@ export function useBotGroupRailOutline({
     }
     let closed = false
     const read = async (): Promise<void> => {
-      const entries: NativeChatRailOutlineEntry[] = []
-      let before = oldestSequence
-      for (let page = 0; page < BOT_GROUP_RAIL_OUTLINE_MAX_PAGES && !closed; page += 1) {
+      // Start from what this room already read, or from the oldest loaded post.
+      let current: OutlineCache =
+        cache !== null && cache.room === room
+          ? { ...cache, entries: [...cache.entries] }
+          : { room, entries: [], nextBefore: oldestSequence, pagesRead: 0 }
+      // Earlier pages loaded into the transcript: continue above them only if not read yet.
+      if (current.nextBefore !== null && current.nextBefore > oldestSequence) {
+        current.nextBefore = oldestSequence
+      }
+      if (current.nextBefore === null || current.pagesRead >= BOT_GROUP_RAIL_OUTLINE_MAX_PAGES) {
+        return
+      }
+      const end = Math.min(
+        current.pagesRead + BOT_GROUP_RAIL_OUTLINE_PAGES_PER_PASS,
+        BOT_GROUP_RAIL_OUTLINE_MAX_PAGES
+      )
+      while (!closed && current.nextBefore !== null && current.pagesRead < end) {
+        const before = current.nextBefore
         const result = await callBotGroupRpc<BotGroupTranscript>({ hostId }, 'bots.groups.read', {
           groupId,
           threadId,
@@ -60,29 +86,37 @@ export function useBotGroupRailOutline({
           return
         }
         const older = result.messages.filter((message) => message.sequence < before)
-        entries.unshift(
-          ...older.filter((message) => message.author.kind === 'owner').map(outlineEntry)
-        )
+        const known = new Set(current.entries.map((entry) => entry.id))
         const first = older[0]?.sequence
-        if (!result.hasEarlier || first === undefined || first >= before) {
-          break
+        current = {
+          room,
+          entries: [
+            ...older
+              .filter((message) => message.author.kind === 'owner' && !known.has(message.id))
+              .map(outlineEntry),
+            ...current.entries
+          ],
+          nextBefore: !result.hasEarlier || first === undefined || first >= before ? null : first,
+          pagesRead: current.pagesRead + 1
         }
-        before = first
+        setCache(current)
       }
-      if (!closed) {
-        setState({ key, entries })
+      if (
+        !closed &&
+        current.nextBefore !== null &&
+        current.pagesRead < BOT_GROUP_RAIL_OUTLINE_MAX_PAGES
+      ) {
+        setPass((value) => value + 1)
       }
     }
     void read().catch(() => undefined)
     return () => {
       closed = true
     }
-  }, [groupId, hostId, threadId, oldestSequence, hasEarlier, isVisible, key])
+  }, [groupId, hostId, threadId, oldestSequence, hasEarlier, isVisible, room, pass, cache])
 
-  // Keep the last outline for this room while a new oldest row's outline is read.
-  const room = key.slice(0, key.lastIndexOf(':'))
-  if (!hasEarlier || state === null || state.key.slice(0, state.key.lastIndexOf(':')) !== room) {
+  if (!hasEarlier || cache === null || cache.room !== room) {
     return null
   }
-  return state.entries
+  return cache.entries
 }
