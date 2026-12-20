@@ -1,4 +1,4 @@
-import { parse as parseYaml } from 'yaml'
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { z } from 'zod'
 import {
   EngineError,
@@ -59,6 +59,24 @@ function frontmatter(content: string): Record<string, unknown> | null {
   } catch {
     return null
   }
+}
+
+const filled = (value: unknown): boolean => typeof value === 'string' && value.trim() !== ''
+
+/** Agents ignore a file whose frontmatter has no name or description, so blanks are filled. */
+export function loadableContent(name: string, content: string): string {
+  const meta = frontmatter(content)
+  if (!meta || (filled(meta.name) && filled(meta.description))) {
+    return content
+  }
+  const body = content.replace(/^\uFEFF?(---\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$))?/, '')
+  const summary = body.split('\n').find((line) => line.trim() !== '')
+  const header = stringifyYaml({
+    ...meta,
+    name: filled(meta.name) ? meta.name : name,
+    description: filled(meta.description) ? meta.description : (summary?.trim() ?? name)
+  })
+  return `---\n${header}---\n${body}`
 }
 
 function toDefinition(row: DefinitionRow): Definition {

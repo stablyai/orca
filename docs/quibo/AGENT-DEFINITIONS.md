@@ -130,3 +130,5 @@ engine URL is set.
 - Saving needs the version you opened, so two editors cannot overwrite each other.
 - With a central database, a save through a linked local engine goes to the central database. The local copy receives it through sync and refuses direct changes. Workflows behave the same way; ticket runner overrides stay local.
 - Before each step, the Orca runner writes enabled definitions into the workspace (`.claude/skills/`, `.claude/agents/quibo-org/`). Project files win.
+- A blank `name` or `description` is filled when the file is written into a run, because agents
+  ignore a file without them.
