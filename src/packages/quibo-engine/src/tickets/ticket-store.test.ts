@@ -37,6 +37,23 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('ticket store', () => {
 
   const eventTypes = async () => (await context.events.since(0)).map((event) => event.type)
 
+  it('refuses control characters with a clear error but keeps multi-line bodies', async () => {
+    const { tickets } = context
+    const body = 'one\r\n\ttwo\n'
+    const ticket = await tickets.create(owner, { projectId, title: 'a', body })
+    expect(ticket.body).toBe(body)
+    const invalid = { code: 'invalid', message: expect.stringContaining('control characters') }
+    for (const bad of ['a\u0000b', 'a\u001bb']) {
+      await expect(tickets.create(owner, { projectId, title: bad })).rejects.toMatchObject(invalid)
+      await expect(tickets.update(owner, ticket.id, 1, { title: bad })).rejects.toMatchObject(
+        invalid
+      )
+      await expect(tickets.update(owner, ticket.id, 1, { body: bad })).rejects.toMatchObject(
+        invalid
+      )
+    }
+  })
+
   it('writes one event per change and none for a refused one', async () => {
     const { tickets } = context
     const ticket = await tickets.create(owner, { projectId, title: 'a' })
