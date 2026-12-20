@@ -34,6 +34,7 @@ export const AiReviewNoteTagSchema = lazyZodSchema(() =>
     handOver: z
       .object({
         root: z.string().min(1),
+        from: z.string().min(1),
         count: z.number().int().positive(),
         reviewerIds: z.array(z.string().min(1)).max(AI_REVIEW_HAND_OVER_REVIEWER_LIMIT)
       })

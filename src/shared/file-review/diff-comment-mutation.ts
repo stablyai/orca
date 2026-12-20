@@ -143,6 +143,14 @@ export function mergeDiffCommentMutation(
 ): DiffComment[] {
   const baseById = new Map(base.map((comment) => [comment.id, comment]))
   const requestedById = new Map(requested.map((comment) => [comment.id, comment]))
+  const currentIds = new Set(current.map((comment) => comment.id))
+  // A successor whose id another writer took meanwhile is not stored, so the note it replaces stays.
+  const keptSources = new Set(
+    requested.flatMap((comment) => {
+      const from = comment.aiReview?.handOver?.from
+      return from && currentIds.has(comment.id) && !baseById.has(comment.id) ? [from] : []
+    })
+  )
   const retained = current.flatMap((comment) => {
     const before = baseById.get(comment.id)
     if (!before) {
@@ -154,7 +162,9 @@ export function mergeDiffCommentMutation(
     const editedSinceBase = comment.updatedAt !== before.updatedAt
     if (!after) {
       // A note sent meanwhile was delivered, so a writer that read it unsent does not remove it.
-      return editedSinceBase || comment.sentAt !== before.sentAt ? [comment] : []
+      return editedSinceBase || comment.sentAt !== before.sentAt || keptSources.has(comment.id)
+        ? [comment]
+        : []
     }
     if (
       editedSinceBase &&
@@ -171,7 +181,6 @@ export function mergeDiffCommentMutation(
       beforeJson === JSON.stringify(comment) ? after : mergeNoteFields(before, comment, after)
     ]
   })
-  const currentIds = new Set(current.map((comment) => comment.id))
   // New notes, and a person's edit of a note another writer removed meanwhile: what they typed stays.
   const added = requested.filter((comment) => {
     if (currentIds.has(comment.id)) {

@@ -169,4 +169,18 @@ describe('a person’s stale edit of a note whose joined findings were handed ov
     expect(notes[0].id.length).toBeLessThan(16)
     expect(notes[0].aiReview?.handOver?.reviewerIds).toHaveLength(2)
   })
+
+  it('keeps the handed-over note when another note holds its successor id', () => {
+    const joined = applyReviewerFindings([note('x')], 'y', [note('y')], 'uncommitted')
+    const successorId = `${joined[0].id}:1`
+    const ordinary: DiffComment = { ...note('person'), aiReview: undefined, id: successorId }
+    // Stored by another writer while this one promoted y under the same id.
+    const next = applyReviewerFindings(joined, 'x', [], 'uncommitted')
+    expect(next[0].id).toBe(successorId)
+    const merged = mergeDiffCommentMutation(joined, [...joined, ordinary], next)
+    expect(merged).toEqual([joined[0], ordinary])
+    // A writer that already sees that note picks a free id instead.
+    const promoted = applyReviewerFindings([...joined, ordinary], 'x', [], 'uncommitted')
+    expect(promoted.map((n) => n.id)).toEqual([`${joined[0].id}:2`, successorId])
+  })
 })

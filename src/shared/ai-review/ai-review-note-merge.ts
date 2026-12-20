@@ -131,7 +131,8 @@ function promote(
 function withoutReviewer(
   note: DiffComment,
   reviewerId: string,
-  kind: AiReviewNoteKind
+  kind: AiReviewNoteKind,
+  takenIds: ReadonlySet<string>
 ): DiffComment | null {
   if (!isOpenReviewNote(note) || aiReviewNoteKind(note) !== kind) {
     return note
@@ -150,7 +151,11 @@ function withoutReviewer(
   // A new id: a person's edit of the note as it was must not land on another finding's text. The record
   // stays bounded: the chain's first note, a hand-over count, and each reviewer that took it over once.
   const root = tag.handOver?.root ?? note.id
-  const count = (tag.handOver?.count ?? 0) + 1
+  let count = (tag.handOver?.count ?? 0) + 1
+  // Another note may already hold the next id; a successor never takes it over.
+  while (takenIds.has(`${root}:${count}`)) {
+    count++
+  }
   const reviewerIds = [
     ...(tag.handOver?.reviewerIds ?? []).filter((id) => id !== next.reviewerId),
     next.reviewerId
@@ -159,7 +164,7 @@ function withoutReviewer(
   return {
     ...promoted,
     id: `${root}:${count}`,
-    aiReview: { ...promoted.aiReview, handOver: { root, count, reviewerIds } }
+    aiReview: { ...promoted.aiReview, handOver: { root, from: note.id, count, reviewerIds } }
   }
 }
 
@@ -187,8 +192,9 @@ export function applyReviewerFindings(
   incoming: readonly DiffComment[],
   kind: AiReviewNoteKind
 ): DiffComment[] {
+  const takenIds = new Set(current.map((note) => note.id))
   const result = current.flatMap((note) => {
-    const next = withoutReviewer(note, reviewerId, kind)
+    const next = withoutReviewer(note, reviewerId, kind, takenIds)
     return next ? [next] : []
   })
   for (const note of incoming) {

@@ -91,8 +91,8 @@ export type AiReviewNoteTag = {
 
 export const AI_REVIEW_HAND_OVER_REVIEWER_LIMIT = 64
 
-/** The chain's first note id, how many hand-overs it took, and each reviewer that took it over. */
-export type AiReviewHandOver = { root: string; count: number; reviewerIds: string[] }
+/** The chain's first note id, the note it was handed from, a hand-over count, and each reviewer that took it over. */
+export type AiReviewHandOver = { root: string; from: string; count: number; reviewerIds: string[] }
 
 export type AiReviewFinding = {
   filePath: string
