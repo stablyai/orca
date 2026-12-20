@@ -178,8 +178,7 @@ function isDisconnectedOnPreparedInstance(
   )
 }
 
-/** Verify the prepared daemon connection at the launch boundary, or prove a same-instance disconnect before any write. */
-export async function verifyPreparedRelayLaunch(options: {
+type VerifyPreparedRelayLaunchOptions = {
   routeMatches: () => boolean
   restartInFlight: () => boolean
   currentRaw: () => Promise<DaemonClient | null>
@@ -188,7 +187,34 @@ export async function verifyPreparedRelayLaunch(options: {
   nonce: string | undefined
   generation: number | null | undefined
   spawnFence?: ProviderRelaySpawnSpec['spawnFence']
-}): Promise<'ready' | 'no-control-socket'> {
+}
+
+async function verifyDisconnectedRelayLaunch(
+  options: VerifyPreparedRelayLaunchOptions,
+  nonce: string
+): Promise<'no-control-socket'> {
+  const sameClient =
+    options.latest === options.preparedClient ||
+    (options.latest === null && (await options.currentRaw()) === options.preparedClient)
+  const fenceValid =
+    !options.spawnFence ||
+    (options.spawnFence.instance === nonce && options.spawnFence.deadlineAtMs > Date.now())
+  if (
+    !options.restartInFlight() &&
+    options.routeMatches() &&
+    sameClient &&
+    fenceValid &&
+    isDisconnectedOnPreparedInstance(options.preparedClient, nonce, options.generation)
+  ) {
+    return 'no-control-socket'
+  }
+  throw new Error('Terminal service changed during agent startup. Try again.')
+}
+
+/** Verify the prepared daemon connection synchronously on the ready path, or prove a same-instance disconnect before any write. */
+export function verifyPreparedRelayLaunch(
+  options: VerifyPreparedRelayLaunchOptions
+): 'ready' | Promise<'no-control-socket'> {
   if (options.restartInFlight() || !options.routeMatches() || !options.nonce) {
     throw new Error('Terminal service changed during agent startup. Try again.')
   }
@@ -199,22 +225,7 @@ export async function verifyPreparedRelayLaunch(options: {
   ) {
     return 'ready'
   }
-  const sameClient =
-    options.latest === options.preparedClient ||
-    (options.latest === null && (await options.currentRaw()) === options.preparedClient)
-  const fenceValid =
-    !options.spawnFence ||
-    (options.spawnFence.instance === options.nonce && options.spawnFence.deadlineAtMs > Date.now())
-  if (
-    !options.restartInFlight() &&
-    options.routeMatches() &&
-    sameClient &&
-    fenceValid &&
-    isDisconnectedOnPreparedInstance(options.preparedClient, options.nonce, options.generation)
-  ) {
-    return 'no-control-socket'
-  }
-  throw new Error('Terminal service changed during agent startup. Try again.')
+  return verifyDisconnectedRelayLaunch(options, options.nonce)
 }
 
 /** A spawn whose reply is lost refuses the chat's starts until its window ends; see `settle`. */

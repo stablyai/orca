@@ -75,8 +75,7 @@ export { KeptProviderRelayEndedError, KeptProviderRelayUnreachableError }
 export { withProviderRelayRebind } from './provider-relay-kept-rebind'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
 import { providerRelayChannel } from './provider-relay-channel'
-import { providerRelayChatDurable } from './provider-relay-durability'
-export { providerRelayChatDurable }
+export { providerRelayChatDurable } from './provider-relay-durability'
 export { installProviderRelayDurability } from './provider-relay-durability'
 import { prepareProviderRelaySpawn } from './provider-relay-spawn-request'
 import { relayedChild } from './provider-relay-launch-child'
@@ -242,12 +241,14 @@ async function launchRelayed(
       if (!prepared) {
         return null
       }
-      const { spec, identity: spawnedBy } = prepared
       const latest = await current()
       const channel = providerRelayChannel(prepared.client)
-      relay.assertBeforeSpawn?.()
-      assertProviderSpawnAllowed()
-      const launchState = await unanswered.verifyPreparedRelayLaunch({
+      const assertCanSpawn = (): void => {
+        relay.assertBeforeSpawn?.()
+        assertProviderSpawnAllowed()
+      }
+      assertCanSpawn()
+      const verified = unanswered.verifyPreparedRelayLaunch({
         routeMatches: () => relayRoute.providerRelayRoute() === installed,
         restartInFlight: isDaemonRestartInFlight,
         currentRaw: () => installed.current('existing-only').catch(() => null),
@@ -255,43 +256,41 @@ async function launchRelayed(
         latest,
         nonce,
         generation,
-        spawnFence: spec.spawnFence
+        spawnFence: prepared.spec.spawnFence
       })
-      const runSpawn = () =>
-        channel.spawn(
-          spec,
-          chatKey,
-          attachedAgents.policyFor(markers),
-          markers.agent,
-          keep,
-          front?.kept
-        )
+      if (verified !== 'ready') {
+        await verified
+        assertCanSpawn()
+      }
       const spawned =
-        launchState === 'no-control-socket'
-          ? unanswered.noControlSocketRefusal()
-          : await trackHostLaunch(
+        verified === 'ready'
+          ? await trackHostLaunch(
               unanswered.spawnSettlingUnanswered(
                 channel,
                 chatKey,
-                runSpawn,
+                () =>
+                  channel.spawn(
+                    prepared.spec,
+                    chatKey,
+                    attachedAgents.policyFor(markers),
+                    markers.agent,
+                    keep,
+                    front?.kept
+                  ),
                 relay.recordSpawn,
                 nonce,
                 generation
               )
             )
+          : unanswered.noControlSocketRefusal()
       if (!('relayId' in spawned)) {
         // Its daemon holds an agent of this chat that this app never placed (a spawn whose reply
         // was lost, or another app's). Nothing starts beside it, here or in the daemon, and it is
         // not ended from here: a listing can't prove that no app is about to take it.
         if ('refused' in spawned && spawned.refused === 'chat-running') {
-          const currentDaemon = prepared.client.getDaemonIdentity() ?? spawnedBy
-          throw new KeptProviderRelayUnreachableError(
-            chatKey,
-            'unrouted',
-            currentDaemon
-              ? { daemonInstance: currentDaemon.launchNonce, daemonPid: currentDaemon.pid }
-              : {}
-          )
+          const daemon = prepared.client.getDaemonIdentity() ?? prepared.identity
+          const fields = daemon ? { daemonInstance: daemon.launchNonce, daemonPid: daemon.pid } : {}
+          throw new KeptProviderRelayUnreachableError(chatKey, 'unrouted', fields)
         }
         const why = 'refused' in spawned ? spawned.refused : spawned.spawnError.code
         return frontPins.refuseUnrelayedFront(
@@ -310,14 +309,14 @@ async function launchRelayed(
       )
       // A daemon kept from an older build doesn't record, so this one does.
       if (!spawned.releaseUsersRecorded) {
-        void noteRuntimeReleaseUser([spec.command, ...spec.args], spawned.pid)
+        void noteRuntimeReleaseUser([prepared.spec.command, ...prepared.spec.args], spawned.pid)
       }
       const child = relayedChild(channel, spawned.relayId, spawned.pid, relay)
       try {
         await child.start(0)
       } catch {
         // Throws while the spawned agent may still run; only one proven gone lets the caller start its own.
-        await unattached.endUnattachedProviderRelaySpawn(relay, channel, spawned, spawnedBy)
+        await unattached.endUnattachedProviderRelaySpawn(relay, channel, spawned, prepared.identity)
         return null
       }
       attachedAgents.track(
@@ -327,7 +326,7 @@ async function launchRelayed(
         spawned.daemonInstance ?? prepared.client.getDaemonIdentity()?.launchNonce
       )
       noteProviderRelayRunPlacement(
-        relay.chatKey,
+        chatKey,
         prepared.client,
         spawned.relayId,
         spawned.daemonInstance

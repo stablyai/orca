@@ -37,13 +37,13 @@ import { HOST_TEST_SESSION as SESSION } from '../../../native-chat/agent-session
 import { eventually } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 
+const clearPins = (id: string) => (takeProviderRelayFrontPin(id), takeProviderRelayFrontRefused(id))
 const INSTANCE = 'daemon-start-1'
 const tempDirs: string[] = []
 
 afterEach(async () => {
   installProviderRelayRoute(null)
-  takeProviderRelayFrontPin(SESSION)
-  takeProviderRelayFrontRefused(SESSION)
+  clearPins(SESSION)
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
@@ -122,6 +122,24 @@ function installRoute(client: DaemonClient) {
   })
 }
 
+function launchCodex(
+  chatKey: string,
+  spawnToken: string | undefined,
+  extra?: Pick<
+    Parameters<typeof launchRelayedProviderProcess>[1],
+    'only' | 'beforeSpawn' | 'assertBeforeSpawn'
+  >,
+  cwd = '/'
+) {
+  const env: Record<string, string> = spawnToken
+    ? { [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: spawnToken }
+    : {}
+  return launchRelayedProviderProcess(
+    { command: 'codex', args: [], cwd, env },
+    { chatKey, markers: CODEX_RELAY_WORK_MARKERS, ...extra }
+  )
+}
+
 async function createClosedRelayHost(acceptsWork = () => false) {
   const dir = await mkdtemp(join(tmpdir(), 'orca-codex-no-spawn-'))
   tempDirs.push(dir)
@@ -154,8 +172,7 @@ describe('DaemonClient request-entry no-write error', () => {
 describe('queued Codex send replay on provably unsent relay spawn', () => {
   it('replays once on request-entry no-control-socket error and re-resolves tools without front', async () => {
     const sessionId = `${SESSION}-no-socket`
-    takeProviderRelayFrontPin(sessionId)
-    takeProviderRelayFrontRefused(sessionId)
+    clearPins(sessionId)
     const warn = vi.fn()
     const frontFlags: boolean[] = []
     const attempts: number[] = []
@@ -198,15 +215,7 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
           if (mayFront) {
             pinProviderRelayFront({ chatKey: sessionId, spawnToken: input.spawnToken }, INSTANCE)
             try {
-              await launchRelayedProviderProcess(
-                {
-                  command: 'codex',
-                  args: [],
-                  cwd: '/',
-                  env: { [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken }
-                },
-                { chatKey: sessionId, markers: CODEX_RELAY_WORK_MARKERS }
-              )
+              await launchCodex(sessionId, input.spawnToken)
             } catch (error) {
               throw codexAcquireFailure(error)
             }
@@ -244,8 +253,7 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
         })
       ])
     } finally {
-      takeProviderRelayFrontPin(sessionId)
-      takeProviderRelayFrontRefused(sessionId)
+      clearPins(sessionId)
       await rig.dispose()
     }
   })
@@ -288,15 +296,7 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
             if (mayFront || refuseSecondAttemptToo) {
               pinProviderRelayFront({ chatKey: sessionId, spawnToken: input.spawnToken }, INSTANCE)
               try {
-                await launchRelayedProviderProcess(
-                  {
-                    command: 'codex',
-                    args: [],
-                    cwd: '/',
-                    env: { [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken }
-                  },
-                  { chatKey: sessionId, markers: CODEX_RELAY_WORK_MARKERS }
-                )
+                await launchCodex(sessionId, input.spawnToken)
               } catch (error) {
                 throw codexAcquireFailure(error)
               }
@@ -338,8 +338,7 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
       ])
       expect(replayLogs.every((entry) => entry.noSpawnReason === 'daemon-not-accepting')).toBe(true)
     } finally {
-      takeProviderRelayFrontPin(sessionId)
-      takeProviderRelayFrontRefused(sessionId)
+      clearPins(sessionId)
       await host.dispose()
       await rig.dispose()
     }
@@ -407,15 +406,7 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
             attempts += 1
             pinProviderRelayFront({ chatKey: sessionId, spawnToken: input.spawnToken }, INSTANCE)
             try {
-              await launchRelayedProviderProcess(
-                {
-                  command: 'codex',
-                  args: [],
-                  cwd: '/',
-                  env: { [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken }
-                },
-                { chatKey: sessionId, markers: CODEX_RELAY_WORK_MARKERS }
-              )
+              await launchCodex(sessionId, input.spawnToken)
             } catch (error) {
               throw codexAcquireFailure(error)
             }
@@ -438,8 +429,7 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
           .filter((fields) => fields && fields.scope === 'start-replay')
         expect(replayLogs, testCase.name).toEqual([])
       } finally {
-        takeProviderRelayFrontPin(sessionId)
-        takeProviderRelayFrontRefused(sessionId)
+        clearPins(sessionId)
         await rig.dispose()
       }
     }
@@ -523,15 +513,7 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
           attempts += 1
           pinProviderRelayFront({ chatKey: timeoutChat, spawnToken: input.spawnToken }, INSTANCE)
           try {
-            await launchRelayedProviderProcess(
-              {
-                command: 'codex',
-                args: [],
-                cwd: '/',
-                env: { [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken }
-              },
-              { chatKey: timeoutChat, markers: CODEX_RELAY_WORK_MARKERS }
-            )
+            await launchCodex(timeoutChat, input.spawnToken)
           } catch (error) {
             throw codexAcquireFailure(error)
           }
@@ -552,8 +534,7 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
       expect(rig.starts.mock.calls.length).toBe(startsBefore)
       expect(closed).toEqual([{ relayId: 'orphan-codex-1' }])
     } finally {
-      takeProviderRelayFrontPin(timeoutChat)
-      takeProviderRelayFrontRefused(timeoutChat)
+      clearPins(timeoutChat)
       await rig.dispose()
     }
   })
@@ -561,16 +542,7 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
   it('refuses replay when spawn fence is expired or chat already runs', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-codex-fence-'))
     tempDirs.push(dir)
-    const host = new ProviderRelayHost({
-      runtimeDir: dir,
-      appVersion: '1.0.0',
-      entryPath: null,
-      daemonInstance: INSTANCE,
-      platform: 'linux',
-      acceptsWork: () => false,
-      onLiveCountChanged: () => {},
-      log: () => {}
-    })
+    const host = await createClosedRelayHost(() => false)
     try {
       const expired = await host.spawn(
         {
@@ -649,11 +621,7 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
   })
 
   it('returns no-control-socket only when disconnected on the prepared instance', async () => {
-    const cases: {
-      chat: string
-      lastHello: string | null
-      expected: unknown
-    }[] = [
+    const cases: { chat: string; lastHello: string | null; expected: unknown }[] = [
       {
         chat: 'chat-disconnected-same',
         lastHello: INSTANCE,
@@ -726,12 +694,7 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
     }[] = [
       { name: 'same-instance-same-gen', lastHello: INSTANCE, lastGen: 1, expectNoSpawn: true },
       { name: 'generation-changed', lastHello: INSTANCE, lastGen: 2, expectNoSpawn: false },
-      {
-        name: 'instance-changed',
-        lastHello: 'daemon-start-2',
-        lastGen: 1,
-        expectNoSpawn: false
-      },
+      { name: 'instance-changed', lastHello: 'daemon-start-2', lastGen: 1, expectNoSpawn: false },
       {
         name: 'expired-fence',
         lastHello: INSTANCE,
@@ -743,8 +706,7 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
 
     for (const testCase of cases) {
       const sessionId = `${SESSION}-prod-disconnect-${testCase.name}`
-      takeProviderRelayFrontPin(sessionId)
-      takeProviderRelayFrontRefused(sessionId)
+      clearPins(sessionId)
       let connected = true
       let lastHello = INSTANCE
       let lastGen = 1
@@ -764,16 +726,10 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
         })
       )
       pinProviderRelayFront({ chatKey: sessionId, spawnToken: `tok-${testCase.name}` }, INSTANCE)
-      const launchPromise = launchRelayedProviderProcess(
+      const launchPromise = launchCodex(
+        sessionId,
+        `tok-${testCase.name}`,
         {
-          command: '/usr/bin/codex',
-          args: [],
-          cwd: tmpdir(),
-          env: { [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: `tok-${testCase.name}` }
-        },
-        {
-          chatKey: sessionId,
-          markers: CODEX_RELAY_WORK_MARKERS,
           only: 'spawn',
           beforeSpawn: async (spec) => {
             connected = false
@@ -789,7 +745,8 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
                   }
                 }
           }
-        }
+        },
+        tmpdir()
       )
 
       if (testCase.expectNoSpawn) {
@@ -802,6 +759,63 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
         )
       }
       expect(spawnCalls, testCase.name).toBe(0)
+    }
+  })
+
+  it('keeps the ready spawn boundary yield-free and rechecks cancellation after async disconnect verification', async () => {
+    let microtaskRan = false
+    let microtaskRanAtSpawn: boolean | null = null
+    installRoute(
+      relayClient({
+        onSpawn: async () => ((microtaskRanAtSpawn = microtaskRan), { refused: 'unavailable' })
+      })
+    )
+    await launchCodex(
+      `${SESSION}-no-yield-ready`,
+      undefined,
+      {
+        only: 'spawn',
+        assertBeforeSpawn: () => queueMicrotask(() => (microtaskRan = true))
+      },
+      tmpdir()
+    )
+    expect(microtaskRanAtSpawn).toBe(false)
+
+    const cancelSession = `${SESSION}-cancel-during-verify`
+    clearPins(cancelSession)
+    let [connected, spawnCalls, checks] = [true, 0, 0]
+    installRoute(
+      relayClient({
+        instance: () => (connected ? INSTANCE : null),
+        connected: () => connected,
+        lastHelloInstance: () => INSTANCE,
+        generation: () => 1,
+        lastHelloGeneration: () => 1,
+        failConnect: () => !connected,
+        onSpawn: async () => ((spawnCalls += 1), { refused: 'unavailable' })
+      })
+    )
+    pinProviderRelayFront({ chatKey: cancelSession, spawnToken: 'tok-cancel' }, INSTANCE)
+    try {
+      await expect(
+        launchCodex(
+          cancelSession,
+          'tok-cancel',
+          {
+            only: 'spawn',
+            beforeSpawn: async (spec) => ((connected = false), spec),
+            assertBeforeSpawn: () => {
+              if ((checks += 1) === 2) {
+                throw new Error('cancelled-during-verify')
+              }
+            }
+          },
+          tmpdir()
+        )
+      ).rejects.toThrow('cancelled-during-verify')
+      expect([checks, spawnCalls]).toEqual([2, 0])
+    } finally {
+      clearPins(cancelSession)
     }
   })
 })
