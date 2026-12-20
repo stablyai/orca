@@ -130,12 +130,18 @@ export function createDispatcher(context: EngineContext): Dispatcher {
     if (!claim) {
       return
     }
+    // A central claim syncs first: the ticket may have been finished elsewhere meanwhile.
+    const current = await context.tickets.get(actor, ticket.id)
+    if (!PICKABLE.includes(current.status)) {
+      await context.claims.release(actor, claim)
+      return
+    }
     await consumeAllowance(context, actor, ticket.id, host.id)
     const entry: InFlight = { awaitingApproval: false, done: Promise.resolve() }
     inFlight.set(ticket.id, entry)
     entry.done = runClaimedTicket(context, {
       actor,
-      ticket,
+      ticket: current,
       claim,
       project,
       steps,
@@ -147,6 +153,24 @@ export function createDispatcher(context: EngineContext): Dispatcher {
     })
       .catch((error: unknown) => console.error('[dispatcher] run could not be closed', error))
       .finally(() => inFlight.delete(ticket.id))
+  }
+
+  /** False when the central database could not be asked. */
+  const attempt = async (ticket: Ticket, host: Machine | undefined, machines: Machine[]) => {
+    try {
+      await dispatch(ticket, host, machines)
+    } catch (error) {
+      if (error instanceof EngineError && error.code === 'offline') {
+        return false
+      }
+      // The claim synced first, so a refusal can mean the ticket was finished elsewhere.
+      const current = await context.tickets.get(engineActor(host), ticket.id)
+      if (PICKABLE.includes(current.status)) {
+        throw error
+      }
+    }
+    await context.db.query('DELETE FROM pending_launches WHERE ticket_id = $1', [ticket.id])
+    return true
   }
 
   const hasRoom = () =>
@@ -161,12 +185,25 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       const tickets = (await context.tickets.list(engineActor(host)))
         .filter((ticket) => PICKABLE.includes(ticket.status) && !inFlight.has(ticket.id))
         .sort((a, b) => b.priority - a.priority || a.number - b.number)
+      await context.db.query(
+        `DELETE FROM pending_launches WHERE ticket_id IN
+           (SELECT id FROM tickets WHERE status <> ALL($1::text[]))`,
+        [PICKABLE]
+      )
+      const rows = await context.db.query<{ ticket_id: Id }>(
+        'SELECT ticket_id FROM pending_launches'
+      )
+      const launched = new Set(rows.map((row) => row.ticket_id))
       for (const ticket of tickets) {
-        if (stopping || !hasRoom()) {
+        if (stopping) {
           return
         }
+        // A launch that waited still means now, so the limit does not hold it back.
+        if (!launched.has(ticket.id) && !hasRoom()) {
+          continue
+        }
         try {
-          await dispatch(ticket, host, machines)
+          await attempt(ticket, host, machines)
         } catch (error) {
           console.error(`[dispatcher] could not dispatch ticket ${ticket.number}`, error)
         }
@@ -221,8 +258,21 @@ export function createDispatcher(context: EngineContext): Dispatcher {
         }
         const { host, machines } = await findHost()
         // Launch means now, so it does not queue behind the concurrency limit.
-        await dispatch(ticket, host, machines)
+        if (!(await attempt(ticket, host, machines))) {
+          await context.db.query(
+            'INSERT INTO pending_launches (ticket_id) VALUES ($1) ON CONFLICT DO NOTHING',
+            [ticket.id]
+          )
+        }
       })
+    },
+
+    async waitingToSync() {
+      const [row] = await context.db.query<{ waiting: number }>(
+        `SELECT ((SELECT count(DISTINCT change_id) FROM outbox)
+               + (SELECT count(*) FROM pending_launches))::int AS waiting`
+      )
+      return row.waiting
     }
   }
 }
