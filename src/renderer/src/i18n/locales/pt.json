@@ -947,6 +947,9 @@
       "botRemoved": "Bot excluído",
       "botUnavailable": "Não foi possível carregar o bot",
       "workspaceRemoved": "Espaço de trabalho de origem removido"
+    },
+    "threadsSplit": {
+      "resize": "Ajustar a altura da seção de threads"
     }
   },
   "tray": {
@@ -4505,6 +4508,10 @@
           "bots": "bots",
           "items": "itens"
         }
+      },
+      "threadsView": {
+        "title": "Visualização de threads",
+        "description": "Mostrar na barra lateral as conversas com agentes de todos os espaços de trabalho."
       }
     },
     "recoverServer": {
@@ -36669,5 +36676,51 @@
   "forms": {
     "required": "Este campo é obrigatório.",
     "port": "Insira uma porta entre 1 e 65535."
+  },
+  "threads": {
+    "untitled": "Nova thread",
+    "error": "Não foi possível iniciar a thread",
+    "reopenError": "Não foi possível reabrir a thread",
+    "new": "Nova thread",
+    "title": "Threads",
+    "expand": "Expandir threads",
+    "collapse": "Recolher threads",
+    "reopen": "Reabrir thread",
+    "markDone": "Marcar como concluída",
+    "delete": "Excluir thread",
+    "deleteTitle": "Excluir a thread “{{title}}”?",
+    "deleteClosed": "A thread será removida da barra lateral. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
+    "deleteOpen": "O painel será fechado, os agentes em execução serão interrompidos e a thread será removida da barra lateral. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
+    "changed": "A thread mudou. Tente novamente.",
+    "stopUnconfirmed": "Não foi possível confirmar se o agente parou. Tente excluir a conversa novamente.",
+    "closeError": "Não foi possível fechar a thread.",
+    "deleteError": "Não foi possível excluir a thread.",
+    "doneError": "Não foi possível salvar o status da thread.",
+    "closed": "Fechada",
+    "open": "Aberta",
+    "done": "Concluídas",
+    "location": "Nova thread em…",
+    "search": "Buscar espaços de trabalho…",
+    "noMatch": "Nenhum espaço de trabalho correspondente",
+    "home": "Início",
+    "currentLabel": "Atual",
+    "noResume": "Este agente do terminal não forneceu uma conversa que possa ser retomada.",
+    "findOlder": "Pesquisar em todo o histórico de sessões?",
+    "findOlderDescription": "Esta conversa não apareceu nos resultados recentes. A pesquisa em todas as sessões do host pode demorar um pouco.",
+    "findAll": "Pesquisar em todas as sessões",
+    "missing": "Esta conversa não está disponível no Histórico de Sessões.",
+    "unavailable": "Este espaço de trabalho está indisponível. Escolha outro.",
+    "loading": "Aguarde o carregamento das configurações e tente novamente.",
+    "host": "O Início não está disponível neste host. Inicie a thread em um espaço de trabalho aberto.",
+    "homeError": "Não foi possível abrir o Início.",
+    "noAgent": "Para iniciar uma thread, escolha um agente padrão disponível nas Configurações.",
+    "moved": "O host do espaço de trabalho mudou. Tente novamente.",
+    "display": "Exibição de threads",
+    "projectBadge": "Emblema do projeto",
+    "workspaceName": "Nome do espaço de trabalho",
+    "projectName": "Nome do projeto",
+    "agentIcon": "Ícone do agente",
+    "timestamp": "Horário da última atividade",
+    "status": "Indicador de status"
   }
 }
