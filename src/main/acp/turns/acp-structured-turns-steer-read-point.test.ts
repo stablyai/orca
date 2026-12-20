@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { acpInitializedDialect } from '../acp-dialects/acp-initialized-dialect'
+import { acpInitializedDialect } from '../acp-dialects/acp-steering-dialect'
 import { DROID_ACP_DIALECT } from '../acp-dialects/droid-dialect'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import { createAgyHarness, disposeAgyHarnesses } from './acp-structured-turns-steer.test-support'
