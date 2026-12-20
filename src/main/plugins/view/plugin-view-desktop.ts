@@ -81,6 +81,7 @@ export type PluginViewDesktop = {
     pluginKey: string
     panelId?: string
     filePath?: string
+    focus?: boolean
   }): Promise<PluginViewOpenResult>
   shot(params: {
     pluginKey: string
@@ -148,7 +149,7 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
   }
 
   return {
-    open: async ({ pluginKey, panelId, filePath }) => {
+    open: async ({ pluginKey, panelId, filePath, focus }) => {
       if (filePath !== undefined) {
         const editor = await resolvePluginViewEditor(deps.source, pluginKey, filePath)
         const target = await pluginEditorFileTarget(filePath)
@@ -178,7 +179,7 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
       const panel = await resolvePluginViewPanel(deps.source, pluginKey, panelId)
       const reply = await requestPluginViewFromRenderer(
         requireContents(),
-        { kind: 'open-panel', pluginKey, panelId: panel.panelId },
+        { kind: 'open-panel', pluginKey, panelId: panel.panelId, ...(focus ? { focus } : {}) },
         OPEN_TIMEOUT_MS
       )
       const error = failed(reply)

@@ -64,6 +64,71 @@ export function measurePluginPanelSurface(
   return width > 0 && height > 0 ? { x, y, width, height } : null
 }
 
+let focusTurn = 0
+
+/** A later open of any panel ends a focus that still waits for its guest. */
+export function supersedePluginPanelFocus(): void {
+  focusTurn++
+}
+
+/** One `open --focus`, from its arrival: a later open, the person's own input or the deadline ends it. */
+export type PluginPanelFocusTicket = { current(): boolean; end(): void }
+
+export function takePluginPanelFocusTicket(timeoutMs = 5_000): PluginPanelFocusTicket {
+  const turn = ++focusTurn
+  const giveUpAt = performance.now() + timeoutMs
+  let moved = false
+  const onInput = (): void => {
+    moved = true
+  }
+  window.addEventListener('pointerdown', onInput, true)
+  window.addEventListener('keydown', onInput, true)
+  return {
+    current: () => turn === focusTurn && !moved && performance.now() < giveUpAt,
+    end: () => {
+      window.removeEventListener('pointerdown', onInput, true)
+      window.removeEventListener('keydown', onInput, true)
+    }
+  }
+}
+
+function guestAttached(guest: Electron.WebviewTag): boolean {
+  try {
+    // Throws until the guest is attached. A focus from then on holds while its document still loads.
+    guest.getWebContentsId()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * `plugin open --focus`: the shown panel's guest takes the keyboard once it is attached. False when it
+ * has no frame to take it (a components panel's runner is inert), or the ticket ended first.
+ */
+export async function focusPluginPanelGuest(
+  tabKey: string,
+  ticket: PluginPanelFocusTicket
+): Promise<boolean> {
+  let shown = false
+  while (ticket.current()) {
+    const surface = document.querySelector(`[data-plugin-panel-surface="${CSS.escape(tabKey)}"]`)
+    if (!surface && shown) {
+      return false
+    }
+    shown ||= surface !== null
+    const guest = [...(surface?.querySelectorAll<Electron.WebviewTag>('webview') ?? [])].find(
+      (one) => !one.closest('[inert]')
+    )
+    if (guest && guestAttached(guest)) {
+      guest.focus()
+      return document.activeElement === guest
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  return false
+}
+
 /** An html panel's guest `<webview>` rect in CSS pixels, so main can capture the guest itself. */
 export function measurePluginPanelGuest(
   tabKey: string

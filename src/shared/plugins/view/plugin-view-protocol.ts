@@ -57,7 +57,14 @@ export type PluginViewEditorCapture = {
 }
 
 export type PluginViewRequestBody =
-  | { kind: 'open-panel'; pluginKey: string; panelId: string; capture?: PluginViewCapture }
+  | {
+      kind: 'open-panel'
+      pluginKey: string
+      panelId: string
+      capture?: PluginViewCapture
+      /** `plugin open --focus`: the panel's frame takes the keyboard inside the window. */
+      focus?: true
+    }
   | {
       kind: 'open-editor'
       pluginKey: string
@@ -133,3 +140,6 @@ export const PLUGIN_EDITOR_SUBSCRIBE_TIMEOUT_MS = 5_000
 
 /** An `ifShown` capture found another tab, a closed sidebar or another view on screen. */
 export const PLUGIN_VIEW_NOT_SHOWN_CODE = 'not_shown'
+
+/** `open --focus` showed the panel, but its frame did not take the keyboard. */
+export const PLUGIN_VIEW_NOT_FOCUSED_CODE = 'not_focused'

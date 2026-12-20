@@ -4,6 +4,7 @@ import type { CommandHandler, HandlerContext } from '../../dispatch/dispatch'
 import { getOptionalPositiveIntegerFlag } from '../../arguments/flags'
 import { printPluginResult } from '../plugin-cli-output'
 import { RuntimeClientError } from '../../runtime/connection/types'
+import { pluginOpenFocusFlag } from './plugin-open-focus-flag'
 import {
   PLUGIN_SHOT_MAX_WIDTH,
   PLUGIN_SHOT_MIN_WIDTH
@@ -251,9 +252,11 @@ export const PLUGIN_VIEW_HANDLERS: Record<string, CommandHandler> = {
     if (panelId !== undefined && editor !== undefined) {
       throw new RuntimeClientError('invalid_argument', 'Pass --panel or --editor, not both.')
     }
+    const focus = await pluginOpenFocusFlag(ctx, editor !== undefined)
     const result = await callPlugins<PluginOpenReply>(ctx, 'plugins.open', {
       pluginKey,
       ...(panelId === undefined ? {} : { panelId }),
+      ...(focus ? { focus } : {}),
       ...(editor === undefined ? {} : { filePath: resolveHostPluginPath(ctx, editor) })
     })
     printPluginResult(
