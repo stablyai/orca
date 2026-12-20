@@ -31,6 +31,7 @@ type Pending = {
 }
 
 const MAX_NOTICES = 8
+const SHEET_CLOSE_FALLBACK_MS = 1_000
 const MAX_NOTICE_CHARS = 1024
 
 // Only the page can fork beside its chat or into a new worktree there; this sheet runs other hosts.
@@ -50,6 +51,7 @@ export function useShellChatForkSheet(
   const [progress, setProgress] = useState<string | null>(null)
   const open = useRef<Pending | null>(null)
   const running = useRef(false)
+  const sheetClosed = useRef<(() => void) | null>(null)
   const ctx = useRpcClientContext()
   const { client } = useHostClient(hostId)
   const openMobileSession = useOpenMobileSession()
@@ -89,15 +91,22 @@ export function useShellChatForkSheet(
       if (target.hostId === hostId && target.workspace.kind === 'new') {
         // react-native-web's Alert is a no-op, so the app asks the branch prompt the page would show.
         running.current = true
-        setPending((shown) => (shown ? { ...shown, visible: false } : null))
-        void askShellWorktreeForkBase(client, params.worktreeId).then((base) => {
-          running.current = false
-          finish(
-            base
-              ? { outcome: 'here', target: wireTarget({ ...target, base }) }
-              : { outcome: 'cancelled' }
-          )
+        // iOS drops an Alert raised while the sheet's Modal is still closing.
+        const closed = new Promise<void>((resolve) => {
+          sheetClosed.current = resolve
+          setTimeout(resolve, SHEET_CLOSE_FALLBACK_MS)
         })
+        setPending((shown) => (shown ? { ...shown, visible: false } : null))
+        void closed
+          .then(() => askShellWorktreeForkBase(client, params.worktreeId))
+          .then((base) => {
+            running.current = false
+            finish(
+              base
+                ? { outcome: 'here', target: wireTarget({ ...target, base }) }
+                : { outcome: 'cancelled' }
+            )
+          })
         return
       }
       if (target.hostId === hostId) {
@@ -155,7 +164,11 @@ export function useShellChatForkSheet(
             finish({ outcome: 'cancelled' })
           }
         }}
-        onAfterClose={() => setPending((shown) => (shown?.visible ? shown : null))}
+        onAfterClose={() => {
+          sheetClosed.current?.()
+          sheetClosed.current = null
+          setPending((shown) => (shown?.visible ? shown : null))
+        }}
       />
     )
   }

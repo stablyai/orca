@@ -16,7 +16,7 @@ import { useAppStore } from '@/store'
 /** The terminal chat's shown title, which the fork's default name starts from. */
 function terminalChatTitle(tabId: string, worktreeId: string): string | undefined {
   const tab = useAppStore.getState().tabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
-  const title = tab ? (tab.customTitle ?? stripLeadingAgentTitleDecoration(tab.title)).trim() : ''
+  const title = tab ? (tab.customTitle || stripLeadingAgentTitleDecoration(tab.title)).trim() : ''
   return title || undefined
 }
 
