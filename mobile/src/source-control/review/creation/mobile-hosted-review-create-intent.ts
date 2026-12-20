@@ -1,6 +1,6 @@
 import {
   selectedWorktreeChanges,
-  unstagedRenameSource
+  unstagedRenamePath
 } from '../../../../../src/shared/git/paths/git-worktree-change'
 import { translate } from '../../../i18n/mobile-i18n'
 import { requestMobileCommitMessage } from '../../commits/mobile-commit-message-ai'
@@ -138,7 +138,7 @@ async function ensureLocalChangesCommitted(
   }
 
   const hasStagedChanges = currentStatus?.entries.some((entry) => entry.area === 'staged') === true
-  if (!hasStagedChanges || unstagedRenameSource(beforeStage, currentStatus?.entries ?? [])) {
+  if (!hasStagedChanges || unstagedRenamePath(beforeStage, currentStatus?.entries ?? [])) {
     return {
       ok: false,
       error: translate(

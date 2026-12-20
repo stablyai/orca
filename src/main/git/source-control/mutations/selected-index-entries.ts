@@ -88,9 +88,19 @@ function quoteGitPatchPath(filePath: string): string {
   return `${quoted}"`
 }
 
-export type IndexRemoval = { repoRelativePath: string; mode: string; expectedOid?: string }
+export type IndexRemoval = {
+  repoRelativePath: string
+  mode: string
+  expectedOid?: string
+  destination?: { repoRelativePath: string; oid: string }
+}
 
-function indexRemovalPatch({ repoRelativePath, mode, expectedOid }: IndexRemoval): string {
+function indexRemovalPatch({
+  repoRelativePath,
+  mode,
+  expectedOid,
+  destination
+}: IndexRemoval): string {
   const oldPath = quoteGitPatchPath(`a/${repoRelativePath}`)
   const newPath = quoteGitPatchPath(`b/${repoRelativePath}`)
   const header = `diff --git ${oldPath} ${newPath}\ndeleted file mode ${mode}\n`
@@ -98,7 +108,15 @@ function indexRemovalPatch({ repoRelativePath, mode, expectedOid }: IndexRemoval
     return header
   }
   // A binary deletion checks the entire old blob under Git's index lock without sending its contents.
-  return `${header}index ${expectedOid}..${'0'.repeat(expectedOid.length)}\nBinary files ${oldPath} and /dev/null differ\n`
+  const deletion = `${header}index ${expectedOid}..${'0'.repeat(expectedOid.length)}\nBinary files ${oldPath} and /dev/null differ\n`
+  if (!destination) {
+    return deletion
+  }
+
+  // An unchanged binary patch checks the destination in the same lock and preserves its mode.
+  const from = quoteGitPatchPath(`a/${destination.repoRelativePath}`)
+  const to = quoteGitPatchPath(`b/${destination.repoRelativePath}`)
+  return `${deletion}diff --git ${from} ${to}\nindex ${destination.oid}..${destination.oid}\nBinary files ${from} and ${to} differ\n`
 }
 
 export async function applyIndexRemovals(

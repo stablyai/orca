@@ -1,6 +1,7 @@
 import {
   type GitWorktreeChange,
-  selectedWorktreeChanges
+  selectedWorktreeChanges,
+  worktreeChangePath
 } from '../../../../../../shared/git/paths/git-worktree-change'
 import { useCallback, useRef } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
@@ -54,12 +55,13 @@ export function useSourceControlEntryMutations({
   const runEntryMutation = useCallback(
     async function runEntryMutation(
       operation: 'stage' | 'unstage',
-      filePath: string,
+      change: GitWorktreeChange,
       mutate: (context: RuntimeGitContext, filePath: string) => Promise<void>
     ): Promise<void> {
       if (!worktreePath) {
         return
       }
+      const filePath = worktreeChangePath(change)
       try {
         const connectionId = sourceControlConnectionId(scope, activeWorktreeId ?? null)
         await mutate(
@@ -81,9 +83,12 @@ export function useSourceControlEntryMutations({
           worktreeId: activeWorktreeId,
           worktreeName: worktreePath ? basename(worktreePath) : null,
           onRetry: () => {
-            void runEntryMutation(operation, filePath, mutate)
+            void runEntryMutation(operation, change, mutate)
           }
         })
+        if (typeof change !== 'string') {
+          await refreshActiveGitStatusAfterMutation().catch(() => undefined)
+        }
         return
       }
       // Clear only this worktree's failure slot; another worktree may have filled it while this attempt ran.
@@ -99,7 +104,7 @@ export function useSourceControlEntryMutations({
       const [target] = selectedWorktreeChanges([filePath], unstaged)
       return runEntryMutation(
         'stage',
-        filePath,
+        target,
         typeof target === 'string'
           ? stageRuntimeGitPath
           : (context) => bulkStageRuntimeGitPaths(context, [target])

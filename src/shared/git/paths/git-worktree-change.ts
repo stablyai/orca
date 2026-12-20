@@ -32,29 +32,46 @@ export function selectedWorktreeChanges(
   return paths.map((path) => renames.get(path) ?? path)
 }
 
-// Older hosts can accept the destinations and leave their sources unstaged. Do not auto-commit half a move.
-export function unstagedRenameSource(
+// Check both sides before auto-committing, even if an older host staged only the destinations.
+export function unstagedRenamePath(
   before: readonly StatusRow[],
   after: readonly StatusRow[]
 ): string | undefined {
   const sources = new Set<string>()
+  const destinations = new Set<string>()
   for (const entry of before) {
     const source = renamedFrom(entry)
     if (source) {
       sources.add(source)
+      destinations.add(entry.path)
     }
   }
   if (sources.size === 0) {
     return undefined
   }
   for (const entry of after) {
+    if (entry.area === 'staged') {
+      if (entry.status === 'deleted' && destinations.has(entry.path)) {
+        return entry.path
+      }
+      destinations.delete(entry.path)
+      continue
+    }
     const source =
       entry.area === 'unstaged' && entry.status === 'deleted' ? entry.path : renamedFrom(entry)
     if (source && sources.has(source)) {
       return source
     }
   }
-  return undefined
+  // Moving a file back to its original name can leave that path unchanged from HEAD.
+  for (const entry of before) {
+    if (entry.area === 'staged' && entry.status === 'deleted') {
+      destinations.delete(entry.path)
+    } else if (entry.area === 'staged' && entry.status === 'renamed' && entry.oldPath) {
+      destinations.delete(entry.oldPath)
+    }
+  }
+  return destinations.values().next().value
 }
 
 export function worktreeChangePath(change: GitWorktreeChange): string {

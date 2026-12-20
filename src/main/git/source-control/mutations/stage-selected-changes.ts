@@ -22,20 +22,21 @@ import { gitReportedPath, literalPathspec } from '../git-pathspec'
 import { getRepoRelativePrefix, selectedRenameSources } from './selected-unstaged-renames'
 import { ignoreAbsence, worktreeHostPaths } from './tracked-restore-guard'
 
+type RenameToStage = GitUnstagedRename & { size: number }
+
 async function checkRenamePaths(
   worktreePath: string,
-  renames: readonly GitUnstagedRename[],
+  renames: readonly RenameToStage[],
   sources: ReadonlyMap<string, string>,
   options: GitRuntimeOptions
 ): Promise<boolean> {
   const { toHostPath } = worktreeHostPaths(worktreePath, options)
-  await forEachWithConcurrency(renames, 16, async ({ path }) => {
-    const file = await lstat(toHostPath(gitReportedPath(path, worktreePath, options))).catch(
-      ignoreAbsence
-    )
+  await forEachWithConcurrency(renames, 16, async (target) => {
+    const file = await lstat(toHostPath(target.path)).catch(ignoreAbsence)
     if (!file || (!file.isFile() && !file.isSymbolicLink())) {
       throw new Error('The renamed file changed. Refresh Source Control before staging.')
     }
+    target.size = file.size
   })
   await forEachWithConcurrency([...sources.keys()], 16, async (source) => {
     if (await lstat(toHostPath(source)).catch(ignoreAbsence)) {
@@ -50,7 +51,13 @@ export async function stageSelectedChanges(
   changes: GitWorktreeChange[],
   options: GitRuntimeOptions
 ): Promise<string[]> {
-  const renames = changes.filter((change) => typeof change !== 'string')
+  const renames = changes
+    .filter((change) => typeof change !== 'string')
+    .map(({ path, oldPath }) => ({
+      path: gitReportedPath(path, worktreePath, options),
+      oldPath: gitReportedPath(oldPath, worktreePath, options),
+      size: 0
+    }))
   const paths = changes.filter((change) => typeof change === 'string')
   const gitOptions = gitOptionsForWorktree(worktreePath, options)
   const prefix = renames.length ? await getRepoRelativePrefix(worktreePath, options) : ''
@@ -78,14 +85,18 @@ export async function stageSelectedChanges(
   }
 
   // update-index without --add or --remove updates only tracked files, never a replacement directory.
-  const destinations = renames.map(({ path }) => gitReportedPath(path, worktreePath, options))
   await gitExecFileAsync(['update-index', '-z', '--stdin'], {
     ...gitOptions,
-    stdin: encodeGitPathspecs(destinations),
+    stdin: encodeGitPathspecs(renames.map(({ path }) => path)),
     beforeStart: () => checkRenamePaths(worktreePath, renames, sources, options)
   })
   if (sources.size) {
-    await stageRenameDeletions(worktreePath, prefix, sources, destinations, options)
+    try {
+      await stageRenameDeletions(worktreePath, prefix, sources, renames, options)
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new Error(`Some changes may already be staged. ${reason}`, { cause: error })
+    }
   }
   return paths
 }
@@ -94,10 +105,11 @@ async function stageRenameDeletions(
   worktreePath: string,
   prefix: string,
   sources: ReadonlyMap<string, string>,
-  destinations: string[],
+  renames: readonly RenameToStage[],
   options: GitRuntimeOptions
 ): Promise<void> {
-  const missing = new Set(destinations)
+  const destinations = new Set(renames.map(({ path }) => path))
+  const staged = new Map<string, string>()
   const empty: string[] = []
   const removals = new Map<string, IndexRemoval>()
   await forEachIndexEntry(
@@ -106,8 +118,8 @@ async function stageRenameDeletions(
     options,
     ({ path, mode, oid, stage }) => {
       const tracked = stage === '0' && mode !== '160000'
-      if (tracked && missing.has(path)) {
-        missing.delete(path)
+      if (tracked && destinations.has(path)) {
+        staged.set(path, oid)
         if (EMPTY_BLOB_OBJECT_NAMES.has(oid)) {
           empty.push(path)
         }
@@ -117,16 +129,37 @@ async function stageRenameDeletions(
         return
       }
       if (!tracked || oid !== expected) {
-        throw new Error('The staged original changed. Refresh Source Control before staging.')
+        throw new Error('The staged original changed.')
       }
       removals.set(path, { repoRelativePath: prefix + path, mode, expectedOid: expected })
     }
   )
   if (
-    missing.size > 0 ||
+    staged.size !== destinations.size ||
     (empty.length > 0 && (await listIntentToAddPaths(worktreePath, empty, options)).size > 0)
   ) {
-    throw new Error('The renamed file changed. Refresh Source Control before staging.')
+    throw new Error('The renamed file changed.')
   }
-  await applyIndexRemovals(worktreePath, [...removals.values()], options)
+  // Git retains the verified destinations in memory until the patch commits.
+  const batchBytes = 16 * 1024 * 1024
+  let batch: IndexRemoval[] = []
+  let bytes = 0
+  for (const { path, oldPath, size } of renames) {
+    const removal = removals.get(oldPath)
+    if (!removal) {
+      continue
+    }
+    if (batch.length && bytes + size > batchBytes) {
+      await applyIndexRemovals(worktreePath, batch, options)
+      batch = []
+      bytes = 0
+    }
+    batch.push({
+      ...removal,
+      destination: { repoRelativePath: prefix + path, oid: staged.get(path)! }
+    })
+    removals.delete(oldPath)
+    bytes += size
+  }
+  await applyIndexRemovals(worktreePath, batch, options)
 }

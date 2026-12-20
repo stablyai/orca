@@ -83,7 +83,7 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
         await loadReviewData()
         return true
       } catch (err) {
-        if (method === 'git.discard' && item.status === 'renamed') {
+        if ((method === 'git.discard' || method === 'git.stage') && item.status === 'renamed') {
           await loadReviewData().catch(() => undefined)
         }
         triggerError()

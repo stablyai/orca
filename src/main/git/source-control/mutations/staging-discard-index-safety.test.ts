@@ -162,6 +162,26 @@ describe('staging and discard preserve index authority', () => {
     expect(await git(['show', ':b'])).toBe('only in the index\n')
   })
 
+  it('keeps the source if the destination was unstaged before the deletion', async () => {
+    await writeFile(path.join(repo, 'original'), 'before\n')
+    gitCommit(repo, 'initial')
+    const expectedOid = (await git(['rev-parse', ':original'])).trim()
+    await rm(path.join(repo, 'original'))
+    await writeFile(path.join(repo, 'moved'), 'before\n')
+    await git(['add', 'moved'])
+    await git(['reset', '--', 'moved'])
+    const remove = {
+      repoRelativePath: 'original',
+      mode: '100644',
+      expectedOid,
+      destination: { repoRelativePath: 'moved', oid: expectedOid }
+    }
+
+    await expect(applyIndexRemovals(repo, [remove], {})).rejects.toMatchObject({ code: 1 })
+    expect(await git(['show', ':original'])).toBe('before\n')
+    expect(await git(['diff', '--cached', '--name-only'])).toBe('')
+  })
+
   it('stages both moves when another writer already staged one deletion', async () => {
     await writeFile(path.join(repo, 'a.txt'), 'first\n')
     await writeFile(path.join(repo, 'b.txt'), 'second\n')
