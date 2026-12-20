@@ -7,8 +7,9 @@ import {
   type RunRequest,
   type SessionState
 } from '../../contracts'
+import { cleanupSession } from './cleanup-session'
 import { writeDefinitions } from './definition-files'
-import { isFullyPushed, pushBranch } from './git-workspace'
+import { pushBranch } from './git-workspace'
 import { createOrcaCli, defaultOrcaCli, type Exec } from './orca-cli'
 import { orcaRunnerOptions } from './runner-options'
 import { createSessionRecords, type SessionRecord } from './session-records'
@@ -293,26 +294,7 @@ export function createOrcaRunnerWith(
     },
 
     async cleanup(session) {
-      const { cli, records } = setup()
-      const record = await records.read(session.id)
-      if (!record || record.cleaned) {
-        return
-      }
-      const state = await probe(record)
-      if (state !== 'dead') {
-        if (!record.result || state === 'cannot-tell') {
-          return
-        }
-        await close(record)
-      }
-      if (record.kind === 'repo') {
-        if (!(await isFullyPushed(exec, record.workspacePath))) {
-          return
-        }
-        // No --force: Orca refuses when it cannot prove the workspace is idle and clean.
-        await cli.removeWorktree(record.worktreeId)
-      }
-      await records.write({ ...record, cleaned: true })
+      return cleanupSession(session, { ...setup(), exec, probe, close })
     }
   }
 }

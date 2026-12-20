@@ -36,6 +36,6 @@ export type RunnerHost = {
   /** Sessions this host still knows about, for recovery after a restart. */
   sessions: () => Promise<RunSession[]>
   stop: (session: RunSession) => Promise<void>
-  /** Keeps uncommitted and unpushed work; never deletes a folder workspace. */
-  cleanup: (session: RunSession) => Promise<void>
+  /** Keeps uncommitted and unpushed work and says why; never deletes a folder workspace. */
+  cleanup: (session: RunSession) => Promise<string | null>
 }

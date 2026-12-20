@@ -4,6 +4,7 @@ export type FindingKind =
   | 'pr-merged'
   | 'pr-closed'
   | 'worktree-missing'
+  | 'worktree-kept'
   | 'agent-stuck'
   | 'lease-offline'
 
