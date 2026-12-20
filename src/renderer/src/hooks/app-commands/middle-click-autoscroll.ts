@@ -1,6 +1,14 @@
 import { useEffect } from 'react'
 import { BROWSER_ANNOTATE_SURFACE_ATTRIBUTE } from '@/components/browser-pane/annotate/palette/annotate-esc-ownership'
 import { findEditablePrimarySelectionPasteTarget } from '@/lib/clipboard/primary-selection/primary-selection-paste'
+import {
+  clearCancellingGesture,
+  consumeCancellingEvent,
+  isCancellingGestureButton,
+  releaseStaleCancellingGestureOnMousePress,
+  releaseStaleCancellingGestureOnPointerPress,
+  setCancellingGesture
+} from './middle-click-autoscroll-cancelling-gesture'
 import { createMiddleClickAutoscrollIndicator } from './middle-click-autoscroll-indicator'
 import {
   getMiddleClickAutoscrollScrollPosition,
@@ -108,14 +116,11 @@ type AutoscrollSession = {
 let session: AutoscrollSession | null = null
 let frameId: number | null = null
 let lastFrameTime: number | null = null
-// Button whose press cancelled a session; its follow-ups must not reach target handlers.
-let cancellingButton: number | null = null
-
 export function cancelMiddleClickAutoscroll(): void {
   session?.ownerWindow.cancelAnimationFrame(frameId ?? 0)
   session?.indicator.remove()
   session = null
-  cancellingButton = null
+  clearCancellingGesture()
 }
 
 /** True while a session is active, so the next side-button press only cancels it. */
@@ -125,19 +130,7 @@ export function hasActiveMiddleClickAutoscroll(): boolean {
 
 /** True while the press that cancelled a session is still in flight for `button`. */
 export function isCancellingMiddleClickAutoscrollButton(button: number): boolean {
-  return cancellingButton === button
-}
-
-// Consumes a follow-up of the cancelling press; the click/auxclick ends it except for right-button contextmenu.
-function consumeCancellingEvent(event: MouseEvent, terminalFollowup: boolean): boolean {
-  if (cancellingButton === null || event.button !== cancellingButton) {
-    return false
-  }
-  cancellingButton = terminalFollowup && event.button !== 2 ? null : cancellingButton
-  event.preventDefault()
-  event.stopPropagation()
-  event.stopImmediatePropagation()
-  return true
+  return isCancellingGestureButton(button)
 }
 
 function updateArrows(): void {
@@ -240,14 +233,13 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
 
   // Pointer events reach target handlers before the compat mousedown, so a mouse/pen
   // press that cancels must be claimed here or transcript/annotation pointer handlers act first.
-  // A session-less press is a new gesture, not a cancelling follow-up: it drops stale ownership.
   const onPointerDown = (event: PointerEvent): void => {
     if (session && event.pointerType !== 'touch') {
       cancelMiddleClickAutoscroll()
-      cancellingButton = event.button
+      setCancellingGesture(event.button, event.pointerId)
       consumeCancellingEvent(event, false)
     } else if (!session && event.pointerType !== 'touch') {
-      cancellingButton = null
+      releaseStaleCancellingGestureOnPointerPress(event.button, event.pointerId)
     }
   }
 
@@ -259,15 +251,17 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
     if (session) {
       cancelMiddleClickAutoscroll()
       // Consume the cancelling press for every button so target handlers cannot act on it.
-      cancellingButton = event.button
+      setCancellingGesture(event.button, null)
       consumeCancellingEvent(event, false)
       return
     }
-    // Compat mousedown of a press already claimed on pointerdown: keep consuming its follow-ups.
-    if (consumeCancellingEvent(event, false)) {
+    if (
+      !releaseStaleCancellingGestureOnMousePress(event.button) &&
+      consumeCancellingEvent(event, false)
+    ) {
+      // Compat mousedown of a press already claimed on pointerdown: keep consuming its follow-ups.
       return
     }
-    cancellingButton = null
     if (event.button !== 1 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
       return
     }

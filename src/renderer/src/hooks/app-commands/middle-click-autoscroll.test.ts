@@ -97,8 +97,9 @@ describe('cancelling gesture', () => {
     return { scroller, button, seen }
   }
 
-  const fire = (target: Element, type: string, button: number): MouseEvent => {
-    const event = new MouseEvent(type, { bubbles: true, cancelable: true, button })
+  // Real mouse events carry a click count; keyboard/programmatic clicks pass detail 0 explicitly.
+  const fire = (target: Element, type: string, button: number, detail = 1): MouseEvent => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, button, detail })
     target.dispatchEvent(event)
     return event
   }
@@ -201,6 +202,163 @@ describe('cancelling gesture', () => {
     expect(fire(button, 'mousedown', 2).defaultPrevented).toBe(false)
     expect(fire(button, 'contextmenu', 2).defaultPrevented).toBe(false)
     expect(seen).toEqual(['mousedown', 'contextmenu'])
+  })
+
+  const firePointerWithId = (
+    target: Element,
+    type: string,
+    buttonNumber: number,
+    pointerType: string,
+    pointerId: number
+  ): PointerEvent => {
+    const event = new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: buttonNumber,
+      pointerType,
+      pointerId
+    })
+    target.dispatchEvent(event)
+    return event
+  }
+
+  it('keeps cancelling ownership when another pointer presses before the mouse release and click', () => {
+    const { button, seen } = setup()
+    for (const type of ['pointerdown', 'pointerup'] as const) {
+      button.addEventListener(type, () => {
+        seen.push(type)
+      })
+    }
+
+    // The mouse press cancels; the pen press before the mouse release is an
+    // independent gesture: it reaches its target but must not steal ownership.
+    expect(firePointerWithId(button, 'pointerdown', 0, 'mouse', 11).defaultPrevented).toBe(true)
+    expect(indicator()).toBeNull()
+    expect(firePointerWithId(button, 'pointerdown', 0, 'pen', 22).defaultPrevented).toBe(false)
+    expect(firePointerWithId(button, 'pointerup', 0, 'pen', 22).defaultPrevented).toBe(false)
+    // The pen's pointerId-less compat release/click also pass untouched.
+    expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(false)
+    expect(fire(button, 'click', 0).defaultPrevented).toBe(false)
+    expect(seen).toEqual(['pointerdown', 'pointerup', 'mouseup', 'click'])
+    seen.length = 0
+
+    // The cancelling mouse follow-ups stay consumed through the click.
+    expect(fire(button, 'mousedown', 0).defaultPrevented).toBe(true)
+    expect(firePointerWithId(button, 'pointerup', 0, 'mouse', 11).defaultPrevented).toBe(true)
+    expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(true)
+    expect(fire(button, 'click', 0).defaultPrevented).toBe(true)
+    expect(seen).toEqual([])
+  })
+
+  it('keeps a mousedown canceller ownership when another pointer presses before its release', () => {
+    const { button, seen } = setup()
+    for (const type of ['pointerdown', 'pointerup'] as const) {
+      button.addEventListener(type, () => {
+        seen.push(type)
+      })
+    }
+
+    // A compat-mousedown canceller has no pointerId to match, so a pen press
+    // before the mouse release must not release its ownership either.
+    expect(fire(button, 'mousedown', 0).defaultPrevented).toBe(true)
+    expect(firePointerWithId(button, 'pointerdown', 0, 'pen', 22).defaultPrevented).toBe(false)
+    expect(firePointerWithId(button, 'pointerup', 0, 'pen', 22).defaultPrevented).toBe(false)
+    // The pen's pointerId-less compat release/click also pass untouched.
+    expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(false)
+    expect(fire(button, 'click', 0).defaultPrevented).toBe(false)
+    expect(seen).toEqual(['pointerdown', 'pointerup', 'mouseup', 'click'])
+    seen.length = 0
+
+    expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(true)
+    expect(fire(button, 'click', 0).defaultPrevented).toBe(true)
+    expect(seen).toEqual([])
+  })
+
+  it('expires a pending foreign click when the owner releases and no foreign click arrives', () => {
+    const { button, seen } = setup()
+    for (const type of ['pointerdown', 'pointerup'] as const) {
+      button.addEventListener(type, () => {
+        seen.push(type)
+      })
+    }
+
+    expect(firePointerWithId(button, 'pointerdown', 0, 'mouse', 11).defaultPrevented).toBe(true)
+    expect(fire(button, 'mousedown', 0).defaultPrevented).toBe(true)
+    expect(firePointerWithId(button, 'pointerdown', 0, 'pen', 22).defaultPrevented).toBe(false)
+    expect(firePointerWithId(button, 'pointerup', 0, 'pen', 22).defaultPrevented).toBe(false)
+    // The pen produces a compat mouseup but no click; its pending click must not swallow the owner's.
+    expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(false)
+    expect(seen).toEqual(['pointerdown', 'pointerup', 'mouseup'])
+    seen.length = 0
+
+    expect(firePointerWithId(button, 'pointerup', 0, 'mouse', 11).defaultPrevented).toBe(true)
+    expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(true)
+    expect(fire(button, 'click', 0).defaultPrevented).toBe(true)
+    expect(seen).toEqual([])
+  })
+
+  it('releases stale right-button cancellation on a fresh press from the same pointer when no auxclick arrives', () => {
+    const { button, seen } = setup()
+
+    // Right press cancels with no auxclick (e.g. it never fires), leaving stale ownership.
+    expect(firePointerWithId(button, 'pointerdown', 2, 'mouse', 11).defaultPrevented).toBe(true)
+    expect(fire(button, 'mousedown', 2).defaultPrevented).toBe(true)
+    expect(fire(button, 'contextmenu', 2).defaultPrevented).toBe(true)
+    expect(firePointerWithId(button, 'pointerup', 2, 'mouse', 11).defaultPrevented).toBe(true)
+    expect(fire(button, 'mouseup', 2).defaultPrevented).toBe(true)
+    expect(seen).toEqual([])
+
+    // A fresh right press from the same pointer releases it.
+    expect(firePointerWithId(button, 'pointerdown', 2, 'mouse', 11).defaultPrevented).toBe(false)
+    expect(fire(button, 'mousedown', 2).defaultPrevented).toBe(false)
+    expect(fire(button, 'contextmenu', 2).defaultPrevented).toBe(false)
+    expect(seen).toEqual(['mousedown', 'contextmenu'])
+  })
+
+  it('lets a chorded fresh right press reach its target with no new pointerdown after the cancelling release', () => {
+    const { button, seen } = setup()
+
+    // The initiating middle button stays held; a chorded right press has no
+    // pointerdown/pointerup of its own, so mousedown cancels and mouseup releases.
+    expect(fire(button, 'mousedown', 2).defaultPrevented).toBe(true)
+    expect(fire(button, 'contextmenu', 2).defaultPrevented).toBe(true)
+    expect(fire(button, 'mouseup', 2).defaultPrevented).toBe(true)
+    expect(seen).toEqual([])
+
+    // A fresh right press while middle stays held has no new pointerdown; its
+    // mousedown is a new gesture, not a follow-up of the released canceller.
+    expect(fire(button, 'mousedown', 2).defaultPrevented).toBe(false)
+    expect(fire(button, 'contextmenu', 2).defaultPrevented).toBe(false)
+    expect(fire(button, 'mouseup', 2).defaultPrevented).toBe(false)
+    expect(fire(button, 'auxclick', 2).defaultPrevented).toBe(false)
+    expect(seen).toEqual(['mousedown', 'contextmenu', 'mouseup', 'auxclick'])
+  })
+
+  it('lets a keyboard click reach its target while the cancelling mouse follow-ups stay consumed', () => {
+    const { button, seen } = setup()
+
+    // A left mouse press cancels; its follow-ups are still pending.
+    expect(firePointerWithId(button, 'pointerdown', 0, 'mouse', 11).defaultPrevented).toBe(true)
+    expect(fire(button, 'mousedown', 0).defaultPrevented).toBe(true)
+    expect(seen).toEqual([])
+
+    // Enter on the already-focused button is a detail-0 click with no pointer
+    // press: it reaches the button and does not clear the mouse ownership.
+    const keyboardClick = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      detail: 0
+    })
+    button.dispatchEvent(keyboardClick)
+    expect(keyboardClick.defaultPrevented).toBe(false)
+    expect(seen).toEqual(['click'])
+
+    // The real cancelling mouse release and click stay consumed.
+    expect(firePointerWithId(button, 'pointerup', 0, 'mouse', 11).defaultPrevented).toBe(true)
+    expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(true)
+    expect(fire(button, 'click', 0).defaultPrevented).toBe(true)
+    expect(seen).toEqual(['click'])
   })
 
   it('keeps the session armed on the initiating middle release, then consumes a cancelling middle press', () => {
