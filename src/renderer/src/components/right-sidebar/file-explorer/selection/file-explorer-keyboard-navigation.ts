@@ -27,8 +27,9 @@ export function resolveFileExplorerNavigationTarget(args: {
   rowProjection: FileExplorerRowProjection
   total: number
   isExpanded: (path: string) => boolean
+  focusedPath?: string | null
 }): ResolvedNavigation {
-  const { key, currentIndex, rowProjection, total, isExpanded } = args
+  const { key, currentIndex, rowProjection, total, isExpanded, focusedPath } = args
   if (total === 0) {
     return { type: 'no-op' }
   }
@@ -72,7 +73,10 @@ export function resolveFileExplorerNavigationTarget(args: {
       return { type: 'move', targetIndex: firstChild ?? currentIndex }
     }
     case 'ArrowLeft': {
-      const node = rowProjection.getRowAtIndex(currentIndex)
+      const row = rowProjection.getRowAtIndex(currentIndex)
+      const focusedSegment =
+        focusedPath && focusedPath !== row?.path ? rowProjection.getRowByPath(focusedPath) : null
+      const node = focusedSegment ?? row
       if (!node) {
         return { type: 'no-op' }
       }
@@ -151,12 +155,15 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
   const activeIndex = activePath ? (ctx.rowProjection.getIndexByPath(activePath) ?? null) : null
   const currentIndex = focusedIndex ?? activeIndex
 
+  const focusedCompactPath =
+    focusedButton instanceof HTMLElement ? focusedButton.dataset.compactPath : undefined
   const resolved = resolveFileExplorerNavigationTarget({
     key: e.key,
     currentIndex,
     rowProjection: ctx.rowProjection,
     total,
-    isExpanded: ctx.isExpanded
+    isExpanded: ctx.isExpanded,
+    focusedPath: focusedCompactPath
   })
 
   if (resolved.type === 'unhandled' || resolved.type === 'no-op') {
