@@ -239,10 +239,11 @@ export function MobileBotGroupRoom({
           members={faces}
           onLoadEarlier={() => void transcript.loadEarlier()}
         >
-          {(fontScale) =>
+          {(fontScale, onPostLayout) =>
             transcript.timeline.map((message) => (
               <MobileBotGroupPost
                 key={message.id}
+                onPostLayout={onPostLayout}
                 message={message}
                 client={client}
                 hostKey={hostBotsKey(hostId, executionHost)}

@@ -160,13 +160,7 @@ export function BotGroupMessageList({
 
     const saved = latestAnchorRef.current
     const element = scrollRef.current
-    if (
-      saved.atEnd ||
-      previous === messages ||
-      previous.length !== messages.length ||
-      !isVisible ||
-      !element
-    ) {
+    if (saved.atEnd || previous === messages || !isVisible || !element) {
       return
     }
     const anchor = rows.find((row) => row.key === saved.messageId)
@@ -184,9 +178,19 @@ export function BotGroupMessageList({
       return
     }
     const index = messages.findIndex((message) => message.id === post.key)
-    const offset = index === -1 ? null : virtualizer.getOffsetForIndex(index, 'start')
-    if (offset) {
-      element.scrollTop = offset[0] + (top - post.start)
+    if (index === -1) {
+      return
+    }
+    // The virtualizer already tracks the top row on a plain prepend or append.
+    const shift = index - post.index
+    if (previous.length !== messages.length && messages[anchor.index + shift]?.id === anchor.key) {
+      return
+    }
+    // Refresh resized rows before reading the start, which can exceed the maximum scroll offset.
+    virtualizer.getTotalSize()
+    const target = virtualizer.measurementsCache[index]
+    if (target) {
+      element.scrollTop = target.start + (top - post.start)
       programmaticScrollMarks.mark(element.scrollTop)
     }
   }, [isVisible, messages, programmaticScrollMarks, scrollRef, virtualItems, virtualizer])
