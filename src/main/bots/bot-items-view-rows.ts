@@ -96,33 +96,37 @@ export function readBotItemViewRows(
     }
   }
   const partiallyAnsweredQuestions: Record<string, boolean> = {}
-  for (const item of items) {
+  const multiQuestionItems = items.flatMap((item) => {
     const question = item.status === 'needs_you' ? questions[item.uid] : undefined
-    if (!question || botItemQuestionShape(question.data).decisions.length <= 1) {
-      continue
-    }
-    const ownerCommentAfter = db
-      .prepare(
-        `SELECT 1 FROM item_events
-           WHERE item_uid = ? AND id > ? AND kind = 'commented'
-             AND json_extract(actor, '$.kind') = 'owner'
-           LIMIT 1`
+    return question && botItemQuestionShape(question.data).decisions.length > 1
+      ? [{ item, question }]
+      : []
+  })
+  if (multiQuestionItems.length > 0) {
+    const hasOwnerCommentAfter = db.prepare(
+      `SELECT 1 FROM item_events
+         WHERE item_uid = ? AND id > ? AND kind = 'commented'
+           AND json_extract(actor, '$.kind') = 'owner'
+         LIMIT 1`
+    )
+    const readAskEvents = db.prepare(
+      `SELECT ${columns.event} FROM item_events WHERE item_uid = ?
+         AND (id >= ? OR (kind = 'commented' AND json_extract(data, '$.ask') IS NOT NULL))
+       ORDER BY id`
+    )
+    for (const { item, question } of multiQuestionItems) {
+      if (!hasOwnerCommentAfter.get(item.uid, question.id)) {
+        continue
+      }
+      const askEvents = readAskEvents
+        .all(item.uid, question.id)
+        .map((row) => eventViewOf(eventRecordOf(row)))
+      const entry = botItemQuestionPairing(item, askEvents).questions.get(
+        botItemEventId(question.id)
       )
-      .get(item.uid, question.id)
-    if (!ownerCommentAfter) {
-      continue
-    }
-    const askEvents = db
-      .prepare(
-        `SELECT ${columns.event} FROM item_events WHERE item_uid = ?
-           AND (id >= ? OR (kind = 'commented' AND json_extract(data, '$.ask') IS NOT NULL))
-         ORDER BY id`
-      )
-      .all(item.uid, question.id)
-      .map((row) => eventViewOf(eventRecordOf(row)))
-    const entry = botItemQuestionPairing(item, askEvents).questions.get(botItemEventId(question.id))
-    if (entry?.answers.some(Boolean)) {
-      partiallyAnsweredQuestions[item.uid] = true
+      if (entry?.answers.some(Boolean)) {
+        partiallyAnsweredQuestions[item.uid] = true
+      }
     }
   }
   const waitingAsks: Record<string, string> = {}

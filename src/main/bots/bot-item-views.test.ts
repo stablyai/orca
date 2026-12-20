@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ownerViews } from '../runtime/rpc/methods/bots-items-owner-reads'
+import { listOwnerItems, ownerViews } from '../runtime/rpc/methods/bots-items-owner-reads'
 import type { RpcContext } from '../runtime/rpc/core'
 import { botItemViewsFromRows, type BotItemViewDeps } from './bot-item-views'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
@@ -120,9 +120,67 @@ describe('botItemViewsFromRows', () => {
 
     const [desktop] = await ownerViews(makeContext(undefined), 'bot-1', [item], true)
     const [mobile] = await ownerViews(makeContext('mobile'), 'bot-1', [item], true)
-    expect(calls).toEqual([true, false])
+    const [needsYouViews] = await ownerViews(makeContext(undefined), 'bot-1', [item], true, false)
+    expect(calls).toEqual([true, false, false])
     expect(desktop!.descriptionSnippet?.length).toBeLessThanOrEqual(240)
     expect(mobile!.descriptionSnippet).toBeUndefined()
+    expect(needsYouViews!.descriptionSnippet).toBeUndefined()
+  })
+
+  it('omits descriptionSnippet on needsYouOnly list reads', async () => {
+    const store = BotItemsStore.open(':memory:')
+    stores.push(store)
+    const { uid } = store.add(
+      {
+        ownerBotId: AGENT.botId,
+        chatId: AGENT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Choose target window',
+        description: 'Detailed release rollout description that should not flow to needsYouOnly.',
+        status: 'working',
+        links: []
+      },
+      AGENT,
+      NOW
+    )
+    store.set(uid, { status: 'needs_you', comment: 'Ship today?' }, AGENT, NOW + 1000)
+
+    const seenSnippetFlags: boolean[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listOwnerItems only reads bots.list, botItems.store, and botItems.views on runtime.
+    const context = {
+      runtime: {
+        bots: { assertEnabled: () => {}, list: () => [] },
+        botItems: {
+          store: () => store,
+          views: async (
+            records: readonly BotItemRecord[],
+            summary = false,
+            withWaitingAsks = false,
+            viewer?: string,
+            includeLinks = true,
+            includeDescriptionSnippet = false
+          ) => {
+            seenSnippetFlags.push(includeDescriptionSnippet)
+            const rows = store.viewRows(
+              records.map((entry) => entry.uid),
+              withWaitingAsks,
+              viewer,
+              includeLinks
+            )
+            return botItemViewsFromRows(deps, records, rows, summary, includeDescriptionSnippet)
+          }
+        }
+      }
+    } as unknown as RpcContext
+
+    const read = await listOwnerItems(
+      { botId: AGENT.botId, summary: true, needsYouOnly: true },
+      context
+    )
+    expect(seenSnippetFlags).toEqual([false])
+    expect(read.items).toHaveLength(1)
+    expect(read.items[0]!.description).toBeNull()
+    expect(read.items[0]!.descriptionSnippet).toBeUndefined()
   })
 
   it('marks a multi-question Needs you ask as partiallyAnswered only when an earlier owner comment answered a line', async () => {
