@@ -193,9 +193,11 @@ export function GoogleAccountRow({
             disabled={fixLabel === 'copy-for-admin' && !app.clientId}
             onClick={() => fix(problem.readiness)}
           >
-            {fixLabel === 'copy-for-admin' && admin.copiedLabel
-              ? admin.copiedLabel
-              : googleFixLabel(fixLabel)}
+            <span className="py-1">
+              {fixLabel === 'copy-for-admin' && admin.copiedLabel
+                ? admin.copiedLabel
+                : googleFixLabel(fixLabel)}
+            </span>
           </Button>
         ) : null}
         {canSetDefault && !isDefault ? (
@@ -205,7 +207,7 @@ export function GoogleAccountRow({
             className={WRAPPING_BUTTON_CLASS}
             onClick={makeDefault}
           >
-            {t('bots.google.setDefault', 'Set as default')}
+            <span className="py-1">{t('bots.google.setDefault', 'Set as default')}</span>
           </Button>
         ) : null}
         <DropdownMenu modal={false}>

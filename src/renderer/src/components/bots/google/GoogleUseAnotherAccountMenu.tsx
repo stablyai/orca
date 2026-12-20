@@ -35,8 +35,14 @@ export function GoogleUseAnotherAccountMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" size="sm" variant={variant} disabled={disabled}>
-          {t('bots.google.useAnother', 'Use another account')}
+        <Button
+          type="button"
+          size="sm"
+          variant={variant}
+          className="h-auto min-h-8 max-w-full whitespace-normal"
+          disabled={disabled}
+        >
+          <span className="py-1">{t('bots.google.useAnother', 'Use another account')}</span>
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>
