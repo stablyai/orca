@@ -41,6 +41,7 @@ export type TaskListReadInput = Pick<
   client: RpcClient
   // GitHub and GitLab only: the hosted repos the filter covers, already resolved.
   repos: RepoSummary[]
+  wakeWslDistro?: boolean
 }
 
 /** One list read for the current filter. Stops before the next repo once `signal` aborts (a newer read replaced it). */
@@ -105,9 +106,18 @@ export async function readTaskListRows(
     return { items: sortLinearIssues(filtered, input.linearOrderBy).map(createLinearTask) }
   }
   if (provider === 'github') {
-    const page = await input.fetchGitHubItemsPage(client, repos, 0, live)
+    const page = await input.fetchGitHubItemsPage(
+      client,
+      repos,
+      0,
+      live,
+      input.wakeWslDistro ? { wakeWslDistro: true } : undefined
+    )
     if (page.failedCount === repos.length) {
-      throw new Error('Failed to load GitHub tasks')
+      throw new Error(
+        page.firstError ??
+          translate('tasks.listErrors.loadGitHubTasksFailed', 'Failed to load GitHub tasks')
+      )
     }
     return {
       items: page.items,

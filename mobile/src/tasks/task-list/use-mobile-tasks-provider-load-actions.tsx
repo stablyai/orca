@@ -203,10 +203,12 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       requestClient: RpcClient,
       queriedRepos: RepoSummary[],
       taskPage = 0,
-      isCurrent: () => boolean = () => true
+      isCurrent: () => boolean = () => true,
+      options?: { wakeWslDistro?: boolean }
     ): Promise<{
       items: Array<Extract<TaskItem, { provider: 'github' }>>
       failedCount: number
+      firstError?: string
       errorTypes: ClassifiedError['type'][]
       sourcesByRepoId: Record<string, GitHubRepoSources>
       sourceErrors: GitHubIssueSourceError[]
@@ -229,7 +231,9 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
               repo: `id:${repo.id}`,
               limit: perRepoLimit,
               query: scopeGitHubTaskSearch(appliedQuery, githubKind),
-              page: taskPageToGitHubApiPage(taskPage)
+              page: taskPageToGitHubApiPage(taskPage),
+              // Only a Tasks Refresh or Retry may start the host's stopped WSL distro (E9).
+              ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
             })
             const decoded = githubWorkItemSearchRead.interpret(reply)
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires `items` and each row's `labels`, and types the other eight (`id`, `type`, `number`, `title`, `state`, `url`, `updatedAt`, `author`). Two gaps keep the cast: the salvaged members type as `T | undefined` where GitHubWorkItem declares them required, and `sources`/`errors`/`issueSourceFellBack` are deliberately `z.unknown()` because the two banner extractors below read them member by member with their own guards.
@@ -291,6 +295,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
           (item) => item.source
         ),
         failedCount: results.filter((result) => result.error).length,
+        firstError: results.find((result) => result.error)?.error,
         errorTypes: results.flatMap((result) => result.errorTypes ?? []),
         sourcesByRepoId,
         sourceErrors,
@@ -304,7 +309,8 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     async (
       requestClient: RpcClient,
       queriedRepos: RepoSummary[],
-      isCurrent: () => boolean = () => true
+      isCurrent: () => boolean = () => true,
+      options?: { wakeWslDistro?: boolean }
     ): Promise<number> => {
       const counts = await mapWithConcurrency(
         queriedRepos,
@@ -318,7 +324,8 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
               requestClient,
               {
                 repo: `id:${repo.id}`,
-                query: scopeGitHubTaskSearch(appliedQuery, githubKind)
+                query: scopeGitHubTaskSearch(appliedQuery, githubKind),
+                ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
               },
               { timeoutMs: 30_000 }
             )

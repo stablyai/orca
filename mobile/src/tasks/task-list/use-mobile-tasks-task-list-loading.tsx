@@ -100,7 +100,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
           selectedLinearWorkspaceId
         ],
         () =>
-          async (options: { silent?: boolean } = {}): Promise<void> => {
+          async (options: { silent?: boolean; wakeWslDistro?: boolean } = {}): Promise<void> => {
             if (!client || connState !== 'connected' || !tasksSupported || !taskStateHydrated) {
               return
             }
@@ -178,11 +178,21 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
                 }
                 return
               }
+              const wakeWslDistro = options.wakeWslDistro === true
               const snapshot = await readTaskList(
                 queryClient,
                 { hostId, client: requestClient },
                 params,
-                (signal) => readTaskListRows({ ...model, client: requestClient, repos }, signal)
+                (signal) =>
+                  readTaskListRows(
+                    {
+                      ...model,
+                      client: requestClient,
+                      repos,
+                      ...(wakeWslDistro ? { wakeWslDistro: true } : {})
+                    },
+                    signal
+                  )
               )
               if (!isCurrent()) {
                 return
@@ -197,7 +207,12 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
                 setGithubPages([snapshot.items])
                 if (readRepoIds?.size) {
                   const listKey = taskListKey(hostId, params)
-                  void countGitHubItemPages(requestClient, repos, isCurrent).then((totalPages) => {
+                  void countGitHubItemPages(
+                    requestClient,
+                    repos,
+                    isCurrent,
+                    wakeWslDistro ? { wakeWslDistro: true } : undefined
+                  ).then((totalPages) => {
                     if (isCurrent()) {
                       setGithubCountedTotalPages(totalPages)
                       rememberPageCount(listKey, totalPages)
