@@ -50,9 +50,9 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine API', () => {
     })
     return { events, socket }
   }
-  const refusal = (token?: string): Promise<number | undefined> =>
+  const refusal = (token?: string, query = ''): Promise<number | undefined> =>
     new Promise((resolve) => {
-      const socket = new WebSocket(`${url.replace('http', 'ws')}/events`, {
+      const socket = new WebSocket(`${url.replace('http', 'ws')}/events${query}`, {
         headers: headers(token)
       })
       socket.on('unexpected-response', (request, response) => {
@@ -157,5 +157,21 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine API', () => {
     expect((await call(cloud, 'tickets.comment', id, 'held')).status).toBe(200)
     await engine.db.query('UPDATE claims SET expires_at = $1', [new Date(0)])
     expect((await call(cloud, 'tickets.comment', id, 'lost')).status).toBe(409)
+  })
+
+  it('refuses malformed arguments instead of failing on them', async () => {
+    const projectId = await addProject()
+    const made = await call(owner, 'tickets.create', { projectId, title: 'T' })
+    const { id } = made.result!
+    const malformed: [string, ...unknown[]][] = [
+      ['claims.heartbeat', null],
+      ['tickets.create', null],
+      ['tickets.update', id, 1, null],
+      ['tickets.update', id, 'x', { title: 'U' }]
+    ]
+    for (const [method, ...args] of malformed) {
+      expect((await call(owner, method, ...args)).status, method).toBe(400)
+    }
+    expect(await refusal(owner, '?since=')).toBe(400)
   })
 })

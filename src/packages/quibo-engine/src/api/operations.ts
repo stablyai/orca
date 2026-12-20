@@ -106,6 +106,10 @@ export async function callOperation(
   if (values.length < required || values.length > maximum) {
     throw new EngineError('invalid', `Wrong number of arguments for ${group}.${name}`)
   }
+  // Only clearing a runner override takes a null; elsewhere the services would crash on one.
+  if (name !== 'setOverride' && values.slice(0, required).includes(null)) {
+    throw new EngineError('invalid', `A required argument of ${group}.${name} is null`)
+  }
   if (group === 'tickets' && (name === 'update' || name === 'comment')) {
     await requireStillHeld(context, actor, String(values[0]))
   }

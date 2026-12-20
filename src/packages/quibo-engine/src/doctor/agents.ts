@@ -2,11 +2,13 @@ import { tmpdir } from 'node:os'
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
 import type { DoctorAgent, DoctorEngine, EngineContext, Finding } from '../contracts'
+import { doctorLimits } from './limits'
 
 const doctorOptions = z.strictObject({
   command: z.string().min(1).default('claude'),
   model: z.string().min(1).optional(),
-  timeoutMs: z.number().int().positive().default(300_000)
+  timeoutMs: z.number().int().positive().default(300_000),
+  ...doctorLimits
 })
 
 const text = z.string().trim().min(1).max(4000)
