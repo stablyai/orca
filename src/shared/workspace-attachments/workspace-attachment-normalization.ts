@@ -8,7 +8,10 @@ import {
   normalizeStoredTaskSourceContext
 } from '../work-items/task-source-context'
 import { normalizeWorkspaceLinkedItem } from './workspace-linked-item'
-import { getProvenWorkspaceReferenceIdentity, getWorkspaceReferenceIdentity } from './workspace-reference-identity'
+import {
+  getProvenWorkspaceReferenceIdentity,
+  getWorkspaceReferenceIdentity
+} from './workspace-reference-identity'
 import { isWorkspaceLinkedItemSourceContextMatch } from './workspace-linked-item-source-context'
 
 function nonEmpty(value: unknown): string | undefined {
@@ -144,7 +147,9 @@ export function getWorkspaceAttachmentUrlScope(item: WorkspaceAttachment): strin
 }
 
 export function matchesWorkspaceReferenceUrl(item: WorkspaceAttachment, url: string): boolean {
-  if (!item.url) return true
+  if (!item.url) {
+    return true
+  }
   const candidate = { ...item, url }
   if (item.provider === 'gitcode' || (item.provider === 'github' && item.type === 'pr')) {
     return getWorkspaceReferenceIdentity(item) === getWorkspaceReferenceIdentity(candidate)

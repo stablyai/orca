@@ -6242,7 +6242,7 @@
             "queuedPromptsTitle": "대기열의 프롬프트는 터미널로 옮겨지지 않습니다",
             "queuedPromptsDescription_other": "이 채팅의 대기열에 프롬프트가 {{count}}개 있습니다. 터미널 세션은 Orca의 프롬프트 대기열을 이어받을 수 없습니다. 프롬프트는 채팅에 남아 있으며 그곳에서 계속 실행될 수 있습니다.",
             "queuedPromptsUnknownDescription": "Orca가 이 채팅의 대기열에 프롬프트가 있는지 확인하지 못했습니다. 터미널 세션은 Orca의 프롬프트 대기열을 이어받을 수 없습니다. 대기 중인 프롬프트는 채팅에 남아 있으며 그곳에서 계속 실행될 수 있습니다.",
-            "queuedPromptsDescription_one": "This chat has {{count}} queued prompt. Terminal sessions can't carry over Orca's prompt queue — it stays in the chat and may still run there."
+            "queuedPromptsDescription_one": "This chat has {{count}} queued prompt. 터미널 sessions can't carry over Orca's prompt queue — it stays in the chat and may still run there."
           },
           "tabCreateEntry": {
             "fileNotFound": "파일을 찾을 수 없음: {{path}}",
@@ -14436,8 +14436,8 @@
           "defaultBehaviorLabel": "기본 동작 사용",
           "requireCmdClickForFilesLabel": "Require ⌘-click for files",
           "requireCtrlClickForFilesLabel": "Require Ctrl-click for files",
-          "plainClickNoneWebLinkHintMac": "Terminal web links also need ⌘-click. Web links in chats still open on a plain click.",
-          "plainClickNoneWebLinkHintNonMac": "Terminal web links also need Ctrl-click. Web links in chats still open on a plain click."
+          "plainClickNoneWebLinkHintMac": "터미널 web links also need ⌘-click. Web links in chats still open on a plain click.",
+          "plainClickNoneWebLinkHintNonMac": "터미널 web links also need Ctrl-click. Web links in chats still open on a plain click."
         },
         "ReleaseChannelSection": {
           "switchFailed": "해당 버전으로 전환할 수 없습니다.",

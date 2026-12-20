@@ -45,7 +45,6 @@ import type { HostedReviewExecutionOptions } from '../../../source-control/hoste
 import { createStackedHostedReview } from '../../../source-control/stacked-hosted-review-creation'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 type HostedReviewTargetArgs = { repoSelector: string; worktreeSelector?: string }
-
 type RuntimeHostedReviewCommandsDeps = {
   resolveRepo: (selector: string) => Promise<Repo>
   resolveTarget: (args: HostedReviewTargetArgs) => Promise<{ repo: Repo; repoPath: string }>
