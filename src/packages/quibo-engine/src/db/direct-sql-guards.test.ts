@@ -67,6 +67,35 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('direct SQL with a member login', ()
     await temp.drop()
   })
 
+  it('never stores a message from a login without its author', async () => {
+    const unsigned = `INSERT INTO messages (id, ticket_id, body) VALUES ($1, 'mine', 'x')
+      RETURNING author_id`
+    expect(await members.member.query(unsigned, ['unsigned-member'])).toEqual([
+      { author_id: 'member' }
+    ])
+    expect(await members.runner.query(unsigned, ['unsigned-runner'])).toEqual([
+      { author_id: 'runner' }
+    ])
+  })
+
+  it('keeps the database closed to roles that are not member logins', async () => {
+    const outsider = `quibo_outsider_${temp.dsn.slice(-12)}`
+    await temp.db.query(`CREATE ROLE ${outsider} LOGIN PASSWORD 'synthetic'`)
+    const url = new URL(temp.dsn)
+    url.username = outsider
+    url.password = 'synthetic'
+    const db = createDatabase({ config: { dsn: url.toString() } })
+    try {
+      await expect(db.query('SELECT 1')).rejects.toMatchObject(REFUSED)
+      await expect(members.member.query('CREATE TEMP TABLE t (i int)')).rejects.toMatchObject(
+        REFUSED
+      )
+    } finally {
+      await db.close()
+      await temp.db.query(`DROP ROLE ${outsider}`)
+    }
+  })
+
   it('lets a runner renew its claim and nothing else', async () => {
     const runner = members.runner!
     for (const change of [
