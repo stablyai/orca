@@ -14,7 +14,11 @@ export type RuntimeProjectGroupDependencies = {
   resolveRepo: (selector: string, connectionId?: string | null) => Promise<Repo>
   notifyReposChanged: () => void
   resolveFolderConnectionId: (workspace: FolderWorkspace) => string | null
-  teardownFolderWorkspacePtys: (worktreeId: string, connectionId: string | null) => Promise<void>
+  teardownFolderWorkspacePtys: (
+    worktreeId: string,
+    connectionId: string | null,
+    deferTabRetirement?: (retire: () => Promise<void>) => void
+  ) => Promise<void>
   acquireFileWatcherRemoval: (
     path: string,
     connectionId?: string

@@ -1,3 +1,4 @@
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
@@ -58,6 +59,7 @@ export type WorktreeTeardownDeps = {
   includeLocalRegistry?: boolean
   /** Close structured sessions for destructive folder removals even without PTY proof. This is separate from requirePhysicalStop; reconciliation sets neither and must never close sessions. */
   closeStructuredSessions?: boolean
+  deferTabRetirement?: (retire: () => Promise<void>) => void
 }
 
 export type WorktreeTeardownResult = {
@@ -83,6 +85,7 @@ export async function killAllProcessesForWorktree(
   )
   const sweeps = createWorktreeSweepTracker()
   // Start structured closure before PTYs so intentional stops are recorded; await alongside them so serial provider round trips cannot consume their budget. Structured refusal still precedes PTY verdict.
+  const selectedHost = deps.deferTabRetirement ? getStructuredAgentSessionHost() : null
   const structuredSweep = sweepStructuredSessions(worktreeId, deps, deadline, sweeps)
   void structuredSweep.catch(() => undefined)
   const notebookSweep = sweepNotebookKernelsForWorktree(
@@ -181,9 +184,18 @@ export async function killAllProcessesForWorktree(
   for (const sweep of [runtimeSweep, providerSweep, registrySweep]) {
     void sweep.catch(() => undefined)
   }
-  const structured = await structuredSweep
+  const { closed: structuredStopped, retirable } = await structuredSweep
+  const retireTabs = (): void | Promise<void> => {
+    if (!deps.deferTabRetirement || !selectedHost || !retirable.length) {
+      return retireStructuredSessionTabsForWorktree(retirable, deps.runtime)
+    }
+    deps.deferTabRetirement(async () => {
+      if (getStructuredAgentSessionHost() === selectedHost) {
+        await retireStructuredSessionTabsForWorktree(retirable, deps.runtime)
+      }
+    })
+  }
   await notebookSweep
-  const structuredStopped = structured.closed
   let runtimeResult: { stopped: number }
   let providerStopped: number
   let registryStopped: number
@@ -196,7 +208,7 @@ export async function killAllProcessesForWorktree(
     )
     if (forced.incomplete) {
       // Force still removes chat tabs and reports structured closes even when skipping the PTY verdict.
-      await retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime)
+      await retireStructuredSessionTabsForWorktree(retirable, deps.runtime)
       return { ...forced.stopped, ...(structuredStopped > 0 ? { structuredStopped } : {}) }
     }
     runtimeResult = { stopped: forced.stopped.runtimeStopped }
@@ -213,7 +225,7 @@ export async function killAllProcessesForWorktree(
     } catch (error) {
       // Best-effort callers may swallow teardown errors and forget metadata; retire chat tabs before rethrowing.
       if (!deps.requirePhysicalStop) {
-        await retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime)
+        await retireTabs()
       }
       // Wrap provider wording so the desktop can offer Force Delete; preserve the original cause (#11960).
       throw deps.requirePhysicalStop && !isUnstoppedPtyRemovalError(describeError(error))
@@ -253,8 +265,8 @@ export async function killAllProcessesForWorktree(
     }
   }
 
-  // Retire tabs only after all refusal points; a refused deletion must leave the workspace's chats in place.
-  await retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime)
+  // Folder removal can still refuse after the PTY verdict.
+  await retireTabs()
   return {
     runtimeStopped: runtimeResult.stopped,
     providerStopped,

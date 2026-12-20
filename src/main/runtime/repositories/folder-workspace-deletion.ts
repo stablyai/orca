@@ -110,6 +110,8 @@ export async function deleteFolderWorkspaceRow(
   let gate:
     | Awaited<ReturnType<RuntimeProjectGroupDependencies['acquireFileWatcherRemoval']>>
     | undefined
+  let retireTabs: (() => Promise<void>) | undefined
+  let retirement: Promise<void> | undefined
   let cleanupState: void | Promise<void> = undefined
   let archiveHookOverride: ArchiveHookOverride | undefined
   let archiveHookSkipped: ArchiveHookSkipped | undefined
@@ -156,7 +158,15 @@ export async function deleteFolderWorkspaceRow(
           ...(archiveHookOverride ? { archiveHookOverride } : {}),
           ...(archiveHookSkipped ? { archiveHookSkipped } : {})
         })
-        await deps.teardownFolderWorkspacePtys(worktreeId, connectionId)
+        await deps.teardownFolderWorkspacePtys(
+          worktreeId,
+          connectionId,
+          !options.discardUnsavedDrafts || options.requireUniqueId
+            ? (retire) => {
+                retireTabs = retire
+              }
+            : undefined
+        )
       }
       // Twins share every record keyed by the id, so a twin added during teardown stops the delete here.
       assertUniqueIdWhenRequired(
@@ -177,6 +187,12 @@ export async function deleteFolderWorkspaceRow(
     }
     const deleted = store.removeFolderWorkspace(folderWorkspaceId)
     if (deleted) {
+      retirement = retireTabs?.().catch((error) => {
+        console.warn(
+          `[worktree-teardown] failed for ${folderWorkspaceKey(folderWorkspaceId)}:`,
+          error
+        )
+      })
       deps.notifyReposChanged()
       // The same removal a worktree announces, so its consumers end work held there too.
       if (workspace) {
@@ -188,13 +204,19 @@ export async function deleteFolderWorkspaceRow(
         })
       }
     }
-    await cleanupState
     return {
       deleted,
       ...(archiveHookOverride ? { archiveHookOverride } : {}),
       ...(archiveHookSkipped ? { archiveHookSkipped } : {})
     }
   } finally {
-    await gate?.finish(false)
+    try {
+      await cleanupState
+    } finally {
+      if (retirement) {
+        await retirement
+      }
+      await gate?.finish(false)
+    }
   }
 }
