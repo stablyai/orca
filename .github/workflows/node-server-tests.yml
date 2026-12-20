@@ -324,6 +324,12 @@ jobs:
         shell: bash
         run: node node_modules/node-gyp/bin/node-gyp.js install --ensure
       # Linux release slots come from the floor and Alpine lanes; this slot serves local tests.
+      # The verified JS bundle needs neither the native slot nor the mobile export.
+      - name: Build and verify server JavaScript
+        id: orcad-javascript
+        if: hashFiles('config/scripts/orcad-distribution/qualification/build-orcad-for-qualification.mjs') != ''
+        background: true
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/qualification/build-orcad-for-qualification.mjs javascript
       - uses: ./.github/actions/prepare-orcad-prebuilds
         id: orcad-prebuild
         with:
@@ -415,8 +421,15 @@ jobs:
       - name: Write placeholder mobile web bundle for non-qualification tests
         if: needs.changes.outputs.qualification == 'false' && !inputs.build_template
         run: node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
-      - wait: [windows-cli, windows-headers]
-      - run: pnpm build:orcad
+      - wait: [windows-cli, windows-headers, orcad-javascript]
+      - name: Assemble and verify server package
+        shell: bash
+        run: |
+          if [[ "${{ steps.orcad-javascript.outcome }}" == success ]]; then
+            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/qualification/build-orcad-for-qualification.mjs assemble
+          else
+            pnpm build:orcad
+          fi
         env:
           ORCA_REUSE_PREPARED_WINDOWS_SECURITY: ${{ !inputs.disable_cache && runner.os == 'Windows' && steps.dependencies.outcome == 'success' }}
       - wait: bun-orcad
