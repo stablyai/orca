@@ -2,7 +2,8 @@ import type { TerminalAgent } from '../../../../shared/agent-status/identity/ter
 import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import {
   antigravityComposerHoldsDraft,
-  hasAntigravityIdleComposerBody
+  hasAntigravityIdleComposerBody,
+  isAntigravityComposerRule
 } from '../../../../shared/terminal/input/antigravity-composer'
 import {
   projectTerminalRows,
@@ -27,19 +28,6 @@ export type DeferredPointerComposerState = 'matched' | 'missing' | 'unreadable'
 
 const MAX_COMPOSER_FOOTER_LINES = 12
 const OPENCODE_BOX_GUTTER = '┃'
-
-function isAntigravityComposerRule(row: string | undefined): boolean {
-  const trimmed = row?.trim() ?? ''
-  if (trimmed.length < 8) {
-    return false
-  }
-  for (let index = 0; index < trimmed.length; index += 1) {
-    if (trimmed[index] !== '\u2500') {
-      return false
-    }
-  }
-  return true
-}
 
 function hasAntigravityCaret(row: string | undefined): boolean {
   const trimmed = row?.trimStart() ?? ''

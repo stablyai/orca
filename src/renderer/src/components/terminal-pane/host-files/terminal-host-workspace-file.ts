@@ -176,13 +176,17 @@ export async function resolveHostWorkspaceFile(
     hostFileOnly?: boolean
     existenceOnly?: boolean
     openWithSystemDefault?: boolean
+    /** Send pathText directly to the host (e.g. a relative path resolved against live terminal cwd). */
+    forceHostResolve?: boolean
+    /** Pane cwd fallback used by the host only when the terminal's live cwd is unavailable. */
+    cwd?: string | null
   } = {}
 ): Promise<HostWorkspaceFile | HostGrantedFile | HostExistingFile | ClientLocalFile | null> {
   const environmentId = runtimeTargetEnvironmentId(context.target)
   if (
     !environmentId ||
     !context.worktreeId ||
-    isRemoteRuntimeFileOperation(context, absolutePath)
+    (!source.forceHostResolve && isRemoteRuntimeFileOperation(context, absolutePath))
   ) {
     return null
   }
@@ -194,6 +198,7 @@ export async function resolveHostWorkspaceFile(
       {
         worktree,
         pathText: absolutePath,
+        ...(source.cwd ? { cwd: source.cwd } : {}),
         ...(crossWorkspace ? { crossWorkspace: true } : {}),
         ...(source.existenceOnly ? { existenceOnly: true } : {}),
         // Why: older hosts grant a file outside their workspaces only to the terminal that printed it.
