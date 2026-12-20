@@ -119,3 +119,19 @@ describe('startPluginWorker fatal errors', () => {
     )
   })
 })
+
+describe('startPluginWorker memory turns', () => {
+  it('marks a failed memory turn as dispatched only after sending the request', async () => {
+    const { handle, child, deliveries } = await startReadyWorker()
+    const pending = handle.memoryTurn!('afterTurn', 'bot-1', 'remember', 5_000)
+    expect(deliveries()).toHaveLength(1)
+    child.emit('exit', 1)
+    await expect(pending).rejects.toMatchObject({ code: 'unavailable', dispatched: true })
+
+    const rejected = await handle.memoryTurn!('afterTurn', 'bot-1', 'again', 5_000).catch(
+      (error: unknown) => error
+    )
+    expect(rejected).toMatchObject({ code: 'unavailable' })
+    expect((rejected as { dispatched?: boolean }).dispatched).toBeUndefined()
+  })
+})

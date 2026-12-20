@@ -33,6 +33,12 @@ declare module 'orca/worker' {
     PluginHooks
   } from 'orca/host'
 
+  /** Redacted, bounded opening text from an opted-in private Home Chat. */
+  export type BotMemoryInput = { botId: string; text: string }
+  export type BotMemoryProvider = {
+    beforeTurn(input: BotMemoryInput, signal: AbortSignal): Promise<string | null>
+    afterTurn?(input: BotMemoryInput, signal: AbortSignal): Promise<void>
+  }
   /** `signal` aborts when Orca stops waiting for the command. */
   export type CommandContext = { signal: AbortSignal }
   /** The open panel or editor that asked; `id` stays the same while it stays open. */
@@ -94,6 +100,8 @@ declare module 'orca/worker' {
         handler: (payload: PluginEvents[E]) => void | Promise<void>
       ): Disposable
     }
+    /** Declare `botMemoryProvider: true` in manifest v2 and register once. Only bots whose owner selected this plugin call it. */
+    readonly memoryProviders: { register(provider: BotMemoryProvider): Disposable }
     readonly hooks: {
       /** Only hooks listed in `contributes.hooks` run. Return `next(event)` to go on (with the
        *  fields the hook allows changed), a result such as `{ deny: reason }` to stop, or nothing

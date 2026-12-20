@@ -1,0 +1,14 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "botMemoryProvider": true,
+  "id": "bot-memory",
+  "name": "Bot memory example",
+  "version": "1.0.0",
+  "description": "Recall the last explicit note in a private Home Chat. No network or disk storage.",
+  "engines": { "orca": ">=1.4.311" },
+  "pluginApi": 1,
+  "main": "main.mjs",
+  "contributes": {},
+  "capabilities": []
+}

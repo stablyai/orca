@@ -18,6 +18,7 @@ import {
 type V2RuleSubject = {
   execution: PluginExecutionProfile
   pluginApi?: number
+  botMemoryProvider?: true
   capabilities: readonly PluginCapability[]
 }
 
@@ -31,6 +32,13 @@ export function validatePluginManifestV2Rules(manifest: V2RuleSubject, ctx: Refi
       code: 'custom',
       path: ['pluginApi'],
       message: `${manifest.execution} plugins never call the host API; remove pluginApi`
+    })
+  }
+  if (manifest.botMemoryProvider && manifest.execution !== 'trusted-worker') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['botMemoryProvider'],
+      message: 'Only a trusted worker can provide bot memory'
     })
   }
   manifest.capabilities.forEach((capability, index) => {

@@ -28,6 +28,7 @@ import * as workerEnv from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
+import { requestPluginMemoryTurn } from './plugin-memory-turn-call'
 
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
 
@@ -97,7 +98,7 @@ export async function startPluginWorker(
     for (const [callId, entry] of pendingCommands) {
       clearTimeout(entry.timer)
       pendingCommands.delete(callId)
-      entry.reject(requestError('unavailable', reason))
+      entry.reject(requestError('unavailable', reason, true))
     }
     events.clear()
   }
@@ -164,7 +165,7 @@ export async function startPluginWorker(
           pendingCommands.delete(message.id)
           if (message.error) {
             const code = normalizePluginErrorCode(message.error.code)
-            entry.reject(requestError(code, message.error.message || 'plugin command failed'))
+            entry.reject(requestError(code, message.error.message || 'plugin command failed', true))
           } else {
             entry.resolve(message.result)
           }
@@ -232,6 +233,7 @@ export async function startPluginWorker(
     tag
   }
 
+  const call = sendPluginWorkerRequest.bind(null, requests)
   return {
     commands,
     invokeCommand(commandId, args) {
@@ -253,15 +255,10 @@ export async function startPluginWorker(
         signal
       )
     },
-    runHook(event, payload, timeoutMs) {
-      return sendPluginWorkerRequest(
-        requests,
-        WORKER_METHODS.runHook,
-        { event, payload },
-        timeoutMs,
-        `hook ${event}`
-      )
-    },
+    runHook: (event, payload, timeoutMs) =>
+      call(WORKER_METHODS.runHook, { event, payload }, timeoutMs, `hook ${event}`),
+    memoryTurn: (phase, botId, text, timeoutMs) =>
+      requestPluginMemoryTurn(call, phase, botId, text, timeoutMs),
     notifyDataChanged(change) {
       if (!exited && !disposed) {
         sendToChild(pluginEvent(WORKER_EVENTS.dataChanged, change))

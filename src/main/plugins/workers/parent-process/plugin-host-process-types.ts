@@ -10,9 +10,10 @@ import type {
   PluginPanelCaller,
   PluginWorkerPanelPost
 } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginMemoryTurnResult } from '../../../../shared/plugins/workers/plugin-host-protocol'
 
 /** A worker answer that failed, with the code the worker (or the host) gave. */
-export type PluginWorkerRequestError = Error & { code: PluginErrorCode }
+export type PluginWorkerRequestError = Error & { code: PluginErrorCode; dispatched?: boolean }
 
 export type PluginWorkerPanelRequest = {
   name: string
@@ -40,6 +41,12 @@ export type PluginWorkerHandle = {
   requestFromPanel(request: PluginWorkerPanelRequest): Promise<unknown>
   /** One hook's handlers; resolves with the worker's raw decision, which the host validates. */
   runHook(event: PluginHookName, payload: unknown, timeoutMs: number): Promise<unknown>
+  memoryTurn?(
+    phase: 'beforeTurn' | 'afterTurn',
+    botId: string,
+    text: string,
+    timeoutMs: number
+  ): Promise<PluginMemoryTurnResult>
   /** Fire-and-forget: the worker's `storage`/`settings` `onDidChange` listeners. */
   notifyDataChanged(change: PluginDataChanged): void
   /** Last completed work timestamp, in milliseconds, for idle reaping. */

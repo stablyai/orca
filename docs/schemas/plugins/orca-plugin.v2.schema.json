@@ -31,6 +31,12 @@
         "data"
       ]
     },
+    "botMemoryProvider": {
+      "description": "Offer a trusted worker as a memory provider for private Home Chat text. Requires separate selection in each bot’s settings.",
+      "x-orca-since": "1.4.311",
+      "type": "boolean",
+      "const": true
+    },
     "id": {
       "type": "string",
       "maxLength": 64,
