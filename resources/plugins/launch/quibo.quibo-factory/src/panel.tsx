@@ -23,6 +23,7 @@ import { createMatcher, NO_FILTERS, options, STATUSES, type Filters } from './fi
 import type { MachineLabels } from './machine-labels-protocol'
 import type { Board, TicketCard } from './protocol'
 import { startLiveReload } from './live-reload'
+import { closeNewTicket, NewTicket, newTicketOpen, openNewTicket } from './new-ticket'
 import { SampleNotice } from './sample-notice'
 import { openTicket, closeTicket, openTicketId, TicketDrawer } from './ticket-detail'
 import { forgetTicketActions, watchTicketActions } from './worker-controls'
@@ -61,6 +62,7 @@ async function load(): Promise<void> {
 
 export function setup(): void {
   watchOrganisation(() => {
+    closeNewTicket()
     closeTicket()
     forgetTicketActions()
     set(board, null)
@@ -256,9 +258,13 @@ export default function Panel() {
     <Stack gap="md">
       <Row justify="between">
         <Heading>Kanban</Heading>
-        <Button onPress={() => void load()}>Refresh</Button>
+        <Row gap="xs">
+          <Button onPress={() => void openNewTicket()}>+ New ticket</Button>
+          <Button onPress={() => void load()}>Refresh</Button>
+        </Row>
       </Row>
       <OutageBanner />
+      {newTicketOpen() ? <NewTicket created={load} /> : null}
       {current === null ? <Text muted>Loading tickets</Text> : null}
       {current?.error ? <Text muted>{current.error}</Text> : null}
       <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
