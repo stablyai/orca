@@ -219,7 +219,8 @@ function workItemIdentity(item: WorkspaceIntentWorkItem): string {
   if (item.type === 'mr') {
     return `MR ${item.number}`
   }
-  return `Issue ${item.number}`
+  // Notion tasks carry no number.
+  return item.number ? `Issue ${item.number}` : 'Task'
 }
 
 export function getLinkedWorkItemWorkspaceName(

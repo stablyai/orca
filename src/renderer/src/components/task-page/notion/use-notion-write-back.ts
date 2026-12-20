@@ -4,7 +4,7 @@ import {
   notionAddTaskComment,
   notionUpdateTaskStatus
 } from '@/runtime/notion/runtime-notion-client'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NotionTaskStatusChoice } from '../../../../../shared/notion/notion-write-back'
 
@@ -24,6 +24,7 @@ export function useNotionWriteBack(
 } {
   const [statusPending, setStatusPending] = useState(false)
   const inFlight = useRef(false)
+  const t = useTranslate()
 
   return {
     statusPending,
@@ -47,9 +48,7 @@ export function useNotionWriteBack(
     addComment: async (body) => {
       const result = await notionAddTaskComment(target, { pageId, body }).catch(failed)
       if (result.ok) {
-        toast.success(
-          translate('auto.components.TaskPage.notionCommentAdded', 'Comment added to Notion.')
-        )
+        toast.success(t('auto.components.TaskPage.notionCommentAdded', 'Comment added to Notion.'))
       } else {
         toast.error(result.error)
       }

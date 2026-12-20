@@ -229,7 +229,12 @@ export function buildWorktreePortEvidence(
 export function buildWorktreeAttachmentEvidence(
   item: WorkspaceAttachment
 ): PaletteComposedEvidence | null {
-  if (item.type !== 'issue' && item.provider !== 'linear' && item.provider !== 'jira') {
+  if (
+    item.type !== 'issue' &&
+    item.provider !== 'linear' &&
+    item.provider !== 'jira' &&
+    item.provider !== 'notion'
+  ) {
     return buildWorktreeReviewEvidence({
       provider: item.provider,
       number: item.number,
@@ -241,7 +246,7 @@ export function buildWorktreeAttachmentEvidence(
   }
   const identifier = item.identifier ?? item.linearIdentifier ?? item.jiraIdentifier ?? ''
   return composePaletteEvidence({
-    id: `task:${identifier}`,
+    id: `task:${identifier || item.url}`,
     kind: 'task',
     accessibilityLabel: getPaletteSupportingAccessibilityLabel('task'),
     parts: [

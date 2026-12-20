@@ -1,5 +1,5 @@
-import { ArrowLeft, ExternalLink, LoaderCircle } from 'lucide-react'
-import type { NotionGetTaskResult } from '../../../../../shared/notion/notion-tasks'
+import { ArrowLeft, ArrowRight, ExternalLink, LoaderCircle } from 'lucide-react'
+import type { NotionGetTaskResult, NotionTask } from '../../../../../shared/notion/notion-tasks'
 import { NotionTaskStatus, notionTaskMetaLine } from './NotionTaskMeta'
 import { NotionTaskStatusSelect } from './NotionTaskStatusSelect'
 import { NotionTaskCommentBox } from './NotionTaskCommentBox'
@@ -13,6 +13,7 @@ export function NotionTaskDetail({
   onBack,
   onReload,
   onOpenExternal,
+  onStartWorkspace,
   statusPending = false,
   onStatusChange,
   onComment
@@ -21,6 +22,7 @@ export function NotionTaskDetail({
   onBack: () => void
   onReload: () => void
   onOpenExternal: (url: string) => void
+  onStartWorkspace: (task: NotionTask) => void
   statusPending?: boolean
   onStatusChange: (optionId: string) => void
   onComment: (body: string) => Promise<boolean>
@@ -35,10 +37,16 @@ export function NotionTaskDetail({
           {t('auto.components.TaskPage.notionBack', 'Notion list')}
         </Button>
         {task?.url ? (
-          <Button variant="outline" size="sm" onClick={() => onOpenExternal(task.url)}>
-            <ExternalLink />
-            {t('auto.components.TaskPage.notionOpen', 'Open in Notion')}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => onOpenExternal(task.url)}>
+              <ExternalLink />
+              {t('auto.components.TaskPage.notionOpen', 'Open in Notion')}
+            </Button>
+            <Button size="sm" onClick={() => onStartWorkspace(task)}>
+              {t('auto.components.TaskPage.notionStartWorkspace', 'Start workspace')}
+              <ArrowRight />
+            </Button>
+          </div>
         ) : null}
       </div>
       <RailPageScroll className="min-h-0 flex-1 overflow-auto scrollbar-sleek">

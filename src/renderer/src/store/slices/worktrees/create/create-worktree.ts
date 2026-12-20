@@ -21,6 +21,7 @@ import { assertRuntimeEnvironmentCapability } from '../../../../runtime/rpc/comp
 import { runtimeTargetSupportsCapability } from '../../../../runtime/rpc/compatibility/runtime-target-capability'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import {
+  WORKTREE_LINKED_NOTION_TASK_RUNTIME_CAPABILITY,
   WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
@@ -172,6 +173,13 @@ export function createCreateWorktree(
         note: options?.note,
         warnParentDropped: warnParentDroppedOnce
       })
+      if (target.kind === 'environment' && options?.linkedWorkItem?.provider === 'notion') {
+        await assertRuntimeEnvironmentCapability(
+          target.environmentId,
+          WORKTREE_LINKED_NOTION_TASK_RUNTIME_CAPABILITY,
+          'Update the remote runtime to link Notion'
+        )
+      }
       if (
         target.kind === 'environment' &&
         (options?.linkedWorkItem?.provider === 'jira' ||

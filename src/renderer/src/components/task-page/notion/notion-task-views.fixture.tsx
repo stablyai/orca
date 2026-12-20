@@ -52,6 +52,7 @@ export const detail = defineFixture({
   width: 720,
   render: () => (
     <NotionTaskDetail
+      onStartWorkspace={() => {}}
       result={{
         ok: true,
         task: TASKS[0],

@@ -6014,6 +6014,7 @@
         "notionRefresh": "Refresh",
         "notionEmpty": "No tasks found",
         "notionLoadMore": "Load more",
+        "notionStartWorkspace": "Start workspace",
         "notionComment": "Add a comment…",
         "notionCommentShortcut": "Add a comment… ({{value0}} to send)",
         "notionSendComment": "Send comment",
@@ -9564,7 +9565,8 @@
           "cliCreatedFromShell": "Created via `orca worktree create`",
           "cliStartupAgent": "Started with {{value0}}",
           "cliCreated": "Created by Quibo CLI",
-          "linkedJira": "Linked Jira {{value0}}"
+          "linkedJira": "Linked Jira {{value0}}",
+          "linkedNotion": "Linked Notion task"
         },
         "WorktreeCardMetadataStatusBadges": {
           "fe188062a1": "State: Open",

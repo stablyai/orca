@@ -30,6 +30,7 @@ export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachmen
     provider !== 'gitlab' &&
     provider !== 'linear' &&
     provider !== 'jira' &&
+    provider !== 'notion' &&
     provider !== 'bitbucket' &&
     provider !== 'azure-devops' &&
     provider !== 'gitea'
@@ -40,7 +41,7 @@ export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachmen
   if (type !== 'issue' && type !== 'pr' && type !== 'mr') {
     return null
   }
-  if ((provider === 'linear' || provider === 'jira') && type !== 'issue') {
+  if ((provider === 'linear' || provider === 'jira' || provider === 'notion') && type !== 'issue') {
     return null
   }
   if (type === 'mr' && provider !== 'gitlab') {
@@ -51,7 +52,12 @@ export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachmen
   }
   const identifier =
     nonEmpty(raw.identifier) ?? nonEmpty(raw.linearIdentifier) ?? nonEmpty(raw.jiraIdentifier)
-  if (raw.number === 0 && (!identifier || (provider !== 'linear' && provider !== 'jira'))) {
+  // Why: Notion tasks have no short key; the page URL is their identity.
+  const hasZeroNumberIdentity =
+    provider === 'notion'
+      ? nonEmpty(raw.url) !== undefined
+      : Boolean(identifier) && (provider === 'linear' || provider === 'jira')
+  if (raw.number === 0 && !hasZeroNumberIdentity) {
     return null
   }
   if (raw.url !== undefined) {
@@ -107,7 +113,9 @@ function attachmentIdentity(item: WorkspaceAttachment): string {
     item.type,
     item.provider === 'linear' || item.provider === 'jira'
       ? (item.identifier ?? item.linearIdentifier ?? item.jiraIdentifier ?? item.number)
-      : item.number
+      : item.provider === 'notion'
+        ? (item.url ?? item.number)
+        : item.number
   ])
 }
 
