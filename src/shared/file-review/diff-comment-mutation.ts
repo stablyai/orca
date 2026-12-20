@@ -1,4 +1,5 @@
 import type { DiffComment } from './diff-comment-types'
+import { withAlso } from '../ai-review/ai-review-note-merge'
 
 export type DiffCommentDeliverySnapshot = Pick<
   DiffComment,
@@ -113,16 +114,29 @@ function copyField<K extends keyof DiffComment>(to: DiffComment, from: DiffComme
   to[key] = from[key]
 }
 
-// A joined reviewer promoted to its own note (`${id}:${reviewerId}`) is no longer part of a kept old note.
+// A joined reviewer promoted to its own note (`${id}:${reviewerId}`, nested once per hand-over) has left
+// a kept old note: every reviewer in a descendant's id, and its primary, no longer belongs there.
 function withoutMovedContributions(notes: DiffComment[]): DiffComment[] {
-  const ids = new Set(notes.map((note) => note.id))
   return notes.map((note) => {
     const tag = note.aiReview
-    const also = tag?.also?.filter((entry) => !ids.has(`${note.id}:${entry.reviewerId}`))
-    if (!tag || !also || also.length === tag.also?.length) {
+    if (!tag?.also?.length) {
       return note
     }
-    return { ...note, aiReview: { ...tag, also: also.length > 0 ? also : undefined } }
+    const moved = new Set<string>()
+    const prefix = `${note.id}:`
+    for (const other of notes) {
+      if (other.id.startsWith(prefix)) {
+        other.id
+          .slice(prefix.length)
+          .split(':')
+          .forEach((id) => moved.add(id))
+        if (other.aiReview) {
+          moved.add(other.aiReview.reviewerId)
+        }
+      }
+    }
+    const also = tag.also.filter((entry) => !moved.has(entry.reviewerId))
+    return also.length === tag.also.length ? note : { ...note, aiReview: withAlso(tag, also) }
   })
 }
 

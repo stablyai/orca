@@ -85,8 +85,8 @@ function strictest(severities: AiReviewSeverity[]): AiReviewSeverity {
   )
 }
 
-/** The tag with its aggregate severity recomputed from the primary finding and the ones that joined it. */
-function withAlso(tag: AiReviewNoteTag, also: AiReviewAlsoFlagged[]): AiReviewNoteTag {
+/** The tag with these joined findings, its severity the strictest of its own and theirs. */
+export function withAlso(tag: AiReviewNoteTag, also: AiReviewAlsoFlagged[]): AiReviewNoteTag {
   const own = tag.ownSeverity ?? tag.severity
   const severity = strictest([own, ...also.map((entry) => entry.severity)])
   return {

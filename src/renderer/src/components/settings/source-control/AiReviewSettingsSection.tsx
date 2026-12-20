@@ -57,7 +57,16 @@ function reviewerId(label: string, taken: readonly AiReviewCustomReviewer[]): st
 function AiReviewSettings({ settings }: Props): React.JSX.Element {
   const t = useTranslate()
   const saved = settings.aiReview ?? {}
-  const [template, setTemplate] = useState(saved.promptTemplate ?? '')
+  // Untouched, the field follows the saved prompt, so a blur never writes back a stale copy.
+  const [synced, setSynced] = useState({
+    from: saved.promptTemplate,
+    text: saved.promptTemplate ?? ''
+  })
+  const [unsaved, setUnsaved] = useState<string | null>(null)
+  if (synced.from !== saved.promptTemplate) {
+    setSynced({ from: saved.promptTemplate, text: saved.promptTemplate ?? '' })
+  }
+  const template = unsaved ?? synced.text
   const [draft, setDraft] = useState({ label: '', command: '' })
   const custom = saved.customReviewers ?? []
   // Saves run one at a time, each built from the settings the previous one left, so quick edits
@@ -109,10 +118,19 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
           placeholder={DEFAULT_AI_REVIEW_PROMPT_TEMPLATE}
           rows={6}
           variant="code"
-          onChange={(event) => setTemplate(event.target.value)}
+          onChange={(event) => setUnsaved(event.target.value)}
           onBlur={() => {
-            const promptTemplate = template.trim() ? template : undefined
-            void write(() => ({ promptTemplate }))
+            if (unsaved === null) {
+              return
+            }
+            const text = unsaved
+            const promptTemplate = text.trim() ? text : undefined
+            void write(() => ({ promptTemplate })).then((ok) => {
+              if (ok) {
+                setSynced((current) => ({ ...current, text }))
+                setUnsaved((current) => (current === text ? null : current))
+              }
+            })
           }}
         />
       </div>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyDiffCommentWrite, mergeDiffCommentMutation } from './diff-comment-mutation'
 import type { DiffComment } from './diff-comment-types'
+import type { AiReviewNoteTag } from '../ai-review/ai-review-types'
 
 const note = (extra: Partial<DiffComment> = {}): DiffComment => ({
   id: 'n',
@@ -67,27 +68,31 @@ describe('mergeDiffCommentMutation', () => {
     expect(written).toEqual([note({ body: 'edited', aiReview: tag }), note({ id: 'new' })])
   })
 
-  it('drops a joined contribution from a kept note once it moved to its own note', () => {
-    const tag = {
-      runId: 'r',
-      reviewerId: 'x',
-      reviewerLabel: 'X',
+  it('drops contributions promoted out of a kept note, even through nested hand-overs', () => {
+    const own = { runId: 'r', reviewerId: 'x', reviewerLabel: 'X', title: 't' } as const
+    const joined = (reviewerId: string, severity: 'blocker' | 'should-fix') => ({
+      reviewerId,
+      reviewerLabel: reviewerId,
+      severity,
+      title: reviewerId,
+      body: reviewerId
+    })
+    const tag: AiReviewNoteTag = {
+      ...own,
       severity: 'blocker',
-      title: 't'
-    } as const
-    const joined = {
-      reviewerId: 'y',
-      reviewerLabel: 'Y',
-      severity: 'nit',
-      title: 'u',
-      body: 'b'
-    } as const
-    const base = [note({ aiReview: { ...tag, also: [joined] } })]
-    const promoted = note({ id: 'n:y', aiReview: { ...tag, reviewerId: 'y', title: 'u' } })
-    const edited = note({ body: 'my words', updatedAt: 5, aiReview: { ...tag, also: [joined] } })
-    expect(mergeDiffCommentMutation(base, [promoted], [edited])).toEqual([
-      promoted,
-      note({ body: 'my words', updatedAt: 5, aiReview: { ...tag, also: undefined } })
+      ownSeverity: 'nit',
+      also: [joined('y', 'blocker'), joined('z', 'should-fix')]
+    }
+    const base = [note({ aiReview: tag })]
+    // y took the note over as n:y, then left and handed it to z as n:y:z.
+    const handedOver = note({
+      id: 'n:y:z',
+      aiReview: { ...own, reviewerId: 'z', severity: 'should-fix' }
+    })
+    const edited = note({ body: 'my words', updatedAt: 5, aiReview: tag })
+    expect(mergeDiffCommentMutation(base, [handedOver], [edited])).toEqual([
+      handedOver,
+      note({ body: 'my words', updatedAt: 5, aiReview: { ...own, severity: 'nit' } })
     ])
   })
 })

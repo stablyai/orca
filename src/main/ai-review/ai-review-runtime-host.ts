@@ -10,23 +10,22 @@ export function runtimeAiReviewHost(runtime: OrcaRuntimeService): AiReviewHost {
     readInstanceId: (worktreeId) => runtime.requireStore().getWorktreeMeta(worktreeId)?.instanceId,
     // Same shape worktree.set sends: the base lets the store merge edits made while the reviewer ran.
     writeNotes: async (selector, next, base, beforeCommit) => {
-      let committing = false
+      let stored = false
       try {
         await runtime.updateManagedWorktreeMeta(
           selector,
           { diffComments: next, ...(base !== undefined ? { diffCommentsBase: base } : {}) },
           undefined,
           {
-            beforeCommit: () => {
-              beforeCommit()
-              committing = true
+            beforeCommit,
+            afterCommit: () => {
+              stored = true
             }
           }
         )
       } catch (error) {
-        // Past the commit the notes are stored; a failed re-read of the workspace afterwards is not
-        // a failed save, and the runner counts what the store holds.
-        if (!committing) {
+        // Once the store took the notes, a failed re-read or notification is not a failed save.
+        if (!stored) {
           throw error
         }
       }
