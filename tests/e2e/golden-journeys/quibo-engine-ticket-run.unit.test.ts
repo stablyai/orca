@@ -19,6 +19,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('journey: a ticket outlives its clie
   let url: string
   let token: string
   let machineId: string
+  let projectId: string
   let finishAgent = () => {}
 
   beforeAll(async () => {
@@ -45,6 +46,9 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('journey: a ticket outlives its clie
 
     const owner = await engine.members.add(system, 'Owner', 'owner')
     const person: Actor = { ...system, kind: 'person', memberId: owner.id }
+    // Added as the person: the host's token stops speaking for one once it runs agents.
+    projectId = (await engine.members.addProject(person, { name: 'P', repo: null, folder: null }))
+      .id
     const host = await engine.machines.register(person, { name: 'host', kind: 'computer' })
     await engine.machines.setRunAgents(person, host.id, true)
     token = (await engine.machines.issueToken(person, host.id)).token
@@ -61,8 +65,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('journey: a ticket outlives its clie
   it('creates and launches, disconnects, and the ticket still finishes', async () => {
     const client = createEngineClient({ url, token, version: '1.0.0' })
     await client.connect()
-    const project = await client.members.addProject({ name: 'P', repo: null, folder: null })
-    const ticket = await client.tickets.create({ projectId: project.id, title: 'Ship it' })
+    const ticket = await client.tickets.create({ projectId, title: 'Ship it' })
     await client.dispatcher.launch(ticket.id)
     await vi.waitFor(
       async () => expect((await client.tickets.get(ticket.id)).status).toBe('running'),
