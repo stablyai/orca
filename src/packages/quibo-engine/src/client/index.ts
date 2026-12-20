@@ -59,6 +59,7 @@ const METHODS: { [G in keyof EngineOperations]: Record<keyof EngineOperations[G]
     seen: true
   },
   workflows: { list: true, get: true, save: true, setOverride: true },
+  definitions: { list: true, get: true, save: true, setDisabled: true },
   approvals: { list: true, request: true, decide: true, allowMachineOnce: true },
   budget: { list: true, set: true, record: true, spend: true, mayClaim: true },
   doctor: { limits: true, setLimits: true },

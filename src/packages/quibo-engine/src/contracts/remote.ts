@@ -1,6 +1,7 @@
 import type { ApprovalService } from './approvals'
 import type { BudgetService } from './budget'
 import type { ClaimService } from './claims'
+import type { DefinitionService } from './definitions'
 import type { DoctorSettingsService } from './doctor'
 import type { GoalService } from './goals'
 import type { Dispatcher, Recovery } from './lifecycle'
@@ -27,6 +28,7 @@ export type EngineOperations = {
   claims: Remote<Omit<ClaimService, 'expired'>>
   machines: Remote<MachineService>
   workflows: Remote<Omit<WorkflowService, 'eligibility'>>
+  definitions: Remote<DefinitionService>
   approvals: Remote<ApprovalService>
   budget: Remote<BudgetService>
   doctor: Remote<DoctorSettingsService>

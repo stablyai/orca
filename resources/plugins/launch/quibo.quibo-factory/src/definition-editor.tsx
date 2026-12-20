@@ -13,7 +13,7 @@ export const editor = atom<Draft | null>(null)
 const failure = atom('')
 const busy = atom(false)
 
-const template = (kind: DefinitionKind): string =>
+export const template = (kind: DefinitionKind): string =>
   `---\nname: \ndescription: \n---\n\nDescribe what this ${kind} does.\n`
 
 export function newDefinition(key: string, kind: DefinitionKind): void {
