@@ -14,6 +14,7 @@ export type LarkTurnActivityState = {
   currentActivity?: string
   planSteps?: ConnectorTurnActivityStep[]
   lastPatchedKey?: string
+  pendingPatch?: { messageId: string; key: string; count: number }
   trailingPatchTimer?: ReturnType<typeof setTimeout>
 }
 

@@ -577,4 +577,154 @@ describe('Lark quiet progress card flows', () => {
     )
     close()
   })
+
+  it('restores A when activity goes A -> B (in flight) -> A instead of dropping the final A', async () => {
+    vi.useFakeTimers()
+    try {
+      const { bridge, emitActivity, advanceNow, raw, close } = setupFlow()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch reads only the fields set here
+      const dmRouted = {
+        app: { appId: APP },
+        bot: makeTestBot({ id: 'bot-1', name: 'Atlas' }),
+        event: {
+          appId: APP,
+          messageId: 'om_msg_aba',
+          chatId: 'oc_dm',
+          chatType: 'p2p',
+          msgType: 'text',
+          content: '',
+          senderOpenId: 'ou_owner',
+          senderType: 'user',
+          mentions: []
+        },
+        text: 'Fix README.md',
+        role: 'owner',
+        isGroup: false,
+        teammateContext: []
+      } as unknown as LarkRoutedMessage
+      await bridge.dispatchInbound(dmRouted)
+
+      // Patch 1: card reaches A ("Editing README.md").
+      advanceNow(3_500)
+      emitActivity('Editing README.md')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(raw.patchCardMessage).toHaveBeenCalledTimes(1)
+
+      // Patch 2: B ("Running tests") starts and stays in flight while A arrives again.
+      const patchBGate = Promise.withResolvers<void>()
+      raw.patchCardMessage.mockImplementationOnce(async () => {
+        await patchBGate.promise
+      })
+      advanceNow(3_500)
+      emitActivity('Running tests')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(raw.patchCardMessage).toHaveBeenCalledTimes(2)
+
+      advanceNow(500)
+      emitActivity('Editing README.md')
+      await vi.advanceTimersByTimeAsync(0)
+
+      // B finishes; trailing flush must restore A rather than leaving the card on B.
+      patchBGate.resolve()
+      await vi.advanceTimersByTimeAsync(0)
+      advanceNow(3_000)
+      await vi.advanceTimersByTimeAsync(3_000)
+
+      expect(raw.patchCardMessage).toHaveBeenCalledTimes(3)
+      expect(raw.patchCardMessage.mock.calls[2]?.[1]).toEqual(
+        expect.objectContaining({
+          config: expect.objectContaining({ summary: { content: 'Editing README.md' } })
+        })
+      )
+      close()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('treats lastPatchedKey as unknown on takeover when the released slot has a patch in flight', async () => {
+    const store = new LarkStateStore(':memory:')
+    let n = 0
+    const raw = {
+      sendMessage: vi.fn(async () => ({ messageId: `om_card_${++n}` })),
+      patchCardMessage: vi.fn(async (_messageId: string, _card: unknown) => {}),
+      deleteMessage: vi.fn(async () => {})
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements the LarkRestClient methods used here
+    const client = raw as unknown as LarkRestClient
+    let nowMs = 1_700_000_000_000
+    const turnUi = createLarkTurnUi({
+      stateStore: store,
+      getClient: () => client,
+      replyInThreadDisabled: new Set(),
+      now: () => nowMs,
+      patchThrottleMs: 3_000
+    })
+    const externalId = larkConversationExternalId(APP, 'oc_dm_inflight')
+    const baseMeta = {
+      appId: APP,
+      botName: 'Atlas',
+      chatId: 'oc_dm_inflight',
+      isGroup: false,
+      inboundMessageId: 'om_in_1'
+    }
+    const running = await turnUi.open({
+      accountId: APP,
+      externalId,
+      deliveryId: 'om_in_1',
+      meta: { ...baseMeta }
+    })
+    const released = await turnUi.open({
+      accountId: APP,
+      externalId,
+      deliveryId: 'om_in_2',
+      meta: { ...baseMeta, inboundMessageId: 'om_in_2' }
+    })
+
+    // Released slot caches Working… and starts an "Editing X" PATCH that is still in flight during takeover.
+    const inFlightGate = Promise.withResolvers<void>()
+    raw.patchCardMessage.mockImplementationOnce(async () => {
+      await inFlightGate.promise
+    })
+    nowMs += 3_500
+    const pendingPatch = dispatchLarkActivityPatch({
+      turns: turnUi.turns,
+      externalId,
+      event: { text: 'Editing X' },
+      now: () => nowMs,
+      patchThrottleMs: 3_000,
+      getClient: () => client,
+      isWatching: () => true,
+      patchCard: (c, id, msgId, card) => patchLiveStatusCard(c, store, id, msgId, card)
+    })
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
+
+    await releaseLarkTurn(turnUi, externalId, released, true)
+    expect(running.statusRef).toBe('om_card_2')
+    expect(running.meta.lastPatchedKey).toBeUndefined()
+
+    // In-flight "Editing X" patch completes onto om_card_2; running's next empty activity must still patch back to Working….
+    inFlightGate.resolve()
+    await pendingPatch
+
+    nowMs += 3_500
+    await dispatchLarkActivityPatch({
+      turns: turnUi.turns,
+      externalId,
+      event: {},
+      now: () => nowMs,
+      patchThrottleMs: 3_000,
+      getClient: () => client,
+      isWatching: () => true,
+      patchCard: (c, id, msgId, card) => patchLiveStatusCard(c, store, id, msgId, card)
+    })
+    expect(raw.patchCardMessage).toHaveBeenCalledTimes(2)
+    expect(raw.patchCardMessage.mock.calls[1]).toEqual([
+      'om_card_2',
+      expect.objectContaining({
+        config: expect.objectContaining({ summary: { content: 'Working…' } })
+      })
+    ])
+    store.close()
+  })
 })

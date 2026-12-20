@@ -42,6 +42,10 @@ function buildLiveActivityCard(
   })
 }
 
+function effectiveRenderKey(turn: LarkTurnActivityState, messageId: string): string | undefined {
+  return turn.pendingPatch?.messageId === messageId ? turn.pendingPatch.key : turn.lastPatchedKey
+}
+
 /** Patches immediately past throttle, skips unchanged renders, or schedules one trailing flush at window end. */
 export async function dispatchLarkActivityPatch<
   TMeta extends LarkTurnActivityState,
@@ -74,6 +78,32 @@ export async function dispatchLarkActivityPatch<
   if (!slot.statusRef) {
     return
   }
+  const scheduleTrailing = (): void => {
+    if (!getClient(slot.accountId) || turn.trailingPatchTimer) {
+      return
+    }
+    const delayMs = Math.max(1, patchThrottleMs - Math.max(0, now() - slot.lastUpdatedAt))
+    const timer = setTimeout(() => {
+      turn.trailingPatchTimer = undefined
+      const liveClient = getClient(slot.accountId)
+      if (
+        !liveClient ||
+        !slot.statusRef ||
+        !params.isWatching() ||
+        !(turns.get(externalId)?.includes(slot) ?? false)
+      ) {
+        return
+      }
+      const latest = liveActivityRenderState(turn)
+      const currentKey = effectiveRenderKey(turn, slot.statusRef)
+      if (currentKey !== undefined && latest.key === currentKey) {
+        return
+      }
+      void sendPatch(liveClient, latest)
+    }, delayMs)
+    timer.unref?.()
+    turn.trailingPatchTimer = timer
+  }
   const sendPatch = async (
     liveClient: TClient,
     render: { statusText: string; key: string }
@@ -83,18 +113,56 @@ export async function dispatchLarkActivityPatch<
       return
     }
     slot.lastUpdatedAt = now()
-    const sent = await patchCard(
-      liveClient,
-      slot.accountId,
-      messageId,
-      buildLiveActivityCard(turn, externalId, render.statusText, slot.turnId)
-    )
-    if (sent && slot.statusRef === messageId) {
+    const prevCount = turn.pendingPatch?.messageId === messageId ? turn.pendingPatch.count : 0
+    turn.pendingPatch = { messageId, key: render.key, count: prevCount + 1 }
+    let sent = false
+    try {
+      sent = await patchCard(
+        liveClient,
+        slot.accountId,
+        messageId,
+        buildLiveActivityCard(turn, externalId, render.statusText, slot.turnId)
+      )
+    } finally {
+      if (turn.pendingPatch?.messageId === messageId) {
+        if (turn.pendingPatch.count <= 1) {
+          turn.pendingPatch = undefined
+        } else {
+          turn.pendingPatch.count -= 1
+        }
+      }
+    }
+    if (slot.statusRef !== messageId) {
+      return
+    }
+    if (sent) {
       turn.lastPatchedKey = render.key
+    }
+    if (turn.pendingPatch?.messageId === messageId) {
+      return
+    }
+    const latest = liveActivityRenderState(turn)
+    if (turn.lastPatchedKey !== undefined && latest.key === turn.lastPatchedKey) {
+      clearTrailingPatchTimer(turn)
+      return
+    }
+    if (
+      latest.key !== render.key &&
+      params.isWatching() &&
+      (turns.get(externalId)?.includes(slot) ?? false)
+    ) {
+      const activeClient = getClient(slot.accountId)
+      if (activeClient && now() - slot.lastUpdatedAt >= patchThrottleMs) {
+        clearTrailingPatchTimer(turn)
+        void sendPatch(activeClient, latest)
+      } else {
+        scheduleTrailing()
+      }
     }
   }
   const next = liveActivityRenderState(turn)
-  if (turn.lastPatchedKey !== undefined && next.key === turn.lastPatchedKey) {
+  const currentKey = effectiveRenderKey(turn, slot.statusRef)
+  if (currentKey !== undefined && next.key === currentKey) {
     clearTrailingPatchTimer(turn)
     return
   }
@@ -103,27 +171,7 @@ export async function dispatchLarkActivityPatch<
     await sendPatch(client, next)
     return
   }
-  if (!client || turn.trailingPatchTimer) {
-    return
+  if (client) {
+    scheduleTrailing()
   }
-  const delayMs = Math.max(1, patchThrottleMs - Math.max(0, nowMs - slot.lastUpdatedAt))
-  const timer = setTimeout(() => {
-    turn.trailingPatchTimer = undefined
-    const liveClient = getClient(slot.accountId)
-    if (
-      !liveClient ||
-      !slot.statusRef ||
-      !params.isWatching() ||
-      !(turns.get(externalId)?.includes(slot) ?? false)
-    ) {
-      return
-    }
-    const latest = liveActivityRenderState(turn)
-    if (turn.lastPatchedKey !== undefined && latest.key === turn.lastPatchedKey) {
-      return
-    }
-    void sendPatch(liveClient, latest)
-  }, delayMs)
-  timer.unref?.()
-  turn.trailingPatchTimer = timer
 }

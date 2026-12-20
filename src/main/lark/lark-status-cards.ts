@@ -176,7 +176,11 @@ export async function releaseLarkTurn(
     running.deliveryIds.push(...slot.deliveryIds)
     if (slot.statusRef) {
       clearTrailingPatchTimer(running.meta)
-      running.meta.lastPatchedKey = slot.meta.lastPatchedKey
+      const hasInFlight = slot.meta.pendingPatch?.messageId === slot.statusRef
+      running.meta.lastPatchedKey = hasInFlight ? undefined : slot.meta.lastPatchedKey
+      if (running.meta.pendingPatch?.messageId !== slot.statusRef) {
+        running.meta.pendingPatch = undefined
+      }
       running.statusRef = slot.statusRef
       running.lastUpdatedAt = slot.lastUpdatedAt
       turnUi.bindStatusStop(running, running.statusRef)
