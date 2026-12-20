@@ -48,7 +48,7 @@ type UseEditorPanelExternalContentEventsParams = {
   ) => Promise<void>
   openFilesRef: MutableRefObject<OpenFile[]>
   editorViewModeRef: MutableRefObject<EditorViewModeByFile>
-  supersedeLoadedReads: (fileId: string) => void
+  supersedeLoadedReads: (file: OpenFile) => void
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
   setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
 }
@@ -210,12 +210,10 @@ export function useEditorPanelExternalContentEvents({
         const fileId: string = event.detail.fileId
         const savedContent: string | undefined = event.detail.savedContent
         setFileContents((prev) => updateStaleEditorText(prev, fileId, savedContent))
-        if (
-          typeof savedContent === 'string' &&
-          openFileIndex(useAppStore.getState().openFiles).get(fileId)?.isDirty
-        ) {
+        const current = openFileIndex(useAppStore.getState().openFiles).get(fileId)
+        if (typeof savedContent === 'string' && current?.isDirty) {
           // Keep My Edits supplied the disk text. A reload could replace the draft or undo history.
-          supersedeLoadedReads(fileId)
+          supersedeLoadedReads(current)
           setDiffContents((prev) => withDiffModifiedText(prev, fileId, savedContent, 'keep'))
           return
         }

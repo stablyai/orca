@@ -174,31 +174,41 @@ export function writeEditorSave(
   return writeRuntimeFile(context, filePath, content, access, precondition, beforeSend)
 }
 
-type PendingRestamp = { read: Promise<void>; generation: EditorDiscardGeneration }
+type PendingRestamp = {
+  read: Promise<void>
+  generation: EditorDiscardGeneration
+  finished: PromiseWithResolvers<void>
+}
 
 const pendingBaselineRestamps = new Map<string, PendingRestamp>()
 
-function pendingRestamp(fileId: string): Promise<void> | undefined {
+function pendingRestamp(fileId: string): PendingRestamp | undefined {
   const pending = pendingBaselineRestamps.get(fileId)
-  return pending?.generation.discarded ? undefined : pending?.read
+  return pending?.generation.discarded ? undefined : pending
 }
 
 /** An explicit reload or a completed save supersedes a Keep My Edits read in flight. */
 export function noteEditorBaselineWrite(fileId: string): void {
+  pendingBaselineRestamps.get(fileId)?.finished.resolve()
   pendingBaselineRestamps.delete(fileId)
 }
 
 export function isEditorBaselineRestampSuperseded(fileId: string, read: Promise<void>): boolean {
-  return pendingRestamp(fileId) !== read
+  return pendingRestamp(fileId)?.read !== read
 }
 
 /** Saves through any view of the buffer wait for the latest Keep My Edits read. */
 export function trackEditorBaselineRestamp(fileId: string, restamp: Promise<void>): void {
-  const entry = { read: restamp, generation: captureEditorViewEditGeneration(fileId) }
+  noteEditorBaselineWrite(fileId)
+  const entry = {
+    read: restamp,
+    generation: captureEditorViewEditGeneration(fileId),
+    finished: Promise.withResolvers<void>()
+  }
   pendingBaselineRestamps.set(fileId, entry)
   void restamp.then(() => {
     if (pendingBaselineRestamps.get(fileId) === entry) {
-      pendingBaselineRestamps.delete(fileId)
+      noteEditorBaselineWrite(fileId)
     }
   })
 }
@@ -210,6 +220,10 @@ export function isEditorBaselinePending(state: AppState, file: OpenFile): boolea
   )
 }
 
-export function waitForEditorBaselineRestamp(fileId: string): Promise<void> {
-  return pendingRestamp(fileId) ?? Promise.resolve()
+export async function waitForEditorBaselineRestamp(fileId: string): Promise<void> {
+  let pending = pendingRestamp(fileId)
+  while (pending) {
+    await pending.finished.promise
+    pending = pendingRestamp(fileId)
+  }
 }

@@ -135,16 +135,6 @@ export function useEditorPanelContentState({
     [invalidateDiffContent, invalidateFileContent]
   )
 
-  // Loaded text replaced by newer disk text must not be overwritten by a read that started earlier.
-  const supersedeLoadedReads = useCallback((fileId: string): void => {
-    if (fileContentsRef.current[fileId]) {
-      fileReadGenerationRef.current[fileId] = ++fileReadGenerationCounterRef.current
-    }
-    if (diffContentsRef.current[fileId]) {
-      diffReadGenerationRef.current[fileId] = ++diffReadGenerationCounterRef.current
-    }
-  }, [])
-
   const loadFileContent = useEditorPanelFileContentLoader({
     fileLoadRetryAttemptsRef,
     fileReadGenerationCounterRef,
@@ -160,6 +150,29 @@ export function useEditorPanelContentState({
     outstandingDiffReadsRef,
     setDiffContents
   })
+
+  // Keep replaces loaded text in place. A first read still needs its metadata or original diff.
+  const supersedeLoadedReads = useCallback(
+    (file: OpenFile): void => {
+      const { id } = file
+      const visible = isVisibleRef.current && id === activeContentFileIdRef.current
+      if (fileReadGenerationRef.current[id] !== undefined) {
+        fileReadGenerationRef.current[id] = ++fileReadGenerationCounterRef.current
+        if (visible && file.mode === 'edit' && !fileContentsRef.current[id]) {
+          void loadFileContent(file.filePath, id, file.worktreeId, file.relativePath, {
+            force: true
+          })
+        }
+      }
+      if (diffReadGenerationRef.current[id] !== undefined) {
+        diffReadGenerationRef.current[id] = ++diffReadGenerationCounterRef.current
+        if (visible && (file.mode === 'diff' || isChangesMode) && !diffContentsRef.current[id]) {
+          void loadDiffContent(file, { force: true })
+        }
+      }
+    },
+    [isChangesMode, loadDiffContent, loadFileContent]
+  )
 
   // Route explicit reloads by mode so diff banners refresh diff bodies instead of plain-file caches.
   const reloadContent = useCallback(
