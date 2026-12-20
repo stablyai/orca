@@ -124,3 +124,20 @@ it('keeps mixed folder positions across a partial roster edit and reload', () =>
     'local/d'
   ])
 })
+
+it('keeps a newly arrived bot above a folder when the last saved bot above it is filed', () => {
+  const initial = readFolderLayout('{"folders":[{"id":"work","name":"Work","keys":[]}]}')
+  const mixed = moveToFolder(initial, ['local/a'], { folder: null, relativeTo: 'folder:work' }, [
+    'local/a'
+  ])
+  const roster = ['local/x', 'local/a']
+  const filed = moveToFolder(mixed, ['local/a'], { folder: 'work' }, roster)
+  const restored = readFolderLayout(JSON.stringify(filed))
+  expect(
+    arrangeFolders(
+      roster.map((id) => ({ id })),
+      restored,
+      true
+    ).rows.map((row) => row.id)
+  ).toEqual(['local/x', 'folder:work', 'local/a'])
+})

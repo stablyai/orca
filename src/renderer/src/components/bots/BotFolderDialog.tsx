@@ -91,13 +91,19 @@ export function BotFolderDialog({
     }
     setSaving(true)
     const id = folder?.id ?? createNonSecureContextUuid()
+    const entryIds = entries.map((entry) => entry.id)
     const saved = await saveFolders((value) => {
       if (naming && duplicate(value)) {
         return value
       }
       if (creating) {
         const next: BotFolder = { id, name: name.trim(), ...appearance, folded: false, keys: [] }
-        return moveToFolder({ ...value, folders: [next, ...value.folders] }, chosen, { folder: id })
+        return moveToFolder(
+          { ...value, folders: [next, ...value.folders] },
+          chosen,
+          { folder: id },
+          entryIds
+        )
       }
       const current = value.folders.find((f) => f.id === id)
       if (!current || !folder || current.name !== folder.name) {
@@ -129,7 +135,7 @@ export function BotFolderDialog({
                 : { ...f, name: name.trim() }
         )
       }
-      return adding ? moveToFolder(updated, chosen, { folder: id }) : updated
+      return adding ? moveToFolder(updated, chosen, { folder: id }, entryIds) : updated
     }, creating)
     setSaving(false)
     if (saved) {

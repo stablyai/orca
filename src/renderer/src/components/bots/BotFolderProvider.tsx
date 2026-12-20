@@ -109,7 +109,12 @@ export function BotFolderProvider({
                   toast.error(t('bots.folders.missing', 'The destination folder no longer exists.'))
                   return l
                 }
-                return moveToFolder(l, keys, { folder: id })
+                return moveToFolder(
+                  l,
+                  keys,
+                  { folder: id },
+                  savedEntries.map((entry) => entry.id)
+                )
               }).then((saved) => {
                 if (saved && ticket === revision.current) {
                   finishFolderEdit(id)
