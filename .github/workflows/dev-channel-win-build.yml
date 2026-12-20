@@ -156,12 +156,16 @@ jobs:
 
       # Reject old packaging configs that ignore ORCA_WIN_* and would publish to the main repo.
       - name: Resolve the dev-channel packaging identity
+        id: packaging
         shell: bash
         run: |
           set -euo pipefail
           upper="$(printf '%s' "$CHANNEL" | tr '[:lower:]' '[:upper:]')"
           echo "ORCA_WIN_${upper}=1" >>"$GITHUB_ENV"
           echo "ORCA_${upper}_BUILD_VERSION=${VERSION}" >>"$GITHUB_ENV"
+          if [[ -f .github/actions/prepare-native-runtime/action.yml ]]; then
+            echo 'prepare_native=true' >> "$GITHUB_OUTPUT"
+          fi
           if [[ ! -f config/scripts/desktop-distribution/channel-policy/verify-dev-channel-packaging.mjs ]]; then
             echo "::error::$TAG was built from a commit with no config/scripts/desktop-distribution/channel-policy/verify-dev-channel-packaging.mjs; that commit predates Windows dev builds, so it cannot produce one."
             exit 1
@@ -174,6 +178,7 @@ jobs:
           install: false
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -217,14 +222,31 @@ jobs:
         shell: bash
         run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
 
-      # Retry transient Electron CDN 504s during install; keep host-scoped natives for this runner’s only target.
+      # Match the release cut on refs with the Electron preparation action.
       - name: Install dependencies
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile
+          command: pnpm install --frozen-lockfile ${{ steps.packaging.outputs.prepare_native == 'true' && '--ignore-scripts' || '' }}
+
+      - name: Build internal packages
+        if: steps.packaging.outputs.prepare_native == 'true'
+        shell: bash
+        run: |
+          if [ -d node_modules/bun ]; then
+            pnpm rebuild bun
+          fi
+          pnpm run --if-present build:packages
+
+      - name: Prepare Windows Electron native runtime
+        if: steps.packaging.outputs.prepare_native == 'true'
+        uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
+          persist-native-cache: 'false'
 
       # Build required out/mobile-web from mobile’s React Native/Expo install.
       - uses: ./.github/actions/install-mobile-dependencies
@@ -234,6 +256,12 @@ jobs:
       - name: Verify dev-channel packaging identity
         shell: bash
         run: node config/scripts/desktop-distribution/channel-policy/verify-dev-channel-packaging.mjs --channel="$CHANNEL" --platform=win32
+
+      # The runtime builds from source and workspace packages, independently of the app output.
+      - name: Build Bun AOT runtime asset (Windows)
+        id: bun-aot
+        background: true
+        uses: ./.github/actions/build-bun-aot-runtime-asset
 
       - name: Download shared JavaScript
         if: inputs.javascript_source_sha != ''
@@ -262,12 +290,6 @@ jobs:
           ORCA_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev
           # Unset dev build identity so official stable/rc telemetry stays silent.
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
-
-      # Build Bun AOT runtime in background so it overlaps waiting on the orcad template.
-      - name: Build Bun AOT runtime asset (Windows)
-        id: bun-aot
-        background: true
-        uses: ./.github/actions/build-bun-aot-runtime-asset
 
       # Inline so refs predating the wait can still use the trusted dispatch workflow.
       - name: Wait for the qualified orcad template

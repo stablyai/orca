@@ -432,6 +432,15 @@ jobs:
         if: needs.release-javascript.outputs.supported != 'true'
         uses: ./.github/actions/install-mobile-dependencies
 
+      # The runtime builds from source and workspace packages, independently of the app output.
+      - name: Build Bun AOT runtime asset (Windows)
+        id: bun-aot
+        background: true
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+        env:
+          ORCA_LOCAL_BUILD_VERSION: ${{ inputs.mode == 'test' && needs.preflight.outputs.version || '' }}
+
       - name: Download release JavaScript
         if: needs.release-javascript.outputs.supported == 'true'
         uses: actions/download-artifact@v8
@@ -467,11 +476,7 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
-      - name: Build Bun AOT runtime asset (Windows)
-        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
-        uses: ./.github/actions/build-bun-aot-runtime-asset
-        env:
-          ORCA_LOCAL_BUILD_VERSION: ${{ inputs.mode == 'test' && needs.preflight.outputs.version || '' }}
+      - wait: bun-aot
 
       - name: Verify bundled Bun AOT runtime asset ready
         if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
