@@ -152,10 +152,36 @@ export function SourceControlTextGenerationDialog({
           successMessage: savedRecipeMessage(actionId, 'global', t)
         }
       ]
-  // Saving updates baseParams, but the open draft and its confirmation must survive that refresh.
-  const formKey = open
-    ? JSON.stringify([actionId, discoveryHostKey, repo?.id, settings !== null])
-    : 'closed'
+  const recipeVersion = (params: ResolvedSourceControlAiGenerationParams | null): string =>
+    JSON.stringify([
+      actionId,
+      discoveryHostKey,
+      repo?.id,
+      params?.agentId,
+      params?.commandInputTemplate,
+      params?.agentArgs?.trim() ?? '',
+      params?.customAgentCommand ?? ''
+    ])
+  const version = open ? recipeVersion(baseParams) : 'closed'
+  const [form, setForm] = React.useState({ version, key: 0, submitted: '' })
+  // Only our own save should preserve the draft and confirmation across a recipe refresh.
+  if (form.version !== version) {
+    setForm({ version, key: form.submitted === version ? form.key : form.key + 1, submitted: '' })
+  }
+
+  const saveDefaults: SourceControlTextGenerationBaseDialogProps['onSaveDefaults'] = async (
+    target,
+    params
+  ) => {
+    const saving = { ...form, submitted: recipeVersion(params) }
+    setForm(saving)
+    try {
+      await onSaveDefaults(target, params)
+    } catch (error) {
+      setForm((current) => (current === saving ? form : current))
+      throw error
+    }
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -173,7 +199,7 @@ export function SourceControlTextGenerationDialog({
         ) : null}
 
         <SourceControlTextGenerationDialogForm
-          key={formKey}
+          key={form.key}
           actionId={actionId}
           generateLabel={generateLabel}
           settings={settings}
@@ -183,7 +209,7 @@ export function SourceControlTextGenerationDialog({
           saveTargets={saveTargets}
           onGenerate={onGenerate}
           onOpenChange={onOpenChange}
-          onSaveDefaults={onSaveDefaults}
+          onSaveDefaults={saveDefaults}
         />
       </DialogContent>
     </Dialog>
