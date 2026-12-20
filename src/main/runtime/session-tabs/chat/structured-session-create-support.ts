@@ -1,3 +1,4 @@
+import { switchAccountForNewLaunch } from '../../agent-session/installation/account-switch-for-launch'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { resolveStructuredAgentSessionForkIntent } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-intent'
 import {
@@ -175,16 +176,12 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     await this.accounts.prepareHostAgentLaunch(input.agent)
     const settings = this.requireStore().getSettings()
     const launchEnv = this.structuredAgentLaunchEnv(input.agent, settings)
-    const options = structuredLaunchSeedOptions(
-      input.resumeFrom ? { ...settings, agentLaunchChoices: undefined } : settings,
-      input.agent,
-      input.seedSource ?? 'configured'
-    )
+    const seed = input.resumeFrom ? { ...settings, agentLaunchChoices: undefined } : settings
+    const options = structuredLaunchSeedOptions(seed, input.agent, input.seedSource ?? 'configured')
     const location = await this.resolveStructuredAgentSessionLocation(input.worktree)
     const definition = this.requireRegisteredStructuredAgent(input.agent)
-    const host = getStructuredAgentSessionHost()
     const committedReplay = resolveCommittedStructuredAgentSessionAdoptionIntent({
-      host,
+      host: getStructuredAgentSessionHost(),
       ...input,
       location,
       ...(options ? { options } : {})
@@ -198,6 +195,8 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
         input.agent,
         resumeFrom.providerSessionId
       )
+    } else if (!input.forkFrom && location.wslDistro === null) {
+      await switchAccountForNewLaunch(this, settings, input.agent, options?.model)
     }
     const workspaceCwd = resumeFrom
       ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path

@@ -1,3 +1,4 @@
+import { switchAccountForNewLaunch } from '../../agent-session/installation/account-switch-for-launch'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TerminalCreateOptions } from './terminal-create-options'
@@ -28,6 +29,30 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
       },
       sessionOptions
     )
+    const agent = opts.startupAgent
+    if (
+      (agent === 'claude' || agent === 'codex') &&
+      !workspace.connectionId &&
+      resolvedLaunch.launchRuntime?.platform === process.platform &&
+      !resolvedLaunch.launchRuntime.pty.terminalWindowsWslDistro &&
+      !opts.accountEnv &&
+      !opts.resumeProviderSession &&
+      !opts.resumeOrigin &&
+      !opts.reopensPane &&
+      !opts.resumesSleepingRecord &&
+      !opts.historySeed &&
+      !opts.agentArgs &&
+      !opts.extraAgentArgs &&
+      opts.isNewSession !== false
+    ) {
+      const model = resolvedLaunch.appliedSessionOptions?.model ?? sessionOptions?.model
+      await switchAccountForNewLaunch(
+        this,
+        this.store?.getSettings(),
+        agent,
+        typeof model === 'string' ? model : undefined
+      )
+    }
     return prepareHostAgentTerminalLaunch(workspace, opts, resolvedLaunch, this.accounts)
   }
 

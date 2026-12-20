@@ -270,6 +270,11 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
 function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): SettingsSearchEntry[] {
   return [
     ...getAccountsLocationSearchEntries(),
+    {
+      title: translate('accounts.automaticSwitch.title', 'Switch accounts automatically'),
+      keywords: translateSearchKeyword('accounts.earlyUsage', '5-hour weekly usage threshold'),
+      targetSectionId: 'accounts-automatic-switch'
+    },
     ...getAccountsClaudeSearchEntries(),
     ...getAccountsCodexSearchEntries(),
     ...getAccountsOpencodeSearchEntries(),

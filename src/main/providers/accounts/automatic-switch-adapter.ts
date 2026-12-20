@@ -238,6 +238,7 @@ export type AutomaticSwitchAdapter = {
   idle(): boolean
   stateKey(now: number): string
   /** Display only: true when another saved account could take a limited chat over. */
+  switchBeforeLaunch?(model?: string): Promise<void>
   hasOtherAccount?: () => boolean
   holdsAcquire?: boolean
   /** Join a concurrent host move without starting another selection. */

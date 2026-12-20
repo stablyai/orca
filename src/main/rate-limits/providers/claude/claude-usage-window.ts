@@ -58,6 +58,7 @@ export function mapClaudeUsageWindow(
     return null
   }
   return {
+    ...(usedPercent < 0 || usedPercent > 100 ? { estimated: true } : {}),
     usedPercent: Math.min(100, Math.max(0, usedPercent)),
     windowMinutes,
     resetsAt: parseClaudeUsageResetTimestamp(raw.resets_at),

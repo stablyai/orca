@@ -24,7 +24,7 @@ import {
   markManagedAccountSignedOut
 } from '../providers/accounts/host-account-mutation-queue'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
-import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
+import { ClaudeSelectionNotifications } from './selection/claude-selection-notifications'
 
 // Sign-in only reads the proxy, so selection and registration never see network fields.
 type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
@@ -39,16 +39,8 @@ export class ClaudeAccountService {
     return this.mutations.person(operation)
   }
   private readonly renameListeners = new Set<() => void>()
-  private readonly selectionListeners = new Set<(committed: () => boolean) => void>()
-  /** Bumped whenever the saved selection settles: taken effect, or failed and restored. */
-  private selectionRevision = 0
-  /** A select or remove is running, so the saved selection may not have taken effect yet. */
-  private selectionPending = false
-  /** A check found the selection pending and stood down; whatever settles it rechecks. */
-  private selectionRecheckOwed = false
-  /** A failed change could not restore the earlier selection either: no check may act on what is
-   *  saved until a later change settles. */
-  private selectionRouteUnknown = false
+  private readonly notifications = new ClaudeSelectionNotifications()
+  readonly onSelectionApplied = this.notifications.onSelectionApplied.bind(this.notifications)
   private cancelPendingClaudeLogin: (() => boolean) | null = null
   private pendingSignInLink: Promise<string | null> | null = null
   private openWslSignInLink: ((signInLink: string) => void) | null = null
@@ -68,7 +60,7 @@ export class ClaudeAccountService {
       runtimeAuth.router.coveredBySystemDefault(id)
     )
     this.selection = new ClaudeAccountSelection(store, rateLimits, runtimeAuth, (outcome) =>
-      this.selectionSettled(outcome)
+      this.notifications.settled(outcome)
     )
     this.registration = new ClaudeAccountRegistration({
       store,
@@ -134,9 +126,13 @@ export class ClaudeAccountService {
   }
 
   private mutateAccounts(
-    operation: () => Promise<ClaudeRateLimitAccountsState>
+    operation: () => Promise<ClaudeRateLimitAccountsState>,
+    explicitPick?: string | null
   ): Promise<ClaudeRateLimitAccountsState> {
-    return this.serializeMutation(() => operation().then(this.withSystemDefaultSignInStatus))
+    return this.mutations.person(
+      () => operation().then(this.withSystemDefaultSignInStatus),
+      explicitPick
+    )
   }
 
   /** Adds a host account, or re-authenticates `accountId`, through a code pasted on another device. */
@@ -185,7 +181,7 @@ export class ClaudeAccountService {
   removeAccount(accountId: string): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
     return this.mutateAccounts(() =>
-      this.trackSelection(() =>
+      this.notifications.track(() =>
         this.registration.removeWithStagedCleanup(accountId, () => this.selection.remove(accountId))
       )
     )
@@ -215,7 +211,10 @@ export class ClaudeAccountService {
 
   selectAccount(accountId: string | null): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutateAccounts(() => this.trackSelection(() => this.selection.select(accountId)))
+    return this.mutateAccounts(
+      () => this.notifications.track(() => this.selection.select(accountId)),
+      accountId
+    )
   }
 
   selectAccountForTarget(
@@ -223,15 +222,21 @@ export class ClaudeAccountService {
     target?: ClaudeAccountSelectionTarget
   ): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutateAccounts(() =>
-      this.trackSelection(() => this.selection.select(accountId, target))
+    return this.mutateAccounts(
+      () => this.notifications.track(() => this.selection.select(accountId, target)),
+      target?.runtime === 'wsl' ? undefined : accountId
     )
   }
 
-  selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
+  selectHostAccountIfIdle(
+    accountId: string,
+    beforeCommit: (stillIdle: () => boolean) => void,
+    newLaunchOnly = false
+  ) {
     return this.mutations.automaticSwitchIfIdle((stillIdle) =>
-      this.trackSelection(() =>
-        this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
+      this.notifications.track(
+        () => this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle)),
+        newLaunchOnly
       )
     )
   }
@@ -248,64 +253,6 @@ export class ClaudeAccountService {
         this.rateLimits.evictInactiveClaudeCache(accountId)
       }
     })
-  }
-
-  /** Called once a select, or a remove of the selected account, reaches new launches, whichever
-   *  client made it, and again when a select fails and the earlier selection is restored. The account
-   *  may be the same again. `committed` is false while another select or remove runs (whose end then
-   *  tells listeners again) and once a later selection takes effect. */
-  onSelectionApplied(listener: (committed: () => boolean) => void): () => void {
-    this.selectionListeners.add(listener)
-    return () => {
-      this.selectionListeners.delete(listener)
-    }
-  }
-
-  private async trackSelection<T>(change: () => Promise<T>): Promise<T> {
-    this.selectionPending = true
-    try {
-      return await change()
-    } finally {
-      // It failed before saving anything (a restore settles itself): nothing moved.
-      if (this.selectionPending && !this.selectionRouteUnknown) {
-        this.selectionSettled('unchanged')
-      }
-    }
-  }
-
-  /** `moved`: the saved selection changed for new launches (or a failed change restored it). */
-  private selectionSettled(outcome: ClaudeSelectionOutcome): void {
-    if (outcome === 'unknown') {
-      // Stays pending: every check stands down until a later change settles and tells them again.
-      this.selectionRouteUnknown = true
-      this.selectionRevision += 1
-      this.selectionRecheckOwed = true
-      return
-    }
-    this.selectionPending = false
-    this.selectionRouteUnknown = false
-    if (outcome === 'moved') {
-      this.selectionRevision += 1
-    } else if (!this.selectionRecheckOwed) {
-      // Nothing changed and no check stood down: earlier notifications stay committed.
-      return
-    }
-    this.selectionRecheckOwed = false
-    const revision = this.selectionRevision
-    const committed = () => {
-      if (this.selectionPending) {
-        this.selectionRecheckOwed = true
-        return false
-      }
-      return this.selectionRevision === revision
-    }
-    for (const listener of this.selectionListeners) {
-      try {
-        listener(committed)
-      } catch (error) {
-        console.warn('[claude-accounts] A selection listener failed:', error)
-      }
-    }
   }
 
   getRuntimeConfigDir(target?: ClaudeAccountSelectionTarget): string {

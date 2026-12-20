@@ -1,7 +1,8 @@
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
-  dismissAutomaticAccountSwitchCuts
+  dismissAutomaticAccountSwitchCuts,
+  readHostOwnedSetting
 } from '../../../shared/settings/host-owned-settings'
 import {
   pruneProviderCooldownMarks,
@@ -24,6 +25,11 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
   updates: Partial<GlobalSettings>
 ): void {
   delete updates.automaticAccountSwitchHistory
+  for (const key of ['automaticAccountFiveHourPercent', 'automaticAccountWeeklyPercent'] as const) {
+    if (key in updates && readHostOwnedSetting(updates, key) === undefined) {
+      delete updates[key]
+    }
+  }
   const hasPausedWrite = 'pausedAccounts' in updates
   const hasRosterWrite =
     updates.claudeManagedAccounts !== undefined || updates.codexManagedAccounts !== undefined

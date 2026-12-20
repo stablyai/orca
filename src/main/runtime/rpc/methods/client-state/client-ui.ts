@@ -1,3 +1,4 @@
+import { AUTOMATIC_SWITCH_SETTING_KEYS } from '../../../../../shared/settings/account-usage-thresholds'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
 import { JiraQuickFilterStateParam } from '../../../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import {
@@ -148,9 +149,8 @@ export const CLIENT_UI_METHODS = [
         throw new InvalidArgumentError('Change this setting from the Orca desktop app.')
       }
       if (
-        (params.automaticAccountSwitching !== undefined ||
-          params.experimentalAccountSwitching !== undefined ||
-          params.pausedAccounts !== undefined) &&
+        (params.experimentalAccountSwitching !== undefined ||
+          AUTOMATIC_SWITCH_SETTING_KEYS.some((key) => params[key] !== undefined)) &&
         (clientKind === 'mobile' || plugin || isAgentRpcCaller(caller))
       ) {
         throw new Error('Change automatic account switching from Orca Settings on desktop.')
