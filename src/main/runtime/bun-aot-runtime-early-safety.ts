@@ -73,11 +73,23 @@ export function resolveBunAotCliRevokeScope(options: {
 
 /** Installs kill-switch and circuit-breaker hooks immediately on boot before core composition spawns helpers. */
 export function installEarlyBunAotSafetyHooks(
+  store: Store,
   state: EarlyBunAotSafetyState,
   userDataPath: string,
   appVersion: string
-): void {
+): BunAotRolloutDecision {
   const policyChannel = releaseAssetPolicyChannelForAppVersion(appVersion) ?? undefined
+  // Preferences or live policy can change while checking the marker and executable.
+  const decision = evaluateStoreBunAotRollout(
+    store,
+    getActiveBunAotRolloutPolicy(userDataPath, appVersion)
+  )
+  if (!decision.enabled) {
+    disableBunAotForFutureSpawns()
+    const scope = store.getSettings().experimentalBunAotRuntimeOptOut ? undefined : policyChannel
+    void revokeAllBunAotCliMarkers(userDataPath, scope)
+    return decision
+  }
   state.unsubscribeEarlyPolicy = onBunAotRolloutPolicyUpdated((livePolicy) => {
     if (livePolicy.killSwitch === true) {
       disableBunAotForFutureSpawns()
@@ -99,8 +111,5 @@ export function installEarlyBunAotSafetyHooks(
     void writeBunAotDisabledAfterFailureMarker(userDataPath, appVersion, reason)
     void syncBunAotCliMarker({ userDataPath, appVersion, enabled: false, binaryPresent: false })
   })
-  if (getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true) {
-    disableBunAotForFutureSpawns()
-    void revokeAllBunAotCliMarkers(userDataPath, policyChannel)
-  }
+  return decision
 }

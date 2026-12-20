@@ -8,12 +8,14 @@ import {
 } from '../../shared/runtime/bun-aot-rollout-policy'
 import { ReleaseAssetPolicyLiveUpdater } from './release-asset-policy-live-update'
 
-it('does not publish or persist a refresh stopped during cache comparison', async () => {
+it.each(['stop', 'restart'])('discards the old cache comparison on %s', async (action) => {
   const userDataPath = await mkdtemp(join(tmpdir(), 'policy-refresh-'))
   const path = join(userDataPath, 'policy.json')
   const cached = '{"revision":3,"killSwitch":true}'
   const incoming = '{"revision":4,"killSwitch":false}'
   const published: number[] = []
+  let restarted: Promise<void> | undefined
+  let requests = 0
   const updater = new ReleaseAssetPolicyLiveUpdater<BunAotRolloutPolicy>(
     {
       name: 'policy',
@@ -22,7 +24,12 @@ it('does not publish or persist a refresh stopped during cache comparison', asyn
       maxBytes: 8192,
       parse(text) {
         if (text === incoming) {
-          queueMicrotask(() => updater.stop())
+          queueMicrotask(() => {
+            updater.stop()
+            if (action === 'restart') {
+              restarted = updater.start()
+            }
+          })
         }
         return parseBunAotRolloutPolicy(text)
       }
@@ -31,14 +38,15 @@ it('does not publish or persist a refresh stopped during cache comparison', asyn
       isPackaged: true,
       userDataPath,
       appVersion: '1.4.315',
-      fetch: async () => new Response(incoming),
+      fetch: async () => new Response(requests++ === 0 ? incoming : cached),
       onFetched: (policy) => published.push(policy.revision)
     }
   )
   try {
     await writeFile(path, cached)
     await Promise.all([updater.start(), updater.refresh()])
-    expect(published).toEqual([])
+    await restarted
+    expect(published).toEqual(action === 'restart' ? [3] : [])
     expect(await readFile(path, 'utf8')).toBe(cached)
   } finally {
     updater.stop()

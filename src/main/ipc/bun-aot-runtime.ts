@@ -99,7 +99,8 @@ function getOrCreateBootState(store: Store): BootState {
         }).catch(() => ({ active: false, bundled: false, disabledAfterFailure: false }))
         state.disabledAfterFailure = boot.disabledAfterFailure
         if (boot.active) {
-          installEarlyBunAotSafetyHooks(state, userDataPath, appVersion)
+          const latest = installEarlyBunAotSafetyHooks(store, state, userDataPath, appVersion)
+          return { boot: { ...boot, active: latest.enabled }, decision: latest }
         }
         return { boot, decision }
       }
