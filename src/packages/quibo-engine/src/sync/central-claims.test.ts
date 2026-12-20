@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TEST_DSN_ENV, type Actor, type ClaimService, type EngineContext } from '../contracts'
 import { createDatabase } from '../db'
+import { setTicketStatusWhileClaimed } from '../dispatcher/ticket-status'
 import {
   createTemporaryDatabase,
   type TemporaryDatabase
@@ -110,6 +111,23 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims on the central database', ()
     await start(a)
     expect((await syncDatabases(a.db, central.db)).conflicts).toEqual([])
     expect((await central.tickets.get(owner, ticketId)).status).toBe('running')
+  })
+
+  it('takes a run result after the lease lapsed, but not once the claim is gone', async () => {
+    await a.db.query(
+      `INSERT INTO machines (id, owner_id, name, kind, run_agents)
+       VALUES ('c', 'owner', 'C', 'computer', true)`
+    )
+    const mine = (await a.claims.claim(owner, ticketId, 'c'))!
+    const finish = async (status: 'done' | 'blocked') => {
+      await setTicketStatusWhileClaimed(a, owner, mine, status, '')
+      return (await a.tickets.get(owner, ticketId)).status
+    }
+    await a.db.query(`UPDATE claims SET expires_at = '2000-01-01'`)
+    expect(await finish('done')).toBe('done')
+
+    await a.claims.release(owner, mine)
+    expect(await finish('blocked')).toBe('done')
   })
 
   it('grants nothing while central is unreachable, keeping local work', async () => {
