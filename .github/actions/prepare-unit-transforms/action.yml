@@ -3,7 +3,7 @@ description: Verify a shared set of common imports or prepare it once on the ARM
 
 inputs:
   seed:
-    description: Build the archive on a miss.
+    description: Build the archive on a miss or rejected restore.
     default: 'false'
 
 outputs:
@@ -24,12 +24,12 @@ runs:
       if: steps.identity.outputs.key != ''
       with:
         key: ${{ steps.identity.outputs.key }}
+        restore-keys: ${{ steps.identity.outputs.key }}-
         path: ${{ steps.identity.outputs.path }}
-        lookup-only: ${{ inputs.seed == 'true' }}
 
     - name: Verify restored modules
       id: verify
-      if: inputs.seed != 'true' && steps.restore.outputs.cache-hit == 'true'
+      if: steps.restore.outputs.cache-matched-key != ''
       shell: bash
       env:
         ORCA_UNIT_CACHE_RESTORE_HIT: 'true'
@@ -37,7 +37,7 @@ runs:
 
     - name: Build common runtime and renderer transforms
       id: seed
-      if: inputs.seed == 'true' && steps.identity.outputs.key != '' && steps.restore.outputs.cache-hit != 'true'
+      if: inputs.seed == 'true' && steps.identity.outputs.key != '' && steps.verify.outputs.path == ''
       shell: bash
       env:
         ORCA_UNIT_MODULE_CACHE_PATH: ${{ steps.identity.outputs.path }}
@@ -58,5 +58,6 @@ runs:
       if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.seed.outputs.ready == 'true'
       uses: actions/cache/save@v5
       with:
-        key: ${{ steps.identity.outputs.key }}
+        # Concurrent misses share one key. A repair supersedes the rejected archive for the normal sweep.
+        key: ${{ steps.identity.outputs.key }}-${{ steps.restore.outputs.cache-matched-key != '' && github.run_id || 'seed' }}
         path: ${{ steps.identity.outputs.path }}
