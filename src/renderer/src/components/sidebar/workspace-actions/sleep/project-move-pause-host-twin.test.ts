@@ -57,3 +57,24 @@ it('pauses the local worktree on this computer when its repo has a same-id SSH t
     })
   )
 })
+
+// Only a host-runtime twin yields a chat host of its own; a directly dialed SSH place runs none.
+it("never sleeps the chats of the worktree's same-id twin on another host", async () => {
+  useAppStore.setState({
+    repos: [local, { ...local, executionHostId: 'runtime:env-1' }],
+    worktreesByRepo: {
+      p1b: [worktree, { ...worktree, runtimeOwnerEnvironmentId: 'env-1' }]
+    }
+  })
+  const respond = vi.fn((_response: ProjectMovePauseResponse) => {})
+  const follower = createProjectMovePauseFollower(respond)
+
+  await follower.request({ requestId: 'r2', protocol: 1, phase: 'prepare', worktreeIds: [WT] })
+
+  expect(respond).toHaveBeenCalledWith(
+    expect.objectContaining({
+      phase: 'prepare',
+      targets: [expect.objectContaining({ chatHosts: [{ kind: 'self' }] })]
+    })
+  )
+})

@@ -47,6 +47,7 @@ function renderRepo(state: {
   acceptsNewWork?: boolean
   wsl1?: boolean
   headerRepo?: Repo
+  headerHostId?: string
   repos?: Repo[]
 }): { openModal: ReturnType<typeof vi.fn> } {
   const distroRegistrations = vi.fn(async () => [{ name: 'Ubuntu', version: state.wsl1 ? 1 : 2 }])
@@ -78,6 +79,7 @@ function renderRepo(state: {
     <TooltipProvider>
       <RepoScanUnavailableIndicator
         repo={state.headerRepo ?? (state.path ? { ...repo, path: state.path } : repo)}
+        headerHostId={state.headerHostId}
       />
     </TooltipProvider>
   )
@@ -135,6 +137,19 @@ describe('a leftover bridge project', () => {
       'confirm-remove-folder',
       expect.objectContaining({ repoId: 'repo-1', hostId: 'local' })
     )
+  })
+
+  it("leaves the SSH host's own header without the offline badge", async () => {
+    const sshTwin: Repo = { ...repo, path: '/home/me/proj', connectionId: 'ssh-1' }
+    renderRepo({
+      offline: true,
+      wsl1: false,
+      headerRepo: sshTwin,
+      headerHostId: 'ssh:ssh-1',
+      repos: [repo, sshTwin]
+    })
+    await act(async () => {})
+    expect(document.querySelector('[data-repo-wsl-bridge-offline]')).toBeNull()
   })
 
   it('offers Remove, which opens the usual remove confirmation', async () => {
