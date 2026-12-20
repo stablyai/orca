@@ -177,9 +177,14 @@ export async function closeBotChatForArchive(
     if (!outcome.stopped) {
       return refused(chatId, 'active')
     }
-    return sessionTabPlaceCheck(store)(sessionId) === 'closed'
-      ? { chatId, status: 'closed' }
-      : refused(chatId, 'uncertain')
+    if (sessionTabPlaceCheck(store)(sessionId) !== 'closed') {
+      return refused(chatId, 'uncertain')
+    }
+    if (hasTeammateHold(runtime, sessionId)) {
+      await host.setSessionTabVisibility(sessionId, true).catch(() => undefined)
+      return refused(chatId, 'uncertain')
+    }
+    return { chatId, status: 'closed' }
   } catch {
     return refused(chatId, 'uncertain')
   }

@@ -35,15 +35,6 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
     const { bot } = params.bot
       ? { bot: botNamed(runtime, params.bot) }
       : namedOrCallerBot(params, context)
-    if (context.pairedDeviceId === undefined && params.callerSessionId) {
-      const { callerBot } = namedOrCallerBot(
-        { botId: bot.id, callerSessionId: params.callerSessionId },
-        context
-      )
-      if (callerBot && callerBot.id !== bot.id) {
-        throw new InvalidArgumentError('A bot agent may only close its own bot’s chats.')
-      }
-    }
     const currentChatId = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
     const chatIds = params.chatIds.map((raw) => {
       const trimmed = raw.trim()
@@ -64,6 +55,15 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
           status: 'refused' as const,
           reason: 'uncertain' as const
         }))
+      }
+    }
+    if (context.pairedDeviceId === undefined && params.callerSessionId) {
+      const { callerBot } = namedOrCallerBot(
+        { botId: bot.id, callerSessionId: params.callerSessionId },
+        context
+      )
+      if (callerBot && callerBot.id !== bot.id) {
+        throw new InvalidArgumentError('A bot agent may only close its own bot’s chats.')
       }
     }
     const results: BotChatCloseOutcome[] = []

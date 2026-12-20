@@ -37,6 +37,19 @@ import {
   TASK_CHAT
 } from './bot-finished-chat-close.test-fixture'
 
+vi.mock(
+  '../runtime/agent-session/installation/structured-agent-session-host-refusal',
+  async (importOriginal) => {
+    const actual = await importOriginal<object>()
+    return {
+      ...actual,
+      ensurePersistedStructuredAgentSessionHostUnlessRefused: async (
+        ensure: () => Promise<unknown>
+      ) => ensure()
+    }
+  }
+)
+
 describe('closeBotChatForArchive', () => {
   let rig: QueuedMessageTestRig | undefined
   let db: OrchestrationDb | undefined
@@ -82,6 +95,7 @@ describe('closeBotChatForArchive', () => {
       }),
       chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
       chatTabPersonOf: () => 'owner' as const,
+      teammateListsChat: () => false,
       closeChatTabs: async () => ({ hostList: true }),
       captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
       currentLocalStructuredSessionPresentation: () => null,
@@ -309,9 +323,13 @@ describe('closeBotChatForArchive', () => {
   )
 
   it('scopes a bot agent to its own bot while preserving owner CLI behavior', async () => {
-    const { bot, runtime, bots } = await setup()
+    const { rig: r, bot, runtime, bots } = await setup()
     const other = { ...bot, id: 'bot-other', name: 'Other Bot', folderWorkspaceId: 'fw-other' }
     bots.push(other)
+    setStructuredAgentSessionHost(null)
+    vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockImplementation(async () => {
+      setStructuredAgentSessionHost(r.host)
+    })
     const closeMethod = BOT_CHATS_METHODS.find((method) => method.name === 'bots.chats.close')!
     const context = asStub<RpcContext>({
       runtime,
@@ -384,6 +402,44 @@ describe('closeBotChatForArchive', () => {
     expect(closeChatTabs).not.toHaveBeenCalled()
     expect(r.host.hasSession(TASK_CHAT)).toBe(false)
     expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
+  })
+
+  it('falls back to the owner tab when the stamped teammate no longer holds one', async () => {
+    const { bot, runtime } = await setup()
+    vi.spyOn(runtime, 'chatTabPersonOf').mockReturnValue('teammate:finish-bot:acct-2')
+    vi.spyOn(runtime, 'teammateListsChat').mockReturnValue(false)
+    const closeChatTabs = vi.spyOn(runtime, 'closeChatTabs')
+
+    expect(await closeBotChatForArchive(runtime, bot.id, TASK_CHAT)).toEqual({
+      chatId: TASK_CHAT,
+      status: 'closed'
+    })
+    expect(closeChatTabs).toHaveBeenCalledWith({ people: ['owner'], sessionId: TASK_CHAT })
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('closed')
+  })
+
+  it('restores the owner tab and returns uncertain if a teammate hold appears during retirement', async () => {
+    const { rig: r, bot, runtime } = await setup()
+    let teammate = false
+    vi.spyOn(runtime, 'chatTabPeople').mockImplementation(() =>
+      teammate ? ['owner', 'teammate:finish-bot:acct-2'] : ['owner']
+    )
+    const setVisibility = r.host.setSessionTabVisibility
+    vi.spyOn(r.host, 'setSessionTabVisibility').mockImplementation(async (...args) => {
+      const result = await setVisibility(...args)
+      if (args[1] === false) {
+        teammate = true
+      }
+      return result
+    })
+
+    expect(await closeBotChatForArchive(runtime, bot.id, TASK_CHAT)).toEqual({
+      chatId: TASK_CHAT,
+      status: 'refused',
+      reason: 'uncertain'
+    })
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
+    expect(teammate).toBe(true)
   })
 
   it('admits only owner-workspace caller classes', async () => {
