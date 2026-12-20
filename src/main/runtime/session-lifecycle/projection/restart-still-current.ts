@@ -2,7 +2,11 @@
 export function stillCurrentNow(stillCurrent: () => boolean | Promise<boolean>): boolean | null {
   try {
     const current = stillCurrent()
-    return typeof current === 'boolean' ? current : null
+    if (typeof current === 'boolean') {
+      return current
+    }
+    current.catch(() => {})
+    return null
   } catch {
     return false
   }

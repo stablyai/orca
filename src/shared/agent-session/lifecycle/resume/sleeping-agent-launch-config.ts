@@ -63,13 +63,19 @@ function beforeTerminator(command: string, option: string): string {
     : `${command.slice(0, at)}${option} ${command.slice(at)}`
 }
 
-/** Where the first bare or quoted `--` word starts, as parseShellArgs splits words; -1 when there is none. */
+/** Where the first bare or quoted `--` word of a shell-quoted command starts; -1 when there is none. */
 function terminatorIndex(command: string): number {
   let start = -1
   let word = ''
   let quote: '"' | "'" | null = null
   for (let i = 0; i <= command.length; i++) {
     const ch = command[i]
+    if (ch === '\\' && !quote && i + 1 < command.length) {
+      // A POSIX escape outside quotes, as in `'it'\''s'`: the next character is literal and opens no quote.
+      start = start === -1 ? i : start
+      word += ch + command[++i]
+      continue
+    }
     if (quote) {
       if (ch === quote) {
         quote = null

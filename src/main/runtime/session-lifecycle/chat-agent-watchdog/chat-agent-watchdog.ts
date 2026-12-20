@@ -292,7 +292,7 @@ export class ChatAgentWatchdog {
       return
     }
     // A cancel that landed while the attempt ran is settled as the user asked: no retry.
-    this.afterFailedRestart(paneKey, outcome.reason, !stillWanted())
+    this.afterFailedRestart(paneKey, outcome.reason, !uncancelled())
   }
 
   /** `cancelled`, or a cancel since its attempt was dispatched, ends retrying. */

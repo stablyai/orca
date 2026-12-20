@@ -44,5 +44,9 @@ describe('a restored model goes before a recorded --', () => {
     expect(withLaunchModelArgs(recipe)?.agentCommand).toBe(
       "codex '--full-auto' '-m' 'gpt-5.4' '--' 'fix it'"
     )
+    const escaped = { ...launchedWithModel(), agentCommand: "codex 'it'\\''s -- ok' '--' 'go'" }
+    expect(withLaunchModelArgs(escaped)?.agentCommand).toBe(
+      "codex 'it'\\''s -- ok' '-m' 'gpt-5.4' '--' 'go'"
+    )
   })
 })

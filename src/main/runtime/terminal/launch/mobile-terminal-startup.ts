@@ -160,11 +160,14 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
     }
     const stored = this.store.getSettings()
     const recorded = opts.recordedLaunch
-    // A recorded launch replays its own command and choices: today's model and option defaults stay out of it.
+    // A recorded launch replays its own command and model; the recipe keeps no effort, so today's options stay.
     const settings = recorded
       ? {
           ...stored,
-          agentLaunchChoices: { ...stored.agentLaunchChoices, [opts.agent]: undefined },
+          agentLaunchChoices: {
+            ...stored.agentLaunchChoices,
+            [opts.agent]: { ...stored.agentLaunchChoices?.[opts.agent], model: undefined }
+          },
           ...(recorded.agentCommand
             ? {
                 agentCmdOverrides: {

@@ -196,7 +196,8 @@ function resolveRestartSource(
       ?.launchConfig ??
     // After an Orca restart the pane knows no recipe; the host's saved one launched this same session, and a
     // fresh start takes it as the agent's recipe.
-    (request.mode === 'fresh' || (providerSession && providerSession.id === request.sessionId)
+    ((request.mode === 'fresh' && agent === request.agent) ||
+    (providerSession && providerSession.id === request.sessionId)
       ? request.launchConfig
       : undefined)
   return { agent, providerSession, ...(launchConfig ? { launchConfig } : {}) }
