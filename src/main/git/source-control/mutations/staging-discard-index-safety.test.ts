@@ -6,7 +6,7 @@ import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import type * as GitDiscardPathSafety from '../../../../shared/git/paths/git-discard-path-safety'
-import { bulkUnstageFiles, unstageFile } from './staging'
+import { bulkStageFiles, bulkUnstageFiles, unstageFile } from './staging'
 import { bulkDiscardChanges, discardChanges } from './discard-changes'
 import { applyEmptyIndexRemovals } from './intent-to-add-discard'
 
@@ -139,6 +139,25 @@ describe('staging and discard preserve index authority', () => {
       code: 'ENOENT'
     })
     expect(await git(['status', '--porcelain'])).toBe('')
+  })
+
+  it('stages both moves when another writer already staged one deletion', async () => {
+    await writeFile(path.join(repo, 'a.txt'), 'first\n')
+    await writeFile(path.join(repo, 'b.txt'), 'second\n')
+    gitCommit(repo, 'initial')
+    await git(['mv', 'a.txt', 'one.txt'])
+    await git(['mv', 'b.txt', 'two.txt'])
+    await git(['reset', '--quiet', '--', 'a.txt', 'one.txt', 'b.txt', 'two.txt'])
+    await git(['add', '-N', 'one.txt', 'two.txt'])
+    await git(['add', '-u', '--', 'a.txt'])
+
+    await bulkStageFiles(repo, [
+      { path: 'one.txt', oldPath: 'a.txt' },
+      { path: 'two.txt', oldPath: 'b.txt' }
+    ])
+
+    expect(await git(['ls-files'])).toBe('one.txt\ntwo.txt\n')
+    expect(await git(['diff', '--name-only'])).toBe('')
   })
 
   it('restores an intent-to-add move of a tracked file past one chunk', async () => {

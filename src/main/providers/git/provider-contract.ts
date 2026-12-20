@@ -89,7 +89,7 @@ export type IGitProvider = {
   unstageFile(worktreePath: string, filePath: string): Promise<void>
   bulkStageFiles(
     worktreePath: string,
-    filePaths: string[],
+    filePaths: GitWorktreeChange[],
     scope?: GitStageWorktreeScope
   ): Promise<void>
   bulkUnstageFiles(worktreePath: string, filePaths: string[]): Promise<void>

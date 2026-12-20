@@ -1,7 +1,5 @@
-import {
-  type GitWorktreeChange,
-  mapWorktreeChangePaths
-} from '../../../../shared/git/paths/git-worktree-change'
+import type { GitWorktreeChange } from '../../../../shared/git/paths/git-worktree-change'
+import { validateWorktreeChange } from '../../../git/source-control/git-pathspec'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
@@ -112,13 +110,13 @@ export function registerFilesystemGitIndexHandlers(
     ): Promise<void> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const filePath = mapWorktreeChangePaths(args.filePath, (path) =>
-        validateGitRelativeFilePath(worktreePath, path)
-      )
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
         args.worktreePath,
         worktreePath
+      )
+      const filePath = validateWorktreeChange(args.filePath, worktreePath, gitOptions, (path) =>
+        validateGitRelativeFilePath(worktreePath, path)
       )
       await discardChanges(worktreePath, filePath, { ...gitOptions, admissionTier: 'interactive' })
     }
@@ -157,7 +155,9 @@ export function registerFilesystemGitIndexHandlers(
           discardedStaged: true
         }
       }
-      const targets = args.filePaths.map((target) => mapWorktreeChangePaths(target, validate))
+      const targets = args.filePaths.map((target) =>
+        validateWorktreeChange(target, worktreePath, gitOptions, validate)
+      )
       await bulkDiscardChanges(worktreePath, targets, {
         ...gitOptions,
         admissionTier: 'interactive'
@@ -169,16 +169,25 @@ export function registerFilesystemGitIndexHandlers(
     'git:bulkStage',
     async (
       _event,
-      args: { worktreePath: string; filePaths: string[]; connectionId?: string; scope?: unknown }
+      args: {
+        worktreePath: string
+        filePaths: GitWorktreeChange[]
+        connectionId?: string
+        scope?: unknown
+      }
     ): Promise<void> => {
       const scope = parseGitStageWorktreeScope(args.scope)
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const filePaths = args.filePaths.map((p) => validateGitRelativeFilePath(worktreePath, p))
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
         args.worktreePath,
         worktreePath
+      )
+      const filePaths = args.filePaths.map((target) =>
+        validateWorktreeChange(target, worktreePath, gitOptions, (path) =>
+          validateGitRelativeFilePath(worktreePath, path)
+        )
       )
       if (scope) {
         const repo = getLocalRepoForRegisteredWorktree(store, args.worktreePath, worktreePath)

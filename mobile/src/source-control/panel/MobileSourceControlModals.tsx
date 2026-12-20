@@ -1,3 +1,4 @@
+import { discardPathLabel } from '../changes/mobile-git-status'
 import { worktreeChange } from '../../../../src/shared/git/paths/git-worktree-change'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { PickerModal } from '../../components/sheets/PickerModal'
@@ -35,7 +36,7 @@ export function MobileSourceControlModals({ state }: Props) {
             ? t(
                 'sourceControl.modals.discardConfirmMessage',
                 'Discard changes to "{{path}}"? This cannot be undone.',
-                { path: discardTarget.path }
+                { path: discardPathLabel(discardTarget) }
               )
             : undefined
         }

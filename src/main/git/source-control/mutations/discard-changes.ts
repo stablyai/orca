@@ -22,6 +22,7 @@ import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-check
 import {
   listIntentToAddPaths,
   listTrackedIndexEntries,
+  prepareIntentToAddDiscard,
   removeIntentToAddEntries
 } from './intent-to-add-discard'
 import { guardTrackedRestore } from './tracked-restore-guard'
@@ -71,7 +72,8 @@ export async function discardChanges(
           worktreePath,
           [targetPath],
           trackedEntries.emptyBlobModes,
-          options
+          options,
+          await prepareIntentToAddDiscard(worktreePath, [targetPath], options)
         )
         if (removedPaths.length === 0) {
           return
@@ -144,6 +146,7 @@ export async function bulkDiscardChanges(
       { requestedPaths: filePaths, untrackedPaths },
       options
     )
+    let repoPrefix = ''
     await removeSafeUntrackedDiscardTargets(
       worktreePath,
       [...untrackedPaths, ...intentToAddList],
@@ -155,15 +158,31 @@ export async function bulkDiscardChanges(
                 intentToAddList,
                 trackedEntries.emptyBlobModes,
                 options,
-                renames
+                repoPrefix
               )
             : []
         const pathsToClean = [...untrackedPaths, ...removedIntentToAddPaths]
         if (pathsToClean.length > 0) {
           await cleanUntrackedPaths(worktreePath, pathsToClean, options)
         }
+        if (renames.length) {
+          const removed = new Set(removedIntentToAddPaths)
+          if (renames.some(({ path }) => !removed.has(path))) {
+            throw new Error(
+              'The index changed during discard. Review the remaining files in Source Control.'
+            )
+          }
+        }
       },
       async () => {
+        if (intentToAddList.length) {
+          repoPrefix = await prepareIntentToAddDiscard(
+            worktreePath,
+            intentToAddList,
+            options,
+            renames
+          )
+        }
         if (restorePaths.length === 0) {
           return
         }

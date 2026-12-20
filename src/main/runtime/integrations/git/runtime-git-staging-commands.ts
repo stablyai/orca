@@ -1,12 +1,12 @@
-import {
-  type GitWorktreeChange,
-  mapWorktreeChangePaths
-} from '../../../../shared/git/paths/git-worktree-change'
+import type { GitWorktreeChange } from '../../../../shared/git/paths/git-worktree-change'
+import { validateWorktreeChange } from '../../../git/source-control/git-pathspec'
 import type {
   GitStageWorktreeScope,
   GitStageWorktreeScopeReceipt
 } from '../../../../shared/git/paths/git-stage-worktree-scope'
 import {
+  localGitOptionsForTarget,
+  type RuntimeGitTarget,
   normalizeRuntimeGitRelativePath,
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost
@@ -15,10 +15,14 @@ import type { ConflictResolution } from '../../../../shared/source-control/listi
 import type { DiscardStagedReceipt } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
 
 // Both rename names come from Git. A backslash in a POSIX filename is literal.
-function normalizeChange(change: GitWorktreeChange, worktreePath: string): GitWorktreeChange {
-  return typeof change === 'string'
-    ? normalizeRuntimeGitRelativePath(change)
-    : mapWorktreeChangePaths(change, (path) => normalizeRuntimeGitRelativePath(path, worktreePath))
+function normalizeChange(change: GitWorktreeChange, target: RuntimeGitTarget): GitWorktreeChange {
+  if (typeof change === 'string') {
+    return normalizeRuntimeGitRelativePath(change)
+  }
+  const { path } = target.worktree
+  return validateWorktreeChange(change, path, localGitOptionsForTarget(target), (p) =>
+    normalizeRuntimeGitRelativePath(p, path)
+  )
 }
 
 export class RuntimeGitStagingCommands {
@@ -55,11 +59,11 @@ export class RuntimeGitStagingCommands {
 
   async bulkStageRuntimeGitPaths(
     worktreeSelector: string,
-    filePaths: string[],
+    filePaths: GitWorktreeChange[],
     scope?: GitStageWorktreeScope
   ): Promise<{ ok: true } & Partial<GitStageWorktreeScopeReceipt>> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const relativePaths = filePaths.map((path) => normalizeRuntimeGitRelativePath(path))
+    const relativePaths = filePaths.map((path) => normalizeChange(path, target))
     // Why: every provider throws when its host did not run the scoped stage, so success is a receipt.
     await requireRuntimeGitProvider(target).bulkStageFiles(
       target.worktree.path,
@@ -91,7 +95,7 @@ export class RuntimeGitStagingCommands {
       const result = await provider.discardStagedChanges(target.worktree.path, relativeStagedPaths)
       return { ok: true, discardedStaged: true, ...result }
     }
-    const relativePaths = filePaths.map((path) => normalizeChange(path, target.worktree.path))
+    const relativePaths = filePaths.map((path) => normalizeChange(path, target))
     await provider.bulkDiscardChanges(target.worktree.path, relativePaths)
     return { ok: true }
   }
@@ -101,7 +105,7 @@ export class RuntimeGitStagingCommands {
     filePath: GitWorktreeChange
   ): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const relativePath = normalizeChange(filePath, target.worktree.path)
+    const relativePath = normalizeChange(filePath, target)
     await requireRuntimeGitProvider(target).discardChanges(target.worktree.path, relativePath)
     return { ok: true }
   }

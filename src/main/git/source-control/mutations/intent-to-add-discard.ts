@@ -5,7 +5,8 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { bulkPathspecCommands, gitReportedPath } from '../git-pathspec'
-import { restoreUnstagedRenameSources } from './restore-unstaged-rename-sources'
+import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
+import { getRepoRelativePrefix, selectedRenameSources } from './selected-unstaged-renames'
 
 // Intent-to-add entries record the empty blob (SHA-1 and SHA-256 repositories).
 const EMPTY_BLOB_OBJECT_NAMES = new Set([
@@ -169,15 +170,29 @@ export async function applyEmptyIndexRemovals(
   }
 }
 
-async function getRepoRelativePrefix(
+export async function prepareIntentToAddDiscard(
   worktreePath: string,
-  options: GitRuntimeOptions
+  filePaths: readonly string[],
+  options: GitRuntimeOptions,
+  renames: readonly GitUnstagedRename[] = []
 ): Promise<string> {
-  const { stdout } = await gitExecFileAsync(
-    ['rev-parse', '--show-prefix'],
-    gitOptionsForWorktree(worktreePath, options)
+  const repoPrefix = await getRepoRelativePrefix(worktreePath, options)
+  const sources = await selectedRenameSources(
+    worktreePath,
+    filePaths,
+    repoPrefix,
+    options,
+    renames,
+    'discard'
   )
-  return stdout.replace(/\r?\n$/, '')
+  if (sources.length) {
+    // Without --force, checkout-index preserves a recreated source and refuses before the new file is removed.
+    await gitExecFileAsync(['checkout-index', '-z', '--stdin'], {
+      ...gitOptionsForWorktree(worktreePath, options),
+      stdin: encodeGitPathspecs(sources)
+    })
+  }
+  return repoPrefix
 }
 
 /** Re-confirms intent-to-add at removal time and drops only entries still holding the empty blob. */
@@ -185,11 +200,9 @@ export async function removeIntentToAddEntries(
   worktreePath: string,
   filePaths: readonly string[],
   emptyBlobModes: ReadonlyMap<string, string>,
-  options: GitRuntimeOptions = {},
-  renames: readonly GitUnstagedRename[] = []
+  options: GitRuntimeOptions,
+  repoPrefix: string
 ): Promise<string[]> {
-  const repoPrefix = await getRepoRelativePrefix(worktreePath, options)
-  await restoreUnstagedRenameSources(worktreePath, filePaths, repoPrefix, options, renames)
   // Re-check right before index mutation so files staged during validation or tracked restore stay intact.
   const stillIntentToAdd = await listIntentToAddPaths(worktreePath, filePaths, options)
   if (stillIntentToAdd.size === 0) {

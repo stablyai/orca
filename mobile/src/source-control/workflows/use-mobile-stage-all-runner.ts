@@ -1,3 +1,4 @@
+import { selectedWorktreeChanges } from '../../../../src/shared/git/paths/git-worktree-change'
 import { useCallback } from 'react'
 import { requireGitStageWorktreeScopeReceipt } from '../../../../src/shared/git/paths/git-stage-worktree-scope'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../git/git-status-reply-schema'
@@ -33,7 +34,9 @@ export function useMobileStageAllRunner({
       return
     }
     await runGitWorkflow('stage-all', async () => {
-      await sendGitRequest<unknown>('git.bulkStage', { filePaths: stageablePaths })
+      await sendGitRequest<unknown>('git.bulkStage', {
+        filePaths: selectedWorktreeChanges(stageablePaths, status?.entries ?? [])
+      })
     })
-  }, [isStatusCapped, runGitWorkflow, sendGitRequest, stageablePaths])
+  }, [isStatusCapped, runGitWorkflow, sendGitRequest, stageablePaths, status?.entries])
 }

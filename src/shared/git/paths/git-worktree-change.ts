@@ -27,15 +27,6 @@ export function selectedWorktreeChanges(
   return paths.map((path) => renames.get(path) ?? path)
 }
 
-export function mapWorktreeChangePaths(
-  change: GitWorktreeChange,
-  map: (path: string) => string
-): GitWorktreeChange {
-  return typeof change === 'string'
-    ? map(change)
-    : { path: map(change.path), oldPath: map(change.oldPath) }
-}
-
 export function worktreeChangePath(change: GitWorktreeChange): string {
   return typeof change === 'string' ? change : change.path
 }

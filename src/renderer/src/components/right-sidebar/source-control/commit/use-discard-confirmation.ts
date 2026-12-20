@@ -62,20 +62,24 @@ export function useSourceControlDiscardConfirmation({
 
   const handleDiscard = useCallback(
     async (entry: GitStatusEntry): Promise<void> => {
+      const target = worktreeChange(entry)
       // Catch only discard; later refresh failure must not claim a successful discard failed.
       try {
-        await discardSingle(worktreeChange(entry))
+        await discardSingle(target)
       } catch (error) {
         console.error('[SourceControl] discard failed', error)
         // Bulk callers aggregate discardSingle failures into their own single toast.
         showSourceControlEntryFailureToast({
           operation: 'discard',
           filePath: entry.path,
-          deletesFile: discardDeletesEntryFile(entry),
+          deletesFile: typeof target === 'string' && discardDeletesEntryFile(entry),
           error,
           worktreeId: activeWorktreeId,
           worktreeName: worktreePath ? basename(worktreePath) : null
         })
+        if (typeof target !== 'string') {
+          await refreshActiveGitStatusAfterMutation()
+        }
         return
       }
       dismissSourceControlEntryFailureToast(activeWorktreeId)
@@ -123,7 +127,9 @@ export function useSourceControlDiscardConfirmation({
               console.error('[SourceControl] discard-all failure', error)
             }
           })
-          if (result.aborted) {
+          if (result.aborted && area !== 'staged') {
+            toast.error(readGitCommandFailureMessage(errors[0]))
+          } else if (result.aborted) {
             toast.error(
               translate(
                 'auto.components.right.sidebar.SourceControl.discardStagedFailed',

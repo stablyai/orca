@@ -72,7 +72,7 @@ export async function resolveRuntimeGitConflict(
 
 export async function bulkStageRuntimeGitPaths(
   context: RuntimeGitContext,
-  filePaths: string[]
+  filePaths: GitWorktreeChange[]
 ): Promise<void> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {

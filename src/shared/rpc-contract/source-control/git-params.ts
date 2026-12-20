@@ -118,18 +118,19 @@ export const GitBulkPaths = lazyZodSchema(() =>
   })
 )
 
-// Why: optional so older hosts strip it and stage the listed `filePaths` instead.
-export const GitBulkStage = lazyZodSchema(() =>
-  GitBulkPaths.extend({
-    scope: z.enum(['all', 'tracked']).optional()
-  })
-)
-
-// A destination-only host must reject a rename before removing the new file.
+// A destination-only host must reject the whole rename.
 const GitWorktreeChange = lazyZodSchema(() => {
   const path = z.string().min(1, 'Missing file path')
   return z.union([path, z.object({ path, oldPath: path })])
 })
+
+// Why: optional so older hosts strip it and stage the listed `filePaths` instead.
+export const GitBulkStage = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    filePaths: z.array(GitWorktreeChange),
+    scope: z.enum(['all', 'tracked']).optional()
+  })
+)
 
 export const GitDiscard = lazyZodSchema(() =>
   WorktreeSelector.extend({ filePath: GitWorktreeChange })

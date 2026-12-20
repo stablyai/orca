@@ -1,3 +1,4 @@
+import { selectedWorktreeChanges } from '../../../../../src/shared/git/paths/git-worktree-change'
 import { translate } from '../../../i18n/mobile-i18n'
 import { requestMobileCommitMessage } from '../../commits/mobile-commit-message-ai'
 import { getStageablePaths } from '../../changes/mobile-git-status'
@@ -100,7 +101,11 @@ async function ensureLocalChangesCommitted(
   const stagePaths = getStageablePaths(currentStatus?.entries ?? [])
   if (stagePaths.length > 0) {
     input.onProgress?.('staging')
-    const staged = await stageMobileHostedReviewPaths(client, worktreeId, stagePaths)
+    const staged = await stageMobileHostedReviewPaths(
+      client,
+      worktreeId,
+      selectedWorktreeChanges(stagePaths, currentStatus?.entries ?? [])
+    )
     if (!staged.ok) {
       return staged
     }
@@ -181,7 +186,11 @@ async function ensureLocalChangesCommitted(
     ) {
       const restagePaths = getStageablePaths(failedStatus.status?.entries ?? [])
       if (restagePaths.length > 0) {
-        await stageMobileHostedReviewPaths(client, worktreeId, restagePaths).catch(() => null)
+        await stageMobileHostedReviewPaths(
+          client,
+          worktreeId,
+          selectedWorktreeChanges(restagePaths, failedStatus.status?.entries ?? [])
+        ).catch(() => null)
       }
     }
     return { ...committed, committed: false, status: currentStatus, commitMessage: message }

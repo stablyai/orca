@@ -244,7 +244,7 @@ export const gitApi = {
   }): Promise<void> => ipcRenderer.invoke('git:resolveConflict', args),
   bulkStage: (args: {
     worktreePath: string
-    filePaths: string[]
+    filePaths: GitWorktreeChange[]
     connectionId?: string
     scope?: GitStageWorktreeScope
   }): Promise<void> => ipcRenderer.invoke('git:bulkStage', args),

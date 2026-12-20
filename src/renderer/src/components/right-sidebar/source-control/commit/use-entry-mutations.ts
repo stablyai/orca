@@ -1,4 +1,7 @@
-import type { GitWorktreeChange } from '../../../../../../shared/git/paths/git-worktree-change'
+import {
+  type GitWorktreeChange,
+  selectedWorktreeChanges
+} from '../../../../../../shared/git/paths/git-worktree-change'
 import { useCallback, useRef } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -18,6 +21,7 @@ import { basename } from '@/lib/path'
 import { useAppStore } from '@/store'
 import {
   bulkDiscardRuntimeGitPaths,
+  bulkStageRuntimeGitPaths,
   bulkUnstageRuntimeGitPaths,
   discardRuntimeGitPath,
   resolveRuntimeGitConflict,
@@ -33,11 +37,13 @@ import { runWithFinally } from '@/lib/run-with-finally'
 import { runGitPathMutationWithEditorsHeld } from './git-path-mutation-editor-hold'
 
 export function useSourceControlEntryMutations({
+  unstaged,
   activeRepoTarget,
   activeWorktreeId,
   worktreePath,
   refreshActiveGitStatusAfterMutation
 }: {
+  unstaged: readonly GitStatusEntry[]
   activeRepoTarget: RuntimeClientTarget | null
   activeWorktreeId: string | null
   worktreePath: string | null
@@ -89,8 +95,17 @@ export function useSourceControlEntryMutations({
   )
 
   const handleStage = useCallback(
-    (filePath: string): Promise<void> => runEntryMutation('stage', filePath, stageRuntimeGitPath),
-    [runEntryMutation]
+    (filePath: string): Promise<void> => {
+      const [target] = selectedWorktreeChanges([filePath], unstaged)
+      return runEntryMutation(
+        'stage',
+        filePath,
+        typeof target === 'string'
+          ? stageRuntimeGitPath
+          : (context) => bulkStageRuntimeGitPaths(context, [target])
+      )
+    },
+    [runEntryMutation, unstaged]
   )
 
   const handleUnstage = useCallback(

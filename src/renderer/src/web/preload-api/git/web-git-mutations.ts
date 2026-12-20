@@ -27,7 +27,7 @@ export async function mutateGitPath(
 export async function mutateGitPaths(
   method: string,
   worktreePath: string,
-  filePaths: string[]
+  filePaths: GitWorktreeChange[]
 ): Promise<void> {
   const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
   await callRuntimeResult(method, { worktree: toRuntimeWorktreeSelector(worktree.id), filePaths })

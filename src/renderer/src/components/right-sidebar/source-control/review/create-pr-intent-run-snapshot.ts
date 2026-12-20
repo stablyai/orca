@@ -1,3 +1,4 @@
+import { selectedWorktreeChanges } from '../../../../../../shared/git/paths/git-worktree-change'
 import { bulkStageRuntimeGitPaths } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { operationGitContext } from '../listing/operation-target'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
@@ -77,7 +78,10 @@ export function createCreatePrIntentRunSnapshot({
     }
     setIsExecutingBulk(true)
     try {
-      await bulkStageRuntimeGitPaths(operationGitContext(operationTarget), stagePaths)
+      await bulkStageRuntimeGitPaths(
+        operationGitContext(operationTarget),
+        selectedWorktreeChanges(stagePaths, latestStatusEntries)
+      )
     } finally {
       setIsExecutingBulk(false)
     }

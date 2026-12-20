@@ -171,7 +171,7 @@ export type GitOperationApi = {
   }) => Promise<void>
   bulkStage: (args: {
     worktreePath: string
-    filePaths: string[]
+    filePaths: GitWorktreeChange[]
     connectionId?: string
     scope?: GitStageWorktreeScope
   }) => Promise<void>

@@ -259,6 +259,9 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
           stagedPaths
         })
       }
+      if (filePaths.some((path) => typeof path !== 'string')) {
+        return mutateGitPaths('git.bulkDiscard', worktreePath, filePaths)
+      }
       for (const filePath of filePaths) {
         await mutateGitPath('git.discard', worktreePath, filePath)
       }

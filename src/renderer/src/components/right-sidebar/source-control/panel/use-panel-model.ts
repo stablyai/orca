@@ -265,6 +265,7 @@ export function useSourceControlPanelModel() {
     sourceControlRef
   })
   const entryMutations = useSourceControlEntryMutations({
+    unstaged: grouped.unstaged,
     activeRepoTarget,
     activeWorktreeId,
     worktreePath,

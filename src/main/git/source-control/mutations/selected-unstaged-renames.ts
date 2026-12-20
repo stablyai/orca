@@ -1,5 +1,4 @@
 import type { GitUnstagedRename } from '../../../../shared/git/paths/git-worktree-change'
-import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
 import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
@@ -9,13 +8,25 @@ import {
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { gitReportedPath } from '../git-pathspec'
 
-export async function restoreUnstagedRenameSources(
+export async function getRepoRelativePrefix(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<string> {
+  const { stdout } = await gitExecFileAsync(
+    ['rev-parse', '--show-prefix'],
+    gitOptionsForWorktree(worktreePath, options)
+  )
+  return stdout.replace(/\r?\n$/, '')
+}
+
+export async function selectedRenameSources(
   worktreePath: string,
   filePaths: readonly string[],
   repoPrefix: string,
   options: GitRuntimeOptions,
-  renames: readonly GitUnstagedRename[]
-): Promise<void> {
+  renames: readonly GitUnstagedRename[],
+  operation: 'stage' | 'discard'
+): Promise<string[]> {
   const targets = new Set(
     filePaths.map((file) => repoPrefix + gitReportedPath(file, worktreePath, options))
   )
@@ -25,6 +36,8 @@ export async function restoreUnstagedRenameSources(
       repoPrefix + gitReportedPath(oldPath, worktreePath, options)
     ])
   )
+  const originals = new Set(expected.values())
+  const staged = new Set<string>()
   const sources: string[] = []
   const gitOptions = gitOptionsForWorktree(worktreePath, options)
   // Git pairs a rename only when it sees both sides. Keep just the selected sources between chunks.
@@ -36,10 +49,22 @@ export async function restoreUnstagedRenameSources(
     const parser = new StatusPorcelainParser()
     parser.update(text.slice(0, end), 0)
     for (const entry of parser.entries) {
+      if (operation === 'stage' && entry.area === 'staged') {
+        if (entry.status === 'deleted' && originals.has(entry.path)) {
+          staged.add(entry.path)
+        }
+        if (
+          entry.status === 'renamed' &&
+          entry.oldPath &&
+          expected.get(entry.path) === entry.oldPath
+        ) {
+          staged.add(entry.oldPath)
+        }
+      }
       if (entry.area === 'unstaged' && entry.status === 'renamed' && targets.has(entry.path)) {
         if (!entry.oldPath?.startsWith(repoPrefix) || entry.oldPath !== expected.get(entry.path)) {
           throw new Error(
-            'The rename changed or is outside this workspace. Refresh Source Control before discarding.'
+            'The rename changed or is outside this workspace. Refresh Source Control before trying again.'
           )
         }
         expected.delete(entry.path)
@@ -63,14 +88,10 @@ export async function restoreUnstagedRenameSources(
   if (carry) {
     collect('\n')
   }
-  if (expected.size) {
-    throw new Error('The rename changed. Refresh Source Control before discarding.')
+  for (const oldPath of expected.values()) {
+    if (!staged.has(oldPath)) {
+      throw new Error('The rename changed. Refresh Source Control before trying again.')
+    }
   }
-  if (sources.length) {
-    // Without --force, checkout-index preserves a recreated source and refuses before the new file is removed.
-    await gitExecFileAsync(['checkout-index', '-z', '--stdin'], {
-      ...gitOptions,
-      stdin: encodeGitPathspecs(sources)
-    })
-  }
+  return sources
 }

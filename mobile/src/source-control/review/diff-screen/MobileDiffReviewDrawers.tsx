@@ -1,3 +1,4 @@
+import { discardPathLabel } from '../../changes/mobile-git-status'
 import { useMemo, useState } from 'react'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { KeyboardAvoidingView, View } from 'react-native'
@@ -62,7 +63,14 @@ function ReviewSheetContent({ controller, sheet }: Props & { sheet: ReviewSheet 
           message={t(
             'components.diffReviewDrawers.discardMessage',
             'Discard changes to "{{filePath}}"? This cannot be undone.',
-            { filePath: sheet.target.filePath }
+            {
+              filePath: discardPathLabel({
+                path: sheet.target.filePath,
+                oldPath: sheet.target.oldPath,
+                area: sheet.target.area,
+                status: sheet.target.status
+              })
+            }
           )}
           confirmLabel={t('components.diffReviewDrawers.discard', 'Discard')}
           destructive

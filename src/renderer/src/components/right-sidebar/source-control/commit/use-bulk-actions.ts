@@ -1,3 +1,4 @@
+import { selectedWorktreeChanges } from '../../../../../../shared/git/paths/git-worktree-change'
 import { useCallback, useMemo, useState } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -88,7 +89,7 @@ export function useSourceControlBulkActions({
               worktreePath,
               connectionId
             },
-            bulkStagePaths
+            selectedWorktreeChanges(bulkStagePaths, grouped.unstaged)
           )
           await refreshActiveGitStatusAfterMutation()
           clearSelection()
@@ -104,6 +105,7 @@ export function useSourceControlBulkActions({
     activeRepoTarget,
     worktreePath,
     bulkStagePaths,
+    grouped.unstaged,
     clearSelection,
     activeWorktreeId,
     isExecutingBulk,
@@ -173,7 +175,7 @@ export function useSourceControlBulkActions({
             }
             await (scope
               ? stageRuntimeGitWorktreeScope(context, scope)
-              : bulkStageRuntimeGitPaths(context, [...paths]))
+              : bulkStageRuntimeGitPaths(context, selectedWorktreeChanges(paths, grouped.unstaged)))
             await refreshActiveGitStatusAfterMutation()
             clearSelection()
           } catch (error) {
@@ -187,6 +189,7 @@ export function useSourceControlBulkActions({
     },
     [
       sourceControlScope,
+      grouped.unstaged,
       activeRepoTarget,
       activeWorktreeId,
       clearSelection,

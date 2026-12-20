@@ -87,7 +87,7 @@ export type DiscardAllResult = {
   discarded: string[]
   /** Paths whose `discardOne` call rejected. Best-effort: the loop continues past these. */
   failed: string[]
-  /** Staged discard refused; never retry through ordinary discard. */
+  /** A staged discard or rename batch must not be replayed through ordinary discard. */
   aborted: boolean
   /** Staged paths that also had unstaged changes: unstaged, working copy kept. */
   kept: string[]
@@ -123,7 +123,11 @@ export async function runDiscardAllForArea(
     try {
       await deps.discardMany([...changes])
       return { discarded: [...paths], failed: [], aborted: false, kept: [] }
-    } catch {
+    } catch (error) {
+      if (changes.some((change) => typeof change !== 'string')) {
+        deps.onError?.(error)
+        return { discarded: [], failed: [], aborted: true, kept: [] }
+      }
       // Older SSH relays may lack bulk discard; fall back to the established per-file calls.
     }
   }

@@ -4,7 +4,10 @@ import { reviewGitMutationSchema } from '../diff-loading/diff-review-reply-schem
 import type { GitMutationMethod } from '../diff-state/mobile-diff-review-screen-model'
 
 // Single-file refusals surface host text.
-function reviewGitMutation(name: string, method: GitMutationMethod | 'git.bulkUnstage') {
+function reviewGitMutation(
+  name: string,
+  method: GitMutationMethod | 'git.bulkStage' | 'git.bulkUnstage'
+) {
   return bindDeferredRpcOperation(
     defineRpcOperation({
       name,
@@ -18,6 +21,7 @@ function reviewGitMutation(name: string, method: GitMutationMethod | 'git.bulkUn
 
 export const reviewGitStage = reviewGitMutation('git.review-stage', 'git.stage')
 export const reviewGitUnstage = reviewGitMutation('git.review-unstage', 'git.unstage')
+export const reviewGitBulkStage = reviewGitMutation('git.review-bulk-stage', 'git.bulkStage')
 export const reviewGitBulkUnstage = reviewGitMutation('git.review-bulk-unstage', 'git.bulkUnstage')
 export const reviewGitDiscard = reviewGitMutation('git.review-discard', 'git.discard')
 
