@@ -68,6 +68,30 @@ export async function replayUnsent(context: EngineContext): Promise<void> {
   }
 }
 
+export async function postNotes(
+  context: EngineContext,
+  actor: Actor,
+  ticketId: string,
+  notes: { id: string; body: string },
+  held: (write: () => Promise<unknown>) => Promise<unknown> = (write) => write(),
+  lost: () => boolean = () => false
+): Promise<void> {
+  const post = () =>
+    context.tickets.comment(actor, ticketId, notes.body, notes.id).catch((error: unknown) => {
+      // A cloud runner cannot write to a ticket it no longer holds.
+      if (!(error instanceof EngineError && error.code === 'forbidden')) {
+        throw error
+      }
+    })
+  if (!lost()) {
+    await held(post)
+  }
+  // `held` skips writes once the claim is lost, but the notes are still kept.
+  if (lost()) {
+    await post()
+  }
+}
+
 async function send(context: EngineContext, entry: Entry, sent: () => void): Promise<void> {
   if (entry.kind === 'spend') {
     await context.budget.record(entry.actor, entry.spend)
@@ -84,14 +108,17 @@ async function send(context: EngineContext, entry: Entry, sent: () => void): Pro
       throw error
     }
   })
+  if (comment) {
+    // Files written by an older engine may still hold raw agent output.
+    await postNotes(context, actor, claim.ticketId, {
+      ...comment,
+      body: stripControls(comment.body)
+    })
+  }
+  // The status is the new holder's to set; only the notes above are still ours.
   if (lost) {
     sent()
     return
-  }
-  if (comment) {
-    // Files written by an older engine may still hold raw agent output.
-    const body = stripControls(comment.body)
-    await context.tickets.comment(actor, claim.ticketId, body, comment.id)
   }
   if (status) {
     await setTicketStatusWhileClaimed(context, actor, claim, status.status, status.reason)

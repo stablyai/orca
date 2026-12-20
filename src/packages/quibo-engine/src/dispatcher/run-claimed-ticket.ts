@@ -14,7 +14,7 @@ import { stripControls } from '../tickets/access'
 import { cloudBudgetRefusal } from '../budget'
 import { countPersonReopens, setTicketStatusWhileClaimed } from './ticket-status'
 import { throughOutage, type Outage } from './through-outage'
-import { keepUnsent } from './unsent'
+import { keepUnsent, postNotes } from './unsent'
 import { resumePoint } from './resume-point'
 import { recordCost, stepRecordId } from './step-records'
 
@@ -235,8 +235,8 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         sent()
         return
       }
-      if (comment && !claimLost) {
-        await held(() => context.tickets.comment(actor, ticket.id, comment.body, comment.id))
+      if (comment) {
+        await postNotes(context, actor, ticket.id, comment, held, () => claimLost)
       }
       if (!last) {
         sent()

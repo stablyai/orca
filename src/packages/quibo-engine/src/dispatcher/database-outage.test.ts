@@ -195,6 +195,22 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a database outage while an agent ru
     await expectKept(run)
   })
 
+  it('keeps the notes of a run whose claim another machine took', async () => {
+    const run = await launchAgent()
+    run.goDown()
+    run.finishAgent('did it')
+    await vi.waitFor(() => expect(run.refused()).toBeGreaterThan(0))
+    run.outlastLease()
+    const other = await sweepFromElsewhere(run)
+    await other.claims.claim(owner, run.ticket.id, 'other')
+    run.comeBack()
+    await vi.waitFor(async () =>
+      expect(await temporary.db.query('SELECT body FROM messages')).toEqual([{ body: 'did it' }])
+    )
+    await run.dispatcher.stop()
+    expect((await run.context.tickets.get(owner, run.ticket.id)).status).not.toBe('done')
+  })
+
   it('stands down when another machine already claimed the ticket', async () => {
     const run = await finishDuringLongOutage()
     const other = await sweepFromElsewhere(run)
@@ -232,6 +248,28 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a database outage while an agent ru
     expect(run.stopped()).toBe(0)
     run.finishAgent()
     await expectKept(run)
+  })
+
+  it('posts the notes a stopped engine left on disk after losing the claim', async () => {
+    const unsentDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quibo-unsent-'))
+    try {
+      const run = await launchAgent(unsentDir)
+      run.goDown()
+      run.finishAgent('did it')
+      await vi.waitFor(() => expect(run.refused()).toBeGreaterThan(0))
+      await run.dispatcher.stop()
+      run.outlastLease()
+      const other = await sweepFromElsewhere(run)
+      await other.claims.claim(owner, run.ticket.id, 'other')
+      run.comeBack()
+      await replayUnsent(run.context)
+
+      expect(await temporary.db.query('SELECT body FROM messages')).toEqual([{ body: 'did it' }])
+      expect((await run.context.tickets.get(owner, run.ticket.id)).status).not.toBe('done')
+      expect(fs.readdirSync(unsentDir)).toEqual([])
+    } finally {
+      fs.rmSync(unsentDir, { recursive: true, force: true })
+    }
   })
 
   it('writes what a stopped engine left on disk exactly once', async () => {
