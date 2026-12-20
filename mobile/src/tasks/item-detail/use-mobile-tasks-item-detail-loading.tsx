@@ -76,6 +76,10 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
   } = model
   const lastLoadedItem = useRef<typeof actionItem>(null)
   useEffect(() => {
+    if (!actionItem) {
+      // Closing ends the open; reopening the same item is a new one.
+      lastLoadedItem.current = null
+    }
     if (!tasksSupported || !actionItem || !client) {
       setDetailPayload(null)
       setDetailLoading(false)
