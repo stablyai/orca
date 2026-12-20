@@ -85,6 +85,10 @@ export function normalizeKeybindingListWithOptions(
     return []
   }
   const normalized: string[] = []
+  if (!trimmed.includes(',')) {
+    const single = normalizeKeybindingWithOptions(trimmed, options)
+    return single.ok ? [single.value] : single
+  }
   for (const piece of splitKeybindingList(trimmed)) {
     const result = normalizeKeybindingWithOptions(piece, options)
     if (!result.ok) {
