@@ -4,8 +4,9 @@ import { useComposedRefs } from 'radix-ui/internal'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { DoneHeader } from './ThreadCard'
 import type { SidebarThread } from './thread-history'
+import { cn } from '@/lib/class-names'
 
-const DONE_HEADER_HEIGHT_PX = 33 // h-8 plus the divider
+const DONE_HEADER_HEIGHT_PX = 36 // h-7 plus pt-2
 const threadKey = (thread: SidebarThread | string) =>
   typeof thread === 'string' ? thread : thread.paneKey
 
@@ -68,9 +69,16 @@ export function ThreadList({
     />
   )
   return (
-    <div ref={ref} className="worktree-sidebar-scrollbar min-h-0 scroll-py-8 overflow-y-auto pl-1">
+    <div ref={ref} className="worktree-sidebar-scrollbar min-h-0 scroll-py-9 overflow-y-auto pl-1">
       <div ref={active}>{list(openOrder)}</div>
-      <div className="sticky top-0 bottom-0 z-10 border-t border-worktree-sidebar-section-divider bg-worktree-sidebar">
+      <div
+        className={cn(
+          'sticky top-0 bottom-0 z-10 pt-2',
+          expanded && hasDone
+            ? 'bg-worktree-sidebar'
+            : 'bg-linear-to-b from-transparent to-worktree-sidebar to-[0.5rem]'
+        )}
+      >
         <DoneHeader
           count={count}
           expanded={expanded && hasDone}

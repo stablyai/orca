@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useNow } from '@/lib/window-activity/use-now'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import {
   activityThreadStatusId,
@@ -62,8 +62,13 @@ export const ThreadCard = memo(function ThreadCard({
 }) {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const now = useNow(30000)
   const display = useThreadDisplay()
+  const showTime = display.timestamp && thread.latestTimestamp > 0
+  const timestamp = useNowSnapshot(
+    30000,
+    (now) => (showTime ? formatUiShortTimeAgo(thread.latestTimestamp, locale, now) : ''),
+    showTime
+  )
   const project = thread.repo?.displayName
   const workspace = home
     ? t('threads.home', 'Home')
@@ -166,7 +171,7 @@ export const ThreadCard = memo(function ThreadCard({
               {taskTitle}
             </span>
             {action}
-            {display.timestamp && thread.latestTimestamp > 0 && (
+            {showTime && (
               <span
                 aria-hidden
                 className={cn(
@@ -174,7 +179,7 @@ export const ThreadCard = memo(function ThreadCard({
                   selected ? 'text-foreground/80' : 'text-muted-foreground'
                 )}
               >
-                {formatUiShortTimeAgo(thread.latestTimestamp, locale, now)}
+                {timestamp}
               </span>
             )}
             {/* The empty slot keeps times aligned. */}
@@ -212,13 +217,13 @@ export function DoneHeader({
       disabled={count === 0}
       aria-expanded={expanded}
       onClick={onToggle}
-      className="enabled:hover:bg-worktree-sidebar-accent flex h-8 w-full items-center gap-1.5 rounded-md px-3 text-xs font-medium text-muted-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
+      className="enabled:hover:bg-worktree-sidebar-accent flex h-7 w-full items-center gap-1.5 rounded-md px-3 text-xs font-medium text-muted-foreground enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
     >
-      <ChevronRight
-        className={cn('size-3.5', count === 0 && 'invisible', expanded && 'rotate-90')}
-      />
       {t('threads.done', 'Done')}
-      <span className="ml-auto text-2xs tabular-nums">{count}</span>
+      <span className="text-2xs font-normal tabular-nums">{count}</span>
+      {count > 0 && (
+        <ChevronRight className={cn('ml-auto size-3.5 shrink-0', expanded && 'rotate-90')} />
+      )}
     </button>
   )
 }
