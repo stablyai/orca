@@ -119,9 +119,13 @@ async function resolvedWithSameChoice(
   // The packed id can match while the files differ; a retry carries the same files.
   const files = (answers?: AgentSessionQuestionAnswer[]) =>
     JSON.stringify(answers?.flatMap((answer) => answer.attachments ?? []) ?? [])
+  // A lone question's packed id holds the pick but not the note beside it.
+  const notes = (answers?: AgentSessionQuestionAnswer[]) =>
+    JSON.stringify(answers?.map((answer) => answer.other) ?? [])
   // Another person's different words on the same decline never reached the agent.
   return choice?.selectedOptionId === prompt.resolution.selectedOptionId &&
     files(choice.answers) === files(prompt.resolution.answers) &&
+    notes(choice.answers) === notes(prompt.resolution.answers) &&
     input.feedback === prompt.resolution.feedback
     ? { itemId: item.itemId, revision: item.revision, resolution: prompt.resolution }
     : null

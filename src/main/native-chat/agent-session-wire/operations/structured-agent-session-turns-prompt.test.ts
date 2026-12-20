@@ -104,3 +104,42 @@ it('keeps a saved, handed-off answer when its delivered mark cannot be written',
   expect(statuses).toEqual([])
   expect(warnings).toEqual(['marking answers delivered failed'])
 })
+
+it('answers a retry of a saved pick with its note, but not a retry that changes the note', async () => {
+  const saved = (note: string): AgentJournalRenderItem => ({
+    ...card,
+    body: {
+      kind: 'question',
+      question: 'Which branch?',
+      options: [{ id: 'main', label: 'main' }],
+      freeTextQuestionId: 'q1',
+      resolution: {
+        state: 'resolved',
+        selectedOptionId: 'main',
+        resolvedBy: 'client',
+        resolvedAt: 1,
+        answers: [{ questionId: 'q1', optionIds: ['main'], other: note }]
+      }
+    }
+  })
+  const retry = (storedNote: string, sentNote: string) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the retry path reads only these fields.
+    const ctx = {
+      sessionId: 's',
+      fence: 1,
+      resolvedBy: 'client',
+      now: () => 2,
+      logger: { warn: () => {}, error: () => {} },
+      readWork: async () => ({ current: true }),
+      journal: { reads: { item: async () => saved(storedNote) } }
+    } as unknown as AgentSessionTurnContext
+    return performPrompt(ctx, {
+      itemId,
+      expectedRevision: 1,
+      kind: 'question',
+      answers: [{ questionId: 'q1', optionIds: ['main'], other: sentNote }]
+    })
+  }
+  expect((await retry('wider', 'wider')).ok).toBe(true)
+  expect((await retry('wider', 'narrower')).ok).toBe(false)
+})
