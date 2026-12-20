@@ -44,6 +44,13 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
     }
   }
 
+  /** No claim can mean another machine already finished it: never judge a stale copy. */
+  const stillIn = async (ticket: Ticket): Promise<Ticket | null> => {
+    await context.refresh?.()
+    const current = await context.tickets.get(engineActor(), ticket.id)
+    return current?.status === ticket.status ? current : null
+  }
+
   const sessionsOf = async (ticketId: Id) => {
     const all = await context.runner.sessions()
     return Promise.all(
@@ -62,8 +69,12 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
   }
 
   /** A `running` ticket nobody heartbeats: queue it again only if no agent can be left. */
-  const requeue = async (ticket: Ticket) => {
-    if (await context.claims.get(engineActor(), ticket.id)) {
+  const requeue = async (stale: Ticket) => {
+    if (await context.claims.get(engineActor(), stale.id)) {
+      return
+    }
+    const ticket = await stillIn(stale)
+    if (!ticket) {
       return
     }
     const sessions = await sessionsOf(ticket.id)
@@ -98,8 +109,16 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
     if (claim || (await sessionsOf(ticket.id)).some(({ state }) => state !== 'dead')) {
       return
     }
-    await releaseExpired(ticket.id)
-    await move(ticket, 'cancelled', ticket.reason?.startsWith('Deleted') ? 'Deleted' : 'Cancelled')
+    const current = await stillIn(ticket)
+    if (!current) {
+      return
+    }
+    await releaseExpired(current.id)
+    await move(
+      current,
+      'cancelled',
+      current.reason?.startsWith('Deleted') ? 'Deleted' : 'Cancelled'
+    )
   }
 
   const settle = async (ticket: Ticket) => {
