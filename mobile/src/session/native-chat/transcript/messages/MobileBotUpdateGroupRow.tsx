@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import {
   Bot,
@@ -11,10 +11,7 @@ import {
   Zap
 } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import {
-  agentMessagePrimarySender,
-  agentMessageSavedKind
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+import { agentMessagePrimarySender } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import {
   nativeChatBotUpdateLine,
   type NativeChatBotUpdateMark
@@ -31,8 +28,11 @@ import { MAIL_TILE_LOGO } from '../agent-messages/MobileAgentMailRow'
 import {
   chatMetaType,
   chatRowType,
-  TRANSCRIPT_CHEVRON_SIZE
+  TRANSCRIPT_CHEVRON_SIZE,
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT
 } from './mobile-native-chat-message-styles'
+import { MobileNativeChatEventSheet } from './MobileNativeChatEventSheet'
 import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
 
@@ -46,28 +46,15 @@ const icons: Record<NativeChatBotUpdateMark, typeof Bot> = {
   tool: Wrench
 }
 
-const MARKS = 3
 /** The card's inner edge; member rows bring the transcript's own 16 pt. */
 const CARD_INSET = spacing.md
-const TILE = 22
 
-/** Who the updates are from, one mark each: an agent by its kind, the rest by what they are. */
-function updateMarks(updates: readonly NativeChatMessage[], t: Translate) {
-  const seen = new Set<string>()
-  const marks: { key: string; row: NativeChatMessage; mark: NativeChatBotUpdateMark }[] = []
-  for (const row of updates) {
-    const { mark } = nativeChatBotUpdateLine(row, t)
-    const sender = mark === 'agent' && row.from ? agentMessagePrimarySender(row.from) : undefined
-    const key = sender ? `agent:${agentMessageSavedKind(sender) ?? sender.party.address}` : mark
-    if (!seen.has(key)) {
-      seen.add(key)
-      marks.push({ key, row, mark })
-    }
-    if (marks.length === MARKS) {
-      break
-    }
-  }
-  return marks
+/** The group's one glyph: what its updates have in common, else the newest one's. */
+function leadMark(group: MobileBotUpdateGroup, t: Translate): NativeChatBotUpdateMark {
+  const marks = new Set(group.updates.map((row) => nativeChatBotUpdateLine(row, t).mark))
+  return marks.size === 1
+    ? [...marks][0]!
+    : nativeChatBotUpdateLine(group.updates[group.updates.length - 1]!, t).mark
 }
 
 function UpdateMark({ row, mark }: { row: NativeChatMessage; mark: NativeChatBotUpdateMark }) {
@@ -84,7 +71,7 @@ function UpdateMark({ row, mark }: { row: NativeChatMessage; mark: NativeChatBot
     )
   }
   const Icon = icons[mark]
-  return <Icon size={MAIL_TILE_LOGO - 1} color={colors.textSecondary} strokeWidth={2} />
+  return <Icon size={MAIL_TILE_LOGO} color={colors.textMuted} strokeWidth={2} />
 }
 
 /** Updates that arrived together. Folded: their senders' marks, the count and when they started.
@@ -134,12 +121,8 @@ export function MobileBotUpdateGroupRow({
         </Text>
       ) : (
         <>
-          <View style={styles.marks}>
-            {updateMarks(group.updates, t).map(({ key, row, mark }, index) => (
-              <View key={key} style={[styles.markTile, index > 0 && styles.markOverlap]}>
-                <UpdateMark row={row} mark={mark} />
-              </View>
-            ))}
+          <View style={styles.glyph}>
+            <UpdateMark row={group.updates[group.updates.length - 1]!} mark={leadMark(group, t)} />
           </View>
           <Text numberOfLines={1} style={[styles.title, chatRowType(fontScale)]}>
             {label}
@@ -158,16 +141,19 @@ export function MobileBotUpdateGroupRow({
 export function MobileBotUpdateCardSegment({
   first,
   last,
-  more,
-  onShowMore,
+  all,
+  onShowAll,
+  sheet,
   fontScale,
   children
 }: {
   first: boolean
   last: boolean
-  /** Members past the first few, which "Show N more" reveals. */
-  more: number
-  onShowMore: () => void
+  /** Every member's count when the card shows only the newest, for its "Show all"; 0 draws none. */
+  all: number
+  onShowAll: () => void
+  /** The sheet with every member, mounted while it shows. */
+  sheet: ReactNode
   fontScale: number
   children: ReactNode
 }) {
@@ -177,18 +163,51 @@ export function MobileBotUpdateCardSegment({
     <View style={[styles.segment, first && styles.segmentFirst, last && styles.segmentLast]}>
       {first ? null : <View pointerEvents="none" style={styles.separator} />}
       <View style={styles.member}>{children}</View>
-      {more > 0 ? (
+      {all > 0 ? (
         <Pressable
           accessibilityRole="button"
-          onPress={onShowMore}
+          onPress={onShowAll}
           style={({ pressed }) => [styles.more, pressed && pressedStyle]}
         >
           <Text style={[styles.moreText, chatMetaType(fontScale)]}>
-            {t('components.native-chat.botFold.showMore', 'Show {{count}} more', { count: more })}
+            {t('components.native-chat.botFold.showAll', 'Show all {{count}}', { count: all })}
           </Text>
         </Pressable>
       ) : null}
+      {sheet}
     </View>
+  )
+}
+
+/** Every update in the group, in a sheet that scrolls, so a long group never fills the chat. */
+export function MobileBotUpdateSheet({
+  group,
+  onClose,
+  children
+}: {
+  group: MobileBotUpdateGroup
+  onClose: () => void
+  children: ReactNode
+}) {
+  const t = useMobileTranslation()
+  const [visible, setVisible] = useState(true)
+  const time = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, true)
+  const count = group.updates.reduce((n, row) => n + 1 + (row.mergedEvents?.length ?? 0), 0)
+  return (
+    <MobileNativeChatEventSheet
+      visible={visible}
+      onClose={() => setVisible(false)}
+      onAfterClose={onClose}
+      title={t('components.native-chat.botFold.count', '{{count}} updates', { count })}
+      subtitle={
+        time
+          ? t('components.native-chat.botFold.since', 'since {{time}}', { time: time.short })
+          : undefined
+      }
+    >
+      {/* Rows bring the transcript's own 16 pt edge; the sheet's is already there. */}
+      <View style={{ marginHorizontal: -spacing.lg, gap: spacing.xs }}>{children}</View>
+    </MobileNativeChatEventSheet>
   )
 }
 
@@ -201,7 +220,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm + 2
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT
   },
   cardHeader: {
     minHeight: 40,
@@ -217,20 +236,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     letterSpacing: 0.4,
     textTransform: 'uppercase'
   },
-  marks: { flexDirection: 'row', flexShrink: 0 },
-  // A 22 pt tile inside its 2 pt ring of chat ground, which parts it from the mark it overlaps.
-  markTile: {
-    width: TILE + 4,
-    height: TILE + 4,
-    borderRadius: 9,
-    borderWidth: 2,
-    borderColor: colors.chatCanvas,
-    backgroundColor: colors.bgRaised,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden'
-  },
-  markOverlap: { marginLeft: -7 },
+  // The transcript's glyph slot, so the count starts on every row's text column.
+  glyph: { width: TRANSCRIPT_GLYPH_SLOT, alignItems: 'center' },
   title: { flexShrink: 1, color: colors.textPrimary, fontWeight: '500' },
   spacer: { flex: 1, minWidth: spacing.sm },
   time: { flexShrink: 0, fontVariant: ['tabular-nums'], color: colors.textMuted },
@@ -245,20 +252,23 @@ const stylesSheet = themedStyleSheet((colors) => ({
   segmentFirst: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopLeftRadius: radii.surface,
-    borderTopRightRadius: radii.surface
+    borderTopRightRadius: radii.surface,
+    // Its own room above: the list's gap is for one-line rows.
+    marginTop: spacing.sm
   },
   segmentLast: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomLeftRadius: radii.surface,
     borderBottomRightRadius: radii.surface,
-    paddingBottom: spacing.xs
+    paddingBottom: spacing.xs,
+    marginBottom: spacing.sm
   },
   member: { marginHorizontal: CARD_INSET - spacing.lg },
   // Under the words, past the logo tile, as a notification list draws it.
   separator: {
     position: 'absolute',
     top: 0,
-    left: CARD_INSET + TILE + spacing.sm + 2,
+    left: CARD_INSET + TRANSCRIPT_TEXT_INDENT,
     right: 0,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator

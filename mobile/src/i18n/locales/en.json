@@ -2015,7 +2015,7 @@
         "automationUpdated": "Automation updated",
         "waitOver": "Wait over",
         "since": "since {{time}}",
-        "showMore": "Show {{count}} more"
+        "showAll": "Show all {{count}}"
       },
       "botRequest": {
         "asked": "Asked",

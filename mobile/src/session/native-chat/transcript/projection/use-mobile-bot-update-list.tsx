@@ -10,6 +10,7 @@ import type { NativeChatMessage } from '../../../../../../src/shared/native-chat
 import type { MobileNativeChatDisclosureStore } from '../viewport/mobile-native-chat-disclosure-store'
 import {
   MobileBotUpdateCardSegment,
+  MobileBotUpdateSheet,
   MobileBotUpdateGroupRow
 } from '../messages/MobileBotUpdateGroupRow'
 import type { MobileNativeChatTurnDisclosureResult } from '../turn-state/mobile-native-chat-turn-disclosure-types'
@@ -22,14 +23,14 @@ import {
 
 const NEVER_SUBSCRIBE = (): (() => void) => () => {}
 const ZERO = (): number => 0
-/** An opened group past this many members shows the first few and "Show N more". */
-const SHOWN_MEMBERS = 5
+/** An opened group draws its newest few in the chat; "Show all" opens the rest in a sheet. */
+const SHOWN_MEMBERS = 3
 
 const allKey = (group: MobileBotUpdateGroup) => `${group.key}:all`
 
-/** How many members an opened group draws; a linked member's group draws them all. */
-function shownMembers(group: MobileBotUpdateGroup, all: boolean): number {
-  return all || group.updates.length <= SHOWN_MEMBERS ? group.updates.length : SHOWN_MEMBERS - 1
+/** The first member an opened group draws; a linked member's group draws them all. */
+function firstShown(group: MobileBotUpdateGroup, all: boolean): number {
+  return all ? 0 : Math.max(0, group.updates.length - SHOWN_MEMBERS)
 }
 
 export function useMobileBotUpdateList(
@@ -106,8 +107,7 @@ export function useMobileBotUpdateList(
         group !== targetGroup &&
         (group.openKeys.length === 0
           ? group.updates[0] !== row
-          : group.updates.indexOf(row) >=
-            shownMembers(group, disclosures.read(allKey(group)) === true))
+          : group.updates.indexOf(row) < firstShown(group, false))
       ) {
         return false
       }
@@ -123,7 +123,8 @@ export function useMobileBotUpdateList(
         }
       })
     }
-    return { indices, rows, runs, inherited }
+    const indexOf = new Map(listMessages.map((row, index) => [row.id, index]))
+    return { indices, rows, runs, inherited, indexOf }
   }, [groups, listMessages, targetGroup, presentation.workRuns.heads, resolveRow, disclosures])
   // A linked update may join a group later when the worker dock refreshes.
   useLayoutEffect(() => {
@@ -150,7 +151,6 @@ export function useMobileBotUpdateList(
         return renderItem(original)
       }
       const open = targetGroup === group || group.openKeys.length > 0
-      const first = group.updates[0] === item
       const header = (
         <MobileBotUpdateGroupRow
           group={group}
@@ -174,26 +174,38 @@ export function useMobileBotUpdateList(
         />
       )
       if (!open) {
-        return <View testID={mobileNativeChatRowId(keyOf(item))}>{first ? header : null}</View>
+        return (
+          <View testID={mobileNativeChatRowId(keyOf(item))}>
+            {group.updates[0] === item ? header : null}
+          </View>
+        )
       }
-      const shown = shownMembers(
-        group,
-        group === targetGroup || disclosures.read(allKey(group)) === true
-      )
-      const last = group.updates.indexOf(item) === shown - 1
+      const start = firstShown(group, group === targetGroup)
+      const position = group.updates.indexOf(item)
+      const last = position === group.updates.length - 1
+      const sheetOpen = disclosures.read(allKey(group)) === true
       return (
         <View testID={mobileNativeChatRowId(keyOf(item))}>
           <MobileBotUpdateCardSegment
-            first={first}
+            first={position === start}
             last={last}
-            more={last ? group.updates.length - shown : 0}
-            onShowMore={() => {
-              releaseFollow()
-              disclosures.write(allKey(group), true)
-            }}
+            all={last && start > 0 ? group.updates.length : 0}
+            onShowAll={() => disclosures.write(allKey(group), true)}
+            sheet={
+              last && sheetOpen ? (
+                <MobileBotUpdateSheet
+                  group={group}
+                  onClose={() => disclosures.write(allKey(group), false)}
+                >
+                  {group.updates.map((row) =>
+                    renderItem({ item: row, index: projection?.indexOf.get(row.id) ?? 0 })
+                  )}
+                </MobileBotUpdateSheet>
+              ) : null
+            }
             fontScale={fontScale}
           >
-            {first ? header : null}
+            {position === start ? header : null}
             {renderItem(original)}
           </MobileBotUpdateCardSegment>
         </View>

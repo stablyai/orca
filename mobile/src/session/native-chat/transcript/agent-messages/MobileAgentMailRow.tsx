@@ -8,15 +8,18 @@ import {
 } from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { MobileNativeChatNotificationRow } from '../kit/MobileNativeChatNotificationRow'
+import {
+  MobileNativeChatNotificationRow,
+  NOTIFICATION_MARK
+} from '../kit/MobileNativeChatNotificationRow'
 import { MobileNativeChatEventIcon } from '../messages/MobileNativeChatEventRow'
 import { MobileNativeChatEventSheet } from '../messages/MobileNativeChatEventSheet'
 import { useMobileNativeChatMessageTimeLabel } from '../messages/MobileNativeChatMessageTime'
 import { useMobileAgentMessageName } from './mobile-agent-message-context'
 
-/** A logo or glyph in a notification row's 22 pt tile; a bot's face fills more of it. */
-export const MAIL_TILE_LOGO = 14
-export const MAIL_TILE_AVATAR = 18
+/** A logo, glyph or bot's face at the notification row's mark size, in the glyph slot. */
+export const MAIL_TILE_LOGO = NOTIFICATION_MARK
+export const MAIL_TILE_AVATAR = NOTIFICATION_MARK
 
 /** Agent mail as a notification row: who, the first line and when; tapping opens the mail sheet. */
 export function MobileAgentMailRow({
