@@ -25,14 +25,17 @@ import {
 } from '../../../../shared/bots/use-bot-chat-search'
 import type { BotChatSearchResult } from '../../../../shared/bots/bot-chat-search'
 import { openBotSession } from './bot-session-open'
-import { BotChatTreeGroup } from './BotChatTreeGroup'
+import {
+  BotChatsBulkToolbar,
+  BotChatsPanelResults,
+  useBotChatsPanelSelection
+} from './BotChatsPanelResults'
 import {
   BotUsageLimitStopsContext,
   indexUsageLimitStops,
   useBotUsageLimitStops
 } from './use-bot-usage-limit-stops'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatPaging } from './BotChatRowControls'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { useBotForWorkspace } from './bot-workspace'
@@ -133,25 +136,12 @@ export function BotChatsTab({
   )
   const scroller = useRef<HTMLDivElement>(null)
   const previousScroll = useRef(0)
-  const changeQuery = (text: string): void => {
-    if (!searching) {
-      previousScroll.current = scroller.current?.scrollTop ?? 0
-    }
-    if (scroller.current && text.trim() && text.trim() !== query.trim()) {
-      scroller.current.scrollTop = 0
-    }
-    setQuery(text)
-  }
   // The full list must mount again before the browser can restore its scroll position.
   useLayoutEffect(() => {
     if (!searching && scroller.current) {
       scroller.current.scrollTop = previousScroll.current
     }
   }, [searching])
-  const clearSearch = (): void => {
-    setQuery('')
-    input.current?.focus({ preventScroll: true })
-  }
   const clearLabel = t('bots.search.clear', 'Clear search')
   const home = bot.chatSessionId
   // The panel's own folds, apart from the sidebar's: every chat starts folded here.
@@ -185,15 +175,22 @@ export function BotChatsTab({
       ? t('bots.chats.searchPerson', "Search {{name}}'s chats", { name: pickName })
       : t('bots.chats.search', 'Search chats and workers')
 
-  // A search lists the chats it found by their own words, then the workers it found by title.
-  const chatHits = found.filter((hit) => hit.matches === null)
-  const workerHits = found.flatMap(({ chat, matches }) =>
-    matches
-      ? [...chat.running, ...chat.finished]
-          .filter((worker) => matches.has(worker.key))
-          .map((worker) => ({ chat, worker }))
-      : []
-  )
+  const bulk = useBotChatsPanelSelection(bot, offline, found, search, tree.retry)
+  const changeQuery = (text: string): void => {
+    bulk.clear()
+    if (!searching) {
+      previousScroll.current = scroller.current?.scrollTop ?? 0
+    }
+    if (scroller.current && text.trim() && text.trim() !== query.trim()) {
+      scroller.current.scrollTop = 0
+    }
+    setQuery(text)
+  }
+  const clearSearch = (): void => {
+    bulk.clear()
+    setQuery('')
+    input.current?.focus({ preventScroll: true })
+  }
   return (
     <BotUsageLimitStopsContext.Provider value={stopIndex}>
       <div
@@ -242,7 +239,7 @@ export function BotChatsTab({
               adornment={
                 entries && query ? 'shortcutStatic' : entries || query ? 'trailing' : 'none'
               }
-              disabled={offline}
+              disabled={offline || bulk.busy}
             />
             {query ? (
               <Tooltip>
@@ -257,6 +254,7 @@ export function BotChatsTab({
                       entries ? 'right-6' : 'right-0.5'
                     )}
                     onClick={clearSearch}
+                    disabled={bulk.busy}
                   >
                     <X className="size-3.5" />
                   </Button>
@@ -269,7 +267,8 @@ export function BotChatsTab({
                 entries={entries}
                 pick={pick}
                 onPick={(next) => {
-                  if (!sameBotPersonPick(next, pick)) {
+                  if (!bulk.busy && !sameBotPersonPick(next, pick)) {
+                    bulk.clear()
                     previousScroll.current = 0
                     if (scroller.current) {
                       scroller.current.scrollTop = 0
@@ -286,7 +285,12 @@ export function BotChatsTab({
           ref={scroller}
           className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-2 pt-0.5 pb-3"
         >
-          <fieldset disabled={offline} aria-busy={search?.pending} className="contents">
+          <fieldset
+            disabled={offline || bulk.busy}
+            aria-busy={search?.pending}
+            className="contents"
+          >
+            <BotChatsBulkToolbar bulk={bulk} />
             {!searching && chats.length === 0 && tree.state !== 'ready' ? (
               // A host still connecting has nothing to say yet: its chats are loading, not unreadable.
               tree.state === 'loading' || connecting ? (
@@ -298,7 +302,7 @@ export function BotChatsTab({
             {!searching && chats.length > 0 && tree.refreshFailed && !offline ? (
               <ChatsReadNote retry={tree.retry} />
             ) : null}
-            {searching && chatHits.length > 0 ? (
+            {searching && bulk.chats.length > 0 ? (
               <div className={HEADING}>{t('bots.chats.title', 'Chats')}</div>
             ) : null}
             {noneFromPick && tree.state === 'ready' ? (
@@ -308,33 +312,17 @@ export function BotChatsTab({
                   : t('bots.chats.noneFromYou', 'No chats from you.')}
               </p>
             ) : null}
-            {chatHits.map(({ chat }) => (
-              <BotChatTreeGroup
-                key={chat.chatId}
-                bot={bot}
-                workspaceId={workspaceId}
-                chat={chat}
-                hidePerson={!entries || pick.kind !== 'everyone'}
-                unfolded={searching ? null : (workers.get(chat.chatId)?.open ?? false)}
-                limit={workers.get(chat.chatId)?.limit}
-                onFold={(open, limit) => fold(chat.chatId, open, limit)}
-                loadMore={tree.loadMore}
-              />
-            ))}
-            {workerHits.length > 0 ? (
-              <>
-                <div className={HEADING}>{t('bots.chats.workers', 'Workers')}</div>
-                {workerHits.map(({ chat, worker }) => (
-                  <BotChatTreeWorkerRow
-                    key={`${chat.chatId}:${worker.key}`}
-                    bot={bot}
-                    worker={worker}
-                    chat={chat.title || t('bots.chats.untitled', 'New chat')}
-                    showChat
-                  />
-                ))}
-              </>
-            ) : null}
+            <BotChatsPanelResults
+              bot={bot}
+              workspaceId={workspaceId}
+              found={found}
+              bulk={bulk}
+              searching={searching}
+              hidePerson={!entries || pick.kind !== 'everyone'}
+              workers={workers}
+              fold={fold}
+              loadMore={tree.loadMore}
+            />
             {noMatch ? (
               <p className={NOTE} role="status">
                 {t('bots.chats.noMatch', 'No chats or workers match.')}{' '}

@@ -53,7 +53,7 @@ export function forgetIdleAgentSessionRecord(
 
 /** A whole chat to delete for good: every session of its /clear lineage, and the agent
  *  conversations it held, which Orca then never lists or adopts again. */
-export type AgentSessionChatForget = Readonly<DeletedChat>
+export type AgentSessionChatForget = Readonly<DeletedChat & { closedOnly?: true }>
 
 /** Deletes every record of the chat and its tabs, or none: each lease must be released, and a /clear
  *  continuation outside the set keeps the chat it came from. A saved open turn doesn't refuse: a
@@ -64,6 +64,13 @@ export function forgetAgentSessionChat(
   legacyTabIds: readonly string[]
 ): boolean {
   const ids = new Set(forget.sessionIds)
+  const tabs = state.sessionTabs
+  if (
+    forget.closedOnly &&
+    (!tabs || [...ids].some((id) => tabs.tabIdFor(id) !== undefined || tabs.isInBackground(id)))
+  ) {
+    return false
+  }
   for (const sessionId of ids) {
     const record = state.records.get(sessionId)
     const successor = clearSuccessor(record)

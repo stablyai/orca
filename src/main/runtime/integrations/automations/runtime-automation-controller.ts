@@ -269,7 +269,7 @@ export class RuntimeAutomationController {
     return await this.webhooks.save(owner, patch.on, async (on) => {
       // Checked with the write, so a pass that read it earlier never overwrites a newer edit.
       assertBotPlacesUnchanged(this.show(id), options?.unchangedSince)
-      assertAutomationBotAtWrite(store, updates.bot)
+      assertAutomationBotAtWrite(store, updates.bot, undefined, patch)
       const automation = updateAutomation(id, on ? { ...patch, on } : patch, {
         ...options,
         resolvedRepo
