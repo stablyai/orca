@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
+import { scheduleCrossFileEditorReveal } from '@/lib/editor/navigation/pending-editor-reveal-request'
 import {
   getFileExplorerOperationRoute,
   useFileListOperationOwner
@@ -174,25 +174,14 @@ export function openWorkspaceSymbolHit(
       requireSelectionForResult: true
     }
   )
-  const finishReveal = (fileId: string | undefined): void => {
-    if (!fileId) {
-      return
-    }
-    if (lineRevealNeedsSourceView(hit.filePath, language)) {
-      state.setMarkdownViewMode(fileId, 'source')
-    }
-    state.setPendingEditorReveal({
-      fileId,
-      filePath: hit.filePath,
-      line: hit.line,
-      column: hit.column,
-      matchLength: Math.max(0, hit.endColumn - hit.column),
-      lfPosition: true
-    })
-  }
-  if (typeof opened === 'string') {
-    finishReveal(opened)
-  } else {
-    void opened.then(finishReveal)
-  }
+  scheduleCrossFileEditorReveal({
+    opened,
+    filePath: hit.filePath,
+    language,
+    line: hit.line,
+    column: hit.column,
+    matchLength: Math.max(0, hit.endColumn - hit.column),
+    setMarkdownViewMode: state.setMarkdownViewMode,
+    setPendingEditorReveal: state.setPendingEditorReveal
+  })
 }

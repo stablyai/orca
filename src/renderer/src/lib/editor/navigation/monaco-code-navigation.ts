@@ -1,7 +1,7 @@
 import type * as Monaco from 'monaco-editor'
 import { useAppStore } from '@/store/index'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
+import { scheduleCrossFileEditorReveal } from './pending-editor-reveal-request'
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import {
@@ -90,28 +90,16 @@ function openCrossFileDefinition(
       requireSelectionForResult: true
     }
   )
-  const finishReveal = (fileId: string | undefined): void => {
-    if (!fileId) {
-      return
-    }
-    if (lineRevealNeedsSourceView(target.filePath, language)) {
-      state.setMarkdownViewMode(fileId, 'source')
-    }
-
-    state.setPendingEditorReveal({
-      fileId,
-      filePath: target.filePath,
-      line,
-      column,
-      matchLength,
-      lfPosition: true
-    })
-  }
-  if (typeof opened === 'string') {
-    finishReveal(opened)
-  } else {
-    void opened.then(finishReveal)
-  }
+  scheduleCrossFileEditorReveal({
+    opened,
+    filePath: target.filePath,
+    language,
+    line,
+    column,
+    matchLength,
+    setMarkdownViewMode: state.setMarkdownViewMode,
+    setPendingEditorReveal: state.setPendingEditorReveal
+  })
   return true
 }
 

@@ -1,7 +1,7 @@
 import type * as Monaco from 'monaco-editor'
 import { useAppStore } from '@/store/index'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
+import { scheduleCrossFileEditorReveal } from './pending-editor-reveal-request'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { getNavigationModelContext } from './monaco-navigation-context'
@@ -312,23 +312,17 @@ export function navigateEditorHistory(
     }
   )
   const clearRestore = () => clearPendingNavigationRestore(restoreScope)
-  const reveal = (fileId: string | undefined): void => {
-    if (!fileId) {
-      return clearRestore()
-    }
-    if (lineRevealNeedsSourceView(filePath, language)) {
-      state.setMarkdownViewMode(fileId, 'source')
-    }
-    state.setPendingEditorReveal({
-      fileId,
-      filePath,
-      line,
-      column,
-      matchLength: 0,
-      lfPosition: true,
-      onApplied: clearRestore
-    })
-  }
-  void (typeof opened === 'string' ? reveal(opened) : opened.then(reveal))
+  scheduleCrossFileEditorReveal({
+    opened,
+    filePath,
+    language,
+    line,
+    column,
+    matchLength: 0,
+    setMarkdownViewMode: state.setMarkdownViewMode,
+    setPendingEditorReveal: state.setPendingEditorReveal,
+    onApplied: clearRestore,
+    onAborted: clearRestore
+  })
   return true
 }

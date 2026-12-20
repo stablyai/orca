@@ -1,5 +1,6 @@
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
+import { beginPendingEditorRevealRequest } from '@/lib/editor/navigation/pending-editor-reveal-request'
 import type { FileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
 import type {
   SearchFileResult,
@@ -75,6 +76,7 @@ export function openMatchResult(params: {
       requireSelectionForResult: true
     }
   )
+  beginPendingEditorRevealRequest()
   cancelRevealFrame(revealRafRef)
   cancelRevealFrame(revealInnerRafRef)
   setPendingEditorReveal(null)
