@@ -1,6 +1,5 @@
 import type { MetadataRoute } from 'next'
 import { source } from '@/lib/source'
-import { getDocLastModified } from '@/lib/docs-metadata'
 
 const siteUrl = 'https://orca.dev'
 
@@ -22,7 +21,7 @@ const HIGH_PRIORITY_URLS = new Set([
 export default function sitemap(): MetadataRoute.Sitemap {
   return source.getPages().map((page) => ({
     url: `${siteUrl}${page.url}`,
-    lastModified: getDocLastModified(page.path),
+    lastModified: page.data.lastModified,
     changeFrequency: 'weekly',
     priority: page.url === '/docs' ? 0.9 : HIGH_PRIORITY_URLS.has(page.url) ? 0.8 : 0.7
   }))
