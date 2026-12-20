@@ -1,4 +1,5 @@
 import { useAppStore } from '../../../store/index'
+import { subscribeAppStoreKeys } from '../../../store/use-app-store-keys'
 import {
   rememberRunningPaneAgents,
   restartPaneAgent
@@ -7,10 +8,14 @@ import type { PaneAgentRestartResult } from '../../../../../shared/native-chat/a
 
 /** Answers a paired client's request to restart a pane's agent, and remembers what each agent ran with. */
 export function registerPaneAgentRestartIpcBridge(unsubs: (() => void)[]): void {
+  let previous = useAppStore.getState().agentStatusByPaneKey
   unsubs.push(
-    useAppStore.subscribe((state, previous) => {
-      if (state.agentStatusByPaneKey !== previous.agentStatusByPaneKey) {
-        rememberRunningPaneAgents(state, previous.agentStatusByPaneKey)
+    subscribeAppStoreKeys(['agentStatusByPaneKey'], () => {
+      const state = useAppStore.getState()
+      if (state.agentStatusByPaneKey !== previous) {
+        const before = previous
+        previous = state.agentStatusByPaneKey
+        rememberRunningPaneAgents(state, before)
       }
     })
   )

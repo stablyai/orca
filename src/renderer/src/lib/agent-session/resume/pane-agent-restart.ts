@@ -1,3 +1,4 @@
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { withLaunchModelArgs } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -109,7 +110,14 @@ export function getLastPaneAgent(
   state: AppState,
   paneKey: string
 ): { agent: TuiAgent; sessionId: string | null } | null {
-  const entry = state.agentStatusByPaneKey.get(paneKey)
+  return lastPaneAgentOf(paneKey, state.agentStatusByPaneKey.get(paneKey))
+}
+
+/** The same, from the pane's own status row, for a reader that subscribes to that row alone. */
+export function lastPaneAgentOf(
+  paneKey: string,
+  entry: ReturnType<AppState['agentStatusByPaneKey']['get']>
+): { agent: TuiAgent; sessionId: string | null } | null {
   if (entry && isTuiAgent(entry.agentType)) {
     const session = normalizeAgentProviderSession(entry.providerSession)
     const remembered = lastRunningByPaneKey.get(paneKey)
@@ -203,8 +211,9 @@ export async function restartPaneAgent(
   const pane = parsePaneKey(request.paneKey)
   const executor = pane ? executors.get(pane.tabId) : undefined
   const state = useAppStore.getState()
+  // A teammate's viewed workspace is theirs: its panes restart on their own Orca.
   const tabEntry = pane
-    ? Object.entries(state.tabsByWorktree)
+    ? ownWorkspaceEntries(state.tabsByWorktree)
         .map(([worktreeId, tabs]) => ({ worktreeId, tab: tabs.find((t) => t.id === pane.tabId) }))
         .find((candidate) => candidate.tab)
     : undefined

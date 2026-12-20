@@ -16,6 +16,8 @@ import type {
 import { readKernelOomKillSince } from './chat-agent-oom-probe'
 import { ChatAgentHistoryKeeper } from './chat-agent-history-keeper'
 import { chatTabPaneKey } from './chat-tab-pane-key'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import { ChatAgentHeadlessHydration } from './chat-agent-headless-hydration'
 import { sessionFilesPresent } from './chat-agent-session-file-check'
 import { requestChatAgentRestartInWindow } from './chat-agent-window-restart'
 import type { PaneAgentRestartResult } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
@@ -34,12 +36,17 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
   private chatAgentHeartbeat: ReturnType<typeof setTimeout> | null = null
   /** Settles once the last run's records are loaded, so no read or send answers before them. */
   private chatAgentWatchdogLoaded: Promise<void> = Promise.resolve()
-  private readonly chatAgentHydratedWorktrees = new Set<string>()
+  private readonly chatAgentHydration = new ChatAgentHeadlessHydration()
 
   override registerPty(...args: Parameters<OrcaRuntimeWithWindowOwnership['registerPty']>) {
     const registered = super.registerPty(...args)
     this.kickChatAgentHeartbeat()
     return registered
+  }
+
+  protected override onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
+    super.onPtyWorkspaceAssigned(pty)
+    this.chatAgentHydration.note(pty)
   }
 
   protected override onShellCommandFinished(ptyId: string, exitCode: number | null): void {
@@ -255,22 +262,16 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
   /** A headless host fills its tab list only when a client asks for it; after an Orca restart with nothing
    *  attached, the watchdog asks for every workspace that has a live terminal here, as a client's list would. */
   private hydrateChatAgentWorktrees(): void {
-    for (const pty of this.ptysById.values()) {
-      const { worktreeId } = pty
-      if (
-        pty.connected &&
-        pty.connectionId === null &&
-        !this.mobileSessionTabsByWorktree.has(worktreeId) &&
-        !this.chatAgentHydratedWorktrees.has(worktreeId)
-      ) {
-        // Once per workspace: one with no tabs to restore would otherwise be read again every heartbeat.
-        this.chatAgentHydratedWorktrees.add(worktreeId)
-        this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
-          allowAttachedWindow: true,
-          onlyRuntimeOwnedTerminals: true
-        })
-        this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
-      }
+    const due = this.chatAgentHydration.takeDue(
+      (ptyId) => this.ptysById.get(ptyId),
+      (worktreeId) => this.mobileSessionTabsByWorktree.has(worktreeId)
+    )
+    for (const worktreeId of due) {
+      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
+        allowAttachedWindow: true,
+        onlyRuntimeOwnedTerminals: true
+      })
+      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
     }
   }
 
