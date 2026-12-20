@@ -5,6 +5,10 @@ import { GIT_GRAPH_TAB_CAPABILITY } from '../../source-control/runtime/git-graph
 import { STRUCTURED_AGENT_SESSION_RENDERER_CLIENT_CAPABILITIES } from '../../agent-session/capabilities/structured-agent-session-renderer-client-capabilities'
 import { AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY } from '../../agent-session/capabilities/agent-session-runtime-capabilities'
 import {
+  AGENT_LAUNCH_PROMPT_UNCONFIRMED_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_TAB_CLOSED_CLIENT_CAPABILITY
+} from '../../agent-launch/contracts/agent-launch-runtime-capability'
+import {
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,
   SESSION_TABS_RETIREMENT_PROOF_DELTA_RUNTIME_CAPABILITY,
@@ -58,5 +62,8 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // Renders Discord/Telegram/Lark/iMessage chat origins; without it the host sends `side`.
   BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
   // Shared Bots UI lists Waiting items; without it the host sends them as In progress.
-  BOTS_ITEM_WAITING_CAPABILITY
+  BOTS_ITEM_WAITING_CAPABILITY,
+  // Shared launch UI handles tab-closed and prompt-unconfirmed outcomes, matching desktop.
+  AGENT_LAUNCH_PROMPT_UNCONFIRMED_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_TAB_CLOSED_CLIENT_CAPABILITY
 ] as const
