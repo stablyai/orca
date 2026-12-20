@@ -382,6 +382,41 @@ describe('bot item Slack origin provenance and transactional intents', () => {
       revision: 2
     })
 
+    const structuredAsk = {
+      questions: [{ prompt: 'Ship today?', options: [{ label: 'Yes' }, { label: 'No' }] }]
+    }
+    const uidSameAsk = addItem(store, 'Same structured ask')
+    store.set(uidSameAsk, { status: 'needs_you', ask: structuredAsk }, BOT, 2000)
+    // Identical repost with the same delivery flags is a no-op and keeps the open card untouched.
+    expect(
+      store.set(uidSameAsk, { status: 'needs_you', ask: structuredAsk }, BOT, 2050)
+    ).toMatchObject({ unchanged: true, askAlreadyOpen: true })
+    expectSingleIntent(store, uidSameAsk, { state: 'open', revision: 1 })
+    // Flipping suppressSlackOriginCard to true replaces the ask and retires the open Slack card.
+    store.set(
+      uidSameAsk,
+      { status: 'needs_you', ask: structuredAsk, suppressSlackOriginCard: true },
+      BOT,
+      2100
+    )
+    expectSingleIntent(store, uidSameAsk, {
+      state: 'terminal',
+      terminalReason: 'moved_on',
+      revision: 2
+    })
+    // Flipping suppressSlackOriginCard back to false opens a new Slack card intent.
+    store.set(uidSameAsk, { status: 'needs_you', ask: structuredAsk }, BOT, 2200)
+    expect(store.slackIntentsForItem(uidSameAsk)).toMatchObject([
+      { state: 'terminal', terminalReason: 'moved_on', revision: 2 },
+      { state: 'open', revision: 1 }
+    ])
+    // Reposting the identical ask from another chat retires the open Slack card.
+    store.set(uidSameAsk, { status: 'needs_you', ask: structuredAsk }, OTHER_CHAT_BOT, 2300)
+    expect(store.slackIntentsForItem(uidSameAsk)).toMatchObject([
+      { state: 'terminal', terminalReason: 'moved_on', revision: 2 },
+      { state: 'terminal', terminalReason: 'moved_on', revision: 2 }
+    ])
+
     const uidReassign = addItem(store, 'Reassign')
     store.set(uidReassign, { status: 'needs_you', comment: 'Question?' }, BOT, 2000)
     store.reassign(uidReassign, { kind: 'owner' }, OWNER, {}, 2100)

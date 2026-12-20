@@ -18,7 +18,12 @@ import {
 } from '../../shared/bots/bot-item-ask'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
-import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
+import type {
+  BotItemEventRecord,
+  BotItemMadeBy,
+  BotItemRecord,
+  BotItemSource
+} from './bot-items-schema'
 import type { BotItemSlackOrigin } from './bot-item-slack-origin'
 
 /** A bot writing from one of its own chats; the author is always the caller's bot. */
@@ -235,16 +240,26 @@ export function botItemCommentData(
   return { text, ask: parsed.data }
 }
 
-/** True when `data` already holds the same ask and routing metadata as an incoming Needs you set. */
+/** True when `event` already holds the same ask, sender, and delivery metadata as an incoming Needs you set. */
 export function botItemEventMatchesOpenAsk(
-  data: Record<string, unknown>,
+  event: Pick<BotItemEventRecord, 'actor' | 'data'>,
   ask: BotItemAsk,
-  changes: Pick<BotItemSetInput, 'images' | 'askedInConversation' | 'chatQuestion'>
+  actor: BotItemBotActor,
+  changes: Pick<
+    BotItemSetInput,
+    'images' | 'note' | 'askedInConversation' | 'chatQuestion' | 'suppressSlackOriginCard'
+  >
 ): boolean {
+  const { data } = event
   return (
+    event.actor.kind === 'bot' &&
+    event.actor.botId === actor.botId &&
+    event.actor.chatId === actor.chatId &&
     !changes.images?.length &&
+    !changes.note?.trim() &&
     botItemCommentImages(data).length === 0 &&
     data.askedInConversation === changes.askedInConversation &&
+    (data.suppressSlackOriginCard === true) === (changes.suppressSlackOriginCard === true) &&
     isDeepStrictEqual(
       isBotItemChatQuestion(data.chatQuestion) ? data.chatQuestion : undefined,
       changes.chatQuestion

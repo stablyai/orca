@@ -148,7 +148,7 @@ export class BotItemsEdits extends BotItemsReads {
     const askAlreadyOpen =
       changes.status === 'needs_you' &&
       rawCommentData?.ask !== undefined &&
-      this.isOpenIdenticalAsk(item, rawCommentData.ask, changes)
+      this.isOpenIdenticalAsk(item, rawCommentData.ask, actor, changes)
     const commentData = askAlreadyOpen ? undefined : rawCommentData
     // Asking again while already Needs you is a new question (unless an identical ask is already open),
     // and Waiting on something new a new wait; the same status with nothing new is no change.
@@ -225,6 +225,7 @@ export class BotItemsEdits extends BotItemsReads {
   private isOpenIdenticalAsk(
     item: BotItemRecord,
     ask: BotItemAsk,
+    actor: BotItemBotActor,
     changes: BotItemSetInput
   ): boolean {
     if (item.status !== 'needs_you') {
@@ -237,7 +238,7 @@ export class BotItemsEdits extends BotItemsReads {
         : this.db
             .prepare(`SELECT ${this.columns.event} FROM item_events WHERE id = ?`)
             .get(openAskId)
-    return row !== undefined && botItemEventMatchesOpenAsk(eventRecordOf(row).data, ask, changes)
+    return row !== undefined && botItemEventMatchesOpenAsk(eventRecordOf(row), ask, actor, changes)
   }
 
   private writeFields(

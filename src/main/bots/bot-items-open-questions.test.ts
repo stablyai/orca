@@ -513,3 +513,57 @@ it('still replaces an open ask when question text, options, detail, recommendati
     previousId = nextId
   }
 })
+
+it('replaces an identical open ask when delivery metadata, sender chat, or status note changes', () => {
+  const { store, uid } = item()
+  const askPayload = {
+    questions: [{ prompt: MERGE, options: [{ label: 'Yes' }, { label: 'No' }] }]
+  }
+  const otherChat: BotItemBotActor = { ...AGENT, chatId: 'other-chat' }
+
+  store.set(uid, { status: 'needs_you', ask: askPayload }, AGENT, NOW)
+  const firstId = store.get(uid)!.questionEvent!
+
+  // Flipping suppressSlackOriginCard to true replaces the open ask.
+  const suppressed = store.set(
+    uid,
+    { status: 'needs_you', ask: askPayload, suppressSlackOriginCard: true },
+    AGENT,
+    NOW + 1_000
+  )
+  const suppressedId = store.get(uid)!.questionEvent!
+  expect(suppressed.askAlreadyOpen).toBeUndefined()
+  expect(suppressedId).not.toBe(firstId)
+
+  // Re-posting with the same suppression flag is still a no-op.
+  expect(
+    store.set(
+      uid,
+      { status: 'needs_you', ask: askPayload, suppressSlackOriginCard: true },
+      AGENT,
+      NOW + 1_500
+    )
+  ).toEqual({ uid, eventId: null, unchanged: true, askAlreadyOpen: true })
+
+  // Flipping suppressSlackOriginCard back to false replaces the ask so it becomes eligible again.
+  const eligible = store.set(uid, { status: 'needs_you', ask: askPayload }, AGENT, NOW + 2_000)
+  const eligibleId = store.get(uid)!.questionEvent!
+  expect(eligible.askAlreadyOpen).toBeUndefined()
+  expect(eligibleId).not.toBe(suppressedId)
+
+  // Re-posting from another chat replaces so chat routing and Slack eligibility stay accurate.
+  const fromOther = store.set(uid, { status: 'needs_you', ask: askPayload }, otherChat, NOW + 3_000)
+  const fromOtherId = store.get(uid)!.questionEvent!
+  expect(fromOther.askAlreadyOpen).toBeUndefined()
+  expect(fromOtherId).not.toBe(eligibleId)
+
+  // Carrying a visible status note replaces instead of silently dropping the note.
+  const withNote = store.set(
+    uid,
+    { status: 'needs_you', ask: askPayload, note: 'Need this before 5pm' },
+    otherChat,
+    NOW + 4_000
+  )
+  expect(withNote.askAlreadyOpen).toBeUndefined()
+  expect(store.get(uid)!.questionEvent).not.toBe(fromOtherId)
+})
