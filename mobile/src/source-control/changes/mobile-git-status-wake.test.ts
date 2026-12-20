@@ -40,6 +40,12 @@ describe('which status reads may start a stopped WSL distro', () => {
     expect(await sentWake(gitStatusQuery, shown, false)).toBe(false)
   })
 
+  it('a refocus after that waking read failed, so no copy is held', async () => {
+    noteUserOpen(gitStatusOpenKey(target.worktree!))
+    await sentWake(gitStatusQuery, undefined, false)
+    expect(await sentWake(gitStatusQuery, undefined, false)).toBe(false)
+  })
+
   it.each([
     ['a shell remount with no copy', gitStatusQuery, undefined, false, false, false],
     ['a relaunch restoring a stored copy', gitStatusQuery, shown, false, true, false],
