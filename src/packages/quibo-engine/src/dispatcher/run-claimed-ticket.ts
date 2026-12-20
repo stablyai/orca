@@ -11,7 +11,7 @@ import {
   type WorkflowStep
 } from '../contracts'
 import { cloudBudgetRefusal } from '../budget'
-import { setTicketStatusWhileClaimed } from './ticket-status'
+import { countPersonReopens, setTicketStatusWhileClaimed } from './ticket-status'
 import { throughOutage, type Outage } from './through-outage'
 import { keepUnsent } from './unsent'
 
@@ -134,6 +134,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     )
 
   try {
+    const reopensAtStart = await online(() => countPersonReopens(context, actor, ticket.id))
     const startAt = await online(() => resumeIndex(context, run))
     for (const [index, step] of run.steps.entries()) {
       if (index < startAt) {
@@ -155,6 +156,10 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         }
         if (verdict === 'rejected') {
           await finish('needs-owner', `The "${step.name}" step was rejected`)
+          return
+        }
+        if ((await online(() => countPersonReopens(context, actor, ticket.id))) > reopensAtStart) {
+          await finish('open', '')
           return
         }
         // An approval decided after the lease ran out also leaves the ticket open.
