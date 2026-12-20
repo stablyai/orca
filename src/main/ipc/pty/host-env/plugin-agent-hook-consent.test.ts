@@ -28,7 +28,7 @@ import { __resetShellStartupEnvCache } from '../../../pty/shell-startup/shell-st
 import { buildPtyHostEnv } from './assembly'
 import { OPENCODE_STARTUP_PROMPT_NONCE_ENV } from '../../../../shared/agent-launch/startup/opencode-startup-prompt'
 import { OPENCODE_STARTUP_PROMPT_PLUGIN_DIRECTORY } from '../../../../shared/agent-launch/plugins/opencode/opencode-startup-prompt-install'
-import type { WslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
+import { WslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 import type { BuildPtyHostEnvOptions } from './types'
 
 const ISOLATED_ENV_KEYS: readonly string[] = [
@@ -57,6 +57,39 @@ const ISOLATED_ENV_KEYS: readonly string[] = [
   'ORCA_PRIME_AGENT_STATUS_EXTENSION',
   'PI_CONFIG_DIR'
 ]
+
+class FakeWslHookRelayManager extends WslHookRelayManager {
+  constructor(
+    private readonly expectedAgent: 'opencode' | 'opencode2',
+    private readonly guestOverlayPath: string
+  ) {
+    super({
+      platform: () => 'linux',
+      bridgePtyPresence: { count: () => 0, onChange: () => () => {} }
+    })
+  }
+
+  override async ensureForDistro(): Promise<void> {}
+
+  override getGuestEndpointFilePath(): string | null {
+    return '/home/wsl-user/.orca/hook-endpoint'
+  }
+
+  override getOpenCodeOverlayDir(
+    _distro: string | null,
+    agent: 'opencode' | 'opencode2' = 'opencode'
+  ): string | null {
+    return agent === this.expectedAgent ? this.guestOverlayPath : null
+  }
+
+  override getGuestAgentPath(): string | null {
+    return null
+  }
+
+  override getClaudeAgentView(): { pluginDir: string; configDir: string } | null {
+    return null
+  }
+}
 
 describe('plugin agent hook consent enforcement', () => {
   let root = ''
@@ -171,20 +204,25 @@ describe('plugin agent hook consent enforcement', () => {
     const customOcDir = join(root, 'custom-opencode')
     mkdirSync(customOcDir, { recursive: true })
 
-    const variantFixtures = [
+    const variantFixtures: readonly {
+      agent: 'opencode' | 'opencode2'
+      pluginFile: string
+      legacyDir: string
+      overlayRoot: string
+    }[] = [
       {
-        agent: 'opencode' as const,
+        agent: 'opencode',
         pluginFile: 'orca-opencode-status.js',
         legacyDir: 'opencode-hooks',
         overlayRoot: 'opencode-config-overlays'
       },
       {
-        agent: 'opencode2' as const,
+        agent: 'opencode2',
         pluginFile: 'orca-opencode2-status.js',
         legacyDir: 'opencode2-hooks',
         overlayRoot: 'opencode2-config-overlays'
       }
-    ] as const
+    ]
 
     // Seed pre-existing legacy shared plugins so source capture and startup refresh are proven not to touch them.
     for (const variant of variantFixtures) {
@@ -268,14 +306,7 @@ describe('plugin agent hook consent enforcement', () => {
 
         // WSL guest launches retain guest overlay selection while keeping local Windows legacy plugins untouched.
         const guestOverlayPath = `/home/wsl-user/.orca/${variant.agent}-guest-overlay`
-        const wslRelayStub = {
-          ensureForDistro: () => {},
-          getGuestEndpointFilePath: () => '/home/wsl-user/.orca/hook-endpoint',
-          getOpenCodeOverlayDir: (_distro: string | null, agent: 'opencode' | 'opencode2') =>
-            agent === variant.agent ? guestOverlayPath : null,
-          getGuestAgentPath: () => null,
-          getClaudeAgentView: () => null
-        } as unknown as WslHookRelayManager
+        const wslRelayStub = new FakeWslHookRelayManager(variant.agent, guestOverlayPath)
         const wslEnv: Record<string, string> = {
           HOME: tempHome,
           XDG_CONFIG_HOME: xdgConfigHome
