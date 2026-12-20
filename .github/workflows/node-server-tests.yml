@@ -197,10 +197,35 @@ jobs:
           git config --global checkout.workers 0
           # These fresh native builds do not need MSBuild's incremental file tracking.
           echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+      - name: Parallelize Intel Mac checkout
+        if: matrix.os == 'macos-15-intel'
+        run: git config --global checkout.workers 0
       - uses: actions/checkout@v6
+        if: matrix.os != 'macos-15-intel'
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+      # Intel Mac spends up to a minute on checkout. Keep server locales and use the mobile artifact.
+      - uses: actions/checkout@v6
+        if: matrix.os == 'macos-15-intel'
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/mobile/
+            !/src/renderer/*
+            /src/renderer/src/
+            !/src/renderer/src/*
+            /src/renderer/src/i18n/
+      # The launcher needs only Rust, Node built-ins and checked-in files.
+      - uses: ./.github/actions/prepare-windows-cli-launcher
+        id: windows-cli
+        if: runner.os == 'Windows'
+        background: true
+        with:
+          arches: ${{ (inputs.build_template && matrix.os == 'windows-2022') && 'x64 arm64' || (runner.arch == 'ARM64' && 'arm64' || 'x64') }}
       - uses: ./.github/actions/install-node-dependencies
         id: dependencies
         with:
@@ -256,6 +281,14 @@ jobs:
           node "$RUNNER_TEMP/bun-orcad-source/config/scripts/build-orcad-bun.mjs" --out-dir "$RUNNER_TEMP/bun-orcad"
           echo "slot=$RUNNER_TEMP/bun-orcad" >> "$GITHUB_OUTPUT"
           echo "executable=$(command -v bun)" >> "$GITHUB_OUTPUT"
+      # The prebuild has its own pinned --nodedir. Warm the host headers for the later Windows addons.
+      - name: Prepare Windows addon headers
+        id: windows-headers
+        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/orcad-distribution/prebuilds/orcad-prebuild-node-gyp.mjs') != ''
+        background: true
+        continue-on-error: true
+        shell: bash
+        run: node node_modules/node-gyp/bin/node-gyp.js install --ensure
       # Linux release slots come from the floor and Alpine lanes; this slot serves local tests.
       - uses: ./.github/actions/prepare-orcad-prebuilds
         id: orcad-prebuild
@@ -265,21 +298,16 @@ jobs:
             (github.event_name == 'pull_request' ||
             (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name))))) }}
           restore-windows-cache: ${{ !inputs.disable_cache && (inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-      # The template lane cross-compiles arm64 too, as it does for the process-table addon.
-      - uses: ./.github/actions/prepare-windows-cli-launcher
-        if: runner.os == 'Windows'
-        with:
-          arches: ${{ (inputs.build_template && matrix.os == 'windows-2022') && 'x64 arm64' || (runner.arch == 'ARM64' && 'arm64' || 'x64') }}
-      # Overlap checkout/install with mobile_web_bundle; wait here only if the bundle isn't uploaded yet.
+      # A rerun can still see the previous artifact while the producer is replacing it.
       - name: Wait for mobile web bundle
         if: needs.changes.outputs.qualification != 'false'
         uses: actions/github-script@v8
-        with:
+        with: &wait-for-mobile-web
           retries: 3
           retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
             const deadline = Date.now() + 15 * 60_000
-            const pollIntervalMs = 15_000
+            const pollIntervalMs = 10_000
             const maxTransientRetries = 5
             let consecutiveErrors = 0
             const isTransientError = (error) => {
@@ -316,10 +344,6 @@ jobs:
             while (Date.now() < deadline) {
               let jobs
               try {
-                const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
-                  ...context.repo, run_id: context.runId, per_page: 100
-                })
-                if (artifacts.some(a => a.name === 'orcad-mobile-web-bundle' && !a.expired)) return
                 jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
                   ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
                 })
@@ -333,12 +357,13 @@ jobs:
                 continue
               }
               const producer = jobs.find(j => j.name === 'mobile_web_bundle' || j.name.endsWith(' / mobile_web_bundle'))
-              if (producer && producer.status === 'completed' && producer.conclusion !== 'success') {
+              if (producer?.status === 'completed') {
+                if (producer.conclusion === 'success') return
                 throw new Error(`mobile_web_bundle failed (${producer.conclusion})`)
               }
               await new Promise(resolve => setTimeout(resolve, pollIntervalMs))
             }
-            throw new Error('Timed out waiting for orcad-mobile-web-bundle artifact.')
+            throw new Error('Timed out waiting for mobile_web_bundle to succeed.')
       - uses: actions/download-artifact@v8
         id: mobile-web-artifact
         if: needs.changes.outputs.qualification != 'false'
@@ -356,14 +381,34 @@ jobs:
       - name: Write placeholder mobile web bundle for non-qualification tests
         if: needs.changes.outputs.qualification == 'false' && !inputs.build_template
         run: node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
+      - wait: [windows-cli, windows-headers]
       - run: pnpm build:orcad
         env:
-          ORCA_REUSE_PREPARED_WINDOWS_SECURITY: ${{ runner.os == 'Windows' && steps.dependencies.outcome == 'success' }}
+          ORCA_REUSE_PREPARED_WINDOWS_SECURITY: ${{ !inputs.disable_cache && runner.os == 'Windows' && steps.dependencies.outcome == 'success' }}
       - wait: bun-orcad
+      # Fresh security builds use a private gyp directory while tests read the staged server.
+      - name: Build the Windows security addons for the desktop template
+        id: windows-security
+        background: true
+        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
+        shell: bash
+        run: |
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=x64
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=arm64
+          node -e "require('./.build/windows-security/x64/windows-security.node').currentUserSid()"
+      # The setup action's PATH change takes effect only at the wait before the handoff check.
+      - uses: actions/setup-node@v6
+        id: node18
+        background: true
+        if: runner.arch == 'X64'
+        with:
+          node-version: '18'
       - run: pnpm test:node-server --artifact ${{ runner.os == 'Linux' && '--cross-runtime' || '' }}
         env:
           ORCA_BUN_ORCAD_SLOT: ${{ steps.bun-orcad.outputs.slot }}
           BUN_EXECUTABLE: ${{ steps.bun-orcad.outputs.executable }}
+      # Keep MSBuild invocations sequential on four-core Windows runners.
+      - wait: windows-security
       - name: Save cached Bun orcad for the cross-runtime tests
         if: >-
           success() && !inputs.disable_cache && runner.os == 'Linux' &&
@@ -416,15 +461,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
-      # orcad's data-root privacy check fails closed without it, so every Windows slot needs one.
-      # Run sequentially after windows-process-tree: concurrent MSBuild on 4-core Windows thrashed (+45s).
-      - name: Build the Windows security addons for the desktop template
-        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
-        shell: bash
-        run: |
-          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=x64
-          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=arm64
-          node -e "require('./.build/windows-security/x64/windows-security.node').currentUserSid()"
       - name: Keep the Windows security addons for the desktop template
         if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
         uses: actions/upload-artifact@v7
@@ -489,14 +525,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
-      - uses: actions/setup-node@v6
-        if: runner.arch == 'X64'
-        with:
-          node-version: '18'
+      - wait: node18
       - name: Verify Node 18 loads and hands off to the pinned Node
         if: runner.arch == 'X64'
         shell: bash
         run: |
+          node -e "if (process.versions.node.split('.')[0] !== '18') throw new Error('Expected Node 18, got ' + process.version)"
           node out/orcad/orcad.js --orcad-smoke-load-check
           node out/orcad/orcad.js --orcad-profile-state-preflight 00000000-0000-4000-8000-000000000018 | tee "$RUNNER_TEMP/preflight.json"
           node -e "const r=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));if(r.runtime!=='node'||!/^24\./.test(r.runtimeVersion))process.exit(1)" "$RUNNER_TEMP/preflight.json"
@@ -535,12 +569,32 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
+        id: mobile-source
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+          # Same inputs as the PR mobile gate.
+          sparse-checkout: |
+            .github
+            config
+            mobile
+            native
+            src/packages
+            src/shared
       # Uncached: mobile/** and src/shared/** change several times an hour, so a keyed bundle never hits (#67606).
       - uses: ./.github/actions/install-node-dependencies
       - uses: ./.github/actions/build-mobile-web-bundle
+      # Only the matching release bundle needs maps. Server artifacts never include them.
+      - uses: actions/upload-artifact@v7
+        id: mobile-maps
+        if: inputs.build_template && github.run_attempt == 1
+        background: true
+        continue-on-error: true
+        with:
+          name: orcad-mobile-web-sourcemaps-${{ steps.mobile-source.outputs.commit }}
+          path: out/mobile-web-sourcemaps/
+          if-no-files-found: ignore
+          retention-days: 1
       - uses: actions/upload-artifact@v7
         with:
           name: orcad-mobile-web-bundle
@@ -548,11 +602,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+      - wait: mobile-maps
 
   linux_glibc_floor:
-    needs: [changes, mobile_web_bundle]
+    needs: [changes]
     permissions:
       contents: read
+      actions: read
     concurrency:
       group: node-server-linux_glibc_floor-${{ matrix.os }}-${{ github.event_name == 'push' && !inputs.build_template && inputs.ref == '' && github.ref || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'push' && !inputs.build_template && inputs.ref == '' }}
@@ -561,7 +617,6 @@ jobs:
       ${{ !cancelled() &&
       needs.changes.outputs.should_run != 'false' &&
       needs.changes.outputs.qualification != 'false' &&
-      needs.mobile_web_bundle.result == 'success' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     strategy:
       fail-fast: false
@@ -621,6 +676,10 @@ jobs:
           pnpm build:orcad-prebuilds
           pnpm build:orcad-prebuilds --require-slots "$(node "$(if [ -f config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs ]; then printf %s config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs; else printf %s config/scripts/build-orcad-prebuilds.mjs; fi)" --print-slot)"
           pnpm build:orcad-prebuilds --smoke
+      # Pull the image and build node-pty during the mobile build. The template still gates on both.
+      - name: Wait for mobile web bundle
+        uses: actions/github-script@v8
+        with: *wait-for-mobile-web
       - uses: actions/download-artifact@v8
         with:
           name: orcad-mobile-web-bundle

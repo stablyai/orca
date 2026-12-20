@@ -471,6 +471,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       },
       closeChat: (id) => closeReplacedBotChat(runtime, id),
       handOverRuns: (b, of, prev, next) => handOverReplacedBotChatRuns(runtime, b, prev, next, of),
+      moveRunChat: async () => {},
       dropUnreadMail: async () => {}
     })
     const nextHome = await sessions.reset(bot.id, 'owner')

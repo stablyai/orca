@@ -8,7 +8,8 @@ import {
   MIN_EDITOR_AUTO_SAVE_DELAY_MS
 } from '../../../../../shared/editor/saving/editor-auto-save-delay'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
-import { isAutosavePausedForNonUtf8File } from './editor-non-utf8-autosave-pause'
+import { isAutosavePausedForNonUtf8File, type PausedFile } from './editor-non-utf8-autosave-pause'
+import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
 export const ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT = 'orca:editor-quiesce-file-saves'
@@ -116,15 +117,13 @@ export function canAutoSaveOpenFile(file: OpenFile): boolean {
 
 // Share one suspension rule across queue and timers: marked conflicts pause until resolved; unmarked conflicts are still rejected by guarded writes.
 export function isAutosaveSuspendedForFile(
-  file: Pick<
-    OpenFile,
-    'externalMutation' | 'pendingOwnerMigration' | 'filePath' | 'runtimeEnvironmentId'
-  >
+  file: PausedFile & Pick<OpenFile, 'externalMutation' | 'pendingOwnerMigration'>,
+  state: WorktreeOperationRouteState
 ): boolean {
   return (
     file.externalMutation === 'changed' ||
     file.pendingOwnerMigration === true ||
-    isAutosavePausedForNonUtf8File(file)
+    isAutosavePausedForNonUtf8File(file, state)
   )
 }
 
