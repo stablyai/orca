@@ -6,6 +6,7 @@ import { addListenerToMap } from './terminal-listener-map'
 import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 
+import { WorktreeSpawnPendingError } from '../../workspaces/lifecycle/worktree-terminal-mutation-lock'
 import { DEFAULT_TERMINAL_LIST_LIMIT } from '../query/terminal-list-limit'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inventory-budget'
 import type {
@@ -28,6 +29,8 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+
+const LIST_SPAWN_WAIT_MS = 2000
 
 export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRuntimeWithApplyMobileDisplayMode {
   private readonly inProcessWorkerExits = new InProcessWorkerExitEvidence()
@@ -60,13 +63,29 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
     limit = DEFAULT_TERMINAL_LIST_LIMIT,
     opts: {
       handles?: readonly string[]
+      waitForSpawns?: boolean
       requireFreshPtyLiveness?: boolean
       includeVisualLayouts?: boolean
       takes?: (filedIn: string) => boolean
       alternateScreenGridPreviews?: boolean
     } = {}
   ): Promise<RuntimeTerminalListResult> {
-    return this.terminalList.list(worktreeSelector, limit, opts)
+    if (!opts.waitForSpawns) {
+      return this.terminalList.list(worktreeSelector, limit, opts)
+    }
+    const deadline = Date.now() + LIST_SPAWN_WAIT_MS
+    for (;;) {
+      try {
+        return await this.terminalList.list(worktreeSelector, limit, opts)
+      } catch (error) {
+        if (
+          !(error instanceof WorktreeSpawnPendingError) ||
+          !(await this.terminalMutationLock.waitForSpawns(error.key, deadline))
+        ) {
+          throw error
+        }
+      }
+    }
   }
 
   /** `inventories`, shared across one sweep's calls, lists each host once instead of once per call. */

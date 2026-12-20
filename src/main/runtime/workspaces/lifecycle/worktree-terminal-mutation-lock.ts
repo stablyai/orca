@@ -13,15 +13,40 @@ type LockEntry = {
   activeSpawns: number
   activeSleep: boolean
   queue: Waiter[]
+  spawnWaiters?: Set<(ready: boolean) => void>
 }
 
 export const WORKTREE_TERMINAL_SLEEP_TIMEOUT_ERROR = 'terminal_worktree_sleep_timeout'
+
+export class WorktreeSpawnPendingError extends Error {
+  constructor(readonly key: string) {
+    super('terminal_surface_ownership_unavailable')
+  }
+}
 
 export class WorktreeTerminalMutationLock {
   private readonly entries = new Map<string, LockEntry>()
 
   hasActiveSpawns(key: string): boolean {
     return (this.entries.get(key)?.activeSpawns ?? 0) > 0
+  }
+
+  async waitForSpawns(key: string, deadline: number): Promise<boolean> {
+    if (Date.now() >= deadline) {
+      return false
+    }
+    const entry = this.entries.get(key)
+    if (!entry?.activeSpawns) {
+      return true
+    }
+    const ready = Promise.withResolvers<boolean>()
+    const waiters = (entry.spawnWaiters ??= new Set())
+    waiters.add(ready.resolve)
+    try {
+      return await settleBeforeDeadline(() => ready.promise, false, deadline)
+    } finally {
+      waiters.delete(ready.resolve)
+    }
   }
 
   /** Expose entry count so tests detect leaked per-workspace locks. */
@@ -105,6 +130,12 @@ export class WorktreeTerminalMutationLock {
         entry.activeSleep = false
       } else {
         entry.activeSpawns = Math.max(0, entry.activeSpawns - 1)
+        if (entry.activeSpawns === 0 && entry.spawnWaiters) {
+          for (const ready of entry.spawnWaiters) {
+            ready(true)
+          }
+          entry.spawnWaiters.clear()
+        }
       }
       this.drain(key, entry)
     }
