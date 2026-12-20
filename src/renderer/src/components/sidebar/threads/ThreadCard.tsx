@@ -161,20 +161,20 @@ export const ThreadCard = memo(function ThreadCard({
   const topLine = Boolean(projectMark || (display.projectName && project) || place)
   // One slot: the action fades in over the status or time, so hover never reflows the row.
   const trailing = (
-    <span className="relative ml-auto flex h-5 min-w-6 shrink-0 items-center justify-end">
+    <span className="relative ml-auto flex h-5 min-w-6 items-center justify-end">
       <span
         aria-hidden
         className={cn(
-          'inline-flex items-center gap-1 text-xs tabular-nums transition-opacity motion-reduce:transition-none',
+          'inline-flex min-w-0 items-center gap-1 text-xs tabular-nums transition-opacity motion-reduce:transition-none',
           action &&
             'pointer-fine:group-hover/thread:opacity-0 pointer-fine:group-has-focus-visible/thread:opacity-0'
         )}
       >
         {headline ? (
-          <span className={cn('inline-flex items-center gap-1 font-medium', headline.tone)}>
+          <span className={cn('inline-flex min-w-0 items-center gap-1 font-medium', headline.tone)}>
             {/* A failed stop is about the delete, not the agent's last state. */}
             {!thread.saved && <AgentStateDot state={state} title={null} unread={thread.unread} />}
-            {headline.label}
+            <span className="truncate">{headline.label}</span>
           </span>
         ) : (
           <>
@@ -208,7 +208,9 @@ export const ThreadCard = memo(function ThreadCard({
           aria-label={[
             taskTitle,
             project,
-            place,
+            // Spoken in full even when the row hides them.
+            named !== project && named,
+            workspace !== named && workspace !== project && workspace,
             machine?.label,
             review && reviewSpokenLabel(review, t),
             agent,
@@ -224,12 +226,16 @@ export const ThreadCard = memo(function ThreadCard({
             <div className="flex h-5 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
               {projectMark}
               {display.projectName && project && (
-                <span aria-hidden className="max-w-[45%] shrink-0 truncate">
+                <span aria-hidden className="max-w-[45%] min-w-0 truncate">
                   {project}
                 </span>
               )}
+              {/* The place takes only the room left, so the status label keeps priority. */}
               {place && (
-                <span aria-hidden className="flex min-w-0 items-center gap-1">
+                <span
+                  aria-hidden
+                  className="flex min-w-3.5 flex-1 items-center gap-1 overflow-hidden"
+                >
                   <PlaceIcon className="size-3.5 shrink-0" />
                   <span className="truncate">{place}</span>
                 </span>
