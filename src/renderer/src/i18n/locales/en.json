@@ -3383,7 +3383,8 @@
         },
         "bundledCopy": "Run background helpers on the bundled native Bun AOT runtime for faster startup and lower memory use. Restart to apply. Turn off to switch back to Electron.",
         "killSwitched": "Temporarily paused by a remote safety policy. Orca will use the standard Electron runtime.",
-        "disabledAfterFailure": "Automatically paused for this version after a helper startup failure. Toggle on to retry."
+        "disabledAfterFailure": "Automatically paused for this version after a helper startup failure. Toggle on to retry.",
+        "stayOnStandard": "Stay on standard runtime"
       },
       "slackQuestionCards": {
         "title": "Slack question cards for Bots",

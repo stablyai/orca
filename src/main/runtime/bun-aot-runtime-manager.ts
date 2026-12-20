@@ -191,10 +191,14 @@ export class BunAotRuntimeManager {
         stalledSeconds: 0
       })
     }
+    const incomingSource = options?.source ?? 'manual'
     if (
       this.current.state === 'downloading' ||
       this.current.state === 'verifying' ||
-      (this.abortController !== null && this.current.state !== 'stalled')
+      (this.abortController !== null && this.current.state !== 'stalled') ||
+      (this.current.state === 'stalled' &&
+        incomingSource === 'auto' &&
+        this.currentInstallSource === 'manual')
     ) {
       return this.current
     }
@@ -206,7 +210,7 @@ export class BunAotRuntimeManager {
     // Reserve the cancellable attempt BEFORE the first await so kill-switch/cancel aborts prep too.
     const controller = new AbortController()
     this.abortController = controller
-    this.currentInstallSource = options?.source ?? 'manual'
+    this.currentInstallSource = incomingSource
     const isCurrentAttempt = (): boolean =>
       this.abortController === controller && !controller.signal.aborted
 

@@ -195,6 +195,7 @@ function inspectPublishedPolicy(gh, repo, tag) {
     return {
       releaseExists: true,
       hasUploadedAsset: false,
+      hasAnyAsset: Boolean(asset),
       publishedRevision: parseBodyRevision(release.body),
       previousPayload: null
     }
@@ -224,6 +225,7 @@ function inspectPublishedPolicy(gh, repo, tag) {
   return {
     releaseExists: true,
     hasUploadedAsset: true,
+    hasAnyAsset: true,
     publishedRevision,
     previousPayload: download.stdout
   }
@@ -319,14 +321,17 @@ export function publishBunAotPolicy({
         }
         if (
           rechecked &&
-          !rechecked.hasUploadedAsset &&
+          !rechecked.hasAnyAsset &&
           typeof previousPayload === 'string' &&
           previousPayload.length > 0
         ) {
+          // Upload WITHOUT `--clobber` so a late-completing replacement upload can NEVER be overwritten.
           const backupPath = join(workDir, BUN_AOT_POLICY_ASSET)
           writeFileSync(backupPath, previousPayload, 'utf8')
-          gh(['release', 'upload', tag, backupPath, '--repo', repo, '--clobber'])
-          // Reserve the attempted revision in notes so a leaked partial upload can never be reused.
+          gh(['release', 'upload', tag, backupPath, '--repo', repo])
+        }
+        if (rechecked && !rechecked.hasUploadedAsset) {
+          // Reserve the attempted revision in notes so an unresolved upload can never be reused.
           gh([
             'release',
             'edit',

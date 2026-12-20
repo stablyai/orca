@@ -1,31 +1,20 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Download, RotateCw } from 'lucide-react'
+import { RotateCw } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { BunAotRuntimeStatus } from '../../../../../shared/runtime/bun-aot-runtime-contract'
 import { Button } from '../../ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '../../ui/dialog'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { BunAotRuntimeDownloadDialog } from './BunAotRuntimeDownloadDialog'
 import { getExperimentalSearchEntry } from './experimental-search'
 import { useTranslate } from '@/i18n/use-translate'
 
 type Props = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
-}
-
-function formatMegabytes(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 export function BunAotRuntimeExperimentalSetting({
@@ -85,23 +74,22 @@ export function BunAotRuntimeExperimentalSetting({
   const activeInSession = status?.activeInSession ?? runtimeApi.activeInSession === true
   const isBusy =
     status?.state === 'downloading' || status?.state === 'stalled' || status?.state === 'verifying'
-  const progressPercent =
-    status?.totalBytes && status.totalBytes > 0
-      ? Math.min(100, Math.round((status.downloadedBytes / status.totalBytes) * 100))
-      : null
 
-  const startDownloadAndEnable = async (): Promise<void> => {
+  const startDownload = async (persistOptIn: boolean): Promise<void> => {
     setDialogMode('enable')
     setDialogOpen(true)
     const next = await runtimeApi.install()
     setStatus(next)
-    if (next.state === 'ready' && !next.killSwitched) {
+    if (persistOptIn && next.state === 'ready' && !next.killSwitched) {
       await updateSettings({
         experimentalBunAotRuntime: true,
         experimentalBunAotRuntimeOptOut: false
       })
     }
   }
+
+  const shouldPersistManualOptInOnRetry =
+    settings.experimentalBunAotRuntime === true || status?.enrolledByRollout !== true
 
   const handleToggle = async (checked: boolean): Promise<void> => {
     if (checked) {
@@ -125,7 +113,7 @@ export function BunAotRuntimeExperimentalSetting({
           setDialogOpen(true)
         }
       } else {
-        void startDownloadAndEnable()
+        void startDownload(true)
       }
       return
     }
@@ -204,15 +192,38 @@ export function BunAotRuntimeExperimentalSetting({
               </p>
             ) : disabledAfterFailure ? (
               <p className="text-xs text-status-warning-text">
-                {t(
-                  'settings.experimental.bunAotRuntime.disabledAfterFailure',
-                  'Automatically paused for this version after a helper startup failure. Toggle on to retry.'
-                )}
+                {status?.state === 'error' && status.error
+                  ? status.error
+                  : t(
+                      'settings.experimental.bunAotRuntime.disabledAfterFailure',
+                      'Automatically paused for this version after a helper startup failure. Toggle on to retry.'
+                    )}
               </p>
             ) : activeInSession ? (
               <p className="text-xs text-status-success">
                 {t('settings.experimental.bunAotRuntime.active', 'Active in this session.')}
               </p>
+            ) : null}
+            {(killSwitched || disabledAfterFailure) &&
+            settings.experimentalBunAotRuntimeOptOut !== true &&
+            (settings.experimentalBunAotRuntime === true || status?.enrolledByRollout === true) ? (
+              <div className="pt-1">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    void updateSettings({
+                      experimentalBunAotRuntime: false,
+                      experimentalBunAotRuntimeOptOut: true
+                    })
+                  }
+                >
+                  {t(
+                    'settings.experimental.bunAotRuntime.stayOnStandard',
+                    'Stay on standard runtime'
+                  )}
+                </Button>
+              </div>
             ) : null}
           </div>
           <Switch
@@ -238,7 +249,7 @@ export function BunAotRuntimeExperimentalSetting({
               size="sm"
               variant="outline"
               className="shrink-0"
-              onClick={() => void startDownloadAndEnable()}
+              onClick={() => void startDownload(shouldPersistManualOptInOnRetry)}
             >
               {t('settings.experimental.bunAotRuntime.retry', 'Retry download')}
             </Button>
@@ -269,153 +280,18 @@ export function BunAotRuntimeExperimentalSetting({
         ) : null}
       </SearchableSetting>
 
-      <Dialog
+      <BunAotRuntimeDownloadDialog
         open={dialogOpen}
-        onOpenChange={(open) => {
-          if (!open && isBusy && !killSwitched) {
-            void handleEscapeHatchCancel()
-            return
-          }
-          setDialogOpen(open)
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              <span className="inline-flex items-center gap-2">
-                {killSwitched && dialogMode === 'enable' ? (
-                  <AlertTriangle className="size-4 text-status-warning" />
-                ) : status?.state === 'ready' || dialogMode === 'disable' ? (
-                  <CheckCircle2 className="size-4 text-status-success" />
-                ) : status?.state === 'stalled' || status?.state === 'error' ? (
-                  <AlertTriangle className="size-4 text-status-warning" />
-                ) : (
-                  <Download className="size-4 text-primary" />
-                )}
-                {dialogMode === 'disable'
-                  ? t(
-                      'settings.experimental.bunAotRuntime.dialog.disableTitle',
-                      'Restart to restore standard runtime'
-                    )
-                  : killSwitched
-                    ? t(
-                        'settings.experimental.bunAotRuntime.dialog.pausedTitle',
-                        'Bun AOT runtime paused'
-                      )
-                    : status?.state === 'ready'
-                      ? t(
-                          'settings.experimental.bunAotRuntime.dialog.readyTitle',
-                          'Bun AOT runtime ready'
-                        )
-                      : t(
-                          'settings.experimental.bunAotRuntime.dialog.downloadTitle',
-                          'Downloading Bun AOT runtime'
-                        )}
-              </span>
-            </DialogTitle>
-            <DialogDescription>
-              {dialogMode === 'disable'
-                ? t(
-                    'settings.experimental.bunAotRuntime.dialog.disableDesc',
-                    'Orca will switch back to the standard Electron helper runtime on restart.'
-                  )
-                : killSwitched
-                  ? t(
-                      'settings.experimental.bunAotRuntime.killSwitched',
-                      'Temporarily paused by a remote safety policy. Orca will use the standard Electron runtime.'
-                    )
-                  : status?.state === 'ready'
-                    ? t(
-                        'settings.experimental.bunAotRuntime.dialog.readyDesc',
-                        'Restart Orca to launch background helpers with the compiled Bun AOT runtime.'
-                      )
-                    : t(
-                        'settings.experimental.bunAotRuntime.dialog.downloadDesc',
-                        'Fetching the native Bun AOT helper binary for your machine. You can cancel anytime to stay on the standard runtime.'
-                      )}
-            </DialogDescription>
-          </DialogHeader>
-
-          {dialogMode === 'enable' && !killSwitched && status && status.state !== 'ready' ? (
-            <div className="space-y-3 py-1">
-              <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                  className="h-full bg-primary transition-all duration-200"
-                  style={{ width: `${progressPercent ?? (isBusy ? 15 : 0)}%` }}
-                />
-              </div>
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>
-                  {status.state === 'verifying'
-                    ? t('settings.experimental.bunAotRuntime.verifying', 'Verifying checksum…')
-                    : status.state === 'stalled'
-                      ? t(
-                          'settings.experimental.bunAotRuntime.stalled',
-                          'Download stalled — no data received for {{seconds}}s.',
-                          { seconds: String(status.stalledSeconds) }
-                        )
-                      : status.state === 'error'
-                        ? t('settings.experimental.bunAotRuntime.failed', 'Download failed.')
-                        : t('settings.experimental.bunAotRuntime.downloading', 'Downloading…')}
-                </span>
-                <span>
-                  {formatMegabytes(status.downloadedBytes)}
-                  {status.totalBytes ? ` / ${formatMegabytes(status.totalBytes)}` : ''}
-                </span>
-              </div>
-
-              {status.state === 'stalled' ? (
-                <div className="rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2 text-xs text-status-warning-text">
-                  {t(
-                    'settings.experimental.bunAotRuntime.stalledHint',
-                    'The download has stopped making progress. You can retry or cancel now and keep using the standard runtime.'
-                  )}
-                </div>
-              ) : null}
-
-              {status.state === 'error' && status.error ? (
-                <div className="rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                  {status.error}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          <DialogFooter className="sm:justify-end">
-            {dialogMode === 'enable' && killSwitched ? (
-              <Button variant="outline" onClick={() => setDialogOpen(false)}>
-                {t('common.close', 'Close')}
-              </Button>
-            ) : dialogMode === 'disable' || status?.state === 'ready' ? (
-              <>
-                <Button variant="outline" onClick={() => setDialogOpen(false)}>
-                  {t('settings.experimental.bunAotRuntime.later', 'Restart later')}
-                </Button>
-                <Button disabled={relaunching} onClick={() => void handleRelaunch()}>
-                  <RotateCw className={`mr-1.5 size-3.5 ${relaunching ? 'animate-spin' : ''}`} />
-                  {relaunching
-                    ? t('settings.experimental.bunAotRuntime.restarting', 'Restarting…')
-                    : t('settings.experimental.bunAotRuntime.restartNow', 'Restart now')}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button variant="outline" onClick={() => void handleEscapeHatchCancel()}>
-                  {t(
-                    'settings.experimental.bunAotRuntime.escapeHatch',
-                    'Cancel & use standard runtime'
-                  )}
-                </Button>
-                {!killSwitched && (status?.state === 'stalled' || status?.state === 'error') ? (
-                  <Button onClick={() => void startDownloadAndEnable()}>
-                    {t('settings.experimental.bunAotRuntime.retry', 'Retry download')}
-                  </Button>
-                ) : null}
-              </>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        mode={dialogMode}
+        status={status}
+        killSwitched={killSwitched}
+        isBusy={isBusy}
+        relaunching={relaunching}
+        onOpenChange={setDialogOpen}
+        onCancelDownload={() => void handleEscapeHatchCancel()}
+        onRetryDownload={() => void startDownload(shouldPersistManualOptInOnRetry)}
+        onRelaunch={() => void handleRelaunch()}
+      />
     </>
   )
 }

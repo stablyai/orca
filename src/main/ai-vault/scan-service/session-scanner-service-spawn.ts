@@ -8,7 +8,6 @@ import {
 } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
 import {
-  clearBunAotStartupChild,
   recordBunAotStartupFailure,
   registerBunAotStartupChild,
   startBunAotHelperHealthProbe
@@ -140,7 +139,6 @@ export function spawnAiVaultServiceProcess(
       'type' in message &&
       message.type === 'ready'
     ) {
-      clearBunAotStartupChild(child)
       child.off('message', onScannerReadyMessage)
       healthProbe.markReady(child.pid)
     }

@@ -78,14 +78,30 @@ export async function hasBunAotDisabledAfterFailureMarker(
   )
 }
 
+const failureMarkerQueues = new Map<string, Promise<void>>()
+
+function enqueueFailureMarkerOp(markerPath: string, op: () => Promise<void>): Promise<void> {
+  const prev = failureMarkerQueues.get(markerPath) ?? Promise.resolve()
+  const next = prev.then(op, op)
+  failureMarkerQueues.set(markerPath, next)
+  void next.finally(() => {
+    if (failureMarkerQueues.get(markerPath) === next) {
+      failureMarkerQueues.delete(markerPath)
+    }
+  })
+  return next
+}
+
 export async function writeBunAotDisabledAfterFailureMarker(
   userDataPath: string,
   appVersion: string,
   reason: string
 ): Promise<void> {
   const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion)
-  await mkdir(dirname(markerPath), { recursive: true }).catch(() => {})
-  await writeFile(markerPath, `${reason}\n`).catch(() => {})
+  await enqueueFailureMarkerOp(markerPath, async () => {
+    await mkdir(dirname(markerPath), { recursive: true }).catch(() => {})
+    await writeFile(markerPath, `${reason}\n`).catch(() => {})
+  })
 }
 
 export async function clearBunAotDisabledAfterFailureMarker(
@@ -93,7 +109,9 @@ export async function clearBunAotDisabledAfterFailureMarker(
   appVersion: string
 ): Promise<void> {
   const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion)
-  await rm(markerPath, { force: true }).catch(() => {})
+  await enqueueFailureMarkerOp(markerPath, async () => {
+    await rm(markerPath, { force: true }).catch(() => {})
+  })
 }
 
 export function createStallTimer(
@@ -107,21 +125,13 @@ export function createStallTimer(
       timer = null
     }
   }
-  const arm = (): void => {
-    clear()
-    timer = setTimeout(onStall, timeoutMs)
+  return {
+    arm: () => {
+      clear()
+      timer = setTimeout(onStall, timeoutMs)
+    },
+    clear
   }
-  return { arm, clear }
-}
-
-export function shouldBroadcastProgress(
-  bytes: number,
-  total: number | null,
-  lastBroadcastAt: number,
-  intervalMs: number,
-  now: number
-): boolean {
-  return bytes === 0 || (total !== null && bytes >= total) || now - lastBroadcastAt >= intervalMs
 }
 
 export async function runManagedBunAotDownload(options: {
@@ -177,13 +187,9 @@ export async function runManagedBunAotDownload(options: {
         stallTimer.arm()
         const now = Date.now()
         if (
-          shouldBroadcastProgress(
-            bytes,
-            total,
-            lastProgressBroadcastAt,
-            options.progressIntervalMs,
-            now
-          )
+          bytes === 0 ||
+          (total !== null && bytes >= total) ||
+          now - lastProgressBroadcastAt >= options.progressIntervalMs
         ) {
           lastProgressBroadcastAt = now
           options.onState({
