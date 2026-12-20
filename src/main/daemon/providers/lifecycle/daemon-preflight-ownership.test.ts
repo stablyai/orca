@@ -594,6 +594,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       killR422.mockRestore()
       identityKillR422.mockRestore()
       warnR422.mockRestore()
+      cleanupRelocatedSocketDir(guardDir)
     }
 
     // Round 42 (3): B authenticates mid-health-probe AFTER caller guard snapshot -> launcher rechecks
