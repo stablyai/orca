@@ -27,6 +27,7 @@ import {
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
 import { useNativeChatImageOriginal } from './native-chat-image-original'
 import { NativeChatImageActionsMenu } from './NativeChatImageActionsMenu'
+import { NativeChatImageDownloadButton } from './NativeChatImageDownloadButton'
 import {
   NativeChatGalleryMessageContext,
   useNativeChatGalleryRecord,
@@ -336,17 +337,28 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
         },
         onInteractOutside: keepPreviewOpenForChatMenu,
         ...copyAttributes,
-        toolbarActions: canOfferActions ? (
-          <NativeChatImageActionsMenu
-            href={imageHref}
-            fileLinkContext={fileLinkContext}
-            isFile={Boolean(target)}
-            open={menuOpen}
-            onOpenChange={setMenuOpen}
-            onRun={runAction}
-            restoresFocus={() => !handingOff.current && open}
-          />
-        ) : null
+        toolbarActions: (
+          <>
+            {copySrc ? (
+              <NativeChatImageDownloadButton
+                src={copySrc}
+                title={title}
+                source={target ? { path: target.absolutePath } : { url: src }}
+              />
+            ) : null}
+            {canOfferActions ? (
+              <NativeChatImageActionsMenu
+                href={imageHref}
+                fileLinkContext={fileLinkContext}
+                isFile={Boolean(target)}
+                open={menuOpen}
+                onOpenChange={setMenuOpen}
+                onRun={runAction}
+                restoresFocus={() => !handingOff.current && open}
+              />
+            ) : null}
+          </>
+        )
       }}
     />
   )

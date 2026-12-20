@@ -58,7 +58,6 @@ function stopPluginsAndSessions(
   core.stopTeamPluginPolicy?.()
   core.stopTeamPluginPolicy = null
   if (core.runtime) {
-    core.runtime.disposeTerminalUsageLimit?.()
     disposeAgentCliAutoUpdate(core.runtime)
     getWorkspaceCleanupRunner(core.runtime)?.stop()
   }
