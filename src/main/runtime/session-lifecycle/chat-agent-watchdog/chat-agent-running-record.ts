@@ -27,3 +27,12 @@ export function chatAgentRunningRecord(
     record.launchConfig === next.launchConfig
   return unchanged ? null : next
 }
+
+/** The record of an automatic attempt starting now: counted in the window, with nothing scheduled. */
+export function chatAgentStartedRecord(
+  record: ChatAgentWatchdogRecord,
+  now: number
+): ChatAgentWatchdogRecord {
+  const attempts = [...recentChatAgentRestarts(record.state.attempts, now), now]
+  return { ...record, state: { ...record.state, attempts, nextAttemptAt: undefined } }
+}

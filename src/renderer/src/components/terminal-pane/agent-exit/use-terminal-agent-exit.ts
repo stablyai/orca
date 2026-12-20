@@ -35,11 +35,22 @@ export function useTerminalAgentExit(paneKey: string): TerminalAgentExit | null 
       : null
   )
   const [seenProcessAgent, setSeenProcessAgent] = useState<TuiAgent | null>(null)
-  if (processAgent && processAgent !== seenProcessAgent) {
+  const liveAgent = entry?.agentType
+  if (
+    processAgent &&
+    processAgent !== seenProcessAgent &&
+    (!liveAgent || liveAgent === processAgent)
+  ) {
     setSeenProcessAgent(processAgent)
+  } else if (liveAgent && seenProcessAgent && liveAgent !== seenProcessAgent) {
+    // A hooked agent ran after it: the process read is older than the row now.
+    setSeenProcessAgent(null)
   }
-  const agent = last.agent ?? seenProcessAgent
-  const sessionId = last.agent ? last.sessionId : null
+  // With no live row, a different agent read from the process is newer than the remembered one: it ran last,
+  // and no session of the remembered agent belongs to it.
+  const processWins = !entry && seenProcessAgent !== null && seenProcessAgent !== last.agent
+  const agent = processWins ? seenProcessAgent : (last.agent ?? seenProcessAgent)
+  const sessionId = processWins || !last.agent ? null : last.sessionId
   const { presence, dismissRestart } = useNativeChatAgentPresence(paneKey, sessionId, null)
   const exit = presence.exit
   const restart = useNativeChatAgentRestart({

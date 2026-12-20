@@ -107,7 +107,12 @@ export function useNativeChatAgentRestart(args: {
             return null
           }
           if (!commit) {
-            setPhase({ kind: 'failed', mode, reason: 'history_unavailable' })
+            // Only while still restarting: the agent may have come back another way meanwhile.
+            setPhase((now) =>
+              now.kind === 'restarting'
+                ? { kind: 'failed', mode, reason: 'history_unavailable' }
+                : now
+            )
             return null
           }
           undo = commit()

@@ -160,32 +160,44 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
     }
     const stored = this.store.getSettings()
     const recorded = opts.recordedLaunch
-    const settings = recorded?.agentCommand
+    // A recorded launch replays its own command and choices: today's model and option defaults stay out of it.
+    const settings = recorded
       ? {
           ...stored,
-          agentCmdOverrides: { ...stored.agentCmdOverrides, [opts.agent]: recorded.agentCommand }
+          agentLaunchChoices: { ...stored.agentLaunchChoices, [opts.agent]: undefined },
+          ...(recorded.agentCommand
+            ? {
+                agentCmdOverrides: {
+                  ...stored.agentCmdOverrides,
+                  [opts.agent]: recorded.agentCommand
+                }
+              }
+            : {})
         }
       : stored
     if (!isTuiAgentEnabled(opts.agent, settings.disabledTuiAgents)) {
       throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
     }
     const launchRuntime = this.resolveAgentLaunchRuntime(workspace, opts.agent)
+    const inputs = resolveWslHostAgentLaunchInputs(
+      resolveAgentStartupPlanInputs({
+        agent: opts.agent,
+        settings,
+        // Quote for the execution host, even when the mobile client runs another OS.
+        platform: launchRuntime.platform,
+        shell: agentLaunchQuotingShell(launchRuntime),
+        // SSH uses relay-shim orca, never the local Linux orca-ide rename.
+        isRemote: Boolean(workspace.connectionId),
+        // A recorded command already carries its arguments; pass them through one field only.
+        ...(recorded
+          ? { agentArgs: recorded.agentCommand ? null : recorded.agentArgs || null }
+          : {})
+      })
+    )
     const startupPlan = buildAgentStartupPlan({
-      ...resolveWslHostAgentLaunchInputs(
-        resolveAgentStartupPlanInputs({
-          agent: opts.agent,
-          settings,
-          // Quote for the execution host, even when the mobile client runs another OS.
-          platform: launchRuntime.platform,
-          shell: agentLaunchQuotingShell(launchRuntime),
-          // SSH uses relay-shim orca, never the local Linux orca-ide rename.
-          isRemote: Boolean(workspace.connectionId),
-          // A recorded command already carries its arguments; pass them through one field only.
-          ...(recorded
-            ? { agentArgs: recorded.agentCommand ? null : recorded.agentArgs || null }
-            : {})
-        })
-      ),
+      ...inputs,
+      // The recorded env goes into the plan, so the launch and the recipe it saves agree.
+      ...(recorded ? { agentEnv: { ...inputs.agentEnv, ...recorded.agentEnv } } : {}),
       prompt: opts.agentPrompt ?? '',
       allowEmptyPromptLaunch: true
     })
@@ -197,10 +209,7 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
     }
     return {
       command: startupPlan.launchCommand,
-      env:
-        recorded && Object.keys(recorded.agentEnv).length > 0
-          ? { ...startupPlan.env, ...recorded.agentEnv }
-          : startupPlan.env,
+      env: startupPlan.env,
       // Codex real-home resumes need envToDelete to strip inherited CODEX_HOME.
       envToDelete: opts.envToDelete,
       launchConfig: startupPlan.launchConfig,

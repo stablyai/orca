@@ -32,12 +32,17 @@ export function holdNativeChatSend(paneKey: string, text: string): void {
 
 /** Holds the composer's draft as it would be sent: serialized before the caller clears it, since clearing drops
  *  the pasted-text files its tokens name. */
-function holdNativeChatComposerDraft(paneKey: string, draft: string): void {
+function holdNativeChatComposerDraft(paneKey: string, draft: string): boolean {
+  // A paste still saving or not saved has no file yet for its token to name: the draft stays in the composer.
+  if (nativeChatPastedTextAdmission(paneKey, draft) !== null) {
+    return false
+  }
   const submitted = readNativeChatComposerDraft(paneKey)
   holdNativeChatSend(
     paneKey,
     serializeNativeChatAgentReferences(draft, submitted.document, submitted.pastedTextFiles)
   )
+  return true
 }
 
 /** Goes ahead of the messages waiting now: a restart's history prompt, which they build on. */
@@ -86,12 +91,12 @@ export function useNativeChatHeldSends(paneKey: string): readonly string[] {
 }
 
 /** Sends the held messages, in order, once the agent is back and the composer can write again; returns the hold
- *  for a draft sent while the agent is gone. */
+ *  for a draft sent while the agent is gone (false: the draft must stay in the composer). */
 export function useDeliverNativeChatHeldSends(
   paneKey: string,
   blocked: boolean,
   send: (retry: { text: string }) => boolean
-): (draft: string) => void {
+): (draft: string) => boolean {
   const held = useNativeChatHeldSends(paneKey)
   // A send the composer refused waits for the next block-and-return, so a refusal cannot spin.
   const stalled = useRef(false)
@@ -116,10 +121,11 @@ export function useDeliverNativeChatHeldSends(
     const unsent = texts.filter((text) => !send({ text }))
     if (unsent.length > 0) {
       stalled.current = true
-      if (nativeChatPastedTextAdmission(paneKey) === 'saving') {
+      // A paste saving, or one that failed until the user removes or repairs it, refuses every send.
+      if (nativeChatPastedTextAdmission(paneKey) !== null) {
         endPasteWait()
         pasteWait.current = subscribeToNativeChatComposerDraft(paneKey, () => {
-          if (nativeChatPastedTextAdmission(paneKey) !== 'saving') {
+          if (nativeChatPastedTextAdmission(paneKey) === null) {
             endPasteWait()
             stalled.current = false
             setPastesSettled((count) => count + 1)

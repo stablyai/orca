@@ -255,9 +255,10 @@ export function useNativeChatComposerSubmit(args: {
           setGoal(intent)
         }
       } else if (!structuredTransport && agentGone) {
-        holdDraft(draft)
-        setDraft('')
-        setCaret(0)
+        if (holdDraft(draft)) {
+          setDraft('')
+          setCaret(0)
+        }
       } else if (!structuredTransport) {
         sendPty()
       } else if (!disabled && draft.trim() === '' && imageAttachments.length === 0) {

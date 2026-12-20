@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import {
   nativeChatAgentRestartsStop,
   nativeChatAgentSavedHistoryRead,
@@ -141,7 +142,8 @@ export function useMobileNativeChatAgentRestart(args: {
             return null
           }
           if (!commit) {
-            report(failed('history_unavailable'))
+            // Only while still restarting: another client may have brought the agent back meanwhile.
+            reportReply(failed('history_unavailable'))
             return null
           }
           undo = commit()
@@ -165,8 +167,11 @@ export function useMobileNativeChatAgentRestart(args: {
             reportReply(failed(result.reason))
           }
         })
-        .catch(() => {
-          undo?.()
+        .catch((error: unknown) => {
+          // A lost reply may still have restarted the agent: the prompt stays for it rather than be lost.
+          if (!isRpcDeliveryUnknown(error)) {
+            undo?.()
+          }
           reportReply(failed('failed'))
         })
     },
@@ -219,6 +224,8 @@ export function useMobileNativeChatAgentRestart(args: {
     return verdict?.accepted ? verdict.value : null
   }, [client, terminal])
   const close = useCallback(() => {
+    // Closing ends any restart still loading its history: it must not queue or restart after this.
+    operationRef.current += 1
     if (client && terminal) {
       void sessionTerminalClose.request(client, { terminal }).catch(() => {})
     }

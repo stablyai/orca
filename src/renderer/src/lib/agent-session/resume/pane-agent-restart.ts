@@ -138,10 +138,15 @@ function resolveRestartSource(
   const sleeping = state.sleepingAgentSessionsByPaneKey[request.paneKey]
   const remembered = lastRunningByPaneKey.get(request.paneKey)
   // A named resume belongs to the requested agent, even if the pane has since started another.
+  // A fresh start with no live row runs what the caller showed exited, not an older agent the pane remembers.
   const agent =
     request.mode === 'resume' && request.sessionId
       ? request.agent
-      : (entry?.agentType ?? sleeping?.agent ?? remembered?.agent ?? request.agent)
+      : (entry?.agentType ??
+        (request.mode === 'fresh' && isTuiAgent(request.agent) ? request.agent : undefined) ??
+        sleeping?.agent ??
+        remembered?.agent ??
+        request.agent)
   if (!isTuiAgent(agent)) {
     return null
   }
@@ -189,8 +194,11 @@ function resolveRestartSource(
     sessionlessLaunchConfig ??
     candidates.find((candidate) => candidate?.session && candidate.session === providerSession)
       ?.launchConfig ??
-    // After an Orca restart the pane knows no recipe; the host's saved one launched this same session.
-    (providerSession && providerSession.id === request.sessionId ? request.launchConfig : undefined)
+    // After an Orca restart the pane knows no recipe; the host's saved one launched this same session, and a
+    // fresh start takes it as the agent's recipe.
+    (request.mode === 'fresh' || (providerSession && providerSession.id === request.sessionId)
+      ? request.launchConfig
+      : undefined)
   return { agent, providerSession, ...(launchConfig ? { launchConfig } : {}) }
 }
 

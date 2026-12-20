@@ -12,7 +12,7 @@ import type {
   ChatAgentWatchdogRecord
 } from './chat-agent-watchdog-types'
 import { ClosedChatPaneSweep } from './closed-chat-pane-sweep'
-import { chatAgentRunningRecord } from './chat-agent-running-record'
+import { chatAgentRunningRecord, chatAgentStartedRecord } from './chat-agent-running-record'
 import { ChatAgentRestartCancels } from './chat-agent-restart-cancels'
 import { ChatAgentShellFinishes } from './chat-agent-shell-finishes'
 import { ReplacedChatTerminalShells } from './replaced-chat-terminal-shells'
@@ -31,8 +31,8 @@ export class ChatAgentWatchdog {
   private readonly cancels = new ChatAgentRestartCancels()
   private readonly closedPanes = new ClosedChatPaneSweep()
   private readonly replacedShells = new ReplacedChatTerminalShells()
-  /** The shell's last reported exit code per terminal, for an exit a later read confirms. */
-  private readonly finishes = new ChatAgentShellFinishes()
+  /** The shell's last reported exit code per terminal, for an exit a later read confirms; it knows a Ctrl+Z'd agent. */
+  readonly finishes = new ChatAgentShellFinishes()
   private ticking = false
 
   constructor(private readonly deps: ChatAgentWatchdogDeps) {}
@@ -61,11 +61,6 @@ export class ChatAgentWatchdog {
   isAgentGone(paneKey: string): boolean {
     const phase = this.records.get(paneKey)?.state.phase
     return phase !== undefined && phase !== 'running'
-  }
-
-  /** The pane's agent was stopped with Ctrl+Z and not seen running since. */
-  isSuspended(ptyId: string): boolean {
-    return this.finishes.isSuspended(ptyId)
   }
 
   /** A send just found the shell in front: record the exit now rather than at the next tick. */
@@ -203,6 +198,7 @@ export class ChatAgentWatchdog {
       state: { ...record.state, phase: 'exited', exit: { at, exitCode, cause, oom: false } }
     }
     this.update(pane.paneKey, exited)
+    const uncancelled = this.cancels.uncancelled(pane.paneKey)
     const oom =
       cause === 'killed' || cause === 'gone' ? await this.deps.readOomKill(at - 60_000) : false
     const current = this.records.get(pane.paneKey)
@@ -212,7 +208,8 @@ export class ChatAgentWatchdog {
     const withOom = oom
       ? { ...current, state: { ...current.state, exit: { at, exitCode, cause, oom } } }
       : current
-    if (isDeliberateChatAgentExit(cause) || !this.deps.autoRestartEnabled()) {
+    // A cancel during the kernel-log read stands: no recovery is scheduled behind it.
+    if (isDeliberateChatAgentExit(cause) || !this.deps.autoRestartEnabled() || !uncancelled()) {
       this.update(pane.paneKey, withOom)
       return
     }
@@ -226,7 +223,9 @@ export class ChatAgentWatchdog {
       return
     }
     const now = this.deps.now()
-    const delay = nextChatAgentRestartDelay(record.state.attempts, now)
+    // Published pruned, so the notice's attempt number matches the delay.
+    const attempts = recentChatAgentRestarts(record.state.attempts, now)
+    const delay = nextChatAgentRestartDelay(attempts, now)
     if (delay === null) {
       this.update(paneKey, { ...record, state: { ...record.state, phase: 'gave-up' } })
       return
@@ -241,7 +240,7 @@ export class ChatAgentWatchdog {
     )
     this.update(paneKey, {
       ...record,
-      state: { ...record.state, phase: 'restarting', nextAttemptAt: now + delay }
+      state: { ...record.state, phase: 'restarting', attempts, nextAttemptAt: now + delay }
     })
   }
 
@@ -261,7 +260,9 @@ export class ChatAgentWatchdog {
       return
     }
     const uncancelled = this.cancels.uncancelled(paneKey)
-    const stillWanted = (): boolean => uncancelled() && this.deps.autoRestartEnabled()
+    // The pane must also still be this chat's pane: one switched to a terminal meanwhile is no longer watched.
+    const stillWanted = (): boolean =>
+      uncancelled() && this.deps.autoRestartEnabled() && this.isChatPane(pane)
     // Someone resumed it by hand meanwhile: never two agents on one session.
     const foreground = await this.deps.readForeground(pane.ptyId, pane.agent)
     if (this.records.get(paneKey) !== record || !stillWanted()) {
@@ -275,12 +276,7 @@ export class ChatAgentWatchdog {
       // Unproven either way: the next tick inspects again without spending an attempt.
       return
     }
-    const now = this.deps.now()
-    const attempts = [...recentChatAgentRestarts(record.state.attempts, now), now]
-    const started: ChatAgentWatchdogRecord = {
-      ...record,
-      state: { ...record.state, attempts, nextAttemptAt: undefined }
-    }
+    const started = chatAgentStartedRecord(record, this.deps.now())
     this.update(paneKey, started)
     this.restartsInFlight.add(paneKey)
     let outcome: ChatAgentRestartOutcome
@@ -330,6 +326,12 @@ export class ChatAgentWatchdog {
     if (closed.length > 0) {
       this.deps.save(this.records)
     }
+  }
+
+  private isChatPane(pane: ChatAgentWatchdogPane): boolean {
+    return this.deps
+      .listChatPanes()
+      .some((c) => c.paneKey === pane.paneKey && c.ptyId === pane.ptyId)
   }
 
   private cancelTimer(paneKey: string): void {

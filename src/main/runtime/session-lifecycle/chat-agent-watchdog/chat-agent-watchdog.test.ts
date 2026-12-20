@@ -108,3 +108,54 @@ describe('ChatAgentWatchdog when the user stops retrying', () => {
     expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('gave-up')
   })
 })
+
+describe('ChatAgentWatchdog when the user stops retrying after dispatch', () => {
+  it('withdraws the attempt at its stop and never retries it', async () => {
+    const timers: (() => void)[] = []
+    let releaseStop = (): void => {}
+    let wantedAtStop: boolean | null = null
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: null
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => 'shell',
+      readOomKill: async () => false,
+      restart: async (_pane, _record, stillWanted) => {
+        await new Promise<void>((resolve) => (releaseStop = resolve))
+        wantedAtStop = stillWanted()
+        return wantedAtStop ? { ok: true } : { ok: false, reason: 'failed' }
+      },
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: (run) => {
+        timers.push(run)
+        return () => {}
+      }
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: pane.ptyId,
+          state: { phase: 'restarting', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+    await watchdog.tick()
+    timers.splice(0).forEach((run) => run())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    watchdog.cancelRestart(pane.paneKey)
+    releaseStop()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(wantedAtStop).toBe(false)
+    expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('gave-up')
+    expect(timers).toHaveLength(0)
+  })
+})

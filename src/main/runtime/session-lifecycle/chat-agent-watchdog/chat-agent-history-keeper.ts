@@ -1,10 +1,13 @@
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { ChatAgentWatchdogState } from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 import { ChatAgentHistoryStore } from './chat-agent-history-store'
 import { readChatAgentHistoryExcerpt } from './chat-agent-history-snapshot'
 import { withSessionFileCheck } from './chat-agent-session-file-check'
 
 const HISTORY_MAX_AGE_MS = 30 * 24 * 60 * 60_000
+const CAPTURE_TRIES = 3
+const CAPTURE_RETRY_MS = 5_000
 
 /** Saves a chat's history excerpt when its agent stops, while the agent's session file is still there, and answers
  *  whether a restart can carry it once that file is gone. */
@@ -33,18 +36,38 @@ export class ChatAgentHistoryKeeper {
       return
     }
     this.reading.set(paneKey, key)
-    // Marked saved only once read: a transcript not yet flushed or briefly unreadable is retried on the next verdict.
-    void readChatAgentHistoryExcerpt(agent, sessionId, transcriptPath).then((text) => {
-      if (this.reading.get(paneKey) !== key) {
-        return undefined
+    this.capture(paneKey, key, { agent, sessionId, transcriptPath }, CAPTURE_TRIES)
+  }
+
+  /** Marked saved only once read: a transcript not yet flushed or briefly unreadable is read again a few times,
+   *  until a newer stop of the pane takes over. */
+  private capture(
+    paneKey: string,
+    key: string,
+    source: { agent: TuiAgent; sessionId: string; transcriptPath: string },
+    tries: number
+  ): void {
+    void readChatAgentHistoryExcerpt(source.agent, source.sessionId, source.transcriptPath).then(
+      (text) => {
+        if (this.reading.get(paneKey) !== key) {
+          return undefined
+        }
+        if (!text) {
+          if (tries > 1) {
+            setTimeout(
+              () => this.capture(paneKey, key, source, tries - 1),
+              CAPTURE_RETRY_MS
+            ).unref?.()
+          } else {
+            this.reading.delete(paneKey)
+          }
+          return undefined
+        }
+        this.reading.delete(paneKey)
+        this.saved.add(key)
+        return this.store.put(paneKey, { sessionId: source.sessionId, text, savedAt: Date.now() })
       }
-      this.reading.delete(paneKey)
-      if (!text) {
-        return undefined
-      }
-      this.saved.add(key)
-      return this.store.put(paneKey, { sessionId, text, savedAt: Date.now() })
-    })
+    )
   }
 
   /** The verdict a client reads: whether the session file is gone, and whether Orca kept that session's history. */

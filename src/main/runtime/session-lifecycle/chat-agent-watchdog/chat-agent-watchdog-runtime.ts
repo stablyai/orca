@@ -132,7 +132,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
   }
 
   protected override isPaneAgentSuspended(ptyId: string): boolean {
-    return this.chatAgentWatchdogInstance?.isSuspended(ptyId) ?? false
+    return this.chatAgentWatchdogInstance?.finishes.isSuspended(ptyId) ?? false
   }
 
   /** The user chose an action on the exit notice: no automatic resume may race it. */
