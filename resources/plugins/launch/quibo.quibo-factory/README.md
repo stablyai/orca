@@ -2,7 +2,7 @@
 
 Bundled plugin for the factory UI. It contributes two declarative panels: `factory`
 (`src/factory-glance-panel.tsx`), a compact glance in the right sidebar, and `factory-main`
-(`src/factory-panel.tsx`), the main-area Factory view, with tabs Board, Inbox, Workers, Goals, Org (Members, Workflows, Machines,
+(`src/factory-panel.tsx`), the main-area Factory view, with tabs Needs you (the Inbox, with a badge counting what waits on you), Board, Workers, Goals, Org (Members, Workflows, Machines,
 Budgets, Agents) and More (Health, Costs, Projects, Panels). The sections below call each tab a panel;
 a tab starts loading and polling the first time it is opened, and the org switcher sits above the tabs.
 The Inbox groups messages into threads by ticket ID, or by agent pair when there is none
@@ -97,16 +97,17 @@ with its `status`, `state` or `merged` field, the assigned agent, and the ticket
 from the `events` table in chronological order. PR status is what the database records; GitHub is not
 queried.
 
-The Inbox opens with the **Needs Omar** queue, each entry tagged with its reason, in this order:
+The Needs you tab (the Inbox) opens with the **Needs you** queue, each entry tagged with its reason, in this order:
 
 - **Escalation**: unread urgent mail addressed to the human (within the latest 100 messages).
 - **Approval needed**: a ticket with a step waiting for approval.
+- **Merge waiting**: a ticket in the review column with a PR that needs a human and was not stopped for its owner.
 - **Spec approval**: a ticket that needs a human and is in the spec column, or has a gate naming `spec`.
 - **Blocked**: a ticket the engine stopped for its owner, any other ticket that needs a human and is not done, and every factory worker herdr
   reports as blocked.
 - **Goal off track**: an engine goal whose metric is behind the time passed, or whose money is spent faster than time.
 
-The "Needs Omar only" switch hides the rest of the Inbox.
+The "Needs you only" switch hides the rest of the Inbox.
 
 The app signs in with one computer's token. While Run agents is on for that computer, agents there can
 read the token, so it cannot approve, reject or change machines. The panel asks before turning it on

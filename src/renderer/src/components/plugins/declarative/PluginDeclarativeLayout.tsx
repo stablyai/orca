@@ -1,3 +1,4 @@
+import { Badge } from '@/components/ui/badge'
 import { ChevronRight } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -58,6 +59,7 @@ export function PluginDeclarativeTabs({
           >
             {tab.props.icon ? <PluginDeclarativeIconGlyph name={tab.props.icon} /> : null}
             {tab.props.label}
+            {tab.props.count ? <Badge variant="secondary">{tab.props.count}</Badge> : null}
           </TabsTrigger>
         ))}
       </TabsList>
