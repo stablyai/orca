@@ -45,6 +45,8 @@ The first call starts a detached server: Vite (`config/vite.fixtures.config.ts`,
 
 Chromium resolution order: `ORCA_FIXTURES_BROWSER` (an executable path), then the Playwright-managed `chromium-headless-shell`, then an installed Chrome or Edge. Every option runs headless, so screenshots never open a window or take focus.
 
+Factory screens: `right-sidebar/plugin-panels/declarative/QuiboFactory:main` (full-width board), `:needsYou`, `:ticket`, `:landing` (default landing), and `:board`, `:org`, `:glance` at sidebar width.
+
 ## Browsing
 
 `pnpm dev:fixtures` serves the explorer for humans. Open `/fixtures` for the index, or `/fixtures?id=sidebar/DeleteWorktreeDirtyChangeHint:dirty&theme=light` for a single fixture.
