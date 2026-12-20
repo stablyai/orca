@@ -4,11 +4,9 @@ import {
   type ObservedBrowserGuestGesture
 } from '../../input/browser-guest-input-gesture'
 import {
-  isNewBrowserTabPopupIntent,
-  isBrowserTabPopupRequest,
   isSystemBrowserChordPopupRequest,
-  waitsForPopupOpener,
   normalizeBrowserPopupUrl,
+  shouldAnswerPopupAsBrowserTab,
   type NewBrowserTabPopupRequest
 } from '../../popups/browser-popup-new-tab-intent'
 import { openPopupInSystemBrowser } from '../../popups/browser-popup-system-browser'
@@ -151,14 +149,18 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     options?: { allowViewerPopup?: boolean }
   ): boolean {
     const ownerContext = this.resolvePopupOwnerContext(guest.id)
+    const tabId = ownerContext?.browserTabId ?? null
     const newTabUrl =
       normalizeExternalBrowserUrl(request.url) ??
       (isLocalFileLinkFromLocalPage(guest, request.url) ? request.url : null)
-    const answersAsTab =
-      childOpener === undefined
-        ? isNewBrowserTabPopupIntent(request) && !waitsForPopupOpener(request, observed, options)
-        : childOpener === null && isBrowserTabPopupRequest(request, { allowNamedFrame: true })
-    if (!ownerContext || !newTabUrl || !answersAsTab) {
+    const viewerDesktop = Boolean(
+      tabId && this.pageInputCredit.peekPopup(tabId) && this.resolveRendererForBrowserTab(tabId)
+    )
+    const answersAsTab = shouldAnswerPopupAsBrowserTab(request, observed, childOpener, {
+      ...options,
+      allowNamedOpenerlessTab: !viewerDesktop
+    })
+    if (!ownerContext || !tabId || !newTabUrl || !answersAsTab) {
       return false
     }
     // Scripted opens persist as tabs, so opens without observed input consume a budget.
@@ -172,12 +174,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       if (this.isAwaitingDownloadFrom(guest.id, ownerContext.rootGuestWebContentsId)) {
         guest.downloadURL(url)
       } else if (
-        this.openLinkInOrcaTab(
-          ownerContext.browserTabId,
-          url,
-          request.disposition !== 'background-tab',
-          agentOpened
-        )
+        this.openLinkInOrcaTab(tabId, url, request.disposition !== 'background-tab', agentOpened)
       ) {
         this.forwardOrQueuePopupEvent(guest.id, {
           origin: safeOrigin(url),
@@ -193,8 +190,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
             origin: safeOrigin(newTabUrl),
             action: 'blocked'
           }),
-        isOwnerCurrent: () =>
-          this.resolvePopupOwnerContext(guest.id)?.browserTabId === ownerContext.browserTabId
+        isOwnerCurrent: () => this.resolvePopupOwnerContext(guest.id)?.browserTabId === tabId
       })
     } else {
       open(newTabUrl)

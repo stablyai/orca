@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   isBrowserTabPopupRequest,
   isNewBrowserTabPopupIntent,
+  shouldAnswerPopupAsBrowserTab,
   waitsForPopupOpener
 } from './browser-popup-new-tab-intent'
 
@@ -80,5 +81,75 @@ describe('isNewBrowserTabPopupIntent and waitsForPopupOpener', () => {
       expect(isNewBrowserTabPopupIntent(request), request.url).toBe(false)
       expect(waitsForPopupOpener(request, desktopGesture), request.url).toBe(false)
     }
+  })
+
+  it('excludes named OAuth URLs and paired-viewer desktop named opens while preserving base unnamed behavior', () => {
+    const oauthUrl =
+      'https://auth.example.com/authorize?client_id=abc&redirect_uri=https://app.example.com/cb&response_type=code'
+    const listingUrl = 'https://www.airbnb.com/rooms/1'
+
+    expect(
+      isBrowserTabPopupRequest(
+        { url: oauthUrl, frameName: 'oauth', disposition: 'foreground-tab', features: 'noopener' },
+        { allowNamedFrame: true }
+      )
+    ).toBe(false)
+    expect(
+      isBrowserTabPopupRequest(
+        { url: oauthUrl, frameName: '', disposition: 'foreground-tab', features: 'noopener' },
+        { allowNamedFrame: true }
+      )
+    ).toBe(true)
+    expect(
+      isBrowserTabPopupRequest(
+        {
+          url: listingUrl,
+          frameName: 'listing_1683463716348987929',
+          disposition: 'foreground-tab'
+        },
+        { allowNamedFrame: true }
+      )
+    ).toBe(true)
+
+    expect(
+      shouldAnswerPopupAsBrowserTab(
+        { url: listingUrl, frameName: 'listing_123', disposition: 'foreground-tab' },
+        desktopGesture,
+        null,
+        { allowNamedOpenerlessTab: true }
+      )
+    ).toBe(true)
+    expect(
+      shouldAnswerPopupAsBrowserTab(
+        { url: listingUrl, frameName: 'listing_123', disposition: 'foreground-tab' },
+        desktopGesture,
+        null,
+        { allowNamedOpenerlessTab: false }
+      )
+    ).toBe(false)
+    expect(
+      shouldAnswerPopupAsBrowserTab(
+        { url: listingUrl, frameName: '', disposition: 'foreground-tab' },
+        desktopGesture,
+        null,
+        { allowNamedOpenerlessTab: false }
+      )
+    ).toBe(true)
+    expect(
+      shouldAnswerPopupAsBrowserTab(
+        { url: oauthUrl, frameName: 'oauth', disposition: 'foreground-tab', features: 'noopener' },
+        desktopGesture,
+        null,
+        { allowNamedOpenerlessTab: true }
+      )
+    ).toBe(false)
+    expect(
+      shouldAnswerPopupAsBrowserTab(
+        { url: listingUrl, frameName: 'listing_123', disposition: 'foreground-tab' },
+        desktopGesture,
+        undefined,
+        { allowNamedOpenerlessTab: true }
+      )
+    ).toBe(false)
   })
 })

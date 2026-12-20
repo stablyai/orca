@@ -54,9 +54,11 @@ export function waitsForPopupOpener(
 
 // Reopening by URL drops the opener and POST body. Featureless new-window opens (e.g. Shift+Click or
 // OpenURL guest paths) behave like tabs when opener-less; explicit popup features stay popups.
-// Named targets (e.g. target="listing_123" with rel="noopener") also belong in tabs once proven opener-less.
+// Named targets (e.g. target="listing_123" with rel="noopener") also belong in tabs once proven opener-less,
+// except OAuth authorization URLs which keep their popup window.
 export function isBrowserTabPopupRequest(
   details: {
+    url?: string
     frameName: string
     disposition: string
     postBody?: Electron.PostBody | null
@@ -64,14 +66,32 @@ export function isBrowserTabPopupRequest(
   },
   options?: { allowNamedFrame?: boolean }
 ): boolean {
+  const allowedFrame =
+    isUnnamedBrowserPopupFrame(details.frameName) ||
+    (options?.allowNamedFrame === true &&
+      (details.url === undefined || !isOAuthAuthorizationUrl(details.url)))
   return (
-    (options?.allowNamedFrame === true || isUnnamedBrowserPopupFrame(details.frameName)) &&
+    allowedFrame &&
     (details.disposition === 'foreground-tab' ||
       details.disposition === 'background-tab' ||
       (details.disposition === 'new-window' &&
         !hasExplicitBrowserPopupWindowFeatures(details.features))) &&
     !details.postBody
   )
+}
+
+export function shouldAnswerPopupAsBrowserTab(
+  details: NewBrowserTabPopupRequest,
+  observed: ObservedBrowserGuestGesture | null,
+  childOpener: Electron.WebFrameMain | null | undefined,
+  options?: { allowViewerPopup?: boolean; allowNamedOpenerlessTab?: boolean }
+): boolean {
+  return childOpener === undefined
+    ? isNewBrowserTabPopupIntent(details) && !waitsForPopupOpener(details, observed, options)
+    : childOpener === null &&
+        isBrowserTabPopupRequest(details, {
+          allowNamedFrame: options?.allowNamedOpenerlessTab === true
+        })
 }
 
 export function isBlankBrowserPopupUrl(rawUrl: string): boolean {
