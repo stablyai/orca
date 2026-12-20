@@ -9,11 +9,27 @@ import { nativeChatRailItemLabel } from './native-chat-rail-item-label'
 import { NativeChatRailSearch, type RailSearch } from './NativeChatRailSearch'
 import { nativeChatRailRowDisplay, type NativeChatRailResult } from './native-chat-rail-filter'
 
-const NEIGHBORS = 2
+const NEIGHBORS = 3
 const ROW = 6
 const HALF_FOCUS = 13
 const INSET = 2
 const SEARCH_HEIGHT = 10
+const SEARCH_NEIGHBORS = 12
+const SEARCH_ROW = 7
+
+function searchRows(count: number): number {
+  return Math.min(Math.max(0, count - 1), SEARCH_NEIGHBORS)
+}
+
+function searchTop(total: number): string {
+  const height = SEARCH_HEIGHT + 2 * (INSET + HALF_FOCUS) + searchRows(total) * SEARCH_ROW
+  return `max(0px, calc(50% - var(--spacing) * ${height / 2}))`
+}
+
+export function railSearchCenter(total: number, count: number): string {
+  const center = SEARCH_HEIGHT + INSET + HALF_FOCUS + (searchRows(count) * SEARCH_ROW) / 2
+  return `min(50%, calc(${searchTop(total)} + var(--spacing) * ${center}))`
+}
 
 export function NativeChatRailPreview({
   items,
@@ -35,15 +51,26 @@ export function NativeChatRailPreview({
   onPick: (item: NativeChatRailItem) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const above = Math.max(0, Math.min(index, NEIGHBORS))
-  const below = Math.min(items.length - index - 1, NEIGHBORS)
-  const center = INSET + above * ROW + HALF_FOCUS
-  const reelHeight = items.length ? center + HALF_FOCUS + below * ROW + INSET : 16
-  const height = reelHeight + (search ? SEARCH_HEIGHT : 0)
-  // Anchor the expanded row to the tick, clipping the outer previews first in short panes.
+  // At either end of a search, use the spare space for results on the other side.
+  const rowHeight = search ? SEARCH_ROW : ROW
+  const available = Math.max(0, items.length - 1)
+  const before = Math.max(0, index)
+  const after = available - before
+  const count = searchRows(items.length)
+  const above = search
+    ? Math.min(before, Math.max(SEARCH_NEIGHBORS / 2, count - after))
+    : Math.min(before, NEIGHBORS)
+  const below = search ? count - above : Math.min(after, NEIGHBORS)
+  const center = INSET + above * rowHeight + HALF_FOCUS
+  const tail = INSET + below * rowHeight + HALF_FOCUS
+  const height = center + tail + (search ? SEARCH_HEIGHT : 0)
+  // Keep the input still while filtering and clip the outer rows first in short panes.
   const top = search
-    ? `max(0px, calc(50% - var(--spacing) * ${INSET + NEIGHBORS * ROW + HALF_FOCUS + SEARCH_HEIGHT / 2}))`
+    ? searchTop(search.positions.size)
     : `clamp(0px, calc(50% + ${offset}px - var(--spacing) * ${center}), max(0px, 100% - var(--spacing) * ${height}))`
+  const anchor = search
+    ? `clamp(100% - var(--spacing) * ${tail}, 50%, var(--spacing) * ${center})`
+    : `var(--spacing) * ${center}`
   return (
     <Presence.Presence present={open}>
       <div
@@ -67,7 +94,13 @@ export function NativeChatRailPreview({
           }
         }}
       >
-        <div className={cn(MENU_SURFACE_CLASS, 'flex h-full flex-col overflow-hidden p-0')}>
+        <div
+          className={cn(
+            MENU_SURFACE_CLASS,
+            'flex h-full flex-col overflow-hidden p-0',
+            !search && 'border-0'
+          )}
+        >
           {search && (
             <NativeChatRailSearch
               search={search}
@@ -91,12 +124,14 @@ export function NativeChatRailPreview({
               <div
                 className="absolute inset-x-1.5 motion-safe:transition-[top] motion-safe:duration-200 motion-safe:ease-out"
                 style={{
-                  top: `clamp(min(50%, var(--spacing) * ${HALF_FOCUS}), var(--spacing) * ${center}, max(50%, 100% - var(--spacing) * ${HALF_FOCUS}))`
+                  top: `clamp(min(50%, var(--spacing) * ${HALF_FOCUS}), ${anchor}, max(50%, 100% - var(--spacing) * ${HALF_FOCUS}))`
                 }}
               >
                 <PreviewReel
                   key={search?.query.trim() ?? ''}
-                  panelId={search?.panelId}
+                  search={search}
+                  above={above}
+                  below={below}
                   matches={matches}
                   items={items}
                   index={index}
@@ -124,18 +159,31 @@ const TRAIL_SIZE = 8
 function PreviewReel({
   items,
   index,
-  panelId,
+  search,
+  above,
+  below,
   reply,
   matches,
   onPick
 }: {
   items: readonly NativeChatRailItem[]
   index: number
-  panelId?: string
+  search: RailSearch | null
+  above: number
+  below: number
   reply: string
   matches: readonly NativeChatRailResult[] | null
   onPick: (item: NativeChatRailItem) => void
 }): React.JSX.Element {
+  const panelId = search?.panelId
+  const messagePosition = (message: NativeChatRailItem): React.ReactNode => {
+    const original = search?.positions.get(message.id)
+    return search && original != null ? (
+      <span dir="ltr" className="ml-auto shrink-0 text-2xs tabular-nums text-muted-foreground">
+        {original + 1}/{search.positions.size}
+      </span>
+    ) : null
+  }
   const item = items[index]!
   const t = useTranslate()
   const locale = useIntlLocale()
@@ -171,45 +219,68 @@ function PreviewReel({
   const position = current.position
   const transform = `translateY(${-position * 100}%)`
   const positions = slides.map((slide) => slide.position)
-  const start = Math.max(0, index + Math.min(...positions) - position - NEIGHBORS)
-  const end = index + Math.max(...positions) - position + NEIGHBORS + 1
+  const start = Math.max(0, index + Math.min(...positions) - position - above)
+  const end = index + Math.max(...positions) - position + below + 1
   const neighbors = items.slice(start, end)
   return (
     <>
-      {[-NEIGHBORS, 1].map((offset) => (
-        <div
-          key={offset}
-          className={cn(
-            'absolute inset-x-0 h-12 overflow-hidden',
-            offset < 0
-              ? 'bottom-13 [mask-image:linear-gradient(to_bottom,transparent,var(--foreground)_80%,transparent_100%)]'
-              : 'top-13 [mask-image:linear-gradient(to_top,transparent,var(--foreground)_80%,transparent_100%)]'
-          )}
-        >
-          <div className={cn('relative h-6', REEL_MOTION)} style={{ transform }}>
-            {neighbors.map((row, i) => {
-              const distance = start + i - index - offset
-              return (
-                <button
-                  type="button"
-                  key={row.id}
-                  role={panelId ? 'option' : undefined}
-                  aria-selected={panelId ? false : undefined}
-                  aria-setsize={panelId ? items.length : undefined}
-                  aria-posinset={panelId ? start + i + 1 : undefined}
-                  tabIndex={-1}
-                  aria-hidden={distance < 0 || distance >= NEIGHBORS}
-                  onClick={() => onPick(row)}
-                  className="absolute inset-x-0 h-6 cursor-pointer truncate rounded-md px-3 text-left text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                  style={{ top: `${(position + distance) * 100}%` }}
-                >
-                  {label(row, start + i)}
-                </button>
-              )
-            })}
+      {[-1, 1].map((direction) => {
+        const upper = direction < 0
+        const rows = upper ? above : below
+        const fade = upper ? index > above : items.length - index - 1 > below
+        return (
+          <div
+            key={direction}
+            className={cn(
+              'absolute inset-x-0 overflow-hidden',
+              upper ? 'bottom-13' : 'top-13',
+              search
+                ? fade &&
+                    (upper
+                      ? '[mask-image:linear-gradient(to_bottom,transparent,var(--foreground)_3rem)]'
+                      : '[mask-image:linear-gradient(to_top,transparent,var(--foreground)_3rem)]')
+                : upper
+                  ? '[mask-image:linear-gradient(to_bottom,transparent_-32%,var(--foreground)_80%,transparent_100%)]'
+                  : '[mask-image:linear-gradient(to_top,transparent_-32%,var(--foreground)_80%,transparent_100%)]'
+            )}
+            style={{ height: `calc(var(--spacing) * ${rows * (search ? SEARCH_ROW : ROW)})` }}
+          >
+            <div
+              className={cn(
+                'absolute inset-x-0',
+                upper ? 'bottom-0' : 'top-0',
+                search ? 'h-7' : 'h-6',
+                REEL_MOTION
+              )}
+              style={{ transform }}
+            >
+              {neighbors.map((row, i) => {
+                const distance = start + i - index
+                const visible = upper
+                  ? distance < 0 && distance >= -above
+                  : distance > 0 && distance <= below
+                return (
+                  <button
+                    type="button"
+                    key={row.id}
+                    role={panelId ? 'option' : undefined}
+                    aria-selected={panelId ? false : undefined}
+                    aria-setsize={panelId ? items.length : undefined}
+                    aria-posinset={panelId ? start + i + 1 : undefined}
+                    tabIndex={-1}
+                    aria-hidden={!visible}
+                    onClick={() => onPick(row)}
+                    className="absolute inset-x-0 flex h-full cursor-pointer items-center rounded-md px-3 text-left text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                    style={{ top: `${(position + distance - direction) * 100}%` }}
+                  >
+                    <span className="truncate">{label(row, start + i)}</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
-        </div>
-      ))}
+        )
+      })}
       <button
         type="button"
         tabIndex={-1}
@@ -238,9 +309,10 @@ function PreviewReel({
                 style={{ top: `${slide.position * 100}%` }}
                 className="absolute inset-x-0 flex h-full flex-col justify-center gap-1 px-3"
               >
-                {time && (
-                  <span className="truncate text-2xs text-muted-foreground tabular-nums">
-                    {time}
+                {(time || search) && (
+                  <span className="flex items-center gap-3 text-2xs text-muted-foreground tabular-nums">
+                    <span className="truncate">{time}</span>
+                    {messagePosition(message)}
                   </span>
                 )}
                 <span className="line-clamp-2 text-sm leading-snug font-medium">

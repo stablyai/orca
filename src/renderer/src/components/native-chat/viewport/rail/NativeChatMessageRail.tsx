@@ -10,11 +10,10 @@ import { nativeChatRailItemLabel } from './native-chat-rail-item-label'
 import { filterNativeChatRailItems } from './native-chat-rail-filter'
 import { NativeChatRailControls, NativeChatRailWheel } from './NativeChatRailWheel'
 import { railWheelHeight, railWheelY } from './native-chat-rail-wheel'
-import { NativeChatRailPreview } from './NativeChatRailPreview'
+import { NativeChatRailPreview, railSearchCenter } from './NativeChatRailPreview'
+import { useNativeChatRailInput } from './use-native-chat-rail-input'
 import type { NativeChatMessageRailState } from './use-native-chat-message-rail'
 import { useNativeChatTranscriptInteractive } from '../../conversation/projection/NativeChatContextClearFade'
-
-const WHEEL_STEP_PX = 48
 
 type Preview = { id: string; slot: number; travel: number | null; reply: string }
 
@@ -50,11 +49,6 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   const railRef = useRef<HTMLDivElement | null>(null)
   const focusRequest = useRef<string | null>(null)
   const marksRef = useRef<HTMLDivElement | null>(null)
-  const wheel = useRef({ delta: 0, timer: 0 })
-  useLayoutEffect(() => {
-    const input = wheel.current
-    return () => window.clearTimeout(input.timer)
-  }, [])
   const [target, setTarget] = useState<Preview | null>(null)
   const [search, setSearch] = useState<{
     openerId: string
@@ -86,11 +80,11 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   const overview = useMemo(
     () =>
       selectNativeChatRailTicks({
-        items,
-        keepIds: [rail.activeId, openerId, resultId, focusId, pendingId],
+        items: results,
+        keepIds: openerId ? [resultId, openerId] : [rail.activeId, focusId, pendingId],
         maxTicks: rail.maxTicks
       }),
-    [items, rail.activeId, openerId, resultId, focusId, pendingId, rail.maxTicks]
+    [results, rail.activeId, openerId, resultId, focusId, pendingId, rail.maxTicks]
   )
   const index = target && positions.get(target.id)
   const open =
@@ -105,11 +99,16 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     open && target.travel !== null
       ? overview.map((_, slot) => items[index + slot - target.slot])
       : overview
+  // Keep the original button for focus restoration even when it falls outside the results.
+  const hiddenOpener =
+    openerId && !ticks.some((item) => item?.id === openerId)
+      ? items[positions.get(openerId) ?? -1]
+      : undefined
   const tabId =
-    [openerId, focusId, rail.activeId].find((id) => ticks.some((item) => item?.id === id)) ??
+    openerId ??
+    [focusId, rail.activeId].find((id) => ticks.some((item) => item?.id === id)) ??
     (open ? target.id : ticks.find(Boolean)?.id)
   const litId = open ? target.id : (resultId ?? openerId ?? rail.activeId)
-  const railIndex = search ? positions.get(resultId ?? search.openerId) : index
   const expanded = open || openerId !== null
   const previewIndex = search ? resultIndex : index
 
@@ -136,15 +135,6 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     }
   }, [ticks, focusId])
 
-  if (!rail.visible) {
-    return null
-  }
-
-  const resetWheel = (): void => {
-    window.clearTimeout(wheel.current.timer)
-    wheel.current.delta = 0
-    marksRef.current?.style.removeProperty('--rail-fraction')
-  }
   const show = (item: NativeChatRailItem, slot: number, travel: number | null): void => {
     if (!enabled || openerId) {
       return
@@ -173,9 +163,27 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
       setSearch({ ...search, selectedId: item.id })
       onPreview(item.id)
     } else if (open) {
+      if (railRef.current?.contains(document.activeElement)) {
+        focusRequest.current = item.id
+        rail.onFocusItem(item.id)
+      }
       show(item, target.slot, (target.travel ?? 0) + next - index)
     }
   }
+  const { resetWheel, stepTo, browse } = useNativeChatRailInput({
+    railRef,
+    marksRef,
+    open,
+    index: expanded ? previewIndex : null,
+    count: results.length,
+    pageSize: ticks.length,
+    move
+  })
+
+  if (!rail.visible) {
+    return null
+  }
+
   const endSearch = (): void => {
     resetWheel()
     setSearch(null)
@@ -198,35 +206,6 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     onSelect(item)
   }
 
-  const browse = (event: React.WheelEvent): void => {
-    if (event.ctrlKey || !event.deltaY || !expanded || !results.length) {
-      return
-    }
-    const scale =
-      event.deltaMode === 1
-        ? WHEEL_STEP_PX / 3
-        : event.deltaMode === 2
-          ? WHEEL_STEP_PX * ticks.length
-          : 1
-    const delta = event.deltaY * scale
-    const current = open ? index : resultIndex
-    // Let small trackpad deltas move the marks between prompts, then settle on the nearest one.
-    const input = wheel.current
-    window.clearTimeout(input.timer)
-    const position = Math.max(
-      0,
-      Math.min(results.length - 1, current + input.delta + delta / WHEEL_STEP_PX)
-    )
-    const next = Math.round(position)
-    input.delta = position - next
-    if (open) {
-      marksRef.current?.style.setProperty('--rail-fraction', String(input.delta))
-    }
-    input.timer = window.setTimeout(resetWheel, 100)
-    if (next !== current) {
-      move(next)
-    }
-  }
   return (
     <div
       className="pointer-events-none absolute inset-0 z-10 [container-type:size]"
@@ -267,6 +246,12 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
             startSearch(tabId)
             return
           }
+          if (open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+            event.preventDefault()
+            event.stopPropagation()
+            stepTo(index + (event.key === 'ArrowDown' ? 1 : -1))
+            return
+          }
           const next = railKeyStep(event.key, positions.get(tabId) ?? 0, items.length)
           if (next === null) {
             return
@@ -279,18 +264,26 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
             rail.onFocusItem(item.id)
           }
         }}
-        className="pointer-events-auto absolute top-1/2 right-2.5 z-30 flex w-6 -translate-y-1/2 flex-col"
+        style={search ? { top: railSearchCenter(items.length, results.length) } : undefined}
+        className={cn(
+          'pointer-events-auto absolute top-1/2 right-2.5 z-30 flex w-6 -translate-y-1/2 flex-col',
+          search &&
+            'motion-safe:transition-[top,height] motion-safe:duration-200 motion-safe:ease-out'
+        )}
       >
-        {railIndex != null && (
+        {previewIndex != null && (
           <NativeChatRailControls
             open={expanded}
-            index={railIndex}
-            total={items.length}
+            index={previewIndex}
+            total={results.length}
             onSearch={!search && target ? () => startSearch(target.id) : undefined}
           />
         )}
-        {ticks.map((item, slot) => {
-          const height = railWheelY(slot + 1, ticks.length) - railWheelY(slot, ticks.length)
+        {(hiddenOpener ? [...ticks, hiddenOpener] : ticks).map((item, slot) => {
+          const hidden = slot >= ticks.length
+          const height = hidden
+            ? undefined
+            : railWheelY(slot + 1, ticks.length) - railWheelY(slot, ticks.length)
           if (!item) {
             return <div key={`gap-${slot}`} style={{ height }} />
           }
@@ -299,7 +292,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
             <button
               key={item.id}
               type="button"
-              data-native-chat-rail-tick={item.id}
+              data-native-chat-rail-tick={hidden ? undefined : item.id}
               tabIndex={tabStop ? 0 : -1}
               aria-label={t(
                 'components.native-chat.railTickLabel',
@@ -324,13 +317,21 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
               onMouseDown={(event) => event.preventDefault()}
               onFocus={(event) => {
                 rail.onFocusItem(item.id)
-                if (event.currentTarget.matches(':focus-visible') && !openerId) {
+                if (
+                  event.currentTarget.matches(':focus-visible') &&
+                  !openerId &&
+                  item.id !== previewId
+                ) {
                   show(item, slot, null)
                 }
               }}
               onClick={() => pick(item)}
               style={{ height }}
-              className="flex w-full shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={
+                hidden
+                  ? 'sr-only'
+                  : 'flex w-full shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+              }
             >
               <span
                 aria-hidden
@@ -358,7 +359,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
           index={previewIndex}
           open={expanded}
           offset={
-            target
+            target && !search
               ? railWheelY(target.slot + 0.5, overview.length) -
                 railWheelHeight(overview.length) / 2
               : 0
@@ -370,12 +371,12 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
             search && {
               panelId,
               query: search.query,
-              total: items.length,
+              positions,
               onQuery: (query) => {
                 resetWheel()
                 setSearch({ ...search, query, selectedId: search.openerId })
               },
-              onMove: move,
+              onMove: stepTo,
               onClose: returnToRail,
               onFocusLeave: endSearch
             }

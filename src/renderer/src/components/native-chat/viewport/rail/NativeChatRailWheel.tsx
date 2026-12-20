@@ -22,6 +22,19 @@ export function NativeChatRailWheel({
   marksRef: React.RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const count = ticks.length
+  if (!count) {
+    return (
+      <div
+        aria-hidden
+        className="flex h-7 flex-col items-center justify-between py-0.5 motion-safe:animate-in motion-safe:fade-in-0"
+        onPointerDown={(event) => event.preventDefault()}
+      >
+        <span className="h-[2px] w-2 rounded-full bg-foreground/10" />
+        <span className="h-[2px] w-3 rounded-full bg-foreground/20" />
+        <span className="h-[2px] w-2 rounded-full bg-foreground/10" />
+      </div>
+    )
+  }
   return (
     <div
       aria-hidden
@@ -104,7 +117,7 @@ export function NativeChatRailControls({
             </TooltipContent>
           </Tooltip>
         )}
-        <span aria-hidden>{index}</span>
+        <span aria-hidden>{Math.max(0, index)}</span>
       </div>
       <span aria-hidden className="absolute inset-x-0 top-full pt-1">
         {total - index - 1}

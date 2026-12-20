@@ -7,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 export type RailSearch = {
   panelId: string
   query: string
-  total: number
+  positions: ReadonlyMap<string, number>
   onQuery: (value: string) => void
   onMove: (index: number) => void
   onClose: () => void
@@ -71,6 +71,7 @@ export function NativeChatRailSearch({
             }
           } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault()
+            event.stopPropagation()
             search.onMove(index + (event.key === 'ArrowDown' ? 1 : -1))
           } else if (event.key === 'Enter') {
             event.preventDefault()
@@ -84,7 +85,7 @@ export function NativeChatRailSearch({
           <span className="sr-only">
             {t('components.native-chat.railMatchCount', '{{count}} of {{total}}', {
               count,
-              total: search.total
+              total: search.positions.size
             })}
           </span>
         </span>
