@@ -186,8 +186,9 @@ const PARSE_CACHE_LIMIT = 512
 const parseCache = new Map<string, ParsedKeybinding | null>()
 
 export function parseKeybinding(binding: string): ParsedKeybinding | null {
-  if (parseCache.has(binding)) {
-    return parseCache.get(binding) ?? null
+  const cached = parseCache.get(binding)
+  if (cached !== undefined) {
+    return cached
   }
   const parsed = parseKeybindingUncached(binding)
   if (parseCache.size >= PARSE_CACHE_LIMIT) {
