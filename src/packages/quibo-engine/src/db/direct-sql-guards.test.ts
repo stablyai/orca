@@ -16,9 +16,12 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('direct SQL with a member login', ()
   beforeAll(async () => {
     temp = await createTemporaryDatabase()
     await temp.db.migrate()
-    // ast-grep-ignore: test-no-wall-clock -- leases are also judged by the database clock
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: logins need only these
-    const context = { db: temp.db, clock: { now: () => new Date() } } as EngineContext
+    const context = {
+      db: temp.db,
+      // ast-grep-ignore: test-no-wall-clock -- leases are also judged by the database clock
+      clock: { now: () => new Date() }
+    } as EngineContext
     context.events = createEventStore(context)
     context.members = createMemberService(context)
     await temp.db.query(
