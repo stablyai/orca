@@ -1,15 +1,10 @@
 import { nextGitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
-import { armTaskPageOpenWake, disarmTaskPageOpenWake } from '@/lib/work-items/task-page-open-wake'
+import { taskPageShownSource } from '@/lib/work-items/task-page-shown-source'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { findPrevLiveNonTaskStackHistoryIndex } from './workspace-navigation-history'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
-import {
-  normalizeVisibleTaskProviders,
-  restoreAvailableDefaultTaskProvider,
-  resolveVisibleTaskProvider
-} from '../../../../../shared/work-items/task-providers'
 import {
   CROSS_REPO_DISPLAY_LIMIT,
   getTaskPagePerRepoLimit,
@@ -43,6 +38,23 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     taskPageData: {},
     taskResumeState: undefined,
     taskListPosition: null,
+    taskOpenAct: { nonce: 0, source: 'github' },
+    consumedTaskOpenActNonce: 0,
+    recordTaskOpenAct: (requested) =>
+      set((state) => ({
+        taskOpenAct: {
+          nonce: state.taskOpenAct.nonce + 1,
+          source: taskPageShownSource(state, requested)
+        }
+      })),
+    consumeTaskOpenAct: () => {
+      const { taskOpenAct, consumedTaskOpenActNonce } = get()
+      if (taskOpenAct.nonce <= consumedTaskOpenActNonce) {
+        return null
+      }
+      set({ consumedTaskOpenActNonce: taskOpenAct.nonce })
+      return taskOpenAct.source
+    },
     githubTaskDrawerWorkItem: null,
     consumedGitHubOpenAct: 0,
     consumeGitHubOpenAct: (act) => {
@@ -138,23 +150,11 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
         taskPageData: data
       }))
       // Warm work-item SWR cache during first render so the page effect joins it (~300–800ms saved).
+      if (options.inPage !== true) {
+        get().recordTaskOpenAct(data.taskSource)
+      }
       const state = get()
-      const preferredVisibleTaskProviders = normalizeVisibleTaskProviders(
-        state.settings?.visibleTaskProviders
-      )
-      const visibleTaskProviders = restoreAvailableDefaultTaskProvider(
-        preferredVisibleTaskProviders,
-        {
-          gitlabInstalled: state.preflightStatus?.glab?.installed === true,
-          linearConnected: state.linearStatus?.connected === true
-        },
-        state.settings?.defaultTaskSource
-      )
-      const resolvedSource = resolveVisibleTaskProvider(
-        data.taskSource ?? state.settings?.defaultTaskSource,
-        visibleTaskProviders
-      )
-      armTaskPageOpenWake(resolvedSource)
+      const resolvedSource = taskPageShownSource(state, data.taskSource)
       const resolvedMode = state.taskResumeState?.githubMode ?? 'items'
       if (resolvedSource === 'github' && resolvedMode === 'items') {
         const eligibleRepos = getTaskEligibleRepos(state.repos)
@@ -223,7 +223,6 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     setGithubTaskDrawerWorkItem: (item) => set({ githubTaskDrawerWorkItem: item }),
     closeTaskPage: () =>
       set((state) => {
-        disarmTaskPageOpenWake()
         // Leaving Tasks must rewind its parked history entry or Back/Forward does nothing; retain index zero if alone.
         const currentEntry = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
         let nextHistoryIndex = state.worktreeNavHistoryIndex

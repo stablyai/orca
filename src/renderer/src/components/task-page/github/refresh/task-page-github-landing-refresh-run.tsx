@@ -34,7 +34,6 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
     workItemsInvalidationNonce,
     selectedRepos,
     taskSource,
-    taskResumeApplied,
     githubMode,
     appliedTaskSearch,
     setTasksLoading,
@@ -73,9 +72,11 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
     unreachableTaskSourceHostIds,
     recheckUnreachableTaskSourceHosts
   } = model
-  if (!taskResumeApplied) {
+  if (!model.taskResumeApplied) {
     return
   }
+  // Any source's first pass spends the entry, so a later flip into GitHub is no user act (E9).
+  const openedSource = useAppStore.getState().consumeTaskOpenAct()
   // Clear retry keys on early returns because no promise handler will run to release Retry.
   // An empty selection is unreachable (the multi-combobox forbids it) but still settles here.
   if (taskSource !== 'github' || githubMode !== 'items' || selectedRepos.length === 0) {
@@ -190,7 +191,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
   // A Refresh or Retry, or opening or searching a one-repo list, may start that repo's stopped WSL
   // distro; a multi-repo fan-out or a re-run from background state may not (E9).
   const userRefresh = forceRefresh && taskRefreshNonce > 0
-  const { intent, wake } = taskPageGitHubLandingWake(model, q, userRefresh)
+  const { intent, wake } = taskPageGitHubLandingWake(model, q, userRefresh, openedSource)
   if (forcedFetch) {
     hardRefreshEpochRef.current += 1
   }

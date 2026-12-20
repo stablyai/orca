@@ -210,8 +210,16 @@ export type UISliceCore = {
   newWorkspaceDraft: NewWorkspaceDraft | null
   openTaskPage: (
     data?: UISliceCore['taskPageData'],
-    options?: { recordTasksInteraction?: boolean }
+    /** inPage: a row or detail open from inside Tasks, which is no new entry into its list (E9). */
+    options?: { recordTasksInteraction?: boolean; inPage?: boolean }
   ) => void
+  /** The user's latest entry into Tasks and the source it shows; that source's first list pass may wake WSL (E9). */
+  taskOpenAct: { nonce: number; source: TaskProvider }
+  consumedTaskOpenActNonce: number
+  /** Records an entry into Tasks showing the requested source. */
+  recordTaskOpenAct: (requested: TaskProvider | undefined) => void
+  /** Spends the entry once, on whichever list pass runs first: its source if unspent, else null. */
+  consumeTaskOpenAct: () => TaskProvider | null
   closeTaskPage: () => void
   openActivityPage: () => void
   closeActivityPage: () => void

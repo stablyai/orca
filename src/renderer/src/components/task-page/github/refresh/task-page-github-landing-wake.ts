@@ -1,6 +1,6 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { takeTaskPageOpenWake } from '@/lib/work-items/task-page-open-wake'
+import type { TaskProvider } from '../../../../../../shared/work-items/task-providers'
 
 /**
  * A Refresh or Retry, or the user opening or searching a one-repo list, may start its stopped WSL distro.
@@ -13,7 +13,8 @@ export function taskPageGitHubLandingWake(
     settledLandingIntentRef: { current: string | null }
   },
   query: string,
-  userRefresh: boolean
+  userRefresh: boolean,
+  openedSource: TaskProvider | null
 ): { intent: string; wake: { wakeWslDistro?: true } } {
   const { selectedRepos } = model
   const intent = JSON.stringify([
@@ -21,7 +22,7 @@ export function taskPageGitHubLandingWake(
     selectedRepos.map((repo) => [repo.id, getRepoExecutionHostId(repo), repo.path])
   ])
   // An entry the user made opens the list; a launch restore or a source flap shows it as it stands.
-  if (model.settledLandingIntentRef.current === null && !takeTaskPageOpenWake('github')) {
+  if (model.settledLandingIntentRef.current === null && openedSource !== 'github') {
     model.settledLandingIntentRef.current = intent
   }
   const userAct = userRefresh || model.settledLandingIntentRef.current !== intent
