@@ -514,6 +514,10 @@ try {
           if (raw.type === 'sessionSearchRoots' && typeof raw.id === 'number') {
             child.send({ type: 'sessionSearchRoots', id: raw.id, roots: fixture.roots })
           } else if (searchReady && !querySent) {
+            if (!fixture.isComplete(raw.status)) {
+              settle('SIGKILL', new Error('Incomplete scanner profile import'))
+              return
+            }
             querySent = true
             child.send({
               type: 'request',
