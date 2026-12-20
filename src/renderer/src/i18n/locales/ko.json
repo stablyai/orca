@@ -1524,8 +1524,7 @@
         "automation": "자동화 삭제",
         "title": "확인",
         "running": "실행 중인 채팅 또는 터미널 닫기",
-        "chat": "채팅 삭제",
-        "forcePush": "브랜치 강제 푸시"
+        "chat": "채팅 삭제"
       },
       "pages": {
         "folder": "워크스페이스 폴더",
@@ -1570,8 +1569,7 @@
           "orcaUpdates": "Orca 업데이트",
           "aboutTitle": "정보",
           "nest": "중첩",
-          "nonOrca": "Orca 외부",
-          "force_push": "강제 푸시"
+          "nonOrca": "Orca 외부"
         }
       },
       "cli": {
@@ -27641,11 +27639,6 @@
       "failedTitle": "필수 시크릿 {{count}}개 확인 실패",
       "attentionTitle": "필수 시크릿 {{count}}개 확인 필요",
       "configure": "구성"
-    },
-    "forcePushConfirm": {
-      "title": "강제 푸시",
-      "description": "{{upstream}}에 있는 다른 사람의 커밋을 덮어쓸 수 있습니다.",
-      "descriptionRemote": "원격에 있는 다른 사람의 커밋을 덮어쓸 수 있습니다."
     }
   },
   "rendererRecovery": {

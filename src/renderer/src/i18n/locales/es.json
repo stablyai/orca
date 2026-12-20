@@ -1552,8 +1552,7 @@
         "automation": "Eliminar una automatización",
         "title": "Confirmaciones",
         "running": "Cerrar un chat o terminal en ejecución",
-        "chat": "Eliminar un chat",
-        "forcePush": "Hacer force push de una rama"
+        "chat": "Eliminar un chat"
       },
       "pages": {
         "folder": "Carpeta del espacio de trabajo",
@@ -1598,8 +1597,7 @@
           "orcaUpdates": "Actualizaciones de Orca",
           "aboutTitle": "Acerca de",
           "nest": "anidar",
-          "nonOrca": "fuera de Orca",
-          "force_push": "force push"
+          "nonOrca": "fuera de Orca"
         }
       },
       "cli": {
@@ -28988,11 +28986,6 @@
       "failedTitle": "{{count}} secreto(s) requerido(s) no se pudieron resolver",
       "attentionTitle": "{{count}} secreto(s) requerido(s) requieren atención",
       "configure": "Configurar"
-    },
-    "forcePushConfirm": {
-      "title": "Force Push",
-      "description": "Esto puede sobrescribir commits de otras personas en {{upstream}}.",
-      "descriptionRemote": "Esto puede sobrescribir commits de otras personas en el remoto."
     }
   },
   "aiVault": {

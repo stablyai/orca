@@ -407,11 +407,6 @@
       "failedTitle": "{{count}} segredo(s) obrigatório(s) falharam ao resolver",
       "attentionTitle": "{{count}} segredo(s) obrigatório(s) precisam de atenção",
       "configure": "Configurar"
-    },
-    "forcePushConfirm": {
-      "title": "Force Push",
-      "description": "Isso pode sobrescrever commits de outras pessoas em {{upstream}}.",
-      "descriptionRemote": "Isso pode sobrescrever commits de outras pessoas no remoto."
     }
   },
   "githubChecks": {
@@ -3112,8 +3107,7 @@
         "automation": "Excluir uma automação",
         "title": "Confirmações",
         "running": "Fechar um chat ou terminal em execução",
-        "chat": "Excluir um chat",
-        "forcePush": "Fazer force push de um branch"
+        "chat": "Excluir um chat"
       },
       "pages": {
         "folder": "Pasta do espaço de trabalho",
@@ -3158,8 +3152,7 @@
           "orcaUpdates": "Atualizações do Orca",
           "aboutTitle": "Sobre",
           "nest": "aninhar",
-          "nonOrca": "fora do Orca",
-          "force_push": "force push"
+          "nonOrca": "fora do Orca"
         }
       },
       "cli": {

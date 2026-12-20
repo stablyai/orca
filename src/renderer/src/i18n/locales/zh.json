@@ -1089,8 +1089,7 @@
         "automation": "删除自动化",
         "title": "操作确认",
         "running": "关闭运行中的聊天或终端",
-        "chat": "删除聊天",
-        "forcePush": "强制推送分支"
+        "chat": "删除聊天"
       },
       "pages": {
         "folder": "工作区文件夹",
@@ -1135,8 +1134,7 @@
           "orcaUpdates": "Orca 更新",
           "aboutTitle": "关于",
           "nest": "嵌套",
-          "nonOrca": "非 Orca",
-          "force_push": "强制推送"
+          "nonOrca": "非 Orca"
         }
       },
       "cli": {
@@ -27641,11 +27639,6 @@
       "failedTitle": "有 {{count}} 个必需密钥解析失败",
       "attentionTitle": "有 {{count}} 个必需密钥需要处理",
       "configure": "配置"
-    },
-    "forcePushConfirm": {
-      "title": "强制推送",
-      "description": "这可能会覆盖 {{upstream}} 上其他人的提交。",
-      "descriptionRemote": "这可能会覆盖远端上其他人的提交。"
     }
   },
   "rendererRecovery": {

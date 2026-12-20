@@ -2186,8 +2186,7 @@
           "long_lines": "uzun satırlar",
           "auto_save": "otomatik kaydetme",
           "nest": "iç içe yerleştir",
-          "nonOrca": "Orca dışı",
-          "force_push": "force push"
+          "nonOrca": "Orca dışı"
         }
       },
       "folder": {
@@ -2232,8 +2231,7 @@
         "automationHelp": "Çalıştırma geçmişi de silinir.",
         "artifact": "Bir artifact'i silme",
         "artifactHelp": "Herkese açık bağlantıya sahip olan herkes erişimini kaybeder.",
-        "chat": "Sohbet silme",
-        "forcePush": "Bir dalı force push etme"
+        "chat": "Sohbet silme"
       },
       "pages": {
         "folder": "Çalışma alanı klasörü",
@@ -27672,11 +27670,6 @@
       "failedTitle": "{{count}} gerekli gizli bilgi çözümlenemedi",
       "attentionTitle": "{{count}} gerekli gizli bilgi dikkat gerektiriyor",
       "configure": "Yapılandır"
-    },
-    "forcePushConfirm": {
-      "title": "Force Push",
-      "description": "Bu, {{upstream}} üzerindeki başkalarının commit'lerinin üzerine yazabilir.",
-      "descriptionRemote": "Bu, uzak depodaki başkalarının commit'lerinin üzerine yazabilir."
     }
   },
   "agentsSidebarIntro": {

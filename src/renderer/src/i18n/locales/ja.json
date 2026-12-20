@@ -809,8 +809,7 @@
         "automation": "オートメーションを削除するとき",
         "title": "確認",
         "running": "実行中のチャットまたはターミナルを閉じるとき",
-        "chat": "チャットの削除",
-        "forcePush": "ブランチを強制プッシュするとき"
+        "chat": "チャットの削除"
       },
       "pages": {
         "folder": "ワークスペースフォルダー",
@@ -855,8 +854,7 @@
           "orcaUpdates": "Orca のアップデート",
           "aboutTitle": "バージョン情報",
           "nest": "ネスト",
-          "nonOrca": "Orca 以外",
-          "force_push": "強制プッシュ"
+          "nonOrca": "Orca 以外"
         }
       },
       "cli": {
@@ -27641,11 +27639,6 @@
       "failedTitle": "必須のシークレット {{count}} 個を解決できませんでした",
       "attentionTitle": "必須のシークレット {{count}} 個に確認が必要です",
       "configure": "設定"
-    },
-    "forcePushConfirm": {
-      "title": "強制プッシュ",
-      "description": "{{upstream}} 上の他の人のコミットが上書きされる可能性があります。",
-      "descriptionRemote": "リモート上の他の人のコミットが上書きされる可能性があります。"
     }
   },
   "rendererRecovery": {

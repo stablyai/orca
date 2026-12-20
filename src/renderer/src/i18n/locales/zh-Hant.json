@@ -2818,8 +2818,7 @@
         "automation": "刪除自動化",
         "title": "確認提示",
         "running": "關閉執行中的聊天或終端機",
-        "chat": "刪除聊天",
-        "forcePush": "強制推送分支"
+        "chat": "刪除聊天"
       },
       "pages": {
         "folder": "工作區資料夾",
@@ -2864,8 +2863,7 @@
           "orcaUpdates": "Orca 更新",
           "aboutTitle": "關於",
           "nest": "巢狀",
-          "nonOrca": "非 Orca",
-          "force_push": "強制推送"
+          "nonOrca": "非 Orca"
         }
       },
       "cli": {
@@ -27659,11 +27657,6 @@
       "failedTitle": "有 {{count}} 個必要機密無法解析",
       "attentionTitle": "有 {{count}} 個必要機密需要注意",
       "configure": "設定"
-    },
-    "forcePushConfirm": {
-      "title": "強制推送",
-      "description": "這可能會覆寫 {{upstream}} 上其他人的提交。",
-      "descriptionRemote": "這可能會覆寫遠端上其他人的提交。"
     }
   },
   "agentsSidebarIntro": {

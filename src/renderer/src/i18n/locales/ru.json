@@ -2527,8 +2527,7 @@
         "automation": "Удаление автоматизации",
         "title": "Подтверждения",
         "running": "Закрытие работающего чата или терминала",
-        "chat": "Удаление чата",
-        "forcePush": "Force push ветки"
+        "chat": "Удаление чата"
       },
       "pages": {
         "folder": "Папка рабочих пространств",
@@ -2573,8 +2572,7 @@
           "orcaUpdates": "Обновления Orca",
           "aboutTitle": "О приложении",
           "nest": "вложить",
-          "nonOrca": "вне Orca",
-          "force_push": "force push"
+          "nonOrca": "вне Orca"
         }
       },
       "cli": {
@@ -28706,11 +28704,6 @@
       "failedTitle": "Не удалось получить обязательные секреты ({{count}})",
       "attentionTitle": "Обязательных секретов, требующих внимания: {{count}}",
       "configure": "Настроить"
-    },
-    "forcePushConfirm": {
-      "title": "Force Push",
-      "description": "Это может перезаписать чужие коммиты в {{upstream}}.",
-      "descriptionRemote": "Это может перезаписать чужие коммиты в удалённом репозитории."
     }
   },
   "agentsSidebarIntro": {
