@@ -57,9 +57,9 @@ export function AgentLaunchSetupSubmenu({
     }
     const measure = () => {
       const rect = anchor.getBoundingClientRect()
-      const space = Math.max(rect.left - 8, document.documentElement.clientWidth - rect.right - 8)
-      const width =
-        content.current?.offsetWidth || Math.min(448, document.documentElement.clientWidth - 16)
+      const viewport = document.documentElement.clientWidth
+      const space = Math.max(rect.left - 8, viewport - rect.right - 8)
+      const width = Math.min(448, viewport - 16)
       setSideOffset(Math.min(4, space - width))
     }
     const stop = autoUpdate(anchor, null, measure, { animationFrame: false })
