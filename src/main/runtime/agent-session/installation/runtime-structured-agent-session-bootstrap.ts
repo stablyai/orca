@@ -83,6 +83,9 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   prepareSelectedCodexHomeForChat: NonNullable<
     StructuredHostDeps['prepareSelectedCodexHomeForChat']
   >
+  prepareSelectedClaudeEnvForChat: NonNullable<
+    StructuredHostDeps['prepareSelectedClaudeEnvForChat']
+  >
   codexSystemDefaultHomeSelected: NonNullable<StructuredHostDeps['codexSystemDefaultHomeSelected']>
   onStructuredRequestFailureForErrorMail: NonNullable<StructuredHostDeps['onRequestFailure']>
   onStructuredIdleProviderDeathForMail: NonNullable<StructuredHostDeps['onIdleProviderDeath']>
@@ -190,6 +193,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       prepareLaunchAccountHome: (record, launchDirectory) =>
         context.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
       prepareSelectedCodexHomeForChat: () => context.prepareSelectedCodexHomeForChat(),
+      prepareSelectedClaudeEnvForChat: () => context.prepareSelectedClaudeEnvForChat(),
       codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
       onIdleProviderDeath: (death) => context.onStructuredIdleProviderDeathForMail(death),

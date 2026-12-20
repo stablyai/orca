@@ -29,6 +29,9 @@ import { loadWorktreePsHelpers, worktreePsView } from './worktree-ps-viewer'
 import { structuredHostBotChatSweeps } from './structured-host-bot-chat-sweeps'
 
 export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEvents {
+  /** The host's selected managed Claude account env for a non-Claude chat; null leaves Claude env untouched. */
+  abstract prepareSelectedClaudeEnvForChat(): Promise<Readonly<Record<string, string>> | null>
+
   protected readonly workerAutoReleaseActivity = new WorkerAutoReleaseActivity(
     () => this._orchestrationDb
   )
@@ -289,6 +292,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         prepareStructuredAgentLaunchAccountHome: (record, launchDirectory) =>
           this.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
         prepareSelectedCodexHomeForChat: () => this.prepareSelectedCodexHomeForChat(),
+        prepareSelectedClaudeEnvForChat: () => this.prepareSelectedClaudeEnvForChat(),
         codexSystemDefaultHomeSelected: () => this.codexSystemDefaultHomeSelected(),
         onStructuredRequestFailureForErrorMail: (failure) =>
           this.onStructuredRequestFailureForErrorMail(failure),
