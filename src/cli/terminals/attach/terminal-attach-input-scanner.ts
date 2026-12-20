@@ -21,6 +21,8 @@ const MAX_HELD = 512
 const LONGEST_TYPED_ESCAPE = 2
 // A reply split right after its CSI looks like Alt-[, which therefore waits for the next read too.
 const CSI = '\u001b['
+// Replies carry parameters, so a held CSI completed without one was typed: Alt-[ then a key.
+const CSI_PARAMETER_RE = /[0-?]/
 /** How long an unfinished sequence waits for the next read; a lone Escape goes out after this, as with tmux's escape-time. */
 export const HELD_INPUT_FLUSH_MS = 10
 
@@ -42,6 +44,7 @@ export class AttachInputScanner {
   /** `final` sends a held lone Escape or Alt key as typed keys; longer fragments keep waiting for their rest. */
   scan(input: string, final = false): AttachInputScan {
     const text = this.held + input
+    const typedCsi = this.held === CSI && input !== '' && !CSI_PARAMETER_RE.test(input[0])
     this.held = ''
     const parts: AttachInputPart[] = []
     const emit = (kind: AttachInputPart['kind'], chunk: string): void => {
@@ -72,7 +75,8 @@ export class AttachInputScanner {
       if (this.armed && KITTY_Q_RE.test(text)) {
         return { parts, detach: true }
       }
-      const token = this.tokenAt(text, index, final)
+      const token: Token | null =
+        typedCsi && index === 0 ? { kind: 'key', text: ESC } : this.tokenAt(text, index, final)
       if (!token) {
         this.held = text.slice(index)
         break
