@@ -144,7 +144,9 @@ export function ProviderSettings({
         setTarget(open ? 'dialog' : null)
       }}
     >
-      {(claudeLocal || agy) && <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />}
+      {(claudeLocal || agy) && (
+        <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />
+      )}
       {claude && <span hidden id="accounts-claude-polling" ref={polling} />}
       <Tooltip>
         <TooltipTrigger asChild>
