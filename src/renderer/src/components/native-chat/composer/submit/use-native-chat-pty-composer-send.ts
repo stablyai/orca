@@ -220,7 +220,9 @@ export function useNativeChatPtyComposerSend(args: {
         launchDraft !== null &&
         launchDraft !== undefined &&
         launchDraft.adopted === true &&
-        (sentFromDraft === launchDraft.text || sentFromDraft.endsWith(`\n${launchDraft.text}`))
+        (sentFromDraft === launchDraft.text ||
+          sentFromDraft.startsWith(`${launchDraft.text}\n`) ||
+          sentFromDraft.endsWith(`\n${launchDraft.text}`))
       if (
         launchDraft &&
         launchDraftPlan.kind === 'replace-draft' &&

@@ -592,6 +592,35 @@ describe('replying to a message from a terminal chat', () => {
     useAppStore.getState().clearNativeChatLaunchDraft('tab-1')
   })
 
+  it('a split pane retires its adopted seed once text appended after it is submitted', async () => {
+    useAppStore.getState().seedNativeChatLaunchDraft(launchDraft)
+    runtimeSend.sendNativeChatMessage.mockReturnValueOnce({
+      outcome: Promise.resolve<'submitted'>('submitted')
+    })
+    const send = ptySend(
+      'seeded launch text\nmore text',
+      'chat',
+      [],
+      'seeded launch text',
+      undefined,
+      {
+        agent: 'copilot',
+        launchDraft,
+        ownsTabWideLaunchDraft: false
+      }
+    )
+    act(() => {
+      send()
+    })
+    await act(async () => {})
+    expect(runtimeSend.sendNativeChatMessage).toHaveBeenLastCalledWith(
+      'pty-1',
+      'seeded launch text\nmore text',
+      expect.anything()
+    )
+    expect(storedLaunchDraft()).toBeUndefined()
+  })
+
   it('the owning pane retires the launch draft it used only after submitted delivery', async () => {
     useAppStore.getState().seedNativeChatLaunchDraft(launchDraft)
     let settle: (outcome: 'not-submitted' | 'submitted') => void = () => {}
