@@ -215,7 +215,9 @@ async function gitPullWithArgs(
         }
       }
       if (status.hasPatchIdCollision) {
-        effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs]
+        // The twin merge overrides pull.rebase; keep honoring pull.ff=only.
+        const ffOnly = status.pullFastForwardOnly ? ['--ff-only'] : []
+        effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...ffOnly, ...pullArgs]
       }
     }
     const pullTarget = target ?? (upstream && !upstream.isConfiguredUpstream ? upstream : null)

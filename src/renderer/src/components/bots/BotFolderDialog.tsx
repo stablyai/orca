@@ -1,5 +1,5 @@
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { BotFolderMembers } from './BotFolderMembers'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,10 +11,13 @@ import {
   DialogDescription,
   DialogFooter
 } from '@/components/ui/dialog'
+import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotFolderIconPicker } from './BotFolderIconPicker'
-import { FolderGlyph, type FolderAction } from './BotFolderMenu'
+import { BotFolderIconPopover } from './BotFolderIconPopover'
+import { BARE_HEADING_CLASS } from './new-bot-bare-fields'
+import { FolderGlyph, folderTint, type FolderAction } from './BotFolderMenu'
 import {
   deleteBotFolder,
   folderNameKey,
@@ -40,6 +43,7 @@ export function BotFolderDialog({
 }) {
   const t = useTranslate()
   const folder = action.kind === 'new' ? null : action.folder
+  const nameRef = useRef<HTMLInputElement>(null)
   const [name, setName] = useState(folder?.name ?? '')
   const [appearance, setAppearance] = useState<Pick<BotFolder, 'icon' | 'color'>>({
     icon: folder?.icon ?? 'Layers',
@@ -52,8 +56,8 @@ export function BotFolderDialog({
   const adding = action.kind === 'add'
   const deleting = action.kind === 'delete'
   const creating = action.kind === 'new'
-  const styling = creating || action.kind === 'icon'
   const fillsTile = typeof appearance.icon !== 'string' && appearance.icon.type !== 'emoji'
+  const tint = typeof appearance.icon === 'string' ? folderTint(appearance.color) : undefined
   const naming = creating || action.kind === 'rename'
   const nameKey = folderNameKey(name)
   const duplicate = (value: FolderLayout) =>
@@ -67,7 +71,7 @@ export function BotFolderDialog({
     const parents = new Map(layout.folders.flatMap((f) => f.keys.map((key) => [key, f] as const)))
     return entries.flatMap((entry) => {
       const parent = parents.get(entry.id)
-      return parent?.id === folder?.id ? [] : [{ entry, parent: parent?.name }]
+      return parent?.id === folder?.id ? [] : [{ entry, parent }]
     })
   }, [adding, layout.folders, entries, folder?.id])
   const selected = useMemo(() => new Set(keys), [keys])
@@ -87,13 +91,19 @@ export function BotFolderDialog({
     }
     setSaving(true)
     const id = folder?.id ?? createNonSecureContextUuid()
+    const entryIds = entries.map((entry) => entry.id)
     const saved = await saveFolders((value) => {
       if (naming && duplicate(value)) {
         return value
       }
       if (creating) {
         const next: BotFolder = { id, name: name.trim(), ...appearance, folded: false, keys: [] }
-        return moveToFolder({ ...value, folders: [next, ...value.folders] }, chosen, { folder: id })
+        return moveToFolder(
+          { ...value, folders: [next, ...value.folders] },
+          chosen,
+          { folder: id },
+          entryIds
+        )
       }
       const current = value.folders.find((f) => f.id === id)
       if (!current || !folder || current.name !== folder.name) {
@@ -125,7 +135,7 @@ export function BotFolderDialog({
                 : { ...f, name: name.trim() }
         )
       }
-      return adding ? moveToFolder(updated, chosen, { folder: id }) : updated
+      return adding ? moveToFolder(updated, chosen, { folder: id }, entryIds) : updated
     }, creating)
     setSaving(false)
     if (saved) {
@@ -143,10 +153,16 @@ export function BotFolderDialog({
         }
       }}
     >
-      <DialogContent size="compact" scrollable>
+      <DialogContent size="confirm" scrollable busy={saving}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className={action.kind === 'icon' ? 'sr-only' : 'break-words'}>
+          <DialogDescription
+            className={
+              adding || action.kind === 'icon' || action.kind === 'rename'
+                ? 'sr-only'
+                : 'break-words'
+            }
+          >
             {action.kind === 'icon'
               ? name
               : deleting
@@ -165,34 +181,63 @@ export function BotFolderDialog({
                       })
                     : t(
                         'bots.folders.explain',
-                        'Folders only organize your sidebar on this device.'
+                        'Keep related bots and group chats together in your sidebar.'
                       )}
           </DialogDescription>
         </DialogHeader>
         <form
-          className="grid min-w-0 grid-cols-1 gap-3"
+          className="grid min-w-0 grid-cols-1 gap-3 pt-1"
           onSubmit={(event) => {
             event.preventDefault()
             void submit()
           }}
         >
-          <div className="flex min-w-0 items-center gap-2 empty:hidden">
-            {styling && (
+          <div className="flex min-w-0 items-center gap-2.5 empty:hidden">
+            {creating && (
+              <BotFolderIconPopover
+                nameRef={nameRef}
+                name={name}
+                appearance={appearance}
+                onChange={setAppearance}
+                loading={loading}
+                onLoading={setLoading}
+              />
+            )}
+            {(action.kind === 'icon' || adding) && (
               <span
                 className={cn(
-                  'flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md',
-                  !fillsTile && 'border border-border bg-muted/50'
+                  'flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg',
+                  !fillsTile && 'bg-foreground/[0.06]'
                 )}
+                style={tint}
               >
                 <FolderGlyph
                   folder={appearance}
-                  className={fillsTile ? 'size-9' : 'size-5 text-xl'}
+                  className={fillsTile ? 'size-10' : 'size-5 text-2xl'}
                 />
               </span>
             )}
-            {naming && (
+            {creating && (
+              <ImeInput
+                ref={nameRef}
+                autoFocus
+                dir="auto"
+                value={name}
+                aria-label={t('bots.folders.name', 'Folder name')}
+                placeholder={t('bots.folders.name', 'Folder name')}
+                maxLength={55}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => setName(e.target.value)}
+                aria-invalid={invalid}
+                className={cn(BARE_HEADING_CLASS, 'ml-1.5')}
+              />
+            )}
+            {action.kind === 'rename' && (
               <Input
                 autoFocus
+                className="h-10"
+                focusFeedback="border"
                 value={name}
                 aria-label={t('bots.folders.name', 'Folder name')}
                 placeholder={t('bots.folders.name', 'Folder name')}
@@ -203,6 +248,17 @@ export function BotFolderDialog({
               />
             )}
             {action.kind === 'icon' && <span className="truncate text-sm font-medium">{name}</span>}
+            {adding && (
+              // The description already announces the destination.
+              <span aria-hidden className="flex min-w-0 flex-col">
+                <span className="text-xs text-muted-foreground">
+                  {t('bots.folders.destination', 'Move into')}
+                </span>
+                <span className="truncate text-base leading-snug font-semibold" title={name}>
+                  {name}
+                </span>
+              </span>
+            )}
           </div>
           {invalid && (
             <p role="alert" className="text-xs text-destructive">
@@ -217,7 +273,7 @@ export function BotFolderDialog({
               )}
             </p>
           )}
-          {styling && (
+          {action.kind === 'icon' && (
             <BotFolderIconPicker
               name={name}
               appearance={appearance}
@@ -251,7 +307,9 @@ export function BotFolderDialog({
               {deleting
                 ? title
                 : adding
-                  ? t('bots.folders.moveSelected', 'Move ({{count}})', { count: chosen.length })
+                  ? chosen.length
+                    ? t('bots.folders.moveSelected', 'Move ({{count}})', { count: chosen.length })
+                    : t('bots.folders.moveEmpty', 'Move')
                   : creating
                     ? t('bots.folders.create', 'Create folder')
                     : t('common.save', 'Save')}
