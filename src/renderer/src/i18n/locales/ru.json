@@ -36849,6 +36849,7 @@
     }
   },
   "agentPicker": {
+    "reorderAgent": "Изменить положение {{agent}}",
     "refreshModels": "Обновить модели",
     "catalogUnsupportedLaunch": "Модели {{agent}} недоступны на этом сервере. Текущий выбор по-прежнему применяется.",
     "catalogLoadFailed": "Не удалось загрузить модели {{agent}}.",

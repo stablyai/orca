@@ -30365,6 +30365,7 @@
     }
   },
   "agentPicker": {
+    "reorderAgent": "{{agent}} の順序を変更",
     "refreshModels": "モデルを更新",
     "catalogUnsupportedLaunch": "このホストでは{{agent}}のモデルを利用できません。現在の選択はそのまま適用されます。",
     "catalogEmpty": "{{agent}}に利用可能なモデルはありません。",

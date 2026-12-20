@@ -30679,6 +30679,7 @@
     "waitForImageUploads": "Aguarde o envio das imagens terminar e tente Criar PR novamente."
   },
   "agentPicker": {
+    "reorderAgent": "Reordenar {{agent}}",
     "refreshModels": "Atualizar modelos",
     "catalogUnsupportedLaunch": "Os modelos de {{agent}} não estão disponíveis neste host. Suas escolhas atuais continuam valendo.",
     "catalogEmpty": "{{agent}} não tem modelos disponíveis.",

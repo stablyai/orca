@@ -30949,6 +30949,7 @@
     }
   },
   "agentPicker": {
+    "reorderAgent": "Reordenar {{agent}}",
     "refreshModels": "Actualizar modelos",
     "catalogUnsupportedLaunch": "Los modelos de {{agent}} no están disponibles en este equipo. Tus opciones actuales se siguen aplicando.",
     "catalogEmpty": "{{agent}} no tiene modelos disponibles.",
