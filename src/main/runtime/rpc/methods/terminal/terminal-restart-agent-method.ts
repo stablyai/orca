@@ -84,12 +84,13 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
         // A serve host has no window: it restarts the pane itself.
       }
       if (windowId !== null) {
+        const expectedPtyId = runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId
         const reply = await getRuntimeDesktopSurface().requestRenderer<PaneAgentRestartReply>(
           windowId,
           {
             channel: 'terminal:requestPaneAgentRestart',
             replyChannel: 'terminal:paneAgentRestartReply',
-            payload: { paneKey, ...request },
+            payload: { paneKey, ...request, ...(expectedPtyId ? { expectedPtyId } : {}) },
             timeoutMs: PANE_AGENT_RESTART_TIMEOUT_MS,
             timeoutMessage: 'Agent restart timed out'
           }

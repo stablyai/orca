@@ -46,6 +46,7 @@ type PaneAgentRestartExecutor = {
   /** Restarts one of a tab's panes in place; false when that pane is not mounted here. */
   run: (leafId: string, startup: PaneAgentRestartStartup) => boolean
   hostTerminal: (leafId: string) => PaneHostTerminal | null
+  ptyId: (leafId: string) => string | null
 }
 
 const executors = new Map<string, PaneAgentRestartExecutor>()
@@ -225,6 +226,11 @@ export async function restartPaneAgent(
     : undefined
   if (!pane || !executor || !tabEntry?.tab) {
     return refuse('pane_unavailable')
+  }
+  // The pane's terminal was replaced after the host resolved it: restarting would stop the newer one.
+  const ptyId = request.expectedPtyId ? executor.ptyId(pane.leafId) : null
+  if (ptyId && ptyId !== request.expectedPtyId) {
+    return refuse('failed')
   }
   // Phones see no exit code, so a suspended agent's resume is refused here, where the pane is known.
   if (

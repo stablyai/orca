@@ -130,6 +130,10 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
           return remote?.environmentId
             ? { environmentId: remote.environmentId, handle: remote.handle }
             : null
+        },
+        ptyId: (leafId) => {
+          const pane = findPane(leafId)
+          return (pane ? paneTransportsRef.current.get(pane.id)?.getPtyId() : null) ?? null
         }
       }),
     [findPane, handleRestartPane, paneTransportsRef, tabId]

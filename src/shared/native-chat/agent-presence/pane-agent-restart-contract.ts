@@ -18,6 +18,8 @@ export type PaneAgentRestartRefusal =
 
 export type PaneAgentRestartRequest = {
   paneKey: string
+  /** The terminal the host resolved for this pane; a window whose pane now runs another one refuses. */
+  expectedPtyId?: string
   mode: PaneAgentRestartMode
   /** The agent the chat showed; used when the pane's own status no longer names one. */
   agent: string
