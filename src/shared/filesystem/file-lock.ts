@@ -110,13 +110,10 @@ async function tryAcquireDirectory(
 
   let info
   try {
-    if (guard) {
-      if (!(await guard.stale(staleMs))) {
-        return false
-      }
-    } else {
-      info = await stat(lockPath)
+    if (guard && !(await guard.stale(staleMs))) {
+      return false
     }
+    info = guard ? undefined : await stat(lockPath)
   } catch (error) {
     if (getErrorCode(error) === 'ENOENT') {
       // Released concurrently; try acquiring once more immediately.
@@ -274,7 +271,7 @@ export async function lock(
     released = true
     stopRefresh()
     if (compromised) {
-      return guard?.close()
+      return guard?.release().catch(() => {})
     }
     if (guard) {
       return guard.release()

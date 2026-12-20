@@ -1,3 +1,4 @@
+import * as fs from 'node:fs/promises'
 import * as credentials from './antigravity-profile-credential'
 import { lock } from '../../../shared/filesystem/file-lock'
 import * as paths from './antigravity-profile-paths'
@@ -444,7 +445,51 @@ it('excludes competing private locks and recovers a dead owner', async () => {
   }
   await writeFile(`${file}.lock`, JSON.stringify({ pid: 2147483647, createdAt: 1, token: 'old' }))
   await utimes(`${file}.lock`, 1, 1)
-  await (
-    await acquire()
-  )()
+  const paused = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  const unlink = fs.unlink
+  vi.spyOn(fs, 'unlink').mockImplementationOnce(async (path) => {
+    paused.resolve()
+    await resume.promise
+    return unlink(path)
+  })
+  const winner = acquire()
+  await paused.promise
+  try {
+    await expect(acquire()).rejects.toMatchObject({ code: 'ELOCKED' })
+  } finally {
+    resume.resolve()
+  }
+  const finish = await winner
+  await expect(acquire()).rejects.toMatchObject({ code: 'ELOCKED' })
+  await finish()
 })
+
+it.each([false, true])(
+  'retires only its own lock after heartbeat EIO (replaced %s)',
+  async (replace) => {
+    const file = join(data, 'private.lock')
+    const sample = await fs.open(file, 'w')
+    const prototype: typeof sample = Object.getPrototypeOf(sample)
+    await sample.close()
+    await fs.unlink(file)
+    vi.spyOn(prototype, 'utimes').mockRejectedValueOnce(
+      Object.assign(new Error('heartbeat failed'), { code: 'EIO' })
+    )
+    const lost = Promise.withResolvers<Error>()
+    const options = { checkParent: async () => {}, lockfilePath: file, update: 1000 }
+    const release = await lock(file, { ...options, onCompromised: lost.resolve })
+    await expect(lost.promise).resolves.toMatchObject({ code: 'ECOMPROMISED' })
+    if (replace) {
+      await rename(file, `${file}.old`)
+      await writeFile(file, 'replacement')
+    }
+    await release()
+    if (replace) {
+      expect(await readFile(file, 'utf8')).toBe('replacement')
+    } else {
+      const again = await lock(file, options)
+      await again()
+    }
+  }
+)
