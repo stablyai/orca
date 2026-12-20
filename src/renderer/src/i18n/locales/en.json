@@ -27529,6 +27529,8 @@
       },
       "enableSourceControlAi": "Enable Source Control AI in Settings -> Git.",
       "chooseBaseBranch": "Choose a base branch before generating.",
+      "savedDraftRepo": "Saved the earlier draft for this repository.",
+      "savedDraftGlobal": "Saved the earlier draft as the global default.",
       "savedCommitRecipeRepo": "Saved commit-message recipe for this repository.",
       "savedCommitRecipeGlobal": "Saved commit-message recipe as a global default.",
       "savedReviewRecipeRepo": "Saved hosted-review recipe for this repository.",

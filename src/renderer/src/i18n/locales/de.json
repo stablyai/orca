@@ -27544,6 +27544,8 @@
       },
       "enableSourceControlAi": "KI für die Quellcodeverwaltung unter Einstellungen -> Git aktivieren.",
       "chooseBaseBranch": "Vor dem Generieren einen Basis-Branch auswählen.",
+      "savedDraftRepo": "Der frühere Entwurf wurde für dieses Repository gespeichert.",
+      "savedDraftGlobal": "Der frühere Entwurf wurde als globaler Standard gespeichert.",
       "savedCommitRecipeRepo": "Rezept für Commit-Nachrichten für dieses Repository gespeichert.",
       "savedCommitRecipeGlobal": "Rezept für Commit-Nachrichten als globalen Standard gespeichert.",
       "savedReviewRecipeRepo": "Rezept für gehostete Reviews für dieses Repository gespeichert.",

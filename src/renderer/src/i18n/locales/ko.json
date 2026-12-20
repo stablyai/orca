@@ -27516,6 +27516,8 @@
       },
       "enableSourceControlAi": "설정 -> Git에서 소스 제어 AI를 활성화하세요.",
       "chooseBaseBranch": "생성하기 전에 기준 브랜치를 선택하세요.",
+      "savedDraftRepo": "이전 초안을 이 저장소에 저장했습니다.",
+      "savedDraftGlobal": "이전 초안을 전역 기본값으로 저장했습니다.",
       "savedCommitRecipeRepo": "이 저장소의 커밋 메시지 레시피를 저장했습니다.",
       "savedCommitRecipeGlobal": "커밋 메시지 레시피를 전역 기본값으로 저장했습니다.",
       "savedReviewRecipeRepo": "이 저장소의 호스팅 리뷰 레시피를 저장했습니다.",

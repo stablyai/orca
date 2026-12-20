@@ -288,6 +288,8 @@
       },
       "enableSourceControlAi": "Ative a IA de Controle de Versão em Configurações -> Git.",
       "chooseBaseBranch": "Escolha uma branch base antes de gerar.",
+      "savedDraftRepo": "O rascunho anterior foi salvo para este repositório.",
+      "savedDraftGlobal": "O rascunho anterior foi salvo como padrão global.",
       "savedCommitRecipeRepo": "Receita de mensagem de commit salva para este repositório.",
       "savedCommitRecipeGlobal": "Receita de mensagem de commit salva como padrão global.",
       "savedReviewRecipeRepo": "Receita de revisão hospedada salva para este repositório.",

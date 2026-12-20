@@ -27547,6 +27547,8 @@
       },
       "enableSourceControlAi": "Ayarlar -> Git bölümünde Kaynak Kontrolü AI özelliğini etkinleştirin.",
       "chooseBaseBranch": "Oluşturmadan önce bir temel branch seçin.",
+      "savedDraftRepo": "Önceki taslak bu depo için kaydedildi.",
+      "savedDraftGlobal": "Önceki taslak genel varsayılan olarak kaydedildi.",
       "savedCommitRecipeRepo": "Commit mesajı tarifi bu repository için kaydedildi.",
       "savedCommitRecipeGlobal": "Commit mesajı tarifi genel varsayılan olarak kaydedildi.",
       "savedReviewRecipeRepo": "Barındırılan inceleme tarifi bu repository için kaydedildi.",

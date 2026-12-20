@@ -193,9 +193,19 @@ export function SourceControlTextGenerationDialogForm({
       async () => {
         try {
           await onSaveDefaults(saveTarget.target, params)
-          if (revision.current === savingRevision) {
-            saved.confirm(saveTarget.successMessage)
-          }
+          saved.confirm(
+            revision.current === savingRevision
+              ? saveTarget.successMessage
+              : saveTarget.target.type === 'repo'
+                ? t(
+                    'sourceControl.textGeneration.savedDraftRepo',
+                    'Saved the earlier draft for this repository.'
+                  )
+                : t(
+                    'sourceControl.textGeneration.savedDraftGlobal',
+                    'Saved the earlier draft as the global default.'
+                  )
+          )
         } catch (error) {
           console.error('Failed to save Source Control AI defaults', error)
           setGenerationError(

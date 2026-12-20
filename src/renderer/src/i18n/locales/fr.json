@@ -28038,6 +28038,8 @@
       },
       "enableSourceControlAi": "Activez l’IA du contrôle de code source dans Paramètres -> Git.",
       "chooseBaseBranch": "Choisissez une branche de base avant de générer.",
+      "savedDraftRepo": "Le brouillon précédent a été enregistré pour ce dépôt.",
+      "savedDraftGlobal": "Le brouillon précédent a été enregistré comme valeur par défaut globale.",
       "savedCommitRecipeRepo": "Recette de message de commit enregistrée pour ce dépôt.",
       "savedCommitRecipeGlobal": "Recette de message de commit enregistrée comme valeur par défaut globale.",
       "savedReviewRecipeRepo": "Recette de revue hébergée enregistrée pour ce dépôt.",

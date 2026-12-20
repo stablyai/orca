@@ -28861,6 +28861,8 @@
       },
       "enableSourceControlAi": "Activa Source Control AI en Ajustes -> Git.",
       "chooseBaseBranch": "Elige una rama base antes de generar.",
+      "savedDraftRepo": "Se guardó el borrador anterior para este repositorio.",
+      "savedDraftGlobal": "Se guardó el borrador anterior como valor predeterminado global.",
       "savedCommitRecipeRepo": "Receta de mensajes de commit guardada para este repositorio.",
       "savedCommitRecipeGlobal": "Receta de mensajes de commit guardada como valor predeterminado global.",
       "savedReviewRecipeRepo": "Receta de revisión alojada guardada para este repositorio.",

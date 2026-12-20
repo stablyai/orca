@@ -27516,6 +27516,8 @@
       },
       "enableSourceControlAi": "設定 -> Git でソース管理 AI を有効にしてください。",
       "chooseBaseBranch": "生成する前にベースブランチを選択してください。",
+      "savedDraftRepo": "変更前の下書きをこのリポジトリ用に保存しました。",
+      "savedDraftGlobal": "変更前の下書きをグローバルの既定値として保存しました。",
       "savedCommitRecipeRepo": "このリポジトリのコミットメッセージレシピを保存しました。",
       "savedCommitRecipeGlobal": "コミットメッセージレシピをグローバルの既定値として保存しました。",
       "savedReviewRecipeRepo": "このリポジトリのホスト型レビューレシピを保存しました。",

@@ -13,7 +13,8 @@ export function useInlineSuccess() {
   const confirm = useCallback(
     (message: string) => {
       const region = statusRef.current
-      if (region?.isConnected && !region.closest('[inert], [hidden], [aria-hidden="true"]')) {
+      // A select temporarily sets aria-hidden on its still-visible dialog.
+      if (region?.isConnected && !region.closest('[inert], [hidden]')) {
         announce(message)
       } else {
         toast.success(message)

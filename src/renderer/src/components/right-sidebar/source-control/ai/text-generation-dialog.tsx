@@ -16,6 +16,7 @@ import type { SourceControlTextActionId } from '../../../../../../shared/source-
 import type { SourceControlRenderSettings } from '../listing/use-worktree-context'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+import { sourceControlTextGenerationDefaultsMatchTarget } from './text-generation-defaults'
 import {
   SourceControlTextGenerationDialogForm,
   type SourceControlTextGenerationSaveTarget
@@ -158,27 +159,39 @@ export function SourceControlTextGenerationDialog({
       discoveryHostKey,
       repo?.id,
       params?.agentId,
-      params?.commandInputTemplate,
+      params?.commandInputTemplate?.trim(),
       params?.agentArgs?.trim() ?? '',
       params?.customAgentCommand ?? ''
     ])
   const version = open ? recipeVersion(baseParams) : 'closed'
-  const [form, setForm] = React.useState({ version, key: 0, submitted: '' })
+  const [form, setForm] = React.useState({ version, key: 0 })
+  const [submitted, setSubmitted] = React.useState<{
+    target: SourceControlAiWriteTarget
+    params: ResolvedSourceControlAiGenerationParams
+  } | null>(null)
   // Only our own save should preserve the draft and confirmation across a recipe refresh.
   if (form.version !== version) {
-    setForm({ version, key: form.submitted === version ? form.key : form.key + 1, submitted: '' })
+    const ownSave = submitted && recipeVersion(submitted.params) === version
+    setForm({ version, key: ownSave ? form.key : form.key + 1 })
+    setSubmitted(null)
+  } else if (
+    submitted &&
+    sourceControlTextGenerationDefaultsMatchTarget({ ...submitted, actionId, settings, repo })
+  ) {
+    // A repository override can mask a successful global save.
+    setSubmitted(null)
   }
 
   const saveDefaults: SourceControlTextGenerationBaseDialogProps['onSaveDefaults'] = async (
     target,
     params
   ) => {
-    const saving = { ...form, submitted: recipeVersion(params) }
-    setForm(saving)
+    const saving = { target, params }
+    setSubmitted(saving)
     try {
       await onSaveDefaults(target, params)
     } catch (error) {
-      setForm((current) => (current === saving ? form : current))
+      setSubmitted((current) => (current === saving ? null : current))
       throw error
     }
   }
