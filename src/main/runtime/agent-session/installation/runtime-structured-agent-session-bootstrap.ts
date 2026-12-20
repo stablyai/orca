@@ -14,6 +14,7 @@ import { maybeAutoRenameWorkspaceOnFirstStructuredTurn } from '../../../agent-ho
 import { firstWorkRenameDeps } from '../../../agent-hooks/first-work/first-work-rename-runtime'
 import { createStructuredChatNamingHandler } from '../../../native-chat/structured-chat-naming'
 import { structuredChatNamingDeps } from '../naming/structured-chat-naming-runtime'
+import { createStructuredPromptSuggestionFallback } from '../prompt-suggestion/prompt-suggestion-fallback-runtime'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import {
@@ -123,14 +124,28 @@ export async function ensureRuntimeStructuredAgentSessionHost(
   await installStructuredAgentSessionHost(() => {
     installs = true
     const logger = createStructuredAgentSessionLogger()
+    const resolveWorkspace = async (workspaceId: string) => {
+      const target = await context.resolveRuntimeFileTarget(`id:${workspaceId}`)
+      return { path: target.worktree.path, executionHostId: target.executionHostId }
+    }
+    const hostDeps = context.botStructuredSessionHostDeps(
+      () => context.requireStore(),
+      botStructuredSessionWiring
+    )
+    const promptSuggestionFallback = createStructuredPromptSuggestionFallback(
+      () => context.requireStore().getSettings(),
+      {
+        resolveWorkspace,
+        getAgentEnvResolvers: () => context.getCommitMessageAgentEnvironmentResolvers(),
+        isBotHome: hostDeps.isBotHome
+      },
+      logger
+    )
     const nameChat = createStructuredChatNamingHandler(
       structuredChatNamingDeps(
         () => context.requireStore(),
         {
-          resolveWorkspace: async (workspaceId) => {
-            const target = await context.resolveRuntimeFileTarget(`id:${workspaceId}`)
-            return { path: target.worktree.path, executionHostId: target.executionHostId }
-          },
+          resolveWorkspace,
           getAgentEnvResolvers: () => context.getCommitMessageAgentEnvironmentResolvers(),
           resolveNamingEnvironment: (agent) =>
             resolveHostStructuredAgentLaunchEnvironment(
@@ -154,10 +169,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       claimKeyId: context.claimKeyId,
       logger,
       ...context.structuredAgentCatalogDependencies(),
-      ...context.botStructuredSessionHostDeps(
-        () => context.requireStore(),
-        botStructuredSessionWiring
-      ),
+      ...hostDeps,
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       isWorkspaceGone: (workspaceId, hostId) =>
@@ -204,12 +216,17 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         context.onStructuredSessionStatusForMail(summary)
         context.observeWorkerAutoReleaseChat(summary)
         nameChat(summary, options)
+        if (!options.replay) {
+          void promptSuggestionFallback.observeStatus(summary)
+        }
         void maybeAutoRenameWorkspaceOnFirstStructuredTurn(
           summary,
           options,
           firstWorkRenameDeps(context.requireStore(), context.firstWorkRenameRuntime)
         )
       },
+      onPromptSuggestionInterest: (sessionId, wanted) =>
+        promptSuggestionFallback.interestChanged(sessionId, wanted),
       statusSink: workerDockFailureSink(context.structuredAgentStatusSinkFn, {
         withOrchestrationDb: context.withOrchestrationDb
       }),

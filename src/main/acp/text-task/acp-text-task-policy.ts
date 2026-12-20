@@ -1,3 +1,5 @@
+import { conversationNameTaskPrompt } from '../../../shared/source-control/ai/generation/conversation-name-generation'
+import { PROMPT_SUGGESTION_TASK_INSTRUCTION } from '../../../shared/source-control/ai/generation/prompt-suggestion-generation'
 import { AcpRpcError } from '../transport/acp-errors'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { GROK_TEXT_TASK_ENV } from '../../grok/grok-text-task'
@@ -13,6 +15,17 @@ import type {
 } from '../generated/acp-protocol.generated'
 
 const envelope = lazyZodSchema(() => z.looseObject({ sessionId: z.string() }))
+
+export function resolveAcpTextTaskPrompt(
+  prompt: string,
+  dialect: AcpLaunchSpec['dialect']
+): string {
+  const raw = prompt.trimEnd().endsWith(PROMPT_SUGGESTION_TASK_INSTRUCTION)
+    ? prompt
+    : conversationNameTaskPrompt(prompt)
+  // The text task runs no command, including one quoted in the user's request.
+  return dialect.escapeContextCommands?.(raw) ?? raw
+}
 
 export function denyAcpTextTaskPermission(
   request: RequestPermissionRequest

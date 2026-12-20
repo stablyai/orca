@@ -235,6 +235,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'botFollowUps'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
+  | 'nativeChatPromptSuggestionsFallback'
   | 'prAutoRefresh'
   | 'newTabMenuLayout'
   | 'floatingTerminalNewTabMenuLayout'

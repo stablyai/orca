@@ -46,6 +46,7 @@ export const TEXT_GENERATION_FAILURE_COPY = {
   commandTemplateEmptyChatName: 'Command template is empty for chat names.',
   commandTemplateEmptyDictationCleanup: 'Command template is empty for dictation cleanup.',
   claudeCliCannotRunToolFree: 'Claude Code needs an update.',
+  commandTemplateEmptyPromptSuggestion: 'Command template is empty for prompt suggestions.',
   sourceControlAgentUnsupported:
     'Choose a supported Source Control AI agent for this action in Settings -> Git -> Source Control AI. Supported agents: {{agents}}, or Custom command.',
   chatNameAgentUnsupported:
@@ -55,6 +56,8 @@ export const TEXT_GENERATION_FAILURE_COPY = {
   chatNameCustomCommandEmpty: 'Custom command is empty. Add one in Settings -> Chat -> Chat names.',
   dictationCleanupAgentUnsupported:
     'Choose a supported agent for AI cleanup in Settings -> Voice -> Cleanup. Supported agents: {{agents}}, or Custom command.',
+  promptSuggestionAgentUnsupported:
+    'Choose a supported agent for prompt suggestions in Settings -> Chat -> Suggested prompts. Supported agents: {{agents}}, or Custom command.',
   agentCannotGenerateCommitMessage:
     'Agent "{{agent}}" does not support Source Control AI commit messages. Supported agents: {{agents}}, or Custom command.',
   agentCannotGeneratePullRequest:
@@ -65,6 +68,8 @@ export const TEXT_GENERATION_FAILURE_COPY = {
     'Agent "{{agent}}" does not support chat names. Supported agents: {{agents}}, or Custom command.',
   agentCannotGenerateDictationCleanup:
     'Agent "{{agent}}" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.',
+  agentCannotGeneratePromptSuggestion:
+    'Agent "{{agent}}" does not support prompt suggestions. Supported agents: {{agents}}, or Custom command.',
   noModelForAgent: 'No model is available for {{label}}.',
   planCustomCommandEmpty:
     'Custom command is empty. Add one in Settings → Git → AI Commit Messages.',

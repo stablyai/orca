@@ -17,16 +17,10 @@ import {
   structuredQueueSendGate,
   tryReadQueuePublication
 } from '../../delivery/structured-agent-session-queued-publication'
-import type {
-  StructuredAgentSessionHostDeps,
-  StructuredAgentSessionHostSession
-} from '../../host/structured-agent-session-host-types'
+import type * as hostTypes from '../../host/structured-agent-session-host-types'
 import '../../operations/structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from '../../operations/structured-agent-session-mutation-refusals'
-import {
-  StructuredAgentSessionSendSettlement,
-  sendSettlementReading
-} from '../../delivery/structured-agent-session-send-settlement'
+import * as sendSettlementApi from '../../delivery/structured-agent-session-send-settlement'
 import { readHostStructuredAgentSessionWork } from '../../observations/structured-agent-session-read-work'
 import { structuredAgentSessionConversationFence } from '../../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionStatusFeed } from '../../observations/structured-agent-session-status-feed'
@@ -41,7 +35,7 @@ import {
 
 export class StructuredAgentSessionClientDelivery {
   readonly subscribers: AgentSessionSubscribers
-  readonly waitForSendSettlement: StructuredAgentSessionSendSettlement['wait']
+  readonly waitForSendSettlement: sendSettlementApi.StructuredAgentSessionSendSettlement['wait']
   private stopAtRestCommandUpdates: () => void = () => undefined
   private readonly savedStatus
   private readonly statusFeed
@@ -60,9 +54,9 @@ export class StructuredAgentSessionClientDelivery {
   )
 
   constructor(
-    private readonly sessions: Map<string, StructuredAgentSessionHostSession>,
+    private readonly sessions: Map<string, hostTypes.StructuredAgentSessionHostSession>,
     now: () => number,
-    private readonly deps: () => StructuredAgentSessionHostDeps,
+    private readonly deps: () => hostTypes.StructuredAgentSessionHostDeps,
     /** Wake queue on every publish; only journal activity renews idle time, not generation end. */
     private readonly queue: {
       onJournalActivity: (sessionId: string, activity?: boolean, inputChanged?: boolean) => void
@@ -103,7 +97,7 @@ export class StructuredAgentSessionClientDelivery {
         this.deps().store.getRecord(id)?.asyncQuestionsSkippedThrough,
       switchHoldsEnd: usageLimit?.holdsEnd
     })
-    this.sendSettlement = new StructuredAgentSessionSendSettlement((sessionId) =>
+    this.sendSettlement = new sendSettlementApi.StructuredAgentSessionSendSettlement((sessionId) =>
       this.settlementReading(sessionId, this.requireJournal(sessionId))
     )
     this.waitForSendSettlement = this.sendSettlement.wait
@@ -126,12 +120,14 @@ export class StructuredAgentSessionClientDelivery {
       readCurrentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       readWorkFrame: (sessionId, journal, rows) =>
         this.statusFeed.journalProjection.workFrame(sessionId, journal, rows),
-      onPromptSuggestionInterest: (sessionId, wanted) =>
+      onPromptSuggestionInterest: (sessionId, wanted) => {
         this.deps().adapter.promptSuggestionInterestChanged?.(sessionId, wanted)
+        this.deps().onPromptSuggestionInterest?.(sessionId, wanted)
+      }
     })
   }
 
-  watchAtRestCommands(adapter: StructuredAgentSessionHostDeps['adapter']): void {
+  watchAtRestCommands(adapter: hostTypes.StructuredAgentSessionHostDeps['adapter']): void {
     this.stopAtRestCommandUpdates =
       adapter.atRestCommands?.onChange((change) =>
         this.subscribers.republishCommands(
@@ -326,7 +322,7 @@ export class StructuredAgentSessionClientDelivery {
 
   private settlementReading(sessionId: string, journal: AgentSessionJournal) {
     const host = { store: this.deps().store, sessions: this.sessions }
-    return sendSettlementReading(journal, (operation) =>
+    return sendSettlementApi.sendSettlementReading(journal, (operation) =>
       readHostStructuredAgentSessionWork(host, sessionId, operation)
     )
   }

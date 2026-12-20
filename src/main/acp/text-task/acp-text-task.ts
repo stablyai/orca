@@ -1,4 +1,3 @@
-import { conversationNameTaskPrompt } from '../../../shared/source-control/ai/generation/conversation-name-generation'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -19,6 +18,7 @@ import {
   cleanupGrokTextTaskSession,
   denyAcpTextTaskPermission,
   rejectAcpTextTaskWork,
+  resolveAcpTextTaskPrompt,
   TASK_ENV_TO_DELETE
 } from './acp-text-task-policy'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
@@ -71,9 +71,7 @@ export class AcpTextTasks {
     observeRoot: (connection: AcpStructuredConnection) => void
   ): Promise<string | null> {
     const { spec } = this.deps
-    const taskPrompt = conversationNameTaskPrompt(input.prompt)
-    // The naming turn runs no command, including one quoted in the first request.
-    const namingPrompt = spec.dialect.escapeContextCommands?.(taskPrompt) ?? taskPrompt
+    const taskPrompt = resolveAcpTextTaskPrompt(input.prompt, spec.dialect)
     const deadlineAt = Date.now() + SOURCE_CONTROL_GENERATION_TIMEOUT_MS
     const deadline = new AbortController()
     const timer = setTimeout(
@@ -231,7 +229,7 @@ export class AcpTextTasks {
             envToDelete: [...launch.envToDelete, ...TASK_ENV_TO_DELETE]
           },
           cwd,
-          prompt: namingPrompt,
+          prompt: taskPrompt,
           sessionId,
           signal: taskSignal,
           timeoutMs: Math.max(1, deadlineAt - Date.now())
@@ -266,7 +264,7 @@ export class AcpTextTasks {
       checkCurrent()
       const response = await waitForPromiseWithSignal(
         Promise.race([
-          server.prompt([{ type: 'text', text: namingPrompt }], { promptId, requestId: promptId }),
+          server.prompt([{ type: 'text', text: taskPrompt }], { promptId, requestId: promptId }),
           terminal.promise
         ]),
         taskSignal

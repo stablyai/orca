@@ -21,6 +21,10 @@ export class AgentSessionPromptSuggestionDelivery {
 
   constructor(private readonly port: PromptSuggestionDeliveryPort) {}
 
+  isWanted(sessionId: string): boolean {
+    return this.wanted.has(sessionId)
+  }
+
   publish(sessionId: string, suggestion: AgentSessionPromptSuggestion | null): void {
     // A clear always goes out: a reader may hold one this map already evicted.
     if (suggestion && this.bySession.get(sessionId)?.id === suggestion.id) {
