@@ -7,11 +7,13 @@ import {
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
 import {
+  ABORT_TRUNCATED_CONTROL_STRING,
   POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET,
   POST_REPLAY_LIVE_SNAPSHOT_RESET,
   POST_REPLAY_LIVE_TUI_RESET,
   POST_REPLAY_DEAD_TUI_RESET,
   POST_REPLAY_REATTACH_RESET,
+  REPLAY_BASELINE_TERMINAL_RESET,
   RESET_AFTER_BYTE_GAP,
   buildKittyKeyboardRestore
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
@@ -189,7 +191,10 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
                 : snapshot.alternateScreen === false && session.isPaneOnAlternateScreen()
                   ? '\x1b[?1049l'
                   : ''
-            session.writeReplayData(`${RESET_AFTER_BYTE_GAP}${bufferSwitchAnsi}${modeRestoreAnsi}`)
+            const baselineReset = modeRestoreAnsi
+              ? `${ABORT_TRUNCATED_CONTROL_STRING}${REPLAY_BASELINE_TERMINAL_RESET}`
+              : RESET_AFTER_BYTE_GAP
+            session.writeReplayData(`${baselineReset}${bufferSwitchAnsi}${modeRestoreAnsi}`)
             session.requestRemoteProgramRedraw('restore-imageless')
           } else {
             for (const replayChunk of buildMainModelSnapshotReplayWrites(snapshot, {
