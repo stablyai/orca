@@ -1,4 +1,6 @@
 import type { ProviderRelayChannel } from './provider-relay-channel'
+import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import type { ProviderRelaySpawnSpec } from '../daemon/protocol/daemon-provider-relay-protocol'
 import {
   DaemonConnectionLostError,
   DaemonRequestNotWrittenError,
@@ -134,29 +136,85 @@ function spawnMayHaveStarted(error: unknown): boolean {
   )
 }
 
+export const noControlSocketRefusal = (): SettledSpawn => ({
+  refused: 'unavailable',
+  noSpawn: 'no-control-socket'
+})
+
 function samePreparedInstance(
   client: ProviderRelayChannel['client'],
-  preparedOn: string | undefined
+  preparedOn: string | undefined,
+  preparedGeneration?: number | null
 ): boolean {
   if (!preparedOn) {
     return true
   }
   const live = client.getDaemonIdentity()?.launchNonce ?? null
   if (live !== null) {
-    return live === preparedOn
+    return (
+      live === preparedOn &&
+      (typeof preparedGeneration !== 'number' ||
+        client.getAuthenticatedConnectionGeneration?.() === preparedGeneration)
+    )
   }
-  return (client.getLastHelloDaemonIdentity?.()?.launchNonce ?? null) === preparedOn
+  return (
+    (client.getLastHelloDaemonIdentity?.()?.launchNonce ?? null) === preparedOn &&
+    (typeof preparedGeneration !== 'number' ||
+      client.getLastAuthenticatedConnectionGeneration?.() === preparedGeneration)
+  )
 }
 
 function isDisconnectedOnPreparedInstance(
   client: ProviderRelayChannel['client'],
-  preparedOn: string
+  preparedOn: string,
+  preparedGeneration?: number | null
 ): boolean {
   return (
     client.getDaemonIdentity() === null &&
     client.isConnected?.() === false &&
-    (client.getLastHelloDaemonIdentity?.()?.launchNonce ?? null) === preparedOn
+    (client.getLastHelloDaemonIdentity?.()?.launchNonce ?? null) === preparedOn &&
+    (typeof preparedGeneration !== 'number' ||
+      client.getLastAuthenticatedConnectionGeneration?.() === preparedGeneration)
   )
+}
+
+/** Verify the prepared daemon connection at the launch boundary, or prove a same-instance disconnect before any write. */
+export async function verifyPreparedRelayLaunch(options: {
+  routeMatches: () => boolean
+  restartInFlight: () => boolean
+  currentRaw: () => Promise<DaemonClient | null>
+  preparedClient: DaemonClient
+  latest: DaemonClient | null
+  nonce: string | undefined
+  generation: number | null | undefined
+  spawnFence?: ProviderRelaySpawnSpec['spawnFence']
+}): Promise<'ready' | 'no-control-socket'> {
+  if (options.restartInFlight() || !options.routeMatches() || !options.nonce) {
+    throw new Error('Terminal service changed during agent startup. Try again.')
+  }
+  if (
+    options.latest === options.preparedClient &&
+    options.latest.getDaemonIdentity()?.launchNonce === options.nonce &&
+    options.latest.getAuthenticatedConnectionGeneration?.() === options.generation
+  ) {
+    return 'ready'
+  }
+  const sameClient =
+    options.latest === options.preparedClient ||
+    (options.latest === null && (await options.currentRaw()) === options.preparedClient)
+  const fenceValid =
+    !options.spawnFence ||
+    (options.spawnFence.instance === options.nonce && options.spawnFence.deadlineAtMs > Date.now())
+  if (
+    !options.restartInFlight() &&
+    options.routeMatches() &&
+    sameClient &&
+    fenceValid &&
+    isDisconnectedOnPreparedInstance(options.preparedClient, options.nonce, options.generation)
+  ) {
+    return 'no-control-socket'
+  }
+  throw new Error('Terminal service changed during agent startup. Try again.')
 }
 
 /** A spawn whose reply is lost refuses the chat's starts until its window ends; see `settle`. */
@@ -165,7 +223,8 @@ export async function spawnSettlingUnanswered(
   chatKey: string,
   spawn: () => Promise<Spawned>,
   recordSpawn?: (relayId: string, pid: number) => Promise<void>,
-  preparedOn?: string
+  preparedOn?: string,
+  preparedGeneration?: number | null
 ): Promise<SettledSpawn> {
   const daemon = channel.client.getDaemonIdentity()
   const instance = daemon?.launchNonce ?? null
@@ -173,8 +232,8 @@ export async function spawnSettlingUnanswered(
     ? { daemonInstance: daemon.launchNonce, daemonPid: daemon.pid }
     : {}
   if (preparedOn && instance !== preparedOn) {
-    return isDisconnectedOnPreparedInstance(channel.client, preparedOn)
-      ? { refused: 'unavailable', noSpawn: 'no-control-socket' }
+    return isDisconnectedOnPreparedInstance(channel.client, preparedOn, preparedGeneration)
+      ? noControlSocketRefusal()
       : { refused: 'unavailable' }
   }
   const finish = beginProviderRelaySpawn(instance)
@@ -187,7 +246,7 @@ export async function spawnSettlingUnanswered(
     }
     finish(false)
     if ('refused' in reply && reply.refused === 'unavailable') {
-      return samePreparedInstance(channel.client, preparedOn) &&
+      return samePreparedInstance(channel.client, preparedOn, preparedGeneration) &&
         isProviderRelayDaemonNoSpawnReason(reply.noSpawn)
         ? { refused: 'unavailable', noSpawn: reply.noSpawn }
         : { refused: 'unavailable' }
@@ -199,7 +258,7 @@ export async function spawnSettlingUnanswered(
     // A daemon's own refusal, or a request never sent, started nothing: the chat starts as before.
     if (!unanswered) {
       if (
-        samePreparedInstance(channel.client, preparedOn) &&
+        samePreparedInstance(channel.client, preparedOn, preparedGeneration) &&
         error instanceof DaemonRequestNotWrittenError
       ) {
         return { refused: 'unavailable', noSpawn: error.reason }

@@ -21,6 +21,7 @@ import {
 } from '../../../provider-relay/app-provider-relays'
 import {
   pinProviderRelayFront,
+  ProviderRelayFrontMovedError,
   takeProviderRelayFrontPin,
   takeProviderRelayFrontRefused
 } from '../../../provider-relay/provider-relay-front-pins'
@@ -50,12 +51,18 @@ function relayClient(options: {
   instance?: () => string | null
   connected?: () => boolean
   lastHelloInstance?: () => string | null
+  generation?: () => number
+  lastHelloGeneration?: () => number | null
+  failConnect?: () => boolean
   onSpawn: (payload: unknown) => Promise<ProviderRelaySpawnResult>
   onList?: () => Promise<unknown>
   onClose?: (payload: unknown) => Promise<unknown>
 }): DaemonClient {
   const getInstance = options.instance ?? (() => INSTANCE)
   const getConnected = options.connected ?? (() => getInstance() !== null)
+  const getGeneration = options.generation ?? (() => 1)
+  const getLastHelloGeneration =
+    options.lastHelloGeneration ?? (() => (getLastHello() ? getGeneration() : null))
   const getLastHello =
     options.lastHelloInstance ??
     (() => {
@@ -67,7 +74,11 @@ function relayClient(options: {
     })
   let lastSeen: string | null = getInstance()
   const fake = {
-    ensureConnectedWithin: async () => {},
+    ensureConnectedWithin: async () => {
+      if (options.failConnect?.()) {
+        throw new Error('disconnected')
+      }
+    },
     isConnected: () => getConnected(),
     getDaemonIdentity: () => {
       const launchNonce = getInstance()
@@ -77,7 +88,8 @@ function relayClient(options: {
       const launchNonce = getLastHello()
       return launchNonce ? { providerRelay: true, pid: 101, launchNonce } : null
     },
-    getAuthenticatedConnectionGeneration: () => 1,
+    getAuthenticatedConnectionGeneration: () => (getInstance() ? getGeneration() : null),
+    getLastAuthenticatedConnectionGeneration: () => getLastHelloGeneration(),
     onEvent: () => () => {},
     onConnectionClosed: () => () => {},
     onDisconnected: () => () => {},
@@ -637,71 +649,49 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
   })
 
   it('returns no-control-socket only when disconnected on the prepared instance', async () => {
-    const spawnCalls: number[] = []
-    const disconnectedSame = new ProviderRelayChannel(
-      relayClient({
-        instance: () => null,
-        connected: () => false,
-        lastHelloInstance: () => INSTANCE,
-        onSpawn: async () => {
-          spawnCalls.push(1)
-          return { refused: 'unavailable' }
-        }
-      })
-    )
-    expect(
-      await spawnSettlingUnanswered(
-        disconnectedSame,
-        'chat-disconnected-same',
-        async () => {
-          spawnCalls.push(1)
-          return { refused: 'unavailable' }
-        },
-        undefined,
-        INSTANCE
+    const cases: {
+      chat: string
+      lastHello: string | null
+      expected: unknown
+    }[] = [
+      {
+        chat: 'chat-disconnected-same',
+        lastHello: INSTANCE,
+        expected: { refused: 'unavailable', noSpawn: 'no-control-socket' }
+      },
+      {
+        chat: 'chat-disconnected-new-gen',
+        lastHello: 'daemon-start-2',
+        expected: { refused: 'unavailable' }
+      },
+      { chat: 'chat-disconnected-no-hello', lastHello: null, expected: { refused: 'unavailable' } }
+    ]
+    for (const c of cases) {
+      let spawnCalls = 0
+      const channel = new ProviderRelayChannel(
+        relayClient({
+          instance: () => null,
+          connected: () => false,
+          lastHelloInstance: () => c.lastHello,
+          onSpawn: async () => ((spawnCalls += 1), { refused: 'unavailable' })
+        })
       )
-    ).toEqual({ refused: 'unavailable', noSpawn: 'no-control-socket' })
-    expect(spawnCalls).toEqual([])
-
-    const disconnectedNewGen = new ProviderRelayChannel(
-      relayClient({
-        instance: () => null,
-        connected: () => false,
-        lastHelloInstance: () => 'daemon-start-2',
-        onSpawn: async () => ({ refused: 'unavailable' })
-      })
-    )
-    expect(
-      await spawnSettlingUnanswered(
-        disconnectedNewGen,
-        'chat-disconnected-new-gen',
-        async () => ({ refused: 'unavailable' }),
-        undefined,
-        INSTANCE
-      )
-    ).toEqual({ refused: 'unavailable' })
-
-    const disconnectedNoHello = new ProviderRelayChannel(
-      relayClient({
-        instance: () => null,
-        connected: () => false,
-        lastHelloInstance: () => null,
-        onSpawn: async () => ({ refused: 'unavailable' })
-      })
-    )
-    expect(
-      await spawnSettlingUnanswered(
-        disconnectedNoHello,
-        'chat-disconnected-no-hello',
-        async () => ({ refused: 'unavailable' }),
-        undefined,
-        INSTANCE
-      )
-    ).toEqual({ refused: 'unavailable' })
+      expect(
+        await spawnSettlingUnanswered(
+          channel,
+          c.chat,
+          async () => ((spawnCalls += 1), { refused: 'unavailable' }),
+          undefined,
+          INSTANCE
+        ),
+        c.chat
+      ).toEqual(c.expected)
+      expect(spawnCalls, c.chat).toBe(0)
+    }
 
     let currentInstance: string | null = INSTANCE
     let lastHello: string | null = INSTANCE
-    const liveChangesGenDuringSpawn = new ProviderRelayChannel(
+    const liveChangesGen = new ProviderRelayChannel(
       relayClient({
         instance: () => currentInstance,
         connected: () => currentInstance !== null,
@@ -713,7 +703,7 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
     )
     expect(
       await spawnSettlingUnanswered(
-        liveChangesGenDuringSpawn,
+        liveChangesGen,
         'chat-catch-new-gen',
         async () => {
           currentInstance = null
@@ -724,5 +714,94 @@ describe('queued Codex send replay on provably unsent relay spawn', () => {
         INSTANCE
       )
     ).toEqual({ refused: 'unavailable' })
+  })
+
+  it('proves no-control-socket through launchRelayedProviderProcess only when disconnected on the same instance and generation with a valid fence', async () => {
+    const cases: {
+      name: string
+      lastHello: string
+      lastGen: number
+      fenceOffsetMs?: number
+      expectNoSpawn: boolean
+    }[] = [
+      { name: 'same-instance-same-gen', lastHello: INSTANCE, lastGen: 1, expectNoSpawn: true },
+      { name: 'generation-changed', lastHello: INSTANCE, lastGen: 2, expectNoSpawn: false },
+      {
+        name: 'instance-changed',
+        lastHello: 'daemon-start-2',
+        lastGen: 1,
+        expectNoSpawn: false
+      },
+      {
+        name: 'expired-fence',
+        lastHello: INSTANCE,
+        lastGen: 1,
+        fenceOffsetMs: -1,
+        expectNoSpawn: false
+      }
+    ]
+
+    for (const testCase of cases) {
+      const sessionId = `${SESSION}-prod-disconnect-${testCase.name}`
+      takeProviderRelayFrontPin(sessionId)
+      takeProviderRelayFrontRefused(sessionId)
+      let connected = true
+      let lastHello = INSTANCE
+      let lastGen = 1
+      let spawnCalls = 0
+      installRoute(
+        relayClient({
+          instance: () => (connected ? INSTANCE : null),
+          connected: () => connected,
+          lastHelloInstance: () => lastHello,
+          generation: () => lastGen,
+          lastHelloGeneration: () => lastGen,
+          failConnect: () => !connected,
+          onSpawn: async () => {
+            spawnCalls += 1
+            return { refused: 'unavailable' }
+          }
+        })
+      )
+      pinProviderRelayFront({ chatKey: sessionId, spawnToken: `tok-${testCase.name}` }, INSTANCE)
+      const launchPromise = launchRelayedProviderProcess(
+        {
+          command: '/usr/bin/codex',
+          args: [],
+          cwd: tmpdir(),
+          env: { [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: `tok-${testCase.name}` }
+        },
+        {
+          chatKey: sessionId,
+          markers: CODEX_RELAY_WORK_MARKERS,
+          only: 'spawn',
+          beforeSpawn: async (spec) => {
+            connected = false
+            lastHello = testCase.lastHello
+            lastGen = testCase.lastGen
+            return testCase.fenceOffsetMs === undefined
+              ? spec
+              : {
+                  ...spec,
+                  spawnFence: {
+                    instance: INSTANCE,
+                    deadlineAtMs: Date.now() + testCase.fenceOffsetMs
+                  }
+                }
+          }
+        }
+      )
+
+      if (testCase.expectNoSpawn) {
+        const caught = await launchPromise.catch((error: unknown) => error)
+        expect(caught, testCase.name).toBeInstanceOf(ProviderRelayFrontMovedError)
+        expect(caught, testCase.name).toMatchObject({ noSpawnReason: 'no-control-socket' })
+      } else {
+        await expect(launchPromise, testCase.name).rejects.toThrow(
+          'Terminal service changed during agent startup. Try again.'
+        )
+      }
+      expect(spawnCalls, testCase.name).toBe(0)
+    }
   })
 })

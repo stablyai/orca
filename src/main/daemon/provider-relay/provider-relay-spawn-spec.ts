@@ -60,18 +60,25 @@ export function validProviderRelaySpawnSpec(
 export function providerRelayPreSpawnGuard(
   spec: ProviderRelaySpawnSpec | undefined,
   chatKey: unknown,
-  hasLiveChat: () => boolean,
+  byChat: {
+    some: (
+      chatKey: unknown,
+      predicate: (relay: { live: boolean; closeState: { settled: boolean } }) => boolean
+    ) => boolean
+  },
   spawnFence: ProviderRelaySpawnFence,
   daemonInstance: string | null,
   isDisposed: () => boolean = () => false,
   maxChatKeyChars = MAX_CHAT_KEY_CHARS
 ) {
+  const hasLiveChat = () => byChat.some(chatKey, (r) => r.live)
+  const hasUnsettledChat = () => byChat.some(chatKey, (r) => r.live || !r.closeState.settled)
   const held = () => spec?.exclusive === true && hasLiveChat()
   const unavailable = (noSpawn: ProviderRelayDaemonNoSpawnReason): ProviderRelaySpawnResult => {
-    // Disposal clears the chat index before relay cleanup finishes, so never emit noSpawn once disposing starts.
+    // Disposal clears the chat index before cleanup finishes, and exited relays stay indexed until tree exit is proven.
     if (
       isDisposed() ||
-      hasLiveChat() ||
+      hasUnsettledChat() ||
       (spec?.spawnFence !== undefined &&
         (!validProviderRelaySpawnSpec(spec) || !spawnFence.admits(spec.spawnFence, daemonInstance)))
     ) {

@@ -104,11 +104,10 @@ export class ProviderRelayHost {
     toolGrants?: unknown
   ): Promise<ProviderRelaySpawnResult> {
     const acceptsWork = () => !this.disposed && this.options.acceptsWork()
-    const live = () => this.byChat.some(chatKey, (r) => r.live)
     const guard = spawnSpec.providerRelayPreSpawnGuard(
       spec,
       chatKey,
-      live,
+      this.byChat,
       this.spawnFence,
       this.daemonInstance,
       () => this.disposed

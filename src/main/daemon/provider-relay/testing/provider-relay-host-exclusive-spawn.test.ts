@@ -10,8 +10,12 @@ import { ProviderRelayHost } from '../provider-relay-host'
 
 type Exit = { code: number | null; signal: NodeJS.Signals | null }
 
-/** An agent that runs until its close, which proves root and tree gone. */
-function runningAgent(waitBeforeExit?: Promise<void>): ManagedProviderProcess {
+/** An agent that runs until its close, returning the configured tree verdict. */
+function runningAgent(options?: {
+  waitBeforeExit?: Promise<void>
+  treeVerdict?: 'exited' | 'unverifiable'
+}): ManagedProviderProcess {
+  const verdict = options?.treeVerdict ?? 'exited'
   const child = Object.assign(new EventEmitter(), {
     pid: 42_420,
     stdin: new PassThrough(),
@@ -45,8 +49,8 @@ function runningAgent(waitBeforeExit?: Promise<void>): ManagedProviderProcess {
     stderrTail: () => '',
     onExit: (listener: (exit: Exit) => void) => void listeners.push(listener),
     close: async () => {
-      if (waitBeforeExit) {
-        await waitBeforeExit
+      if (options?.waitBeforeExit) {
+        await options.waitBeforeExit
       }
       if (!exitStatus) {
         exitStatus = { code: 0, signal: null }
@@ -54,7 +58,7 @@ function runningAgent(waitBeforeExit?: Promise<void>): ManagedProviderProcess {
         listeners.forEach((listener) => listener({ code: 0, signal: null }))
         resolveExit()
       }
-      return { root: 'exited', tree: 'exited' }
+      return { root: 'exited', tree: verdict }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ProviderRelay uses only these ManagedProviderProcess members.
@@ -70,12 +74,16 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
     await rm(dir, { recursive: true, force: true })
   })
 
-  async function start(waitBeforeExit?: Promise<void>): Promise<{
+  async function start(options?: {
+    waitBeforeExit?: Promise<void>
+    treeVerdict?: 'exited' | 'unverifiable'
+  }): Promise<{
     spawn: (chatKey: string, exclusive?: true) => ReturnType<ProviderRelayHost['spawn']>
     started: () => number
     stopAccepting: () => void
     relays: ProviderRelayHost
   }> {
+    const verdict = options?.treeVerdict ?? 'exited'
     dir = await mkdtemp(join(tmpdir(), 'orca-relay-exclusive-'))
     let started = 0
     let accepting = true
@@ -91,12 +99,12 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
         directory: dir,
         spawn: () => {
           started += 1
-          return runningAgent(waitBeforeExit)
+          return runningAgent(options)
         },
         reaper: () => ({
           capture: async () => {},
-          reap: async () => 'exited',
-          treeVerdict: 'exited',
+          reap: async () => verdict,
+          treeVerdict: verdict,
           forcedReapAttempted: false
         })
       })
@@ -163,7 +171,7 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
     const waitBeforeExit = new Promise<void>((resolve) => {
       releaseClose = resolve
     })
-    const { spawn, relays } = await start(waitBeforeExit)
+    const { spawn, relays } = await start({ waitBeforeExit })
     expect(await spawn('chat-a', true)).toHaveProperty('relayId')
 
     const disposing = relays.dispose()
@@ -174,6 +182,23 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
       releaseClose()
       await disposing
     }
+  })
+
+  it('omits noSpawn for a chat whose exited relay still has unproven tree cleanup', async () => {
+    const { spawn, relays, stopAccepting } = await start({ treeVerdict: 'unverifiable' })
+    const first = await spawn('chat-a', true)
+    if (!('relayId' in first)) {
+      throw new Error('first agent did not start')
+    }
+
+    expect(await relays.close(first.relayId, undefined)).toBe(false)
+    stopAccepting()
+
+    expect(await spawn('chat-a')).toEqual({ refused: 'unavailable' })
+    expect(await spawn('chat-b', true)).toEqual({
+      refused: 'unavailable',
+      noSpawn: 'daemon-not-accepting'
+    })
   })
 
   it('starts again once the chat’s agent has ended', async () => {
