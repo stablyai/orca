@@ -36033,6 +36033,8 @@
     "closed": "Closed",
     "open": "Open",
     "done": "Done",
+    "needsYou": "Needs you",
+    "monitoring": "Monitoring",
     "location": "New thread in…",
     "search": "Search workspaces…",
     "noMatch": "No matching workspaces",

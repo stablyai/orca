@@ -61,7 +61,7 @@ export function ThreadList({
       scrollElement={scroller}
       scrollPaddingStart={done ? DONE_HEADER_HEIGHT_PX : 0}
       scrollPaddingEnd={done ? 0 : DONE_HEADER_HEIGHT_PX}
-      estimateRowHeightPx={50}
+      estimateRowHeightPx={82}
       renderRow={(row) => {
         const thread = typeof row === 'string' ? current.get(row) : row
         return thread ? renderRow(thread) : null

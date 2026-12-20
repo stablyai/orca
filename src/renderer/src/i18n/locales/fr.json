@@ -36695,6 +36695,8 @@
     "closed": "Fermé",
     "open": "Ouvert",
     "done": "Terminés",
+    "needsYou": "À traiter",
+    "monitoring": "Surveillance",
     "location": "Nouveau fil dans…",
     "search": "Rechercher un espace de travail…",
     "noMatch": "Aucun espace de travail correspondant",
