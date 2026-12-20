@@ -60,8 +60,12 @@ export const BOT_AVATAR_HANDLERS: Record<string, CommandHandler> = {
       avatar,
       avatarColor,
       avatarOutfit,
-      // Not the host's write counter: that one is absent on older hosts.
-      revision: createHash('sha256').update(JSON.stringify(look)).digest('hex').slice(0, 16),
+      // Not the host's write counter: that one is absent on older hosts. With the image itself, since a
+      // label from before content hashes can stay the same over new bytes.
+      revision: createHash('sha256')
+        .update(JSON.stringify(image ? [...look, image.base64] : look))
+        .digest('hex')
+        .slice(0, 16),
       image
     }
     printResult({ ...read, result }, json, ({ kind, image }) =>

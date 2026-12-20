@@ -69,6 +69,17 @@ it('never reports an upload its host cannot read as a bot without an image', asy
   })
 })
 
+it('changes the revision with the bytes under a label from before content hashes', async () => {
+  const migrated = { ...UPLOADED, avatar: 'upload:migrated-1700000000' }
+  const read = { png: PNG, avatar: migrated.avatar }
+  const first = await readAvatar(migrated, read)
+  expect(first.image.base64).toBe(PNG)
+  const replaced = Buffer.concat([Buffer.from(PNG, 'base64'), Buffer.from([1])]).toString('base64')
+  const second = await readAvatar(migrated, { ...read, png: replaced })
+  expect(second.avatar).toBe(first.avatar)
+  expect(second.revision).not.toBe(first.revision)
+})
+
 it('changes the revision with the color, which keeps the same avatar reference', async () => {
   const mascot = { ...UPLOADED, avatar: 'mascot:D1' }
   const read = { png: null, avatar: null }
