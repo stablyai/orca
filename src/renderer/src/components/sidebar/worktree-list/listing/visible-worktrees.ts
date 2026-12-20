@@ -40,7 +40,7 @@ import {
   currentWindowProjectScope,
   isBotWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { readBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
+import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { computeBotWindowUnmountedRows } from '@/components/bots/bot-window-shortcut-targets'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import {
@@ -160,7 +160,7 @@ export function computeUnmountedSidebarRows(collapsedGroups?: Set<string>): Host
   const isTab = projectScope?.kind === 'tab'
   const botListedWorktreeIdentities = isTab
     ? undefined
-    : readBotListedWorktreeIdentities(state, statuses)
+    : readBotHiddenWorktreeIdentities(state, statuses)
   const filters = getWindowSidebarFilters(selectSidebarFilterState(state), projectScope)
   const hasFilters =
     !projectScope && sidebarHasActiveFilters(filters, { ignorePoppedOut: !actsAsMain })

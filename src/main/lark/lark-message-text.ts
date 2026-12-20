@@ -1,5 +1,6 @@
 // Conversation ID helpers and message text/mention extraction for Feishu/Lark events.
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
+import { escapeRegex } from '../../shared/text/regex-escaping'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 import type { LarkMessageMention } from './lark-ws-events'
 
@@ -121,6 +122,66 @@ export const ATTACHMENT_ONLY_MSG_TYPES: ReadonlySet<string> = new Set([
   'sticker'
 ])
 
+const EMPTY_KEYS: ReadonlySet<string> = new Set()
+
+export function isLarkBroadcastMention(
+  mention: Pick<LarkMessageMention, 'key' | 'openId'>
+): boolean {
+  const key = mention.key.trim().toLowerCase()
+  const openId = mention.openId?.trim().toLowerCase()
+  return key === '@_all' || key === '@all' || openId === 'all'
+}
+
+export function isLarkAddressedToOther(
+  mentions: readonly LarkMessageMention[],
+  botOpenId?: string
+): boolean {
+  if (
+    !botOpenId ||
+    mentions.length === 0 ||
+    mentions.some((m) => m.openId === botOpenId) ||
+    mentions.some(isLarkBroadcastMention)
+  ) {
+    return false
+  }
+  return true
+}
+
+// Single-pass longest-key-first replacement avoids prefix collisions, cascading rewrites, and `$` expansion.
+export function replaceLarkMentionPlaceholders(
+  text: string,
+  mentions: readonly LarkMessageMention[],
+  stripKeys: ReadonlySet<string> = EMPTY_KEYS
+): string {
+  const replacements = new Map<string, string>()
+  for (const key of stripKeys) {
+    if (key) {
+      replacements.set(key, '')
+    }
+  }
+  for (const mention of mentions) {
+    if (!mention.key || replacements.has(mention.key)) {
+      continue
+    }
+    if (isLarkBroadcastMention(mention)) {
+      if (mention.key.toLowerCase() !== '@all') {
+        replacements.set(mention.key, '@all')
+      }
+      continue
+    }
+    const name = mention.name?.trim()
+    if (name) {
+      replacements.set(mention.key, `@${name}`)
+    }
+  }
+  if (replacements.size === 0) {
+    return text
+  }
+  const keys = [...replacements.keys()].sort((a, b) => b.length - a.length)
+  const pattern = new RegExp(`(?:${keys.map(escapeRegex).join('|')})(?![A-Za-z0-9_])`, 'g')
+  return text.replace(pattern, (match) => replacements.get(match) ?? match)
+}
+
 export function extractLarkMessageText(
   msgType: string,
   content: string,
@@ -156,11 +217,6 @@ export function extractLarkMessageText(
     }
     rawText = content
   }
-  let cleaned = rawText
-  for (const key of botMentionKeys) {
-    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    cleaned = cleaned.replace(new RegExp(`${escaped}(?![A-Za-z0-9_])`, 'g'), '')
-  }
-  const text = cleaned.trim()
+  const text = replaceLarkMentionPlaceholders(rawText, mentions, botMentionKeys).trim()
   return !text && postRows?.some(postRowHasAttachment) ? null : text
 }

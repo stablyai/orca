@@ -12,15 +12,17 @@ export function reconcileStartupManagedAgentHooks(host: {
   isQuitting: () => boolean
   shouldHydrateShellPath: boolean
 }): void {
-  if (!isAgentStatusHooksEnabled(host.getSettings())) {
-    return
-  }
   void import('./managed-agent-hook-controls')
-    .then(({ installManagedAgentHooks: installHooks }) => {
+    .then(async ({ installManagedAgentHooks: installHooks, refreshManagedAgentHookScripts }) => {
       if (host.isQuitting()) {
         return
       }
-      return installHooks(host.getSettings(), {
+      const settings = host.getSettings()
+      if (!isAgentStatusHooksEnabled(settings)) {
+        await refreshManagedAgentHookScripts()
+        return
+      }
+      await installHooks(settings, {
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>
