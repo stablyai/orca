@@ -66,6 +66,8 @@ export function useAvatarGeneration(
   run: AvatarGenerationRun
   /** Made and not yet decided on; kept through later runs that fail or are canceled. */
   waiting: GeneratedAvatar | null
+  /** What the run in progress, or else the waiting picture, was asked for. */
+  asked: string | null
   /** Drops the waiting picture. */
   settle: () => void
   generate: (description: string) => void
@@ -182,6 +184,7 @@ export function useAvatarGeneration(
     selectAgent,
     run,
     waiting,
+    asked: active?.description ?? waiting?.description ?? null,
     settle: () => setWaitingPicture(key, null),
     generate,
     cancel,

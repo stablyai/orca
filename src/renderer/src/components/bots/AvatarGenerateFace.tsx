@@ -43,9 +43,14 @@ export function useGenerateFace(
   options: GenerateFaceOptions & { draft?: GenerateFaceDraft }
 ) {
   const generation = useAvatarGeneration(onReady, options)
-  const [ownDescription, setOwnDescription] = useState('')
-  const description = options.draft?.value ?? ownDescription
-  const setDescription = options.draft?.onChange ?? setOwnDescription
+  const [typed, setTyped] = useState<string | null>(null)
+  // Mounted after a run started, the field shows what it was asked for until something is typed.
+  const [asked, setAsked] = useState(generation.asked)
+  if (generation.asked !== null && generation.asked !== asked) {
+    setAsked(generation.asked)
+  }
+  const description = options.draft?.value ?? typed ?? asked ?? ''
+  const setDescription = options.draft?.onChange ?? setTyped
   // Bumped to move focus into the field.
   const [focus, setFocus] = useState(0)
   return {

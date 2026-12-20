@@ -289,7 +289,7 @@ export function useBotPictureGenerating(bot: BotRef): boolean {
 }
 
 /** The bot's run, whichever picker started it; one for a bot not yet made is its dialog's own. */
-export function useBotRequest(key: string): Pick<Request, 'id' | 'agent'> | null {
+export function useBotRequest(key: string): Pick<Request, 'id' | 'agent' | 'description'> | null {
   return useSyncExternalStore(subscribe, () => botRequest(key))
 }
 

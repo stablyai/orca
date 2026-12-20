@@ -43,7 +43,9 @@ import {
   useWaitingPicture,
   type AvatarRequestHost
 } from './avatar-generation-requests'
+import { rememberGeneratedPicture } from './generated-avatar-descriptions'
 import { followedByPicture } from './use-new-bot-generate-face'
+import { useNewBotPicture } from './use-new-bot-picture'
 
 const IMAGE = { mimeType: 'image/png', base64: 'AAAA' }
 const BOT_KEY = 'local\u0000b1'
@@ -136,6 +138,30 @@ describe('avatar generation requests', () => {
     expect(again.result.current.run).toEqual({ kind: 'idle' })
     await land(made)
     expect(waitingFor(BOT_KEY)).toBeNull()
+  })
+
+  it('tries again with the same description from a picker mounted later, unless text was typed', async () => {
+    const face = () =>
+      renderHook(() => useGenerateFace(() => {}, { owner: () => ({ kind: 'bot', bot: bot() }) }))
+    const land = nextRun()
+    const first = face()
+    act(() => first.result.current.setDescription('a fox'))
+    act(() => first.result.current.generate())
+    first.unmount()
+
+    const typed = face()
+    act(() => typed.result.current.setDescription(''))
+    const again = face()
+    await act(async () => land(made))
+    expect(typed.result.current.description).toBe('')
+    expect(again.result.current.description).toBe('a fox')
+
+    nextRun()
+    act(() => again.result.current.generate())
+    expect(mocks.generate).toHaveBeenCalledTimes(2)
+    expect(mocks.generate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ description: 'a fox' })
+    )
   })
 
   it('never uploads a finished picture by itself: it waits for its bot', async () => {
@@ -255,5 +281,14 @@ describe('avatar generation requests', () => {
     act(() => setWaitingPicture(BOT_KEY, FIRST))
     button.unmount()
     expect(waitingFor(BOT_KEY)).toBe(FIRST)
+  })
+
+  it('keeps a generated picture waiting for the bot made when its upload is refused', async () => {
+    const { result } = renderHook(() => useNewBotPicture({ colors: true, outfits: true }))
+    rememberGeneratedPicture(FIRST.png, FIRST.description)
+    act(() => result.current.onUpload(FIRST.png, 0))
+    mocks.uploadBotAvatar.mockRejectedValueOnce(new Error('refused'))
+    await result.current.saveUpload(bot({ id: 'b2' }))
+    expect(waitingFor(NEW_BOT_KEY)).toEqual(FIRST)
   })
 })
