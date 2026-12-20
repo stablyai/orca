@@ -214,3 +214,13 @@ export function optimisticProjectFieldValue(
   }
   return { kind: 'text', fieldId: field.id, text: value.kind === 'text' ? value.text : '' }
 }
+
+/** Parses a GitHub Project NUMBER draft; blank or non-finite input returns null instead of 0. */
+export function parseProjectNumberFieldValue(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!trimmed) {
+    return null
+  }
+  const number = Number(trimmed)
+  return Number.isFinite(number) ? number : null
+}

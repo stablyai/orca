@@ -1,6 +1,10 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { SHOW_MOBILE_PROJECT_METADATA_EDITORS } from '../task-list/mobile-tasks-options'
-import { editableProjectFields, projectFieldValueLabel } from './mobile-tasks-project-fields'
+import {
+  editableProjectFields,
+  parseProjectNumberFieldValue,
+  projectFieldValueLabel
+} from './mobile-tasks-project-fields'
 import { View, Text, Pressable } from 'react-native'
 import { Check } from 'lucide-react-native'
 import { pressedStyle } from '../../theme/mobile-theme'
@@ -39,8 +43,8 @@ export function renderMobileTasksProjectFieldEditors(model: ConnectionPresentati
         const draftValue = projectFieldDrafts[field.id] ?? ''
         const saveTextField = (): void => {
           if (field.dataType === 'NUMBER') {
-            const number = Number(draftValue)
-            if (!Number.isFinite(number)) {
+            const number = parseProjectNumberFieldValue(draftValue)
+            if (number === null) {
               setProjectRowDetailError(
                 t('tasks.projectFieldEditors.invalidNumber', 'Enter a valid number.')
               )
