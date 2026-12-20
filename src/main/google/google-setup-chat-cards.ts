@@ -123,6 +123,12 @@ export function googleSetupResumesWaitingCard(run: GoogleSetupRun): boolean {
 const rewrittenAt = new Map<string, { runId: string; revision: number }>()
 const inFlightRewrites = new Map<string, Promise<boolean>>()
 
+/** The live copy of `run` when it is still the bot's run, never a replacement started meanwhile. */
+export function currentGoogleSetupRun(run: GoogleSetupRun): GoogleSetupRun {
+  const latest = googleSetupRuns().get(run.botId)
+  return latest?.id === run.id ? latest : run
+}
+
 /**
  * Writes the waiting card again at the bottom of the chat, once per run revision: the copy higher up
  * may be screens away by now. Older copies go quiet only after the replacement is written.
@@ -131,20 +137,27 @@ export async function rewriteGoogleSetupWaitingCard(
   chatSessionId: string | undefined,
   run: GoogleSetupRun
 ): Promise<boolean> {
-  const card = googleSetupWaitingCard(run)
+  const target = currentGoogleSetupRun(run)
+  const card = googleSetupWaitingCard(target)
   const last = rewrittenAt.get(run.botId)
   // No chat to write in: stamping a copy no one sees would quiet the one already there.
-  if (!chatSessionId || !card || (last?.runId === run.id && last.revision === run.revision)) {
+  if (
+    !chatSessionId ||
+    !card ||
+    (last?.runId === run.id &&
+      (last.revision === run.revision || last.revision === target.revision))
+  ) {
     return false
   }
-  const flightKey = `${run.botId}:${run.id}:${run.revision}`
+  const key = googleSetupCardKey(card)
+  const flightKey = `${run.botId}:${run.id}:${key}`
   const existingFlight = inFlightRewrites.get(flightKey)
   if (existingFlight) {
     return await existingFlight
   }
-  const copies = run.cardCopies ?? {}
-  const key = googleSetupCardKey(card)
-  const nextCopy = key in copies ? copies[key] + 1 : 0
+  const copies = target.cardCopies ?? {}
+  const expectedPrevCopy = key in copies ? copies[key] : -1
+  const nextCopy = expectedPrevCopy >= 0 ? expectedPrevCopy + 1 : 0
   const stamped = nextCopy > 0 ? { ...card, copy: nextCopy } : card
   const flight = (async (): Promise<boolean> => {
     try {
@@ -157,14 +170,21 @@ export async function rewriteGoogleSetupWaitingCard(
         return false
       }
       const latest = googleSetupRuns().get(run.botId)
-      if (latest?.id === run.id && latest.revision === run.revision) {
-        googleSetupRuns().stampCards(run.botId, [card])
-        // Stamping is itself a change; the next ask on this same run sees its revision and writes nothing.
-        rewrittenAt.set(run.botId, {
-          runId: run.id,
-          revision: googleSetupRuns().get(run.botId)?.revision ?? run.revision
-        })
+      const latestWaiting = latest?.id === run.id ? googleSetupWaitingCard(latest) : null
+      if (
+        latest?.id !== run.id ||
+        !latestWaiting ||
+        googleSetupCardKey(latestWaiting) !== key ||
+        (latest.cardCopies?.[key] ?? -1) !== expectedPrevCopy
+      ) {
+        return false
       }
+      googleSetupRuns().stampCards(run.botId, [card])
+      // Stamping is itself a change; the next ask on this same run sees its revision and writes nothing.
+      rewrittenAt.set(run.botId, {
+        runId: run.id,
+        revision: googleSetupRuns().get(run.botId)?.revision ?? latest.revision
+      })
       return true
     } finally {
       inFlightRewrites.delete(flightKey)

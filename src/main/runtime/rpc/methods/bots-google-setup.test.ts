@@ -28,6 +28,7 @@ const state = vi.hoisted(
     accounts: GoogleAccountView[]
     cards: string[]
     rewritten: string[]
+    onRewrite: (() => void | Promise<void>) | null
     duringCheck: (() => void) | null
   } => ({
     runs: null,
@@ -38,6 +39,7 @@ const state = vi.hoisted(
     accounts: [],
     cards: [],
     rewritten: [],
+    onRewrite: null,
     duringCheck: null
   })
 )
@@ -85,11 +87,13 @@ vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
       state.cards.push(...due.map((ref) => ref.card))
       return due
     },
-    rewriteGoogleSetupWaitingCard: (
+    rewriteGoogleSetupWaitingCard: async (
       ...[, run]: Parameters<typeof real.rewriteGoogleSetupWaitingCard>
     ) => {
       const card = real.googleSetupWaitingCard(run)
       state.rewritten.push(card?.card ?? 'none')
+      await state.onRewrite?.()
+      return true
     }
   }
 })
@@ -145,6 +149,7 @@ beforeEach(() => {
   state.accounts = []
   state.cards = []
   state.rewritten = []
+  state.onRewrite = null
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -613,6 +618,22 @@ describe('repeated import path and re-opening a waiting setup (#60288)', () => {
     expect(reply.run.steps.client?.status).toBe('done')
     expect(state.rewritten).toEqual(['connect'])
     expect(state.lines).toEqual([])
+  })
+
+  it('returns the original resumed run if replaced while awaiting card rewrite', async () => {
+    const started = readyForConnect('done')
+    state.lines = []
+    state.rewritten = []
+    state.onRewrite = () => {
+      runs.apply(BOT.id, 'owner', { action: 'cancel' })
+      runs.apply(BOT.id, 'owner', { action: 'start', mode: 'unchosen', home: 'owner' })
+    }
+
+    const reply = await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+
+    expect(reply.run.id).toBe(started.id)
+    expect(googleSetupTakesImportPath(reply.run)).toBe(false)
+    expect(runs.get(BOT.id)?.id).not.toBe(started.id)
   })
 
   it('ignores repeated owner import answers once client is done or skipped and re-posts connect', async () => {

@@ -82,7 +82,14 @@ export function NativeChatGoogleOfferCard({
     options?: { fromConnect?: boolean; preserveRevoked?: boolean }
   ): Promise<void> => {
     const connected = await signIn.connect(signInChoices, account)
-    const turnOn = options?.preserveRevoked ? async () => false : turnOnGoogle
+    const turnOn = options?.preserveRevoked
+      ? async () => {
+          toast.info(
+            t('bots.access.fixGoogleDone', 'Google is off for {{name}}.', { name: bot.name })
+          )
+          return false
+        }
+      : turnOnGoogle
     if (!connected || !(await giveBotGoogleAccount(bot, connected.email, turnOn, readFreshBot))) {
       return
     }

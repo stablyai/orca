@@ -157,4 +157,47 @@ describe('writing the waiting card again', () => {
     await expect(rewriteGoogleSetupWaitingCard('chat-1', after)).resolves.toBe(false)
     expect(state.writeConfirmed).toHaveBeenCalledTimes(2)
   })
+
+  it('coalesces overlapping rewrites across metadata updates and preserves concurrent metadata', async () => {
+    const started = runs.apply('bot-meta', 'owner', { action: 'start', mode: 'unchosen' })
+    runs.apply('bot-meta', 'owner', { action: 'answer', card: 'path', values: ['import'] })
+    runs.stampCards('bot-meta', [{ botId: 'bot-meta', runId: started.id, card: 'connect' }])
+    const before = current('bot-meta')
+
+    const pending = Promise.withResolvers<boolean>()
+    state.writeConfirmed.mockImplementationOnce(() => pending.promise)
+
+    const first = rewriteGoogleSetupWaitingCard('chat-1', before)
+    const updated = runs.apply('bot-meta', 'bot', { action: 'set', projectId: 'proj-2' })
+    const second = rewriteGoogleSetupWaitingCard('chat-1', updated)
+
+    expect(state.writeConfirmed).toHaveBeenCalledTimes(1)
+    pending.resolve(true)
+    await expect(Promise.all([first, second])).resolves.toEqual([true, true])
+
+    const after = current('bot-meta')
+    expect(after.cardCopies?.connect).toBe(1)
+    expect(after.projectId).toBe('proj-2')
+
+    await expect(rewriteGoogleSetupWaitingCard('chat-1', after)).resolves.toBe(false)
+    expect(state.writeConfirmed).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not stamp a cancelled run when an in-flight rewrite finishes', async () => {
+    const started = runs.apply('bot-cancel', 'owner', { action: 'start', mode: 'unchosen' })
+    runs.apply('bot-cancel', 'owner', { action: 'answer', card: 'path', values: ['import'] })
+    runs.stampCards('bot-cancel', [{ botId: 'bot-cancel', runId: started.id, card: 'connect' }])
+    const before = current('bot-cancel')
+
+    const pending = Promise.withResolvers<boolean>()
+    state.writeConfirmed.mockImplementationOnce(() => pending.promise)
+
+    const rewriting = rewriteGoogleSetupWaitingCard('chat-1', before)
+    runs.apply('bot-cancel', 'owner', { action: 'cancel' })
+    pending.resolve(true)
+
+    await expect(rewriting).resolves.toBe(false)
+    expect(current('bot-cancel').state).toBe('cancelled')
+    expect(current('bot-cancel').cardCopies?.connect).toBe(0)
+  })
 })

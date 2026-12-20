@@ -20,6 +20,7 @@ import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/bot-of-caller'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import {
+  currentGoogleSetupRun,
   googleSetupResumesWaitingCard,
   rewriteGoogleSetupWaitingCard,
   writeGoogleSetupCards
@@ -133,15 +134,11 @@ export async function answerGoogleSetupCard(
   // A run an older build started has no Home: refused before the answer changes it.
   await requireSetupHome('google', botId)
   const existing = googleSetupRuns().get(botId)
-  if (
-    actor === 'owner' &&
-    card === 'path' &&
-    values[0] === 'import' &&
-    existing?.state === 'running' &&
-    !googleSetupAwaitsKey(existing)
-  ) {
-    await rewriteGoogleSetupWaitingCard(chatOf(runtime, botId), existing)
-    return googleSetupRuns().get(botId) ?? existing
+  if (actor === 'owner' && card === 'path' && values[0] === 'import') {
+    if (existing?.state === 'running' && !googleSetupAwaitsKey(existing)) {
+      await rewriteGoogleSetupWaitingCard(chatOf(runtime, botId), existing)
+      return currentGoogleSetupRun(existing)
+    }
   }
   const { prev, run } = applied(botId, actor, { action: 'answer', card, values })
   const written = writeGoogleSetupCards(chatOf(runtime, botId), prev, run)
@@ -313,7 +310,7 @@ export const GOOGLE_SETUP_METHODS = [
         if (googleSetupResumesWaitingCard(existing)) {
           await rewriteGoogleSetupWaitingCard(chatOf(context.runtime, botId), existing)
         }
-        return { run: googleSetupRuns().get(botId) ?? existing }
+        return { run: currentGoogleSetupRun(existing) }
       }
       // The person clicks until the owner answers the path card, in the Home of whoever pressed it.
       const { prev, run } = applied(botId, actor, {
