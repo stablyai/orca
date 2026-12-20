@@ -10,8 +10,7 @@ import {
   decodePathBody,
   decodeTableBody,
   encodeReadPathRequest,
-  encodeReadTableRequest,
-  isProcessQueryStalledError
+  encodeReadTableRequest
 } from './process-query-protocol'
 import {
   createProcessQueryWorkerLane,
@@ -45,14 +44,15 @@ export type ProcessQueryClient = LibprocAddon & {
 /**
  * Out-of-process macOS libproc/sysctl client backed by two lazy persistent
  * `orca-process-query` workers (`table` and `path`), with selection-based scan
- * quarantine and per-PID path quarantine so hung FUSE/NFS mounts cannot wedge
- * the host process or exhaust maxprocperuid.
+ * quarantine (checked at dispatch so queued scans cannot bypass it) and per-PID
+ * path quarantine so hung FUSE/NFS mounts cannot wedge the host process.
  */
 export function createProcessQueryClient(
   options: ProcessQueryClientOptions = {}
 ): ProcessQueryClient {
   const tableWatchdogMs = options.tableWatchdogMs ?? TABLE_WATCHDOG_MS
   const pathWatchdogMs = options.pathWatchdogMs ?? PATH_WATCHDOG_MS
+  const maxAbandonedTable = options.maxAbandonedTable ?? MAX_ABANDONED_TABLE_WORKERS
 
   let cachedBinaryPath: Promise<string | null> | null = null
   const resolveBinaryPath = (): Promise<string | null> => {
@@ -71,7 +71,7 @@ export function createProcessQueryClient(
   const tableLane: ProcessQueryWorkerLane = createProcessQueryWorkerLane({
     name: 'table',
     resolveBinaryPath,
-    maxAbandoned: options.maxAbandonedTable ?? MAX_ABANDONED_TABLE_WORKERS,
+    maxAbandoned: maxAbandonedTable,
     helloTimeoutMs: options.helloTimeoutMs,
     idleExitMs: options.idleExitMs
   })
@@ -85,77 +85,96 @@ export function createProcessQueryClient(
   })
 
   // XNU KERN_PROC_ALL/KERN_PROC_TTY wait on every process in proc_transwait, whereas
-  // KERN_PROC_PID filters first. Quarantine whole-table/TTY scans after a scan stall
-  // while keeping per-PID queries alive on a fresh worker.
+  // KERN_PROC_PID filters first. Quarantine scans on stall AND reserve the last orphan
+  // slot exclusively for per-PID queries so sustained hangs never kill identity proofs.
   let scanQuarantinedUntil = Number.NEGATIVE_INFINITY
   const quarantinedPathPids = new Map<number, number>()
 
   const isScanQuery = (query: LibprocQuery): boolean => query.pids === undefined
 
-  const readProcessTable = async (query: LibprocQuery): Promise<LibprocProcessRow[] | null> => {
-    const scan = isScanQuery(query)
-    if (scan && monotonicNow() < scanQuarantinedUntil) {
+  const assertScanAllowed = (): void => {
+    if (monotonicNow() < scanQuarantinedUntil) {
       throw new ProcessQueryError('stalled', 'process-query table scan quarantined after stall')
     }
-    try {
-      const response = await tableLane.request(
-        (reqId) => encodeReadTableRequest(reqId, query),
-        tableWatchdogMs
+    if (maxAbandonedTable > 1 && tableLane.abandonedCount() >= maxAbandonedTable - 1) {
+      throw new ProcessQueryError(
+        'stalled',
+        'process-query table scan paused to reserve remaining slot for per-PID reads',
+        { atOrphanCap: true }
       )
-      if (response.status === STATUS_NOT_FOUND) {
-        return null
-      }
-      if (response.status !== STATUS_OK) {
-        throw new ProcessQueryError('error', 'orca: process table sysctl failed')
-      }
-      return decodeTableBody(response.body)
-    } catch (error) {
-      if (scan && isProcessQueryStalledError(error)) {
-        scanQuarantinedUntil = monotonicNow() + SCAN_QUARANTINE_MS
-      }
-      throw error
     }
+  }
+
+  const assertPathAllowed = (pid: number): void => {
+    const until = quarantinedPathPids.get(pid)
+    if (until !== undefined) {
+      if (monotonicNow() < until) {
+        throw new ProcessQueryError('stalled', `process-query path read quarantined for pid ${pid}`)
+      }
+      quarantinedPathPids.delete(pid)
+    }
+  }
+
+  const quarantinePathPid = (pid: number): void => {
+    quarantinedPathPids.set(pid, monotonicNow() + PATH_PID_QUARANTINE_MS)
+    if (quarantinedPathPids.size > 256) {
+      const oldest = quarantinedPathPids.keys().next().value
+      if (oldest !== undefined) {
+        quarantinedPathPids.delete(oldest)
+      }
+    }
+  }
+
+  const readProcessTable = async (query: LibprocQuery): Promise<LibprocProcessRow[] | null> => {
+    const scan = isScanQuery(query)
+    if (scan) {
+      assertScanAllowed()
+    }
+    const response = await tableLane.request(
+      (reqId) => encodeReadTableRequest(reqId, query),
+      tableWatchdogMs,
+      scan
+        ? {
+            beforeDispatch: assertScanAllowed,
+            onStall: () => {
+              scanQuarantinedUntil = monotonicNow() + SCAN_QUARANTINE_MS
+            }
+          }
+        : undefined
+    )
+    if (response.status === STATUS_NOT_FOUND) {
+      return null
+    }
+    if (response.status !== STATUS_OK) {
+      throw new ProcessQueryError('error', 'orca: process table sysctl failed')
+    }
+    return decodeTableBody(response.body)
   }
 
   const readPath = async (
     op: typeof OP_READ_CWD | typeof OP_READ_PATH,
     pid: number
   ): Promise<string | null> => {
-    const now = monotonicNow()
-    const until = quarantinedPathPids.get(pid)
-    if (until !== undefined) {
-      if (now < until) {
-        throw new ProcessQueryError('stalled', `process-query path read quarantined for pid ${pid}`)
+    assertPathAllowed(pid)
+    const response = await pathLane.request(
+      (reqId) => encodeReadPathRequest(reqId, op, pid),
+      pathWatchdogMs,
+      {
+        beforeDispatch: () => assertPathAllowed(pid),
+        onStall: () => quarantinePathPid(pid)
       }
-      quarantinedPathPids.delete(pid)
+    )
+    if (response.status === STATUS_NOT_FOUND) {
+      return null
     }
-    try {
-      const response = await pathLane.request(
-        (reqId) => encodeReadPathRequest(reqId, op, pid),
-        pathWatchdogMs
-      )
-      if (response.status === STATUS_NOT_FOUND) {
-        return null
-      }
-      if (response.status !== STATUS_OK) {
-        throw new ProcessQueryError('error', 'orca: process path lookup failed')
-      }
-      return decodePathBody(response.body)
-    } catch (error) {
-      if (isProcessQueryStalledError(error)) {
-        quarantinedPathPids.set(pid, monotonicNow() + PATH_PID_QUARANTINE_MS)
-        if (quarantinedPathPids.size > 256) {
-          const oldest = quarantinedPathPids.keys().next().value
-          if (oldest !== undefined) {
-            quarantinedPathPids.delete(oldest)
-          }
-        }
-      }
-      throw error
+    if (response.status !== STATUS_OK) {
+      throw new ProcessQueryError('error', 'orca: process path lookup failed')
     }
+    return decodePathBody(response.body)
   }
 
   return {
+    isOutOfProcessHelper: true,
     readProcessTable,
     readProcessCwd: (pid) => readPath(OP_READ_CWD, pid),
     readProcessPath: (pid) => readPath(OP_READ_PATH, pid),

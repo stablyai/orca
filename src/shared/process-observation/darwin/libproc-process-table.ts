@@ -32,6 +32,8 @@ export type LibprocPsResult = {
   stderr: string
   timedOut: boolean
   outputTruncated?: boolean
+  /** True when the out-of-process helper stalled/quarantined on a hung mount: callers must NOT spawn /bin/ps. */
+  stalled?: boolean
 }
 
 export type InProcessPsOptions = {
@@ -160,7 +162,10 @@ export async function runPsInProcess(
   let ttyNames: ReadonlyMap<string, string> = new Map()
   try {
     const read = await readFreshNativeTable(addon, nativeQuery, registeredSequence, deadline)
-    if (read === 'helper-stalled' || read === DEADLINE_PASSED) {
+    if (read === 'helper-stalled') {
+      return { ...TIMED_OUT, stalled: true }
+    }
+    if (read === DEADLINE_PASSED) {
       return TIMED_OUT
     }
     if (read === 'stalled') {

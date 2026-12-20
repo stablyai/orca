@@ -79,13 +79,16 @@ export function processQueryBinaryCandidates(options: ProcessQueryPathEnv = {}):
   }
 
   // Fork-fallback Orca Helper.app and desktop Bun AOT orca-runtime.
-  if (resourcesPath) {
+  if (resourcesPath && isAbsolute(resourcesPath)) {
     addUnique(candidates, resolve(resourcesPath, '..', 'MacOS', PROCESS_QUERY_BINARY_NAME))
   }
 
   // Standalone Bun orcad and pinned Node orcad slots (bin/orca-process-query).
+  // Never probe process.argv[1] in Electron (can be a user-opened document path in ~/Documents)
+  // or Bun virtual /$bunfs/ paths.
   addUnique(candidates, join(execDir, 'bin', PROCESS_QUERY_BINARY_NAME))
-  if (argv1 && isAbsolute(argv1)) {
+  const isElectron = typeof process.versions.electron === 'string'
+  if (!isElectron && argv1 && isAbsolute(argv1) && !argv1.startsWith('/$bunfs/')) {
     addUnique(candidates, join(dirname(argv1), 'bin', PROCESS_QUERY_BINARY_NAME))
   }
 

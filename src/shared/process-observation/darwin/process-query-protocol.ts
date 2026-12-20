@@ -2,6 +2,7 @@ import type { LibprocProcessRow, LibprocQuery } from './libproc-addon'
 
 export const PROTO_VERSION = 1
 export const HEADER_BYTES = 6
+export const MAX_REQ_PAYLOAD = 64 * 1024
 export const MAX_RESP_PAYLOAD = 32 * 1024 * 1024
 
 export const OP_READ_TABLE = 1
@@ -27,11 +28,17 @@ export type ProcessQueryErrorKind = 'unavailable' | 'stalled' | 'error'
 
 export class ProcessQueryError extends Error {
   readonly kind: ProcessQueryErrorKind
+  readonly atOrphanCap: boolean
 
-  constructor(kind: ProcessQueryErrorKind, message: string, options?: ErrorOptions) {
+  constructor(
+    kind: ProcessQueryErrorKind,
+    message: string,
+    options?: ErrorOptions & { atOrphanCap?: boolean }
+  ) {
     super(message, options)
     this.name = 'ProcessQueryError'
     this.kind = kind
+    this.atOrphanCap = options?.atOrphanCap === true
   }
 }
 
@@ -49,6 +56,12 @@ export function isProcessQueryUnavailableError(error: unknown): boolean {
 
 function buildFrame(op: number, reqId: number, body: Buffer): Buffer {
   const payloadLen = HEADER_BYTES + body.length
+  if (payloadLen > MAX_REQ_PAYLOAD) {
+    throw new ProcessQueryError(
+      'error',
+      `process-query request payload (${payloadLen} bytes) exceeds ${MAX_REQ_PAYLOAD}-byte limit`
+    )
+  }
   const frame = Buffer.allocUnsafe(4 + payloadLen)
   frame.writeUInt32BE(payloadLen, 0)
   frame[4] = PROTO_VERSION

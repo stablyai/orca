@@ -1,5 +1,4 @@
 import type { ChildProcess } from 'node:child_process'
-import { monotonicNow } from '../../concurrency/deadline-settle-notifier'
 import {
   ProcessQueryError,
   createFrameReader,
@@ -7,34 +6,21 @@ import {
 } from './process-query-protocol'
 import {
   attachHelperListeners,
-  buildHandshakeFrame,
   destroyHelperChild,
+  runWorkerHandshake,
+  setHelperChildRef,
   spawnHelperChild,
-  verifyHandshakeResponse,
+  type ActiveLaneWorker,
+  type PendingLaneRequest,
+  type ProcessQueryRequestOptions,
   type ProcessQueryWorkerLane,
   type WorkerLaneOptions
 } from './process-query-spawn'
 
-export type { ProcessQueryWorkerLane, WorkerLaneOptions }
+export type { ProcessQueryRequestOptions, ProcessQueryWorkerLane, WorkerLaneOptions }
 
 const HELLO_TIMEOUT_MS = 5_000
 const IDLE_EXIT_MS = 60_000
-const CAP_REPROBE_MS = 30_000
-
-type PendingRequest = {
-  reqId: number
-  frame: Buffer
-  timeoutMs: number
-  resolve: (response: DecodedResponseFrame) => void
-  reject: (error: Error) => void
-}
-
-type ActiveWorker = {
-  generation: number
-  child: ChildProcess
-  ready: boolean
-  reader: ReturnType<typeof createFrameReader>
-}
 
 /** Single-threaded persistent stdio helper lane with bounded abandonment on watchdog timeout. */
 export function createProcessQueryWorkerLane(options: WorkerLaneOptions): ProcessQueryWorkerLane {
@@ -44,12 +30,13 @@ export function createProcessQueryWorkerLane(options: WorkerLaneOptions): Proces
   let generation = 0
   let nextReqId = 1
   let starting = false
-  let active: ActiveWorker | null = null
-  let inflight: PendingRequest | null = null
+  let disposed = false
+  let active: ActiveLaneWorker | null = null
+  let inflight: PendingLaneRequest | null = null
+  let startingReq: PendingLaneRequest | null = null
   let inflightTimer: ReturnType<typeof setTimeout> | undefined
   let idleTimer: ReturnType<typeof setTimeout> | undefined
-  let capCooldownUntil = Number.NEGATIVE_INFINITY
-  const queue: PendingRequest[] = []
+  const queue: PendingLaneRequest[] = []
   const abandonedWorkers = new Set<ChildProcess>()
 
   const clearTimers = (): void => {
@@ -73,7 +60,7 @@ export function createProcessQueryWorkerLane(options: WorkerLaneOptions): Proces
     } catch {
       /* ignore */
     }
-    worker.child.unref()
+    setHelperChildRef(worker.child, false)
   }
 
   const scheduleIdleExit = (): void => {
@@ -82,6 +69,7 @@ export function createProcessQueryWorkerLane(options: WorkerLaneOptions): Proces
     if (!active || inflight || starting || queue.length > 0) {
       return
     }
+    setHelperChildRef(active.child, false)
     idleTimer = setTimeout(() => {
       idleTimer = undefined
       if (active && !inflight && !starting && queue.length === 0) {
@@ -107,23 +95,24 @@ export function createProcessQueryWorkerLane(options: WorkerLaneOptions): Proces
       abandonedWorkers.add(worker.child)
       worker.child.once('exit', () => {
         abandonedWorkers.delete(worker.child)
-        if (abandonedWorkers.size < options.maxAbandoned) {
-          capCooldownUntil = Number.NEGATIVE_INFINITY
-        }
       })
     }
     destroyHelperChild(worker.child, true)
     const current = inflight
     inflight = null
+    if (trackOrphan) {
+      current?.onStall?.()
+    }
     current?.reject(error)
-    if (!starting) {
+    if (!starting && !disposed) {
       void pump()
     }
   }
 
-  const dispatchOnWorker = (worker: ActiveWorker, req: PendingRequest): void => {
+  const dispatchOnWorker = (worker: ActiveLaneWorker, req: PendingLaneRequest): void => {
     clearTimeout(idleTimer)
     idleTimer = undefined
+    setHelperChildRef(worker.child, true)
     inflight = req
     inflightTimer = setTimeout(() => {
       inflightTimer = undefined
@@ -150,7 +139,7 @@ export function createProcessQueryWorkerLane(options: WorkerLaneOptions): Proces
     }
   }
 
-  const consumeStdout = (worker: ActiveWorker, chunk: Buffer): void => {
+  const consumeStdout = (worker: ActiveLaneWorker, chunk: Buffer): void => {
     if (active !== worker) {
       return
     }
@@ -179,30 +168,30 @@ export function createProcessQueryWorkerLane(options: WorkerLaneOptions): Proces
       inflightTimer = undefined
       inflight = null
       current.resolve(frame)
-      if (!starting && active === worker) {
+      if (!starting && !disposed && active === worker) {
         void pump()
       }
     }
   }
 
-  const startWorker = async (): Promise<ActiveWorker> => {
+  const startWorker = async (): Promise<ActiveLaneWorker> => {
     if (abandonedWorkers.size >= options.maxAbandoned) {
-      const now = monotonicNow()
-      if (now >= capCooldownUntil) {
-        capCooldownUntil = now + CAP_REPROBE_MS
-      }
       throw new ProcessQueryError(
         'stalled',
-        `process-query ${options.name} lane at orphan cap (${abandonedWorkers.size})`
+        `process-query ${options.name} lane at orphan cap (${abandonedWorkers.size})`,
+        { atOrphanCap: true }
       )
     }
     const binaryPath = await options.resolveBinaryPath()
+    if (disposed) {
+      throw new ProcessQueryError('error', 'process-query lane disposed')
+    }
     if (!binaryPath) {
       throw new ProcessQueryError('unavailable', 'orca-process-query binary not found')
     }
     const myGen = ++generation
     const child = spawnHelperChild(binaryPath)
-    const worker: ActiveWorker = {
+    const worker: ActiveLaneWorker = {
       generation: myGen,
       child,
       ready: false,
@@ -215,34 +204,14 @@ export function createProcessQueryWorkerLane(options: WorkerLaneOptions): Proces
       (chunk) => consumeStdout(worker, chunk),
       (error) => teardownActive(myGen, error, false)
     )
-    await new Promise<void>((resolve, reject) => {
-      const reqId = nextReqId++
-      dispatchOnWorker(worker, {
-        reqId,
-        frame: buildHandshakeFrame(reqId),
-        timeoutMs: helloTimeoutMs,
-        resolve: (response) => {
-          try {
-            verifyHandshakeResponse(response)
-            worker.ready = true
-            resolve()
-          } catch (error) {
-            reject(error instanceof Error ? error : new Error(String(error)))
-          }
-        },
-        reject: (error) =>
-          reject(
-            error instanceof ProcessQueryError
-              ? error
-              : new ProcessQueryError('unavailable', 'handshake error', { cause: error })
-          )
-      })
-    })
+    await runWorkerHandshake(worker, nextReqId++, helloTimeoutMs, dispatchOnWorker, (pqErr) =>
+      teardownActive(myGen, pqErr, false)
+    )
     return worker
   }
 
   const pump = async (): Promise<void> => {
-    if (inflight || starting) {
+    if (inflight || starting || disposed) {
       return
     }
     const next = queue.shift()
@@ -250,26 +219,40 @@ export function createProcessQueryWorkerLane(options: WorkerLaneOptions): Proces
       scheduleIdleExit()
       return
     }
+    try {
+      next.beforeDispatch?.()
+    } catch (error) {
+      next.reject(error instanceof Error ? error : new Error(String(error)))
+      void pump()
+      return
+    }
     let worker = active
     if (!worker?.ready) {
       starting = true
+      startingReq = next
       try {
         worker = await startWorker()
       } catch (error) {
         starting = false
+        startingReq = null
         next.reject(
           error instanceof ProcessQueryError
             ? error
             : new ProcessQueryError('error', 'start failed', { cause: error })
         )
-        void pump()
+        if (!disposed) {
+          void pump()
+        }
         return
       }
       starting = false
+      startingReq = null
     }
-    if (active !== worker) {
+    if (disposed || active !== worker) {
       next.reject(new ProcessQueryError('error', 'worker replaced before dispatch'))
-      void pump()
+      if (!disposed) {
+        void pump()
+      }
       return
     }
     dispatchOnWorker(worker, next)
@@ -279,11 +262,23 @@ export function createProcessQueryWorkerLane(options: WorkerLaneOptions): Proces
   process.once('exit', onParentExit)
 
   return {
-    request: (buildFrame, timeoutMs) =>
+    request: (buildFrame, timeoutMs, reqOptions) =>
       new Promise<DecodedResponseFrame>((resolve, reject) => {
+        if (disposed) {
+          reject(new ProcessQueryError('error', 'process-query lane disposed'))
+          return
+        }
         const reqId = nextReqId++
         try {
-          queue.push({ reqId, frame: buildFrame(reqId), timeoutMs, resolve, reject })
+          queue.push({
+            reqId,
+            frame: buildFrame(reqId),
+            timeoutMs,
+            beforeDispatch: reqOptions?.beforeDispatch,
+            onStall: reqOptions?.onStall,
+            resolve,
+            reject
+          })
         } catch (error) {
           reject(error instanceof Error ? error : new Error(String(error)))
           return
@@ -292,13 +287,22 @@ export function createProcessQueryWorkerLane(options: WorkerLaneOptions): Proces
       }),
     abandonedCount: () => abandonedWorkers.size,
     dispose: () => {
+      disposed = true
       process.off('exit', onParentExit)
       clearTimers()
-      stopActiveGracefully()
+      const worker = active
+      active = null
+      generation += 1
+      if (worker) {
+        destroyHelperChild(worker.child, inflight !== null)
+      }
       const err = new ProcessQueryError('error', 'process-query lane disposed')
       const current = inflight
       inflight = null
       current?.reject(err)
+      const pendingStart = startingReq
+      startingReq = null
+      pendingStart?.reject(err)
       while (queue.length > 0) {
         queue.shift()?.reject(err)
       }

@@ -228,7 +228,9 @@ static locale_t get_ctype_locale(worker_state_t *st, const char *ctype) {
 
 /* ---- Darwin sysctl & libproc routines ---- */
 
-/* adv_cmds ps/print.c getproclline() with show_args and without -E. */
+/* adv_cmds ps/print.c getproclline() with show_args and without -E.
+ * Fails closed (commandIncomplete) when argv[0] is empty or argc terminators
+ * cannot be verified, so environment strings can never leak into command text. */
 static bool read_process_args(
     pid_t pid, char *buf, size_t cap, const char **out_ptr, size_t *out_len) {
   int mib[3] = {CTL_KERN, KERN_PROCARGS2, pid};
@@ -237,25 +239,32 @@ static bool read_process_args(
       size < sizeof(int) || size > cap) {
     return false;
   }
+  char *args_base = buf + sizeof(int);
   char *end = buf + size;
   int nargs = 0;
   memcpy(&nargs, buf, sizeof(nargs));
   if (nargs <= 0) return false;
-  char *cp = buf + sizeof(nargs);
+  char *cp = args_base;
   while (cp < end && *cp != '\0') cp++;
   if (cp == end) return false;
-  while (cp < end && *cp == '\0') cp++;
-  if (cp == end) return false;
+  /* Skip exec_path's NUL terminator plus XNU's pointer-alignment NUL padding. */
+  cp++;
+  while (cp < end && ((size_t)(cp - args_base) % sizeof(void *)) != 0) {
+    if (*cp != '\0') return false;
+    cp++;
+  }
+  if (cp >= end || *cp == '\0') return false;
   char *sp = cp;
   char *np = NULL;
-  for (int c = 0; c < nargs && cp < end; cp++) {
+  int c = 0;
+  for (; c < nargs && cp < end; cp++) {
     if (*cp == '\0') {
       c++;
       if (np != NULL) *np = ' ';
       np = cp;
     }
   }
-  if (np == NULL || np == sp) return false;
+  if (c != nargs || np == NULL || np == sp) return false;
   /* *np is guaranteed '\0' (only the previous np was replaced with ' '). */
   *out_ptr = sp;
   *out_len = strnlen(sp, (size_t)(end - sp));
@@ -320,11 +329,16 @@ static bool read_kinfo_list(int what, int flag, struct kinfo_proc **out_procs, s
   return false;
 }
 
-static bool read_kinfo_pid(pid_t pid, struct kinfo_proc *proc) {
+/* Returns 1 if found, 0 if confirmed absent, -1 on sysctl/size/pid mismatch error. */
+static int read_kinfo_pid(pid_t pid, struct kinfo_proc *proc) {
   int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, pid};
   size_t size = sizeof(*proc);
-  return sysctl(mib, 4, proc, &size, NULL, 0) == 0 && size == sizeof(*proc) &&
-         proc->kp_proc.p_pid == pid;
+  if (sysctl(mib, 4, proc, &size, NULL, 0) != 0) {
+    return (errno == ESRCH) ? 0 : -1;
+  }
+  if (size == 0) return 0;
+  if (size == sizeof(*proc) && proc->kp_proc.p_pid == pid) return 1;
+  return -1;
 }
 
 static bool is_char_device(const char *path, dev_t *dev) {
@@ -457,7 +471,12 @@ static bool handle_read_table(
         }
         if (dup) continue;
         struct kinfo_proc one;
-        if (read_kinfo_pid((pid_t)pid, &one)) {
+        int found = read_kinfo_pid((pid_t)pid, &one);
+        if (found < 0) {
+          free(procs);
+          return send_simple_response(st, STATUS_ERROR, req_id);
+        }
+        if (found > 0) {
           procs[proc_count++] = one;
         }
       }

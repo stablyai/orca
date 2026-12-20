@@ -39,6 +39,9 @@ export async function readTerminalPs(
             callerRunsPs: !!shutdown,
             maxOutputBytes
           })
+    if (result?.stalled) {
+      return null
+    }
     if (!result || (shutdown && result.timedOut)) {
       const launch = shutdown ? await shutdown.prepareLaunch(shutdown.deadline) : undefined
       const remaining = shutdown ? Math.ceil(shutdown.deadline - monotonicNow()) : timeoutMs

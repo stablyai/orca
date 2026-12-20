@@ -140,6 +140,9 @@ export async function readFreshNativeTable(
     } else if (hasNativeReadSlot()) {
       read = submitRead(addon, query, key)
     } else if (poolStalled) {
+      if (addon.isOutOfProcessHelper) {
+        return 'helper-stalled'
+      }
       // Cool-down over but the stalled reads still hold the cap: no caller should wait its timeout to learn that.
       unhealthyUntil = monotonicNow() + STALLED_POOL_COOL_DOWN_MS
       return 'stalled'
@@ -147,6 +150,9 @@ export async function readFreshNativeTable(
       // Queue behind the cap (a startup-restore burst) instead of bursting ps.
       if (!(await waitForSlot(deadline))) {
         if (outstandingReads >= MAX_OUTSTANDING_READS) {
+          if (addon.isOutOfProcessHelper) {
+            return 'helper-stalled'
+          }
           poolStalled = true
           unhealthyUntil = monotonicNow() + STALLED_POOL_COOL_DOWN_MS
           console.warn('[process-table] libuv pool stalled; using ps for 30s')

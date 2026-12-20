@@ -69,6 +69,10 @@ describe('process-query binary protocol codec', () => {
       /positive integers/
     )
     expect(() => encodeReadPathRequest(12, OP_READ_CWD, -1)).toThrow(/invalid pid/)
+    const tooManyPids = Array.from({ length: 16_384 }, (_, idx) => idx + 1)
+    expect(() => encodeReadTableRequest(13, { command: false, pids: tooManyPids })).toThrow(
+      /exceeds/
+    )
   })
 
   it('parses chunked frames and rejects malformed payloads', () => {
@@ -137,6 +141,53 @@ describe.skipIf(process.platform !== 'darwin' || !existsSync(HOST_HELPER))(
         if (!('Bun' in globalThis)) {
           expect(exe ? realpathSync(exe) : null).toBe(realpathSync(process.execPath))
         }
+
+        // Empty argv[0] must fail closed (commandIncomplete) and never leak env vars into command.
+        // Node/Bun spawn treats empty argv0 as unset, so use python3's Popen(["", "2"], executable="/bin/sleep").
+        const { spawn } = await import('node:child_process')
+        const launcher = spawn(
+          '/usr/bin/python3',
+          [
+            '-c',
+            'import subprocess, time; p = subprocess.Popen(["", "5"], executable="/bin/sleep", env={"ORCA_SENTINEL_ENV": "LEAK_TEST_123"}); print(p.pid, flush=True); time.sleep(5)'
+          ],
+          { stdio: ['ignore', 'pipe', 'ignore'] }
+        )
+        let targetPid: number | null = null
+        try {
+          targetPid = await new Promise<number | null>((resolvePid) => {
+            let out = ''
+            launcher.stdout?.on('data', (chunk: Buffer) => {
+              out += chunk.toString('utf8')
+              const line = out.split('\n')[0]?.trim()
+              if (line && /^\d+$/.test(line)) {
+                resolvePid(Number(line))
+              }
+            })
+            launcher.once('exit', () => resolvePid(null))
+          })
+          if (targetPid !== null) {
+            const rows = await client.readProcessTable({
+              command: true,
+              pids: [targetPid],
+              ctype: 'C'
+            })
+            const row = rows?.find((entry) => entry.pid === targetPid)
+            expect(row).toBeDefined()
+            expect(row?.command).not.toContain('ORCA_SENTINEL_ENV')
+            expect(row?.command).not.toContain('LEAK_TEST_123')
+            expect(row?.commandIncomplete).toBe(true)
+          }
+        } finally {
+          if (targetPid !== null) {
+            try {
+              process.kill(targetPid, 'SIGKILL')
+            } catch {
+              /* already exited */
+            }
+          }
+          launcher.kill('SIGKILL')
+        }
       } finally {
         client.dispose()
       }
@@ -183,16 +234,17 @@ describe.skipIf(process.platform !== 'darwin' || !existsSync(HOST_HELPER))(
         maxAbandonedTable: 2
       })
       try {
-        // 1. Whole-table scan stalls and is abandoned with ProcessQueryError('stalled').
+        // 1. Two concurrent whole-table scans: first stalls, second is quarantined before dispatch
+        // (must NOT consume the second slot reserved for per-PID reads).
+        const scan1 = client.readProcessTable({ command: false })
+        const scan2 = client.readProcessTable({ command: false, tty: 's001' })
+        await expect(scan1).rejects.toSatisfy(isProcessQueryStalledError)
+        await expect(scan2).rejects.toSatisfy(isProcessQueryStalledError)
+        // 2. Subsequent scan is immediately quarantined without abandoning another worker.
         await expect(client.readProcessTable({ command: false })).rejects.toSatisfy(
           isProcessQueryStalledError
         )
-        // 2. Subsequent scan is immediately quarantined (no second hang).
-        const start = Date.now()
-        await expect(client.readProcessTable({ command: false })).rejects.toSatisfy(
-          isProcessQueryStalledError
-        )
-        expect(Date.now() - start).toBeLessThan(80)
+        expect(client.abandonedCounts().table).toBeLessThanOrEqual(1)
         // 3. Per-PID query still succeeds on a fresh worker despite scan quarantine!
         const pidResult = await client.readProcessTable({ command: false, pids: [process.pid] })
         expect(pidResult).toEqual([])

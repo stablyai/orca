@@ -91,20 +91,30 @@ function createPsForkBudget(burst: number, refillMs: number): PsForkBudget {
           return
         }
         liveFallbackPs += 1
+        let released = false
+        const releaseSlot = (): void => {
+          if (!released) {
+            released = true
+            liveFallbackPs -= 1
+          }
+        }
         const spawnedAtMs = monotonicNow()
         runProcess({
           program: '/bin/ps',
           args: [...spec.args],
           env: spec.env,
           timeoutMs,
+          onChildTerminated: releaseSlot,
           ...(spec.maxOutputBytes === undefined ? {} : { maxOutputBytes: spec.maxOutputBytes })
         }).then(
           (result) => {
-            liveFallbackPs -= 1
+            if (!result.timedOut) {
+              releaseSlot()
+            }
             resolve({ ...result, spawnedAtMs })
           },
           (error) => {
-            liveFallbackPs -= 1
+            releaseSlot()
             reject(error)
           }
         )

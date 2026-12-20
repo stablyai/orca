@@ -48,6 +48,8 @@ export type LibprocQuery = {
 }
 
 export type LibprocAddon = {
+  /** True when backed by the out-of-process `orca-process-query` helper (never fall back to ps/lsof on stall). */
+  isOutOfProcessHelper?: boolean
   /** Reads process rows via `orca-process-query` (or legacy libuv worker); argv for a whole table costs ~20ms. */
   readProcessTable: (query: LibprocQuery) => Promise<LibprocProcessRow[] | null>
   /** PROC_PIDVNODEPATHINFO and proc_pidpath can block on a dead network mount. */
@@ -136,6 +138,9 @@ function createHelperBackedAddon(): LibprocAddon {
   }
 
   return {
+    get isOutOfProcessHelper() {
+      return !helperUnavailable
+    },
     readProcessTable: async (query) => {
       if (helperUnavailable) {
         const legacy = loadLegacyPtyAddon()
@@ -232,8 +237,11 @@ export async function readLibprocProcessFilePath(
 ): Promise<string | null | undefined> {
   const addon = loadLibprocAddon()
   const read = which === 'cwd' ? addon?.readProcessCwd : addon?.readProcessPath
-  if (!read || outstandingPathReads >= MAX_OUTSTANDING_PATH_READS) {
+  if (!read) {
     return undefined
+  }
+  if (outstandingPathReads >= MAX_OUTSTANDING_PATH_READS) {
+    return addon?.isOutOfProcessHelper ? null : undefined
   }
   let pending: Promise<string | null>
   try {
@@ -248,7 +256,10 @@ export async function readLibprocProcessFilePath(
   pending.then(release, release)
   try {
     const path = await beforeDeadline(pending, monotonicNow() + PATH_READ_TIMEOUT_MS)
-    return path === DEADLINE_PASSED ? undefined : path
+    if (path === DEADLINE_PASSED) {
+      return addon?.isOutOfProcessHelper ? null : undefined
+    }
+    return path
   } catch (error) {
     return isProcessQueryStalledError(error) ? null : undefined
   }
