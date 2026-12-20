@@ -373,6 +373,9 @@ jobs:
         id: bun-aot
         background: true
         uses: ./.github/actions/build-bun-aot-runtime-asset
+        env:
+          ORCA_MAC_HOURLY: '1'
+          ORCA_HOURLY_BUILD_VERSION: ${{ needs.prepare-hourly-mac-release.outputs.version }}
         with:
           out-dir: ${{ runner.temp }}/bun-aot-runtime
 

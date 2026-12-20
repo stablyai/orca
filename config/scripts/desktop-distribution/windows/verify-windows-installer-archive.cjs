@@ -6,7 +6,6 @@ const {
 const {
   isOrcadTemplateRequired
 } = require('../../orcad-distribution/template/packaged-orcad-template.cjs')
-const { isBundledBunAotRuntimeRequired } = require('../../../bundled-bun-aot-runtime.cjs')
 const {
   listOrcadTemplateResourcePaths
 } = require('../../orcad-distribution/template/verify-packaged-orcad-template.cjs')
@@ -137,7 +136,11 @@ async function verifyWindowsInstallerArchive(installerPath, options = {}) {
   }
 
   const fileByPath = new Map(fileEntries.map((entry) => [entry.path, entry]))
-  if (isBundledBunAotRuntimeRequired(env) && !fileByPath.has(BUNDLED_BUN_AOT_ARCHIVE_PATH)) {
+  // Check env inline so restoring this script onto older release tags has no extra config/ dependency.
+  if (
+    env.ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME === '1' &&
+    !fileByPath.has(BUNDLED_BUN_AOT_ARCHIVE_PATH)
+  ) {
     throw new Error(
       `[verify-windows-installer-archive] ${basename(installerPath)} is missing ${BUNDLED_BUN_AOT_ARCHIVE_PATH}`
     )

@@ -8,6 +8,22 @@ const BUNDLED_BUN_AOT_RESOURCE_SEGMENTS = ['runtime', 'bun-aot']
 // Why: afterPack signs the bundled Bun AOT Mach-O with app entitlements before outer app signing.
 const BUNDLED_BUN_AOT_MAC_SIGN_IGNORE = ['/Contents/Resources/runtime/bun-aot/orca-runtime$']
 
+function resolveBundledBunAotCliVersion(rootPackageVersion, env = process.env) {
+  const isHourly =
+    env.ORCA_MAC_HOURLY === '1' || env.ORCA_WIN_HOURLY === '1' || env.ORCA_LINUX_HOURLY === '1'
+  const isAdhoc =
+    env.ORCA_MAC_ADHOC === '1' || env.ORCA_WIN_ADHOC === '1' || env.ORCA_LINUX_ADHOC === '1'
+  const isRelease = env.ORCA_MAC_RELEASE === '1' || isHourly || isAdhoc
+  const override = isHourly
+    ? env.ORCA_HOURLY_BUILD_VERSION?.trim()
+    : isAdhoc
+      ? env.ORCA_ADHOC_BUILD_VERSION?.trim()
+      : isRelease
+        ? undefined
+        : env.ORCA_LOCAL_BUILD_VERSION?.trim()
+  return override || rootPackageVersion
+}
+
 function bundledBunAotBinaryName(platform) {
   return platform === 'win32' ? 'orca-runtime.exe' : 'orca-runtime'
 }
@@ -135,6 +151,7 @@ module.exports = {
   assertBundledBunAotRuntimeReady,
   bundledBunAotBinaryName,
   isBundledBunAotRuntimeRequired,
+  resolveBundledBunAotCliVersion,
   resolveConfiguredBundledBunAotSourcePath,
   stageBundledBunAotRuntime,
   verifyBundledBunAotRuntimeSmoke

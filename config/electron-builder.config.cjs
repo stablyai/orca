@@ -373,6 +373,7 @@ module.exports = {
     '!**/.vscode/*',
     // Repo inputs already bundled/copied through extraResources would bloat app.asar.
     '!src{,/**/*}',
+    '!out/desktop-bun-aot{,/**/*}',
     '!out/orcad{,/**/*}',
     // Never in app.asar: the template ships via orcadTemplateExtraResource; prebuilds are build inputs.
     '!out/orcad-*{,/**/*}',
@@ -755,7 +756,7 @@ module.exports = {
       platform: context.electronPlatformName,
       arch: packagedArch,
       canExecuteTargetArch,
-      expectedVersion: rootPackageVersion
+      expectedVersion: context.packager.appInfo.version
     })
     if (context.electronPlatformName === 'win32') {
       verifyPackagedWindowsNodePty(resourcesDir, context.arch, { canExecuteTargetArch })

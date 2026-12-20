@@ -421,6 +421,9 @@ jobs:
         id: bun-aot
         background: true
         uses: ./.github/actions/build-bun-aot-runtime-asset
+        env:
+          ORCA_MAC_ADHOC: '1'
+          ORCA_ADHOC_BUILD_VERSION: ${{ needs.orcad-template-support.outputs.version }}
         with:
           out-dir: ${{ runner.temp }}/bun-aot-runtime
 

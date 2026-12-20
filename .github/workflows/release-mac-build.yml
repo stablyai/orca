@@ -248,7 +248,6 @@ jobs:
 
       # Keep the standalone runtime outside the app tree while the signed package builds.
       - name: Build Bun AOT runtime asset (macOS ${{ matrix.arch }})
-        if: ${{ !inputs.qualification_only }}
         id: bun-aot
         background: true
         uses: ./.github/actions/build-bun-aot-runtime-asset
@@ -353,7 +352,7 @@ jobs:
       - wait: bun-aot
 
       - name: Verify bundled Bun AOT runtime asset ready
-        if: ${{ !inputs.qualification_only && hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
         shell: bash
         env:
           BUN_AOT_BIN: ${{ runner.temp }}/bun-aot-runtime/orca-runtime-darwin-${{ matrix.arch }}
@@ -374,8 +373,8 @@ jobs:
         env:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
-          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ !inputs.qualification_only && hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('{0}/bun-aot-runtime/orca-runtime-darwin-{1}', runner.temp, matrix.arch) || '' }}
-          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ !inputs.qualification_only && hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('{0}/bun-aot-runtime/orca-runtime-darwin-{1}', runner.temp, matrix.arch) || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
