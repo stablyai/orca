@@ -70,5 +70,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           path: dist/*.${{ matrix.artifact }}
+          name: gitcode-${{ matrix.artifact }}-${{ matrix.runner }}
           archive: false
           if-no-files-found: error

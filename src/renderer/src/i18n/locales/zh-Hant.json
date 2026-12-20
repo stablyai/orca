@@ -36028,5 +36028,25 @@
     "agentIcon": "代理程式圖示",
     "timestamp": "上次活動時間",
     "status": "狀態指示器"
+  },
+  "gitcode": {
+    "test": "測試連線",
+    "readable": "可讀取儲存庫",
+    "selectRepo": "請選擇 GitCode 儲存庫",
+    "forbidden": "GitCode 已拒絕存取此儲存庫。",
+    "notFound": "儲存庫不存在，或目前帳號無權檢視。",
+    "unavailable": "無法連線至 GitCode",
+    "ciFailed": "CI 失敗",
+    "ciPassed": "CI 通過",
+    "ciPending": "CI 等待中或執行中",
+    "ciUnknown": "CI 狀態未知",
+    "conflicts": "有合併衝突",
+    "clean": "無合併衝突",
+    "conflictUnknown": "衝突狀態未知",
+    "integration": "GitCode 整合",
+    "viaCli": "透過 gc CLI",
+    "installCli": "請在此主機安裝 GitCode CLI（gc）。",
+    "loginCli": "請在此主機執行 gc auth login。",
+    "cliKeyword": "gc auth login"
   }
 }
