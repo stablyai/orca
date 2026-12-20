@@ -52,9 +52,10 @@ export async function resolveMobileNativeChatMedia(
   return typeof opened === 'string' ? mobileFileMedia(owner, opened) : null
 }
 
-type MediaFile =
-  | { status: 'ready'; media: MobileFileMedia; scope: string }
+type MediaFile = (
+  | { status: 'ready'; media: MobileFileMedia }
   | { status: 'missing' | 'failed' }
+) & { scope: string }
 
 /** Null while the host is asked or away. */
 export function useMobileNativeChatMediaFile(
@@ -63,28 +64,30 @@ export function useMobileNativeChatMediaFile(
 ): { file: MediaFile | null; retry: () => void } {
   const [attempt, setAttempt] = useState(0)
   const [file, setFile] = useState<MediaFile | null>(null)
+  const { worktreeId, cwd, nativeChatContext } = source
+  const scope = JSON.stringify([worktreeId, cwd, nativeChatContext, pathText])
   useEffect(() => {
     if (!source.connected) {
       return
     }
     let live = true
-    const { worktreeId, cwd, nativeChatContext } = source
-    const scope = JSON.stringify([worktreeId, cwd, nativeChatContext, pathText])
     resolveMobileNativeChatMedia(source, pathText).then(
-      (media) => live && setFile(media ? { status: 'ready', media, scope } : { status: 'missing' }),
+      (media) =>
+        live && setFile(media ? { status: 'ready', media, scope } : { status: 'missing', scope }),
       // A file already found keeps playing through a reconnect's failed check, not a new path's.
       () =>
         live &&
         setFile((held) =>
-          held?.status === 'ready' && held.scope === scope ? held : { status: 'failed' }
+          held?.status === 'ready' && held.scope === scope ? held : { status: 'failed', scope }
         )
     )
     return () => {
       live = false
     }
-  }, [source, pathText, attempt])
+  }, [source, pathText, scope, attempt])
   return {
-    file,
+    // An answer for another folder or path is not this card's, even while the host is away.
+    file: file?.scope === scope ? file : null,
     retry: () => {
       setFile(null)
       setAttempt((value) => value + 1)
