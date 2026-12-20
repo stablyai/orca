@@ -113,7 +113,10 @@ jobs:
           ORCA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ORCA_ANDROID_KEYSTORE_PASSWORD }}
           ORCA_ANDROID_KEY_ALIAS: ${{ secrets.ORCA_ANDROID_KEY_ALIAS }}
           ORCA_ANDROID_KEY_PASSWORD: ${{ secrets.ORCA_ANDROID_KEY_PASSWORD }}
-        run: cd android && ./gradlew bundleRelease --parallel --build-cache
+        # Expo's default 512 MiB metaspace was exhausted during native compilation on the hosted runner.
+        run: >-
+          cd android && ./gradlew bundleRelease --parallel --build-cache
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
 
       - name: Remove upload keystore
         if: always()

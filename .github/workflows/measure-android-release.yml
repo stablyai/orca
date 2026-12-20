@@ -1,0 +1,107 @@
+name: Android build timing comparison
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/measure-android-release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    if: github.head_ref == 'nwparker/ci-android-release-native' && github.event.pull_request.head.repo.full_name == github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [baseline, candidate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 1Gi
+      MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Prepare fresh mobile dependencies
+        run: |
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/android-gradle" >> "$GITHUB_ENV"
+          echo "CCACHE_DIR=$RUNNER_TEMP/native-measurement" >> "$GITHUB_ENV"
+          nproc
+          free -h
+          df -h .
+          pnpm install --frozen-lockfile
+          npx expo prebuild --platform android --no-install
+          grep org.gradle.jvmargs android/gradle.properties
+      - name: Measure temporary compiler storage on the candidate only
+        if: matrix.mode == 'candidate'
+        run: |
+          if ! command -v ccache; then
+            bash ../.github/scripts/prepare-ubuntu-apt.sh
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ccache
+          fi
+          ccache --version
+      - name: Cold build with the local debug key
+        run: |
+          set -euo pipefail
+          cd android
+          args=()
+          if [[ "$MODE" == candidate ]]; then
+            args+=("-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8")
+          fi
+          time ./gradlew bundleRelease --parallel --build-cache --profile "${args[@]}"
+          test -s app/build/outputs/bundle/release/app-release.aab
+          unzip -Z1 app/build/outputs/bundle/release/app-release.aab | awk -F/ '/^base\/lib\/.*\.so$/ { print $3 }' | sort | uniq -c
+          unzip -p app/build/outputs/bundle/release/app-release.aab 'base/lib/*/*.so' | sha256sum
+          df -h .
+      - name: Report and trim runner-local compiler outputs
+        if: matrix.mode == 'candidate'
+        run: |
+          ccache --show-stats -v
+          ccache --show-compression
+          du -sh "$CCACHE_DIR" android/app/.cxx || true
+          echo 'CCACHE_MAXSIZE=128Mi' >> "$GITHUB_ENV"
+          CCACHE_MAXSIZE=128Mi ccache --cleanup
+          ccache --zero-stats
+          du -sh "$CCACHE_DIR"
+          (cd android && ./gradlew --stop)
+          rm -rf -- "$RUNNER_TEMP/android-gradle"
+      - uses: actions/checkout@v6
+        if: matrix.mode == 'candidate'
+        with:
+          persist-credentials: false
+      - name: Repeat the candidate from a clean checkout with bounded read-only compiler outputs
+        if: matrix.mode == 'candidate'
+        env:
+          CCACHE_READONLY: 'true'
+        run: |
+          set -euo pipefail
+          test ! -d android
+          pnpm install --frozen-lockfile
+          npx expo prebuild --platform android --no-install
+          cd android
+          time ./gradlew bundleRelease --parallel --build-cache --profile -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          test -s app/build/outputs/bundle/release/app-release.aab
+          unzip -Z1 app/build/outputs/bundle/release/app-release.aab | awk -F/ '/^base\/lib\/.*\.so$/ { print $3 }' | sort | uniq -c
+          unzip -p app/build/outputs/bundle/release/app-release.aab 'base/lib/*/*.so' | sha256sum
+          ccache --show-stats -v
+          du -sh "$CCACHE_DIR"
+          df -h .
