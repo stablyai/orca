@@ -1,5 +1,6 @@
 // Snapshots serialize cells, not xterm’s pending parser bytes. Carry the incomplete escape after the screen so the next live chunk completes it instead of printing it (Bug E).
 
+import { ownRetainedString } from '../../../text/own-retained-string'
 import { classifyTerminalEscapeIntroducer } from './terminal-escape-introducer'
 
 // Mirror xterm’s VT500 states; C0 controls except ESC/CAN/SUB execute without aborting the sequence.
@@ -109,10 +110,15 @@ const INERT_DCS_TAIL_STATE: PartialEscapeTailState = {
   statePrefix: '\x1bP'
 }
 
+const ESCAPE_RESTART_WINDOW = 128
+
 function scanPartialEscapeTailWithState(stream: string): PartialEscapeTailState {
   let state: ScanState = 'ground'
   let start = 0
-  for (let i = 0; i < stream.length; i++) {
+  // ESC restarts from every state, including OSC/DCS. Probe near the end to skip completed redraws.
+  const from = stream.length - ESCAPE_RESTART_WINDOW
+  const scanStart = from > 0 ? Math.max(0, stream.indexOf('\x1b', from)) : 0
+  for (let i = scanStart; i < stream.length; i++) {
     if (state === 'ground') {
       // Only ESC leaves ground; skip plain runs. Check dense-stream ESC directly to avoid indexOf setup per sequence.
       const escape = stream.charCodeAt(i) === ESC ? i : stream.indexOf('\x1b', i)
@@ -313,6 +319,10 @@ export function advancePartialEscapeTailWithState(
     pendingTail.length === 0 ? chunk : pendingTail + chunk
   )
   if (result.tail.length <= MAX_PARTIAL_ESCAPE_TAIL_LENGTH) {
+    // A split escape can keep an entire redraw alive until the PTY writes again.
+    if (result.tail.length > 0 && chunk.length >= 100 * result.tail.length) {
+      return { tail: ownRetainedString(result.tail), statePrefix: result.statePrefix }
+    }
     return result
   }
   return {
