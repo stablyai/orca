@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { boundWindowsPathEnv, fitWindowsPathSegments } from './windows-path-budget'
+import {
+  boundWindowsPathEnv,
+  fitWindowsPathSegments,
+  normalizeWindowsPathSegmentKey
+} from './windows-path-budget'
 
 it('bounds every Windows PATH alias without changing the source or losing system directories', () => {
   const source = {
@@ -39,4 +43,18 @@ it('leaves short Windows and non-Windows environments byte-for-byte unchanged', 
   const posix = { PATH: '/tools/'.repeat(5_000) }
   expect(boundWindowsPathEnv(posix, { platform: 'linux' })).toBe(false)
   expect(posix.PATH).toBe('/tools/'.repeat(5_000))
+})
+
+it('fits omitted low priority entries back into tail-removal slack in their original order', () => {
+  const segments = ['C:/tools', 'x'.repeat(100), 'C:/one', 'C:/two']
+  const lowPriorityKeys = new Set(['C:/one', 'C:/two'].map(normalizeWindowsPathSegmentKey))
+  expect(fitWindowsPathSegments(segments, { maxChars: 22, lowPriorityKeys })).toEqual([
+    'C:/tools',
+    'C:/one',
+    'C:/two'
+  ])
+  expect(fitWindowsPathSegments(segments, { maxChars: 17, lowPriorityKeys })).toEqual([
+    'C:/tools',
+    'C:/one'
+  ])
 })

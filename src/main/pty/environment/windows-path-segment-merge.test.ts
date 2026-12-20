@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { mergeWindowsPathSegments } from './windows-path-segment-merge'
+import { applyWindowsAppPath } from './windows-app-path'
 import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 
 it('keeps append-only seeds behind the persisted PATH and other injected entries first (#64287)', () => {
@@ -56,46 +57,59 @@ it('scrubs inherited and Registry shims before fitting without consuming cleanup
   expect(source.ORCA_ATTRIBUTION_SHIM_DIR).toBe(custom)
 })
 
-it('recovers only its own budget-discarded seeds while respecting later PATH and Registry edits', () => {
-  vi.stubEnv('FNM_DIR', 'C:\\orca-test-fnm')
+it('shares startup and hydration seed loss with Registry recovery without reviving removed paths', () => {
+  vi.stubEnv('FNM_DIR', 'C:/orca-test-fnm')
   try {
-    const seed = join('C:\\orca-test-fnm', 'aliases', 'default')
-    const saved = ['C:\\base', 'x'.repeat(30_592)]
-    const base = saved.join(';')
-    const oversized = [...saved, `C:\\temporary\\${'x'.repeat(180)}`]
-    const initial = `${base};${seed}`
-    const cold = { PATH: `${seed};${oversized.join(';')}` }
-    mergeWindowsPathSegments(cold, [], 'win32', {})
-    expect(cold.PATH).toBe(`${seed};${base}`)
-    const env = { PATH: initial }
-    mergeWindowsPathSegments(env, oversized, 'win32', {})
+    const seed = join('C:/orca-test-fnm', 'aliases', 'default')
+    const base = 'x'.repeat(30_700)
+    const pressure = [base, `C:/temporary/${'x'.repeat(180)}`]
+    const options = { platform: 'win32' as const }
+    const startup = (): { PATH: string } => {
+      const env = { PATH: base }
+      applyWindowsAppPath(env, `${env.PATH};${seed}`, { ...options, lowPrioritySegments: [seed] })
+      expect(env.PATH).toBe(base)
+      return env
+    }
+    const env = startup()
+    mergeWindowsPathSegments(env, pressure, 'win32', {})
     expect(env.PATH).toBe(base)
     const unrelated = { ...env }
-    mergeWindowsPathSegments(env, oversized, 'win32', {})
-    expect(env.PATH).toBe(base)
-    mergeWindowsPathSegments(unrelated, saved, 'win32', env)
-    expect(unrelated.PATH).toBe(base)
-    mergeWindowsPathSegments(env, saved, 'win32', {})
-    expect(env.PATH).toBe(initial)
-    const child = { ...env }
-    expect(boundWindowsPathEnv(child, { platform: 'win32' })).toBe(false)
+    const resized = ['C:/replacement-directory', base]
+    mergeWindowsPathSegments(env, resized, 'win32', {})
+    expect(env.PATH).toBe(`C:/replacement-directory;${seed}`)
+    expect(boundWindowsPathEnv({ ...env }, options)).toBe(false)
+    mergeWindowsPathSegments(unrelated, resized, 'win32', env)
+    expect(unrelated.PATH).toBe('C:/replacement-directory')
 
-    env.PATH = base
-    mergeWindowsPathSegments(env, saved, 'win32', {})
-    expect(env.PATH).toBe(base)
-    const edited = { PATH: initial }
-    mergeWindowsPathSegments(edited, oversized, 'win32', {})
-    edited.PATH += ';C:\\explicit'
-    mergeWindowsPathSegments(edited, saved, 'win32', {})
-    expect(edited.PATH).toBe(`C:\\explicit;${base}`)
+    env.PATH = 'C:/tools'
+    mergeWindowsPathSegments(env, ['C:/tools'], 'win32', {})
+    expect(env.PATH).toBe('C:/tools')
+    const edited = startup()
+    edited.PATH = 'C:/explicit'
+    mergeWindowsPathSegments(edited, ['C:/tools'], 'win32', {})
+    expect(edited.PATH).toBe('C:/explicit;C:/tools')
 
-    for (const spelling of [seed, `"${seed.replaceAll('\\', '/').toUpperCase()}/"`]) {
-      const registryOwned = { PATH: initial }
-      mergeWindowsPathSegments(registryOwned, oversized, 'win32', {})
-      mergeWindowsPathSegments(registryOwned, [...oversized, spelling], 'win32', {})
-      mergeWindowsPathSegments(registryOwned, saved, 'win32', {})
-      expect(registryOwned.PATH).toBe(base)
+    for (const spelling of [seed, '"C:/ORCA-TEST-FNM/ALIASES/DEFAULT/"']) {
+      const userOwned = startup()
+      mergeWindowsPathSegments(userOwned, [...pressure, spelling], 'win32', {})
+      mergeWindowsPathSegments(userOwned, resized, 'win32', {})
+      expect(userOwned.PATH).toBe('C:/replacement-directory')
     }
+    const hydrated = startup()
+    applyWindowsAppPath(hydrated, 'C:/profile', options)
+    expect(hydrated.PATH).toBe(`C:/profile;${seed}`)
+    const retired = { PATH: base, ORCA_ATTRIBUTION_SHIM_DIR: seed }
+    applyWindowsAppPath(retired, `${retired.PATH};${seed}`, {
+      ...options,
+      lowPrioritySegments: [seed]
+    })
+    applyWindowsAppPath(retired, 'C:/profile', options)
+    expect(retired.PATH).toBe('C:/profile')
+    expect(retired.ORCA_ATTRIBUTION_SHIM_DIR).toBe(seed)
+
+    const cold = { PATH: `${seed};${'x'.repeat(30_592)};C:/tail/${'x'.repeat(180)}` }
+    mergeWindowsPathSegments(cold, [], 'win32', {})
+    expect(cold.PATH).toBe(`${seed};${'x'.repeat(30_592)}`)
   } finally {
     vi.unstubAllEnvs()
   }

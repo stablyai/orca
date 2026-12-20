@@ -1,4 +1,4 @@
-import { delimiter, win32 as pathWin32 } from 'node:path'
+import { win32 as pathWin32 } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import {
   pendingShellConfiguration,
@@ -7,9 +7,8 @@ import {
 import type { ShellHydrationFailureReason } from '../../../shared/shell/launch/shell-path-hydration-types'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
 import { parseCapturedPath, shellPathProbe } from './shell-path-probe'
-import { WindowsShellPathOwnership, createWindowsPathKey } from './windows-shell-path-ownership'
+import { WindowsShellPathOwnership, mergeShellPathSegments } from './windows-shell-path-ownership'
 import { bindShellProbeLifetime, spawnShellProbe } from './shell-probe-lifetime'
-import { fitWindowsPathSegments } from '../../../shared/shell/launch/windows-path-budget'
 
 // GUI launches miss shell-profile PATH entries; probe the login shell instead of hardcoding every tool directory.
 
@@ -298,48 +297,7 @@ export function configureWindowsShellPathHydration(
   cached = null
 }
 
-function uniquePathSegments(segments: string[], pathKey: (segment: string) => string): string[] {
-  const seen = new Set<string>()
-  return segments.filter((segment) => {
-    const key = pathKey(segment)
-    if (seen.has(key)) {
-      return false
-    }
-    seen.add(key)
-    return true
-  })
-}
-
 /** Shell order wins over seeded PATH; report newly added segments for diagnostics. */
 export function mergePathSegments(segments: string[]): string[] {
-  if (segments.length === 0) {
-    return []
-  }
-  const windows = process.platform === 'win32'
-  if (windows) {
-    windowsPathOwnership.restore(process.env)
-  }
-  const current = process.env.PATH ?? process.env.Path ?? ''
-  const pathDelimiter = windows ? pathWin32.delimiter : delimiter
-  const currentSegments = current.split(pathDelimiter).filter(Boolean)
-  const pathKey = windows ? createWindowsPathKey() : (segment: string): string => segment
-  const shellSegments = uniquePathSegments(segments, pathKey)
-  const shellSegmentSet = new Set(shellSegments.map(pathKey))
-  const existing = new Set(currentSegments.map(pathKey))
-  const merged = [
-    ...shellSegments,
-    ...currentSegments.filter((segment) => !shellSegmentSet.has(pathKey(segment)))
-  ]
-  const retained = windows ? fitWindowsPathSegments(merged, { env: process.env }) : merged
-  const next = retained.join(pathDelimiter)
-  if (next === current) {
-    return []
-  }
-  // Shell ordering must override seeded fallbacks that may resolve stale CLIs.
-  if (windows) {
-    windowsPathOwnership.apply(process.env, next)
-  } else {
-    process.env.PATH = next
-  }
-  return retained.filter((segment) => !existing.has(pathKey(segment)))
+  return mergeShellPathSegments(segments, windowsPathOwnership)
 }

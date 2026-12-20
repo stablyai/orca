@@ -115,7 +115,7 @@ export function fitWindowsPathSegments(
   )
   const systemPrefix = rootKey.endsWith('\\') ? rootKey : `${rootKey}\\`
   const seen = new Set<string>()
-  const entries: { segment: string; key: string; system: boolean }[] = []
+  let entries: { segment: string; key: string; system: boolean }[] = []
   for (const raw of segments) {
     const segment = raw.trim()
     if (!segment) {
@@ -134,6 +134,7 @@ export function fitWindowsPathSegments(
   }
   let length = joinedLength(entries.map((entry) => entry.segment))
   const lowPriorityKeys = options?.lowPriorityKeys
+  const original = lowPriorityKeys?.size ? [...entries] : []
   if (length > maxChars && lowPriorityKeys?.size) {
     length = dropMatchingFromTail(
       entries,
@@ -146,6 +147,20 @@ export function fitWindowsPathSegments(
   }
   if (length > maxChars) {
     length = dropMatchingFromTail(entries, maxChars, () => true)
+  }
+  if (original.length > 0) {
+    const retained = new Set(entries.map((entry) => entry.key))
+    for (const entry of original) {
+      if (!lowPriorityKeys?.has(entry.key) || retained.has(entry.key)) {
+        continue
+      }
+      const added = entry.segment.length + (retained.size > 0 ? 1 : 0)
+      if (length + added <= maxChars) {
+        retained.add(entry.key)
+        length += added
+      }
+    }
+    entries = original.filter((entry) => retained.has(entry.key))
   }
   if (!warnedAboutPathTrimming) {
     warnedAboutPathTrimming = true
